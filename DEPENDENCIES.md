@@ -22,3 +22,5 @@ These are local checkout bases observed during staging. All listed starting revi
 | tools/synty-godot-converter | 377185e34f4b7267425dc92cc9e7c8255eb3f13e | https://github.com/DeniedWorks/synty-godot-converter | Local changes |
 
 FastNoise2 uses the transitive [FastSIMD dependency](https://github.com/Auburn/FastSIMD/tree/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a) at `f7e9ce6fca475731c0a3c115ec29dcfd36886b2a`. Its CMake configuration handles that checkout.
+
+The active LiteNetLib source reference is a6d03e548b8d23308905431be6f2273a5c0f363, matching the source commit recorded by the LiteNetLib 2.1.5 NuGet package. The bundled notice comes from that commit.

@@ -27,3 +27,6 @@
 *.png        binary
 *.jpg        binary
 *.svg        text eol=lf
+
+# Preserve the exact upstream license blob at the LiteNetLib package source revision.
+addons/gde_litenet/licenses/LiteNetLib.txt -text whitespace=cr-at-eol

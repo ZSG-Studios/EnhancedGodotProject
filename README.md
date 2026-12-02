@@ -1,6 +1,22 @@
 # Enhanced Godot Project
 
-This repository contains the C# game project, demo and readiness scenes, and source for several integration extensions. See the [workspace module registry](MODULES.md), [the project guide](egodot-project/README.md) for the component map and runtime checks and [the extension guide](godot-gdext/README.md) for the native build layout. Component licenses and notices are included with the corresponding source.
+Enhanced Godot Project is a Windows-first Godot 4.8 Mono workspace with a C# game project, a playable preview, and headless readiness scenes. The base integrates Box2D and Box3D physics, Friflo ECS, LiteNet transport and replication, LimboAI, and Opus. Glaze, FastNoise2, and GPUI are optional.
+
+See the [workspace module registry](MODULES.md) for the engine, documentation, and website source forks, as well as exact public dependency pins. See the [game project guide](egodot-project/README.md) for scenes and readiness checks, and the [GDExtension guide](godot-gdext/README.md) for the addon build layout.
+
+## Source boundaries
+
+| Area | Owner in this workspace |
+| --- | --- |
+| Engine, editor, and .NET SDK | The Enhanced Godot engine fork |
+| Gameplay state | Friflo ECS and the game project |
+| Godot physics registration, native adapters, and C# physics bindings | `gde-box2d` and `gde-box3d` |
+| Transport, entity replication, and physics rollback | `gde-litenet`, `gde-friflo-ln-compat`, and `gde-boxln-compat` |
+| Optional bindings and game-facing APIs | Their EGP-owned GDExtension modules |
+
+Vendor libraries use exact upstream commits where the code is clean. EGP-owned compatibility code and binding inputs live with the relevant extensions. If an upstream change is unavoidable, the intended build applies the smallest reviewed patch to disposable source. The [registry](MODULES.md) identifies the older comparison branches and current activation status.
+
+Development takes place on the `master` branch across the workspace and the EGP forks.
 
 ## Build inputs
 
@@ -18,7 +34,11 @@ Add `-IncludeOptional` for optional extensions and `-IncludeReference` for the o
 
 When the matching sources are available, build the fork editor and the managed SDK with the scripts under `tools`. Follow the project guide to build the base extensions, import the project, then run `tools/run-readiness.ps1`.
 
-The source snapshot excludes asset packs, prebuilts, editor and import caches, and local test output.
+## Verification and published scope
+
+The isolated engine candidate passed all eight readiness scenes and 162 checks. The custom engine build pin and replacement native build inputs are still pending in the public workspace. An anonymous clone can fetch the currently selected upstream and reference pins. A complete anonymous game build and readiness run remain unverified.
+
+The publication contains source, license and attribution files, and build inputs. Private or paid asset packs, prebuilts, installed binaries, caches, archives, logs, and local test output are outside the public repository. The official website fork preserves the website source without a deployment.
 
 ## License
 
