@@ -1,0 +1,23 @@
+{
+  "enabled_classes": [
+    "CanvasItem",
+    "ClassDB",
+    "Control",
+    "DisplayServer",
+    "Engine",
+    "FileAccess",
+    "Image",
+    "MainLoop",
+    "Node",
+    "OS",
+    "Object",
+    "ProjectSettings",
+    "RefCounted",
+    "Resource",
+    "SceneTree",
+    "Viewport",
+    "Window",
+    "WorkerThreadPool",
+    "XMLParser"
+  ]
+}

@@ -1,0 +1,20 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0-rc">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>EGP</RootNamespace>
+    <FrifloLiteNetAssembly>addons/gde_friflo_ln_compat/managed/FrifloLiteNet.dll</FrifloLiteNetAssembly>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../godot-gdext/gde-friflo-ecs/Friflo.Engine.ECS/src/ECS/Friflo.Engine.ECS.csproj" />
+    <Reference Include="FrifloLiteNet" HintPath="$(FrifloLiteNetAssembly)" Private="true" />
+  </ItemGroup>
+  <ItemGroup Condition="!Exists('addons/gde_glaze/csharp/GlazeJSON.cs') Or !Exists('addons/gde_fastnoise2/csharp/FastNoise2Generator.cs') Or !Exists('addons/gde_opus/csharp/OpusEncoderStream.cs') Or !Exists('addons/gde_gpui/csharp/GpuiView.cs')">
+    <Compile Remove="demos/gde_bindings/GdeBindingsCheck.cs" />
+  </ItemGroup>
+  <Import Project="addons/gde_litenet/GodotLiteNet.References.props" Condition="Exists('addons/gde_litenet/GodotLiteNet.References.props')" />
+  <Target Name="CheckBaseAddonReferences" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('addons/gde_litenet/GodotLiteNet.References.props') Or !Exists('$(FrifloLiteNetAssembly)')"
+           Text="Build and install the managed base addons with tools/build-gdext.bat base debug before building egp-project." />
+  </Target>
+</Project>

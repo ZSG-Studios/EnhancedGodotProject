@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Suppress upstream analyzer release-tracking warning RS2008 without modifying vendored LiteEntitySystem -->
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+  </PropertyGroup>
+</Project>

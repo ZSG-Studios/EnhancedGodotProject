@@ -1,0 +1,16 @@
+config_version=5
+
+[application]
+config/name="LiteNet Loopback"
+run/main_scene="res://Loopback.tscn"
+config/features=PackedStringArray("4.8", "C#")
+
+[dotnet]
+project/assembly_name="LiteNetLoopback"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+
+[physics]
+2d/physics_engine="Dummy"
+3d/physics_engine="Dummy"

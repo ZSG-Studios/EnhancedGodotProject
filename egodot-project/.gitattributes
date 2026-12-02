@@ -1,0 +1,29 @@
+# Set default behavior to automatically normalize line endings.
+* text=auto eol=lf
+
+# Git sources
+*.c          text eol=lf diff=cpp
+*.h          text eol=lf diff=cpp
+*.cpp        text eol=lf diff=cpp
+*.hpp        text eol=lf diff=cpp diff
+*.cc         text eol=lf diff=cpp
+
+# Scripts
+*.cs         text eol=lf diff=csharp
+*.py         text eol=lf diff=python
+
+# Godot
+*.gd         text eol=lf
+*.tscn       text eol=lf
+*.tres       text eol=lf
+*.godot      text eol=lf
+*.gdshader   text eol=lf
+
+# Binary files
+*.dll        binary
+*.so         binary
+*.dylib      binary
+*.wasm       binary
+*.png        binary
+*.jpg        binary
+*.svg        text eol=lf

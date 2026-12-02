@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <GodotProjectDir>$(MSBuildProjectDirectory)</GodotProjectDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="GodotProjectDir" />
+    <Compile Include="../addons/gde_friflo_ln_compat/FrifloNetSession.cs" Link="FrifloNetSession.cs" />
+    <PackageReference Include="Godot.SourceGenerators" Version="4.8.0-rc" PrivateAssets="all" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../gde-friflo-ecs/Friflo.Engine.ECS/src/ECS/Friflo.Engine.ECS.csproj" />
+    <ProjectReference Include="../../gde-litenet/src/GodotLiteNet.csproj" />
+  </ItemGroup>
+  <Target Name="InstallFrifloAddon" AfterTargets="Build" Condition="'$(InstallFrifloAddon)' == 'true'">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(MSBuildProjectDirectory)/../../../egodot-project/addons/gde_friflo_ln_compat/managed" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

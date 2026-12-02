@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="FastNoise2Generator" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		SIMD-accelerated node-graph noise generator backed by Auburn/FastNoise2.
+	</brief_description>
+	<description>
+		Wraps a FastNoise2 generator node tree for high-throughput 2D, 3D, and 4D noise generation using runtime-dispatched SIMD (SSE2, SSE4.1, AVX2, AVX-512, NEON).
+		Load either a complex graph exported from the FastNoise2 Node Editor via [method load_node_tree] or initialize a single basic coherent noise node via [method create_basic].
+		Prefer the batch sampling methods ([method sample_grid_2d], [method sample_grid_3d], [method sample_tileable_2d], [method sample_positions_2d], [method sample_positions_3d]) over single-point queries ([method get_noise_2d], [method get_noise_3d], [method get_noise_4d]) to utilize full SIMD lanes.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="create_basic">
+			<return type="int" enum="Error" />
+			<param index="0" name="type" type="int" />
+			<param index="1" name="seed" type="int" />
+			<param index="2" name="frequency" type="float" />
+			<description>
+				Creates a single basic coherent noise generator of the given [enum BasicType] with the specified seed offset and positive spatial frequency (converted to FastNoise2 feature scale [code]1.0 / frequency[/code]).
+				Note: [constant OPENSIMPLEX2] maps to FastNoise2's [code]FastNoise::SuperSimplex[/code] (OpenSimplex2S).
+				Returns [constant ERR_INVALID_PARAMETER] if [param type] is unknown or [param frequency] is non-positive/non-finite.
+			</description>
+		</method>
+		<method name="get_noise_2d" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="x" type="float" />
+			<param index="1" name="y" type="float" />
+			<param index="2" name="seed" type="int" />
+			<description>
+				Samples a single 2D noise value via [code]GenSingle2D[/code]. Returns [code]0.0[/code] if no node tree is loaded.
+			</description>
+		</method>
+		<method name="get_noise_3d" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="x" type="float" />
+			<param index="1" name="y" type="float" />
+			<param index="2" name="z" type="float" />
+			<param index="3" name="seed" type="int" />
+			<description>
+				Samples a single 3D noise value via [code]GenSingle3D[/code]. Returns [code]0.0[/code] if no node tree is loaded.
+			</description>
+		</method>
+		<method name="get_noise_4d" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="x" type="float" />
+			<param index="1" name="y" type="float" />
+			<param index="2" name="z" type="float" />
+			<param index="3" name="w" type="float" />
+			<param index="4" name="seed" type="int" />
+			<description>
+				Samples a single 4D noise value via [code]GenSingle4D[/code]. Returns [code]0.0[/code] if no node tree is loaded.
+			</description>
+		</method>
+		<method name="get_output_max" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the maximum value reported by the most recent batch generation call ([method sample_grid_2d], [method sample_grid_3d], [method sample_tileable_2d], [method sample_positions_2d], or [method sample_positions_3d]).
+			</description>
+		</method>
+		<method name="get_output_min" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the minimum value reported by the most recent batch generation call ([method sample_grid_2d], [method sample_grid_3d], [method sample_tileable_2d], [method sample_positions_2d], or [method sample_positions_3d]).
+			</description>
+		</method>
+		<method name="get_simd_level" qualifiers="const">
+			<return type="String" />
+			<description>
+				Returns the active FastSIMD feature set name (for example [code]"AVX2"[/code] or [code]"SSE4.1"[/code]) for the loaded node tree, or an empty string if no node tree is loaded.
+			</description>
+		</method>
+		<method name="load_node_tree">
+			<return type="int" enum="Error" />
+			<param index="0" name="encoded" type="String" />
+			<description>
+				Deserializes a FastNoise2 encoded node tree string via [code]FastNoise::NewFromEncodedNodeTree[/code]. Returns [constant ERR_INVALID_PARAMETER] if [param encoded] is empty or cannot be decoded.
+			</description>
+		</method>
+		<method name="sample_grid_2d">
+			<return type="PackedFloat32Array" />
+			<param index="0" name="width" type="int" />
+			<param index="1" name="height" type="int" />
+			<param index="2" name="x_start" type="float" />
+			<param index="3" name="y_start" type="float" />
+			<param index="4" name="x_step" type="float" />
+			<param index="5" name="y_step" type="float" />
+			<param index="6" name="seed" type="int" />
+			<description>
+				Samples a uniform 2D grid of [code]width * height[/code] floats in row-major order ([code]x[/code] fastest: [code]out[y * width + x][/code]). Updates [method get_output_min] and [method get_output_max]. Returns an empty array if no node tree is loaded or dimensions are invalid.
+			</description>
+		</method>
+		<method name="sample_grid_3d">
+			<return type="PackedFloat32Array" />
+			<param index="0" name="width" type="int" />
+			<param index="1" name="height" type="int" />
+			<param index="2" name="depth" type="int" />
+			<param index="3" name="x_start" type="float" />
+			<param index="4" name="y_start" type="float" />
+			<param index="5" name="z_start" type="float" />
+			<param index="6" name="x_step" type="float" />
+			<param index="7" name="y_step" type="float" />
+			<param index="8" name="z_step" type="float" />
+			<param index="9" name="seed" type="int" />
+			<description>
+				Samples a uniform 3D grid of [code]width * height * depth[/code] floats with [code]x[/code] fastest, then [code]y[/code], then [code]z[/code] ([code]out[(z * height + y) * width + x][/code]). Updates [method get_output_min] and [method get_output_max]. Returns an empty array if no node tree is loaded or dimensions are invalid.
+			</description>
+		</method>
+		<method name="sample_positions_2d">
+			<return type="PackedFloat32Array" />
+			<param index="0" name="positions" type="PackedVector2Array" />
+			<param index="1" name="seed" type="int" />
+			<description>
+				Samples noise at arbitrary 2D positions via [code]GenPositionArray2D[/code]. Updates [method get_output_min] and [method get_output_max]. Returns an empty array if no node tree is loaded or [param positions] is empty.
+			</description>
+		</method>
+		<method name="sample_positions_3d">
+			<return type="PackedFloat32Array" />
+			<param index="0" name="positions" type="PackedVector3Array" />
+			<param index="1" name="seed" type="int" />
+			<description>
+				Samples noise at arbitrary 3D positions via [code]GenPositionArray3D[/code]. Updates [method get_output_min] and [method get_output_max]. Returns an empty array if no node tree is loaded or [param positions] is empty.
+			</description>
+		</method>
+		<method name="sample_tileable_2d">
+			<return type="PackedFloat32Array" />
+			<param index="0" name="width" type="int" />
+			<param index="1" name="height" type="int" />
+			<param index="2" name="x_step" type="float" />
+			<param index="3" name="y_step" type="float" />
+			<param index="4" name="seed" type="int" />
+			<description>
+				Samples a seamlessly tileable 2D grid of [code]width * height[/code] floats via [code]GenTileable2D[/code] ([code]x[/code] fastest). Updates [method get_output_min] and [method get_output_max]. Returns an empty array if no node tree is loaded or dimensions are invalid.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="output_min" type="float" setter="" getter="get_output_min" default="0.0">
+			Lowest value of the last [code]sample_*[/code] call.
+		</member>
+		<member name="output_max" type="float" setter="" getter="get_output_max" default="0.0">
+			Highest value of the last [code]sample_*[/code] call.
+		</member>
+		<member name="simd_level" type="String" setter="" getter="get_simd_level" default="&quot;&quot;">
+			The SIMD feature set the node tree runs on, e.g. [code]AVX512[/code].
+		</member>
+	</members>
+	<constants>
+		<constant name="SIMPLEX" value="0" enum="BasicType">
+			FastNoise2 [code]Simplex[/code] gradient noise.
+		</constant>
+		<constant name="OPENSIMPLEX2" value="1" enum="BasicType">
+			FastNoise2 [code]SuperSimplex[/code] (OpenSimplex2S) gradient noise.
+		</constant>
+		<constant name="PERLIN" value="2" enum="BasicType">
+			FastNoise2 [code]Perlin[/code] gradient noise.
+		</constant>
+		<constant name="VALUE" value="3" enum="BasicType">
+			FastNoise2 [code]Value[/code] smooth lattice noise.
+		</constant>
+	</constants>
+</class>

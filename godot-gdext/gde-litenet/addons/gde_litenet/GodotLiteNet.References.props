@@ -1,0 +1,10 @@
+<Project>
+  <ItemGroup>
+    <Reference Include="GodotLiteNet" HintPath="$(MSBuildThisFileDirectory)managed/GodotLiteNet.dll" Private="true" />
+    <Reference Include="LiteNetLib" HintPath="$(MSBuildThisFileDirectory)managed/LiteNetLib.dll" Private="true" />
+    <Reference Include="LiteEntitySystem" HintPath="$(MSBuildThisFileDirectory)managed/LiteEntitySystem.dll" Private="true" />
+    <Reference Include="RefMagic" HintPath="$(MSBuildThisFileDirectory)managed/RefMagic.dll" Private="true" />
+    <Reference Include="K4os.Compression.LZ4" HintPath="$(MSBuildThisFileDirectory)managed/K4os.Compression.LZ4.dll" Private="true" />
+    <Analyzer Include="$(MSBuildThisFileDirectory)analyzers/LiteEntitySystemAnalyzer.dll" />
+  </ItemGroup>
+</Project>

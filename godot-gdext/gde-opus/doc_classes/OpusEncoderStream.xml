@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="OpusEncoderStream" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://godotengine.org/tool/class.xsd">
+	<brief_description>
+		Stateful Opus audio encoder for low-latency voice and audio streaming.
+	</brief_description>
+	<description>
+		Wraps a libopus [code]OpusEncoder[/code] instance for frame-by-frame encoding of interleaved floating-point PCM into Opus packets. Call [method setup] before configuring CTL options or calling [method encode_float]. Calling [method setup] again destroys the previous encoder state and creates a new one.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="encode_float">
+			<return type="PackedByteArray" />
+			<param index="0" name="pcm_interleaved" type="PackedFloat32Array" />
+			<description>
+				Encodes one Opus frame of interleaved float PCM samples in the nominal [code][-1.0, 1.0][/code] range. The length of [param pcm_interleaved] must equal [code]frame_size * channels[/code] configured in [method setup]; otherwise an error is logged and an empty [PackedByteArray] is returned.
+			</description>
+		</method>
+		<method name="get_bitrate" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the encoder's configured target bitrate in bits per second via [code]OPUS_GET_BITRATE[/code], or [code]0[/code] if not initialized.
+			</description>
+		</method>
+		<method name="set_bandwidth">
+			<return type="void" />
+			<param index="0" name="bandwidth" type="int" />
+			<description>
+				Sets the encoder passband using [code]OPUS_SET_BANDWIDTH[/code]. Use one of the [enum Bandwidth] constants.
+			</description>
+		</method>
+		<method name="set_bitrate">
+			<return type="void" />
+			<param index="0" name="bitrate" type="int" />
+			<description>
+				Sets the target bitrate in bits per second (500 to 512000, [code]OPUS_AUTO[/code], or [code]OPUS_BITRATE_MAX[/code]) via [code]OPUS_SET_BITRATE[/code].
+			</description>
+		</method>
+		<method name="set_complexity">
+			<return type="void" />
+			<param index="0" name="complexity" type="int" />
+			<description>
+				Sets encoder computational complexity from [code]0[/code] (lowest) to [code]10[/code] (highest) via [code]OPUS_SET_COMPLEXITY[/code].
+			</description>
+		</method>
+		<method name="set_inband_fec">
+			<return type="void" />
+			<param index="0" name="enabled" type="bool" />
+			<description>
+				Enables or disables in-band forward error correction (LBRR) via [code]OPUS_SET_INBAND_FEC[/code].
+			</description>
+		</method>
+		<method name="set_packet_loss_percent">
+			<return type="void" />
+			<param index="0" name="percent" type="int" />
+			<description>
+				Sets the expected packet loss percentage ([code]0[/code] to [code]100[/code]) via [code]OPUS_SET_PACKET_LOSS_PERC[/code].
+			</description>
+		</method>
+		<method name="set_signal">
+			<return type="void" />
+			<param index="0" name="signal" type="int" />
+			<description>
+				Hints the type of input signal via [code]OPUS_SET_SIGNAL[/code]. Use one of the [enum Signal] constants.
+			</description>
+		</method>
+		<method name="set_vbr">
+			<return type="void" />
+			<param index="0" name="enabled" type="bool" />
+			<description>
+				Enables variable bitrate ([code]true[/code]) or hard constant bitrate ([code]false[/code]) via [code]OPUS_SET_VBR[/code].
+			</description>
+		</method>
+		<method name="setup">
+			<return type="int" enum="Error" />
+			<param index="0" name="sample_rate" type="int" />
+			<param index="1" name="channels" type="int" />
+			<param index="2" name="application" type="int" />
+			<param index="3" name="frame_size" type="int" />
+			<description>
+				Initializes (or re-initializes) the Opus encoder state. [param sample_rate] must be 8000, 12000, 16000, 24000, or 48000 Hz; [param channels] must be 1 or 2; [param application] should be a value from [enum Application]; [param frame_size] is the per-channel sample count for a permitted Opus duration (2.5, 5, 10, 20, 40, 60, 80, 100, or 120 ms).
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="bitrate" type="int" setter="set_bitrate" getter="get_bitrate" default="0">
+			Target bitrate in bits per second; [code]OPUS_AUTO[/code] (-1000) and [code]OPUS_BITRATE_MAX[/code] (-1) are accepted as their numeric values.
+		</member>
+		<member name="bandwidth" type="int" enum="OpusEncoderStream.Bandwidth" setter="set_bandwidth" getter="get_bandwidth" default="0">
+			Maximum audio bandwidth. Values map one-to-one onto the library constants, e.g. [code]BANDWIDTH_FULLBAND = 1105[/code].
+		</member>
+		<member name="complexity" type="int" setter="set_complexity" getter="get_complexity" default="0">
+			Encoder complexity, 0 to 10.
+		</member>
+		<member name="vbr" type="bool" setter="set_vbr" getter="get_vbr" default="false">
+			Enables variable bitrate.
+		</member>
+		<member name="inband_fec" type="bool" setter="set_inband_fec" getter="get_inband_fec" default="false">
+			Enables in-band forward error correction, used by [method OpusDecoderStream.decode_fec].
+		</member>
+		<member name="packet_loss_percent" type="int" setter="set_packet_loss_percent" getter="get_packet_loss_percent" default="0">
+			Expected packet loss in percent, 0 to 100; raises FEC redundancy.
+		</member>
+		<member name="signal" type="int" enum="OpusEncoderStream.Signal" setter="set_signal" getter="get_signal" default="0">
+			Hints whether the signal is voice or music.
+		</member>
+		<member name="sample_rate" type="int" setter="" getter="get_sample_rate" default="0">
+			Sample rate in Hz set by [method setup].
+		</member>
+		<member name="channels" type="int" setter="" getter="get_channels" default="0">
+			Channel count set by [method setup].
+		</member>
+		<member name="frame_size" type="int" setter="" getter="get_frame_size" default="0">
+			Samples per channel that [method encode_float] expects per call.
+		</member>
+	</members>
+	<constants>
+		<constant name="VOIP" value="2048" enum="Application">
+			Optimized for speech intelligibility and VoIP voice chat ([code]OPUS_APPLICATION_VOIP[/code]).
+		</constant>
+		<constant name="AUDIO" value="2049" enum="Application">
+			Optimized for general audio and music fidelity ([code]OPUS_APPLICATION_AUDIO[/code]).
+		</constant>
+		<constant name="RESTRICTED_LOWDELAY" value="2051" enum="Application">
+			Lowest-latency coding mode with speech-specific modes disabled ([code]OPUS_APPLICATION_RESTRICTED_LOWDELAY[/code]).
+		</constant>
+		<constant name="BANDWIDTH_AUTO" value="-1000" enum="Bandwidth">
+			Automatic bandwidth selection ([code]OPUS_AUTO[/code]).
+		</constant>
+		<constant name="BANDWIDTH_NARROWBAND" value="1101" enum="Bandwidth">
+			4 kHz passband ([code]OPUS_BANDWIDTH_NARROWBAND[/code]).
+		</constant>
+		<constant name="BANDWIDTH_MEDIUMBAND" value="1102" enum="Bandwidth">
+			6 kHz passband ([code]OPUS_BANDWIDTH_MEDIUMBAND[/code]).
+		</constant>
+		<constant name="BANDWIDTH_WIDEBAND" value="1103" enum="Bandwidth">
+			8 kHz passband ([code]OPUS_BANDWIDTH_WIDEBAND[/code]).
+		</constant>
+		<constant name="BANDWIDTH_SUPERWIDEBAND" value="1104" enum="Bandwidth">
+			12 kHz passband ([code]OPUS_BANDWIDTH_SUPERWIDEBAND[/code]).
+		</constant>
+		<constant name="BANDWIDTH_FULLBAND" value="1105" enum="Bandwidth">
+			20 kHz passband ([code]OPUS_BANDWIDTH_FULLBAND[/code]).
+		</constant>
+		<constant name="SIGNAL_AUTO" value="-1000" enum="Signal">
+			Automatic signal classification ([code]OPUS_AUTO[/code]).
+		</constant>
+		<constant name="SIGNAL_VOICE" value="3001" enum="Signal">
+			Bias mode selection towards speech/LPC ([code]OPUS_SIGNAL_VOICE[/code]).
+		</constant>
+		<constant name="SIGNAL_MUSIC" value="3002" enum="Signal">
+			Bias mode selection towards music/MDCT ([code]OPUS_SIGNAL_MUSIC[/code]).
+		</constant>
+	</constants>
+</class>

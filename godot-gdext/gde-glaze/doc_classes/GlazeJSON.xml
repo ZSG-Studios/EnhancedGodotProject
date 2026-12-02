@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GlazeJSON" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://godotengine.org/tool/class.xsd">
+	<brief_description>
+		Converts between [Variant] values and JSON text using the Glaze library.
+	</brief_description>
+	<description>
+		Converts between [Variant] values and JSON text using the Glaze library. Create one instance and call the methods.
+		Dictionaries become JSON objects, [Array]s become JSON arrays, integers keep their full 64-bit range, and vector and rect types are written as float arrays. Any other type is written as its text form.
+		Glaze's compile-time struct reflection is only available to C++ code that includes the library headers; this class is the script-facing bridge.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_last_error">
+			<return type="String" />
+			<description>
+				Returns the error text from the last failed [method parse], [method validate] or [method stringify] on this thread, or an empty string.
+			</description>
+		</method>
+		<method name="parse">
+			<return type="Variant" />
+			<param index="0" name="json" type="String" />
+			<description>
+				Parses JSON text into a [Variant]: objects become [Dictionary], arrays become [Array], and numbers become [int] or [float]. Returns [code]null[/code] and sets the last error when the text is not valid JSON.
+			</description>
+		</method>
+		<method name="stringify">
+			<return type="String" />
+			<param index="0" name="value" type="Variant" />
+			<param index="1" name="prettify" type="bool" default="false" />
+			<description>
+				Serialises a [Variant] to JSON text. Set [param prettify] to [code]true[/code] for indented output.
+			</description>
+		</method>
+		<method name="validate">
+			<return type="int" enum="Error" />
+			<param index="0" name="json" type="String" />
+			<description>
+				Returns [constant OK] when [param json] is valid JSON, or [constant ERR_PARSE_ERROR] and sets the last error.
+			</description>
+		</method>
+	</methods>
+</class>
