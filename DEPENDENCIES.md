@@ -14,9 +14,11 @@ These are local checkout bases observed during staging. All listed starting revi
 | godot-gdext/gde-friflo-ecs/Friflo.Engine.ECS | 3929d8ea29c1f80baa48fc21866969a198f321c9 | https://github.com/friflo/Friflo.Engine.ECS | Clean locally |
 | godot-gdext/gde-litenet/LiteNetLib | f5a2ed752597b45e16e4afc575a98d331dfbbe2f | https://github.com/RevenantX/LiteNetLib | Clean locally |
 | godot-gdext/gde-litenet/LiteEntitySystem | 81d047aaa7c379983564cec9d07d435b54fb282b | https://github.com/RevenantX/LiteEntitySystem | Clean locally |
-| godot-gdext/gde-opus/opus | ba1d664ca860a1154afa31081cd2a3f72fc8f2b1 | https://github.com/xiph/opus | Clean locally |
+| godot-gdext/gde-opus/opus | 20d68ddd27e124a046f77b27c9cc7b97e9605044 | https://github.com/xiph/opus | Clean locally |
 | godot-gdext/gde-glaze/glaze | bc55f19d8d55a62b7d491eb3cb79e8de63970f5f | https://github.com/stephenberry/glaze | Clean locally |
 | godot-gdext/gde-fastnoise2/FastNoise2 | c35d6041ce7efc05bc84e26d762f6a38d2dcc71e | https://github.com/Auburn/FastNoise2 | Clean locally |
 | godot-gdext/gde-gpui/gpui-kit-cpp | ec33059bac28d51b166edc9c76ed8009492b7a4b | https://github.com/kjk/gpui-kit-cpp | Clean locally |
 | godot-gdext/gde-gpui/gpui-kit-cpp-dist | f8fbf11d2a36cc0e9e7d2556438108d114663500 | https://github.com/kjk/gpui-kit-cpp-dist | Local changes |
 | tools/synty-godot-converter | 377185e34f4b7267425dc92cc9e7c8255eb3f13e | https://github.com/DeniedWorks/synty-godot-converter | Local changes |
+
+FastNoise2 uses the transitive [FastSIMD dependency](https://github.com/Auburn/FastSIMD/tree/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a) at `f7e9ce6fca475731c0a3c115ec29dcfd36886b2a`. Its CMake configuration handles that checkout.
