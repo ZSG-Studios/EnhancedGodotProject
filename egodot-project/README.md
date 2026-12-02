@@ -11,12 +11,12 @@ Godot 4.8 project for the heavily modified Godot fork in [`../egodot`](../egodot
 
 | Component | Form | Version / commit | Source | Where |
 |---|---|---|---|---|
-| Godot fork (`egodot`) | source, built | 4.8 rc (`4.7-stable-3940-g277de86547`, master, local edits: no GDScript, OpenGL, Android, iOS, web or engine networking) | <https://github.com/godotengine/godot> | `../egodot` |
-| godot-cpp | source | `master`, `c83a651` (synced to 4.8-beta5) | <https://github.com/godotengine/godot-cpp> | `../godot-cpp` |
-| LimboAI (`gde-limboai`) | C++ GDExtension, built with CMake | `v1.8.1`, `e45e60e` (2026-08-20) | <https://github.com/limbonaut/limboai> | `addons/gde_limboai`, source in `../godot-gdext/gde-limboai` |
+| Godot fork (`egodot`) | Windows Mono engine and SDK | See [workspace pins](../MODULES.md) | [EGP-Engine](https://github.com/ZSG-Studios/EGP-Engine) | `../egodot` |
+| godot-cpp | Clean upstream binding generator | `327ba4aadfd28837d46d7524e8e69283b9af0c62` | [Godot upstream](https://github.com/godotengine/godot-cpp) | `../godot-gdext/godot-cpp` |
+| LimboAI (`gde-limboai`) | EGP wrapper with upstream vendor submodule | `267f061c97f3a3f49115fbac24847cf0323ffef1` | [LimboAI upstream](https://github.com/limbonaut/limboai) | `../godot-gdext/gde-limboai/limboai` |
 | Friflo.Engine.ECS | C# source project reference and Godot demo | Local source checkout | <https://github.com/friflo/Friflo.Engine.ECS> | `../godot-gdext/gde-friflo-ecs`, `demos/friflo_ecs` |
 | LiteNetLib + LiteEntitySystem (`gde-litenet`) | Godot transport bridge and managed assemblies (LiteNetLib `2.1.5`, LiteEntitySystem `1.3.0`) | Local integration | <https://github.com/RevenantX/LiteNetLib>, <https://github.com/RevenantX/LiteEntitySystem> | `../godot-gdext/gde-litenet`, `addons/gde_litenet` |
-| `gde-friflo-ln-compat` | C# session node for host-authoritative Friflo entity replication over LiteNet | Local integration | [Module README](../godot-gdext/gde-friflo-ln-compat/README.md) | `../godot-gdext/gde-friflo-ln-compat`, `addons/gde_friflo_ln_compat` |
+| `gde-friflo-ln-compat` | C# session node for host-authoritative Friflo entity replication over LiteNet | Local integration | [Module README](https://github.com/ZSG-Studios/EGP-GDE/blob/master/gde-friflo-ln-compat/README.md) | `../godot-gdext/gde-friflo-ln-compat`, `addons/gde_friflo_ln_compat` |
 | gde-box2d | C++ GDExtension, built with CMake; local changes below | `c5f55cb` (2026-10-18) | <https://github.com/erincatto/godot-box2d> | `../godot-gdext/gde-box2d`, `addons/gde_box2d` |
 | gde-box3d | C++ GDExtension on the gde-box2d design, with the Box3D source | based on gde-box2d `c5f55cb`; Box3D `c49bcc6` (2026-11-30) | <https://github.com/erincatto/godot-box2d>, <https://github.com/erincatto/box3d> | `../godot-gdext/gde-box3d`, `addons/gde_box3d` |
 | gde-boxln-compat | C# only: rollback for networked Box2D and Box3D bodies over LiteEntitySystem | local | its `README.md` and `REFERENCES.md` | `../godot-gdext/gde-boxln-compat`, `addons/gde_boxln-compat` |

@@ -23,3 +23,7 @@ obj/
 *.user
 *.suo
 .vs/
+
+# Installed managed base addon binaries
+/addons/gde_litenet/managed/
+/addons/gde_friflo_ln_compat/managed/

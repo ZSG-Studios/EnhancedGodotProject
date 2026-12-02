@@ -18,7 +18,7 @@ if not exist "!WindowsSdkDir!Include\!WindowsSDKVersion!ucrt\stddef.h" (
   call :find_windows_sdk
   if errorlevel 1 exit /b 1
 )
-set "root=%~dp0.."
+for %%I in ("%~dp0..") do set "root=%%~fI"
 
 if "%module%"=="all" (
   set "modules=box2d box3d litenet boxln-compat limboai opus glaze fastnoise2 gpui"
@@ -37,11 +37,11 @@ for %%m in (!modules!) do (
   if "%%m"=="fastnoise2" (
     set "extra=-DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl"
   )
-  cmake --preset "windows-!config!" -S "!root!\godot-gdext\gde-%%m" !extra!
+  cmake --preset "windows-!config!" -S "!root!\godot-gdext\gde-%%m" "-DGDE_PROJECT_DIR=!root!\egodot-project" !extra!
   if errorlevel 1 (
     set "build_rc=1"
   ) else (
-    cmake --build "!root!\godot-gdext\gde-%%m\build\windows-!config!" -- -j 10
+    cmake --build "!root!\.egp-data\build\gdext\gde-%%m\windows-!config!" -- -j 10
     if errorlevel 1 set "build_rc=1"
   )
 )
@@ -67,12 +67,12 @@ exit /b 0
 
 :install_friflo_bridge
 if not "!build_rc!"=="0" exit /b 0
-set "bridge=%~dp0..\godot-gdext\gde-friflo-ln-compat\src"
+set "bridge=!root!\godot-gdext\gde-friflo-ln-compat\src"
 set "dotnet=dotnet.exe"
 if exist "!ProgramFiles!\dotnet\dotnet.exe" set "dotnet=!ProgramFiles!\dotnet\dotnet.exe"
 if defined DOTNET_ROOT if exist "!DOTNET_ROOT!\dotnet.exe" set "dotnet=!DOTNET_ROOT!\dotnet.exe"
 echo.
 echo === gde-friflo-ln-compat, config !config! ===
-"!dotnet!" build "!bridge!\FrifloLiteNet.csproj" -c !config! --nologo -p:InstallFrifloAddon=true
+"!dotnet!" build "!bridge!\FrifloLiteNet.csproj" -c !config! --artifacts-path "!root!\.egp-data\build\managed\friflo-litenet" --nologo -p:InstallFrifloAddon=true
 if errorlevel 1 set "build_rc=1"
 exit /b 0

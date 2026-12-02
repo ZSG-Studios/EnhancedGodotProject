@@ -85,8 +85,11 @@ public partial class TestBoxLN : Node2D
     private TestPawn _serverPawn = null!;
     private TestPawn? _clientPawn;
     private int _firstFallbackFrame, _fallbackBeforeChurn;
+    private int _alignedSamples, _positiveInputLeadSamples;
+    private float _maxAlignedError;
+    private ulong _fallbackAtUsec;
     private Rid _churnBody;
-    private float _fallbackVisualOffset, _settledVisualOffset;
+    private float _fallbackVisualOffset, _settledVisualOffset = float.PositiveInfinity;
     private bool _churnBodySurvived;
     private BoxLNBodyEntity? _clientCrateEntity, _clientSpinnerEntity;
     private int _crateEntities, _tickerEntities;
@@ -213,12 +216,13 @@ public partial class TestBoxLN : Node2D
         if (_clientPawn != null && _clientDriver.FallbackCorrections > _fallbackBeforeChurn && _frames > ChurnTeleport && _firstFallbackFrame == 0)
         {
             _firstFallbackFrame = _frames;
+            _fallbackAtUsec = Time.GetTicksUsec();
             _fallbackVisualOffset = BodyPosition(_clientPawnBody).DistanceTo(_clientPawn.PresentationTransform.Origin);
             _churnBodySurvived = PhysicsServer2D.BodyGetSpace(_churnBody) == _clientSpace;
         }
-        if (_frames == ChurnEnd + 40 && _clientPawn != null)
+        if (_fallbackAtUsec != 0 && Time.GetTicksUsec() - _fallbackAtUsec >= 250_000 && _clientPawn != null)
         {
-            _settledVisualOffset = BodyPosition(_clientPawnBody).DistanceTo(_clientPawn.PresentationTransform.Origin);
+            _settledVisualOffset = Mathf.Min(_settledVisualOffset, BodyPosition(_clientPawnBody).DistanceTo(_clientPawn.PresentationTransform.Origin));
         }
 
         if (_clientSpinnerEntity != null)
@@ -260,6 +264,15 @@ public partial class TestBoxLN : Node2D
         {
             _minGap = Mathf.Min(_minGap, gap);
             _maxGap = Mathf.Max(_maxGap, gap);
+            if (TryGetPredictionError(out int inputLead, out float error))
+            {
+                _alignedSamples++;
+                if (inputLead > 0)
+                {
+                    _positiveInputLeadSamples++;
+                }
+                _maxAlignedError = Mathf.Max(_maxAlignedError, error);
+            }
         }
         if (_clientDriver.Corrections != _correctionsSeen)
         {
@@ -307,10 +320,11 @@ public partial class TestBoxLN : Node2D
         Check("host pawn is on the ground", Mathf.Abs(serverPawn.Y - (serverCrate.Y + 10f)) < 2f);
         Check("client made a predicted body for its pawn", _clientPawnBody.IsValid);
         GD.Print($"[boxln] after the host moved its pawn alone at frame {TeleportFrame}: first correction at frame {_correctedAt}; the client's lead then stayed between {_minGap:0.00} and {_maxGap:0.00} px");
-        Check("client's predicted pawn is close to the host's", clientPawn.DistanceTo(serverPawn) < 30f);
-        // Socket polling and the headless frame clock can briefly change the lead. The band stays
-        // narrower than the host-only offset, so a missed correction still fails.
-        Check("after host-only moves, the client stays within the prediction lead band", _minGap > -8f && _maxGap < 35f);
+        Check("the client prediction agrees with authority at its own tick",
+            TryGetPredictionError(out int _, out float error) && error < 8f && Mathf.Abs(clientPawn.Y - serverPawn.Y) < 2f);
+        GD.Print($"[boxln] {_alignedSamples} tick-aligned samples, {_positiveInputLeadSamples} with input lead, max X error {_maxAlignedError:F2} px");
+        Check("after host-only moves, pending inputs account for the pawn's prediction lead",
+            _alignedSamples >= 60 && _positiveInputLeadSamples >= 30 && _maxAlignedError < 8f);
         Check("the client corrected its prediction to the host's state", _correctedAt > TeleportFrame && _correctedAt < TeleportFrame + 60);
 
         GD.Print($"[boxln] steps: host {_serverDriver.Steps}, client {_clientDriver.Steps}; client rollbacks rewound {_clientDriver.Rollbacks}, confirmed {_clientDriver.ConfirmedRollbacks}, corrections {_clientDriver.Corrections}, unresolved {_clientDriver.UnresolvedRollbacks}");
@@ -340,6 +354,28 @@ public partial class TestBoxLN : Node2D
         PhysicsServer2D.FreeRid(_serverSpace);
         PhysicsServer2D.FreeRid(_clientSpace);
         GetTree().Quit(_fails);
+    }
+
+    private bool TryGetPredictionError(out int inputLead, out float error)
+    {
+        inputLead = 0;
+        error = float.PositiveInfinity;
+        if (_clientPawn == null || _client.Client is not ClientEntityManager client)
+        {
+            return false;
+        }
+
+        // Tick advances after the live step. Compare the current prediction to the position
+        // transmitted for the acknowledged input tick, then account for each pending input.
+        inputLead = unchecked((short)(client.Tick - 1 - client.LastProcessedTick));
+        if (inputLead < 0 || inputLead >= BoxLNPhysicsDriver.SnapshotCapacity)
+        {
+            return false;
+        }
+        BoxLNBodyState2D authority = _clientPawn.ReadAuthoritativeState();
+        float expected = authority.PosX + inputLead * authority.VelX / client.Tickrate;
+        error = Mathf.Abs(BodyPosition(_clientPawnBody).X - expected);
+        return true;
     }
 
     private static Vector2 BodyPosition(Rid body) => PhysicsServer2D.BodyGetDirectState(body).Transform.Origin;

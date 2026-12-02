@@ -2,7 +2,7 @@
 
 Enhanced Godot Project is a Windows-first Godot 4.8 Mono workspace with a C# game project, a playable preview, and headless readiness scenes. The base integrates Box2D and Box3D physics, Friflo ECS, LiteNet transport and replication, LimboAI, and Opus. Glaze, FastNoise2, and GPUI are optional.
 
-See the [workspace module registry](MODULES.md) for the engine, documentation, and website source forks, as well as exact public dependency pins. See the [game project guide](egodot-project/README.md) for scenes and readiness checks, and the [GDExtension guide](godot-gdext/README.md) for the addon build layout.
+See the [workspace module registry](MODULES.md) for the engine, documentation, and website source forks, as well as exact public dependency pins. See the [game project guide](egodot-project/README.md) for scenes and readiness checks, and the [GDExtension guide](https://github.com/ZSG-Studios/EGP-GDE/tree/master) for the addon build layout.
 
 ## Source boundaries
 
@@ -20,9 +20,15 @@ Development takes place on the `master` branch across the workspace and the EGP 
 
 ## Build inputs
 
-A Windows build needs .NET 10, an x64 Visual Studio Developer Command Prompt, Python with SCons, CMake, and Ninja. The project expects the modified Godot 4.8 Mono editor and its matching NuGet packages under egodot/bin, along with the corresponding godot-cpp and native addon sources at the locations listed in the project guide. The [dependency inventory](DEPENDENCIES.md) records the starting revisions. The EGP engine and affected native module build pins are pending. A fresh clone needs matching sources, editor, and SDK before it can build or run readiness.
+A Windows build needs .NET 10, an x64 Visual Studio Developer Command Prompt, Python with SCons, CMake, and Ninja. The project expects the modified Godot 4.8 Mono editor and its matching NuGet packages under egodot/bin, and the EGP-GDE source under godot-gdext. EGP-GDE owns the nested upstream godot-cpp and vendor submodules. The [dependency inventory](DEPENDENCIES.md) records the starting revisions. A fresh clone needs the recursive submodules and a build of the matching editor and SDK before it can run readiness.
 
-From the repository root, inspect or fetch the currently available pins with PowerShell.
+Initialize the engine, GDExtension source, and nested vendor pins from the root repository.
+
+~~~sh
+git clone --recurse-submodules https://github.com/ZSG-Studios/EnhancedGodotProject.git
+~~~
+
+For an existing clone, run `git submodule update --init --recursive`. The PowerShell bootstrap also supports optional documentation and website reference checkouts.
 
 ```powershell
 .\tools\bootstrap-public.ps1 -Plan
@@ -30,19 +36,19 @@ From the repository root, inspect or fetch the currently available pins with Pow
 .\tools\bootstrap-public.ps1 -AvailableOnly -IncludeReference
 ```
 
-Add `-IncludeOptional` for optional extensions and `-IncludeReference` for the official docs and website source forks. The bootstrap checks out exact commits and stops if an existing checkout differs from its pin. Running it without `-AvailableOnly` stops before making changes while required fork pins are pending.
+Add `-IncludeReference` for the official documentation and website source forks. The bootstrap checks out exact commits and stops if an existing checkout differs from its pin.
 
-When the matching sources are available, build the fork editor and the managed SDK with the scripts under `tools`. Follow the project guide to build the base extensions, import the project, then run `tools/run-readiness.ps1`.
+Build the fork editor and its managed SDK with the scripts under `tools`. Follow the project guide to build the base extensions, import the project, then run `tools/run-readiness.ps1`.
 
 ## Verification and published scope
 
-The isolated engine candidate passed all eight readiness scenes and 162 checks. The custom engine build pin and replacement native build inputs are still pending in the public workspace. An anonymous clone can fetch the currently selected upstream and reference pins. A complete anonymous game build and readiness run remain unverified.
+The matching Windows engine and native build inputs passed 162 checks across all eight readiness scenes in isolated validation. A recursive clone reconstructs the pinned source workspace. Full build verification used isolated Windows staging with the matching editor and SDK.
 
 The publication contains source, license and attribution files, and build inputs. Private or paid asset packs, prebuilts, installed binaries, caches, archives, logs, and local test output are outside the public repository. The official website fork preserves the website source without a deployment.
 
 ## License
 
-[MIT](LICENSE) covers first-party Enhanced Godot Project code. Third-party code, artwork, and other material retain their original licenses. See the component notices and license files, including the [Opus notice](godot-gdext/gde-opus/NOTICE.md), the [LiteNet addon licenses](egodot-project/addons/gde_litenet/licenses), the [LimboAI notices](third-party/limboai), and the [Friflo demo license](egodot-project/demos/friflo_ecs/LICENSE). External dependencies are covered by their own upstream licenses.
+[MIT](LICENSE) covers first-party Enhanced Godot Project code. Third-party code, artwork, and other material retain their original licenses. See the component notices and license files, including the [Opus notice](https://github.com/ZSG-Studios/EGP-GDE/blob/master/gde-opus/NOTICE.md), the [LiteNet addon licenses](egodot-project/addons/gde_litenet/licenses), the [LimboAI notices](third-party/limboai), and the [Friflo demo license](egodot-project/demos/friflo_ecs/LICENSE). External dependencies are covered by their own upstream licenses.
 
 ## Generated workspace data
 

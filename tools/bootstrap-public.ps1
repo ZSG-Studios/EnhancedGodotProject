@@ -1,7 +1,6 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [switch]$AvailableOnly,
-    [switch]$IncludeOptional,
     [switch]$IncludeReference,
     [switch]$Plan
 )
@@ -9,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $all = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'public-dependencies.json') -Raw | ConvertFrom-Json
-$selected = @($all | Where-Object { $_.scope -eq 'base' -or ($_.scope -eq 'optional' -and $IncludeOptional) -or
+$selected = @($all | Where-Object { $_.scope -eq 'base' -or
         ($_.scope -eq 'reference' -and $IncludeReference) })
 $pending = @($selected | Where-Object { $_.pending })
 
@@ -20,10 +19,19 @@ function Invoke-Git {
     }
 }
 
+function Get-SubmodulePin([string]$Path) {
+    $entry = Invoke-Git -C $root ls-tree HEAD -- $Path
+    if ($entry -notmatch '^160000 commit ([0-9a-f]{40})\t') {
+        throw "Missing committed Git submodule at $Path."
+    }
+    $Matches[1]
+}
+
 if ($Plan) {
     foreach ($dependency in $selected) {
         $blockedParent = $pending | Where-Object { $dependency.path.StartsWith($_.path + '/') }
         $status = if ($dependency.pending) { $dependency.pending }
+        elseif ($dependency.submodule) { "Git submodule at $(Get-SubmodulePin $dependency.path)" }
         elseif ($blockedParent) { 'Parent fork commit required' }
         else { $dependency.commit }
         "{0}  {1}" -f $dependency.path, $status
@@ -36,6 +44,26 @@ if ($pending -and !$AvailableOnly) {
 
 foreach ($dependency in $selected) {
     $path = $dependency.path
+    if ($dependency.submodule) {
+        $expected = Get-SubmodulePin $path
+        $destination = Join-Path $root $path
+        if (Test-Path -LiteralPath (Join-Path $destination '.git')) {
+            $head = Invoke-Git -C $destination rev-parse --verify HEAD
+            $nested = @(Invoke-Git -C $root submodule status --recursive -- $path)
+            if ($head -ne $expected -or (Invoke-Git -C $destination status --porcelain) -or
+                ($nested | Where-Object { $_ -match '^[+U]' })) {
+                throw "Existing submodule differs from the clean pin for $path."
+            }
+            if (!($nested | Where-Object { $_ -match '^-' })) {
+                Write-Output "Already at $head  $path"
+                continue
+            }
+        }
+        if ($PSCmdlet.ShouldProcess($path, "Initialize Git submodule $expected")) {
+            Invoke-Git -C $root submodule update --init --recursive --depth 1 -- $path
+        }
+        continue
+    }
     if ($dependency.pending -or ($pending | Where-Object { $path.StartsWith($_.path + '/') })) {
         Write-Verbose "Skipping $path until its fork is available."
         continue

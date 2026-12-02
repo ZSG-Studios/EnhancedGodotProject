@@ -12,7 +12,7 @@ public partial class TestBoxLNRollback3D : Node
     private const int ChurnStart = 170, ChurnTeleport = 180, ChurnEnd = 210;
     private const uint LocalPawnId = 11, RemotePawnId = 12;
     private const float Step = 1f / 60f;
-    private const float Speed = 3f;
+    private const float Speed = 3f, SpinPerTick = 4f * Step, TeleportDistance = 2f;
     private readonly List<Rid> _bodies = new();
     private readonly List<Rid> _shapes = new();
     private readonly List<Rid> _spaces = new();
@@ -22,9 +22,12 @@ public partial class TestBoxLNRollback3D : Node
     private BoxLNBodyEntity3D? _crateEntity;
     private Rid _hostPawnBody, _hostCrate, _clientCrate, _hostRemotePawn, _clientRemotePawn, _churnBody;
     private int _firstFallbackDuringChurn, _fallbackBeforeChurn;
-    private int _frame, _checked, _failed, _correctedAt, _beforeTeleport;
-    private float _visualError, _largestFollowerAngle;
-    private Quaternion? _lastFollowerRotation;
+    private int _frame, _checked, _failed, _correctedAt;
+    private float _firstVisualOffset, _settledVisualOffset = float.PositiveInfinity;
+    private float _teleportZ, _largestSpinArcError;
+    private ushort _firstSpinSample, _lastSpinSample;
+    private int _spinSamples, _interiorSpinSamples, _rewindsBeforeTeleport;
+    private ulong _teleportObservedAt;
 
     private enum EntityId : ushort { Ticker, Crate, Pawn, Controller }
 
@@ -35,8 +38,11 @@ public partial class TestBoxLNRollback3D : Node
 
     private sealed class TestPawn(EntityParams parameters) : BoxLNPawn3D(parameters)
     {
+        public Action<ushort>? BeforeStep;
+
         protected internal override void ApplyCurrentInput()
         {
+            BeforeStep?.Invoke(EntityManager.Tick);
             if (Controller is TestController controller)
             {
                 Vector3 velocity = PhysicsServer3D.BodyGetDirectState(Body).LinearVelocity;
@@ -237,6 +243,8 @@ public partial class TestBoxLNRollback3D : Node
 
         _hostRemotePawn = NewBody(hostSpace, new Vector3(-8, 3, 0), PhysicsServer3D.BodyMode.Rigid, Sphere());
         var remotePawn = _server.Server!.AddEntity<TestPawn>(e => e.NetId.Value = RemotePawnId);
+        remotePawn.BeforeStep = tick => PhysicsServer3D.BodySetState(_hostCrate, PhysicsServer3D.BodyState.Transform,
+            new Transform3D(new Basis(Vector3.Up, SpinPerTick * tick), new Vector3(-3, 3, 0)));
         remotePawn.AttachBody(_serverDriver, _hostRemotePawn);
     }
 
@@ -260,39 +268,28 @@ public partial class TestBoxLNRollback3D : Node
         {
             _fallbackBeforeChurn = _clientDriver.FallbackCorrections;
             Transform3D pose = Pose(_hostPawnBody);
-            pose.Origin += new Vector3(0, 0, 1);
+            pose.Origin += Vector3.Right;
             PhysicsServer3D.BodySetState(_hostPawnBody, PhysicsServer3D.BodyState.Transform, pose);
         }
         if (_frame == TeleportFrame && _hostPawnBody.IsValid)
         {
-            _beforeTeleport = _clientDriver.Corrections;
+            _rewindsBeforeTeleport = _clientDriver.Rollbacks;
             Transform3D hostPose = Pose(_hostPawnBody);
-            hostPose.Origin += new Vector3(2, 0, 0);
+            hostPose.Origin += new Vector3(0, 0, TeleportDistance);
+            _teleportZ = hostPose.Origin.Z;
             PhysicsServer3D.BodySetState(_hostPawnBody, PhysicsServer3D.BodyState.Transform, hostPose);
         }
-        PhysicsServer3D.BodySetState(_hostCrate, PhysicsServer3D.BodyState.Transform,
-            new Transform3D(new Basis(Vector3.Up, 4 * _frame * Step), new Vector3(-3, 3, 0)));
         _server.Update();
         _client.Update();
         if (_frame > ChurnTeleport && _frame <= ChurnEnd && _clientDriver.FallbackCorrections > _fallbackBeforeChurn && _firstFallbackDuringChurn == 0)
         {
             _firstFallbackDuringChurn = _frame;
         }
-        if (_crateEntity != null)
+        if (_crateEntity != null && _client.Client is ClientEntityManager client)
         {
-            Quaternion rotation = _crateEntity.InterpolatedTransform.Basis.GetRotationQuaternion();
-            if (_frame > 55 && _lastFollowerRotation is Quaternion last)
-            {
-                float angle = 2 * Mathf.Acos(Mathf.Clamp(Mathf.Abs(last.Dot(rotation)), 0, 1));
-                _largestFollowerAngle = Mathf.Max(_largestFollowerAngle, angle);
-            }
-            _lastFollowerRotation = rotation;
+            SampleFollowerArc(client);
         }
-        if (_clientPawn != null && _frame > TeleportFrame && _correctedAt == 0 && _clientDriver.Corrections > _beforeTeleport)
-        {
-            _correctedAt = _frame;
-            _visualError = _clientPawn.PresentationTransform3D.Origin.DistanceTo(Pose(_clientPawn.Body).Origin);
-        }
+        SampleCorrection();
         if (_frame < 260)
         {
             return;
@@ -305,19 +302,83 @@ public partial class TestBoxLNRollback3D : Node
             _firstFallbackDuringChurn > ChurnTeleport && _firstFallbackDuringChurn <= ChurnEnd);
         Check("the 3D follower is kinematic", PhysicsServer3D.BodyGetMode(_clientCrate) == PhysicsServer3D.BodyMode.Kinematic);
         Check("the spinning follower interpolates without a quaternion sign jump",
-            _largestFollowerAngle > 0.01f && _largestFollowerAngle < 0.4f);
+            _spinSamples >= 60 && (_lastSpinSample - _firstSpinSample) * SpinPerTick >= Mathf.Tau
+            && _interiorSpinSamples >= 3 && _largestSpinArcError < 0.015f);
         Check("the 3D owner corrects a host-only teleport", _correctedAt > TeleportFrame && _correctedAt < TeleportFrame + 30);
         Check("the 3D world designates an exact rewind and skips confirmed replays",
             _clientDriver.Rollbacks > 0 && _clientDriver.ConfirmedRollbacks > _clientDriver.Rollbacks);
         if (_clientPawn != null)
         {
-            Vector3 host = Pose(_hostPawnBody).Origin, client = Pose(_clientPawn.Body).Origin;
-            Check("corrected physics still predicts ahead of the host", client.X > host.X && client.DistanceTo(host) < 0.5f);
+            var network = _client.Client!;
+            int pending = unchecked((short)(network.Tick - 1 - network.LastProcessedTick));
+            BoxLNBodyState3D authority = _clientPawn.ReadAuthoritativeState();
+            Vector3 current = Pose(_clientPawn.Body).Origin;
+            Vector3 expected = authority.Position + pending * authority.LinearVelocity / network.Tickrate;
+            GD.Print($"[boxln3d] pending inputs {pending}, tick-aligned error {current.DistanceTo(expected):F3}");
+            Check("corrected physics still predicts ahead of the acknowledged tick",
+                pending > 0 && pending < BoxLNPhysicsDriver.SnapshotCapacity && current.X > authority.Position.X
+                && current.DistanceTo(expected) < 0.15f);
             Check("visual smoothing preserves the first rendered pose then converges",
-                _visualError > 0.5f && _clientPawn.PresentationTransform3D.Origin.DistanceTo(client) < 0.01f);
+                _firstVisualOffset > 0.5f && _settledVisualOffset < 0.01f);
         }
-        GD.Print($"[boxln3d] first correction {_correctedAt}, visual offset {_visualError:F3}, largest follower angle {_largestFollowerAngle:F3}, exact replays {_clientDriver.Rollbacks}, confirmed {_clientDriver.ConfirmedRollbacks}, fallback {_clientDriver.FallbackCorrections}");
+        GD.Print($"[boxln3d] first correction {_correctedAt}, visual offset {_firstVisualOffset:F3}, settled Z offset {_settledVisualOffset:F3}, {_spinSamples} spin samples ({_interiorSpinSamples} between their endpoints), max shortest-arc excess {_largestSpinArcError:F3}, exact replays {_clientDriver.Rollbacks}, confirmed {_clientDriver.ConfirmedRollbacks}, fallback {_clientDriver.FallbackCorrections}");
         Finish();
+    }
+
+    private void SampleFollowerArc(ClientEntityManager client)
+    {
+        ushort start = client.RawServerTick;
+        ushort end = client.RawTargetServerTick;
+        if (start < 20 || end == start)
+        {
+            return;
+        }
+
+        // Use the actual snapshot pair the client is interpolating. A long update can
+        // consume several states, so the prior rendered frame is not a valid endpoint.
+        Quaternion from = new(Vector3.Up, SpinPerTick * start);
+        Quaternion to = new(Vector3.Up, SpinPerTick * end);
+        Quaternion actual = _crateEntity!.InterpolatedTransform.Basis.GetRotationQuaternion();
+        float fromDistance = AngleBetween(from, actual);
+        float toDistance = AngleBetween(actual, to);
+        float arcExcess = fromDistance + toDistance - AngleBetween(from, to);
+        _largestSpinArcError = Mathf.Max(_largestSpinArcError, arcExcess);
+        if (fromDistance > 0.005f && toDistance > 0.005f)
+        {
+            _interiorSpinSamples++;
+        }
+        if (_spinSamples++ == 0)
+        {
+            _firstSpinSample = start;
+        }
+        _lastSpinSample = end;
+    }
+
+    private static float AngleBetween(Quaternion a, Quaternion b) =>
+        2 * Mathf.Acos(Mathf.Clamp(Mathf.Abs(a.Dot(b)), 0, 1));
+
+    private void SampleCorrection()
+    {
+        if (_clientPawn == null || _frame <= TeleportFrame)
+        {
+            return;
+        }
+        float z = Pose(_clientPawn.Body).Origin.Z;
+        if (Mathf.Abs(z - _teleportZ) >= 0.05f)
+        {
+            return;
+        }
+        float offset = Mathf.Abs(_clientPawn.PresentationTransform3D.Origin.Z - z);
+        if (_correctedAt == 0 && _clientDriver.Rollbacks > _rewindsBeforeTeleport)
+        {
+            _correctedAt = _frame;
+            _teleportObservedAt = Time.GetTicksUsec();
+            _firstVisualOffset = offset;
+        }
+        if (_teleportObservedAt != 0 && Time.GetTicksUsec() - _teleportObservedAt >= 250_000)
+        {
+            _settledVisualOffset = Mathf.Min(_settledVisualOffset, offset);
+        }
     }
 
     private Rid NewSpace()

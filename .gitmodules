@@ -1,0 +1,8 @@
+[submodule "egodot"]
+	path = egodot
+	url = https://github.com/ZSG-Studios/EGP-Engine.git
+	shallow = true
+[submodule "godot-gdext"]
+	path = godot-gdext
+	url = https://github.com/ZSG-Studios/EGP-GDE.git
+	shallow = true
