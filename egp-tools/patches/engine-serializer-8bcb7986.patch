@@ -1,0 +1,1438 @@
+diff --git a/README.md b/README.md
+index 1eaa28a7086adb609a950fb62bb0abec5d0401ee..9c4d9d50fe233bfdb70942bc6fd32d7d5919e120 100644
+--- a/README.md
++++ b/README.md
+@@ -39,13 +39,15 @@ For integration checks, the workspace expects this engine checkout at `egodot/`.
+ .\tools\run-readiness.ps1
+ ```
+ 
++The serializer update to upstream revision `8bcb7986fa6b` retains text resource formats through 4. A Windows x64 Mono build with Direct3D 12 and AccessKit disabled passed 9 text serialization checks and 88 checks across four socket-free Base readiness scenes.
++
+ The Windows validation of engine commit `858acc2f07df` linked the Mono editor with Direct3D 12 and AccessKit enabled. The rebuilt SDK passed all 43 source-generator tests, and the workspace readiness suite passed 162 checks across eight scenes.
+ 
+ ## Repositories and attribution
+ 
+ - [Enhanced Godot Project workspace](https://github.com/ZSG-Studios/EnhancedGodotProject) has build tooling, addon integrations, and readiness scenes.
+ - [Engine fork](https://github.com/ZSG-Studios/EGP-Engine), [documentation fork](https://github.com/ZSG-Studios/EGP-Docs), and [website fork](https://github.com/ZSG-Studios/EGP-Website) are separate GitHub repositories. Engine development uses `master`.
+-- This engine derives from [Godot Engine](https://github.com/godotengine/godot) at upstream revision [`40be60ed71f4`](https://github.com/godotengine/godot/commit/40be60ed71f431c4907e4e3f82607fd2d62f4387). The upstream [MIT license](LICENSE.txt), [copyright notices](COPYRIGHT.txt), and [contributors](AUTHORS.md) are included.
++- This engine derives from [Godot Engine](https://github.com/godotengine/godot) at upstream revision [`8bcb7986fa6b`](https://github.com/godotengine/godot/commit/8bcb7986fa6b08727bac7d1db32920af445bf508). The upstream [MIT license](LICENSE.txt), [copyright notices](COPYRIGHT.txt), and [contributors](AUTHORS.md) are included.
+ 
+ <details>
+ <summary>Original upstream Godot README</summary>
+diff --git a/scene/resources/resource_format_text.cpp b/scene/resources/resource_format_text.cpp
+index 420791528d50b337795bfcea5075378a46c3da8b..6c1b93045b8c4886ee384fde525ee456cc3d979f 100644
+--- a/scene/resources/resource_format_text.cpp
++++ b/scene/resources/resource_format_text.cpp
+@@ -37,7 +37,6 @@
+ #include "core/object/class_db.h"
+ #include "core/object/script_language.h"
+ #include "scene/property_utils.h"
+-#include "scene/resources/packed_scene.h"
+ 
+ String ResourceLoaderText::_get_error_string() {
+ 	return vformat("%s:%d - Parse Error: %s.", res_path, lines, error_text);
+@@ -183,7 +182,12 @@ Error ResourceLoaderText::_parse_ext_resource(VariantParser::Stream *p_stream, R
+ 	return err;
+ }
+ 
+-Ref<PackedScene> ResourceLoaderText::_parse_node_tag(const Ref<PackedScene> &p_current_scene, VariantParser::ResourceParser &p_parser) {
++Ref<PackedScene> ResourceLoaderText::_parse_node_tag(VariantParser::ResourceParser &parser) {
++	Ref<PackedScene> packed_scene = ResourceLoader::get_resource_ref_override(local_path);
++	if (packed_scene.is_null()) {
++		packed_scene.instantiate();
++	}
++
+ 	while (true) {
+ 		if (next_tag.name == "node") {
+ 			int parent = -1;
+@@ -195,7 +199,7 @@ Ref<PackedScene> ResourceLoaderText::_parse_node_tag(const Ref<PackedScene> &p_c
+ 			int unique_id = Node::UNIQUE_SCENE_ID_UNASSIGNED;
+ 
+ 			if (next_tag.fields.has("name")) {
+-				name = p_current_scene->get_state()->add_name(next_tag.fields["name"]);
++				name = packed_scene->get_state()->add_name(next_tag.fields["name"]);
+ 			} else {
+ 				error = ERR_FILE_CORRUPT;
+ 				error_text = "Missing 'name' field from node tag";
+@@ -209,14 +213,14 @@ Ref<PackedScene> ResourceLoaderText::_parse_node_tag(const Ref<PackedScene> &p_c
+ 				if (next_tag.fields.has("parent_id_path")) {
+ 					np_id = next_tag.fields["parent_id_path"];
+ 				}
+-				parent = p_current_scene->get_state()->add_node_path(np, np_id);
++				parent = packed_scene->get_state()->add_node_path(np, np_id);
+ 			}
+ 			if (next_tag.fields.has("unique_id")) {
+ 				unique_id = next_tag.fields["unique_id"];
+ 			}
+ 
+ 			if (next_tag.fields.has("type")) {
+-				type = p_current_scene->get_state()->add_name(next_tag.fields["type"]);
++				type = packed_scene->get_state()->add_name(next_tag.fields["type"]);
+ 			} else {
+ 				type = SceneState::TYPE_INSTANTIATED; //no type? assume this was instantiated
+ 			}
+@@ -231,10 +235,10 @@ Ref<PackedScene> ResourceLoaderText::_parse_node_tag(const Ref<PackedScene> &p_c
+ 			}
+ 
+ 			if (next_tag.fields.has("instance")) {
+-				instance = p_current_scene->get_state()->add_value(next_tag.fields["instance"]);
++				instance = packed_scene->get_state()->add_value(next_tag.fields["instance"]);
+ 
+-				if (p_current_scene->get_state()->get_node_count() == 0 && parent == -1) {
+-					p_current_scene->get_state()->set_base_scene(instance);
++				if (packed_scene->get_state()->get_node_count() == 0 && parent == -1) {
++					packed_scene->get_state()->set_base_scene(instance);
+ 					instance = -1;
+ 				}
+ 			}
+@@ -242,9 +246,9 @@ Ref<PackedScene> ResourceLoaderText::_parse_node_tag(const Ref<PackedScene> &p_c
+ 			if (next_tag.fields.has("instance_placeholder")) {
+ 				String path = next_tag.fields["instance_placeholder"];
+ 
+-				int path_v = p_current_scene->get_state()->add_value(path);
++				int path_v = packed_scene->get_state()->add_value(path);
+ 
+-				if (p_current_scene->get_state()->get_node_count() == 0) {
++				if (packed_scene->get_state()->get_node_count() == 0) {
+ 					error = ERR_FILE_CORRUPT;
+ 					error_text = "Instance Placeholder can't be used for inheritance";
+ 					ERR_FAIL_V_MSG(Ref<PackedScene>(), _get_error_string());
+@@ -258,7 +262,7 @@ Ref<PackedScene> ResourceLoaderText::_parse_node_tag(const Ref<PackedScene> &p_c
+ 				if (next_tag.fields.has("owner_uid_path")) {
+ 					np_id = next_tag.fields["owner_uid_path"];
+ 				}
+-				owner = p_current_scene->get_state()->add_node_path(next_tag.fields["owner"], np_id);
++				owner = packed_scene->get_state()->add_node_path(next_tag.fields["owner"], np_id);
+ 			} else {
+ 				if (parent != -1 && !(type == SceneState::TYPE_INSTANTIATED && instance == -1)) {
+ 					owner = 0; //if no owner, owner is root
+@@ -269,12 +273,12 @@ Ref<PackedScene> ResourceLoaderText::_parse_node_tag(const Ref<PackedScene> &p_c
+ 				index = next_tag.fields["index"];
+ 			}
+ 
+-			int node_id = p_current_scene->get_state()->add_node(parent, owner, type, name, instance, index, unique_id);
++			int node_id = packed_scene->get_state()->add_node(parent, owner, type, name, instance, index, unique_id);
+ 
+ 			if (next_tag.fields.has("groups")) {
+ 				Array groups = next_tag.fields["groups"];
+ 				for (const Variant &group : groups) {
+-					p_current_scene->get_state()->add_node_group(node_id, p_current_scene->get_state()->add_name(group));
++					packed_scene->get_state()->add_node_group(node_id, packed_scene->get_state()->add_name(group));
+ 				}
+ 			}
+ 
+@@ -282,7 +286,7 @@ Ref<PackedScene> ResourceLoaderText::_parse_node_tag(const Ref<PackedScene> &p_c
+ 				String assign;
+ 				Variant value;
+ 
+-				error = VariantParser::parse_tag_assign_eof(&stream, lines, error_text, next_tag, assign, value, &p_parser);
++				error = VariantParser::parse_tag_assign_eof(&stream, lines, error_text, next_tag, assign, value, &parser);
+ 
+ 				// ERR_FILE_MISSING_DEPENDENCIES = Resource loading error, just skip it.
+ 				if (error && error != ERR_FILE_MISSING_DEPENDENCIES) {
+@@ -292,14 +296,14 @@ Ref<PackedScene> ResourceLoaderText::_parse_node_tag(const Ref<PackedScene> &p_c
+ 							vformat("Parse Error: %s. [Resource file %s:%d]", error_names[error], res_path, lines));
+ 
+ 					error = OK;
+-					return p_current_scene;
++					return packed_scene;
+ 				}
+ 
+ 				if (!assign.is_empty()) {
+ 					StringName assign_name = assign;
+-					int nameidx = p_current_scene->get_state()->add_name(assign_name);
+-					int valueidx = p_current_scene->get_state()->add_value(value);
+-					p_current_scene->get_state()->add_node_property(node_id, nameidx, valueidx, path_properties.has(assign_name));
++					int nameidx = packed_scene->get_state()->add_name(assign_name);
++					int valueidx = packed_scene->get_state()->add_value(value);
++					packed_scene->get_state()->add_node_property(node_id, nameidx, valueidx, path_properties.has(assign_name));
+ 					//it's assignment
+ 				} else if (!next_tag.name.is_empty()) {
+ 					break;
+@@ -362,24 +366,24 @@ Ref<PackedScene> ResourceLoaderText::_parse_node_tag(const Ref<PackedScene> &p_c
+ 
+ 			Vector<int> bind_ints;
+ 			for (const Variant &bind : binds) {
+-				bind_ints.push_back(p_current_scene->get_state()->add_value(bind));
++				bind_ints.push_back(packed_scene->get_state()->add_value(bind));
+ 			}
+ 
+-			p_current_scene->get_state()->add_connection(
+-					p_current_scene->get_state()->add_node_path(from.simplified(), from_id),
+-					p_current_scene->get_state()->add_node_path(to.simplified(), to_id),
+-					p_current_scene->get_state()->add_name(signal),
+-					p_current_scene->get_state()->add_name(method),
++			packed_scene->get_state()->add_connection(
++					packed_scene->get_state()->add_node_path(from.simplified(), from_id),
++					packed_scene->get_state()->add_node_path(to.simplified(), to_id),
++					packed_scene->get_state()->add_name(signal),
++					packed_scene->get_state()->add_name(method),
+ 					flags,
+ 					unbinds,
+ 					bind_ints);
+ 
+-			error = VariantParser::parse_tag(&stream, lines, error_text, next_tag, &p_parser);
++			error = VariantParser::parse_tag(&stream, lines, error_text, next_tag, &parser);
+ 
+ 			if (error) {
+ 				ERR_FAIL_COND_V_MSG(error != ERR_FILE_EOF, Ref<PackedScene>(), _get_error_string());
+ 				error = OK;
+-				return p_current_scene;
++				return packed_scene;
+ 			}
+ 		} else if (next_tag.name == "editable") {
+ 			if (!next_tag.fields.has("path")) {
+@@ -390,18 +394,15 @@ Ref<PackedScene> ResourceLoaderText::_parse_node_tag(const Ref<PackedScene> &p_c
+ 
+ 			NodePath path = next_tag.fields["path"];
+ 
+-			p_current_scene->get_state()->add_editable_instance(path.simplified());
++			packed_scene->get_state()->add_editable_instance(path.simplified());
+ 
+-			error = VariantParser::parse_tag(&stream, lines, error_text, next_tag, &p_parser);
++			error = VariantParser::parse_tag(&stream, lines, error_text, next_tag, &parser);
+ 
+ 			if (error) {
+ 				ERR_FAIL_COND_V_MSG(error != ERR_FILE_EOF, Ref<PackedScene>(), _get_error_string());
+ 				error = OK;
+-				return p_current_scene;
++				return packed_scene;
+ 			}
+-			// If it's a nested packed scene, and there's a resource after, we return without errors.
+-		} else if (p_current_scene != packed_scene && (next_tag.name == "sub_resource" || next_tag.name == "resource")) {
+-			return p_current_scene;
+ 		} else {
+ 			error = ERR_FILE_CORRUPT;
+ 			error_text = vformat("Unknown tag '%s' in file", next_tag.name);
+@@ -618,7 +619,6 @@ Error ResourceLoaderText::load() {
+ 
+ 		Dictionary missing_resource_properties;
+ 
+-		bool has_bundled = false;
+ 		while (true) {
+ 			String assign;
+ 			Variant value;
+@@ -627,11 +627,6 @@ Error ResourceLoaderText::load() {
+ 
+ 			ERR_FAIL_COND_V_MSG(error, error, _get_error_string());
+ 
+-			// We check if _bundled is in the embedded scene to provide backwards compatibility.
+-			if (assign == "_bundled") {
+-				has_bundled = true;
+-			}
+-
+ 			if (!assign.is_empty()) {
+ 				if (do_assign) {
+ 					bool set_valid = true;
+@@ -676,28 +671,8 @@ Error ResourceLoaderText::load() {
+ 						res->set(assign, value);
+ 					}
+ 				}
++				//it's assignment
+ 			} else if (!next_tag.name.is_empty()) {
+-				// Current resource is already cached, we need to consume the tags until we find another sub_resource or resource.
+-				if (!do_assign) {
+-					while (true) {
+-						error = VariantParser::parse_tag(&stream, lines, error_text, next_tag, &rp);
+-						if (error) {
+-							if (error == ERR_FILE_EOF) {
+-								error_text = "Expected [resource] or [sub_resource] field not found";
+-							} else {
+-								error_text = "File is corrupt after trying to parse cached resource";
+-							}
+-							ERR_FAIL_V_MSG(error, _get_error_string());
+-						}
+-
+-						if (next_tag.name == "resource" || next_tag.name == "sub_resource") {
+-							break;
+-						}
+-					}
+-				} else if (type == "PackedScene" && !has_bundled && next_tag.name == "node") {
+-					res = _parse_node_tag(res, rp);
+-				}
+-
+ 				error = OK;
+ 				break;
+ 			} else {
+@@ -716,54 +691,53 @@ Error ResourceLoaderText::load() {
+ 		}
+ 	}
+ 
+-	if (is_scene) {
+-		packed_scene = ResourceLoader::get_resource_ref_override(local_path);
+-		if (packed_scene.is_null()) {
+-			packed_scene.instantiate();
+-		}
+-	}
+-
+ 	while (true) {
+ 		if (next_tag.name != "resource") {
+ 			break;
+ 		}
+ 
++		if (is_scene) {
++			error_text = "Unexpected 'resource' tag in a scene file";
++			ERR_PRINT(_get_error_string());
++			error = ERR_FILE_CORRUPT;
++			return error;
++		}
++
+ 		Ref<MissingResource> missing_resource;
+-		if (!is_scene) {
+-			resource = ResourceLoader::get_resource_ref_override(local_path);
+-			if (resource.is_null()) {
+-				Ref<Resource> cache = ResourceCache::get_ref(local_path);
+-				if (cache_mode == ResourceFormatLoader::CACHE_MODE_REPLACE && cache.is_valid() && cache->get_class() == res_type) {
+-					cache->reset_state();
+-					resource = cache;
+-				}
+ 
+-				if (resource.is_null()) {
+-					Object *obj = ClassDB::instantiate(res_type);
+-					if (!obj) {
+-						if (ResourceLoader::is_creating_missing_resources_if_class_unavailable_enabled()) {
+-							missing_resource = memnew(MissingResource);
+-							missing_resource->set_original_class(res_type);
+-							missing_resource->set_recording_properties(true);
+-							obj = missing_resource.ptr();
+-						} else {
+-							error_text = vformat("Can't create sub resource of type '%s'", res_type);
+-							ERR_PRINT(_get_error_string());
+-							error = ERR_FILE_CORRUPT;
+-							return error;
+-						}
+-					}
++		resource = ResourceLoader::get_resource_ref_override(local_path);
++		if (resource.is_null()) {
++			Ref<Resource> cache = ResourceCache::get_ref(local_path);
++			if (cache_mode == ResourceFormatLoader::CACHE_MODE_REPLACE && cache.is_valid() && cache->get_class() == res_type) {
++				cache->reset_state();
++				resource = cache;
++			}
+ 
+-					Resource *r = Object::cast_to<Resource>(obj);
+-					if (!r) {
+-						error_text = vformat("Can't create sub resource of type '%s' as it's not a resource type", res_type);
++			if (resource.is_null()) {
++				Object *obj = ClassDB::instantiate(res_type);
++				if (!obj) {
++					if (ResourceLoader::is_creating_missing_resources_if_class_unavailable_enabled()) {
++						missing_resource = memnew(MissingResource);
++						missing_resource->set_original_class(res_type);
++						missing_resource->set_recording_properties(true);
++						obj = missing_resource.ptr();
++					} else {
++						error_text = vformat("Can't create sub resource of type '%s'", res_type);
+ 						ERR_PRINT(_get_error_string());
+ 						error = ERR_FILE_CORRUPT;
+ 						return error;
+ 					}
++				}
+ 
+-					resource = Ref<Resource>(r);
++				Resource *r = Object::cast_to<Resource>(obj);
++				if (!r) {
++					error_text = vformat("Can't create sub resource of type '%s' as it's not a resource type", res_type);
++					ERR_PRINT(_get_error_string());
++					error = ERR_FILE_CORRUPT;
++					return error;
+ 				}
++
++				resource = Ref<Resource>(r);
+ 			}
+ 		}
+ 
+@@ -775,17 +749,8 @@ Error ResourceLoaderText::load() {
+ 
+ 			error = VariantParser::parse_tag_assign_eof(&stream, lines, error_text, next_tag, assign, value, &rp);
+ 
+-			bool empty_assign = assign.is_empty();
+ 			if (error) {
+-				if (error == ERR_FILE_EOF) {
+-					if (is_scene) {
+-						error_text = "Scene files need to have at least one node. None was found.";
+-						error = ERR_FILE_CORRUPT;
+-						ERR_PRINT(_get_error_string());
+-						return error;
+-					}
+-
+-				} else {
++				if (error != ERR_FILE_EOF) {
+ 					ERR_PRINT(_get_error_string());
+ 					return error;
+ 				}
+@@ -802,7 +767,7 @@ Error ResourceLoaderText::load() {
+ 				break;
+ 			}
+ 
+-			if (!empty_assign) {
++			if (!assign.is_empty()) {
+ 				bool set_valid = true;
+ 
+ 				if (value.get_type() == Variant::OBJECT && missing_resource.is_null() && ResourceLoader::is_creating_missing_resources_if_class_unavailable_enabled()) {
+@@ -842,14 +807,10 @@ Error ResourceLoaderText::load() {
+ 				}
+ 
+ 				if (set_valid) {
+-					if (is_scene) {
+-						packed_scene->set(assign, value);
+-					} else {
+-						resource->set(assign, value);
+-					}
++					resource->set(assign, value);
+ 				}
+ 				//it's assignment
+-			} else if (!is_scene && !next_tag.name.is_empty()) {
++			} else if (!next_tag.name.is_empty()) {
+ 				error = ERR_FILE_CORRUPT;
+ 				error_text = "Extra tag found when parsing main resource file";
+ 				ERR_FAIL_V_MSG(error, _get_error_string());
+@@ -869,17 +830,12 @@ Error ResourceLoaderText::load() {
+ 		}
+ 
+ 		if (!missing_resource_properties.is_empty()) {
+-			if (is_scene) {
+-				packed_scene->set_meta(META_MISSING_RESOURCES, missing_resource_properties);
+-			} else {
+-				resource->set_meta(META_MISSING_RESOURCES, missing_resource_properties);
+-			}
++			resource->set_meta(META_MISSING_RESOURCES, missing_resource_properties);
+ 		}
+ 
+-		if (!is_scene) {
+-			error = OK;
+-			return error;
+-		}
++		error = OK;
++
++		return error;
+ 	}
+ 
+ 	//for scene files
+@@ -892,7 +848,7 @@ Error ResourceLoaderText::load() {
+ 			return error;
+ 		}
+ 
+-		packed_scene = _parse_node_tag(packed_scene, rp);
++		Ref<PackedScene> packed_scene = _parse_node_tag(rp);
+ 
+ 		if (packed_scene.is_null()) {
+ 			return error;
+@@ -1637,55 +1593,6 @@ String ResourceFormatSaverTextInstance::_write_resource(const Ref<Resource> &res
+ 	}
+ }
+ 
+-bool ResourceFormatSaverTextInstance::get_serializable_resource_property_value(const Ref<Resource> &p_res, const PropertyInfo &p_pi, bool p_is_scene, const Dictionary &p_missing_resource_properties, Variant &r_value) const {
+-	if (skip_editor && p_pi.name.begins_with("__editor")) {
+-		return false;
+-	}
+-
+-	if (p_pi.name == META_PROPERTY_MISSING_RESOURCES) {
+-		return false;
+-	}
+-
+-	if (p_is_scene && p_pi.name == "_bundled") {
+-		return false;
+-	}
+-
+-	if (p_pi.usage & PROPERTY_USAGE_STORAGE || p_missing_resource_properties.has(p_pi.name)) {
+-		if (p_pi.usage & PROPERTY_USAGE_RESOURCE_NOT_PERSISTENT) {
+-			NonPersistentKey npk;
+-			npk.base = p_res;
+-			npk.property = p_pi.name;
+-			if (non_persistent_map.has(npk)) {
+-				r_value = non_persistent_map[npk];
+-			}
+-		} else {
+-			r_value = p_res->get(p_pi.name);
+-		}
+-
+-		if (p_pi.type == Variant::OBJECT && p_missing_resource_properties.has(p_pi.name)) {
+-			// Was this missing resource overridden? If so do not save the old value.
+-			Ref<Resource> ures = r_value;
+-			if (ures.is_null()) {
+-				r_value = p_missing_resource_properties[p_pi.name];
+-			}
+-		}
+-
+-		bool is_script = p_pi.name == "script";
+-		Variant default_value = is_script ? Variant() : PropertyUtils::get_property_default_value(p_res.ptr(), p_pi.name);
+-
+-		if (default_value.get_type() != Variant::NIL && bool(Variant::evaluate(Variant::OP_EQUAL, r_value, default_value))) {
+-			return false;
+-		}
+-
+-		if (p_pi.type == Variant::OBJECT && r_value.is_zero() && !(p_pi.usage & PROPERTY_USAGE_STORE_IF_NULL)) {
+-			return false;
+-		}
+-
+-		return true;
+-	}
+-	return false;
+-}
+-
+ void ResourceFormatSaverTextInstance::_find_resources(const Variant &p_variant, bool p_main) {
+ 	switch (p_variant.get_type()) {
+ 		case Variant::OBJECT: {
+@@ -1750,27 +1657,6 @@ void ResourceFormatSaverTextInstance::_find_resources(const Variant &p_variant,
+ 
+ 			saved_resources.push_back(res); // Saved after, so the children it needs are available when loaded
+ 
+-			// If we're saving this resource as a scene, and if it has metadata or other embedded PackedScenes, upgrade the format version.
+-			if (save_format_version < ResourceLoaderText::FORMAT_VERSION_WITH_SCENE_EMBED && packed_scene.is_valid()) {
+-				if (Ref<PackedScene>(res).is_valid()) {
+-					// Embedded PackedScene
+-					if (!p_main) {
+-						save_format_version = ResourceLoaderText::FORMAT_VERSION_WITH_SCENE_EMBED;
+-					} else if (res->get_class() != "PackedScene" || res->get_script_instance() != nullptr) {
+-						// Main scene is a derived class of PackedScene or has a script instance (checking here to avoid the more expensive checks in the else block)
+-						save_format_version = ResourceLoaderText::FORMAT_VERSION_WITH_SCENE_EMBED;
+-					} else { // Main scene, check if it has serialized non-'_bundled' properties.
+-						Dictionary missing_resource_properties = res->get_meta(META_MISSING_RESOURCES, Dictionary());
+-						for (const PropertyInfo &pi : property_list) {
+-							Variant value;
+-							if (get_serializable_resource_property_value(res, pi, true, missing_resource_properties, value)) {
+-								save_format_version = ResourceLoaderText::FORMAT_VERSION_WITH_SCENE_EMBED;
+-								break;
+-							}
+-						}
+-					}
+-				}
+-			}
+ 		} break;
+ 		case Variant::ARRAY: {
+ 			Array varray = p_variant;
+@@ -1793,14 +1679,12 @@ void ResourceFormatSaverTextInstance::_find_resources(const Variant &p_variant,
+ 		} break;
+ 		case Variant::PACKED_BYTE_ARRAY: {
+ 			// Balance between compatibility and performance.
+-			if (save_format_version < ResourceLoaderText::FORMAT_VERSION_HAS_NEW_VARIANTS && p_variant.operator PackedByteArray().size() > 64) {
+-				save_format_version = ResourceLoaderText::FORMAT_VERSION_HAS_NEW_VARIANTS;
++			if (use_compat && p_variant.operator PackedByteArray().size() > 64) {
++				use_compat = false;
+ 			}
+ 		} break;
+ 		case Variant::PACKED_VECTOR4_ARRAY: {
+-			if (save_format_version < ResourceLoaderText::FORMAT_VERSION_HAS_NEW_VARIANTS) {
+-				save_format_version = ResourceLoaderText::FORMAT_VERSION_HAS_NEW_VARIANTS;
+-			}
++			use_compat = false;
+ 		} break;
+ 		default: {
+ 		}
+@@ -1816,153 +1700,6 @@ static String _resource_get_class(Ref<Resource> p_resource) {
+ 	}
+ }
+ 
+-void ResourceFormatSaverTextInstance::_parse_nodes(const Ref<PackedScene> &curr_scene, const Ref<FileAccess> &p_file) {
+-	// If this is a scene, save nodes and connections!
+-	Ref<SceneState> state = curr_scene->get_state();
+-	for (int i = 0; i < state->get_node_count(); i++) {
+-		StringName type = state->get_node_type(i);
+-		StringName name = state->get_node_name(i);
+-		int index = state->get_node_index(i);
+-		int unique_id = state->get_node_unique_id(i);
+-		NodePath parent_path = state->get_node_path(i, true);
+-		PackedInt32Array parent_id_path = state->get_node_parent_id_path(i);
+-		PackedInt32Array owner_id_path = state->get_node_owner_id_path(i);
+-		NodePath owner = state->get_node_owner_path(i);
+-		Ref<PackedScene> instance = state->get_node_instance(i);
+-		String instance_placeholder = state->get_node_instance_placeholder(i);
+-		Vector<StringName> groups = state->get_node_groups(i);
+-		Vector<String> deferred_node_paths = state->get_node_deferred_nodepath_properties(i);
+-
+-		String header = "[node";
+-		header += " name=\"" + String(name).c_escape() + "\"";
+-		if (type != StringName()) {
+-			header += " type=\"" + String(type) + "\"";
+-		}
+-		if (parent_path != NodePath()) {
+-			header += " parent=\"" + String(parent_path.simplified()).c_escape() + "\"";
+-			if (parent_id_path.size()) {
+-				header += " parent_id_path=" + Variant(parent_id_path).get_construct_string();
+-			}
+-		}
+-
+-		if (owner != NodePath() && owner != NodePath(".")) {
+-			header += " owner=\"" + String(owner.simplified()).c_escape() + "\"";
+-			if (owner_id_path.size()) {
+-				header += " owner_uid_path=" + Variant(owner_id_path).get_construct_string();
+-			}
+-		}
+-		if (index >= 0) {
+-			header += " index=\"" + itos(index) + "\"";
+-		}
+-
+-		if (unique_id != Node::UNIQUE_SCENE_ID_UNASSIGNED) {
+-			header += " unique_id=" + itos(unique_id) + "";
+-		}
+-
+-		if (deferred_node_paths.size()) {
+-			header += " node_paths=" + Variant(deferred_node_paths).get_construct_string();
+-		}
+-
+-		if (groups.size()) {
+-			// Write all groups on the same line as they're part of a section header.
+-			// This improves readability while not impacting VCS friendliness too much,
+-			// since it's rare to have more than 5 groups assigned to a single node.
+-			groups.sort_custom<StringName::AlphCompare>();
+-			String sgroups = " groups=[";
+-			for (int j = 0; j < groups.size(); j++) {
+-				sgroups += "\"" + String(groups[j]).c_escape() + "\"";
+-				if (j < groups.size() - 1) {
+-					sgroups += ", ";
+-				}
+-			}
+-			sgroups += "]";
+-			header += sgroups;
+-		}
+-
+-		p_file->store_string(header);
+-
+-		if (!instance_placeholder.is_empty()) {
+-			String vars;
+-			p_file->store_string(" instance_placeholder=");
+-			VariantWriter::write_to_string(instance_placeholder, vars, true, _write_resources, this, use_compat());
+-			p_file->store_string(vars);
+-		}
+-
+-		if (instance.is_valid()) {
+-			String vars;
+-			p_file->store_string(" instance=");
+-			VariantWriter::write_to_string(instance, vars, true, _write_resources, this, use_compat());
+-			p_file->store_string(vars);
+-		}
+-
+-		p_file->store_line("]");
+-
+-		for (int j = 0; j < state->get_node_property_count(i); j++) {
+-			String vars;
+-			VariantWriter::write_to_string(state->get_node_property_value(i, j), vars, true, _write_resources, this, use_compat());
+-
+-			p_file->store_string(String(state->get_node_property_name(i, j)).property_name_encode() + " = " + vars + "\n");
+-		}
+-
+-		if (i < state->get_node_count() - 1) {
+-			p_file->store_line(String());
+-		}
+-	}
+-
+-	for (int i = 0; i < state->get_connection_count(); i++) {
+-		if (i == 0) {
+-			p_file->store_line("");
+-		}
+-
+-		String connstr = "[connection";
+-		connstr += " signal=\"" + String(state->get_connection_signal(i)).c_escape() + "\"";
+-		connstr += " from=\"" + String(state->get_connection_source(i).simplified()).c_escape() + "\"";
+-		connstr += " to=\"" + String(state->get_connection_target(i).simplified()).c_escape() + "\"";
+-		connstr += " method=\"" + String(state->get_connection_method(i)).c_escape() + "\"";
+-		int flags = state->get_connection_flags(i);
+-		if (flags != Object::CONNECT_PERSIST) {
+-			connstr += " flags=" + itos(flags);
+-		}
+-
+-		{
+-			PackedInt32Array from_idp = state->get_connection_source_id_path(i);
+-			if (from_idp.size()) {
+-				connstr += " from_uid_path=" + Variant(from_idp).get_construct_string();
+-			}
+-		}
+-
+-		{
+-			PackedInt32Array to_idp = state->get_connection_target_id_path(i);
+-			if (to_idp.size()) {
+-				connstr += " to_uid_path=" + Variant(to_idp).get_construct_string();
+-			}
+-		}
+-
+-		int unbinds = state->get_connection_unbinds(i);
+-		if (unbinds > 0) {
+-			connstr += " unbinds=" + itos(unbinds);
+-		}
+-
+-		Array binds = state->get_connection_binds(i);
+-		p_file->store_string(connstr);
+-		if (binds.size()) {
+-			String vars;
+-			VariantWriter::write_to_string(binds, vars, true, _write_resources, this, use_compat());
+-			p_file->store_string(" binds= " + vars);
+-		}
+-
+-		p_file->store_line("]");
+-	}
+-
+-	Vector<NodePath> editable_instances = state->get_editable_instances();
+-	for (int i = 0; i < editable_instances.size(); i++) {
+-		if (i == 0) {
+-			p_file->store_line("");
+-		}
+-		p_file->store_line("[editable path=\"" + editable_instances[i].operator String().c_escape() + "\"]");
+-	}
+-}
+-
+ Error ResourceFormatSaverTextInstance::save(const String &p_path, const Ref<Resource> &p_resource, uint32_t p_flags) {
+ 	Resource::seed_scene_unique_id(p_path.hash()); // Seeding for save path should make it deterministic for importers.
+ 
+@@ -1986,7 +1723,7 @@ Error ResourceFormatSaverTextInstance::save(const String &p_path, const Ref<Reso
+ 	}
+ 
+ 	// Save resources.
+-	save_format_version = ResourceLoaderText::FORMAT_VERSION_COMPAT; // _find_resources() changes this.
++	use_compat = true; // _find_resources() changes this.
+ 	_find_resources(p_resource, true);
+ 
+ 	if (packed_scene.is_valid()) {
+@@ -2014,7 +1751,7 @@ Error ResourceFormatSaverTextInstance::save(const String &p_path, const Ref<Reso
+ 			}
+ 		}
+ 
+-		title += "format=" + itos(save_format_version) + "";
++		title += "format=" + itos(use_compat ? ResourceLoaderText::FORMAT_VERSION_COMPAT : ResourceLoaderText::FORMAT_VERSION) + "";
+ 
+ 		ResourceUID::ID uid = ResourceSaver::get_resource_id_for_path(local_path, true);
+ 
+@@ -2115,17 +1852,18 @@ Error ResourceFormatSaverTextInstance::save(const String &p_path, const Ref<Reso
+ 		}
+ 	}
+ 
+-	bool first_meta = true;
+-	bool has_nested_scene = false;
+ 	for (List<Ref<Resource>>::Element *E = saved_resources.front(); E; E = E->next()) {
+ 		Ref<Resource> res = E->get();
+ 		ERR_CONTINUE(!resource_set.has(res));
+ 		bool main = (E->next() == nullptr);
+ 
+-		bool is_scene = res->is_class("PackedScene");
+-		if (main && !is_scene) {
++		if (main && packed_scene.is_valid()) {
++			break; // Save as a scene.
++		}
++
++		if (main) {
+ 			f->store_line("[resource]");
+-		} else if (!main) {
++		} else {
+ 			String line = "[sub_resource ";
+ 			if (res->get_scene_unique_id().is_empty()) {
+ 				String new_id;
+@@ -2159,30 +1897,50 @@ Error ResourceFormatSaverTextInstance::save(const String &p_path, const Ref<Reso
+ 		List<PropertyInfo> property_list;
+ 		res->get_property_list(&property_list);
+ 		for (const PropertyInfo &pi : property_list) {
+-			String name = pi.name;
+-			Variant value;
+-			if (get_serializable_resource_property_value(res, pi, is_scene, missing_resource_properties, value)) {
+-				String vars;
+-				VariantWriter::write_to_string(value, vars, true, _write_resources, this, use_compat());
++			if (skip_editor && pi.name.begins_with("__editor")) {
++				continue;
++			}
++			if (pi.name == META_PROPERTY_MISSING_RESOURCES) {
++				continue;
++			}
+ 
+-				// This is here to avoid a change in all old scenes that didn't have have metadata support
+-				// The scenes only need to have a resource tag if they have metadata
+-				if (is_scene && main && first_meta) {
+-					f->store_line("[resource]");
+-					first_meta = false;
++			if (pi.usage & PROPERTY_USAGE_STORAGE || missing_resource_properties.has(pi.name)) {
++				String name = pi.name;
++				Variant value;
++				if (pi.usage & PROPERTY_USAGE_RESOURCE_NOT_PERSISTENT) {
++					NonPersistentKey npk;
++					npk.base = res;
++					npk.property = name;
++					if (non_persistent_map.has(npk)) {
++						value = non_persistent_map[npk];
++					}
++				} else {
++					value = res->get(name);
+ 				}
+-				f->store_string(name.property_name_encode() + " = " + vars + "\n");
+-			}
+-		}
+ 
+-		if (!main && is_scene && res.is_valid()) {
+-			_parse_nodes(res, f);
+-			has_nested_scene = true;
+-		}
++				if (pi.type == Variant::OBJECT && missing_resource_properties.has(pi.name)) {
++					// Was this missing resource overridden? If so do not save the old value.
++					Ref<Resource> ures = value;
++					if (ures.is_null()) {
++						value = missing_resource_properties[pi.name];
++					}
++				}
+ 
+-		if (is_scene && main && first_meta && has_nested_scene) {
+-			f->store_line("[resource]");
+-			first_meta = false;
++				bool is_script = name == CoreStringName(script);
++				Variant default_value = is_script ? Variant() : PropertyUtils::get_property_default_value(res.ptr(), name);
++
++				if (default_value.get_type() != Variant::NIL && bool(Variant::evaluate(Variant::OP_EQUAL, value, default_value))) {
++					continue;
++				}
++
++				if (pi.type == Variant::OBJECT && value.is_zero() && !(pi.usage & PROPERTY_USAGE_STORE_IF_NULL)) {
++					continue;
++				}
++
++				String vars;
++				VariantWriter::write_to_string(value, vars, true, _write_resources, this, use_compat);
++				f->store_string(name.property_name_encode() + " = " + vars + "\n");
++			}
+ 		}
+ 
+ 		if (E->next()) {
+@@ -2190,12 +1948,151 @@ Error ResourceFormatSaverTextInstance::save(const String &p_path, const Ref<Reso
+ 		}
+ 	}
+ 
+-	if (!first_meta) {
+-		f->store_string("\n");
+-	}
+-
+ 	if (packed_scene.is_valid()) {
+-		_parse_nodes(packed_scene, f);
++		// If this is a scene, save nodes and connections!
++		Ref<SceneState> state = packed_scene->get_state();
++		for (int i = 0; i < state->get_node_count(); i++) {
++			StringName type = state->get_node_type(i);
++			StringName name = state->get_node_name(i);
++			int index = state->get_node_index(i);
++			int unique_id = state->get_node_unique_id(i);
++			NodePath parent_path = state->get_node_path(i, true);
++			PackedInt32Array parent_id_path = state->get_node_parent_id_path(i);
++			PackedInt32Array owner_id_path = state->get_node_owner_id_path(i);
++			NodePath owner = state->get_node_owner_path(i);
++			Ref<PackedScene> instance = state->get_node_instance(i);
++			String instance_placeholder = state->get_node_instance_placeholder(i);
++			Vector<StringName> groups = state->get_node_groups(i);
++			Vector<String> deferred_node_paths = state->get_node_deferred_nodepath_properties(i);
++
++			String header = "[node";
++			header += " name=\"" + String(name).c_escape() + "\"";
++			if (type != StringName()) {
++				header += " type=\"" + String(type) + "\"";
++			}
++			if (parent_path != NodePath()) {
++				header += " parent=\"" + String(parent_path.simplified()).c_escape() + "\"";
++				if (parent_id_path.size()) {
++					header += " parent_id_path=" + Variant(parent_id_path).get_construct_string();
++				}
++			}
++
++			if (owner != NodePath() && owner != NodePath(".")) {
++				header += " owner=\"" + String(owner.simplified()).c_escape() + "\"";
++				if (owner_id_path.size()) {
++					header += " owner_uid_path=" + Variant(owner_id_path).get_construct_string();
++				}
++			}
++			if (index >= 0) {
++				header += " index=\"" + itos(index) + "\"";
++			}
++
++			if (unique_id != Node::UNIQUE_SCENE_ID_UNASSIGNED) {
++				header += " unique_id=" + itos(unique_id) + "";
++			}
++
++			if (deferred_node_paths.size()) {
++				header += " node_paths=" + Variant(deferred_node_paths).get_construct_string();
++			}
++
++			if (groups.size()) {
++				// Write all groups on the same line as they're part of a section header.
++				// This improves readability while not impacting VCS friendliness too much,
++				// since it's rare to have more than 5 groups assigned to a single node.
++				groups.sort_custom<StringName::AlphCompare>();
++				String sgroups = " groups=[";
++				for (int j = 0; j < groups.size(); j++) {
++					sgroups += "\"" + String(groups[j]).c_escape() + "\"";
++					if (j < groups.size() - 1) {
++						sgroups += ", ";
++					}
++				}
++				sgroups += "]";
++				header += sgroups;
++			}
++
++			f->store_string(header);
++
++			if (!instance_placeholder.is_empty()) {
++				String vars;
++				f->store_string(" instance_placeholder=");
++				VariantWriter::write_to_string(instance_placeholder, vars, true, _write_resources, this, use_compat);
++				f->store_string(vars);
++			}
++
++			if (instance.is_valid()) {
++				String vars;
++				f->store_string(" instance=");
++				VariantWriter::write_to_string(instance, vars, true, _write_resources, this, use_compat);
++				f->store_string(vars);
++			}
++
++			f->store_line("]");
++
++			for (int j = 0; j < state->get_node_property_count(i); j++) {
++				String vars;
++				VariantWriter::write_to_string(state->get_node_property_value(i, j), vars, true, _write_resources, this, use_compat);
++
++				f->store_string(String(state->get_node_property_name(i, j)).property_name_encode() + " = " + vars + "\n");
++			}
++
++			if (i < state->get_node_count() - 1) {
++				f->store_line(String());
++			}
++		}
++
++		for (int i = 0; i < state->get_connection_count(); i++) {
++			if (i == 0) {
++				f->store_line("");
++			}
++
++			String connstr = "[connection";
++			connstr += " signal=\"" + String(state->get_connection_signal(i)).c_escape() + "\"";
++			connstr += " from=\"" + String(state->get_connection_source(i).simplified()).c_escape() + "\"";
++			connstr += " to=\"" + String(state->get_connection_target(i).simplified()).c_escape() + "\"";
++			connstr += " method=\"" + String(state->get_connection_method(i)).c_escape() + "\"";
++			int flags = state->get_connection_flags(i);
++			if (flags != Object::CONNECT_PERSIST) {
++				connstr += " flags=" + itos(flags);
++			}
++
++			{
++				PackedInt32Array from_idp = state->get_connection_source_id_path(i);
++				if (from_idp.size()) {
++					connstr += " from_uid_path=" + Variant(from_idp).get_construct_string();
++				}
++			}
++
++			{
++				PackedInt32Array to_idp = state->get_connection_target_id_path(i);
++				if (to_idp.size()) {
++					connstr += " to_uid_path=" + Variant(to_idp).get_construct_string();
++				}
++			}
++
++			int unbinds = state->get_connection_unbinds(i);
++			if (unbinds > 0) {
++				connstr += " unbinds=" + itos(unbinds);
++			}
++
++			Array binds = state->get_connection_binds(i);
++			f->store_string(connstr);
++			if (binds.size()) {
++				String vars;
++				VariantWriter::write_to_string(binds, vars, true, _write_resources, this, use_compat);
++				f->store_string(" binds= " + vars);
++			}
++
++			f->store_line("]");
++		}
++
++		Vector<NodePath> editable_instances = state->get_editable_instances();
++		for (int i = 0; i < editable_instances.size(); i++) {
++			if (i == 0) {
++				f->store_line("");
++			}
++			f->store_line("[editable path=\"" + editable_instances[i].operator String().c_escape() + "\"]");
++		}
+ 	}
+ 
+ 	if (f->get_error() != OK && f->get_error() != ERR_FILE_EOF) {
+diff --git a/scene/resources/resource_format_text.h b/scene/resources/resource_format_text.h
+index 6d4ec95ccfcec49bd456252e853cd2145ccfa619..72861a9a710875a087e7e5ac090453070d876ad1 100644
+--- a/scene/resources/resource_format_text.h
++++ b/scene/resources/resource_format_text.h
+@@ -43,14 +43,9 @@ public:
+ 		// Version 2: Changed names for Basis, AABB, Vectors, etc.
+ 		// Version 3: New string ID for ext/subresources, breaks forward compat.
+ 		// Version 4: PackedByteArray can be base64 encoded, and PackedVector4Array was added.
+-		// Version 5: Added support for serializing embedded PackedScenes as node tags and embedded metadata.
+-		FORMAT_VERSION = 5,
++		FORMAT_VERSION = 4,
+ 		// For compat, save as version 3 if not using PackedVector4Array or no big PackedByteArray.
+ 		FORMAT_VERSION_COMPAT = 3,
+-		// For resources, or scenes without embedded metadata or other embedded PackedScenes, save as version 4.
+-		FORMAT_VERSION_HAS_NEW_VARIANTS = 4,
+-		// For scenes with embedded metadata or other embedded PackedScenes, save as version 5.
+-		FORMAT_VERSION_WITH_SCENE_EMBED = 5,
+ 	};
+ 
+ private:
+@@ -128,9 +123,8 @@ private:
+ 	Error error = OK;
+ 
+ 	Ref<Resource> resource;
+-	Ref<PackedScene> packed_scene;
+ 
+-	Ref<PackedScene> _parse_node_tag(const Ref<PackedScene> &p_current_scene, VariantParser::ResourceParser &p_parser);
++	Ref<PackedScene> _parse_node_tag(VariantParser::ResourceParser &parser);
+ 
+ public:
+ 	Ref<Resource> get_resource();
+@@ -194,7 +188,7 @@ class ResourceFormatSaverTextInstance {
+ 	List<Ref<Resource>> saved_resources;
+ 	HashMap<Ref<Resource>, String> external_resources;
+ 	HashMap<Ref<Resource>, String> internal_resources;
+-	int save_format_version = ResourceLoaderText::FORMAT_VERSION_COMPAT;
++	bool use_compat = true;
+ 
+ 	struct ResourceSort {
+ 		Ref<Resource> resource;
+@@ -204,10 +198,7 @@ class ResourceFormatSaverTextInstance {
+ 		}
+ 	};
+ 
+-	_ALWAYS_INLINE_ bool use_compat() const { return save_format_version <= ResourceLoaderText::FORMAT_VERSION_COMPAT; }
+-	bool get_serializable_resource_property_value(const Ref<Resource> &p_resource, const PropertyInfo &p_property, bool p_is_scene, const Dictionary &p_missing_resource_properties, Variant &r_value) const;
+ 	void _find_resources(const Variant &p_variant, bool p_main = false);
+-	void _parse_nodes(const Ref<PackedScene> &curr_scene, const Ref<FileAccess> &p_file);
+ 
+ 	static String _write_resources(void *ud, const Ref<Resource> &p_resource);
+ 	String _write_resource(const Ref<Resource> &res);
+diff --git a/tests/core/io/test_scenes.cpp b/tests/core/io/test_scenes.cpp
+deleted file mode 100644
+index 4bd47e64aef88fcf8bc7b16d2f3eb09b6be62712..0000000000000000000000000000000000000000
+--- a/tests/core/io/test_scenes.cpp
++++ /dev/null
+@@ -1,435 +0,0 @@
+-/**************************************************************************/
+-/*  test_scenes.cpp                                                       */
+-/**************************************************************************/
+-/*                         This file is part of:                          */
+-/*                             GODOT ENGINE                               */
+-/*                        https://godotengine.org                         */
+-/**************************************************************************/
+-/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
+-/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
+-/*                                                                        */
+-/* Permission is hereby granted, free of charge, to any person obtaining  */
+-/* a copy of this software and associated documentation files (the        */
+-/* "Software"), to deal in the Software without restriction, including    */
+-/* without limitation the rights to use, copy, modify, merge, publish,    */
+-/* distribute, sublicense, and/or sell copies of the Software, and to     */
+-/* permit persons to whom the Software is furnished to do so, subject to  */
+-/* the following conditions:                                              */
+-/*                                                                        */
+-/* The above copyright notice and this permission notice shall be         */
+-/* included in all copies or substantial portions of the Software.        */
+-/*                                                                        */
+-/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
+-/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
+-/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
+-/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
+-/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
+-/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
+-/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
+-/**************************************************************************/
+-
+-#include "tests/test_macros.h"
+-
+-TEST_FORCE_LINK(test_scenes)
+-
+-#include "core/io/file_access.h"
+-#include "core/io/missing_resource.h"
+-#include "core/io/resource.h"
+-#include "core/io/resource_loader.h"
+-#include "core/io/resource_saver.h"
+-#include "core/object/class_db.h"
+-#include "core/object/object.h"
+-#include "core/object/property_info.h"
+-#include "core/os/memory.h"
+-#include "core/string/string_name.h"
+-#include "core/variant/variant.h"
+-#include "scene/main/node.h"
+-#include "scene/resources/packed_scene.h"
+-#include "scene/resources/resource_format_text.h"
+-#include "tests/test_utils.h"
+-
+-namespace TestScenes {
+-
+-class _TestNodeForTestingNestedScenes : public Node {
+-	GDCLASS(_TestNodeForTestingNestedScenes, Node);
+-
+-	Ref<PackedScene> _inner_scene;
+-
+-public:
+-	void set_inner_scene(const Ref<PackedScene> p_scene) {
+-		_inner_scene = p_scene;
+-	}
+-
+-	Ref<PackedScene> get_inner_scene() const {
+-		return _inner_scene;
+-	}
+-
+-	static void _bind_methods() {
+-		ClassDB::bind_method(D_METHOD("set_inner_scene", "p_scene"), &_TestNodeForTestingNestedScenes::set_inner_scene);
+-		ClassDB::bind_method(D_METHOD("get_inner_scene"), &_TestNodeForTestingNestedScenes::get_inner_scene);
+-
+-		ADD_PROPERTY(
+-				PropertyInfo(Variant::OBJECT, "inner_scene", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE),
+-				"set_inner_scene", "get_inner_scene");
+-	}
+-};
+-
+-void prepare_scene(Ref<PackedScene> scene) {
+-	Ref<Resource> child_resource = memnew(Resource);
+-	child_resource->set_name("I'm a child resource");
+-	scene->set_meta("other_resource", child_resource);
+-
+-	scene->set_name("Hello world");
+-	scene->set_meta("ExampleMetadata", Vector2i(40, 80));
+-	scene->set_meta("string", "The\nstring\nwith\nunnecessary\nline\n\t\\\nbreaks");
+-}
+-
+-void validate_scene(Ref<PackedScene> loaded_scene) {
+-	CHECK_MESSAGE(
+-			loaded_scene->get_name() == "Hello world",
+-			"The loaded resource name should be equal to the expected value.");
+-	CHECK_MESSAGE(
+-			loaded_scene->get_meta("ExampleMetadata") == Vector2i(40, 80),
+-			"The loaded resource metadata should be equal to the expected value.");
+-	CHECK_MESSAGE(
+-			loaded_scene->get_meta("string") == "The\nstring\nwith\nunnecessary\nline\n\t\\\nbreaks",
+-			"The loaded resource metadata should be equal to the expected value.");
+-
+-	const Ref<Resource> &meta_resource = loaded_scene->get_meta("other_resource");
+-	CHECK_MESSAGE(
+-			meta_resource->get_name() == "I'm a child resource",
+-			"The loaded child resource name should be equal to the expected value.");
+-}
+-
+-void validate_and_instantiate_scene(Ref<PackedScene> loaded_scene) {
+-	bool is_null = loaded_scene.is_null();
+-	CHECK_MESSAGE(!is_null, "Could not open scene file");
+-
+-	if (is_null) {
+-		return;
+-	}
+-
+-	validate_scene(loaded_scene);
+-
+-	Node *new_node = static_cast<Node *>(loaded_scene->instantiate());
+-	CHECK_MESSAGE(
+-			new_node->get_name() == "named_node",
+-			"The instantiated node has invalid name.");
+-
+-	const Ref<PackedScene> &inner_loaded_scene = loaded_scene->get_meta("inner_scene");
+-	validate_scene(inner_loaded_scene);
+-
+-	Node *inner_new_node = static_cast<Node *>(inner_loaded_scene->instantiate());
+-	CHECK_MESSAGE(
+-			inner_new_node->get_name() == "inner_named_node",
+-			"The instantiated node has invalid name.");
+-
+-	memdelete(new_node);
+-	memdelete(inner_new_node);
+-}
+-
+-TEST_CASE("[Scenes] Scene Saving and loading") {
+-	Node *inner_node = memnew(Node);
+-	inner_node->set_name("inner_named_node");
+-
+-	Ref<PackedScene> inner_scene = memnew(PackedScene);
+-	inner_scene->pack(inner_node);
+-	prepare_scene(inner_scene);
+-
+-	Node *node = memnew(Node);
+-	node->set_name("named_node");
+-
+-	Ref<PackedScene> scene = memnew(PackedScene);
+-	scene->pack(node);
+-	prepare_scene(scene);
+-	scene->set_meta("inner_scene", inner_scene);
+-
+-	Ref<Resource> child_resource = memnew(Resource);
+-	child_resource->set_name("I'm a child resource");
+-	scene->set_meta("other_resource", child_resource);
+-
+-	const String save_path_binary = TestUtils::get_temp_path("scene.res");
+-	const String save_path_text = TestUtils::get_temp_path("scene.tscn");
+-
+-	ResourceSaver::save(scene, save_path_binary);
+-	ResourceSaver::save(scene, save_path_text);
+-
+-	const Ref<PackedScene> &loaded_resource_binary = ResourceLoader::load(save_path_binary);
+-	validate_and_instantiate_scene(loaded_resource_binary);
+-
+-	const Ref<PackedScene> &loaded_resource_text = ResourceLoader::load(save_path_text);
+-	validate_and_instantiate_scene(loaded_resource_text);
+-
+-	memdelete(node);
+-	memdelete(inner_node);
+-}
+-
+-void validate_nested_scene(Ref<PackedScene> loaded_scene) {
+-	bool is_null = loaded_scene.is_null();
+-	CHECK_MESSAGE(!is_null, "Could not open scene file");
+-
+-	if (is_null) {
+-		return;
+-	}
+-
+-	_TestNodeForTestingNestedScenes *node_for_testing = static_cast<_TestNodeForTestingNestedScenes *>(loaded_scene->instantiate());
+-	Ref<PackedScene> inner_scene = node_for_testing->get_inner_scene();
+-	Node *inner_node = inner_scene->instantiate();
+-
+-	CHECK_MESSAGE(
+-			inner_node->get_name() == "named_node",
+-			"The instantiated node has invalid name.");
+-
+-	memdelete(node_for_testing);
+-	memdelete(inner_node);
+-}
+-
+-// This is to test a specific bug that can happen.
+-TEST_CASE("[Scenes] Scene Saving and loading as property") {
+-	ClassDB::register_class<_TestNodeForTestingNestedScenes>();
+-
+-	Node *inner_node = memnew(Node);
+-	const Ref<PackedScene> inner_scene = memnew(PackedScene);
+-	inner_node->set_name("named_node");
+-	inner_scene->pack(inner_node);
+-
+-	_TestNodeForTestingNestedScenes *nested_scene_node = memnew(_TestNodeForTestingNestedScenes);
+-	nested_scene_node->set_inner_scene(inner_scene);
+-
+-	Ref<PackedScene> scene = memnew(PackedScene);
+-	scene->pack(nested_scene_node);
+-
+-	const String save_path_binary = TestUtils::get_temp_path("nested_scene_test.res");
+-	const String save_path_text = TestUtils::get_temp_path("nested_scene_test.tscn");
+-
+-	ResourceSaver::save(scene, save_path_binary);
+-	ResourceSaver::save(scene, save_path_text);
+-
+-	memdelete(inner_node);
+-	memdelete(nested_scene_node);
+-
+-	const Ref<PackedScene> &loaded_resource_binary = ResourceLoader::load(save_path_binary);
+-	validate_nested_scene(loaded_resource_binary);
+-
+-	const Ref<PackedScene> &loaded_resource_text = ResourceLoader::load(save_path_text);
+-	validate_nested_scene(loaded_resource_text);
+-}
+-
+-void validate_simple_scene(Ref<PackedScene> loaded_scene) {
+-	bool is_null = loaded_scene.is_null();
+-	CHECK(!is_null);
+-
+-	if (is_null) {
+-		return;
+-	}
+-
+-	Node *instanced_node = static_cast<Node *>(loaded_scene->instantiate());
+-	CHECK_MESSAGE(
+-			instanced_node->get_name() == "SimpleNode",
+-			"The instantiated node has invalid name..");
+-
+-	memdelete(instanced_node);
+-}
+-
+-TEST_CASE("[Scenes] Simple scene saving and loading") {
+-	Node *node = memnew(Node);
+-	node->set_name("SimpleNode");
+-
+-	Ref<PackedScene> scene = memnew(PackedScene);
+-	scene->pack(node);
+-
+-	const String save_path_binary = TestUtils::get_temp_path("simple_scene_test.res");
+-	const String save_path_text = TestUtils::get_temp_path("simple_scene_test.tscn");
+-
+-	ResourceSaver::save(scene, save_path_binary);
+-	ResourceSaver::save(scene, save_path_text);
+-
+-	memdelete(node);
+-
+-	const Ref<PackedScene> &loaded_resource_binary = ResourceLoader::load(save_path_binary);
+-	validate_simple_scene(loaded_resource_binary);
+-
+-	const Ref<PackedScene> &loaded_resource_text = ResourceLoader::load(save_path_text);
+-	validate_simple_scene(loaded_resource_text);
+-
+-	// Simple scenes should not have a [resource] tag, so let's validate it.
+-	Ref<FileAccess> f = FileAccess::open(save_path_text, FileAccess::READ);
+-	bool is_null = f.is_null();
+-	CHECK(!is_null);
+-
+-	if (is_null) {
+-		return;
+-	}
+-
+-	while (!f->eof_reached()) {
+-		String line;
+-		line = f->get_line();
+-		CHECK_MESSAGE(
+-				line != "[resource]",
+-				"The scene file cannot have the [resource] tag");
+-	}
+-	f->close();
+-}
+-
+-String get_text_header(const String &p_path) {
+-	Ref<FileAccess> f = FileAccess::open(p_path, FileAccess::READ);
+-	if (f.is_null()) {
+-		return String();
+-	}
+-	while (!f->eof_reached()) {
+-		const String header = f->get_line().strip_edges();
+-		if (header.begins_with("[gd_")) {
+-			return header;
+-		}
+-	}
+-	return String();
+-}
+-
+-// Reads the `format=N` value from the header line of a text scene/resource file. Returns -1 on failure.
+-int get_text_format_version(const String &p_path) {
+-	static const String format_prefix = "format=";
+-	int format_version = -1;
+-	const String header = get_text_header(p_path);
+-	const int pos = header.find(format_prefix);
+-	if (pos == -1) {
+-		return format_version;
+-	}
+-	const String rest = header.substr(pos + format_prefix.length());
+-	int end = 0;
+-	while (end < rest.length() && rest[end] >= '0' && rest[end] <= '9') {
+-		end++;
+-	}
+-	if (end == 0) {
+-		return format_version;
+-	}
+-
+-	format_version = rest.substr(0, end).to_int();
+-	return format_version;
+-}
+-
+-// Returns true if any line in the file equals p_line (or starts with it, if p_prefix is true).
+-bool file_has_line(const String &p_path, const String &p_line, bool p_prefix = false) {
+-	Ref<FileAccess> f = FileAccess::open(p_path, FileAccess::READ);
+-	if (f.is_null()) {
+-		return false;
+-	}
+-	while (!f->eof_reached()) {
+-		const String line = f->get_line().strip_edges();
+-		if (p_prefix ? line.begins_with(p_line) : line == p_line) {
+-			return true;
+-		}
+-	}
+-	return false;
+-}
+-
+-Ref<PackedScene> make_simple_scene(const String &p_node_name) {
+-	Node *node = memnew(Node);
+-	node->set_name(p_node_name);
+-	Ref<PackedScene> scene = memnew(PackedScene);
+-	scene->pack(node);
+-	memdelete(node);
+-	return scene;
+-}
+-
+-TEST_CASE("[Scenes] Text format version") {
+-	SUBCASE("Scene without metadata or embedded scenes is not upgraded") {
+-		Ref<PackedScene> scene = make_simple_scene("SimpleNode");
+-
+-		const String save_path = TestUtils::get_temp_path("format_version_no_meta.tscn");
+-		CHECK(ResourceSaver::save(scene, save_path) == OK);
+-
+-		CHECK(get_text_format_version(save_path) == ResourceLoaderText::FORMAT_VERSION_COMPAT);
+-		CHECK(!file_has_line(save_path, "[resource]"));
+-		validate_simple_scene(ResourceLoader::load(save_path));
+-	}
+-
+-	SUBCASE("Scene with metadata is upgraded") {
+-		Ref<PackedScene> scene = make_simple_scene("SimpleNode");
+-		scene->set_meta("ExampleMetadata", Vector2i(40, 80));
+-
+-		const String save_path = TestUtils::get_temp_path("format_version_meta.tscn");
+-		CHECK(ResourceSaver::save(scene, save_path) == OK);
+-
+-		CHECK(get_text_format_version(save_path) >= ResourceLoaderText::FORMAT_VERSION_WITH_SCENE_EMBED);
+-		CHECK(file_has_line(save_path, "[resource]"));
+-
+-		Ref<PackedScene> loaded = ResourceLoader::load(save_path);
+-		bool is_null = loaded.is_null();
+-		CHECK(!is_null);
+-		if (!is_null) {
+-			CHECK(loaded->get_meta("ExampleMetadata") == Vector2i(40, 80));
+-			validate_simple_scene(loaded);
+-		}
+-
+-		// Removing the metadata should bring the version back down.
+-		scene->remove_meta("ExampleMetadata");
+-		CHECK(ResourceSaver::save(scene, save_path) == OK);
+-		CHECK(get_text_format_version(save_path) == ResourceLoaderText::FORMAT_VERSION_COMPAT);
+-		CHECK(!file_has_line(save_path, "[resource]"));
+-	}
+-
+-	SUBCASE("Scene with resource name is upgraded") {
+-		Ref<PackedScene> scene = make_simple_scene("SimpleNode");
+-		scene->set_name("SimpleScene");
+-
+-		const String save_path = TestUtils::get_temp_path("format_version_resource_name.tscn");
+-		CHECK(ResourceSaver::save(scene, save_path) == OK);
+-		CHECK(get_text_format_version(save_path) >= ResourceLoaderText::FORMAT_VERSION_WITH_SCENE_EMBED);
+-		CHECK(file_has_line(save_path, "[resource]"));
+-	}
+-
+-	SUBCASE("Missing resources metadata does not count as metadata") {
+-		Ref<PackedScene> scene = make_simple_scene("SimpleNode");
+-		scene->set_meta(META_MISSING_RESOURCES, Dictionary());
+-
+-		const String save_path = TestUtils::get_temp_path("format_version_missing_meta.tscn");
+-		CHECK(ResourceSaver::save(scene, save_path) == OK);
+-		CHECK(get_text_format_version(save_path) == ResourceLoaderText::FORMAT_VERSION_COMPAT);
+-		CHECK(!file_has_line(save_path, "[resource]"));
+-		validate_simple_scene(ResourceLoader::load(save_path));
+-
+-		// ...but any other metadata alongside it does.
+-		scene->set_meta("ExampleMetadata", Vector2i(40, 80));
+-		CHECK(ResourceSaver::save(scene, save_path) == OK);
+-		CHECK(get_text_format_version(save_path) >= ResourceLoaderText::FORMAT_VERSION_WITH_SCENE_EMBED);
+-		CHECK(file_has_line(save_path, "[resource]"));
+-	}
+-
+-	SUBCASE("Scene with an embedded scene in its metadata is upgraded") {
+-		Ref<PackedScene> scene = make_simple_scene("named_node");
+-		scene->set_meta("inner_scene", make_simple_scene("inner_named_node"));
+-
+-		const String save_path = TestUtils::get_temp_path("format_version_embedded_in_meta.tscn");
+-		CHECK(ResourceSaver::save(scene, save_path) == OK);
+-		CHECK(get_text_format_version(save_path) >= ResourceLoaderText::FORMAT_VERSION_WITH_SCENE_EMBED);
+-
+-		Ref<PackedScene> loaded = ResourceLoader::load(save_path);
+-		Ref<PackedScene> loaded_inner = loaded.is_valid() ? Ref<PackedScene>(loaded->get_meta("inner_scene")) : Ref<PackedScene>();
+-		bool is_null = loaded_inner.is_null();
+-		CHECK(!is_null);
+-		if (!is_null) {
+-			Node *inner_node = loaded_inner->instantiate();
+-			CHECK(inner_node->get_name() == "inner_named_node");
+-			memdelete(inner_node);
+-		}
+-	}
+-
+-	SUBCASE("Non-scene resources are not upgraded") {
+-		Ref<Resource> resource = memnew(Resource);
+-		resource->set_meta("ExampleMetadata", Vector2i(40, 80));
+-
+-		const String save_path = TestUtils::get_temp_path("format_version_resource_meta.tres");
+-		CHECK(ResourceSaver::save(resource, save_path) == OK);
+-		CHECK(get_text_header(save_path).begins_with("[gd_resource"));
+-		CHECK(get_text_format_version(save_path) == ResourceLoaderText::FORMAT_VERSION_COMPAT);
+-
+-		// A big PackedByteArray still gives the older, non-scene version.
+-		PackedByteArray bytes;
+-		bytes.resize_initialized(128);
+-		resource->set_meta("bytes", bytes);
+-		CHECK(ResourceSaver::save(resource, save_path) == OK);
+-		CHECK(get_text_format_version(save_path) == ResourceLoaderText::FORMAT_VERSION_HAS_NEW_VARIANTS);
+-	}
+-}
+-
+-} // namespace TestScenes
