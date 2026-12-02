@@ -18,3 +18,5 @@
 /tools/build-logs/
 /tools/gde-csgen/bin/
 /tools/gde-csgen/obj/
+/godot-docs/
+/godot-website/

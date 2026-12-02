@@ -1,6 +1,6 @@
 # Dependency starting revisions
 
-These are local checkout bases observed during staging. All listed starting revisions resolve on the named public GitHub repositories. The bootstrap configuration uses the clean starting revisions and leaves modified checkouts pending until their matching public fork commits are available. Entries marked Local changes need reviewed commits that preserve their changes before they can serve as exact build pins. Both physics wrappers started from the Godot Box2D wrapper.
+These are local checkout bases observed during staging. All listed starting revisions resolve on the named public GitHub repositories. The [workspace module registry](MODULES.md) and [bootstrap configuration](tools/public-dependencies.json) contain the current exact build pins and any remaining gaps. Entries marked Local changes describe the state at the starting revision. Both physics wrappers started from the Godot Box2D wrapper.
 
 | Workspace path | Base revision | Upstream | Snapshot status |
 | --- | --- | --- | --- |

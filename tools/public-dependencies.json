@@ -7,12 +7,12 @@
   {
     "path": "godot-cpp",
     "scope": "base",
-    "pending": "Matching public fork commit required"
+    "pending": "Replacement EGP and upstream source boundaries are under review"
   },
   {
     "path": "godot-gdext/gde-box2d",
     "scope": "base",
-    "pending": "Matching public fork commit required"
+    "pending": "Replacement EGP and upstream source boundaries are under review"
   },
   {
     "path": "godot-gdext/gde-box2d/box2d",
@@ -23,17 +23,17 @@
   {
     "path": "godot-gdext/gde-box3d",
     "scope": "base",
-    "pending": "Matching public fork commit required"
+    "pending": "Replacement EGP and upstream source boundaries are under review"
   },
   {
     "path": "godot-gdext/gde-box3d/box3d",
     "scope": "base",
-    "pending": "Matching public fork commit required"
+    "pending": "Replacement EGP and upstream source boundaries are under review"
   },
   {
     "path": "godot-gdext/gde-limboai",
     "scope": "base",
-    "pending": "Matching public fork commit required"
+    "pending": "Replacement EGP and upstream source boundaries are under review"
   },
   {
     "path": "godot-gdext/gde-friflo-ecs/Friflo.Engine.ECS",
@@ -81,5 +81,19 @@
     "path": "godot-gdext/gde-gpui/gpui-kit-cpp-dist",
     "scope": "optional",
     "pending": "Matching public fork commit required"
+  },
+  {
+    "path": "godot-docs",
+    "scope": "reference",
+    "url": "https://github.com/ZSG-Studios/godot-docs.git",
+    "branch": "master",
+    "commit": "1fe4f8030e9598e0c225f0e7a6c54b4b0ee96d67"
+  },
+  {
+    "path": "godot-website",
+    "scope": "reference",
+    "url": "https://github.com/ZSG-Studios/godot-website.git",
+    "branch": "master",
+    "commit": "bc544023fd937c5e0e96326df56935a88e7259bd"
   }
 ]

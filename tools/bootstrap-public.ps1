@@ -2,13 +2,15 @@
 param(
     [switch]$AvailableOnly,
     [switch]$IncludeOptional,
+    [switch]$IncludeReference,
     [switch]$Plan
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $all = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'public-dependencies.json') -Raw | ConvertFrom-Json
-$selected = @($all | Where-Object { $_.scope -eq 'base' -or $IncludeOptional })
+$selected = @($all | Where-Object { $_.scope -eq 'base' -or ($_.scope -eq 'optional' -and $IncludeOptional) -or
+        ($_.scope -eq 'reference' -and $IncludeReference) })
 $pending = @($selected | Where-Object { $_.pending })
 
 function Invoke-Git {
