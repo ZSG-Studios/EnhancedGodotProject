@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "harness-smoke",
+      "scene": "res://tests/harness/harness_smoke.tscn",
+      "optional": false
+    },
+    {
+      "id": "box2d-level",
+      "scene": "res://tests/box2d_level/test_box2d_level.tscn",
+      "optional": false
+    },
+    {
+      "id": "box3d-level",
+      "scene": "res://tests/test_box3d_level.tscn",
+      "optional": false
+    },
+    {
+      "id": "friflo-network-lifecycle",
+      "scene": "res://tests/networking/network_scenarios.tscn",
+      "optional": false
+    },
+    {
+      "id": "network-contracts",
+      "scene": "res://tests/networking/network_contracts.tscn",
+      "optional": false
+    },
+    {
+      "id": "limboai",
+      "scene": "res://tests/gameplay_libraries/test_limboai_level.tscn",
+      "optional": false
+    },
+    {
+      "id": "opus",
+      "scene": "res://tests/gameplay_libraries/test_opus_level.tscn",
+      "optional": false
+    },
+    {
+      "id": "glaze",
+      "scene": "res://tests/gameplay_libraries/test_glaze_level.tscn",
+      "optional": true
+    },
+    {
+      "id": "fastnoise2",
+      "scene": "res://tests/gameplay_libraries/test_fastnoise2_level.tscn",
+      "optional": true
+    },
+    {
+      "id": "gpui",
+      "scene": "res://tests/gameplay_libraries/test_gpui_level.tscn",
+      "optional": true
+    }
+  ]
+}

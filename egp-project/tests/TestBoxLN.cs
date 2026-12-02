@@ -15,7 +15,6 @@ using System.Collections.Generic;
 // The crate and the spinner are registered before the host starts, the order a game would write it.
 public partial class TestBoxLN : Node2D
 {
-    private const int Port = 27115;
     private const int RunFrames = 420;
     private const float PawnSpeed = 200f;
     private const int TeleportFrame = 150;
@@ -94,13 +93,13 @@ public partial class TestBoxLN : Node2D
     private BoxLNBodyEntity? _clientCrateEntity, _clientSpinnerEntity;
     private int _crateEntities, _tickerEntities;
     private int _frames, _fails;
-    private bool _finished, _started;
+    private bool _finished, _started, _cleanedUp;
     private bool _crateFellWithTheHost;
     private float _angleTravelled, _lastClientAngle, _maxClientAngle, _minGap = float.MaxValue, _maxGap = float.MinValue;
     private bool _haveLastClientAngle;
     private int _correctionsSeen, _correctedAt;
-    private static readonly List<Rid> Bodies = new();
-    private static readonly List<Rid> Shapes = new();
+    private readonly List<Rid> _bodies = new();
+    private readonly List<Rid> _shapes = new();
 
     public override void _Ready()
     {
@@ -172,16 +171,20 @@ public partial class TestBoxLN : Node2D
             _client.Client.GetEntities<BoxLNPhysicsTicker>().SubscribeToConstructed(_ => _tickerEntities++, callOnExisting: true);
         };
 
-        Error host = _server.Host(Port, loopbackOnly: true);
-        Check("host starts on loopback", host == Error.Ok);
-        Error join = _client.Join("127.0.0.1", Port);
-        Check("client begins connecting", join == Error.Ok);
-        _started = host == Error.Ok && join == Error.Ok;
-        if (!_started)
+        Error host = _server.Host(0, loopbackOnly: true);
+        int port = _server.BoundPort;
+        Check("host starts on an ephemeral loopback port", host == Error.Ok && port > 0);
+        if (host == Error.Ok && port > 0)
         {
-            GetTree().Quit(1);
+            GD.Print($"[boxln] bound UDP port {port}");
+            Error join = _client.Join("127.0.0.1", port);
+            Check("client begins connecting to the bound host port", join == Error.Ok);
+            _started = join == Error.Ok;
         }
+        if (!_started) Complete();
     }
+
+    public override void _ExitTree() => Cleanup();
 
     public override void _PhysicsProcess(double delta)
     {
@@ -339,21 +342,36 @@ public partial class TestBoxLN : Node2D
         Check("the visual settles back onto the corrected physics pose", _settledVisualOffset < 0.1f);
         Check("nothing went non-finite", float.IsFinite(serverPawn.X) && float.IsFinite(clientPawn.Y));
 
+        Complete();
+    }
+
+    private void Complete()
+    {
+        Cleanup();
         GD.Print(_fails == 0 ? "[boxln] ALL PASSED" : $"[boxln] {_fails} FAILED");
-        _server.Close();
-        _client.Close();
-        PhysicsServer2D.FreeRid(_churnBody);
-        foreach (Rid body in Bodies)
+        GetTree().Quit(_fails);
+    }
+
+    private void Cleanup()
+    {
+        if (_cleanedUp)
+        {
+            return;
+        }
+        _cleanedUp = true;
+        _client?.Dispose();
+        _server?.Dispose();
+        if (_churnBody.IsValid) PhysicsServer2D.FreeRid(_churnBody);
+        foreach (Rid body in _bodies)
         {
             PhysicsServer2D.FreeRid(body);
         }
-        foreach (Rid shape in Shapes)
+        foreach (Rid shape in _shapes)
         {
             PhysicsServer2D.FreeRid(shape);
         }
-        PhysicsServer2D.FreeRid(_serverSpace);
-        PhysicsServer2D.FreeRid(_clientSpace);
-        GetTree().Quit(_fails);
+        if (_serverSpace.IsValid) PhysicsServer2D.FreeRid(_serverSpace);
+        if (_clientSpace.IsValid) PhysicsServer2D.FreeRid(_clientSpace);
     }
 
     private bool TryGetPredictionError(out int inputLead, out float error)
@@ -383,7 +401,7 @@ public partial class TestBoxLN : Node2D
     private static string Describe(BoxLNBodyEntity? entity) =>
         entity == null ? "none" : $"net id {entity.NetId.Value}, pos {entity.PosX.Value:0.##},{entity.PosY.Value:0.##}";
 
-    private static void MakeGround(Rid space)
+    private void MakeGround(Rid space)
     {
         Rid ground = PhysicsServer2D.BodyCreate();
         PhysicsServer2D.BodySetMode(ground, PhysicsServer2D.BodyMode.Static);
@@ -391,13 +409,13 @@ public partial class TestBoxLN : Node2D
         PhysicsServer2D.ShapeSetData(shape, new Vector2(6000, 20));
         PhysicsServer2D.BodyAddShape(ground, shape);
         PhysicsServer2D.BodySetSpace(ground, space);
-        Bodies.Add(ground);
-        Shapes.Add(shape);
+        _bodies.Add(ground);
+        _shapes.Add(shape);
     }
 
     // The player's body is a ball: a box pushed along the floor tips over and bounces, a ball keeps a
     // steady height, which is what the gap between host and client is measured against.
-    private static Rid MakeBody(Rid space, Vector2 at, bool ball = false)
+    private Rid MakeBody(Rid space, Vector2 at, bool ball = false)
     {
         Rid body = PhysicsServer2D.BodyCreate();
         PhysicsServer2D.BodySetMode(body, PhysicsServer2D.BodyMode.Rigid);
@@ -413,12 +431,12 @@ public partial class TestBoxLN : Node2D
         PhysicsServer2D.BodyAddShape(body, shape);
         PhysicsServer2D.BodySetSpace(body, space);
         PhysicsServer2D.BodySetState(body, PhysicsServer2D.BodyState.Transform, new Transform2D(0, at));
-        Bodies.Add(body);
-        Shapes.Add(shape);
+        _bodies.Add(body);
+        _shapes.Add(shape);
         return body;
     }
 
-    private static Rid MakeBall(Rid space, Vector2 at) => MakeBody(space, at, ball: true);
+    private Rid MakeBall(Rid space, Vector2 at) => MakeBody(space, at, ball: true);
 
     private void Check(string name, bool ok)
     {

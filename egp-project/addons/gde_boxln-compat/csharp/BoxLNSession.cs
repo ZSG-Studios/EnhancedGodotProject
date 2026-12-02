@@ -41,6 +41,9 @@ namespace Gde.BoxLN
         /// <summary>True while hosting.</summary>
         public bool IsHosting => Server != null;
 
+        /// <summary>The host's bound UDP port, or zero when this session is not hosting.</summary>
+        public int BoundPort => IsHosting ? _net?.LocalPort ?? 0 : 0;
+
         /// <summary>True while connected to a host.</summary>
         public bool IsConnected => Client != null;
 
@@ -77,7 +80,7 @@ namespace Gde.BoxLN
             _connectionKey = connectionKey ?? string.Empty;
         }
 
-        /// <summary>Starts hosting on a port.</summary>
+        /// <summary>Starts hosting on a port. Pass zero to let the OS choose <see cref="BoundPort"/>.</summary>
         public Error Host(int port, int maxPlayers = 32, bool loopbackOnly = false)
         {
             Close();

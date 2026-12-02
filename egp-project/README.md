@@ -53,6 +53,12 @@ After the first native addon install or after clearing `.godot`, close any edito
 
 The readiness suite builds the C# project once and launches each test scene directly. A passing scene must print its completion marker and exit successfully. The runner prints the directory containing the per-scene logs and returns a nonzero exit code on failure. Use `-Check ecs-physics,litenet` to select individual checks, or `-NoRestore` after restoring dependencies.
 
+## Multiplayer scenario matrix
+
+Run `.\egp-tools\run-test-matrix.ps1` from the workspace root in PowerShell 7.2 or later. Each registered scene runs locally, with a listen host and two clients, and with a dedicated host and one external client. The runner uses isolated loopback ports and writes a JSON summary and logs for each process.
+
+Use `-List` to see the case IDs, `-Case` or `-Mode` to select a subset, and `-Repeat` with a fixed `-Seed` to exercise repeatability. See the [scenario matrix guide](../egp-tools/test-matrix.md) for fixture registration and evidence.
+
 ## Tests
 
 `../egp-tools/run-test.bat <scene> [frame cap]` builds the C# project, runs one scene headless, and returns the engine's exit code. The custom Godot SDK resolves from the workspace package feed configured in `NuGet.Config`.

@@ -7,7 +7,6 @@ using LiteEntitySystem;
 
 public partial class TestBoxLNRollback3D : Node
 {
-    private const int Port = 27116;
     private const int TeleportFrame = 130;
     private const int ChurnStart = 170, ChurnTeleport = 180, ChurnEnd = 210;
     private const uint LocalPawnId = 11, RemotePawnId = 12;
@@ -23,6 +22,7 @@ public partial class TestBoxLNRollback3D : Node
     private Rid _hostPawnBody, _hostCrate, _clientCrate, _hostRemotePawn, _clientRemotePawn, _churnBody;
     private int _firstFallbackDuringChurn, _fallbackBeforeChurn;
     private int _frame, _checked, _failed, _correctedAt;
+    private bool _cleanedUp;
     private float _firstVisualOffset, _settledVisualOffset = float.PositiveInfinity;
     private float _teleportZ, _largestSpinArcError;
     private ushort _firstSpinSample, _lastSpinSample;
@@ -234,8 +234,15 @@ public partial class TestBoxLNRollback3D : Node
             }, callOnExisting: true);
             _client.Client.GetEntities<BoxLNBodyEntity3D>().SubscribeToConstructed(body => _crateEntity = body, callOnExisting: true);
         };
-        if (!Check("the Box3D host starts", _server.Host(Port, loopbackOnly: true) == Error.Ok) ||
-            !Check("the Box3D client starts", _client.Join("127.0.0.1", Port) == Error.Ok))
+        Error host = _server.Host(0, loopbackOnly: true);
+        int port = _server.BoundPort;
+        if (!Check("the Box3D host starts on an ephemeral loopback port", host == Error.Ok && port > 0))
+        {
+            Finish();
+            return;
+        }
+        GD.Print($"[boxln3d] bound UDP port {port}");
+        if (!Check("the Box3D client starts on the bound host port", _client.Join("127.0.0.1", port) == Error.Ok))
         {
             Finish();
             return;
@@ -247,6 +254,8 @@ public partial class TestBoxLNRollback3D : Node
             new Transform3D(new Basis(Vector3.Up, SpinPerTick * tick), new Vector3(-3, 3, 0)));
         remotePawn.AttachBody(_serverDriver, _hostRemotePawn);
     }
+
+    public override void _ExitTree() => Cleanup();
 
     public override void _PhysicsProcess(double delta)
     {
@@ -430,8 +439,20 @@ public partial class TestBoxLNRollback3D : Node
 
     private void Finish()
     {
-        _server?.Dispose();
+        Cleanup();
+        GD.Print($"[boxln3d] {_checked - _failed}/{_checked} passed");
+        GetTree().Quit(_failed);
+    }
+
+    private void Cleanup()
+    {
+        if (_cleanedUp)
+        {
+            return;
+        }
+        _cleanedUp = true;
         _client?.Dispose();
+        _server?.Dispose();
         _server = _client = null;
         if (_churnBody.IsValid)
         {
@@ -449,7 +470,5 @@ public partial class TestBoxLNRollback3D : Node
         {
             PhysicsServer3D.FreeRid(space);
         }
-        GD.Print($"[boxln3d] {_checked - _failed}/{_checked} passed");
-        GetTree().Quit(_failed);
     }
 }
