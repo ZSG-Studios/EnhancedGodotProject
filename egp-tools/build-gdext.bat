@@ -2,7 +2,7 @@
 setlocal EnableDelayedExpansion
 rem Builds one or more gde-* GDExtensions under egp-gde with the VS toolchain.
 rem   build-gdext.bat [module^|base^|all] [debug^|release]
-rem   module: glaze, fastnoise2, opus, gpui, limboai, box2d, box3d, litenet, boxln-compat
+rem   module: glaze, fastnoise2, opus, gpui, duckdb, limboai, box2d, box3d, litenet, boxln-compat
 set "module=%~1"
 if "%module%"=="" set "module=all"
 set "config=%~2"
@@ -21,7 +21,7 @@ if not exist "!WindowsSdkDir!Include\!WindowsSDKVersion!ucrt\stddef.h" (
 for %%I in ("%~dp0..") do set "root=%%~fI"
 
 if "%module%"=="all" (
-  set "modules=box2d box3d litenet boxln-compat limboai opus glaze fastnoise2 gpui"
+  set "modules=box2d box3d litenet boxln-compat limboai opus glaze fastnoise2 gpui duckdb"
 ) else if "%module%"=="base" (
   set "modules=box2d box3d litenet boxln-compat limboai opus"
 ) else (
@@ -36,6 +36,9 @@ for %%m in (!modules!) do (
   set "extra="
   if "%%m"=="fastnoise2" (
     set "extra=-DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl"
+  )
+  if "%%m"=="duckdb" if defined EGP_DUCKDB_ARCHIVE (
+    set extra="-DEGP_DUCKDB_ARCHIVE:FILEPATH=!EGP_DUCKDB_ARCHIVE!"
   )
   cmake --preset "windows-!config!" -S "!root!\egp-gde\gde-%%m" "-DGDE_PROJECT_DIR=!root!\egp-project" !extra!
   if errorlevel 1 (

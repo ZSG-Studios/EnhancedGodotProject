@@ -1,6 +1,6 @@
 # Enhanced Godot Project
 
-Enhanced Godot Project is a Windows-first Godot 4.8 Mono workspace with a C# game project, a playable preview, and headless readiness scenes. The base integrates Box2D and Box3D physics, Friflo ECS, LiteNet transport and replication, LimboAI, and Opus. Glaze, FastNoise2, and GPUI are optional.
+Enhanced Godot Project is a Windows-first Godot 4.8 Mono workspace with a C# game project, a playable preview, and headless readiness scenes. The base integrates Box2D and Box3D physics, Friflo ECS, LiteNet transport and replication, LimboAI, and Opus. Glaze, FastNoise2, GPUI, and DuckDB are optional.
 
 See the [workspace module registry](MODULES.md) for the engine, documentation, and website source forks, as well as exact public dependency pins. See the [game project guide](egp-project/README.md) for scenes and readiness checks, and the [GDExtension guide](https://github.com/ZSG-Studios/EGP-GDE/tree/master) for the addon build layout.
 
@@ -23,6 +23,8 @@ EGP tools and GDExtensions target the matching EGP engine and .NET SDK. Stock Go
 ## Build inputs
 
 A Windows build needs .NET 10, an x64 Visual Studio Developer Command Prompt, Python with SCons and zstandard, CMake, and Ninja. The project expects the modified Godot 4.8 Mono editor and its matching NuGet packages under egp-engine/bin, and the EGP-GDE source under egp-gde. EGP-GDE owns the nested [EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP), a fork of [godotengine/godot-cpp](https://github.com/godotengine/godot-cpp), and the upstream vendor submodules. The [dependency inventory](DEPENDENCIES.md) records the starting revisions. A fresh clone needs the recursive submodules and a build of the matching editor and SDK before it can run readiness.
+
+On Windows x64, opt in to DuckDB with `egp-tools\build-gdext.bat duckdb debug` from the x64 Visual Studio Developer Command Prompt. The [DuckDB module guide](https://github.com/ZSG-Studios/EGP-GDE/tree/master/gde-duckdb) covers Release, the checksum-verified offline SDK, and the standalone Godot .NET fixture.
 
 Initialize the engine, GDExtension source, and nested vendor pins from the root repository.
 
