@@ -69,8 +69,14 @@ if (!(Test-Path -LiteralPath $selectedSdkHeader -PathType Leaf)) {
     $env:LIB = "$env:LIB;$sdkRoot/Lib/$sdkVersion/ucrt/x64;$sdkRoot/Lib/$sdkVersion/um/x64"
     $env:PATH = "$sdkRoot/bin/$sdkVersion/x64;$env:PATH"
 }
-Get-Command cl.exe,rc.exe,python,cmake,ninja,dotnet | Select-Object Name,Source
-if ($Profile -eq 'all') { Get-Command clang-cl | Select-Object Name,Source }
+Get-Command rc.exe,python,cmake,ninja,dotnet | Select-Object Name,Source
+$msvcCompiler = "$env:VCToolsInstallDir/bin/Hostx64/x64/cl.exe"
+if (!(Test-Path -LiteralPath $msvcCompiler -PathType Leaf)) { throw "Visual Studio x64 compiler not found at $msvcCompiler" }
+$msvcCompiler = (Resolve-Path -LiteralPath $msvcCompiler).Path
+$fastNoiseCompiler = $null
+if ($modules -contains 'fastnoise2') {
+    $fastNoiseCompiler = (Get-Command clang-cl.exe -CommandType Application).Source
+}
 $sdks = & dotnet --list-sdks
 if ($LASTEXITCODE -or !($sdks -match '^10\.')) { throw 'The .NET 10 SDK is unavailable' }
 $sdks
@@ -103,8 +109,11 @@ Get-ChildItem -LiteralPath $sdk -Filter '*.nupkg' -File | Get-FileHash
 $preset = "windows-$Configuration"
 foreach ($module in $modules) {
     $binaryDir = "$build/gdext/gde-$module/$preset"
-    $configure = @('--preset',$preset,'-S',"$gde/gde-$module",'-B',$binaryDir,"-DGDE_PROJECT_DIR=$project")
-    if ($module -eq 'fastnoise2') { $configure += @('-DCMAKE_C_COMPILER=clang-cl','-DCMAKE_CXX_COMPILER=clang-cl') }
+    # Keep ordinary Windows modules on MSVC even when LLVM is first on PATH.
+    $compiler = if ($module -eq 'fastnoise2') { $fastNoiseCompiler } else { $msvcCompiler }
+    $configure = @('--preset',$preset,'-S',"$gde/gde-$module",'-B',$binaryDir,"-DGDE_PROJECT_DIR=$project",
+        "-DCMAKE_C_COMPILER:FILEPATH=$compiler","-DCMAKE_CXX_COMPILER:FILEPATH=$compiler")
+    Write-Host "gde-$module compiler: $compiler"
     if ($module -eq 'duckdb' -and $env:EGP_DUCKDB_ARCHIVE) { $configure += "-DEGP_DUCKDB_ARCHIVE:FILEPATH=$env:EGP_DUCKDB_ARCHIVE" }
     Invoke-Checked cmake $configure
     Invoke-Checked cmake @('--build',$binaryDir,'--parallel',"$Jobs")
