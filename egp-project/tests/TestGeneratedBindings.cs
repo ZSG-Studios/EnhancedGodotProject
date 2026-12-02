@@ -2,7 +2,7 @@ using Godot;
 using Gde.Generated;
 using System.Collections.Generic;
 
-// In-engine check of the generated C# wrappers (tools/gde-csgen): typed calls into different
+// In-engine check of the generated C# wrappers (egp-tools/gde-csgen): typed calls into different
 // GDExtensions must reach the native classes and bring results back.
 public partial class TestGeneratedBindings : Node
 {

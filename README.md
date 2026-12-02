@@ -2,7 +2,7 @@
 
 Enhanced Godot Project is a Windows-first Godot 4.8 Mono workspace with a C# game project, a playable preview, and headless readiness scenes. The base integrates Box2D and Box3D physics, Friflo ECS, LiteNet transport and replication, LimboAI, and Opus. Glaze, FastNoise2, and GPUI are optional.
 
-See the [workspace module registry](MODULES.md) for the engine, documentation, and website source forks, as well as exact public dependency pins. See the [game project guide](egodot-project/README.md) for scenes and readiness checks, and the [GDExtension guide](https://github.com/ZSG-Studios/EGP-GDE/tree/master) for the addon build layout.
+See the [workspace module registry](MODULES.md) for the engine, documentation, and website source forks, as well as exact public dependency pins. See the [game project guide](egp-project/README.md) for scenes and readiness checks, and the [GDExtension guide](https://github.com/ZSG-Studios/EGP-GDE/tree/master) for the addon build layout.
 
 ## Source boundaries
 
@@ -22,20 +22,20 @@ EGP tools and GDExtensions target the matching EGP engine and .NET SDK. Stock Go
 
 ## Build inputs
 
-A Windows build needs .NET 10, an x64 Visual Studio Developer Command Prompt, Python with SCons, CMake, and Ninja. The project expects the modified Godot 4.8 Mono editor and its matching NuGet packages under egodot/bin, and the EGP-GDE source under godot-gdext. EGP-GDE owns the nested [EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP), a fork of [godotengine/godot-cpp](https://github.com/godotengine/godot-cpp), and the upstream vendor submodules. The [dependency inventory](DEPENDENCIES.md) records the starting revisions. A fresh clone needs the recursive submodules and a build of the matching editor and SDK before it can run readiness.
+A Windows build needs .NET 10, an x64 Visual Studio Developer Command Prompt, Python with SCons and zstandard, CMake, and Ninja. The project expects the modified Godot 4.8 Mono editor and its matching NuGet packages under egp-engine/bin, and the EGP-GDE source under egp-gde. EGP-GDE owns the nested [EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP), a fork of [godotengine/godot-cpp](https://github.com/godotengine/godot-cpp), and the upstream vendor submodules. The [dependency inventory](DEPENDENCIES.md) records the starting revisions. A fresh clone needs the recursive submodules and a build of the matching editor and SDK before it can run readiness.
 
 Initialize the engine, GDExtension source, and nested vendor pins from the root repository.
 
 ~~~sh
-git clone --recurse-submodules https://github.com/ZSG-Studios/EnhancedGodotProject.git
+git clone --recurse-submodules=egp-engine --recurse-submodules=egp-gde https://github.com/ZSG-Studios/EnhancedGodotProject.git
 ~~~
 
-For an existing clone, run `git submodule update --init --recursive`. The PowerShell bootstrap also supports optional documentation and website reference checkouts.
+For an existing clone, the bootstrap initializes the base submodules and their nested dependencies. Use `-IncludeReference` to include the documentation and website submodules.
 
 ```powershell
-.\tools\bootstrap-public.ps1 -Plan
-.\tools\bootstrap-public.ps1 -AvailableOnly
-.\tools\bootstrap-public.ps1 -AvailableOnly -IncludeReference
+.\egp-tools\bootstrap-public.ps1 -Plan
+.\egp-tools\bootstrap-public.ps1 -AvailableOnly
+.\egp-tools\bootstrap-public.ps1 -AvailableOnly -IncludeReference
 ```
 
 Add `-IncludeReference` for the official documentation and website source forks. The bootstrap checks out exact commits and stops if an existing checkout differs from its pin.
@@ -45,25 +45,44 @@ Run PowerShell from the x64 Visual Studio Developer Command Prompt. Use the [EGP
 From the workspace root, install the D3D12 and AccessKit inputs and build the editor and SDK.
 
 ```powershell
-Push-Location .\egodot
-python -m pip install scons
+Push-Location .\egp-engine
+python -m pip install scons zstandard
 python misc/scripts/install_d3d12_sdk_windows.py
 python misc/scripts/install_accesskit.py
 Pop-Location
 
-.\tools\build-editor.bat d3d12=yes accesskit=yes
-.\egodot\bin\godot.windows.editor.x86_64.mono.console.exe --headless --generate-mono-glue .\egodot\modules\mono\glue
-.\tools\build-glue.bat
-New-Item -ItemType Directory -Force .\egodot\bin\GodotNuGetPackages | Out-Null
-Copy-Item .\egodot\bin\GodotSharp\Tools\nupkgs\*.nupkg .\egodot\bin\GodotNuGetPackages\
+.\egp-tools\build-editor.bat d3d12=yes accesskit=yes
+.\egp-engine\bin\godot.windows.editor.x86_64.mono.console.exe --headless --generate-mono-glue .\egp-engine\modules\mono\glue
+.\egp-tools\build-glue.bat
+New-Item -ItemType Directory -Force .\egp-engine\bin\GodotNuGetPackages | Out-Null
+Copy-Item .\egp-engine\bin\GodotSharp\Tools\nupkgs\*.nupkg .\egp-engine\bin\GodotNuGetPackages\
 ```
 
 Build the base extensions, import the game project to register the extensions, and run readiness.
 
 ```powershell
-.\tools\build-gdext.bat base debug
-.\egodot\bin\godot.windows.editor.x86_64.mono.console.exe --headless --path .\egodot-project --import
-.\tools\run-readiness.ps1
+.\egp-tools\build-gdext.bat base debug
+.\egp-engine\bin\godot.windows.editor.x86_64.mono.console.exe --headless --path .\egp-project --import
+.\egp-tools\run-readiness.ps1
+```
+
+### Windows SDK detection
+
+If the Visual Studio developer prompt misses the SDK even though it is installed, set the SDK environment in that same prompt. The fresh Windows build used SDK `10.0.28000.0`. Choose an installed version with x64 libraries and tools on your machine.
+
+```powershell
+$sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
+$version = '10.0.28000.0'
+$include = Join-Path $sdk "Include\$version"
+$lib = Join-Path $sdk "Lib\$version"
+$tools = Join-Path $sdk "bin\$version\x64"
+if (!(Test-Path "$include\um\Windows.h") -or !(Test-Path "$lib\um\x64\kernel32.lib") -or
+    !(Test-Path "$tools\rc.exe")) { throw "Select an installed Windows SDK with x64 tools." }
+$env:WindowsSdkDir = "$sdk\"
+$env:WindowsSDKVersion = "$version\"
+$env:INCLUDE = "$env:INCLUDE;$include\ucrt;$include\shared;$include\um;$include\winrt"
+$env:LIB = "$env:LIB;$lib\ucrt\x64;$lib\um\x64"
+$env:PATH = "$tools;$env:PATH"
 ```
 
 ## Verification and published scope
@@ -74,10 +93,10 @@ The publication contains source, license and attribution files, and build inputs
 
 ## License
 
-[MIT](LICENSE) covers first-party Enhanced Godot Project code. Third-party code, artwork, and other material retain their original licenses. See the component notices and license files, including the [Opus notice](https://github.com/ZSG-Studios/EGP-GDE/blob/master/gde-opus/NOTICE.md), the [LiteNet addon licenses](egodot-project/addons/gde_litenet/licenses), the [LimboAI notices](third-party/limboai), and the [Friflo demo license](egodot-project/demos/friflo_ecs/LICENSE). External dependencies are covered by their own upstream licenses.
+[MIT](LICENSE) covers first-party Enhanced Godot Project code. Third-party code, artwork, and other material retain their original licenses. See the component notices and license files, including the [Opus notice](https://github.com/ZSG-Studios/EGP-GDE/blob/master/gde-opus/NOTICE.md), the [LiteNet addon licenses](egp-project/addons/gde_litenet/licenses), the [LimboAI notices](third-party/limboai), and the [Friflo demo license](egp-project/demos/friflo_ecs/LICENSE). External dependencies are covered by their own upstream licenses.
 
 ## Generated workspace data
 
 Scripts store readiness and test logs under `.egp-data/logs`, binding-generator scratch projects under `.egp-data/tests`, and the editor build cache under `.egp-data/cache`. Git ignores the entire `.egp-data` tree. The editor, SDK, and installed runtime addons use the paths in the project guide.
 
-Run `tools/archive-generated-data.ps1` to preview a reversible move of recognized legacy outputs. Add `-Apply` to archive them. The command prints a restore command when it moves files.
+Run `egp-tools/archive-generated-data.ps1` to preview a reversible move of recognized legacy outputs. Add `-Apply` to archive them. The command prints a restore command when it moves files.

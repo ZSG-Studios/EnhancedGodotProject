@@ -8,7 +8,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$project = if ($ProjectPath) { (Resolve-Path -LiteralPath $ProjectPath).Path } else { Join-Path $root 'egodot-project' }
+$project = if ($ProjectPath) { (Resolve-Path -LiteralPath $ProjectPath).Path } else { Join-Path $root 'egp-project' }
 $scenes = [ordered]@{
   'ecs-physics' = @{ Path = 'tests/test_ecs_physics.tscn'; Cap = 600; Success = '^\[ecs-physics\] ([1-9]\d*)/\1 passed\s*$' }
   'rollback-2d' = @{ Path = 'tests/test_rollback.tscn'; Cap = 1200; Success = '^\[rollback\] ALL PASSED\s*$' }

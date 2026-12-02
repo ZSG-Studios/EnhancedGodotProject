@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableDelayedExpansion
-rem Builds one or more gde-* GDExtensions under godot-gdext with the VS toolchain.
+rem Builds one or more gde-* GDExtensions under egp-gde with the VS toolchain.
 rem   build-gdext.bat [module^|base^|all] [debug^|release]
 rem   module: glaze, fastnoise2, opus, gpui, limboai, box2d, box3d, litenet, boxln-compat
 set "module=%~1"
@@ -37,7 +37,7 @@ for %%m in (!modules!) do (
   if "%%m"=="fastnoise2" (
     set "extra=-DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl"
   )
-  cmake --preset "windows-!config!" -S "!root!\godot-gdext\gde-%%m" "-DGDE_PROJECT_DIR=!root!\egodot-project" !extra!
+  cmake --preset "windows-!config!" -S "!root!\egp-gde\gde-%%m" "-DGDE_PROJECT_DIR=!root!\egp-project" !extra!
   if errorlevel 1 (
     set "build_rc=1"
   ) else (
@@ -67,7 +67,7 @@ exit /b 0
 
 :install_friflo_bridge
 if not "!build_rc!"=="0" exit /b 0
-set "bridge=!root!\godot-gdext\gde-friflo-ln-compat\src"
+set "bridge=!root!\egp-gde\gde-friflo-ln-compat\src"
 set "dotnet=dotnet.exe"
 if exist "!ProgramFiles!\dotnet\dotnet.exe" set "dotnet=!ProgramFiles!\dotnet\dotnet.exe"
 if defined DOTNET_ROOT if exist "!DOTNET_ROOT!\dotnet.exe" set "dotnet=!DOTNET_ROOT!\dotnet.exe"

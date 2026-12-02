@@ -1,0 +1,22 @@
+[
+  {
+    "path": "egp-engine",
+    "scope": "base",
+    "submodule": true
+  },
+  {
+    "path": "egp-gde",
+    "scope": "base",
+    "submodule": true
+  },
+  {
+    "path": "egp-docs",
+    "scope": "reference",
+    "submodule": true
+  },
+  {
+    "path": "egp-website",
+    "scope": "reference",
+    "submodule": true
+  }
+]

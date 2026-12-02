@@ -1,7 +1,5 @@
 /.egp-bootstrap-*/
 /.egp-data/
-/tools/build-logs/
-/tools/gde-csgen/bin/
-/tools/gde-csgen/obj/
-/godot-docs/
-/godot-website/
+/egp-tools/build-logs/
+/egp-tools/gde-csgen/bin/
+/egp-tools/gde-csgen/obj/

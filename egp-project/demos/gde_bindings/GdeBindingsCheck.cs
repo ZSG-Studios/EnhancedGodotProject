@@ -5,7 +5,7 @@ using System.Collections.Generic;
 
 // Exercises the C# wrappers of the gde_* extensions and prints one PASS/FAIL line per check.
 // Run headless:
-//   egodot\bin\godot.windows.editor.x86_64.mono.console.exe --headless --path egodot-project res://demos/gde_bindings/gde_bindings_check.tscn
+//   egp-engine\bin\godot.windows.editor.x86_64.mono.console.exe --headless --path egp-project res://demos/gde_bindings/gde_bindings_check.tscn
 public partial class GdeBindingsCheck : Node
 {
     private int _failures;

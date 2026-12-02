@@ -11,9 +11,9 @@ $prefix = $root + [IO.Path]::DirectorySeparatorChar
 $legacy = @(
   'native_test_heightfield',
   'native_test_recording.bin',
-  'tools/gde-csgen/bin',
-  'tools/gde-csgen/obj',
-  'tools/build-logs/api-dump-project'
+  'egp-tools/gde-csgen/bin',
+  'egp-tools/gde-csgen/obj',
+  'egp-tools/build-logs/api-dump-project'
 )
 
 function Resolve-ArchivePath([string]$relative) {
@@ -42,6 +42,11 @@ if ($Restore -and -not (Test-Path -LiteralPath $archivePath -PathType Container)
 $moves = foreach ($relative in $legacy) {
   $working = Resolve-ArchivePath $relative
   $saved = Resolve-ArchivePath "$archive/$relative"
+  if ($Restore -and !(Test-Path -LiteralPath $saved) -and $relative.StartsWith('egp-tools/')) {
+    # Archives created before the tools rename kept the original tools/ path.
+    $legacyPath = 'tools/' + $relative.Substring('egp-tools/'.Length)
+    $saved = Resolve-ArchivePath "$archive/$legacyPath"
+  }
   $source = if ($Restore) { $saved } else { $working }
   $target = if ($Restore) { $working } else { $saved }
   if (Test-Path -LiteralPath $source) {
@@ -64,5 +69,5 @@ foreach ($move in $moves) {
   }
 }
 if ($Apply -and -not $Restore -and $moves) {
-  Write-Output "Restore with: .\tools\archive-generated-data.ps1 -Restore $id -Apply"
+  Write-Output "Restore with: .\egp-tools\archive-generated-data.ps1 -Restore $id -Apply"
 }
