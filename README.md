@@ -40,7 +40,7 @@ For an existing clone, the bootstrap initializes the base submodules and their n
 
 Add `-IncludeReference` for the official documentation and website source forks. The bootstrap checks out exact commits and stops if an existing checkout differs from its pin.
 
-Run PowerShell from the x64 Visual Studio Developer Command Prompt. Use the [EGP-Engine build notes](https://github.com/ZSG-Studios/EGP-Engine/blob/master/README.md#windows-mono-build) for its Windows dependencies. A first build needs access to the engine dependency downloads and to the NuGet packages.
+Run PowerShell from the x64 Visual Studio Developer Command Prompt. Use the [EGP-Engine build notes](https://github.com/ZSG-Studios/EGP-Engine/blob/master/README.md#windows-mono-build) for its Windows dependencies. A first build needs access to the engine dependency downloads and to the NuGet packages. Set `DOTNET_ROOT` to your .NET installation directory if it differs from the default below, and check that `dotnet --list-sdks` lists a 10.0 SDK.
 
 From the workspace root, install the D3D12 and AccessKit inputs and build the editor and SDK.
 
@@ -53,6 +53,10 @@ Pop-Location
 
 .\egp-tools\build-editor.bat d3d12=yes accesskit=yes
 .\egp-engine\bin\godot.windows.editor.x86_64.mono.console.exe --headless --generate-mono-glue .\egp-engine\modules\mono\glue
+# Give the .NET 10 CLI priority over standalone MSBuild.
+$env:DOTNET_ROOT = Join-Path $env:ProgramFiles 'dotnet'
+$env:PATH = "$env:DOTNET_ROOT;$env:PATH"
+dotnet --list-sdks
 .\egp-tools\build-glue.bat
 New-Item -ItemType Directory -Force .\egp-engine\bin\GodotNuGetPackages | Out-Null
 Copy-Item .\egp-engine\bin\GodotSharp\Tools\nupkgs\*.nupkg .\egp-engine\bin\GodotNuGetPackages\
