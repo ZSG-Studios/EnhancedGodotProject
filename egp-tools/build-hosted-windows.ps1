@@ -3,6 +3,7 @@
 param(
     [ValidateSet('base','all')][string]$Profile = 'base',
     [ValidateSet('debug','release')][string]$Configuration = 'debug',
+    [ValidateRange(1,32)][int]$Jobs = 4,
     [switch]$ReuseMatchingEngine
 )
 
@@ -13,6 +14,7 @@ $gde = Join-Path $root 'egp-gde'
 $project = Join-Path $root 'egp-project'
 $build = Join-Path $root '.egp-data/build'
 $managedConfig = if ($Configuration -eq 'release') { 'Release' } else { 'Debug' }
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 
 function Invoke-Checked([string]$Program, [string[]]$Arguments) {
     & $Program @Arguments
@@ -66,7 +68,7 @@ if (!$ReuseMatchingEngine) {
         Invoke-Checked python @('misc/scripts/install_d3d12_sdk_windows.py')
         Invoke-Checked python @('misc/scripts/install_accesskit.py')
         Invoke-Checked python @('-m','SCons','platform=windows','target=editor','arch=x86_64',
-            'module_mono_enabled=yes','d3d12=yes','accesskit=yes',"cache_path=$root/.egp-data/cache/scons",'-j8')
+            'module_mono_enabled=yes','d3d12=yes','accesskit=yes',"cache_path=$root/.egp-data/cache/scons","-j$Jobs")
         Invoke-Checked $editor @('--headless','--generate-mono-glue',"$engine/modules/mono/glue")
         Invoke-Checked python @('modules/mono/build_scripts/build_assemblies.py','--godot-output-dir=./bin','--godot-platform=windows')
         New-Item -ItemType Directory -Path $sdk -Force | Out-Null
@@ -87,7 +89,7 @@ foreach ($module in $modules) {
     if ($module -eq 'fastnoise2') { $configure += @('-DCMAKE_C_COMPILER=clang-cl','-DCMAKE_CXX_COMPILER=clang-cl') }
     if ($module -eq 'duckdb' -and $env:EGP_DUCKDB_ARCHIVE) { $configure += "-DEGP_DUCKDB_ARCHIVE:FILEPATH=$env:EGP_DUCKDB_ARCHIVE" }
     Invoke-Checked cmake $configure
-    Invoke-Checked cmake @('--build',$binaryDir,'--parallel','10')
+    Invoke-Checked cmake @('--build',$binaryDir,'--parallel',"$Jobs")
 }
 
 $friflo = "$project/addons/gde_friflo_ecs"
