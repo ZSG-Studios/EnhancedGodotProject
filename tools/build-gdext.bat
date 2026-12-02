@@ -8,9 +8,9 @@ if "%module%"=="" set "module=all"
 set "config=%~2"
 if "%config%"=="" set "config=debug"
 
-call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul
+where cl.exe >nul 2>nul
 if errorlevel 1 (
-  echo vcvars64 failed
+  echo Run this script from an x64 Visual Studio Developer Command Prompt.
   exit /b 1
 )
 rem Some VS installations find MSVC but omit the Windows SDK from the build environment.
@@ -18,9 +18,7 @@ if not exist "!WindowsSdkDir!Include\!WindowsSDKVersion!ucrt\stddef.h" (
   call :find_windows_sdk
   if errorlevel 1 exit /b 1
 )
-set "VSEXT=C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake"
 set "root=%~dp0.."
-set "PATH=%~dp0python\python;!VSEXT!\CMake\bin;!VSEXT!\Ninja;!PATH!"
 
 if "%module%"=="all" (
   set "modules=box2d box3d litenet boxln-compat limboai opus glaze fastnoise2 gpui"
@@ -38,7 +36,6 @@ for %%m in (!modules!) do (
   set "extra="
   if "%%m"=="fastnoise2" (
     set "extra=-DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl"
-    set "PATH=C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\Llvm\x64\bin;!PATH!"
   )
   cmake --preset "windows-!config!" -S "!root!\godot-gdext\gde-%%m" !extra!
   if errorlevel 1 (

@@ -1,0 +1,85 @@
+[
+  {
+    "path": "egodot",
+    "scope": "base",
+    "pending": "Matching public fork commit required"
+  },
+  {
+    "path": "godot-cpp",
+    "scope": "base",
+    "pending": "Matching public fork commit required"
+  },
+  {
+    "path": "godot-gdext/gde-box2d",
+    "scope": "base",
+    "pending": "Matching public fork commit required"
+  },
+  {
+    "path": "godot-gdext/gde-box2d/box2d",
+    "scope": "base",
+    "url": "https://github.com/erincatto/box2d.git",
+    "commit": "a394b5b698e40bdd3e14f005018deb44d7630f6c"
+  },
+  {
+    "path": "godot-gdext/gde-box3d",
+    "scope": "base",
+    "pending": "Matching public fork commit required"
+  },
+  {
+    "path": "godot-gdext/gde-box3d/box3d",
+    "scope": "base",
+    "pending": "Matching public fork commit required"
+  },
+  {
+    "path": "godot-gdext/gde-limboai",
+    "scope": "base",
+    "pending": "Matching public fork commit required"
+  },
+  {
+    "path": "godot-gdext/gde-friflo-ecs/Friflo.Engine.ECS",
+    "scope": "base",
+    "url": "https://github.com/friflo/Friflo.Engine.ECS.git",
+    "commit": "3929d8ea29c1f80baa48fc21866969a198f321c9"
+  },
+  {
+    "path": "godot-gdext/gde-litenet/LiteNetLib",
+    "scope": "base",
+    "url": "https://github.com/RevenantX/LiteNetLib.git",
+    "commit": "f5a2ed752597b45e16e4afc575a98d331dfbbe2f"
+  },
+  {
+    "path": "godot-gdext/gde-litenet/LiteEntitySystem",
+    "scope": "base",
+    "url": "https://github.com/RevenantX/LiteEntitySystem.git",
+    "commit": "81d047aaa7c379983564cec9d07d435b54fb282b"
+  },
+  {
+    "path": "godot-gdext/gde-opus/opus",
+    "scope": "base",
+    "url": "https://github.com/xiph/opus.git",
+    "commit": "ba1d664ca860a1154afa31081cd2a3f72fc8f2b1"
+  },
+  {
+    "path": "godot-gdext/gde-glaze/glaze",
+    "scope": "optional",
+    "url": "https://github.com/stephenberry/glaze.git",
+    "commit": "bc55f19d8d55a62b7d491eb3cb79e8de63970f5f"
+  },
+  {
+    "path": "godot-gdext/gde-fastnoise2/FastNoise2",
+    "scope": "optional",
+    "url": "https://github.com/Auburn/FastNoise2.git",
+    "commit": "c35d6041ce7efc05bc84e26d762f6a38d2dcc71e"
+  },
+  {
+    "path": "godot-gdext/gde-gpui/gpui-kit-cpp",
+    "scope": "optional",
+    "url": "https://github.com/kjk/gpui-kit-cpp.git",
+    "commit": "ec33059bac28d51b166edc9c76ed8009492b7a4b"
+  },
+  {
+    "path": "godot-gdext/gde-gpui/gpui-kit-cpp-dist",
+    "scope": "optional",
+    "pending": "Matching public fork commit required"
+  }
+]
