@@ -9,13 +9,13 @@ This GDExtension module (`gde-fastnoise2`) wraps Auburn/FastNoise2 for Godot 4.8
 - **Project**: FastNoise2
 - **URL**: https://github.com/Auburn/FastNoise2
 - **Commit**: `c35d6041ce7efc05bc84e26d762f6a38d2dcc71e`
-- **License**: MIT License — Copyright (c) 2020 Jordan Peck (full text preserved in `FastNoise2/LICENSE`)
+- **License**: MIT. [FastNoise2 license](licenses/FastNoise2-LICENSE.txt) preserves the license and copyright text from the pinned checkout.
 
 ### FastSIMD
 - **Project**: FastSIMD (fetched by FastNoise2 CMake via CPM)
 - **URL**: https://github.com/Auburn/FastSIMD
 - **Commit**: `f7e9ce6fca475731c0a3c115ec29dcfd36886b2a`
-- **License**: MIT License — Copyright (c) 2020 Jordan Peck
+- **License**: MIT. [FastSIMD license](licenses/FastSIMD-LICENSE.txt) preserves the license and copyright text from the pinned checkout.
 
 ## Verification Scope
 - **Observed locally**: FastNoise2 headers, CMake build configuration, `DemoNodeTrees.inl`, `FastNoiseBenchmark.cpp`, `gde-fastnoise2` Windows debug build output, and `gde-fastnoise2-test` execution (determinism, encoded node tree deserialization, metadata round-trip serialization, output min/max bounds, and runtime active SIMD feature set).
