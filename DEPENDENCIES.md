@@ -24,3 +24,5 @@ These are local checkout bases observed during staging. All listed starting revi
 FastNoise2 uses the transitive [FastSIMD dependency](https://github.com/Auburn/FastSIMD/tree/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a) at `f7e9ce6fca475731c0a3c115ec29dcfd36886b2a`. Its CMake configuration handles that checkout.
 
 The active LiteNetLib source reference is a6d03e548b8d23308905431be6f2273a5c0f363, matching the source commit recorded by the LiteNetLib 2.1.5 NuGet package. The bundled notice comes from that commit.
+
+The active binding source is [EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP), pinned under `godot-gdext/godot-cpp` to `327ba4aadfd28837d46d7524e8e69283b9af0c62`. The fork preserves its [original godotengine/godot-cpp upstream](https://github.com/godotengine/godot-cpp).

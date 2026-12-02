@@ -18,9 +18,11 @@ Vendor libraries use exact upstream commits where the code is clean. EGP-owned c
 
 Development takes place on the `master` branch across the workspace and the EGP forks.
 
+EGP tools and GDExtensions target the matching EGP engine and .NET SDK. Stock Godot falls outside the supported build and test matrix. The component licenses permit downstream adaptation.
+
 ## Build inputs
 
-A Windows build needs .NET 10, an x64 Visual Studio Developer Command Prompt, Python with SCons, CMake, and Ninja. The project expects the modified Godot 4.8 Mono editor and its matching NuGet packages under egodot/bin, and the EGP-GDE source under godot-gdext. EGP-GDE owns the nested upstream godot-cpp and vendor submodules. The [dependency inventory](DEPENDENCIES.md) records the starting revisions. A fresh clone needs the recursive submodules and a build of the matching editor and SDK before it can run readiness.
+A Windows build needs .NET 10, an x64 Visual Studio Developer Command Prompt, Python with SCons, CMake, and Ninja. The project expects the modified Godot 4.8 Mono editor and its matching NuGet packages under egodot/bin, and the EGP-GDE source under godot-gdext. EGP-GDE owns the nested [EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP), a fork of [godotengine/godot-cpp](https://github.com/godotengine/godot-cpp), and the upstream vendor submodules. The [dependency inventory](DEPENDENCIES.md) records the starting revisions. A fresh clone needs the recursive submodules and a build of the matching editor and SDK before it can run readiness.
 
 Initialize the engine, GDExtension source, and nested vendor pins from the root repository.
 
@@ -38,7 +40,31 @@ For an existing clone, run `git submodule update --init --recursive`. The PowerS
 
 Add `-IncludeReference` for the official documentation and website source forks. The bootstrap checks out exact commits and stops if an existing checkout differs from its pin.
 
-Build the fork editor and its managed SDK with the scripts under `tools`. Follow the project guide to build the base extensions, import the project, then run `tools/run-readiness.ps1`.
+Run PowerShell from the x64 Visual Studio Developer Command Prompt. Use the [EGP-Engine build notes](https://github.com/ZSG-Studios/EGP-Engine/blob/master/README.md#windows-mono-build) for its Windows dependencies. A first build needs access to the engine dependency downloads and to the NuGet packages.
+
+From the workspace root, install the D3D12 and AccessKit inputs and build the editor and SDK.
+
+```powershell
+Push-Location .\egodot
+python -m pip install scons
+python misc/scripts/install_d3d12_sdk_windows.py
+python misc/scripts/install_accesskit.py
+Pop-Location
+
+.\tools\build-editor.bat d3d12=yes accesskit=yes
+.\egodot\bin\godot.windows.editor.x86_64.mono.console.exe --headless --generate-mono-glue .\egodot\modules\mono\glue
+.\tools\build-glue.bat
+New-Item -ItemType Directory -Force .\egodot\bin\GodotNuGetPackages | Out-Null
+Copy-Item .\egodot\bin\GodotSharp\Tools\nupkgs\*.nupkg .\egodot\bin\GodotNuGetPackages\
+```
+
+Build the base extensions, import the game project to register the extensions, and run readiness.
+
+```powershell
+.\tools\build-gdext.bat base debug
+.\egodot\bin\godot.windows.editor.x86_64.mono.console.exe --headless --path .\egodot-project --import
+.\tools\run-readiness.ps1
+```
 
 ## Verification and published scope
 

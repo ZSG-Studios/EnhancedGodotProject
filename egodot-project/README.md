@@ -12,7 +12,7 @@ Godot 4.8 project for the heavily modified Godot fork in [`../egodot`](../egodot
 | Component | Form | Version / commit | Source | Where |
 |---|---|---|---|---|
 | Godot fork (`egodot`) | Windows Mono engine and SDK | See [workspace pins](../MODULES.md) | [EGP-Engine](https://github.com/ZSG-Studios/EGP-Engine) | `../egodot` |
-| godot-cpp | Clean upstream binding generator | `327ba4aadfd28837d46d7524e8e69283b9af0c62` | [Godot upstream](https://github.com/godotengine/godot-cpp) | `../godot-gdext/godot-cpp` |
+| godot-cpp | EGP binding generator | `327ba4aadfd28837d46d7524e8e69283b9af0c62` | [EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP), a fork of [godotengine/godot-cpp](https://github.com/godotengine/godot-cpp) | `../godot-gdext/godot-cpp` |
 | LimboAI (`gde-limboai`) | EGP wrapper with upstream vendor submodule | `267f061c97f3a3f49115fbac24847cf0323ffef1` | [LimboAI upstream](https://github.com/limbonaut/limboai) | `../godot-gdext/gde-limboai/limboai` |
 | Friflo.Engine.ECS | C# source project reference and Godot demo | Local source checkout | <https://github.com/friflo/Friflo.Engine.ECS> | `../godot-gdext/gde-friflo-ecs`, `demos/friflo_ecs` |
 | LiteNetLib + LiteEntitySystem (`gde-litenet`) | Godot transport bridge and managed assemblies (LiteNetLib `2.1.5`, LiteEntitySystem `1.3.0`) | Local integration | <https://github.com/RevenantX/LiteNetLib>, <https://github.com/RevenantX/LiteEntitySystem> | `../godot-gdext/gde-litenet`, `addons/gde_litenet` |
@@ -25,7 +25,7 @@ Godot 4.8 project for the heavily modified Godot fork in [`../egodot`](../egodot
 | gde-opus (libopus) | GDExtension (CMake) + unmodified upstream clone (BSD-3) | libopus `20d68dd` (2026-11-30) | <https://github.com/xiph/opus> | `../godot-gdext/gde-opus`, `addons/gde_opus` |
 | gde-gpui (gpui-kit-cpp) | GDExtension (CMake) + amalgam clone + source clone (see its NOTICE) | dist `f8fbf11`, cut from gpui-kit-cpp `ec33059` (2026-11-29) | <https://github.com/kjk/gpui-kit-cpp>, <https://github.com/kjk/gpui-kit-cpp-dist> | `../godot-gdext/gde-gpui`, `addons/gde_gpui` |
 
-Every `gde-*` extension follows [`../godot-gdext/README.md`](../godot-gdext/README.md): folder `gde-<name>`, the shared `../godot-gdext/cmake/gde.cmake`, and a build with `../tools/build-gdext.bat [module|all] [debug|release]` against the local `../godot-cpp` (API 4.8). Each module folder has a `README.md` and `REFERENCES.md`.
+The [EGP-GDE build guide](https://github.com/ZSG-Studios/EGP-GDE) explains how to build the standalone modules against EGP-CPP at `../godot-gdext/godot-cpp` and the API from the matching EGP editor.
 
 Godot generates no C# classes for GDExtension classes, so there are two kinds of typed C# wrappers in namespace `Gde`:
 
