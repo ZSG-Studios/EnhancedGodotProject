@@ -1,9 +1,17 @@
 /.egp-bootstrap-*/
 /.egp-data/
+/egodot/
+/godot-cpp/
+/godot-gdext/gde-box2d/
+/godot-gdext/gde-box2d/box2d/
+/godot-gdext/gde-box3d/
+/godot-gdext/gde-box3d/box3d/
 /godot-gdext/gde-fastnoise2/FastNoise2/
 /godot-gdext/gde-friflo-ecs/Friflo.Engine.ECS/
 /godot-gdext/gde-glaze/glaze/
+/godot-gdext/gde-gpui/gpui-kit-cpp-dist/
 /godot-gdext/gde-gpui/gpui-kit-cpp/
+/godot-gdext/gde-limboai/
 /godot-gdext/gde-litenet/LiteEntitySystem/
 /godot-gdext/gde-litenet/LiteNetLib/
 /godot-gdext/gde-opus/opus/

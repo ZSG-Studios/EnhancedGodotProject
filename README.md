@@ -21,7 +21,7 @@ The source snapshot excludes asset packs, prebuilts, editor and import caches, a
 
 ## License
 
-[MIT](LICENSE) covers first-party Enhanced Godot Project code. Third-party code, artwork, and other material retain their original licenses. See the component notices and license files, including the [Opus notice](godot-gdext/gde-opus/NOTICE.md), the [LiteNet addon licenses](egodot-project/addons/gde_litenet/licenses), and the [Friflo demo license](egodot-project/demos/friflo_ecs/LICENSE). External dependencies are covered by their own upstream licenses.
+[MIT](LICENSE) covers first-party Enhanced Godot Project code. Third-party code, artwork, and other material retain their original licenses. See the component notices and license files, including the [Opus notice](godot-gdext/gde-opus/NOTICE.md), the [LiteNet addon licenses](egodot-project/addons/gde_litenet/licenses), the [LimboAI notices](third-party/limboai), and the [Friflo demo license](egodot-project/demos/friflo_ecs/LICENSE). External dependencies are covered by their own upstream licenses.
 
 ## Generated workspace data
 

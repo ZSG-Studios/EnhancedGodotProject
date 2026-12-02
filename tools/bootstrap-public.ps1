@@ -50,8 +50,13 @@ foreach ($dependency in $selected) {
         }
         $head = Invoke-Git -C $destination rev-parse --verify HEAD
         $origin = Invoke-Git -C $destination remote get-url origin
+        # Git reports independent nested dependency folders as untracked in their parent.
+        $childPaths = @($all | Where-Object { $_.path.StartsWith($path + '/') } |
+            ForEach-Object { ':(exclude,literal)' + $_.path.Substring($path.Length + 1) })
+        $trackedChanges = Invoke-Git -C $destination status --porcelain --untracked-files=no
+        $otherChanges = Invoke-Git -C $destination status --porcelain -- . @childPaths
         if ($head -ne $dependency.commit -or $origin -ne $dependency.url -or
-            (Invoke-Git -C $destination status --porcelain)) {
+            $trackedChanges -or $otherChanges) {
             throw "Existing checkout differs from the clean pin for $path."
         }
         Write-Output "Already at $head  $path"
