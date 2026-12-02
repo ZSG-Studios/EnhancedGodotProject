@@ -2,12 +2,13 @@ param(
   [ValidateSet('ecs-physics', 'rollback-2d', 'boxln-2d', 'boxln-3d', 'litenet', 'ecs-litenet', 'limboai', 'opus')]
   [string[]]$Check,
   [switch]$SkipBuild,
-  [switch]$NoRestore
+  [switch]$NoRestore,
+  [string]$ProjectPath
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$project = Join-Path $root 'egodot-project'
+$project = if ($ProjectPath) { (Resolve-Path -LiteralPath $ProjectPath).Path } else { Join-Path $root 'egodot-project' }
 $scenes = [ordered]@{
   'ecs-physics' = @{ Path = 'tests/test_ecs_physics.tscn'; Cap = 600; Success = '^\[ecs-physics\] ([1-9]\d*)/\1 passed\s*$' }
   'rollback-2d' = @{ Path = 'tests/test_rollback.tscn'; Cap = 1200; Success = '^\[rollback\] ALL PASSED\s*$' }
@@ -22,7 +23,7 @@ if (-not $Check) {
   $Check = @($scenes.Keys)
 }
 
-$logRoot = Join-Path $PSScriptRoot ('build-logs/readiness-' + [guid]::NewGuid().ToString('N'))
+$logRoot = Join-Path $root ('.egp-data/logs/readiness/' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
 Write-Host "Readiness logs: $logRoot"
 if (-not $SkipBuild) {
@@ -41,7 +42,7 @@ foreach ($id in $Check) {
   $logPath = Join-Path $logRoot "$id.log"
   Write-Host "`n=== $id ==="
   try {
-    & (Join-Path $PSScriptRoot 'run-test.ps1') -Scene $scene.Path -FrameCap $scene.Cap -LogPath $logPath -SkipBuild
+    & (Join-Path $PSScriptRoot 'run-test.ps1') -Scene $scene.Path -FrameCap $scene.Cap -LogPath $logPath -ProjectPath $project -SkipBuild
     $code = $LASTEXITCODE
   } catch {
     Write-Warning $_

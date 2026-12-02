@@ -7,13 +7,20 @@ rem Output: egodot-project\addons\gde_shared\csharp\GdeGenerated.cs  (namespace 
 rem Run this after adding or changing a GDExtension, then rebuild the C# project.
 setlocal
 set "ROOT=%~dp0.."
-set "SCRATCH=%ROOT%\tools\build-logs\api-dump-project"
+for %%I in ("%ROOT%") do set "ROOT=%%~fI"
+set "DATA=%ROOT%\.egp-data"
+set "RUN=%RANDOM%-%RANDOM%-%RANDOM%"
+set "SCRATCH=%DATA%\tests\bindings\%RUN%"
+set "LOGS=%DATA%\logs\bindings\%RUN%"
 set "OUT=%ROOT%\egodot-project\addons\gde_shared\csharp\GdeGenerated.cs"
+if not "%~1"=="" set "OUT=%~f1"
+mkdir "%LOGS%" || exit /b 1
+echo Binding logs: %LOGS%
 
 rem In editor mode the engine loads each GDExtension from a "~name.dll" copy beside it. An editor or
 rem an import that is open on the project holds those copies, and a second instance then loads no
 rem extension at all and would dump none. The scratch project, a mirror of the addons, has its own.
-"%SystemRoot%\System32\robocopy.exe" "%ROOT%\egodot-project\addons" "%SCRATCH%\addons" /MIR /XF ~* *.pdb *.ilk /NFL /NDL /NJH /NJS /NP >nul
+"%SystemRoot%\System32\robocopy.exe" "%ROOT%\egodot-project\addons" "%SCRATCH%\addons" /E /XF ~* *.pdb *.ilk /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 (
   echo robocopy could not mirror the addons into the scratch project, error %errorlevel%.
   exit /b 1
@@ -28,20 +35,17 @@ if errorlevel 1 (
   exit /b 1
 )
 
-if exist "%SCRATCH%\extension_api.json" del /q "%SCRATCH%\extension_api.json"
-"%ROOT%\egodot\bin\godot.windows.editor.x86_64.mono.console.exe" --headless --path "%SCRATCH%" --log-file "%ROOT%\tools\build-logs\extension-api-engine.log" --dump-extension-api > "%ROOT%\tools\build-logs\extension-api-dump.log" 2>&1
+"%ROOT%\egodot\bin\godot.windows.editor.x86_64.mono.console.exe" --headless --path "%SCRATCH%" --log-file "%LOGS%\engine.log" --dump-extension-api > "%LOGS%\dump.log" 2>&1
 if errorlevel 1 (
-  echo The API dump failed. See tools\build-logs\extension-api-dump.log.
+  echo The API dump failed. See "%LOGS%\dump.log".
   exit /b 1
 )
 if not exist "%SCRATCH%\extension_api.json" (
-  echo The editor did not write extension_api.json. See tools\build-logs\extension-api-dump.log.
+  echo The editor did not write extension_api.json. See "%LOGS%\dump.log".
   exit /b 1
 )
-move /y "%SCRATCH%\extension_api.json" "%ROOT%\tools\build-logs\extension_api.json" >nul
-if errorlevel 1 exit /b 1
 set "DOTNET=dotnet"
 if exist "%ProgramFiles%\dotnet\dotnet.exe" set "DOTNET=%ProgramFiles%\dotnet\dotnet.exe"
 if defined DOTNET_ROOT if exist "%DOTNET_ROOT%\dotnet.exe" set "DOTNET=%DOTNET_ROOT%\dotnet.exe"
-"%DOTNET%" run --project "%ROOT%\tools\gde-csgen" -- "%ROOT%\tools\build-logs\extension_api.json" "%OUT%"
+"%DOTNET%" run --project "%ROOT%\tools\gde-csgen" --artifacts-path "%DATA%\build\managed" -- "%SCRATCH%\extension_api.json" "%OUT%"
 exit /b %errorlevel%

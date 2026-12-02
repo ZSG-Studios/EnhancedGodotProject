@@ -2,13 +2,14 @@ param(
   [Parameter(Mandatory = $true)][string]$Scene,
   [ValidateRange(1, 2147483647)][int]$FrameCap = 3000,
   [switch]$SkipBuild,
-  [string]$LogPath
+  [string]$LogPath,
+  [string]$ProjectPath
 )
 
 # Build the C# project and run a scene without changing the project settings or importing assets.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$project = Join-Path $root 'egodot-project'
+$project = if ($ProjectPath) { (Resolve-Path -LiteralPath $ProjectPath).Path } else { Join-Path $root 'egodot-project' }
 $scenePath = [IO.Path]::GetFullPath((Join-Path $project $Scene))
 $projectPrefix = $project + [IO.Path]::DirectorySeparatorChar
 
@@ -23,7 +24,7 @@ if (-not $SkipBuild) {
   if ($LASTEXITCODE -ne 0) { exit 3 }
 }
 if (-not $LogPath) {
-  $LogPath = Join-Path (Join-Path $PSScriptRoot 'build-logs') (([IO.Path]::GetFileNameWithoutExtension($Scene)) + '-engine.log')
+  $LogPath = Join-Path (Join-Path $root '.egp-data/logs/tests') (([IO.Path]::GetFileNameWithoutExtension($Scene)) + '-engine.log')
 }
 $LogPath = [IO.Path]::GetFullPath($LogPath)
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $LogPath) | Out-Null

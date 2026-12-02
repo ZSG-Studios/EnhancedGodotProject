@@ -22,3 +22,9 @@ The source snapshot excludes asset packs, prebuilts, editor and import caches, a
 ## License
 
 [MIT](LICENSE) covers first-party Enhanced Godot Project code. Third-party code, artwork, and other material retain their original licenses. See the component notices and license files, including the [Opus notice](godot-gdext/gde-opus/NOTICE.md), the [LiteNet addon licenses](egodot-project/addons/gde_litenet/licenses), and the [Friflo demo license](egodot-project/demos/friflo_ecs/LICENSE). External dependencies are covered by their own upstream licenses.
+
+## Generated workspace data
+
+Scripts store readiness and test logs under `.egp-data/logs`, binding-generator scratch projects under `.egp-data/tests`, and the editor build cache under `.egp-data/cache`. Git ignores the entire `.egp-data` tree. The editor, SDK, and installed runtime addons use the paths in the project guide.
+
+Run `tools/archive-generated-data.ps1` to preview a reversible move of recognized legacy outputs. Add `-Apply` to archive them. The command prints a restore command when it moves files.
