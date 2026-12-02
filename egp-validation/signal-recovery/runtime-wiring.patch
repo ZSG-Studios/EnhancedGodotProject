@@ -1,0 +1,213 @@
+diff --git a/demos/egp_demo/EgpDemo.cs b/demos/egp_demo/EgpDemo.cs
+--- a/demos/egp_demo/EgpDemo.cs
++++ b/demos/egp_demo/EgpDemo.cs
+@@ -45,10 +45,14 @@
+     private DemoSignalSystems _signals = null!;
+     private DemoRunStore _records = null!;
+     private bool _diagnosticsOpen;
++    private bool _autopilot;
++    private bool _hitBarrier;
++    private Vector2 _scriptedDrive;
+     private string _feedback = string.Empty;
+     private string _signalStatus = string.Empty;
+     private string _recordStatus = string.Empty;
+     private double _signalTimer;
++    private int _progressStep;
+ 
+     public override void _Ready()
+     {
+@@ -65,6 +69,7 @@
+         ResetRun();
+         InitializeLink();
+         _world.PhysicsTick += TickGameplay;
++        StartConfiguredSmoke();
+     }
+ 
+     public override void _ExitTree()
+@@ -78,7 +83,7 @@
+     {
+         _link.Poll();
+         _networkStatus = _link.Status;
+-        Vector2 controls = ReadDrive();
++        Vector2 controls = _autopilot ? _scriptedDrive : ReadDrive();
+         if (!_link.IsAuthority)
+         {
+             if (!_link.IsConnected || !_receivedState)
+@@ -113,6 +118,7 @@
+             Run.Calibrated = true;
+             CloseDiagnostics();
+             SetFeedback("Rig calibrated. Press E to secure the Survey Lab core.", 1);
++            ReportProgress("calibrated");
+         }
+         PublishRun();
+     }
+@@ -132,7 +138,7 @@
+ 
+     public override void _UnhandledKeyInput(InputEvent @event)
+     {
+-        if (@event is not InputEventKey { Pressed: true, Echo: false } input)
++        if (_autopilot || @event is not InputEventKey { Pressed: true, Echo: false } input)
+             return;
+ 
+         switch (input.PhysicalKeycode)
+@@ -157,7 +163,7 @@
+                 return;
+             if (!calibrationKey || _diagnosticsOpen)
+             {
+-                Vector2 drive = _diagnosticsOpen ? Vector2.Zero : ReadDrive();
++                Vector2 drive = _diagnosticsOpen ? Vector2.Zero : _autopilot ? _scriptedDrive : ReadDrive();
+                 _link.SendInput(drive.X, drive.Y, true);
+             }
+             return;
+@@ -188,6 +194,12 @@
+         float vertical = _rover.IsOnFloor() ? -0.5f : _rover.Velocity.Y - 24f * delta;
+         _rover.Velocity = new Vector3(horizontal.X, vertical, horizontal.Z);
+         _rover.MoveAndSlide();
++        for (int i = 0; !_hitBarrier && i < _rover.GetSlideCollisionCount(); i++)
++        {
++            using KinematicCollision3D collision = _rover.GetSlideCollision(i);
++            _hitBarrier = Mathf.Abs(collision.GetNormal().Y) < 0.35f;
++        }
++
+         if (input.LengthSquared() > 0.01f)
+             _roverModel.Rotation = new Vector3(0, Mathf.LerpAngle(_roverModel.Rotation.Y, Mathf.Atan2(-input.X, -input.Y), 0.19f), 0);
+     }
+@@ -207,8 +219,10 @@
+         {
+             Run.Complete = true;
+             _rover.Velocity = Vector3.Zero;
+-            _recordStatus = _records.Save(Run.Recovered, Run.Calibrated, Run.Seconds);
++            if (!_autopilot)
++                _recordStatus = _records.Save(Run.Recovered, Run.Calibrated, Run.Seconds);
+             SetFeedback("Recovery complete. The relay cores are aboard.", 3);
++            ReportProgress("returned");
+             return;
+         }
+         if (index == DiagnosticRelay && !Run.Calibrated)
+@@ -216,12 +230,14 @@
+             _diagnostics.ResetCalibration();
+             ShowDiagnostics();
+             SetFeedback("Press C when the rig indicator turns green to unlock the core.", 0);
++            ReportProgress("diagnostics-open");
+             return;
+         }
+ 
+         _relays[index].GetComponent<Relay>().Recovered = true;
+         Run.Recovered++;
+         SetFeedback($"{RelayNames[index]} core secured.", 2);
++        ReportProgress("core-secured");
+     }
+ 
+     private void ShowDiagnostics()
+@@ -245,14 +261,16 @@
+         _expedition = store.CreateEntity(new Expedition { Rover = Pad });
+         for (int i = 0; i < RelayCount; i++)
+             _relays[i] = store.CreateEntity(new Relay { Site = RelaySites[i] });
++        _hitBarrier = false;
+         _remoteDrive = Vector2.Zero;
++        _scriptedDrive = Vector2.Zero;
+         _rover.Position = Pad + Vector3.Up * 0.04f;
+         _rover.Velocity = Vector3.Zero;
+         _rover.ResetPhysicsInterpolation();
+         _roverModel.Rotation = Vector3.Zero;
+         _diagnostics.ResetCalibration();
+         CloseDiagnostics();
+-        _recordStatus = _records.ReadSummary();
++        _recordStatus = _autopilot ? string.Empty : _records.ReadSummary();
+         _feedback = "Follow the amber beacon to the West Array.";
+         SnapCamera();
+     }
+@@ -266,4 +284,10 @@
+     private Vector3 ActiveSite() => Run.Recovered < RelayCount ? _relays[Run.Recovered].GetComponent<Relay>().Site : Pad;
+ 
+     private static float Distance(Vector3 from, Vector3 to) => new Vector2(from.X - to.X, from.Z - to.Z).Length();
++
++    private void ReportProgress(string state)
++    {
++        if (_autopilot)
++            GD.Print($"EGP_DEMO_PROGRESS step={++_progressStep} state={state} recovered={Run.Recovered} calibrated={Run.Calibrated} complete={Run.Complete}");
++    }
+ }
+diff --git a/demos/egp_demo/EgpDemo.Link.cs b/demos/egp_demo/EgpDemo.Link.cs
+--- a/demos/egp_demo/EgpDemo.Link.cs
++++ b/demos/egp_demo/EgpDemo.Link.cs
+@@ -8,6 +8,7 @@
+     private DemoLink _link = null!;
+     private Vector2 _remoteDrive;
+     private bool _receivedState;
++    private DemoCalibrationState _mirroredCalibration;
+     private string _networkStatus = string.Empty;
+ 
+     private void InitializeLink()
+@@ -33,13 +34,15 @@
+ 
+     private void ApplyRemoteCalibration(bool open, bool ready, bool inFlight, bool missed, float gateY, float puckX, float puckY)
+     {
+-        _diagnostics.ApplyCalibration(new DemoCalibrationState(open, ready, inFlight, missed, gateY, puckX, puckY));
++        _mirroredCalibration = new DemoCalibrationState(open, ready, inFlight, missed, gateY, puckX, puckY);
++        _diagnostics.ApplyCalibration(_mirroredCalibration);
+         if (open != _diagnosticsOpen)
+         {
+             if (open)
+             {
+                 ShowDiagnostics();
+                 SetFeedback("The host rig is live. Use C when its indicator turns green.", 0);
++                ReportProgress("diagnostics-mirrored");
+             }
+             else
+             {
+@@ -79,14 +82,17 @@
+         if (complete && !wasComplete)
+         {
+             SetFeedback("Recovery confirmed by host.", 2);
++            ReportProgress("returned");
+         }
+         else if (recovered > previous)
+         {
+             SetFeedback($"{RelayNames[recovered - 1]} core secured.", 2);
++            ReportProgress("core-secured");
+         }
+         else if (calibrationChanged)
+         {
+             SetFeedback("Host calibrated the rig. Press E to secure the Survey Lab core.", 1);
++            ReportProgress("calibrated");
+         }
+     }
+ }
+diff --git a/demos/egp_demo/DemoSignalSystems.cs b/demos/egp_demo/DemoSignalSystems.cs
+--- a/demos/egp_demo/DemoSignalSystems.cs
++++ b/demos/egp_demo/DemoSignalSystems.cs
+@@ -35,6 +35,11 @@
+     private ulong? _lastCueActivity;
+ 
+     public Vector3 GuidePosition { get; private set; }
++    public bool UsesLimboAI => _machine is not null;
++    public bool UsesFastNoise2 => _noise is not null;
++    public int OpusCueCount { get; private set; }
++    public int LastOpusPacketBytes { get; private set; }
++    public bool CuePlaying => _player?.Playing == true;
+ 
+     public bool Muted
+     {
+@@ -311,6 +316,7 @@
+         encoder.Bitrate = 32_000;
+         var output = new float[pcm.Length];
+         var frame = new float[FrameSamples];
++        int totalPacketBytes = 0;
+         for (int offset = 0; offset < pcm.Length; offset += FrameSamples)
+         {
+             Array.Copy(pcm, offset, frame, 0, FrameSamples);
+@@ -326,8 +332,11 @@
+                     return null;
+             }
+             decoded.CopyTo(output, offset);
+-        }
+-
++            totalPacketBytes += packet.Length;
++        }
++
++        LastOpusPacketBytes = totalPacketBytes;
++        OpusCueCount++;
+         return output;
+     }
+ 

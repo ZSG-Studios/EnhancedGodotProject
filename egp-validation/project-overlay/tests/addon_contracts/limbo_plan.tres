@@ -1,0 +1,10 @@
+[gd_resource type="BlackboardPlan" format=3]
+
+[resource]
+prefetch_nodepath_vars = true
+var/hp/name = &"hp"
+var/hp/type = 2
+var/hp/value = 10
+var/agent_target/name = &"agent_target"
+var/agent_target/type = 22
+var/agent_target/value = NodePath("Target")

@@ -1,6 +1,8 @@
 # Enhanced Godot Project
 
-Enhanced Godot Project is a Windows-first Godot 4.8 Mono workspace with a C# game project, a playable preview, and headless readiness scenes. The base integrates Box2D and Box3D physics, Friflo ECS, LiteNet transport and replication, LimboAI, and Opus. Glaze, FastNoise2, GPUI, and DuckDB are optional.
+Enhanced Godot Project is a Windows-first Godot 4.8 Mono workspace with a C# game project, the playable Signal Recovery demo, and a separate validation project. The base integrates Box2D and Box3D physics, Friflo ECS, LiteNet transport and replication, LimboAI, and Opus. Glaze, FastNoise2, GPUI, and DuckDB are optional.
+
+Signal Recovery is the game project entry scene. The [validation project guide](egp-validation/README.md) covers the separate test overlay and headless checks.
 
 See the [workspace module registry](MODULES.md) for the engine, documentation, and website source forks, as well as exact public dependency pins. See the [game project guide](egp-project/README.md) for scenes and readiness checks, and the [GDExtension guide](https://github.com/ZSG-Studios/EGP-GDE/tree/master) for the addon build layout.
 
@@ -99,7 +101,7 @@ The publication contains source, license and attribution files, and build inputs
 
 ## License
 
-[MIT](LICENSE) covers first-party Enhanced Godot Project code. Third-party code, artwork, and other material retain their original licenses. See the component notices and license files, including the [Opus notice](https://github.com/ZSG-Studios/EGP-GDE/blob/master/gde-opus/NOTICE.md), the [LiteNet addon licenses](egp-project/addons/gde_litenet/licenses), the [LimboAI notices](third-party/limboai), and the [Friflo demo license](egp-project/demos/friflo_ecs/LICENSE). External dependencies are covered by their own upstream licenses.
+[MIT](LICENSE) covers first-party Enhanced Godot Project code. Third-party code, artwork, and other material retain their original licenses. See the component notices and license files, including the [Opus notice](https://github.com/ZSG-Studios/EGP-GDE/blob/master/gde-opus/NOTICE.md), the [LiteNet addon licenses](egp-project/addons/gde_litenet/licenses), the [LimboAI notices](third-party/limboai), and the [Friflo demo license](egp-validation/project-overlay/demos/friflo_ecs/LICENSE). External dependencies are covered by their own upstream licenses.
 
 ## Generated workspace data
 

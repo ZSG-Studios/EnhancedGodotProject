@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "glaze-codec",
+      "scene": "res://tests/glaze/test_glaze_codec.tscn",
+      "optional": true
+    },
+    {
+      "id": "glaze-query",
+      "scene": "res://tests/glaze/test_glaze_query.tscn",
+      "optional": true
+    }
+  ]
+}

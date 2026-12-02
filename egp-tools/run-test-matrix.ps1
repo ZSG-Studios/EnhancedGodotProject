@@ -10,7 +10,9 @@ param(
   [string]$ManifestPath = (Join-Path $PSScriptRoot 'test-matrix.json'),
   [switch]$SkipBuild,
   [switch]$NoRestore,
-  [switch]$List
+  [switch]$RequireAddonCoverage,
+  [switch]$List,
+  [string]$PackagedRuntime
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,7 +25,8 @@ if ($manifest.version -ne 1 -or !$manifest.cases) {
 $registered = [ordered]@{}
 foreach ($entry in $manifest.cases) {
   if ($entry.id -cnotmatch '^[a-z][a-z0-9-]*$' -or $registered.Contains($entry.id) -or
-      $entry.scene -notmatch '^res://[^\\]+\.tscn$' -or $entry.optional -isnot [bool]) {
+      $entry.scene -notmatch '^res://[^\\]+\.tscn$' -or $entry.optional -isnot [bool] -or
+      ($entry.extension -and $entry.extension -cnotmatch '^res://addons/(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)+[A-Za-z0-9_][A-Za-z0-9_.-]*\.gdextension$')) {
     throw "Invalid test matrix entry: $($entry.id)"
   }
   $registered.Add($entry.id, $entry)
@@ -42,9 +45,41 @@ if (@($Case | Sort-Object -Unique).Count -ne $Case.Count -or
   throw 'Specify each case and mode at most once.'
 }
 
-$project = (Resolve-Path -LiteralPath ($ProjectPath ? $ProjectPath : (Join-Path $root 'egp-project'))).Path
+$project = & (Join-Path $PSScriptRoot 'resolve-test-project.ps1') -ProjectPath $ProjectPath -SkipBuild:$SkipBuild -NoRestore:$NoRestore -Packaged:([bool]$PackagedRuntime)
+$stagedPrefix = (Join-Path $root '.egp-data/tests/validation-projects') + [IO.Path]::DirectorySeparatorChar
+$validationProject = $project.StartsWith($stagedPrefix, [StringComparison]::OrdinalIgnoreCase)
+$addonCoverage = $null
+if ($RequireAddonCoverage) {
+  $addonDirectory = Join-Path $project 'addons'
+  if (!(Test-Path -LiteralPath $addonDirectory -PathType Container)) { throw 'The project has no addons directory.' }
+  $installed = @(Get-ChildItem -LiteralPath $addonDirectory -Recurse -Filter '*.gdextension' -File |
+    ForEach-Object { 'res://' + [IO.Path]::GetRelativePath($project, $_.FullName).Replace('\', '/') } | Sort-Object)
+  $selected = @($Case | ForEach-Object { $registered[$_] } | Where-Object extension)
+  $unmapped = @($installed | Where-Object { $_ -cnotin $selected.extension })
+  $missingRequired = @($selected | Where-Object { !$_.optional -and $_.extension -cnotin $installed })
+  if ($unmapped.Count) { throw "Installed manifests lack selected cases: $($unmapped -join ', ')" }
+  if ($missingRequired.Count) { throw "Required manifests are absent: $($missingRequired.extension -join ', ')" }
+  $addonCoverage = [ordered]@{
+    installed = $installed
+    casesByExtension = @($selected | Select-Object id, extension, optional)
+    absentOptional = @($selected | Where-Object { $_.optional -and $_.extension -cnotin $installed } | ForEach-Object id)
+  }
+}
 $engine = Join-Path $root 'egp-engine/bin/godot.windows.editor.x86_64.mono.console.exe'
-if (!(Test-Path -LiteralPath $engine -PathType Leaf)) { throw "EGP Mono editor is missing: $engine" }
+$workingDirectory = $project
+if ($PackagedRuntime) {
+  $engine = (Resolve-Path -LiteralPath $PackagedRuntime).Path
+  $workingDirectory = Split-Path -Parent $engine
+  $pack = $engine -replace '(?:\.console)?\.exe$', '.pck'
+  if ($engine -eq $pack -or !(Test-Path -LiteralPath $engine -PathType Leaf) -or !(Test-Path -LiteralPath $pack -PathType Leaf)) {
+    throw "PackagedRuntime must point to an exported Windows executable beside its separate PCK: $engine"
+  }
+  if (Test-Path -LiteralPath (Join-Path $workingDirectory 'project.godot')) {
+    throw 'Run the test package from an export directory without a loose project.godot.'
+  }
+} elseif (!(Test-Path -LiteralPath $engine -PathType Leaf)) {
+  throw "EGP Mono editor is missing: $engine"
+}
 $runId = [guid]::NewGuid().ToString('N')
 $logRoot = Join-Path $root ".egp-data/logs/test-matrix/$runId"
 New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
@@ -53,13 +88,14 @@ Write-Host "Test matrix logs: $logRoot"
 $summary = [ordered]@{
   version = 1; runId = $runId; project = $project; seed = $Seed
   status = 'running'; buildExit = $null; runs = [Collections.Generic.List[object]]::new()
+  addonCoverage = $addonCoverage; packagedRuntime = ($PackagedRuntime ? $engine : $null)
 }
 function Save-Summary {
   $summary | ConvertTo-Json -Depth 15 | Set-Content -LiteralPath (Join-Path $logRoot 'summary.json') -Encoding utf8
 }
 Save-Summary
 
-if (!$SkipBuild) {
+if (!$SkipBuild -and !$PackagedRuntime) {
   $buildArguments = @('build', (Join-Path $project 'egp-project.csproj'), '--no-incremental', '--nologo', '-v', 'minimal')
   if ($NoRestore) { $buildArguments += '--no-restore' }
   & dotnet @buildArguments 2>&1 | Tee-Object -FilePath (Join-Path $logRoot 'build.log')
@@ -74,11 +110,19 @@ if (!$SkipBuild) {
 function Start-Role($directory, $test, [string]$mode, [string]$role, [string]$token, [int]$port) {
   $info = [Diagnostics.ProcessStartInfo]::new()
   $info.FileName = $engine
-  $info.WorkingDirectory = $project
+  $info.WorkingDirectory = $workingDirectory
   $info.UseShellExecute = $false
   $info.CreateNoWindow = $true
   $info.RedirectStandardOutput = $true
   $info.RedirectStandardError = $true
+  if ($validationProject) {
+    $userdata = Join-Path $directory "$role-userdata"
+    $roaming = Join-Path $userdata 'roaming'
+    $local = Join-Path $userdata 'local'
+    New-Item -ItemType Directory -Path $roaming, $local -Force | Out-Null
+    $info.Environment['APPDATA'] = $roaming
+    $info.Environment['LOCALAPPDATA'] = $local
+  }
   $child = @{
     role = $role; process = $null; streams = @(); copies = @()
     result = $null; exitCode = $null; processId = $null; terminated = $false
@@ -87,10 +131,11 @@ function Start-Role($directory, $test, [string]$mode, [string]$role, [string]$to
     readyFile = Join-Path $directory "$role.ready.json"
     readyReadRetries = 0
   }
-  foreach ($arg in @('--headless', '--path', $project, '--max-fps', '120', '--log-file', $child.engineLog,
-      $test.scene, '--', "--egp-case=$($test.id)", "--egp-mode=$mode", "--egp-role=$role",
+  $common = @('--headless', '--max-fps', '120', '--log-file', $child.engineLog)
+  $scene = if ($PackagedRuntime) { @('--', "--egp-test-scene=$($test.scene)") } else { @('--path', $project, $test.scene, '--') }
+  foreach ($arg in ($common + $scene + @("--egp-case=$($test.id)", "--egp-mode=$mode", "--egp-role=$role",
       "--egp-run=$token", "--egp-seed=$Seed", "--egp-port=$port", "--egp-ready-file=$($child.readyFile)",
-      "--egp-timeout-seconds=$TimeoutSeconds")) {
+      "--egp-timeout-seconds=$TimeoutSeconds"))) {
     $info.ArgumentList.Add($arg)
   }
   try {
@@ -202,6 +247,15 @@ function Complete-Role($child, $test, [string]$mode, [string]$token) {
   if ($result.status -eq 'passed' -and $result.passed -lt 1) { throw "The $($child.role) role passed without asserting anything." }
   if ($result.status -eq 'skipped' -and (!$test.optional -or [string]::IsNullOrWhiteSpace($result.message))) {
     throw "Unexpected skip from the $($child.role) role. $($result.message)"
+  }
+  if ($RequireAddonCoverage -and $test.extension) {
+    $absent = $test.id -cin $addonCoverage.absentOptional
+    if ($result.status -eq 'skipped' -and !$absent) {
+      throw "The installed extension $($test.extension) was skipped. $($result.message)"
+    }
+    if ($result.status -eq 'passed' -and $absent) {
+      throw "The scenario passed with its declared extension absent: $($test.extension)"
+    }
   }
   $errorLines = Get-Content -LiteralPath $child.stdout,$child.stderr | Where-Object { $_ -match '^\s*(?:SCRIPT )?ERROR:' }
   if ($errorLines) { throw "The $($child.role) role logged engine errors. $(@($errorLines)[0])" }

@@ -209,16 +209,18 @@ namespace Gde.BoxLN
             }
         }
 
-        public override void _ExitTree()
-        {
-            if (Session != null)
-            {
-                Unbind();
-            }
-        }
+        public override void _ExitTree() => Unbind();
 
-        private void Unbind()
+        /// <summary>
+        /// Releases the bound space, restores its automatic stepping if it was active, and clears
+        /// body registrations. The caller owns the session's lifetime. Repeated calls are safe.
+        /// </summary>
+        public void Unbind()
         {
+            if (Session == null)
+            {
+                return;
+            }
             Session.Hosted -= OnHosted;
             Session.Connected -= OnConnected;
             Session.Closed -= OnClosed;

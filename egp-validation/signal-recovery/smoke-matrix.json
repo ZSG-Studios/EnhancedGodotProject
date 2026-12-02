@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "signal-recovery",
+      "scene": "res://demos/egp_demo/egp_demo.tscn",
+      "optional": false
+    }
+  ]
+}

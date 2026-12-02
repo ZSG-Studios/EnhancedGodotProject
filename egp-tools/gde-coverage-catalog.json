@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "modules": [
+    {
+      "id": "box2d",
+      "native": true,
+      "addon": "gde_box2d",
+      "case": "box2d-level",
+      "suite": "matrix",
+      "tier": "base",
+      "runtime_class": "^Box2D",
+      "evidence_cases": [
+        "box2d-solver"
+      ]
+    },
+    {
+      "id": "box3d",
+      "native": true,
+      "addon": "gde_box3d",
+      "case": "box3d-level",
+      "suite": "matrix",
+      "tier": "base",
+      "runtime_class": "^Box3D"
+    },
+    {
+      "id": "boxln-compat",
+      "addon": "gde_boxln-compat",
+      "case": "network-contracts",
+      "suite": "matrix",
+      "tier": "base"
+    },
+    {
+      "id": "duckdb",
+      "native": true,
+      "addon": "gde_duckdb",
+      "case": "duckdb",
+      "suite": "standalone",
+      "tier": "optional",
+      "scene": "egp-gde/gde-duckdb/tests/godot/test_duckdb.tscn",
+      "runtime_class": "^DuckDBDatabase$"
+    },
+    {
+      "id": "fastnoise2",
+      "native": true,
+      "addon": "gde_fastnoise2",
+      "case": "fastnoise2",
+      "suite": "matrix",
+      "tier": "optional",
+      "runtime_class": "^FastNoise2Generator$"
+    },
+    {
+      "id": "friflo-ecs",
+      "native": true,
+      "addon": "gde_friflo_ecs",
+      "case": "friflo-ecs-host",
+      "suite": "matrix",
+      "tier": "base",
+      "runtime_class": "^FrifloEcsHost$",
+      "evidence_cases": [
+        "network-contracts",
+        "friflo-main-scene"
+      ]
+    },
+    {
+      "id": "friflo-ln-compat",
+      "addon": "gde_friflo_ln_compat",
+      "case": "friflo-network-lifecycle",
+      "suite": "matrix",
+      "tier": "base"
+    },
+    {
+      "id": "glaze",
+      "native": true,
+      "addon": "gde_glaze",
+      "case": "glaze",
+      "suite": "matrix",
+      "tier": "optional",
+      "runtime_class": "^Glaze(?:JSON|BEVE|Query)$",
+      "evidence_cases": [
+        "glaze-codec",
+        "glaze-query"
+      ]
+    },
+    {
+      "id": "gpui",
+      "native": true,
+      "addon": "gde_gpui",
+      "case": "gpui",
+      "suite": "matrix",
+      "tier": "optional",
+      "limitation": "Headless coverage excludes native desktop rendering and input. The separate desktop smoke needs a windowed Windows host.",
+      "runtime_class": "^GpuiView$"
+    },
+    {
+      "id": "limboai",
+      "native": true,
+      "addon": "gde_limboai",
+      "case": "limboai",
+      "suite": "matrix",
+      "tier": "base",
+      "runtime_class": "^(?:BB|BT|BehaviorTree|Blackboard|Limbo)",
+      "evidence_cases": [
+        "limbo-contracts"
+      ]
+    },
+    {
+      "id": "litenet",
+      "native": true,
+      "addon": "gde_litenet",
+      "case": "friflo-network-lifecycle",
+      "suite": "matrix",
+      "tier": "base",
+      "runtime_class": "^LiteNetTransportBridge$",
+      "evidence_cases": [
+        "network-contracts",
+        "network-impairment"
+      ]
+    },
+    {
+      "id": "opus",
+      "native": true,
+      "addon": "gde_opus",
+      "case": "opus",
+      "suite": "matrix",
+      "tier": "base",
+      "runtime_class": "^Opus(?:Codec|DecoderStream|EncoderStream)$",
+      "evidence_cases": [
+        "opus-contracts"
+      ]
+    },
+    {
+      "id": "shared",
+      "addon": "gde_shared",
+      "case": "harness-smoke",
+      "suite": "matrix",
+      "tier": "base",
+      "limitation": "Harness smoke establishes discovery only. Exact checks must identify the shared wrapper behavior directly."
+    }
+  ]
+}

@@ -1,11 +1,11 @@
 # Matrix evidence QC
 
-Run the matrix once per planned seed from a recursive checkout using the matching EGP engine and SDK. Preserve each run directory printed by the runner. Pass the completed summaries from the same source and build configuration to the QC command.
+Run the matrix once per planned seed from a recursive checkout using the matching EGP engine and SDK. Set `$validationProject` to the absolute path of the [prepared validation project](../egp-validation/README.md). Preserve each run directory printed by the runner. Pass the completed summaries from the same source and build configuration to the QC command.
 
 ```powershell
 $seeds = 1729, 1730
 foreach ($seed in $seeds) {
-    ./egp-tools/run-test-matrix.ps1 -Seed $seed -Repeat 3
+    ./egp-tools/run-test-matrix.ps1 -ProjectPath $validationProject -Seed $seed -Repeat 3
 }
 $summaries = @('<first-run-directory>/summary.json', '<second-run-directory>/summary.json')
 ./egp-tools/check-test-matrix.ps1 -SummaryPath $summaries -Seed $seeds -Repeat 3

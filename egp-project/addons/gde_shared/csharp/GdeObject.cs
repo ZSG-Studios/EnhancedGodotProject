@@ -15,7 +15,8 @@ namespace Gde
 
         protected GdeObject(string className)
         {
-            Native = ClassDB.Instantiate(className).As<GodotObject>();
+            using Variant instance = ClassDB.Instantiate(className);
+            Native = instance.As<GodotObject>();
             if (Native == null)
             {
                 throw new InvalidOperationException(

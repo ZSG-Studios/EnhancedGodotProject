@@ -284,7 +284,7 @@ namespace Gde.BoxLN
     [EntityFlags(EntityFlags.Updateable | EntityFlags.UpdateOnClient)]
     public class BoxLNPhysicsTicker : EntityLogic
     {
-        // Written every tick so the ticker counts as changed and is replayed on a rollback.
+        // A local change marker keeps the ticker eligible for each incoming authority state.
         private SyncVar<ushort> _steppedTick;
 
         public BoxLNPhysicsTicker(EntityParams entityParams) : base(entityParams) { }
@@ -297,14 +297,16 @@ namespace Gde.BoxLN
             {
                 return;
             }
+            if (EntityManager.IsClient)
+            {
+                // LiteEntitySystem clears its work set during rollback and can apply several
+                // snapshots before the next live tick. Re-enroll even when replay is skipped.
+                _steppedTick.Value = unchecked((ushort)(_steppedTick.Value + 1));
+            }
             if (EntityManager.InRollBackState)
             {
                 driver.ReplayTick(EntityManager);
                 return;
-            }
-            if (EntityManager.IsClient)
-            {
-                _steppedTick.Value = EntityManager.Tick;
             }
             driver.LogicTick(EntityManager);
         }

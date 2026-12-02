@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "box2d-solver",
+      "scene": "res://tests/box2d_solver/test_box2d_solver.tscn",
+      "optional": false,
+      "extension": "res://addons/gde_box2d/bin/gde_box2d.gdextension"
+    }
+  ]
+}

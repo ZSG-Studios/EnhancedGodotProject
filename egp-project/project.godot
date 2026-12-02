@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Enhanced Godot Project"
-run/main_scene="res://demos/friflo_ecs/test_multi_mesh.tscn"
+run/main_scene="res://demos/egp_demo/egp_demo.tscn"
 config/features=PackedStringArray("4.8", "C#", "Forward Plus")
 
 [dotnet]

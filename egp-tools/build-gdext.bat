@@ -2,30 +2,58 @@
 setlocal EnableDelayedExpansion
 rem Builds one or more gde-* GDExtensions under egp-gde with the VS toolchain.
 rem   build-gdext.bat [module^|base^|all] [debug^|release]
-rem   module: glaze, fastnoise2, opus, gpui, duckdb, limboai, box2d, box3d, litenet, boxln-compat
+rem   module: glaze, fastnoise2, opus, gpui, duckdb, limboai, box2d, box3d, litenet, friflo-ecs, friflo-ln-compat, boxln-compat
+rem   EGP_GDE_PROJECT_DIR and EGP_GDE_BUILD_ROOT override the addon destination and build outputs.
 set "module=%~1"
 if "%module%"=="" set "module=all"
+if /i "%module:~0,4%"=="gde-" set "module=%module:~4%"
 set "config=%~2"
 if "%config%"=="" set "config=debug"
-
-where cl.exe >nul 2>nul
-if errorlevel 1 (
-  echo Run this script from an x64 Visual Studio Developer Command Prompt.
-  exit /b 1
+if /i "%config%"=="debug" (
+  set "config=debug"
+  set "managed_config=Debug"
+) else if /i "%config%"=="release" (
+  set "config=release"
+  set "managed_config=Release"
+) else (
+  echo Supported configurations are debug and release.
+  exit /b 2
 )
-rem Some VS installations find MSVC but omit the Windows SDK from the build environment.
-if not exist "!WindowsSdkDir!Include\!WindowsSDKVersion!ucrt\stddef.h" (
-  call :find_windows_sdk
+
+rem vcvars64 can reset PATH, so resolve the managed install tools first.
+set "pwsh="
+set "egp_git_bin="
+for /f "delims=" %%I in ('"%SystemRoot%\System32\where.exe" pwsh.exe 2^>nul') do if not defined pwsh set "pwsh=%%I"
+for /f "delims=" %%I in ('"%SystemRoot%\System32\where.exe" git.exe 2^>nul') do if not defined egp_git_bin set "egp_git_bin=%%~dpI"
+if not defined pwsh if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" set "pwsh=%ProgramFiles%\PowerShell\7\pwsh.exe"
+if /i not "!module!"=="friflo-ln-compat" (
+  call :initialize_native_tools
   if errorlevel 1 exit /b 1
 )
+set "VSEXT=C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake"
 for %%I in ("%~dp0..") do set "root=%%~fI"
+set "project_dir=!root!\egp-project"
+if defined EGP_GDE_PROJECT_DIR for %%I in ("!EGP_GDE_PROJECT_DIR!") do set "project_dir=%%~fI"
+set "build_root=!root!\.egp-data\build"
+if defined EGP_GDE_BUILD_ROOT for %%I in ("!EGP_GDE_BUILD_ROOT!") do set "build_root=%%~fI"
+set "friflo_addon=!project_dir!\addons\gde_friflo_ecs"
+set "friflo_provenance=!friflo_addon!\managed\friflo-provenance.json"
+set "PATH=%~dp0python\python;!VSEXT!\CMake\bin;!VSEXT!\Ninja;!PATH!"
+if defined egp_git_bin set "PATH=!egp_git_bin!;!PATH!"
+if exist "!ProgramFiles!\dotnet\dotnet.exe" set "PATH=!ProgramFiles!\dotnet;!PATH!"
+if defined DOTNET_ROOT if exist "!DOTNET_ROOT!\dotnet.exe" set "PATH=!DOTNET_ROOT!;!PATH!"
 
-if "%module%"=="all" (
-  set "modules=box2d box3d litenet boxln-compat limboai opus glaze fastnoise2 gpui duckdb"
-) else if "%module%"=="base" (
-  set "modules=box2d box3d litenet boxln-compat limboai opus"
+if /i "%module%"=="all" (
+  set "modules=box2d box3d litenet friflo-ecs boxln-compat limboai opus glaze fastnoise2 gpui duckdb"
+) else if /i "%module%"=="base" (
+  set "modules=box2d box3d litenet friflo-ecs boxln-compat limboai opus"
 ) else (
   set "modules=%module%"
+)
+
+if /i "!module!"=="friflo-ln-compat" (
+  call :install_friflo_bridge
+  exit /b !errorlevel!
 )
 
 set "build_rc=0"
@@ -36,21 +64,38 @@ for %%m in (!modules!) do (
   set "extra="
   if "%%m"=="fastnoise2" (
     set "extra=-DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl"
+    set "PATH=C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\Llvm\x64\bin;!PATH!"
   )
-  if "%%m"=="duckdb" if defined EGP_DUCKDB_ARCHIVE (
+  if /i "%%m"=="duckdb" if defined EGP_DUCKDB_ARCHIVE (
     set extra="-DEGP_DUCKDB_ARCHIVE:FILEPATH=!EGP_DUCKDB_ARCHIVE!"
   )
-  cmake --preset "windows-!config!" -S "!root!\egp-gde\gde-%%m" "-DGDE_PROJECT_DIR=!root!\egp-project" !extra!
-  if errorlevel 1 (
-    set "build_rc=1"
-  ) else (
-    cmake --build "!root!\.egp-data\build\gdext\gde-%%m\windows-!config!" -- -j 10
-    if errorlevel 1 set "build_rc=1"
+  set "native_build=!build_root!\gdext\gde-%%m\windows-!config!"
+  cmake --preset "windows-!config!" -S "!root!\egp-gde\gde-%%m" -B "!native_build!" "-DGDE_PROJECT_DIR=!project_dir!" !extra!
+  if not errorlevel 1 (
+    cmake --build "!native_build!" -- -j 10
+    if not errorlevel 1 if /i "%%m"=="friflo-ecs" call :install_friflo_ecs
   )
+  if errorlevel 1 if "!build_rc!"=="0" set "build_rc=!errorlevel!"
 )
-if /i "%module%"=="base" call :install_friflo_bridge
-if /i "%module%"=="all" call :install_friflo_bridge
+if "!build_rc!"=="0" (
+  if /i "%module%"=="base" call :install_friflo_bridge
+  if /i "%module%"=="all" call :install_friflo_bridge
+  if errorlevel 1 set "build_rc=!errorlevel!"
+)
 exit /b !build_rc!
+
+:initialize_native_tools
+call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul
+if errorlevel 1 (
+  echo vcvars64 failed
+  exit /b 1
+)
+rem Some VS installations find MSVC but omit the Windows SDK from the build environment.
+if not exist "!WindowsSdkDir!Include\!WindowsSDKVersion!ucrt\stddef.h" (
+  call :find_windows_sdk
+  exit /b !errorlevel!
+)
+exit /b 0
 
 :find_windows_sdk
 set "sdk=!ProgramFiles(x86)!\Windows Kits\10"
@@ -68,14 +113,30 @@ set "LIB=!LIB!;!sdk!\Lib\!sdk_version!\ucrt\x64;!sdk!\Lib\!sdk_version!\um\x64"
 set "PATH=!sdk!\bin\!sdk_version!\x64;!PATH!"
 exit /b 0
 
+:install_friflo_ecs
+if not defined pwsh (
+  echo PowerShell 7 is required to install the Friflo ECS managed addon.
+  exit /b 1
+)
+"!pwsh!" -NoProfile -File "!root!\egp-gde\gde-friflo-ecs\managed\install.ps1" ^
+  -Configuration !managed_config! -AddonPath "!friflo_addon!" ^
+  -ArtifactsPath "!build_root!\managed\gde-friflo-ecs\!config!"
+exit /b !errorlevel!
+
 :install_friflo_bridge
-if not "!build_rc!"=="0" exit /b 0
 set "bridge=!root!\egp-gde\gde-friflo-ln-compat\src"
-set "dotnet=dotnet.exe"
-if exist "!ProgramFiles!\dotnet\dotnet.exe" set "dotnet=!ProgramFiles!\dotnet\dotnet.exe"
-if defined DOTNET_ROOT if exist "!DOTNET_ROOT!\dotnet.exe" set "dotnet=!DOTNET_ROOT!\dotnet.exe"
 echo.
 echo === gde-friflo-ln-compat, config !config! ===
-"!dotnet!" build "!bridge!\FrifloLiteNet.csproj" -c !config! --artifacts-path "!root!\.egp-data\build\managed\friflo-litenet" --nologo -p:InstallFrifloAddon=true
-if errorlevel 1 set "build_rc=1"
-exit /b 0
+if not defined pwsh (
+  echo PowerShell 7 is required to verify the installed Friflo ECS addon.
+  exit /b 1
+)
+"!pwsh!" -NoProfile -Command "$ErrorActionPreference='Stop'; $p=ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($env:friflo_provenance)); if ($p.configuration -cne $env:managed_config) { exit 1 }"
+if errorlevel 1 (
+  echo Install gde-friflo-ecs in !config! in the same destination before building gde-friflo-ln-compat.
+  exit /b 1
+)
+dotnet.exe build "!bridge!\FrifloLiteNet.csproj" -c !managed_config! ^
+  --artifacts-path "!build_root!\managed\gde-friflo-ln-compat" --nologo -p:InstallFrifloAddon=true ^
+  "-p:GdeProjectDir=!project_dir!" "-p:FrifloEcsAddonPath=!friflo_addon!"
+exit /b !errorlevel!

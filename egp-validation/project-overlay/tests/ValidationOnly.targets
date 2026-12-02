@@ -1,0 +1,8 @@
+<Project>
+  <ItemGroup Condition="!Exists('$(MSBuildProjectDirectory)/addons/gde_glaze/csharp/GlazeJSON.cs') Or !Exists('$(MSBuildProjectDirectory)/addons/gde_fastnoise2/csharp/FastNoise2Generator.cs') Or !Exists('$(MSBuildProjectDirectory)/addons/gde_opus/csharp/OpusEncoderStream.cs') Or !Exists('$(MSBuildProjectDirectory)/addons/gde_gpui/csharp/GpuiView.cs')">
+    <Compile Remove="demos/gde_bindings/GdeBindingsCheck.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'ExportDebug' Or '$(Configuration)' == 'ExportRelease'">
+    <Compile Remove="tests/addon_contracts/limbo_editor/**/*.cs" />
+  </ItemGroup>
+</Project>

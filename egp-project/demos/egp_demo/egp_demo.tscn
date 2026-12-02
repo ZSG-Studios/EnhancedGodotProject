@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://demos/egp_demo/EgpDemo.cs" id="1"]
+
+[node name="SignalRecovery" type="Node3D"]
+script = ExtResource("1")

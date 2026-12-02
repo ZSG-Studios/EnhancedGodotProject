@@ -1,10 +1,10 @@
 # EGP scenario matrix
 
-Run from the workspace root in PowerShell 7.2 or later with the matching EGP Mono editor and installed base addons. Import egp-project once after installing addons or clearing its .godot cache. The matrix reuses that project cache and builds the C# project once.
+Run from the workspace root in PowerShell 7.2 or later with the matching EGP Mono editor and installed addons. Use a [prepared validation project](../egp-validation/README.md). Set `$validationProject` to its absolute path. The matrix uses the staged project's import cache and builds its C# project once.
 
 ~~~powershell
-.\egp-tools\run-test-matrix.ps1
-.\egp-tools\run-test-matrix.ps1 -Case box2d-level,box3d-level -Mode listen,dedicated -Seed 1729 -Repeat 3
+.\egp-tools\run-test-matrix.ps1 -ProjectPath $validationProject
+.\egp-tools\run-test-matrix.ps1 -ProjectPath $validationProject -Case box2d-level,box3d-level -Mode listen,dedicated -Seed 1729 -Repeat 3
 .\egp-tools\run-test-matrix.ps1 -List
 ~~~
 
@@ -16,9 +16,25 @@ Run from the workspace root in PowerShell 7.2 or later with the matching EGP Mon
 
 The runner takes the UDP port from the server after a successful loopback bind. It retries transient Windows file locks within the case deadline and rejects invalid readiness data. It launches only its own processes and checks that a networked case's port can be rebound after cleanup. Automated runs use headless processes. Opening a scene normally runs its Local fixture and leaves the scene open.
 
+Run `res://tests/index/test_level_index.tscn` as the current scene in the staged project's EGP editor to open the development launcher. It reads the same workspace manifest, opens the selected scene, and disables rows for unavailable optional addons. The launcher leaves the configured game entry point in place.
+
 ## Scenario registration
 
 Register the stable case ID and exact scene path in `test-matrix.json`. An optional case still needs a scene that explains an unavailable dependency through `context.Skip(reason)`. Missing scenes, unexplained optional skips and skips from required scenes fail the matrix. A networked scene can only skip before the server publishes readiness.
+
+Use `-RequireAddonCoverage` for the full base and all-installed gates. A case for a native addon declares its `extension` resource path. Every installed manifest must map to a selected case, and required manifests must exist. An absent optional addon must report an explicit skip. An installed addon must pass its selected cases.
+
+## Windows Release test packages
+
+Use a prepared validation copy with the matching SDK feed, the intended addon profile, and the corresponding Windows x64 Release binaries. Set `$testProject` to that copy and `$releaseTemplate` to the matching EGP Mono `template_release` executable. The opt-in exporter restores the source project settings, preset and index manifest when it finishes. It returns the packaged console executable and records export logs and hashes under `.egp-data/logs/test-package`.
+
+~~~powershell
+$package = .\egp-tools\export-test-package.ps1 -ProjectPath $testProject -ReleaseTemplatePath $releaseTemplate
+.\egp-tools\run-test-matrix.ps1 -ProjectPath $testProject -PackagedRuntime $package -RequireAddonCoverage
+& $package -- --egp-test-scene=res://tests/index/test_level_index.tscn
+~~~
+
+The matrix uses the isolated source for scene and addon inventory checks. Each test role runs from the exported directory and loads resources from its PCK. The test export can route an explicit test scene argument and includes a copy of the selected matrix manifest for its launcher. Pass the test scene argument when launching this package. The regular game export uses the production project's Signal Recovery entry scene.
 
 Use the shared transport for fixtures whose result should agree across processes.
 
