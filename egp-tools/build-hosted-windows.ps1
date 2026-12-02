@@ -16,6 +16,24 @@ $build = Join-Path $root '.egp-data/build'
 $managedConfig = if ($Configuration -eq 'release') { 'Release' } else { 'Debug' }
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 
+$modules = @('box2d','box3d','litenet','friflo-ecs','boxln-compat','limboai','opus')
+if ($Profile -eq 'all') {
+    $modules += @('glaze','fastnoise2')
+    $gpuiDir = "$gde/gde-gpui"
+    $distFiles = @('gpui.cpp','gpui.h','quickjs/quickjs.c','quickjs/quickjs.h')
+    if (!(Test-Path -LiteralPath "$gpuiDir/CMakeLists.txt" -PathType Leaf)) {
+        Write-Host 'Skipping GPUI: The separately distributed GPUI module is required at egp-gde/gde-gpui.'
+    } else {
+        $missing = @($distFiles | Where-Object { !(Test-Path -LiteralPath "$gpuiDir/gpui-kit-cpp-dist/$_" -PathType Leaf) })
+        if ($missing) {
+            Write-Host "Skipping GPUI: Install the complete gpui-kit-cpp-dist under egp-gde/gde-gpui. Missing $($missing -join ', ')."
+        } else {
+            $modules += 'gpui'
+        }
+    }
+    $modules += 'duckdb'
+}
+
 function Invoke-Checked([string]$Program, [string[]]$Arguments) {
     & $Program @Arguments
     if ($LASTEXITCODE) { throw "$Program returned $LASTEXITCODE" }
@@ -62,13 +80,15 @@ Invoke-Checked ninja @('--version')
 $editor = Join-Path $engine 'bin/godot.windows.editor.x86_64.mono.console.exe'
 $sdk = Join-Path $engine 'bin/GodotNuGetPackages'
 if (!$ReuseMatchingEngine) {
+    $sconsCache = [IO.Path]::GetFullPath((Join-Path $root '.egp-data/cache/scons'))
+    [void][IO.Directory]::CreateDirectory((Split-Path -Parent $sconsCache))
     Push-Location $engine
     try {
         Invoke-Checked python @('-m','pip','install','scons','zstandard')
         Invoke-Checked python @('misc/scripts/install_d3d12_sdk_windows.py')
         Invoke-Checked python @('misc/scripts/install_accesskit.py')
         Invoke-Checked python @('-m','SCons','platform=windows','target=editor','arch=x86_64',
-            'module_mono_enabled=yes','d3d12=yes','accesskit=yes',"cache_path=$root/.egp-data/cache/scons","-j$Jobs")
+            'module_mono_enabled=yes','d3d12=yes','accesskit=yes',"cache_path=$sconsCache","-j$Jobs")
         Invoke-Checked $editor @('--headless','--generate-mono-glue',"$engine/modules/mono/glue")
         Invoke-Checked python @('modules/mono/build_scripts/build_assemblies.py','--godot-output-dir=./bin','--godot-platform=windows')
         New-Item -ItemType Directory -Path $sdk -Force | Out-Null
@@ -80,8 +100,6 @@ if (!$ReuseMatchingEngine) {
 Get-FileHash -LiteralPath $editor
 Get-ChildItem -LiteralPath $sdk -Filter '*.nupkg' -File | Get-FileHash
 
-$modules = @('box2d','box3d','litenet','friflo-ecs','boxln-compat','limboai','opus')
-if ($Profile -eq 'all') { $modules += @('glaze','fastnoise2','gpui','duckdb') }
 $preset = "windows-$Configuration"
 foreach ($module in $modules) {
     $binaryDir = "$build/gdext/gde-$module/$preset"

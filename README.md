@@ -28,6 +28,8 @@ A Windows build needs .NET 10, an x64 Visual Studio Developer Command Prompt, Py
 
 On Windows x64, opt in to DuckDB with `egp-tools\build-gdext.bat duckdb debug` from the x64 Visual Studio Developer Command Prompt. The [DuckDB module guide](https://github.com/ZSG-Studios/EGP-GDE/tree/master/gde-duckdb) covers Release, the checksum-verified offline SDK, and the standalone Godot .NET fixture.
 
+Use `egp-tools\build-gdext.bat all debug` to build the base addons plus Glaze, FastNoise2, and DuckDB from a public clone. The selector also builds GPUI when the separately distributed module and complete `gpui-kit-cpp-dist` are installed under `egp-gde/gde-gpui`. Otherwise it reports why it skipped GPUI. Selecting `gpui` directly requires both inputs.
+
 Initialize the engine, GDExtension source, and nested vendor pins from the root repository.
 
 ~~~sh

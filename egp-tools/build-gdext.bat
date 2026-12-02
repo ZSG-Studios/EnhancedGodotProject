@@ -20,6 +20,29 @@ if /i "%config%"=="debug" (
   exit /b 2
 )
 
+for %%I in ("%~dp0..") do set "root=%%~fI"
+if /i "!module!"=="all" (
+  set "modules=box2d box3d litenet friflo-ecs boxln-compat limboai opus glaze fastnoise2"
+  call :check_gpui
+  if defined gpui_unavailable (
+    echo Skipping GPUI: !gpui_unavailable!
+  ) else (
+    set "modules=!modules! gpui"
+  )
+  set "modules=!modules! duckdb"
+) else if /i "!module!"=="base" (
+  set "modules=box2d box3d litenet friflo-ecs boxln-compat limboai opus"
+) else (
+  set "modules=!module!"
+  if /i "!module!"=="gpui" (
+    call :check_gpui
+    if defined gpui_unavailable (
+      >&2 echo Cannot build GPUI: !gpui_unavailable!
+      exit /b 1
+    )
+  )
+)
+
 rem vcvars64 can reset PATH, so resolve the managed install tools first.
 set "pwsh="
 set "egp_git_bin="
@@ -31,7 +54,6 @@ if /i not "!module!"=="friflo-ln-compat" (
   if errorlevel 1 exit /b 1
 )
 set "VSEXT=C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake"
-for %%I in ("%~dp0..") do set "root=%%~fI"
 set "project_dir=!root!\egp-project"
 if defined EGP_GDE_PROJECT_DIR for %%I in ("!EGP_GDE_PROJECT_DIR!") do set "project_dir=%%~fI"
 set "build_root=!root!\.egp-data\build"
@@ -42,14 +64,6 @@ set "PATH=%~dp0python\python;!VSEXT!\CMake\bin;!VSEXT!\Ninja;!PATH!"
 if defined egp_git_bin set "PATH=!egp_git_bin!;!PATH!"
 if exist "!ProgramFiles!\dotnet\dotnet.exe" set "PATH=!ProgramFiles!\dotnet;!PATH!"
 if defined DOTNET_ROOT if exist "!DOTNET_ROOT!\dotnet.exe" set "PATH=!DOTNET_ROOT!;!PATH!"
-
-if /i "%module%"=="all" (
-  set "modules=box2d box3d litenet friflo-ecs boxln-compat limboai opus glaze fastnoise2 gpui duckdb"
-) else if /i "%module%"=="base" (
-  set "modules=box2d box3d litenet friflo-ecs boxln-compat limboai opus"
-) else (
-  set "modules=%module%"
-)
 
 if /i "!module!"=="friflo-ln-compat" (
   call :install_friflo_bridge
@@ -83,6 +97,21 @@ if "!build_rc!"=="0" (
   if errorlevel 1 set "build_rc=!errorlevel!"
 )
 exit /b !build_rc!
+
+:check_gpui
+set "gpui_unavailable="
+set "gpui_dir=!root!\egp-gde\gde-gpui"
+if not exist "!gpui_dir!\CMakeLists.txt" (
+  set "gpui_unavailable=The separately distributed GPUI module is required at egp-gde\gde-gpui."
+  exit /b 0
+)
+for %%F in (gpui.cpp gpui.h quickjs\quickjs.c quickjs\quickjs.h) do (
+  if not exist "!gpui_dir!\gpui-kit-cpp-dist\%%F" (
+    set "gpui_unavailable=Install the complete gpui-kit-cpp-dist under egp-gde\gde-gpui. Missing %%F."
+    exit /b 0
+  )
+)
+exit /b 0
 
 :initialize_native_tools
 call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul
