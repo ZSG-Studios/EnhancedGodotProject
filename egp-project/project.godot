@@ -18,10 +18,6 @@ config/features=PackedStringArray("4.8", "C#", "Forward Plus")
 
 project/assembly_name="egp-project"
 
-[editor_plugins]
-
-enabled=PackedStringArray("res://addons/gde_limboai/bin/gde_limboai.gdextension", "res://addons/gde_glaze/bin/gde_glaze.gdextension", "res://addons/gde_fastnoise2/bin/gde_fastnoise2.gdextension", "res://addons/gde_opus/bin/gde_opus.gdextension", "res://addons/gde_gpui/bin/gde_gpui.gdextension")
-
 [rendering]
 
 renderer/rendering_method="forward_plus"
