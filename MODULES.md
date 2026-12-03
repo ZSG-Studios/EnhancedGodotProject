@@ -1,13 +1,13 @@
 # Workspace modules
 
-Development takes place on `master`. The root records exact checked-out commits as Git submodules. The [GDE source repository](https://github.com/ZSG-Studios/EGP-GDE) owns its native and managed vendor source links.
+Development takes place on `main`. The root records exact checked-out commits as Git submodules. The [GDE source repository](https://github.com/ZSG-Studios/EGP-GDE) owns its native and managed vendor source links.
 
 | Workspace path | Repository | Branch | Pin |
 | --- | --- | --- | --- |
-| `egp-engine` | [EGP-Engine](https://github.com/ZSG-Studios/EGP-Engine/tree/master) | `master` | `64659649c6cb6c48d828199752a258cb8991b74a` |
-| `egp-gde` | [EGP-GDE](https://github.com/ZSG-Studios/EGP-GDE/tree/master) | `master` | `6fdcdb93247e0bd87aeb18ede6ccd1a78268b4c3` |
-| `egp-gde/godot-cpp` | [EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP/tree/master) | `master` | `327ba4aadfd28837d46d7524e8e69283b9af0c62` |
-| `egp-docs` | [EGP-Docs](https://github.com/ZSG-Studios/EGP-Docs/tree/master) | `master` | `3357d049a7bd77740fca92534b1eecedb86dfb98` |
+| `egp-engine` | [EGP-Engine](https://github.com/ZSG-Studios/EGP-Engine/tree/main) | `main` | `64659649c6cb6c48d828199752a258cb8991b74a` |
+| `egp-gde` | [EGP-GDE](https://github.com/ZSG-Studios/EGP-GDE/tree/main) | `main` | `6fdcdb93247e0bd87aeb18ede6ccd1a78268b4c3` |
+| `egp-gde/godot-cpp` | [EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP/tree/main) | `main` | `327ba4aadfd28837d46d7524e8e69283b9af0c62` |
+| `egp-docs` | [EGP-Docs](https://github.com/ZSG-Studios/EGP-Docs/tree/main) | `main` | `3357d049a7bd77740fca92534b1eecedb86dfb98` |
 | `egp-website` | [EGP-Website](https://github.com/ZSG-Studios/EGP-Website/tree/master) | `master` | `f3355ede33b4d92000c6c8d812125775f9fae475` |
 
 Run `git submodule update --init --recursive -- egp-engine egp-gde` to initialize the engine, GDE source, and GDE vendor submodules. The documentation and website are optional reference submodules available with `egp-tools/bootstrap-public.ps1 -IncludeReference`.
