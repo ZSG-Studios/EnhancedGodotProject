@@ -5,7 +5,7 @@ Development takes place on `master`. The root records exact checked-out commits 
 | Workspace path | Repository | Branch | Pin |
 | --- | --- | --- | --- |
 | `egp-engine` | [EGP-Engine](https://github.com/ZSG-Studios/EGP-Engine/tree/master) | `master` | `64659649c6cb6c48d828199752a258cb8991b74a` |
-| `egp-gde` | [EGP-GDE](https://github.com/ZSG-Studios/EGP-GDE/tree/master) | `master` | `25e79584f6bb4ada3c5b010a3f84281ed68412f1` |
+| `egp-gde` | [EGP-GDE](https://github.com/ZSG-Studios/EGP-GDE/tree/master) | `master` | `6fdcdb93247e0bd87aeb18ede6ccd1a78268b4c3` |
 | `egp-gde/godot-cpp` | [EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP/tree/master) | `master` | `327ba4aadfd28837d46d7524e8e69283b9af0c62` |
 | `egp-docs` | [EGP-Docs](https://github.com/ZSG-Studios/EGP-Docs/tree/master) | `master` | `3357d049a7bd77740fca92534b1eecedb86dfb98` |
 | `egp-website` | [EGP-Website](https://github.com/ZSG-Studios/EGP-Website/tree/master) | `master` | `f3355ede33b4d92000c6c8d812125775f9fae475` |

@@ -5,4 +5,7 @@
   <ItemGroup Condition="'$(Configuration)' == 'ExportDebug' Or '$(Configuration)' == 'ExportRelease'">
     <Compile Remove="tests/addon_contracts/limbo_editor/**/*.cs" />
   </ItemGroup>
+  <ItemGroup Condition="!Exists('$(MSBuildProjectDirectory)/addons/gde_glaze/csharp/GlazeJSON.cs') Or !Exists('$(MSBuildProjectDirectory)/addons/gde_glaze/csharp/GlazeBEVE.cs')">
+    <Compile Remove="tests/glaze/GlazeVariantWireLevel.cs" />
+  </ItemGroup>
 </Project>
