@@ -153,3 +153,4 @@ public partial class FrifloWorldFixture : Node
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
     }
 }
+

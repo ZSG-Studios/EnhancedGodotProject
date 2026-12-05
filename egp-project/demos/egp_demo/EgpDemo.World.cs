@@ -1,4 +1,5 @@
 #nullable enable
+using System.Collections.Generic;
 using Godot;
 
 namespace Egp.Demo;
@@ -19,10 +20,18 @@ public partial class EgpDemo
     private StandardMaterial3D _readyLight = null!;
     private StandardMaterial3D _idleLight = null!;
     private static readonly Vector3 ViewOffset = new(0, 11.5f, 15.5f);
+    private const float FieldEdge = 256f;
+    private readonly List<Rect2> _patrolObstructions = [];
+    private bool _fieldOverview;
+    private float _roverZoom = 1f;
+    private float _overviewZoom = 1f;
+    private Vector3 _cameraFocus;
+    private Vector3 _previousRoverViewPosition;
+    private Godot.Environment _fieldEnvironment = null!;
 
     private void BuildWorld()
     {
-        var environment = new Godot.Environment
+        _fieldEnvironment = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Color,
             BackgroundColor = new Color("17252c"),
@@ -31,9 +40,9 @@ public partial class EgpDemo
             AmbientLightEnergy = 0.7f,
             FogEnabled = true,
             FogLightColor = new Color("244049"),
-            FogDensity = 0.0075f,
+            FogDensity = 0.0017f,
         };
-        AddChild(new WorldEnvironment { Environment = environment });
+        AddChild(new WorldEnvironment { Environment = _fieldEnvironment });
         AddChild(new DirectionalLight3D
         {
             RotationDegrees = new Vector3(-51, -30, 0),
@@ -51,17 +60,18 @@ public partial class EgpDemo
         var metal = Material(new Color("365257"));
         var guide = Material(new Color("b5b593"));
 
-        Block(Vector3Size(66, 1, 66), new Vector3(0, -0.5f, 0), asphalt);
-        Block(Vector3Size(66, 1.1f, 0.55f), new Vector3(0, 0.55f, -32), edging);
-        Block(Vector3Size(66, 1.1f, 0.55f), new Vector3(0, 0.55f, 32), edging);
-        Block(Vector3Size(0.55f, 1.1f, 65), new Vector3(-32, 0.55f, 0), edging);
-        Block(Vector3Size(0.55f, 1.1f, 65), new Vector3(32, 0.55f, 0), edging);
-        for (int index = -30; index <= 30; index += 5)
+        float fieldSize = FieldEdge * 2 + 1;
+        Block(Vector3Size(fieldSize, 1, fieldSize), new Vector3(0, -0.5f, 0), asphalt);
+        Block(Vector3Size(fieldSize, 1.1f, 0.55f), new Vector3(0, 0.55f, -FieldEdge), edging);
+        Block(Vector3Size(fieldSize, 1.1f, 0.55f), new Vector3(0, 0.55f, FieldEdge), edging);
+        Block(Vector3Size(0.55f, 1.1f, fieldSize), new Vector3(-FieldEdge, 0.55f, 0), edging);
+        Block(Vector3Size(0.55f, 1.1f, fieldSize), new Vector3(FieldEdge, 0.55f, 0), edging);
+        for (int index = -240; index <= 240; index += 20)
         {
-            Box(this, Vector3Size(0.018f, 0.011f, 63), new Vector3(index, 0.006f, 0), dark);
-            Box(this, Vector3Size(63, 0.011f, 0.018f), new Vector3(0, 0.006f, index), dark);
-            Box(this, Vector3Size(0.14f, 0.015f, 0.66f), new Vector3(index, 0.015f, 30.7f), guide);
-            Box(this, Vector3Size(0.14f, 0.015f, 0.66f), new Vector3(index, 0.015f, -30.7f), guide);
+            Box(this, Vector3Size(0.018f, 0.011f, fieldSize - 2), new Vector3(index, 0.006f, 0), dark);
+            Box(this, Vector3Size(fieldSize - 2, 0.011f, 0.018f), new Vector3(0, 0.006f, index), dark);
+            Box(this, Vector3Size(0.14f, 0.015f, 0.66f), new Vector3(index, 0.015f, FieldEdge - 1.3f), guide);
+            Box(this, Vector3Size(0.14f, 0.015f, 0.66f), new Vector3(index, 0.015f, 1.3f - FieldEdge), guide);
         }
 
         _padRing = Ring(Pad, 3.2f, _idleLight);
@@ -83,7 +93,10 @@ public partial class EgpDemo
             WorldLabel($"0{i + 1}  {RelayNames[i].ToUpperInvariant()}", mast + Vector3.Up * 4.15f, Pale, 48);
         }
 
-        Vector3[] shelters = [new(-24, 0, -5), new(25, 0, 11), new(8, 0, -25), new(-25, 0, 23)];
+        Vector3[] shelters = [new(-24, 0, -5), new(25, 0, 11), new(8, 0, -25), new(-25, 0, 23),
+            new(-43, 0, -34), new(40, 0, -37), new(-43, 0, 35), new(43, 0, 35),
+            new(-176, 0, -142), new(174, 0, -146), new(-192, 0, 165), new(190, 0, 168),
+            new(0, 0, -204), new(0, 0, 218)];
         for (int i = 0; i < shelters.Length; i++)
         {
             Vector3 site = shelters[i];
@@ -102,7 +115,7 @@ public partial class EgpDemo
         _roverModel = new Node3D { Name = "RoverModel" };
         _rover.AddChild(_roverModel);
         BuildRover(_roverModel, dark, metal);
-        _camera = new Camera3D { Name = "SurveyCamera", Current = true, Fov = 54, Far = 175 };
+        _camera = new Camera3D { Name = "SurveyCamera", Current = true, Fov = 54, Far = FieldEdge * 8f };
         AddChild(_camera);
     }
 
@@ -146,18 +159,64 @@ public partial class EgpDemo
 
     private void SnapCamera()
     {
-        _camera.Position = _rover.Position + ViewOffset;
-        _camera.LookAt(_rover.Position + new Vector3(0, 0.15f, -4));
+        _camera.Position = _rover.Position + ViewOffset * _roverZoom;
+        _previousRoverViewPosition = _rover.Position;
+        _cameraFocus = _rover.Position + new Vector3(0, 0.15f, -4);
+        _camera.LookAt(_cameraFocus);
     }
 
     private void TrackRover(float delta)
     {
-        _camera.Position = _camera.Position.Lerp(_rover.Position + ViewOffset, 1f - Mathf.Exp(-5f * delta));
-        _camera.LookAt(_camera.Position - ViewOffset + new Vector3(0, 0.15f, -4));
+        if (!_fieldOverview)
+        {
+            Vector3 movement = _rover.Position - _previousRoverViewPosition;
+            _camera.Position += movement;
+            _cameraFocus += movement;
+        }
+        _previousRoverViewPosition = _rover.Position;
+        Vector3 target = _fieldOverview
+            ? new Vector3(0, FieldEdge * 2.27f, 27) * _overviewZoom
+            : _rover.Position + ViewOffset * _roverZoom;
+        Vector3 focus = _fieldOverview ? Vector3.Zero : _rover.Position + new Vector3(0, 0.15f, -4);
+        float blend = 1f - Mathf.Exp(-8f * delta);
+        _camera.Position = _camera.Position.Lerp(target, blend);
+        _cameraFocus = _cameraFocus.Lerp(focus, blend);
+        _camera.LookAt(_cameraFocus);
+    }
+
+    public override void _UnhandledInput(InputEvent input)
+    {
+        if (_diagnosticsOpen || input is not InputEventMouseButton { Pressed: true } wheel)
+            return;
+        float scale = wheel.ButtonIndex switch
+        {
+            MouseButton.WheelUp => 1f / 1.25f,
+            MouseButton.WheelDown => 1.25f,
+            _ => 1f,
+        };
+        if (scale == 1f)
+            return;
+        if (_fieldOverview)
+            _overviewZoom = Mathf.Clamp(_overviewZoom * scale, 0.42f, 2.2f);
+        else
+            _roverZoom = Mathf.Clamp(_roverZoom * scale, 0.75f, 20f);
+        _fieldEnvironment.FogEnabled = !_fieldOverview && _roverZoom <= 3f;
+        GetViewport().SetInputAsHandled();
+    }
+
+    private void ToggleFieldOverview()
+    {
+        _fieldOverview = !_fieldOverview;
+        _fieldEnvironment.FogEnabled = !_fieldOverview && _roverZoom <= 3f;
     }
 
     private void Block(Vector3 size, Vector3 at, Material material)
     {
+        if (at.Y + size.Y * 0.5f > 0.2f)
+        {
+            Vector2 footprint = new(size.X, size.Z);
+            _patrolObstructions.Add(new Rect2(new Vector2(at.X, at.Z) - footprint * 0.5f, footprint));
+        }
         var body = new StaticBody3D { Position = at };
         body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
         Box(body, size, Vector3.Zero, material);

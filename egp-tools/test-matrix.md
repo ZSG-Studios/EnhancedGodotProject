@@ -2,6 +2,10 @@
 
 Run from the workspace root in PowerShell 7.2 or later with the matching EGP Mono editor and installed addons. Use a [prepared validation project](../egp-validation/README.md). Set `$validationProject` to its absolute path. The matrix uses the staged project's import cache and builds its C# project once.
 
+Matrix cases can bind loopback sockets, including some local-mode cases.
+Run the matrix on a separate runner or during a network run scheduled by the
+EGP coordinator. `-List` only reads the registry.
+
 ~~~powershell
 .\egp-tools\run-test-matrix.ps1 -ProjectPath $validationProject
 .\egp-tools\run-test-matrix.ps1 -ProjectPath $validationProject -Case box2d-level,box3d-level -Mode listen,dedicated -Seed 1729 -Repeat 3

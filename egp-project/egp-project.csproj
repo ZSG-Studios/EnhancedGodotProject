@@ -13,6 +13,6 @@
   <Import Project="$(FrifloEcsAddonPath)/FrifloEcs.References.props" Condition="Exists('$(FrifloEcsAddonPath)/FrifloEcs.References.props')" />
   <Target Name="CheckBaseAddonReferences" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="!Exists('addons/gde_litenet/GodotLiteNet.References.props') Or !Exists('$(FrifloLiteNetAssembly)') Or !Exists('$(FrifloEcsAddonPath)/FrifloEcs.References.props')"
-           Text="Build and install the managed base addons with egp-tools/build-gdext.bat base debug before building egp-project." />
+           Text="Build the managed base addons with xmake build egp-managed-addons, then build a scratch consumer with xmake build egp-project using the same egp_install_prefix." />
   </Target>
 </Project>

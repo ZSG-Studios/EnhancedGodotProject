@@ -14,7 +14,7 @@ public partial class GameplayLibraryLevel : Node
     private Label? _result;
     private Control? _graph;
     private float[] _samples = [];
-    private GpuiView? _gpui;
+    private Control? _gpui;
 
     public override void _Ready()
     {
@@ -86,24 +86,24 @@ public partial class GameplayLibraryLevel : Node
             controls.AddChild(open);
             controls.AddChild(notify);
             controls.AddChild(status);
-            _gpui = new GpuiView();
-            var native = (Control)_gpui.Native;
+            _gpui = (Control)ClassDB.Instantiate("GpuiView").AsGodotObject();
+            var native = _gpui;
             native.CustomMinimumSize = new Vector2(560, 350);
             native.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
             column.AddChild(native);
-            _gpui.OnGpuiReady(() => status.Text = "Open");
+            _gpui.Connect("gpui_ready", Callable.From(() => status.Text = "Open"));
             open.Pressed += () =>
             {
-                if (_gpui.IsOpen())
+                if (_gpui.Call("is_open").AsBool())
                 {
-                    _gpui.Close();
+                    _gpui.Call("close");
                     status.Text = "Closed";
                     return;
                 }
-                long error = _gpui.Open("EGP GPUI test");
-                status.Text = error == (long)Error.Ok && _gpui.IsOpen() ? "Open" : $"Open returned {(Error)error}";
+                long error = _gpui.Call("open", "EGP GPUI test").AsInt64();
+                status.Text = error == (long)Error.Ok && _gpui.Call("is_open").AsBool() ? "Open" : $"Open returned {(Error)error}";
             };
-            notify.Pressed += _gpui.Notify;
+            notify.Pressed += () => _gpui.Call("notify");
         }
     }
 

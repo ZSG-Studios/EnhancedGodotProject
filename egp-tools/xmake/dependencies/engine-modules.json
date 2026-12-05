@@ -1,0 +1,697 @@
+{
+  "version": 1,
+  "scope": "EGP engine bundled image/geometry module libraries; authored source lists, no runtime legacy build parsing",
+  "platforms": [
+    "linux",
+    "windows"
+  ],
+  "architectures": [
+    "x86_64"
+  ],
+  "baseline_x86_64": {
+    "linux": [
+      "-msse4.2",
+      "-mpopcnt"
+    ],
+    "windows": [
+      "/d2archSSE42"
+    ]
+  },
+  "groups": [
+    {
+      "name": "astcenc",
+      "files": [
+        "thirdparty/astcenc/astcenc_averages_and_directions.cpp",
+        "thirdparty/astcenc/astcenc_block_sizes.cpp",
+        "thirdparty/astcenc/astcenc_color_quantize.cpp",
+        "thirdparty/astcenc/astcenc_color_unquantize.cpp",
+        "thirdparty/astcenc/astcenc_compress_symbolic.cpp",
+        "thirdparty/astcenc/astcenc_compute_variance.cpp",
+        "thirdparty/astcenc/astcenc_decompress_symbolic.cpp",
+        "thirdparty/astcenc/astcenc_diagnostic_trace.cpp",
+        "thirdparty/astcenc/astcenc_entry.cpp",
+        "thirdparty/astcenc/astcenc_find_best_partitioning.cpp",
+        "thirdparty/astcenc/astcenc_ideal_endpoints_and_weights.cpp",
+        "thirdparty/astcenc/astcenc_image.cpp",
+        "thirdparty/astcenc/astcenc_integer_sequence.cpp",
+        "thirdparty/astcenc/astcenc_mathlib.cpp",
+        "thirdparty/astcenc/astcenc_mathlib_softfloat.cpp",
+        "thirdparty/astcenc/astcenc_partition_tables.cpp",
+        "thirdparty/astcenc/astcenc_percentile_tables.cpp",
+        "thirdparty/astcenc/astcenc_pick_best_endpoint_format.cpp",
+        "thirdparty/astcenc/astcenc_quantization.cpp",
+        "thirdparty/astcenc/astcenc_symbolic_physical.cpp",
+        "thirdparty/astcenc/astcenc_weight_align.cpp",
+        "thirdparty/astcenc/astcenc_weight_quant_xfer_tables.cpp"
+      ],
+      "includedirs": [
+        "thirdparty/astcenc"
+      ],
+      "defines": [],
+      "exports": {
+        "includedirs": [
+          "thirdparty/astcenc"
+        ],
+        "defines": []
+      },
+      "optimize_debug": "fastest"
+    },
+    {
+      "name": "basis-universal",
+      "files": [
+        "thirdparty/basis_universal/encoder/3rdparty/android_astc_decomp.cpp",
+        "thirdparty/basis_universal/encoder/basisu_astc_hdr_6x6_enc.cpp",
+        "thirdparty/basis_universal/encoder/basisu_astc_hdr_common.cpp",
+        "thirdparty/basis_universal/encoder/basisu_backend.cpp",
+        "thirdparty/basis_universal/encoder/basisu_basis_file.cpp",
+        "thirdparty/basis_universal/encoder/basisu_bc7enc.cpp",
+        "thirdparty/basis_universal/encoder/basisu_comp.cpp",
+        "thirdparty/basis_universal/encoder/basisu_enc.cpp",
+        "thirdparty/basis_universal/encoder/basisu_etc.cpp",
+        "thirdparty/basis_universal/encoder/basisu_frontend.cpp",
+        "thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp",
+        "thirdparty/basis_universal/encoder/basisu_kernels_sse.cpp",
+        "thirdparty/basis_universal/encoder/basisu_opencl.cpp",
+        "thirdparty/basis_universal/encoder/basisu_pvrtc1_4.cpp",
+        "thirdparty/basis_universal/encoder/basisu_resample_filters.cpp",
+        "thirdparty/basis_universal/encoder/basisu_resampler.cpp",
+        "thirdparty/basis_universal/encoder/basisu_ssim.cpp",
+        "thirdparty/basis_universal/encoder/basisu_uastc_enc.cpp",
+        "thirdparty/basis_universal/encoder/basisu_uastc_hdr_4x4_enc.cpp",
+        "thirdparty/basis_universal/encoder/jpgd.cpp",
+        "thirdparty/basis_universal/encoder/pvpngreader.cpp"
+      ],
+      "includedirs": [
+        "thirdparty/basis_universal",
+        "thirdparty/tinyexr",
+        "thirdparty/zstd"
+      ],
+      "defines": [
+        "BASISD_SUPPORT_KTX2_ZSTD=1",
+        "BASISD_SUPPORT_ATC=0",
+        "BASISD_SUPPORT_FXT1=0",
+        "BASISD_SUPPORT_PVRTC1=0",
+        "BASISD_SUPPORT_PVRTC2=0"
+      ],
+      "exports": {
+        "includedirs": [
+          "thirdparty/basis_universal",
+          "thirdparty/tinyexr",
+          "thirdparty/zstd"
+        ],
+        "defines": []
+      },
+      "transcoder": "thirdparty/basis_universal/transcoder/basisu_transcoder.cpp"
+    },
+    {
+      "name": "bcdec",
+      "files": [],
+      "includedirs": [
+        "thirdparty/misc"
+      ],
+      "defines": [],
+      "exports": {
+        "includedirs": [
+          "."
+        ],
+        "defines": []
+      },
+      "notes": [
+        "Header-only implementation is compiled by modules/bcdec/image_decompress_bcdec.cpp, not a second vendor translation unit."
+      ],
+      "headeronly": true,
+      "headers": [
+        "thirdparty/misc/bcdec.h"
+      ]
+    },
+    {
+      "name": "cvtt",
+      "files": [
+        "thirdparty/cvtt/ConvectionKernels_API.cpp",
+        "thirdparty/cvtt/ConvectionKernels_ETC.cpp",
+        "thirdparty/cvtt/ConvectionKernels_BC67.cpp",
+        "thirdparty/cvtt/ConvectionKernels_IndexSelector.cpp",
+        "thirdparty/cvtt/ConvectionKernels_BC6H_IO.cpp",
+        "thirdparty/cvtt/ConvectionKernels_S3TC.cpp",
+        "thirdparty/cvtt/ConvectionKernels_BC7_PrioData.cpp",
+        "thirdparty/cvtt/ConvectionKernels_SingleFile.cpp",
+        "thirdparty/cvtt/ConvectionKernels_BCCommon.cpp",
+        "thirdparty/cvtt/ConvectionKernels_Util.cpp"
+      ],
+      "includedirs": [
+        "thirdparty/cvtt"
+      ],
+      "defines": [],
+      "exports": {
+        "includedirs": [
+          "thirdparty/cvtt"
+        ],
+        "defines": []
+      }
+    },
+    {
+      "name": "etcpak",
+      "files": [
+        "thirdparty/etcpak/DecodeRGB.cpp",
+        "thirdparty/etcpak/Dither.cpp",
+        "thirdparty/etcpak/ProcessDxtc.cpp",
+        "thirdparty/etcpak/ProcessRGB.cpp",
+        "thirdparty/etcpak/Tables.cpp"
+      ],
+      "includedirs": [
+        "thirdparty/etcpak"
+      ],
+      "defines": [],
+      "exports": {
+        "includedirs": [
+          "thirdparty/etcpak"
+        ],
+        "defines": [],
+        "defines_editor": [
+          "ETCPAK_COMPRESS_ENABLED"
+        ]
+      }
+    },
+    {
+      "name": "ufbx",
+      "files": [
+        "thirdparty/ufbx/ufbx.c"
+      ],
+      "includedirs": [
+        "thirdparty/ufbx"
+      ],
+      "defines": [
+        "UFBX_NO_SUBDIVISION",
+        "UFBX_NO_TESSELLATION",
+        "UFBX_NO_GEOMETRY_CACHE",
+        "UFBX_NO_SCENE_EVALUATION",
+        "UFBX_NO_INDEX_GENERATION",
+        "UFBX_NO_SKINNING_EVALUATION",
+        "UFBX_NO_FORMAT_OBJ"
+      ],
+      "exports": {
+        "includedirs": [
+          "thirdparty/ufbx"
+        ],
+        "defines": []
+      }
+    },
+    {
+      "name": "libktx",
+      "files": [
+        "thirdparty/libktx/lib/basis_transcode.cpp",
+        "thirdparty/libktx/lib/checkheader.c",
+        "thirdparty/libktx/lib/filestream.c",
+        "thirdparty/libktx/lib/hashlist.c",
+        "thirdparty/libktx/lib/memstream.c",
+        "thirdparty/libktx/lib/miniz_wrapper.cpp",
+        "thirdparty/libktx/lib/swap.c",
+        "thirdparty/libktx/lib/texture.c",
+        "thirdparty/libktx/lib/texture1.c",
+        "thirdparty/libktx/lib/texture2.c",
+        "thirdparty/libktx/lib/vkformat_check.c",
+        "thirdparty/libktx/lib/vkformat_check_variant.c",
+        "thirdparty/libktx/lib/vkformat_typesize.c",
+        "thirdparty/libktx/external/dfdutils/createdfd.c",
+        "thirdparty/libktx/external/dfdutils/colourspaces.c",
+        "thirdparty/libktx/external/dfdutils/interpretdfd.c",
+        "thirdparty/libktx/external/dfdutils/printdfd.c",
+        "thirdparty/libktx/external/dfdutils/queries.c",
+        "thirdparty/libktx/external/dfdutils/vk2dfd.c"
+      ],
+      "includedirs": [
+        "thirdparty/libktx/include",
+        "thirdparty/libktx/utils",
+        "thirdparty/libktx/lib",
+        "thirdparty/libktx/other_include",
+        "thirdparty/libktx/external",
+        "thirdparty/basis_universal"
+      ],
+      "defines": [
+        "KHRONOS_STATIC=1"
+      ],
+      "exports": {
+        "includedirs": [
+          "thirdparty/libktx/include",
+          "thirdparty/libktx/utils",
+          "thirdparty/libktx/lib",
+          "thirdparty/libktx/other_include",
+          "thirdparty/libktx/external",
+          "thirdparty/basis_universal"
+        ],
+        "defines": []
+      }
+    },
+    {
+      "name": "meshoptimizer",
+      "files": [
+        "thirdparty/meshoptimizer/allocator.cpp",
+        "thirdparty/meshoptimizer/clusterizer.cpp",
+        "thirdparty/meshoptimizer/indexanalyzer.cpp",
+        "thirdparty/meshoptimizer/indexcodec.cpp",
+        "thirdparty/meshoptimizer/indexgenerator.cpp",
+        "thirdparty/meshoptimizer/meshletcodec.cpp",
+        "thirdparty/meshoptimizer/meshletutils.cpp",
+        "thirdparty/meshoptimizer/opacitymap.cpp",
+        "thirdparty/meshoptimizer/overdrawoptimizer.cpp",
+        "thirdparty/meshoptimizer/partition.cpp",
+        "thirdparty/meshoptimizer/quantization.cpp",
+        "thirdparty/meshoptimizer/rasterizer.cpp",
+        "thirdparty/meshoptimizer/remesher.cpp",
+        "thirdparty/meshoptimizer/simplifier.cpp",
+        "thirdparty/meshoptimizer/spatialorder.cpp",
+        "thirdparty/meshoptimizer/stripifier.cpp",
+        "thirdparty/meshoptimizer/tangentspace.cpp",
+        "thirdparty/meshoptimizer/vcacheoptimizer.cpp",
+        "thirdparty/meshoptimizer/vertexcodec.cpp",
+        "thirdparty/meshoptimizer/vertexfilter.cpp",
+        "thirdparty/meshoptimizer/vfetchoptimizer.cpp"
+      ],
+      "includedirs": [
+        "thirdparty/meshoptimizer"
+      ],
+      "defines": [],
+      "exports": {
+        "includedirs": [
+          "thirdparty/meshoptimizer"
+        ],
+        "defines": []
+      }
+    },
+    {
+      "name": "manifold",
+      "files": [
+        "thirdparty/manifold/src/boolean_result.cpp",
+        "thirdparty/manifold/src/boolean3.cpp",
+        "thirdparty/manifold/src/constructors.cpp",
+        "thirdparty/manifold/src/csg_tree.cpp",
+        "thirdparty/manifold/src/edge_op.cpp",
+        "thirdparty/manifold/src/execution_impl.cpp",
+        "thirdparty/manifold/src/face_op.cpp",
+        "thirdparty/manifold/src/impl.cpp",
+        "thirdparty/manifold/src/manifold.cpp",
+        "thirdparty/manifold/src/minkowski.cpp",
+        "thirdparty/manifold/src/polygon.cpp",
+        "thirdparty/manifold/src/properties.cpp",
+        "thirdparty/manifold/src/quickhull.cpp",
+        "thirdparty/manifold/src/sdf.cpp",
+        "thirdparty/manifold/src/smoothing.cpp",
+        "thirdparty/manifold/src/sort.cpp",
+        "thirdparty/manifold/src/subdivision.cpp",
+        "thirdparty/manifold/src/tree2d.cpp"
+      ],
+      "includedirs": [
+        "thirdparty/manifold/include"
+      ],
+      "defines": [
+        "MANIFOLD_PAR=-1"
+      ],
+      "exports": {
+        "includedirs": [
+          "thirdparty/manifold/include"
+        ],
+        "defines": [
+          "MANIFOLD_PAR=-1"
+        ]
+      }
+    },
+    {
+      "name": "msdfgen",
+      "files": [
+        "thirdparty/msdfgen/core/Contour.cpp",
+        "thirdparty/msdfgen/core/DistanceMapping.cpp",
+        "thirdparty/msdfgen/core/EdgeHolder.cpp",
+        "thirdparty/msdfgen/core/MSDFErrorCorrection.cpp",
+        "thirdparty/msdfgen/core/Projection.cpp",
+        "thirdparty/msdfgen/core/Scanline.cpp",
+        "thirdparty/msdfgen/core/Shape.cpp",
+        "thirdparty/msdfgen/core/contour-combiners.cpp",
+        "thirdparty/msdfgen/core/convergent-curve-ordering.cpp",
+        "thirdparty/msdfgen/core/edge-coloring.cpp",
+        "thirdparty/msdfgen/core/edge-segments.cpp",
+        "thirdparty/msdfgen/core/edge-selectors.cpp",
+        "thirdparty/msdfgen/core/equation-solver.cpp",
+        "thirdparty/msdfgen/core/msdf-error-correction.cpp",
+        "thirdparty/msdfgen/core/msdfgen.cpp",
+        "thirdparty/msdfgen/core/rasterization.cpp",
+        "thirdparty/msdfgen/core/render-sdf.cpp",
+        "thirdparty/msdfgen/core/sdf-error-estimation.cpp",
+        "thirdparty/msdfgen/core/shape-description.cpp"
+      ],
+      "includedirs": [
+        "thirdparty/freetype/include",
+        "thirdparty/msdfgen"
+      ],
+      "defines": [
+        "MSDFGEN_PUBLIC="
+      ],
+      "exports": {
+        "includedirs": [
+          "thirdparty/msdfgen"
+        ],
+        "defines": [
+          "MSDFGEN_PUBLIC="
+        ]
+      },
+      "notes": [
+        "Legacy thirdparty/nanosvg include directory is absent and none of the selected msdfgen core sources include it; stale include omitted."
+      ]
+    },
+    {
+      "name": "thorvg",
+      "files": [
+        "thirdparty/thorvg/src/common/tvgCompressor.cpp",
+        "thirdparty/thorvg/src/common/tvgMath.cpp",
+        "thirdparty/thorvg/src/common/tvgStr.cpp",
+        "thirdparty/thorvg/src/loaders/svg/tvgSvgBuilder.cpp",
+        "thirdparty/thorvg/src/loaders/svg/tvgSvgCssStyle.cpp",
+        "thirdparty/thorvg/src/loaders/svg/tvgSvgLoader.cpp",
+        "thirdparty/thorvg/src/loaders/svg/tvgSvgPath.cpp",
+        "thirdparty/thorvg/src/loaders/svg/tvgSvgUtil.cpp",
+        "thirdparty/thorvg/src/loaders/svg/tvgXmlParser.cpp",
+        "thirdparty/thorvg/src/loaders/raw/tvgRawLoader.cpp",
+        "thirdparty/thorvg/src/loaders/external_png/tvgPngLoader.cpp",
+        "thirdparty/thorvg/src/renderer/tvgAccessor.cpp",
+        "thirdparty/thorvg/src/renderer/tvgCanvas.cpp",
+        "thirdparty/thorvg/src/renderer/tvgFill.cpp",
+        "thirdparty/thorvg/src/renderer/tvgInitializer.cpp",
+        "thirdparty/thorvg/src/renderer/tvgLoaderMgr.cpp",
+        "thirdparty/thorvg/src/renderer/tvgPaint.cpp",
+        "thirdparty/thorvg/src/renderer/tvgPicture.cpp",
+        "thirdparty/thorvg/src/renderer/tvgRender.cpp",
+        "thirdparty/thorvg/src/renderer/tvgScene.cpp",
+        "thirdparty/thorvg/src/renderer/tvgShape.cpp",
+        "thirdparty/thorvg/src/renderer/tvgTaskScheduler.cpp",
+        "thirdparty/thorvg/src/renderer/tvgText.cpp",
+        "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwBlendOp.cpp",
+        "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwFill.cpp",
+        "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwImage.cpp",
+        "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwMemPool.cpp",
+        "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwPostEffect.cpp",
+        "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwRaster.cpp",
+        "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwRasterCore.cpp",
+        "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwRenderer.cpp",
+        "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwRle.cpp",
+        "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwShape.cpp",
+        "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwStroke.cpp",
+        "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwUtil.cpp"
+      ],
+      "includedirs": [
+        "thirdparty/thorvg/inc",
+        "thirdparty/thorvg/src/common",
+        "thirdparty/thorvg/src/loaders/svg",
+        "thirdparty/thorvg/src/renderer",
+        "thirdparty/thorvg/src/renderer/cpu_engine",
+        "thirdparty/thorvg/src/loaders/raw",
+        "thirdparty/thorvg/src/loaders/external_png",
+        "thirdparty/libpng"
+      ],
+      "defines": [
+        "TVG_STATIC",
+        "THORVG_FILE_IO_SUPPORT"
+      ],
+      "exports": {
+        "includedirs": [
+          "thirdparty/thorvg/inc",
+          "thirdparty/thorvg/src/common",
+          "thirdparty/thorvg/src/renderer"
+        ],
+        "defines": [
+          "TVG_STATIC",
+          "THORVG_FILE_IO_SUPPORT"
+        ]
+      }
+    },
+    {
+      "name": "recast",
+      "files": [
+        "thirdparty/recastnavigation/Recast/Source/Recast.cpp",
+        "thirdparty/recastnavigation/Recast/Source/RecastAlloc.cpp",
+        "thirdparty/recastnavigation/Recast/Source/RecastArea.cpp",
+        "thirdparty/recastnavigation/Recast/Source/RecastAssert.cpp",
+        "thirdparty/recastnavigation/Recast/Source/RecastContour.cpp",
+        "thirdparty/recastnavigation/Recast/Source/RecastFilter.cpp",
+        "thirdparty/recastnavigation/Recast/Source/RecastLayers.cpp",
+        "thirdparty/recastnavigation/Recast/Source/RecastMesh.cpp",
+        "thirdparty/recastnavigation/Recast/Source/RecastMeshDetail.cpp",
+        "thirdparty/recastnavigation/Recast/Source/RecastRasterization.cpp",
+        "thirdparty/recastnavigation/Recast/Source/RecastRegion.cpp"
+      ],
+      "includedirs": [
+        "thirdparty/recastnavigation/Recast/Include"
+      ],
+      "defines": [],
+      "exports": {
+        "includedirs": [
+          "thirdparty/recastnavigation/Recast/Include"
+        ],
+        "defines": []
+      }
+    },
+    {
+      "name": "vhacd",
+      "files": [
+        "thirdparty/vhacd/src/vhacdManifoldMesh.cpp",
+        "thirdparty/vhacd/src/FloatMath.cpp",
+        "thirdparty/vhacd/src/vhacdMesh.cpp",
+        "thirdparty/vhacd/src/vhacdICHull.cpp",
+        "thirdparty/vhacd/src/vhacdVolume.cpp",
+        "thirdparty/vhacd/src/VHACD-ASYNC.cpp",
+        "thirdparty/vhacd/src/btAlignedAllocator.cpp",
+        "thirdparty/vhacd/src/vhacdRaycastMesh.cpp",
+        "thirdparty/vhacd/src/VHACD.cpp",
+        "thirdparty/vhacd/src/btConvexHullComputer.cpp"
+      ],
+      "includedirs": [
+        "thirdparty/vhacd/inc"
+      ],
+      "defines": [],
+      "exports": {
+        "includedirs": [
+          "thirdparty/vhacd/inc"
+        ],
+        "defines": []
+      }
+    },
+    {
+      "name": "xatlas",
+      "files": [
+        "thirdparty/xatlas/xatlas.cpp"
+      ],
+      "includedirs": [
+        "thirdparty/xatlas"
+      ],
+      "defines": [],
+      "exports": {
+        "includedirs": [
+          "thirdparty/xatlas"
+        ],
+        "defines": []
+      }
+    }
+  ],
+  "input_sha256": {
+    "thirdparty/astcenc/astcenc_averages_and_directions.cpp": "4a586a88068f2e360e994ea6360088a87147bb91c59d09d6f0de3152d5f367ff",
+    "thirdparty/astcenc/astcenc_block_sizes.cpp": "8b5c141258e1f7a167faedb5aeb3355bc6a8e3f1202a3a43fdfd22c244520558",
+    "thirdparty/astcenc/astcenc_color_quantize.cpp": "eba701ab54ff208e0bc2e232b5fc67c38f6c971958b4c3090cf2680ec52a9f33",
+    "thirdparty/astcenc/astcenc_color_unquantize.cpp": "d3ca49d581ed2c29cf45313521c10d161e2c1442f9d60f237fcc12aaed68f032",
+    "thirdparty/astcenc/astcenc_compress_symbolic.cpp": "00ff712aff53ca67236ad3488ccb0b9192a27c342d9e955b45ceb86fc5473d51",
+    "thirdparty/astcenc/astcenc_compute_variance.cpp": "bb8e5ec428284ba7b185020114fc59b4ba85ffad1bbb1198202a230636d03538",
+    "thirdparty/astcenc/astcenc_decompress_symbolic.cpp": "94115a33859346ce74ad2e98990672e2f30edbd5c09615cecdca4b251080ab0b",
+    "thirdparty/astcenc/astcenc_diagnostic_trace.cpp": "a540301c0fa7c520b288d45139455fb72ccb5e15c070f7be1103619a5a691552",
+    "thirdparty/astcenc/astcenc_entry.cpp": "8b79b310e89b2acf42edb08e72b17a1c1da8c354e445e2008418ff58d62bf263",
+    "thirdparty/astcenc/astcenc_find_best_partitioning.cpp": "6094eabddfa9915ddf4e660880bb57d4ea669da75e676b3850ebdb6d76cc89e2",
+    "thirdparty/astcenc/astcenc_ideal_endpoints_and_weights.cpp": "7390e324194a25f5abc15535f50cf691e79f8ac6d778407ca4ec4120f2cde26b",
+    "thirdparty/astcenc/astcenc_image.cpp": "34e06ccbd37ce265e7aab91fd14c24a6c4bd807cfb4aff1f387799154d857010",
+    "thirdparty/astcenc/astcenc_integer_sequence.cpp": "23127ed919d38e1d13c7d32d6c6d93315ac0cbb1d71b9ca236d5c245e291fe4b",
+    "thirdparty/astcenc/astcenc_mathlib.cpp": "9b207409e5026eb509c95ec31db70dd33183e5153ef9286e4ac18dc6eee39b6f",
+    "thirdparty/astcenc/astcenc_mathlib_softfloat.cpp": "f854596cde2c2a061ca52c1f10aeb789de60d2945d0658d26989e3b574270551",
+    "thirdparty/astcenc/astcenc_partition_tables.cpp": "71926b39d3b002e19fa7e868c2dfdd6946e04856e83e2696519a3041c6761201",
+    "thirdparty/astcenc/astcenc_percentile_tables.cpp": "f689127e0b83b6c45ef7fa8625481818f1bdd6892e1eb2981844e3d9cfa04af0",
+    "thirdparty/astcenc/astcenc_pick_best_endpoint_format.cpp": "0d6a837c73b4e05ec8b3df35facadb1370916b4e38c81c3411910237e31bf343",
+    "thirdparty/astcenc/astcenc_quantization.cpp": "266b513e5432f7e95ca44a3c36d4c51ab5ee0ffaeb9c1d8b1f1ed971f37aeb15",
+    "thirdparty/astcenc/astcenc_symbolic_physical.cpp": "73526b9721f5a0ecde2e2ae5ad496883057391b914d3f5b74d36b5131b934b49",
+    "thirdparty/astcenc/astcenc_weight_align.cpp": "2452e2c0288158664391d453242fba7d010bc1b6b5974b772de9308d20f32ed7",
+    "thirdparty/astcenc/astcenc_weight_quant_xfer_tables.cpp": "4799c8c99c540cd43a58cfab007a0654b88e6c4ec2d7b5b80cfd70fc188c4b9f",
+    "thirdparty/basis_universal/encoder/3rdparty/android_astc_decomp.cpp": "0c6f2f7856071a8a0ed354d42ca0081321c49534f06b4e33284e84d1ea446b5f",
+    "thirdparty/basis_universal/encoder/basisu_astc_hdr_6x6_enc.cpp": "cc28f2082c79418e1d546f447089ddfa29e61836dd4cb5f261ed7743038a543c",
+    "thirdparty/basis_universal/encoder/basisu_astc_hdr_common.cpp": "e8feb18210666873ba6dc2be44c29364a96d1632770b549349b639f6f38dfd3b",
+    "thirdparty/basis_universal/encoder/basisu_backend.cpp": "e72f7f83480973566e3c019ffa21de254fd610bf447e920149977f3a92df57dc",
+    "thirdparty/basis_universal/encoder/basisu_basis_file.cpp": "ddb995292959935cde430cf9ea0f6a335caf3c233abff4fae8d028ad2680503b",
+    "thirdparty/basis_universal/encoder/basisu_bc7enc.cpp": "25c6f333fd05edc237ecc91acef206ab29aa168819a405373b9f490555712042",
+    "thirdparty/basis_universal/encoder/basisu_comp.cpp": "96e6a5a8ec9c322c41fc63aa53cacc2396c9c65193089076577f5d7edaf64e7f",
+    "thirdparty/basis_universal/encoder/basisu_enc.cpp": "606a43e5a0ffeef5f243f320f11498a54b9ff3deae0e87d7696a8ea93fc43829",
+    "thirdparty/basis_universal/encoder/basisu_etc.cpp": "273d236e200e6acf7e574030f9b2bc48f7284c2c8d5bbff24f5de0b037dce378",
+    "thirdparty/basis_universal/encoder/basisu_frontend.cpp": "f23103719485cbbc477042a13eea24d20a4e34ae7b61f7f2a92a439ecc73481d",
+    "thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp": "bb829c99a45ffc8379cccc5850dc1b4fba1bacd5b05197a1029f1a7f4404ae33",
+    "thirdparty/basis_universal/encoder/basisu_kernels_sse.cpp": "155af97bfcef5da2800042b9df3b98ef8e7990d96ceb1227382c436411935b46",
+    "thirdparty/basis_universal/encoder/basisu_opencl.cpp": "9e7e3064f5436485546c1ea2feb0939ea36bfd81167a4e8dcd68a4395b1f6bc4",
+    "thirdparty/basis_universal/encoder/basisu_pvrtc1_4.cpp": "61f513f58d4c465cc9f437ecd9d4ec17aa3f7e824081125ed5625b42be7e2b5d",
+    "thirdparty/basis_universal/encoder/basisu_resample_filters.cpp": "3bdfa76f0d21d6bb7f6249fb515d0fc6dfc64061de84cf006067fcfef0ea85ae",
+    "thirdparty/basis_universal/encoder/basisu_resampler.cpp": "9bf73dc390459e4f105591d844ef97c2307d6ad548801bac5558b6d7640048d5",
+    "thirdparty/basis_universal/encoder/basisu_ssim.cpp": "568436d7be06172b1749f99cdd6f49c1b57f6466701ca8a5527a0b9b3f6a6ca2",
+    "thirdparty/basis_universal/encoder/basisu_uastc_enc.cpp": "d200823236bbc26791c04426fbd3b9254e3e2008c926100e025f70d63df5f5d7",
+    "thirdparty/basis_universal/encoder/basisu_uastc_hdr_4x4_enc.cpp": "0de38c3d1438eb63f610b7bf7287fb7cb3c495af5b2813542fa66892f43a5c92",
+    "thirdparty/basis_universal/encoder/jpgd.cpp": "47ae7693e71875f1012bfd0a60d3a0d9edf5eab3ea5b03225d9b5dd57e5a6660",
+    "thirdparty/basis_universal/encoder/pvpngreader.cpp": "a6e48d750f68dc58f60e8be55aae957cd36a1e3bd46b76776b56cf62277d4167",
+    "thirdparty/basis_universal/transcoder/basisu_transcoder.cpp": "b98d905a257bbe52203ff89f92c42a5bf8db64b60bd764ab3bd86a35b780df74",
+    "thirdparty/cvtt/ConvectionKernels_API.cpp": "9ed06a429e1adf01407931ee34164563059dabe59a68d254b08f3b140b33d610",
+    "thirdparty/cvtt/ConvectionKernels_BC67.cpp": "7da63f774c68890cc7fa4528a9537b3d45148da1d65d2d8923b0b4eef3635ab2",
+    "thirdparty/cvtt/ConvectionKernels_BC6H_IO.cpp": "8652812c1d0e319c233c0e8d62eb96b846365bc9101887342b90f074c40c5dce",
+    "thirdparty/cvtt/ConvectionKernels_BC7_PrioData.cpp": "a713acbee57ad5495b55e164ceca14e8eb313e81616c0e1bddddcef4ff090c41",
+    "thirdparty/cvtt/ConvectionKernels_BCCommon.cpp": "623d4f17d7543262496b9bd68e6aa37d019653e3918064dcd28188fe8af98294",
+    "thirdparty/cvtt/ConvectionKernels_ETC.cpp": "78842f4bd9d2b85a3701080d6626a4dc9be15bd3882ba8a6ed0d020512a91869",
+    "thirdparty/cvtt/ConvectionKernels_IndexSelector.cpp": "46106ba86491763b0e84166f4dc1cf43bb72577c7108c4f14cb817a1e9e92aa4",
+    "thirdparty/cvtt/ConvectionKernels_S3TC.cpp": "92f219b1e6b8b9c9992115fb6db170008825fa4e5fe9de4638ac4d3583c27f2e",
+    "thirdparty/cvtt/ConvectionKernels_SingleFile.cpp": "c33411330f5cd58376ed593668068827914ea9bc0af8a7cf6bfed2e51086d22b",
+    "thirdparty/cvtt/ConvectionKernels_Util.cpp": "c7b30925827700ff2cac7f5c2308c880e997dbb555ff6ea114ec3627bcf73b96",
+    "thirdparty/etcpak/DecodeRGB.cpp": "206f9ed5fea3608ec57fa8ed6eba65789deb5fad1b49335566cee032de6c2d21",
+    "thirdparty/etcpak/Dither.cpp": "ccfa7a30039a7d47d89419e9030ae53ee7cb865f94829c3326973b5627b8be28",
+    "thirdparty/etcpak/ProcessDxtc.cpp": "fc849a8253d9e1e59503ca30907653d35f102cb0e7f8a7e09b3d6b3f8a8e3f6e",
+    "thirdparty/etcpak/ProcessRGB.cpp": "289cd8979fd8f4c01c4789aba2ee56052892887b03ad200a335c3e04be4d1d3c",
+    "thirdparty/etcpak/Tables.cpp": "630b96a4136b483f924e25871ce39c7bbb3eae259942f5ae0c7cd391458fc351",
+    "thirdparty/libktx/external/dfdutils/colourspaces.c": "a15191f54647f0169eda6ec1c3afc902f1a9c425563492bed7e5ce708fbaa09c",
+    "thirdparty/libktx/external/dfdutils/createdfd.c": "36b977dbb3d168e1267e9115b06f22bb77786bc039ed741fe93ad49fe573045b",
+    "thirdparty/libktx/external/dfdutils/interpretdfd.c": "0b9999efdda1cc55403ca407666686623036c524e7411e57dae3ae0907d0edb5",
+    "thirdparty/libktx/external/dfdutils/printdfd.c": "eadbde1586e482bfe6b9e152d3d243216d010d49e7ab4abb3dbdd0e2fd9388d8",
+    "thirdparty/libktx/external/dfdutils/queries.c": "4cff039e61d240bd06a1650da12592c2d359f9a13cfe8a8c99369f0c541ef94b",
+    "thirdparty/libktx/external/dfdutils/vk2dfd.c": "8203bed277d72ce10bbe1f7b70430270624943339bf1bf2022e9ad2b7dd6bdcd",
+    "thirdparty/libktx/lib/basis_transcode.cpp": "c0a4b1be2f7eedd35e212a2cc87f7883be93062777daf1881facba86f9e79d9e",
+    "thirdparty/libktx/lib/checkheader.c": "fb2cc5f6cd028f72b64e9231f9a714b7e16171cd6e439ebcdf142164836b2601",
+    "thirdparty/libktx/lib/filestream.c": "587632723ea2ffbc48ea8ea5c4dcb0e07660c72bb6644b6dc0122cbea365042b",
+    "thirdparty/libktx/lib/hashlist.c": "17cdff676520842bbc0ba35a90c331712141e4f3c40ac256803d97e00230d221",
+    "thirdparty/libktx/lib/memstream.c": "959adc4513dc3311e9e645bc0ccf95e300d05107d93c69527ed6ad587d3aa7e3",
+    "thirdparty/libktx/lib/miniz_wrapper.cpp": "8f77da58f089acd8db0acbe68e8ee2817c26123a6bd8db3341cd3651d5ed752e",
+    "thirdparty/libktx/lib/swap.c": "5636cd4d1efdb0612cdd33748a7739637d200bdf0bf577fc87b22e4ad5519f03",
+    "thirdparty/libktx/lib/texture.c": "703dde4f55393d745688ec5f13cc3578c7d2e87cd1d92c2d7710d5f93fe9d401",
+    "thirdparty/libktx/lib/texture1.c": "9eb2772c6d8461570a0ac5ccb2569fd6b2ca54030d1c33561cd67be98ac2909d",
+    "thirdparty/libktx/lib/texture2.c": "bf44ce599dc4828d483617a1f7dce3caf59c9c2e276ad9b5a360ee0690e7c70a",
+    "thirdparty/libktx/lib/vkformat_check.c": "e2ad0b7add9e88d5b50cfb6a8c5c3c57076d251e952bb5cb13a8de1c1a2e636e",
+    "thirdparty/libktx/lib/vkformat_check_variant.c": "96220dc94372ea0041b199cb1e924ff414d69b54809fc544d55c33900960784b",
+    "thirdparty/libktx/lib/vkformat_typesize.c": "132cd68f1c91a7737790ac433603415b0a0c43452709e1df52247666338dff6b",
+    "thirdparty/manifold/src/boolean3.cpp": "2b9af613a4ac5ab4f4f2885241ec5b9fee2208a417a044e99849cd0cd568a97e",
+    "thirdparty/manifold/src/boolean_result.cpp": "b04121434ee5627f8180affb94077abbcd765f50a9581d44f9ab8492c17c9a2a",
+    "thirdparty/manifold/src/constructors.cpp": "91ad2b4222f01df20b47968ddc3f7e9210c10021b35fad25e9aed7c837a677ca",
+    "thirdparty/manifold/src/csg_tree.cpp": "b26c69ab2eef1102138029f7cda9bb813c6057a7e192e30699d941bb681a34e9",
+    "thirdparty/manifold/src/edge_op.cpp": "c18884a2acfc052752d3236a58ce3db3fd5b96e9f9d8fa55db15ee55de5c9025",
+    "thirdparty/manifold/src/execution_impl.cpp": "cdb9d834a41265db178492ed10fe0129bc084d64b73e0c705e886d63d96a8ce2",
+    "thirdparty/manifold/src/face_op.cpp": "81ddb9717147f42c670fcccdbdcec8347373bb5dc10e733173ef71ef515d1f06",
+    "thirdparty/manifold/src/impl.cpp": "3ca97e39cf98f69ef9b5af292d7091678999cec29fca4966340ac078002a6c3d",
+    "thirdparty/manifold/src/manifold.cpp": "c3072a039d66e6771508a960597a98a78738684c4bb6eeb526ca600400a0823b",
+    "thirdparty/manifold/src/minkowski.cpp": "46fc7cb3d69f158dc9adfea9bf7e52029979e85188df2609f4c049050d871faf",
+    "thirdparty/manifold/src/polygon.cpp": "611059c3ff61a2df864eb4b206967d4732b9dd915820e922e9be8e813d303ad7",
+    "thirdparty/manifold/src/properties.cpp": "2e16cec8cdaba41208dadf7922bd7aaaee9ff20f2e7f07e3349fd5af735a5e66",
+    "thirdparty/manifold/src/quickhull.cpp": "e7efedb4df05798c6bdc72f508cff58313a2239d779da1118b5da58f8297f755",
+    "thirdparty/manifold/src/sdf.cpp": "d6faea922252b257e94399e5ba2b65e7a39d12c8993e1782b486e1a8940a6246",
+    "thirdparty/manifold/src/smoothing.cpp": "115e6d1ecb9fbd8b12fc71a4da25e187389c9c79b25295dce578b1b402f197db",
+    "thirdparty/manifold/src/sort.cpp": "0a568d9c19651698a46a89eff5903bba51debb3e8440d1b17135bc8dea06fae4",
+    "thirdparty/manifold/src/subdivision.cpp": "d8d32537d2e64e9c60649ffe7d22768f3c32b2feefa8983a18035267a209a533",
+    "thirdparty/manifold/src/tree2d.cpp": "ebfed8c712d0f481964ffafa59a33987df65721b3777967c4036be8006f59769",
+    "thirdparty/meshoptimizer/allocator.cpp": "d2cc48691fe2f4c6d097bf7a766389cfb7f83ca14a5f747e3944332656d02254",
+    "thirdparty/meshoptimizer/clusterizer.cpp": "a2775edf77d86a9a5f0ca82f4635ce6ce741bbda79fd9a652ffc8c5dd61d3b0e",
+    "thirdparty/meshoptimizer/indexanalyzer.cpp": "bff37aecb10cefa33f3f6a217413c6ac98899c23e6de5282420c60e6baf786ec",
+    "thirdparty/meshoptimizer/indexcodec.cpp": "2b98ede67ab4731e8ab54da794c46b735d659ea360666fe66bc5725c027fff6e",
+    "thirdparty/meshoptimizer/indexgenerator.cpp": "f362cdcd8af10016333bf699347a9364335987f413f061e5b7e8cafe3b498948",
+    "thirdparty/meshoptimizer/meshletcodec.cpp": "f7bad517cb77a646ba0beef916ac42715c2fe18002f29e12c6cd4ccd5835e678",
+    "thirdparty/meshoptimizer/meshletutils.cpp": "4813a0c9e8648c6de53f317322fa17c9486ff024f186aa9d631e7c60ba96c33e",
+    "thirdparty/meshoptimizer/opacitymap.cpp": "81037b530d10aaac80a43197294aef5b27b3ccf8d1e323c5ccdc0945fc4c5d69",
+    "thirdparty/meshoptimizer/overdrawoptimizer.cpp": "a70412562f991133ce52b2833adee9de0a9029dc45312ada1eb5c2452dc4f3ee",
+    "thirdparty/meshoptimizer/partition.cpp": "cf34f00dd7a550c7b18b31c35d683ac2efb9e1d711bcec411649d311477d4b2d",
+    "thirdparty/meshoptimizer/quantization.cpp": "28282f555d42a118a6735f161b1ba78fcbe0d1810a6a337a399bd8471f79105e",
+    "thirdparty/meshoptimizer/rasterizer.cpp": "2172e0ac82359a19f2880763e2088f51b7ec361b23fb54f743b618691967dbe5",
+    "thirdparty/meshoptimizer/remesher.cpp": "51a06f9d348709b99e2f750710cc607793c8a08c5486193d8622ca2a06f67fb2",
+    "thirdparty/meshoptimizer/simplifier.cpp": "719303b6970398631e30724e8eebc6cd2e7e08b67fe8ab7cbf7eecafdaa08616",
+    "thirdparty/meshoptimizer/spatialorder.cpp": "9005ee0069ed8c56797606de80c0cd951ab55ffb608bc3af83c4e5b2517371b1",
+    "thirdparty/meshoptimizer/stripifier.cpp": "e653e6be3a9b821016a1f6a90b756b971422f1246ebd03e60b478251a288bfd4",
+    "thirdparty/meshoptimizer/tangentspace.cpp": "1ba72a59793887e870e5cc2c31b9b3d38296b436ee2fcdfb2c9e409b480e4079",
+    "thirdparty/meshoptimizer/vcacheoptimizer.cpp": "618429ef4db8ab9b16fde4e73dcf425d89452acbf103085478bc8b1761fa6689",
+    "thirdparty/meshoptimizer/vertexcodec.cpp": "6af26a85ed38daffb97d988e9704ffc257c690af05048304044bfc786699550f",
+    "thirdparty/meshoptimizer/vertexfilter.cpp": "780e7f95024b577b8adcb8ee2a2e442294ebd62a1b6aaf37627fc1ff3cac4ff3",
+    "thirdparty/meshoptimizer/vfetchoptimizer.cpp": "aa534bb8150ca27ae229c58a0dc51f85f9acccbc5d4214f4c82edd91fc08e478",
+    "thirdparty/misc/bcdec.h": "134520764d96f70a27db814173616c89ad85db95fbd3328417c7a8c77e7ca189",
+    "thirdparty/msdfgen/core/Contour.cpp": "3851d5353e344743cba1311f047a10ac9c8ca2917342d6b8e61a3cdd96a39e88",
+    "thirdparty/msdfgen/core/DistanceMapping.cpp": "fe1b21f7c680c6fa0868ac58829eb9cc0030c6b2b27ecd2ab00f5fb50adf3bc3",
+    "thirdparty/msdfgen/core/EdgeHolder.cpp": "a970cb1ccbbafc35837357a438918f6bfe13fb0169ff9735241343414cfcf2d2",
+    "thirdparty/msdfgen/core/MSDFErrorCorrection.cpp": "cafd83488b5dd5dc1456496cfef6c77ac0c8370704d0b18201ca187709890e29",
+    "thirdparty/msdfgen/core/Projection.cpp": "fc56e6be3b3cc5ca53eefda29bef8064982a0b2df0d47b4eb7b404b59fe8bbbc",
+    "thirdparty/msdfgen/core/Scanline.cpp": "c19f52ece86a8d96466891523a2f0d122acaaaeb7c192e35a83fd3cce0730eee",
+    "thirdparty/msdfgen/core/Shape.cpp": "b9cffc2232c9b20ab781171092454d59bc1e34ffd7c24765d6b0a4d5d744b24b",
+    "thirdparty/msdfgen/core/contour-combiners.cpp": "21fbf22d41c4e047fbbf60eecd535c83b2f7d54495222760f10efdea80a477da",
+    "thirdparty/msdfgen/core/convergent-curve-ordering.cpp": "e129fb19d8bdf67ebc7d8f8002d3ff57b46d920de1d77dd6af60b2cf1e11d7c8",
+    "thirdparty/msdfgen/core/edge-coloring.cpp": "c124f6b740d3b5fb0e6092eb652b39cb3ad7ab252ac665a50172f8ead17461c1",
+    "thirdparty/msdfgen/core/edge-segments.cpp": "72e6335db720915c48cdd71e9e3b7c927a33ad333b05f2dc65e6e53aa68485c0",
+    "thirdparty/msdfgen/core/edge-selectors.cpp": "7e5268e4238754350ee34077735ee9c9f27c3e29e6568c41363e221ed3a08e3a",
+    "thirdparty/msdfgen/core/equation-solver.cpp": "7bb955c5a3cfdbea2e8e046762d62cd0958678a6e75e940ef97fdf71eb122228",
+    "thirdparty/msdfgen/core/msdf-error-correction.cpp": "7b0331f17c9376bb539a64ee89bb739a39ad302e12fc5b2e165f70af2865fb19",
+    "thirdparty/msdfgen/core/msdfgen.cpp": "1b24019ae9cfcaeced8c2977f4c3203ba22211ae4b66f58ec5798ea03b77bee2",
+    "thirdparty/msdfgen/core/rasterization.cpp": "2ab95dceab93981d1dcdaa82789076714630719dd690dbd6f4a85e2d08e3bfd1",
+    "thirdparty/msdfgen/core/render-sdf.cpp": "5ab16c94d8ea2f125f7c00413785484dad08bcc0fb119571c8699fb20f4c4c98",
+    "thirdparty/msdfgen/core/sdf-error-estimation.cpp": "964149c9af25715fa3d7f26eb835977d5f5f343d5b03c127a0a0a3ab5cb5a6c0",
+    "thirdparty/msdfgen/core/shape-description.cpp": "b320ae0d46b607e016610285db3bb140ac930e00f9352fb3067bd505d2c52a36",
+    "thirdparty/recastnavigation/Recast/Source/Recast.cpp": "865595763451cde0aad5b99088bfab48d4ea35050fefd67f3d4f95885ba38d66",
+    "thirdparty/recastnavigation/Recast/Source/RecastAlloc.cpp": "e77600ee0a1f4b36e9e0700480fcfccf8a62e31eb9e16aa7cb8eab5e93511a2e",
+    "thirdparty/recastnavigation/Recast/Source/RecastArea.cpp": "6e60b6eaf7b43f22c268315f55489c30c5061f3d4b5a875ff43fb763dfa0cbca",
+    "thirdparty/recastnavigation/Recast/Source/RecastAssert.cpp": "25e35567a16d98950aa887c9e361d6f82f56dc6c9486049ace80662bc2d09392",
+    "thirdparty/recastnavigation/Recast/Source/RecastContour.cpp": "f5ad218147949dccc71885dfd1bc4bf2e303a35571b6da37d3696f8460220a39",
+    "thirdparty/recastnavigation/Recast/Source/RecastFilter.cpp": "c75ef35233dbd5d7db768f9375e9f648c51c3832c14f97bf47cb3cb4905cc51e",
+    "thirdparty/recastnavigation/Recast/Source/RecastLayers.cpp": "f01d325fd096feee2971f71f9b03b1d37a6d0a4777bb9d529ce698253b484820",
+    "thirdparty/recastnavigation/Recast/Source/RecastMesh.cpp": "c1dab1383688cf37398abad47e6897a29e17ae2a00b1d20dc8f95126b1a8725a",
+    "thirdparty/recastnavigation/Recast/Source/RecastMeshDetail.cpp": "b1fe99540334134a6307ab3c013dcc5c6b5f9ed41309137b7a8635ebcea1ed20",
+    "thirdparty/recastnavigation/Recast/Source/RecastRasterization.cpp": "d01d16045c0b0c9fca6201b66574ccbcbc31ad071ea2360f36fdb5d12a074f2e",
+    "thirdparty/recastnavigation/Recast/Source/RecastRegion.cpp": "430f1a1d91317b1e28020272a8bd48ac2f5c031a5d38f08deafbf53ea0e74e42",
+    "thirdparty/thorvg/src/common/tvgCompressor.cpp": "6c4f9213d3a276470239c08f32e6ca409024fbcce3807a392579274814aee9f8",
+    "thirdparty/thorvg/src/common/tvgMath.cpp": "614d526a5d059bac54f4edb5f3d70baa6d465ec6995c4b6c6ca48d62a94df3b4",
+    "thirdparty/thorvg/src/common/tvgStr.cpp": "ffd2efc87cdfb2cde674857426222c6f3045225c12a4b2cebb1590fc4943e281",
+    "thirdparty/thorvg/src/loaders/external_jpg/tvgJpgLoader.cpp": "22d7be5fe4a93daec7082de0631c11364930efa5ee03ef174724f2d57bfb8fb6",
+    "thirdparty/thorvg/src/loaders/external_png/tvgPngLoader.cpp": "5698ba746945c0597302017d91ad4941b4a6f57d8ee4c15b7c845319398ccec0",
+    "thirdparty/thorvg/src/loaders/external_webp/tvgWebpLoader.cpp": "d5a1a6f44a9e524b92ef0c2c59f0bcc4451c19fb9871b35795c0081d73ca263d",
+    "thirdparty/thorvg/src/loaders/raw/tvgRawLoader.cpp": "d76556b8b320f2c168b6a78b6b361a93435b0e6636358868f2e993db3f3faa43",
+    "thirdparty/thorvg/src/loaders/svg/tvgSvgBuilder.cpp": "2332d94ca764c0bb682147c1e3a7af684a807ca60f193794aab0f68a3cdbe264",
+    "thirdparty/thorvg/src/loaders/svg/tvgSvgCssStyle.cpp": "2dce06e90c68f6dd1fc3218d900c53f3f8775094132367fa272c85a400b88b19",
+    "thirdparty/thorvg/src/loaders/svg/tvgSvgLoader.cpp": "5ea71000b562c21380a0bd0abe7d194fb1757c35f92d14e440bd798331735c94",
+    "thirdparty/thorvg/src/loaders/svg/tvgSvgPath.cpp": "b38242a124063e0f43a0d8c56ef1e45adb637adf41d566e06df316108660d4d9",
+    "thirdparty/thorvg/src/loaders/svg/tvgSvgUtil.cpp": "6d1cde2772b3e94e79b2c19a0ad5af365d59de612edc1ae5152533ce1f224dfe",
+    "thirdparty/thorvg/src/loaders/svg/tvgXmlParser.cpp": "7fe8ef504e34da6eedfa1471ec7455d6b2fd131463906b78a74ef3da94ea4652",
+    "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwBlendOp.cpp": "456fe17c94018bbfbde54b220e6598b552122af064dcacdd00420f63210de782",
+    "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwFill.cpp": "160457f9f9082b6707726182ab7356c6b559664d76f5eba47681e7e9f74b2874",
+    "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwImage.cpp": "ff2dcc2a0453130b6d02186f0cbc7b84745809e79b7fc262ad1cc393fa214b0c",
+    "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwMemPool.cpp": "eb8b7497fe17a3e73dbee35bb4da4e68996964a19f004b60e16abb032d46b8b6",
+    "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwPostEffect.cpp": "5610311e8093f5fb79ea7374885fd13f7052b128cad812d192bf69087e59b9ef",
+    "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwRaster.cpp": "95bbb915a747b518888026d70724e653de05ad86dca42a72622a2d6ba0f6e931",
+    "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwRasterCore.cpp": "034cfb248081f1c0dbd835cafd49f64f4fb7197ebb06fa4890be34032fb43fa5",
+    "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwRenderer.cpp": "d035564f0c836563295b251820e83e328877351355b40c35b51f839342167b0b",
+    "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwRle.cpp": "cbaa1cb2aaa26c7dcb881adf25b86a38ec3e3e057a397770cbc43b5f18327014",
+    "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwShape.cpp": "c5b45e2ffd52140a168d02872f9103dad349265fc7adc2dc089641866878e79c",
+    "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwStroke.cpp": "f7924b636483a2fc891f4abf512e30c6eef1f877f10dbc176466f4a1f2ca5b56",
+    "thirdparty/thorvg/src/renderer/cpu_engine/tvgSwUtil.cpp": "3bfdbae139b4906326ab1187f0a09e3d23a83053e3858feb8ecdd9b5327487cd",
+    "thirdparty/thorvg/src/renderer/tvgAccessor.cpp": "e41fbd34b0cc4549a95b96444a2fc081213ed03fafc159aebb585bbcca4c6dd1",
+    "thirdparty/thorvg/src/renderer/tvgCanvas.cpp": "cc736d982cabc52371d2ebf3ad25a152383756df934071f11da960d15770bb9d",
+    "thirdparty/thorvg/src/renderer/tvgFill.cpp": "fb0a8846c70d4714f229a109176a9aca583676b50a5f741bf677a7e1d80cd029",
+    "thirdparty/thorvg/src/renderer/tvgInitializer.cpp": "137deb4069c69db8d0dbb5a4288a7be75f02ec977bad077917a509eec775c219",
+    "thirdparty/thorvg/src/renderer/tvgLoaderMgr.cpp": "fb130ba406c4d8e75d72de0fc9e8dcbaa011e1065f0e53443e65a908b308351f",
+    "thirdparty/thorvg/src/renderer/tvgPaint.cpp": "d36b0a500041715677d72d5cf89239cc325a747769ac43a890ba2014a4023912",
+    "thirdparty/thorvg/src/renderer/tvgPicture.cpp": "abd13ce7e7bcd2671a41e686381830b1d3b31742396d2c21119222119db3a5b9",
+    "thirdparty/thorvg/src/renderer/tvgRender.cpp": "a7cc25c92071d333c8667ac3bd20abcb3a1cd5bc4c2f2a32cb7b58d2d085ca16",
+    "thirdparty/thorvg/src/renderer/tvgScene.cpp": "4ae058f026d9e573e85eba1d2908c314fc542f640ddab91ef44e17b362c4d41b",
+    "thirdparty/thorvg/src/renderer/tvgShape.cpp": "bcc486e25ec5d0c36d16c560c171a7169bb0a03907c276c894aaccfc55ed138e",
+    "thirdparty/thorvg/src/renderer/tvgTaskScheduler.cpp": "a9f10696f7f9789321ad3d707ea0a393a007ad51505458c90ad0021fe68de328",
+    "thirdparty/thorvg/src/renderer/tvgText.cpp": "9223026dd070d148b5cf763b4a905f1cf6817981f4b8b8beb72654669673ea45",
+    "thirdparty/ufbx/ufbx.c": "4a956c26a708e40d82ecb0aeaee54da709d5ba7c144c9642174970059bda7e1d",
+    "thirdparty/vhacd/src/FloatMath.cpp": "f63b0518eea832078558a257d906d0c9b4252a50d77acb7fd5ca376cc71904f3",
+    "thirdparty/vhacd/src/VHACD-ASYNC.cpp": "c1fa848b861b17165657885bf112366c3a6e0ceb8a188d7c18672fc04a613e42",
+    "thirdparty/vhacd/src/VHACD.cpp": "3942fa97e03c5ba0556573ff492b26b493326cc10b46180fe72ccb77eb7467b0",
+    "thirdparty/vhacd/src/btAlignedAllocator.cpp": "3f4425907fee6cc5e83451859b8f9dea480328799a461267674f27748d501c64",
+    "thirdparty/vhacd/src/btConvexHullComputer.cpp": "27f692722c2acd5a9e4c28a6f84088c4272cdb6b94693bfede323c8eb8cd7806",
+    "thirdparty/vhacd/src/vhacdICHull.cpp": "ea96fedf6349680642fcf9effc859bb8e24256b03199212f5c01a0aa162ee060",
+    "thirdparty/vhacd/src/vhacdManifoldMesh.cpp": "4e16462ab92c161f671dee2f29b66eb84f8f6fcb61be4e485e0626c174097f1e",
+    "thirdparty/vhacd/src/vhacdMesh.cpp": "6877770a4dcd4a97ccb0b7d47f5abaf80138f50ebcb3f05c7d1f34a6d8784712",
+    "thirdparty/vhacd/src/vhacdRaycastMesh.cpp": "0bf6e65e8f8afabdfc6ee6b86b4c4ad41e2af2b3bb38a57af4b9d1faee674e2c",
+    "thirdparty/vhacd/src/vhacdVolume.cpp": "732078d8d1a669dbbf932a110865f018355b0ca360602c3150c55d9a9f3ba0ef",
+    "thirdparty/xatlas/xatlas.cpp": "0ed0283aad005c94738cb0cc4612dba264379d29dea5b3c9b242f2d4752d5df4"
+  },
+  "notes": [
+    "Worker5 must replace overlapping image/geometry groups in engine_extra.lua when importing engine_modules; never append duplicate compilation groups.",
+    "bcdec is header-only; skip object/static target creation for its empty files list and consume exports.",
+    "No vendor source, pin or existing legacy file changed."
+  ]
+}

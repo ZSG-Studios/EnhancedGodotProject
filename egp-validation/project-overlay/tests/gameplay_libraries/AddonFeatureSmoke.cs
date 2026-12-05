@@ -33,6 +33,7 @@ public partial class AddonFeatureSmoke : Node
 
     private async Task VerifyGpui(EgpTestContext context)
     {
+#if EGP_OPTIONAL_GPUI
         if (!OperatingSystem.IsWindows() || DisplayServer.GetName().Equals("headless", StringComparison.OrdinalIgnoreCase))
             context.Skip("GPUI window hosting requires a non-headless Windows display.");
         if (!GameplayLibraries.IsAvailable("gpui"))
@@ -93,6 +94,10 @@ public partial class AddonFeatureSmoke : Node
             label.Free();
         }
         context.Check("disposal leaves no titled GPUI child", FindWindowEx(parent, 0, null, "EGP GPUI desktop fixture") == 0);
+#else
+        context.Skip("GPUI optional addon unavailable.");
+        await Task.CompletedTask;
+#endif
     }
 
     private void VerifyLimboDebugger(EgpTestContext context)

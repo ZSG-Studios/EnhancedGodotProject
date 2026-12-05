@@ -1,7 +1,6 @@
 @echo off
+rem Historical SDK build selector. Generated-only xmake; product/IDE metadata stays intact.
+rem Set EGP_XMAKE_EXECUTABLE or pass --xmake to the isolated host client.
 setlocal
-rem Run from an x64 Visual Studio Developer Command Prompt.
-set "PATH=%~dp0python\python;%PATH%"
-cd /d "%~dp0..\egp-engine"
-python modules\mono\build_scripts\build_assemblies.py --godot-output-dir=./bin --godot-platform=windows %*
+python "%~dp0xmake\docs\ci.py" target --workspace "%~dp0.." --target egp-sdk %*
 exit /b %errorlevel%

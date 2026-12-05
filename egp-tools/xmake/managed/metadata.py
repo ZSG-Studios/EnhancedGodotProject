@@ -1,0 +1,824 @@
+#!/usr/bin/env python3
+"""Managed source/metadata and artifact helpers; xmake owns build sequencing.
+
+No engine build-system imports. All writes are restricted to workspace .egp-data.
+The run subcommand is a transparent, receipt-producing process boundary, not a
+second build graph: each compiler invocation is selected by xmake's components.
+"""
+import argparse
+import ast
+import base64
+import datetime
+import getpass
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import xml.etree.ElementTree as ET
+import zipfile
+
+
+SKIP = {"bin", "obj", ".git", ".godot", ".vs", "__pycache__", "Generated"}
+API_FILES = {"GodotSharp.dll", "GodotSharp.pdb", "GodotSharp.xml",
+             "GodotSharpEditor.dll", "GodotSharpEditor.pdb", "GodotSharpEditor.xml",
+             "GodotPlugins.dll", "GodotPlugins.pdb", "GodotPlugins.runtimeconfig.json"}
+PACKAGES = ("GodotSharp", "GodotSharpEditor", "Godot.NET.Sdk", "Godot.SourceGenerators")
+FRIFLO_REV = "3929d8ea29c1f80baa48fc21866969a198f321c9"
+FRIFLO_URL = "https://github.com/friflo/Friflo.Engine.ECS.git"
+FRIFLO_FILES = ["Friflo.Engine.ECS.dll", "Friflo.Json.Burst.dll", "Friflo.Json.Fliox.dll",
+                "Friflo.Json.Fliox.Annotation.dll"]
+
+
+def sha(p):
+    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+
+def generated_root(root, explicit=None):
+    if explicit is None:
+        return (root / ".egp-data").resolve()
+    explicit = Path(explicit)
+    if not explicit.is_absolute() or explicit.name != ".egp-data":
+        raise RuntimeError("Explicit data root must be an absolute .egp-data directory")
+    result = explicit.resolve()
+    if result.name != ".egp-data" or result.parent == result.parent.parent:
+        raise RuntimeError("Data root must remain an isolated .egp-data directory")
+    return result
+
+
+def output(root, p, data_root=None):
+    p = Path(p).resolve()
+    p.relative_to(generated_root(root, data_root))
+    return p
+
+
+def write(p, data):
+    p = Path(p)
+    data = data.encode() if isinstance(data, str) else data
+    if not p.is_file() or p.read_bytes() != data:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=p.parent, prefix=p.name + ".", delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(data)
+        try:
+            os.replace(temporary, p)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def record(p, data):
+    write(p, json.dumps(data, indent=2, sort_keys=True) + "\n")
+
+
+def copy(src, dst):
+    write(dst, Path(src).read_bytes())
+    Path(dst).chmod(Path(src).stat().st_mode & 0o777)
+
+
+def snapshot(src, dst, *, generated=False):
+    """Copy authored inputs byte-for-byte; update only manifest-owned stale files."""
+    src, dst = Path(src), Path(dst)
+    manifest = dst / ".egp-inputs.json"
+    old = json.loads(manifest.read_text()) if manifest.exists() else []
+    rows = []
+    for p in sorted(src.rglob("*")):
+        rel = p.relative_to(src)
+        if not p.is_file() or p.is_symlink() or any(x in SKIP for x in rel.parts):
+            continue
+        if not generated and (".gen." in p.name or p.suffix in {".o", ".obj", ".dll", ".pdb", ".pyc"}):
+            continue
+        data = p.read_bytes()
+        write(dst / rel, data)
+        rows.append({"path": rel.as_posix(), "sha256": hashlib.sha256(data).hexdigest()})
+    current = {r["path"] for r in rows}
+    for row in old:
+        if row["path"] not in current:
+            (dst / row["path"]).unlink(missing_ok=True)
+    record(manifest, rows)
+    return rows
+
+
+def versions(engine):
+    tree = ast.parse((engine / "version.py").read_text())
+    values = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+            values[node.targets[0].id] = ast.literal_eval(node.value)
+    status = os.environ.get("GODOT_VERSION_STATUS", values["status"])
+    base = "{major}.{minor}.{patch}".format(**values)
+    if status == "stable":
+        version, dotnet = base, ".*"
+    else:
+        match = re.search(r"\d+$", status)
+        if match:
+            label, number = status[:match.start()], status[match.start():]
+            version = base + "-" + label + "." + number
+            dotnet = base + "-" + ("alpha" if label == "dev" else label) + "." + number
+        else:
+            version, dotnet = base + "-" + status, base + "-dev"
+    major, minor, patch = (values[x] for x in ("major", "minor", "patch"))
+    constants = [f"GODOT{major}", f"GODOT{major}_{minor}", f"GODOT{major}_{minor}_{patch}"]
+    constants += [f"GODOT{i}_OR_GREATER" for i in range(4, major + 1)]
+    constants += [f"GODOT{major}_{i}_OR_GREATER" for i in range(minor + 1)]
+    constants += [f"GODOT{major}_{minor}_{i}_OR_GREATER" for i in range(patch + 1)]
+    return version, dotnet, constants, values["docs"]
+
+
+def capture_editor(a):
+    source = a.editor.resolve()
+    before = sha(source)
+    destination = output(a.root, a.out / "editor-inputs" / before / source.name, a.data_root)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists():
+        if sha(destination) != before:
+            raise RuntimeError("Corrupt immutable editor capture; preserve it for diagnosis")
+    else:
+        descriptor, temporary_name = tempfile.mkstemp(prefix=".capture-", dir=destination.parent)
+        os.close(descriptor)
+        temporary = Path(temporary_name)
+        try:
+            shutil.copy2(source, temporary)
+            if sha(temporary) != before or sha(source) != before:
+                raise RuntimeError("Native editor changed during capture; retry only after owner release")
+            temporary.chmod(temporary.stat().st_mode & ~0o222)
+            temporary.replace(destination)
+        finally:
+            temporary.unlink(missing_ok=True)
+    after = sha(source)
+    if after != before or sha(destination) != before:
+        raise RuntimeError("Native editor identity changed across capture")
+    receipt = {"schema": 1, "source_editor": str(source), "source_sha256_before": before,
+               "source_sha256_after": after, "editor": str(destination), "editor_sha256": before,
+               "native_xmake_provenance": not a.baseline}
+    record(a.out / "editor-input-receipt.json", receipt)
+    print(json.dumps(receipt))
+
+
+def validate_editor(a, prepared=False):
+    receipt = json.loads((a.out / "editor-input-receipt.json").read_text())
+    captured = output(a.root, receipt["editor"], a.data_root)
+    expected = receipt["editor_sha256"]
+    if a.editor and a.editor.resolve() != captured:
+        raise RuntimeError("Editor phase path differs from immutable captured identity")
+    if sha(captured) != expected or receipt["source_sha256_before"] != expected or receipt["source_sha256_after"] != expected:
+        raise RuntimeError("Editor capture hash mismatch")
+    if prepared:
+        info = json.loads((a.out / "source-receipt.json").read_text())
+        if info["editor"] != str(captured) or info["editor_sha256"] != expected or info.get("editor_capture") != receipt:
+            raise RuntimeError("Prepared SDK source/editor phase mismatch")
+    return receipt
+
+
+def prepare_sdk(a):
+    captured = validate_editor(a)
+    mono = a.engine / "modules/mono"
+    dst = a.out / "source/modules/mono"
+    rows = []
+    for rel in ("glue/GodotSharp", "editor/GodotTools", "editor/Godot.NET.Sdk"):
+        rows.append({"scope": rel, "files": snapshot(mono / rel, dst / rel)})
+    for name in ("global.json", "Directory.Build.props"):
+        copy(mono / name, dst / name)
+    # Packaging remains in product csproj; xmake copies package artifacts itself.
+    write(dst / "Directory.Build.targets", "<Project />\n")
+    version, dotnet, constants, docs = versions(a.engine)
+    props = ET.Element("Project")
+    group = ET.SubElement(props, "PropertyGroup")
+    for name, value in {"PackageVersion_GodotSharp": version, "PackageVersion_Godot_NET_Sdk": version,
+                        "PackageVersion_Godot_SourceGenerators": version, "PackageVersion_GodotDotNet": dotnet,
+                        "_GodotVersionConstants": ";".join(constants)}.items():
+        ET.SubElement(group, name).text = value
+    ET.indent(props, space="  ")
+    write(dst / "SdkPackageVersions.props", ET.tostring(props, encoding="unicode") + "\n")
+    write(dst / "editor/Godot.NET.Sdk/Godot.SourceGenerators/Generated/Common.Constants.cs",
+          'namespace Godot.SourceGenerators\n{\n#pragma warning disable IDE0040\n'
+          '    partial class Common\n    {\n        public const string VersionDocsUrl = '
+          f'"https://docs.godotengine.org/en/{docs}";\n    }}\n}}\n')
+    editor_hash = sha(a.editor)
+    info = {"schema": 1, "version": version, "editor": str(a.editor), "editor_sha256": editor_hash,
+            "source_workspace": str(a.root), "generated_root": str(a.data_root),
+            "engine_source": str(a.engine), "inputs": rows, "sdk_product_metadata_retained": True, "editor_capture": captured}
+    stamp = a.out / "glue-receipt.json"
+    prior = json.loads(stamp.read_text()) if stamp.exists() else {}
+    generated = dst / "glue/GodotSharp/GodotSharp/Generated/GeneratedIncludes.props"
+    core = dst / "glue/GodotSharp"
+    damaged = [row["path"] for row in prior.get("files", [])
+               if not (core / row["path"]).is_file() or sha(core / row["path"]) != row["sha256"]]
+    info["glue_cache_validation"] = {"files_checked": len(prior.get("files", [])), "damaged": damaged}
+    info["glue_required"] = prior.get("editor_sha256") != editor_hash or prior.get("editor_capture") != captured or not generated.exists() or bool(damaged)
+    record(a.out / "source-receipt.json", info)
+    print(json.dumps({k: v for k, v in info.items() if k != "inputs"}))
+
+
+def mark_glue(a):
+    captured = validate_editor(a, prepared=True)
+    core = a.out / "source/modules/mono/glue/GodotSharp"
+    required = [core / name / "Generated/GeneratedIncludes.props" for name in ("GodotSharp", "GodotSharpEditor")]
+    for p in required:
+        if not p.is_file():
+            raise RuntimeError(f"Matching editor did not generate {p}")
+    rows = [{"path": str(p.relative_to(core)), "sha256": sha(p)}
+            for p in sorted(core.rglob("*")) if p.is_file() and "Generated" in p.parts]
+    record(a.out / "glue-receipt.json", {"editor_sha256": captured["editor_sha256"], "editor_capture": captured, "files": rows})
+
+
+def reset_glue(a):
+    for name in ("GodotSharp", "GodotSharpEditor"):
+        directory = a.out / "source/modules/mono/glue/GodotSharp" / name / "Generated"
+        if directory.is_dir():
+            shutil.rmtree(directory)
+
+
+def collect_api(a):
+    api = a.out / "source/modules/mono/glue/GodotSharp"
+    for name in API_FILES:
+        matches = [p for p in api.rglob(name) if "bin" in p.parts and a.configuration in p.parts and "ref" not in p.parts]
+        if not matches:
+            raise RuntimeError(f"Missing API output {a.configuration}/{name}")
+        copy(matches[0], a.out / "sdk/GodotSharp/Api" / a.configuration / name)
+
+
+def collect_sdk(a):
+    captured = validate_editor(a, prepared=True)
+    glue = json.loads((a.out / "glue-receipt.json").read_text())
+    if glue.get("editor_capture") != captured or glue["editor_sha256"] != captured["editor_sha256"]:
+        raise RuntimeError("Glue/SDK editor identity mismatch")
+    if captured["native_xmake_provenance"] != (not a.baseline):
+        raise RuntimeError("SDK native provenance differs from captured editor")
+    version = json.loads((a.out / "source-receipt.json").read_text())["version"]
+    for name in PACKAGES:
+        p = a.out / "packages/Release" / f"{name}.{version}.nupkg"
+        if not p.is_file():
+            raise RuntimeError(f"Missing SDK package: {p}")
+    for p in sorted((a.out / "packages/Release").glob("*nupkg")):
+        copy(p, a.out / "feed" / p.name)
+        copy(p, a.out / "sdk/GodotSharp/Tools/nupkgs" / p.name)
+    cli = a.out / "source/modules/mono/editor/GodotTools/GodotTools.IdeMessaging.CLI/bin/Release/net10.0"
+    for item in cli.glob("*"):
+        if item.is_file():
+            copy(item, a.out / "sdk/GodotSharp/Tools" / item.name)
+    for name in ("GodotTools.dll", "GodotTools.IdeMessaging.CLI.dll", "Godot.SourceGenerators.dll"):
+        if not list((a.out / "source/modules/mono/editor").rglob(name)) and not (a.out / "sdk/GodotSharp/Tools" / name).exists():
+            raise RuntimeError(f"Missing editor/generator output: {name}")
+    rows = [{"path": p.relative_to(a.out).as_posix(), "sha256": sha(p)}
+            for directory in (a.out / "sdk", a.out / "feed") for p in sorted(directory.rglob("*")) if p.is_file()]
+    record(a.out / "sdk-receipt.json", {"version": version, "artifacts": rows,
+                                        "editor_sha256": captured["editor_sha256"], "editor_capture": captured, "native_xmake_provenance": not a.baseline})
+
+
+def nuget(a):
+    (a.out / "feed").mkdir(parents=True, exist_ok=True)
+    conf = ET.Element("configuration")
+    sources = ET.SubElement(conf, "packageSources")
+    ET.SubElement(sources, "clear")
+    ET.SubElement(sources, "add", key="egp-generated", value=str(a.out / "feed"))
+    ET.SubElement(sources, "add", key="nuget.org", value="https://api.nuget.org/v3/index.json")
+    ET.indent(conf, space="  ")
+    write(a.out / "NuGet.Config", ET.tostring(conf, encoding="unicode") + "\n")
+
+
+def prepare_consumer(a):
+    version = json.loads((a.out / "source-receipt.json").read_text())["version"]
+    dst = a.out / "consumer"
+    rows = []
+    if a.project:
+        project = a.project.resolve()
+        if project.is_dir():
+            choices = list(project.glob("*.csproj"))
+            if len(choices) != 1:
+                raise RuntimeError("Select one .csproj consumer explicitly")
+            project = choices[0]
+        identity = str(project) + "\n" + str(a.prefix or "")
+        dst = a.out / "consumers" / hashlib.sha256(identity.encode()).hexdigest()[:16]
+        # Physical runtime copy includes authored scenes/resources and installed
+        # native/managed addon files. Imported state is prepared explicitly.
+        for p in sorted(project.parent.rglob("*")):
+            rel = p.relative_to(project.parent)
+            if any(x in {".git", ".godot", ".egp-data", ".dw-data", "obj", ".vs"} for x in rel.parts):
+                continue
+            if rel.parts[0] == "bin" or p.name.startswith("~"):
+                continue
+            if p.is_symlink():
+                raise RuntimeError(f"Runtime snapshot requires physical input, not symlink: {p}")
+            if p.is_file():
+                copy(p, dst / rel)
+                rows.append({"path": rel.as_posix(), "sha256": sha(p)})
+        prior = dst / ".egp-project-files.json"
+        current = {row["path"] for row in rows}
+        for row in json.loads(prior.read_text()) if prior.exists() else []:
+            if row["path"] not in current:
+                (dst / row["path"]).unlink(missing_ok=True)
+        record(prior, rows)
+        record(a.out / "project-source-receipt.json", {"input_project": str(project), "scratch_project": str(dst),
+               "files": rows, "fingerprint": hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest(),
+               "imported_state_copied": False})
+        project_path = dst / project.name
+    else:
+        project_path = dst / "Smoke.csproj"
+        write(project_path, f'<Project Sdk="Godot.NET.Sdk/{version}"><PropertyGroup><TargetFramework>net10.0</TargetFramework>'
+              '<EnableDynamicLoading>true</EnableDynamicLoading><EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>'
+              '<CompilerGeneratedFilesOutputPath>generated</CompilerGeneratedFilesOutputPath>'
+              '<DefaultItemExcludes>$(DefaultItemExcludes);generated/**</DefaultItemExcludes></PropertyGroup></Project>\n')
+        write(dst / "Smoke.cs", 'using Godot;\n[GlobalClass] public partial class Smoke : Node {\n'
+              ' [Export] public string Label { get; set; } = "xmake";\n'
+              ' public Vector3 PositionProbe() => Vector3.Zero;\n}\n')
+        write(dst / "project.godot", '[application]\nconfig/name="Managed xmake smoke"\n')
+    copy(a.out / "NuGet.Config", dst / "NuGet.Config")
+    overlay = []
+    if a.prefix and a.prefix.is_dir():
+        # Preserve native addon bin directories, including .so/.dll/.dylib.
+        for item in sorted(a.prefix.rglob("*")):
+            if item.is_symlink():
+                raise RuntimeError(f"Addon runtime snapshot requires a physical file: {item}")
+            if item.is_file() and ".godot" not in item.relative_to(a.prefix).parts:
+                copy(item, dst / "addons" / item.relative_to(a.prefix))
+                overlay.append({"path": item.relative_to(a.prefix).as_posix(), "sha256": sha(item)})
+    overlay_manifest = dst / ".egp-addon-overlay.json"
+    current = {row["path"] for row in overlay}
+    authored = {row["path"] for row in rows}
+    for row in json.loads(overlay_manifest.read_text()) if overlay_manifest.exists() else []:
+        if row["path"] not in current and "addons/" + row["path"] not in authored:
+            (dst / "addons" / row["path"]).unlink(missing_ok=True)
+    record(overlay_manifest, overlay)
+    prepared = {"scratch_project": str(dst), "project_file": str(project_path),
+           "input_project": str(a.project) if a.project else "generated-smoke",
+           "addon_prefix": str(a.prefix) if a.prefix else None, "addon_overlay": overlay}
+    record(dst / "consumer-input.json", prepared)
+    record(a.out / "consumer-input.json", prepared)
+    print(json.dumps({"project_file": str(project_path), "scratch_project": str(dst),
+                      "receipt": str(dst / "consumer-receipt.json")}))
+
+
+def check_consumer(a):
+    prepared_path = (a.consumer / "consumer-input.json") if a.consumer else a.out / "consumer-input.json"
+    prepared = json.loads(prepared_path.read_text())
+    scratch = Path(prepared["scratch_project"])
+    assemblies = list((scratch / ".godot/mono/temp/bin").rglob("*.dll"))
+    generated = list((scratch / "generated").rglob("*.cs"))
+    if not assemblies or (not a.project and not generated):
+        raise RuntimeError("Consumer must produce assemblies and execute the Godot source generator")
+    packages = []
+    version = json.loads((a.out / "source-receipt.json").read_text())["version"]
+    cache = a.out / "consumer-packages" / feed_digest(a.out)
+    for name in PACKAGES:
+        package = a.out / "feed" / f"{name}.{version}.nupkg"
+        expected = base64.b64encode(hashlib.sha512(package.read_bytes()).digest()).decode()
+        actual = cache / name.lower() / version.lower() / f"{name.lower()}.{version.lower()}.nupkg.sha512"
+        if not actual.is_file() or actual.read_text().strip() != expected:
+            raise RuntimeError(f"Consumer restored a stale/missing same-version package: {name}")
+        packages.append({"id": name, "version": version, "sha512": expected, "cache": str(actual.parent)})
+    receipt = {"editor": str(a.editor) if a.editor else None, "editor_sha256": sha(a.editor) if a.editor else None,
+               "project": str(a.project) if a.project else "generated-smoke", "configuration": "Debug",
+                                            "assemblies": [str(p.relative_to(a.out)) for p in assemblies],
+                                            "generated_sources": [str(p.relative_to(a.out)) for p in generated],
+                                            "scratch_project": str(scratch), "project_file": prepared["project_file"],
+                                            "runtime_project": str(scratch),
+                                            "runtime_output": str(scratch / ".godot/mono/temp/bin/Debug"),
+                                            "local_packages_verified": packages,
+                                            "input_receipt": str(prepared_path),
+                                            "imported_state": "not_prepared; use egp-project-import explicitly",
+                                            "runtime_executed": False}
+    record(scratch / "consumer-receipt.json", receipt)
+    record(a.out / "consumer-receipt.json", receipt)
+
+
+def mark_project_import(a):
+    phase = json.loads(a.import_log.with_suffix(".receipt.json").read_text())
+    if phase["exit"] != 0 or "ERROR:" in a.import_log.read_text(errors="replace"):
+        raise RuntimeError("Project import failed or emitted engine errors; runtime remains unqualified")
+    path = (a.consumer / "consumer-receipt.json") if a.consumer else a.out / "consumer-receipt.json"
+    receipt = json.loads(path.read_text())
+    receipt["imported_state"] = "prepared"
+    receipt["import_editor_sha256"] = sha(a.editor)
+    receipt["import_log"] = str(a.import_log)
+    record(path, receipt)
+    record(a.out / "consumer-receipt.json", receipt)
+
+
+def prepare_import(a):
+    path = (a.consumer / "consumer-receipt.json") if a.consumer else a.out / "consumer-receipt.json"
+    receipt = json.loads(path.read_text())
+    scratch = Path(receipt["scratch_project"])
+    manifests = sorted((scratch / "addons").rglob("*.gdextension"))
+    write(scratch / ".godot/extension_list.cfg", "".join('res://' + p.relative_to(scratch).as_posix() + '\n' for p in manifests))
+    prepared = {"project": str(scratch),
+                "manifests": [{"path": p.relative_to(scratch).as_posix(), "sha256": sha(p)} for p in manifests]}
+    record(scratch / "project-import-input.json", prepared)
+    record(a.out / "project-import-input.json", prepared)
+
+
+def checkout_fingerprint(repo):
+    status = subprocess.check_output(["git", "-C", str(repo), "status", "--porcelain", "--untracked-files=all"])
+    # Cover every dirty tracked/untracked file, not just the status strings.
+    paths = subprocess.check_output(["git", "-C", str(repo), "diff", "--name-only", "-z", "HEAD"]).split(b"\0")
+    paths += subprocess.check_output(["git", "-C", str(repo), "ls-files", "--others", "--exclude-standard", "-z"]).split(b"\0")
+    rows = [{"path": p.decode(), "sha256": sha(repo / p.decode()) if (repo / p.decode()).is_file() else "absent"}
+            for p in sorted(set(paths)) if p]
+    return {"status": status.decode(), "files": rows}
+
+
+def committed_friflo(a, repo, dst):
+    before = checkout_fingerprint(repo)
+    # Export only the complete ECS component and its committed parent metadata.
+    # The unrelated Unity test tree contains symlinks and is not a build input.
+    scopes = ["LICENSE", "README.md", "src/ECS", "src/Directory.Build.props", "src/package-icon.png"]
+    archive_command = ["git", "-C", str(repo), "archive", "--format=tar", FRIFLO_REV] + scopes
+    archive = subprocess.check_output(archive_command)
+    tree = subprocess.check_output(["git", "-C", str(repo), "rev-parse", FRIFLO_REV + "^{tree}"]).decode().strip()
+    treefiles = {}
+    rawtree = subprocess.check_output(["git", "-C", str(repo), "ls-tree", "-r", "-z", FRIFLO_REV])
+    for row in rawtree.split(b"\0"):
+        if row:
+            meta, name = row.split(b"\t", 1)
+            mode, kind, oid = meta.split()
+            treefiles[name.decode()] = (kind.decode(), oid.decode(), mode.decode())
+    receipt_path = a.out / "friflo-export-receipt.json"
+    files = []
+    entries = []
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as tar:
+        for member in tar:
+            rel = Path(member.name)
+            if rel.drive or rel.is_absolute() or ".." in rel.parts or member.issym() or member.islnk():
+                raise RuntimeError(f"Unsafe committed archive member: {member.name}")
+            if member.isdir():
+                continue
+            if not member.isfile():
+                raise RuntimeError(f"Unsupported committed archive member: {member.name}")
+            data = tar.extractfile(member).read()
+            blob = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+            if treefiles.get(member.name, ())[:2] != ("blob", blob):
+                raise RuntimeError(f"Committed archive differs from pinned Git tree: {member.name}")
+            files.append({"path": member.name, "sha256": hashlib.sha256(data).hexdigest(), "git_blob": blob,
+                          "mode": member.mode & 0o777, "git_mode": treefiles[member.name][2]})
+            entries.append((rel, data, member.mode))
+    if not dst.exists():
+        for rel, data, mode in entries:
+            write(dst / rel, data)
+            (dst / rel).chmod(mode)
+    # Existing export must be verified, never silently repaired after damage.
+    for row in files:
+        if not (dst / row["path"]).is_file() or sha(dst / row["path"]) != row["sha256"]:
+            raise RuntimeError(f"Damaged committed Friflo export: {row['path']}")
+    after = checkout_fingerprint(repo)
+    if before != after:
+        raise RuntimeError("Live vendor changes changed during export; preserve state and retry at owner boundary")
+    record(receipt_path, {"input_selection": "committed-export", "repository": str(repo), "revision": FRIFLO_REV,
+           "origin": FRIFLO_URL, "tree": tree, "archive_sha256": hashlib.sha256(archive).hexdigest(),
+           "archive_command": archive_command, "export_scopes": scopes,
+           "archive": str(a.out / "friflo-committed-source.tar"), "source": str(dst), "files": files,
+           "checkout_before": before, "checkout_after": after, "live_checkout_pristine": not before["status"],
+           "qualified_committed_export": True})
+    write(a.out / "friflo-committed-source.tar", archive)
+
+
+def verify_friflo(a):
+    imported = a.out / "friflo-qualified-input.json"
+    if a.friflo_input == "qualified-export":
+        previous = json.loads(imported.read_text())
+        import_qualified_friflo(a)
+        if json.loads(imported.read_text()) != previous:
+            raise RuntimeError("Qualified input identity changed after preparation")
+        return
+    receipt = json.loads((a.out / "friflo-export-receipt.json").read_text())
+    if receipt["revision"] != FRIFLO_REV or receipt["origin"] != FRIFLO_URL:
+        raise RuntimeError("Incorrect committed Friflo export revision/origin")
+    archive = Path(receipt["archive"])
+    if sha(archive) != receipt["archive_sha256"]:
+        raise RuntimeError("Committed Friflo archive hash mismatch")
+    source = Path(receipt["source"])
+    for row in receipt["files"]:
+        if not (source / row["path"]).is_file() or sha(source / row["path"]) != row["sha256"]:
+            raise RuntimeError(f"Damaged committed Friflo export: {row['path']}")
+    repo = Path(receipt["repository"])
+    for args, expected in [(["rev-parse", "HEAD"], FRIFLO_REV), (["remote", "get-url", "origin"], FRIFLO_URL),
+                           (["rev-parse", FRIFLO_REV + "^{tree}"], receipt["tree"])]:
+        if subprocess.check_output(["git", "-C", str(repo)] + args).decode().strip() != expected:
+            raise RuntimeError("Pinned Friflo commit/tree/direct origin changed after export")
+    if checkout_fingerprint(repo) != receipt["checkout_before"]:
+        raise RuntimeError("Dirty live Friflo checkout changed from preserved source receipt")
+    record(a.out / "friflo-export-verification.json", {"revision": FRIFLO_REV, "files": len(receipt["files"]),
+           "source": str(source), "original_dirty_checkout_unchanged": True, "exit": 0})
+
+
+def bundle_friflo(a):
+    from friflo_export import manifest, verify
+    verify_friflo(a)
+    receipt_path = a.out / "friflo-export-receipt.json"
+    receipt = json.loads(receipt_path.read_text())
+    destination = output(a.root, a.bundle_output, a.data_root)
+    contents = {"source-receipt.json": receipt_path.read_bytes(),
+                "source.tar": Path(receipt["archive"]).read_bytes(),
+                "manifest.json": (json.dumps(manifest(receipt, sha(receipt_path)), sort_keys=True, indent=2) + "\n").encode()}
+    destination.mkdir(parents=True, exist_ok=True)
+    for name, data in contents.items():
+        p = destination / name
+        if p.exists() and p.read_bytes() != data:
+            raise RuntimeError("Qualified bundle already exists with different bytes: " + str(p))
+        if not p.exists():
+            write(p, data)
+            p.chmod(0o444)
+    verify(destination, sha(receipt_path), receipt["archive_sha256"])
+    print(json.dumps({"bundle": str(destination), "receipt_sha256": sha(receipt_path),
+                      "archive_sha256": receipt["archive_sha256"], "files": len(receipt["files"])}))
+
+
+def import_qualified_friflo(a):
+    from friflo_export import verify, materialize
+    if not a.friflo_export:
+        raise RuntimeError("qualified-export requires an explicit bundle directory")
+    receipt, manifest, entries = verify(a.friflo_export, a.friflo_receipt_sha256, a.friflo_archive_sha256)
+    destination = output(a.root, a.out / "addon-source/friflo-ecs/upstream", a.data_root)
+    materialize(destination, entries)
+    record(a.out / "friflo-qualified-input.json", {"input_selection": "qualified-export",
+           "bundle": str(a.friflo_export.resolve()), "receipt_sha256": a.friflo_receipt_sha256,
+           "archive_sha256": a.friflo_archive_sha256, "source": str(destination), "manifest": manifest,
+           "original_verification_receipt": receipt, "new_git_checkout": False})
+
+
+def prepare_tool(a):
+    snapshot(a.root / "egp-tools/gde-csgen", a.out / "tools/gde-csgen")
+
+
+def prepare_tests(a):
+    if sys.platform != "linux":
+        raise RuntimeError("Source-generator testhost execution is Linux-only")
+    mono = a.out / "source/modules/mono"
+    project = mono / "editor/Godot.NET.Sdk/Godot.SourceGenerators.Tests/Godot.SourceGenerators.Tests.csproj"
+    info = json.loads((a.out / "source-receipt.json").read_text())
+    original = Path(info["engine_source"]) / "modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators.Tests/Godot.SourceGenerators.Tests.csproj"
+    if sha(project) != sha(original):
+        raise RuntimeError("Test project metadata differs from the owning engine source")
+    testdata = project.parent / "TestData"
+    files = [{"path": str(p.relative_to(project.parent)), "sha256": sha(p)}
+             for p in sorted(testdata.rglob("*")) if p.is_file()]
+    if not files:
+        raise RuntimeError("Source-generator fixture input set is empty")
+    tests = a.out / "source-generator-tests" / a.configuration
+    (tests / "results").mkdir(parents=True, exist_ok=True)
+    (tests / "packages").mkdir(parents=True, exist_ok=True)
+    record(tests / "inputs.json", {"project": str(project), "project_sha256": sha(project),
+           "original_project": str(original), "original_metadata_unchanged": True,
+           "configuration": a.configuration, "framework": "net10.0", "fixtures": files})
+
+
+def qualify_test_packages(a):
+    tests = a.out / "source-generator-tests" / a.configuration
+    version = json.loads((a.out / "source-receipt.json").read_text())["version"]
+    names = {"Godot.SourceGenerators": "analyzers/dotnet/cs/Godot.SourceGenerators.dll",
+             "GodotSharp": "lib/net10.0/GodotSharp.dll"}
+    rows = []
+    for name, entry in names.items():
+        package = tests / "packages" / f"{name}.{version}.nupkg"
+        binaries = list((tests / "artifacts/bin" / name).rglob(name + ".dll"))
+        if not binaries and name == "GodotSharp":
+            binaries = list((tests / "artifacts/bin/Godot.SourceGenerators.Tests").rglob(name + ".dll"))
+        if len(binaries) != 1:
+            raise RuntimeError(f"Expected one built {name} binary, found {len(binaries)}")
+        with zipfile.ZipFile(package) as archive:
+            nuspec = ET.fromstring(archive.read(name + ".nuspec"))
+            identity = {p.tag.rsplit('}', 1)[-1]: p.text for p in nuspec.iter()}
+            if identity.get("id") != name or identity.get("version") != version:
+                raise RuntimeError(f"Wrong package identity/version: {package}")
+            if hashlib.sha256(archive.read(entry)).hexdigest() != sha(binaries[0]):
+                raise RuntimeError(f"Packaged binary differs from actual test build: {name}")
+            if name == "Godot.SourceGenerators":
+                props = a.out / "source/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/Godot.SourceGenerators.props"
+                if archive.read("build/Godot.SourceGenerators.props") != props.read_bytes():
+                    raise RuntimeError("Packaged generator props differ from public source contract")
+        rows.append({"id": name, "version": version, "package": str(package), "sha256": sha(package),
+                     "binary": str(binaries[0]), "binary_sha256": sha(binaries[0]), "entry": entry})
+    binaries = list((tests / "artifacts/bin/Godot.SourceGenerators.Tests").rglob("Godot.SourceGenerators.Tests.dll"))
+    if len(binaries) != 1:
+        raise RuntimeError("Missing or ambiguous source-generator test assembly")
+    record(binaries[0].parent / "xunit.runner.json", {"parallelizeAssembly": False,
+           "parallelizeTestCollections": False, "maxParallelThreads": 1})
+    record(tests / "package-qualification.json", {"configuration": a.configuration, "packages": rows,
+           "test_assembly": str(binaries[0]), "test_parallelism": 1})
+
+
+def collect_tests(a):
+    tests = a.out / "source-generator-tests" / a.configuration
+    phase = json.loads(a.log.with_suffix(".receipt.json").read_text())
+    trx = tests / "results/source-generators.trx"
+    tree = ET.parse(trx)
+    counters = next((e for e in tree.iter() if e.tag.rsplit('}', 1)[-1] == "Counters"), None)
+    if counters is None:
+        raise RuntimeError("Test run emitted no counters")
+    totals = {k: int(v) for k, v in counters.attrib.items()}
+    record(tests / "receipt.json", {"phase": phase, "configuration": a.configuration, "framework": "net10.0",
+           "totals": totals, "trx": str(trx), "packages": str(tests / "package-qualification.json")})
+    if phase["exit"] != 0 or totals.get("total", 0) == 0 or totals.get("passed") != totals.get("total"):
+        raise RuntimeError(f"Source-generator tests did not all pass: {totals}")
+    print(f"Source-generator tests: {totals['passed']}/{totals['total']} passed")
+
+
+def prepare_addon(a):
+    gde = a.root / "egp-gde"
+    dst = a.out / "addon-source" / a.module
+    if a.module == "friflo-ecs":
+        vendor = gde / "gde-friflo-ecs/Friflo.Engine.ECS"
+        if a.friflo_input == "qualified-export":
+            import_qualified_friflo(a)
+        else:
+            rows = []
+            for args, expected in [(["rev-parse", "HEAD"], FRIFLO_REV), (["remote", "get-url", "origin"], FRIFLO_URL),
+                                   (["status", "--porcelain", "--untracked-files=all"], "")]:
+                cmd = ["git", "-C", str(vendor)] + args
+                p = subprocess.run(cmd, capture_output=True, text=True)
+                rows.append({"command": cmd, "exit": p.returncode, "expected": expected,
+                             "observed": p.stdout.strip(), "stderr": p.stderr})
+            record(a.out / "friflo-source-gate.json", rows)
+            if any(r["exit"] or r["observed"] != r["expected"] for r in rows[:2]):
+                raise RuntimeError("Friflo requires exact upstream pin and direct origin")
+            if a.friflo_input == "committed-export":
+                committed_friflo(a, vendor, dst / "upstream")
+            elif any(r["exit"] or r["observed"] != r["expected"] for r in rows):
+                raise RuntimeError("Friflo requires pristine exact upstream pin/direct origin; see friflo-source-gate.json")
+            else:
+                snapshot(vendor, dst / "upstream")
+        snapshot(gde / "gde-friflo-ecs/managed", dst / "adapter")
+    elif a.module == "litenet":
+        snapshot(gde / "gde-litenet/src", dst)
+        write(dst / "Directory.Build.props", '<Project><PropertyGroup><NoWarn>$(NoWarn);RS2008</NoWarn></PropertyGroup></Project>\n')
+    elif a.module == "friflo-ln-compat":
+        snapshot(gde / "gde-friflo-ln-compat/src", dst)
+
+
+def install_addon(a):
+    prefix = a.prefix or a.out / "addons"
+    addon = prefix / ("gde_" + a.module.replace("-", "_"))
+    built = a.out / "addon-build" / a.module
+    if a.module == "litenet":
+        for name in ("GodotLiteNet", "LiteNetLib", "LiteEntitySystem", "RefMagic", "K4os.Compression.LZ4"):
+            copy(built / (name + ".dll"), addon / "managed" / (name + ".dll"))
+        copy(built / "analyzers/LiteEntitySystemAnalyzer.dll", addon / "analyzers/LiteEntitySystemAnalyzer.dll")
+        copy(a.root / "egp-gde/gde-litenet/packaging/GodotLiteNet.References.props", addon / "GodotLiteNet.References.props")
+        for src, dest in (("LiteNetLib/LICENSE.txt", "LiteNetLib.txt"), ("LiteEntitySystem/LICENSE", "LiteEntitySystem.txt"),
+                          ("LiteEntitySystem/NOTICE", "LiteEntitySystem.NOTICE.txt")):
+            copy(a.root / "egp-gde/gde-litenet" / src, addon / "licenses" / dest)
+    elif a.module == "friflo-ecs":
+        source = built / "upstream"
+        actual = sorted(p.name for p in source.glob("*.dll"))
+        if actual != sorted(FRIFLO_FILES):
+            raise RuntimeError(f"Unexpected Friflo assembly set: {actual}")
+        deps = json.loads((source / "Friflo.Engine.ECS.deps.json").read_text())["libraries"]
+        keys = sorted(k for k in deps if k.startswith("Friflo.Json."))
+        if keys != ["Friflo.Json.Burst/1.0.4", "Friflo.Json.Fliox.Annotation/1.0.4", "Friflo.Json.Fliox/1.0.4"]:
+            raise RuntimeError(f"Unexpected Friflo runtime packages: {keys}")
+        for name in FRIFLO_FILES:
+            copy(source / name, addon / "managed" / name)
+        copy(built / "adapter/GodotFrifloEcs.dll", addon / "managed/GodotFrifloEcs.dll")
+        copy(a.root / "egp-gde/gde-friflo-ecs/managed/FrifloEcs.References.props", addon / "FrifloEcs.References.props")
+        copy(a.out / "addon-source/friflo-ecs/upstream/LICENSE", addon / "managed/Friflo.Engine.ECS.LICENSE.txt")
+        copy(a.root / "egp-gde/gde-friflo-ecs/managed/NOTICE.txt", addon / "managed/NOTICE.txt")
+        identities = json.loads((built / "identities.json").read_text())
+        record(addon / "managed/friflo-provenance.json", {"version": 1, "upstream": FRIFLO_URL,
+               "revision": FRIFLO_REV, "framework": "net10.0", "configuration": a.configuration,
+               "assemblies": [{"file": p.name, "identity": identities[p.name], "sha256": sha(p)}
+                              for p in sorted((addon / "managed").glob("*.dll"))],
+               "runtimePackages": [{"idAndVersion": k, "nugetSha512": deps[k]["sha512"]} for k in keys],
+               "inputSelection": a.friflo_input,
+               "sourceReceipt": str(a.out / "friflo-export-receipt.json") if a.friflo_input == "committed-export" else str(a.out / "friflo-qualified-input.json") if a.friflo_input == "qualified-export" else str(a.out / "friflo-source-gate.json")})
+    else:
+        copy(built / "FrifloLiteNet.dll", addon / "managed/FrifloLiteNet.dll")
+    record(a.out / (a.module + "-receipt.json"), {"prefix": str(prefix), "configuration": a.configuration,
+           "files": [{"path": str(p.relative_to(prefix)), "sha256": sha(p)} for p in sorted(addon.rglob("*")) if p.is_file()]})
+
+
+def prepare_inspector(a):
+    dst = a.out / "tools/inspector"
+    write(dst / "inspector.csproj", '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType>'
+          '<TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>\n')
+    write(dst / "Program.cs", 'using System.Reflection; using System.Text.Json;\n'
+          'var rows = args.Skip(1).ToDictionary(p => Path.GetFileName(p), p => AssemblyName.GetAssemblyName(p).FullName);\n'
+          'File.WriteAllText(args[0], JsonSerializer.Serialize(rows));\n')
+
+
+def compare(a):
+    baseline = a.baseline_path
+    version = json.loads((a.out / "source-receipt.json").read_text())["version"]
+    rows = []
+    for package in PACKAGES:
+        name = f"{package}.{version}.nupkg"
+        with zipfile.ZipFile(baseline / "GodotSharp/Tools/nupkgs" / name) as old, zipfile.ZipFile(a.out / "feed" / name) as new:
+            oldnames, newnames = set(old.namelist()), set(new.namelist())
+            public = [p for p in oldnames if p.startswith(("Sdk/", "build/"))]
+            equal = all(p in newnames and old.read(p) == new.read(p) for p in public)
+            # Version props XML whitespace is immaterial; compare parsed values.
+            if "Sdk/SdkPackageVersions.props" in public:
+                p = "Sdk/SdkPackageVersions.props"
+                equal = all(old.read(x) == new.read(x) for x in public if x != p)
+                equal &= {e.tag: e.text for e in ET.fromstring(old.read(p)).iter() if e.text and not list(e)} == {
+                    e.tag: e.text for e in ET.fromstring(new.read(p)).iter() if e.text and not list(e)}
+            rows.append({"package": package, "public_sdk_files_equal": equal})
+    for config in ("Debug", "Release"):
+        for name in ("GodotSharp.xml", "GodotSharpEditor.xml"):
+            left = ET.parse(baseline / "GodotSharp/Api" / config / name)
+            right = ET.parse(a.out / "sdk/GodotSharp/Api" / config / name)
+            before = {e.attrib["name"] for e in left.findall(".//member")}
+            after = {e.attrib["name"] for e in right.findall(".//member")}
+            rows.append({"api": config + "/" + name, "equal": before == after,
+                         "baseline_members": len(before), "actual_members": len(after)})
+    record(a.out / "baseline-comparison.json", rows)
+    if any(not r.get("equal", r.get("public_sdk_files_equal")) for r in rows):
+        raise RuntimeError("SDK baseline public interface comparison failed")
+
+
+def feed_digest(out):
+    digest = hashlib.sha256()
+    for package in sorted((out / "feed").glob("*.nupkg")):
+        digest.update(bytes.fromhex(sha(package)))
+    return digest.hexdigest()[:20]
+
+
+def run(a):
+    cmd = a.command[1:] if a.command and a.command[0] == "--" else a.command
+    if not cmd:
+        raise RuntimeError("run requires a command")
+    log = output(a.root, a.log, a.data_root)
+    log.parent.mkdir(parents=True, exist_ok=True)
+    start = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    env = os.environ.copy()
+    owner = env.get("EGP_BUILD_OWNER", getpass.getuser())
+    env.pop("PLATFORM", None)
+    env.update({"DOTNET_CLI_HOME": str(a.out / "dotnet-home"), "NUGET_PACKAGES": str(a.out / "nuget-packages"),
+                "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER": "1",
+                "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1", "DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE": "1",
+                "DOTNET_GENERATE_ASPNET_CERTIFICATE": "false", "DOTNET_NOLOGO": "1"})
+    temporary = a.out / "temp"
+    temporary.mkdir(parents=True, exist_ok=True)
+    env.update({key: str(temporary) for key in ("TMPDIR", "TMP", "TEMP")})
+    env.update({"XDG_DATA_HOME": str(a.out / "xdg-data"), "XDG_CACHE_HOME": str(a.out / "xdg-cache"),
+                "XDG_CONFIG_HOME": str(a.out / "xdg-config")})
+    if any(any(marker in str(arg).replace("\\", "/") for marker in ("/consumer/", "/consumers/", "/addon-source/")) for arg in cmd):
+        # Same-version SDK rebuilds cannot resolve stale packages from older feeds.
+        env["NUGET_PACKAGES"] = str(a.out / "consumer-packages" / feed_digest(a.out))
+    with log.open("wb") as stream:
+        p = subprocess.Popen(cmd, cwd=a.cwd, env=env, stdout=stream, stderr=subprocess.STDOUT)
+        record(log.with_suffix(".running.json"), {"owner": owner, "tooling_owner": "EGP-WORKER-4", "pid": p.pid, "command": cmd,
+                                                  "cwd": str(a.cwd), "start": start})
+        code = p.wait()
+    record(log.with_suffix(".receipt.json"), {"owner": owner, "tooling_owner": "EGP-WORKER-4", "command": cmd, "cwd": str(a.cwd),
+           "source_workspace": str(a.root), "generated_root": str(a.data_root),
+           "start": start, "exit": code, "log": str(log), "pid": p.pid,
+           "parent_pid": os.getppid(),
+           "environment": {key: env[key] for key in ("NUGET_PACKAGES", "DOTNET_CLI_HOME", "DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER")},
+           "finish": datetime.datetime.now(datetime.timezone.utc).isoformat()})
+    print(f"{cmd[0]} exit {code}; log {log}", flush=True)
+    if code:
+        print("\n".join(log.read_text(errors="replace").splitlines()[-35:]), flush=True)
+    return code
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("action", choices=["bundle-friflo", "capture-editor", "prepare-sdk", "mark-glue", "reset-glue", "collect-api", "collect-sdk", "nuget",
+                                     "prepare-consumer", "check-consumer", "prepare-tool", "prepare-addon",
+                                     "install-addon", "prepare-inspector", "compare", "run", "verify-friflo", "mark-project-import", "prepare-import",
+                                     "prepare-tests", "qualify-test-packages", "collect-tests"])
+    p.add_argument("--root", type=Path, required=True)
+    p.add_argument("--data-root", type=Path)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--engine", type=Path)
+    p.add_argument("--editor", type=Path)
+    p.add_argument("--project", type=Path)
+    p.add_argument("--consumer", type=Path)
+    p.add_argument("--prefix", type=Path)
+    p.add_argument("--module", choices=["litenet", "friflo-ecs", "friflo-ln-compat"])
+    p.add_argument("--configuration", default="Debug")
+    p.add_argument("--friflo-input", choices=["checkout", "committed-export", "qualified-export"], default="checkout")
+    p.add_argument("--friflo-export", type=Path)
+    p.add_argument("--friflo-receipt-sha256")
+    p.add_argument("--friflo-archive-sha256")
+    p.add_argument("--bundle-output", type=Path)
+    p.add_argument("--import-log", type=Path)
+    p.add_argument("--baseline", action="store_true")
+    p.add_argument("--baseline-path", type=Path)
+    p.add_argument("--log", type=Path)
+    p.add_argument("--cwd", type=Path)
+    argv = sys.argv[1:]
+    split = argv.index("--") if "--" in argv else len(argv)
+    a = p.parse_args(argv[:split])
+    a.command = argv[split + 1:]
+    a.root = a.root.resolve()
+    a.data_root = generated_root(a.root, a.data_root)
+    a.out = output(a.root, a.out, a.data_root)
+    if a.prefix:
+        a.prefix = output(a.root, a.prefix, a.data_root)
+    if a.consumer:
+        a.consumer = output(a.root, a.consumer, a.data_root)
+    action = globals()[a.action.replace("-", "_")]
+    return action(a) or 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, RuntimeError) as error:
+        print(f"managed metadata: {error}", file=sys.stderr)
+        sys.exit(1)

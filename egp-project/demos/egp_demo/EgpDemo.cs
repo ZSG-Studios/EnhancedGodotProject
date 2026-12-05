@@ -49,6 +49,8 @@ public partial class EgpDemo : Node3D
     private string _signalStatus = string.Empty;
     private string _recordStatus = string.Empty;
     private double _signalTimer;
+    private double _hudTimer;
+    private Vector2 _mouseForward;
 
     public override void _Ready()
     {
@@ -74,10 +76,11 @@ public partial class EgpDemo : Node3D
         _link?.Dispose();
     }
 
-    private void TickGameplay(double delta, long _)
+    private void TickGameplay(double delta, long tick)
     {
         _link.Poll();
         _networkStatus = _link.Status;
+        TickSwarm((float)delta, tick);
         Vector2 controls = ReadDrive();
         if (!_link.IsAuthority)
         {
@@ -101,7 +104,7 @@ public partial class EgpDemo : Node3D
             return;
         }
 
-        if (!_link.IsDedicated || _link.IsConnected)
+        if (!_link.IsDedicated || (_swarmEnabled ? _link.HasHumanDriver : _link.IsConnected))
             Run.Seconds += delta;
         Vector2 drive = _link.IsDedicated ? _remoteDrive : controls != Vector2.Zero ? controls : _remoteDrive;
         if (_diagnosticsOpen)
@@ -119,15 +122,55 @@ public partial class EgpDemo : Node3D
 
     public override void _Process(double delta)
     {
+        UpdatePerformanceHud();
+        if (!_link.IsAuthority && _receivedState)
+            _rover.Position = _rover.Position.Lerp(Run.Rover, 1f - Mathf.Exp(-48f * (float)delta));
         TrackRover((float)delta);
-        UpdateWorldMarkers();
+        AimRoverWithMouse();
+        _signals.RenderGuide(_rover.Position, delta);
+        if (_swarmEnabled && _swarmDraw)
+        {
+            TickDroneVisuals(delta);
+            TickSwarmVisuals(delta);
+        }
         _signalTimer -= delta;
         if (_signalTimer <= 0)
         {
             _signalTimer = 0.2;
             _signalStatus = _signals.Tick(Run.Rover, ActiveSite(), Run.Recovered);
         }
-        UpdateHud();
+        if ((_hudTimer -= delta) <= 0)
+        {
+            _hudTimer = 0.1;
+            UpdateWorldMarkers();
+            UpdateHud();
+        }
+    }
+
+    private void AimRoverWithMouse()
+    {
+        _mouseForward = Vector2.Zero;
+        if (_diagnosticsOpen || _frameTiming is null || !GetWindow().HasFocus())
+            return;
+
+        Viewport viewport = GetViewport();
+        Vector2 cursor = viewport.GetMousePosition();
+        if (!viewport.GetVisibleRect().HasPoint(cursor))
+            return;
+
+        Vector3 ray = _camera.ProjectRayNormal(cursor);
+        if (ray.Y >= -0.001f)
+            return;
+
+        Vector3 origin = _camera.ProjectRayOrigin(cursor);
+        float distance = (_rover.Position.Y - origin.Y) / ray.Y;
+        Vector3 offset = origin + ray * distance - _rover.Position;
+        Vector2 aim = new(offset.X, offset.Z);
+        if (aim.LengthSquared() <= 0.04f)
+            return;
+
+        _mouseForward = aim.Normalized();
+        _roverModel.Rotation = new Vector3(0, Mathf.Atan2(-aim.X, -aim.Y), 0);
     }
 
     public override void _UnhandledKeyInput(InputEvent @event)
@@ -144,6 +187,7 @@ public partial class EgpDemo : Node3D
             case Key.R when _link.IsAuthority && !_link.IsDedicated: ResetRun(); break;
             case Key.M: _signals.Muted = !_signals.Muted; break;
             case Key.Tab: _feedback = _records.ToggleDiagnostics(); break;
+            case Key.F3 when _swarmEnabled && !_link.IsDedicated: ToggleFieldOverview(); break;
         }
     }
 
@@ -170,11 +214,16 @@ public partial class EgpDemo : Node3D
         }
     }
 
-    private static Vector2 ReadDrive()
+    private Vector2 ReadDrive()
     {
         static int Held(Key key) => Input.IsPhysicalKeyPressed(key) ? 1 : 0;
-        return new Vector2(Math.Max(Held(Key.D), Held(Key.Right)) - Math.Max(Held(Key.A), Held(Key.Left)),
+        Vector2 controls = new Vector2(Math.Max(Held(Key.D), Held(Key.Right)) - Math.Max(Held(Key.A), Held(Key.Left)),
             Math.Max(Held(Key.S), Held(Key.Down)) - Math.Max(Held(Key.W), Held(Key.Up))).LimitLength();
+        if (_mouseForward == Vector2.Zero)
+            return controls;
+
+        Vector2 right = new(-_mouseForward.Y, _mouseForward.X);
+        return right * controls.X - _mouseForward * controls.Y;
     }
 
     private void Drive(Vector2 axes, float delta)
@@ -245,6 +294,8 @@ public partial class EgpDemo : Node3D
         _expedition = store.CreateEntity(new Expedition { Rover = Pad });
         for (int i = 0; i < RelayCount; i++)
             _relays[i] = store.CreateEntity(new Relay { Site = RelaySites[i] });
+        if (_swarmEnabled && _link.IsAuthority)
+            ResetSwarmEntities(store);
         _remoteDrive = Vector2.Zero;
         _rover.Position = Pad + Vector3.Up * 0.04f;
         _rover.Velocity = Vector3.Zero;

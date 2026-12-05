@@ -244,6 +244,7 @@ public static class GameplayLibraries
 
     private static string Glaze(int seed, Action<string, bool> check)
     {
+#if EGP_OPTIONAL_GLAZE
         var json = new GlazeJSON();
         using var native = json.Native;
         const string invalid = "{\"incomplete\":";
@@ -288,10 +289,14 @@ public static class GameplayLibraries
         check("glaze pretty output preserves a separate readable representation",
             pretty.Contains('\n') && pretty.Length > compact.Length);
         return $"glaze/{count}/{checksum}";
+#else
+        throw new InvalidOperationException("Optional addon unavailable; fixture availability gate must skip before execution.");
+#endif
     }
 
     private static string Noise(int seed, Action<string, bool> check, Action<float[]>? plot)
     {
+#if EGP_OPTIONAL_FASTNOISE2
         var noise = new FastNoise2Generator();
         using var native = noise.Native;
         const int width = 97, height = 65, depth = 11;
@@ -342,10 +347,14 @@ public static class GameplayLibraries
         samples += terrain.Length;
         check("fastnoise2 reports a runtime SIMD level", !string.IsNullOrWhiteSpace(noise.GetSimdLevel()));
         return $"fastnoise2/{samples}";
+#else
+        throw new InvalidOperationException("Optional addon unavailable; fixture availability gate must skip before execution.");
+#endif
     }
 
     private static string Gpui(Node host, int seed, Action<string, bool> check)
     {
+#if EGP_OPTIONAL_GPUI
         int cycles = 16 + (seed & 15), closed = 0, ready = 0;
         bool headless = DisplayServer.GetName().Equals("headless", StringComparison.OrdinalIgnoreCase);
         bool rejected = true;
@@ -373,5 +382,8 @@ public static class GameplayLibraries
             closed == cycles && ready == 0);
         if (headless) check("gpui rejects native window creation on a headless role", rejected);
         return FormattableString.Invariant($"gpui/{closed}/{ready}");
+#else
+        throw new InvalidOperationException("Optional addon unavailable; fixture availability gate must skip before execution.");
+#endif
     }
 }

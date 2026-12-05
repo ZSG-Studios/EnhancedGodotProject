@@ -7,32 +7,43 @@ landing pad. [Controls and multiplayer launch instructions](demos/egp_demo/READM
 
 ## Set up on Windows x64
 
-Use the workspace's Godot 4.8 Mono editor and matching Godot.NET.Sdk
-(4.8.0-rc), .NET 10, and PowerShell 7.2 or later. The project obtains its SDK
-from the workspace engine's package feed through `NuGet.Config`. Run these
-commands from the workspace root after building the editor and SDK.
+Use the matching workspace Godot 4.8 Mono editor and Godot.NET.Sdk,
+.NET 10, PowerShell 7.2 or later, and the project-pinned xmake. Select isolated
+`XMAKE_CONFIGDIR` and `XMAKE_GLOBALDIR` directories under `.egp-data/cache/xmake`.
+From the workspace root, build the product bundle and required addon profile:
 
 ~~~powershell
-.\egp-tools\build-gdext.bat base debug
-.\egp-tools\initialize-gde-import.ps1 -ProjectPath .\egp-project
-.\egp-engine\bin\godot.windows.editor.x86_64.mono.console.exe --headless --path .\egp-project --import
-dotnet build .\egp-project\egp-project.csproj --nologo
+xmake f -p windows -a x86_64 -m debug
+xmake build -j2 egp-editor
+xmake build -j2 egp-base
+xmake build -j1 egp-project
 ~~~
 
-Run the initializer before importing after installing addons or clearing
-`.godot`. Close any editor using the project while performing that setup.
+These are xmake routes, not a claim of current Windows qualification. Windows
+native/SDK/base, editor import and runtime gates remain open until checked
+against a named candidate. The matching SDK/feed is selected by the graph;
+`egp-project` builds an isolated managed consumer rather than this live project.
+
+The default addon prefix is
+`.egp-data/build/xmake/<platform>/x86_64/<mode>/install/project/addons`.
+The editor and adjacent GodotSharp are in the verified generated bundle identified
+by its receipt. No build target installs into this game or imports it automatically.
+The owning project coordinator must separately approve physical-copy/hash and
+consumer checks before activation. Windows editor-mode import requires a suitable
+scheduled runner because headless editor initialization can open sockets.
 
 ## Launch
 
-Open `egp-project/project.godot` in the matching editor and press **F5**,
-or start the configured main scene from the workspace root.
+After that activation handoff, open `egp-project/project.godot` manually in the
+matching qualified bundle editor and press **F5**. Use the bundle receipt's editor
+path; the retired `egp-engine/bin` location is not the xmake product output.
+Launching the game is a separate runtime step, not part of addon staging.
 
-~~~powershell
-.\egp-engine\bin\godot.windows.editor.x86_64.mono.console.exe --path .\egp-project
-~~~
-
-The base installs Box2D, Box3D, Friflo ECS, LiteNet and the compatibility
-layers, LimboAI, and Opus. Install the optional features with
-`egp-tools/build-gdext.bat all debug`. See the
+The required base profile stages Box2D, Box3D, Friflo ECS, LiteNet and the
+compatibility layers, LimboAI, and Opus. Select optional targets explicitly,
+for example `xmake build -j2 egp-addon-glaze`, only after that module/platform is
+qualified. `egp-addons-all` requires every requested optional target to be
+supported; it is not the default or an all-platform acceptance claim. Activate
+optional payloads through the same owning-project handoff. See the
 [extension tracker](../egp-tools/egp-extension-upstream.md) for integration
 details and the [validation guide](../egp-validation/README.md) for testing.

@@ -20,7 +20,10 @@
       "case": "box3d-level",
       "suite": "matrix",
       "tier": "base",
-      "runtime_class": "^Box3D"
+      "runtime_class": "^Box3D",
+      "evidence_cases": [
+        "box3d-script-contract"
+      ]
     },
     {
       "id": "boxln-compat",

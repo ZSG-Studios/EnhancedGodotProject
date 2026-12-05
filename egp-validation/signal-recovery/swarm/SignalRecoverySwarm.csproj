@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <LiteNetAssembly Condition="'$(LiteNetAssembly)' == ''">$(MSBuildThisFileDirectory)../../../egp-project/addons/gde_litenet/managed/LiteNetLib.dll</LiteNetAssembly>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../egp-project/demos/egp_demo/DemoSwarmProtocol.cs" Link="DemoSwarmProtocol.cs" />
+    <Reference Include="LiteNetLib" HintPath="$(LiteNetAssembly)" Private="true" />
+  </ItemGroup>
+  <Target Name="RequireInstalledLiteNet" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(LiteNetAssembly)')" Text="Build and install the matching EGP LiteNet addon or specify LiteNetAssembly." />
+  </Target>
+</Project>

@@ -95,12 +95,15 @@ public partial class DemoSignalSystems : Node
         _noise?.Dispose();
     }
 
-    public override void _Process(double delta)
+    public void RenderGuide(Vector3 visibleRover, double delta)
     {
         if (!_guidePlaced)
             return;
 
-        GuidePosition = GuidePosition.MoveToward(_guideGoal, _guideSpeed * (float)delta);
+        Vector3 renderedGoal = _mode is GuideMode.Survey or GuideMode.Return
+            ? GuideGoal(_mode, visibleRover)
+            : _guideGoal;
+        GuidePosition = GuidePosition.Lerp(renderedGoal, 1f - Mathf.Exp(-_guideSpeed * (float)delta));
         if (_guideMarker is { } marker)
         {
             marker.GlobalPosition = GuidePosition;
@@ -244,15 +247,17 @@ public partial class DemoSignalSystems : Node
 
     private void SetGuideGoal(GuideMode mode)
     {
-        _guideGoal = mode switch
-        {
-            GuideMode.Relay => _target + new Vector3(0f, 1.9f, 0f),
-            GuideMode.Return => _rover.Lerp(_target, 0.20f) + Vector3.Up * 1.8f,
-            GuideMode.Docked => _target + new Vector3(-1.3f, 1.2f, 0.9f),
-            _ => _rover.Lerp(_target, 0.12f) + Vector3.Up * 1.6f,
-        };
-        _guideSpeed = mode == GuideMode.Docked ? 3f : 12f;
+        _guideGoal = GuideGoal(mode, _rover);
+        _guideSpeed = mode == GuideMode.Docked ? 4f : 14f;
     }
+
+    private Vector3 GuideGoal(GuideMode mode, Vector3 rover) => mode switch
+    {
+        GuideMode.Relay => _target + new Vector3(0f, 1.9f, 0f),
+        GuideMode.Return => rover.Lerp(_target, 0.20f) + Vector3.Up * 1.8f,
+        GuideMode.Docked => _target + new Vector3(-1.3f, 1.2f, 0.9f),
+        _ => rover.Lerp(_target, 0.12f) + Vector3.Up * 1.6f,
+    };
 
     private void InitializeTerrain()
     {

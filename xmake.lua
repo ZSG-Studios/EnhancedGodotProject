@@ -1,0 +1,59 @@
+-- EGP first-party build entrypoint. Component graphs live with their owners.
+set_project("EnhancedGodotProject")
+set_version("4.8.0-rc")
+set_xmakever("3.0.0")
+set_allowedplats("linux", "windows", "macosx")
+set_allowedmodes("debug", "release")
+add_rules("mode.debug", "mode.release")
+
+local workspace = os.scriptdir()
+set_config("builddir", path.join(workspace, ".egp-data", "build", "xmake"))
+set_objectdir("$(builddir)/$(plat)/$(arch)/$(mode)/.objs/$(target)")
+set_dependir("$(builddir)/$(plat)/$(arch)/$(mode)/.deps/$(target)")
+set_targetdir("$(builddir)/$(plat)/$(arch)/$(mode)/bin")
+
+-- The integration workspace requires every authored lane. Missing files fail
+-- explicitly instead of presenting a partial graph as a complete workspace.
+local components = {
+    "egp-tools/xmake/platforms/options.lua",
+    "egp-tools/xmake/dependencies/xmake.lua",
+    "egp-engine/xmake.lua",
+    "egp-gde/xmake.lua",
+    "egp-tools/xmake/managed/xmake.lua",
+    "egp-tools/xmake/validation/xmake.lua",
+    "egp-tools/xmake/remote/xmake.lua",
+    "egp-tools/xmake/docs/ecosystem.lua",
+    "egp-tools/xmake/packaging/xmake.lua",
+    "egp-tools/fbx2gltf/xmake.lua"
+}
+rule("egp.workspace")
+    on_load(function ()
+        for _, component in ipairs(components) do
+            assert(os.isfile(path.join(workspace, component)), "Missing EGP build component: " .. component)
+        end
+    end)
+rule_end()
+add_rules("egp.workspace")
+for _, component in ipairs(components) do
+    if os.isfile(path.join(workspace, component)) then includes(component) end
+end
+
+target("egp-help")
+    set_kind("phony")
+    set_default(true)
+    set_group("workspace")
+    on_build(function ()
+        print("EGP xmake workspace: select an explicit target.")
+        print("  egp-editor        Verified local editor + matching GodotSharp bundle")
+        print("  egp-engine        Native Mono editor")
+        print("  egp-sdk           Matching managed API/tools/SDK")
+        print("  egp-base          Required addons (isolated outputs)")
+        print("  egp-native-tests  Socket-free native fixtures")
+        print("  egp-project       Managed project consumer")
+        print("  egp-fbx2gltf / egp-fbx2gltf-install  Windows x64 converter")
+        print("  egp-project-import  Build and import an isolated consumer")
+        print("  egp-sdk-source-generator-tests  Explicit Linux SDK tests")
+        print("  egp-docs / egp-website  External documentation/site compilers")
+        print("Migration status and prerequisites: README.md and .egp-data/coordination/XMAKE-MIGRATION.md")
+    end)
+target_end()

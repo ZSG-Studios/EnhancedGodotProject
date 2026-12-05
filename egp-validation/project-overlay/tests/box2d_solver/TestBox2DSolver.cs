@@ -35,6 +35,7 @@ public partial class TestBox2DSolver : Node
             World(Weld);
             World(MotionLock);
             World(Wheel);
+            World(WheelMotorEditRollback);
             World(CompoundMover);
             World(ChainMover);
             ReattachSharedShape();
@@ -254,6 +255,74 @@ public partial class TestBox2DSolver : Node
             Check("wheel lifetime: restored snapshot preserves the original joint and exact solver replay",
                 snapshot.Length > 0 && restored && api.JointIsValid(joint) && api.JointGetBodyB(joint) == body &&
                 reference != 0 && RunLoad() == reference);
+        }
+
+        private void WheelMotorEditRollback(long world)
+        {
+            const float originalTarget = 5;
+            const float editedTarget = -3;
+            const int branchTicks = 24;
+            long anchor = Circle(world, Vector2.Zero, false), body = Circle(world, Vector2.Zero);
+            long joint = Joint(world, api.DefaultWheelJointDef(), anchor, body, api.WheelJointCreate);
+            api.WheelJointEnableSpring(joint, false);
+            api.WheelJointSetLimits(joint, -15, 30);
+            api.WheelJointEnableLimit(joint, true);
+            api.WheelJointSetMaxMotorTorque(joint, 10_000_000);
+            api.WheelJointSetTargetMotorSpeed(joint, originalTarget);
+            api.WheelJointEnableMotor(joint, true);
+            api.BodySetLinearVelocity(body, new Vector2(120, 0));
+            for (int i = 0; i < 48; i++)
+                StepUnderLoad();
+            context.Require(Near(api.BodyGetPosition(body).X, 30, 1.5f) &&
+                Near(api.BodyGetAngularVelocity(body), originalTarget, 0.1f),
+                "wheel edit rollback: snapshot is taken with the suspension loaded against the stop and the motor warm");
+
+            byte[] snapshot = api.WorldGetSnapshot(world);
+            context.Require(snapshot.Length > 0, "wheel edit rollback: captured the warm snapshot");
+
+            for (int i = 0; i < branchTicks; i++)
+                StepUnderLoad();
+            float uneditedSpin = api.BodyGetAngularVelocity(body);
+
+            context.Require(api.WorldRestoreFromSnapshot(world, snapshot),
+                "wheel edit rollback: restore warm baseline before applying the edit");
+            long[] first = ReplayMotorEdit();
+            Check("wheel edit rollback: live target reversal changes the loaded motor response",
+                Near(uneditedSpin, originalTarget, 0.1f) && Near(api.BodyGetAngularVelocity(body), editedTarget, 0.1f) &&
+                Near(api.BodyGetPosition(body).X, 30, 1.5f) &&
+                Near(api.WheelJointGetTargetMotorSpeed(joint), editedTarget, 0.001f));
+
+            context.Require(api.WorldRestoreFromSnapshot(world, snapshot),
+                "wheel edit rollback: restore the same warm snapshot after the edit");
+            context.Require(api.JointIsValid(joint) && api.BodyIsValid(anchor) && api.BodyIsValid(body) &&
+                api.JointGetBodyA(joint) == anchor && api.JointGetBodyB(joint) == body,
+                "wheel edit rollback: restore preserves the original joint and both body handles");
+            Check("wheel edit rollback: restore reinstates the original motor target before replay",
+                Near(api.WheelJointGetTargetMotorSpeed(joint), originalTarget, 0.001f) &&
+                Near(api.BodyGetAngularVelocity(body), originalTarget, 0.1f));
+            long[] replay = ReplayMotorEdit();
+            Check("wheel edit rollback: the same timed edit and load reproduce every step hash",
+                first.Any(hash => hash != 0) && first.SequenceEqual(replay));
+
+            void StepUnderLoad()
+            {
+                api.BodyApplyForceToCenter(body, new Vector2(2400, 0));
+                api.BodyApplyTorque(body, 2000);
+                api.WorldStep(world, Step);
+            }
+
+            long[] ReplayMotorEdit()
+            {
+                var trace = new long[branchTicks];
+                for (int i = 0; i < trace.Length; i++)
+                {
+                    if (i == 6)
+                        api.WheelJointSetTargetMotorSpeed(joint, editedTarget);
+                    StepUnderLoad();
+                    trace[i] = api.WorldGetStateHash(world);
+                }
+                return trace;
+            }
         }
 
         private void CompoundMover(long world)

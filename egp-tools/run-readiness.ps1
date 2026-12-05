@@ -3,12 +3,17 @@ param(
   [string[]]$Check,
   [switch]$SkipBuild,
   [switch]$NoRestore,
-  [string]$ProjectPath
+  [string]$ProjectPath,
+  [string]$EditorPath,
+  [string]$Xmake
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$project = & (Join-Path $PSScriptRoot 'resolve-test-project.ps1') -ProjectPath $ProjectPath -SkipBuild:$SkipBuild -NoRestore:$NoRestore
+$runtimeBuild = $null
+try {
+if ($NoRestore -and !$ProjectPath) { throw 'Pass -ProjectPath to an existing staged project for -NoRestore.' }
+$project = & (Join-Path $PSScriptRoot 'resolve-test-project.ps1') -ProjectPath $ProjectPath -SkipBuild:$SkipBuild -NoRestore:$NoRestore -Packaged:(!$SkipBuild)
 $scenes = [ordered]@{
   'ecs-physics' = @{ Path = 'tests/test_ecs_physics.tscn'; Cap = 600; Success = '^\[ecs-physics\] ([1-9]\d*)/\1 passed\s*$' }
   'rollback-2d' = @{ Path = 'tests/test_rollback.tscn'; Cap = 1200; Success = '^\[rollback\] ALL PASSED\s*$' }
@@ -27,12 +32,12 @@ $logRoot = Join-Path $root ('.egp-data/logs/readiness/' + [guid]::NewGuid().ToSt
 New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
 Write-Host "Readiness logs: $logRoot"
 if (-not $SkipBuild) {
-  $buildArgs = @('build', (Join-Path $project 'egp-project.csproj'), '-nologo', '-v', 'minimal', '--no-incremental')
-  if ($NoRestore) {
-    $buildArgs += '--no-restore'
-  }
-  & dotnet @buildArgs | Tee-Object -FilePath (Join-Path $logRoot 'build.log')
-  if ($LASTEXITCODE -ne 0) { exit 2 }
+  try {
+    $runtimeBuild = & (Join-Path $PSScriptRoot 'xmake/docs/build-runtime-project.ps1') -ProjectPath $project -EditorPath $EditorPath -Xmake $Xmake -NoRestore:$NoRestore
+    $project = $runtimeBuild.RuntimeProject
+    $EditorPath = $runtimeBuild.Editor
+    Copy-Item -LiteralPath (Join-Path $runtimeBuild.LogPath 'build.log') -Destination (Join-Path $logRoot 'build.log')
+  } catch { Write-Warning $_; exit 2 }
 }
 
 $failures = 0
@@ -42,7 +47,7 @@ foreach ($id in $Check) {
   $logPath = Join-Path $logRoot "$id.log"
   Write-Host "`n=== $id ==="
   try {
-    & (Join-Path $PSScriptRoot 'run-test.ps1') -Scene $scene.Path -FrameCap $scene.Cap -LogPath $logPath -ProjectPath $project -SkipBuild
+    & (Join-Path $PSScriptRoot 'run-test.ps1') -Scene $scene.Path -FrameCap $scene.Cap -LogPath $logPath -ProjectPath $project -SkipBuild -EditorPath $EditorPath
     $code = $LASTEXITCODE
   } catch {
     Write-Warning $_
@@ -67,3 +72,7 @@ $passedScenes = $Check.Count - $failures
 Write-Host "[readiness] $passedScenes/$($Check.Count) scenes passed ($assertions checks in passing scenes)"
 if ($failures -gt 0) { exit 1 }
 exit 0
+
+} finally {
+  if ($null -ne $runtimeBuild) { $runtimeBuild.Lease.Dispose() }
+}

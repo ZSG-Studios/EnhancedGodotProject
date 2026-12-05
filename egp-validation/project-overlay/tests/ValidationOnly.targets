@@ -8,4 +8,17 @@
   <ItemGroup Condition="!Exists('$(MSBuildProjectDirectory)/addons/gde_glaze/csharp/GlazeJSON.cs') Or !Exists('$(MSBuildProjectDirectory)/addons/gde_glaze/csharp/GlazeBEVE.cs')">
     <Compile Remove="tests/glaze/GlazeVariantWireLevel.cs" />
   </ItemGroup>
+  <!-- Optional native bindings are generated only for installed manifests. -->
+  <PropertyGroup Condition="Exists('$(MSBuildProjectDirectory)/addons/gde_glaze/bin/gde_glaze.gdextension')">
+    <DefineConstants>$(DefineConstants);EGP_OPTIONAL_GLAZE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="Exists('$(MSBuildProjectDirectory)/addons/gde_fastnoise2/bin/gde_fastnoise2.gdextension')">
+    <DefineConstants>$(DefineConstants);EGP_OPTIONAL_FASTNOISE2</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="Exists('$(MSBuildProjectDirectory)/addons/gde_gpui/bin/gde_gpui.gdextension')">
+    <DefineConstants>$(DefineConstants);EGP_OPTIONAL_GPUI</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="!Exists('$(MSBuildProjectDirectory)/addons/gde_glaze/bin/gde_glaze.gdextension') Or !Exists('$(MSBuildProjectDirectory)/addons/gde_fastnoise2/bin/gde_fastnoise2.gdextension')">
+    <Compile Remove="tests/TestGeneratedBindings.cs" />
+  </ItemGroup>
 </Project>

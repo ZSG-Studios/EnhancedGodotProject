@@ -16,9 +16,10 @@ public partial class EgpDemo
         _link.InputReceived += HandleRemoteInput;
         _link.StateReceived += ApplyRemoteState;
         _link.CalibrationReceived += ApplyRemoteCalibration;
+        InitializeSwarm();
         _networkStatus = _link.Status;
         if (!_link.IsAuthority)
-            _keys.Text = "WASD / ARROWS  Drive     E  Use     C  Pulse     M  Mute     TAB  Records";
+            _keys.Text = "MOUSE  Aim     WASD  Drive     E  Use     C  Pulse     M  Mute     TAB  Records";
         PublishRun();
     }
 
@@ -68,9 +69,10 @@ public partial class EgpDemo
         if (_receivedState && delta.LengthSquared() > 0.02f)
             _roverModel.Rotation = new Vector3(0, Mathf.Atan2(-delta.X, -delta.Y), 0);
 
+        Run.Rover = new Vector3(x, 0.04f, z);
+        if (!_receivedState || delta.LengthSquared() > 100f)
+            _rover.Position = Run.Rover;
         _receivedState = true;
-        _rover.Position = new Vector3(x, 0.04f, z);
-        Run.Rover = _rover.Position;
         Run.Recovered = recovered;
         Run.Calibrated = calibrated;
         Run.Complete = complete;

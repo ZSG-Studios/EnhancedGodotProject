@@ -1,73 +1,31 @@
-# EGP workspace operating guide
+# Contributing to EnhancedGodotProject
 
-## Coordination and ownership
+## Repository layout
 
-- `EGP-Coordinator` (`01a23696-b627-7361-a287-3ca889ff2f76`) owns intake, assignment, conflict resolution, readiness and promotion decisions, and user-facing closeout.
-- The worker chats are `EGP-WORKER-1`, `EGP-WORKER-2`, `EGP-WORKER-3`, `EGP-WORKER-4`, `EGP-WORKER-5`, and `EGP-WORKER-6`. Assign one owner per deliverable. `EGP-WORKER-5` owns upstream tracking across EGP extensions. `EGP-WORKER-6` owns GitHub management and reviewed publication. Other assignments follow the coordinator's current dispatch.
-- Check active assignments before starting. Reuse the responsible chat where possible, use a subagent for scoped delegated work when allowed, and create a user-owned chat only when the user explicitly requests one. Dispatch independent work in parallel where possible.
-- Before editing or regenerating a shared file, binding, API, build output, dependency, or Git ref, report the overlap and proposed owner and order to `EGP-Coordinator`. Continue independent work while it resolves the conflict. Route scope changes and cross-project requests through the coordinators.
-- The coordinator's 30-second worker-health heartbeat checks assigned work. A worker with no open assignment or a completed closeout is idle. An assigned worker with no progress, expected result, or known dependency is a candidate for follow-up. Check the latest activity first. A running build, a documented wait, or a pending approval calls for follow-up only when something changes or action is due. Report changes and required actions, deduplicate wakeups, and use the existing checker.
+The integration root records exact child commits. `egp-engine` owns the engine/editor/Mono SDK, `egp-gde` owns first-party addons and EGP-CPP integration, `egp-tools` owns shared build/validation/packaging helpers, `egp-project` owns its consumer, and `egp-validation` owns isolated fixtures. Documentation and website sources are separate child repositories. Read technical guides in the subtree you change.
 
-## Worker closeout
+## Build and generated data
 
-- Send one explicit final status when the assignment is done or a concrete blocker prevents further progress. Include what shipped and where, exact verification and results, remaining gaps, and the next owner or action if applicable.
-- Send it as one informational message requiring no reply to `EGP-Coordinator`. Verify the human user authorized direct messages, using `read_thread` on the coordinator chat when needed. If direct delivery or authorization cannot be verified, leave the final status in your own worker chat for collection.
-- Deliver any handoff another active assignment needs before closing. After final status, stop work, polling, and rebuilds for the assignment. A preview the user asked to leave running may continue without worker monitoring.
-- The coordinator checks results against the entire request and keeps any follow-up open until verified or concretely blocked. Handoffs identify ownership and evidence.
+Use the root `xmake.lua` entrypoint and explicit targets documented in README.md. First-party orchestration uses xmake. Retained third-party CMake/Ninja/native build files are vendor backends; required .NET `.csproj`, `.props`, `.targets` and package metadata remain product inputs. Preserve exact source/package pins; upgrades are separately reviewed changes.
 
-## Repositories and checkout layout
+Keep all generated builds, caches, API/glue, logs and scratch consumers under the owning project's `.egp-data`. Keep sources separate from outputs and use isolated platform/mode configuration directories. Never overwrite an artifact loaded by a running editor or another consumer. Preserve starting changes and immutable matching editor/SDK/API/addon cohorts; do not install into a live game by default.
 
-| Canonical path | Responsibility |
-| --- | --- |
-| Workspace root | `ZSG-Studios/EnhancedGodotProject` integrates the pinned repositories, game project, shared tools, and workspace guides |
-| `egp-engine` | `ZSG-Studios/EGP-Engine`, the engine, editor and .NET SDK fork |
-| `egp-gde` | `ZSG-Studios/EGP-GDE`, first-party extensions, wrappers, managed compat layers, tests and nested vendor pins |
-| `egp-docs` | `ZSG-Studios/EGP-Docs`, the documentation source fork |
-| `egp-website` | `ZSG-Studios/EGP-Website`, the official website source fork with `godotengine/godot-website` as upstream |
-| `egp-project` | The tracked production game project for Signal Recovery |
-| `egp-validation` | Versioned validation overlay and legacy fixtures prepared in a disposable game copy |
-| `egp-tools` | Shared engine, SDK, addon, binding, bootstrap, readiness, and archive tooling |
-| `.egp-data` | Local generated data at the workspace root |
+## Supported technical scope
 
-- The lowercase names are the canonical checkout target. During the live transition, confirm actual paths before acting. Legacy checkouts may still use `egodot`, `godot-gdext`, `godot-docs`, `godot-website`, `egodot-project`, and `tools`. Coordinate live moves, cache resets, and addon replacements with the running editor or preview owner.
-- Use genuine Git submodules and exact revisions for the integration repo and nested vendor pins. The root owns the workspace wiring. `MODULES.md` and Git links record the published pins. Core and optional reference checkouts can be initialized separately.
-- Use `main` for ongoing development across the integration repo and EGP forks. Create release tags, release branches, or release artifacts only for a coordinated release after validation. Publish GDE and other child commits before advancing the root gitlinks. Use reviewed fast-forwards and preserve upstream credit and public history. Repository deletion and website deployment require separate authorization.
-- Publish reviewed first-party source, reproducible build inputs and docs, and required attribution and license files. Keep paid or private assets, secrets, host-specific workspace configuration, generated binaries, caches, logs, and archives local. Review each staged diff and dependency pin. Keep internal coordination notes local unless publishing a sanitized copy is assigned.
-- Keep documentation and workflow guides in Markdown. Website work covers source and upstream tracking. Coordinate live site changes separately.
+Linux x86_64 uses Vulkan; Windows x64 uses Direct3D12. Apple Silicon Metal is platform policy and requires its own qualification. Preserve intentional removal of GDScript, OpenGL, Android, iOS, web and core engine networking unless a separately reviewed feature change restores them. The dummy driver supports headless fixtures and servers.
 
-## DarkWorksProject handoff
+Box2D and Box3D provide physics servers; Friflo ECS and LiteNet integrations own their documented gameplay/replication contracts. Prefer exact upstream dependency pins and minimal first-party integration changes. EGP-CPP bindings use the API generated by the matching editor, not an unrelated prebuilt API.
 
-- DarkWorksProject (DWP) uses EGP as its base engine. DWP owns its game, asset pipeline, asset-specific tools, and game integration. EGP owns the shared engine, SDK, addons, and integration tooling in `egp-tools`.
-- Asset transfers are local workspace operations. Coordinate source ownership, destination, authorship, licensing, and validation before moving. Preserve raw inputs, authored tools and fixtures, and required recovery copies. Keep EGP base builds independent of DWP's local or paid assets.
-- DWP uses root `.dw-data` for generated builds, validation, caches, logs, and archives. EGP keeps its own root `.egp-data`. Keep authored assets and reference inputs in the owning project.
-- For DWP handoffs, identify the latest published compatible EGP root, editor, SDK, GDE and EGP-CPP revisions and the matching Windows artifacts and readiness evidence. DWP installs physical copies under its own .dw-data/cache/dwp-egp and verifies them with its own project before activation. Use the adjacent EGP checkout as a build and verification input only. Running DarkWorks must use its local editor, SDK and addons.
-- `DWP-Coordinator` (`01a2373d-cccf-7500-a373-5496b80799e8`) sends reproducible engine, SDK, addon, and shared tooling issues to `EGP-Coordinator`. Include pins, reproduction steps, and relevant logs. EGP triages, fixes, and verifies shared changes. `EGP-Coordinator` returns the GitHub ref, compatible engine and tool pins, and verification results.
+## Verification and safe execution
 
-## Engine, GDE, and upstream boundaries
+Implement small changes and run their nearest decisive compile/consumer checks. Reuse unchanged compatible evidence; do not repeat clean builds or broad matrices without changed inputs, a failure or an unresolved required gate. Record exact source/configuration/dependency identity, commands, exit status and physical artifact hashes. Compile, headless, GPU and packaged results establish separate scopes; do not claim a runtime pass from exit0 with ERROR diagnostics.
 
-- The EGP test matrix uses the matching Godot 4.8 Mono EGP editor and SDK with .NET 10. Downstream users may adapt the source to another engine under the component licenses.
-- Use the EGP-CPP fork pinned at `egp-gde/godot-cpp`. Generate the engine API from the matching editor into `.egp-data/cache/godot-api`, keyed to the editor binary. Keep generated API dumps out of the EGP-CPP source diff.
-- Prefer exact, clean upstream pins for other native libraries. Keep compatibility code, bindings, tests, and integration in their owning EGP-GDE modules. For an essential capability that the upstream API cannot supply, such as Box3D snapshots, keep the smallest EGP-owned patch, verify the exact base revision, and apply it to disposable build sources. Document the capability, revision, patch, and tests with the module.
-- Preserve intentional engine removals during upstream updates, including GDScript, OpenGL, Android, iOS, web, and engine networking. Maintain the required SDK and platform support.
-- Box2D and Box3D provide physics servers. Friflo ECS owns gameplay state. LiteNet provides transport, Friflo-LiteNet replicates entities, and BoxLN handles physics rollback. LimboAI and Opus are required base addons. Glaze, FastNoise2, and GPUI are optional.
+Use isolated eligible machines for editor import or network tests. Windows user-desktop checks remain socket-free and must not steal focus. Preserve active sessions, processes, shared services and consumer artifacts. A build/output has one writer through terminal completion or an explicit safe ownership transfer.
 
-## Windows clean build and readiness
+GitHub Actions are intentionally disabled for this source publication. Do not enable or dispatch workflows or deploy the website as a side effect of a build or source push. Local receipt-bound xmake validation remains the verification path.
 
-- Workers and automations on the user's Windows desktop run only socket-free checks unless `EGP-Coordinator` explicitly schedules a network run. Prefer a separate CI runner or test machine for network runs. This includes tests that use only localhost. Keep Windows Firewall allowances as configured and avoid background debugger or QA jobs that open sockets on the user's desktop. Manual loopback play is covered in the [Signal Recovery guide](egp-project/demos/egp_demo/README.md#loopback-play).
-- Verify in an isolated clean checkout with exact root, engine, GDE, EGP-CPP, and vendor pins. Use the x64 Visual Studio Developer Command Prompt, Windows SDK, .NET 10, Python with `python -m pip install scons zstandard`, CMake, and Ninja. See the root README for engine inputs, Mono glue, local packages, and explicit Windows SDK paths when detection fails.
-- Initialize the base submodules. Build the matching EGP editor and SDK under `egp-engine/bin` or record the exact separately built artifacts you reuse. Use a fresh restore cache or verify the SDK package hashes when separate engine builds carry the same SDK version.
-- Run `egp-tools/build-gdext.bat base debug` from the workspace root. The matching editor's first `--headless --path egp-project --import` registers the installed native manifests after install or clearing `.godot`.
-- Prepare a validation project under `.egp-data/tests` and run `egp-tools/run-readiness.ps1 -ProjectPath $validationProject` from the workspace root. It rebuilds the C# project and requires completion and successful exit for each selected scene. Use native CTest and focused runtime fixtures for affected modules. After shared binding changes, run `egp-tools/gen-csharp-bindings.bat` against the tested addon set and verify the bindings in the project.
-- Record the exact revisions, engine version and SDK, configuration, commands, exit codes, test totals, actual warnings and errors, and log paths. Say which steps ran from source and which reused artifacts. Claim a compiler warning total after a real rebuild.
-- Use `.egp-data/build` for build output, `.egp-data/tests` for scratch projects and validation clones, `.egp-data/cache` for caches, `.egp-data/logs` for logs, and `.egp-data/archive` for reversible archival. Maintain the editor and SDK under the engine's `bin`, installed addons under the game's `addons`, and the game's import and managed runtime state in `.godot`.
-- Use `egp-tools/archive-generated-data.ps1` to preview or recover known generated paths. Verify paths and ownership before cleanup. Preserve authored data, licenses, active worktrees, path-bound caches needed for recovery, and binaries loaded by a live editor or preview.
+## Source review and attribution
 
-## Automation and promotion
+Preserve upstream authorship, copyright, licenses and required notices. Review exact child refs, additions/deletions, modes and line endings. Publish child commits before advancing integration gitlinks; never invent ancestry or substitute SHA256 artifact hashes for Git commit IDs. Missing source files require explicit disposition rather than automatic deletion.
 
-- Every six hours, the upstream sync automation fetches, integrates, and tests in a dedicated worktree under `.egp-data/tests/upstream` with logs under `.egp-data/logs/upstream`. Include affected tests and base readiness. `EGP-Coordinator` owns promotion. The sync run makes no pushes.
-- Every 30 minutes, the separate reviewed publication automation commits and pushes ready source changes, skipping when there is nothing ready. It performs no upstream fetch or integration.
-- The app owns both schedules and the 30-second worker-health checker. Reuse the existing automations and report meaningful changes.
-
-## Request-specific preview
-
-- The Dec 2, 2026 LimboAI and Opus validation calls for a watchable fullscreen preview at 2560×1440 with the frame rate uncapped and VSync off. The assigned preview worker owns launch for this request.
+Keep generated binaries/packages/caches/logs, credentials, SSH or private host configuration, paid/private assets and internal coordination records out of public source. Never publish an internal review archive wholesale. Optional dependency availability does not establish redistribution rights. Website deployment and live-project activation require their own explicit scope.

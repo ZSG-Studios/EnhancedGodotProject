@@ -1,0 +1,178 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "module": "box2d",
+      "target": "egp-test-box2d-body",
+      "source": "egp-gde/gde-box2d/tests/native_body_test.cpp",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "status": "implemented",
+      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
+    },
+    {
+      "module": "box2d",
+      "target": "egp-test-box2d-cast",
+      "source": "egp-gde/gde-box2d/tests/native_cast_test.cpp",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "status": "implemented",
+      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
+    },
+    {
+      "module": "box2d",
+      "target": "egp-test-box2d-dynamictree",
+      "source": "egp-gde/gde-box2d/tests/native_dynamictree_test.cpp",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "status": "implemented",
+      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
+    },
+    {
+      "module": "box2d",
+      "target": "egp-test-box2d-joints",
+      "source": "egp-gde/gde-box2d/tests/native_joints_test.cpp",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "status": "implemented",
+      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
+    },
+    {
+      "module": "box2d",
+      "target": "egp-test-box2d-shape",
+      "source": "egp-gde/gde-box2d/tests/native_shape_test.cpp",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "status": "implemented",
+      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
+    },
+    {
+      "module": "box2d",
+      "target": "egp-test-box2d-simulation_regression",
+      "source": "egp-gde/gde-box2d/tests/native_simulation_regression_test.cpp",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "status": "implemented",
+      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
+    },
+    {
+      "module": "box2d",
+      "target": "egp-test-box2d-world",
+      "source": "egp-gde/gde-box2d/tests/native_world_test.cpp",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "status": "implemented",
+      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
+    },
+    {
+      "module": "box3d",
+      "target": "egp-test-box3d-integration",
+      "source": "egp-gde/gde-box3d/tests/box3d_integration_tests.cpp",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "status": "implemented",
+      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
+    },
+    {
+      "module": "box3d",
+      "target": "egp-test-box3d-native",
+      "source": "egp-gde/gde-box3d/tests/native_api_test.cpp",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "status": "implemented",
+      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
+    },
+    {
+      "module": "opus",
+      "target": "egp-test-opus",
+      "source": "egp-gde/gde-opus/tests/test_opus.cpp",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "status": "implemented",
+      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
+    },
+    {
+      "module": "glaze",
+      "target": "egp-test-glaze",
+      "source": "egp-gde/gde-glaze/tests/test_glaze.cpp",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "status": "implemented",
+      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
+    },
+    {
+      "module": "glaze",
+      "target": "egp-test-glaze-formats",
+      "source": "egp-gde/gde-glaze/tests/test_glaze_formats.cpp",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "status": "implemented",
+      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
+    },
+    {
+      "module": "fastnoise2",
+      "target": "egp-test-fastnoise2",
+      "source": "egp-gde/gde-fastnoise2/tests/test_fastnoise2.cpp",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "status": "implemented",
+      "acceptance": "Linux public fixture/check passes all5groups via validation alias",
+      "enabled_by": "egp_validation_optional=fastnoise2",
+      "validation_target": "egp-validation-optional-check",
+      "native_owner": "EGP-WORKER-2 public fixture graph"
+    },
+    {
+      "module": "gpui",
+      "target": "egp-test-gpui",
+      "source": "egp-gde/gde-gpui/tests/test_gpui.cpp",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "status": "implemented",
+      "acceptance": "Linux direct public core/fixture/check passes via validation alias; Windows native window execution requires separate scheduling",
+      "enabled_by": "egp_validation_optional=gpui",
+      "validation_target": "egp-validation-optional-check",
+      "native_owner": "EGP-WORKER-2 public fixture graph"
+    },
+    {
+      "module": "duckdb",
+      "target": "egp-test-duckdb",
+      "source": "egp-gde/gde-duckdb/tests/test_database.cpp",
+      "platforms": [
+        "windows"
+      ],
+      "status": "implemented",
+      "acceptance": "Public Windows fixture/core/runtime graph; x64 normalization and pinned DLL/license staging verified, real Windows native runtime remains Worker7",
+      "enabled_by": "egp_validation_optional=duckdb",
+      "validation_target": "egp-validation-optional-check",
+      "native_owner": "EGP-WORKER-2 public fixture graph"
+    }
+  ]
+}

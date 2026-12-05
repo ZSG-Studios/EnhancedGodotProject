@@ -1,0 +1,132 @@
+{
+  "schema": 1,
+  "project": "egp_fbx2gltf",
+  "version": "0.1.0",
+  "platforms": [
+    "windows"
+  ],
+  "architectures": [
+    "x64",
+    "x86_64"
+  ],
+  "languages": [
+    "c11",
+    "cxx20"
+  ],
+  "msvc_runtime": {
+    "debug": "MDd",
+    "release": "MD"
+  },
+  "converter_sources": [
+    "src/main.cpp",
+    "src/converter.cpp",
+    "src/writer.cpp",
+    "src/materials.cpp",
+    "src/animation.cpp"
+  ],
+  "benchmark_sources": [
+    "bench/writer_baselines.cpp"
+  ],
+  "engine_sources": [
+    "thirdparty/ufbx/ufbx.c",
+    "thirdparty/meshoptimizer/allocator.cpp",
+    "thirdparty/meshoptimizer/indexcodec.cpp",
+    "thirdparty/meshoptimizer/indexgenerator.cpp",
+    "thirdparty/meshoptimizer/tangentspace.cpp",
+    "thirdparty/meshoptimizer/vcacheoptimizer.cpp",
+    "thirdparty/meshoptimizer/vertexcodec.cpp",
+    "thirdparty/meshoptimizer/vfetchoptimizer.cpp"
+  ],
+  "system_links": [
+    "windowscodecs",
+    "ole32",
+    "psapi"
+  ],
+  "dependencies": [
+    {
+      "id": "rapidjson",
+      "archive": "rapidjson-1.1.0.tar.gz",
+      "url": "https://codeload.github.com/Tencent/rapidjson/tar.gz/refs/tags/v1.1.0",
+      "sha256": "bf7ced29704a1e696fbccf2a2b4ea068e7774fa37f6d7dd4039d0787f8bed98e",
+      "backend": "xmake-native-vendor-sources",
+      "optional": false
+    },
+    {
+      "id": "yyjson",
+      "archive": "yyjson-0.12.0.tar.gz",
+      "url": "https://codeload.github.com/ibireme/yyjson/tar.gz/refs/tags/0.12.0",
+      "sha256": "b16246f617b2a136c78d73e5e2647c6f1de1313e46678062985bdcf1f40bb75d",
+      "backend": "xmake-native-vendor-sources",
+      "optional": false
+    },
+    {
+      "id": "cgltf",
+      "archive": "cgltf-1.15.tar.gz",
+      "url": "https://codeload.github.com/jkuhlmann/cgltf/tar.gz/refs/tags/v1.15",
+      "sha256": "84e352092e5cd6aab7f66de62ddb66beb5e6f18d412ca9d12950d7a55bfef25a",
+      "backend": "xmake-native-vendor-sources",
+      "optional": true
+    },
+    {
+      "id": "fastgltf",
+      "archive": "fastgltf-1.0.1.tar.gz",
+      "url": "https://codeload.github.com/spnda/fastgltf/tar.gz/refs/tags/v1.0.1",
+      "sha256": "8399c5ed2cd90d0aef0704e65c02be59f866a9baf56bdc310cb647a6744ead94",
+      "backend": "xmake-native-vendor-sources",
+      "optional": true
+    },
+    {
+      "id": "simdjson",
+      "archive": "simdjson-5.1.0.tar.gz",
+      "url": "https://codeload.github.com/simdjson/simdjson/tar.gz/refs/tags/v5.1.0",
+      "sha256": "f413941e66142ade07adfca7c277f092f020560ea971db33414d95170afe93c4",
+      "backend": "xmake-native-vendor-sources",
+      "optional": true
+    },
+    {
+      "id": "simdutf",
+      "archive": "simdutf-9.0.0.tar.gz",
+      "url": "https://codeload.github.com/simdutf/simdutf/tar.gz/refs/tags/v9.0.0",
+      "sha256": "fd2ce975f29809a975a8da8843cfb3a7265af3f71be548f199d23cf65e101764",
+      "backend": "xmake-native-vendor-sources",
+      "optional": true
+    }
+  ],
+  "vendor_sources": {
+    "yyjson": [
+      "src/yyjson.c"
+    ],
+    "simdjson": [
+      "singleheader/simdjson.cpp"
+    ],
+    "simdutf": [
+      "src/simdutf.cpp"
+    ],
+    "fastgltf": [
+      "src/base64.cpp",
+      "src/crc32.cpp",
+      "src/exporter.cpp",
+      "src/io.cpp",
+      "src/parser.cpp",
+      "src/uri.cpp",
+      "src/validate.cpp"
+    ]
+  },
+  "legacy_options": {
+    "EGP_FBX_BUILD_WRITER_BASELINES": false,
+    "SIMDUTF_TESTS": false,
+    "SIMDUTF_TOOLS": false,
+    "SIMDUTF_ICONV": false,
+    "FASTGLTF_ENABLE_INSTALL": false,
+    "FASTGLTF_DOWNLOAD_SIMDJSON": false,
+    "FASTGLTF_DOWNLOAD_SIMDUTF": false,
+    "FASTGLTF_USE_64BIT_FLOAT": false
+  },
+  "network": false,
+  "license_install": {
+    "thirdparty/ufbx/LICENSE": "ufbx-LICENSE",
+    "thirdparty/meshoptimizer/LICENSE.md": "meshoptimizer-LICENSE.md",
+    "rapidjson/license.txt": "rapidjson-LICENSE",
+    "yyjson/LICENSE": "yyjson-LICENSE"
+  }
+}

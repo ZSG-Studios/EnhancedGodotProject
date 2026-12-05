@@ -233,20 +233,37 @@ $contextOnly = @(
         }
     }
 )
-$nativeOnly = @(
-    foreach ($module in Get-ChildItem -LiteralPath (Join-Path $Workspace 'egp-gde') -Directory -Filter 'gde-*') {
-        $cmake = Join-Path $module.FullName 'CMakeLists.txt'
-        if (!(Test-Path -LiteralPath $cmake -PathType Leaf)) { continue }
-        if (Select-String -LiteralPath $cmake -Pattern '^\s*(gde_add_tests|add_test)\s*\(') { $module.Name }
+$nativeManifestPath = Join-Path $Workspace 'egp-tools/xmake/validation/native-tests.json'
+$nativeManifest = Read-Json $nativeManifestPath
+if ($nativeManifest.version -ne 1 -or !$nativeManifest.ContainsKey('tests')) {
+    throw 'Expected version 1 xmake native test manifest with explicit registrations.'
+}
+$nativeTargets = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($test in $nativeManifest.tests) {
+    if ($test.module -cnotmatch '^[a-z][a-z0-9-]*$' -or
+        $test.target -cnotmatch '^egp-test-[a-z0-9_-]+$' -or !$nativeTargets.Add($test.target) -or
+        $test.source -cnotmatch '^egp-gde/gde-[a-z0-9-]+/tests/[^\\:]+$' -or
+        $test.source.Split('/') -contains '..' -or
+        !$test.source.StartsWith("egp-gde/gde-$($test.module)/tests/", [StringComparison]::Ordinal) -or
+        !(Test-Path -LiteralPath (Join-Path $Workspace $test.source) -PathType Leaf) -or
+        $test.status -cnotin 'implemented','pending','unsupported' -or
+        !$test.platforms.Count -or @($test.platforms | Where-Object { $_ -cnotin 'linux','windows','macosx' }).Count) {
+        throw "Invalid xmake native test registration '$($test.target)'."
     }
-)
+}
+$nativeOnly = @($nativeManifest.tests | ForEach-Object { 'gde-' + $_.module } | Sort-Object -Unique)
 $report = [ordered]@{
     version=1; context=$Context; status=if($issues.Count){'failed'}else{'passed'}
     canonical_cases=@($cases.Values | Sort-Object {$_.id}); frozen_test_files_checked=$supportFilesChecked; live_native_manifests=$installed
-    runtime_native_manifests=$testedAddons; external_scene_contexts=$contextOnly; native_ctest_modules=$nativeOnly
+    runtime_native_manifests=$testedAddons; external_scene_contexts=$contextOnly; native_xmake_modules=$nativeOnly; native_test_manifest=$nativeManifestPath
+    # Version 1 report compatibility alias: registration inventory, not CTest execution.
+    native_ctest_modules=$nativeOnly
     issues=$issues.ToArray()
 }
 $json = $report | ConvertTo-Json -Depth 8
 if ($OutputPath) { $json | Set-Content -LiteralPath $OutputPath -Encoding utf8 } else { $json }
 if ($issues.Count) { exit 1 }
 exit 0
+
+
+

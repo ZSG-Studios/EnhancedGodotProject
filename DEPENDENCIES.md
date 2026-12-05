@@ -1,11 +1,15 @@
-# Dependency starting revisions
+# Dependencies and source identity
 
-These are local checkout bases observed during staging. All listed starting revisions resolve on the named public GitHub repositories. The [workspace module registry](MODULES.md) and [bootstrap configuration](egp-tools/public-dependencies.json) contain the current exact build pins and any remaining gaps. Entries marked Local changes describe the state at the starting revision. Both physics wrappers started from the Godot Box2D wrapper.
+This document separates historical source pins and staging observations from the exact migration source registry and verified local artifacts. [MODULES.md](MODULES.md) records the selected engine, GDE, EGP-CPP, docs and website commits. GitHub Actions are intentionally disabled. Hosted CI is neither required nor claimed.
 
-| Workspace path | Base revision | Upstream | Snapshot status |
+## Historical staging bases
+
+The table preserves the original staging observations and upstream credit. Its status column describes that historical snapshot, not current worktree cleanliness or a qualified release. Both physics wrappers started from the Godot Box2D wrapper. The canonical binding checkout is `egp-gde/godot-cpp`.
+
+| Workspace path | Base revision | Upstream | Status recorded at staging |
 | --- | --- | --- | --- |
 | egp-engine | 277de86547d2db2477cf1c3bc4135c801bb064d0 | https://github.com/godotengine/godot | Local changes |
-| godot-cpp | 327ba4aadfd28837d46d7524e8e69283b9af0c62 | https://github.com/godotengine/godot-cpp | Local changes |
+| egp-gde/godot-cpp | 327ba4aadfd28837d46d7524e8e69283b9af0c62 | https://github.com/godotengine/godot-cpp | Local changes |
 | egp-gde/gde-box2d | c5f55cb7dbc7362cb1941526a7d82b596cbb9b67 | https://github.com/erincatto/godot-box2d | Local changes |
 | egp-gde/gde-box2d/box2d | a394b5b698e40bdd3e14f005018deb44d7630f6c | https://github.com/erincatto/box2d | Clean locally |
 | egp-gde/gde-box3d | c5f55cb7dbc7362cb1941526a7d82b596cbb9b67 | https://github.com/erincatto/godot-box2d | Local changes |
@@ -20,8 +24,22 @@ These are local checkout bases observed during staging. All listed starting revi
 | egp-gde/gde-gpui/gpui-kit-cpp | ec33059bac28d51b166edc9c76ed8009492b7a4b | https://github.com/kjk/gpui-kit-cpp | Clean locally |
 | egp-gde/gde-gpui/gpui-kit-cpp-dist | f8fbf11d2a36cc0e9e7d2556438108d114663500 | https://github.com/kjk/gpui-kit-cpp-dist | Local changes |
 
-FastNoise2 uses the transitive [FastSIMD dependency](https://github.com/Auburn/FastSIMD/tree/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a) at `f7e9ce6fca475731c0a3c115ec29dcfd36886b2a`. Its CMake configuration handles that checkout.
+## xmake and pinned dependencies
 
-The active LiteNetLib source reference is a6d03e548b8d23308905431be6f2273a5c0f363, matching the source commit recorded by the LiteNetLib 2.1.5 NuGet package. The bundled notice comes from that commit.
+First-party engine, GodotSharp SDK, EGP-CPP, addons, consumers and packaging use the root `xmake.lua` graph. Select explicit targets such as `egp-editor`, `egp-base` and `egp-addon-bindings`; see [README.md](README.md). Retired first-party SCons/CMake/Make/Rake orchestration is excluded. The .NET compiler and product metadata remain required behind xmake.
 
-The active binding source is [EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP), pinned under `egp-gde/godot-cpp` to `327ba4aadfd28837d46d7524e8e69283b9af0c62`. The fork preserves its [original godotengine/godot-cpp upstream](https://github.com/godotengine/godot-cpp).
+Genuine third-party libraries retain their own build files and exact pins behind xmake adapters. CMake/Ninja are vendor backends. FastNoise2 retains [FastSIMD](https://github.com/Auburn/FastSIMD/tree/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a) at `f7e9ce6fca475731c0a3c115ec29dcfd36886b2a`; qualification supplies that exact transitive source without moving-pin acquisition.
+
+[EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP) preserves its [godotengine/godot-cpp upstream](https://github.com/godotengine/godot-cpp). Its historical published GDE pin is `327ba4aadfd28837d46d7524e8e69283b9af0c62`; this migration uses reviewed EGP-CPP commit `fdc751a87d4741e35b6fdaeda116f18f0ec0d5b1`. The matching editor generates the API consumed by bindings; a historical commit alone does not establish a new editor/API relation.
+
+## LiteNetLib package and source
+
+The tested managed runtime uses NuGet LiteNetLib **2.1.5**, whose recorded source is `aa6d03e548b8d23308905431be6f2273a5c0f363`, also the recovered published GDE gitlink. Retain that tested package/pin and matching notices. The preserved local reference checkout `f5a2ed752597b45e16e4afc575a98d331dfbbe2f` is seventeen commits ahead and was not used to build that accepted NuGet runtime. No reset or dependency upgrade is implied.
+
+Opus retains exact upstream pin `20d68ddd27e124a046f77b27c9cc7b97e9605044`. Its qualified input policy distinguishes the preserved working-byte tree, canonical Git blob tree and upstream-attribute checkout representation. EOL-only qualification does not authorize arbitrary whitespace/content changes, extra files or pin upgrades.
+
+## Local evidence and publication refs
+
+[README.md](README.md) records scoped local xmake editor/SDK/base/template, package/runtime, GPU and portable-proof verification. Named receipts bind exact source/configuration/dependencies and artifact hashes. These hashes are not Git commit IDs, and local passes do not qualify arbitrary inputs or broader gameplay.
+
+[MODULES.md](MODULES.md) records the exact migration commits and preserves recovered historical integration pins. Upstream engine content base `277de86547d2db2477cf1c3bc4135c801bb064d0` is a verified ancestor of fork baseline `cab6a34bc964c8a02826ebb274bcae42e46f0513`. Migration engine commit `8b7ca1e99b3d8c44ef2bed8c79d89f2622452fe7` preserves that fork baseline as its sole parent; the old integration engine pin is a separate historical identity. This does not reconstruct missing original workspace metadata or assert the original root/GDE parent. Root/nested gitlinks bind genuine child commits; preserve unchanged verified vendor pins, licenses and upstream attribution. GitHub Actions remain disabled; no hosted execution, website deployment or live project activation is implied by source publication.

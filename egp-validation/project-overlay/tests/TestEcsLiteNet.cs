@@ -41,7 +41,7 @@ public partial class TestEcsLiteNet : Node
         _client.SessionClosed += OnSessionClosed;
 
         if (!Check("the Friflo host listens on an assigned port",
-            _host.Host(_hostStore, 0) == Error.Ok && _host.ListenPort > 0))
+            _host.Host(_hostStore, 0, loopbackOnly: true) == Error.Ok && _host.ListenPort > 0))
         {
             Finish();
             return;

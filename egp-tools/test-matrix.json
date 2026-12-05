@@ -117,6 +117,12 @@
       "scene": "res://tests/box3d_script_contract/test_box3d_script_contract.tscn",
       "optional": false,
       "extension": "res://addons/gde_box3d/bin/gde_box3d.gdextension"
+    },
+    {
+      "id": "physics-api-boundaries",
+      "scene": "res://tests/physics_api_boundaries/test_physics_api_boundaries.tscn",
+      "optional": false,
+      "extension": "res://addons/gde_box3d/bin/gde_box3d.gdextension"
     }
   ]
 }

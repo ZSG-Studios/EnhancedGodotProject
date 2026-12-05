@@ -351,8 +351,12 @@ internal static partial class Box3DLevelFixtures
             tree.EnlargeProxy(proxy, expanded) && tree.GetAabb(proxy).Encloses(expanded) &&
             tree.GetRootBounds().Encloses(expanded));
         tree.Rebuild();
-        context.Check("tree rebuild clears moved state and reports allocated storage",
-            tree.ValidateNoMoved() && tree.GetByteCount() > 0 && tree.GetHeight() >= 0);
+        context.Check("full tree rebuild preserves valid structure, bounds and allocated storage",
+            tree.Validate() && tree.GetProxyCount() == 1 && tree.GetRootBounds().Encloses(expanded) &&
+            tree.GetByteCount() > 0 && tree.GetHeight() >= 0);
+        tree.Rebuild(false);
+        context.Check("incremental tree rebuild clears moved state",
+            tree.ValidateNoMoved());
         Vector3 origin = new(21, 21, 14);
         using var ray = tree.RayCast(origin, Vector3.Back * 12, 8, false);
         using var rayHits = ray["hits"].AsGodotArray();

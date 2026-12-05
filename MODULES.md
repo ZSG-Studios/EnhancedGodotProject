@@ -1,21 +1,58 @@
 # Workspace modules
 
-Development takes place on `main`. The root records exact checked-out commits as Git submodules. The [GDE source repository](https://github.com/ZSG-Studios/EGP-GDE) owns its native and managed vendor source links.
+This registry separates the exact reviewed migration commits from historical published pins and staging observations. Root and nested Git trees bind the actual child commits below. GitHub Actions are intentionally disabled; hosted CI is not a publication gate. Local artifact hashes are not Git commit IDs.
 
-| Workspace path | Repository | Branch | Pin |
-| --- | --- | --- | --- |
-| `egp-engine` | [EGP-Engine](https://github.com/ZSG-Studios/EGP-Engine/tree/main) | `main` | `64659649c6cb6c48d828199752a258cb8991b74a` |
-| `egp-gde` | [EGP-GDE](https://github.com/ZSG-Studios/EGP-GDE/tree/main) | `main` | `6fdcdb93247e0bd87aeb18ede6ccd1a78268b4c3` |
-| `egp-gde/godot-cpp` | [EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP/tree/main) | `main` | `327ba4aadfd28837d46d7524e8e69283b9af0c62` |
-| `egp-docs` | [EGP-Docs](https://github.com/ZSG-Studios/EGP-Docs/tree/main) | `main` | `16d004ad901c4a7cfdd9ab7d3418f72874997638` |
-| `egp-website` | [EGP-Website](https://github.com/ZSG-Studios/EGP-Website/tree/master) | `master` | `f3355ede33b4d92000c6c8d812125775f9fae475` |
+## Recovered published integration pins
 
-Run `git submodule update --init --recursive -- egp-engine egp-gde` to initialize the engine, GDE source, and GDE vendor submodules. The documentation and website are optional reference submodules available with `egp-tools/bootstrap-public.ps1 -IncludeReference`.
+The published integration commit `8d4aaa8f613e95f4ead8af1301babc3155b9b401` records the root gitlinks below. The EGP-CPP entry is the nested gitlink recorded by its GDE commit. These are historical published identities, not acceptance refs for the migrated root xmake graph.
 
-## GDE source and upstream vendors
+| Workspace path | Repository | Recorded pin |
+| --- | --- | --- |
+| `egp-engine` | [EGP-Engine](https://github.com/ZSG-Studios/EGP-Engine) | `64659649c6cb6c48d828199752a258cb8991b74a` |
+| `egp-gde` | [EGP-GDE](https://github.com/ZSG-Studios/EGP-GDE) | `6fdcdb93247e0bd87aeb18ede6ccd1a78268b4c3` |
+| `egp-gde/godot-cpp` | [EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP) | `327ba4aadfd28837d46d7524e8e69283b9af0c62` |
+| `egp-docs` | [EGP-Docs](https://github.com/ZSG-Studios/EGP-Docs) | `16d004ad901c4a7cfdd9ab7d3418f72874997638` |
+| `egp-website` | [EGP-Website](https://github.com/ZSG-Studios/EGP-Website) | `f3355ede33b4d92000c6c8d812125775f9fae475` |
 
-Each EGP extension owns its build and game-facing integration. For example, `egp-gde/gde-box2d` is an EGP CMake project and its `box2d` directory is a direct upstream Git submodule. Box3D and LimboAI follow the same layout. The shared `egp-gde/godot-cpp` links to [EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP), a fork of [godotengine/godot-cpp](https://github.com/godotengine/godot-cpp). The matching EGP editor generates the engine API outside the submodule checkout. FastNoise2 selects FastSIMD through its own pinned CMake dependency. LiteNet assemblies come from versioned NuGet packages, and the source submodules supply matching notices.
+Fork baseline `cab6a34bc964c8a02826ebb274bcae42e46f0513` differs from the historical integration engine pin. The preserved upstream content base `277de86547d2db2477cf1c3bc4135c801bb064d0` is a verified ancestor of that fork baseline. Migration engine commit `8b7ca1e99b3d8c44ef2bed8c79d89f2622452fe7` has the fork baseline as its sole parent, preserving the genuine lineage without a synthetic merge or history rewrite. These identities remain distinct; isolated source recovery does not reconstruct missing original workspace metadata or establish the original root/GDE parent.
 
-EGP-GDE replaces the earlier Box2D and Box3D wrapper, native Box3D, and LimboAI comparison forks in the active workspace. Those historical branches remain available independently. The [dependency inventory](DEPENDENCIES.md) records the earlier comparison bases. The GPUI module and its modified vendor distribution are omitted from the public checkout pending redistribution review. The `all` selector includes GPUI in a local workspace with both inputs installed.
+Ongoing EGP fork development targets `main`. The historical website pin was recorded on `master`; the migration website source commit is on `main`, while the existing default and `master` remain unchanged. No website deployment is implied. Exact reviewed commits, rather than moving branch names, identify build inputs.
 
-The BoxLN simulation fixture lives in the [validation overlay](egp-validation/project-overlay/tests/boxln_support). Use a fresh addon destination for validation if an older install still contains the fixture in its BoxLN addon.
+## Source and build ownership
+
+| Path | Responsibility |
+| --- | --- |
+| `xmake.lua` | Shared first-party build entrypoint |
+| `egp-engine` | Native editor, Mono templates and matching .NET SDK |
+| `egp-gde` | Addons, EGP-CPP, bindings and exact nested vendor links |
+| `egp-tools` | Orchestration, pinned dependency adapters, validation and packaging |
+| `egp-project` / `egp-validation` | Integration consumer and isolated validation fixtures |
+| `egp-docs` / `egp-website` | Documentation and website source; no deployment |
+
+First-party builds use explicit xmake targets described in [README.md](README.md). Vendor build files remain behind pinned adapters; CMake/Ninja are vendor backends. First-party SCons/CMake/Make/Rake orchestration is retired. Product `.csproj`, `.props`, `.targets` and pinned package manifests remain required .NET metadata. The matching editor generates its API outside EGP-CPP source. Build/cache/API/glue/log/scratch state belongs under `.egp-data`; no default target installs into a live game.
+
+## Pins and public boundaries
+
+[DEPENDENCIES.md](DEPENDENCIES.md) preserves upstream credit, historical staging bases and exact tested package/source relationships. Retain LiteNetLib2.1.5/published `aa6d03e548b8d23308905431be6f2273a5c0f363`; preserve the newer local reference checkout without treating it as the accepted package source. Genuine vendor pins and notices must remain intact. GPUI and its modified distribution require separate redistribution review; local availability is not public inclusion approval.
+
+The BoxLN simulation fixture belongs to the [validation overlay](egp-validation/project-overlay/tests/boxln_support). Use a fresh isolated addon destination to avoid stale installed fixtures. Required root/GDE `.gitmodules`, licenses, reviewed public bootstrap/dependency inputs and attribution must be present in the approved source tree. Bootstrap depends on genuine committed gitlinks.
+
+## Migration source registry
+
+These exact reviewed child commits identify the migration source. The historical
+table above remains unchanged and is not the current build selection.
+
+| Workspace path | Migration commit |
+| --- | --- |
+| `egp-engine` | `8b7ca1e99b3d8c44ef2bed8c79d89f2622452fe7` |
+| `egp-gde` | `2c41e1579d3c66fc29c1e4151a8cc96c5f52ee9c` |
+| `egp-gde/godot-cpp` | `fdc751a87d4741e35b6fdaeda116f18f0ec0d5b1` |
+| `egp-docs` | `00f3b42209c72f10d11504a5873aeef49c3acc3e` |
+| `egp-website` | `e4bbc3050b1eb64778be638d81cf758ad68619f7` |
+
+Use these same commit IDs in root/nested gitlinks. The integration revision is
+its actual Git commit, obtainable from `git rev-parse HEAD`; it is not embedded as
+a self-referential pin in its own tree. Local artifact receipts establish their
+qualified source/configuration/toolchain and behavior separately from these Git
+identities. GitHub Actions remain intentionally disabled; no workflow dispatch,
+hosted qualification, website deployment or live project activation is implied.

@@ -12,7 +12,12 @@ config_version=5
 
 config/name="Enhanced Godot Project"
 run/main_scene="res://demos/egp_demo/egp_demo.tscn"
+run/max_fps=0
 config/features=PackedStringArray("4.8", "C#", "Forward Plus")
+
+[display]
+
+window/vsync/vsync_mode=0
 
 [dotnet]
 

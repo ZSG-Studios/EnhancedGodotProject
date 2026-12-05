@@ -9,7 +9,7 @@ $Workspace = (Resolve-Path -LiteralPath $Workspace).Path
 Push-Location -LiteralPath $Workspace
 try {
 function Source-Path([string]$path) { [IO.Path]::GetRelativePath($Workspace,(Resolve-Path -LiteralPath $path).Path).Replace('\','/') }
-$sourceRoots=@('egp-project/addons','egp-gde/csharp','egp-gde/gde-litenet/src','egp-gde/gde-friflo-ln-compat/src','egp-gde/gde-friflo-ecs/Friflo.Engine.ECS/src/ECS')
+$sourceRoots=@('egp-project/addons','egp-gde/csharp','egp-gde/gde-litenet/src','egp-gde/gde-friflo-ln-compat/src','egp-gde/gde-friflo-ecs/managed','egp-gde/gde-friflo-ecs/Friflo.Engine.ECS/src/ECS')
 $sourceRoots += @(Get-ChildItem egp-gde -Directory -Filter gde-* | ForEach-Object { Join-Path $_.FullName 'csharp' } | Where-Object { Test-Path -LiteralPath $_ })
 $sourceRoots = @($sourceRoots | Where-Object { Test-Path -LiteralPath $_ })
 $files=@(rg --files @sourceRoots -g '*.cs' -g '!**/obj/**' -g '!**/bin/**' -g '!**/.godot/**')
@@ -30,7 +30,9 @@ $source=@(foreach($file in $files | ForEach-Object {(Resolve-Path -LiteralPath $
     $kindParent=$parent.GetType().Name
     if($kindParent -in @('ClassDeclarationSyntax','StructDeclarationSyntax','InterfaceDeclarationSyntax','RecordDeclarationSyntax','EnumDeclarationSyntax')){
       if(('public' -notin @($parent.Modifiers|ForEach-Object ValueText)) -and $parent.Parent.GetType().Name -ne 'InterfaceDeclarationSyntax'){$visible=$false;break}
-      $parts.Insert(0,$parent.Identifier.ValueText)
+      $owner = $parent.Identifier.ValueText
+      if ($parent.TypeParameterList) { $owner += "``$($parent.TypeParameterList.Parameters.Count)" }
+      $parts.Insert(0,$owner)
     }elseif($kindParent -like '*NamespaceDeclarationSyntax'){$parts.Insert(0,$parent.Name.ToString())}
     $parent=$parent.Parent
   }
@@ -104,3 +106,8 @@ $native=@(foreach($module in Get-ChildItem egp-gde -Directory -Filter gde-*){ $s
 "C# symbols $($source.Count), public PE type/member records $($managed.Count), explicit native bindings $($native.Count), manifests $($extensions.Count)"
 
 } finally { Pop-Location }
+
+
+
+
+

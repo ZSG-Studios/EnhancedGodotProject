@@ -9,6 +9,8 @@ The engine fork lives in `egp-engine`. Its authoritative upstream is `https://gi
 3. Apply clean changes without disturbing existing work. Compare applied paths with upstream blobs, then update this record. Keep blocked changes visible and leave the applied revision at the last revision fully accounted for.
 4. Rebuild affected components and run the readiness suite against a [prepared validation project](../egp-validation/README.md). Coordinate with active editor and preview sessions before replacing engine or SDK binaries. Record source application and runtime validation separately.
 
+Preserve the renderer mapping in `egp-engine/xmake.lua`, `egp-engine/xmake` and the shared xmake platform/dependency lanes during each sync. EGP ships Direct3D 12 on Windows, Vulkan on Linux, and Metal on Apple Silicon macOS. Downstream projects should target the native driver for their OS. Compatibility/OpenGL and alternate graphics drivers are outside the EGP support matrix. Headless validation and dedicated servers can use the dummy driver.
+
 ## Last applied upstream revision
 
 - Checked and applied on December 2, 2026. Previous base `277de86547d2db2477cf1c3bc4135c801bb064d0`, applied revision `40be60ed71f431c4907e4e3f82607fd2d62f4387`.

@@ -43,7 +43,6 @@ $moves = foreach ($relative in $legacy) {
   $working = Resolve-ArchivePath $relative
   $saved = Resolve-ArchivePath "$archive/$relative"
   if ($Restore -and !(Test-Path -LiteralPath $saved) -and $relative.StartsWith('egp-tools/')) {
-    # Archives created before the tools rename kept the original tools/ path.
     $legacyPath = 'tools/' + $relative.Substring('egp-tools/'.Length)
     $saved = Resolve-ArchivePath "$archive/$legacyPath"
   }

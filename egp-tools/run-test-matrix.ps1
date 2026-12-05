@@ -12,11 +12,15 @@ param(
   [switch]$NoRestore,
   [switch]$RequireAddonCoverage,
   [switch]$List,
-  [string]$PackagedRuntime
+  [string]$PackagedRuntime,
+  [string]$EditorPath,
+  [string]$Xmake
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+$runtimeBuild = $null
+try {
 $manifest = Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json -AsHashtable
 if ($manifest.version -ne 1 -or !$manifest.cases) {
   throw 'Expected a version 1 EGP test matrix with at least one case.'
@@ -45,9 +49,11 @@ if (@($Case | Sort-Object -Unique).Count -ne $Case.Count -or
   throw 'Specify each case and mode at most once.'
 }
 
-$project = & (Join-Path $PSScriptRoot 'resolve-test-project.ps1') -ProjectPath $ProjectPath -SkipBuild:$SkipBuild -NoRestore:$NoRestore -Packaged:([bool]$PackagedRuntime)
-$stagedPrefix = (Join-Path $root '.egp-data/tests/validation-projects') + [IO.Path]::DirectorySeparatorChar
+if (!$PackagedRuntime -and $NoRestore -and !$ProjectPath) { throw 'Pass -ProjectPath to an existing staged project for -NoRestore.' }
+$project = & (Join-Path $PSScriptRoot 'resolve-test-project.ps1') -ProjectPath $ProjectPath -SkipBuild:$SkipBuild -NoRestore:$NoRestore -Packaged:([bool]$PackagedRuntime -or !$SkipBuild)
+$stagedPrefix = (Join-Path $root '.egp-data/tests') + [IO.Path]::DirectorySeparatorChar
 $validationProject = $project.StartsWith($stagedPrefix, [StringComparison]::OrdinalIgnoreCase)
+function Get-SelectedAddonCoverage([string]$project) {
 $addonCoverage = $null
 if ($RequireAddonCoverage) {
   $addonDirectory = Join-Path $project 'addons'
@@ -65,7 +71,12 @@ if ($RequireAddonCoverage) {
     absentOptional = @($selected | Where-Object { $_.optional -and $_.extension -cnotin $installed } | ForEach-Object id)
   }
 }
-$engine = Join-Path $root 'egp-engine/bin/godot.windows.editor.x86_64.mono.console.exe'
+  return $addonCoverage
+}
+$addonCoverage = Get-SelectedAddonCoverage $project
+if ($PackagedRuntime) { $engine = (Resolve-Path -LiteralPath $PackagedRuntime).Path } else {
+  $engine = & (Join-Path $PSScriptRoot 'xmake/docs/resolve-runtime-editor.ps1') -EditorPath $EditorPath -Workspace $root
+}
 $workingDirectory = $project
 if ($PackagedRuntime) {
   $engine = (Resolve-Path -LiteralPath $PackagedRuntime).Path
@@ -96,13 +107,23 @@ function Save-Summary {
 Save-Summary
 
 if (!$SkipBuild -and !$PackagedRuntime) {
-  $buildArguments = @('build', (Join-Path $project 'egp-project.csproj'), '--no-incremental', '--nologo', '-v', 'minimal')
-  if ($NoRestore) { $buildArguments += '--no-restore' }
-  & dotnet @buildArguments 2>&1 | Tee-Object -FilePath (Join-Path $logRoot 'build.log')
-  $summary.buildExit = $LASTEXITCODE
-  if ($LASTEXITCODE) {
+  try {
+    $runtimeBuild = & (Join-Path $PSScriptRoot 'xmake/docs/build-runtime-project.ps1') -ProjectPath $project -EditorPath $EditorPath -Xmake $Xmake -NoRestore:$NoRestore
+    $project = $runtimeBuild.RuntimeProject
+    $engine = $runtimeBuild.Editor
+    $workingDirectory = $project
+    $validationProject = $true
+    $addonCoverage = Get-SelectedAddonCoverage $project
+    $summary.project = $project
+    $summary.addonCoverage = $addonCoverage
+    $summary.buildExit = 0
+    Copy-Item -LiteralPath (Join-Path $runtimeBuild.LogPath 'build.log') -Destination (Join-Path $logRoot 'build.log')
+    Save-Summary
+  } catch {
+    $summary.buildExit = if ($_.Exception.Data.Contains('ExitCode')) { $_.Exception.Data['ExitCode'] } else { 1 }
     $summary.status = 'build-failed'
     Save-Summary
+    Write-Warning $_
     exit 2
   }
 }
@@ -122,6 +143,11 @@ function Start-Role($directory, $test, [string]$mode, [string]$role, [string]$to
     New-Item -ItemType Directory -Path $roaming, $local -Force | Out-Null
     $info.Environment['APPDATA'] = $roaming
     $info.Environment['LOCALAPPDATA'] = $local
+    foreach ($kind in @('DATA','CONFIG','CACHE')) {
+      $path = Join-Path $userdata $kind.ToLowerInvariant()
+      New-Item -ItemType Directory -Path $path -Force | Out-Null
+      $info.Environment['XDG_' + $kind + '_HOME'] = $path
+    }
   }
   $child = @{
     role = $role; process = $null; streams = @(); copies = @()
@@ -131,7 +157,7 @@ function Start-Role($directory, $test, [string]$mode, [string]$role, [string]$to
     readyFile = Join-Path $directory "$role.ready.json"
     readyReadRetries = 0
   }
-  $common = @('--headless', '--max-fps', '120', '--log-file', $child.engineLog)
+  $common = @('--headless', '--rendering-method', 'dummy', '--rendering-driver', 'dummy', '--audio-driver', 'Dummy', '--max-fps', '120', '--log-file', $child.engineLog)
   $scene = if ($PackagedRuntime) { @('--', "--egp-test-scene=$($test.scene)") } else { @('--path', $project, $test.scene, '--') }
   foreach ($arg in ($common + $scene + @("--egp-case=$($test.id)", "--egp-mode=$mode", "--egp-role=$role",
       "--egp-run=$token", "--egp-seed=$Seed", "--egp-port=$port", "--egp-ready-file=$($child.readyFile)",
@@ -408,3 +434,7 @@ $summary.counts = [ordered]@{ passed = $passed; failed = $failed; skipped = $ski
 Save-Summary
 Write-Host "[matrix] $passed passed, $failed failed, $skipped skipped"
 exit [int]($failed -gt 0)
+
+} finally {
+  if ($null -ne $runtimeBuild) { $runtimeBuild.Lease.Dispose() }
+}

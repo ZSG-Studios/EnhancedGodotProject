@@ -1,6 +1,7 @@
 #nullable enable
 using Godot;
 using System;
+using System.Diagnostics;
 
 namespace Egp.Demo;
 
@@ -13,6 +14,12 @@ public partial class EgpDemo
     private Label _utilities = null!;
     private Label _story = null!;
     private Label _keys = null!;
+    private Label _performance = null!;
+    private Label _connectionStats = null!;
+    private DemoFrameTiming? _frameTiming;
+    private long _lastFrameStamp;
+    private long _lastStatsStamp;
+    private (double AverageMs, double OnePercentMs, double PointOnePercentMs) _frameStats = (double.NaN, double.NaN, double.NaN);
     private readonly Label[] _checkpoints = new Label[RelayCount];
 
     private void BuildHud()
@@ -36,12 +43,20 @@ public partial class EgpDemo
             left.AddChild(_checkpoints[i]);
         }
 
-        PanelContainer telemetry = Card(screen, Control.LayoutPreset.TopRight, new Vector2(-255, 24), new Vector2(230, 0));
+        PanelContainer telemetry = Card(screen, Control.LayoutPreset.TopRight, new Vector2(-305, 24), new Vector2(280, 0));
         VBoxContainer right = Content(telemetry, 8);
         _tracker = Heading(string.Empty, 17, Mint);
         _utilities = Heading(string.Empty, 13, Pale);
         right.AddChild(_tracker);
         right.AddChild(_utilities);
+        if (DisplayServer.GetName() != "headless")
+        {
+            _frameTiming = new DemoFrameTiming();
+            _performance = Heading("Frame timing · collecting samples", 13, Mint);
+            _connectionStats = Heading(string.Empty, 13, Pale);
+            right.AddChild(_performance);
+            right.AddChild(_connectionStats);
+        }
 
         PanelContainer controls = Card(screen, Control.LayoutPreset.CenterBottom, new Vector2(-318, -124), new Vector2(636, 0));
         VBoxContainer lower = Content(controls, 5);
@@ -51,7 +66,7 @@ public partial class EgpDemo
         _story.HorizontalAlignment = HorizontalAlignment.Center;
         lower.AddChild(_prompt);
         lower.AddChild(_story);
-        _keys = Heading("WASD / ARROWS  Drive     E  Use     C  Pulse     R  Restart     M  Mute     TAB  Records", 12, new Color("b2c8c3"));
+        _keys = Heading("MOUSE  Aim     WASD  Drive     E  Use     C  Pulse     R  Restart     M  Mute     TAB  Records", 12, new Color("b2c8c3"));
         _keys.HorizontalAlignment = HorizontalAlignment.Center;
         lower.AddChild(_keys);
 
@@ -75,6 +90,8 @@ public partial class EgpDemo
         string elapsed = _link.IsAuthority ? $"   {Run.Seconds:0}s" : string.Empty;
         _tracker.Text = Run.Complete ? "LANDING PAD SECURED" : $"{Compass(offset),2}   {range:0} m{elapsed}";
         _utilities.Text = string.IsNullOrEmpty(_signalStatus) ? _networkStatus : $"{_signalStatus}\n{_networkStatus}";
+        if (_swarmEnabled)
+            _utilities.Text += $"\n{SwarmStatus}\nF3   {(_fieldOverview ? "Rover view" : "Field view")}   ·   Wheel zoom";
         bool waiting = !_link.IsAuthority && (!_link.IsConnected || !_receivedState);
         _keys.Visible = !waiting;
         _prompt.Text = waiting ? (_link.IsConnected ? "Receiving mission state" : "Waiting for a host connection") :
@@ -83,6 +100,60 @@ public partial class EgpDemo
             inRange ? Run.Recovered == RelayCount ? "E  Deliver the recovered cores" : Run.Recovered == DiagnosticRelay && !Run.Calibrated ? "E  Open the diagnosis rig" : "E  Recover relay core" : "Drive into the amber ring";
         _story.Text = Run.Complete && !string.IsNullOrEmpty(_recordStatus) ? _recordStatus : _feedback;
     }
+
+    private void UpdatePerformanceHud()
+    {
+        if (_frameTiming is null)
+            return;
+
+        long now = Stopwatch.GetTimestamp();
+        if (_lastFrameStamp != 0)
+            _frameTiming.Add(Stopwatch.GetElapsedTime(_lastFrameStamp, now).TotalMilliseconds);
+        _lastFrameStamp = now;
+        if (_lastStatsStamp != 0 && Stopwatch.GetElapsedTime(_lastStatsStamp, now).TotalSeconds < 1)
+            return;
+
+        _lastStatsStamp = now;
+        _frameStats = _frameTiming.Measure();
+        var (average, onePercent, pointOnePercent) = _frameStats;
+        string mode = Engine.MaxFps == 0 && DisplayServer.WindowGetVsyncMode() == DisplayServer.VSyncMode.Disabled
+            ? "Uncapped" : "Frame limit active";
+        _performance.Text = $"{mode}\n{FrameLine("Average", average)}\n{FrameLine("1% low", onePercent)}\n{FrameLine("0.1% low", pointOnePercent)}";
+        _connectionStats.Text = DescribeConnections();
+        _connectionStats.Visible = _connectionStats.Text.Length != 0;
+    }
+
+    private static string FrameLine(string label, double milliseconds) => double.IsFinite(milliseconds)
+        ? $"{label}   {1000 / milliseconds:0} FPS  ·  {milliseconds:0.00} ms"
+        : $"{label}   …";
+
+    private string DescribeConnections()
+    {
+        if (!_swarmEnabled)
+            return string.Empty;
+
+        DemoNetworkStats stats = _link.GetNetworkStats();
+        string local = $"Client  {NetRtt(stats.RoundTripMs)}  ·  {stats.PeerCount} peer(s)\n" +
+            $"RX {NetBytes(stats.RxBytes)}  ·  TX {NetBytes(stats.TxBytes)}\n" +
+            $"Reliable loss signals {stats.ReliableLossSignals?.ToString() ?? "—"}";
+        if (_link.IsAuthority)
+            return $"Server  {stats.PeerCount} peers  ·  {NetRtt(stats.RoundTripMs)} mean";
+        if (_link.RemoteServerStats is not DemoServerStats server)
+            return local + "\nWaiting for server telemetry";
+
+        return local + $"\nServer  {server.Network.PeerCount} peers  ·  {NetRtt(server.Network.RoundTripMs)} mean\n" +
+            $"Physics {server.PhysicsTicksPerSecond?.ToString("0.0") ?? "—"} Hz  ·  tick {server.PhysicsTick}\n" +
+            $"Server RX {NetBytes(server.Network.RxBytes)}  ·  TX {NetBytes(server.Network.TxBytes)}";
+    }
+
+    private static string NetRtt(double? value) => value is double rtt ? $"{rtt:0} ms RTT" : "RTT —";
+    private static string NetBytes(long? value) => value switch
+    {
+        >= 1048576 => $"{value.Value / 1048576.0:0.0} MiB",
+        >= 1024 => $"{value.Value / 1024.0:0.0} KiB",
+        >= 0 => $"{value.Value} B",
+        _ => "—",
+    };
 
     private static string Compass(Vector3 direction)
     {

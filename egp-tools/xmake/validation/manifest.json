@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "targets": {
+    "egp-native-tests": {
+      "default": false,
+      "sockets": false,
+      "fixtures": [
+        "egp-test-box2d-body",
+        "egp-test-box2d-cast",
+        "egp-test-box2d-dynamictree",
+        "egp-test-box2d-joints",
+        "egp-test-box2d-shape",
+        "egp-test-box2d-simulation_regression",
+        "egp-test-box2d-world",
+        "egp-test-box3d-integration",
+        "egp-test-box3d-native",
+        "egp-test-opus",
+        "egp-test-glaze",
+        "egp-test-glaze-formats"
+      ],
+      "pending": []
+    },
+    "egp-validation": {
+      "default": false,
+      "build": "native fixtures and readiness catalog; optional generator contract",
+      "run": "explicit prepared scratch project/editor/checks only",
+      "runtime_default": false
+    },
+    "egp-validation-bindings": {
+      "default": false,
+      "dependency": "Explicit DLL from egp-managed-csgen; absent tool fails at selected target build, never configure",
+      "checks": "real generator consumer behavior without engine or native prerequisites"
+    },
+    "egp-compatibility-test": {
+      "default": false,
+      "native_target": "egp-compatibility-native",
+      "source": "egp-engine/tests/compatibility_test/src/compat_checker.c",
+      "build": "explicit matching-editor interface generation, native shared fixture, hash-verified offline reference staging; no test execution",
+      "run": "explicit non-editor headless Node fixture; inherited socket syscall denial and strict SUCCESS/FINISHED/exit/error checks",
+      "platforms": [
+        "linux"
+      ],
+      "arch": [
+        "x86_64"
+      ],
+      "historical_inputs": "explicit local name/path/sha256 reference manifest required"
+    },
+    "egp-validation-optional": {
+      "default": false,
+      "build": "delegates to existing egp-test-gpui/duckdb/fastnoise2; DuckDB DLL/license staging verified",
+      "execution": "none"
+    },
+    "egp-validation-optional-check": {
+      "default": false,
+      "build": "explicit delegation to egp-gpui-check/egp-duckdb-check/egp-fastnoise2-check",
+      "runtime_gates": "GPUI checks Linux only; DuckDB checks Windows x64/single only"
+    }
+  },
+  "options": [
+    "egp_validation_project",
+    "egp_validation_editor",
+    "egp_validation_checks",
+    "egp_validation_bindings",
+    "egp_native_profile",
+    "egp_validation_optional",
+    "egp_compatibility_editor",
+    "egp_compatibility_references"
+  ],
+  "scenarios": {
+    "ecs-physics": {
+      "path": "tests/test_ecs_physics.tscn",
+      "frame_cap": 600,
+      "success": "^\\[ecs-physics\\] ([1-9]\\d*)/\\1 passed\\s*$",
+      "socket_free": true
+    },
+    "rollback-2d": {
+      "path": "tests/test_rollback.tscn",
+      "frame_cap": 1200,
+      "success": "^\\[rollback\\] ALL PASSED\\s*$",
+      "socket_free": true
+    },
+    "boxln-2d": {
+      "path": "tests/test_boxln.tscn",
+      "frame_cap": 1800,
+      "success": "^\\[boxln\\] ALL PASSED\\s*$",
+      "socket_free": false
+    },
+    "boxln-3d": {
+      "path": "tests/test_boxln_3d.tscn",
+      "frame_cap": 1800,
+      "success": "^\\[boxln3d\\] ([1-9]\\d*)/\\1 passed\\s*$",
+      "socket_free": false
+    },
+    "litenet": {
+      "path": "tests/test_litenet.tscn",
+      "frame_cap": 1200,
+      "success": "^\\[litenet\\] ([1-9]\\d*)/\\1 passed\\s*$",
+      "socket_free": false
+    },
+    "ecs-litenet": {
+      "path": "tests/test_ecs_litenet.tscn",
+      "frame_cap": 1800,
+      "success": "^\\[ecs-litenet\\] ([1-9]\\d*)/\\1 passed\\s*$",
+      "socket_free": false
+    },
+    "limboai": {
+      "path": "tests/test_limboai.tscn",
+      "frame_cap": 600,
+      "success": "^LimboAI: [1-9]\\d* checks passed, exit 0\\s*$",
+      "socket_free": true
+    },
+    "opus": {
+      "path": "tests/test_opus.tscn",
+      "frame_cap": 600,
+      "success": "^\\[opus\\] ([1-9]\\d*)/\\1 passed\\s*$",
+      "socket_free": true
+    }
+  },
+  "bindings_contract": [
+    "typed extension wrappers",
+    "engine classes excluded",
+    "deterministic output",
+    "core-only input nonzero with output preserved",
+    "malformed JSON nonzero with output preserved"
+  ],
+  "native_test_manifest": "native-tests.json",
+  "scenario_matrix": {
+    "source": "egp-tools/test-matrix.json",
+    "catalog_only": true,
+    "roles": "local/listen/dedicated runtime and packaged execution require separate gated acceptance"
+  }
+}

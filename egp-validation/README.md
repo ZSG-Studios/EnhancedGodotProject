@@ -21,6 +21,14 @@ It returns the project path under
 
 ~~~powershell
 $validationProject = pwsh -File egp-tools/stage-validation-project.ps1
+.\egp-tools\run-readiness.ps1 -ProjectPath $validationProject -Check ecs-physics,rollback-2d,limboai,opus
+~~~
+
+Unfiltered readiness and the scenario matrix can open loopback sockets.
+Run them on a separate runner or during a network run scheduled by the EGP
+coordinator.
+
+~~~powershell
 .\egp-tools\run-readiness.ps1 -ProjectPath $validationProject
 .\egp-tools\run-test-matrix.ps1 -ProjectPath $validationProject
 ~~~
@@ -51,6 +59,9 @@ $godot = '.\egp-engine\bin\godot.windows.editor.x86_64.mono.console.exe'
 & $godot --headless --max-fps 120 --path $validationProject 'res://demos/egp_demo/egp_demo.tscn' -- --demo-smoke
 .\egp-tools\run-test-matrix.ps1 -ProjectPath $validationProject -ManifestPath .\egp-validation\signal-recovery\smoke-matrix.json -SkipBuild
 ~~~
+
+The smoke matrix also uses the scheduled network-run rule above. The solo
+smoke can run independently.
 
 ## Preserve earlier evidence
 
