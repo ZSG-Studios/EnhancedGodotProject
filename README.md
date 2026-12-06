@@ -42,7 +42,7 @@ expensive build.
 | `egp-project` | Managed project consumer build |
 | `egp-project-import` | Build and import an isolated managed consumer |
 | `egp-addon-bindings` | Generate native addon wrappers with the matching editor |
-| `egp-sdk-source-generator-tests` | Explicit Linux SDK generator tests |
+| `egp-sdk-source-generator-tests` | Linux or explicitly admitted WindowsServer SDK generator tests |
 | `egp-docs` / `egp-website` | Sphinx / frozen Jekyll build; no deployment |
 
 For a qualified source/configuration, build `egp-editor`, then `egp-base` and
@@ -69,7 +69,7 @@ export XMAKE_CONFIGDIR="$PWD/.egp-data/cache/xmake/template-release"
 export XMAKE_GLOBALDIR="$PWD/.egp-data/cache/xmake/global"
 export NUGET_PACKAGES="$PWD/.egp-data/cache/nuget/packages"
 xmake f -p linux -a x86_64 -m release --egp_engine_target=template_release --egp_graphics=vulkan --egp_mono=y --egp_generated_root="$PWD/.egp-data/tests/template-release/.egp-data"
-xmake build -j2 egp-engine
+xmake build -j"$(nproc)" --linkjobs=1 egp-engine
 ```
 
 Use separate configuration and output namespaces for each platform/mode. Windows
@@ -82,7 +82,23 @@ Remote orchestration requires explicit `--egp_remote_ssh_host=<alias-or-DNS-host
 and `--egp_remote_ssh_config=/absolute/path/to/ssh_config` options. Direct Python
 invocation uses `--ssh-host` and `--ssh-config`. Keep user/port/key settings in the
 external SSH configuration; strict host-key checking remains enabled. There is
-no fallback to a developer's personal host or configuration.
+no fallback to a developer's personal host or configuration. The remote scheduler
+default is `auto`, resolved from the selected host's native logical processors;
+explicit supported overrides remain available. Configure saved projects with
+`--egp_remote_jobs=auto` to replace an older cached count. Remote configure/build
+entrypoints enable run-local memory admission: a verified Job Object tree cap,
+live available-memory checks, conservative compiler reservations and serial links.
+Reserve at least the larger of 2 GiB or 10% of physical RAM; scheduler slots do not
+guarantee that every core can run a memory-heavy compiler simultaneously. Keep
+nested vendor backends from multiplying the host-sized scheduler.
+
+Linux production builds can use the stdlib-only cgroup/admission wrapper
+[`linux_full_build_resources_20261206.py`](egp-tools/xmake/linux_full_build_resources_20261206.py).
+`prepare` creates run-local compiler launchers and prints the required xmake
+configuration flags; configure and build through its `run` mode with the same
+unique state directory. It enforces a measured user-scope memory limit and zero
+swap, without changing host-wide settings. A host-sized `-j` alone is not a memory
+limit.
 
 ## Receipt-bound Mono export
 
@@ -90,8 +106,9 @@ Configure `--egp_export_request=/absolute/path/request.json`, then run
 `xmake build egp-export-plan` before `xmake build egp-export-execute`.
 The wrapper `egp-tools/export-test-package.ps1` accepts
 `-RequestPath /absolute/path/request.json -Action plan`; execution is explicit.
-Import/export execution uses an eligible Linux scratch runner for Linux or
-Windows packages, rather than launching a Windows desktop editor.
+Run Linux import/export and package CPU checks on a Linux scratch host. Run
+Windows builds, import/export and package CPU checks on the WindowsServer build
+host; do not launch these headless workflows on a GPU desktop.
 
 Every Mono request, including same-platform inputs, requires a hash-pinned
 `compatibility_receipt`. It binds the actual editor, matching SDK, template,
@@ -119,12 +136,18 @@ Linux uses Vulkan and Windows uses Direct3D 12. Apple Silicon Metal is the
 platform policy, but the results below do not qualify macOS builds or runtime.
 The headless dummy driver remains available for dedicated servers and fixtures.
 
-Use socket-free checks on a user's Windows desktop, including localhost, unless
-a network run is explicitly scheduled. Import and network checks belong on an
-eligible isolated runner. Preserve active sessions and immutable loaded binaries;
-use verified physical copies for downstream projects. Independent isolated tests
-may run alongside builds when actual resources permit. Shared source/output
-mutation still has one owner and requires a safe handoff.
+Use a WindowsServer producer for all Windows compilation and headless CPU tests,
+including native/managed/internal tests, editor imports, network fixtures and
+packaged runtimes. Windows desktop hosts are reserved for D3D12 GPU testing using
+immutable server-built engine/runtime bundles, matching EXE/PDB and prebuilt
+guard helpers. Never compile a missing helper on the GPU desktop. Keep GPU runs
+socket-free, including loopback, with NoFocus before launch and strict kernel/job
+cleanup. GPU-bound admission and read-only artifact checks are permitted.
+
+Preserve active sessions and immutable loaded binaries; use verified physical
+copies for downstream projects. Independent isolated tests may run alongside
+builds when actual resources permit. Shared source/output mutation still has one
+owner and requires a safe handoff.
 
 ## Qualification status
 

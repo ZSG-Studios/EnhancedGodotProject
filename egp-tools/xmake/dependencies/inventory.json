@@ -550,8 +550,8 @@
       "id": "engine-icu4c",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/icu4c",
-      "source_sha256": "de44276f0f403d6191eb557f03cd166a54f3c2b4426dae86789b0a5008487e38",
-      "file_count": 438,
+      "source_sha256": "f6b5ceab3e02cb031cce14b719aa7668a2d46ab61ff4a55f4fcc7115316a5860",
+      "file_count": 437,
       "declared_upstream": [
         "https://github.com/unicode-org/icu"
       ],
@@ -1590,7 +1590,23 @@
       },
       "patches": [],
       "revision": "a394b5b698e40bdd3e14f005018deb44d7630f6c",
-      "error": null
+      "error": null,
+      "source_qualification": {
+        "revision": "a394b5b698e40bdd3e14f005018deb44d7630f6c",
+        "kind": "exact-pin-complete-raw-trees-v1",
+        "representations": [
+          {
+            "name": "preserved-working-tree",
+            "sha256": "24a39395d8d64d794fe2a2d7c37a569038068242540c648d52a0ce7910294c82",
+            "file_count": 344
+          },
+          {
+            "name": "complete-git-blobs",
+            "sha256": "ecdf5a7bbcf3d2e9c25de45c7f6b8b0d946a272f8b79e015906622439c6ae8b3",
+            "file_count": 344
+          }
+        ]
+      }
     },
     {
       "id": "box3d",
@@ -1625,7 +1641,23 @@
       },
       "patches": [],
       "revision": "c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3",
-      "error": null
+      "error": null,
+      "source_qualification": {
+        "revision": "c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3",
+        "kind": "exact-pin-complete-raw-trees-v1",
+        "representations": [
+          {
+            "name": "preserved-working-tree",
+            "sha256": "7af98eaedf0822e88e6fbdda86d5a48ed3dd7ce5c33339762a020e57f3aea149",
+            "file_count": 470
+          },
+          {
+            "name": "complete-git-blobs",
+            "sha256": "b561940cb20c51a756257391a45d0eb8143c97984b0f44e9cceec3c2712089b6",
+            "file_count": 470
+          }
+        ]
+      }
     },
     {
       "id": "opus",
@@ -1765,6 +1797,9 @@
           "include/FastNoise/**/*.h"
         ],
         "windows_compiler": "clang-cl",
+        "linux_gnu_cxx_flags": [
+          "-fno-gnu-unique"
+        ],
         "consumer_defines": [
           "FASTNOISE_STATIC_LIB",
           "FASTSIMD_STATIC_LIB",
@@ -1789,7 +1824,23 @@
       },
       "patches": [],
       "revision": "c35d6041ce7efc05bc84e26d762f6a38d2dcc71e",
-      "error": null
+      "error": null,
+      "source_qualification": {
+        "revision": "c35d6041ce7efc05bc84e26d762f6a38d2dcc71e",
+        "kind": "exact-pin-complete-raw-trees-v1",
+        "representations": [
+          {
+            "name": "preserved-working-tree",
+            "sha256": "2fb84903f40945a23ae879b41ee01c5e82435df643c946ee8c1e090fde541cff",
+            "file_count": 79
+          },
+          {
+            "name": "complete-git-blobs",
+            "sha256": "e18e4ae151e9d28ec15b33bc3ad2254936a34df659b32ad9f5679cb37bf7fa84",
+            "file_count": 79
+          }
+        ]
+      }
     },
     {
       "id": "gpui-source",

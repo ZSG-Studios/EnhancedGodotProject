@@ -545,8 +545,8 @@ def prepare_tool(a):
 
 
 def prepare_tests(a):
-    if sys.platform != "linux":
-        raise RuntimeError("Source-generator testhost execution is Linux-only")
+    from runner_eligibility import check
+    eligibility = check({"linux": "linux", "win32": "windows"}.get(sys.platform))
     mono = a.out / "source/modules/mono"
     project = mono / "editor/Godot.NET.Sdk/Godot.SourceGenerators.Tests/Godot.SourceGenerators.Tests.csproj"
     info = json.loads((a.out / "source-receipt.json").read_text())
@@ -563,7 +563,8 @@ def prepare_tests(a):
     (tests / "packages").mkdir(parents=True, exist_ok=True)
     record(tests / "inputs.json", {"project": str(project), "project_sha256": sha(project),
            "original_project": str(original), "original_metadata_unchanged": True,
-           "configuration": a.configuration, "framework": "net10.0", "fixtures": files})
+           "configuration": a.configuration, "framework": "net10.0", "fixtures": files,
+           "runner_eligibility": eligibility})
 
 
 def qualify_test_packages(a):
@@ -740,6 +741,11 @@ def run(a):
     cmd = a.command[1:] if a.command and a.command[0] == "--" else a.command
     if not cmd:
         raise RuntimeError("run requires a command")
+    from runner_eligibility import check, is_sdk_test_command
+    eligibility = None
+    if is_sdk_test_command(cmd):
+        # Recheck at the real process boundary, including direct metadata calls.
+        eligibility = check({"linux": "linux", "win32": "windows"}.get(sys.platform))
     log = output(a.root, a.log, a.data_root)
     log.parent.mkdir(parents=True, exist_ok=True)
     start = datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -767,6 +773,7 @@ def run(a):
            "source_workspace": str(a.root), "generated_root": str(a.data_root),
            "start": start, "exit": code, "log": str(log), "pid": p.pid,
            "parent_pid": os.getppid(),
+           **({"runner_eligibility": eligibility} if eligibility is not None else {}),
            "environment": {key: env[key] for key in ("NUGET_PACKAGES", "DOTNET_CLI_HOME", "DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER")},
            "finish": datetime.datetime.now(datetime.timezone.utc).isoformat()})
     print(f"{cmd[0]} exit {code}; log {log}", flush=True)

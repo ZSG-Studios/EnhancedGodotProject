@@ -1,7 +1,15 @@
 # Isolated Windows xmake runs
 
-Use the existing strict SSH configuration and an explicitly handed-off source
-workspace. Every new stage is a content-addressed physical source snapshot;
+Use a dedicated WindowsServer host for all Windows builds and headless CPU
+tests, including engine/vendor/SDK/addon/template/export/test/guard-helper
+compilation and imports/network/package-runtime fixtures. Windows desktop hosts
+are GPU-test-only: transfer immutable, hash-verified server-built PE/PDB files,
+matching runtime/addons and prebuilt GPU guards. A missing helper must be built
+on the server. Keep desktop GPU runs socket-free/NoFocus with strict cleanup.
+Local Linux native builds/tests stay on Linux.
+
+Use an explicit strict SSH configuration for the build server and a handed-off
+source workspace. Every new stage is a content-addressed physical source snapshot;
 the original engine checkout is verified against the earlier handoff manifest
 and remains unchanged. Transport hashes establish byte integrity, not Git or
 release provenance. The original source receipt remains required for engine
@@ -40,6 +48,24 @@ selected snapshot rather than following a mutable source pointer.
 
 The xmake `egp-remote-*` entrypoints forward `egp_remote_output_root`,
 `egp_remote_profile`, `egp_remote_target`, `egp_remote_python`, and optional
-`egp_remote_addon_clearance`. Jobs are bounded to one or two. Logs retain the
-remote wrapper PID, command, stdout/stderr paths and final exit. No automatic
-chat dispatch, runtime/game launch, installation, or publication is performed.
+`egp_remote_addon_clearance`. `egp_remote_jobs` defaults to `auto`: native
+read-only CIM resolves the remote logical-CPU count, never the caller's count.
+Supported explicit counts are 1..32; values above 16 require an actual capable
+WindowsServer product type. An unsupported automatic capacity fails rather than
+silently clamping it. Existing configurations retain saved overrides; set
+`--egp_remote_jobs=auto` to replace an older saved value.
+
+Remote `configure` and `build` forward `--memory-admission` to the matching
+controller/resource helper. It verifies a run-local Job Object tree cap and
+admits compilers using live host headroom, measured demand and outstanding
+reservations. Reserve at least max(2 GiB, 10% of physical RAM), keep links serial,
+and avoid nested all-core vendor fanout. Stage the matching controller and helper
+together; a scheduler count alone does not enforce memory limits. Inventory,
+bootstrap, stage and collect do not acquire build memory admission.
+
+The direct controller also accepts `--memory-admission`, `--engine-tests` for an
+explicit isolated editor test variant, and `--link-symbols` for link-only full PDB
+output without a source `/Zi` rebuild. These do not qualify tests or GPU execution.
+Logs retain resolved capacity, remote wrapper PID, commands, stdout/stderr and
+exit status. No automatic chat dispatch, runtime/game launch, live installation
+or publication is performed.

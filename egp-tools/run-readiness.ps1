@@ -10,6 +10,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'xmake/validation/lifecycle.ps1')
 $runtimeBuild = $null
 try {
 if ($NoRestore -and !$ProjectPath) { throw 'Pass -ProjectPath to an existing staged project for -NoRestore.' }
@@ -57,8 +58,9 @@ foreach ($id in $Check) {
   if (Test-Path -LiteralPath $logPath) {
     $lines = @(Get-Content -LiteralPath $logPath)
   }
+  $lifecycle = Get-EgpLifecycleEvidence -LogPath @($logPath, ($logPath + '.stdout.log'), ($logPath + '.stderr.log')) -RequireVerbose
   $passed = @($lines -match '^(?:PASS |\[PASS\] )').Count
-  if ($code -eq 0 -and $passed -gt 0 -and
+  if ($code -eq 0 -and $lifecycle.passed -and $passed -gt 0 -and
       ($lines -match $scene.Success) -and -not ($lines -match '^(?:FAIL |\[FAIL\] |(?:SCRIPT )?ERROR:)')) {
     $assertions += $passed
     Write-Host "[readiness] $id passed ($passed checks)"

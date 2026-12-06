@@ -40,9 +40,23 @@ def ssh_host(value):
     return value
 
 
+def scheduler_jobs(value):
+    """Keep explicit integer jobs while accepting automatic native-host capacity."""
+    if value == "auto":
+        return value
+    try:
+        jobs = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("jobs must be auto or an integer in 1..32") from None
+    if not 1 <= jobs <= 32:
+        raise argparse.ArgumentTypeError("jobs must be auto or an integer in 1..32")
+    return jobs
+
+
 class Remote:
     def __init__(self, args):
         self.args = args
+        self.owner = getattr(args, "owner", None) or "EGP-WORKER-7"
         self.ssh_host = ssh_host(args.ssh_host)
         self.ssh_config = args.ssh_config.expanduser()
         self.root = args.root.resolve()
@@ -203,8 +217,8 @@ class Remote:
             raise ValueError("Stage a current immutable source profile before configuring/building")
         if not allowed_target(self.args.profile, self.args.target, profile.get("clearance")):
             raise ValueError("Source profile " + self.args.profile + " does not contain cleared sources for " + self.args.target + "; root is graph-only, full addons require coordinator owner-boundary --addon-clearance and --profile base")
-        if self.args.profile == "base" and self.args.target not in {"egp-help", "egp-engine", "egp-engine-contract", "egp-engine-generated"} and not self.args.target.startswith("egp-engine-vendor-"):
-            raise ValueError("Cleared addon sources can be staged, but GDE/managed callbacks still require output-root support from owning lanes before remote base/editor build")
+        if self.args.profile == "base" and self.args.target not in {"egp-help", "egp-engine", "egp-engine-contract", "egp-engine-generated"} and not self.args.target.startswith("egp-engine-vendor-") and not (self.args.output_root and profile.get("clearance", {}).get("output_root_ready") is True):
+            raise ValueError("Cleared addon callbacks require an explicit output root and owner-released output_root_ready clearance")
         verify = "$root=" + quote(profile["snapshot_root"]) + "; $m=Get-Content -Raw -LiteralPath " + quote(profile["manifest"]) + " | ConvertFrom-Json; "
         verify += "if ($m.archive_sha256 -ne " + quote(profile["archive_sha256"]) + ") {throw 'Source profile archive identity changed'}; "
         if profile.get("manifest_sha256"):
@@ -219,7 +233,10 @@ class Remote:
         profile = self.staged()
         source = profile["snapshot_root"].replace("\\", "/")
         variant = getattr(self.args,"engine_target","editor")
+        engine_tests = getattr(self.args, "engine_tests", False)
+        output_variant = "engine-tests" if engine_tests else variant
         identity_input = source + self.output_data + self.args.profile
+        if engine_tests: identity_input += "|engine-tests"
         if variant != "editor": identity_input += "|" + variant
         identity = hashlib.sha256(identity_input.encode()).hexdigest()[:16]
         self.configdir = self.output_data + "\\cache\\xmake\\remote-" + identity
@@ -227,7 +244,7 @@ class Remote:
         if self.args.profile == "engine":
             # Keep source paths relative to their direct parent instead of encoding
             # ../../../build/... into every Windows object filename.
-            directory = {"editor":"engine","template_debug":"engine-template-debug","template_release":"engine-template-release"}[variant]
+            directory = "engine-tests" if engine_tests else {"editor":"engine","template_debug":"engine-template-debug","template_release":"engine-template-release"}[variant]
             scratch = self.output_data + "\\build\\xmake\\windows\\" + (self.args.arch or "x64") + "\\" + self.args.mode + "\\" + directory
         output = self.output_data.replace("\\", "/") + "/build/xmake"
         graph = 'set_project("EGP remote isolated acceptance")\nadd_rules("mode.debug", "mode.release")\n'
@@ -245,11 +262,14 @@ class Remote:
         graph += 'rule("egp.remote.outputs")\nafter_load(function(target)\n'
         graph += 'local b = ' + json.dumps(output) + '\n'
         graph += 'local d = ' + json.dumps(self.output_data.replace("\\", "/")) + '\n'
-        object_root = 'path.join(d,"o")' if variant == 'editor' else 'path.join(d,"o",' + json.dumps(variant) + ')'
+        object_root = 'path.join(d,"o")' if output_variant == 'editor' else 'path.join(d,"o",' + json.dumps(output_variant) + ')'
         graph += 'target:set("objectdir",' + object_root + ')\n'
-        depend_root = 'path.join(d,"d")' if variant == 'editor' else 'path.join(d,"d",' + json.dumps(variant) + ')'
+        depend_root = 'path.join(d,"d")' if output_variant == 'editor' else 'path.join(d,"d",' + json.dumps(output_variant) + ')'
         graph += 'target:set("dependir",' + depend_root + ')\n'
         graph += 'if not target:data("egp.engine.bin") then target:set("targetdir",path.join(b,target:plat(),target:arch(),get_config("mode") or "debug","bin")) end\n'
+        if getattr(self.args, 'link_symbols', False):
+            pdb = "godot-tests.pdb" if engine_tests else "godot.pdb"
+            graph += 'if target:name()=="egp-engine" then target:add("ldflags","/DEBUG:FULL","/PDB:"..path.join(target:targetdir(),' + json.dumps(pdb) + '),"/INCREMENTAL:NO","/OPT:REF","/OPT:ICF",{force=true}) end\n'
         graph += 'end)\nrule_end()\nadd_rules("egp.remote.outputs")\n'
         if self.args.profile in {"root", "base"}:
             graph += 'includes(' + json.dumps(source + "/xmake.lua") + ')\n'
@@ -262,15 +282,66 @@ class Remote:
         self.ps("New-Item -ItemType Directory -Force " + quote(scratch) + " | Out-Null; [IO.File]::WriteAllBytes(" + quote(self.project_file) + ",[Convert]::FromBase64String(" + quote(encoded) + "))", "isolated-project")
         return scratch
 
+    def resource_setup(self):
+        """Only this isolated run's tool wrappers; strict transfer remains unchanged."""
+        helper = Path(__file__).with_name("windows_resource.py")
+        identity = digest(helper)[:16]
+        directory = self.output_data + "\\cache\\xmake\\resource-" + identity
+        remote_helper = directory + "\\windows_resource.py"
+        self.transfer(helper, remote_helper, "resource-helper")
+        launcher_directory = getattr(self.args, "resource_launcher_root", None) or directory
+        if not PureWindowsPath(launcher_directory).is_relative_to(PureWindowsPath(self.output_data)):
+            raise ValueError("Resource launcher successor must remain within owned output data")
+        for name, kind in (("cl", "compiler"), ("link", "link"), ("lib", "link")):
+            actual = ("%VCToolsInstallDir%bin\\Hostx64\\x64\\" + name + ".exe")
+            # Actual tools are supplied by the owning VC environment, never a PATH wrapper recursion.
+            batch = self.logs / (name + ".cmd")
+            batch.write_bytes(("@echo off\r\n\"" + self.args.remote_python + "\" \"" + remote_helper + "\" exec --run \"%EGP_WINDOWS_RESOURCE_RUN%\" --kind " + kind + " -- \"" + actual + "\" %*\r\nexit /b %errorlevel%\r\n").encode())
+            self.transfer(batch, launcher_directory + "\\" + name + ".cmd", "resource-" + name)
+        return launcher_directory, remote_helper
+
+    def check_job_capacity(self, jobs=None):
+        """Read-only native CIM resolution; extended jobs require a capable server."""
+        jobs = self.args.jobs if jobs is None else jobs
+        automatic = jobs == "auto"
+        if not automatic and (type(jobs) is not int or not 1 <= jobs <= 32):
+            raise ValueError("Windows scheduler jobs must be auto or in 1..32")
+        if not automatic and jobs <= 16:
+            return {"requested_jobs": jobs, "extended_server_check": False}
+        raw = self.ps("$os=Get-CimInstance Win32_OperatingSystem -ErrorAction Stop; "
+                      "$computer=Get-CimInstance Win32_ComputerSystem -ErrorAction Stop; "
+                      "@{product_type=[int]$os.ProductType; logical_processors=[int]$computer.NumberOfLogicalProcessors} | ConvertTo-Json -Compress",
+                      "job-capacity")
+        capacity = json.loads(raw)
+        if not isinstance(capacity, dict) or type(capacity.get("product_type")) is not int or type(capacity.get("logical_processors")) is not int:
+            raise ValueError("Native Windows CIM capacity identity missing or malformed")
+        if capacity["product_type"] not in (1, 2, 3) or capacity["logical_processors"] < 1:
+            raise ValueError("Native Windows CIM capacity identity invalid")
+        effective = capacity["logical_processors"] if automatic else jobs
+        if not 1 <= effective <= 32:
+            raise ValueError("Automatic Windows logical processor count must be in 1..32")
+        if effective > 16 and capacity["product_type"] not in (2, 3):
+            raise ValueError("More than 16 scheduler jobs require actual WindowsServer ProductType 2 or 3")
+        if capacity["logical_processors"] < effective:
+            raise ValueError("Requested scheduler jobs exceed actual WindowsServer logical processor count")
+        if automatic:
+            return dict(capacity, requested_jobs="auto", effective_jobs=effective, extended_server_check=effective > 16)
+        return dict(capacity, requested_jobs=jobs, extended_server_check=True)
+
     def compile(self, configure):
+        capacity = self.check_job_capacity()
+        self.args.jobs = capacity.get("effective_jobs", self.args.jobs)
         variant=getattr(self.args,"engine_target","editor")
+        if getattr(self.args, "engine_tests", False) and variant != "editor":
+            raise ValueError("Internal tests require the editor engine target")
         if variant != "editor" and self.args.mode != variant.removeprefix("template_"):
             raise ValueError("Template profile/mode mismatch: " + variant)
         if not configure and (self.args.target in {"egp-engine", "egp-engine-contract", "egp-engine-generated", "egp-engine-console"} or self.args.target.startswith("egp-engine-vendor-")) and self.staged().get("verified_engine_files", 0) == 0:
             raise ValueError("Native engine build requires verified engine source profile; stage --profile engine or pass original --engine-baseline to root staging")
         project = self.project()
+        resource = self.resource_setup() if getattr(self.args, "memory_admission", False) else None
         arch = self.args.arch or "x64"
-        args = ["f", "-P", project, "-p", "windows", "-a", arch, "-m", self.args.mode, "-o", self.output_data + "\\build\\xmake", "-y", "--egp_graphics=d3d12"] if configure else ["build", "-P", project, "-j" + str(self.args.jobs), self.args.target]
+        args = ["f", "-P", project, "-p", "windows", "-a", arch, "-m", self.args.mode, "-o", self.output_data + "\\build\\xmake", "-y", "--egp_graphics=d3d12"] if configure else ["build", "-P", project, "-j" + str(self.args.jobs), "--linkjobs=1", self.args.target]
         if not configure and self.args.files:
             args.insert(1, "--files=" + self.args.files)
         if not configure and self.args.verbose:
@@ -279,12 +350,17 @@ class Remote:
             args[1:1] = ["-F", self.project_file]
         if configure:
             args.append("--egp_engine_target=" + variant)
+            if getattr(self.args, "engine_tests", False):
+                args.append("--egp_engine_tests=y")
             args.append("--egp_workspace=" + self.staged()["snapshot_root"])
             args.append("--egp_generated_root=" + self.output_data)
             args.append("--egp_python=" + self.args.remote_python)
             if self.staged().get("engine_root"):
                 args.append("--egp_engine_source=" + self.staged()["engine_root"])
                 args.append("--egp_mesa_root=" + self.data + "\\cache\\xmake\\dependencies\\mesa-nir\\25.3.1-3\\x86_64-msvc\\extracted")
+        if configure and resource:
+            for key, name, tool in (("cc", "cl", "cl"), ("cxx", "cl", "cl"), ("ld", "link", "link"), ("ar", "link", "link")):
+                args.append("--" + key + "=" + tool + "@" + resource[0] + "\\" + name + ".cmd")
         if configure and self.args.profile == "validation":
             args.append("--egp_native_profile=glaze")
         # MSVC/Windows SDK remain required toolchain inputs; xmake owns graph.
@@ -295,7 +371,14 @@ class Remote:
         command += 'if not exist "' + temp + '" mkdir "' + temp + '"\r\n'
         command += 'set "TEMP=' + temp + '"\r\nset "TMP=' + temp + '"\r\nset "PYTHONDONTWRITEBYTECODE=1"\r\n'
         command += 'set "XMAKE_COLORTERM=nocolor"\r\nset "NO_COLOR=1"\r\ncd /d "' + project + '"\r\n'
-        command += '"' + self.tool + '" ' + " ".join('"' + s.replace('"', '') + '"' for s in args) + "\r\nexit /b %errorlevel%\r\n"
+        if resource:
+            run_dir = self.output_data + "\\logs\\resource\\" + self.run
+            command += 'set "EGP_WINDOWS_RESOURCE_RUN=' + run_dir + '"\r\n'
+            command += '"' + self.args.remote_python + '" "' + resource[1] + '" init --run "' + run_dir + '" --compiler-mib ' + str(getattr(self.args, 'compiler_reserve_mib', 512)) + ' --link-mib ' + str(getattr(self.args, 'link_reserve_mib', 1024)) + '\r\nif errorlevel 1 exit /b %errorlevel%\r\n'
+            launcher = '"' + self.args.remote_python + '" "' + resource[1] + '" top --run "' + run_dir + '" -- "' + self.tool + '" '
+        else:
+            launcher = '"' + self.tool + '" '
+        command += launcher + " ".join('"' + s.replace('"', '') + '"' for s in args) + "\r\nexit /b %errorlevel%\r\n"
 
         if configure:
             tail = 'exit /b %errorlevel%\r\n'
@@ -316,9 +399,9 @@ class Remote:
         lease += "$lease=[IO.File]::Open(" + quote(lock_path) + ",[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None); "
         lease += "$token=" + quote(self.run) + "; $bytes=[Text.Encoding]::UTF8.GetBytes($token); $lease.Write($bytes,0,$bytes.Length); $lease.Dispose(); try {"
         release = "} finally {if ((Get-Content -Raw -LiteralPath " + quote(lock_path) + ") -eq $token) {Remove-Item -LiteralPath " + quote(lock_path) + "}}"
-        self.ps(lease + "$run=@{owner='EGP-WORKER-7';pid=$PID;command=" + quote(remote_cmd) + ";stdout=" + quote(remote_log) + ";stderr=" + quote(remote_error) + ";state='WORKING'}; "
+        self.ps(lease + "$run=@{owner=" + quote(self.owner) + ";pid=$PID;command=" + quote(remote_cmd) + ";stdout=" + quote(remote_log) + ";stderr=" + quote(remote_error) + ";state='WORKING'}; "
                 "$run | ConvertTo-Json | Set-Content -LiteralPath " + quote(run_receipt) + "; "
-                "& " + quote(remote_cmd) + " 1> " + quote(remote_log) + " 2> " + quote(remote_error) + "; $code=$LASTEXITCODE; "
+                "$nativePreference=$ErrorActionPreference; $ErrorActionPreference='Continue'; & " + quote(remote_cmd) + " 1> " + quote(remote_log) + " 2> " + quote(remote_error) + "; $code=$LASTEXITCODE; $ErrorActionPreference=$nativePreference; "
                 "$run.state='FINISHED'; $run.exit=$code; $run | ConvertTo-Json | Set-Content -LiteralPath " + quote(run_receipt) + "; "
                 "Get-Content -LiteralPath " + quote(remote_log) + "; Get-Content -LiteralPath " + quote(remote_error) + "; exit $code; " + release, "configure" if configure else "build")
 
@@ -362,12 +445,19 @@ def main():
     p.add_argument("--engine-baseline", type=Path, help="Existing engine source SHA256 receipt; never reconstructed as Git provenance")
     p.add_argument("--remote-python", default="python", help="Existing remote Python interpreter; explicit inventory path permitted")
     p.add_argument("--engine-target",choices=["editor","template_debug","template_release"],default="editor")
+    p.add_argument("--engine-tests", action="store_true", help="Opt-in isolated editor internal-test variant; requires separately qualified source and execution host")
     p.add_argument("--target", default="egp-engine")
     p.add_argument("--fetch", action="store_true", help="Collect and hash-verify the selected target executable into isolated local build output")
     p.add_argument("--artifact-path", help="Explicit current remote artifact below output .egp-data when preserved old builds have the same filename")
     p.add_argument("--arch", help="Explicit xmake architecture; engine contract x86_64, MSVC fixture default x64")
     p.add_argument("--mode", choices=["debug", "release"], default="debug")
-    p.add_argument("--jobs", type=int, choices=[1, 2], default=2)
+    p.add_argument("--jobs", type=scheduler_jobs, default="auto", help="Native remote logical processors by default; explicit 1..32, server eligibility required above 16")
+    p.add_argument("--owner", help="Explicit run owner for generated receipts")
+    p.add_argument("--memory-admission", action="store_true", help="Windows run-local preventive compiler admission and verified Job Object tree cap")
+    p.add_argument("--compiler-reserve-mib", type=int, default=512, help="Conservative per-compiler reservation, including prior measured peak margin")
+    p.add_argument("--link-reserve-mib", type=int, default=1024, help="Conservative per-link reservation")
+    p.add_argument("--resource-launcher-root", help="Owned safe-boundary launcher successor directory; preserve compiler program path for incremental continuation")
+    p.add_argument("--link-symbols", action="store_true", help="Isolated link-only full PDB for exact target guard; no /Zi source recompilation")
     p.add_argument("--verbose", action="store_true", help="Capture actual compiler commands and detailed build diagnostics")
     p.add_argument("--files", help="Focused xmake source pattern; normal dependencies remain enabled")
     p.add_argument("--vcvars", default=r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat")
@@ -383,7 +473,7 @@ def main():
     except Exception as error:
         print(str(error), file=sys.stderr)
         result = 1
-    (run.logs / "receipt.json").write_text(json.dumps(dict(owner="EGP-WORKER-7", action=a.action, exit=result, commands=run.receipts), indent=2) + "\n")
+    (run.logs / "receipt.json").write_text(json.dumps(dict(owner=run.owner, action=a.action, exit=result, commands=run.receipts), indent=2) + "\n")
     print(str(run.logs))
     return result
 

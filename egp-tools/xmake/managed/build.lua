@@ -171,8 +171,17 @@ function csgen(target)
 end
 
 function source_generator_tests(target)
-        assert(os.host() == "linux" and target:plat() == "linux",
-               "egp-sdk-source-generator-tests is Linux-only; Windows laptop testhost/socket runs are prohibited")
+        assert((os.host() == "linux" and target:plat() == "linux") or
+               (os.host() == "windows" and target:plat() == "windows"),
+               "SDK source-generator tests require a matching native host/target")
+        import("lib.detect.find_tool")
+        local python = find_tool(config.get("egp_python") or (os.host() == "windows" and "python" or "python3"))
+        assert(python, "SDK test runner eligibility requires Python")
+        local eligibility = {path.join(lane, "runner_eligibility.py"), "--platform", target:plat()}
+        local expected = os.getenv("EGP_SDK_TEST_EXPECTED_HOST")
+        if expected then table.join2(eligibility, {"--expected-host", expected}) end
+        -- Check the actual OS server role before preparing or starting testhost.
+        os.execv(python.program, eligibility)
         local c = context(target)
         local configuration = config.get("mode") == "release" and "Release" or "Debug"
         local tests = path.join(c.out, "source-generator-tests", configuration)

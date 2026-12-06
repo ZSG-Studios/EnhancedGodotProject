@@ -15,13 +15,16 @@ for _, action in ipairs({"inventory", "bootstrap", "stage", "configure", "build"
             local argv = {
                 remote_script, action, "--root", os.projectdir(), "--remote-workspace", remote,
                 "--ssh-host", ssh_host, "--ssh-config", ssh_config,
-                "--jobs", get_config("egp_remote_jobs") or "2",
+                "--jobs", get_config("egp_remote_jobs") or "auto",
                 "--profile", get_config("egp_remote_profile") or "engine",
                 "--target", get_config("egp_remote_target") or "egp-engine",
                 "--engine-target", get_config("egp_engine_target") or "editor",
                 "--mode", get_config("mode") or "debug",
                 "--remote-python", get_config("egp_remote_python") or "python"
             }
+            if action == "configure" or action == "build" then
+                table.insert(argv, "--memory-admission")
+            end
             for option, flag in pairs({egp_remote_output_root = "--output-root", egp_remote_addon_clearance = "--addon-clearance"}) do
                 local value = get_config(option)
                 if value then table.insert(argv, flag); table.insert(argv, value) end

@@ -50,6 +50,20 @@ def run(argv, log, commands, cwd=None):
         raise ValueError(f'vendor command exited {proc.returncode}: {record["argv"]}; see {log.name}')
 
 
+def compile_policy(recipe, plat):
+    """A generated GNU/Linux C++ policy; source/Windows compilers stay untouched."""
+    flags = recipe.get('linux_gnu_cxx_flags')
+    if plat != 'linux' or not flags:
+        return None
+    if flags != ['-fno-gnu-unique']:
+        raise ValueError('unsupported vendor GNU/Linux C++ compile policy')
+    cmake = ('include_guard(GLOBAL)\n'
+             'add_compile_options("$<$<AND:$<PLATFORM_ID:Linux>,'
+             '$<COMPILE_LANG_AND_ID:CXX,GNU>>:-fno-gnu-unique>")\n')
+    return {'kind':'linux-gnu-cxx-v1', 'flags':list(flags),
+            'cmake_sha256':hashlib.sha256(cmake.encode()).hexdigest(), 'cmake':cmake}
+
+
 def execute(args):
     root = Path(args.root).resolve()
     if args.data_root:
@@ -82,9 +96,9 @@ def execute(args):
             raise ValueError(f'missing pinned DuckDB SDK archive; pass --archive <local .tar.gz> with SHA256 {entry["source_sha256"]}; no download authorized')
         observed = {'sha256':entry['source_sha256']} if args.plan else {'sha256':hashlib.sha256(Path(args.archive).read_bytes()).hexdigest()}
     else:
-        # Available qualified Opus inputs must select the same raw identity in
-        # plan/configure and execution. Missing-source help retains its placeholder.
-        inspect_source = not args.plan or (args.library == 'opus' and source.is_dir())
+        # Available exact-pin qualified inputs select the same actual raw identity
+        # in plan/configure and execution. Missing-source help retains its placeholder.
+        inspect_source = not args.plan or ('source_qualification' in entry and source.is_dir())
         observed = source_receipt(source) if inspect_source else {'sha256':entry['source_sha256']}
     qualification = qualify_source(entry, observed) if 'files' in observed else None
     if 'files' not in observed and observed['sha256'] != entry['source_sha256']:
@@ -141,6 +155,13 @@ def execute(args):
     identity = {'source_sha256':observed['sha256'], 'plat':args.plat,'arch':args.arch,
                 'mode':args.mode, 'precision':args.precision, 'options':common,
                 'backend':recipe['backend'], 'adapter_sha256':adapter_hash()}
+    policy = compile_policy(recipe, args.plat)
+    if policy:
+        if 'CMAKE_PROJECT_INCLUDE' in common:
+            raise ValueError('vendor compile policy cannot replace CMAKE_PROJECT_INCLUDE')
+        # Bind policy bytes independently of generated paths and adapter-only edits.
+        identity['compile_policy'] = {k:v for k,v in policy.items() if k != 'cmake'}
+        identity['options'] = dict(common)
     # Public include/link paths follow source+ABI, not unrelated adapter edits.
     # The adapter hash remains in each receipt and every xmake build reruns it.
     key = hashlib.sha256(json.dumps({k:v for k,v in identity.items() if k != 'adapter_sha256'},sort_keys=True).encode()).hexdigest()[:20]
@@ -181,6 +202,17 @@ def execute(args):
             archive=str(Path(args.archive).resolve()),archive_sha256=observed['sha256'],url=recipe['url'])
     receipt_path = base/'receipt.json'
     try:
+        if policy:
+            policy_path = contained(base/'linux-gnu-cxx-policy.cmake', data_root)
+            content = policy['cmake'].encode()
+            if policy_path.exists():
+                if policy_path.read_bytes() != content:
+                    raise ValueError('isolated vendor compile policy changed; preserve for inspection')
+            else:
+                policy_path.write_bytes(content)
+            common['CMAKE_PROJECT_INCLUDE'] = str(policy_path)
+            receipt['generated_compile_policy'] = {'path':str(policy_path),
+                'sha256':policy['cmake_sha256'], 'kind':policy['kind']}
         with (base/'build.log').open('a',encoding='utf-8') as log:
             if recipe['backend'] == 'pinned-sdk':
                 snapshot.mkdir(parents=True,exist_ok=True)

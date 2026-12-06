@@ -5,6 +5,8 @@ for _, name in ipairs({"box2d", "box3d", "opus", "glaze", "fastnoise2", "gpui", 
     target("egp-vendor-" .. name)
         set_kind("phony")
         set_default(false)
+        -- Installed headers/libraries must exist before dependent source jobs.
+        set_policy("build.fence", true)
         set_values("egp.vendor.id", name)
         on_load(function (target)
             -- Consumers may call adapter.plan/build with explicit options instead.

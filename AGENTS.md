@@ -20,7 +20,9 @@ Box2D and Box3D provide physics servers; Friflo ECS and LiteNet integrations own
 
 Implement small changes and run their nearest decisive compile/consumer checks. Reuse unchanged compatible evidence; do not repeat clean builds or broad matrices without changed inputs, a failure or an unresolved required gate. Record exact source/configuration/dependency identity, commands, exit status and physical artifact hashes. Compile, headless, GPU and packaged results establish separate scopes; do not claim a runtime pass from exit0 with ERROR diagnostics.
 
-Use isolated eligible machines for editor import or network tests. Windows user-desktop checks remain socket-free and must not steal focus. Preserve active sessions, processes, shared services and consumer artifacts. A build/output has one writer through terminal completion or an explicit safe ownership transfer.
+Use a dedicated WindowsServer build host for all Windows compilation (engine, SDK, addons, templates, exports and test/guard helpers) and headless CPU, internal, managed, import, network and packaged-runtime tests. Windows desktop hosts are GPU-test-only and receive immutable matching server-built EXE/PDB/runtime/addon/helper artifacts. Do not start or resume desktop compilation; safely finish an active compiler and checkpoint/drain queued work before transferring ownership to the build host. Linux native builds and tests remain on Linux.
+
+GPU desktop checks remain socket-free, including loopback, with NoFocus before launch, exact-target guard qualification and strict kernel/job cleanup. GPU-bound admission/cleanup and read-only artifact identity checks do not authorize standalone CPU tests or helper compilation. Preserve active GPU/user sessions, shared services and consumer artifacts. A build/output has one writer through terminal completion or an explicit safe ownership transfer.
 
 GitHub Actions are intentionally disabled for this source publication. Do not enable or dispatch workflows or deploy the website as a side effect of a build or source push. Local receipt-bound xmake validation remains the verification path.
 

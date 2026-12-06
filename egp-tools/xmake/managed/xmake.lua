@@ -66,7 +66,7 @@ target("egp-managed-csgen")
     end)
 target_end()
 
--- Explicit Linux testhost target; never part of the SDK/default build.
+-- Explicit eligible-host test target; never part of the SDK/default build.
 target("egp-sdk-source-generator-tests")
     set_kind("phony")
     set_default(false)

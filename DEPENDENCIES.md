@@ -1,6 +1,6 @@
 # Dependencies and source identity
 
-This document separates historical source pins and staging observations from the exact migration source registry and verified local artifacts. [MODULES.md](MODULES.md) records the selected engine, GDE, EGP-CPP, docs and website commits. GitHub Actions are intentionally disabled. Hosted CI is neither required nor claimed.
+This document separates historical source pins and staging observations from the current reviewed source registry and verified local artifacts. [MODULES.md](MODULES.md) records the selected engine, GDE, EGP-CPP, docs and website commits. GitHub Actions are intentionally disabled. Hosted CI is neither required nor claimed.
 
 ## Historical staging bases
 
@@ -30,7 +30,7 @@ First-party engine, GodotSharp SDK, EGP-CPP, addons, consumers and packaging use
 
 Genuine third-party libraries retain their own build files and exact pins behind xmake adapters. CMake/Ninja are vendor backends. FastNoise2 retains [FastSIMD](https://github.com/Auburn/FastSIMD/tree/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a) at `f7e9ce6fca475731c0a3c115ec29dcfd36886b2a`; qualification supplies that exact transitive source without moving-pin acquisition.
 
-[EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP) preserves its [godotengine/godot-cpp upstream](https://github.com/godotengine/godot-cpp). Its historical published GDE pin is `327ba4aadfd28837d46d7524e8e69283b9af0c62`; this migration uses reviewed EGP-CPP commit `fdc751a87d4741e35b6fdaeda116f18f0ec0d5b1`. The matching editor generates the API consumed by bindings; a historical commit alone does not establish a new editor/API relation.
+[EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP) preserves its [godotengine/godot-cpp upstream](https://github.com/godotengine/godot-cpp). Its historical published GDE pin is `327ba4aadfd28837d46d7524e8e69283b9af0c62`; the xmake migration introduced reviewed EGP-CPP commit `fdc751a87d4741e35b6fdaeda116f18f0ec0d5b1`; the current selected source commit is recorded in MODULES.md. The matching editor generates the API consumed by bindings; a historical commit alone does not establish a new editor/API relation.
 
 ## LiteNetLib package and source
 
@@ -38,8 +38,18 @@ The tested managed runtime uses NuGet LiteNetLib **2.1.5**, whose recorded sourc
 
 Opus retains exact upstream pin `20d68ddd27e124a046f77b27c9cc7b97e9605044`. Its qualified input policy distinguishes the preserved working-byte tree, canonical Git blob tree and upstream-attribute checkout representation. EOL-only qualification does not authorize arbitrary whitespace/content changes, extra files or pin upgrades.
 
+The same exact-pin, complete-raw-tree policy also enumerates preserved working
+bytes and canonical Git-blob representations for Box2D `a394b5b698e40bdd3e14f005018deb44d7630f6c`,
+Box3D `c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3` and
+FastNoise2 `c35d6041ce7efc05bc84e26d762f6a38d2dcc71e`. Original pins and
+canonical hashes remain unchanged. Qualification accepts only the listed complete
+raw identities; it does not normalize arbitrary input text.
+
 ## Local evidence and publication refs
 
 [README.md](README.md) records scoped local xmake editor/SDK/base/template, package/runtime, GPU and portable-proof verification. Named receipts bind exact source/configuration/dependencies and artifact hashes. These hashes are not Git commit IDs, and local passes do not qualify arbitrary inputs or broader gameplay.
 
-[MODULES.md](MODULES.md) records the exact migration commits and preserves recovered historical integration pins. Upstream engine content base `277de86547d2db2477cf1c3bc4135c801bb064d0` is a verified ancestor of fork baseline `cab6a34bc964c8a02826ebb274bcae42e46f0513`. Migration engine commit `8b7ca1e99b3d8c44ef2bed8c79d89f2622452fe7` preserves that fork baseline as its sole parent; the old integration engine pin is a separate historical identity. This does not reconstruct missing original workspace metadata or assert the original root/GDE parent. Root/nested gitlinks bind genuine child commits; preserve unchanged verified vendor pins, licenses and upstream attribution. GitHub Actions remain disabled; no hosted execution, website deployment or live project activation is implied by source publication.
+[MODULES.md](MODULES.md) records the exact current selected commits and preserves recovered historical integration pins. Upstream engine content base `277de86547d2db2477cf1c3bc4135c801bb064d0` is a verified ancestor of fork baseline `cab6a34bc964c8a02826ebb274bcae42e46f0513`. Migration engine commit `8b7ca1e99b3d8c44ef2bed8c79d89f2622452fe7` preserves that fork baseline as its sole parent; the old integration engine pin is a separate historical identity. This does not reconstruct missing original workspace metadata or assert the original root/GDE parent. Current selected engine and CPP commits contain genuine official history through
+`5ba7e0ac415f3c73859c42241a0c4c174f7d29a1` and
+`8f5fd84de8d5f533c5f72bb438e9e5cb8b029137`, respectively. New source acceptance
+and previously qualified artifact cohorts remain separate. Root/nested gitlinks bind genuine child commits; preserve unchanged verified vendor pins, licenses and upstream attribution. GitHub Actions remain disabled; no hosted execution, website deployment or live project activation is implied by source publication.

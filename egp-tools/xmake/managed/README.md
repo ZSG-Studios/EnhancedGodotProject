@@ -18,7 +18,7 @@ directory beneath `.egp-data/cache/xmake`.
 | `egp-project` | Built scratch consumer; defaults to a generated SDK/source-generator smoke project |
 | `egp-project-import` | Explicit headless import of the built scratch project, with import receipt |
 | `egp-managed-csgen` | Independent typed extension binding generator build |
-| `egp-sdk-source-generator-tests` | Explicit Linux-only .NET 10 source-generator tests, TRX totals and produced package checks |
+| `egp-sdk-source-generator-tests` | Explicit Linux or admitted WindowsServer .NET 10 source-generator tests, TRX totals and package checks |
 | `egp-managed-addon-gde-litenet` | LiteNet runtime assemblies, analyzer, reference props and licenses |
 | `egp-managed-addon-gde-friflo-ecs` | Verified pinned Friflo upstream and Godot adapter with provenance |
 | `egp-managed-addon-gde-friflo-ln-compat` | Friflo/LiteNet bridge against the installed scratch assemblies |
@@ -134,10 +134,15 @@ does not launch a project or open a debugger listener.
 
 ## Source-generator tests and producer lease
 
-`xmake build -j1 egp-sdk-source-generator-tests` is off the default graph and
-does not invoke testhost on Windows. Linux Debug and Release configurations use
+`xmake build egp-sdk-source-generator-tests` is off the default graph. Native
+Linux and explicitly scheduled WindowsServer Debug/Release configurations use
 the preserved `Godot.SourceGenerators.Tests.csproj` with its original fixtures
-and .NET 10 test SDK. Package checks compare the actually built analyzer and API
+and .NET 10 test SDK. Windows callers set `EGP_SDK_TEST_EXPECTED_HOST` to the
+scheduled bare computer name. Native APIs verify that name and server product
+type before preparation and again before testhost starts; desktop testhost
+remains prohibited and an environment claim cannot change native identity.
+All Windows managed builds and headless CPU tests run on the server; GPU desktop
+hosts only consume immutable server-built artifacts. Package checks compare the actually built analyzer and API
 binaries and public generator props with the produced NuGet content. Testhost
 runs serially, with temporary/reference-package caches under generated data.
 TRX counters and raw nonzero exits are retained under

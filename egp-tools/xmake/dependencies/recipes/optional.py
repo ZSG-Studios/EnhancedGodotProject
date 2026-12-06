@@ -25,6 +25,7 @@ def recipes():
             'source': 'egp-gde/gde-fastnoise2/FastNoise2', 'backend': 'cmake',
             'libraries': ['FastNoise','FastSIMD_FastNoise','FastSIMD'], 'headers': ['include/FastNoise/**/*.h'],
             'windows_compiler': 'clang-cl',
+            'linux_gnu_cxx_flags': ['-fno-gnu-unique'],
             'consumer_defines': ['FASTNOISE_STATIC_LIB','FASTSIMD_STATIC_LIB','FASTSIMD_IS_RELAXED=1','FASTNOISE2_VERSION="1.1.1"'],
             'options': {'FASTNOISE2_TOOLS': 'OFF', 'FASTNOISE2_TESTS': 'OFF',
                         'FASTNOISE2_UTILITY': 'OFF'},

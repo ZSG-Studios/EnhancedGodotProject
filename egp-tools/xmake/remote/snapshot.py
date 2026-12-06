@@ -99,6 +99,13 @@ def source_plan(root, profile, clearance_path=None):
         if not any(p.startswith("egp-gde/gde-") for p in required):
             raise ValueError("Root configuration requires first-party gde-*/xmake.lua definitions")
         required += fbx_inputs(root)
+        # Matrix requests use explicit prepared projects; ship their complete control closure.
+        required += ["egp-tools/run-test-matrix.ps1", "egp-tools/check-test-matrix.ps1",
+                     "egp-tools/run-test.ps1", "egp-tools/run-readiness.ps1",
+                     "egp-tools/resolve-test-project.ps1", "egp-tools/test-matrix.json",
+                     "egp-tools/xmake/docs/resolve-runtime-editor.ps1",
+                     "egp-tools/xmake/docs/build-runtime-project.ps1",
+                     "egp-tools/xmake/validation/lifecycle.ps1"]
     if profile == "validation":
         required += ["egp-tools/xmake/validation/xmake.lua", "egp-gde/gde-glaze/tests/test_glaze.cpp",
                      "egp-gde/gde-glaze/tests/test_glaze_formats.cpp"]

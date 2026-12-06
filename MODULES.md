@@ -1,6 +1,6 @@
 # Workspace modules
 
-This registry separates the exact reviewed migration commits from historical published pins and staging observations. Root and nested Git trees bind the actual child commits below. GitHub Actions are intentionally disabled; hosted CI is not a publication gate. Local artifact hashes are not Git commit IDs.
+This registry separates the exact current reviewed source commits from historical published pins and staging observations. Root and nested Git trees bind the actual child commits below. GitHub Actions are intentionally disabled; hosted CI is not a publication gate. Local artifact hashes are not Git commit IDs.
 
 ## Recovered published integration pins
 
@@ -16,7 +16,7 @@ The published integration commit `8d4aaa8f613e95f4ead8af1301babc3155b9b401` reco
 
 Fork baseline `cab6a34bc964c8a02826ebb274bcae42e46f0513` differs from the historical integration engine pin. The preserved upstream content base `277de86547d2db2477cf1c3bc4135c801bb064d0` is a verified ancestor of that fork baseline. Migration engine commit `8b7ca1e99b3d8c44ef2bed8c79d89f2622452fe7` has the fork baseline as its sole parent, preserving the genuine lineage without a synthetic merge or history rewrite. These identities remain distinct; isolated source recovery does not reconstruct missing original workspace metadata or establish the original root/GDE parent.
 
-Ongoing EGP fork development targets `main`. The historical website pin was recorded on `master`; the migration website source commit is on `main`, while the existing default and `master` remain unchanged. No website deployment is implied. Exact reviewed commits, rather than moving branch names, identify build inputs.
+Ongoing EGP fork development targets `main`. The historical website pin was recorded on `master`; the selected reviewed website source commit is on `main`, while the existing default and `master` remain unchanged. No website deployment is implied. Exact reviewed commits, rather than moving branch names, identify build inputs.
 
 ## Source and build ownership
 
@@ -37,18 +37,24 @@ First-party builds use explicit xmake targets described in [README.md](README.md
 
 The BoxLN simulation fixture belongs to the [validation overlay](egp-validation/project-overlay/tests/boxln_support). Use a fresh isolated addon destination to avoid stale installed fixtures. Required root/GDE `.gitmodules`, licenses, reviewed public bootstrap/dependency inputs and attribution must be present in the approved source tree. Bootstrap depends on genuine committed gitlinks.
 
-## Migration source registry
+## Current reviewed source registry
 
-These exact reviewed child commits identify the migration source. The historical
-table above remains unchanged and is not the current build selection.
+These exact reviewed child commits identify the selected source publication. The
+historical table above remains unchanged and is not the current build selection.
 
-| Workspace path | Migration commit |
+| Workspace path | Selected commit |
 | --- | --- |
-| `egp-engine` | `8b7ca1e99b3d8c44ef2bed8c79d89f2622452fe7` |
-| `egp-gde` | `2c41e1579d3c66fc29c1e4151a8cc96c5f52ee9c` |
-| `egp-gde/godot-cpp` | `fdc751a87d4741e35b6fdaeda116f18f0ec0d5b1` |
-| `egp-docs` | `00f3b42209c72f10d11504a5873aeef49c3acc3e` |
-| `egp-website` | `e4bbc3050b1eb64778be638d81cf758ad68619f7` |
+| `egp-engine` | `0d1ec97f5508f77bcd93f520c57e4b11190e6f7f` |
+| `egp-gde` | `c7c079530bbb04b9c798ec5ea2cb17c3650d8b9f` |
+| `egp-gde/godot-cpp` | `5815be0535485ab69207e182adee0d10728ae8a4` |
+| `egp-docs` | `98f0c802dc03d889e79b4c6b84c7399f12f22cb0` |
+| `egp-website` | `08884a14be98a5e01aae093901e64367129af6d8` |
+
+The current engine and CPP selections contain genuine official upstream history through
+`5ba7e0ac415f3c73859c42241a0c4c174f7d29a1` and
+`8f5fd84de8d5f533c5f72bb438e9e5cb8b029137`, respectively, while preserving
+EGP feature removals and xmake orchestration. This advances the current source
+selection; historical migration identities above remain unchanged.
 
 Use these same commit IDs in root/nested gitlinks. The integration revision is
 its actual Git commit, obtainable from `git rev-parse HEAD`; it is not embedded as

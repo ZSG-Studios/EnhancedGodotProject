@@ -24,8 +24,8 @@ for name, description in pairs({egp_remote_ssh_host = "Explicit user SSH-config 
 end
 option("egp_remote_jobs")
     set_showmenu(true)
-    set_default("2")
-    set_description("Bounded remote compilation parallelism")
+    set_default("auto")
+    set_description("Remote native logical-CPU scheduler count, or an explicit supported job count")
 option_end()
 
 for name, description in pairs({egp_editor = "Explicit matching editor for engine API generation", egp_api = "Optional existing matching engine API dump", egp_engine_source = "Optional authored engine source snapshot"}) do

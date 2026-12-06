@@ -29,14 +29,20 @@ def source_receipt(source):
 
 
 def qualify_source(entry, observed):
-    """Select an explicit complete raw tree for the qualified Opus pin only."""
+    """Select an enumerated complete raw tree, never normalize input bytes."""
     policy = entry.get('source_qualification')
     if policy is not None:
-        pin = '20d68ddd27e124a046f77b27c9cc7b97e9605044'
-        if (entry.get('id') != 'opus' or entry.get('source') != 'egp-gde/gde-opus/opus'
+        qualified_pins = {
+            'opus': ('egp-gde/gde-opus/opus', '20d68ddd27e124a046f77b27c9cc7b97e9605044'),
+            'box2d': ('egp-gde/gde-box2d/box2d', 'a394b5b698e40bdd3e14f005018deb44d7630f6c'),
+            'box3d': ('egp-gde/gde-box3d/box3d', 'c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3'),
+            'fastnoise2': ('egp-gde/gde-fastnoise2/FastNoise2', 'c35d6041ce7efc05bc84e26d762f6a38d2dcc71e'),
+        }
+        source, pin = qualified_pins.get(entry.get('id'), (None, None))
+        if (pin is None or entry.get('source') != source
                 or entry.get('revision') != pin or policy.get('revision') != pin
                 or policy.get('kind') != 'exact-pin-complete-raw-trees-v1'):
-            raise ValueError('source qualification requires the exact qualified Opus pin')
+            raise ValueError('source qualification requires an exact qualified vendor pin and path')
         for row in policy['representations']:
             if (observed['sha256'] == row['sha256']
                     and len(observed['files']) == row['file_count'] == entry['file_count']):

@@ -11,6 +11,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$lifecycleHelper = Join-Path $PSScriptRoot 'xmake/validation/lifecycle.ps1'
+. $lifecycleHelper
+$lifecyclePolicy = Get-EgpLifecyclePolicy
+$lifecycleHelperSha256 = (Get-FileHash -LiteralPath $lifecycleHelper -Algorithm SHA256).Hash.ToLowerInvariant()
+$controllerSha256 = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'run-test-matrix.ps1') -Algorithm SHA256).Hash.ToLowerInvariant()
 function Read-Evidence([string]$Path) {
     Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable
 }
@@ -55,6 +60,9 @@ foreach ($path in $SummaryPath) {
         continue
     }
     $runIds.Add($runId, $true)
+    if ($summary.lifecyclePolicy -cne $lifecyclePolicy -or $summary.lifecycleHelperSha256 -cne $lifecycleHelperSha256 -or $summary.controllerSha256 -cne $controllerSha256) {
+        $errors.Add("Summary $runId lacks matching strict verbose lifecycle controller/helper evidence.")
+    }
     if ($summary.status -cne 'passed' -or ($null -ne $summary.buildExit -and
             !(Test-Integer $summary.buildExit 0 0))) {
         $errors.Add("Summary $runId ended with status '$($summary.status)' or a failed build.")
@@ -101,8 +109,7 @@ foreach ($path in $SummaryPath) {
                 continue
             }
             $seen.Add($name, $true)
-            if (!(Test-Integer $role.exitCode 0 0) -or ($role.Contains('terminated') -and
-                    ($role.terminated -isnot [bool] -or $role.terminated)) -or
+            if (!(Test-Integer $role.exitCode 0 0) -or $role.terminated -isnot [bool] -or $role.terminated -or
                 $result.version -ne 1 -or $result.caseId -cne $id -or $result.mode -cne $row.mode -or
                 $result.role -cne $name -or $result.runId -cne "$runId-$id-$($row.mode)-$($row.iteration)" -or
                 !(Test-Integer $result.seed $summary.seed $summary.seed) -or $result.status -cne $row.status -or
@@ -110,6 +117,27 @@ foreach ($path in $SummaryPath) {
                 !(Test-Integer $result.passed 0) -or (!$skip -and $result.passed -lt 1) -or
                 ($skip -and $result.message -cne $row.reason)) {
                 $errors.Add("Invalid $name role evidence for $label.")
+            }
+            $roleDirectory = Join-Path $file.DirectoryName "$id/$($row.mode)/$($row.iteration)"
+            $actualLifecycle = Get-EgpLifecycleEvidence -LogPath @(
+                (Join-Path $roleDirectory "$name.engine.log"),
+                (Join-Path $roleDirectory "$name.stdout.log"),
+                (Join-Path $roleDirectory "$name.stderr.log")) -RequireVerbose
+            if ($role.arguments -cnotcontains '--verbose' -or !$actualLifecycle.passed) {
+                $errors.Add("Missing actual verbosity or failed physical lifecycle logs for $name/$label. $($actualLifecycle.failures -join ' ')")
+            }
+            if (!$role.lifecycle -or $role.lifecycle.version -ne 1 -or $role.lifecycle.policy -cne $lifecyclePolicy -or
+                    $role.lifecycle.passed -isnot [bool] -or !$role.lifecycle.passed -or
+                    $role.lifecycle.verboseProof -isnot [bool] -or !$role.lifecycle.verboseProof -or
+                    @($role.lifecycle.logFiles).Count -ne 3 -or @($role.lifecycle.diagnostics).Count -ne 0 -or @($role.lifecycle.failures).Count -ne 0) {
+                $errors.Add("Missing or failed recorded lifecycle evidence for $name/$label.")
+            } else {
+                foreach ($actualFile in $actualLifecycle.logFiles) {
+                    $recorded = @($role.lifecycle.logFiles | Where-Object name -CEQ $actualFile.name)
+                    if ($recorded.Count -ne 1 -or $recorded[0].sha256 -cne $actualFile.sha256 -or $recorded[0].bytes -ne $actualFile.bytes) {
+                        $errors.Add("Lifecycle log identity mismatch for $($actualFile.name)/$label.")
+                    }
+                }
             }
             if ($result.fingerprint -cne $row.fingerprint) {
                 $errors.Add("Role fingerprint mismatch for $label.")

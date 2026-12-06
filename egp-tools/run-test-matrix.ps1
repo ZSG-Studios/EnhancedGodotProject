@@ -19,6 +19,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+$lifecycleHelper = Join-Path $PSScriptRoot 'xmake/validation/lifecycle.ps1'
+. $lifecycleHelper
+$lifecyclePolicy = Get-EgpLifecyclePolicy
 $runtimeBuild = $null
 try {
 $manifest = Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json -AsHashtable
@@ -98,6 +101,9 @@ Write-Host "Test matrix logs: $logRoot"
 
 $summary = [ordered]@{
   version = 1; runId = $runId; project = $project; seed = $Seed
+  lifecyclePolicy = $lifecyclePolicy
+  lifecycleHelperSha256 = (Get-FileHash -LiteralPath $lifecycleHelper -Algorithm SHA256).Hash.ToLowerInvariant()
+  controllerSha256 = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
   status = 'running'; buildExit = $null; runs = [Collections.Generic.List[object]]::new()
   addonCoverage = $addonCoverage; packagedRuntime = ($PackagedRuntime ? $engine : $null)
 }
@@ -152,18 +158,20 @@ function Start-Role($directory, $test, [string]$mode, [string]$role, [string]$to
   $child = @{
     role = $role; process = $null; streams = @(); copies = @()
     result = $null; exitCode = $null; processId = $null; terminated = $false
+    arguments = @(); lifecycle = $null
     engineLog = (Join-Path $directory "$role.engine.log")
     stdout = (Join-Path $directory "$role.stdout.log"); stderr = (Join-Path $directory "$role.stderr.log")
     readyFile = Join-Path $directory "$role.ready.json"
     readyReadRetries = 0
   }
-  $common = @('--headless', '--rendering-method', 'dummy', '--rendering-driver', 'dummy', '--audio-driver', 'Dummy', '--max-fps', '120', '--log-file', $child.engineLog)
+  $common = @('--headless', '--verbose', '--rendering-method', 'dummy', '--rendering-driver', 'dummy', '--audio-driver', 'Dummy', '--max-fps', '120', '--log-file', $child.engineLog)
   $scene = if ($PackagedRuntime) { @('--', "--egp-test-scene=$($test.scene)") } else { @('--path', $project, $test.scene, '--') }
   foreach ($arg in ($common + $scene + @("--egp-case=$($test.id)", "--egp-mode=$mode", "--egp-role=$role",
       "--egp-run=$token", "--egp-seed=$Seed", "--egp-port=$port", "--egp-ready-file=$($child.readyFile)",
       "--egp-timeout-seconds=$TimeoutSeconds"))) {
     $info.ArgumentList.Add($arg)
   }
+  $child.arguments = @($info.ArgumentList)
   try {
     foreach ($path in $child.stdout, $child.stderr) {
       $child.streams += [IO.FileStream]::new($path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite, 1)
@@ -254,7 +262,9 @@ function Complete-Role($child, $test, [string]$mode, [string]$token) {
   if ($child.copies.Count -and ![Threading.Tasks.Task]::WaitAll($child.copies, 5000)) {
     throw "Timed out draining the completed $($child.role) logs."
   }
+  foreach ($stream in $child.streams) { $stream.Flush() }
   $child.exitCode = $child.process.ExitCode
+  $child.lifecycle = Get-EgpLifecycleEvidence -LogPath @($child.engineLog, $child.stdout, $child.stderr) -RequireVerbose
   $result = Read-Marker $child 'EGP_TEST_RESULT ' -Final
   $child.result = $result
   Confirm-Marker $result $test $mode $child.role $token
@@ -285,6 +295,7 @@ function Complete-Role($child, $test, [string]$mode, [string]$token) {
   }
   $errorLines = Get-Content -LiteralPath $child.stdout,$child.stderr | Where-Object { $_ -match '^\s*(?:SCRIPT )?ERROR:' }
   if ($errorLines) { throw "The $($child.role) role logged engine errors. $(@($errorLines)[0])" }
+  if (!$child.lifecycle.passed) { throw "The $($child.role) role failed lifecycle evidence: $($child.lifecycle.failures -join ' ')" }
   return $result
 }
 
@@ -381,9 +392,17 @@ function Invoke-Case($test, [string]$mode, [int]$iteration) {
         $outcome.status = 'failed'
         $outcome.reason = (@($outcome.reason, $_.Exception.Message) | Where-Object { $_ }) -join ' '
       }
+      if (!$child.lifecycle) {
+        $child.lifecycle = Get-EgpLifecycleEvidence -LogPath @($child.engineLog, $child.stdout, $child.stderr) -RequireVerbose
+      }
+      if (!$child.lifecycle.passed) {
+        $outcome.status = 'failed'
+        $outcome.reason = (@($outcome.reason, ($child.lifecycle.failures -join ' ')) | Where-Object { $_ }) -join ' '
+      }
       $outcome.roles += [ordered]@{
         role = $child.role; processId = $child.processId; terminated = $child.terminated
         exitCode = $child.exitCode; result = $child.result
+        arguments = $child.arguments; lifecycle = $child.lifecycle
         engineLog = $child.engineLog; stdout = $child.stdout; stderr = $child.stderr
         readyFile = (Test-Path -LiteralPath $child.readyFile -PathType Leaf) ? $child.readyFile : $null
         readyReadRetries = $child.readyReadRetries
