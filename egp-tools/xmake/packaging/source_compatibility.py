@@ -233,6 +233,25 @@ class ArtifactResolver:
 
 
 
+def verify_source_maps(resolver, sources, left, right, editor, template):
+    """Exact source remains default; alternate proof never bypasses other gates."""
+    if 'applicability' in sources:
+        # Load this exact sibling, independent of external sys.path/module caches.
+        import importlib.util
+        helper = Path(__file__).resolve(strict=True).with_name('template_applicability.py')
+        require(hashlib.sha256(helper.read_bytes()).hexdigest() == 'ff53fb9cfc68623a42eec2dcb0f0791c2b19e61ffe5df7143318888e9b89dfde',
+                'missing/changed applicability verifier')
+        spec = importlib.util.spec_from_file_location('_egp_template_applicability_ff53fb9cfc68623a', helper)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.verify_applicability(resolver, sources['applicability'], left, right, editor, template)
+    require(isinstance(right, dict) and right and all(left.get(k) == v for k, v in right.items()),
+            'changed/unrelated common authored source')
+    allowed = {'.scons_node_count', 'platform/windows/msvc_capture.log', 'modules/mono/SdkPackageVersions.props'}
+    require(all('Generated' in Path(k).parts or k in allowed for k in left.keys() - right.keys()),
+            'unqualified authored source difference')
+
+
 def verify(request, resolver=None):
     transport = request.get('compatibility_transport')
     if resolver is None:
@@ -253,7 +272,7 @@ def verify(request, resolver=None):
         ('sdk_receipt', ('sha256',)),
     ):
         resolver.bound(request[key], p[key], fields)
-    require(p['editor']['platform'] == 'linux', 'ineligible editor platform')
+    require(p['editor']['platform'] in ('linux', 'windows'), 'ineligible editor platform')
     template = p['template']
     require(template['platform'] == request.get('target_platform', 'windows'), 'target platform differs')
     require(template.get('tools') is False and template['variant'] in ('template_debug', 'template_release'),
@@ -297,11 +316,7 @@ def verify(request, resolver=None):
     left = resolver.document(sources['editor_manifest'])['sha256']
     right_doc = resolver.document(sources['template_manifest'])
     right = right_doc.get('files', right_doc.get('sha256'))
-    require(isinstance(right, dict) and right and all(left.get(k) == v for k, v in right.items()),
-            'changed/unrelated common authored source')
-    allowed = {'.scons_node_count', 'platform/windows/msvc_capture.log', 'modules/mono/SdkPackageVersions.props'}
-    require(all('Generated' in Path(k).parts or k in allowed for k in left.keys() - right.keys()),
-            'unqualified authored source difference')
+    verify_source_maps(resolver, sources, left, right, p['editor'], template)
 
     relation = p['native_binding']
     api = resolver.document(relation['api'])

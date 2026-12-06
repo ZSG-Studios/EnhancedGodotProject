@@ -55,7 +55,321 @@ def _compatibility_verifier():
     return module
 
 
-def plan(request):
+def _native_eligibility():
+    """Load the existing native server reader from this physical source cohort."""
+    path = Path(__file__).resolve(strict=True).parents[1] / 'managed/runner_eligibility.py'
+    if path.is_symlink() or not path.is_file():
+        raise ValueError('Physical native host eligibility reader is required')
+    source = path.read_bytes()
+    digest = hashlib.sha256(source).hexdigest()
+    spec = importlib.util.spec_from_file_location('_egp_export_eligibility_' + digest, path)
+    module = importlib.util.module_from_spec(spec)
+    exec(compile(source, str(path), 'exec', dont_inherit=True), module.__dict__)
+    if sha(path) != digest or not callable(getattr(module, 'check', None)):
+        raise ValueError('Native host eligibility reader changed or lacks API')
+    return module, digest
+
+
+def execution_host(request):
+    editor_platform = request['editor']['platform']
+    if editor_platform == 'linux':
+        return {'platform': 'linux', 'rule': 'existing Linux export route'}
+    if editor_platform != 'windows' or request.get('target_platform', 'windows') != 'windows':
+        raise ValueError('Editor must use the Linux route or native Windows server Windows export')
+    declaration = request.get('execution_host')
+    if (not isinstance(declaration, dict) or declaration.get('platform') != 'windows'
+            or not isinstance(declaration.get('expected_host'), str) or not declaration['expected_host']):
+        raise ValueError('Windows export requires explicit execution_host platform and expected_host')
+    reader, digest = _native_eligibility()
+    proof = reader.check('windows', declaration['expected_host'])
+    return {**proof, 'reader_sha256': digest}
+
+
+def descriptor(path):
+    cfg = configparser.ConfigParser(interpolation=None, strict=True)
+    cfg.optionxform = str
+    with Path(path).open(encoding='utf-8') as handle:
+        cfg.read_file(handle)
+    return cfg
+
+
+def composition_identity(request):
+    # Each request already passed the full verifier. Resolve the same physical
+    # proof closure here; do not invent a weaker API/SDK compatibility assertion.
+    verifier = _compatibility_verifier()
+    resolver = verifier.ArtifactResolver(request.get('compatibility_transport'))
+    resolver.bind(request)
+    proof = resolver.document(request['compatibility_receipt'])
+    api = resolver.document(proof['native_binding']['api'])
+    sdk = resolver.document(proof['sdk_receipt'])
+    mono = resolver.document(proof['mono_relation'])
+    if not isinstance(sdk.get('version'), str) or not sdk['version']:
+        raise ValueError('Editor import requires an actual SDK version relation')
+    # Extension registries can legitimately differ by target mode. Both complete
+    # template/native proofs still pass independently; only editor core ABI is
+    # shared here, and no generated managed/extension source is copied.
+    native_api = dict(api)
+    native_api['classes'] = [x for x in api['classes'] if x['api_type'] == 'core']
+    return dict(editor_sha256=request['editor']['sha256'],
+                editor_source_manifest_sha256=proof['source_relation']['editor_manifest']['sha256'],
+                core_api_sha256=hashlib.sha256(json.dumps(native_api,sort_keys=True).encode()).hexdigest(),
+                sdk_version=sdk['version'], callbacks=mono['callback_names'],
+                extension_classes={x['name']:x for x in api['classes'] if x['api_type'] == 'extension'})
+
+
+def native_produced_files(request, mode):
+    produced = {}
+    for row in request.get('native_receipts', []):
+        receipt = json.loads(checked_artifact(row).read_text(encoding='utf-8'))
+        if receipt.get('platform') != 'windows' or receipt.get('mode') != mode: continue
+        for name,digest in receipt.get('files', {}).items():
+            name = name.replace('\\','/')
+            if not name.endswith(('.dll', '.gdextension')): continue
+            if name in produced and produced[name] != digest:
+                raise ValueError('Conflicting native producer identities')
+            produced[name] = digest
+    return produced
+
+
+def native_feature_match(key, mode, editor=False):
+    features = {'windows','pc','x86_64','64','mono','s3tc','bptc',mode,'editor' if editor else 'template'}
+    tags = {x.strip() for x in key.split('.')}
+    if tags & {'linux','linuxbsd','macos','android','ios','web','x86_32','arm64','arm32','32'}: return False
+    known = features | {'debug','release','editor','template'}
+    if tags - known: raise ValueError('Unqualified native feature selector: ' + key)
+    return tags <= features
+
+
+def native_library_selection(cfg, mode, editor=False):
+    best = None; specificity = 0
+    for key,value in cfg['libraries'].items():
+        if native_feature_match(key,mode,editor) and len(key.split('.')) > specificity:
+            specificity = len(key.split('.')); best = value.strip().strip('"')
+    return best
+
+
+def native_dependency_selection(cfg, mode, editor=False):
+    """Same first-matching dependency rule as GDExtensionLibraryLoader, Windows x64."""
+    if not cfg.has_section('dependencies'): return None
+    rows = []
+    for key,value in cfg['dependencies'].items():
+        if not native_feature_match(key,mode,editor): continue
+        values = json.loads(value)
+        if not isinstance(values, dict): raise ValueError('Explicit dependency mapping required')
+        for logical,destination in values.items():
+            if not isinstance(logical,str) or not logical.startswith('res://') or not isinstance(destination,str):
+                raise ValueError('Unsafe native dependency mapping')
+            rel = relative(logical[6:]).as_posix()
+            if not rel.endswith('.dll'): raise ValueError('Native dependency must be an explicit DLL')
+            if destination: relative(destination)
+            rows.append(dict(selector=key, value=value, source=rel, target=destination))
+        return dict(selector=key,value=value,rows=rows)
+    return None
+
+
+def native_dependencies(cfg, mode, editor=False):
+    selection = native_dependency_selection(cfg,mode,editor)
+    return selection['rows'] if selection else []
+
+
+def bind_exported_native(exports, source, digest, target=''):
+    # EditorExportPlatformPC::save_packaged_file: empty target is package root;
+    # otherwise target is a directory, with the original source basename appended.
+    dest = (relative(target) / Path(source).name).as_posix() if target else Path(source).name
+    dest = relative(dest).as_posix(); key = dest.casefold()
+    if key in exports and exports[key]['sha256'] != digest:
+        raise ValueError('Native export destination collision: ' + dest)
+    exports[key] = dict(path=dest, sha256=digest)
+    return dest
+
+
+def verify_composed_package(files, composition):
+    if not composition: return
+    actual = {}
+    expected = {x['path'].casefold():x for x in composition['expected_package_native']}
+    forbidden_names = {Path(x['path']).name.casefold() for x in composition['imports']}
+    forbidden_hashes = {x['sha256'] for x in composition['imports']}
+    forbidden_paths = {x.casefold() for x in composition['exclude_from_package']}
+    for row in files:
+        key = relative(row['path']).as_posix().casefold()
+        if key in actual: raise ValueError('Case-alias package path collision')
+        actual[key] = row
+        authorized = key in expected and row['sha256'] == expected[key]['sha256']
+        if '.template_debug.' in key or (not authorized and
+                (key in forbidden_paths or Path(key).name in forbidden_names or row['sha256'] in forbidden_hashes)):
+            raise ValueError('Editor-only native payload leaked into Release package: ' + row['path'])
+    for key,row in expected.items():
+        if key not in actual or actual[key]['sha256'] != row['sha256']:
+            raise ValueError('Release native export missing/changed at exact destination: ' + row['path'])
+
+
+def editor_import_composition(request, allow_composition):
+    """Use two fully qualified modes; never reinterpret Release as editor Debug."""
+    row = request.get('editor_import_request')
+    if row is None:
+        return None
+    if not allow_composition:
+        raise ValueError('Nested editor-import composition is prohibited')
+    if (request['editor']['platform'] != 'windows' or request.get('target_platform') != 'windows'
+            or request['template']['variant'] != 'template_release' or request['project']['mode'] != 'release'):
+        raise ValueError('Editor-import composition requires a native Windows Release target')
+    debug_path = checked_artifact(row)
+    debug_request, debug_plan = plan(debug_path, allow_composition=False)
+    if sha(debug_path) != row['sha256']: raise ValueError('Debug import request changed during verification')
+    if (debug_plan['target_platform'] != 'windows' or debug_plan['mode'] != 'debug'
+            or debug_request['editor']['sha256'] != request['editor']['sha256']
+            or debug_request['editor']['platform'] != 'windows'
+            or debug_request['dotnet']['sha256'] != request['dotnet']['sha256']):
+        raise ValueError('Debug import must bind the same editor/toolchain with a genuine Debug template proof')
+    identity = composition_identity(request)
+    debug_identity = composition_identity(debug_request)
+    target_extensions = identity.pop('extension_classes')
+    debug_extensions = debug_identity.pop('extension_classes')
+    if debug_identity != identity:
+        raise ValueError('Editor import core API/SDK/callback/source compatibility differs')
+    if not all(debug_extensions.get(name) == value for name,value in target_extensions.items()):
+        raise ValueError('Debug import does not preserve all target extension API contracts')
+    identity['required_extension_API_sha256'] = hashlib.sha256(json.dumps(target_extensions,sort_keys=True).encode()).hexdigest()
+    identity['required_extension_classes'] = len(target_extensions)
+    identity['import_extension_classes'] = len(debug_extensions)
+    # Both plan() calls already enforce native producer mode/platform and every
+    # artifact/API/SDK/source/host/template guard. Only native imports are added.
+    target_root = Path(request['project']['root'])
+    debug_root = Path(debug_request['project']['root'])
+    target_files = {x['path']:x['sha256'] for x in request['project']['files']}
+    debug_files = {x['path']:x['sha256'] for x in debug_request['project']['files']}
+    extensions = {x for x in target_files if x.endswith('.gdextension')}
+    if not extensions or extensions != {x for x in debug_files if x.endswith('.gdextension')}:
+        raise ValueError('Debug import descriptor set must exactly match the Release target')
+    debug_produced = native_produced_files(debug_request, 'debug')
+    target_produced = native_produced_files(request, 'release')
+    import io
+    descriptors = []; imports = {}; targets = {}; exports = {}; target_export_sources = set()
+    def native(value, mode, files, root, produced=None):
+        value = value.strip().strip('"')
+        if not value.startswith('res://') or '.template_' + mode + '.' not in value or not value.endswith('.dll'):
+            raise ValueError('Composition requires genuine mode-specific library filenames')
+        rel = relative(value[6:]).as_posix()
+        if rel not in files or (produced is not None and produced.get(rel) != files[rel]):
+            raise ValueError('Editor import library lacks its exact Debug producer/input binding')
+        checked_artifact(dict(path=str(root / rel), sha256=files[rel]))
+        return rel
+    for name in sorted(extensions):
+        if debug_produced.get(name) != debug_files[name]:
+            raise ValueError('Debug descriptor lacks a physical native producer identity: ' + name)
+        target = descriptor(target_root / name); debug = descriptor(debug_root / name)
+        original_release_dependencies = native_dependency_selection(target, 'release')
+        nonmode = lambda c: {section:dict(c[section]) for section in c.sections() if section not in ('libraries','dependencies')}
+        if nonmode(target) != nonmode(debug):
+            raise ValueError('Editor/target descriptor configuration differs: ' + name)
+        key = 'windows.debug.x86_64'; target_key = 'windows.release.x86_64'
+        if not debug.has_option('libraries', key):
+            raise ValueError('Debug import descriptor lacks actual debug mapping: ' + name)
+        # Generic and unrelated-platform keys are never imported or overwritten.
+        library = native(debug['libraries'][key], 'debug', debug_files, debug_root, debug_produced)
+        target_library = native(target['libraries'][target_key], 'release', target_files, target_root)
+        if native_library_selection(debug,'debug',editor=True) != 'res://' + library:
+            raise ValueError('Debug editor feature selection differs from bound import library')
+        if native_library_selection(target,'release') != 'res://' + target_library:
+            raise ValueError('Release feature selection differs from bound target library')
+        targets[target_library] = target_files[target_library]
+        bind_exported_native(exports, target_library, target_files[target_library])
+        target_export_sources.add(target_library)
+        for dependency in native_dependencies(target, 'release'):
+            rel = dependency['source']
+            if rel not in target_files or target_produced.get(rel) != target_files[rel]:
+                raise ValueError('Release dependency lacks exact producer/input binding')
+            checked_artifact(dict(path=str(target_root/rel),sha256=target_files[rel]))
+            targets[rel] = target_files[rel]
+            target_export_sources.add(rel)
+            bind_exported_native(exports, rel, target_files[rel], dependency['target'])
+        if target.has_option('libraries', key) and target['libraries'][key] != debug['libraries'][key]:
+            raise ValueError('Conflicting preexisting editor Debug mapping: ' + name)
+        target['libraries'][key] = debug['libraries'][key]
+        imports[library] = dict(path=library, source=str(debug_root/library), sha256=debug_files[library])
+        selected_debug = native_dependency_selection(debug, 'debug', editor=True)
+        selected_target_debug = native_dependency_selection(target, 'debug', editor=True)
+        imported_selectors = {selected_debug['selector']} if selected_debug else set()
+        for existing_key in target['dependencies'] if target.has_section('dependencies') else []:
+            if {'debug','editor'} & set(existing_key.split('.')) and existing_key not in imported_selectors:
+                raise ValueError('Unbound preexisting Debug dependency mapping')
+        if not selected_debug and selected_target_debug and selected_target_debug['rows']:
+            raise ValueError('Debug dependency absence conflicts with Release-generic dependencies')
+        for dependency in native_dependencies(debug, 'debug', editor=True):
+            rel = dependency['source']
+            if rel not in debug_files or debug_produced.get(rel) != debug_files[rel]:
+                raise ValueError('Debug dependency lacks exact native producer/input binding')
+            checked_artifact(dict(path=str(debug_root/rel),sha256=debug_files[rel]))
+            imports[rel] = dict(path=rel,source=str(debug_root/rel),sha256=debug_files[rel])
+        if selected_debug:
+            selector = selected_debug['selector']; value = selected_debug['value']
+            if not target.has_section('dependencies'): target.add_section('dependencies')
+            if target.has_option('dependencies', selector) and target['dependencies'][selector] != value:
+                raise ValueError('Conflicting Debug dependency mapping')
+            if not {'debug','editor'} & set(selector.split('.')):
+                if not target.has_option('dependencies', selector):
+                    raise ValueError('Debug generic dependency would alter Release target')
+            else:
+                # Dependencies select the first match, unlike library specificity.
+                # Put Debug-only selection first; Release skips it and retains its order.
+                original = dict(target['dependencies'])
+                target.remove_section('dependencies'); target.add_section('dependencies')
+                target['dependencies'][selector] = value
+                for k,v in original.items():
+                    if k != selector: target['dependencies'][k] = v
+            target['dependencies'][selector] = value
+        # A preexisting generic selector can shadow the imported generic key.
+        # Preserve exact first-match identities/rows in both modes or reject;
+        # never reorder a shared generic entry at the Release target's expense.
+        if native_dependency_selection(target,'debug',editor=True) != selected_debug:
+            raise ValueError('Composed Debug first-match dependency selection differs from original')
+        if native_dependency_selection(target,'release') != original_release_dependencies:
+            raise ValueError('Composed Release first-match dependency selection differs from original')
+        if native_library_selection(target,'debug',editor=True) != 'res://' + library or native_library_selection(target,'release') != 'res://' + target_library:
+            raise ValueError('Composed native library feature selection differs')
+        output = io.StringIO(); target.write(output, space_around_delimiters=False)
+        content = output.getvalue()
+        descriptors.append(dict(path=name, release_sha256=target_files[name], debug_sha256=debug_files[name],
+                                content=content, sha256=hashlib.sha256(content.encode()).hexdigest()))
+    for name, item in imports.items():
+        if any(c in name for c in ',*?[]'): raise ValueError('Exact Debug import export-filter path required')
+        if name in target_files and target_files[name] != item['sha256']:
+            raise ValueError('Debug import collides with a different Release input: ' + name)
+    return dict(kind='egp-qualified-debug-editor-release-target-v1', request=dict(path=str(debug_path),sha256=sha(debug_path)),
+                identity=identity, editor_sha256=request['editor']['sha256'],
+                target_sdk_receipt=request['sdk_receipt'], import_sdk_receipt=debug_request['sdk_receipt'],
+                import_mode='debug', target_mode='release', descriptors=descriptors, imports=list(imports.values()),
+                target_libraries=targets, expected_package_native=list(exports.values()),
+                exclude_from_package=[x for x in imports if x not in target_export_sources])
+
+
+def materialize_editor_import(project, composition):
+    if not composition: return
+    for row in composition['imports']:
+        source = checked_artifact(dict(path=row['source'],sha256=row['sha256']))
+        dest = project/relative(row['path']); dest.parent.mkdir(parents=True,exist_ok=True)
+        if dest.exists():
+            if sha(dest) != row['sha256']: raise ValueError('Editor import collision')
+        else: shutil.copyfile(source,dest)
+        if sha(dest) != row['sha256']: raise ValueError('Editor import changed during capture')
+    for row in composition['descriptors']:
+        dest = project/relative(row['path'])
+        if sha(dest) != row['release_sha256']: raise ValueError('Release descriptor changed before composition')
+        dest.write_bytes(row['content'].encode('utf-8'))
+        if sha(dest) != row['sha256']: raise ValueError('Composed descriptor identity differs')
+
+
+def verify_editor_import(project, composition):
+    if not composition: return
+    for row in composition['descriptors']:
+        if sha(project/relative(row['path'])) != row['sha256']: raise ValueError('Composed descriptor changed during editor phase')
+    for row in composition['imports']:
+        if sha(project/relative(row['path'])) != row['sha256']: raise ValueError('Editor native input changed during editor phase')
+    for name, digest in composition['target_libraries'].items():
+        if sha(project/relative(name)) != digest: raise ValueError('Target Release input changed during editor phase')
+
+
+def plan(request, allow_composition=True):
     r = json.loads(Path(request).read_text())
     if r.get('schema') != 1:
         raise ValueError('Export request schema must be 1')
@@ -63,8 +377,7 @@ def plan(request):
     if target_platform not in ('linux','windows'):raise ValueError('Supported export targets are Linux and Windows')
     editor, template = checked_artifact(r['editor']), checked_artifact(r['template'])
     if r['template'].get('platform',target_platform)!=target_platform:raise ValueError('Template platform differs from requested export')
-    if r['editor']['platform'] != 'linux':
-        raise ValueError('Windows desktop editor import/export is ineligible; supply eligible Linux editor')
+    host = execution_host(r)
     if not r['editor'].get('source_identity'):
         raise ValueError('Editor authored source identity is required')
     # Labels alone do not establish a Mono editor/template relation, including
@@ -146,15 +459,22 @@ def plan(request):
         checked_artifact(dict(path=str(feed/rel),sha256=row['sha256']))
     if {p.name for p in feed.glob('*.nupkg')}!=package_names:
         raise ValueError('Unmanifested offline package input')
+    composition = editor_import_composition(r, allow_composition)
     identity=hashlib.sha256(json.dumps(r,sort_keys=True).encode()).hexdigest()[:24]
     base=data/'tests'/'exported-packages'/identity
-    return r,dict(identity=identity,mode=mode,assembly=assembly.group(1),csproj=projects[0],editor=str(editor),template=str(template),console=str(console) if console else None,target_platform=target_platform,preset='Windows' if target_platform=='windows' else 'Linux',executable='consumer.exe' if target_platform=='windows' else 'consumer.x86_64',dotnet=str(dotnet),source=str(source),base=str(base),project=str(base/'project'),package=str(base/'package'),archive=str(base/'package.zip'),execute_host='linux',windows_editor_launch=False)
+    result=dict(identity=identity,mode=mode,assembly=assembly.group(1),csproj=projects[0],editor=str(editor),template=str(template),console=str(console) if console else None,target_platform=target_platform,preset='Windows' if target_platform=='windows' else 'Linux',executable='consumer.exe' if target_platform=='windows' else 'consumer.x86_64',dotnet=str(dotnet),source=str(source),base=str(base),project=str(base/'project'),package=str(base/'package'),archive=str(base/'package.zip'),execute_host=host['platform'],host_eligibility=host,windows_editor_launch=host['platform']=='windows')
+    if composition: result['editor_import_composition'] = composition
+    return r,result
 
 
 def execute(request):
     r,p=plan(request)
-    if platform.system()!='Linux':
-        raise ValueError('Editor-mode cross-export execution requires the approved Linux scratch runner')
+    if p['execute_host'] == 'linux':
+        if platform.system() != 'Linux':
+            raise ValueError('Editor-mode cross-export execution requires the approved Linux scratch runner')
+    else:
+        # Re-read native role/name at the execution boundary, not from request claims.
+        execution_host(r)
     base=Path(p['base'])
     if base.exists():
         raise ValueError('Export candidate already exists; preserve prior result and use a new qualified request')
@@ -164,6 +484,7 @@ def execute(request):
         rel=relative(row['path']);dest=project/rel;dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(Path(p['source'])/rel,dest)
         if sha(dest)!=row['sha256']:raise ValueError('Project changed during capture: '+str(rel))
+    materialize_editor_import(project, p.get('editor_import_composition'))
     feed=base/'feed';feed.mkdir()
     for row in r['nuget_files']:
         dest=feed/row['path'];shutil.copyfile(Path(r['nuget_feed'])/row['path'],dest)
@@ -173,8 +494,13 @@ def execute(request):
     def cfg(value):return json.dumps(str(value))
     presets='[preset.0]\nname='+cfg(p['preset'])+'\nplatform='+cfg('Windows Desktop' if p['target_platform']=='windows' else 'Linux')+'\nrunnable=true\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter=""\nexport_path=""\n[preset.0.options]\ncustom_template/debug='+cfg(p['template'])+'\ncustom_template/release='+cfg(p['template'])+'\nbinary_format/architecture="x86_64"\nbinary_format/embed_pck=false\ndotnet/embed_build_outputs=false\n'
     if p['target_platform']=='windows':presets+='application/modify_resources=false\n'
+    if p.get('editor_import_composition'):
+        presets = presets.replace('exclude_filter=""', 'exclude_filter=' + cfg(','.join(p['editor_import_composition']['exclude_from_package'])))
     (project/'export_presets.cfg').write_text(presets)
-    env=dict(os.environ, DOTNET_EnableDiagnostics='0',DOTNET_CLI_TELEMETRY_OPTOUT='1',DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1',DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER='1',MSBUILDDISABLENODEREUSE='1',DOTNET_ROOT=str(Path(p['dotnet']).parent),NUGET_PACKAGES=str(base/'nuget'),HOME=str(base/'home'),XDG_DATA_HOME=str(base/'userdata'),XDG_CONFIG_HOME=str(base/'config'))
+    env=dict(os.environ, DOTNET_EnableDiagnostics='0',DOTNET_CLI_TELEMETRY_OPTOUT='1',DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1',DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER='1',MSBUILDDISABLENODEREUSE='1',DOTNET_CLI_USE_MSBUILD_SERVER='0',UseSharedCompilation='false',DOTNET_ROOT=str(Path(p['dotnet']).parent),NUGET_PACKAGES=str(base/'nuget'),HOME=str(base/'home'),XDG_DATA_HOME=str(base/'userdata'),XDG_CONFIG_HOME=str(base/'config'))
+    if p['execute_host'] == 'windows':
+        env.update(APPDATA=str(base/'userdata/roaming'), LOCALAPPDATA=str(base/'userdata/local'),
+                   USERPROFILE=str(base/'home'))
     env['PATH']=str(Path(p['dotnet']).parent)+os.pathsep+env.get('PATH','')
     commands=[]
     def run(label,args):
@@ -189,10 +515,12 @@ def execute(request):
     run('dotnet-version',[p['dotnet'],'--version'])
     if not (base/'dotnet-version.stdout.log').read_text().strip().startswith('10.'):
         raise ValueError('Matching .NET 10 required')
-    run('consumer-build',[p['dotnet'],'build',str(project/p['csproj']),'-c','Debug','--nologo','--disable-build-servers','-p:RestoreSources='+str(feed)])
+    run('consumer-build',[p['dotnet'],'build',str(project/p['csproj']),'-c','Debug','--nologo','--disable-build-servers','-p:UseSharedCompilation=false','-nodeReuse:false','-p:RestoreSources='+str(feed)])
     common=[p['editor'],'--headless','--rendering-method','dummy','--rendering-driver','dummy','--audio-driver','Dummy','--path',str(project)]
     run('import',common+['--editor','--import'])
+    verify_editor_import(project, p.get('editor_import_composition'))
     run('export',common+['--export-'+p['mode'],p['preset'],str(package/p['executable'])])
+    verify_editor_import(project, p.get('editor_import_composition'))
     required=[package/p['executable'],package/'consumer.pck']
     if any(not f.is_file() or not f.stat().st_size for f in required):
         raise ValueError('Export returned success without executable/PCK')
@@ -215,6 +543,7 @@ def execute(request):
         shutil.copyfile(row['path'],dest)
         if sha(dest)!=row['sha256']:raise ValueError('Redistribution notice changed during capture')
     files=[dict(path=f.relative_to(package).as_posix(),sha256=sha(f),bytes=f.stat().st_size) for f in sorted(package.rglob('*')) if f.is_file()]
+    verify_composed_package(files, p.get('editor_import_composition'))
     with zipfile.ZipFile(p['archive'],'x',zipfile.ZIP_DEFLATED) as z:
         for row in files:z.write(package/row['path'],row['path'])
     receipt=dict(schema=1,state='EXPORTED_RUNTIME_PENDING',request_sha256=sha(request),plan=p,commands=commands,files=files,archive_sha256=sha(p['archive']),runtime_accepted=False)

@@ -207,7 +207,8 @@ function Close-Role($child) {
     }
   } finally {
     foreach ($stream in $child.streams) { $stream.Dispose() }
-    if ($null -ne $child.process) { $child.process.Dispose() }
+    $child.streams = @()
+    if ($null -ne $child.process) { $child.process.Dispose(); $child.process = $null }
   }
 }
 
@@ -263,6 +264,9 @@ function Complete-Role($child, $test, [string]$mode, [string]$token) {
     throw "Timed out draining the completed $($child.role) logs."
   }
   foreach ($stream in $child.streams) { $stream.Flush() }
+  # All copy tasks are terminal: close writers before strict Windows log reads.
+  foreach ($stream in $child.streams) { $stream.Dispose() }
+  $child.streams = @()
   $child.exitCode = $child.process.ExitCode
   $child.lifecycle = Get-EgpLifecycleEvidence -LogPath @($child.engineLog, $child.stdout, $child.stderr) -RequireVerbose
   $result = Read-Marker $child 'EGP_TEST_RESULT ' -Final

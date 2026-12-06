@@ -1,12 +1,18 @@
 -- First-party native fixture graph. Vendor headers are consumed without a legacy build.
 local root = path.absolute(path.join(os.scriptdir(), "../../.."))
 local validation_script = path.join(os.scriptdir(), "validate.py")
-for _, key in ipairs({"project", "editor", "checks", "bindings"}) do
+for _, key in ipairs({"project", "editor", "checks", "bindings", "pwsh"}) do
     option("egp_validation_" .. key)
         set_showmenu(true)
         set_description("Explicit validation " .. key .. " input (runtime requires project, editor and checks)")
     option_end()
 end
+
+option("egp_validation_runtime_only")
+    set_default(false)
+    set_showmenu(true)
+    set_description("Explicit authored runtime-only validation fixture mode")
+option_end()
 
 local fixture_names = {}
 for _, fixture in ipairs({{"glaze", "test_glaze.cpp"}, {"glaze-formats", "test_glaze_formats.cpp"}}) do
@@ -97,12 +103,19 @@ target("egp-validation")
     add_deps("egp-native-tests")
     on_build(function (target)
         local argv = {validation_script, "--root", root}
+        local generated_root = get_config("egp_generated_root")
+        if generated_root then table.insert(argv, "--generated-root"); table.insert(argv, generated_root) end
         local bindings = get_config("egp_validation_bindings")
         if bindings then table.insert(argv, "--bindings"); table.insert(argv, bindings) end
         os.execv(get_config("egp_python") or (is_host("windows") and "python" or "python3"), argv)
     end)
     on_run(function (target)
         local argv = {validation_script, "--root", root, "--runtime"}
+        local generated_root = get_config("egp_generated_root")
+        if generated_root then table.insert(argv, "--generated-root"); table.insert(argv, generated_root) end
+        local pwsh = get_config("egp_validation_pwsh")
+        if pwsh then table.insert(argv, "--pwsh"); table.insert(argv, pwsh) end
+        if get_config("egp_validation_runtime_only") then table.insert(argv, "--runtime-only") end
         for _, key in ipairs({"project", "editor", "checks"}) do
             local value = get_config("egp_validation_" .. key)
             assert(value, "runtime requires explicit --egp_validation_" .. key)
@@ -119,8 +132,10 @@ target("egp-validation-bindings")
     on_build(function (target)
         local dll = get_config("egp_validation_bindings")
         assert(dll, "build egp-managed-csgen, then configure --egp_validation_bindings=<generated DLL>")
-        os.execv(get_config("egp_python") or (is_host("windows") and "python" or "python3"),
-            {validation_script, "--root", root, "--bindings", dll})
+        local argv = {validation_script, "--root", root, "--bindings", dll}
+        local generated_root = get_config("egp_generated_root")
+        if generated_root then table.insert(argv, "--generated-root"); table.insert(argv, generated_root) end
+        os.execv(get_config("egp_python") or (is_host("windows") and "python" or "python3"), argv)
     end)
 target_end()
 

@@ -44,7 +44,7 @@ historical table above remains unchanged and is not the current build selection.
 
 | Workspace path | Selected commit |
 | --- | --- |
-| `egp-engine` | `0d1ec97f5508f77bcd93f520c57e4b11190e6f7f` |
+| `egp-engine` | `384d2864e924bd1be0f3a57d55788e95c8c9d843` |
 | `egp-gde` | `c7c079530bbb04b9c798ec5ea2cb17c3650d8b9f` |
 | `egp-gde/godot-cpp` | `5815be0535485ab69207e182adee0d10728ae8a4` |
 | `egp-docs` | `98f0c802dc03d889e79b4c6b84c7399f12f22cb0` |

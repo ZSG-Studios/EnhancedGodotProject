@@ -149,6 +149,10 @@ def execute(args):
               'FETCHCONTENT_FULLY_DISCONNECTED':'ON', 'FETCHCONTENT_UPDATES_DISCONNECTED':'ON',
               'CPM_LOCAL_PACKAGES_ONLY':'ON', 'CMAKE_MSVC_RUNTIME_LIBRARY':args.runtime}
     common.update(options)
+    if args.plat == 'windows' and args.library == 'fastnoise2':
+        # The upstream 3.10 policy baseline otherwise ignores the CRT abstraction.
+        # Set before project()/language enablement through the initial CMake cache.
+        common['CMAKE_POLICY_DEFAULT_CMP0091'] = 'NEW'
     for key, value in [('CMAKE_C_COMPILER',args.cc),('CMAKE_CXX_COMPILER',args.cxx),
                        ('CMAKE_C_FLAGS',args.cflags),('CMAKE_CXX_FLAGS',args.cxxflags)]:
         if value: common[key] = value

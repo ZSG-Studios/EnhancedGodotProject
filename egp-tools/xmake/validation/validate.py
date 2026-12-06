@@ -95,14 +95,29 @@ def runtime_preflight(root, project, editor, checks):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[3])
+    parser.add_argument('--generated-root', type=Path, help='explicit isolated .egp-data root for mutable validation output')
     parser.add_argument('--bindings', type=Path, help='explicit xmake-built gde-csgen.dll')
     parser.add_argument('--runtime', action='store_true')
+    parser.add_argument('--runtime-only', action='store_true', help='explicit authored runtime-only fixture mode')
+    parser.add_argument('--pwsh', default='pwsh', help='PowerShell executable for the strict readiness runner')
+    parser.add_argument('--runtime-timeout-seconds', type=int, default=120, help='owned native-process timeout; outer controller allows cleanup grace')
     parser.add_argument('--project')
     parser.add_argument('--editor')
     parser.add_argument('--checks')
     args = parser.parse_args()
+    if args.runtime_only and not args.runtime:
+        parser.error('--runtime-only requires --runtime')
+    if not 1 <= args.runtime_timeout_seconds <= 2147483:
+        parser.error('--runtime-timeout-seconds must be between 1 and 2147483')
     root = args.root.resolve()
-    scratch = root / '.egp-data/tests/xmake-migration/worker-3/validation'
+    data_root = root / '.egp-data'
+    if args.generated_root is not None:
+        data_root = args.generated_root
+        if (not data_root.is_absolute() or data_root.name != '.egp-data'
+                or data_root.parent == Path(data_root.anchor)):
+            parser.error('--generated-root must be an absolute isolated .egp-data root')
+        data_root = data_root.resolve()
+    scratch = data_root / 'tests/xmake-migration/worker-3/validation'
     scratch.mkdir(parents=True, exist_ok=True)
     evidence = []
     result = {'status': 'FAIL', 'runtime': 'SKIPPED (explicit opt-in required)', 'commands': evidence}
@@ -134,10 +149,15 @@ def main():
             project, editor, selected = runtime_preflight(root, args.project, args.editor, args.checks)
             # Consumers must build/import through their owning xmake targets first.
             for key in selected:
-                scene, cap, expression, _ = SCENARIOS[key]
-                cmd = [str(editor), '--headless', '--path', str(project), '--quit-after', str(cap), 'res://tests/' + scene]
-                row = invoke(cmd, scratch, 'exit 0, assertions and completion marker; no error lines', evidence)
-                if not completed(row.get('stdout', '') + row.get('stderr', ''), row['exit'], expression):
+                cmd = [args.pwsh, '-NoLogo', '-NoProfile', '-NonInteractive', '-File',
+                       str(root / 'egp-tools/run-readiness.ps1'), '-Check', key, '-SkipBuild',
+                       '-ProjectPath', str(project), '-EditorPath', str(editor),
+                       '-TimeoutSeconds', str(args.runtime_timeout_seconds), '-Python', sys.executable]
+                if args.runtime_only:
+                    cmd.append('-RuntimeOnly')
+                row = invoke(cmd, scratch, 'strict readiness assertions/completion, verbose lifecycle/source and native exit', evidence,
+                             timeout=args.runtime_timeout_seconds + 60)
+                if row['exit'] != 0:
                     raise ValueError(f'fixture failed, crashed or did not complete: {key}')
             result['runtime'] = 'PASS: ' + ','.join(selected)
         result['status'] = 'PASS'

@@ -149,11 +149,13 @@ class MatrixLifecycleTests(unittest.TestCase):
         snapshot = load('matrix_snapshot', ROOT / 'egp-tools/xmake/remote/snapshot.py')
         base = self.directory(); source = base / 'source'; source.mkdir()
         # Minimal graph fixture: no source generator, compiler or product is evaluated.
-        needed = ['egp-tools/xmake/platforms/options.lua','egp-tools/xmake/platforms/spec.lua','egp-tools/xmake/remote/inspect.lua','egp-engine/xmake.lua','egp-engine/xmake/graph.lua','egp-engine/xmake/paths.lua','egp-engine/xmake/vendor.lua','egp-engine/xmake/vendors.lua','egp-engine/xmake/snapshot.py','egp-engine/xmake/generate.py','egp-tools/xmake/dependencies/engine.lua','egp-tools/xmake/dependencies/engine-lists.json','egp-tools/xmake/dependencies/engine_extra.lua','egp-tools/xmake/dependencies/engine_modules.lua','egp-tools/xmake/dependencies/engine-modules.json','egp-tools/xmake/dependencies/mesa-nir.json','xmake.lua','egp-gde/xmake.lua','egp-gde/xmake/addons.lua','egp-tools/xmake/packaging/xmake.lua','egp-tools/xmake/managed/xmake.lua','egp-tools/xmake/validation/xmake.lua','egp-tools/xmake/dependencies/xmake.lua','egp-gde/gde-fixture/xmake.lua','egp-tools/run-test-matrix.ps1','egp-tools/check-test-matrix.ps1','egp-tools/run-test.ps1','egp-tools/run-readiness.ps1','egp-tools/resolve-test-project.ps1','egp-tools/test-matrix.json','egp-tools/xmake/docs/resolve-runtime-editor.ps1','egp-tools/xmake/docs/build-runtime-project.ps1','egp-tools/xmake/validation/lifecycle.ps1']
+        needed = ['egp-tools/xmake/platforms/options.lua','egp-tools/xmake/platforms/spec.lua','egp-tools/xmake/remote/inspect.lua','egp-engine/xmake.lua','egp-engine/xmake/graph.lua','egp-engine/xmake/paths.lua','egp-engine/xmake/vendor.lua','egp-engine/xmake/vendors.lua','egp-engine/xmake/snapshot.py','egp-engine/xmake/generate.py','egp-tools/xmake/dependencies/engine.lua','egp-tools/xmake/dependencies/engine-lists.json','egp-tools/xmake/dependencies/engine_extra.lua','egp-tools/xmake/dependencies/engine_modules.lua','egp-tools/xmake/dependencies/engine-modules.json','egp-tools/xmake/dependencies/mesa-nir.json','xmake.lua','egp-gde/xmake.lua','egp-gde/xmake/addons.lua','egp-tools/xmake/packaging/xmake.lua','egp-tools/xmake/managed/xmake.lua','egp-tools/xmake/validation/xmake.lua','egp-tools/xmake/dependencies/xmake.lua','egp-gde/gde-fixture/xmake.lua','egp-tools/run-test-matrix.ps1','egp-tools/check-test-matrix.ps1','egp-tools/run-test.ps1','egp-tools/run-readiness.ps1','egp-tools/resolve-test-project.ps1','egp-tools/test-matrix.json','egp-tools/xmake/docs/resolve-runtime-editor.ps1','egp-tools/xmake/docs/build-runtime-project.ps1','egp-tools/xmake/validation/lifecycle.ps1', 'egp-tools/xmake/validation/owned_runtime.py', 'egp-tools/xmake/remote/windows_resource.py']
         for name in needed:
             path = source / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(HELPER.read_bytes() if name.endswith('lifecycle.ps1') else b'fixture')
         with patch.object(snapshot, 'fbx_inputs', return_value=[]): files, _ = snapshot.source_plan(source, 'root')
         self.assertIn('egp-tools/xmake/validation/lifecycle.ps1', files)
+        self.assertIn('egp-tools/xmake/validation/owned_runtime.py', files)
+        self.assertIn('egp-tools/xmake/remote/windows_resource.py', files)
         target = base / 'capture'; target.mkdir()
         manifest = snapshot.capture(source, files, target, 'root')
         rows = manifest['files'] if isinstance(manifest, dict) else json.loads((target / 'source-manifest.json').read_text())['files']
@@ -163,7 +165,7 @@ class MatrixLifecycleTests(unittest.TestCase):
     @unittest.skipIf(os.name == 'nt', 'POSIX executable fake editor; no product runtime')
     def test_readiness_and_single_scene_reject_lifecycle_false_green(self):
         base = self.directory(); source = base / 'workspace'
-        for name in ['egp-tools/run-test.ps1', 'egp-tools/run-readiness.ps1', 'egp-tools/xmake/validation/lifecycle.ps1']:
+        for name in ['egp-tools/run-test.ps1', 'egp-tools/run-readiness.ps1', 'egp-tools/xmake/validation/lifecycle.ps1', 'egp-tools/xmake/validation/owned_runtime.py', 'egp-tools/xmake/remote/windows_resource.py']:
             path = source / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes((ROOT / name).read_bytes())
         (source / 'egp-tools/resolve-test-project.ps1').write_text('param($ProjectPath,[switch]$SkipBuild,[switch]$NoRestore,[switch]$Packaged)\n$ProjectPath\n')
         resolver = source / 'egp-tools/xmake/docs/resolve-runtime-editor.ps1'; resolver.parent.mkdir(parents=True)

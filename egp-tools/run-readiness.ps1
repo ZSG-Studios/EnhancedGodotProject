@@ -2,6 +2,9 @@ param(
   [ValidateSet('ecs-physics', 'rollback-2d', 'boxln-2d', 'boxln-3d', 'litenet', 'ecs-litenet', 'limboai', 'opus')]
   [string[]]$Check,
   [switch]$SkipBuild,
+  [switch]$RuntimeOnly,
+  [ValidateRange(0, 2147483)][int]$TimeoutSeconds = 0,
+  [string]$Python = $(if ($env:OS -eq "Windows_NT") { "python" } else { "python3" }),
   [switch]$NoRestore,
   [string]$ProjectPath,
   [string]$EditorPath,
@@ -48,7 +51,7 @@ foreach ($id in $Check) {
   $logPath = Join-Path $logRoot "$id.log"
   Write-Host "`n=== $id ==="
   try {
-    & (Join-Path $PSScriptRoot 'run-test.ps1') -Scene $scene.Path -FrameCap $scene.Cap -LogPath $logPath -ProjectPath $project -SkipBuild -EditorPath $EditorPath
+    & (Join-Path $PSScriptRoot 'run-test.ps1') -Scene $scene.Path -FrameCap $scene.Cap -LogPath $logPath -ProjectPath $project -SkipBuild -EditorPath $EditorPath -RuntimeOnly:$RuntimeOnly -TimeoutSeconds $TimeoutSeconds -Python $Python
     $code = $LASTEXITCODE
   } catch {
     Write-Warning $_

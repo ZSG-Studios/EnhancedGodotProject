@@ -8,7 +8,26 @@ All targets are explicit and keep generated data under `.egp-data`. The root's d
 
 Configure `--egp_validation_bindings=<xmake-built-gde-csgen.dll>` to test generated typed wrappers, exclusion of engine classes, deterministic output and preservation after core-only/malformed input. `xmake build -j1 egp-validation-bindings` runs that consumer independently of native/runtime tests. Build the producer with `egp-managed-csgen`; validation never silently substitutes an installed generator.
 
-`xmake run egp-validation` requires explicit `egp_validation_project`, `egp_validation_editor` and `egp_validation_checks`. The prepared project must be under `.egp-data/tests`. Only socket-free readiness IDs are accepted. Build/import the scratch project through its owning targets first. Success requires assertions, the scene completion marker, exit zero and no error lines.
+## Prepared runtime checks
+
+The public `egp-validation` runtime callback requires explicit `egp_validation_project`, `egp_validation_editor` and comma-separated `egp_validation_checks`. Prepare and build/import the disposable project through its owning targets first; its path must be under the selected workspace's `.egp-data/tests`. Supply the matching qualified editor/SDK/addon cohort. Only socket-free readiness IDs (`ecs-physics`, `rollback-2d`, `limboai`, `opus`) are accepted here; network, GPU and packaged scenarios keep their separate gates.
+
+`egp_validation_pwsh` selects an explicit PowerShell executable; otherwise the adapter uses `pwsh` on PATH. `egp_validation_runtime_only` defaults to false. Opt in with `=y` only when the authored fixture requires its runtime-only contract; it forwards `-RuntimeOnly` through readiness/run-test and `-- --runtime-only` to the native scene. It is not inferred from Release mode and does not add skips. Use `=n` when clearing a prior opt-in in a reused configuration.
+
+For an already prepared Release LimboAI consumer, use this component-only runtime route with the selected xmake executable and isolated workspace/configuration:
+
+```text
+xmake f -P "<workspace>" -F "<workspace>/egp-tools/xmake/validation/xmake.lua" -m release --egp_native_profile=glaze --egp_validation_project="<workspace>/.egp-data/tests/<prepared-release-project>" --egp_validation_editor="<matching-editor>" --egp_validation_checks=limboai --egp_validation_pwsh="<pwsh-executable>" --egp_validation_runtime_only=y --policies=run.autobuild:n
+xmake run -P "<workspace>" -F "<workspace>/egp-tools/xmake/validation/xmake.lua" egp-validation
+```
+
+For mutable validation receipts in a shared source checkout, configure the existing `egp_generated_root` option to a fresh absolute isolated directory whose final component is `.egp-data`. The adapter also accepts `--generated-root` directly. Build, runtime and bindings callbacks forward the explicit setting; leaving it unset preserves the existing output location. Keep each chosen output with its owner and preserve earlier receipts.
+
+The explicit `run.autobuild:n` policy is required for this prepared runtime-only route: default `xmake run` can otherwise build native fixture dependencies before invoking the callback. The `glaze` native profile loads the unused native fixture graph in this recipe; it does not replace the consumer's matching runtime payload. The runtime callback runs the strict PowerShell readiness/run-test chain without building or importing the project. This component invocation is not a root aggregate/native-build qualification.
+
+Success requires real assertions/completion markers, native exit zero, stable controller/helper/launcher sources, physical engine/stdout/stderr logs, complete verbose cleanup and no engine errors or orphan/unclaimed StringNames. The owned launcher retains root/descendant custody through termination and writes an owned-tree receipt; lifecycle evidence is recorded separately. The adapter's native runtime deadline defaults to 120 seconds with separate bounded cleanup grace. Timeout or forced descendant cleanup is failure, not natural lifecycle acceptance. Retain failed attempts and use fresh evidence paths.
+
+Run Linux builds and runtime checks locally. Run all Windows compilation and headless CPU/import/managed/network/package checks on the explicitly qualified Windows Server build host. Windows desktop/laptop hosts are physical GPU-test-only and receive immutable matching artifacts; no CPU-validation fallback or helper compilation there. Linux runtime acceptance does not establish Windows kernel/consumer acceptance, and neither headless route establishes physical GPU or packaged-runtime acceptance.
 
 ## Public optional fixtures
 
