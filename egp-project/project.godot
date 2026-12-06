@@ -26,6 +26,8 @@ project/assembly_name="egp-project"
 [rendering]
 
 renderer/rendering_method="forward_plus"
+rendering_device/driver="vulkan"
+rendering_device/driver.windows="vulkan"
 
 [physics]
 

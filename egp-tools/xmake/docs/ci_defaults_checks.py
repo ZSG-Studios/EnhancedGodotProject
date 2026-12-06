@@ -1,10 +1,13 @@
 """Focused default-routing and prerequisite checks; no build or hosted dispatch."""
 import argparse
+import ast
 import hashlib
 import importlib.util
 import io
 import json
 import os
+import re
+from types import SimpleNamespace
 from pathlib import Path
 import subprocess
 import sys
@@ -26,7 +29,17 @@ def main():
     checks = []
     profiles = root/'egp-engine/.github/actions/godot-build/profiles.py'
     source = json.loads(profiles.with_suffix('.json').read_text())
-    snapshot = root/'.egp-data/archive/xmake-migration/EGP-WORKER-6/full-acceptance-ci-defaults'
+    def committed(relative):
+        return subprocess.check_output(['git', '-C', str(root/'egp-engine'), 'show', 'HEAD:'+relative], text=True)
+
+    baseline_profiles = json.loads(committed('.github/actions/godot-build/profiles.json'))
+    def unchanged_profile_fields(rows):
+        result = json.loads(json.dumps(rows))
+        for row in result:
+            for field in ('profile-options', 'legacy-options'):
+                if field in row:
+                    row[field] = ' '.join(token for token in row[field].split() if not token.startswith(('d3d12=', 'vulkan=')))
+        return result
     # BaseLoader avoids YAML1.1 treating the GitHub `on` key as a boolean.
     runner = yaml.load((root/'egp-engine/.github/workflows/runner.yml').read_text(), Loader=yaml.BaseLoader)
 
@@ -35,8 +48,9 @@ def main():
 
     for platform, count in [('linux', 4), ('windows', 3)]:
         workflow = yaml.load((root/f'egp-engine/.github/workflows/{platform}_builds.yml').read_text(), Loader=yaml.BaseLoader)
-        before = yaml.safe_load((snapshot/f'egp-engine/.github/workflows/{platform}_builds.yml').read_text())
-        check(platform+' original rows preserved exactly', [r for r in source['platforms'][platform] if '-mono-template-' not in r.get('xmake-profile','')] == before['jobs'][f'build-{platform}']['strategy']['matrix']['include'])
+        check(platform+' non-rendering profile fields preserved', unchanged_profile_fields(source['platforms'][platform]) == unchanged_profile_fields(baseline_profiles['platforms'][platform]))
+        selected = [r for r in source['platforms'][platform] if r.get('xmake-profile') in source['supported_profiles']]
+        check(platform+' supported profiles explicitly select Vulkan', all('vulkan=yes' in r.get('profile-options', '').split() and 'd3d12=yes' not in r.get('profile-options', '').split() for r in selected))
         check(platform+' event/reusable defaults and pre-expansion producer wired',
               all(workflow['on'][event]['inputs']['egp_ci_scope']['default'] == 'supported' for event in ['workflow_call', 'workflow_dispatch']) and
               workflow['jobs'][f'build-{platform}']['needs'] == 'profiles' and
@@ -74,50 +88,86 @@ def main():
     spec = importlib.util.spec_from_file_location('ci_prerequisites', helper)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    metadata = json.loads((root/'egp-tools/xmake/dependencies/mesa-nir.json').read_text())
-    archive = root/metadata['local_cache']/Path(metadata['url']).name
-    # Real fresh extraction of the already qualified pinned archive; no new acquisition.
-    fresh = output/'mesa-fresh'
-    fresh.mkdir()
-    receipt = module.acquire_mesa(fresh, metadata, str(archive))
-    check('real pinned Mesa fresh extraction and version/library', len(receipt['files']) == 410 and receipt['source_version'] == metadata['source_version'] and (Path(receipt['destination'])/metadata['library']).is_file(),
-          archive_sha256=receipt['archive_sha256'], files=len(receipt['files']), receipt=receipt)
-    prior = {r['path']: module.digest(Path(receipt['destination'])/r['path']) for r in receipt['files']}
-    module.acquire_mesa(fresh, metadata, str(archive))
-    check('existing exact Mesa cache reused unchanged', all(module.digest(Path(receipt['destination'])/p) == h for p,h in prior.items()))
-    bad = output/'bad.zip'
-    bad.write_bytes(b'not the pinned archive')
-    try:
-        module.acquire_mesa(fresh, metadata, str(bad))
-        rejected = False
-    except ValueError:
-        rejected = True
-    check('bad archive rejects and preserves accepted Mesa', rejected and all(module.digest(Path(receipt['destination'])/p) == h for p,h in prior.items()))
-    download_root = output/'mesa-mocked-download'
-    download_root.mkdir()
-    with mock.patch('urllib.request.urlopen', return_value=io.BytesIO(archive.read_bytes())) as opener:
-        # Pass opener explicitly; default binding remains the real production URL opener.
-        acquired = module.acquire_mesa(download_root, metadata, opener=opener)
-        check('mocked exact HTTPS download publishes only verified archive', opener.call_count == 1 and len(acquired['files']) == 410,
-              mocked=True, requested_url=opener.call_args.args[0])
-    offline = output/'mesa-offline'
-    offline.mkdir()
-    with mock.patch('urllib.request.urlopen', side_effect=OSError('offline fixture')) as opener:
+    check('Vulkan prerequisites expose no obsolete archive acquisition API', not hasattr(module, 'acquire_mesa'))
+    check('obsolete Windows shader archive manifest retired', not (root/'egp-tools/xmake/dependencies/mesa-nir.json').exists())
+    remote_dir = root/'egp-tools/xmake/remote'
+    sys.path.insert(0, str(remote_dir))
+    remote_spec = importlib.util.spec_from_file_location('windows_remote_vulkan_checks', remote_dir/'windows.py')
+    remote_module = importlib.util.module_from_spec(remote_spec)
+    remote_spec.loader.exec_module(remote_module)
+    remote_root = output/'remote-root'
+    remote_root.mkdir()
+    args = SimpleNamespace(ssh_host='dev-server', ssh_config=output/'unused-ssh-config', root=remote_root,
+                           remote_workspace=r'C:\VulkanIsolated', output_root=r'C:\VulkanOutput',
+                           profile='engine', mode='debug', jobs=1, target='egp-engine', arch='x64',
+                           engine_target='editor', files=None, verbose=False, remote_python='python',
+                           vcvars=r'C:\VS\vcvars64.bat', sdk='10.0.28000.0')
+    remote = remote_module.Remote(args)
+    remote.configdir = r'C:\VulkanOutput\.egp-data\config'
+    remote.project_file = r'C:\VulkanOutput\.egp-data\project\xmake.lua'
+    staged = dict(snapshot_root=r'C:\VulkanIsolated\snapshot', engine_root=r'C:\VulkanIsolated\engine', verified_engine_files=1)
+    with mock.patch.object(remote, 'project', return_value=r'C:\VulkanOutput\.egp-data\project'), mock.patch.object(remote, 'staged', return_value=staged), mock.patch.object(remote, 'transfer'), mock.patch.object(remote, 'ps'):
+        remote.compile(True)
+    batch = (remote.logs/'command.cmd').read_text()
+    check('actual Windows configure composition selects Vulkan without retired bootstrap arguments', '--egp_graphics=vulkan' in batch and '--egp_mesa_root' not in batch and 'd3d12' not in batch.lower(), mocked_transport=True)
+    check('Windows compiler, SDK and ownership safeguards remain in generated command', args.vcvars in batch and args.sdk in batch and 'if errorlevel 1 exit /b' in batch and 'XMAKE_CONFIGDIR' in batch and 'PYTHONDONTWRITEBYTECODE=1' in batch, mocked_transport=True)
+    with mock.patch.object(remote, 'invoke', return_value='') as invoke:
+        remote.ps('Write-Output checked', 'source-only-check')
+    ssh = invoke.call_args.args[0]
+    check('strict SSH identity and batch policy preserved', ssh[0] == 'ssh' and 'StrictHostKeyChecking=yes' in ssh and 'BatchMode=yes' in ssh and str(args.ssh_config) in ssh, mocked_transport=True)
+    for host in ['-oProxyCommand=bad', 'host;bad', 'host name']:
         try:
-            module.acquire_mesa(offline, metadata, opener=opener)
-            failed = False
-        except OSError:
-            failed = True
-        check('download failure propagates without extraction/accepted receipt', failed and not (offline/metadata['local_cache']/metadata['extract_subdir']).exists(), mocked=True)
+            remote_module.ssh_host(host)
+            rejected = False
+        except argparse.ArgumentTypeError:
+            rejected = True
+        check('SSH shell/option host rejected: '+host, rejected)
+    with mock.patch.object(remote, 'staged', return_value={'verified_engine_files': 0}), mock.patch.object(remote, 'project') as project:
+        try:
+            remote.compile(False)
+            rejected = False
+        except ValueError:
+            rejected = True
+        check('engine source handoff still rejects before project/transport work', rejected and not project.called, mocked_transport=True)
+    server_host = remote.ssh_host
+    for host in ['dev-laptop-win', 'dev-laptop', 'localhost']:
+        remote.ssh_host = host
+        with mock.patch.object(remote, 'project') as project:
+            try:
+                remote.compile(True)
+                rejected = False
+            except ValueError:
+                rejected = True
+            check('non-server configure/build rejected before transport: '+host, rejected and not project.called, mocked_transport=True)
+    remote.ssh_host = server_host
+    check('Windows xmake release and hash pin unchanged', remote_module.VERSION == '3.1.3' and remote_module.WINDOWS_SHA256 == 'f8171a7132e9a7f6bf00e587fc6709266b179d3ada80a5c23a6731eee1af6974')
+    snapshot_spec = importlib.util.spec_from_file_location('snapshot_vulkan_checks', remote_dir/'snapshot.py')
+    snapshot_module = importlib.util.module_from_spec(snapshot_spec)
+    snapshot_spec.loader.exec_module(snapshot_module)
+    planned, _ = snapshot_module.source_plan(root, 'engine')
+    check('real engine source profile has no retired Mesa manifest dependency', 'egp-tools/xmake/dependencies/mesa-nir.json' not in planned)
+    for bad_path in ['../escape', '.egp-data/private', 'C:/escape', 'bin/output.exe']:
+        try:
+            snapshot_module.safe_relative(bad_path)
+            rejected = False
+        except ValueError:
+            rejected = True
+        check('source snapshot path policy preserved: '+bad_path, rejected)
+    integration_ref = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
+    engine_ref = subprocess.check_output(['git', '-C', str(root/'egp-engine'), 'rev-parse', 'HEAD'], text=True).strip()
     plan_root = output/'plan-root'
     plan_root.mkdir()
-    argv = [sys.executable, str(helper), '--workspace', str(plan_root), '--engine-source', str(root/'egp-engine'), '--platform', 'windows', '--profile', 'windows-mono-editor', '--workspace-ref', '8d4aaa8f613e95f4ead8af1301babc3155b9b401', '--engine-ref', '277de86547d2db2477cf1c3bc4135c801bb064d0', '--plan']
+    argv = [sys.executable, str(helper), '--workspace', str(plan_root), '--engine-source', str(root/'egp-engine'), '--platform', 'windows', '--profile', 'windows-mono-editor', '--workspace-ref', integration_ref, '--engine-ref', engine_ref, '--plan']
     child = subprocess.run(argv, capture_output=True, text=True)
     check('real clean Windows prerequisite CLI plan no acquisition/build', child.returncode == 0 and json.loads(child.stdout)['state'] == 'PLAN_ONLY', command=argv, exit=child.returncode, stdout=child.stdout, stderr=child.stderr)
+    planned_prerequisites = json.loads((plan_root/'.egp-data/logs/xmake/ci/prerequisites/windows-mono-editor.json').read_text())
+    check('Windows prerequisite plan selects Vulkan with no retired archive requirement', planned_prerequisites['graphics'] == 'vulkan' and 'mesa_manifest' not in planned_prerequisites)
+    retired_argument = subprocess.run(argv+['--mesa-archive', str(output/'unused-archive.zip')], capture_output=True, text=True)
+    check('retired bootstrap CLI argument is rejected before provisioning', retired_argument.returncode == 2, command=argv+['--mesa-archive', str(output/'unused-archive.zip')], exit=retired_argument.returncode)
     # Whole entrypoint failure test: no real Git/SDK/network changes or process builds.
     failure_root = output/'preflight-failure'
     failure_root.mkdir()
-    refs = ['8d4aaa8f613e95f4ead8af1301babc3155b9b401', '277de86547d2db2477cf1c3bc4135c801bb064d0']
+    refs = [integration_ref, engine_ref]
     mocked_calls = []
     def process(argv, **kwargs):
         mocked_calls.append(argv)
@@ -131,18 +181,16 @@ def main():
     selection = json.loads((failure_root/'.egp-data/global.json').read_text())
     product_selection = json.loads((root/'egp-engine/modules/mono/global.json').read_text())
     check('generated SDK exact version blocks newer host majors without source mutation', selection['sdk']['version'] == product_selection['sdk']['version'] and selection['sdk']['rollForward'] == 'disable' and product_selection['sdk']['rollForward'] == 'latestMajor')
-    # Source gate/pins remain exact, not new graph-source acceptance.
-    for row in json.loads((snapshot/'manifest.json').read_text()):
-        path = root/row['path']
-        if path.suffix == '.yml':
-            import re
-            before = (snapshot/row['path']).read_bytes()
-            old_pins = set(re.findall(rb'uses: ([^\r\n]+@[^\r\n]+)', before))
-            new_pins = set(re.findall(rb'uses: ([^\r\n]+@[^\r\n]+)', path.read_bytes()))
-            check(row['path']+' action pins preserved', new_pins == old_pins)
+    # Compare immutable committed action pins, not a machine-local historical archive.
+    for relative in ['.github/workflows/linux_builds.yml', '.github/workflows/windows_builds.yml', '.github/workflows/runner.yml', '.github/actions/godot-build/action.yml']:
+        before = committed(relative)
+        after = (root/'egp-engine'/relative).read_text()
+        check(relative+' action pins preserved', set(re.findall(r'uses: ([^\r\n]+@[^\r\n]+)', after)) == set(re.findall(r'uses: ([^\r\n]+@[^\r\n]+)', before)))
+    windows_workflow = (root/'egp-engine/.github/workflows/windows_builds.yml').read_text()
+    check('Windows workflow has no retired Direct3D SDK installer', 'install_d3d12_sdk_windows.py' not in windows_workflow and 'Download Direct3D 12 SDK components' not in windows_workflow)
     result = {'checks': checks, 'passed': sum(r['passed'] for r in checks), 'total': len(checks),
               'compiler_runs': 0, 'hosted_runs': 0, 'real_downloads': 0,
-              'reused_checks': '.egp-data/logs/xmake-migration/EGP-WORKER-6/full-acceptance-ci/check1/checks.json except invalidated matrix-selection cases',
+              'source_baseline': 'Current committed engine Git HEAD; rendering policy explicitly selects Vulkan; no historical cache/archive required',
               'python': sys.version, 'yaml': yaml.__version__}
     (output/'checks.json').write_text(json.dumps(result, indent=2)+'\n')
     print(json.dumps({k:v for k,v in result.items() if k != 'checks'}))

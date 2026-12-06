@@ -1,9 +1,9 @@
 -- Shared options; no tool installation or dependency probing at parse time.
 option("egp_graphics")
     set_showmenu(true)
-    set_description("Graphics backend; auto follows the supported platform")
+    set_description("Sole Vulkan graphics backend; auto selects Vulkan on supported platforms")
     set_default("auto")
-    set_values("auto", "vulkan", "d3d12", "metal")
+    set_values("auto", "vulkan")
 option_end()
 
 option("egp_generated_root")
@@ -64,10 +64,6 @@ for _, name in ipairs({"egp_no_restore", "egp_rebuild"}) do
     option_end()
 end
 
-option("egp_mesa_root")
-    set_showmenu(true)
-    set_description("Optional isolated exact-pinned Mesa NIR extracted prefix; default workspace cache")
-option_end()
 
 for _, name in ipairs({"egp_remote_output_root", "egp_remote_addon_clearance"}) do
     option(name)

@@ -42,12 +42,13 @@ function append(result, root, plat, arch, mode, data, opt)
     table.join2(xr_defs,plat=="linux" and {"XR_OS_LINUX","XR_USE_PLATFORM_XLIB","HAVE_SECURE_GETENV"} or {"XR_OS_WINDOWS","NOMINMAX","XR_USE_PLATFORM_WIN32"})
     add("openxr",xr_files,"openxr",{"openxr","openxr/include","openxr/src","openxr/src/common",
         "openxr/src/external/jsoncpp/include","openxr/src/loader"},xr_defs)
+    local vk_defs={"USE_VOLK"}
     if plat=="linux" then
-        local vk_defs={"USE_VOLK","VMA_EXTERNAL_MEMORY_WIN32=0","VK_USE_PLATFORM_XLIB_KHR","VK_USE_PLATFORM_WAYLAND_KHR"}
-        add("volk",{"volk.c"},"volk",{"volk","vulkan/include"},vk_defs)
-        add("vulkan-allocator",{"vk_mem_alloc.cpp"},"vulkan",{"vulkan","vulkan/include","volk"},table.join(vk_defs,{"VMA_STATIC_VULKAN_FUNCTIONS=1"}))
-        add("re-spirv",{"re-spirv.cpp"},"re-spirv",{"spirv-headers/include"})
+        table.join2(vk_defs,{"VMA_EXTERNAL_MEMORY_WIN32=0","VK_USE_PLATFORM_XLIB_KHR","VK_USE_PLATFORM_WAYLAND_KHR"})
     else
-        add("d3d12ma",{"D3D12MemAlloc.cpp"},"d3d12ma",{"directx_headers/include/directx","directx_headers/include/dxguids","d3d12ma"})
+        table.join2(vk_defs,{"VMA_EXTERNAL_MEMORY_WIN32=1","VK_USE_PLATFORM_WIN32_KHR"})
     end
+    add("volk",{"volk.c"},"volk",{"volk","vulkan/include"},vk_defs)
+    add("vulkan-allocator",{"vk_mem_alloc.cpp"},"vulkan",{"vulkan","vulkan/include","volk"},table.join(vk_defs,{"VMA_STATIC_VULKAN_FUNCTIONS=1"}))
+    add("re-spirv",{"re-spirv.cpp"},"re-spirv",{"spirv-headers/include"})
 end

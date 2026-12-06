@@ -90,7 +90,7 @@ def source_plan(root, profile, clearance_path=None):
                      "egp-engine/xmake/vendors.lua", "egp-engine/xmake/snapshot.py", "egp-engine/xmake/generate.py",
                      "egp-tools/xmake/dependencies/engine.lua", "egp-tools/xmake/dependencies/engine-lists.json",
                      "egp-tools/xmake/dependencies/engine_extra.lua", "egp-tools/xmake/dependencies/engine_modules.lua",
-                     "egp-tools/xmake/dependencies/engine-modules.json", "egp-tools/xmake/dependencies/mesa-nir.json"]
+                     "egp-tools/xmake/dependencies/engine-modules.json"]
     if profile in {"root", "base"}:
         required += ["xmake.lua", "egp-gde/xmake.lua", "egp-gde/xmake/addons.lua",
                      "egp-tools/xmake/packaging/xmake.lua", "egp-tools/xmake/managed/xmake.lua",

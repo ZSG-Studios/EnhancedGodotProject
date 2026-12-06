@@ -1,4 +1,4 @@
-# EnhancedGodotProject
+# EnhancedGodotProject — Vulkan-only branch
 
 EnhancedGodotProject (EGP) is a desktop Godot fork with C#/.NET 10, shared native
 addons and integration tools. First-party engine, SDK, addon and packaging work
@@ -73,7 +73,7 @@ xmake build -j2 egp-engine
 ```
 
 Use separate configuration and output namespaces for each platform/mode. Windows
-uses `-p windows -a x64 --egp_graphics=d3d12` and also builds
+uses `-p windows -a x64 --egp_graphics=vulkan` and also builds
 `egp-engine-console`; its native and console artifacts must share a qualified
 producer receipt. Template production does not rebuild or qualify a matching SDK
 by itself.
@@ -115,8 +115,9 @@ configuration, global, temporary and restore state under the generated namespace
 Verify evaluated callback paths before remote addon or SDK operations. No default
 target installs into a running game.
 
-Linux uses Vulkan and Windows uses Direct3D 12. Apple Silicon Metal is the
-platform policy, but the results below do not qualify macOS builds or runtime.
+Linux and Windows use Vulkan exclusively. macOS targets Vulkan through
+KosmicKrisp on Apple Silicon with Metal4/macOS26+; actual Mac support is unqualified.
+Slang will target SPIR-V after the fresh Vulkan baseline is tested.
 The headless dummy driver remains available for dedicated servers and fixtures.
 
 Use socket-free checks on a user's Windows desktop, including localhost, unless
@@ -128,31 +129,17 @@ mutation still has one owner and requires a safe handoff.
 
 ## Qualification status
 
-Recorded checks qualify named local candidates, not a published release:
+This branch starts from published EGP root `bb4093fee816dbb3a40ac311e843749e6c9212fa`,
+engine `8b7ca1e99b3d8c44ef2bed8c79d89f2622452fe7`, and GDE
+`2c41e1579d3c66fc29c1e4151a8cc96c5f52ee9c`, with the recorded exact nested pins.
+The NRI experiment, caches, generated binaries and reports are discarded.
 
-- Linux and Windows native editors, matching SDK/bundles, required-base builds,
-  generated bindings and bounded six-native/nine-managed CPU consumers passed.
-- Linux Vulkan passed 16,384 pixel checks. Corrected native-addon teardown
-  controls passed 3/3 without orphan names.
-- A Windows symbol-enabled editor candidate passed 24 D3D12 checks and three
-  frames with 15,872 independently verified pixels, NoFocus and strict kernel/job
-  cleanup. This does not qualify arbitrary binaries or packaged profiles.
-- Linux Debug and Release passed actual export and bounded packaged CPU runtime
-  with six native and nine managed checks.
-- Windows Debug and Release passed actual export and 236-file package checks.
-  Each physical package passed Windows Server 2025 headless runtime with six
-  native and nine managed checks, numeric exit 0 and empty stderr.
-
-Local portable proof materialization, strict verifier and xmake plan checks passed
-without repeating product builds. These establish the local receipt-driven
-pipeline, not hosted-CI results. GitHub Actions are intentionally disabled,
-including automatic build and deployment workflows. No workflow dispatch or
-website deployment is part of source publication.
-
-Packaged headless CPU checks do not extend the separate editor GPU result to
-packaged graphics or broader gameplay. Use the exact source registry and committed
-root/nested gitlinks together; the bounded results do not activate artifacts into
-a live project.
+The Vulkan-only source/configuration changes need fresh Linux and Windows
+compile, native validation, presentation/resize/cleanup, matched SDK/addon and
+consumer checks. Earlier EGP results document baseline inputs and procedures;
+they do not qualify this changed branch. macOS requires real compatible hardware.
+No new runtime, performance, export or release acceptance is claimed yet.
+GitHub Actions remain disabled; no publication or deployment is assigned.
 
 ## Source layout and future architecture
 
