@@ -117,6 +117,6 @@ function source_groups(source_root, plat, arch, mode, opt)
     result.coverage = {"core codecs/compression", "glslang/SPIRV headers", "freetype/harfbuzz/ICU suffix+data edge",
         "JPEG8/12 separate objects", "SDL Godot private config", "Embree reduced SSE2 subset"}
     result.unsupported = {"Remaining integration: verify full engine link/export sets and generated MbedTLS/PSA configs; no full engine build acceptance yet",
-        "Graphite defaults on and may be explicitly disabled; ARM64/macOS not qualified", "Generated ICU header belongs Worker1; never reuse old generated source headers"}
+        "Graphite defaults on and may be explicitly disabled; ARM64 not qualified", "Generated ICU header belongs Worker1; never reuse old generated source headers"}
     return result
 end

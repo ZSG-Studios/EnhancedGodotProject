@@ -2,7 +2,7 @@
 set_project("EnhancedGodotProject")
 set_version("4.8.0-rc")
 set_xmakever("3.0.0")
-set_allowedplats("linux", "windows", "macosx")
+set_allowedplats("linux", "windows")
 set_allowedmodes("debug", "release")
 add_rules("mode.debug", "mode.release")
 

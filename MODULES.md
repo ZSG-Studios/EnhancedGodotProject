@@ -14,11 +14,16 @@ The published integration commit `8d4aaa8f613e95f4ead8af1301babc3155b9b401` reco
 | `egp-docs` | [EGP-Docs](https://github.com/ZSG-Studios/EGP-Docs) | `16d004ad901c4a7cfdd9ab7d3418f72874997638` |
 | `egp-website` | [EGP-Website](https://github.com/ZSG-Studios/EGP-Website) | `f3355ede33b4d92000c6c8d812125775f9fae475` |
 
-Fork baseline `cab6a34bc964c8a02826ebb274bcae42e46f0513` differs from the historical integration engine pin. The preserved upstream content base `277de86547d2db2477cf1c3bc4135c801bb064d0` is a verified ancestor of that fork baseline. Migration engine commit `178f99c8b1a638305b145b7e0e49c0c9ea7f4025` has the fork baseline as its sole parent, preserving the genuine lineage without a synthetic merge or history rewrite. These identities remain distinct; isolated source recovery does not reconstruct missing original workspace metadata or establish the original root/GDE parent.
+Fork baseline `cab6a34bc964c8a02826ebb274bcae42e46f0513` differs from the historical integration engine pin. The preserved upstream content base `277de86547d2db2477cf1c3bc4135c801bb064d0` is a verified ancestor of that fork baseline. Vulkan-branch engine commit `178f99c8b1a638305b145b7e0e49c0c9ea7f4025` has published EGP engine `8b7ca1e99b3d8c44ef2bed8c79d89f2622452fe7` as its sole parent, preserving the genuine lineage without a synthetic merge or history rewrite. These identities remain distinct; isolated source recovery does not reconstruct missing original workspace metadata or establish the original root/GDE parent.
 
-Ongoing EGP fork development targets `main`. The historical website pin was recorded on `master`; the migration website source commit is on `main`, while the existing default and `master` remain unchanged. No website deployment is implied. Exact reviewed commits, rather than moving branch names, identify build inputs.
+This checkout develops on `codex/vulkan-only`; upstream branch names do not select the local build. The historical website pin was recorded on `master`; the migration website source commit is on `main`, while the existing default and `master` remain unchanged. No website deployment is implied. Exact reviewed commits, rather than moving branch names, identify build inputs.
 
 ## Source and build ownership
+
+The first-party graphical consumer uses Forward+ and the common Vulkan driver
+on Linux and Windows, the only supported platforms. macOS support is removed. Mobile,
+NRI, native D3D12, native Metal and OpenGL are excluded; dummy remains for
+headless operation. Matching source/SDK/addon and runtime gates still apply.
 
 | Path | Responsibility |
 | --- | --- |

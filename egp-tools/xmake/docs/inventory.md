@@ -8,14 +8,16 @@ archives, cached packages, exported addon binaries and historical public staging
 copies are not first-party source targets. A missing checkout/provenance cannot
 be treated as a verified dependency pin.
 
-## Build families
+## Historical migration build families
+
+The numbered-worker ownership and checkpoint receipts below document the earlier migration, not current dispatch or platform acceptance. Current supported targets are Linux x86_64 and Windows x64 with common Vulkan/Forward+; macOS is removed. Current ownership is recorded in the coordination board.
 
 | Source family | Legacy inputs/calls | Migration boundary and owner |
 | --- | --- | --- |
 | Root integration | `dev-env.sh`, root entrypoints/docs, module wiring | Coordinator; root `xmake.lua` includes lane graphs |
 | Engine native | `egp-engine/SConstruct`, first-party `SCsub`, `methods.py`, platform/module generator/config helpers, `misc` scripts | Worker1 owns replacement graph; Worker6 removed exact191 graphs at finish-now checkpoint, plus separately qualified compatibility graph; helpers retained |
 | Engine managed | Retired exact Mono `build_assemblies.py`, `mono_configure.py` and empty `build_scripts/__init__.py` after matching native1bf6603f SDK/bundle acceptance and caller verification | Worker 4 completed bounded retirement; `egp-engine-glue` / `egp-sdk` / `egp-editor` own orchestration; .NET compiler, shipped SDK/package metadata and IDE contracts retained |
-| Engine CI | Linux/Windows/macOS workflows, composite build/dependency/cache/compat actions, `.github/changed_files.yml`, pre-commit SCons dependency | Worker 6 owns assigned workflows/actions plus changed-files/CODEOWNERS/precommit build metadata; existing owner memberships/pins/type stubs retained |
+| Engine CI | Linux/Windows workflows (historical Mac workflow removed), composite build/dependency/cache/compat actions, `.github/changed_files.yml`, pre-commit SCons dependency | Worker 6 owns assigned workflows/actions plus changed-files/CODEOWNERS/precommit build metadata; existing owner memberships/pins/type stubs retained |
 | EGP-GDE common | `cmake/gde.cmake`, shared presets and helper `.cmake` files | Worker 2; replace native graph and generate a source-of-truth test manifest |
 | EGP modules | `CMakeLists.txt`/`CMakePresets.json` in box2d, box3d, boxln-compat, duckdb, fastnoise2, friflo-ecs, glaze, gpui, limboai, litenet, opus; managed friflo-ln-compat project | Worker 2 native graph; Worker 4 managed orchestration; module sources/manifests remain |
 | EGP-CPP fork | `godot-cpp/SConstruct`, CMake files, tools/generators and test build definitions | Worker 2, with pinned fork provenance; not a blanket vendor exclusion |

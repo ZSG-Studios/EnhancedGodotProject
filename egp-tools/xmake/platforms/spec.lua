@@ -7,10 +7,9 @@ function describe(plat, arch, engine, generated, opts)
     if plat == "windows" and arch == "x64" then arch = "x86_64" end
     local input_root = opts.input_root or engine
     local tools = opts.workspace and path.join(opts.workspace, "egp-tools/xmake/platforms") or module_dir
-    local expected = ({linux = "vulkan", windows = "vulkan", macosx = "vulkan"})[plat]
+    local expected = ({linux = "vulkan", windows = "vulkan"})[plat]
     assert(expected, "Unsupported EGP desktop platform: " .. tostring(plat))
-    assert(arch == "x86_64" or (plat == "macosx" and arch == "arm64"), "Unsupported EGP architecture")
-    assert(plat ~= "macosx" or arch == "arm64", "EGP macOS requires Apple Silicon")
+    assert(arch == "x86_64", "Unsupported EGP architecture")
     assert(not opts.graphics or opts.graphics == "auto" or opts.graphics == expected, "Unsupported graphics driver for " .. plat)
     local s = {arch = arch, input_root = input_root, compile_root = engine, graphics = expected, defines = {}, includedirs = {generated, engine}, links = {}, sources = {}, generated_sources = {}, generator_inputs = {}, verified = false}
     local function files(prefix, names)
@@ -56,14 +55,6 @@ function describe(plat, arch, engine, generated, opts)
         files("platform/windows", {"rendering_context_driver_vulkan_windows.cpp"})
         s.cxflags = {"/utf-8", "/bigobj"}
 
-
-    else
-        s.defines = {"MACOS_ENABLED", "UNIX_ENABLED", "VULKAN_ENABLED", "USE_VOLK", "VK_USE_PLATFORM_METAL_EXT"}
-        s.frameworks = {"Cocoa", "Metal", "QuartzCore", "IOKit", "CoreAudio", "CoreMIDI"}
-        table.insert(s.includedirs, path.join(engine, "platform/macos"))
-        for _, file in ipairs(os.files(path.join(engine, "platform/macos/*.mm"))) do table.insert(s.sources, file) end
-        for _, file in ipairs(os.files(path.join(engine, "platform/macos/*.cpp"))) do table.insert(s.sources, file) end
-        s.unverified_reason = "KosmicKrisp/Metal4 requires Apple Silicon and macOS26+; compiler/GPU acceptance unavailable"
     end
     return s
 end

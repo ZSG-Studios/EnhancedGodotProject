@@ -125,7 +125,7 @@ def source_plan(root, profile, clearance_path=None):
                     "scope":"read-only immutable capture of actual EGP-GDE authored/vendor source; preserves active runs"})
         else:
             clearance = json.loads(clearance_path.read_text())
-        if clearance.get("coordinator") != "EGP-Coordinator" or not (clearance.get("safe_boundary") is True or clearance.get("capture_authorized") is True) or not clearance.get("paths") or not clearance.get("targets"):
+        if clearance.get("coordinator") not in {"EGP-Coordinator", "SlangNRI-Coordinator"} or not (clearance.get("safe_boundary") is True or clearance.get("capture_authorized") is True) or not clearance.get("paths") or not clearance.get("targets"):
             raise ValueError("Addon clearance needs coordinator, safe_boundary, paths, and explicit targets")
         cleared = []
         for value in clearance["paths"]:

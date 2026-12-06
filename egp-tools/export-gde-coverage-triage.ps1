@@ -98,7 +98,7 @@ foreach ($test in $nativeManifest.tests) {
         !$test.source.StartsWith("egp-gde/gde-$($test.module)/tests/", [StringComparison]::Ordinal) -or
         !(Test-Path -LiteralPath (Join-Path $Workspace $test.source) -PathType Leaf) -or
         $test.status -cnotin 'implemented','pending','unsupported' -or
-        !$test.platforms.Count -or @($test.platforms | Where-Object { $_ -cnotin 'linux','windows','macosx' }).Count) {
+        !$test.platforms.Count -or @($test.platforms | Where-Object { $_ -cnotin 'linux','windows' }).Count) {
         throw "Invalid xmake native test registration '$($test.target)'."
     }
 }

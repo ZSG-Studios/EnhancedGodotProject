@@ -41,6 +41,18 @@ class BundleChecks(unittest.TestCase):
     def bundle(self, allow=False):
         with contextlib.redirect_stdout(io.StringIO()):
             return stage(self.root, self.editor, self.managed, "linux", "x86_64", "debug", allow)
+    def test_windows_bundle_executable(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = stage(self.root, self.editor, self.managed, "windows", "x86_64", "debug")
+        self.assertEqual(Path(result["editor"]).name, "godot.exe")
+        self.assertEqual(sha(result["editor"]), sha(self.editor))
+
+    def test_removed_platform_rejected_before_inputs_or_output(self):
+        for platform in ("macosx", "darwin", "osx"):
+            with self.assertRaisesRegex(ValueError, "Linux and Windows"):
+                stage(self.root, self.root / "absent-editor", self.root / "absent-sdk", platform, "arm64", "debug")
+        self.assertFalse((self.root / ".egp-data").exists())
+
     def test_separate_generated_root(self):
         data = self.root / "isolated-output/.egp-data"
         with contextlib.redirect_stdout(io.StringIO()):

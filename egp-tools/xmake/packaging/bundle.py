@@ -66,6 +66,8 @@ def generated_root(root, explicit=None):
 
 
 def stage(root, editor, managed, platform, arch, mode, allow_baseline=False, data_root=None):
+    if platform not in ("linux", "windows"):
+        raise ValueError("Supported editor bundle platforms are Linux and Windows")
     root, editor, managed = Path(root).resolve(), Path(editor).resolve(), Path(managed).resolve()
     receipt, sdk, editor_hash = sdk_inputs(managed, editor, allow_baseline)
     identity = hashlib.sha256(json.dumps({"schema": 1, "editor": editor_hash,
@@ -120,7 +122,7 @@ def main():
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--editor", type=Path, required=True)
     parser.add_argument("--managed-out", type=Path, required=True)
-    parser.add_argument("--platform", choices=("linux", "windows", "macosx"), required=True)
+    parser.add_argument("--platform", choices=("linux", "windows"), required=True)
     parser.add_argument("--arch", choices=("x86_64", "x64", "arm64"), required=True)
     parser.add_argument("--mode", choices=("debug", "release"), required=True)
     parser.add_argument("--data-root", type=Path, help="Authorized isolated project/.egp-data output root")

@@ -20,7 +20,7 @@ tools and the matching Windows SDK. Python and zstandard support source staging;
 CMake/Ninja are vendor backend prerequisites. Sphinx and frozen Jekyll dependencies
 are needed only for their explicit documentation/website targets.
 
-One qualified Linux host used GCC 16.2.1, CMake 4.3.0, Ninja 1.13.2, .NET SDK
+A published EGP baseline host used GCC 16.2.1, CMake 4.3.0, Ninja 1.13.2, .NET SDK
 10.0.115, Python 3.15.2 and zstandard 0.25.0. These are recorded host versions,
 not evidence that another platform or arbitrary toolchain is qualified. Follow
 exact source/package pins rather than upgrading dependencies to match examples.
@@ -115,8 +115,13 @@ configuration, global, temporary and restore state under the generated namespace
 Verify evaluated callback paths before remote addon or SDK operations. No default
 target installs into a running game.
 
-Linux and Windows use Vulkan exclusively. macOS targets Vulkan through
-KosmicKrisp on Apple Silicon with Metal4/macOS26+; actual Mac support is unqualified.
+Graphical projects use Forward+ (`renderer/rendering_method="forward_plus"`) with
+one Vulkan driver (`rendering_device/driver="vulkan"`). Mobile and alternate
+graphics backends are unsupported. The common project settings apply to every
+platform; redundant platform driver overrides are unnecessary.
+
+Linux and Windows are the only supported platforms and use Vulkan exclusively.
+macOS platform support and KosmicKrisp packaging are removed.
 Slang will target SPIR-V after the fresh Vulkan baseline is tested.
 The headless dummy driver remains available for dedicated servers and fixtures.
 
@@ -137,7 +142,7 @@ The NRI experiment, caches, generated binaries and reports are discarded.
 The Vulkan-only source/configuration changes need fresh Linux and Windows
 compile, native validation, presentation/resize/cleanup, matched SDK/addon and
 consumer checks. Earlier EGP results document baseline inputs and procedures;
-they do not qualify this changed branch. macOS requires real compatible hardware.
+they do not qualify this changed branch.
 No new runtime, performance, export or release acceptance is claimed yet.
 GitHub Actions remain disabled; no publication or deployment is assigned.
 

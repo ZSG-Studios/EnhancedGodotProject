@@ -76,10 +76,10 @@ def main():
               command=['bash', '-c', guard['run']], exit=child.returncode, stdout=child.stdout)
         installer_steps = [s for s in steps if s['name'] in ['Download Direct3D 12 SDK components', 'Download pre-built AccessKit']]
         check(platform+' supported rows never run bulk host installers', all(s['if'] == '${{ !matrix.xmake-profile }}' for s in installer_steps))
-    check('runner push/default dispatch routes supported and macOS explicit all only',
+    check('runner push/default dispatch routes Linux/Windows only',
           runner['on']['workflow_dispatch']['inputs']['egp_ci_scope']['default'] == 'supported' and
           all(runner['jobs'][job]['with']['egp_ci_scope'] == "${{ inputs.egp_ci_scope || 'supported' }}" for job in ['linux-build','windows-build']) and
-          runner['jobs']['macos-build']['if'].startswith("(inputs.egp_ci_scope == 'all')"))
+          not any('macos' in job.lower() for job in runner['jobs']))
     action = yaml.load((root/'egp-engine/.github/actions/godot-build/action.yml').read_text(), Loader=yaml.BaseLoader)
     stages = action['runs']['steps']
     provision = next(s for s in stages if s['name'] == 'Provision exact clean-runner inputs')
