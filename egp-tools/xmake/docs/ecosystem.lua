@@ -1,5 +1,5 @@
 -- External documentation/site compilers; first-party orchestration belongs here.
-local workspace = path.absolute(path.join(os.scriptdir(), "../../.."))
+local workspace = path.normalize(path.absolute(path.join(os.scriptdir(), "../../..")))
 for _, item in ipairs({
     {"egp_docs_source", "Sphinx source root (defaults to egp-docs)"},
     {"egp_website_source", "Jekyll source root (defaults to egp-website)"},
@@ -54,8 +54,8 @@ target("egp-docs")
         assert(builder:match("^[%w_-]+$"), "Invalid Sphinx builder")
         local output = get_config("egp_docs_output") or os.getenv("SPHINXBUILDDIR") or
             path.join(workspace, ".egp-data/build/xmake", target:plat(), target:arch(), get_config("mode") or "debug", "docs")
-        output = path.absolute(output, workspace)
-        local generated = path.absolute(path.join(workspace, ".egp-data"))
+        output = path.normalize(path.absolute(output, workspace))
+        local generated = path.normalize(path.absolute(path.join(workspace, ".egp-data")))
         local relative = path.relative(output, generated):gsub("\\", "/")
         assert(relative ~= ".." and relative:sub(1,3) ~= "../" and not path.is_absolute(relative), "Sphinx output must remain under workspace .egp-data")
         local cache = path.join(workspace, ".egp-data/cache/xmake/docs", target:plat(), target:arch(), get_config("mode") or "debug")
@@ -75,7 +75,7 @@ target("egp-docs")
         end
         for index, arg in ipairs(argv) do
             if arg == "-d" or arg == "--doctree-dir" or arg == "-w" or arg == "--warning-file" then
-                local destination = path.absolute(assert(argv[index+1], "Sphinx output option requires a path"), source)
+                local destination = path.normalize(path.absolute(assert(argv[index+1], "Sphinx output option requires a path"), source))
                 local rel = path.relative(destination, generated):gsub("\\", "/")
                 assert(rel ~= ".." and rel:sub(1,3) ~= "../" and not path.is_absolute(rel), "Sphinx cache/warnings must stay under .egp-data")
             end
