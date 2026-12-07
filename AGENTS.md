@@ -2,6 +2,18 @@
 
 This checkout was restarted from the exact published EGP baseline. Root, engine and GDE work on `codex/vulkan-only`. The legacy folder/chat names identify the workspace; they do not authorize NRI work. Old NRI source and generated outputs are discarded, without an archive.
 
+## Current Slang team
+
+| Chat | Responsibility |
+| --- | --- |
+| `Slang-Coordinator` | Current board, priorities, cross-chat relays and final release |
+| `Slang-PRIMARY` | Main implementation/build sequence and concrete delivery assignments |
+| `Slang-SECONDARY` | Independent implementation/verification or the next ready dependency |
+
+Use both persistent execution chats for ready, disjoint substantive work; each uses useful temporary subagents. Preserve one writer per output and do not duplicate an owned build/test. Start an idle lane only for a concrete ready assignment; steer active lanes without waiting for completion. `.egp-data/coordination/chats.json` is the authoritative mapping; chat IDs are unchanged by the rename.
+
+Existing `reports/SlangNRI-*` directories and frozen runtime receipt owner labels are historical compatibility identities for these same chats. Preserve them and all active qualified artifacts; do not rename directories or rewrite sealed receipts to change a display name. The checkout path also remains unchanged. Numbered worker chats remain retired.
+
 The coordinator owns `.egp-data/coordination/WORK-LOG.md` Current and shared contracts. Verified PRIMARY/SECONDARY identities are in `chats.json`; active follow-ups use steering only, never queues. Use maximum useful subagent capacity with disjoint writable paths and one build/output owner. No routine user confirmations or historical task restarts.
 
 Use one shared Vulkan RenderingDevice/core for all platforms. Platform adapters own surface extensions and native window lifecycle only; do not duplicate devices, rendering, shaders or resource logic by platform. Forward+ is the sole graphical renderer; retire Mobile and all fallbacks to it. Only Linux and Windows are supported; macOS and its KosmicKrisp tooling are removed.
