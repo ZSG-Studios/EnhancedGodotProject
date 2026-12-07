@@ -271,8 +271,8 @@ def validate_receipts(root, receipts):
             for field in ('platform', 'arch', 'mode', 'compiler', 'graphics', 'mono'):
                 if field not in config:
                     errors.append(f'{label}: configuration {field} missing')
-            expected_driver = {'linux': 'vulkan', 'windows': 'd3d12', 'macosx': 'metal'}.get(config.get('platform'))
-            if expected_driver and config.get('graphics') != expected_driver:
+            expected_driver = {'linux': 'vulkan', 'windows': 'vulkan'}.get(config.get('platform'))
+            if expected_driver is None or config.get('graphics') != expected_driver:
                 errors.append(f'{label}: unsupported graphics/platform combination')
             if config.get('arch') != 'x86_64' and config.get('platform') in ('linux', 'windows'):
                 errors.append(f'{label}: unsupported desktop architecture')

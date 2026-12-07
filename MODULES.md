@@ -14,11 +14,16 @@ The published integration commit `8d4aaa8f613e95f4ead8af1301babc3155b9b401` reco
 | `egp-docs` | [EGP-Docs](https://github.com/ZSG-Studios/EGP-Docs) | `16d004ad901c4a7cfdd9ab7d3418f72874997638` |
 | `egp-website` | [EGP-Website](https://github.com/ZSG-Studios/EGP-Website) | `f3355ede33b4d92000c6c8d812125775f9fae475` |
 
-Fork baseline `cab6a34bc964c8a02826ebb274bcae42e46f0513` differs from the historical integration engine pin. The preserved upstream content base `277de86547d2db2477cf1c3bc4135c801bb064d0` is a verified ancestor of that fork baseline. Migration engine commit `8b7ca1e99b3d8c44ef2bed8c79d89f2622452fe7` has the fork baseline as its sole parent, preserving the genuine lineage without a synthetic merge or history rewrite. These identities remain distinct; isolated source recovery does not reconstruct missing original workspace metadata or establish the original root/GDE parent.
+Fork baseline `cab6a34bc964c8a02826ebb274bcae42e46f0513` differs from the historical integration engine pin. The preserved upstream content base `277de86547d2db2477cf1c3bc4135c801bb064d0` is a verified ancestor of that fork baseline. Vulkan-branch engine commit `178f99c8b1a638305b145b7e0e49c0c9ea7f4025` has published EGP engine `8b7ca1e99b3d8c44ef2bed8c79d89f2622452fe7` as its sole parent, preserving the genuine lineage without a synthetic merge or history rewrite. These identities remain distinct; isolated source recovery does not reconstruct missing original workspace metadata or establish the original root/GDE parent.
 
-Ongoing EGP fork development targets `main`. The historical website pin was recorded on `master`; the selected reviewed website source commit is on `main`, while the existing default and `master` remain unchanged. No website deployment is implied. Exact reviewed commits, rather than moving branch names, identify build inputs.
+Ongoing EGP fork development targets `main`. The historical website pin was recorded on `master`; the selected reviewed website source commit is on `main`, and is now the default; the obsolete project `master` head was removed after verifying it has no unique commits. No website deployment is implied. Exact reviewed commits, rather than moving branch names, identify build inputs.
 
 ## Source and build ownership
+
+The first-party graphical consumer uses Forward+ and the common Vulkan driver
+on Linux and Windows, the only supported platforms. macOS support is removed. Mobile,
+NRI, native D3D12, native Metal and OpenGL are excluded; dummy remains for
+headless operation. Matching source/SDK/addon and runtime gates still apply.
 
 | Path | Responsibility |
 | --- | --- |
@@ -44,8 +49,8 @@ historical table above remains unchanged and is not the current build selection.
 
 | Workspace path | Selected commit |
 | --- | --- |
-| `egp-engine` | `384d2864e924bd1be0f3a57d55788e95c8c9d843` |
-| `egp-gde` | `c7c079530bbb04b9c798ec5ea2cb17c3650d8b9f` |
+| `egp-engine` | `d08b56c6be3a77664771535de1ad008e02f7f8a6` |
+| `egp-gde` | `bfe6a3fbf1048951a90c5c0b3a7b24476f09c0b6` |
 | `egp-gde/godot-cpp` | `5815be0535485ab69207e182adee0d10728ae8a4` |
 | `egp-docs` | `98f0c802dc03d889e79b4c6b84c7399f12f22cb0` |
 | `egp-website` | `08884a14be98a5e01aae093901e64367129af6d8` |

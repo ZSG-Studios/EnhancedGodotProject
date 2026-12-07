@@ -1561,7 +1561,7 @@
       "id": "box2d",
       "owner": "vendor",
       "source": "egp-gde/gde-box2d/box2d",
-      "source_sha256": "24a39395d8d64d794fe2a2d7c37a569038068242540c648d52a0ce7910294c82",
+      "source_sha256": "ecdf5a7bbcf3d2e9c25de45c7f6b8b0d946a272f8b79e015906622439c6ae8b3",
       "file_count": 344,
       "backend": "cmake",
       "recipe": {
@@ -1612,7 +1612,7 @@
       "id": "box3d",
       "owner": "vendor",
       "source": "egp-gde/gde-box3d/box3d",
-      "source_sha256": "7af98eaedf0822e88e6fbdda86d5a48ed3dd7ce5c33339762a020e57f3aea149",
+      "source_sha256": "b561940cb20c51a756257391a45d0eb8143c97984b0f44e9cceec3c2712089b6",
       "file_count": 470,
       "backend": "cmake",
       "recipe": {

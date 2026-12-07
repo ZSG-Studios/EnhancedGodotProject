@@ -19,8 +19,9 @@ installation into source or upgrade global tools during a build.
 | Host | Native target | Required graphics | Other tools |
 | --- | --- | --- | --- |
 | Linux | x86_64 | Vulkan | C/C++ compiler and platform development headers, Python, .NET 10 |
-| Windows | x86_64 | Direct3D 12 | x64 Visual Studio developer environment, Windows SDK, Python, .NET 10, required D3D12 inputs |
-| Apple Silicon | arm64 | Metal | Apple toolchain and platform inputs; acceptance pending |
+| Windows | x86_64 | Vulkan | x64 Visual Studio developer environment, Windows SDK, Vulkan inputs, Python, .NET 10 |
+
+Linux and Windows share the Vulkan core and Forward+ renderer. macOS support is removed. Windows builds, SDK generation and headless CPU checks run only on dev-server; dev-laptop-win consumes immutable server-built artifacts for GPU checks.
 
 CMake, Ninja, Make or another upstream build tool can still be required by a
 vendor adapter. This exception applies inside its named third-party source
@@ -201,18 +202,19 @@ and `.../website`, with host/configuration-specific compiler caches under
 ## CI capability profiles
 
 Linux and Windows workflows each add an explicit xmake Mono editor profile:
-`linux-mono-editor` (Vulkan) and `windows-mono-editor` (D3D12). Both use single
+`linux-mono-editor` (Vulkan) and `windows-mono-editor` (Vulkan). Both use single
 precision and the supported native graph. Linux additionally selects SDK and
 source-generator checks; Windows selects SDK compilation and never runs the
 source-generator testhost on the laptop. Native identity smoke is `--version`,
-not engine runtime acceptance. All 13 original capability rows remain visible,
+not engine runtime acceptance. Historical migration retained the original capability rows,
 including their development, compilation database, sanitizer, IDE, template and
 platform requirements. Unported requirements fail explicitly; they are not
 translated into a reduced successful profile. No action-version pins changed.
 Hosted build acceptance still needs a reviewed full integration commit and real
 platform runs; declaring a profile or passing a guard is not compiler acceptance.
 
-For hosted qualification of the supported desktop profiles, dispatch
+GitHub Actions are intentionally disabled; do not enable or dispatch workflows.
+The historical hosted-qualification interface used
 `linux_builds.yml` and `windows_builds.yml` with `egp_ci_scope=supported` and the
 reviewed full40hex `egp_workspace_ref`. Linux selects the Mono editor plus separate
 compile-only internal-test variant and Debug/Release templates; Windows selects
@@ -222,7 +224,7 @@ the Mono editor plus Debug/Release templates. Empty
 usefully for unported requirements; it does not reduce them to passing profiles.
 A versioned matrix producer selects rows before job expansion. The original
 capability tables are retained in `egp-engine/.github/actions/godot-build/profiles.json`.
-Supported scope does not claim those variants or macOS passed. Action pins are unchanged.
+Unsupported variants are not qualified by supported scope. macOS is removed, with no Mac build or acceptance gate. Action pins are unchanged.
 Production `godot-build` already builds `egp-editor` and its matching SDK: workflows
 do not repeat glue/SDK production. Bundle uploads include `bundle-receipt.json`.
 Before native production, the CI action invokes `ci_prerequisites.py`: verifies
@@ -385,10 +387,11 @@ provenance labels and unused retained helper callbacks may still name SCsub or
 SCons; they are not xmake execution dependencies. In particular, the independent
 generator methods alias is its own support module, not legacy detect_modules.
 
-Graph removal does not qualify Windows, Apple/unsupported variants, post-upstream
-source binaries, game/GPU or networking. Those explicit source/profile/platform
-gates remain open. Existing e588/e832/DWP/live payloads are not rebuilt or
-activated by this cleanup. Never invoke a retired first-party graph through an
+The historical graph-removal checkpoint did not qualify its Windows/unsupported
+variants, post-upstream source binaries, game/GPU or networking. Its e588/e832/DWP
+payloads and receipts remain historical evidence, not current acceptance. Current
+Linux/Windows source, GPU and packaged gates require their named candidate;
+macOS is removed and has no acceptance gate. Never invoke a retired first-party graph through an
 adapter; vendor-native builders remain allowed only inside their exact upstream
 boundaries.
 

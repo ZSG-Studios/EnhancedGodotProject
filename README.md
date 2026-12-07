@@ -1,4 +1,4 @@
-# EnhancedGodotProject
+# EnhancedGodotProject — Vulkan-only
 
 EnhancedGodotProject (EGP) is a desktop Godot fork with C#/.NET 10, shared native
 addons and integration tools. First-party engine, SDK, addon and packaging work
@@ -20,7 +20,7 @@ tools and the matching Windows SDK. Python and zstandard support source staging;
 CMake/Ninja are vendor backend prerequisites. Sphinx and frozen Jekyll dependencies
 are needed only for their explicit documentation/website targets.
 
-One qualified Linux host used GCC 16.2.1, CMake 4.3.0, Ninja 1.13.2, .NET SDK
+A published EGP baseline host used GCC 16.2.1, CMake 4.3.0, Ninja 1.13.2, .NET SDK
 10.0.115, Python 3.15.2 and zstandard 0.25.0. These are recorded host versions,
 not evidence that another platform or arbitrary toolchain is qualified. Follow
 exact source/package pins rather than upgrading dependencies to match examples.
@@ -73,7 +73,7 @@ xmake build -j"$(nproc)" --linkjobs=1 egp-engine
 ```
 
 Use separate configuration and output namespaces for each platform/mode. Windows
-uses `-p windows -a x64 --egp_graphics=d3d12` and also builds
+uses `-p windows -a x64 --egp_graphics=vulkan` and also builds
 `egp-engine-console`; its native and console artifacts must share a qualified
 producer receipt. Template production does not rebuild or qualify a matching SDK
 by itself.
@@ -132,13 +132,19 @@ configuration, global, temporary and restore state under the generated namespace
 Verify evaluated callback paths before remote addon or SDK operations. No default
 target installs into a running game.
 
-Linux uses Vulkan and Windows uses Direct3D 12. Apple Silicon Metal is the
-platform policy, but the results below do not qualify macOS builds or runtime.
+Graphical projects use Forward+ (`renderer/rendering_method="forward_plus"`) with
+one Vulkan driver (`rendering_device/driver="vulkan"`). Mobile and alternate
+graphics backends are unsupported. The common project settings apply to every
+platform; redundant platform driver overrides are unnecessary.
+
+Linux and Windows are the only supported platforms and use Vulkan exclusively.
+macOS platform support and KosmicKrisp packaging are removed.
+Slang will target SPIR-V after the fresh Vulkan baseline is tested.
 The headless dummy driver remains available for dedicated servers and fixtures.
 
 Use a WindowsServer producer for all Windows compilation and headless CPU tests,
 including native/managed/internal tests, editor imports, network fixtures and
-packaged runtimes. Windows desktop hosts are reserved for D3D12 GPU testing using
+packaged runtimes. Windows desktop hosts are reserved for Vulkan GPU testing using
 immutable server-built engine/runtime bundles, matching EXE/PDB and prebuilt
 guard helpers. Never compile a missing helper on the GPU desktop. Keep GPU runs
 socket-free, including loopback, with NoFocus before launch and strict kernel/job
@@ -151,31 +157,17 @@ owner and requires a safe handoff.
 
 ## Qualification status
 
-Recorded checks qualify named local candidates, not a published release:
+EGP main combines the Vulkan-only source with subsequent EGP fixes, preserving
+both genuine histories and exact nested source pins. The original Vulkan
+candidate passed scoped Linux and Windows native/core, functional, demo and
+window-lifecycle checks. Those immutable artifacts retain their producer
+identities; they are not builds of this later merged source.
 
-- Linux and Windows native editors, matching SDK/bundles, required-base builds,
-  generated bindings and bounded six-native/nine-managed CPU consumers passed.
-- Linux Vulkan passed 16,384 pixel checks. Corrected native-addon teardown
-  controls passed 3/3 without orphan names.
-- A Windows symbol-enabled editor candidate passed 24 D3D12 checks and three
-  frames with 15,872 independently verified pixels, NoFocus and strict kernel/job
-  cleanup. This does not qualify arbitrary binaries or packaged profiles.
-- Linux Debug and Release passed actual export and bounded packaged CPU runtime
-  with six native and nine managed checks.
-- Windows Debug and Release passed actual export and 236-file package checks.
-  Each physical package passed Windows Server 2025 headless runtime with six
-  native and nine managed checks, numeric exit 0 and empty stderr.
-
-Local portable proof materialization, strict verifier and xmake plan checks passed
-without repeating product builds. These establish the local receipt-driven
-pipeline, not hosted-CI results. GitHub Actions are intentionally disabled,
-including automatic build and deployment workflows. No workflow dispatch or
-website deployment is part of source publication.
-
-Packaged headless CPU checks do not extend the separate editor GPU result to
-packaged graphics or broader gameplay. Use the exact source registry and committed
-root/nested gitlinks together; the bounded results do not activate artifacts into
-a live project.
+Merged-boundary source and tool checks are recorded separately. New native
+artifacts and broad graphics/package acceptance must bind their exact merged
+source, configuration and dependencies. Prior GPU results do not establish a
+merged-source runtime pass. Publication is authorized; GitHub Actions remain
+disabled. Website deployment and live-project activation are not assigned.
 
 ## Source layout and future architecture
 

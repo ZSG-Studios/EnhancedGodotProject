@@ -23,7 +23,7 @@ TEMPLATE_PROFILES = {f'{plat}-mono-template-{mode}': (plat, 'template_'+mode, mo
 
 
 def native_configuration(platform, target, options, profile="legacy"):
-    plat = {'linuxbsd': 'linux', 'macos': 'macosx'}.get(platform, platform)
+    plat = {'linuxbsd': 'linux'}.get(platform, platform)
     errors = []
     if profile != 'legacy':
         template = TEMPLATE_PROFILES.get(profile)
@@ -32,7 +32,7 @@ def native_configuration(platform, target, options, profile="legacy"):
         if expected != plat or target != expected_target:
             errors.append('explicit Mono profile does not match requested platform/target')
     if plat not in ('linux', 'windows'):
-        errors.append('Apple Silicon/Metal native graph is not implemented/qualified')
+        errors.append('unsupported platform; only Linux and Windows are supported')
     if target != 'editor' and profile not in TEMPLATE_PROFILES:
         errors.append('select an explicit released Mono template profile; non-Mono/minimal/legacy template requirements remain unported')
     settings = {'egp_mono': 'y', 'egp_precision': 'single',
@@ -40,12 +40,12 @@ def native_configuration(platform, target, options, profile="legacy"):
     settings['egp_engine_target'] = TEMPLATE_PROFILES[profile][1] if profile in TEMPLATE_PROFILES else 'editor'
     # Only fixed, already declared native graph contracts can be translated.
     fixed = {'module_mono_enabled=yes', 'precision=single', 'debug_symbols=no',
-             'module_text_server_fb_enabled=yes', 'd3d12=yes', 'vulkan=yes', 'opengl3=no'}
+             'module_text_server_fb_enabled=yes', 'vulkan=yes', 'opengl3=no'}
     flags = shlex.split(options or '')
     if flags and 'module_mono_enabled=yes' not in flags:
         errors.append('legacy non-Mono profile has no equivalent in the Mono-only engine graph')
     for flag in flags:
-        if (flag == 'd3d12=yes' and plat != 'windows') or (flag == 'vulkan=yes' and plat != 'linux'):
+        if flag in ('d3d12=yes', 'metal=yes', 'opengl3=yes'):
             errors.append('unsupported platform graphics requirement: '+flag)
         elif flag in fixed:
             continue
@@ -159,7 +159,7 @@ def run(args):
         raise ValueError('host bootstrap must supply EGP_XMAKE_EXECUTABLE or --xmake')
     native = args.command == 'native'
     plat, arch, settings = native_configuration(args.platform, args.target, args.options, args.profile) if native else (
-        {'linuxbsd':'linux', 'macos':'macosx'}.get(args.platform,args.platform), None, {})
+        {'linuxbsd':'linux'}.get(args.platform,args.platform), None, {})
     arch = ci_architecture(plat, args.arch)
     template = TEMPLATE_PROFILES.get(args.profile) if native else None
     variant = template[1] if template else 'editor'
@@ -277,7 +277,7 @@ def main():
     verify.add_argument('--variant',default='editor',choices=['editor','template_debug','template_release'])
     for name in ('native','target'):
         p=sub.add_parser(name);p.add_argument('--workspace',required=True);p.add_argument('--engine-source');p.add_argument('--editor')
-        p.add_argument('--platform',default={'win32':'windows','darwin':'macosx'}.get(sys.platform,'linux'))
+        p.add_argument('--platform',default={'win32':'windows'}.get(sys.platform,sys.platform))
         p.add_argument('--profile',default='legacy',choices=['legacy','linux-mono-editor','windows-mono-editor','linux-mono-internal-tests']+list(TEMPLATE_PROFILES))
         p.add_argument('--arch');p.add_argument('--mode',choices=['debug','release']);p.add_argument('--engine-ref')
         p.add_argument('--target',default='editor' if name=='native' else None,required=name=='target');p.add_argument('--options',default='')

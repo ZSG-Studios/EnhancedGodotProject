@@ -90,7 +90,7 @@ def source_plan(root, profile, clearance_path=None):
                      "egp-engine/xmake/vendors.lua", "egp-engine/xmake/snapshot.py", "egp-engine/xmake/generate.py",
                      "egp-tools/xmake/dependencies/engine.lua", "egp-tools/xmake/dependencies/engine-lists.json",
                      "egp-tools/xmake/dependencies/engine_extra.lua", "egp-tools/xmake/dependencies/engine_modules.lua",
-                     "egp-tools/xmake/dependencies/engine-modules.json", "egp-tools/xmake/dependencies/mesa-nir.json"]
+                     "egp-tools/xmake/dependencies/engine-modules.json"]
     if profile in {"root", "base"}:
         required += ["xmake.lua", "egp-gde/xmake.lua", "egp-gde/xmake/addons.lua",
                      "egp-tools/xmake/packaging/xmake.lua", "egp-tools/xmake/managed/xmake.lua",
@@ -132,7 +132,7 @@ def source_plan(root, profile, clearance_path=None):
                     "scope":"read-only immutable capture of actual EGP-GDE authored/vendor source; preserves active runs"})
         else:
             clearance = json.loads(clearance_path.read_text())
-        if clearance.get("coordinator") != "EGP-Coordinator" or not (clearance.get("safe_boundary") is True or clearance.get("capture_authorized") is True) or not clearance.get("paths") or not clearance.get("targets"):
+        if clearance.get("coordinator") not in {"EGP-Coordinator", "SlangNRI-Coordinator"} or not (clearance.get("safe_boundary") is True or clearance.get("capture_authorized") is True) or not clearance.get("paths") or not clearance.get("targets"):
             raise ValueError("Addon clearance needs coordinator, safe_boundary, paths, and explicit targets")
         cleared = []
         for value in clearance["paths"]:

@@ -4,6 +4,8 @@ local workspace = path.directory(path.directory(path.directory(lane)))
 local helper = path.join(lane, "metadata.py")
 
 local function context(target)
+    local plat = target:plat()
+    assert(plat == "linux" or plat == "windows", "Managed Linux and Windows cohorts only; macOS is retired")
     import("lib.detect.find_tool")
     local python = find_tool(config.get("egp_python") or (os.host() == "windows" and "python" or "python3"))
     local dotnet = find_tool("dotnet")
@@ -18,7 +20,7 @@ local function context(target)
     return {python=python.program, dotnet=dotnet.program, out=out, generated=generated,
             engine=config.get("egp_engine_source") or path.join(workspace, "egp-engine"),
             prefix=path.join(layout.install_prefix(workspace, target:plat(), target:arch(), config.get("mode"), prefix, config.get("egp_generated_root")), "addons"),
-            platform=target:plat() == "windows" and "windows" or (target:plat() == "macosx" and "macos" or "linuxbsd")}
+            platform=plat == "windows" and "windows" or "linuxbsd"}
 end
 
 local function metadata(c, action, args, capture)

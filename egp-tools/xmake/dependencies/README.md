@@ -119,7 +119,9 @@ README's declared versions/patches. Missing Git provenance is explicit; a local
 content hash is not a clean published revision. `inventory.py` is an explicit
 maintainer refresh after coordinator review, never a build-time pin updater.
 
-`mesa-nir.json` records the separately authorized exact Windows Mesa archive,
-source version, library, private/generated includes and matching MSVC defines.
-Worker7 owns remote transfer/consumption. PIX/Agility remain disabled. Never run
-the old bulk installer against existing host dependencies.
+Linux and Windows rendering use Vulkan. Windows source provisioning does not
+acquire the former Mesa NIR/SPIR-V-to-DXIL archive, Direct3D SDKs, PIX or Agility.
+The Windows compiler and Windows SDK remain explicit toolchain prerequisites.
+Windows configuration/builds, SDK generation and headless CPU tests run on
+`dev-server`; `dev-laptop-win` performs GPU checks using server-built artifacts.
+Remote transport still verifies immutable source and artifact hashes.

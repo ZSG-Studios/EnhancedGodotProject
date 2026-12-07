@@ -8,15 +8,13 @@ import base64
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
 import urllib.request
-import zipfile
 
 
 def digest(path):
@@ -29,73 +27,6 @@ def generated(root, candidate):
     if not p.is_relative_to(data) or p == data:
         raise ValueError('CI prerequisite output escapes generated root: ' + str(p))
     return p
-
-
-def acquire_mesa(root, metadata, archive=None, opener=urllib.request.urlopen):
-    """Hash-gated, atomic new cache; existing valid files are reused, never reset."""
-    cache = generated(root, root / metadata['local_cache'])
-    dest = generated(root, cache / metadata['extract_subdir'])
-    cache.mkdir(parents=True, exist_ok=True)
-    source = Path(archive).resolve() if archive else cache / Path(metadata['url']).name
-    expected = metadata['archive_sha256']
-    if not re.fullmatch(r'[0-9a-f]{64}', expected):
-        raise ValueError('Mesa manifest lacks exact SHA256')
-    if not source.is_file():
-        if archive:
-            raise ValueError('explicit Mesa archive missing')
-        if not metadata['url'].startswith('https://github.com/godotengine/godot-nir-static/releases/download/'):
-            raise ValueError('Mesa acquisition requires existing pinned release HTTPS URL')
-        with tempfile.NamedTemporaryFile(dir=cache, suffix='.download', delete=False) as stream:
-            download = Path(stream.name)
-        try:
-            with download.open('wb') as stream, opener(metadata['url'], timeout=120) as response:
-                shutil.copyfileobj(response, stream)
-            if digest(download) != expected or download.stat().st_size != metadata['archive_bytes']:
-                raise ValueError('downloaded Mesa archive SHA256/size mismatch')
-            os.replace(download, source)
-        finally:
-            download.unlink(missing_ok=True)
-    if digest(source) != expected or source.stat().st_size != metadata['archive_bytes']:
-        raise ValueError('Mesa archive SHA256/size mismatch')
-    receipt_path = cache / 'ci-receipt.json'
-    rows = []
-    with zipfile.ZipFile(source) as archive_file:
-        for entry in archive_file.infolist():
-            rel = PurePosixPath(entry.filename.replace('\\', '/'))
-            mode = entry.external_attr >> 16
-            if '\\' in entry.filename or rel.is_absolute() or '..' in rel.parts or ':' in str(rel) or stat.S_ISLNK(mode):
-                raise ValueError('unsafe Mesa archive path: ' + entry.filename)
-            if entry.is_dir():
-                continue
-            b = archive_file.read(entry)
-            rows.append({'path': str(rel), 'sha256': hashlib.sha256(b).hexdigest(), 'bytes': len(b)})
-        if not rows or len({r['path'] for r in rows}) != len(rows):
-            raise ValueError('empty/duplicate Mesa archive')
-        version = archive_file.read('godot-mesa/VERSION.info').decode().strip()
-        if version != metadata['source_version'] or metadata['library'] not in {r['path'] for r in rows}:
-            raise ValueError('Mesa source version/library contract mismatch')
-        for directory in metadata['private_includedirs']:
-            if not any(r['path'].startswith(directory + '/') for r in rows):
-                raise ValueError('Mesa private/generated include missing: ' + directory)
-        if dest.exists():
-            if not dest.is_dir() or any(not generated(root, dest/r['path']).is_file() or digest(generated(root, dest/r['path'])) != r['sha256'] for r in rows):
-                raise ValueError('existing Mesa cache diverged; preserve it for owning handoff')
-        else:
-            stage = Path(tempfile.mkdtemp(prefix='ci-extract-', dir=cache))
-            try:
-                for row in rows:
-                    p = generated(root, stage/row['path'])
-                    p.parent.mkdir(parents=True, exist_ok=True)
-                    p.write_bytes(archive_file.read(row['path']))
-                os.replace(stage, dest)
-            finally:
-                if stage.exists():
-                    shutil.rmtree(stage)
-    receipt = {'schema': 1, 'url': metadata['url'], 'archive_sha256': expected,
-               'archive': str(source), 'destination': str(dest), 'source_version': version,
-               'files': rows, 'pix_enabled': False, 'agility_enabled': False}
-    receipt_path.write_text(json.dumps(receipt, indent=2) + '\n')
-    return receipt
 
 
 def acquire_nuget(root, manifest, feed, opener=urllib.request.urlopen):
@@ -170,7 +101,7 @@ def plan(root, engine, platform, profile, mode='debug'):
                         'external_sdk_inputs': 72,
                         'external_sdk_acquisition': 'exact HTTPS flatcontainer URL plus raw SHA256/SHA512/size, isolated managed/feed; supplemental test dependencies retain authored versions and explicit nuget.org restore',
                         'limitation': 'This preflight verifies SDK/feed availability; real restore/compile is hosted execution, not claimed by a plan.'},
-            'mesa_manifest': str(root/'egp-tools/xmake/dependencies/mesa-nir.json') if platform == 'windows' else None}
+            'graphics': 'vulkan'}
 
 
 def main():
@@ -183,7 +114,6 @@ def main():
     p.add_argument('--workspace-ref', required=True)
     p.add_argument('--engine-ref', required=True)
     p.add_argument('--plan', action='store_true')
-    p.add_argument('--mesa-archive')
     a = p.parse_args()
     root = Path(a.workspace).resolve()
     record = generated(root, root/'.egp-data/logs/xmake/ci/prerequisites'/f'{a.profile}.json')
@@ -216,9 +146,6 @@ def main():
             if a.platform == 'linux':
                 command(['c++', '--version'])
                 command(['wayland-scanner', '--version'])
-            else:
-                manifest = json.loads(Path(result['mesa_manifest']).read_text())
-                result['mesa'] = acquire_mesa(root, manifest, a.mesa_archive)
             if result['managed_required']:
                 # Product SDK selection must apply to generated producer cwd too,
                 # including Windows hosts with newer SDKs already installed.
@@ -251,7 +178,7 @@ def main():
         record.write_text(json.dumps(result, indent=2) + '\n')
         print(json.dumps({'state': result['state'], 'receipt': str(record)}))
         return 0
-    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
+    except (OSError, ValueError, KeyError) as error:
         result['error'] = str(error)
         record.write_text(json.dumps(result, indent=2) + '\n')
         print('CI prerequisites failed: ' + str(error), file=sys.stderr)

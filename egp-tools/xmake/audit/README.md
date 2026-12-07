@@ -66,9 +66,9 @@ Compare exported interfaces and managed packages with prior qualified artifacts;
 identical native binary hashes are not required. Missing prerequisites are
 reported as missing checks and remain open.
 
-Run heavy independent consumers only after Worker1 releases the build budget.
+Run heavy independent consumers within the assigned build owner’s resource budget.
 `egp-help` tests root loading only; it cannot certify engine/SDK/addon replacement.
-Windows remains D3D12/socket-free; Linux remains Vulkan. GPU/game/package gates
+Windows and Linux use Vulkan; Windows desktop checks remain socket-free. GPU/game/package gates
 are separate. No live project addon installation or automatic cleanup occurs.
 
 Capture prior or migrated artifact interfaces without launching the editor:

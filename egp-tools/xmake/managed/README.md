@@ -170,9 +170,9 @@ receipts identify the operating-system account rather than attributing another
 worker's invocation to the managed tooling owner.
 
 Linux baseline-editor engineering checks do not qualify a fresh native xmake
-editor, Windows, macOS, complete native addons, game behavior or clean published
-repository provenance. Legacy source orchestration is preserved until the
-coordinator authorizes removal after cross-lane replacement acceptance.
+editor, Windows, complete native addons, game behavior or clean published
+repository provenance. macOS is unsupported. Required .NET product metadata and
+third-party backend build inputs remain distinct from retired first-party orchestration.
 
 ## Offline Friflo committed-source input
 

@@ -65,6 +65,8 @@ def compile_policy(recipe, plat):
 
 
 def execute(args):
+    if args.plat not in ('linux', 'windows'):
+        raise ValueError('Supported vendor platforms are Linux and Windows')
     root = Path(args.root).resolve()
     if args.data_root:
         requested = Path(args.data_root)
@@ -103,7 +105,9 @@ def execute(args):
     qualification = qualify_source(entry, observed) if 'files' in observed else None
     if 'files' not in observed and observed['sha256'] != entry['source_sha256']:
         raise ValueError(f'pinned source hash mismatch for {args.library}: expected {entry["source_sha256"]}, observed {observed["sha256"]}; coordinator must review source/pin change')
-    native_plat = {'Linux':'linux', 'Windows':'windows', 'Darwin':'macosx'}[platform.system()]
+    native_plat = {'Linux':'linux', 'Windows':'windows'}.get(platform.system())
+    if native_plat is None:
+        raise ValueError('Supported vendor build hosts are Linux and Windows')
     native_arch = {'AMD64':'x86_64', 'amd64':'x86_64', 'aarch64':'arm64'}.get(platform.machine(), platform.machine())
     if not args.plan and recipe['backend'] == 'cmake' and (args.plat != native_plat or args.arch != native_arch):
         raise ValueError(f'vendor adapter requires native toolchain: requested {args.plat}/{args.arch}, host {native_plat}/{native_arch}; use platform remote lane for cross-platform build')
@@ -166,6 +170,21 @@ def execute(args):
         # Bind policy bytes independently of generated paths and adapter-only edits.
         identity['compile_policy'] = {k:v for k,v in policy.items() if k != 'cmake'}
         identity['options'] = dict(common)
+    # Pinned Opus rewrites the runtime variable after project(). Override the
+    # actual target at directory completion without modifying vendor source.
+    runtime_hook = None
+    if args.library == 'opus' and args.plat == 'windows':
+        allowed = ('MultiThreaded', 'MultiThreadedDebug', 'MultiThreadedDLL',
+                   'MultiThreadedDebugDLL', 'MultiThreaded$<$<CONFIG:Debug>:Debug>',
+                   'MultiThreaded$<$<CONFIG:Debug>:Debug>DLL')
+        if args.runtime not in allowed:
+            raise ValueError('unsupported Windows Opus target runtime: ' + args.runtime)
+        runtime_hook = ('# First-party Opus target runtime; immutable vendor bytes.\n'
+                        'cmake_language(DEFER CALL set_property TARGET opus PROPERTY '
+                        'MSVC_RUNTIME_LIBRARY [[' + args.runtime + ']])\n')
+        identity['target_runtime_override'] = {
+            'target': 'opus', 'runtime': args.runtime,
+            'hook_sha256': hashlib.sha256(runtime_hook.encode()).hexdigest()}
     # Public include/link paths follow source+ABI, not unrelated adapter edits.
     # The adapter hash remains in each receipt and every xmake build reruns it.
     key = hashlib.sha256(json.dumps({k:v for k,v in identity.items() if k != 'adapter_sha256'},sort_keys=True).encode()).hexdigest()[:20]
@@ -259,6 +278,13 @@ def execute(args):
                 receipt['backend_version'] = version
                 common['CMAKE_INSTALL_PREFIX'] = str(prefix)
                 if recipe.get('requires'): common['CPM_SOURCE_CACHE']=str(data_root/'cache/cpm')
+                if runtime_hook is not None:
+                    hook = base / 'opus-runtime.cmake'
+                    if hook.exists() and hook.read_bytes() != runtime_hook.encode():
+                        raise ValueError('owned Opus runtime hook changed; preserve build identity')
+                    hook.write_bytes(runtime_hook.encode())
+                    common['CMAKE_PROJECT_Opus_INCLUDE'] = str(hook)
+                    receipt['target_runtime_override']['hook'] = str(hook)
                 run([cmake,'-S',str(snapshot),'-B',str(build),'-G','Ninja']+
                     [f'-D{k}={v}' for k,v in sorted(common.items())],log,receipt['commands'])
                 run([cmake,'--build',str(build),'--parallel',str(args.jobs)],log,receipt['commands'])
@@ -334,7 +360,7 @@ def main():
     parser.add_argument('library')
     parser.add_argument('--root',required=True)
     parser.add_argument('--data-root',help='Absolute isolated generated directory ending .egp-data; source root stays read-only')
-    parser.add_argument('--plat',default='linux',choices=['linux','windows','macosx'])
+    parser.add_argument('--plat',default='linux',choices=['linux','windows'])
     parser.add_argument('--arch',default='x86_64',choices=['x86_64','x64','arm64'])
     parser.add_argument('--mode',default='debug',choices=['debug','release'])
     parser.add_argument('--jobs',type=int,default=1)

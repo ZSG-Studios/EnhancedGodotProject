@@ -120,21 +120,6 @@ class Remote:
             raise ValueError("Pinned Windows xmake release digest mismatch")
         self.transfer(local, self.tool, "xmake-tool")
         self.ps("$env:XMAKE_GLOBALDIR=" + quote(self.data + "\\cache\\xmake\\global") + "; & " + quote(self.tool) + " --version; exit $LASTEXITCODE", "xmake-version")
-        # Worker5 acquires Mesa exactly once; consume only the verified local archive.
-        folder = self.root / ".egp-data/cache/xmake/dependencies/mesa-nir/25.3.1-3/x86_64-msvc"
-        metadata = json.loads((folder / "receipt.json").read_text())
-        source = Path(metadata["archive"])
-        if digest(source) != metadata["archive_sha256"] or metadata["version"] != "25.3.1-3":
-            raise ValueError("Worker5 Mesa receipt mismatch")
-        prefix = self.data + "\\cache\\xmake\\dependencies\\mesa-nir\\25.3.1-3\\x86_64-msvc"
-        self.transfer(source, prefix + "\\" + source.name, "mesa-archive")
-        self.transfer(folder / "receipt.json", prefix + "\\source-receipt.json", "mesa-source-receipt")
-        self.ps("$archive=" + quote(prefix + "\\" + source.name) + "; $dest=" + quote(prefix + "\\extracted") + "; "
-                "if (!(Test-Path -LiteralPath $dest)) {Expand-Archive -LiteralPath $archive -DestinationPath $dest}; "
-                "$r=Get-Content -Raw -LiteralPath " + quote(prefix + "\\source-receipt.json") + " | ConvertFrom-Json; "
-                "foreach ($f in $r.files) {if ((Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $dest $f.path)).Hash.ToLowerInvariant() -ne $f.sha256) {throw ('Mesa file mismatch: '+$f.path)}}; "
-                "if ((Get-Content -Raw -LiteralPath (Join-Path $dest 'godot-mesa/VERSION.info')).Trim() -ne '25.3.1') {throw 'Mesa source version mismatch'}; "
-                "@{archive_sha256=(Get-FileHash $archive -Algorithm SHA256).Hash;version='25.3.1';verified_files=@($r.files).Count;prefix=$dest} | ConvertTo-Json", "mesa-extracted-verify")
 
     def profile_pointer(self):
         return self.data + "\\cache\\xmake\\profiles\\" + self.args.profile + ".json"
@@ -329,6 +314,8 @@ class Remote:
         return dict(capacity, requested_jobs=jobs, extended_server_check=True)
 
     def compile(self, configure):
+        if self.ssh_host.casefold() != "dev-server":
+            raise ValueError("Windows configure/build requires dev-server; dev-laptop-win is GPU-only and consumes server-built outputs")
         capacity = self.check_job_capacity()
         self.args.jobs = capacity.get("effective_jobs", self.args.jobs)
         variant=getattr(self.args,"engine_target","editor")
@@ -341,7 +328,7 @@ class Remote:
         project = self.project()
         resource = self.resource_setup() if getattr(self.args, "memory_admission", False) else None
         arch = self.args.arch or "x64"
-        args = ["f", "-P", project, "-p", "windows", "-a", arch, "-m", self.args.mode, "-o", self.output_data + "\\build\\xmake", "-y", "--egp_graphics=d3d12"] if configure else ["build", "-P", project, "-j" + str(self.args.jobs), "--linkjobs=1", self.args.target]
+        args = ["f", "-P", project, "-p", "windows", "-a", arch, "-m", self.args.mode, "-o", self.output_data + "\\build\\xmake", "-y", "--egp_graphics=vulkan"] if configure else ["build", "-P", project, "-j" + str(self.args.jobs), "--linkjobs=1", self.args.target]
         if not configure and self.args.files:
             args.insert(1, "--files=" + self.args.files)
         if not configure and self.args.verbose:
@@ -357,7 +344,6 @@ class Remote:
             args.append("--egp_python=" + self.args.remote_python)
             if self.staged().get("engine_root"):
                 args.append("--egp_engine_source=" + self.staged()["engine_root"])
-                args.append("--egp_mesa_root=" + self.data + "\\cache\\xmake\\dependencies\\mesa-nir\\25.3.1-3\\x86_64-msvc\\extracted")
         if configure and resource:
             for key, name, tool in (("cc", "cl", "cl"), ("cxx", "cl", "cl"), ("ld", "link", "link"), ("ar", "link", "link")):
                 args.append("--" + key + "=" + tool + "@" + resource[0] + "\\" + name + ".cmd")
@@ -438,7 +424,7 @@ def main():
     p.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[3])
     p.add_argument("--remote-workspace", required=True)
     p.add_argument("--output-root", help="Isolated remote output root, preferably NTFS; all generated data remains beneath its .egp-data")
-    p.add_argument("--ssh-host", type=ssh_host, required=True, help="Explicit SSH-config alias or DNS host; user/port belong in SSH configuration")
+    p.add_argument("--ssh-host", type=ssh_host, required=True, help="Explicit SSH-config alias or DNS host; configure/build requires dev-server; user/port belong in SSH configuration")
     p.add_argument("--ssh-config", type=Path, required=True, help="Explicit user-owned SSH configuration file; never stored in the source tree")
     p.add_argument("--profile", choices=["root", "engine", "validation", "base"], default="root")
     p.add_argument("--addon-clearance", type=Path, help="Coordinator source-owner safe-boundary receipt for explicit base addon paths/targets")

@@ -1021,25 +1021,6 @@
       "review_source_sha256": "4e97b863de623dc000843d8d2093e20b80eca37744425ce7aa2da4e58c3736f6",
       "note": "Platform list reviewed against Worker1 missing-source evidence; no runtime legacy parsing."
     },
-    "sdl-macosx": {
-      "files": [
-        "core/unix/SDL_appid.c",
-        "core/unix/SDL_poll.c",
-        "haptic/darwin/SDL_syshaptic.c",
-        "joystick/darwin/SDL_iokitjoystick.c",
-        "joystick/apple/SDL_mfijoystick.m",
-        "thread/pthread/SDL_syscond.c",
-        "thread/pthread/SDL_sysmutex.c",
-        "thread/pthread/SDL_sysrwlock.c",
-        "thread/pthread/SDL_syssem.c",
-        "thread/pthread/SDL_systhread.c",
-        "thread/pthread/SDL_systls.c",
-        "timer/unix/SDL_systimer.c"
-      ],
-      "review_source": "drivers/sdl/SCsub",
-      "review_source_sha256": "4e97b863de623dc000843d8d2093e20b80eca37744425ce7aa2da4e58c3736f6",
-      "note": "Retained Darwin platform list; macOS build remains unqualified."
-    },
     "sdl-windows": {
       "files": [
         "core/windows/SDL_hid.c",

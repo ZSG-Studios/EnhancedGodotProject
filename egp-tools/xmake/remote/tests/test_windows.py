@@ -31,6 +31,7 @@ def parsed(extra=()):
 def remote(jobs, identity):
     r = object.__new__(w.Remote)
     r.args = parsed(['--jobs', str(jobs)])
+    r.ssh_host = 'dev-server'
     r.ps = Mock(return_value=json.dumps(identity))
     return r
 

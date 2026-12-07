@@ -1,0 +1,15 @@
+{
+  "schema": "egp-vulkan-lifecycle-source-1",
+  "files": {
+    "README.md": "c1768915187979486accddb0f28ef950fa7c6907332c90e3e2ca26411403eb0b",
+    "VulkanWindowLifecycle.cs": "f14e6f1fe01b5e5e3a5052ef4a089fc776ed45ed43dd8c3b320f22e7378b2560",
+    "VulkanWindowLifecycle.csproj": "1ec4733197a42590d68bb423f30fd7b23c53b6ee7f0c6c13c69b0051c39477c7",
+    "main.tscn": "ef8080213c3d0cdd7c334068aa9947528843f2bb97b8b0c840850e81a2a385e2",
+    "project.godot": "cd184255e33ac8b59bd6ae4730499ee90277a950cd979f8e7e5a7ce19e52961e",
+    "test_oracle.py": "f1ea4a12698a3446c1cf9f6c0dd9fae5d3692980401c1f2f4509c236e59beafa",
+    "validate.py": "179d6c2043113f5dfdc63e4dba971e652aff3f5e564d4b56624bc2ee1e1c216f"
+  },
+  "apiReference": "egp-project/extension_api.json",
+  "apiReferenceSha256": "14604f4c9922f58d88337419b4dce831d534dbfd4cd80f5e61b5a6b19d51ce7c",
+  "runtimeStatus": "UNCOMPILED_UNRUN: named matching SDK/guard and actual Linux/Windows consumer required"
+}
