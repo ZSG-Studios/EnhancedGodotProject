@@ -1,0 +1,20 @@
+{
+  "schema": "egp-quality-physical-fixtures-1",
+  "runtime_diagnostics": [
+    "ERROR: genuine unexpected fixture diagnostic",
+    "SCRIPT ERROR: genuine unexpected fixture diagnostic",
+    "FAIL genuine failed fixture assertion",
+    "[FAIL] probe/local: genuine failed fixture assertion",
+    "[ERROR] genuine unexpected fixture diagnostic"
+  ],
+  "clean_narratives": [
+    "[PASS] probe/local: expected ERROR: input was rejected",
+    "[PASS] probe/local: expected [FAIL] token is quoted fixture data",
+    "PASS negative diagnostic classifier rejected SCRIPT ERROR text",
+    "fixture data: ERROR: is not emitted as a native diagnostic here",
+    "\"ERROR: quoted payload\""
+  ],
+  "lifecycle_clean": "Unloading: Disposing tracked instances...\nUnloading: Finished disposing tracked instances.\n",
+  "matrix_assertion": "[PASS] probe/local: one physical fixture assertion\n",
+  "optional_skip_reason": "authored optional fixture unavailable"
+}

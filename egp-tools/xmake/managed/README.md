@@ -1,7 +1,13 @@
 # Managed xmake targets
 
+Current engine consumers support Windows x64 and Linux x86_64 only. Graphical
+execution uses `--rendering-method forward_plus --rendering-driver vulkan`;
+CPU-only editor invocations use
+`--headless --rendering-method dummy --rendering-driver dummy`. Dummy results
+do not establish GPU acceptance; historical evidence keeps its original scope.
+
 This lane owns managed build sequencing in xmake. It invokes the Microsoft .NET
-10 compiler, NuGet restore and SDK packaging using copied product project
+11 compiler, NuGet restore and SDK packaging using copied product project
 metadata. Shipped Godot SDK `.props`/`.targets`, analyzer interfaces and IDE
 contracts are retained. It does not invoke the previous engine build script,
 SCons, first-party CMake or PowerShell.
@@ -18,7 +24,7 @@ directory beneath `.egp-data/cache/xmake`.
 | `egp-project` | Built scratch consumer; defaults to a generated SDK/source-generator smoke project |
 | `egp-project-import` | Explicit headless import of the built scratch project, with import receipt |
 | `egp-managed-csgen` | Independent typed extension binding generator build |
-| `egp-sdk-source-generator-tests` | Explicit Linux or admitted WindowsServer .NET 10 source-generator tests, TRX totals and package checks |
+| `egp-sdk-source-generator-tests` | Explicit native Linux or scheduled WindowsServer .NET 11 source-generator tests, TRX totals and package checks |
 | `egp-managed-addon-gde-litenet` | LiteNet runtime assemblies, analyzer, reference props and licenses |
 | `egp-managed-addon-gde-friflo-ecs` | Verified pinned Friflo upstream and Godot adapter with provenance |
 | `egp-managed-addon-gde-friflo-ln-compat` | Friflo/LiteNet bridge against the installed scratch assemblies |
@@ -44,17 +50,25 @@ and driver as well as headless mode.
 
 ## Commands and options
 
-From a configured workspace:
+Run all compilation and headless/CPU/import/network tests on `dev-server`: native
+Windows NTFS workspaces or Fedora WSL2 ext4 for Linux. Physical Windows GPU
+checks run only on `dev-laptop-win`; physical Linux GPU checks run only on the
+development PC, using immutable qualified artifacts and the assigned guards.
+Preserve active runs and loaded binaries. New server builds use all 32 logical
+CPUs and OS-available RAM without application caps or memory-based throttling.
+
+From a configured server workspace:
 
 ```sh
-xmake build -j1 egp-sdk
-xmake build -j1 egp-project
-xmake build -j1 egp-managed-csgen
+xmake build -j32 egp-sdk
+xmake build -j32 egp-project
+xmake build -j32 egp-managed-csgen
 ```
 
 Shared input options are declared by the platform lane:
 
 - `egp_editor`: optional explicit matching editor.
+- `egp_managed_bundle_receipt`: for a game-only consumer, pass its existing editor bundle receipt and explicit matching editor. The project target verifies the editor identity and four SDK packages and uses its own managed output directory. The scene and matrix launchers select this route automatically for an editor inside a receipted bundle. To work on SDK source, use the SDK producer target.
 - `egp_engine_source`: optional matching engine source input.
 - `egp_python`: host Python interpreter; .NET is located from `PATH`.
 - `egp_precision`: single or double managed bindings; must match the native input.
@@ -134,15 +148,14 @@ does not launch a project or open a debugger listener.
 
 ## Source-generator tests and producer lease
 
-`xmake build egp-sdk-source-generator-tests` is off the default graph. Native
-Linux and explicitly scheduled WindowsServer Debug/Release configurations use
+`xmake build -j32 egp-sdk-source-generator-tests` is off the default graph. Native
+Linux and explicitly scheduled WindowsServer Debug and Release configurations use
 the preserved `Godot.SourceGenerators.Tests.csproj` with its original fixtures
-and .NET 10 test SDK. Windows callers set `EGP_SDK_TEST_EXPECTED_HOST` to the
-scheduled bare computer name. Native APIs verify that name and server product
-type before preparation and again before testhost starts; desktop testhost
-remains prohibited and an environment claim cannot change native identity.
-All Windows managed builds and headless CPU tests run on the server; GPU desktop
-hosts only consume immutable server-built artifacts. Package checks compare the actually built analyzer and API
+and .NET 11 test SDK. Windows callers set `EGP_SDK_TEST_EXPECTED_HOST` to the
+scheduled bare computer name. Native APIs verify that name and a server product
+type before preparation and again before testhost starts. Windows desktop
+testhost runs remain prohibited; an environment claim cannot change the observed
+computer identity or server role. Package checks compare the actually built analyzer and API
 binaries and public generator props with the produced NuGet content. Testhost
 runs serially, with temporary/reference-package caches under generated data.
 TRX counters and raw nonzero exits are retained under
@@ -158,6 +171,8 @@ marker, exact lock, live ancestry and actually held lock. Invalid/stale/unrelate
 inheritance fails; only the owner releases its handle. Per-profile receipts
 remain authoritative, independently of this shared mutable-build lease.
 
+For independent scene, readiness and matrix checks on `dev-server`, pass separate `-RuntimeNamespace <name>` values to the PowerShell launchers and a matching editor bundle. Each namespace owns its generated build directories, xmake state, NuGet cache and lease under `.egp-data/tests/runtime-namespaces/<name>/.egp-data`. Use a stable name for a series of edits. Supply an already staged project with the required addons, or use that namespace's install prefix. The default shared root still reads the default installed addon prefix. Runs of a single scene receive unique log and user-data directories; an explicit log destination belongs to its caller.
+
 ## Evidence and limitations
 
 Each compiler/generator process has command, working directory, PID, cache
@@ -171,8 +186,8 @@ worker's invocation to the managed tooling owner.
 
 Linux baseline-editor engineering checks do not qualify a fresh native xmake
 editor, Windows, complete native addons, game behavior or clean published
-repository provenance. macOS is unsupported. Required .NET product metadata and
-third-party backend build inputs remain distinct from retired first-party orchestration.
+repository provenance. Historical orchestration and its evidence are not current
+build entry points; preserve them until coordinator-authorized cleanup.
 
 ## Offline Friflo committed-source input
 
@@ -220,3 +235,46 @@ socket-free mode. Never enable it as a routine workaround on the user's laptop.
 Existing Linux import evidence remains limited to the recorded build/import
 results; it does not establish socket-free editor startup. No change to frozen
 engine binaries or their listener implementation is made by this guard.
+
+## Strict .NET 11 production selection
+
+New production uses SDK 11.0.100 with stable `latestPatch` in the 11.0.1xx
+feature band, runtime 11.0.0 or a stable 11.0 patch, and `net11.0` applications.
+Previews, major10-only hosts and cross-major runtime fallback are rejected.
+Keep other projects' installed SDK/runtime versions intact; select the qualified
+private toolchain through the owning process PATH and fresh generated namespace.
+
+`dotnet_contract.py --dotnet /absolute/private-sdk11/dotnet --cwd /absolute/workspace`
+checks the selected CLI and its Microsoft.NETCore.App11 runtime before producers.
+The managed xmake context and every dotnet process boundary use this admission;
+consumer preparation rejects old/mixed/implicit TFMs. Generated `global.json`
+uses the same stable11 policy and refuses to replace a conflicting selection.
+No private generated-root/cache/default frame-budget behavior is changed.
+
+The SDK receipt records observed SDK/runtime selection and validated net11
+runtimeconfigs; bundles/exports reject old receipt/framework inputs. Runtime
+configuration cannot request major/minor roll-forward; self-contained and
+framework-dependent outputs must both declare Microsoft.NETCore.App11.0.x.
+Engine/compiler-host analyzer and protocol libraries retaining `netstandard2.0`
+remain deliberately portable library contracts, not executable .NET10 fallbacks.
+Their compiler/analyzer loading still requires actual qualification under11.
+External package pins and the netstandard/legacy compiler-reference acquisition
+inventory are unchanged; compatibility failure, not blanket replacement, governs
+any later package upgrade. Same-version Godot packages require the existing
+private feed/content digest so no net10 cache or frozen prefix is repurposed.
+
+## Ordinary editor package identity
+
+Selecting SDK 11 does not authenticate a same-version Godot SDK already in a
+NuGet cache. Editor build and publish validate the adjacent `Tools/nupkgs`
+`egp-package-inputs.json`, then use a content-bound private package cache.
+Official NuGet restore seeds and verifies the four matching Godot packages;
+no global cache is cleared or replaced. The bootstrap uses only the sealed
+feed, while the requested project retains its normal dependency sources,
+configuration and authentication helpers. Final restore arguments protect the
+private package/fallback paths from conflicting custom properties.
+
+The default xmake scratch consumer already selects a cache by frozen feed
+content. Both routes reject corrupted private package contents rather than
+silently importing an older guardless SDK. Keep source/compiler-origin and
+unchanged native/API reuse receipts when creating a Tools-only successor.

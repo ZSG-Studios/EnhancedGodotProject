@@ -1,32 +1,55 @@
-# Isolated Windows xmake runs
+# Central Windows and Fedora WSL2 xmake runs
 
-Use a dedicated WindowsServer host for all Windows builds and headless CPU
-tests, including engine/vendor/SDK/addon/template/export/test/guard-helper
-compilation and imports/network/package-runtime fixtures. Windows desktop hosts
-are GPU-test-only: transfer immutable, hash-verified server-built PE/PDB files,
-matching runtime/addons and prebuilt GPU guards. A missing helper must be built
-on the server. Keep desktop GPU runs socket-free/NoFocus with strict cleanup.
-Local Linux native builds/tests stay on Linux.
+New builds use `egp-server xmake --platform windows|linux -- <xmake argv>`
+through the qualified default graph, or an explicitly coordinator-qualified frozen
+request. The legacy `windows.py configure/build` and `egp-remote-configure/build`
+entrypoints fail before any source/output write. The capped `windows_resource.py`
+scheduler refuses new init/top/exec launches; read-only finish remains available.
+These refusals prevent capped builds, pre-lock input replacement and stale
+external-engine source admission. Preserve existing runs and collect them with
+their original frozen controllers; no aliases, loaded scripts or releases change.
 
-Use an explicit strict SSH configuration for the build server and a handed-off
-source workspace. Every new stage is a content-addressed physical source snapshot;
+All Windows and Linux builds/headless CPU tests run on `dev-server` (32 logical CPUs).
+Windows executes natively on NTFS; Linux uses the separate clean Fedora WSL2
+ext4 workspace. Local development/Git stays on this PC; physical Linux GPU
+execution stays here and Windows GPU stays on `dev-laptop-win`. No local build
+or headless fallback is permitted. Preserve already launched jobs to safe boundaries.
+
+Git sync pins exact commits and explicit dirty overlays; builds consume immutable
+server snapshots and keep separate OS caches/output. The OS manages the shared
+Windows/WSL capacity; new launches impose no application admission holds.
+Automatic checks/staging never reset source, replace loaded artifacts or reboot.
+The current setup/readiness and provisioning owner are recorded in
+the configured build-host contract; distro readiness is not implied by this guide.
+
+`dev-laptop-win` is GPU-test-only: receive immutable, hash-verified server-built
+PE/PDB files, matching SDK/addons and their receipts for Vulkan Forward+ execution. Do not
+compile, rebuild, bootstrap tools or compile test/guard helpers on the laptop.
+Use the existing qualified GPU runner with socket-free/NoFocus and cleanup gates;
+a missing helper must be produced on `dev-server` and transferred as an artifact.
+
+Use the existing strict SSH configuration for `dev-server` and an explicitly
+handed-off source workspace. Every new stage is a content-addressed physical source snapshot;
 the original engine checkout is verified against the earlier handoff manifest
 and remains unchanged. Transport hashes establish byte integrity, not Git or
 release provenance. The original source receipt remains required for engine
 runs. Neither staging nor compilation creates an xmake service.
 
-`windows.py` accepts `inventory`, `stage`, `configure`, `build`, and `collect`.
+The retained legacy `windows.py` supports `inventory`, `stage`, and `collect`.
+Its `configure` and `build` names remain parser-compatible refusal boundaries.
+Mutable staging/bootstrap actions require `dev-server`; `dev-laptop-win` remains
+GPU-only.
 `bootstrap` is only for the initial pinned, isolated tool setup. Do not repeat
 it for an already verified executable. Pass `--remote-workspace`,
 `--output-root`, `--profile`, and the inventoried `--remote-python` path.
 Generated output, compiler caches/temp files and configuration stay below the
 output root's `.egp-data`. Existing download/tool inputs remain in the original
-workspace cache. `configure` evaluates actual target directories and fails if
-they escape the selected output root.
+workspace cache. The profile table describes retained staging metadata and historical
+target coverage; new configure/build calls use the qualified dispatcher above.
 
 Profiles have different source guarantees:
 
-| Profile | Captured inputs | Supported build targets |
+| Profile | Captured inputs | Historical target coverage |
 | --- | --- | --- |
 | `engine` | Engine graph/generators, shared tool/recipe code; existing engine source hash-verified separately | Native engine, contract, generator and vendor object targets |
 | `validation` | Shared helpers, Glaze fixtures and exact vendor headers | `egp-test-glaze`, `egp-test-glaze-formats` |
@@ -48,24 +71,32 @@ selected snapshot rather than following a mutable source pointer.
 
 The xmake `egp-remote-*` entrypoints forward `egp_remote_output_root`,
 `egp_remote_profile`, `egp_remote_target`, `egp_remote_python`, and optional
-`egp_remote_addon_clearance`. `egp_remote_jobs` defaults to `auto`: native
-read-only CIM resolves the remote logical-CPU count, never the caller's count.
-Supported explicit counts are 1..32; values above 16 require an actual capable
-WindowsServer product type. An unsupported automatic capacity fails rather than
-silently clamping it. Existing configurations retain saved overrides; set
-`--egp_remote_jobs=auto` to replace an older saved value.
+`egp_remote_addon_clearance`. `egp_remote_jobs` defaults to `auto`: the matching
+remote controller resolves the build server's native logical-CPU count (32), subject
+to its supported host/capacity checks. An explicit supported count remains an
+override. Existing configurations retain saved values; configure
+`--egp_remote_jobs=auto` to replace a previous saved job count. Do not use the
+caller's CPU count as a proxy for a remote host.
 
-Remote `configure` and `build` forward `--memory-admission` to the matching
-controller/resource helper. It verifies a run-local Job Object tree cap and
-admits compilers using live host headroom, measured demand and outstanding
-reservations. Reserve at least max(2 GiB, 10% of physical RAM), keep links serial,
-and avoid nested all-core vendor fanout. Stage the matching controller and helper
-together; a scheduler count alone does not enforce memory limits. Inventory,
-bootstrap, stage and collect do not acquire build memory admission.
+New server builds expose all 32 logical CPUs and OS-available RAM without
+application memory caps, synthetic reservations or memory-based compiler
+throttling. Report actual OS/WSL ceilings separately. The preserved legacy
+helper implementations and historical receipts do not authorize new launches.
 
-The direct controller also accepts `--memory-admission`, `--engine-tests` for an
-explicit isolated editor test variant, and `--link-symbols` for link-only full PDB
-output without a source `/Zi` rebuild. These do not qualify tests or GPU execution.
-Logs retain resolved capacity, remote wrapper PID, commands, stdout/stderr and
-exit status. No automatic chat dispatch, runtime/game launch, live installation
-or publication is performed.
+Logs retain the resolved job count, remote wrapper PID, command, stdout/stderr
+paths and final exit. No automatic chat dispatch, runtime/game launch,
+installation, or publication is performed.
+
+## Focused regression entrypoint
+
+Freeze the candidate and run `python -I -B egp-tools/xmake/remote/tests/run_audit_regressions.py --case dispatcher|windows|linux|source|all` on dev-server. The runner rejects other hosts. For Fedora `source` or `all`, provide `--predecessor-transport <frozen-original-source_transport.py>`; `--scratch` optionally selects a new assigned source-sync namespace. This checks custody/path/timeout/refusal boundaries and never builds an engine or activates a release. Actual disposable Job/controller probes are retained with the repair evidence and remain required when those boundaries change.
+
+## Deep residual cases
+
+The maintained runner also accepts `--case updater` on native dev-server Windows with explicit `--updater-helper`, `--updater-helper-sha256` and a new `--scratch`. The helper must be an immutable ROOT-only derivative bound to that isolated scratch stage; synthetic payloads are never installed. This checks the real worker, errors, reuse and bounded suspension/timeout followed by natural completion. It does not simulate a network timeout.
+
+For the source case, `--source-assembly --scratch <new-cases>` enables real CAS assembly only inside a prepared private mount namespace with a matching isolation marker. The test refuses an unisolated CAS. The frozen namespace harness and before/after isolation evidence are retained under the pipeline deep-pass report. Never bind or replace production CAS globally.
+
+The `updater-client` case requires explicit frozen client/helper paths and SHA256 values (`--updater-client`, `--updater-client-sha256`, `--updater-helper`, `--updater-helper-sha256`) plus a new `--scratch`. It exercises the production caller/helper/worker through an explicit server-local transport adapter; it does not claim a real SSH timeout. The `collect` case requires `--collect-predecessor`, immutable `--collect-artifacts` and a new `--scratch`, with optional `--collect-client`; it reuses raw historical receipts and never submits an old broker job. These explicit-input residual cases are separate from `all`.
+
+The two specific updater residual cases are explicit-input source controls: `updater-control-residual` needs `--updater-helper`, `--updater-helper-sha256` and new `--scratch`; `updater-cache-residual` needs `--residual-predecessor` and new `--scratch`, with optional `--updater-client`. Keep its qualified helper/manifest beside that client. These execute the actual Python APIs with declared transport failures and filesystem controls, not real SSH loss or a newly installed updater worker. Their source-only successor does not replace the approved immutable preview02 client/helper packet or its defaults. Required defaults stay strict; optional cache errors are advisory.

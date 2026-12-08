@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EGP Engine Layout</title>
+<style>
+  :root { color-scheme: dark; --bg:#15171c; --panel:#1e2128; --line:#333842; --fg:#e6e8ec; --dim:#9aa1ad; --green:#6cc070; --red:#e06c75; --amber:#d8a657; --blue:#7aa2f7; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding:28px 32px 12px; border-bottom:1px solid var(--line); }
+  header h1 { margin:0 0 4px; font-size:26px; }
+  header p { margin:0; color:var(--dim); }
+  main { padding:20px 32px 60px; max-width:1500px; }
+  h2 { font-size:19px; margin:34px 0 12px; padding-bottom:6px; border-bottom:1px solid var(--line); }
+  h2 small { font-weight:400; color:var(--dim); font-size:13px; margin-left:10px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:10px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+  .card h3 { margin:0 0 6px; font-size:15px; }
+  .card .count { color:var(--dim); font-weight:400; font-size:13px; margin-left:6px; }
+  .card p { margin:0; color:var(--dim); font-size:13.5px; }
+  .tree { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:16px 20px; font:13.5px/1.65 Consolas, "Cascadia Mono", monospace; white-space:pre; overflow:auto; }
+  .tree b { color:var(--blue); font-weight:600; }
+  .tree i { color:var(--dim); font-style:normal; }
+  .tree s { color:var(--red); text-decoration:none; }
+  table { border-collapse:collapse; width:100%; font-size:14px; background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  th, td { text-align:left; padding:7px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:600; font-size:13px; background:#22262e; }
+  td.num { text-align:right; font-variant-numeric:tabular-grams; color:var(--dim); }
+  tr:last-child td { border-bottom:none; }
+  .tag { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; font-weight:600; }
+  .ok { background:#20372a; color:var(--green); } .gone { background:#3a2326; color:var(--red); } .warn { background:#3a3220; color:var(--amber); } .info { background:#222c40; color:var(--blue); }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:3px 9px; font:13px Consolas, monospace; }
+  .chip.g { border-color:#2f5a38; } .chip.r { border-color:#6a3338; color:#e8a0a5; text-decoration:line-through; }
+  .legend { color:var(--dim); font-size:13px; margin:6px 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>EGP Engine Layout</h1>
+  <p>Current supported layout: Windows x64 and Linux x86_64, Vulkan Forward+, Godot 4.8 Mono with .NET 11. Source, artifact qualification and activation retain separate identities.</p>
+</header>
+<main>
+
+<section aria-labelledby="current-layout">
+<h2 id="current-layout">Current workspace contract</h2>
+<p>Use <a href="README.md">README</a>, <a href="MODULES.md">source registry</a> and
+<a href="egp-tools/development-gates.md">development gates</a> for current selection and acceptance.
+Both supported graphical profiles use Vulkan with Forward+. Dummy is reserved for explicit headless checks.
+Direct3D 12, Metal, OpenGL, macOS, mobile and web are unsupported.</p>
+<table>
+<tr><th>Owner path</th><th>Current role</th></tr>
+<tr><td>egp-engine</td><td>Native editor/templates and matching Mono SDK; private SDK11.0.100/runtime11.0.0/net11.0.</td></tr>
+<tr><td>egp-gde</td><td>Addons, pinned EGP-CPP and generated bindings. Friflo ECS and LiteNet provide gameplay state/transport.</td></tr>
+<tr><td>egp-project / egp-validation</td><td>Signal Recovery main scene demos/egp_demo/egp_demo.tscn and separately mounted validation fixtures.</td></tr>
+<tr><td>egp-tools / xmake.lua</td><td>Explicit egp-editor, egp-sdk, egp-base, egp-addon-bindings, egp-project and validation targets; genuine vendor backends remain behind adapters.</td></tr>
+<tr><td>.egp-data</td><td>Isolated build/cache/tests/logs/archive state; remote generated roots stay separate from immutable source snapshots. No default live-game installation.</td></tr>
+</table>
+<p>Develop/Git/static checks locally. All compilation and headless CPU/import/network/package checks run on dev-server (native Windows or Fedora WSL2 ext4).
+Physical Linux GPU uses this PC; physical Windows GPU uses dev-laptop-win with immutable guarded, socket-free, NoFocus inputs.
+New server launches use all 32 logical CPUs and OS-available RAM without application resource caps or synthetic memory admission.</p>
+<p>The original disk inventory below is retained as history only. Its source counts, old platforms, .NET10, removed wrappers and output paths do not govern current builds or upstream preservation.</p>
+</section>
+<details><summary>Historical disk snapshot — 2026-12-02 (obsolete guidance)</summary>
+  <p>Enhanced Godot Project: a Godot&nbsp;4.8&nbsp;rc fork (<code>egp-engine</code>, base commit <code>277de86547</code>, branch <code>master</code>) with GDScript, OpenGL, Android, iOS, web and the engine's own networking removed, plus a set of GDExtensions and a C# game project. Snapshot of the disk on 2026-12-02.</p>
+
+<h2>Workspace root <small><code>D:\EnhancedGodotProject</code></small></h2>
+<div class="tree"><b>EnhancedGodotProject/</b>
+├── <b>egp-engine/</b>            <i>the engine fork (source), builds to egp-engine/bin/</i>
+├── <b>egp-gde/</b>       <i>GDExtensions: C++ sources, C# sources, shared CMake helper</i>
+├── <b>egp-docs/</b>          <i>pinned documentation source</i>
+├── <b>egp-website/</b>       <i>pinned sparse website reference</i>
+├── <b>egp-project/</b>    <i>the game project (C#/.NET 10), opens with the built editor</i>
+├── <b>.egp-data/</b>        <i>builds, caches, logs and archived legacy godot-cpp checkout</i>
+└── <b>egp-tools/</b>             <i>build scripts, portable Python+SCons, references, logs</i></div>
+
+<h2>Engine folder <small><code>egp-engine/</code>, by top-level folder</small></h2>
+<table>
+  <tr><th>Folder</th><th class="num" style="text-align:right">Files</th><th>What it is</th></tr>
+  <tr><td><code>bin/</code></td><td class="num">6173</td><td>Build output: <code>godot.windows.editor.x86_64.mono.exe</code> (editor), <code>GodotSharp/</code> (C# glue assemblies), <code>build_deps/</code> (AccessKit, D3D12 Agility SDK), <code>obj/</code> object files</td></tr>
+  <tr><td><code>core/</code></td><td class="num">478</td><td>Fundamentals: Object, Variant, ClassDB, GDExtension interface, math, strings, IO, OS abstraction, error handling</td></tr>
+  <tr><td><code>servers/</code></td><td class="num">645</td><td>Engine servers behind the scene tree: rendering, audio, physics, navigation, text, display, camera, XR, movie writer, debugger</td></tr>
+  <tr><td><code>scene/</code></td><td class="num">850</td><td>Nodes and resources: 2D, 3D, GUI, animation, audio, main loop (Node, SceneTree, Window, Viewport)</td></tr>
+  <tr><td><code>editor/</code></td><td class="num">1836</td><td>The editor: docks, inspector, import pipeline, export, script editor, debugger, project manager, themes</td></tr>
+  <tr><td><code>modules/</code></td><td class="num">3293</td><td>Optional engine modules (see list below). Most of the file count is <code>mono/</code>, the C#/.NET module</td></tr>
+  <tr><td><code>drivers/</code></td><td class="num">133</td><td>Platform back-ends: rendering (D3D12, Vulkan, Metal), audio (WASAPI, XAudio2), input (SDL), accessibility (AccessKit)</td></tr>
+  <tr><td><code>platform/</code></td><td class="num">207</td><td>Operating-system layers: windows, linuxbsd, macos</td></tr>
+  <tr><td><code>main/</code></td><td class="num">15</td><td>Program entry point, start-up, command-line handling</td></tr>
+  <tr><td><code>thirdparty/</code></td><td class="num">4376</td><td>Bundled third-party libraries</td></tr>
+  <tr><td><code>doc/</code></td><td class="num">845</td><td>Class reference XML</td></tr>
+  <tr><td><code>tests/</code></td><td class="num">236</td><td>Unit tests (doctest)</td></tr>
+  <tr><td><code>misc/</code></td><td class="num">350</td><td>Utility scripts, install scripts, IDE files, example projects</td></tr>
+</table>
+<p class="legend">Root files: <code>SConstruct</code>, <code>methods.py</code>, <code>scu_builders.py</code>, <code>glsl_builders.py</code>, <code>platform_methods.py</code>, <code>version.py</code> (4.8.0-rc), licence and readme files.</p>
+
+<h2>Servers <small><code>servers/</code></small></h2>
+<div class="chips">
+  <span class="chip">rendering</span><span class="chip">audio</span><span class="chip">physics_2d</span><span class="chip">physics_3d</span><span class="chip">navigation_2d</span><span class="chip">navigation_3d</span><span class="chip">text</span><span class="chip">display</span><span class="chip">camera</span><span class="chip">xr</span><span class="chip">movie_writer</span><span class="chip">debugger</span>
+</div>
+<p class="legend"><span class="tag warn">note</span> Both physics back-ends were removed from the fork. Physics comes from GDExtensions instead: Box2D for 2D (<code>gde-box2d</code>) and Box3D for 3D (<code>gde-box3d</code>), set as the project's physics engines.</p>
+
+<h2>Modules <small><code>modules/</code>: present on disk</small></h2>
+<div class="grid">
+  <div class="card"><h3>Scripting</h3><p>mono (C# / .NET 10, the only script language in this fork)</p></div>
+  <div class="card"><h3>Scripting</h3><p>visual_shader</p></div>
+  <div class="card"><h3>XR</h3><p>openxr (PC VR and standalone), raycast</p></div>
+  <div class="card"><h3>3D assets</h3><p>gltf, fbx, meshoptimizer, xatlas_unwrap, vhacd, csg, lightmapper_rd, texture_streaming</p></div>
+  <div class="card"><h3>Textures and image formats</h3><p>basis_universal, astcenc, etcpak, bcdec, cvtt, betsy, dds, ktx, bmp, jpg, png-based, hdr, svg, tga, tinyexr, webp, msdfgen</p></div>
+  <div class="card"><h3>Text</h3><p>freetype, text_server_adv</p></div>
+  <div class="card"><h3>Audio and video</h3><p>vorbis, ogg, mp3, theora, interactive_music</p></div>
+  <div class="card"><h3>2D gameplay</h3><p>gridmap, tilemap, navigation_2d</p></div>
+  <div class="card"><h3>Navigation</h3><p>navigation_2d, navigation_3d (Recast/Detour)</p></div>
+  <div class="card"><h3>GPU shaders</h3><p>glslang</p></div>
+  <div class="card"><h3>Utilities</h3><p>mbedtls (TLS and crypto), zip, noise, camera, objectdb_profiler</p></div>
+</div>
+
+<h3>Removed from the fork <small>present in upstream at the base commit, deleted here</small></h3>
+<div class="chips">
+  <span class="chip r">gdscript</span><span class="chip r">enet</span><span class="chip r">webrtc</span><span class="chip r">websocket</span><span class="chip r">upnp</span><span class="chip r">multiplayer</span><span class="chip r">jsonrpc</span><span class="chip r">godot_physics_2d</span><span class="chip r">godot_physics_3d</span><span class="chip r">jolt_physics</span><span class="chip r">webxr</span><span class="chip r">visionos_xr</span><span class="chip r">mobile_vr</span><span class="chip r">text_server_fb</span>
+</div>
+<p class="legend">Networking was removed on purpose: the game uses LiteNetLib and LiteEntitySystem from C# instead of the engine's multiplayer layer. HTTP, TCP and TLS stay in <code>core/</code> because the editor needs them.</p>
+
+<h2>Drivers <small><code>drivers/</code></small></h2>
+<table>
+  <tr><th>Area</th><th>Present</th><th>Removed</th></tr>
+  <tr><td>Rendering</td><td>d3d12, vulkan, metal</td><td><s>gles3, gl_context, egl, angle</s> (OpenGL)</td></tr>
+  <tr><td>Audio</td><td>wasapi, xaudio2 (Windows), alsa, pulseaudio (Linux), coreaudio (macOS)</td><td></td></tr>
+  <tr><td>Input</td><td>sdl</td><td></td></tr>
+  <tr><td>Accessibility</td><td>accesskit</td><td></td></tr>
+  <tr><td>Platform</td><td>windows, unix, apple, winmidi, coremidi, alsamidi, png, backtrace</td><td><s>apple_embedded</s> (iOS)</td></tr>
+</table>
+
+<h2>Platforms <small><code>platform/</code></small></h2>
+<table>
+  <tr><th>Platform</th><th>State</th></tr>
+  <tr><td>windows</td><td><span class="tag ok">built and verified</span> Direct3D 12 only. Editor x86-64 with C# enabled.</td></tr>
+  <tr><td>linuxbsd (Linux target)</td><td><span class="tag warn">source present, untested</span> Vulkan only.</td></tr>
+  <tr><td>macos (Apple Silicon)</td><td><span class="tag warn">source present, untested</span> Metal only. The current Metal build selects arm64.</td></tr>
+  <tr><td>android, ios, web, visionos</td><td><span class="tag gone">removed</span></td></tr>
+</table>
+
+<h2>GDExtensions <small><code>egp-gde/</code></small></h2>
+<table>
+  <tr><th>Folder</th><th>What</th><th>Build</th></tr>
+  <tr><td><code>gde-limboai/</code></td><td>LimboAI v1.8.1: behaviour trees, HSM, blackboards. Built against this fork's <code>godot-cpp</code>; its GDScript-based editor plugin cannot run here</td><td>CMake (<code>egp-tools/build-gdext.bat limboai</code>)</td></tr>
+  <tr><td><code>gde-box2d/</code></td><td>Box2D v3.2.0 2D physics server (godot-box2d) with local additions: snapshot and restore for rollback, and a fix to the lifetime of shape instances; core Box2D source vendored in <code>box2d/</code></td><td>CMake, built</td></tr>
+  <tr><td><code>gde-box3d/</code></td><td>Box3D 3D physics server on the gde-box2d design; Box3D source (main, c49bcc6) in <code>box3d/</code>. Its <code>README.md</code> lists what the 3D server covers</td><td>CMake, built</td></tr>
+  <tr><td><code>gde-fastnoise2/</code></td><td>FastNoise2 integration</td><td>CMake</td></tr>
+  <tr><td><code>gde-glaze/</code></td><td>JSON through the Glaze library (<code>GlazeJSON</code>)</td><td>CMake</td></tr>
+  <tr><td><code>gde-opus/</code></td><td>Opus codec</td><td>CMake</td></tr>
+  <tr><td><code>gde-gpui/</code></td><td>GPUI user-interface library</td><td>CMake</td></tr>
+  <tr><td><code>gde-litenet/</code></td><td>LiteNetLib and LiteEntitySystem (C# networking). Not installed in the project, which references the NuGet packages directly</td><td>dotnet</td></tr>
+  <tr><td><code>gde-boxln-compat/</code></td><td>Prediction and rollback for networked Box2D and Box3D bodies over LiteEntitySystem, with immediate correction during topology changes and visual smoothing</td><td>C# sources, shipped into the project</td></tr>
+  <tr><td><code>csharp/</code>, <code>cmake/</code></td><td>C# side of the extensions; shared CMake helper (<code>gde.cmake</code>) that binds every <code>gde-*</code> extension to the local <code>godot-cpp</code></td><td></td></tr>
+</table>
+
+<h2>Game project <small><code>egp-project/</code></small></h2>
+<div class="tree"><b>egp-project/</b>
+├── project.godot            <i>Godot 4.8, Forward+, C#; 2D physics Box2D, 3D physics Box3D; main scene is the Friflo demo</i>
+├── egp-project.csproj/.sln  <i>.NET 10 on the fork's own Godot.NET.Sdk; NuGet: Friflo.Engine.ECS 3.0.0, LiteNetLib 2.1.5, LiteEntitySystem 1.3.0</i>
+├── demos/                   <i>Friflo Engine.ECS drone demo; a runtime check of the hand-written typed C# wrappers</i>
+├── tests/                   <i>test_rollback, test_boxln and test_boxln_3d (host and client over loopback UDP), test_generated_bindings</i>
+└── addons/
+    ├── gde_box2d/  gde_box3d/  gde_boxln-compat/   <i>physics and the rollback shim</i>
+    ├── gde_fastnoise2/  gde_glaze/  gde_opus/  gde_gpui/  gde_limboai/
+    └── gde_shared/          <i>GdeGenerated.cs: typed C# wrappers for all 109 extension classes</i></div>
+
+<h2>Bundled third-party libraries <small><code>thirdparty/</code></small></h2>
+<div class="chips">
+  <span class="chip">amd-fsr</span><span class="chip">amd-fsr2</span><span class="chip">astcenc</span><span class="chip">basis_universal</span><span class="chip">brotli</span><span class="chip">clipper2</span><span class="chip">cvtt</span><span class="chip">d3d12ma</span><span class="chip">directx_headers</span><span class="chip">doctest</span><span class="chip">dr_libs</span><span class="chip">embree</span><span class="chip">etcpak</span><span class="chip">freetype</span><span class="chip">gamepadmotionhelpers</span><span class="chip">glslang</span><span class="chip">graphite</span><span class="chip">grisu2</span><span class="chip">harfbuzz</span><span class="chip">icu4c</span><span class="chip">libbacktrace</span><span class="chip">libjpeg-turbo</span><span class="chip">libktx</span><span class="chip">libogg</span><span class="chip">libpng</span><span class="chip">libtheora</span><span class="chip">libvorbis</span><span class="chip">libwebp</span><span class="chip">manifold</span><span class="chip">mbedtls</span><span class="chip">meshoptimizer</span><span class="chip">metal-cpp</span><span class="chip">mingw-std-threads</span><span class="chip">minizip</span><span class="chip">msdfgen</span><span class="chip">offset_allocator</span><span class="chip">openxr</span><span class="chip">pcre2</span><span class="chip">re-spirv</span><span class="chip">recastnavigation</span><span class="chip">rvo2</span><span class="chip">sdl</span><span class="chip">smaa</span><span class="chip">spirv-cross</span><span class="chip">spirv-headers</span><span class="chip">spirv-reflect</span><span class="chip">thorvg</span><span class="chip">tinyexr</span><span class="chip">ufbx</span><span class="chip">vhacd</span><span class="chip">volk</span><span class="chip">vulkan</span><span class="chip">wayland</span><span class="chip">wayland-protocols</span><span class="chip">xatlas</span><span class="chip">zlib</span><span class="chip">zstd</span>
+  <span class="chip r">angle</span><span class="chip r">enet</span><span class="chip r">glad</span><span class="chip r">jolt_physics</span><span class="chip r">miniupnpc</span><span class="chip r">wslay</span><span class="chip r">swappy-frame-pacing</span>
+</div>
+
+<h2>Build tools <small><code>egp-tools/</code></small></h2>
+<table>
+  <tr><th>Script</th><th>Does</th></tr>
+  <tr><td><code>build-editor.bat [-k]</code></td><td>Builds the C#-enabled editor into <code>egp-engine/bin/</code> (<code>-k</code> keeps going to list every error)</td></tr>
+  <tr><td><code>build-glue.bat</code></td><td>Builds the GodotSharp C# glue assemblies (run <code>--generate-mono-glue</code> first)</td></tr>
+  <tr><td><code>build-gdext.bat [all|name] [debug|release]</code></td><td>Builds the CMake <code>gde-*</code> extensions into the project; <code>build-gde.bat &lt;folder&gt;</code> does one</td></tr>
+  <tr><td><code>gen-csharp-bindings.bat</code></td><td>Dumps the extension API and regenerates the typed C# wrappers (<code>egp-tools/gde-csgen</code>)</td></tr>
+  <tr><td><code>run-test.bat &lt;scene&gt;</code></td><td>Builds the C# project in full and runs one test scene headless; the exit code is the number of failed checks</td></tr>
+  <tr><td><code>python/python/</code></td><td>Portable Python 3.12 with SCons 4.11 and zstandard</td></tr>
+  <tr><td><code>build-logs/</code></td><td>Output of every build and test run</td></tr>
+</table>
+
+</details>
+</main>
+</body>
+</html>

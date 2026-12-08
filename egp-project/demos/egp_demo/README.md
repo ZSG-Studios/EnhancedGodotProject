@@ -2,14 +2,19 @@
 
 Drive a salvage rover to the West Array, Survey Lab, and North Mast. Recover one relay core at each station, then bring all three back to the landing pad. The next station has an amber ring and the HUD gives its direction and range.
 
-Open the game project in the matching EGP editor and press **F5**. From the workspace root on Windows, use the imported project and installed base addons described in the [project setup guide](../../README.md). See the [validation guide](../../../egp-validation/README.md) for testing.
+After the owning project has activated its matching editor and addons, open the game in that editor and press **F5**. The current graphical scope is **Windows/Linux x86_64, Vulkan Forward+**; use the matching qualified platform artifact. Historical results retain their original source, product and platform scope. For development, use the [project setup guide](../../README.md) and an owned, compiled and imported scratch game with the required base addons. In PowerShell from the workspace root, set `$project` to that prepared game directory and `$godot` to the executable in its matching editor bundle receipt.
 
-Build an isolated consumer through `xmake build egp-project` after producing the
-matching editor/SDK/addon bundle. Select the qualified bundle's physical editor
-from its receipt and launch this game only after the owning physical-copy and
-consumer handoff. Do not use retired `egp-engine/bin` outputs or a direct legacy
-build wrapper. Manual loopback examples below use `$godot` set to that qualified
-editor and `$demo` set to `res://demos/egp_demo/egp_demo.tscn`.
+```powershell
+$demo = 'res://demos/egp_demo/egp_demo.tscn'
+& $godot --rendering-method forward_plus --rendering-driver vulkan --path $project $demo
+```
+
+On Linux, set `project` to the prepared game and `godot` to the matching bundle executable:
+
+```bash
+demo='res://demos/egp_demo/egp_demo.tscn'
+"$godot" --rendering-method forward_plus --rendering-driver vulkan --path "$project" "$demo"
+```
 
 | Control | Action |
 | --- | --- |
@@ -28,14 +33,20 @@ The Survey Lab core is locked until calibration. Press E in its ring, then press
 
 ## Loopback play
 
-Start a listen authority in one shell and connect a single driver in another. Set `$godot` and `$demo` as above in each shell.
+For a transport edit, run one dedicated server, a headless human client and two bot clients through the real UDP delay, jitter, loss and reconnect path in an owned disposable namespace on `dev-server`: native Windows for Windows checks or Fedora WSL2 for Linux checks. The [swarm driver](../../../egp-validation/signal-recovery/swarm/README.md) records the observed results. All builds, imports, headless and network checks use that server. Physical Windows GPU runs on `dev-laptop-win` remain socket-free, including loopback; physical Linux GPU runs remain on the source PC. The PowerShell driver below requires PowerShell 7.2 or later on the selected server platform.
 
 ```powershell
-& $godot --path .\egp-project $demo -- --demo-host=33150
-& $godot --path .\egp-project $demo -- --demo-join=33150
+./egp-validation/signal-recovery/swarm/Invoke-SignalRecoverySwarm.ps1 -Quick -GameExecutable $godot -PreparedProject $project
 ```
 
-For a headless dedicated authority, use `--headless` and `--demo-dedicated=33150` in the first shell. The authority moves the rover, resolves collisions and calibration, and records completed runs. The driver receives rover, mission, gate, and puck state. Listen-host movement takes priority while the host is pressing a movement key. The session uses IPv4 loopback and supports one remote driver.
+For a separately assigned interactive network session, start a listen authority in one shell and connect one driver in another on the approved network host. These commands describe graphical launch arguments; they do not authorize laptop sockets or a new GPU acceptance run. Set the three variables above in each shell, and set `$port` to the same owned, available UDP port in the range 1–65535. Do not reuse another session’s port.
+
+```powershell
+& $godot --rendering-method forward_plus --rendering-driver vulkan --path $project $demo -- "--demo-host=$port"
+& $godot --rendering-method forward_plus --rendering-driver vulkan --path $project $demo -- "--demo-join=$port"
+```
+
+For a headless dedicated authority, replace the graphical renderer options with `--headless --rendering-method dummy --rendering-driver dummy` and use `--demo-dedicated=<owned-port>` after `--` in the first shell. A CPU-only driver or bot uses the same headless dummy selectors. These runs do not qualify Vulkan rendering. The authority moves the rover, resolves collisions and calibration, and records completed runs. The driver receives rover, mission, gate, and puck state. Listen-host movement takes priority while the host is pressing a movement key. The session uses IPv4 loopback and supports one remote driver.
 
 ## Dedicated 250-player field test
 
@@ -47,7 +58,7 @@ The validation driver applies bidirectional delay, jitter, and loss to actual UD
 
 The graphical client starts with VSync disabled and an unlimited frame rate. Its telemetry HUD shows average frame time and FPS, then the 1% and 0.1% lows when enough frames have been measured. The lows use the mean frame time of the slowest 1% or 0.1% of samples. Network telemetry includes client RTT, traffic, reliable-loss signals, and the dedicated server's peer count and physics tick rate.
 
-Start the packaged console executable with `--headless -- --demo-swarm --demo-dedicated=33150 --demo-swarm-report`. The [swarm validation driver](../../../egp-validation/signal-recovery/swarm/Invoke-SignalRecoverySwarm.ps1) can attach to the server log and report the normal-profile UDP proxy port for the human. Start the separate graphical executable with `--max-fps 0 -- --demo-swarm --demo-join=<proxy-port> --demo-swarm-report`.
+For a server-owned capacity check, the [swarm validation driver](../../../egp-validation/signal-recovery/swarm/Invoke-SignalRecoverySwarm.ps1) starts the packaged console authority and headless human with explicit dummy renderer flags and ephemeral loopback ports. For an assigned attach session, start the authority with `--headless --rendering-method dummy --rendering-driver dummy --log-file <owned-log> -- --demo-swarm --demo-dedicated=0 --demo-swarm-report`, then attach the driver to that log. Read `humanProxyPort` from its `saturated.json` for a client on that same host; `hostPort` is the authority port, not the human proxy. A separately assigned graphical client uses `--rendering-method forward_plus --rendering-driver vulkan --max-fps 0 -- --demo-swarm --demo-join=<humanProxyPort> --demo-swarm-report` on an approved network host. Keep GPU-laptop runs socket-free.
 
 ## Addon use
 

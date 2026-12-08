@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Explicit dev-server quality registry; process evidence is not product acceptance."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import uuid
+
+KINDS = {'source-check', 'native-test', 'product-runtime-gate'}
+TOOLS = {'python', 'xmake', 'powershell', 'dotnet', 'cxx'}
+TOKEN = re.compile(r'\{([a-z][a-z0-9_:-]*)\}')
+IDENTIFIER = re.compile(r'[a-z][a-z0-9_-]*\Z')
+
+
+def require(value, message):
+    if not value:
+        raise ValueError(message)
+
+
+def digest(path):
+    with Path(path).open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def physical(path):
+    p = Path(path).absolute()
+    require(not any(q.is_symlink() for q in (p, *p.parents)), 'Linked path refused: ' + str(p))
+    return p.resolve()
+
+
+def server_platform(source, data):
+    if os.name == 'nt':
+        require(os.environ.get('COMPUTERNAME', '').lower() == 'dev-server-win', 'Native Windows dev-server required')
+        require(all(p.is_relative_to(Path('C:/DevBuild').resolve()) for p in (source, data)), 'Use owned native server workspace')
+        return 'windows'
+    require(sys.platform == 'linux' and os.environ.get('WSL_DISTRO_NAME') == 'DevBuild-Fedora-45'
+            and os.getuid() == 1000, 'Provisioned dev-server Fedora UID1000 required')
+    boundary = Path('/srv/devbuild/egp')
+    require(all(p.is_relative_to(boundary) for p in (source, data)), 'Use owned Fedora server workspace')
+    mounts = []
+    for line in Path('/proc/self/mountinfo').read_text().splitlines():
+        before, _, after = line.partition(' - ')
+        mount = Path(re.sub(r'\\([0-7]{3})', lambda m: chr(int(m[1], 8)), before.split()[4]))
+        mounts.append((mount, after.split()[0]))
+    for path in (source, data):
+        covering = [(len(str(m)), kind) for m, kind in mounts if path.is_relative_to(m)]
+        require(covering and max(covering)[1] == 'ext4', 'Source/output must be on Fedora ext4')
+    return 'linux'
+
+
+def read_registry(path):
+    data = json.loads(path.read_text())
+    require(set(data) == {'schema', 'entries'} and data['schema'] == 1, 'Unknown registry schema')
+    require(isinstance(data['entries'], list) and data['entries'], 'Empty registry')
+    seen = set()
+    for entry in data['entries']:
+        require(isinstance(entry, dict), 'Entry must be an object')
+        require(set(entry) == {'id', 'owner', 'kind', 'platforms', 'argv', 'inputs', 'requirements', 'env'}, 'Unknown/missing entry fields')
+        name = entry['id']
+        require(isinstance(name, str) and IDENTIFIER.fullmatch(name) and name not in seen, 'Duplicate/invalid registry ID')
+        seen.add(name)
+        require(isinstance(entry['owner'], str) and entry['owner'], 'Missing owner')
+        require(entry['kind'] in KINDS, 'Unknown check kind')
+        require(isinstance(entry['platforms'], list) and entry['platforms'] and set(entry['platforms']) <= {'linux', 'windows'}, 'Invalid platforms')
+        req = entry['requirements']
+        require(isinstance(req, dict) and set(req) == {'tools', 'artifacts'}, 'Invalid requirements')
+        require(isinstance(req['tools'], list) and set(req['tools']) <= TOOLS, 'Unknown required tool')
+        require(isinstance(req['artifacts'], list) and all(isinstance(x, str) and IDENTIFIER.fullmatch(x) for x in req['artifacts']), 'Invalid artifact names')
+        require(isinstance(entry['argv'], list) and entry['argv'] and all(isinstance(x, str) and x and '\x00' not in x for x in entry['argv']), 'argv must be nonempty strings')
+        require(entry['argv'][0] in {'{' + x + '}' for x in req['tools']}, 'argv executable must be a declared tool')
+        require(isinstance(entry['inputs'], list) and entry['inputs'] and all(isinstance(x, str) and x and not Path(x).is_absolute() and '..' not in Path(x).parts and '\\' not in x for x in entry['inputs']), 'Invalid source inputs')
+        require(isinstance(entry['env'], dict) and all(isinstance(k, str) and re.fullmatch(r'[A-Z][A-Z0-9_]*', k) and isinstance(v, str) and '\x00' not in v for k, v in entry['env'].items()), 'Invalid entry environment')
+        allowed = {'source', 'output', *req['tools'], *('artifact:' + x for x in req['artifacts'])}
+        for arg in [*entry['argv'], *entry['env'].values()]:
+            require(all(m in allowed for m in TOKEN.findall(arg)), 'Unknown/undeclared placeholder')
+            require('{' not in TOKEN.sub('', arg) and '}' not in TOKEN.sub('', arg), 'Malformed placeholder')
+    return data
+
+
+def artifact_identity(row):
+    require(isinstance(row, dict) and set(row) in ({'path', 'sha256'}, {'path', 'sha256', 'manifest'}), 'Invalid artifact declaration')
+    require(isinstance(row['sha256'], str) and re.fullmatch(r'[0-9a-f]{64}', row['sha256']), 'Invalid artifact SHA256')
+    require(Path(row['path']).is_absolute(), 'Artifact path must be absolute')
+    path = physical(row['path'])
+    if 'manifest' not in row:
+        require(path.is_file() and digest(path) == row['sha256'], 'Artifact file absent/hash changed: ' + str(path))
+        return dict(path=str(path), sha256=row['sha256'])
+    require(Path(row['manifest']).is_absolute(), 'Absolute artifact manifest required')
+    manifest = physical(row['manifest'])
+    require(path.is_dir() and manifest.is_file() and digest(manifest) == row['sha256'], 'Artifact manifest absent/hash changed')
+    files = json.loads(manifest.read_text())
+    require(isinstance(files, dict) and files, 'Directory artifact requires nonempty relative-path/hash map')
+    actual = {}
+    for p in path.rglob('*'):
+        require(not p.is_symlink(), 'Linked artifact entry')
+        if p.is_file():
+            actual[p.relative_to(path).as_posix()] = digest(p)
+    require(actual == files, 'Directory artifact closure mismatch')
+    return dict(path=str(path), sha256=row['sha256'], manifest=str(manifest), files=len(actual))
+
+
+def execute(args):
+    require(args.source_root.is_absolute(), 'Absolute source root required')
+    source = physical(args.source_root)
+    data = physical(args.data_root or source / '.egp-data')
+    require(data.name == '.egp-data', 'Generated data root must name .egp-data')
+    require(Path(args.output).is_absolute(), 'Absolute fresh output required')
+    output = physical(args.output)
+    require(output != data and output.is_relative_to(data) and not output.exists(), 'Output must be fresh beneath selected generated root')
+    platform = server_platform(source, data)
+    registry = physical(args.registry or source / 'egp-validation/tests/quality_registry.json')
+    registry_bytes = registry.read_bytes()
+    entries = read_registry(registry)['entries']
+    selected = args.select.split(',')
+    require(all(selected) and len(set(selected)) == len(selected), 'Explicit unique selection required')
+    indexed = {x['id']: x for x in entries}
+    require(all(x in indexed for x in selected), 'Unknown selected registry ID')
+    selected = [indexed[x] for x in selected]
+    inputs_path = physical(args.inputs) if args.inputs else None
+    if inputs_path:
+        require(args.inputs.is_absolute(), 'Absolute inputs manifest required')
+    inputs = json.loads(inputs_path.read_text()) if inputs_path else {}
+    inputs_sha256 = digest(inputs_path) if inputs_path else None
+    executor_sha256 = digest(Path(__file__))
+    require(isinstance(inputs, dict) and set(inputs) <= {'tools', 'artifacts'}, 'Invalid inputs manifest')
+    tools = {'python': sys.executable, **inputs.get('tools', {})}
+    for value in args.tool:
+        name, separator, path = value.partition('=')
+        require(separator and name in TOOLS, 'Expected --tool NAME=ABSOLUTE_PATH')
+        tools[name] = path
+    require(set(tools) <= TOOLS, 'Unknown tool mapping')
+    prepared = []
+    tool_receipts = {}
+    for entry in selected:
+        require(platform in entry['platforms'], 'Selected check unsupported on this platform: ' + entry['id'])
+        for tool in entry['requirements']['tools']:
+            require(tool in tools and Path(tools[tool]).is_absolute(), 'Missing absolute tool: ' + tool)
+            path = Path(tools[tool]).resolve()
+            require(path.is_file() and (os.name == 'nt' or os.access(path, os.X_OK)), 'Tool is not executable: ' + str(path))
+            tools[tool] = str(path)
+            tool_receipts[tool] = dict(path=str(path), sha256=digest(path))
+        artifacts = {}
+        for name in entry['requirements']['artifacts']:
+            require(name in inputs.get('artifacts', {}), 'Missing artifact: ' + name)
+            artifacts[name] = artifact_identity(inputs['artifacts'][name])
+        source_hashes = {}
+        for relative in entry['inputs']:
+            file = physical(source / relative)
+            require(file.is_relative_to(source) and file.is_file(), 'Missing/escaping source: ' + relative)
+            source_hashes[relative] = digest(file)
+        prepared.append((entry, artifacts, source_hashes))
+    output.mkdir(parents=True, exist_ok=False)
+    receipt = dict(schema=1, run_id=uuid.uuid4().hex, state='PLAN_ONLY' if args.plan else 'WORKING',
+                   source_root=str(source), generated_root=str(data), platform=platform,
+                   registry=str(registry), registry_sha256=hashlib.sha256(registry_bytes).hexdigest(),
+                   executor_sha256=executor_sha256, tools=tool_receipts, selected=[x['id'] for x in selected], results=[],
+                   inputs_manifest_sha256=inputs_sha256,
+                   scope='Selected process outcomes only; native/product gates are separate')
+    def save():
+        (output / 'result.json').write_text(json.dumps(receipt, indent=2) + '\n')
+    save()
+    for entry, artifacts, source_hashes in prepared:
+        child_output = output / entry['id']
+        child_output.mkdir()
+        values = dict(source=str(source), output=str(child_output), **tools,
+                      **{'artifact:' + name: row['path'] for name, row in artifacts.items()})
+        def expand(value):
+            return TOKEN.sub(lambda match: values[match[1]], value)
+        argv = [expand(x) for x in entry['argv']]
+        row = dict(id=entry['id'], owner=entry['owner'], kind=entry['kind'], argv=argv, cwd=str(source),
+                   output=str(child_output), source_hashes=source_hashes, artifacts=artifacts, state='PLANNED', process_started=False)
+        receipt['results'].append(row)
+        def changed_inputs():
+            changed = []
+            try:
+                for relative, sha in source_hashes.items():
+                    if digest(physical(source / relative)) != sha:
+                        changed.append(relative)
+                if registry.read_bytes() != registry_bytes:
+                    changed.append(str(registry))
+                if digest(Path(__file__)) != executor_sha256:
+                    changed.append(str(Path(__file__)))
+                if inputs_path and digest(inputs_path) != inputs_sha256:
+                    changed.append(str(inputs_path))
+                for tool in entry['requirements']['tools']:
+                    if digest(tools[tool]) != tool_receipts[tool]['sha256']:
+                        changed.append('tool:' + tool)
+                for name, identity in artifacts.items():
+                    if artifact_identity(inputs['artifacts'][name]) != identity:
+                        changed.append('artifact:' + name)
+            except (OSError, ValueError, TypeError, KeyError) as error:
+                changed.append(str(error))
+            return changed
+        if not args.plan:
+            changed = changed_inputs()
+            if changed:
+                row.update(state='FAIL', changed_inputs=changed, exit=None)
+                save()
+                continue
+            environment = {k: v for k, v in os.environ.items() if not k.startswith('EGP_')}
+            temporary = child_output / 'tmp'
+            temporary.mkdir()
+            environment.update(PYTHONDONTWRITEBYTECODE='1', TMPDIR=str(temporary), TEMP=str(temporary), TMP=str(temporary),
+                               XMAKE_CONFIGDIR=str(child_output / 'xmake-config'), XMAKE_GLOBALDIR=str(child_output / 'xmake-global'))
+            environment.update({k: expand(v) for k, v in entry['env'].items()})
+            log = child_output / 'process.log'
+            row.update(state='WORKING', log=str(log))
+            save()
+            try:
+                with log.open('w') as stream:
+                    process = subprocess.Popen(argv, cwd=source, env=environment, stdout=stream, stderr=subprocess.STDOUT, shell=False)
+                    row.update(pid=process.pid, process_started=True)
+                    try:
+                        save()
+                        row['exit'] = process.wait()
+                    except KeyboardInterrupt:
+                        row.update(state='UNKNOWN', exit=None, next_action='Owner collects existing PID; no automatic restart or termination')
+                        receipt.update(state='UNKNOWN', executed=sum(x['process_started'] for x in receipt['results']),
+                                       failed=sum(x['state'] == 'FAIL' for x in receipt['results']))
+                        save()
+                        return 130
+                row['state'] = 'PASS' if row['exit'] == 0 else 'FAIL'
+            except (OSError, ValueError) as error:
+                row.update(state='FAIL', error=str(error), exit=None)
+            try:
+                row['log_sha256'] = digest(log)
+            except OSError as error:
+                row.update(state='FAIL', error=str(error))
+            changed = changed_inputs()
+            if changed:
+                row.update(state='FAIL', changed_inputs=changed)
+        save()
+    if not args.plan:
+        receipt['state'] = 'PASS' if all(x['state'] == 'PASS' for x in receipt['results']) else 'FAIL'
+    receipt.update(executed=sum(x['process_started'] for x in receipt['results']),
+                   failed=sum(x['state'] == 'FAIL' for x in receipt['results']))
+    save()
+    print(json.dumps(dict(state=receipt['state'], executed=receipt['executed'], failed=receipt['failed'], receipt=str(output / 'result.json'))))
+    return 1 if receipt['state'] == 'FAIL' else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--source-root', type=Path, required=True)
+    parser.add_argument('--data-root', type=Path)
+    parser.add_argument('--registry', type=Path)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--select', required=True)
+    parser.add_argument('--tool', action='append', default=[])
+    parser.add_argument('--inputs', type=Path)
+    parser.add_argument('--plan', action='store_true')
+    args = parser.parse_args()
+    try:
+        return execute(args)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        print('Quality registry: ' + str(error), file=sys.stderr)
+        return 2
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

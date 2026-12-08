@@ -1,15 +1,18 @@
 import("core.project.config")
+import("core.base.option")
 local lane = os.scriptdir()
 local workspace = path.directory(path.directory(path.directory(lane)))
 local helper = path.join(lane, "metadata.py")
 
 local function context(target)
-    local plat = target:plat()
-    assert(plat == "linux" or plat == "windows", "Managed Linux and Windows cohorts only; macOS is retired")
+    assert(target:plat() == "windows" or target:plat() == "linux",
+           "Managed targets support Windows and Linux only")
     import("lib.detect.find_tool")
     local python = find_tool(config.get("egp_python") or (os.host() == "windows" and "python" or "python3"))
     local dotnet = find_tool("dotnet")
-    assert(python and dotnet, "Managed targets require Python and .NET SDK 10; no tool installation is automatic")
+    assert(python and dotnet, "Managed targets require Python and .NET SDK 11; no tool installation is automatic")
+    -- Admit the selected stable .NET 11 SDK/runtime before lease or producer work.
+    os.iorunv(python.program, {path.join(lane, "dotnet_contract.py"), "--dotnet", dotnet.program, "--cwd", workspace})
     local prefix = config.get("egp_install_prefix")
     local layout = import("layout", {rootdir=path.join(workspace, "egp-tools/xmake")})
     local generated = layout.generated_root(workspace, config.get("egp_generated_root"))
@@ -18,9 +21,10 @@ local function context(target)
     local out = path.join(generated, "build/xmake", target:plat(), target:arch(), config.get("mode"), "managed")
     -- Install-prefix contract is a scratch project root, with addons beneath it.
     return {python=python.program, dotnet=dotnet.program, out=out, generated=generated,
+            jobs=tonumber(option.get("jobs")) or os.cpuinfo("ncpu"),
             engine=config.get("egp_engine_source") or path.join(workspace, "egp-engine"),
             prefix=path.join(layout.install_prefix(workspace, target:plat(), target:arch(), config.get("mode"), prefix, config.get("egp_generated_root")), "addons"),
-            platform=plat == "windows" and "windows" or "linuxbsd"}
+            platform=target:plat() == "windows" and "windows" or "linuxbsd"}
 end
 
 local function metadata(c, action, args, capture)
@@ -41,7 +45,7 @@ local function execute(c, phase, program, args, cwd)
 end
 
 local function build(c, phase, project, configuration, more)
-    local args = {"build", project, "--nologo", "--disable-build-servers", "-m:1",
+    local args = {"build", project, "--nologo", "--disable-build-servers", "-m:" .. tostring(c.jobs),
                   "-c", configuration, "-p:UseSharedCompilation=false", "-p:NuGetAudit=false",
                   "-p:RestoreConfigFile=" .. path.join(c.out, "NuGet.Config")}
     if config.get("egp_no_restore") then table.insert(args, "--no-restore") end
@@ -126,6 +130,8 @@ function project(target)
         import("core.base.json")
         local c = context(target)
         local runtime_editor = config.get("egp_editor")
+        assert(runtime_editor or not config.get("egp_managed_bundle_receipt"),
+               "Bundle reuse requires the matching explicit egp_editor")
         if runtime_editor then
             runtime_editor = path.absolute(runtime_editor, workspace)
         else
@@ -138,6 +144,13 @@ function project(target)
         if config.get("egp_project") then
             args = {"--project", path.absolute(config.get("egp_project"), workspace), "--prefix", c.prefix}
         end
+        local sdk_receipt = config.get("egp_managed_bundle_receipt")
+        if sdk_receipt then
+            local bundled = json.decode(metadata(c, "prepare-bundled-sdk",
+                {"--bundle-receipt", path.absolute(sdk_receipt, workspace), "--editor", runtime_editor}, true))
+            c.out = bundled.out
+        end
+        target:data_set("egp.managed.consumer_out", c.out)
         local prepared = json.decode(metadata(c, "prepare-consumer", args, true))
         build(c, "consumer", prepared.project_file, "Debug")
         table.join2(args, {"--consumer", prepared.scratch_project})
@@ -154,6 +167,7 @@ function project_import(target)
         import("core.base.json")
         local c = context(target)
         local native = target:dep("egp-project"):data("egp.managed.editor")
+        c.out = target:dep("egp-project"):data("egp.managed.consumer_out")
         local receipt_path = target:dep("egp-project"):data("egp.managed.consumer_receipt")
         local receipt = json.loadfile(receipt_path)
         metadata(c, "prepare-import", {"--consumer", receipt.scratch_project})
@@ -195,7 +209,7 @@ function source_generator_tests(target)
         metadata(c, "qualify-test-packages", {"--configuration", configuration})
         local failure
         try { function() execute(c, "source-generator-tests", c.dotnet,
-            {"test", project, "-c", configuration, "--no-build", "--no-restore", "--nologo", "-m:1",
+            {"test", project, "-c", configuration, "--no-build", "--no-restore", "--nologo", "-m:" .. tostring(c.jobs),
              "--artifacts-path", path.join(tests, "artifacts"),
              "--results-directory", path.join(tests, "results"),
              "--logger", "trx;LogFileName=source-generators.trx"}) end,
@@ -225,8 +239,8 @@ function addon(target, module)
             if module == "litenet" then
                 build(c, module, path.join(src, "GodotLiteNet.csproj"), configuration, args)
             elseif module == "friflo-ecs" then
-                local publish = {"publish", path.join(src, "upstream/src/ECS/Friflo.Engine.ECS.csproj"), "-c", configuration,
-                    "-f", "net10.0", "-p:TargetFrameworks=net10.0", "-p:ContinuousIntegrationBuild=true",
+                local publish = {"publish", path.join(src, "upstream/src/ECS/Friflo.Engine.ECS.csproj"), "-m:" .. tostring(c.jobs), "-c", configuration,
+                    "-f", "net11.0", "-p:TargetFrameworks=net11.0", "-p:ContinuousIntegrationBuild=true",
                     "--artifacts-path", path.join(c.out, "addon-intermediates", module, "upstream"),
                     "-p:BaseIntermediateOutputPath=" .. path.join(c.out, "addon-intermediates", module, "upstream/obj") .. path.sep(),
                     "-o", path.join(dest, "upstream"), "--disable-build-servers", "-p:UseSharedCompilation=false",
@@ -234,7 +248,7 @@ function addon(target, module)
                 if config.get("egp_no_restore") then table.insert(publish, "--no-restore") end
                 if config.get("egp_rebuild") then
                     build(c, "friflo-upstream-rebuild", path.join(src, "upstream/src/ECS/Friflo.Engine.ECS.csproj"), configuration,
-                        {"-f", "net10.0", "-p:TargetFrameworks=net10.0", "--artifacts-path",
+                        {"-f", "net11.0", "-p:TargetFrameworks=net11.0", "--artifacts-path",
                          path.join(c.out, "addon-intermediates", module, "upstream"),
                          "-p:BaseIntermediateOutputPath=" .. path.join(c.out, "addon-intermediates", module, "upstream/obj") .. path.sep(),
                          "-o", path.join(dest, "upstream")})

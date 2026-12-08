@@ -1,0 +1,45 @@
+{
+  "schema": "egp-quality-tooling-registry-1",
+  "version": 1,
+  "entrypoint": "run.py",
+  "discovery_pattern": "test_*.py",
+  "host": "dev-server-only",
+  "product_launch": false,
+  "entries": [
+    {
+      "id": "physical-streams",
+      "module": "test_physical_evidence",
+      "class": "PhysicalStreamTests"
+    },
+    {
+      "id": "matrix-physical",
+      "module": "test_physical_evidence",
+      "class": "MatrixPhysicalTests"
+    },
+    {
+      "id": "result-match",
+      "module": "test_physical_evidence",
+      "class": "ResultMatchTests"
+    },
+    {
+      "id": "archive-qc",
+      "module": "test_physical_evidence",
+      "class": "ArchiveQcTests"
+    },
+    {
+      "id": "candidate-cohort",
+      "module": "test_physical_evidence",
+      "class": "CandidateCohortTests"
+    },
+    {
+      "id": "hostguard",
+      "module": "test_hostguard",
+      "class": "HostGuardTests"
+    },
+    {
+      "id": "qc-inputs",
+      "module": "test_qc_inputs",
+      "class": "QcInputTests"
+    }
+  ]
+}

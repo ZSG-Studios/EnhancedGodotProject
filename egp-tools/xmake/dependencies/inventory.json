@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "hash_algorithm": "sha256 over sorted file-kind/NUL/relative-path/NUL/file-sha256/newline; excludes .git only",
+  "hash_algorithm": "sha256 over sorted file-kind/NUL/relative-path/NUL/file-sha256/newline; excludes .git and explicit per-row excluded_generated_files",
   "network": "disabled; explicit exact-pin acquisition requires coordinator assignment",
   "provenance": "Local content receipts; root/GDE Git metadata missing; no revision fabricated.",
   "engine_pin_document": "egp-engine/thirdparty/README.md",
@@ -552,6 +552,16 @@
       "source": "egp-engine/thirdparty/icu4c",
       "source_sha256": "f6b5ceab3e02cb031cce14b719aa7668a2d46ab61ff4a55f4fcc7115316a5860",
       "file_count": 437,
+      "raw_source_sha256": "de44276f0f403d6191eb557f03cd166a54f3c2b4426dae86789b0a5008487e38",
+      "excluded_generated_files": [
+        {
+          "path": "egp-engine/thirdparty/icu4c/icudata.gen.h",
+          "sha256": "fa03908d73d2fb2aa32403753af2145d1227f8268f09a03a24cd7ebfd801fcfd",
+          "kind": "file",
+          "producer": "egp-engine/xmake/generate.py:193",
+          "consumer": "egp-tools/xmake/dependencies/engine.lua:70"
+        }
+      ],
       "declared_upstream": [
         "https://github.com/unicode-org/icu"
       ],
@@ -1591,6 +1601,7 @@
       "patches": [],
       "revision": "a394b5b698e40bdd3e14f005018deb44d7630f6c",
       "error": null,
+      "revision_origin": "observed-git",
       "source_qualification": {
         "revision": "a394b5b698e40bdd3e14f005018deb44d7630f6c",
         "kind": "exact-pin-complete-raw-trees-v1",
@@ -1606,7 +1617,15 @@
             "file_count": 344
           }
         ]
-      }
+      },
+      "observed_source_qualification": {
+        "kind": "exact-pin-complete-raw-trees-v1",
+        "revision": "a394b5b698e40bdd3e14f005018deb44d7630f6c",
+        "representation": "preserved-working-tree",
+        "source_sha256": "24a39395d8d64d794fe2a2d7c37a569038068242540c648d52a0ce7910294c82",
+        "file_count": 344
+      },
+      "observed_source_sha256": "24a39395d8d64d794fe2a2d7c37a569038068242540c648d52a0ce7910294c82"
     },
     {
       "id": "box3d",
@@ -1642,6 +1661,7 @@
       "patches": [],
       "revision": "c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3",
       "error": null,
+      "revision_origin": "observed-git",
       "source_qualification": {
         "revision": "c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3",
         "kind": "exact-pin-complete-raw-trees-v1",
@@ -1657,34 +1677,21 @@
             "file_count": 470
           }
         ]
-      }
+      },
+      "observed_source_qualification": {
+        "kind": "exact-pin-complete-raw-trees-v1",
+        "revision": "c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3",
+        "representation": "preserved-working-tree",
+        "source_sha256": "7af98eaedf0822e88e6fbdda86d5a48ed3dd7ce5c33339762a020e57f3aea149",
+        "file_count": 470
+      },
+      "observed_source_sha256": "7af98eaedf0822e88e6fbdda86d5a48ed3dd7ce5c33339762a020e57f3aea149"
     },
     {
       "id": "opus",
       "owner": "vendor",
       "source": "egp-gde/gde-opus/opus",
       "source_sha256": "85d6724ce1a4fbb82f70749be5d32f736027fff2465f199c97108655a2106452",
-      "source_qualification": {
-        "revision": "20d68ddd27e124a046f77b27c9cc7b97e9605044",
-        "kind": "exact-pin-complete-raw-trees-v1",
-        "representations": [
-          {
-            "name": "preserved-working-tree",
-            "sha256": "85d6724ce1a4fbb82f70749be5d32f736027fff2465f199c97108655a2106452",
-            "file_count": 768
-          },
-          {
-            "name": "complete-git-blobs",
-            "sha256": "bd4846d720bd8369c97133b53338ed41340be224751f0f1d6d13394b53a82962",
-            "file_count": 768
-          },
-          {
-            "name": "upstream-attributes-checkout-model",
-            "sha256": "ccad2f1991cb838aa1c02ef13c1fb0765187370f2d38b4033a8a21cea19d16ed",
-            "file_count": 768
-          }
-        ]
-      },
       "file_count": 768,
       "backend": "cmake",
       "recipe": {
@@ -1696,6 +1703,7 @@
         "headers": [
           "include/opus/*.h"
         ],
+        "msvc_static_runtime_option": "OPUS_STATIC_RUNTIME",
         "options": {
           "OPUS_BUILD_SHARED_LIBRARY": "OFF",
           "OPUS_BUILD_TESTING": "OFF",
@@ -1724,7 +1732,37 @@
         }
       ],
       "revision": "20d68ddd27e124a046f77b27c9cc7b97e9605044",
-      "error": null
+      "error": null,
+      "revision_origin": "observed-git",
+      "source_qualification": {
+        "revision": "20d68ddd27e124a046f77b27c9cc7b97e9605044",
+        "kind": "exact-pin-complete-raw-trees-v1",
+        "representations": [
+          {
+            "name": "preserved-working-tree",
+            "sha256": "85d6724ce1a4fbb82f70749be5d32f736027fff2465f199c97108655a2106452",
+            "file_count": 768
+          },
+          {
+            "name": "complete-git-blobs",
+            "sha256": "bd4846d720bd8369c97133b53338ed41340be224751f0f1d6d13394b53a82962",
+            "file_count": 768
+          },
+          {
+            "name": "upstream-attributes-checkout-model",
+            "sha256": "ccad2f1991cb838aa1c02ef13c1fb0765187370f2d38b4033a8a21cea19d16ed",
+            "file_count": 768
+          }
+        ]
+      },
+      "observed_source_qualification": {
+        "kind": "exact-pin-complete-raw-trees-v1",
+        "revision": "20d68ddd27e124a046f77b27c9cc7b97e9605044",
+        "representation": "preserved-working-tree",
+        "source_sha256": "85d6724ce1a4fbb82f70749be5d32f736027fff2465f199c97108655a2106452",
+        "file_count": 768
+      },
+      "observed_source_sha256": "85d6724ce1a4fbb82f70749be5d32f736027fff2465f199c97108655a2106452"
     },
     {
       "id": "gpui",
@@ -1755,7 +1793,8 @@
       },
       "patches": [],
       "revision": "f8fbf11d2a36cc0e9e7d2556438108d114663500",
-      "error": null
+      "error": null,
+      "revision_origin": "observed-git"
     },
     {
       "id": "glaze",
@@ -1776,7 +1815,8 @@
       },
       "patches": [],
       "revision": "bc55f19d8d55a62b7d491eb3cb79e8de63970f5f",
-      "error": null
+      "error": null,
+      "revision_origin": "observed-git"
     },
     {
       "id": "fastnoise2",
@@ -1825,6 +1865,7 @@
       "patches": [],
       "revision": "c35d6041ce7efc05bc84e26d762f6a38d2dcc71e",
       "error": null,
+      "revision_origin": "observed-git",
       "source_qualification": {
         "revision": "c35d6041ce7efc05bc84e26d762f6a38d2dcc71e",
         "kind": "exact-pin-complete-raw-trees-v1",
@@ -1840,7 +1881,15 @@
             "file_count": 79
           }
         ]
-      }
+      },
+      "observed_source_qualification": {
+        "kind": "exact-pin-complete-raw-trees-v1",
+        "revision": "c35d6041ce7efc05bc84e26d762f6a38d2dcc71e",
+        "representation": "preserved-working-tree",
+        "source_sha256": "2fb84903f40945a23ae879b41ee01c5e82435df643c946ee8c1e090fde541cff",
+        "file_count": 79
+      },
+      "observed_source_sha256": "2fb84903f40945a23ae879b41ee01c5e82435df643c946ee8c1e090fde541cff"
     },
     {
       "id": "gpui-source",
@@ -1857,7 +1906,8 @@
         }
       ],
       "revision": "ec33059bac28d51b166edc9c76ed8009492b7a4b",
-      "error": null
+      "error": null,
+      "revision_origin": "observed-git"
     },
     {
       "id": "limboai",
@@ -1869,7 +1919,8 @@
       "recipe": null,
       "patches": [],
       "revision": "267f061c97f3a3f49115fbac24847cf0323ffef1",
-      "error": null
+      "error": null,
+      "revision_origin": "observed-git"
     },
     {
       "id": "egp-cpp-external-headers",
@@ -1916,7 +1967,7 @@
       "backend": "prebuilt-sdk",
       "archive": "duckdb-shared-libs-windows-amd64.tar.gz",
       "sha256": "d51f23831423b82418ee1d5bae324484f9fbe4a2c2424fa5b6be3392453c62ce",
-      "pin_source": "egp-gde/gde-duckdb/CMakeLists.txt",
+      "pin_source": "egp-tools/xmake/dependencies/recipes/optional.py",
       "outputs": [
         "duckdb.lib",
         "duckdb.dll",

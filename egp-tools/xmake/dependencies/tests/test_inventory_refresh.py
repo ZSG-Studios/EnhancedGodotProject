@@ -1,0 +1,286 @@
+"""Offline synthetic inventory regression; no vendor build or network access.
+
+Run on dev-server: python3 -B -m unittest discover -s
+ egp-tools/xmake/dependencies/tests -p test_inventory_refresh.py -v
+Set EGP_TEST_INVENTORY_SOURCE to a saved predecessor inventory.py for the
+expected-failure control. Every mutable fixture lives in TemporaryDirectory.
+"""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+DEPENDENCIES = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(DEPENDENCIES))
+source = Path(os.environ.get('EGP_TEST_INVENTORY_SOURCE', DEPENDENCIES / 'inventory.py'))
+spec = importlib.util.spec_from_file_location('inventory_under_test', source)
+inventory = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(inventory)
+
+PINS = {
+    'box2d': ('egp-gde/gde-box2d/box2d', 'a394b5b698e40bdd3e14f005018deb44d7630f6c'),
+    'box3d': ('egp-gde/gde-box3d/box3d', 'c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3'),
+    'opus': ('egp-gde/gde-opus/opus', '20d68ddd27e124a046f77b27c9cc7b97e9605044'),
+    'fastnoise2': ('egp-gde/gde-fastnoise2/FastNoise2', 'c35d6041ce7efc05bc84e26d762f6a38d2dcc71e'),
+}
+
+
+class RefreshTests(unittest.TestCase):
+    def fixture(self, root, library='opus'):
+        path, revision = PINS[library]
+        vendor = root / path
+        vendor.mkdir(parents=True)
+        (vendor / 'vendor.c').write_text('/* reviewed fixture */\n')
+        receipt = inventory.source_receipt(vendor)
+        policy = {'kind': 'exact-pin-complete-raw-trees-v1', 'revision': revision,
+                  'representations': [{'name': 'fixture', 'sha256': receipt['sha256'], 'file_count': 1}]}
+        row = {'id': library, 'source': path, 'source_sha256': receipt['sha256'],
+               'file_count': 1, 'revision': revision, 'source_qualification': policy}
+        readme = root / 'egp-engine/thirdparty/README.md'
+        readme.parent.mkdir(parents=True)
+        readme.write_text('# empty fixture engine vendor inventory\n')
+        bridge = root / 'egp-gde/gde-box3d/src/spaces/box3d_live_snapshot.c'
+        bridge.parent.mkdir(parents=True)
+        bridge.write_text('/* fixture bridge */\n')
+        output = root / 'egp-tools/xmake/dependencies/inventory.json'
+        output.parent.mkdir(parents=True)
+        output.write_text(json.dumps({'libraries': [row]}))
+        return output, row, {library: {'source': path, 'backend': 'cmake'}}
+
+    def refresh(self, root, recipes, revision=None):
+        location = root / 'egp-tools/xmake/dependencies/inventory.py'
+        with patch.object(inventory, '__file__', str(location)), \
+             patch.object(inventory, 'recipes', return_value=recipes), \
+             patch.object(inventory, 'git_revision', return_value={'revision': revision, 'error': None}):
+            inventory.main()
+        return json.loads(location.with_name('inventory.json').read_text())
+
+    def test_preserves_all_four_reviewed_policies_without_git_metadata(self):
+        for library in PINS:
+            with self.subTest(library=library), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                _, row, recipes = self.fixture(root, library)
+                result = self.refresh(root, recipes)
+                actual = next(r for r in result['libraries'] if r['id'] == library)
+                self.assertEqual(actual['revision'], row['revision'])
+                self.assertEqual(actual['revision_origin'], 'reviewed-registry; Git metadata unavailable')
+                self.assertEqual(actual['source_qualification'], row['source_qualification'])
+
+    def test_rejects_unreviewed_source_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output, row, recipes = self.fixture(root)
+            before = output.read_bytes()
+            (root / row['source'] / 'vendor.c').write_text('changed\n')
+            with self.assertRaises(ValueError):
+                self.refresh(root, recipes)
+            self.assertEqual(output.read_bytes(), before)
+
+    def test_rejects_revision_drift_even_when_bytes_match(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output, _, recipes = self.fixture(root)
+            before = output.read_bytes()
+            with self.assertRaises(ValueError):
+                self.refresh(root, recipes, revision='0' * 40)
+            self.assertEqual(output.read_bytes(), before)
+
+    def test_accepts_matching_git_revision(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, row, recipes = self.fixture(root)
+            result = self.refresh(root, recipes, revision=row['revision'])
+            self.assertEqual(result['libraries'][0]['revision'], row['revision'])
+
+    def test_rejects_policy_pin_path_and_count_drift(self):
+        for field in ('revision', 'source', 'file_count'):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                output, row, recipes = self.fixture(root)
+                row[field] = {'revision': '0' * 40, 'source': 'wrong/path', 'file_count': 2}[field]
+                output.write_text(json.dumps({'libraries': [row]}))
+                with self.assertRaises(ValueError):
+                    self.refresh(root, recipes)
+
+    def test_nonempty_engine_refresh_preserves_portable_registry_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output, row, recipes = self.fixture(root)
+            engine = root / 'egp-engine/thirdparty/fixture-vendor'
+            engine.mkdir()
+            (engine / 'vendor.c').write_text('/* fixture engine vendor */\n')
+            (engine / 'local.patch').write_text('fixture patch\n')
+            initial = json.loads(output.read_text())
+            initial['libraries'].append({'id': 'engine-fixture-vendor',
+                'source': 'egp-engine/thirdparty/fixture-vendor',
+                'source_sha256': inventory.source_receipt(engine)['sha256'],
+                'file_count': 2, 'revision': None})
+            output.write_text(json.dumps(initial))
+            result = self.refresh(root, recipes)
+            actual = next(r for r in result['libraries'] if r['id'] == 'engine-fixture-vendor')
+            self.assertEqual(actual['source'], 'egp-engine/thirdparty/fixture-vendor')
+            self.assertEqual(actual['patches'][0]['path'], 'egp-engine/thirdparty/fixture-vendor/local.patch')
+            self.assertEqual(result['first_party_boundaries'][1]['source'],
+                             'egp-gde/gde-box3d/src/spaces/box3d_live_snapshot.c')
+            for external in result['external_pinned_inputs']:
+                for key in ('source', 'qualification_receipt', 'cached_archive'):
+                    if external.get(key):
+                        self.assertNotIn('\\', external[key])
+            self.assertEqual(next(r for r in result['libraries'] if r['id'] == 'opus')
+                             ['source_qualification'], row['source_qualification'])
+
+    def test_exact_icu_generated_header_is_excluded_with_raw_receipt(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output, _, recipes = self.fixture(root)
+            icu = root / 'egp-engine/thirdparty/icu4c'
+            icu.mkdir()
+            (icu / 'icudt_godot.dat').write_bytes(b'fixture ICU data')
+            vendor_receipt = inventory.source_receipt(icu)
+            initial = json.loads(output.read_text())
+            initial['libraries'].append({'id':'engine-icu4c',
+                'source':'egp-engine/thirdparty/icu4c',
+                'source_sha256':vendor_receipt['sha256'], 'file_count':1, 'revision':None})
+            output.write_text(json.dumps(initial))
+            generated = icu / 'icudata.gen.h'
+            generated.write_text('/* generated from icudt_godot.dat */\n')
+            raw = inventory.source_receipt(icu)
+            result = self.refresh(root, recipes)
+            actual = next(r for r in result['libraries'] if r['id']=='engine-icu4c')
+            self.assertEqual(actual['source_sha256'], vendor_receipt['sha256'])
+            self.assertEqual(actual['file_count'], 1)
+            self.assertEqual(actual['raw_source_sha256'], raw['sha256'])
+            excluded = actual['excluded_generated_files']
+            self.assertEqual(len(excluded), 1)
+            self.assertEqual(excluded[0]['path'], 'egp-engine/thirdparty/icu4c/icudata.gen.h')
+            self.assertEqual(excluded[0]['sha256'], inventory.hashlib.sha256(generated.read_bytes()).hexdigest())
+            self.assertEqual(excluded[0]['producer'], 'egp-engine/xmake/generate.py:193')
+            self.assertEqual(excluded[0]['consumer'], 'egp-tools/xmake/dependencies/engine.lua:70')
+            # Same suffix elsewhere in ICU remains source, never a broad glob.
+            (icu / 'unreviewed.gen.h').write_text('must remain inventoried\n')
+            result = self.refresh(root, recipes)
+            actual = next(r for r in result['libraries'] if r['id']=='engine-icu4c')
+            self.assertEqual(actual['file_count'], 2)
+            self.assertNotEqual(actual['source_sha256'], vendor_receipt['sha256'])
+            # The identical basename outside ICU is likewise not excluded.
+            other = root / 'egp-engine/thirdparty/other-vendor'
+            other.mkdir()
+            (other / 'icudata.gen.h').write_text('ordinary fixture source\n')
+            result = self.refresh(root, recipes)
+            other_row = next(r for r in result['libraries'] if r['id']=='engine-other-vendor')
+            self.assertEqual(other_row['file_count'], 1)
+            self.assertNotIn('excluded_generated_files', other_row)
+
+    def test_alternate_accepted_form_preserves_reviewed_primary_identity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output, row, recipes = self.fixture(root)
+            primary = row['source_sha256']
+            (root / row['source'] / 'vendor.c').write_text('/* accepted alternate form */\r\n')
+            alternate = inventory.source_receipt(root / row['source'])
+            row['source_qualification']['representations'].append({
+                'name':'alternate-fixture', 'sha256':alternate['sha256'], 'file_count':1})
+            output.write_text(json.dumps({'libraries':[row]}))
+            result = self.refresh(root, recipes)
+            actual = next(r for r in result['libraries'] if r['id']=='opus')
+            self.assertEqual(actual['source_sha256'], primary)
+            self.assertEqual(actual['source_qualification'], row['source_qualification'])
+            self.assertEqual(actual['observed_source_sha256'], alternate['sha256'])
+            self.assertEqual(actual['observed_source_qualification']['representation'], 'alternate-fixture')
+            self.assertEqual(actual['observed_source_qualification']['source_sha256'], alternate['sha256'])
+            self.assertEqual(actual['observed_source_qualification']['revision'], row['revision'])
+
+    def test_publication_io_failure_preserves_registry_and_cleans_owned_temp(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output, _, recipes = self.fixture(root)
+            before = output.read_bytes()
+            original_open = Path.open
+            class FailingWriter:
+                def __init__(self, stream):
+                    self.stream = stream
+                def __getattr__(self, name):
+                    return getattr(self.stream, name)
+                def write(self, text):
+                    self.stream.write(text[:1])
+                    self.stream.flush()
+                    raise OSError('injected partial write')
+                def __enter__(self):
+                    return self
+                def __exit__(self, *args):
+                    self.stream.close()
+            def failing_open(path, mode='r', *args, **kwargs):
+                stream = original_open(path, mode, *args, **kwargs)
+                return FailingWriter(stream) if path == output and 'w' in mode else stream
+            def failing_dump(result, stream, **kwargs):
+                stream.write('{')
+                stream.flush()
+                raise OSError('injected partial write')
+            # Predecessor opens/truncates output directly; successor writes JSON
+            # to an owned adjacent temp. Inject failure at each actual write API.
+            with patch.object(Path, 'open', failing_open), \
+                 patch.object(inventory.json, 'dump', side_effect=failing_dump):
+                with self.assertRaisesRegex(OSError, 'injected partial write'):
+                    self.refresh(root, recipes)
+            self.assertEqual(output.read_bytes(), before)
+            self.assertEqual(list(output.parent.glob('inventory.json.*.tmp')), [])
+
+    def test_successful_publication_preserves_registry_mode(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output, _, recipes = self.fixture(root)
+            output.chmod(0o640)
+            before_mode = output.stat().st_mode & 0o777
+            self.refresh(root, recipes)
+            self.assertEqual(output.stat().st_mode & 0o777, before_mode)
+            self.assertEqual(list(output.parent.glob('inventory.json.*.tmp')), [])
+
+    def test_missing_qualified_source_does_not_erase_reviewed_policy(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output, row, recipes = self.fixture(root)
+            before = output.read_bytes()
+            (root / row['source'] / 'vendor.c').unlink()
+            (root / row['source']).rmdir()
+            with self.assertRaises(ValueError):
+                self.refresh(root, recipes)
+            self.assertEqual(output.read_bytes(), before)
+
+    def test_missing_reviewed_pin_without_policy_does_not_erase_entry(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output, row, recipes = self.fixture(root)
+            del row['source_qualification']
+            output.write_text(json.dumps({'libraries': [row]}))
+            before = output.read_bytes()
+            (root / row['source'] / 'vendor.c').unlink()
+            (root / row['source']).rmdir()
+            with self.assertRaisesRegex(ValueError, 'pinned sources are missing'):
+                self.refresh(root, recipes)
+            self.assertEqual(output.read_bytes(), before)
+
+    def test_sdk_keeps_archive_identity_distinct_from_extracted_tree(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, _, recipes = self.fixture(root)
+            sdk = root / 'sdk'
+            sdk.mkdir()
+            (sdk / 'duckdb.h').write_text('fixture SDK\n')
+            archive_digest = 'a' * 64
+            recipes['duckdb'] = {'source': 'sdk', 'backend': 'pinned-sdk', 'source_sha256': archive_digest}
+            result = self.refresh(root, recipes)
+            actual = next(r for r in result['libraries'] if r['id'] == 'duckdb')
+            self.assertEqual(actual['source_sha256'], archive_digest)
+            self.assertEqual(actual['archive_sha256'], archive_digest)
+            self.assertEqual(actual['source_tree_sha256'], inventory.source_receipt(sdk)['sha256'])
+            self.assertNotEqual(actual['source_tree_sha256'], archive_digest)
+            external = next(r for r in result['external_pinned_inputs'] if r['id'] == 'duckdb')
+            self.assertEqual(external['pin_source'], 'egp-tools/xmake/dependencies/recipes/optional.py')
+
+
+if __name__ == '__main__':
+    unittest.main()

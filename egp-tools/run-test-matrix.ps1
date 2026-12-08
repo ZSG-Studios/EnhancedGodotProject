@@ -14,7 +14,9 @@ param(
   [switch]$List,
   [string]$PackagedRuntime,
   [string]$EditorPath,
-  [string]$Xmake
+  [string]$CandidateManifestPath,
+  [string]$Xmake,
+  [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$')][string]$RuntimeNamespace
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,6 +25,88 @@ $lifecycleHelper = Join-Path $PSScriptRoot 'xmake/validation/lifecycle.ps1'
 . $lifecycleHelper
 $lifecyclePolicy = Get-EgpLifecyclePolicy
 $runtimeBuild = $null
+function Get-CandidateFileDigest([string]$Path) {
+  (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+function Assert-CandidatePhysicalPath([string]$Path) {
+  # Prepared cohorts use physical paths; refusing all links also prevents a
+  # parent-directory junction from silently moving a listed file out of scope.
+  for ($current = $Path; $current; $current = Split-Path -Parent $current) {
+    $item = Get-Item -LiteralPath $current -Force -ErrorAction Stop
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Candidate path contains a link/reparse point: $current" }
+  }
+}
+function Test-CandidateAbsolutePath($Path) {
+  $Path -is [string] -and ![string]::IsNullOrWhiteSpace($Path) -and
+    $Path -cnotmatch '[\r\n]' -and [IO.Path]::IsPathFullyQualified($Path)
+}
+function Assert-CandidateFiles($Files, [string]$Root, [bool]$Required) {
+  if ($Files -isnot [array] -or ($Required -and !$Files.Count)) { throw 'Candidate closure must be an array; project closure must be nonempty.' }
+  $comparer = if ([OperatingSystem]::IsWindows()) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
+  $seen = [Collections.Generic.HashSet[string]]::new($comparer)
+  foreach ($file in $Files) {
+    if ($file -isnot [Collections.IDictionary] -or $file.path -isnot [string] -or
+        $file.path -cnotmatch '\A[^\\:/\r\n]+(?:/[^\\:/\r\n]+)*\z' -or
+        @($file.path.Split('/') | Where-Object { $_ -in '.','..' }).Count -or
+        !$seen.Add($file.path) -or $file.sha256 -isnot [string] -or $file.sha256 -cnotmatch '\A[a-f0-9]{64}\z') {
+      throw 'Invalid or duplicate candidate relative file/hash.'
+    }
+    if ([OperatingSystem]::IsWindows() -and @($file.path.Split('/') | Where-Object {
+        $_ -match '[. ]$|[<>"|?*]' -or $_ -match '^(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)'
+      }).Count) { throw 'Candidate path has a Windows alias or reserved component.' }
+    $path = [IO.Path]::GetFullPath((Join-Path $Root $file.path))
+    $relative = [IO.Path]::GetRelativePath($Root, $path).Replace('\','/')
+    if ($relative -eq '..' -or $relative.StartsWith('../') -or [IO.Path]::IsPathRooted($relative)) { throw 'Candidate file escapes its declared root.' }
+    if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Candidate file is absent: $path" }
+    Assert-CandidatePhysicalPath $path
+    if ((Get-CandidateFileDigest $path) -cne $file.sha256) { throw "Candidate file hash changed: $path" }
+  }
+}
+function Get-ValidatedCandidate([string]$Path, [string]$ExpectedDigest, [string]$SelectedEngine, [string]$PreparedProject, [string]$RequiredPackage = '') {
+  if (!(Test-CandidateAbsolutePath $Path) -or $ExpectedDigest -cnotmatch '\A[a-f0-9]{64}\z') { throw 'Candidate manifest requires an absolute host path and lowercase SHA256.' }
+  Assert-CandidatePhysicalPath $Path
+  $raw = [IO.File]::ReadAllBytes($Path)
+  $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($raw)).ToLowerInvariant()
+  if ($digest -cne $ExpectedDigest) { throw 'Candidate manifest raw bytes changed.' }
+  $candidate = [Text.UTF8Encoding]::new($false, $true).GetString($raw) | ConvertFrom-Json -AsHashtable
+  if ($candidate -isnot [Collections.IDictionary] -or
+      !(($candidate.schema -is [int] -or $candidate.schema -is [long]) -and $candidate.schema -eq 1) -or
+      $candidate.kind -isnot [string] -or $candidate.kind -cne 'egp-validation-candidate' -or
+      $candidate.id -isnot [string] -or [string]::IsNullOrWhiteSpace($candidate.id) -or $candidate.id -cmatch '[\r\n]' -or
+      $candidate.platform -isnot [string] -or $candidate.platform -cnotin 'linux','windows' -or
+      $candidate.arch -isnot [string] -or $candidate.arch -cne 'x86_64' -or
+      $candidate.mode -isnot [string] -or $candidate.mode -cnotin 'debug','release' -or
+      $candidate.engine -isnot [Collections.IDictionary] -or $candidate.project -isnot [Collections.IDictionary] -or
+      !(Test-CandidateAbsolutePath $candidate.engine.path) -or !(Test-CandidateAbsolutePath $candidate.project.root) -or
+      $candidate.engine.sha256 -isnot [string] -or $candidate.engine.sha256 -cnotmatch '\A[a-f0-9]{64}\z') { throw 'Malformed candidate identity or root descriptors.' }
+  $comparison = if ([OperatingSystem]::IsWindows()) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+  $enginePath = [IO.Path]::GetFullPath($candidate.engine.path)
+  $projectPath = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($candidate.project.root))
+  if (!(Test-CandidateAbsolutePath $SelectedEngine) -or !(Test-CandidateAbsolutePath $PreparedProject) -or
+      ![string]::Equals($enginePath, [IO.Path]::GetFullPath($SelectedEngine), $comparison) -or
+      ![string]::Equals($projectPath, [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($PreparedProject)), $comparison)) { throw 'Candidate differs from final selected engine/prepared project.' }
+  if (!(Test-Path -LiteralPath $enginePath -PathType Leaf) -or !(Test-Path -LiteralPath $projectPath -PathType Container)) { throw 'Candidate engine/project is absent.' }
+  Assert-CandidatePhysicalPath $enginePath
+  Assert-CandidatePhysicalPath $projectPath
+  if ((Get-CandidateFileDigest $enginePath) -cne $candidate.engine.sha256) { throw 'Candidate engine bytes changed.' }
+  Assert-CandidateFiles $candidate.project.files $projectPath $true
+  if ($candidate.engine.Contains('files')) { Assert-CandidateFiles $candidate.engine.files (Split-Path -Parent $enginePath) $false }
+  if ($RequiredPackage) {
+    if (!(Test-CandidateAbsolutePath $RequiredPackage) -or !$candidate.engine.Contains('files') -or
+        !@($candidate.engine.files | Where-Object {
+          [string]::Equals([IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $enginePath) $_.path)), [IO.Path]::GetFullPath($RequiredPackage), $comparison)
+        }).Count) { throw 'Candidate engine closure must include the actual selected package PCK.' }
+  }
+  # Also detect a manifest replacement while the closure hashes were read.
+  if ((Get-CandidateFileDigest $Path) -cne $digest) { throw 'Candidate manifest changed during closure validation.' }
+  return [ordered]@{ schema=1; id=$candidate.id; sha256=$digest; platform=$candidate.platform; arch=$candidate.arch; mode=$candidate.mode }
+}
+$candidateDigest = $null
+if ($CandidateManifestPath) {
+  if (!(Test-CandidateAbsolutePath $CandidateManifestPath)) { throw 'CandidateManifestPath must be absolute on this execution host.' }
+  Assert-CandidatePhysicalPath $CandidateManifestPath
+  $candidateDigest = Get-CandidateFileDigest $CandidateManifestPath
+}
 try {
 $manifest = Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json -AsHashtable
 if ($manifest.version -ne 1 -or !$manifest.cases) {
@@ -101,6 +185,7 @@ Write-Host "Test matrix logs: $logRoot"
 
 $summary = [ordered]@{
   version = 1; runId = $runId; project = $project; seed = $Seed
+  candidate = $null
   lifecyclePolicy = $lifecyclePolicy
   lifecycleHelperSha256 = (Get-FileHash -LiteralPath $lifecycleHelper -Algorithm SHA256).Hash.ToLowerInvariant()
   controllerSha256 = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -114,7 +199,9 @@ Save-Summary
 
 if (!$SkipBuild -and !$PackagedRuntime) {
   try {
-    $runtimeBuild = & (Join-Path $PSScriptRoot 'xmake/docs/build-runtime-project.ps1') -ProjectPath $project -EditorPath $EditorPath -Xmake $Xmake -NoRestore:$NoRestore
+    $buildOptions = @{}
+    if ($RuntimeNamespace) { $buildOptions.RuntimeNamespace = $RuntimeNamespace }
+    $runtimeBuild = & (Join-Path $PSScriptRoot 'xmake/docs/build-runtime-project.ps1') -ProjectPath $project -EditorPath $EditorPath -Xmake $Xmake -NoRestore:$NoRestore @buildOptions
     $project = $runtimeBuild.RuntimeProject
     $engine = $runtimeBuild.Editor
     $workingDirectory = $project
@@ -131,6 +218,20 @@ if (!$SkipBuild -and !$PackagedRuntime) {
     Save-Summary
     Write-Warning $_
     exit 2
+  }
+}
+
+$requiredCandidatePackage = if ($PackagedRuntime) { $pack } else { $null }
+# Final build/staging resolution above may replace both inputs. Bind only now,
+# before any physical role, and preserve a terminal rejection summary on drift.
+if ($CandidateManifestPath) {
+  try {
+    $summary.candidate = Get-ValidatedCandidate $CandidateManifestPath $candidateDigest $engine $project $requiredCandidatePackage
+    Save-Summary
+  } catch {
+    $summary.status = 'candidate-failed'
+    Save-Summary
+    throw
   }
 }
 
@@ -444,6 +545,19 @@ foreach ($id in $Case) {
       Write-Host "[matrix] $id $modeName #$iteration $($result.status) $($result.reason)"
       Save-Summary
     }
+  }
+}
+
+# Invoke-Case has completed role cleanup for every row. No successful terminal
+# summary may outlive a changed manifest, engine or reviewed project closure.
+if ($CandidateManifestPath) {
+  try {
+    $terminalCandidate = Get-ValidatedCandidate $CandidateManifestPath $candidateDigest $engine $project $requiredCandidatePackage
+    if (($terminalCandidate | ConvertTo-Json -Compress) -cne ($summary.candidate | ConvertTo-Json -Compress)) { throw 'Candidate identity changed during execution.' }
+  } catch {
+    $summary.status = 'candidate-failed'
+    Save-Summary
+    throw
   }
 }
 

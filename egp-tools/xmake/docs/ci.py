@@ -212,19 +212,21 @@ def run(args):
                'remaining': 'A configured graph/guard is not compiler or platform acceptance.'}
     lane = args.profile if native else 'tools/'+target
     configuration_run = uuid.uuid4().hex
-    logdir = root / '.egp-data/logs/xmake/ci' / lane
+    logdir = root / '.egp-data/logs/xmake/ci' / lane / configuration_run
     receipt['variant'] = variant if template else 'engine-tests' if internal else 'engine' if native else None
     receipt['configdir'] = str(root/'.egp-data/cache/xmake/ci-config'/lane/configuration_run)
     receipt['artifact_route'] = 'mono-template' if template else 'internal-test-binary' if internal else 'verified-editor-bundle' if native else None
     receipt['native_runtime'] = 'not scheduled' if native else None
     logdir.mkdir(parents=True,exist_ok=True)
     record = logdir / (target + '.json')
+    receipt['receipt_path'] = str(record)
     if args.plan:
         receipt['state'] = 'PLAN_ONLY';record.write_text(json.dumps(receipt,indent=2)+'\n');print(json.dumps(receipt));return 0
     env = dict(os.environ, XMAKE_CONFIGDIR=receipt['configdir'],
                XMAKE_GLOBALDIR=str(root/'.egp-data/cache/xmake/ci-global'), EGP_BUILD_OWNER='CI',
                XMAKE_COLORTERM='nocolor', NO_COLOR='1')
-    receipt['results'] = []
+    receipt.update(state='WORKING', results=[])
+    record.write_text(json.dumps(receipt,indent=2)+'\n')
     for index, command in enumerate(commands):
         log = logdir / (target + '-' + str(index) + '.log')
         with log.open('w') as stream:
@@ -233,6 +235,8 @@ def run(args):
         record.write_text(json.dumps(receipt,indent=2)+'\n')
         print(log.read_text(),end='')
         if child.returncode:
+            receipt.update(state='FAILED_COMMAND', exit=child.returncode)
+            record.write_text(json.dumps(receipt,indent=2)+'\n')
             return child.returncode
     if native:
         try:

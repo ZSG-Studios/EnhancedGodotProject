@@ -1,0 +1,27 @@
+using System.Text.Json;
+using Gde.Generated;
+using Godot;
+var rows = new List<object>();
+int failures=0;
+void Check(string name, Func<bool> check) {
+ try { if(!check()) throw new Exception("Assertion failed"); rows.Add(new {name,status="PASS"}); }
+ catch(Exception e) { failures++;rows.Add(new{name,status="FAIL",error=e.ToString()}); }
+}
+Check("null",()=>GdeExtensionObject.Wrap<OpusCodec>(null)==null);
+Check("wrong-class",()=>GdeExtensionObject.Wrap<OpusCodec>(new GodotObject("Node","Object"))==null);
+Check("sibling-class",()=>GdeExtensionObject.Wrap<OpusCodec>(new GodotObject("OtherCodec","Object"))==null);
+Check("exact-class",()=>GdeExtensionObject.Wrap<OpusCodec>(new GodotObject("OpusCodec","Object"))?.Native.IsClass("OpusCodec")==true);
+Check("native-subclass",()=>GdeExtensionObject.Wrap<OpusCodec>(new GodotObject("DerivedCodec","OpusCodec","Object"))?.Native.IsClass("DerivedCodec")==true);
+Check("base-wrapper",()=>GdeExtensionObject.Wrap<GdeExtensionObject>(new GodotObject("Node","Object"))!=null);
+Check("unknown-wrapper",()=>GdeExtensionObject.Wrap<CustomWrapper>(new GodotObject("Node","Object"))==null);
+File.WriteAllText(args[0],JsonSerializer.Serialize(new {status=failures==0?"PASS":"FAIL",total=rows.Count,failures,cases=rows},new JsonSerializerOptions {WriteIndented=true}));
+return failures==0?0:1;
+sealed class CustomWrapper(GodotObject native) : GdeExtensionObject(native) {}
+namespace Godot {
+ public class GodotObject(params string[] classes) {
+    public bool IsClass(string name)=>classes.Contains(name);
+    public Variant Call(string method,params Variant[] args)=>default;
+ }
+ public readonly struct Variant(GodotObject? native) { public GodotObject? AsGodotObject()=>native; }
+ public static class ClassDB { public static Variant Instantiate(string name)=>new(new GodotObject(name,"Object")); }
+}

@@ -1,181 +1,156 @@
-# EnhancedGodotProject — Vulkan-only
+# EnhancedGodotProject
 
-EnhancedGodotProject (EGP) is a desktop Godot fork with C#/.NET 10, shared native
-addons and integration tools. First-party engine, SDK, addon and packaging work
-uses the root `xmake.lua` entrypoint. Third-party libraries retain their own build
-systems behind pinned xmake adapters.
+EnhancedGodotProject (EGP) is a desktop Godot fork and integration workspace for C# and native C++ applications. It combines a Vulkan renderer, a matching .NET SDK, physics and gameplay integrations, and receipt-bound build and validation tools.
 
-This guide accompanies the reviewed xmake source selection. [MODULES.md](MODULES.md)
-records its exact engine, addon, binding, documentation and website revisions;
-the integration Git tree binds the corresponding child gitlinks. Historical refs
-and artifact hashes are not replacement commit IDs. GitHub Actions are
-intentionally disabled. Hosted CI is not a release requirement and no hosted-CI
-result is claimed.
+The current code integrates these systems through the engine, GDExtensions and managed libraries. A separate architecture plan moves first-party features into engine-owned modules and services. This README distinguishes those implemented foundations from that planned migration.
 
-## Build entrypoints
+## Supported profile
 
-Use the project-pinned xmake 3.1.3 and the matching .NET SDK/package inputs.
-Linux requires its native C/C++ toolchain; Windows requires x64 Visual Studio C++
-tools and the matching Windows SDK. Python and zstandard support source staging;
-CMake/Ninja are vendor backend prerequisites. Sphinx and frozen Jekyll dependencies
-are needed only for their explicit documentation/website targets.
-
-A published EGP baseline host used GCC 16.2.1, CMake 4.3.0, Ninja 1.13.2, .NET SDK
-10.0.115, Python 3.15.2 and zstandard 0.25.0. These are recorded host versions,
-not evidence that another platform or arbitrary toolchain is qualified. Follow
-exact source/package pins rather than upgrading dependencies to match examples.
-
-Build an explicit target. The default prints help instead of starting every
-expensive build.
-
-| Target | Responsibility |
+| Area | Current contract |
 | --- | --- |
-| `egp-editor` | Hash-verified matching editor and GodotSharp bundle; no live installation |
-| `egp-engine` | Native Mono editor or explicitly selected Debug/Release template |
-| `egp-engine-console` | Matching Windows console launcher |
-| `egp-export-plan` / `egp-export-execute` | Receipt-bound Linux/Windows Mono package planning / isolated export |
-| `egp-sdk` | Matching managed API assemblies, editor tooling and .NET SDK packages |
-| `egp-base` | Required addon profile in an isolated destination |
-| `egp-addon-<module>` | One addon and its pinned native dependencies |
-| `egp-native-tests` | Socket-free native fixtures |
-| `egp-validation` | Explicit validation selection; platform gates still apply |
-| `egp-project` | Managed project consumer build |
-| `egp-project-import` | Build and import an isolated managed consumer |
-| `egp-addon-bindings` | Generate native addon wrappers with the matching editor |
-| `egp-sdk-source-generator-tests` | Linux or explicitly admitted WindowsServer SDK generator tests |
-| `egp-docs` / `egp-website` | Sphinx / frozen Jekyll build; no deployment |
+| Platforms | Linux x86_64 and Windows x64 |
+| Graphics | Vulkan with Forward+ |
+| Headless work | Explicit dummy rendering method and driver |
+| Managed applications | Godot 4.8 Mono, .NET SDK 11.0.100 and CLR 11.0.0; stable 11.0 patch policy |
+| First-party build entrypoint | Root `xmake.lua`, using the pinned xmake 3.1.3 tool |
+| Languages | C# and native C++; Luau integration belongs to the planned core architecture |
 
-For a qualified source/configuration, build `egp-editor`, then `egp-base` and
-`egp-addon-bindings`. The editor target composes the matching native editor and
-GodotSharp bundle. A bare native engine binary is insufficient for managed/API
-consumers. Use the bundle, SDK and addon-prefix receipts to select physical
-matching artifacts; a populated output directory alone is not acceptance.
+Mobile, web, macOS, OpenGL/Compatibility, Direct3D 12 and Metal are outside this profile. GDScript and the retired rendering/networking paths are not application dependencies of this fork. Headless results and graphical results have separate acceptance gates.
 
-First-party orchestration must not invoke retired SCons/CMake/Make/Rake graphs.
-The .NET compiler and product metadata (`.csproj`, `.props`, `.targets` and pinned
-package manifests) remain required; xmake owns their orchestration.
+A source commit identifies code. A usable editor or exported application also needs compatible native binaries, GodotSharp assemblies, SDK packages, generated addon bindings, runtime dependencies and their verification receipts. Qualification belongs to that exact cohort and platform.
 
-## Templates
+## Implemented systems
 
-`egp_engine_target=editor` is the default. Select `template_debug` with
-`-m debug`, or `template_release` with `-m release`. Both template profiles are
-Mono builds with tools disabled and separate native output directories.
+The existing integration separates rendering, simulation, state and transport so that projects can compose them explicitly:
 
-From the workspace root, with the pinned xmake executable available:
+| System | Present implementation and boundary |
+| --- | --- |
+| Engine and rendering | Godot scene/resource/editor infrastructure and the shared Vulkan RenderingDevice path. Platform code supplies native windows and surfaces. |
+| Managed runtime and tooling | Mono hosting, GodotSharp, editor tooling, SDK packages and source generators. Compiler, analyzer and runtime products keep their own identities. |
+| Physics | Box2D and Box3D integrations provide physics servers and native APIs. BoxLN supplies managed prediction/rollback integration. |
+| ECS | Friflo ECS and its Godot integration provide managed entity/state facilities. Projects retain explicit simulation and scene-projection responsibilities. |
+| Transport and replication | LiteNetLib/LiteEntitySystem integration and the Friflo-LiteNet bridge connect transport, entity replication and project logic. |
+| Behaviour and audio | LimboAI and Opus are part of the required base addon profile. |
+| Optional integrations | Glaze, FastNoise2 and GPUI have explicit prerequisites and checks. DuckDB is currently a Windows x64 option. |
+| Native addon interfaces | The pinned EGP-CPP fork, generated from the matching engine API, supports GDExtensions. The addon API dump feeds the C# wrapper generator. |
 
-```bash
-export DOTNET_CLI_TELEMETRY_OPTOUT=1
-export XMAKE_CONFIGDIR="$PWD/.egp-data/cache/xmake/template-release"
+These are present integration layers. Their existence does not make them engine-core ECS services or establish every optional feature on every platform. The module inventories and individual contracts live in [EGP-GDE](https://github.com/ZSG-Studios/EGP-GDE) and [DEPENDENCIES.md](DEPENDENCIES.md).
+
+Godot Nodes and resources continue to provide scene/editor behaviour. ECS data, physics stepping, replication and scene projection require explicit ownership and ordering; an addon host Node is not an engine-wide world scheduler. Native object, RID, managed wrapper and callback lifetimes remain part of those boundaries.
+
+## Workspace architecture
+
+| Path | Responsibility |
+| --- | --- |
+| `egp-engine` | Engine, editor, Mono templates and managed SDK sources |
+| `egp-gde` | First-party addons, managed bridges, addon tests and nested vendor pins |
+| `egp-gde/godot-cpp` | Pinned EGP-CPP native binding fork |
+| `egp-tools` | Build orchestration, dependency adapters, code generation, validation and packaging |
+| `egp-project` | Integration application and demos |
+| `egp-validation` | Isolated fixture projects, validation overlays and source-backed checks |
+| `egp-docs` / `egp-website` | Documentation and website source |
+| `.egp-data` | Local generated build, cache, API, glue, log and disposable consumer data |
+
+The root Git tree records exact child gitlinks. [MODULES.md](MODULES.md) records their source roles and selected revisions; [DEPENDENCIES.md](DEPENDENCIES.md) retains dependency history and attribution. Keep these source identities separate from artifact content hashes and runtime receipts.
+
+## Why xmake owns orchestration
+
+Root xmake targets coordinate first-party native compilation, SDK generation, addon installation, managed consumers, documentation and export packaging. Explicit targets keep a small consumer change from implicitly rebuilding every engine and vendor product.
+
+Third-party libraries retain their native build systems behind pinned adapters. CMake and Ninja remain valid vendor backends; the .NET compiler, `.csproj`, `.props`, `.targets`, analyzers and package manifests remain product inputs. This preserves upstream build behaviour and license boundaries while giving first-party work one dependency graph and one place to select outputs.
+
+Build outputs, generated bindings and private caches stay outside source trees. A matching editor generates the engine API and Mono glue; the installed addon profile generates its own extension API and wrappers. Generated files from another platform, feature profile or SDK version cannot be substituted merely because their filenames match.
+
+| Public target | Purpose |
+| --- | --- |
+| `egp-help` | List explicit build entrypoints |
+| `egp-engine` | Native Mono editor or selected template profile |
+| `egp-editor` | Matching editor and GodotSharp bundle |
+| `egp-sdk` | Managed API, tooling, analyzers and SDK packages |
+| `egp-base-native` / `egp-base` | Required native profile and complete managed/native base profile |
+| `egp-addon-bindings` | Wrappers for the selected installed addon profile |
+| `egp-project` | Managed consumer compilation and package checks |
+| `egp-project-import` | Explicit isolated consumer import |
+| `egp-native-tests` / `egp-quality-regressions` | Selected native fixtures and registered source/tool checks |
+| `egp-export-plan` / `egp-export-execute` | Receipt-bound package planning and real export |
+| `egp-docs` / `egp-website` | Documentation/site builds; publication and deployment are separate |
+
+## Build and validation pipeline
+
+Development and Git operations use the working checkout. Native compilation, SDK/addon/helper builds, editor import, headless CPU tests, transport tests and exports run on the configured build server. The configured Windows Server runs the native Windows x64 toolchain on NTFS and a clean Fedora WSL2 environment for Linux builds. Linux source, build and cache trees stay on the distribution's ext4 filesystem; Windows source and outputs stay on NTFS. This preserves each toolchain's path, case, permission and file-update semantics and avoids compiling Linux trees through a Windows-mounted filesystem.
+
+Each job receives frozen source and dependency selectors, isolated configuration/cache/output directories and a recorded owner. Results retain command arguments, tool/configuration identities, logs, exit status and artifact hashes. Compatible incremental objects can be reused when their inputs match. An active producer or loaded artifact stays with its owner through completion or a safe handoff.
+
+The supported build-server profile exposes all 32 logical CPUs and OS-managed memory; the Linux environment retains its observed OS/WSL ceilings. This workflow imposes no fixed single-linker limit, application memory cap or synthetic memory-reservation gate. Toolchain and dependency changes remain explicit, separately qualified changes.
+
+Run configuration commands on the selected build host. For example, a Linux editor profile uses a private generated root:
+
+```sh
+export XMAKE_CONFIGDIR="$PWD/.egp-data/config/linux-debug"
 export XMAKE_GLOBALDIR="$PWD/.egp-data/cache/xmake/global"
-export NUGET_PACKAGES="$PWD/.egp-data/cache/nuget/packages"
-xmake f -p linux -a x86_64 -m release --egp_engine_target=template_release --egp_graphics=vulkan --egp_mono=y --egp_generated_root="$PWD/.egp-data/tests/template-release/.egp-data"
-xmake build -j"$(nproc)" --linkjobs=1 egp-engine
+xmake f -p linux -a x86_64 -m debug \
+  -o "$PWD/.egp-data/work/linux-debug/build" \
+  --egp_graphics=vulkan --egp_mono=y \
+  --egp_generated_root="$PWD/.egp-data/work/linux-debug/.egp-data"
+xmake build -j"$(getconf _NPROCESSORS_ONLN)" egp-editor
 ```
 
-Use separate configuration and output namespaces for each platform/mode. Windows
-uses `-p windows -a x64 --egp_graphics=vulkan` and also builds
-`egp-engine-console`; its native and console artifacts must share a qualified
-producer receipt. Template production does not rebuild or qualify a matching SDK
-by itself.
+Use a separate configuration/output namespace for Windows, with `-p windows -a x64`, and its qualified x64 compiler/SDK environment. Build `egp-base` and `egp-addon-bindings` against the matching editor/API/bundle when preparing an application cohort. No target installs into a live application by default.
 
-Remote orchestration requires explicit `--egp_remote_ssh_host=<alias-or-DNS-host>`
-and `--egp_remote_ssh_config=/absolute/path/to/ssh_config` options. Direct Python
-invocation uses `--ssh-host` and `--ssh-config`. Keep user/port/key settings in the
-external SSH configuration; strict host-key checking remains enabled. There is
-no fallback to a developer's personal host or configuration. The remote scheduler
-default is `auto`, resolved from the selected host's native logical processors;
-explicit supported overrides remain available. Configure saved projects with
-`--egp_remote_jobs=auto` to replace an older cached count. Remote configure/build
-entrypoints enable run-local memory admission: a verified Job Object tree cap,
-live available-memory checks, conservative compiler reservations and serial links.
-Reserve at least the larger of 2 GiB or 10% of physical RAM; scheduler slots do not
-guarantee that every core can run a memory-heavy compiler simultaneously. Keep
-nested vendor backends from multiplying the host-sized scheduler.
+For an existing qualified bundle, the public managed-consumer path can avoid another native/SDK producer:
 
-Linux production builds can use the stdlib-only cgroup/admission wrapper
-[`linux_full_build_resources_20261206.py`](egp-tools/xmake/linux_full_build_resources_20261206.py).
-`prepare` creates run-local compiler launchers and prints the required xmake
-configuration flags; configure and build through its `run` mode with the same
-unique state directory. It enforces a measured user-scope memory limit and zero
-swap, without changing host-wide settings. A host-sized `-j` alone is not a memory
-limit.
+```sh
+export XMAKE_CONFIGDIR="$PWD/.egp-data/config/consumer"
+export XMAKE_GLOBALDIR="$PWD/.egp-data/cache/xmake/global"
+xmake f -p linux -a x86_64 -m debug \
+  -o "$PWD/.egp-data/work/consumer/build" \
+  --egp_editor=/absolute/verified/bundle/bin/godot \
+  --egp_managed_bundle_receipt=/absolute/verified/bundle/bundle-receipt.json \
+  --egp_generated_root="$PWD/.egp-data/work/consumer/.egp-data"
+xmake build -j"$(getconf _NPROCESSORS_ONLN)" egp-project
+```
 
-## Receipt-bound Mono export
+The receipt must authenticate the selected editor and current SDK package family. Same-version package caches are isolated and their extracted compiler inputs are checked. Changing a package, native API, selected addon or prepared consumer requires a new input identity and the affected checks.
 
-Configure `--egp_export_request=/absolute/path/request.json`, then run
-`xmake build egp-export-plan` before `xmake build egp-export-execute`.
-The wrapper `egp-tools/export-test-package.ps1` accepts
-`-RequestPath /absolute/path/request.json -Action plan`; execution is explicit.
-Run Linux import/export and package CPU checks on a Linux scratch host. Run
-Windows builds, import/export and package CPU checks on the WindowsServer build
-host; do not launch these headless workflows on a GPU desktop.
+Template profiles use `egp_engine_target=template_debug` with debug mode or `template_release` with release mode. Their genuine outputs, selected platform dependencies and managed package closure enter the export receipt. A native template build alone is not an exported application's runtime acceptance.
 
-Every Mono request, including same-platform inputs, requires a hash-pinned
-`compatibility_receipt`. It binds the actual editor, matching SDK, template,
-profile, source/Mono inputs and native method/type evidence. Matching version
-strings or source labels alone do not establish compatibility. Windows requests
-also bind the matching console launcher.
+### Physical graphics acceptance
 
-Supply a physical project manifest, native platform/mode producer receipts,
-genuine mode-matched libraries, the exact offline NuGet package hash manifest and
-required redistribution notices. Debug libraries must not be renamed as Release
-inputs. Use only an immutable, qualified proof/helper cohort. Export planning,
-compilation, package contents and actual packaged runtime are separate checks.
+Physical GPU hosts consume immutable server-built binaries, matching symbols, managed/runtime files, addons, fixtures and guard helpers. Linux graphics runs use the designated Linux GPU host; Windows graphics runs use the designated Windows GPU host. They do not compile helpers, import projects, run CPU suites or create exports as a shortcut.
 
-## Generated data and platform boundaries
+Visible runs select `--rendering-method forward_plus --rendering-driver vulkan`. Guarded tests require NoFocus before window creation, denial/observation of sockets including loopback, exact executable identity and owned process/window cleanup. Numerical pixel/readback checks, Vulkan validation, native-window lifecycle and full diagnostic logs are separate from a process returning zero.
 
-Keep builds in `.egp-data/build`, dependency/package caches in `.egp-data/cache`,
-scratch consumers in `.egp-data/tests` and logs in `.egp-data/logs`. For an isolated
-build, `egp_generated_root` names an absolute project `.egp-data` directory;
-source paths remain separate. Match the explicit `-o` build directory and keep
-configuration, global, temporary and restore state under the generated namespace.
-Verify evaluated callback paths before remote addon or SDK operations. No default
-target installs into a running game.
+Headless CPU work selects `--headless --rendering-method dummy --rendering-driver dummy`. RenderingDevice fixtures that create an explicit software Vulkan device record that device separately. Neither dummy execution nor software-device success replaces physical Vulkan qualification.
 
-Graphical projects use Forward+ (`renderer/rendering_method="forward_plus"`) with
-one Vulkan driver (`rendering_device/driver="vulkan"`). Mobile and alternate
-graphics backends are unsupported. The common project settings apply to every
-platform; redundant platform driver overrides are unnecessary.
+Native compilation, SDK compilation, helper checks, managed consumers, normal-editor graphics, genuine export and packaged runtime/GPU checks retain distinct receipts. Reuse unchanged evidence with an explicit input join; keep required changed-boundary and product gates open until they actually pass. Authored platform skips remain visible. GitHub Actions is intentionally disabled for this workflow; source pushes do not imply hosted validation, site deployment or downstream activation.
 
-Linux and Windows are the only supported platforms and use Vulkan exclusively.
-macOS platform support and KosmicKrisp packaging are removed.
-Slang will target SPIR-V after the fresh Vulkan baseline is tested.
-The headless dummy driver remains available for dedicated servers and fixtures.
+## Planned engine-core foundations
 
-Use a WindowsServer producer for all Windows compilation and headless CPU tests,
-including native/managed/internal tests, editor imports, network fixtures and
-packaged runtimes. Windows desktop hosts are reserved for Vulkan GPU testing using
-immutable server-built engine/runtime bundles, matching EXE/PDB and prebuilt
-guard helpers. Never compile a missing helper on the GPU desktop. Keep GPU runs
-socket-free, including loopback, with NoFocus before launch and strict kernel/job
-cleanup. GPU-bound admission and read-only artifact checks are permitted.
+The next architecture target is to make first-party features engine-owned built-in modules and services, with shared world/lifetime/scheduling contracts. It is a design and migration programme, not a feature obtained by renaming an addon or changing the build graph.
 
-Preserve active sessions and immutable loaded binaries; use verified physical
-copies for downstream projects. Independent isolated tests may run alongside
-builds when actual resources permit. Shared source/output mutation still has one
-owner and requires a safe handoff.
+| Foundation | Planned responsibility |
+| --- | --- |
+| Core types and capability registry | Typed handles, generation/epoch rules, feature identity, error/value/buffer ownership and readiness states |
+| World and runtime services | Engine-owned world lifecycle, service instances, command buffers and explicit simulation phases |
+| ECS/scene integration | Stable entity/object relationships, scene projection, prefab/persistence/streaming and fixed-step ownership |
+| Built-in feature modules | A single canonical registration/implementation for migrated first-party features while preserving vendor APIs, pins and notices |
+| Public C ABI | A versioned engine-wide service boundary with explicit capability, handle, allocator and lifetime contracts |
+| Generated language frontends | Consistent Luau, C# and C++ interfaces/types from one reviewed operation/type description |
 
-## Qualification status
+The existing GDExtension C interface and generated addon wrappers remain current integration mechanisms. The planned public C ABI is a broader engine-service contract. Current GodotSharp/source generation and EGP-CPP bindings do not establish that future ABI or a shipped Luau runtime.
 
-EGP main combines the Vulkan-only source with subsequent EGP fixes, preserving
-both genuine histories and exact nested source pins. The original Vulkan
-candidate passed scoped Linux and Windows native/core, functional, demo and
-window-lifecycle checks. Those immutable artifacts retain their producer
-identities; they are not builds of this later merged source.
+The rationale is shared authority: one simulation scheduler, one physics owner per world, one feature/type registry and explicit native/managed lifetimes. Scene, editor, rendering, serialization, exported startup and language bindings must agree on those contracts. A C boundary alone cannot turn managed ECS/transport implementations into a native backend or remove their runtime dependencies.
 
-Merged-boundary source and tool checks are recorded separately. New native
-artifacts and broad graphics/package acceptance must bind their exact merged
-source, configuration and dependencies. Prior GPU results do not establish a
-merged-source runtime pass. Publication is authorized; GitHub Actions remain
-disabled. Website deployment and live-project activation are not assigned.
+Migration therefore needs per-feature implementation, generated API compatibility, lifecycle/reload and persistence checks, and supported platform/package qualification. Existing scene/rendering behaviour and required attribution remain constraints. The current addon/runtime profile remains separately usable while those foundations are implemented and verified.
 
-## Source layout and future architecture
+## Checkout and worktree boundaries
 
-`egp-engine` owns engine/editor/SDK source; `egp-gde` owns addons and bindings;
-`egp-tools` owns shared integration tools; `egp-project` owns Signal Recovery;
-`egp-docs` and `egp-website` own documentation and website source.
+Work in the repository/worktree assigned to the change. Check `git rev-parse --show-toplevel`, `git status` and `git worktree list` before editing. Keep canonical development sources, isolated source-review worktrees and immutable build snapshots distinct; preserve their starting changes and active consumers.
 
-The xmake replacement covers the existing engine/SDK/addon profile. A future
-built-in-module/ECS/scene architecture is a separate implementation plan. Changing
-build entrypoints does not implement or qualify that architecture. Preserve
-accepted profiles until a separately qualified replacement exists.
+Publish child commits before advancing root gitlinks. A downstream application owns physical installation, application acceptance, activation and retirement of its previous inactive installation. Repository publication does not switch a running application or qualify a different artifact.
+
+## Attribution and redistribution
+
+The integration repository's [LICENSE](LICENSE) applies to its owned source. Engine, binding, addon, managed package and vendor components retain their respective licenses and notices. Keep upstream history, exact dependency pins and required attribution with redistributed outputs. Optional or locally available dependencies can carry additional redistribution conditions.
+
+Keep generated binaries, caches, credentials, private host configuration, paid/private assets and internal coordination records outside public source. Website source publication and website deployment have separate scopes.

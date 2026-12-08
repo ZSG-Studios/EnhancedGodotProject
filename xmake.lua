@@ -21,6 +21,7 @@ local components = {
     "egp-gde/xmake.lua",
     "egp-tools/xmake/managed/xmake.lua",
     "egp-tools/xmake/validation/xmake.lua",
+    "egp-tools/xmake/validation/quality.lua",
     "egp-tools/xmake/remote/xmake.lua",
     "egp-tools/xmake/docs/ecosystem.lua",
     "egp-tools/xmake/packaging/xmake.lua",
@@ -49,11 +50,12 @@ target("egp-help")
         print("  egp-sdk           Matching managed API/tools/SDK")
         print("  egp-base          Required addons (isolated outputs)")
         print("  egp-native-tests  Socket-free native fixtures")
+        print("  egp-quality-regressions  Explicit selected server-only quality checks")
         print("  egp-project       Managed project consumer")
         print("  egp-fbx2gltf / egp-fbx2gltf-install  Windows x64 converter")
         print("  egp-project-import  Build and import an isolated consumer")
-        print("  egp-sdk-source-generator-tests  Explicit Linux SDK tests")
+        print("  egp-sdk-source-generator-tests  Eligible native-host SDK generator tests")
         print("  egp-docs / egp-website  External documentation/site compilers")
-        print("Migration status and prerequisites: README.md and .egp-data/coordination/XMAKE-MIGRATION.md")
+        print("Migration status and prerequisites: README.md and MODULES.md")
     end)
 target_end()

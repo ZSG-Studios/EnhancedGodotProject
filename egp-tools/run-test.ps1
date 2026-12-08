@@ -1,14 +1,16 @@
+#Requires -Version 7.2
 param(
   [Parameter(Mandatory = $true)][string]$Scene,
   [ValidateRange(1, 2147483647)][int]$FrameCap = 3000,
   [switch]$SkipBuild,
   [switch]$RuntimeOnly,
-  [ValidateRange(0, 2147483)][int]$TimeoutSeconds = 0,
+  [ValidateRange(1, 86400)][int]$TimeoutSeconds = 120,
   [string]$Python = $(if ($env:OS -eq "Windows_NT") { "python" } else { "python3" }),
   [string]$LogPath,
   [string]$ProjectPath,
   [string]$EditorPath,
-  [string]$Xmake
+  [string]$Xmake,
+  [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$')][string]$RuntimeNamespace
 )
 
 # Build the C# project and run a scene in the resolved project.
@@ -30,7 +32,9 @@ if (-not $scenePath.StartsWith($projectPrefix, [StringComparison]::OrdinalIgnore
 }
 if (-not $SkipBuild) {
   try {
-    $runtimeBuild = & (Join-Path $PSScriptRoot 'xmake/docs/build-runtime-project.ps1') -ProjectPath $project -EditorPath $EditorPath -Xmake $Xmake
+    $buildOptions = @{}
+    if ($RuntimeNamespace) { $buildOptions.RuntimeNamespace = $RuntimeNamespace }
+    $runtimeBuild = & (Join-Path $PSScriptRoot 'xmake/docs/build-runtime-project.ps1') -ProjectPath $project -EditorPath $EditorPath -Xmake $Xmake @buildOptions
     $project = $runtimeBuild.RuntimeProject
     $EditorPath = $runtimeBuild.Editor
     $projectPrefix = $project + [IO.Path]::DirectorySeparatorChar
@@ -77,41 +81,31 @@ try {
   $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
   $info.WorkingDirectory = $project
   $nativeArguments = [Collections.Generic.List[string]]::new()
-  foreach ($arg in @('--headless', '--verbose', '--path', $project, '--log-file', $LogPath, '--quit-after', "$FrameCap", $resource)) { $nativeArguments.Add($arg) }
+  foreach ($arg in @('--headless', '--rendering-method', 'dummy', '--rendering-driver', 'dummy', '--verbose', '--path', $project, '--log-file', $LogPath, '--quit-after', "$FrameCap", $resource)) { $nativeArguments.Add($arg) }
   if ($RuntimeOnly) { $nativeArguments.Add('--'); $nativeArguments.Add('--runtime-only') }
   foreach ($arg in @($ownedLauncher, '--timeout-seconds', "$TimeoutSeconds", '--receipt', $treeReceiptPath, '--', $engine)) { $info.ArgumentList.Add($arg) }
   foreach ($arg in $nativeArguments) { $info.ArgumentList.Add($arg) }
   $sources = [ordered]@{ controller = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant(); helper = (Get-FileHash -LiteralPath $lifecycleHelper -Algorithm SHA256).Hash.ToLowerInvariant(); launcher = (Get-FileHash -LiteralPath $ownedLauncher -Algorithm SHA256).Hash.ToLowerInvariant() }
   $process = [Diagnostics.Process]::new(); $process.StartInfo = $info
   $streams = @()
-  $started = $false
   $timedOut = $false
   try {
     $streams += [IO.File]::Open($stdoutPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
     $streams += [IO.File]::Open($stderrPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
     if (!$process.Start()) { throw 'Unable to start test editor.' }
-    $started = $true
     $copies = @($process.StandardOutput.BaseStream.CopyToAsync($streams[0]), $process.StandardError.BaseStream.CopyToAsync($streams[1]))
-    if ($TimeoutSeconds -gt 0 -and !$process.WaitForExit(($TimeoutSeconds + 30) * 1000)) {
-      $timedOut = $true
-      # Terminate only this runner's owned native process and its descendants.
-      try { $process.Kill($true) } catch [InvalidOperationException] { if (!$process.HasExited) { throw } }
-      if (!$process.WaitForExit(10000)) { throw 'Timed-out native process did not terminate.' }
-    } else {
-      $process.WaitForExit()
-    }
+    # owned_runtime.py alone owns the native deadline and descendant cleanup.
+    # Wait for its bounded completion; do not add a competing native tree killer.
+    $process.WaitForExit()
     if (![Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]$copies, 10000)) { throw 'Owned-runtime streams did not drain after launcher terminal.' }
     $ownedExit = $process.ExitCode
   } finally {
-    if ($started -and !$process.HasExited) {
-      $process.Kill($true)
-      if (!$process.WaitForExit(10000)) { throw 'Owned native process did not terminate during cleanup.' }
-    }
     foreach ($stream in $streams) { $stream.Dispose() }
     $process.Dispose()
   }
   foreach ($path in @($stdoutPath, $stderrPath)) { Get-Content -LiteralPath $path | ForEach-Object { Write-Host $_ } }
   $lifecycle = Get-EgpLifecycleEvidence -LogPath @($LogPath, $stdoutPath, $stderrPath) -RequireVerbose
+  $physical = Get-EgpPhysicalEvidence -LogPath @($LogPath, $stdoutPath, $stderrPath)
   $sourceStable = $sources.controller -ceq (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant() -and $sources.helper -ceq (Get-FileHash -LiteralPath $lifecycleHelper -Algorithm SHA256).Hash.ToLowerInvariant() -and $sources.launcher -ceq (Get-FileHash -LiteralPath $ownedLauncher -Algorithm SHA256).Hash.ToLowerInvariant()
   $tree = Get-Content -LiteralPath $treeReceiptPath -Raw | ConvertFrom-Json
   $nativeExit = $tree.root_exit
@@ -120,9 +114,11 @@ try {
   $exitCode = $ownedExit
   if (!$treePassed) { $exitCode = 1 }
   if (!$lifecycle.passed -or !$sourceStable) { $exitCode = 1 }
+  if (!$physical.passed) { $exitCode = 1 }
   if ($timedOut) { $exitCode = 124 }
-  [ordered]@{ version = 1; policy = (Get-EgpLifecyclePolicy); arguments = @($nativeArguments); ownedTree = $tree; ownedExit = $ownedExit; timeoutSeconds = $TimeoutSeconds; timedOut = $timedOut; nativeExit = $nativeExit; exit = $exitCode; sourceStable = $sourceStable; sources = $sources; lifecycle = $lifecycle } | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $receiptPath -Encoding utf8
+  [ordered]@{ version = 1; policy = (Get-EgpLifecyclePolicy); arguments = @($nativeArguments); ownedTree = $tree; ownedExit = $ownedExit; timeoutSeconds = $TimeoutSeconds; timedOut = $timedOut; nativeExit = $nativeExit; exit = $exitCode; sourceStable = $sourceStable; sources = $sources; lifecycle = $lifecycle; physical = $physical } | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $receiptPath -Encoding utf8
   if (!$lifecycle.passed -or !$sourceStable) { Write-Warning "Test lifecycle/source gate failed: $($lifecycle.failures -join ' ')" }
+  if (!$physical.passed) { Write-Warning "Test physical diagnostic gate failed: $($physical.failures -join ' ')" }
 } finally {
   $env:APPDATA = $previousRoaming
   $env:LOCALAPPDATA = $previousLocal

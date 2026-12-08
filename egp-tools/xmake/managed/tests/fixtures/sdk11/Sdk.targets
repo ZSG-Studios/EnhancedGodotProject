@@ -1,0 +1,74 @@
+<Project>
+  <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.targets" Condition="'$(GodotSdkImportsMicrosoftNetSdk)' == 'true'" />
+
+  <PropertyGroup>
+    <!--
+    Define constant to determine whether the real_t type in Godot is double precision or not.
+    By default this is false, like the official Godot builds. If someone is using a custom
+    Godot build where real_t is double, they can override the GodotFloat64 property.
+    -->
+    <DefineConstants Condition=" '$(GodotFloat64)' == 'true' ">GODOT_REAL_T_IS_DOUBLE;$(DefineConstants)</DefineConstants>
+  </PropertyGroup>
+
+  <!--
+  We are defining ExportDebug and Debug in Sdk.targets to ensure that the user cannot
+  override the DefineConstants property in their csproj file and break the editor functionality.
+  -->
+  <PropertyGroup>
+    <!-- ExportDebug also defines DEBUG like Debug does. -->
+    <DefineConstants Condition=" '$(Configuration)' == 'ExportDebug' ">$(DefineConstants);DEBUG</DefineConstants>
+    <!-- Debug defines TOOLS to differentiate between Debug and ExportDebug configurations. -->
+    <DefineConstants Condition=" '$(Configuration)' == 'Debug' ">$(DefineConstants);TOOLS</DefineConstants>
+
+    <DefineConstants>$(_GodotDefineConstants);$(DefineConstants)</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(EnableGodotDotNetPreview)' == 'true'">
+    <DisableImplicitGodotGeneratorReferences>true</DisableImplicitGodotGeneratorReferences>
+    <DisableImplicitGodotSharpReferences>true</DisableImplicitGodotSharpReferences>
+  </PropertyGroup>
+
+  <!-- EGP products use only the .NET 11 SDK, TFM and runtime major. -->
+  <PropertyGroup>
+    <RollForward>LatestPatch</RollForward>
+    <RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion>
+    <TargetLatestRuntimePatch>false</TargetLatestRuntimePatch>
+  </PropertyGroup>
+  <Target Name="CheckGodotDotNet11" BeforeTargets="_CheckForInvalidConfigurationAndPlatform;CollectPackageReferences;PrepareForBuild">
+    <Error Condition=" '$(TargetFramework)' != 'net11.0' or '$(TargetFrameworks)' != '' " Text="EGP requires a single net11.0 target framework." />
+    <!-- Global command-line properties cannot be reset by the defaults above. -->
+    <Error Condition=" '$(RuntimeFrameworkVersion)' != '11.0.0' " Text="EGP requires RuntimeFrameworkVersion=11.0.0; overrides are unsupported." />
+    <Error Condition=" '$(RollForward)' != 'LatestPatch' " Text="EGP requires RollForward=LatestPatch; other runtime roll-forward policies are unsupported." />
+    <Error Condition=" '$(TargetLatestRuntimePatch)' != 'false' " Text="EGP requires TargetLatestRuntimePatch=false." />
+    <Error Condition=" '$(RuntimeFrameworkName)' != '' and '$(RuntimeFrameworkName)' != 'Microsoft.NETCore.App' " Text="EGP requires the Microsoft.NETCore.App runtime framework." />
+    <PropertyGroup>
+      <_GodotStableDotNet11Sdk>$([System.Text.RegularExpressions.Regex]::IsMatch('$(NETCoreSdkVersion)', '^11\.0\.1[0-9]{2}$'))</_GodotStableDotNet11Sdk>
+    </PropertyGroup>
+    <Error Condition=" '$(_GodotStableDotNet11Sdk)' != 'True' " Text="EGP requires a stable .NET SDK 11.0.1xx (11.0.100/latestPatch)." />
+    <Error Condition=" '$(_GodotStableDotNet11Sdk)' == 'True' and $([MSBuild]::VersionLessThan('$(NETCoreSdkVersion)', '11.0.100')) " Text="EGP requires a stable .NET SDK 11.0.1xx (11.0.100/latestPatch)." />
+  </Target>
+
+  <!-- GodotSharp references -->
+  <ItemGroup Condition=" '$(DisableImplicitGodotGeneratorReferences)' != 'true' ">
+    <PackageReference Include="Godot.SourceGenerators" IsImplicitlyDefined="true" Version="$(PackageVersion_Godot_SourceGenerators)" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition=" '$(DisableImplicitGodotSharpReferences)' != 'true' ">
+    <PackageReference Include="GodotSharp" IsImplicitlyDefined="true" Version="$(PackageVersion_GodotSharp)" />
+    <PackageReference Include="GodotSharpEditor" IsImplicitlyDefined="true" Version="$(PackageVersion_GodotSharp)" Condition=" '$(Configuration)' == 'Debug' " />
+  </ItemGroup>
+  <Target Name="CheckGodotDotNetReferences" BeforeTargets="Build" Condition=" '$(EnableGodotDotNetPreview)' != 'true' ">
+    <Error Text="The project or one of its dependencies references Godot .NET packages which are incompatible with the active Godot C# bindings. The active C# bindings is GodotSharp." Condition="$([System.String]::Copy('%(Reference.Identity)').Contains('Godot.Bindings.dll'))" />
+  </Target>
+
+  <!-- Godot .NET references -->
+  <ItemGroup Condition=" '$(EnableGodotDotNetPreview)' == 'true' ">
+    <PackageReference Include="Godot" IsImplicitlyDefined="true" Version="$(PackageVersion_GodotDotNet)" />
+  </ItemGroup>
+  <Target Name="CheckGodotSharpReferences" BeforeTargets="Build" Condition=" '$(EnableGodotDotNetPreview)' == 'true' ">
+    <Error Text="The project or one of its dependencies references GodotSharp packages which is incompatible with the active Godot C# bindings. The active C# bindings is Godot .NET." Condition="$([System.String]::Copy('%(Reference.Identity)').Contains('GodotSharp.dll'))" />
+  </Target>
+
+  <!-- iOS-specific build targets -->
+  <Import Project="$(MSBuildThisFileDirectory)\iOS.targets" Condition=" '$(GodotTargetPlatform)' == 'ios' " />
+
+</Project>

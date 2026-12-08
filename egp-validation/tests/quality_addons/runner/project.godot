@@ -1,0 +1,12 @@
+config_version=5
+
+[application]
+config/name="QualityAddons"
+run/main_scene="res://QualityAddons.tscn"
+
+[dotnet]
+project/assembly_name="QualityAddons"
+
+[physics]
+2d/physics_engine="Dummy"
+3d/physics_engine="Dummy"

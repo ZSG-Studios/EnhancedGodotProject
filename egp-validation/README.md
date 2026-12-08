@@ -13,55 +13,100 @@ test package export, and editor test launcher. Follow the
 [scenario matrix guide](../egp-tools/test-matrix.md) for test roles,
 registration, and release validation.
 
+## Current platform and renderer contract
+
+Current EGP product validation targets Windows x64 and Linux x86_64 with
+Vulkan and Forward+. Graphical launches explicitly use
+`--rendering-method forward_plus --rendering-driver vulkan`. CPU-only launches
+explicitly use `--headless --rendering-method dummy --rendering-driver dummy`.
+Headless alone does not select the dummy renderer. The shared matrix supplies
+both dummy flags; standalone commands must supply them too.
+
+Run all builds, imports, headless CPU, managed, network and package checks on
+dev-server: Windows uses native NTFS workspaces; Linux uses Fedora WSL2 ext4. The Windows GPU laptop consumes immutable qualified
+artifacts only, with NoFocus, exact-target guarding and socket-free cleanup.
+Historical records and retained demos below keep their original platform claims.
+
+The full current matrix is 21 cases across local, listen and dedicated modes,
+seeds 1729/1730/1731 and two repeats: 378 rows. Full-profile Linux permits only
+the 18 authored DuckDB skips; Windows expects no skips. Missing optional addons
+in a base profile may produce their authored skips, but do not qualify a full
+profile. Preserve per-role results, semantic comparisons, natural exits and
+owned-port cleanup; a scenario row is not a process or role count. Socket-free
+local fixtures retain their authored role restrictions.
+
 ## Stage and run
 
-From the workspace root in PowerShell 7.2 or later, run the staging command.
-It returns the project path under
-`.egp-data/tests/validation-projects/<id>/egp-project`.
+Use PowerShell 7.2 or later from the assigned native Windows or Fedora WSL2 workspace root on dev-server, with SDK11.0.100/runtime11.0.0/net11.0 and the qualified matching addon cohort. Set `$editor` to the executable in the matching qualified bundle receipt. Reuse an owned prepared source with the changed files and required addon prefix. If a validation copy is needed, stage one using the command below. `-SkipImport` avoids importing before the runtime runner builds and imports the isolated consumer.
 
 ~~~powershell
-$validationProject = pwsh -File egp-tools/stage-validation-project.ps1
-.\egp-tools\run-readiness.ps1 -ProjectPath $validationProject -Check ecs-physics,rollback-2d,limboai,opus
+$validationProject = & ./egp-tools/stage-validation-project.ps1 -SkipImport
 ~~~
 
-Unfiltered readiness and the scenario matrix can open loopback sockets.
-Run them on a separate runner or during a network run scheduled by the EGP
-coordinator.
+The current single-scene `run-test.ps1` wrapper explicitly supplies both dummy
+flags. Direct standalone CPU launches must supply both too. Do not infer
+renderer selection from `--headless` alone.
+
+For a single scene, `egp-tools/run-test.ps1` accepts `-Scene` and `-FrameCap`. Its runtime deadline defaults to 120 seconds. Set `-TimeoutSeconds` for a longer assigned scene. A timeout exits 124 and stops its owned process tree. Each run prints a fresh log, including when `-LogPath` also requests a copy.
+
+For a change to Opus, select its single readiness check. Choose the fixture or case and role that exercise your own change. The runner selects a matching SDK and builds the managed consumer incrementally. Pass `-RuntimeNamespace` and a separately prepared addon input when another owner holds the default generated output.
 
 ~~~powershell
-.\egp-tools\run-readiness.ps1 -ProjectPath $validationProject
-.\egp-tools\run-test-matrix.ps1 -ProjectPath $validationProject
+./egp-tools/run-readiness.ps1 -ProjectPath $validationProject -EditorPath $editor -Check opus
 ~~~
 
-The editor test launcher, readiness runner, and matrix runner stage the
-overlay automatically for their default project when the canonical overlay
-exists. Pass `-ProjectPath` to reuse a prepared copy. To browse fixtures in
-the editor, open that copy and run
-`res://tests/index/test_level_index.tscn` as the current scene.
+For network changes, use the [quick Signal Recovery test](../egp-project/demos/egp_demo/README.md#loopback-play) in disposable state on the assigned dev-server platform. Some fixtures open sockets even in local mode. Both platforms' socket use and editor import belong on dev-server; GPU hosts are not a CPU/network fallback. For frozen candidate qualification, run the required readiness checks and scenario matrix in their assigned environments. Reuse the same prepared copy when its inputs match. To browse fixtures, open the prepared game and select `res://tests/index/test_level_index.tscn`.
 
 ## Optional Signal Recovery smoke
 
-The Signal Recovery smoke files live in `egp-validation/signal-recovery/`,
-outside the default overlay. From the workspace root, stage a fresh copy,
-mount the smoke files into that copy, and rebuild it.
+The smoke files live in `egp-validation/signal-recovery/` outside the default overlay. Mount them once into a fresh owned validation copy, then complete its build/import and addon preparation before freezing the candidate. Reuse a matching mounted copy, or restage and issue a new manifest when inputs change. Set `$candidateManifest` to the absolute host path of the reviewed candidate manifest; the run below consumes the final prepared project with `-SkipBuild`. Mounting must finish before sealing that manifest. The mount command is preparation, not a repeat step against a frozen candidate.
 
 ~~~powershell
-$validationProject = pwsh -File egp-tools/stage-validation-project.ps1
-pwsh -File egp-validation/signal-recovery/Mount-SignalRecoveryValidation.ps1 -ProjectPath $validationProject
-dotnet build (Join-Path $validationProject 'egp-project.csproj') --nologo
+./egp-validation/signal-recovery/Mount-SignalRecoveryValidation.ps1 -ProjectPath $validationProject
 ~~~
 
-After the build succeeds, run the headless solo smoke or use its separate
-matrix manifest.
+Finish preparation, review/seal the manifest, then run the frozen inputs:
 
 ~~~powershell
-$godot = '.\egp-engine\bin\godot.windows.editor.x86_64.mono.console.exe'
-& $godot --headless --max-fps 120 --path $validationProject 'res://demos/egp_demo/egp_demo.tscn' -- --demo-smoke
-.\egp-tools\run-test-matrix.ps1 -ProjectPath $validationProject -ManifestPath .\egp-validation\signal-recovery\smoke-matrix.json -SkipBuild
+./egp-tools/run-test-matrix.ps1 -ProjectPath $validationProject -EditorPath $editor -ManifestPath ./egp-validation/signal-recovery/smoke-matrix.json -Case signal-recovery -Mode local,listen,dedicated -Seed 1729 -Repeat 1 -SkipBuild -CandidateManifestPath $candidateManifest
 ~~~
 
-The smoke matrix also uses the scheduled network-run rule above. The solo
-smoke can run independently.
+The authored smoke is three scenario rows, with exact QC and actual role/network
+cleanup evidence. It does not establish swarm, manual-play or endurance acceptance.
+
+## Bind current matrix acceptance to a reviewed candidate
+
+Current candidate-bound runs use `-CandidateManifestPath`; strict QC uses
+`-ExpectedCandidateSha256`. The manifest has integer `schema: 1`, exact kind
+`egp-validation-candidate`, a nonempty ID, `platform` (`linux` or `windows`),
+`arch: x86_64`, `mode` (`debug` or `release`), an absolute `engine.path` and its
+SHA256, and an absolute `project.root` with a nonempty relative file/hash closure.
+Review includes actual managed payload, selected fixture/addon bytes and external
+engine/runtime/PCK dependencies in `engine.files` where required. Keep generated
+logs, userdata and evidence outside this immutable closure. Reject paths escaping
+the declared roots, links/reparse escapes and duplicate relative paths.
+
+The manifest binds the final prepared project and selected engine after build/staging
+resolution. Current producer code checks inputs before roles and again after all
+roles terminate. Changing inputs requires a separately reviewed manifest and run;
+labels alone do not qualify configuration or closure completeness. Use the producer/QC schema and its focused
+check receipts before accepting a new cohort implementation. This documentation
+change does not qualify those implementations or an actual product candidate.
+
+For QC, set `$summaryPaths` to the exact completed summaries and set
+`$expectedCandidateSha256` independently from the reviewed manifest receipt
+(64 lowercase hex characters), never from the first summary. For the smoke above:
+
+~~~powershell
+./egp-tools/check-test-matrix.ps1 -SummaryPath $summaryPaths -ManifestPath ./egp-validation/signal-recovery/smoke-matrix.json -Seed 1729 -Repeat 1 -Mode local,listen,dedicated -ExpectedCandidateSha256 $expectedCandidateSha256
+~~~
+
+The request-bound xmake matrix wrapper requires a candidate descriptor containing
+an absolute manifest `path` and its raw-byte `sha256` for both run and QC requests.
+Direct historical calls without the new parameters retain legacy/unbound scope;
+they cannot establish caller-selected current candidate acceptance. Never combine
+legacy and candidate-bound summaries, or different manifest identities. QC joins
+recorded physical evidence; it does not rerun production or prove universal closure.
 
 ## Preserve earlier evidence
 

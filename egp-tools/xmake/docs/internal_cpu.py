@@ -11,13 +11,34 @@ import subprocess
 import sys
 import time
 
-ALLOWED_FILTERS = ('[Vector2]*', '[AABB]*', '[Math]*')
+LIGHTMAP_FILTER = '[LightmapGI] Probe data survives a headless text-to-binary round trip'
+ALLOWED_FILTERS = ('[Vector2]*', '[AABB]*', '[Math]*', LIGHTMAP_FILTER)
+EXPECTED_CASE_COUNTS = {LIGHTMAP_FILTER: 1}
+
+
+def suite_manifest(filters=()):
+    """Describe the maintained runner's bounded scope, never binary contents."""
+    selected = list(filters)
+    if selected:
+        selected_filters(','.join(selected))
+    return {'schema': 1, 'suite': 'internal-cpu-bounded-subsets',
+            'platform': 'linux', 'architecture': 'x86_64',
+            'allowed_filters': list(ALLOWED_FILTERS), 'selected_filters': selected,
+            'exact_case_counts': dict(EXPECTED_CASE_COUNTS),
+            'full_suite_executed': False, 'runtime_executed': False,
+            'coverage': 'Only the selected doctest name filters; not the complete engine internal suite.',
+            'runtime_counts': 'Recorded in the terminal receipt after execution; not inferred from source.',
+            'contract_checks': {'path': 'egp-tools/xmake/docs/test_internal_cpu.py',
+                                'command': 'python3 -B egp-tools/xmake/docs/test_internal_cpu.py',
+                                'host': 'dev-server', 'product_launches': 0}}
 
 
 def selected_filters(value):
     items = value.split(',') if value else []
     if not items or len(set(items)) != len(items) or any(item not in ALLOWED_FILTERS for item in items):
         raise ValueError('Select explicit comma-separated CPU filters from ' + ','.join(ALLOWED_FILTERS) + '; no full suite')
+    if len(items) != 1 and any(item in EXPECTED_CASE_COUNTS for item in items):
+        raise ValueError('Run each exact-count persistence case separately from wildcard suites')
     return items
 
 
@@ -52,10 +73,13 @@ def run(args):
     # TestUtils creates cache/godot_test nonrecursively, so its parents exist now.
     command = [str(binary), '--test', '--headless', '--rendering-method', 'dummy',
                '--rendering-driver', 'dummy', '--test-case=' + ','.join(filters), '--no-colors=true']
-    receipt = {'schema': 1, 'filters': filters, 'command': command, 'cwd': str(source),
+    receipt = {'schema': 1, 'filters': filters, 'suite_manifest': suite_manifest(filters),
+               'command': command, 'cwd': str(source),
                'binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(),
                'guard_source': str(shared), 'guard_sha256': hashlib.sha256(shared.read_bytes()).hexdigest(),
-               'socket_free': True, 'full_suite_executed': False, 'environment': {key: env[key] for key in env if key.startswith('XDG_') and key.endswith('_HOME') or key in ('DOTNET_EnableDiagnostics', 'DOTNET_CLI_TELEMETRY_OPTOUT', 'DOTNET_CLI_HOME', 'APPDATA', 'LOCALAPPDATA')},
+               'socket_free': True, 'full_suite_executed': False,
+               'expected_case_count': sum(EXPECTED_CASE_COUNTS[f] for f in filters)
+                    if all(f in EXPECTED_CASE_COUNTS for f in filters) else None, 'environment': {key: env[key] for key in env if key.startswith('XDG_') and key.endswith('_HOME') or key in ('DOTNET_EnableDiagnostics', 'DOTNET_CLI_TELEMETRY_OPTOUT', 'DOTNET_CLI_HOME', 'APPDATA', 'LOCALAPPDATA')},
                'state': 'WORKING', 'started': time.time()}
 
     def save():
@@ -85,6 +109,7 @@ def run(args):
         save()
         raise
     receipt['pid'] = child.pid
+    receipt['suite_manifest']['runtime_executed'] = True
     save()
     try:
         stdout, stderr = child.communicate(timeout=args.timeout)
@@ -106,6 +131,8 @@ def run(args):
         receipt['assertions'] = dict(zip(('total', 'passed', 'failed'), asserts))
         accepted = accepted and values[0] > 0 and values[0] == values[1] and values[2] == 0 and asserts[0] > 0 and asserts[0] == asserts[1] and asserts[2] == 0
     receipt['binary_unchanged'] = hashlib.sha256(binary.read_bytes()).hexdigest() == receipt['binary_sha256']
+    if receipt['expected_case_count'] is not None:
+        accepted = accepted and cases is not None and int(cases.group(1)) == receipt['expected_case_count']
     accepted = accepted and receipt['binary_unchanged']
     receipt.update(exit=child.returncode, state='DONE' if accepted else 'FAILED', finished=time.time())
     save()
@@ -115,10 +142,21 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--list-suites', action='store_true',
+                        help='Print the bounded runner/filter manifest without launching a product or guard')
     for key in ('workspace', 'binary', 'source', 'filters', 'output'):
-        parser.add_argument('--' + key, required=True)
+        parser.add_argument('--' + key)
     parser.add_argument('--timeout', type=int, default=120)
     args = parser.parse_args()
+    if args.list_suites:
+        if any(getattr(args, key) is not None for key in ('workspace', 'binary', 'source', 'filters', 'output')):
+            parser.error('--list-suites cannot be combined with execution arguments')
+        print(json.dumps(suite_manifest(), indent=2))
+        return 0
+    missing = [key for key in ('workspace', 'binary', 'source', 'filters', 'output')
+               if getattr(args, key) is None]
+    if missing:
+        parser.error('execution requires ' + ', '.join('--' + key for key in missing))
     try:
         return run(args)
     except (OSError, ValueError, subprocess.SubprocessError) as error:

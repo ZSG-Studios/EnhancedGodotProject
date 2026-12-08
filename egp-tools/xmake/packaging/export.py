@@ -7,6 +7,9 @@ import importlib.util
 import json
 import os
 from pathlib import Path, PurePosixPath
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "managed"))
+import dotnet_contract
 import platform
 import re
 import shutil
@@ -117,66 +120,133 @@ def composition_identity(request):
                 extension_classes={x['name']:x for x in api['classes'] if x['api_type'] == 'extension'})
 
 
-def native_produced_files(request, mode):
+def native_produced_files(request, mode, target_platform='windows'):
     produced = {}
     for row in request.get('native_receipts', []):
         receipt = json.loads(checked_artifact(row).read_text(encoding='utf-8'))
-        if receipt.get('platform') != 'windows' or receipt.get('mode') != mode: continue
+        if receipt.get('platform') != target_platform or receipt.get('mode') != mode: continue
         for name,digest in receipt.get('files', {}).items():
             name = name.replace('\\','/')
-            if not name.endswith(('.dll', '.gdextension')): continue
             if name in produced and produced[name] != digest:
                 raise ValueError('Conflicting native producer identities')
             produced[name] = digest
     return produced
 
 
-def native_feature_match(key, mode, editor=False):
-    features = {'windows','pc','x86_64','64','mono','s3tc','bptc',mode,'editor' if editor else 'template'}
-    tags = {x.strip() for x in key.split('.')}
-    if tags & {'linux','linuxbsd','macos','android','ios','web','x86_32','arm64','arm32','32'}: return False
-    known = features | {'debug','release','editor','template'}
+def native_feature_match(key, mode, editor=False, target_platform='windows', exported=False):
+    # Export features differ from OS::has_feature: the generated desktop preset
+    # has no custom features, notably no runtime-only 64/mono tags.
+    features = {target_platform,'pc','x86_64','s3tc','bptc','single',mode}
+    if target_platform == 'linux': features.add('linuxbsd')
+    if not exported: features.update({'64','x86'})
+    if editor:
+        features.add('editor')
+    else:
+        features.update({'template','template_' + mode})
+    tags = {tag.strip() for tag in key.split('.')}
+    other_platforms = {'linux','linuxbsd','windows','macos','android','ios','web'} - ({'linux','linuxbsd'} if target_platform == 'linux' else {'windows'})
+    if tags & (other_platforms | {'x86_32','arm64','arm32','32'}): return False
+    known = features | {'debug','release','editor','template','template_debug','template_release','single','double','64','x86'}
     if tags - known: raise ValueError('Unqualified native feature selector: ' + key)
     return tags <= features
 
 
-def native_library_selection(cfg, mode, editor=False):
+def native_library_selection(cfg, mode, editor=False, target_platform='windows', exported=False):
     best = None; specificity = 0
+    if not cfg.has_section('libraries'): return None
     for key,value in cfg['libraries'].items():
-        if native_feature_match(key,mode,editor) and len(key.split('.')) > specificity:
+        if native_feature_match(key,mode,editor,target_platform,exported) and len(key.split('.')) > specificity:
             specificity = len(key.split('.')); best = value.strip().strip('"')
     return best
 
 
-def native_dependency_selection(cfg, mode, editor=False):
-    """Same first-matching dependency rule as GDExtensionLibraryLoader, Windows x64."""
+def native_dependency_selection(cfg, mode, editor=False, target_platform='windows', exported=False):
+    """Same first-matching dependency rule as GDExtensionLibraryLoader."""
     if not cfg.has_section('dependencies'): return None
-    rows = []
     for key,value in cfg['dependencies'].items():
-        if not native_feature_match(key,mode,editor): continue
+        if not native_feature_match(key,mode,editor,target_platform,exported): continue
         values = json.loads(value)
         if not isinstance(values, dict): raise ValueError('Explicit dependency mapping required')
+        rows = []
         for logical,destination in values.items():
-            if not isinstance(logical,str) or not logical.startswith('res://') or not isinstance(destination,str):
+            if not isinstance(logical,str) or not isinstance(destination,str):
                 raise ValueError('Unsafe native dependency mapping')
-            rel = relative(logical[6:]).as_posix()
-            if not rel.endswith('.dll'): raise ValueError('Native dependency must be an explicit DLL')
             if destination: relative(destination)
-            rows.append(dict(selector=key, value=value, source=rel, target=destination))
+            rows.append(dict(selector=key, value=value, source=logical, target=destination))
         return dict(selector=key,value=value,rows=rows)
     return None
 
 
-def native_dependencies(cfg, mode, editor=False):
-    selection = native_dependency_selection(cfg,mode,editor)
+def native_dependencies(cfg, mode, editor=False, target_platform='windows', exported=False):
+    selection = native_dependency_selection(cfg,mode,editor,target_platform,exported)
     return selection['rows'] if selection else []
 
 
-def bind_exported_native(exports, source, digest, target=''):
+def native_resource(value, descriptor_name):
+    if value.startswith('res://'): return relative(value[6:]).as_posix()
+    # Godot resolves relative library/dependency paths against the descriptor.
+    return relative((Path(descriptor_name).parent / relative(value)).as_posix()).as_posix()
+
+
+def native_package_contract(request, mode, target_platform):
+    """Bind actual export and runtime selections to physical native producers."""
+    produced = native_produced_files(request,mode,target_platform)
+    files = {row['path']:row['sha256'] for row in request['project']['files']}
+    source = Path(request['project']['root'])
+    exports = {}
+    for name in sorted(files):
+        if not name.endswith('.gdextension'): continue
+        cfg = descriptor(source/name)
+        # Include/exclude tags alter descriptor eligibility, outside this frozen
+        # preset contract. Reject rather than assert a payload we did not select.
+        for tag_key in ('include_tags','exclude_tags'):
+            if cfg.has_option('configuration',tag_key):
+                raise ValueError('Unqualified native export tag filter: ' + name)
+        library = native_library_selection(cfg,mode,target_platform=target_platform,exported=True)
+        runtime_library = native_library_selection(cfg,mode,target_platform=target_platform)
+        if not library or library != runtime_library:
+            raise ValueError('Native export/runtime library selection differs: ' + name)
+        rel = native_resource(library,name)
+        if '.template_' + mode + '.' not in rel:
+            raise ValueError('Native filename/profile mismatch: ' + rel)
+        dependencies = native_dependencies(cfg,mode,target_platform=target_platform,exported=True)
+        runtime_dependencies = native_dependencies(cfg,mode,target_platform=target_platform)
+        if dependencies != runtime_dependencies:
+            raise ValueError('Native export/runtime dependency selection differs: ' + name)
+        for native_name,target in [(rel,'')] + [(native_resource(d['source'],name),d['target']) for d in dependencies]:
+            valid_type = native_name.endswith('.dll') if target_platform == 'windows' else bool(re.search(r'\.so(?:\.[0-9]+)*$',native_name))
+            if not valid_type:
+                raise ValueError('Native payload type differs from target platform: ' + native_name)
+            if native_name not in files or produced.get(native_name) != files[native_name]:
+                raise ValueError('Selected native payload lacks matching platform/mode producer receipt: ' + native_name)
+            checked_artifact(dict(path=str(source/native_name),sha256=files[native_name]))
+            bind_exported_native(exports,native_name,files[native_name],target,target_platform)
+    return sorted(exports.values(),key=lambda row:row['path'])
+
+
+def native_destination_key(value, target_platform):
+    if target_platform not in ('linux','windows'):
+        raise ValueError('Native destination requires Linux or Windows target platform')
+    value = relative(value).as_posix()
+    return value.casefold() if target_platform == 'windows' else value
+
+
+def verify_native_package(files, expected, target_platform='windows'):
+    actual = {}
+    for row in files:
+        key = native_destination_key(row['path'],target_platform)
+        if key in actual: raise ValueError('Case-alias package path collision')
+        actual[key] = row['sha256']
+    for row in expected:
+        if actual.get(native_destination_key(row['path'],target_platform)) != row['sha256']:
+            raise ValueError('Selected native export missing/changed at exact destination: ' + row['path'])
+
+
+def bind_exported_native(exports, source, digest, target='', target_platform='windows'):
     # EditorExportPlatformPC::save_packaged_file: empty target is package root;
     # otherwise target is a directory, with the original source basename appended.
     dest = (relative(target) / Path(source).name).as_posix() if target else Path(source).name
-    dest = relative(dest).as_posix(); key = dest.casefold()
+    dest = relative(dest).as_posix(); key = native_destination_key(dest,target_platform)
     if key in exports and exports[key]['sha256'] != digest:
         raise ValueError('Native export destination collision: ' + dest)
     exports[key] = dict(path=dest, sha256=digest)
@@ -276,6 +346,7 @@ def editor_import_composition(request, allow_composition):
         bind_exported_native(exports, target_library, target_files[target_library])
         target_export_sources.add(target_library)
         for dependency in native_dependencies(target, 'release'):
+            dependency = dict(dependency, source=native_resource(dependency['source'],name))
             rel = dependency['source']
             if rel not in target_files or target_produced.get(rel) != target_files[rel]:
                 raise ValueError('Release dependency lacks exact producer/input binding')
@@ -296,6 +367,7 @@ def editor_import_composition(request, allow_composition):
         if not selected_debug and selected_target_debug and selected_target_debug['rows']:
             raise ValueError('Debug dependency absence conflicts with Release-generic dependencies')
         for dependency in native_dependencies(debug, 'debug', editor=True):
+            dependency = dict(dependency, source=native_resource(dependency['source'],name))
             rel = dependency['source']
             if rel not in debug_files or debug_produced.get(rel) != debug_files[rel]:
                 raise ValueError('Debug dependency lacks exact native producer/input binding')
@@ -385,6 +457,7 @@ def plan(request, allow_composition=True):
     _compatibility_verifier().verify(r)
     sdk_path=checked_artifact(r['sdk_receipt'])
     sdk=json.loads(sdk_path.read_text())
+    dotnet_contract.sdk_receipt(sdk)
     if sdk.get('editor_sha256')!=r['editor']['sha256'] or sdk.get('native_xmake_provenance') is not True:
         raise ValueError('SDK receipt must bind the matching xmake editor')
     if not r.get('licenses'):
@@ -417,27 +490,11 @@ def plan(request, allow_composition=True):
             raise ValueError('Duplicate/private/generated cache project input: '+str(rel))
         seen.add(rel.as_posix())
         checked_artifact(dict(path=str(source/rel),sha256=row['sha256']))
-    input_hashes={row['path']:row['sha256'] for row in rows}
-    native=[]
-    for row in r.get('native_receipts',[]):
-        checked_artifact(row);receipt=json.loads(Path(row['path']).read_text())
-        if receipt.get('platform')==target_platform and receipt.get('mode')==mode:
-            native.append(receipt)
-    for name in sorted(seen):
-        if not name.endswith('.gdextension'):continue
-        cfg=configparser.ConfigParser(interpolation=None);cfg.read(source/name)
-        key=target_platform+'.'+mode+'.x86_64'
-        if not cfg.has_option('libraries',key):raise ValueError('Missing actual native '+key+' mapping: '+name)
-        library=cfg['libraries'][key].strip().strip('"')
-        if not library.startswith('res://') or '.template_'+mode+'.' not in library:
-            raise ValueError('Native filename/profile mismatch: '+library)
-        rel=relative(library[6:]).as_posix()
-        if rel not in input_hashes:raise ValueError('Mapped native library missing from input manifest: '+rel)
-        if not any(any(k.replace('\\','/')==rel and v==input_hashes[rel] for k,v in receipt.get('files',{}).items()) for receipt in native):
-            raise ValueError('Native library lacks matching platform/mode producer receipt: '+rel)
+    expected_native = native_package_contract(r,mode,target_platform)
     projects=[x for x in sorted(seen) if x.endswith('.csproj') and '/' not in x]
     if 'project.godot' not in seen or len(projects)!=1:
         raise ValueError('Mono project settings and one root project input required')
+    dotnet_contract.project_framework(source/projects[0])
     settings=(source/'project.godot').read_text()
     if not re.search(r'window/size/no_focus\s*=\s*true',settings):
         raise ValueError('Scratch project must explicitly set display/window/size/no_focus=true')
@@ -463,12 +520,16 @@ def plan(request, allow_composition=True):
     identity=hashlib.sha256(json.dumps(r,sort_keys=True).encode()).hexdigest()[:24]
     base=data/'tests'/'exported-packages'/identity
     result=dict(identity=identity,mode=mode,assembly=assembly.group(1),csproj=projects[0],editor=str(editor),template=str(template),console=str(console) if console else None,target_platform=target_platform,preset='Windows' if target_platform=='windows' else 'Linux',executable='consumer.exe' if target_platform=='windows' else 'consumer.x86_64',dotnet=str(dotnet),source=str(source),base=str(base),project=str(base/'project'),package=str(base/'package'),archive=str(base/'package.zip'),execute_host=host['platform'],host_eligibility=host,windows_editor_launch=host['platform']=='windows')
+    result['expected_package_native'] = expected_native
     if composition: result['editor_import_composition'] = composition
     return r,result
 
 
 def execute(request):
+    request_digest = sha(request)
     r,p=plan(request)
+    if sha(request) != request_digest:
+        raise ValueError('Export request changed during planning; preserve source inputs')
     if p['execute_host'] == 'linux':
         if platform.system() != 'Linux':
             raise ValueError('Editor-mode cross-export execution requires the approved Linux scratch runner')
@@ -497,7 +558,7 @@ def execute(request):
     if p.get('editor_import_composition'):
         presets = presets.replace('exclude_filter=""', 'exclude_filter=' + cfg(','.join(p['editor_import_composition']['exclude_from_package'])))
     (project/'export_presets.cfg').write_text(presets)
-    env=dict(os.environ, DOTNET_EnableDiagnostics='0',DOTNET_CLI_TELEMETRY_OPTOUT='1',DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1',DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER='1',MSBUILDDISABLENODEREUSE='1',DOTNET_CLI_USE_MSBUILD_SERVER='0',UseSharedCompilation='false',DOTNET_ROOT=str(Path(p['dotnet']).parent),NUGET_PACKAGES=str(base/'nuget'),HOME=str(base/'home'),XDG_DATA_HOME=str(base/'userdata'),XDG_CONFIG_HOME=str(base/'config'))
+    env=dict(os.environ, DOTNET_EnableDiagnostics='0',DOTNET_CLI_TELEMETRY_OPTOUT='1',DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1',DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER='1',MSBUILDDISABLENODEREUSE='1',DOTNET_CLI_USE_MSBUILD_SERVER='0',UseSharedCompilation='false',DOTNET_ROOT=str(Path(p['dotnet']).parent),DOTNET_ROLL_FORWARD='LatestPatch',DOTNET_MULTILEVEL_LOOKUP='0',DOTNET_GENERATE_ASPNET_CERTIFICATE='false',NUGET_PACKAGES=str(base/'nuget'),HOME=str(base/'home'),XDG_DATA_HOME=str(base/'userdata'),XDG_CONFIG_HOME=str(base/'config'))
     if p['execute_host'] == 'windows':
         env.update(APPDATA=str(base/'userdata/roaming'), LOCALAPPDATA=str(base/'userdata/local'),
                    USERPROFILE=str(base/'home'))
@@ -513,8 +574,9 @@ def execute(request):
         if proc.returncode or re.search(r'^(?:SCRIPT )?ERROR:|error (?:NU|NETSDK|MSB|CS)\d+',text,re.M):
             raise RuntimeError('Export phase failed: '+label+'; see '+str(base))
     run('dotnet-version',[p['dotnet'],'--version'])
-    if not (base/'dotnet-version.stdout.log').read_text().strip().startswith('10.'):
-        raise ValueError('Matching .NET 10 required')
+    dotnet_contract.sdk_version((base/'dotnet-version.stdout.log').read_text())
+    run('dotnet-runtimes',[p['dotnet'],'--list-runtimes'])
+    dotnet_contract.runtime_list((base/'dotnet-runtimes.stdout.log').read_text())
     run('consumer-build',[p['dotnet'],'build',str(project/p['csproj']),'-c','Debug','--nologo','--disable-build-servers','-p:UseSharedCompilation=false','-nodeReuse:false','-p:RestoreSources='+str(feed)])
     common=[p['editor'],'--headless','--rendering-method','dummy','--rendering-driver','dummy','--audio-driver','Dummy','--path',str(project)]
     run('import',common+['--editor','--import'])
@@ -530,6 +592,7 @@ def execute(request):
     if p['target_platform']=='linux':required[0].chmod(0o755)
     if not any(package.rglob('GodotSharp.dll')) or not any(package.rglob(p['assembly']+'.dll')) or not any(package.rglob(p['assembly']+'.runtimeconfig.json')):
         raise ValueError('Actual Mono publish/runtime payload missing')
+    runtime_configs = [dotnet_contract.runtime_config(f) for f in package.rglob(p['assembly']+'.runtimeconfig.json')]
     # Attribution must be physical in the distributable, even when plain text
     # files are omitted by the engine's resource export filter.
     for row in r['project']['files']:
@@ -543,10 +606,15 @@ def execute(request):
         shutil.copyfile(row['path'],dest)
         if sha(dest)!=row['sha256']:raise ValueError('Redistribution notice changed during capture')
     files=[dict(path=f.relative_to(package).as_posix(),sha256=sha(f),bytes=f.stat().st_size) for f in sorted(package.rglob('*')) if f.is_file()]
+    verify_native_package(files, p['expected_package_native'],p['target_platform'])
     verify_composed_package(files, p.get('editor_import_composition'))
+    if sha(request) != request_digest:
+        raise ValueError('Export request changed during execution; no package accepted')
     with zipfile.ZipFile(p['archive'],'x',zipfile.ZIP_DEFLATED) as z:
         for row in files:z.write(package/row['path'],row['path'])
-    receipt=dict(schema=1,state='EXPORTED_RUNTIME_PENDING',request_sha256=sha(request),plan=p,commands=commands,files=files,archive_sha256=sha(p['archive']),runtime_accepted=False)
+    if sha(request) != request_digest:
+        raise ValueError('Export request changed during archive creation; no package accepted')
+    receipt=dict(schema=1,dotnet_framework='net11.0',runtime_baseline='11.0.0',runtime_configs=runtime_configs,state='EXPORTED_RUNTIME_PENDING',request_sha256=request_digest,plan=p,commands=commands,files=files,archive_sha256=sha(p['archive']),runtime_accepted=False)
     (base/'package-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
     return receipt
 

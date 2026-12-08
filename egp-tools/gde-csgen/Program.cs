@@ -79,9 +79,19 @@ static string Emit(List<GenClass> classes)
     sb.AppendLine("        /// <summary>Wraps an object that already exists.</summary>");
     sb.AppendLine("        public GdeExtensionObject(GodotObject native) => Native = native ?? throw new ArgumentNullException(nameof(native));");
     sb.AppendLine();
+    sb.AppendLine("        private static readonly Dictionary<Type, string> NativeClassNames = new()");
+    sb.AppendLine("        {");
+    sb.AppendLine("            [typeof(GdeExtensionObject)] = \"Object\",");
+    foreach (GenClass cls in classes)
+    {
+        sb.AppendLine($"            [typeof({cls.Name})] = \"{cls.Name}\",");
+    }
+    sb.AppendLine("        };");
+    sb.AppendLine();
     sb.AppendLine("        /// <summary>Wraps a native object as the generated type for its class, or null when it is not one.</summary>");
     sb.AppendLine("        public static T? Wrap<T>(GodotObject? native) where T : GdeExtensionObject =>");
-    sb.AppendLine("            native != null && Activator.CreateInstance(typeof(T), native) is T wrapped ? wrapped : null;");
+    sb.AppendLine("            native != null && NativeClassNames.TryGetValue(typeof(T), out string? className) && native.IsClass(className)");
+    sb.AppendLine("                && Activator.CreateInstance(typeof(T), native) is T wrapped ? wrapped : null;");
     sb.AppendLine();
     sb.AppendLine("        protected Variant Call(string method, params Variant[] args) => Native.Call(method, args);");
     sb.AppendLine("    }");

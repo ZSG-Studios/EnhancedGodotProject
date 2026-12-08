@@ -23,6 +23,12 @@ from snapshot import source_plan, capture, allowed_target
 VERSION = "3.1.3"
 WINDOWS_ASSET = "xmake-bundle-v3.1.3.win64.exe"
 WINDOWS_SHA256 = "f8171a7132e9a7f6bf00e587fc6709266b179d3ada80a5c23a6731eee1af6974"
+LEGACY_BUILD_RETIRED = (
+    "Legacy Windows configure/build is retired before source or output writes. "
+    "Use egp-server xmake --platform windows -- <xmake argv> with the qualified "
+    "default source graph, or an explicitly coordinator-qualified frozen --request. "
+    "Collect existing runs with their original frozen controller."
+)
 
 
 def digest(p):
@@ -55,6 +61,10 @@ def scheduler_jobs(value):
 
 class Remote:
     def __init__(self, args):
+        if args.action in {"configure", "build"}:
+            raise ValueError(LEGACY_BUILD_RETIRED)
+        if args.action in {"bootstrap", "stage", "stage-duckdb"} and args.ssh_host.casefold() != "dev-server":
+            raise ValueError("Legacy mutable staging/tool actions require dev-server; laptop is GPU-only")
         self.args = args
         self.owner = getattr(args, "owner", None) or "EGP-WORKER-7"
         self.ssh_host = ssh_host(args.ssh_host)
@@ -314,82 +324,10 @@ class Remote:
         return dict(capacity, requested_jobs=jobs, extended_server_check=True)
 
     def compile(self, configure):
-        if self.ssh_host.casefold() != "dev-server":
-            raise ValueError("Windows configure/build requires dev-server; dev-laptop-win is GPU-only and consumes server-built outputs")
-        capacity = self.check_job_capacity()
-        self.args.jobs = capacity.get("effective_jobs", self.args.jobs)
-        variant=getattr(self.args,"engine_target","editor")
-        if getattr(self.args, "engine_tests", False) and variant != "editor":
-            raise ValueError("Internal tests require the editor engine target")
-        if variant != "editor" and self.args.mode != variant.removeprefix("template_"):
-            raise ValueError("Template profile/mode mismatch: " + variant)
-        if not configure and (self.args.target in {"egp-engine", "egp-engine-contract", "egp-engine-generated", "egp-engine-console"} or self.args.target.startswith("egp-engine-vendor-")) and self.staged().get("verified_engine_files", 0) == 0:
-            raise ValueError("Native engine build requires verified engine source profile; stage --profile engine or pass original --engine-baseline to root staging")
-        project = self.project()
-        resource = self.resource_setup() if getattr(self.args, "memory_admission", False) else None
-        arch = self.args.arch or "x64"
-        args = ["f", "-P", project, "-p", "windows", "-a", arch, "-m", self.args.mode, "-o", self.output_data + "\\build\\xmake", "-y", "--egp_graphics=vulkan"] if configure else ["build", "-P", project, "-j" + str(self.args.jobs), "--linkjobs=1", self.args.target]
-        if not configure and self.args.files:
-            args.insert(1, "--files=" + self.args.files)
-        if not configure and self.args.verbose:
-            args.insert(1, "-vD")
-        if getattr(self, "project_file", None):
-            args[1:1] = ["-F", self.project_file]
-        if configure:
-            args.append("--egp_engine_target=" + variant)
-            if getattr(self.args, "engine_tests", False):
-                args.append("--egp_engine_tests=y")
-            args.append("--egp_workspace=" + self.staged()["snapshot_root"])
-            args.append("--egp_generated_root=" + self.output_data)
-            args.append("--egp_python=" + self.args.remote_python)
-            if self.staged().get("engine_root"):
-                args.append("--egp_engine_source=" + self.staged()["engine_root"])
-        if configure and resource:
-            for key, name, tool in (("cc", "cl", "cl"), ("cxx", "cl", "cl"), ("ld", "link", "link"), ("ar", "link", "link")):
-                args.append("--" + key + "=" + tool + "@" + resource[0] + "\\" + name + ".cmd")
-        if configure and self.args.profile == "validation":
-            args.append("--egp_native_profile=glaze")
-        # MSVC/Windows SDK remain required toolchain inputs; xmake owns graph.
-        command = "@echo off\r\ncall " + '"' + self.args.vcvars + '" ' + self.args.sdk + "\r\nif errorlevel 1 exit /b %errorlevel%\r\n"
-        command += 'set "XMAKE_GLOBALDIR=' + self.output_data + '\\cache\\xmake\\global"\r\n'
-        command += 'set "XMAKE_CONFIGDIR=' + self.configdir + '"\r\n'
-        temp = self.output_data + "\\cache\\xmake\\temp"
-        command += 'if not exist "' + temp + '" mkdir "' + temp + '"\r\n'
-        command += 'set "TEMP=' + temp + '"\r\nset "TMP=' + temp + '"\r\nset "PYTHONDONTWRITEBYTECODE=1"\r\n'
-        command += 'set "XMAKE_COLORTERM=nocolor"\r\nset "NO_COLOR=1"\r\ncd /d "' + project + '"\r\n'
-        if resource:
-            run_dir = self.output_data + "\\logs\\resource\\" + self.run
-            command += 'set "EGP_WINDOWS_RESOURCE_RUN=' + run_dir + '"\r\n'
-            command += '"' + self.args.remote_python + '" "' + resource[1] + '" init --run "' + run_dir + '" --compiler-mib ' + str(getattr(self.args, 'compiler_reserve_mib', 512)) + ' --link-mib ' + str(getattr(self.args, 'link_reserve_mib', 1024)) + '\r\nif errorlevel 1 exit /b %errorlevel%\r\n'
-            launcher = '"' + self.args.remote_python + '" "' + resource[1] + '" top --run "' + run_dir + '" -- "' + self.tool + '" '
-        else:
-            launcher = '"' + self.tool + '" '
-        command += launcher + " ".join('"' + s.replace('"', '') + '"' for s in args) + "\r\nexit /b %errorlevel%\r\n"
-
-        if configure:
-            tail = 'exit /b %errorlevel%\r\n'
-            command = command[:-len(tail)] + 'if errorlevel 1 exit /b %errorlevel%\r\n'
-            inspection = ["lua", "-P", project, "-F", self.project_file,
-                          self.staged()["snapshot_root"] + "\\egp-tools\\xmake\\remote\\inspect.lua",
-                          self.output_data, self.output_data + "\\logs\\xmake-migration\\" + self.run + "-directories.json"]
-            command += '"' + self.tool + '" ' + " ".join('"' + x + '"' for x in inspection) + '\r\n' + tail
-        batch = self.logs / "command.cmd"
-        batch.write_bytes(command.encode())
-        remote_cmd = self.data + "\\logs\\xmake-migration\\EGP-WORKER-7\\" + self.run + ".cmd"
-        self.transfer(batch, remote_cmd, "command")
-        remote_log = str(PureWindowsPath(remote_cmd).with_suffix(".stdout.log"))
-        remote_error = str(PureWindowsPath(remote_cmd).with_suffix(".stderr.log"))
-        run_receipt = str(PureWindowsPath(remote_cmd).with_suffix(".run.json"))
-        lock_path = self.output_data + "\\cache\\xmake\\remote-build.lock"
-        lease = "New-Item -ItemType Directory -Force " + quote(str(PureWindowsPath(lock_path).parent)) + " | Out-Null; "
-        lease += "$lease=[IO.File]::Open(" + quote(lock_path) + ",[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None); "
-        lease += "$token=" + quote(self.run) + "; $bytes=[Text.Encoding]::UTF8.GetBytes($token); $lease.Write($bytes,0,$bytes.Length); $lease.Dispose(); try {"
-        release = "} finally {if ((Get-Content -Raw -LiteralPath " + quote(lock_path) + ") -eq $token) {Remove-Item -LiteralPath " + quote(lock_path) + "}}"
-        self.ps(lease + "$run=@{owner=" + quote(self.owner) + ";pid=$PID;command=" + quote(remote_cmd) + ";stdout=" + quote(remote_log) + ";stderr=" + quote(remote_error) + ";state='WORKING'}; "
-                "$run | ConvertTo-Json | Set-Content -LiteralPath " + quote(run_receipt) + "; "
-                "$nativePreference=$ErrorActionPreference; $ErrorActionPreference='Continue'; & " + quote(remote_cmd) + " 1> " + quote(remote_log) + " 2> " + quote(remote_error) + "; $code=$LASTEXITCODE; $ErrorActionPreference=$nativePreference; "
-                "$run.state='FINISHED'; $run.exit=$code; $run | ConvertTo-Json | Set-Content -LiteralPath " + quote(run_receipt) + "; "
-                "Get-Content -LiteralPath " + quote(remote_log) + "; Get-Content -LiteralPath " + quote(remote_error) + "; exit $code; " + release, "configure" if configure else "build")
+        # Kept as a refusal boundary for programmatic callers as well as the CLI.
+        # Historical frozen controllers remain untouched; never revive their
+        # capped scheduler or mutable external engine-root admission here.
+        raise ValueError(LEGACY_BUILD_RETIRED)
 
     def collect(self):
         output = self.output_data + "\\build\\xmake\\windows"
@@ -449,7 +387,11 @@ def main():
     p.add_argument("--vcvars", default=r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat")
     p.add_argument("--sdk", default="10.0.28000.0")
     a = p.parse_args()
-    run = Remote(a)
+    try:
+        run = Remote(a)
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        return 1
     try:
         if a.action in ("configure", "build"):
             run.compile(a.action == "configure")

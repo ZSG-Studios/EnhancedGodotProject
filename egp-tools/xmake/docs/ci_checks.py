@@ -69,7 +69,12 @@ def main():
     failer.write_text('#!/bin/sh\nexit 23\n')
     failer.chmod(0o700)
     command('configure exit23 propagates without build', ['target', '--workspace', str(graph), '--target', 'egp-sdk', '--xmake', str(failer)], 23)
-    receipt = json.loads((graph / '.egp-data/logs/xmake/ci/tools/egp-sdk/egp-sdk.json').read_text())
+    failed_receipts = [json.loads(p.read_text()) for p in
+                       (graph / '.egp-data/logs/xmake/ci/tools/egp-sdk').glob('*/egp-sdk.json')
+                       if json.loads(p.read_text()).get('state') == 'FAILED_COMMAND']
+    if len(failed_receipts) != 1:
+        raise ValueError('Expected one invocation-specific failed configure receipt')
+    receipt = failed_receipts[0]
     rows.append(dict(name='failed configure executes only first process', passed=len(receipt['results']) == 1 and receipt['results'][0]['exit'] == 23))
     for plat, supported in [('linux', 4), ('windows', 3)]:
         p = workspace / f'egp-engine/.github/workflows/{plat}_builds.yml'
@@ -94,6 +99,13 @@ def main():
                 lambda r: (lambda d: d['bundle_artifacts_verified'] == 79 and d['editor_sha256'] ==
                 '1bf6603f600b9cd62e1301931e48dc60cc61473ecf5f1e7500306474ab01f99c' and
                 d['build_executed'] is False and d['runtime_executed'] is False)(json.loads(r.stdout)))
+    invocation_command = [sys.executable, '-B', '-m', 'unittest', 'discover', '-s',
+                          str(workspace / 'egp-tools/xmake/docs/tests'), '-p', 'test_ci_invocation.py', '-v']
+    invocation = subprocess.run(invocation_command, capture_output=True, text=True,
+                                env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
+    rows.append(dict(name='per-invocation evidence regression', command=invocation_command,
+                     exit=invocation.returncode, expected_exit=0, passed=invocation.returncode == 0,
+                     stdout=invocation.stdout, stderr=invocation.stderr))
     result = dict(passed=sum(r['passed'] for r in rows), total=len(rows), checks=rows,
                   compiler_runs=0, engine_runtime_runs=0, hosted_execution=False,
                   helper_sha256=hashlib.sha256(helper.read_bytes()).hexdigest(),

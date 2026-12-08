@@ -64,6 +64,36 @@ def compile_policy(recipe, plat):
             'cmake_sha256':hashlib.sha256(cmake.encode()).hexdigest(), 'cmake':cmake}
 
 
+def gpui_quickjs_notice(header):
+    """Decode retained attribution metadata from the hash-qualified header only."""
+    metadata = header.read_text(encoding='utf-8')
+    values = {}
+    for field in ('REPOSITORY', 'VERSION', 'SHA1'):
+        match = re.search(r'^#define GPUI_QUICKJS_NG_VENDOR_' + field +
+                          r' "([^"\r\n]+)"$', metadata, re.MULTILINE)
+        if not match:
+            raise ValueError('missing pinned GPUI QuickJS vendor metadata: ' + field)
+        values[field.lower()] = match.group(1)
+    if not re.fullmatch(r'[0-9a-f]{40}', values['sha1']):
+        raise ValueError('invalid pinned GPUI QuickJS revision metadata')
+    block = re.search(r'^#if 0\n(.*?)^#endif$', metadata, re.MULTILINE | re.DOTALL)
+    if not block:
+        raise ValueError('missing pinned GPUI QuickJS attribution block')
+    try:
+        lines = [json.loads(line) for line in block.group(1).splitlines() if line.strip()]
+    except (ValueError, TypeError) as exc:
+        raise ValueError('invalid pinned GPUI QuickJS attribution strings') from exc
+    if not lines or any(not isinstance(line, str) for line in lines):
+        raise ValueError('invalid pinned GPUI QuickJS attribution strings')
+    notices = ''.join(lines)
+    if 'Copyright' not in notices or 'Permission is hereby granted' not in notices:
+        raise ValueError('incomplete pinned GPUI QuickJS attribution')
+    text = ('QuickJS-NG bundled attribution\nRepository: ' + values['repository'] +
+            '\nVersion: ' + values['version'] + '\nRevision: ' + values['sha1'] +
+            '\n\n' + notices)
+    return text.encode('utf-8'), values
+
+
 def execute(args):
     if args.plat not in ('linux', 'windows'):
         raise ValueError('Supported vendor platforms are Linux and Windows')
@@ -201,7 +231,7 @@ def execute(args):
             'backend':recipe['backend'],'native_owner':recipe.get('native_owner'),
             'compiler_contract':{'c':args.cc,'cxx':args.cxx,'windows_required':recipe.get('windows_compiler')},
             'runtime_files':{'duckdb.dll':str(prefix/'bin/duckdb.dll')} if args.library=='duckdb' else {},
-            'license_files':[str(prefix/'licenses/DuckDB.txt')] if args.library=='duckdb' else ([str(prefix/'licenses/GPUI-README.md')] if args.library=='gpui' else []),
+            'license_files':[str(prefix/'licenses/DuckDB.txt')] if args.library=='duckdb' else ([str(prefix/'licenses/GPUI-README.md'), str(prefix/'licenses/QuickJS-NG.txt')] if args.library=='gpui' else []),
             'private_includedirs':[str(source/'src')] if physics_name else [],
             'private_defines':[args.library.upper()+'_VALIDATE'] if physics_name and options.get(args.library.upper()+'_VALIDATE','ON').upper() in ('ON','TRUE','1') else [],
             'private_cflags':['-ffp-contract=off'] if physics_name and args.plat=='linux' else []}))
@@ -267,9 +297,16 @@ def execute(args):
                     shutil.copy2(header,dest)
                 (prefix/'licenses').mkdir(parents=True,exist_ok=True)
                 shutil.copy2(snapshot/recipe['license_document'],prefix/'licenses/GPUI-README.md')
+                quickjs_header = snapshot/'quickjs/quickjs.h'
+                notice, metadata = gpui_quickjs_notice(quickjs_header)
+                (prefix/'licenses/QuickJS-NG.txt').write_bytes(notice)
                 receipt.update(acceptance='source/header qualification only',native_compiled=False,
                     source_dir=str(snapshot),native_owner=recipe['native_owner'],
                     declared_source_revision=recipe['declared_source_revision'],
+                    license_files=[str(prefix/'licenses/GPUI-README.md'), str(prefix/'licenses/QuickJS-NG.txt')],
+                    quickjs_notice={**metadata,
+                        'metadata_header_sha256':hashlib.sha256(quickjs_header.read_bytes()).hexdigest(),
+                        'notice_sha256':hashlib.sha256(notice).hexdigest()},
                     source_files={name:str(snapshot/name) for name in recipe['required_sources']})
             elif recipe['backend'] == 'cmake':
                 cmake = tool(args.cmake)
@@ -363,7 +400,7 @@ def main():
     parser.add_argument('--plat',default='linux',choices=['linux','windows'])
     parser.add_argument('--arch',default='x86_64',choices=['x86_64','x64','arm64'])
     parser.add_argument('--mode',default='debug',choices=['debug','release'])
-    parser.add_argument('--jobs',type=int,default=1)
+    parser.add_argument('--jobs',type=int,default=getattr(os, 'process_cpu_count', os.cpu_count)() or 1)
     parser.add_argument('--precision',default='single',choices=['single','double'])
     parser.add_argument('--disable-simd',action='store_true')
     parser.add_argument('--runtime')
@@ -379,7 +416,7 @@ def main():
     if args.arch == 'x64': args.arch = 'x86_64'
     if args.runtime is None:
         args.runtime = 'MultiThreaded' if args.plat == 'windows' else 'MultiThreaded$<$<CONFIG:Debug>:Debug>'
-    if not 1 <= args.jobs <= 4: parser.error('--jobs must be between 1 and 4; default light lane is 1')
+    if args.jobs < 1: parser.error('--jobs must be a positive integer')
     try: execute(args)
     except (ValueError,OSError,subprocess.SubprocessError) as exc:
         print(f'EGP vendor error: {exc}',file=sys.stderr)

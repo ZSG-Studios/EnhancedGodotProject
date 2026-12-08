@@ -1,0 +1,257 @@
+"""Actual registry CLI controls; explicit dev-server scratch required, no product build."""
+import argparse
+import hashlib
+import json
+import os
+import signal
+import time
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+import uuid
+
+OPTIONS = None
+
+
+class RegistryContracts(unittest.TestCase):
+    def setUp(self):
+        if OPTIONS is None:
+            self.skipTest('Requires explicit frozen executor and assigned server scratch')
+        self.root = OPTIONS.scratch / ('case-' + uuid.uuid4().hex)
+        self.root.mkdir(parents=True)
+        self.output = self.root / '.egp-data/result'
+        self.registry = self.root / 'registry.json'
+        self.probe = self.root / 'probe.py'
+        self.probe.write_text('''from pathlib import Path
+import argparse,sys,time
+p=argparse.ArgumentParser();p.add_argument('--output',required=True);p.add_argument('--mode',default='pass');p.add_argument('--target');a=p.parse_args()
+Path(a.output).mkdir(parents=True,exist_ok=True)
+(Path(a.output)/'marker').write_text('actual process ran')
+print('probe',a.mode)
+if a.mode=='change':Path(a.target).write_text('changed by controlled fixture')
+if a.mode=='delete':Path(a.target).unlink()
+if a.mode=='wait':time.sleep(2)
+if a.mode=='fail':sys.exit(23)
+''')
+        self.entries = [self.entry('probe')]
+        self.inputs = self.root / 'inputs.json'
+        self.inputs.write_text('{}')
+        self.env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+
+    def entry(self, name, mode='pass', target=None):
+        argv = ['{python}', '-B', '{source}/probe.py', '--output', '{output}', '--mode', mode]
+        if target:
+            argv += ['--target', str(target)]
+        return dict(id=name, owner='EGP-AUDIT-BUILD', kind='source-check', platforms=['linux','windows'],
+                    argv=argv, inputs=['probe.py'], requirements=dict(tools=['python'], artifacts=[]), env={})
+
+    def run_registry(self, expected=0, select='probe', plan=False, extra=None):
+        self.registry.write_text(json.dumps(dict(schema=1, entries=self.entries)))
+        command = [sys.executable, '-B', str(OPTIONS.executor), '--source-root', str(self.root),
+                   '--registry', str(self.registry), '--output', str(self.output), '--select', select,
+                   '--inputs', str(self.inputs)]
+        if plan:
+            command.append('--plan')
+        command += extra or []
+        child = subprocess.run(command, env=self.env, capture_output=True, text=True)
+        (self.root / ('invocation-' + uuid.uuid4().hex + '.json')).write_text(json.dumps(dict(command=command, exit=child.returncode, stdout=child.stdout, stderr=child.stderr), indent=2))
+        self.assertEqual(child.returncode, expected, child.stdout + child.stderr)
+        return json.loads((self.output / 'result.json').read_text()) if (self.output / 'result.json').is_file() else None
+
+    def test_real_process_pass_and_no_shell_interpolation(self):
+        self.entries[0]['argv'] += ['--target', 'literal-$(touch SHELL_SENTINEL);space']
+        result = self.run_registry()
+        self.assertEqual((result['state'], result['executed'], result['failed']), ('PASS', 1, 0))
+        self.assertEqual((self.output/'probe/marker').read_text(), 'actual process ran')
+        self.assertFalse((self.root/'SHELL_SENTINEL').exists())
+        self.assertTrue(result['results'][0]['pid'])
+        self.assertNotIn('test_count', result)
+
+    def test_plan_executes_zero_children(self):
+        result = self.run_registry(plan=True)
+        self.assertEqual((result['state'], result['executed']), ('PLAN_ONLY', 0))
+        self.assertFalse((self.output/'probe/marker').exists())
+
+    def test_child_failure_propagates_and_independent_check_runs(self):
+        self.entries = [self.entry('failed','fail'), self.entry('clean')]
+        result = self.run_registry(expected=1, select='failed,clean')
+        self.assertEqual((result['state'], result['executed'], result['failed']), ('FAIL', 2, 1))
+        self.assertEqual([x['exit'] for x in result['results']], [23, 0])
+        self.assertEqual([x['state'] for x in result['results']], ['FAIL','PASS'])
+
+    def test_duplicate_and_unknown_selection_fail_before_output(self):
+        for selection in ['missing','probe,probe','probe,']:
+            self.assertIsNone(self.run_registry(expected=2, select=selection))
+            self.assertFalse(self.output.exists())
+
+    def test_malformed_registry_and_placeholder_rejected(self):
+        for change in ['duplicate','placeholder','argv','kind','extra','env']:
+            self.entries = [self.entry('probe')]
+            if change=='duplicate':self.entries.append(self.entry('probe'))
+            elif change=='placeholder':self.entries[0]['argv'].append('{undeclared}')
+            elif change=='argv':self.entries[0]['argv']='shell string forbidden'
+            elif change=='kind':self.entries[0]['kind']='automatic-build'
+            elif change=='extra':self.entries[0]['expected_exit']=23
+            else:self.entries[0]['env']={'BAD':'nul\x00value'}
+            self.assertIsNone(self.run_registry(expected=2))
+
+    def test_wrong_host_or_platform_fails_not_skips(self):
+        self.env['WSL_DISTRO_NAME']='wrong-host'
+        self.env['COMPUTERNAME']='wrong-host'
+        self.assertIsNone(self.run_registry(expected=2))
+        self.env=dict(os.environ,PYTHONDONTWRITEBYTECODE='1')
+        self.entries[0]['platforms']=['windows' if os.name!='nt' else 'linux']
+        self.assertIsNone(self.run_registry(expected=2))
+
+    def test_missing_tool_and_artifact_fail_before_output(self):
+        self.entries[0]['requirements']['tools'].append('cxx')
+        self.assertIsNone(self.run_registry(expected=2))
+        self.entries[0]['requirements']['tools']=['python']
+        self.entries[0]['requirements']['artifacts']=['editor']
+        self.assertIsNone(self.run_registry(expected=2))
+
+    def test_missing_source_and_escaped_output_rejected(self):
+        self.entries[0]['inputs']=['missing.py']
+        self.assertIsNone(self.run_registry(expected=2))
+        self.entries[0]['inputs']=['../escape']
+        self.assertIsNone(self.run_registry(expected=2))
+        self.entries[0]['inputs']=['probe.py']
+        self.output=self.root/'outside-generated'
+        self.assertIsNone(self.run_registry(expected=2))
+
+    def test_existing_output_and_symlink_parent_preserved(self):
+        self.output.mkdir(parents=True)
+        sentinel=self.output/'sentinel';sentinel.write_text('preserve')
+        self.run_registry(expected=2)
+        self.assertEqual(sentinel.read_text(),'preserve')
+        if os.name=='nt':
+            return  # Windows symlink privilege is not assumed; Fedora covers link rejection.
+        target=self.root/'.egp-data/physical';target.mkdir()
+        alias=self.root/'.egp-data/linked';alias.symlink_to(target,target_is_directory=True)
+        self.output=alias/'run'
+        self.assertIsNone(self.run_registry(expected=2))
+        self.assertFalse((target/'run').exists())
+
+    def artifact(self, directory=False):
+        path=self.root/'artifact'
+        if directory:
+            path.mkdir();(path/'payload').write_text('qualified')
+            manifest=self.root/'artifact-manifest.json'
+            manifest.write_text(json.dumps({'payload': hashlib.sha256(b'qualified').hexdigest()}))
+            row=dict(path=str(path),manifest=str(manifest),sha256=hashlib.sha256(manifest.read_bytes()).hexdigest())
+        else:
+            path.write_text('qualified')
+            row=dict(path=str(path),sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+        self.inputs.write_text(json.dumps({'artifacts':{'editor':row}}))
+        self.entries[0]['requirements']['artifacts']=['editor']
+        return path
+
+    def test_artifact_hash_mismatch_rejected(self):
+        self.artifact().write_text('changed before run')
+        self.assertIsNone(self.run_registry(expected=2))
+
+    def test_hyphenated_artifact_placeholder_uses_literal_path(self):
+        path=self.artifact()
+        inputs=json.loads(self.inputs.read_text())
+        inputs['artifacts']['editor-files']=inputs['artifacts'].pop('editor')
+        self.inputs.write_text(json.dumps(inputs))
+        self.entries[0]['requirements']['artifacts']=['editor-files']
+        self.entries[0]['argv']+=['--target','{artifact:editor-files}']
+        result=self.run_registry()
+        self.assertEqual(result['results'][0]['argv'][-1],str(path))
+
+    def test_directory_artifact_positive_and_complete_manifest(self):
+        self.artifact(directory=True)
+        result=self.run_registry()
+        self.assertEqual(result['state'],'PASS')
+        self.output=self.root/'.egp-data/second'
+        (self.root/'artifact/extra').write_text('unlisted')
+        self.assertIsNone(self.run_registry(expected=2))
+
+    def test_changed_artifact_fails_and_later_consumer_is_not_launched(self):
+        artifact=self.artifact()
+        self.entries[0]=self.entry('probe','change',artifact)
+        self.entries[0]['requirements']['artifacts']=['editor']
+        second=self.entry('consumer');second['requirements']['artifacts']=['editor'];self.entries.append(second)
+        result=self.run_registry(expected=1,select='probe,consumer')
+        self.assertEqual(result['executed'],1)
+        self.assertEqual(result['failed'],2)
+        self.assertFalse((self.output/'consumer/marker').exists())
+
+    def test_tool_change_is_not_a_pass(self):
+        tool=self.root/'declared-tool';tool.write_text('controlled tool bytes');tool.chmod(0o755)
+        self.inputs.write_text(json.dumps({'tools':{'cxx':str(tool)}}))
+        self.entries=[self.entry('probe','change',tool)]
+        self.entries[0]['requirements']['tools'].append('cxx')
+        result=self.run_registry(expected=1)
+        self.assertEqual(result['results'][0]['state'],'FAIL')
+        self.assertIn('tool:cxx',result['results'][0]['changed_inputs'])
+
+    def test_deleted_registry_becomes_terminal_failure(self):
+        self.entries=[self.entry('probe','delete',self.registry)]
+        result=self.run_registry(expected=1)
+        self.assertEqual(result['state'],'FAIL')
+        self.assertEqual(result['results'][0]['state'],'FAIL')
+
+    def test_changed_source_is_not_a_pass(self):
+        self.entries=[self.entry('probe','change',self.probe)]
+        result=self.run_registry(expected=1)
+        self.assertIn('probe.py',result['results'][0]['changed_inputs'])
+
+    def test_interrupted_controller_records_unknown_without_killing_child(self):
+        if os.name=='nt':
+            self.skipTest('POSIX targeted SIGINT control; Windows Job custody is separate')
+        self.entries=[self.entry('probe','wait')]
+        self.registry.write_text(json.dumps(dict(schema=1,entries=self.entries)))
+        command=[sys.executable,'-B',str(OPTIONS.executor),'--source-root',str(self.root),
+                 '--registry',str(self.registry),'--output',str(self.output),'--select','probe']
+        log=self.root/'interruption.log'
+        with log.open('w') as stream:
+            controller=subprocess.Popen(command,env=self.env,stdout=stream,stderr=subprocess.STDOUT)
+            started=None
+            for _ in range(150):
+                result_path=self.output/'result.json'
+                if result_path.is_file():
+                    try:
+                        current=json.loads(result_path.read_text())
+                        if current['results'] and current['results'][0].get('pid'):
+                            started=current['results'][0]['pid'];break
+                    except (ValueError,KeyError):pass
+                if controller.poll() is not None:break
+                time.sleep(.02)
+            self.assertIsNotNone(started,'controlled child never started')
+            controller.send_signal(signal.SIGINT)
+            self.assertEqual(controller.wait(timeout=5),130)
+        result=json.loads((self.output/'result.json').read_text())
+        self.assertEqual(result['state'],'UNKNOWN')
+        self.assertEqual(result['results'][0]['state'],'UNKNOWN')
+        self.assertEqual(result['results'][0]['pid'],started)
+        # The owned dummy child exits naturally; do not kill a process to fake cleanup.
+        for _ in range(200):
+            stat=Path('/proc')/str(started)/'stat'
+            try:
+                if not stat.exists() or stat.read_text().rsplit(')',1)[1].split()[0]=='Z':break
+            except FileNotFoundError:break
+            time.sleep(.02)
+        else:self.fail('owned dummy child did not reach its natural boundary')
+
+    def test_spawn_failure_is_not_counted_as_execution(self):
+        if os.name=='nt':
+            self.skipTest('Exec format fixture is POSIX-specific; registry Windows execution tested separately')
+        tool=self.root/'not-an-executable-format';tool.write_text('unlaunchable');tool.chmod(0o755)
+        self.inputs.write_text(json.dumps({'tools':{'cxx':str(tool)}}))
+        self.entries[0]['requirements']['tools']=['cxx'];self.entries[0]['argv']=['{cxx}']
+        result=self.run_registry(expected=1)
+        self.assertEqual((result['executed'],result['failed']),(0,1))
+        self.assertFalse(result['results'][0]['process_started'])
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--executor',type=Path,required=True)
+    parser.add_argument('--scratch',type=Path,required=True)
+    OPTIONS,remaining=parser.parse_known_args()
+    if not OPTIONS.scratch.is_absolute():parser.error('Absolute assigned server scratch required')
+    OPTIONS.scratch.mkdir(parents=True,exist_ok=True)
+    unittest.main(argv=[sys.argv[0],*remaining])

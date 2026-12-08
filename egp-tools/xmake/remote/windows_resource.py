@@ -406,6 +406,8 @@ def main():
     args, command = p.parse_known_args()
     if command[:1] == ['--']:
         command = command[1:]
+    if args.action != 'finish':
+        raise ValueError('Legacy capped Windows scheduler is retired; use egp-server xmake --platform windows -- <xmake argv>; preserve existing runs with their original frozen controller')
     if args.action == 'init':
         if min(args.compiler_mib, args.link_mib) <= 0:
             p.error('estimates must be positive')

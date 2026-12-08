@@ -1,0 +1,71 @@
+using System.Collections.Immutable;
+using System.Text.Json;
+using Godot.SourceGenerators;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
+
+var rows = new List<object>();
+int failures = 0;
+var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+    .Select(p => MetadataReference.CreateFromFile(p)).Cast<MetadataReference>().ToArray();
+var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
+var stub = CSharpCompilation.Create("GodotSharp", new[] { CSharpSyntaxTree.ParseText("""
+using System;
+namespace Godot {
+ public class GodotObject {}
+ public class Node : GodotObject {}
+ [AttributeUsage(AttributeTargets.Class, AllowMultiple=true)] public class ScriptPathAttribute : Attribute { public ScriptPathAttribute(string path) {} }
+ [AttributeUsage(AttributeTargets.Assembly)] public class AssemblyHasScriptsAttribute : Attribute { public AssemblyHasScriptsAttribute(Type[] types) {} }
+}
+""") }, refs, options);
+using var image = new MemoryStream();
+var emitted = stub.Emit(image);
+if (!emitted.Success) throw new Exception(string.Join("\n", emitted.Diagnostics));
+refs = refs.Append(MetadataReference.CreateFromImage(image.ToArray())).ToArray();
+var project = Path.GetFullPath("synthetic-project");
+var common = new Dictionary<string,string> { ["GodotProjectDir"] = project };
+
+void Check(string name, Action check) {
+ try { check(); rows.Add(new { name, status="PASS" }); }
+ catch (Exception e) { failures++; rows.Add(new { name, status="FAIL", error=e.ToString() }); }
+}
+CSharpCompilation Input(string relative) => CSharpCompilation.Create("Consumer",
+    new[] { CSharpSyntaxTree.ParseText("public partial class Foo : Godot.Node {}", path:Path.Combine(project,relative)) }, refs, options);
+GeneratorDriver Driver(ISourceGenerator generator, Dictionary<string,string> properties) =>
+    CSharpGeneratorDriver.Create(new[] { generator }, optionsProvider:new Properties(properties));
+foreach (var entry in new[] { ("plain", "plain/Foo.cs"), ("quote", "a\"b/Foo.cs"), ("newline", "a\nb/Foo.cs") }) {
+ Check("path-"+entry.Item1, () => {
+    var driver = Driver(new ScriptPathAttributeGenerator(),common);
+    driver = driver.RunGeneratorsAndUpdateCompilation(Input(entry.Item2),out var output,out var diagnostics);
+    var errors = output.GetDiagnostics().Concat(diagnostics).Where(d => d.Severity==DiagnosticSeverity.Error).ToArray();
+    if(errors.Length!=0) throw new Exception(string.Join("\n",errors.Select(d=>d.ToString())));
+    var value = output.GetTypeByMetadataName("Foo")!.GetAttributes()
+        .Single(a=>a.AttributeClass?.Name=="ScriptPathAttribute").ConstructorArguments[0].Value as string;
+    if(value!="res://"+entry.Item2) throw new Exception("Attribute value differs: "+JsonSerializer.Serialize(value));
+ });
+}
+foreach (var entry in new[] { ("global-disabled","GodotSourceGenerators","disabled",0),
+                             ("dispatcher-disabled","GodotDisabledSourceGenerators","TrampolineCollectorDispatch",0),
+                             ("dispatcher-enabled","GodotDisabledSourceGenerators","ScriptMethods;ScriptProperties;ScriptSignals",1) }) {
+ Check(entry.Item1,()=>{
+    var properties = new Dictionary<string,string>(common) { [entry.Item2]=entry.Item3 };
+    var run = Driver(new TrampolineCollectorDispatchGenerator(),properties).RunGenerators(Input("Foo.cs")).GetRunResult();
+    if(run.Diagnostics.Any(d=>d.Severity==DiagnosticSeverity.Error) || run.Results.Any(r=>r.Exception!=null))
+        throw new Exception(string.Join("\n",run.Diagnostics));
+    if(run.GeneratedTrees.Length!=entry.Item4) throw new Exception($"Expected {entry.Item4} generated sources, got {run.GeneratedTrees.Length}");
+ });
+}
+File.WriteAllText(args[0],JsonSerializer.Serialize(new { status=failures==0?"PASS":"FAIL",total=rows.Count,failures,cases=rows },new JsonSerializerOptions { WriteIndented=true }));
+return failures==0?0:1;
+
+sealed class Properties : AnalyzerConfigOptionsProvider {
+ private readonly AnalyzerConfigOptions values;
+ public Properties(Dictionary<string,string> properties) => values=new Values(properties.ToDictionary(p=>"build_property."+p.Key,p=>p.Value));
+ public override AnalyzerConfigOptions GlobalOptions => values;
+ public override AnalyzerConfigOptions GetOptions(SyntaxTree tree)=>new Values(new());
+ public override AnalyzerConfigOptions GetOptions(AdditionalText text)=>new Values(new());
+ private sealed class Values(Dictionary<string,string> values) : AnalyzerConfigOptions {
+    public override bool TryGetValue(string key,out string value)=>values.TryGetValue(key,out value!);
+ }
+}

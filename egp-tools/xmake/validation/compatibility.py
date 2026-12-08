@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import tempfile
 import sys
 import time
 
@@ -134,10 +135,12 @@ def references(manifest):
         return []
     manifest = Path(manifest).resolve()
     data = json.loads(manifest.read_text())
-    if data.get('version') != 1 or not isinstance(data.get('references'), list) or not data['references']:
+    if not isinstance(data, dict) or data.get('version') != 1 or not isinstance(data.get('references'), list) or not data['references']:
         raise ValueError('reference manifest requires version 1 and a nonempty references list')
     result, names = [], set()
     for item in data['references']:
+        if not isinstance(item, dict):
+            raise ValueError('reference manifest entries must be objects')
         name = item.get('name', '')
         if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', name) or name in names:
             raise ValueError(f'invalid/duplicate reference name: {name}')
@@ -205,7 +208,12 @@ def stage(root, output, library, manifest):
     return result
 
 
-def run(root, output, library, manifest, editor):
+def _run_attempt(root, output, library, manifest, editor):
+    # Runtime preflight belongs to the attempt, so even invalid CLI inputs
+    # replace a stale latest-success index with a retained terminal failure.
+    editor = editor_input(editor)
+    if not library:
+        raise ValueError('native --library required')
     staged = stage(root, output, library, manifest)
     if not staged['projects']:
         raise ValueError('execution requires explicit local --egp_compatibility_references manifest; no historical API downloads')
@@ -224,9 +232,32 @@ def run(root, output, library, manifest, editor):
         results.append(dict(reference=item['name'], passed=passed, engine_exit=checked['exit'], logs=str(logs), counts=item['counts']))
     result = dict(editor=str(editor), editor_sha256=sha(editor), socket_free=True, startup='non-editor; explicit native Node scene and generated extension list', checks=results,
                   passed=sum(row['passed'] for row in results), total=len(results), historical_inputs='Not implied by a matching-current-API self-check')
+    return result
+
+
+def run(root, output, library, manifest, editor):
+    # Build staging remains deterministic; runtime projects and their evidence
+    # belong to one invocation, including failed attempts and changed inputs.
+    output = local_output(root, output)
+    output.mkdir(parents=True, exist_ok=True)
+    attempts = output / 'attempts'
+    attempts.mkdir(parents=True, exist_ok=True)
+    attempt = Path(tempfile.mkdtemp(prefix='runtime-', dir=attempts))
+    try:
+        result = _run_attempt(root, attempt, library, manifest, editor)
+    except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        result = dict(state='FAILED', error=str(error), checks=[], passed=0, total=0,
+                      attempt=str(attempt))
+        record(attempt / 'runtime.json', result)
+        record(output / 'runtime.json', result)
+        raise
+    result.update(state='COMPLETE', attempt=str(attempt))
+    record(attempt / 'runtime.json', result)
+    # Keep the existing consumer contract as a latest-result index. Its logs
+    # always name the immutable attempt, never deterministic build projects.
     record(output / 'runtime.json', result)
     if result['passed'] != result['total']:
-        raise ValueError(f'compatibility result failed: {result["passed"]}/{result["total"]}; engine exit 0 alone is insufficient; see {output / "runtime.json"}')
+        raise ValueError(f'compatibility result failed: {result["passed"]}/{result["total"]}; engine exit 0 alone is insufficient; see {attempt / "runtime.json"}')
     print(f'[egp-compatibility-test] {result["passed"]}/{result["total"]} references passed')
 
 
@@ -250,8 +281,7 @@ def main():
             result = stage(root, output, args.library, args.references)
             print(json.dumps(result, indent=2))
         else:
-            if not args.library: raise ValueError('native --library required')
-            run(root, output, args.library, args.references, editor_input(args.editor))
+            run(root, output, args.library, args.references, args.editor)
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as error:
         print(f'compatibility: {error}', file=sys.stderr)
         return 1

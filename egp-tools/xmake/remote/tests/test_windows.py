@@ -76,20 +76,17 @@ class RemoteTests(unittest.TestCase):
         for value in ('', 'broken-json', 'null', '{"product_type":3}'):
             r = remote('auto', None); r.ps.return_value = value
             with self.subTest(value=value), self.assertRaises(ValueError): r.check_job_capacity()
-    def test_generated_build_uses_resolved_jobs_and_resource_wrapper(self):
-        data = ROOT / '.egp-data/tests/remote-controller-tests'; data.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=data) as tmp:
-            r = remote('auto', dict(product_type=3, logical_processors=32)); r.args.memory_admission = True
-            r.output_data = r'C:\owned\.egp-data'; r.data = r.output_data; r.run = 'offline-test'; r.owner = 'test-owner'
-            r.tool = r'C:\tools\xmake.exe'; r.configdir = r'C:\owned\.egp-data\config'; r.project_file = r'C:\source\xmake.lua'; r.logs = Path(tmp)
-            r.staged = Mock(return_value=dict(verified_engine_files=1, snapshot_root=r'C:\source'))
-            r.project = Mock(return_value=r'C:\source')
-            r.resource_setup = Mock(return_value=(r'C:\owned\.egp-data\resource', r'C:\owned\.egp-data\resource\helper.py'))
-            captured = {}; r.transfer = lambda path, destination, label: captured.update({label: path.read_bytes()})
-            with patch.object(w.subprocess, 'run', side_effect=AssertionError('external process forbidden')), patch.object(w.urllib.request, 'urlopen', side_effect=AssertionError('network forbidden')): r.compile(False)
-            command = captured['command'].decode()
-            self.assertIn('"-j32" "--linkjobs=1"', command)
-            self.assertIn('helper.py" init --run', command); self.assertIn('helper.py" top --run', command)
-            self.assertEqual(r.args.jobs, 32); r.resource_setup.assert_called_once()
+    def test_legacy_build_refused_before_any_remote_side_effect(self):
+        for configure in (False, True):
+            r = remote('auto', dict(product_type=3, logical_processors=32))
+            r.project = Mock(side_effect=AssertionError('project mutation'))
+            r.resource_setup = Mock(side_effect=AssertionError('resource mutation'))
+            r.staged = Mock(side_effect=AssertionError('source access'))
+            with self.subTest(configure=configure), self.assertRaisesRegex(ValueError, 'retired'):
+                r.compile(configure)
+            r.ps.assert_not_called()
+            r.project.assert_not_called()
+            r.resource_setup.assert_not_called()
+            r.staged.assert_not_called()
 
 if __name__ == '__main__': unittest.main()

@@ -44,12 +44,19 @@ target("egp-sdk")
     end)
 target_end()
 
+option("egp_managed_bundle_receipt")
+    set_showmenu(true)
+    set_description("Use the verified SDK packages from this editor bundle to build the project")
+option_end()
+
 target("egp-project")
     set_kind("phony")
     set_default(false)
     set_group("managed")
-    add_deps("egp-sdk")
-    if not get_config("egp_editor") then add_deps("egp-editor") end
+    if not get_config("egp_managed_bundle_receipt") then
+        add_deps("egp-sdk")
+        if not get_config("egp_editor") then add_deps("egp-editor") end
+    end
     on_build(function(target)
         import("build", {rootdir=lane, alias="managed_build"})
         managed_build.project(target)

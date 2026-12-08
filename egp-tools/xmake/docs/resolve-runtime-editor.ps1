@@ -3,7 +3,8 @@ param([string]$EditorPath, [string]$Workspace = (Resolve-Path -LiteralPath (Join
 $ErrorActionPreference = 'Stop'
 if ($EditorPath) { return (Resolve-Path -LiteralPath $EditorPath).Path }
 $platform = if ([Environment]::OSVersion.Platform -eq 'Win32NT') { 'windows' } else { 'linux' }
-$base = Join-Path $Workspace ".egp-data/build/xmake/$platform/x86_64/debug/editor"
+$architecture = if ($platform -eq 'windows') { 'x64' } else { 'x86_64' }
+$base = Join-Path $Workspace ".egp-data/build/xmake/$platform/$architecture/debug/editor"
 $pointer = Join-Path $base 'current.json'
 if (!(Test-Path -LiteralPath $pointer -PathType Leaf)) { throw 'Build egp-editor first, or pass an explicitly qualified -EditorPath. No bare native/engineering fallback.' }
 $data = Get-Content -LiteralPath $pointer -Raw | ConvertFrom-Json

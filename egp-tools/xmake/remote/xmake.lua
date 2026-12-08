@@ -6,6 +6,9 @@ for _, action in ipairs({"inventory", "bootstrap", "stage", "configure", "build"
         set_default(false)
         set_group("remote")
         on_build(function ()
+            if action == "configure" or action == "build" then
+                raise("Legacy remote configure/build is retired; use egp-server xmake --platform windows -- <xmake argv>. Collect existing runs with their original frozen controller.")
+            end
             local remote = get_config("egp_remote_workspace")
             assert(remote, "Explicit --egp_remote_workspace=<isolated Windows workspace> required")
             local ssh_host = get_config("egp_remote_ssh_host")
@@ -22,9 +25,6 @@ for _, action in ipairs({"inventory", "bootstrap", "stage", "configure", "build"
                 "--mode", get_config("mode") or "debug",
                 "--remote-python", get_config("egp_remote_python") or "python"
             }
-            if action == "configure" or action == "build" then
-                table.insert(argv, "--memory-admission")
-            end
             for option, flag in pairs({egp_remote_output_root = "--output-root", egp_remote_addon_clearance = "--addon-clearance"}) do
                 local value = get_config(option)
                 if value then table.insert(argv, flag); table.insert(argv, value) end

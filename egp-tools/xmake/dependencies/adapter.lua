@@ -1,18 +1,28 @@
 -- Import from callbacks: import("adapter", {rootdir = <this directory>}).
 -- No network, no first-party CMake delegation, no live addon installation.
 local adapter_module_root=os.scriptdir()
+
+local function selected_jobs()
+    import("core.base.option")
+    return tonumber(option.get("jobs")) or os.cpuinfo("ncpu")
+end
 function arguments(name, opt)
     opt = opt or {}
     local root = opt.root or os.projectdir()
     local args = {path.join(root, "egp-tools/xmake/dependencies/runner.py"), name,
         "--root", root, "--plat", opt.plat or os.host(), "--arch", opt.arch or os.arch(),
-        "--mode", opt.mode or "debug", "--jobs", tostring(opt.jobs or 1),
+        "--mode", opt.mode or "debug", "--jobs", tostring(opt.jobs or selected_jobs()),
         "--precision", opt.precision or "single"}
     table.join2(args,{"--xmake",opt.xmake or os.programfile()})
     if opt.data_root then table.join2(args,{"--data-root",opt.data_root}) end
     if opt.disable_simd then table.join2(args, {"--disable-simd"}) end
     for _, key in ipairs({"runtime", "cc", "cxx", "cflags", "cxxflags", "cmake", "archive"}) do
-        if opt[key] then table.join2(args, {"--" .. key, opt[key]}) end
+        if opt[key] then
+            -- A flag value may itself begin with '-' or look like a runner option.
+            -- Keep the exact string attached to its option for argparse.
+            if key == "cflags" or key == "cxxflags" then table.insert(args, "--" .. key .. "=" .. opt[key])
+            else table.join2(args, {"--" .. key, opt[key]}) end
+        end
     end
     for _, definition in ipairs(opt.defines or {}) do
         table.join2(args, {"--define", definition})
@@ -39,7 +49,8 @@ function options(target)
     root=path.normalize(path.absolute(root))
     local layout=import("layout",{rootdir=path.join(adapter_module_root,"..")})
     return {root = root, data_root=layout.generated_root(root,config.get("egp_generated_root")), plat = target:plat(), arch = target:arch(),
-        mode = config.get("mode") or "debug", precision = config.get("egp_precision") or "single", jobs = 1}
+        mode = config.get("mode") or "debug", precision = config.get("egp_precision") or "single", jobs = selected_jobs(),
+        python = config.get("egp_python")}
 end
 
 function attach(target, name, opt)

@@ -3,12 +3,13 @@ param(
   [string[]]$Check,
   [switch]$SkipBuild,
   [switch]$RuntimeOnly,
-  [ValidateRange(0, 2147483)][int]$TimeoutSeconds = 0,
+  [ValidateRange(1, 86400)][int]$TimeoutSeconds = 120,
   [string]$Python = $(if ($env:OS -eq "Windows_NT") { "python" } else { "python3" }),
   [switch]$NoRestore,
   [string]$ProjectPath,
   [string]$EditorPath,
-  [string]$Xmake
+  [string]$Xmake,
+  [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$')][string]$RuntimeNamespace
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,7 +38,9 @@ New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
 Write-Host "Readiness logs: $logRoot"
 if (-not $SkipBuild) {
   try {
-    $runtimeBuild = & (Join-Path $PSScriptRoot 'xmake/docs/build-runtime-project.ps1') -ProjectPath $project -EditorPath $EditorPath -Xmake $Xmake -NoRestore:$NoRestore
+    $buildOptions = @{}
+    if ($RuntimeNamespace) { $buildOptions.RuntimeNamespace = $RuntimeNamespace }
+    $runtimeBuild = & (Join-Path $PSScriptRoot 'xmake/docs/build-runtime-project.ps1') -ProjectPath $project -EditorPath $EditorPath -Xmake $Xmake -NoRestore:$NoRestore @buildOptions
     $project = $runtimeBuild.RuntimeProject
     $EditorPath = $runtimeBuild.Editor
     Copy-Item -LiteralPath (Join-Path $runtimeBuild.LogPath 'build.log') -Destination (Join-Path $logRoot 'build.log')
@@ -62,9 +65,10 @@ foreach ($id in $Check) {
     $lines = @(Get-Content -LiteralPath $logPath)
   }
   $lifecycle = Get-EgpLifecycleEvidence -LogPath @($logPath, ($logPath + '.stdout.log'), ($logPath + '.stderr.log')) -RequireVerbose
+  $physical = Get-EgpPhysicalEvidence -LogPath @($logPath, ($logPath + '.stdout.log'), ($logPath + '.stderr.log'))
   $passed = @($lines -match '^(?:PASS |\[PASS\] )').Count
-  if ($code -eq 0 -and $lifecycle.passed -and $passed -gt 0 -and
-      ($lines -match $scene.Success) -and -not ($lines -match '^(?:FAIL |\[FAIL\] |(?:SCRIPT )?ERROR:)')) {
+  if ($code -eq 0 -and $lifecycle.passed -and $physical.passed -and $passed -gt 0 -and
+      ($lines -match $scene.Success)) {
     $assertions += $passed
     Write-Host "[readiness] $id passed ($passed checks)"
   } else {

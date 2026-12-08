@@ -39,7 +39,29 @@ public partial class SocketFreeNetworkContracts : Node
     private static EntityTypesMap ProbeTypes() => new EntityTypesMap<ProbeId>()
         .Register(ProbeId.Pose, parameters => new PoseProbe(parameters));
 
-    public override void _Ready() => EgpTestHarness.Run(this, "socket-free-network-contracts", Run);
+    private bool _embedded;
+
+    public override void _Ready()
+    {
+        if (!_embedded)
+            EgpTestHarness.Run(this, "socket-free-network-contracts", Run);
+    }
+
+    // The registered harness-smoke local row owns these socket-free contracts too.
+    // Embedding keeps a single result/deadline and suppresses a second harness launch.
+    internal static async Task RunEmbedded(Node owner, EgpTestContext context)
+    {
+        var fixture = new SocketFreeNetworkContracts { _embedded = true };
+        owner.AddChild(fixture);
+        try
+        {
+            await fixture.Run(context);
+        }
+        finally
+        {
+            fixture.Free();
+        }
+    }
 
     private async Task Run(EgpTestContext context)
     {

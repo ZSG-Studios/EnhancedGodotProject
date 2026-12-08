@@ -7,10 +7,16 @@ param(
     [ValidateRange(1,50)][int]$Repeat = 1,
     [string]$ManifestPath = (Join-Path $PSScriptRoot 'test-matrix.json'),
     [string[]]$AllowOptionalSkip = @(),
-    [hashtable]$StressPass = @{}
+    [hashtable]$StressPass = @{},
+    [AllowEmptyString()][AllowNull()][string]$ExpectedCandidateSha256
 )
 
 $ErrorActionPreference = 'Stop'
+if (!$Mode -or @($Mode).Count -eq 0) { throw 'Mode must select at least one supported matrix mode.' }
+$strictCandidate = $PSBoundParameters.ContainsKey('ExpectedCandidateSha256')
+if ($strictCandidate -and $ExpectedCandidateSha256 -cnotmatch '\A[0-9a-f]{64}\z') {
+    throw 'ExpectedCandidateSha256 must be exactly 64 lowercase hexadecimal characters.'
+}
 $lifecycleHelper = Join-Path $PSScriptRoot 'xmake/validation/lifecycle.ps1'
 . $lifecycleHelper
 $lifecyclePolicy = Get-EgpLifecyclePolicy
@@ -21,6 +27,51 @@ function Read-Evidence([string]$Path) {
 }
 function Test-Integer($Value, [long]$Minimum, [long]$Maximum = [long]::MaxValue) {
     ($Value -is [int] -or $Value -is [long]) -and $Value -ge $Minimum -and $Value -le $Maximum
+}
+function Test-CandidateIdentity($Value) {
+    if ($Value -isnot [Collections.IDictionary]) { return $false }
+    foreach ($key in @('schema','id','sha256','platform','arch','mode')) {
+        if ($Value.Keys -cnotcontains $key) { return $false }
+    }
+    return (Test-Integer $Value.schema 1 1) -and
+        $Value.id -is [string] -and ![string]::IsNullOrWhiteSpace($Value.id) -and $Value.id -notmatch '[\r\n]' -and
+        $Value.sha256 -is [string] -and $Value.sha256 -cmatch '\A[0-9a-f]{64}\z' -and
+        $Value.platform -is [string] -and $Value.platform -cin @('linux','windows') -and
+        $Value.arch -is [string] -and $Value.arch -ceq 'x86_64' -and
+        $Value.mode -is [string] -and $Value.mode -cin @('debug','release')
+}
+
+# Freeze parsed summary objects before coverage accounting. Cohort validation
+# must finish for the entire input set, never derive an expectation from row 1.
+$summaryRecords = [Collections.Generic.List[object]]::new()
+$candidateScope = $null
+$candidateIdentity = $null
+foreach ($path in $SummaryPath) {
+    $file = Get-Item -LiteralPath $path
+    $summary = Read-Evidence $file.FullName
+    if ($summary.runs -isnot [array] -or $summary.runs.Count -eq 0) {
+        throw "Summary $path must contain a nonempty runs array."
+    }
+    $present = $null -ne $summary.candidate
+    if ($strictCandidate -and !$present) { throw "Summary $path lacks the caller-selected candidate identity." }
+    $scope = if ($present) { 'candidate' } else { 'legacy' }
+    if ($null -ne $candidateScope -and $candidateScope -cne $scope) { throw 'Mixed legacy/current candidate summaries are not accepted.' }
+    $candidateScope = $scope
+    if ($present) {
+        if (!(Test-CandidateIdentity $summary.candidate)) { throw "Summary $path has malformed candidate identity." }
+        $candidate = $summary.candidate
+        if ($strictCandidate -and $candidate.sha256 -cne $ExpectedCandidateSha256) { throw "Summary $path differs from ExpectedCandidateSha256." }
+        if ($null -eq $candidateIdentity) {
+            $candidateIdentity = $candidate
+        } else {
+            foreach ($key in @('schema','id','sha256','platform','arch','mode')) {
+                $different = if ($key -ceq 'schema') { $candidate[$key] -ne $candidateIdentity[$key] }
+                    else { ![string]::Equals($candidate[$key], $candidateIdentity[$key], [StringComparison]::Ordinal) }
+                if ($different) { throw "Mixed candidate identity field: $key." }
+            }
+        }
+    }
+    $summaryRecords.Add([ordered]@{ file = $file; summary = $summary })
 }
 
 $manifest = Read-Evidence $ManifestPath
@@ -50,9 +101,10 @@ $rows = @{}
 $runIds = @{}
 $fingerprints = @{}
 $timings = [Collections.Generic.List[object]]::new()
-foreach ($path in $SummaryPath) {
-    $file = Get-Item -LiteralPath $path
-    $summary = Read-Evidence $file.FullName
+foreach ($record in $summaryRecords) {
+    $file = $record.file
+    $path = $file.FullName
+    $summary = $record.summary
     $runId = $summary.runId
     if ($summary.version -ne 1 -or $runId -cnotmatch '^[a-f0-9]{32}$' -or $runIds.ContainsKey($runId) -or
         !(Test-Integer $summary.seed ([int]::MinValue) ([int]::MaxValue)) -or $summary.seed -notin $Seed) {
@@ -119,10 +171,18 @@ foreach ($path in $SummaryPath) {
                 $errors.Add("Invalid $name role evidence for $label.")
             }
             $roleDirectory = Join-Path $file.DirectoryName "$id/$($row.mode)/$($row.iteration)"
-            $actualLifecycle = Get-EgpLifecycleEvidence -LogPath @(
+            $roleLogPaths = @(
                 (Join-Path $roleDirectory "$name.engine.log"),
                 (Join-Path $roleDirectory "$name.stdout.log"),
-                (Join-Path $roleDirectory "$name.stderr.log")) -RequireVerbose
+                (Join-Path $roleDirectory "$name.stderr.log"))
+            $actualLifecycle = Get-EgpLifecycleEvidence -LogPath $roleLogPaths -RequireVerbose
+            $physical = Get-EgpPhysicalEvidence -LogPath $roleLogPaths -Matrix -ResultPath (Join-Path $roleDirectory "$name.stdout.log")
+            if (!$physical.passed) {
+                $errors.Add("Failed physical matrix evidence for $name/$label. $($physical.failures -join ' ')")
+            }
+            if (!(Test-EgpPhysicalResultMatch -Physical $physical.result -Recorded $result)) {
+                $errors.Add("Physical final result differs from recorded summary for $name/$label.")
+            }
             if ($role.arguments -cnotcontains '--verbose' -or !$actualLifecycle.passed) {
                 $errors.Add("Missing actual verbosity or failed physical lifecycle logs for $name/$label. $($actualLifecycle.failures -join ' ')")
             }
@@ -199,3 +259,10 @@ if ($errors.Count) {
     exit 1
 }
 Write-Host "QC passed for $($rows.Count) case/mode/seed/iteration rows."
+if ($strictCandidate) {
+    Write-Host "Candidate scope: caller-selected digest matched all $($summaryRecords.Count) summaries."
+} elseif ($candidateScope -ceq 'candidate') {
+    Write-Host 'Candidate scope: consistency only; no caller-selected digest was supplied.'
+} else {
+    Write-Host 'Candidate scope: legacy/unbound evidence; no current candidate acceptance claimed.'
+}

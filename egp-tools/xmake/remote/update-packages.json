@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "packages": [
+    {
+      "id": "swiftshader-chrome-for-testing",
+      "version": "158.0.8127.107",
+      "platform": "windows-x64",
+      "officialOrigin": "https://storage.googleapis.com",
+      "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/win64/chrome-win64.zip",
+      "expectedSHA256": "d0a7815ae8a34213d3ebf1a212f012b19465d85d2d1518158e3fe27126214337",
+      "size": 215816316,
+      "provenance": "Existing user-authorized 158 archive; measured SHA256/size in EGP-SECONDARY/software-vulkan-licenses/archive-license-origin-record.json. Official URL claim; original transfer provenance and publisher signature not independently captured. Download-only control, no upgrade or distribution acceptance."
+    },
+    {
+      "id": "dotnet-sdk-windows-x64",
+      "version": "11.0.100",
+      "platform": "windows-x64",
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.100/dotnet-sdk-11.0.100-win-x64.zip",
+      "officialOrigin": "https://builds.dotnet.microsoft.com",
+      "size": 337835326,
+      "expectedSHA512": "5cdd9122c84873f090038548ebe8a4786e5c50a6b1b9792ca2c6dab82fd74a0d7f1d6cdf59e7dcd25e4903dd44f37af5d7ed73ecd3bca4d0cce948b5572452c3",
+      "expectedSHA256": "ae800f1fa1a6428e0d7c740bb745d9414f15334118c51e246dab9850b738fadd",
+      "existingArchive": "C:/EGPFull20261207/secondary/dotnet11/windows-toolchain/cache02/downloads/dotnet-sdk-11.0.100-win-x64.zip",
+      "provenance": "Pinned official archive identity retained from reviewed acquisition; cache staging does not apply or upgrade the toolchain."
+    },
+    {
+      "id": "dotnet-runtime-windows-x64",
+      "version": "11.0.0",
+      "platform": "windows-x64",
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/11.0.0/dotnet-runtime-11.0.0-win-x64.zip",
+      "officialOrigin": "https://builds.dotnet.microsoft.com",
+      "size": 39856058,
+      "expectedSHA512": "48d200527a30d2b21e361d1e91c9b71df736e7da76383d7f7b4e4102a1bc78d1e4690c6540f308598ed036ca30e92de90ac80628f4ca498c55e826d86b1fe313",
+      "expectedSHA256": "b2be975bd87e8a79f633e3e5cdff6a383aa62de197ab3ba5e11e1e150433c7ed",
+      "existingArchive": "C:/EGPFull20261207/secondary/dotnet11/windows-toolchain/cache02/downloads/dotnet-runtime-11.0.0-win-x64.zip",
+      "provenance": "Pinned official archive identity retained from reviewed acquisition; cache staging does not apply or upgrade the toolchain."
+    },
+    {
+      "id": "dotnet-sdk-linux-x64",
+      "version": "11.0.100",
+      "platform": "linux-x64",
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.100/dotnet-sdk-11.0.100-linux-x64.tar.gz",
+      "officialOrigin": "https://builds.dotnet.microsoft.com",
+      "size": 211463422,
+      "expectedSHA512": "1bec9cca2ec689b1e80245b84f2b53c9441d1aa6daccf2ceb27490768bffa95954fa585bd275def31069d874d543d9ba9e6591fe9ade2dbd9f34ec5c0fd0050c",
+      "provenance": "Pinned official archive identity retained from reviewed acquisition; cache staging does not apply or upgrade the toolchain.",
+      "existingWSLArchive": {
+        "distro": "DevBuild-Fedora-45",
+        "user": "devbuild",
+        "path": "/srv/devbuild/egp/cache/downloads/dotnet-sdk-11.0.100-linux-x64.1bec9cca2ec689b1e80245b84f2b53c9441d1aa6daccf2ceb27490768bffa95954fa585bd275def31069d874d543d9ba9e6591fe9ade2dbd9f34ec5c0fd0050c.tar.gz"
+      }
+    }
+  ]
+}

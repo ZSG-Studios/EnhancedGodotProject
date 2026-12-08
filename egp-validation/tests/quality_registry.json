@@ -1,0 +1,751 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "id": "build-engine-generator",
+      "owner": "EGP-AUDIT-BUILD",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "{source}/egp-engine/xmake/tests",
+        "-p",
+        "test_generators.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-engine/xmake/tests/test_generators.py",
+        "egp-engine/xmake/generate.py",
+        "egp-engine/xmake/target_profiles.json",
+        "egp-engine/xmake/generators/support.py",
+        "egp-engine/main/main_builders.py",
+        "egp-engine/main/app_icon.png"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {
+        "EGP_GENERATOR_TEST_ROOT": "{output}/fixtures"
+      }
+    },
+    {
+      "id": "build-cpp-cache",
+      "owner": "EGP-AUDIT-BUILD",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-gde/xmake/tests/test_generator_cache.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-gde/xmake/tests/test_generator_cache.py",
+        "egp-gde/xmake/generate.py",
+        "egp-gde/xmake/paths.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "build-ci-evidence",
+      "owner": "EGP-AUDIT-BUILD",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "{source}/egp-tools/xmake/docs/tests",
+        "-p",
+        "test_ci_invocation.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/docs/tests/test_ci_invocation.py",
+        "egp-tools/xmake/docs/ci.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "build-adapter-python",
+      "owner": "EGP-AUDIT-BUILD",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{xmake}",
+        "lua",
+        "{source}/egp-tools/xmake/dependencies/test_adapter_python.lua"
+      ],
+      "inputs": [
+        "egp-tools/xmake/dependencies/test_adapter_python.lua",
+        "egp-tools/xmake/dependencies/adapter.lua"
+      ],
+      "requirements": {
+        "tools": [
+          "xmake"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "build-ecosystem-output",
+      "owner": "EGP-AUDIT-BUILD",
+      "kind": "source-check",
+      "platforms": [
+        "linux"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-tools/xmake/docs/tests/test_ecosystem_isolation.py",
+        "--xmake",
+        "{xmake}",
+        "--scratch",
+        "{output}/fixtures",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/docs/tests/test_ecosystem_isolation.py",
+        "egp-tools/xmake/docs/ecosystem.lua",
+        "egp-tools/xmake/layout.lua"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "xmake"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "build-windows-resolver",
+      "owner": "EGP-AUDIT-BUILD",
+      "kind": "source-check",
+      "platforms": [
+        "windows"
+      ],
+      "argv": [
+        "{powershell}",
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "{source}/egp-tools/xmake/docs/tests/test_runtime_editor_resolver.ps1",
+        "-ResolverPath",
+        "{source}/egp-tools/xmake/docs/resolve-runtime-editor.ps1",
+        "-Scratch",
+        "{output}/fixtures"
+      ],
+      "inputs": [
+        "egp-tools/xmake/docs/tests/test_runtime_editor_resolver.ps1",
+        "egp-tools/xmake/docs/resolve-runtime-editor.ps1"
+      ],
+      "requirements": {
+        "tools": [
+          "powershell"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "build-registry-contract",
+      "owner": "EGP-AUDIT-BUILD",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-validation/tests/test_quality_registry.py",
+        "--executor",
+        "{source}/egp-validation/tests/run_quality_registry.py",
+        "--scratch",
+        "{output}/fixtures",
+        "-v"
+      ],
+      "inputs": [
+        "egp-validation/tests/test_quality_registry.py",
+        "egp-validation/tests/run_quality_registry.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "managed-dotnet-contract",
+      "owner": "EGP-AUDIT-MANAGED",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-tools/xmake/managed/tests/test_dotnet_contract.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/managed/tests/test_dotnet_contract.py",
+        "egp-tools/xmake/managed/dotnet_contract.py",
+        "egp-tools/xmake/managed/metadata.py",
+        "egp-tools/xmake/managed/runner_eligibility.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {
+        "EGP_DOTNET11_TEST_ROOT": "{output}/fixtures"
+      }
+    },
+    {
+      "id": "libraries-inventory",
+      "owner": "EGP-AUDIT-LIBRARIES",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "{source}/egp-tools/xmake/dependencies/tests",
+        "-p",
+        "test_inventory_refresh.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/dependencies/tests/test_inventory_refresh.py",
+        "egp-tools/xmake/dependencies/inventory.py",
+        "egp-tools/xmake/dependencies/provenance.py",
+        "egp-tools/xmake/dependencies/engine-lists.json",
+        "egp-tools/xmake/dependencies/runner.py",
+        "egp-tools/xmake/dependencies/binary_sdk.py",
+        "egp-tools/xmake/dependencies/recipes/audio.py",
+        "egp-tools/xmake/dependencies/recipes/optional.py",
+        "egp-tools/xmake/dependencies/recipes/physics.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "libraries-gpui-notices",
+      "owner": "EGP-AUDIT-LIBRARIES",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-tools/xmake/dependencies/tests/test_gpui_notices.py",
+        "--header",
+        "{source}/egp-gde/gde-gpui/gpui-kit-cpp-dist/quickjs/quickjs.h",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/dependencies/tests/test_gpui_notices.py",
+        "egp-tools/xmake/dependencies/runner.py",
+        "egp-gde/gde-gpui/gpui-kit-cpp-dist/quickjs/quickjs.h",
+        "egp-tools/xmake/dependencies/provenance.py",
+        "egp-tools/xmake/dependencies/binary_sdk.py",
+        "egp-tools/xmake/dependencies/recipes/audio.py",
+        "egp-tools/xmake/dependencies/recipes/optional.py",
+        "egp-tools/xmake/dependencies/recipes/physics.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "libraries-engine-profile",
+      "owner": "EGP-AUDIT-LIBRARIES",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-tools/xmake/dependencies/tests/test_engine_vendor_profile.py",
+        "--workspace",
+        "{source}",
+        "--xmake",
+        "{xmake}",
+        "--receipt",
+        "{output}/engine.json"
+      ],
+      "inputs": [
+        "egp-tools/xmake/dependencies/tests/test_engine_vendor_profile.py",
+        "egp-engine/xmake/vendor.lua",
+        "egp-engine/xmake/graph.lua",
+        "egp-engine/xmake/paths.lua",
+        "egp-engine/xmake/target_profiles.json",
+        "egp-engine/xmake/required-sources.json",
+        "egp-tools/xmake/dependencies/engine.lua",
+        "egp-tools/xmake/dependencies/engine-lists.json",
+        "egp-tools/xmake/dependencies/engine_extra.lua",
+        "egp-tools/xmake/dependencies/engine_modules.lua",
+        "egp-tools/xmake/dependencies/engine-modules.json"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "xmake"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "tests-internal-cpu-contract",
+      "owner": "EGP-AUDIT-TESTS",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-tools/xmake/docs/test_internal_cpu.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/docs/test_internal_cpu.py",
+        "egp-tools/xmake/docs/internal_cpu.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "validation-native-export-contract",
+      "owner": "EGP-AUDIT-VALIDATION",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "{source}/egp-tools/xmake/packaging",
+        "-p",
+        "test_export.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/packaging/test_export.py",
+        "egp-tools/xmake/packaging/export.py",
+        "egp-tools/xmake/managed/dotnet_contract.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "validation-compatibility-retention",
+      "owner": "EGP-AUDIT-VALIDATION",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-tools/xmake/validation/test_compatibility_attempts.py",
+        "--scratch",
+        "{output}/fixtures",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/validation/test_compatibility_attempts.py",
+        "egp-tools/xmake/validation/compatibility.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "pipeline-dispatch-contract",
+      "owner": "EGP-AUDIT-PIPELINE",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-tools/xmake/remote/tests/test_pipeline_audit.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/remote/tests/test_pipeline_audit.py",
+        "egp-tools/xmake/remote/server_pipeline.py",
+        "egp-tools/xmake/remote/update_helper.py",
+        "egp-tools/xmake/remote/source_transport.py",
+        "egp-tools/xmake/remote/git_sync.py",
+        "egp-tools/xmake/remote/update-packages.json"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "secondary-physical-evidence",
+      "owner": "EGP-SECONDARY",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-validation/tests/quality_tooling/run.py",
+        "--workspace",
+        "{source}",
+        "--output",
+        "{output}/tooling",
+        "--pwsh",
+        "{powershell}"
+      ],
+      "inputs": [
+        "egp-validation/tests/quality_tooling/run.py",
+        "egp-validation/tests/quality_tooling/registry.json",
+        "egp-validation/tests/quality_tooling/quality_fixtures.py",
+        "egp-validation/tests/quality_tooling/test_physical_evidence.py",
+        "egp-tools/check-test-matrix.ps1",
+        "egp-tools/xmake/validation/lifecycle.ps1",
+        "egp-validation/tests/quality_tooling/fixtures.json",
+        "egp-validation/tests/quality_tooling/evidence_driver.ps1",
+        "egp-tools/run-test-matrix.ps1",
+        "egp-tools/run-test.ps1",
+        "egp-tools/run-readiness.ps1"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "powershell"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "core-scroll-boundary",
+      "owner": "EGP-AUDIT-CORE",
+      "kind": "native-test",
+      "platforms": [
+        "linux"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-validation/tests/quality_core/scroll/source_boundary.py",
+        "--source",
+        "{source}/egp-engine/scene/gui/scroll_container.cpp",
+        "--compiler",
+        "{cxx}",
+        "--work",
+        "{output}/native",
+        "--expect",
+        "pass"
+      ],
+      "inputs": [
+        "egp-validation/tests/quality_core/scroll/source_boundary.py",
+        "egp-engine/scene/gui/scroll_container.cpp"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "cxx"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "render-vulkan-boundary",
+      "owner": "EGP-AUDIT-RENDER",
+      "kind": "native-test",
+      "platforms": [
+        "linux"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-validation/tests/quality_render/vulkan_driver_regression.py",
+        "--source",
+        "{source}/egp-engine/drivers/vulkan/rendering_device_driver_vulkan.cpp",
+        "--work-dir",
+        "{output}/native",
+        "--output",
+        "{output}/result.json",
+        "--expect",
+        "fixed",
+        "--compiler",
+        "{cxx}"
+      ],
+      "inputs": [
+        "egp-validation/tests/quality_render/vulkan_driver_regression.py",
+        "egp-engine/drivers/vulkan/rendering_device_driver_vulkan.cpp"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "cxx"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "core-editor-help",
+      "owner": "EGP-AUDIT-CORE",
+      "kind": "product-runtime-gate",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-validation/tests/quality_core/cli/check_editor_help.py",
+        "--engine",
+        "{artifact:editor}",
+        "--expect",
+        "repaired",
+        "--source",
+        "{source}/egp-engine/main/main.cpp",
+        "--output",
+        "{output}/help.json"
+      ],
+      "inputs": [
+        "egp-validation/tests/quality_core/cli/check_editor_help.py",
+        "egp-engine/main/main.cpp"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": [
+          "editor"
+        ]
+      },
+      "env": {}
+    },
+    {
+      "id": "addons-ownership-runtime",
+      "owner": "EGP-AUDIT-ADDONS",
+      "kind": "product-runtime-gate",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-validation/tests/quality_addons/runner/run.py",
+        "run",
+        "--source",
+        "{source}",
+        "--prefix",
+        "{artifact:addon-prefix}",
+        "--gde-object",
+        "{source}/egp-gde/csharp/GdeObject.cs",
+        "--editor",
+        "{artifact:editor}",
+        "--dotnet",
+        "{dotnet}",
+        "--feed",
+        "{artifact:sdk-feed}",
+        "--output",
+        "{output}/runtime",
+        "--cases",
+        "ownership"
+      ],
+      "inputs": [
+        "egp-validation/tests/quality_addons/runner/run.py",
+        "egp-validation/tests/quality_addons/runner/QualityAddonsRunner.cs",
+        "egp-validation/tests/quality_addons/ownership/OwnershipCases.cs",
+        "egp-gde/csharp/GdeObject.cs",
+        "egp-validation/tests/quality_addons/runner/QualityAddons.csproj",
+        "egp-validation/tests/quality_addons/runner/project.godot",
+        "egp-validation/tests/quality_addons/runner/QualityAddons.tscn"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "dotnet"
+        ],
+        "artifacts": [
+          "addon-prefix",
+          "editor",
+          "sdk-feed"
+        ]
+      },
+      "env": {}
+    },
+    {
+      "id": "build-generator-cli-ownership",
+      "owner": "EGP-AUDIT-BUILD",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-engine/xmake/tests/test_generator_cli_ownership.py",
+        "--generator",
+        "{source}/egp-engine/xmake/generate.py",
+        "--scratch",
+        "{output}/fixtures",
+        "-v"
+      ],
+      "inputs": [
+        "egp-engine/xmake/tests/test_generator_cli_ownership.py",
+        "egp-engine/xmake/generate.py",
+        "egp-engine/xmake/target_profiles.json",
+        "egp-engine/xmake/generators/support.py",
+        "egp-engine/main/main_builders.py",
+        "egp-engine/main/app_icon.png"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "build-adapter-flag-argv",
+      "owner": "EGP-AUDIT-BUILD",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-tools/xmake/dependencies/tests/test_adapter_flag_argv.py",
+        "--xmake",
+        "{xmake}",
+        "--adapter",
+        "{source}/egp-tools/xmake/dependencies/adapter.lua",
+        "--runner",
+        "{source}/egp-tools/xmake/dependencies/runner.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/dependencies/tests/test_adapter_flag_argv.py",
+        "egp-tools/xmake/dependencies/tests/test_adapter_flag_argv.lua",
+        "egp-tools/xmake/dependencies/adapter.lua",
+        "egp-tools/xmake/dependencies/runner.py",
+        "egp-tools/xmake/dependencies/provenance.py",
+        "egp-tools/xmake/dependencies/binary_sdk.py",
+        "egp-tools/xmake/dependencies/recipes/audio.py",
+        "egp-tools/xmake/dependencies/recipes/optional.py",
+        "egp-tools/xmake/dependencies/recipes/physics.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "xmake"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    }
+  ]
+}

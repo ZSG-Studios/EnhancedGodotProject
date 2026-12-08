@@ -12,7 +12,10 @@ param(
     [string[]]$AllowOptionalSkip = @(),
     [string]$PackageHashes,
     [string]$ExportNativeHashes,
-    [string]$OutputPath
+    [string]$OutputPath,
+    [ValidateSet('linux','windows')][string]$Platform = 'windows',
+    [ValidateSet('debug','release')][string]$Mode = 'release',
+    [ValidateSet('single','double')][string]$Precision = 'single'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -52,6 +55,56 @@ function Resolve-FixtureResource([string]$Resource) {
 }
 function Verify-Hash([string]$Path,[string]$Hash) {
     (Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-FileHash -LiteralPath $Path).Hash -ceq $Hash
+}
+
+$NativeContext = if ($Context -eq 'export') { 'export' } else { 'editor' }
+# Match the engine's explicit [libraries] selection: most matching tags;
+# equal-specificity ties retain the first declared entry. Never fall back to
+# a different profile merely because the selected payload is absent.
+function Resolve-SelectedNativeLibrary([string]$Manifest, [string]$ProjectRoot) {
+    if (!$Manifest -or !(Test-Path -LiteralPath $Manifest -PathType Leaf)) { return $null }
+    $features = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($tag in @($Platform, 'pc', 'x86_64', 'x86', '64', $Precision, 'threads')) { [void]$features.Add($tag) }
+    if ($Platform -eq 'linux') { [void]$features.Add('linuxbsd') }
+    if ($NativeContext -eq 'editor') {
+        foreach ($tag in @('editor','editor_runtime','debug')) { [void]$features.Add($tag) }
+    } else {
+        foreach ($tag in @('template', $Mode, "template_$Mode")) { [void]$features.Add($tag) }
+    }
+    # Tags outside this source-qualified cohort are uncertain, not false. If
+    # such an entry could outrank the known winner, refuse a general fallback.
+    $knownTags = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($tag in @('linux','windows','linuxbsd','pc','macos','android','ios','web','bsd','freebsd','openbsd','netbsd',
+        'x86_64','x86_32','x86','arm64','arm32','arm','32','64','single','double',
+        'editor','editor_hint','editor_runtime','embedded_in_editor','debug','release',
+        'template','template_debug','template_release','threads','nothreads')) { [void]$knownTags.Add($tag) }
+    $inLibraries = $false; $best = $null; $bestCount = 0; $bestUnknown = $false
+    $libraryKeys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($line in Get-Content -LiteralPath $Manifest) {
+        if ([string]::IsNullOrWhiteSpace($line) -or $line -match '\A\s*[;#]') { continue }
+        if ($line -match '\A\s*\[([^\]]+)\]\s*(?:[;#].*)?\z') { $inLibraries = $Matches[1] -ceq 'libraries'; continue }
+        if (!$inLibraries) { continue }
+        # ConfigFile replaces repeated identical keys before library selection.
+        # This qualified subset rejects duplicates instead of choosing a value;
+        # distinct equal-specificity keys still retain their declaration order.
+        if ($line -notmatch '\A\s*(?:"(?<quoted>[A-Za-z0-9_. -]+?)"|(?<bare>[A-Za-z0-9_. -]+?))\s*=\s*"(?<value>[^"\r\n]+)"\s*(?:[;#].*)?\z') { return $null }
+        $key = if ($Matches.ContainsKey('quoted')) { $Matches['quoted'] } else { $Matches['bare'] }
+        $value = $Matches['value']
+        if (!$libraryKeys.Add($key)) { return $null }
+        $tags = @($key.Split('.') | ForEach-Object { $_.Trim() })
+        if (@($tags | Where-Object { $knownTags.Contains($_) -and !$features.Contains($_) }).Count -or $tags.Count -le $bestCount) { continue }
+        $best = $value; $bestCount = $tags.Count
+        $bestUnknown = @($tags | Where-Object { !$knownTags.Contains($_) }).Count -gt 0
+    }
+    if (!$best -or $bestUnknown) { return $null }
+    $path = if ($best.StartsWith('res://', [StringComparison]::Ordinal)) {
+        [IO.Path]::GetFullPath((Join-Path $ProjectRoot $best.Substring(6)))
+    } elseif ($best.Contains('://') -or [IO.Path]::IsPathRooted($best)) { return $null } else {
+        [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $Manifest) $best))
+    }
+    $relative = [IO.Path]::GetRelativePath($ProjectRoot, $path).Replace('\','/')
+    if ($relative -eq '..' -or $relative.StartsWith('../') -or [IO.Path]::IsPathRooted($relative)) { return $null }
+    return $path
 }
 
 $manifest = Read-Json $ManifestPath
@@ -204,8 +257,10 @@ if ($Context -eq 'export') {
         foreach ($extension in $testedAddons) {
             $manifestLeaf = Split-Path -Leaf $extension
             $rows = @($native | Where-Object { $_.manifest -ceq $manifestLeaf })
-            if (!($rows | Where-Object file -Match '\.template_release\.x86_64\.dll$')) {
-                $issues.Add("No packaged Windows Release DLL recorded for $extension.")
+            $selected = Resolve-SelectedNativeLibrary (Resolve-ProjectResource $extension) $project
+            $selectedRows = @($rows | Where-Object { $selected -and $_.file -ceq (Split-Path -Leaf $selected) })
+            if (!$selected -or $selectedRows.Count -ne 1) {
+                $issues.Add("No exact packaged $Platform $Mode $Precision library recorded for $extension.")
             }
             foreach ($row in $rows) {
                 if ($row.file -ne (Split-Path -Leaf $row.file) -or !(Verify-Hash (Join-Path $dir $row.file) $row.sha256)) {
@@ -253,7 +308,7 @@ foreach ($test in $nativeManifest.tests) {
 }
 $nativeOnly = @($nativeManifest.tests | ForEach-Object { 'gde-' + $_.module } | Sort-Object -Unique)
 $report = [ordered]@{
-    version=1; context=$Context; status=if($issues.Count){'failed'}else{'passed'}
+    version=1; context=$Context; platform=$Platform; mode=$Mode; precision=$Precision; status=if($issues.Count){'failed'}else{'passed'}
     canonical_cases=@($cases.Values | Sort-Object {$_.id}); frozen_test_files_checked=$supportFilesChecked; live_native_manifests=$installed
     runtime_native_manifests=$testedAddons; external_scene_contexts=$contextOnly; native_xmake_modules=$nativeOnly; native_test_manifest=$nativeManifestPath
     # Version 1 report compatibility alias: registration inventory, not CTest execution.

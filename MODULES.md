@@ -49,10 +49,10 @@ historical table above remains unchanged and is not the current build selection.
 
 | Workspace path | Selected commit |
 | --- | --- |
-| `egp-engine` | `609146e4b18688598c4baa80603360016e874829` |
-| `egp-gde` | `bfe6a3fbf1048951a90c5c0b3a7b24476f09c0b6` |
-| `egp-gde/godot-cpp` | `5815be0535485ab69207e182adee0d10728ae8a4` |
-| `egp-docs` | `aa6d7b3dbf723e34bfb0cd44300e87a5a8678ef6` |
+| `egp-engine` | `e5911b6f2fe241ad6c0cd81f23a1073322fc8b3f` |
+| `egp-gde` | `7e25611512137ca168131cf8e0a495897fc1c993` |
+| `egp-gde/godot-cpp` | `804011f0cf7beba990f6c3a791b604a0ca0c840d` |
+| `egp-docs` | `e7f48dcb85259079c9ea3d5ae33588868f967f1c` |
 | `egp-website` | `08884a14be98a5e01aae093901e64367129af6d8` |
 
 The current engine and CPP selections contain genuine official upstream history through
@@ -67,3 +67,10 @@ a self-referential pin in its own tree. Local artifact receipts establish their
 qualified source/configuration/toolchain and behavior separately from these Git
 identities. GitHub Actions remain intentionally disabled; no workflow dispatch,
 hosted qualification, website deployment or live project activation is implied.
+
+This publication includes completed native/addon lifetime and Vulkan boundary fixes,
+managed orchestration and validation tooling, and the documented CLR 11 server
+workflow. Matching final binaries, SDK/addon products, exports and physical GPU
+results require their own exact-cohort receipts; publishing these source pins
+does not clear those artifact gates. Optional GPUI distribution payloads remain
+subject to separate redistribution review and are not included.

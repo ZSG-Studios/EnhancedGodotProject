@@ -94,10 +94,14 @@ class MatrixLifecycleTests(unittest.TestCase):
         self.assertFalse(self.classify(paths)['passed'])
     def fixture(self, skip=False):
         base = self.directory(); run_id = 'a' * 32
-        paths = self.logs(base / 'probe/local/1')
-        evidence = self.classify(paths)
         status = 'skipped' if skip else 'passed'; reason = 'optional fixture unavailable' if skip else None
         result = dict(version=1, caseId='probe', mode='local', role='local', runId=run_id + '-probe-local-1', seed=1729, status=status, elapsedMs=1, passed=0 if skip else 1, failed=0, fingerprint=None, message=reason)
+        # Legacy means no candidate join; it still requires physical assertions
+        # and the exact final result used by current physical-role-v1 QC.
+        stdout = ('' if skip else '[PASS] probe/local: fixture assertion\n')
+        stdout += 'EGP_TEST_RESULT ' + json.dumps(result) + '\n' + CLEAN
+        paths = self.logs(base / 'probe/local/1', stdout)
+        evidence = self.classify(paths)
         role = dict(role='local', exitCode=0, terminated=False, result=result, arguments=['--headless', '--verbose'], lifecycle=evidence)
         row = dict(caseId='probe', mode='local', iteration=1, scene='res://probe.tscn', optional=skip, elapsedMs=1, status=status, reason=reason, fingerprint=None, launchedPort=None, portReleased=None, roles=[role])
         summary = dict(version=1, runId=run_id, seed=1729, status='passed', buildExit=None, lifecyclePolicy='verbose-stringname-v1', lifecycleHelperSha256=sha(HELPER), controllerSha256=sha(RUNNER), runs=[row])
@@ -112,6 +116,21 @@ class MatrixLifecycleTests(unittest.TestCase):
         base, paths, manifest, summary = self.fixture()
         result = self.qc(base, manifest, summary)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    def test_qc_rejects_markerless_legacy_cleanup_only(self):
+        base, paths, manifest, summary = self.fixture()
+        paths[1].write_text(CLEAN)
+        # A fresh, genuinely clean lifecycle receipt cannot supply assertions.
+        summary['runs'][0]['roles'][0]['lifecycle'] = self.classify(paths)
+        result = self.qc(base, manifest, summary)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('physical matrix evidence', result.stderr.lower())
+    def test_qc_rejects_physical_counter_mismatch_with_clean_lifecycle(self):
+        base, paths, manifest, summary = self.fixture()
+        paths[1].write_text(paths[1].read_text().replace('[PASS] probe/local: fixture assertion\n', ''))
+        summary['runs'][0]['roles'][0]['lifecycle'] = self.classify(paths)
+        result = self.qc(base, manifest, summary)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('physical matrix evidence', result.stderr.lower())
     def test_qc_independently_rejects_forged_clean_metadata(self):
         base, paths, manifest, summary = self.fixture()
         paths[1].write_text(CLEAN + 'StringName: 107 unclaimed string names at exit.\n')
@@ -149,7 +168,7 @@ class MatrixLifecycleTests(unittest.TestCase):
         snapshot = load('matrix_snapshot', ROOT / 'egp-tools/xmake/remote/snapshot.py')
         base = self.directory(); source = base / 'source'; source.mkdir()
         # Minimal graph fixture: no source generator, compiler or product is evaluated.
-        needed = ['egp-tools/xmake/platforms/options.lua','egp-tools/xmake/platforms/spec.lua','egp-tools/xmake/remote/inspect.lua','egp-engine/xmake.lua','egp-engine/xmake/graph.lua','egp-engine/xmake/paths.lua','egp-engine/xmake/vendor.lua','egp-engine/xmake/vendors.lua','egp-engine/xmake/snapshot.py','egp-engine/xmake/generate.py','egp-tools/xmake/dependencies/engine.lua','egp-tools/xmake/dependencies/engine-lists.json','egp-tools/xmake/dependencies/engine_extra.lua','egp-tools/xmake/dependencies/engine_modules.lua','egp-tools/xmake/dependencies/engine-modules.json','egp-tools/xmake/dependencies/mesa-nir.json','xmake.lua','egp-gde/xmake.lua','egp-gde/xmake/addons.lua','egp-tools/xmake/packaging/xmake.lua','egp-tools/xmake/managed/xmake.lua','egp-tools/xmake/validation/xmake.lua','egp-tools/xmake/dependencies/xmake.lua','egp-gde/gde-fixture/xmake.lua','egp-tools/run-test-matrix.ps1','egp-tools/check-test-matrix.ps1','egp-tools/run-test.ps1','egp-tools/run-readiness.ps1','egp-tools/resolve-test-project.ps1','egp-tools/test-matrix.json','egp-tools/xmake/docs/resolve-runtime-editor.ps1','egp-tools/xmake/docs/build-runtime-project.ps1','egp-tools/xmake/validation/lifecycle.ps1', 'egp-tools/xmake/validation/owned_runtime.py', 'egp-tools/xmake/remote/windows_resource.py']
+        needed = ['egp-tools/xmake/platforms/options.lua','egp-tools/xmake/platforms/spec.lua','egp-tools/xmake/remote/inspect.lua','egp-engine/xmake.lua','egp-engine/xmake/graph.lua','egp-engine/xmake/paths.lua','egp-engine/xmake/vendor.lua','egp-engine/xmake/vendors.lua','egp-engine/xmake/snapshot.py','egp-engine/xmake/generate.py','egp-tools/xmake/dependencies/engine.lua','egp-tools/xmake/dependencies/engine-lists.json','egp-tools/xmake/dependencies/engine_extra.lua','egp-tools/xmake/dependencies/engine_modules.lua','egp-tools/xmake/dependencies/engine-modules.json','xmake.lua','egp-gde/xmake.lua','egp-gde/xmake/addons.lua','egp-tools/xmake/packaging/xmake.lua','egp-tools/xmake/managed/xmake.lua','egp-tools/xmake/validation/xmake.lua','egp-tools/xmake/dependencies/xmake.lua','egp-gde/gde-fixture/xmake.lua','egp-tools/run-test-matrix.ps1','egp-tools/check-test-matrix.ps1','egp-tools/run-test.ps1','egp-tools/run-readiness.ps1','egp-tools/resolve-test-project.ps1','egp-tools/test-matrix.json','egp-tools/xmake/docs/resolve-runtime-editor.ps1','egp-tools/xmake/docs/build-runtime-project.ps1','egp-tools/xmake/validation/lifecycle.ps1', 'egp-tools/xmake/validation/owned_runtime.py', 'egp-tools/xmake/remote/windows_resource.py']
         for name in needed:
             path = source / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(HELPER.read_bytes() if name.endswith('lifecycle.ps1') else b'fixture')
         with patch.object(snapshot, 'fbx_inputs', return_value=[]): files, _ = snapshot.source_plan(source, 'root')

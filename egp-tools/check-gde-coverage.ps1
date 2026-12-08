@@ -10,7 +10,11 @@ param(
     [string]$EvidencePath,
     [string]$RuntimeApiPath,
     [switch]$RequireRuntimeBinary,
-    [ValidateSet('base','supported')][string]$Profile = 'supported'
+    [ValidateSet('base','supported')][string]$Profile = 'supported',
+    [ValidateSet('linux','windows')][string]$Platform = 'windows',
+    [ValidateSet('debug','release')][string]$Mode = 'debug',
+    [ValidateSet('editor','export')][string]$NativeContext = 'editor',
+    [ValidateSet('single','double')][string]$Precision = 'single'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,6 +27,55 @@ function Test-EvidenceFileHash([string]$Directory, [string]$RelativePath, [strin
     (Test-Path -LiteralPath $path -PathType Leaf) -and
         (Get-FileHash -LiteralPath $path).Hash -eq $Expected
 }
+# Match the engine's explicit [libraries] selection: most matching tags;
+# equal-specificity ties retain the first declared entry. Never fall back to
+# a different profile merely because the selected payload is absent.
+function Resolve-SelectedNativeLibrary([string]$Manifest, [string]$ProjectRoot) {
+    if (!$Manifest -or !(Test-Path -LiteralPath $Manifest -PathType Leaf)) { return $null }
+    $features = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($tag in @($Platform, 'pc', 'x86_64', 'x86', '64', $Precision, 'threads')) { [void]$features.Add($tag) }
+    if ($Platform -eq 'linux') { [void]$features.Add('linuxbsd') }
+    if ($NativeContext -eq 'editor') {
+        foreach ($tag in @('editor','editor_runtime','debug')) { [void]$features.Add($tag) }
+    } else {
+        foreach ($tag in @('template', $Mode, "template_$Mode")) { [void]$features.Add($tag) }
+    }
+    # Tags outside this source-qualified cohort are uncertain, not false. If
+    # such an entry could outrank the known winner, refuse a general fallback.
+    $knownTags = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($tag in @('linux','windows','linuxbsd','pc','macos','android','ios','web','bsd','freebsd','openbsd','netbsd',
+        'x86_64','x86_32','x86','arm64','arm32','arm','32','64','single','double',
+        'editor','editor_hint','editor_runtime','embedded_in_editor','debug','release',
+        'template','template_debug','template_release','threads','nothreads')) { [void]$knownTags.Add($tag) }
+    $inLibraries = $false; $best = $null; $bestCount = 0; $bestUnknown = $false
+    $libraryKeys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($line in Get-Content -LiteralPath $Manifest) {
+        if ([string]::IsNullOrWhiteSpace($line) -or $line -match '\A\s*[;#]') { continue }
+        if ($line -match '\A\s*\[([^\]]+)\]\s*(?:[;#].*)?\z') { $inLibraries = $Matches[1] -ceq 'libraries'; continue }
+        if (!$inLibraries) { continue }
+        # ConfigFile replaces repeated identical keys before library selection.
+        # This qualified subset rejects duplicates instead of choosing a value;
+        # distinct equal-specificity keys still retain their declaration order.
+        if ($line -notmatch '\A\s*(?:"(?<quoted>[A-Za-z0-9_. -]+?)"|(?<bare>[A-Za-z0-9_. -]+?))\s*=\s*"(?<value>[^"\r\n]+)"\s*(?:[;#].*)?\z') { return $null }
+        $key = if ($Matches.ContainsKey('quoted')) { $Matches['quoted'] } else { $Matches['bare'] }
+        $value = $Matches['value']
+        if (!$libraryKeys.Add($key)) { return $null }
+        $tags = @($key.Split('.') | ForEach-Object { $_.Trim() })
+        if (@($tags | Where-Object { $knownTags.Contains($_) -and !$features.Contains($_) }).Count -or $tags.Count -le $bestCount) { continue }
+        $best = $value; $bestCount = $tags.Count
+        $bestUnknown = @($tags | Where-Object { !$knownTags.Contains($_) }).Count -gt 0
+    }
+    if (!$best -or $bestUnknown) { return $null }
+    $path = if ($best.StartsWith('res://', [StringComparison]::Ordinal)) {
+        [IO.Path]::GetFullPath((Join-Path $ProjectRoot $best.Substring(6)))
+    } elseif ($best.Contains('://') -or [IO.Path]::IsPathRooted($best)) { return $null } else {
+        [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $Manifest) $best))
+    }
+    $relative = [IO.Path]::GetRelativePath($ProjectRoot, $path).Replace('\','/')
+    if ($relative -eq '..' -or $relative.StartsWith('../') -or [IO.Path]::IsPathRooted($relative)) { return $null }
+    return $path
+}
+
 $inventory = Read-Json $InventoryPath
 $catalog = Read-Json $CatalogPath
 $manifest = Read-Json (Join-Path $Workspace 'egp-tools/test-matrix.json')
@@ -174,10 +227,8 @@ foreach ($module in $catalog.modules) {
         if ($module.native) {
             $addonManifest = Join-Path $addonPath "bin/$($module.addon).gdextension"
             if (Test-Path -LiteralPath $addonManifest -PathType Leaf) {
-                $match = Select-String -LiteralPath $addonManifest -Pattern '^windows\.debug\.x86_64\s*=\s*"res://([^"]+)"' | Select-Object -First 1
-                if ($match) {
-                    Test-Path -LiteralPath (Join-Path $Workspace "egp-project/$($match.Matches[0].Groups[1].Value)") -PathType Leaf
-                } else { $false }
+                $selected = Resolve-SelectedNativeLibrary $addonManifest (Join-Path $Workspace 'egp-project')
+                $selected -and (Test-Path -LiteralPath $selected -PathType Leaf)
             } else { $false }
         } else { Test-Path -LiteralPath $addonPath -PathType Container }
     } else {
@@ -284,7 +335,7 @@ foreach ($scenario in $scenarios.Values | Where-Object in_scope) {
 $counts = [ordered]@{}
 foreach ($group in $resolved | Group-Object {$_.status}) { $counts[$group.Name] = $group.Count }
 [ordered]@{
-    version=1; profile=$Profile; counts=$counts; problems=@($problems.ToArray())
+    version=1; profile=$Profile; platform=$Platform; mode=$Mode; native_context=$NativeContext; precision=$Precision; counts=$counts; problems=@($problems.ToArray())
     modules=@($scenarios.Values | Sort-Object {$_.id}); members=@($resolved)
 } | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $OutputPath -Encoding utf8
 $counts | ConvertTo-Json -Compress

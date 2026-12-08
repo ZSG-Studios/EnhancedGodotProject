@@ -1,12 +1,20 @@
 # xmake validation
 
-All targets are explicit and keep generated data under `.egp-data`. The root's default help build does not execute fixtures. Use the selected xmake tool and lane configuration directory from the workspace environment; use `-j1` for this validation lane.
+Current engine consumers support Windows x64 and Linux x86_64 only. Graphical
+execution uses `--rendering-method forward_plus --rendering-driver vulkan`;
+CPU-only editor invocations use
+`--headless --rendering-method dummy --rendering-driver dummy`. Dummy results
+do not establish GPU acceptance; historical evidence keeps its original scope.
+
+All targets are explicit and keep generated data under `.egp-data`. The root's default help build does not execute fixtures. Run the build and headless examples below on the owning dev-server platform with its selected xmake tool and isolated lane configuration directory. From this PC, source `dev-env.sh` for server dispatch; do not invoke a local compiler or headless product-test fallback. New managed consumers require the matching Godot 4.8 Mono editor, .NET 11 SDK/runtime and qualified addon cohort. Select only the assigned fixture or frozen aggregate.
 
 ## Native and generator consumers
 
-`xmake build -j1 egp-native-tests` compiles and executes the twelve socket-free native fixtures. `xmake build -j1 egp-validation` also checks all eight readiness registrations and all twenty-one scenario-matrix source scenes. Real game, GPU, network and packaged scenario execution has separate gates.
+For a native change, build only its target, for example `xmake build egp-test-box2d-body`, then run `xmake run -w /absolute/path/to/owned/scratch egp-test-box2d-body` using an existing, writable scratch directory. The aggregate is for a frozen candidate or a regression across fixtures.
 
-Configure `--egp_validation_bindings=<xmake-built-gde-csgen.dll>` to test generated typed wrappers, exclusion of engine classes, deterministic output and preservation after core-only/malformed input. `xmake build -j1 egp-validation-bindings` runs that consumer independently of native/runtime tests. Build the producer with `egp-managed-csgen`; validation never silently substitutes an installed generator.
+`xmake build egp-native-tests` compiles and executes the twelve socket-free native fixtures. `xmake build egp-validation` also checks all eight readiness registrations and all twenty-one scenario-matrix source scenes. Real game, GPU, network and packaged scenario execution has separate gates.
+
+Configure `--egp_validation_bindings=<xmake-built-gde-csgen.dll>` to test generated typed wrappers, exclusion of engine classes, deterministic output and preservation after core-only/malformed input. `xmake build egp-validation-bindings` runs that consumer independently of native/runtime tests. Build the producer with `egp-managed-csgen`; validation never silently substitutes an installed generator.
 
 ## Prepared runtime checks
 
@@ -21,13 +29,30 @@ xmake f -P "<workspace>" -F "<workspace>/egp-tools/xmake/validation/xmake.lua" -
 xmake run -P "<workspace>" -F "<workspace>/egp-tools/xmake/validation/xmake.lua" egp-validation
 ```
 
-For mutable validation receipts in a shared source checkout, configure the existing `egp_generated_root` option to a fresh absolute isolated directory whose final component is `.egp-data`. The adapter also accepts `--generated-root` directly. Build, runtime and bindings callbacks forward the explicit setting; leaving it unset preserves the existing output location. Keep each chosen output with its owner and preserve earlier receipts.
-
 The explicit `run.autobuild:n` policy is required for this prepared runtime-only route: default `xmake run` can otherwise build native fixture dependencies before invoking the callback. The `glaze` native profile loads the unused native fixture graph in this recipe; it does not replace the consumer's matching runtime payload. The runtime callback runs the strict PowerShell readiness/run-test chain without building or importing the project. This component invocation is not a root aggregate/native-build qualification.
 
 Success requires real assertions/completion markers, native exit zero, stable controller/helper/launcher sources, physical engine/stdout/stderr logs, complete verbose cleanup and no engine errors or orphan/unclaimed StringNames. The owned launcher retains root/descendant custody through termination and writes an owned-tree receipt; lifecycle evidence is recorded separately. The adapter's native runtime deadline defaults to 120 seconds with separate bounded cleanup grace. Timeout or forced descendant cleanup is failure, not natural lifecycle acceptance. Retain failed attempts and use fresh evidence paths.
 
-Run Linux builds and runtime checks locally. Run all Windows compilation and headless CPU/import/managed/network/package checks on the explicitly qualified Windows Server build host. Windows desktop/laptop hosts are physical GPU-test-only and receive immutable matching artifacts; no CPU-validation fallback or helper compilation there. Linux runtime acceptance does not establish Windows kernel/consumer acceptance, and neither headless route establishes physical GPU or packaged-runtime acceptance.
+Run all Linux compilation and headless CPU/import/managed/network/package checks on dev-server in the Fedora WSL2 ext4 workspace. Run the Windows equivalents natively on dev-server in NTFS workspaces. Physical Linux GPU checks run only on this PC; physical Windows GPU checks run only on dev-laptop-win with the assigned guards and immutable matching artifacts. GPU hosts do not provide a CPU-validation fallback or helper compilation. Linux runtime acceptance does not establish Windows kernel/consumer acceptance, and neither headless route establishes physical GPU or packaged-runtime acceptance.
+
+## Owned generated-root receipts
+
+The canonical root already declares `egp_generated_root`; there is no new validation-specific config key. When that existing option is explicitly set, all three validation callbacks (catalog/bindings build, runtime run, and independent bindings build) forward it as `validate.py --generated-root`. The directory must follow the existing absolute isolated `.egp-data` contract. Mutable validation scratch and `receipt.json` stay at `<generated-root>/tests/xmake-migration/worker-3/validation`; when the option is absent, the legacy `<workspace>/.egp-data/tests/xmake-migration/worker-3/validation` default is unchanged. An owned generated root leaves an existing legacy worker-3 receipt untouched.
+
+For the canonical root route, use the selected tool and an isolated xmake configuration directory, with the already declared option and prepared consumer:
+
+```text
+xmake f -P "<canonical-workspace>" -m release --egp_generated_root="<owned-run>/.egp-data" --egp_validation_project="<canonical-workspace>/.egp-data/tests/<prepared-release-project>" --egp_validation_editor="<matching-editor>" --egp_validation_checks=limboai --egp_validation_pwsh="<pwsh-executable>" --egp_validation_runtime_only=y --policies=run.autobuild:n
+xmake run -P "<canonical-workspace>" egp-validation
+```
+
+This root route retains the existing prepared-project eligibility guard and does not launch builds or change source/catalog/assertion contracts. The component-only example above remains valid without the root's explicit generated-root option.
+
+## Canonical private entrypoint compatibility
+
+The canonical `run-test.ps1` retains `#Requires -Version 7.2`. Both canonical PowerShell runners retain the validated `-RuntimeNamespace` build option and forward it through `build-runtime-project.ps1`; it isolates generated build/import outputs and does not change the published prepared-runtime xmake options. Supplying `-SkipBuild` uses the already prepared project without creating another build namespace.
+
+Direct canonical `run-test.ps1` and `run-readiness.ps1` calls have a bounded `-TimeoutSeconds 120` default (explicit range 1–86400). The selected Python owned launcher enforces that native deadline and its bounded cleanup grace; PowerShell waits for that single owner rather than adding a second native tree-kill controller. `-RuntimeOnly` and explicit `-Python` remain supported. A caller's exact `-LogPath` identifies the native engine log, companion stdout/stderr logs, owned-tree receipt and lifecycle receipt; existing evidence is never overwritten.
 
 ## Public optional fixtures
 
@@ -45,7 +70,7 @@ Configure explicit `--egp_compatibility_editor=<matching editor>` and `--egp_com
 {"version":1,"references":[{"name":"reviewed-reference","path":"/absolute/local/extension_api.json","sha256":"<64 lowercase hex characters>"}]}
 ```
 
-No reference API is downloaded. Historical releases without supplied local inputs remain unverified. Build with `xmake build -j1 egp-compatibility-test`, then explicitly execute with `xmake run egp-compatibility-test`. Building alone never runs the fixture.
+No reference API is downloaded. Historical releases without supplied local inputs remain unverified. Build with `xmake build egp-compatibility-test`, then explicitly execute with `xmake run egp-compatibility-test`. Building alone never runs the fixture.
 
 The build directly compiles the unchanged existing compatibility C source as `egp-compatibility-native`. Its interface header is generated by the explicit editor and verified in `.egp-data/cache/godot-api/<editor-sha256>/compatibility-interface`. Library, objects, dependencies, staged projects, generated reference tables and execution evidence live in `.egp-data/build/xmake/<plat>/<arch>/<mode>/compatibility`.
 

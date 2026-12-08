@@ -36,6 +36,8 @@ target("egp-docs")
     set_group("ecosystem")
     on_build(function (target)
         import("lib.detect.find_tool")
+        local layout = import("layout", {rootdir=path.join(workspace, "egp-tools/xmake")})
+        local generated = layout.generated_root(workspace, get_config("egp_generated_root"))
         local source = get_config("egp_docs_source")
         if source then source = path.absolute(source, workspace)
         elseif os.getenv("SPHINXSOURCEDIR") then source = path.absolute(os.getenv("SPHINXSOURCEDIR"), path.join(workspace, "egp-docs"))
@@ -53,12 +55,11 @@ target("egp-docs")
         local builder = get_config("egp_docs_builder") or "html"
         assert(builder:match("^[%w_-]+$"), "Invalid Sphinx builder")
         local output = get_config("egp_docs_output") or os.getenv("SPHINXBUILDDIR") or
-            path.join(workspace, ".egp-data/build/xmake", target:plat(), target:arch(), get_config("mode") or "debug", "docs")
+            path.join(generated, "build/xmake", target:plat(), target:arch(), get_config("mode") or "debug", "docs")
         output = path.normalize(path.absolute(output, workspace))
-        local generated = path.normalize(path.absolute(path.join(workspace, ".egp-data")))
         local relative = path.relative(output, generated):gsub("\\", "/")
-        assert(relative ~= ".." and relative:sub(1,3) ~= "../" and not path.is_absolute(relative), "Sphinx output must remain under workspace .egp-data")
-        local cache = path.join(workspace, ".egp-data/cache/xmake/docs", target:plat(), target:arch(), get_config("mode") or "debug")
+        assert(relative ~= ".." and relative:sub(1,3) ~= "../" and not path.is_absolute(relative), "Sphinx output must remain under selected generated .egp-data")
+        local cache = path.join(generated, "cache/xmake/docs", target:plat(), target:arch(), get_config("mode") or "debug")
         os.mkdir(output, cache)
         -- Sphinx owns its Make-mode builders, including generated LaTeX tools;
         -- no authored Makefile or batch orchestration is invoked.
@@ -96,14 +97,16 @@ target("egp-website")
     set_group("ecosystem")
     on_build(function (target)
         import("lib.detect.find_tool")
+        local layout = import("layout", {rootdir=path.join(workspace, "egp-tools/xmake")})
+        local generated = layout.generated_root(workspace, get_config("egp_generated_root"))
         local source = path.absolute(get_config("egp_website_source") or path.join(workspace, "egp-website"), workspace)
         for _, name in ipairs({"Gemfile", "Gemfile.lock", "_config.yml"}) do
             assert(os.isfile(path.join(source, name)), "Jekyll requires existing pinned input " .. path.join(source, name))
         end
         local tool = find_tool("bundle", {program = get_config("egp_bundle")})
         assert(tool, "Bundler is unavailable; provision the existing Gemfile.lock in an isolated environment, then set --egp_bundle. No automatic install or upgrade is performed.")
-        local output = path.join(workspace, ".egp-data/build/xmake", target:plat(), target:arch(), get_config("mode") or "debug", get_config("egp_website_development") and "website-development" or "website")
-        local cache = path.join(workspace, ".egp-data/cache/xmake/website", target:plat(), target:arch(), get_config("mode") or "debug", get_config("egp_website_development") and "development" or "production")
+        local output = path.join(generated, "build/xmake", target:plat(), target:arch(), get_config("mode") or "debug", get_config("egp_website_development") and "website-development" or "website")
+        local cache = path.join(generated, "cache/xmake/website", target:plat(), target:arch(), get_config("mode") or "debug", get_config("egp_website_development") and "development" or "production")
         os.mkdir(output, cache)
         local argv = {path.join(workspace, "egp-tools/xmake/docs/website.py"),
             "--source", source, "--output", output, "--cache", cache, "--bundle", tool.program}
