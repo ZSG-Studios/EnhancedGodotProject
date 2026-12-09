@@ -82,6 +82,24 @@ def validate_scene(root):
                 require(all(abs(data[i + k] - v) <= 2 for k, v in enumerate(rgb)) and abs(data[i + 3] - 255) <= 1, f'{phase}: pixel {x},{y}')
     return r
 
+# Terminal control sequences change presentation, never diagnostic severity.
+ANSI_ESCAPE = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])')
+RUNTIME_DIAGNOSTIC = re.compile(
+    r'(?im)(?:^\s*(?:\[[^\]\n]+\]\s*)?(?:(?:SCRIPT\s+)?ERROR\s*:|Validation\s+Error\s*:|\[\s*ERROR\s*\])'
+    r'|\b(?:messageSeverity|severity)\s*[:=]\s*(?:ERROR\b|VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT\b)'
+    r'|\bVUID-[A-Za-z0-9_-]+\b|\bVK_ERROR_[A-Z0-9_]+\b'
+    r'|\bVULKAN_LIFECYCLE_(?:FAIL|SCENE_FAIL|CLEANUP_FAIL)\b'
+    r'|^\s*(?:FAIL(?:ED)?\s*:|ASSERT(?:ION)?(?:\s|:|$))|\bASSERT(?:ION)?\s+FAILED\b'
+    r'|ObjectDB\b[^\n]*\bleaked at exit|\bresources still in use(?: at exit)?'
+    r'|^\s*(?:WARNING:\s*)?(?:Leaked instance:|Orphan (?:StringName|node):)'
+    r'|StringName:\s*[1-9]\d* unclaimed string names at exit'
+    r'|[1-9]\d* RID allocations[^\n]*\bleaked at exit'
+    r'|segmentation fault|access violation|heap corruption|\bDEVICE_LOST\b|\bCRASH(?:ED)?\b|LeakSanitizer)')
+
+def runtime_diagnostic(log):
+    normalized = ANSI_ESCAPE.sub('', log).replace('\r\n', '\n').replace('\r', '\n')
+    return RUNTIME_DIAGNOSTIC.search(normalized)
+
 def validate_run(root, result, receipt_path):
     r = load(receipt_path)
     require(r['schema'] == 'egp-vulkan-lifecycle-run-1', 'external schema')
@@ -94,7 +112,7 @@ def validate_run(root, result, receipt_path):
         p = Path(a['path']); require(p.is_absolute() and sha(p.read_bytes()) == a['sha256'], 'artifact identity')
     log = checked(root, r['logFile'], r['logSha256']).decode('utf-8', errors='replace')
     require('VULKAN_LIFECYCLE_SCENE_PASS' in log, 'missing actual scene marker')
-    require(not re.search(r'(?im)(?:\bERROR\b|\bFAIL(?:ED)?\b|\bASSERT(?:ION)?\b|ObjectDB instances leaked|Resources still in use|segmentation fault|access violation|heap corruption|DEVICE_LOST)', log), 'runtime error/leak/crash')
+    require(runtime_diagnostic(log) is None, 'runtime error/leak/crash')
     trace = checked(root, r['teardownFile'], r['teardownSha256']).decode('utf-8', errors='replace')
     require(r['teardownPid'] == result['pid'] and re.search(r'\bvkDestroyDevice\s*\(', trace) and re.search(r'\bvkDestroyInstance\s*\(', trace), 'native teardown missing')
     require(set(r['presentedWindowIds']) >= {w['id'] for w in result['windows']}, 'native present mapping missing')
