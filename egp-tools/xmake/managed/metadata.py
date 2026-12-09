@@ -1090,6 +1090,27 @@ def feed_digest(out):
     return digest.hexdigest()[:20]
 
 
+def deterministic_env(a):
+    """MSBuild properties that map build-host roots out of C# outputs (PDB paths, CallerFilePath).
+
+    Set as environment variables for every process run launches, so GodotSharp, the SDK packages,
+    addon assemblies and tools all compile with the same map while argv and receipts stay exact.
+    Most specific roots first: Roslyn applies the first matching prefix.
+    """
+    roots = [(a.out, "/_/egp-build"), (a.data_root, "/_/egp-data"), (a.root, "/_/egp")]
+    pairs = []
+    for root, mapped in roots:
+        # Windows tools may spell a root with either separator or a different case than the
+        # resolved path; map every spelling seen by xmake and by the filesystem.
+        spellings = {str(root), str(Path(root).resolve())}
+        if sys.platform == "win32":
+            spellings |= {s.replace("\\", "/") for s in spellings} | {s.replace("/", "\\") for s in spellings}
+        pairs += [f"{spelled.rstrip('/').rstrip(chr(92))}={mapped}" for spelled in sorted(spellings)]
+    if any("," in pair or ";" in pair for pair in pairs):
+        raise RuntimeError("Deterministic PathMap roots must not contain ',' or ';'")
+    return {"Deterministic": "true", "ContinuousIntegrationBuild": "true", "PathMap": ",".join(pairs)}
+
+
 def run(a):
     cmd = a.command[1:] if a.command and a.command[0] == "--" else a.command
     if not cmd:
@@ -1109,6 +1130,7 @@ def run(a):
                 "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER": "1",
                 "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1", "DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE": "1",
                 "DOTNET_GENERATE_ASPNET_CERTIFICATE": "false", "DOTNET_NOLOGO": "1"})
+    env.update(deterministic_env(a))
     temporary = a.out / "temp"
     temporary.mkdir(parents=True, exist_ok=True)
     env.update({key: str(temporary) for key in ("TMPDIR", "TMP", "TEMP")})
@@ -1135,7 +1157,8 @@ def run(a):
            "start": start, "exit": code, "log": str(log), "pid": p.pid,
            "parent_pid": os.getppid(), "dotnet_toolchain": toolchain,
            **({"runner_eligibility": eligibility} if eligibility is not None else {}),
-           "environment": {key: env[key] for key in ("NUGET_PACKAGES", "DOTNET_CLI_HOME", "DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER")},
+           "environment": {key: env[key] for key in ("NUGET_PACKAGES", "DOTNET_CLI_HOME", "DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER",
+                                                     "Deterministic", "ContinuousIntegrationBuild", "PathMap")},
            "finish": datetime.datetime.now(datetime.timezone.utc).isoformat()})
     print(f"{cmd[0]} exit {code}; log {log}", flush=True)
     if code:

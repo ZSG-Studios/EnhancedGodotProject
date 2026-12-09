@@ -563,6 +563,8 @@ def execute(request):
         env.update(APPDATA=str(base/'userdata/roaming'), LOCALAPPDATA=str(base/'userdata/local'),
                    USERPROFILE=str(base/'home'))
     env['PATH']=str(Path(p['dotnet']).parent)+os.pathsep+env.get('PATH','')
+    # MSBuild reads these as properties in the consumer build and the editor's export build: no build-host paths in shipped assemblies.
+    env.update(Deterministic='true',ContinuousIntegrationBuild='true',PathMap=str(base.resolve())+'=/_/')
     commands=[]
     def run(label,args):
         out=base/(label+'.stdout.log');err=base/(label+'.stderr.log')

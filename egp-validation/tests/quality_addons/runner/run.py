@@ -157,6 +157,8 @@ def main():
         env["EGP_QUALITY_BOX2D_LIBRARY"] = str(candidates[0])
         record["box2d_probe_library"] = {"path": str(candidates[0]), "sha256": digest(candidates[0]),
                                          "producer": str(args.box2d_library.resolve())}
+    # Deterministic C# outputs: MSBuild reads these as properties; no build-host paths in assemblies.
+    env.update(Deterministic="true", ContinuousIntegrationBuild="true", PathMap=str(project.resolve()) + "=/_/")
     commands = [("build", [str(args.dotnet), "build", str(project / "QualityAddons.csproj"), "-m:32", "--nologo",
                           "--disable-build-servers", "-p:UseSharedCompilation=false", "-p:NuGetAudit=false"]),
                 ("import", [str(args.editor), "--headless", "--rendering-method", "dummy", "--rendering-driver", "dummy",

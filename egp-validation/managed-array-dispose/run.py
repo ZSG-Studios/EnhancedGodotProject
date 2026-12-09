@@ -149,7 +149,8 @@ def main():
             (project/'main.tscn').write_text('[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://ArrayDisposeProbe.cs" id="1"]\n[node name="ArrayDisposeProbe" type="Node"]\nscript = ExtResource("1")\n')
             config = work/'NuGet.Config'
             config.write_text('<configuration><packageSources><clear/><add key="frozen" value="'+escape(str(feed),{'"':'&quot;'})+'"/></packageSources></configuration>')
-            run('probe-build', [dotnet,'build',project/'Probe.csproj','--nologo','--disable-build-servers','-m:32','-nr:false','-c','Debug','-p:UseSharedCompilation=false','-p:NuGetAudit=false','-p:RestoreConfigFile='+str(config)], work, timeout=600)
+            run('probe-build', [dotnet,'build',project/'Probe.csproj','--nologo','--disable-build-servers','-m:32','-nr:false','-c','Debug','-p:UseSharedCompilation=false','-p:NuGetAudit=false','-p:RestoreConfigFile='+str(config),
+                                     '-p:Deterministic=true','-p:ContinuousIntegrationBuild=true','-p:PathMap='+str(work.resolve())+'=/_/'], work, timeout=600)
             state['probe_build'] = dict(kind='compiled-once', feed=request['feed'], package_version=package_version)
         require(sha(project/'ArrayDisposeProbe.cs') == request['probe']['sha256'], 'Prepared project probe source differs')
         probe_bin = rel(request.get('probe_bin', '.godot/mono/temp/bin/Debug'))
