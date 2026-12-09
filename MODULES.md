@@ -56,7 +56,7 @@ historical table above remains unchanged and is not the current build selection.
 | `egp-website` | `08884a14be98a5e01aae093901e64367129af6d8` |
 
 The current engine and CPP selections contain genuine official upstream history through
-`83b4640d39f92f31af215bef3cf850d5cbf4a364` and
+`a87a55fe557a764fdf1f9f9f4e952e02b9b4342a` and
 `8f5fd84de8d5f533c5f72bb438e9e5cb8b029137`, respectively, while preserving
 EGP feature removals and xmake orchestration. This advances the current source
 selection; historical migration identities above remain unchanged.

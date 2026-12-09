@@ -163,7 +163,7 @@ An essential EGP-owned patch applies only to verified disposable build sources.
 treats Sphinx warnings as errors. `egp_sphinx` and `egp_bundle` select isolated
 executables. `egp_docs_source` and `egp_website_source` select explicit source
 checkouts. No authored Make/Rake orchestration is invoked. Sphinx PDF builders may invoke third-party tools from generated LaTeX output. These targets do not install packages, serve or deploy.
-Existing requirements and Gemfile.lock inputs remain intact. Sphinx full HTML fresh/incremental, dummy and deliberate failure propagation passed. Six isolated builder checks (help/dummy/html/gettext/latex/pseudoxml) also passed. The source Makefile and make.bat were removed at the coordinator checkpoint; [docs build instructions](../../../egp-docs/README.md#build-locally-with-xmake) retain options and output mappings.
+Existing requirements and Gemfile.lock inputs remain intact. Sphinx full HTML fresh/incremental, dummy and deliberate failure propagation passed. Six isolated builder checks (help/dummy/html/gettext/latex/pseudoxml) also passed. The source Makefile and make.bat were removed at the coordinator checkpoint; [docs build instructions](../../../egp-docs/README.md#build-with-xmake-on-the-build-server) retain options and output mappings.
 
 The docs/website build workflows require manual `egp_workspace_ref` or repository
 variable `EGP_WORKSPACE_REF` containing a full 40-character integration commit.
