@@ -24,25 +24,40 @@ import tempfile
 import time
 import uuid
 
-BROKER = "C:/DevBuild/pipeline/releases/egp-audit-20261208-custody13-770097bd07fa/server_run.py"
+# Deployment settings. The defaults are the maintainers' build host and its
+# roots. Set the environment variables to use another host. The pinned broker
+# release enforces its own roots on the server, so a non-default root also needs
+# a broker deployed and pinned for that root.
+def _setting(name, default, pattern):
+    value = os.environ.get(name, default).rstrip("/")
+    if not re.fullmatch(pattern, value):
+        raise ValueError("Invalid " + name)
+    return value
+
+
+HOST = _setting("EGP_REMOTE_HOST", "dev-server", r"[A-Za-z0-9][A-Za-z0-9._-]*")
+WINDOWS_ROOT = _setting("EGP_REMOTE_WINDOWS_ROOT", "C:/DevBuild", r"[A-Za-z]:(?:/[A-Za-z0-9._-]+)+")
+LINUX_ROOT = _setting("EGP_REMOTE_LINUX_ROOT", "/srv/devbuild", r"(?:/[A-Za-z0-9._-]+)+")
+
+BROKER = WINDOWS_ROOT + "/pipeline/releases/egp-audit-20261208-custody13-770097bd07fa/server_run.py"
 BROKER_SHA = "770097bd07fad99e45d2fb986bd7dfdf51f324b8acbd39a2269dc5ef1c3e290d"
-DWP_BROKER = "C:/DevBuild/pipeline/runs/broker-controls-source11-f07329666d0f/server_run.py"
+DWP_BROKER = WINDOWS_ROOT + "/pipeline/runs/broker-controls-source11-f07329666d0f/server_run.py"
 DWP_BROKER_SHA = "d046d87e74d911ccedd7398fab332f48c4b414f45d3671c97bec5be9c1a139d2"
 # Installed early pins; execution remains held until PRIMARY runtime qualification.
-DWP_WINDOWS_TERMINAL_BROKER = "C:/DevBuild/pipeline/terminal-controls-primary01/broker-source12-7c1550f9f0d1/server_run.py"
+DWP_WINDOWS_TERMINAL_BROKER = WINDOWS_ROOT + "/pipeline/terminal-controls-primary01/broker-source12-7c1550f9f0d1/server_run.py"
 DWP_WINDOWS_TERMINAL_BROKER_SHA = "7c1550f9f0d1121d9dc41dc371650e2683f4529fc11e355e17ff09fd5f45dec7"
 DWP_WINDOWS_TERMINAL_QUALIFIED = True
 # Collection compatibility is independent of future new-request default pins.
 # These exact released source10 authorities are not launch fallbacks.
 EGP_SOURCE10_COLLECTION = {
-    "windows": ("C:/DevBuild/pipeline/server_run.py",
+    "windows": (WINDOWS_ROOT + "/pipeline/server_run.py",
                 "4b2fd6a34fefe036a27fda581aff5272064e2fb5b5458878d8408f1b9758e9db"),
-    "linux": ("C:/DevBuild/pipeline/runs/broker-controls-source10-88f3b14a95/server_run.py",
+    "linux": (WINDOWS_ROOT + "/pipeline/runs/broker-controls-source10-88f3b14a95/server_run.py",
               "4b2fd6a34fefe036a27fda581aff5272064e2fb5b5458878d8408f1b9758e9db"),
 }
 PYTHON = "C:/EGPTools/python/python.exe"
 PYTHON_SHA = "727b92dc55e1ac0f17a48cbd20557427fdb8d9f50731de0355c4fd4c08d2f473"
-ROOT = "C:/DevBuild/pipeline/submissions/"
+ROOT = WINDOWS_ROOT + "/pipeline/submissions/"
 FILES = ("submission.json", "result.json", "broker.stdout.log", "broker.stderr.log",
          "controller.stdout.log", "controller.stderr.log", "state.json", "permit.json",
          "broker-request.json", "stdout.log", "stderr.log", "job-cleanup.json", "linux-terminal.json",
@@ -170,7 +185,7 @@ def terminal_verifier_argv(request, meta, run_id):
     broker, broker_sha = broker_binding(request)
     if request["platform"] != "windows" or project_binding(request["owner"], request.get("project")) != "dwp":
         raise ValueError("Terminal-v1 is only released for the DWP Windows successor")
-    folder = "C:/DevBuild/pipeline/runs/" + run_id
+    folder = WINDOWS_ROOT + "/pipeline/runs/" + run_id
     return [PYTHON, "-I", "-B", broker, "verify-terminal",
             "--terminal", folder + "/terminal.json", "--request", folder + "/request.json",
             "--request-sha256", meta["request_sha256"], "--run-id", run_id,
@@ -273,7 +288,7 @@ def validate_request(r, platform, *, new_submission=True):
     project = project_binding(r["owner"], r.get("project"))
     if platform == "linux" and r.get("project") is not None and r["project"] not in ("EGP", "DWP"):
         raise ValueError("Signed Linux request project must be uppercase EGP/DWP or omitted for owner binding; raw bytes are never rewritten")
-    root = path_type(("C:/DevBuild/dwp" if project == "dwp" else "C:/DevBuild") if platform == "windows" else "/srv/devbuild/" + project)
+    root = path_type((WINDOWS_ROOT + "/dwp" if project == "dwp" else WINDOWS_ROOT) if platform == "windows" else LINUX_ROOT + "/" + project)
     paths = [path_type(r[k]) for k in ("source", "output")]
     for p in paths:
         if not p.is_absolute() or ".." in p.parts or not p.is_relative_to(root) or p == root:
@@ -297,7 +312,7 @@ class Client:
         encoded = base64.b64encode((prelude + script).encode("utf-16le")).decode("ascii")
         if len(encoded) > 24000:
             raise ValueError("Encoded SSH control command too large")
-        return self.command(["ssh", *self.options, "dev-server", "powershell -NoProfile -NonInteractive -EncodedCommand " + encoded], label)
+        return self.command(["ssh", *self.options, HOST, "powershell -NoProfile -NonInteractive -EncodedCommand " + encoded], label)
 
     def command(self, argv, label):
         with (self.folder / (label + ".stdout.log")).open("wb") as out, (self.folder / (label + ".stderr.log")).open("wb") as err:
@@ -310,7 +325,7 @@ class Client:
     def stream_upload(self, source, destination, expected, size, label):
         """Bounded binary SSH input; avoids small Windows SFTP write requests."""
         target = PureWindowsPath(destination)
-        if not re.fullmatch(r"[0-9a-f]{64}\.partial-[0-9a-f]{32}", target.name) or str(target.parent).replace("\\", "/") not in ("C:/DevBuild/egp/source-packets/sha256", "C:/DevBuild/dwp/source-packets/sha256"):
+        if not re.fullmatch(r"[0-9a-f]{64}\.partial-[0-9a-f]{32}", target.name) or str(target.parent).replace("\\", "/") not in (WINDOWS_ROOT + "/egp/source-packets/sha256", WINDOWS_ROOT + "/dwp/source-packets/sha256"):
             raise ValueError("Owned unpublished component destination required")
         code = "from pathlib import Path;import sys,os,hashlib,json,stat\n"
         code += "p=Path(" + repr(destination) + ");expected=" + repr(expected) + ";size=" + str(size) + "\n"
@@ -319,7 +334,7 @@ class Client:
         bootstrap = "exec(bytes.fromhex('" + code.encode().hex() + "').decode())"
         script = "& " + quote(PYTHON) + " -I -B -c " + quote(bootstrap) + ";exit $LASTEXITCODE"
         encoded = base64.b64encode(script.encode("utf-16le")).decode()
-        argv = ["ssh", *self.options, "dev-server", "powershell -NoProfile -NonInteractive -EncodedCommand " + encoded]
+        argv = ["ssh", *self.options, HOST, "powershell -NoProfile -NonInteractive -EncodedCommand " + encoded]
         with Path(source).open("rb") as incoming, (self.folder/(label+".stdout.log")).open("xb") as out, (self.folder/(label+".stderr.log")).open("xb") as err:
             before = os.fstat(incoming.fileno())
             proc = subprocess.Popen(argv, stdin=incoming, stdout=out, stderr=err)
@@ -339,7 +354,7 @@ class Client:
         local = self.folder / (label + ".remote.py")
         local.write_text(code)
         remote_file = remote + "/" + local.name
-        if self.command(["scp", *self.options, str(local), "dev-server:" + remote_file], label + "-source"):
+        if self.command(["scp", *self.options, str(local), HOST + ":" + remote_file], label + "-source"):
             raise RuntimeError("Control source upload failed")
         execution_file = remote_file if platform == "windows" else "/mnt/c/" + remote_file[3:]
         bootstrap = "from pathlib import Path;import hashlib;p=Path(" + repr(execution_file) + ");b=p.read_bytes();assert hashlib.sha256(b).hexdigest()==" + repr(file_sha(local)) + ";exec(compile(b,str(p),'exec'))"
@@ -354,7 +369,7 @@ class Client:
         code += "if not p.exists():raise SystemExit(0)\n"
         code += "state=json.loads(p.read_bytes());request=json.loads((dest/'broker-request.json').read_bytes());rid=state['run_id']\n"
         code += "assert re.fullmatch('[a-f0-9]{32}',rid) and state['state'] in ('DONE','FAILED') and state['request_sha256']==hashlib.sha256((dest/'broker-request.json').read_bytes()).hexdigest();assert state.get('linux_terminal',{}).get('children_absent') is True\n"
-        code += "out=Path(request['output']);boundary=Path('/srv/devbuild/dwp' if request['owner'].startswith('DWP-') else '/srv/devbuild/egp');assert out.is_relative_to(boundary) and out!=boundary and not any(x.is_symlink() for x in [out,*out.parents]);root=out/'linux-resource'/rid\n"
+        code += "out=Path(request['output']);boundary=Path('" + LINUX_ROOT + "/dwp' if request['owner'].startswith('DWP-') else '" + LINUX_ROOT + "/egp');assert out.is_relative_to(boundary) and out!=boundary and not any(x.is_symlink() for x in [out,*out.parents]);root=out/'linux-resource'/rid\n"
         code += "for name,target in [('process.log','linux-process.log'),('receipt.json','linux-receipt.json'),('running.json','linux-running.json')]:\n"
         code += " src=root/name\n if not src.exists():continue\n assert not any(x.is_symlink() for x in [src,*src.parents]) and stat.S_ISREG(src.stat().st_mode);dst=dest/target;expected=hashlib.file_digest(src.open('rb'),'sha256').hexdigest()\n if dst.exists():assert hashlib.file_digest(dst.open('rb'),'sha256').hexdigest()==expected;continue\n assert shutil.disk_usage(dest).free>=src.stat().st_size;tmp=dest/(target+'.partial')\n with src.open('rb') as a,tmp.open('xb') as b:\n  shutil.copyfileobj(a,b,1024*1024)\n assert hashlib.file_digest(tmp.open('rb'),'sha256').hexdigest()==expected;os.replace(tmp,dst)\n"
         encoded = base64.b64encode(code.encode()).decode()
@@ -406,7 +421,7 @@ class Client:
             if name not in FILES or not re.fullmatch("[0-9a-f]{64}", row["sha256"]):
                 raise ValueError("Invalid remote collection manifest")
             target = received / name
-            rc = self.command(["scp", *self.options, "dev-server:" + remote + "/" + name, str(target)], "collect-" + name)
+            rc = self.command(["scp", *self.options, HOST + ":" + remote + "/" + name, str(target)], "collect-" + name)
             if rc or file_sha(target) != row["sha256"]:
                 raise RuntimeError("Receipt transport/hash failure: " + name)
         result = json.loads((received / "result.json").read_text(encoding="utf-8-sig"))
@@ -799,7 +814,7 @@ def submit(args):
     frozen.write_bytes(raw)
     launcher = Path(__file__).with_name("windows-launch.ps1").read_bytes()
     (folder / "windows-launch.ps1").write_bytes(launcher)
-    meta = dict(schema=1, submission_id=sid, host="dev-server", state="PREPARED", request_sha256=sha(raw), broker_sha256=selected_broker_sha, broker_path=selected_broker,
+    meta = dict(schema=1, submission_id=sid, host=HOST, state="PREPARED", request_sha256=sha(raw), broker_sha256=selected_broker_sha, broker_path=selected_broker,
                 owner=request["owner"], candidate=request["candidate"], source=request["source"], output=request["output"],
                 toolchain=request.get("toolchain"), receipts=str(folder), namespace=remote)
     write_json(folder / "client.json", meta)
@@ -807,7 +822,7 @@ def submit(args):
         if client.ps("if(Test-Path -LiteralPath " + quote(remote) + "){throw 'Submission namespace already exists'}; New-Item -ItemType Directory -Path " + quote(remote) + "|Out-Null", "namespace"):
             raise RuntimeError("Cannot create new owned submission namespace")
         for name in ("request.json", "windows-launch.ps1"):
-            if client.command(["scp", *client.options, str(folder / name), "dev-server:" + remote + "/" + name], "upload-" + name):
+            if client.command(["scp", *client.options, str(folder / name), HOST + ":" + remote + "/" + name], "upload-" + name):
                 raise RuntimeError("Immutable input upload failed")
         meta["state"] = "SUBMITTING"
         write_json(folder / "client.json", meta)
@@ -848,8 +863,8 @@ def _stage_graph_components(client, remote, capture, platform, project, owner):
     """Transfer only missing immutable component ZIPs; never resend a full graph."""
     local = Path(capture["packet"]["path"]).parent
     graph = capture["graph"]
-    cas = "C:/DevBuild/" + project + "/source-packets/sha256"
-    windows_header = "C:/DevBuild/" + project + "/source-packets/assembled/" + client.folder.name
+    cas = WINDOWS_ROOT + "/" + project + "/source-packets/sha256"
+    windows_header = WINDOWS_ROOT + "/" + project + "/source-packets/assembled/" + client.folder.name
     rows = list({component["packet"]["sha256"]: component["packet"] for component in graph["components"]}.values())
     code = "from pathlib import Path;import os,json,hashlib,stat\n"
     code += "root=Path(" + repr(cas) + ");rows=" + repr(rows) + "\n"
@@ -876,7 +891,7 @@ def _stage_graph_components(client, remote, capture, platform, project, owner):
     helper = Path(__file__).with_name("source_transport.py")
     inputs = [(local / "graph.json", "graph.json"), (local / graph["manifest"]["path"], graph["manifest"]["path"]), (helper, "source_transport.py")]
     for source, name in inputs:
-        if client.command(["scp", *client.options, str(source), "dev-server:" + windows_header + "/" + name], "upload-" + name):
+        if client.command(["scp", *client.options, str(source), HOST + ":" + windows_header + "/" + name], "upload-" + name):
             raise RuntimeError("Graph header/helper transport failed")
         if client.ps("if((Get-FileHash -LiteralPath " + quote(windows_header + "/" + name) + " -Algorithm SHA256).Hash.ToLowerInvariant() -cne " + quote(file_sha(source)) + "){throw 'Header/helper transport mismatch'}", "verify-" + name):
             raise RuntimeError("Graph header/helper transport identity failed")
@@ -885,7 +900,7 @@ def _stage_graph_components(client, remote, capture, platform, project, owner):
     executable = [PYTHON, "-I", "-B", windows_header + "/source_transport.py"]
     if platform == "linux":
         mounted = "/mnt/c/" + windows_header[3:]
-        destination = "/srv/devbuild/" + project + "/cache/source-packets"
+        destination = LINUX_ROOT + "/" + project + "/cache/source-packets"
         native_cas = destination + "/sha256"
         header = destination + "/assembled/" + client.folder.name
         bridge = "from pathlib import Path;import shutil,hashlib,os,stat\n"
@@ -928,7 +943,7 @@ def sync_source(args):
     remote_source = path_type(args.remote_source)
     owner = args.owner or ("EGP-SECONDARY" if args.project in (None, "egp") else None)
     project = project_binding(owner, args.project)
-    owned = path_type("C:/DevBuild/" + project if args.platform == "windows" else "/srv/devbuild/" + project)
+    owned = path_type(WINDOWS_ROOT + "/" + project if args.platform == "windows" else LINUX_ROOT + "/" + project)
     if not remote_source.is_absolute() or not remote_source.is_relative_to(owned) or remote_source == owned or ".." in remote_source.parts:
         raise ValueError("New absolute owned platform source namespace required")
     folder = Path(args.receipts).resolve() / uuid.uuid4().hex
@@ -965,7 +980,7 @@ def sync_source(args):
     inputs = [(receiver, "git_sync.py")] if graph else [(packet, "source.zip"), (receiver, "git_sync.py")]
     for path, name in inputs:
         expected = file_sha(path)
-        if client.command(["scp", *client.options, str(path), "dev-server:" + remote + "/" + name], "upload-" + name):
+        if client.command(["scp", *client.options, str(path), HOST + ":" + remote + "/" + name], "upload-" + name):
             raise RuntimeError("Source transfer failed; preserve partial namespace")
         if client.ps("if((Get-FileHash -LiteralPath " + quote(remote + "/" + name) + " -Algorithm SHA256).Hash.ToLowerInvariant() -cne " + quote(expected) + "){throw 'Source transport hash mismatch'}", "verify-" + name):
             raise RuntimeError("Source transport hash mismatch")
@@ -1014,7 +1029,7 @@ def sync_source(args):
         if descriptor.get("state") != "SOURCE_RECEIPT_FILE_READY":
             raise ValueError("Source receipt descriptor missing")
         fetched = folder / "materialize-result.json"
-        if client.command(["scp", *client.options, "dev-server:" + result_file, str(fetched)], "fetch-source-result"):
+        if client.command(["scp", *client.options, HOST + ":" + result_file, str(fetched)], "fetch-source-result"):
             raise RuntimeError("Completed source receipt fetch failed; preserve source and namespace")
         result = load_source_result(fetched, descriptor)
         meta["receipt_transport"] = descriptor
@@ -1039,7 +1054,7 @@ def build_parser():
         cmd.add_argument("--platform", choices=("linux", "windows"), required=True)
         cmd.add_argument("--request", type=Path)
         cmd.add_argument("--profile", type=Path)
-        cmd.add_argument("--ssh-config", default=str(Path.home() / ".ssh/dev-server/ssh_config"))
+        cmd.add_argument("--ssh-config", default=str(Path.home() / ".ssh" / HOST / "ssh_config"))
         cmd.add_argument("--receipts", default=".egp-data/remote/dispatcher")
         cmd.add_argument("argv", nargs=argparse.REMAINDER)
     for name in ("update-check", "update-stage"):
@@ -1048,10 +1063,10 @@ def build_parser():
         cmd.add_argument("--manifest-sha256")
         cmd.add_argument("--existing-archive")
         cmd.add_argument("--receipts", default=".egp-data/remote/updates")
-        cmd.add_argument("--ssh-config", default=str(Path.home() / ".ssh/dev-server/ssh_config"))
+        cmd.add_argument("--ssh-config", default=str(Path.home() / ".ssh" / HOST / "ssh_config"))
     cmd = sub.add_parser("collect", help="collect an existing submission without running it again")
     cmd.add_argument("--submission", required=True, type=Path)
-    cmd.add_argument("--ssh-config", default=str(Path.home() / ".ssh/dev-server/ssh_config"))
+    cmd.add_argument("--ssh-config", default=str(Path.home() / ".ssh" / HOST / "ssh_config"))
     cmd = sub.add_parser("sync", help="capture genuine Git + dirty overlay and materialize a new server source")
     cmd.add_argument("--platform", choices=("linux", "windows"), required=True)
     cmd.add_argument("--root", required=True, type=Path)
@@ -1062,7 +1077,7 @@ def build_parser():
     cmd.add_argument("--project", choices=("egp", "dwp"))
     cmd.add_argument("--owner", help="Explicit EGP-/DWP- owner; DWP never inferred from a path")
     cmd.add_argument("--receipts", default=".egp-data/remote/sync")
-    cmd.add_argument("--ssh-config", default=str(Path.home() / ".ssh/dev-server/ssh_config"))
+    cmd.add_argument("--ssh-config", default=str(Path.home() / ".ssh" / HOST / "ssh_config"))
     return parser
 
 

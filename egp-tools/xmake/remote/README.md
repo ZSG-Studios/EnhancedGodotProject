@@ -100,3 +100,15 @@ For the source case, `--source-assembly --scratch <new-cases>` enables real CAS 
 The `updater-client` case requires explicit frozen client/helper paths and SHA256 values (`--updater-client`, `--updater-client-sha256`, `--updater-helper`, `--updater-helper-sha256`) plus a new `--scratch`. It exercises the production caller/helper/worker through an explicit server-local transport adapter; it does not claim a real SSH timeout. The `collect` case requires `--collect-predecessor`, immutable `--collect-artifacts` and a new `--scratch`, with optional `--collect-client`; it reuses raw historical receipts and never submits an old broker job. These explicit-input residual cases are separate from `all`.
 
 The two specific updater residual cases are explicit-input source controls: `updater-control-residual` needs `--updater-helper`, `--updater-helper-sha256` and new `--scratch`; `updater-cache-residual` needs `--residual-predecessor` and new `--scratch`, with optional `--updater-client`. Keep its qualified helper/manifest beside that client. These execute the actual Python APIs with declared transport failures and filesystem controls, not real SSH loss or a newly installed updater worker. Their source-only successor does not replace the approved immutable preview02 client/helper packet or its defaults. Required defaults stay strict; optional cache errors are advisory.
+
+## Host and root settings
+
+The client reads three optional environment variables. Their defaults are the maintainers' build host, so an existing setup needs no change.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `EGP_REMOTE_HOST` | `dev-server` | SSH-config alias of the build host. It also selects the default SSH config, `~/.ssh/<host>/ssh_config`, and is the host the legacy staging guard in `windows.py` requires. |
+| `EGP_REMOTE_WINDOWS_ROOT` | `C:/DevBuild` | Root of the Windows pipeline, source and output trees. |
+| `EGP_REMOTE_LINUX_ROOT` | `/srv/devbuild` | Root of the Linux source and output trees. |
+
+The pinned broker on the server enforces its own roots. A non-default root therefore also needs a broker deployed and pinned for that root.

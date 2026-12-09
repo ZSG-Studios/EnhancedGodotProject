@@ -19,6 +19,10 @@ import zipfile
 sys.dont_write_bytecode = True
 from snapshot import source_plan, capture, allowed_target
 
+# Build host alias; the default is the maintainers' host. EGP_REMOTE_HOST overrides it.
+BUILD_HOST = os.environ.get("EGP_REMOTE_HOST", "dev-server")
+if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", BUILD_HOST):
+    raise ValueError("Invalid EGP_REMOTE_HOST")
 VERSION = "3.1.3"
 WINDOWS_ASSET = "xmake-bundle-v3.1.3.win64.exe"
 WINDOWS_SHA256 = "f8171a7132e9a7f6bf00e587fc6709266b179d3ada80a5c23a6731eee1af6974"
@@ -62,8 +66,8 @@ class Remote:
     def __init__(self, args):
         if args.action in {"configure", "build"}:
             raise ValueError(LEGACY_BUILD_RETIRED)
-        if args.action in {"bootstrap", "stage"} and args.ssh_host.casefold() != "dev-server":
-            raise ValueError("Legacy mutable staging/tool actions require dev-server; laptop is GPU-only")
+        if args.action in {"bootstrap", "stage"} and args.ssh_host.casefold() != BUILD_HOST.casefold():
+            raise ValueError("Legacy mutable staging/tool actions require " + BUILD_HOST + "; laptop is GPU-only")
         self.args = args
         self.owner = getattr(args, "owner", None) or "EGP-WORKER-7"
         self.ssh_host = ssh_host(args.ssh_host)
