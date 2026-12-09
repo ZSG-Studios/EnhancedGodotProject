@@ -1,6 +1,7 @@
 """Capture transport bytes once; describe supported source profiles explicitly."""
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import stat
 import zipfile
@@ -124,7 +125,13 @@ def source_plan(root, profile, clearance_path=None):
         if clearance_path.suffix.lower() == ".md":
             assignment = clearance_path.resolve()
             text = assignment.read_text()
-            if not assignment.is_relative_to((root / ".egp-data/coordination/assignments").resolve()) or "Owner EGP-WORKER-7" not in text or "Base addon source-profile staging now authorized" not in text:
+            # A Markdown clearance is accepted only from the directory and owner the
+            # maintainer names in the environment; a JSON receipt needs neither.
+            clearance_dir = os.environ.get("EGP_SOURCE_CLEARANCE_DIR")
+            clearance_owner = os.environ.get("EGP_SOURCE_CLEARANCE_OWNER")
+            if not clearance_dir or not clearance_owner:
+                raise ValueError("Markdown source clearance needs EGP_SOURCE_CLEARANCE_DIR and EGP_SOURCE_CLEARANCE_OWNER; use a JSON clearance receipt otherwise")
+            if not assignment.is_relative_to(Path(clearance_dir).resolve()) or "Owner " + clearance_owner not in text or "Base addon source-profile staging now authorized" not in text:
                 raise ValueError("Markdown source clearance must be the explicit owning coordinator assignment")
             clearance = dict(coordinator="EGP-Coordinator", capture_authorized=True, paths=["egp-gde"],
                 targets=["egp-base", "egp-base-native", "egp-addons-all"],

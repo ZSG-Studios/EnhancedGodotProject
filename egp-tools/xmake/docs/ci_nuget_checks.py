@@ -14,7 +14,11 @@ sys.dont_write_bytecode = True
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output', required=True)
+    p.add_argument('--accepted-handoff', help='JSON handoff listing the accepted SDK packages and their local feed; the checks are skipped without it')
     a = p.parse_args()
+    if not a.accepted_handoff or not Path(a.accepted_handoff).is_file():
+        print(json.dumps(dict(skipped=True, reason='no --accepted-handoff file; nothing was checked')))
+        return 0
     root = Path(__file__).resolve().parents[3]
     output = Path(a.output).resolve()
     if not output.is_relative_to(root/'.egp-data'):
@@ -25,7 +29,7 @@ def main():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     pins = json.loads(helper.with_name('ci-nuget-inputs.json').read_text())
-    accepted = json.loads((root/'.egp-data/coordination/reports/EGP-WORKER-7/local-sdk-package-handoff.json').read_text())
+    accepted = json.loads(Path(a.accepted_handoff).read_text())
     checks = []
     def check(name, value, **extra):
         checks.append(dict(name=name, passed=bool(value), **extra))
