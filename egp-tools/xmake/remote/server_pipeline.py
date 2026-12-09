@@ -305,20 +305,28 @@ class Client:
         if not self.config.is_file():
             raise ValueError("Existing authenticated dev-server SSH config required")
         self.folder = Path(folder).resolve()
-        self.options = ["-F", str(self.config), "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes"]
+        self.options = ["-F", str(self.config), "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+                        "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"]
 
-    def ps(self, script, label):
+    def ps(self, script, label, timeout=None):
         prelude = "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); "
         encoded = base64.b64encode((prelude + script).encode("utf-16le")).decode("ascii")
         if len(encoded) > 24000:
             raise ValueError("Encoded SSH control command too large")
-        return self.command(["ssh", *self.options, HOST, "powershell -NoProfile -NonInteractive -EncodedCommand " + encoded], label)
+        return self.command(["ssh", *self.options, HOST, "powershell -NoProfile -NonInteractive -EncodedCommand " + encoded], label, timeout)
 
-    def command(self, argv, label):
+    def command(self, argv, label, timeout=None):
         with (self.folder / (label + ".stdout.log")).open("wb") as out, (self.folder / (label + ".stderr.log")).open("wb") as err:
             proc = subprocess.Popen(argv, stdout=out, stderr=err)
             write_json(self.folder / (label + ".transport.json"), dict(argv=argv, pid=proc.pid, state="WORKING"))
-            rc = proc.wait()
+            try:
+                rc = proc.wait(timeout)
+            except subprocess.TimeoutExpired:
+                # Only the local ssh client is stopped; the remote job has its own detached controller.
+                proc.kill()
+                proc.wait()
+                write_json(self.folder / (label + ".transport.json"), dict(argv=argv, pid=proc.pid, state="TIMEOUT", timeout_seconds=timeout))
+                raise
         write_json(self.folder / (label + ".transport.json"), dict(argv=argv, pid=proc.pid, exit=rc))
         return rc
 
@@ -800,6 +808,48 @@ def prepare(args):
     return r, raw
 
 
+WAIT_POLL_SECONDS = 15
+WAIT_PROBE_TIMEOUT_SECONDS = 90
+WAIT_TRANSPORT_FAILURES = 40
+
+
+def wait_probe_script(remote):
+    """One short remote check: TERMINAL, WORKING or LOST. It never waits on the server."""
+    return ("$root=" + quote(remote) + "; $r=$root+'/result.json'; if(Test-Path -LiteralPath $r){'TERMINAL'; exit 0}; "
+            "$s=Get-Content -Raw -LiteralPath ($root+'/submission.json')|ConvertFrom-Json; $p=Get-Process -Id $s.pid -ErrorAction SilentlyContinue; "
+            "if($p -and $p.StartTime.ToUniversalTime().ToFileTimeUtc() -eq $s.creation_filetime){'WORKING'; exit 0}; "
+            # The controller writes result.json last, so look once more before calling it lost.
+            "Start-Sleep -Milliseconds 500; if(Test-Path -LiteralPath $r){'TERMINAL'}else{'LOST'}")
+
+
+def wait_for_terminal(client, remote, *, sleep=time.sleep):
+    """Poll with short connections until the remote job is terminal.
+
+    No SSH session is held between polls, so a long job costs the server one
+    brief connection per interval. A failed or timed-out poll is retried; the
+    remote job is unaffected by it.
+    """
+    script = wait_probe_script(remote)
+    failures = 0
+    while True:
+        try:
+            code = client.ps(script, "wait", timeout=WAIT_PROBE_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            code = -1
+        state = (client.folder / "wait.stdout.log").read_text(encoding="utf-8-sig", errors="replace").strip() if code == 0 else ""
+        if state == "TERMINAL":
+            return
+        if state == "LOST":
+            raise RuntimeError("Controller lost without terminal; custody unknown")
+        if state == "WORKING":
+            failures = 0
+        else:
+            failures += 1
+            if failures >= WAIT_TRANSPORT_FAILURES:
+                raise RuntimeError("Wait transport failed; preserve remote custody and use collect")
+        sleep(WAIT_POLL_SECONDS)
+
+
 def submit(args):
     request, raw = prepare(args)
     selected_broker, selected_broker_sha = broker_binding(request)
@@ -839,9 +889,7 @@ def submit(args):
                     remote_log=remote + "/broker.stdout.log")
         write_json(folder / "client.json", meta)
         print(json.dumps(meta), flush=True)
-        script = "$root=" + quote(remote) + "; $s=Get-Content -Raw -LiteralPath ($root+'/submission.json')|ConvertFrom-Json; while(-not (Test-Path -LiteralPath ($root+'/result.json'))){$p=Get-Process -Id $s.pid -ErrorAction SilentlyContinue; if(-not $p -or $p.StartTime.ToUniversalTime().ToFileTimeUtc() -ne $s.creation_filetime){throw 'Controller lost without terminal; custody unknown'}; Start-Sleep -Milliseconds 500}; Get-Content -Raw -LiteralPath ($root+'/result.json')"
-        if client.ps(script, "wait"):
-            raise RuntimeError("Wait transport failed; preserve remote custody and use collect")
+        wait_for_terminal(client, remote)
         return client.collect(meta)
     except BaseException as error:
         meta.update(state="REMOTE_STATE_UNKNOWN" if meta["state"] in ("SUBMITTING", "WORKING") else "FAILED_BEFORE_LAUNCH", error=str(error), next="Use collect --submission <client.json>; never blindly resubmit")

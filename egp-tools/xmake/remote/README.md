@@ -11,6 +11,10 @@ These refusals prevent capped builds, pre-lock input replacement and stale
 external-engine source admission. Preserve existing runs and collect them with
 their original frozen controllers; no aliases, loaded scripts or releases change.
 
+`run` and `xmake` do not hold an SSH session while a job runs. After launch they poll with one short
+connection every 15 seconds and return as soon as the job is terminal. A poll that fails or times out is
+retried; after 40 consecutive failures the command stops and the run is collected later with `collect`.
+
 All Windows and Linux builds/headless CPU tests run on the build host (32 logical CPUs).
 Windows executes natively on NTFS; Linux uses the separate clean Fedora WSL2
 ext4 workspace. Local development/Git stays on the developer workstation; physical Linux GPU
