@@ -100,6 +100,13 @@ rule("egp.pathmap")
             {generated or path.join(egp_workspace, ".egp-data"), "egp-data"},
             {path.absolute(config.builddir(), egp_workspace), "egp-build"}
         }
+        if target:is_plat("windows") then
+            -- /d1trimfile strips the first matching prefix without substituting one:
+            -- trim nested roots (generated root, builddir) before the workspace.
+            table.sort(roots, function (a, b)
+                return #path.normalize(path.absolute(a[1])) > #path.normalize(path.absolute(b[1]))
+            end)
+        end
         for _, entry in ipairs(roots) do
             local root = path.normalize(path.absolute(entry[1]))
             if target:is_plat("windows") then
