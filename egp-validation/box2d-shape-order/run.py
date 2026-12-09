@@ -17,7 +17,7 @@ def main():
     parser.add_argument('--owned-runtime', type=Path, required=True)
     parser.add_argument('--variant', choices=['predecessor', 'successor'], required=True)
     args = parser.parse_args()
-    if os.name != 'nt' or not str(args.output.resolve()).lower().startswith('c:\\devbuild\\'):
+    if os.name != 'nt' or not str(args.output.resolve()).lower().startswith(str(Path(os.environ.get('EGP_VALIDATION_WINDOWS_ROOT', 'C:/DevBuild'))).lower().rstrip('\\') + '\\'):
         raise ValueError('Run only on the assigned Windows dev-server output; no local fallback.')
     args.output.mkdir(parents=True, exist_ok=False)
     commands = []

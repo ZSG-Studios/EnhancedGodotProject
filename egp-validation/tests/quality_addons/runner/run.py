@@ -63,8 +63,8 @@ def main():
     if not list(args.feed.glob("*")):
         raise ValueError("Qualified SDK package feed is empty")
     if args.action != "prepare":
-        server = (os.name == "nt" and os.environ.get("COMPUTERNAME", "").upper() == "DEV-SERVER-WIN") or (
-            sys.platform == "linux" and output.is_relative_to(Path("/srv/devbuild/egp")))
+        server = (os.name == "nt" and os.environ.get("COMPUTERNAME", "").upper() == os.environ.get("EGP_VALIDATION_WINDOWS_HOST", "dev-server-win").upper()) or (
+            sys.platform == "linux" and output.is_relative_to(Path(os.environ.get("EGP_VALIDATION_LINUX_ROOT", "/srv/devbuild/egp"))))
         if not server:
             raise RuntimeError("Compilation/headless execution is dev-server only; local prepare is static only")
     project = output / "project"

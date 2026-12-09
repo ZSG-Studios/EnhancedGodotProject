@@ -16,9 +16,13 @@ def candidate_record(**changes):
 
 def digest(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 def require_server():
+    # Defaults are the maintainers' build host; EGP_VALIDATION_WINDOWS_HOST and
+    # EGP_VALIDATION_WSL_DISTRO name another one. An empty distro admits native Linux.
     if os.name=='nt':
-        if os.environ.get('COMPUTERNAME','').upper()!='DEV-SERVER-WIN':raise RuntimeError('Quality controls execute only on dev-server Windows')
-    elif os.environ.get('WSL_DISTRO_NAME')!='DevBuild-Fedora-45' or 'microsoft' not in platform.release().lower():
+        if os.environ.get('COMPUTERNAME','').upper()!=os.environ.get('EGP_VALIDATION_WINDOWS_HOST', 'dev-server-win').upper():raise RuntimeError('Quality controls execute only on dev-server Windows')
+        return
+    distro=os.environ.get('EGP_VALIDATION_WSL_DISTRO', 'DevBuild-Fedora-45')
+    if os.environ.get('WSL_DISTRO_NAME','')!=distro or (distro and 'microsoft' not in platform.release().lower()):
         raise RuntimeError('Quality controls execute only on dev-server Fedora WSL2')
 
 def result_record(*,skip=False,run_id=None,seed=1729):

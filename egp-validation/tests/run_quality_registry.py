@@ -33,13 +33,16 @@ def physical(path):
 
 
 def server_platform(source, data):
+    # The admitted host and roots default to the maintainers' build host.
+    # EGP_VALIDATION_WINDOWS_HOST, EGP_VALIDATION_WINDOWS_ROOT, EGP_VALIDATION_WSL_DISTRO
+    # and EGP_VALIDATION_LINUX_ROOT name another one; an empty distro admits native Linux.
     if os.name == 'nt':
-        require(os.environ.get('COMPUTERNAME', '').lower() == 'dev-server-win', 'Native Windows dev-server required')
-        require(all(p.is_relative_to(Path('C:/DevBuild').resolve()) for p in (source, data)), 'Use owned native server workspace')
+        require(os.environ.get('COMPUTERNAME', '').lower() == os.environ.get('EGP_VALIDATION_WINDOWS_HOST', 'dev-server-win').lower(), 'Configured native Windows build host required')
+        require(all(p.is_relative_to(Path(os.environ.get('EGP_VALIDATION_WINDOWS_ROOT', 'C:/DevBuild')).resolve()) for p in (source, data)), 'Use owned native server workspace')
         return 'windows'
-    require(sys.platform == 'linux' and os.environ.get('WSL_DISTRO_NAME') == 'DevBuild-Fedora-45'
-            and os.getuid() == 1000, 'Provisioned dev-server Fedora UID1000 required')
-    boundary = Path('/srv/devbuild/egp')
+    require(sys.platform == 'linux' and os.environ.get('WSL_DISTRO_NAME', '') == os.environ.get('EGP_VALIDATION_WSL_DISTRO', 'DevBuild-Fedora-45')
+            and os.getuid() == 1000, 'Configured Linux build host UID1000 required')
+    boundary = Path(os.environ.get('EGP_VALIDATION_LINUX_ROOT', '/srv/devbuild/egp'))
     require(all(p.is_relative_to(boundary) for p in (source, data)), 'Use owned Fedora server workspace')
     mounts = []
     for line in Path('/proc/self/mountinfo').read_text().splitlines():

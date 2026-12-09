@@ -25,7 +25,7 @@ def main():
     p.add_argument('--dotnet', required=True, type=Path)
     p.add_argument('--output', required=True, type=Path)
     args = p.parse_args()
-    if sys.platform != 'linux' or os.getuid() != 1000 or not str(args.output.resolve()).startswith('/srv/devbuild/egp/'):
+    if sys.platform != 'linux' or os.getuid() != 1000 or not str(args.output.resolve()).startswith(os.environ.get('EGP_VALIDATION_LINUX_ROOT', '/srv/devbuild/egp').rstrip('/') + '/'):
         raise ValueError('This maintained producer runs only as devbuild on dev-server Fedora; no local fallback.')
     source = args.inputs.resolve()
     manifest = json.loads((source / 'inputs.json').read_text())

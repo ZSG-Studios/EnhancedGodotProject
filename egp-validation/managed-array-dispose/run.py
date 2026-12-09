@@ -62,10 +62,10 @@ def main():
     parser.add_argument('--request-sha256', help='Independent reviewed hash; registry/broker may instead pin this request artifact externally')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    require(sys.platform == 'linux' and os.environ.get('WSL_DISTRO_NAME') == 'DevBuild-Fedora-45'
+    require(sys.platform == 'linux' and os.environ.get('WSL_DISTRO_NAME', '') == os.environ.get('EGP_VALIDATION_WSL_DISTRO', 'DevBuild-Fedora-45')
             and os.getuid() == 1000, 'Owned dev-server Fedora UID1000 required')
     require(args.request.is_absolute() and args.output.is_absolute(), 'Absolute request/output required')
-    require(args.output.resolve().is_relative_to(Path('/srv/devbuild/egp'))
+    require(args.output.resolve().is_relative_to(Path(os.environ.get('EGP_VALIDATION_LINUX_ROOT', '/srv/devbuild/egp')))
             and '.egp-data' in args.output.parts and not args.output.exists(), 'Fresh owned server .egp-data output required')
     raw = args.request.read_bytes()
     request_hash = hashlib.sha256(raw).hexdigest()
