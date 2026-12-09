@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pinned dependency archive acquisition: offline extraction and its refusals.
 
-Uses synthetic archives only; no network and no compiler. Run on dev-server.
+Uses synthetic archives only; no network and no compiler. Run on the build host.
 """
 import hashlib
 import io
