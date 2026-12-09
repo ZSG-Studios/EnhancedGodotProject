@@ -28,7 +28,7 @@ EGP 0.1.0 is the first tagged release. It is based on Godot 4.8 (`master`, after
 | `EGP-0.1.0-editor-windows-x86_64.zip` | Windows x64 Mono editor with matching GodotSharp |
 | `EGP-0.1.0-editor-linux-x86_64.tar.xz` | Linux x86_64 Mono editor with matching GodotSharp |
 | `EGP-0.1.0-export-templates.tpz` | Windows and Linux debug/release export templates |
-| `EGP-0.1.0-sdk-nuget.zip` | GodotSharp, GodotSharpEditor, Godot.NET.Sdk and Godot.SourceGenerators packages |
+| `EGP-0.1.0-sdk-nuget-windows-x86_64.zip`, `EGP-0.1.0-sdk-nuget-linux-x86_64.zip` | GodotSharp, GodotSharpEditor, Godot.NET.Sdk and Godot.SourceGenerators packages. Each zip matches the packages bundled in that platform's editor; do not mix the two in one NuGet cache |
 | `EGP-0.1.0-addons-windows-x86_64-debug.zip`, `...-release.zip` | The Windows addon set: Box2D, Box3D, DuckDB, FastNoise2, Friflo ECS, Glaze, LimboAI, LiteNet and Opus, with their C# wrappers and licenses |
 | `EGP-0.1.0-addons-linux-x86_64-debug.zip`, `...-release.zip` | The same set for Linux, without DuckDB (Windows-only) |
 | `EGP-0.1.0-THIRD-PARTY-NOTICES.txt` | License notices for the engine, the SDK and every addon |
@@ -38,7 +38,7 @@ EGP 0.1.0 is the first tagged release. It is based on Godot 4.8 (`master`, after
 2. Download the editor for your platform, the export templates and `SHA256SUMS`. Verify them with `sha256sum -c SHA256SUMS`, or with `Get-FileHash` on Windows.
 3. Extract the editor and start it. Create a C# project with the Forward+ renderer.
 4. Install the export templates from **Editor → Manage Export Templates → Install from File**, selecting the `.tpz`.
-5. If a C# project cannot restore `Godot.NET.Sdk`, extract `EGP-0.1.0-sdk-nuget.zip` and add it as a local NuGet source:
+5. If a C# project cannot restore `Godot.NET.Sdk`, extract the `EGP-0.1.0-sdk-nuget` zip for your platform and add it as a local NuGet source:
    `dotnet nuget add source /path/to/egp-sdk-nuget --name egp-0.1`
 6. To use the EGP addons, extract the addon zip for your platform into your project root (it adds `addons/`). Use the `debug` zip in the editor and for debug exports. For a release export, replace it with the `release` zip; the two use different library keys and cannot be mixed. The C# bindings are prebuilt; regenerating them requires a source build. GPUI is not included in public 0.1 packages pending redistribution review; its generated C# bindings are present but inert without the native library. To use only some addons, or to build them yourself, see [Build and validation pipeline](#build-and-validation-pipeline).
 
