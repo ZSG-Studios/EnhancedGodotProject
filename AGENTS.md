@@ -28,7 +28,7 @@ Implement small changes and run their nearest decisive compile/consumer checks. 
 
 Build Windows targets with the native Windows x64 toolchain and Linux targets on Linux; do not cross-build one through the other's filesystem. Physical GPU checks consume already built, hash-identified artifacts and should not open network sockets or take window focus. A build output has one writer at a time; do not replace files another running process has loaded.
 
-GitHub Actions are intentionally disabled for this source publication. Do not enable or dispatch workflows or deploy the website as a side effect of a build or source push. Local xmake validation, as described in [README.md](README.md#build-and-validation-pipeline), remains the verification path.
+GitHub Actions are disabled for this source publication. The one workflow intended to run is the upstream-sync workflow in EGP-Engine (see [UPSTREAM-SYNC.md](UPSTREAM-SYNC.md)), and only after a maintainer enables Actions for that repository. Do not enable or dispatch workflows yourself, and do not deploy the website as a side effect of a build or source push. Local xmake validation, as described in [README.md](README.md#build-and-validation-pipeline), remains the verification path.
 
 ## Source review and attribution
 
