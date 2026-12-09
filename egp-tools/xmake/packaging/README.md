@@ -86,3 +86,19 @@ Release mappings remain intact. Debug-only inputs are excluded from export; leak
 Export-local settings disable shared compilation and compiler/MSBuild node reuse, including Godot's internal publish. They do not change xmake parallelism or resource admission and do not shut down global build servers. Actual process/Job drain must still be verified by the execution owner.
 
 A package receipt initially records `EXPORTED_RUNTIME_PENDING`. Qualify physical CPU behavior, required addons, natural shutdown, managed cleanup and process absence against that exact package. GPU checks must launch the actual exported executable with matching artifacts; editor rendering is separate evidence. Retain authored skips and explicit unsupported-platform limits. No plan, build, export or unit check alone establishes complete product acceptance.
+
+## Addon release zips
+
+`package_addons.py` builds the release addon zip for one platform and mode from an addon install prefix:
+
+```sh
+python egp-tools/xmake/packaging/package_addons.py --prefix INSTALL_PROJECT_DIR --feed MANAGED_FEED_DIR \
+    --platform linux --mode release --expect-natives 8 --out egp-0.1.0-addons-linux-x86_64-release.zip
+```
+
+- `--prefix` is the install prefix project directory, the one that contains `addons/`. `--feed` is the managed NuGet feed directory the addons were built from; the notices take package versions, licenses and copyrights from its nuspecs. Neither is modified.
+- The zip contains `addons/**` without build receipts and internal manifests (`xmake-install-receipt.json`, `xmake-shared-receipt.json`, `friflo-provenance.json`, `*composed-profile.json`) and without symbol files (`.pdb`, `.debug`, `.dbg`, `.snupkg`). It adds `LICENSES/LGPL-3.0.txt` and `LICENSES/GPL-3.0.txt` from `packaging/licenses/` and a generated `THIRD-PARTY-NOTICES.md`.
+- Packaging stops with an error if the number of native addon libraries differs from `--expect-natives`, if a native is not a build of the requested mode, if a bundled third-party managed assembly has no license file in the prefix or no package in the feed, if a Friflo assembly does not match `friflo-provenance.json`, or if a pinned license text has changed. The K4os.Compression.LZ4 license text is installed by the GDE build (`gde-litenet/licenses/`) and must be present in the prefix.
+- Members are sorted and carry a fixed timestamp and mode, so the same inputs give the same zip. An existing `--out` file is never overwritten. On success the script prints a JSON summary with the zip's sha256, entry count and native libraries.
+
+The texts under `packaging/licenses/` are checked by sha256 and marked `-text`; replace them only with the exact upstream files and update the hashes in `package_addons.py` in the same change. Run the checks with `python -B -m unittest test_package_addons` in this directory.

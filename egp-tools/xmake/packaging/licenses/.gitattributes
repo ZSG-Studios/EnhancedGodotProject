@@ -1,0 +1,2 @@
+# Pinned upstream license texts: the packager checks their sha256, so keep the bytes exact.
+*.txt -text
