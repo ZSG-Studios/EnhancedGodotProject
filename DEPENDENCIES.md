@@ -24,6 +24,8 @@ The table preserves the original staging observations and upstream credit. Its s
 
 ## xmake and pinned dependencies
 
+Published advisories that match a pinned dependency, and the known limits of this release, are listed in [SECURITY-ADVISORIES.md](SECURITY-ADVISORIES.md).
+
 First-party engine, GodotSharp SDK, EGP-CPP, addons, consumers and packaging use the root `xmake.lua` graph. Select explicit targets such as `egp-editor`, `egp-base` and `egp-addon-bindings`; see [README.md](README.md). Retired first-party SCons/CMake/Make/Rake orchestration is excluded. The .NET compiler and product metadata remain required behind xmake.
 
 Genuine third-party libraries retain their own build files and exact pins behind xmake adapters. CMake/Ninja are vendor backends. FastNoise2 retains [FastSIMD](https://github.com/Auburn/FastSIMD/tree/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a) at `f7e9ce6fca475731c0a3c115ec29dcfd36886b2a`; the vendor build extracts that exact source itself from a hash-pinned commit archive and never downloads during a build. `runner.py fastnoise2 --fetch-dependencies` is the one command that downloads the archive; see the [vendor notes](egp-tools/xmake/dependencies/README.md#fastsimd-acquisition).
