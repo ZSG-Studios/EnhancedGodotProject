@@ -50,7 +50,7 @@ historical table above remains unchanged and is not the current build selection.
 | Workspace path | Selected commit |
 | --- | --- |
 | `egp-engine` | `92957a295a7336c99238d27813cb8bbe8087cfa7` |
-| `egp-gde` | `7e25611512137ca168131cf8e0a495897fc1c993` |
+| `egp-gde` | `755fedf833410395894b266384a7e9be3f158309` |
 | `egp-gde/godot-cpp` | `804011f0cf7beba990f6c3a791b604a0ca0c840d` |
 | `egp-docs` | `e7f48dcb85259079c9ea3d5ae33588868f967f1c` |
 | `egp-website` | `08884a14be98a5e01aae093901e64367129af6d8` |
@@ -82,3 +82,9 @@ with its Linux runner contract. Its runtime controls and the Windows CLI control
 passed within their stated scopes; the dummy accent change has extracted native
 controls, rather than a new full editor build. These source checks do not
 establish a new complete editor/export/platform artifact qualification.
+
+The GPUI adapter uses host-aware generated-path containment: Windows path-case
+normalization does not admit parent, sibling or drive escapes. The real full-root
+Windows configure and public managed-consumer target passed with nine containment
+controls. Optional native/vendor products were not built; Linux execution and
+physical/editor/export gates remain separate.
