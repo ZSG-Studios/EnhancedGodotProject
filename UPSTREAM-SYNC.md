@@ -28,6 +28,18 @@ Syncs are reviewed merges, never blind overwrites. The steps follow the [engine 
 
 A merge that conflicts with EGP changes, or fails its checks, stays open until it is resolved. It is never forced through. The 24-hour target covers getting upstream commits reviewed and merged; a commit that needs a real fix is reported instead of silently skipped.
 
+## Automation
+
+The commit sync for EGP-Engine is prepared by a scheduled workflow in that repository. The details are in the [workflow notes](https://github.com/ZSG-Studios/EGP-Engine/blob/main/.github/upstream_sync/README.md).
+
+- It runs only after a maintainer enables GitHub Actions for EGP-Engine; Actions are disabled for this source publication. Enabling Actions also lets that repository's other workflows run, including the build workflow that starts on every push and pull request.
+- Once a day it fetches Godot `master` and merges it into a sync branch.
+- A clean merge becomes a pull request into `main`. A maintainer reviews it and merges it. The workflow never pushes to `main` and never merges on its own.
+- A merge that conflicts opens an issue listing the conflicting files, and a maintainer resolves it by hand.
+- Upstream changes to files EGP removed are skipped automatically and listed in the pull request for the reviewer.
+
+The 24-hour target therefore depends on review: the workflow opens the pull request within a day of an upstream commit, and the sync lands when a maintainer has reviewed it. EGP-CPP and EGP-Docs are synced by hand for now.
+
 ## Releases
 
 - When Godot publishes a release (for example 4.8-stable), EGP merges it, builds both platforms and runs the validation suites.
