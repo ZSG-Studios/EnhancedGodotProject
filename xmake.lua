@@ -12,36 +12,8 @@ set_objectdir("$(builddir)/$(plat)/$(arch)/$(mode)/.objs/$(target)")
 set_dependir("$(builddir)/$(plat)/$(arch)/$(mode)/.deps/$(target)")
 set_targetdir("$(builddir)/$(plat)/$(arch)/$(mode)/bin")
 
--- Shipped binaries must not embed build-host paths (__FILE__, debug info, PDB
--- path). Map the authored workspace, generated root and build directory to
--- neutral prefixes for every xmake-compiled target.
-rule("egp.pathmap")
-    on_load(function (target)
-        local config = import("core.project.config")
-        local generated = config.get("egp_generated_root")
-        local roots = {
-            {workspace, "egp"},
-            {generated or path.join(workspace, ".egp-data"), "egp-data"},
-            {path.absolute(config.builddir(), workspace), "egp-build"}
-        }
-        for _, entry in ipairs(roots) do
-            local root = path.normalize(path.absolute(entry[1]))
-            if target:is_plat("windows") then
-                local back, forward = (root:gsub("/", "\\")), (root:gsub("\\", "/"))
-                for _, spelled in ipairs({back .. "\\", forward .. "/"}) do
-                    target:add("cxflags", "/d1trimfile:" .. spelled, {tools = "cl", force = true})
-                end
-                target:add("cxflags", "/clang:-ffile-prefix-map=" .. forward .. "=" .. entry[2], {tools = "clang_cl", force = true})
-            else
-                target:add("cxflags", "-ffile-prefix-map=" .. root .. "=" .. entry[2], {force = true})
-            end
-        end
-        if target:is_plat("windows") then
-            target:add("ldflags", "/PDBALTPATH:%_PDB%", {tools = "link", force = true})
-            target:add("shflags", "/PDBALTPATH:%_PDB%", {tools = "link", force = true})
-        end
-    end)
-rule_end()
+-- egp.pathmap (defined in egp-tools/xmake/platforms/options.lua) must be applied
+-- here: an included file's root-scope add_rules does not reach other files' targets.
 add_rules("egp.pathmap")
 
 -- The integration workspace requires every authored lane. Missing files fail

@@ -84,3 +84,49 @@ option("egp_engine_target")
     set_values("editor","template_debug","template_release")
     set_description("Native Mono profile; templates use isolated tools-disabled generated/object/bin roots")
 option_end()
+
+-- Workspace root of this lane (egp-tools/xmake/platforms/../../..).
+local egp_workspace = path.normalize(path.absolute(path.join(os.scriptdir(), "../../..")))
+
+-- Shipped binaries must not embed build-host paths (__FILE__, debug info, PDB
+-- path). Map the authored workspace, generated root and build directory to
+-- neutral prefixes for every xmake-compiled target.
+rule("egp.pathmap")
+    on_load(function (target)
+        local config = import("core.project.config")
+        local generated = config.get("egp_generated_root")
+        local roots = {
+            {egp_workspace, "egp"},
+            {generated or path.join(egp_workspace, ".egp-data"), "egp-data"},
+            {path.absolute(config.builddir(), egp_workspace), "egp-build"}
+        }
+        for _, entry in ipairs(roots) do
+            local root = path.normalize(path.absolute(entry[1]))
+            if target:is_plat("windows") then
+                local back, forward = (root:gsub("/", "\\")), (root:gsub("\\", "/"))
+                for _, spelled in ipairs({back .. "\\", forward .. "/"}) do
+                    target:add("cxflags", "/d1trimfile:" .. spelled, {tools = "cl", force = true})
+                end
+                target:add("cxflags", "/clang:-ffile-prefix-map=" .. forward .. "=" .. entry[2], {tools = "clang_cl", force = true})
+            else
+                target:add("cxflags", "-ffile-prefix-map=" .. root .. "=" .. entry[2], {force = true})
+            end
+        end
+        if target:is_plat("windows") then
+            target:add("ldflags", "/PDBALTPATH:%_PDB%", {tools = "link", force = true})
+            target:add("shflags", "/PDBALTPATH:%_PDB%", {tools = "link", force = true})
+        end
+    end)
+    -- The engine is set_symbols("none") and sets its targetdir in on_load: link a
+    -- separate PDB there (shipped without it; /PDBALTPATH embeds only its name).
+    after_load(function (target)
+        if target:is_plat("windows") and target:name() == "egp-engine" then
+            local config = import("core.project.config")
+            local pdb = (config.get("egp_engine_tests") and "godot-tests" or "godot") .. ".pdb"
+            target:add("ldflags", "/DEBUG:FULL", "/PDB:" .. path.join(target:targetdir(), pdb),
+                       "/INCREMENTAL:NO", "/OPT:REF", "/OPT:ICF", {tools = "link", force = true})
+        end
+    end)
+rule_end()
+-- Each entry graph applies it with add_rules("egp.pathmap") (root xmake.lua):
+-- root-scope add_rules in an included file does not reach other files' targets.
