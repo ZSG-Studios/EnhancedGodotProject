@@ -36,6 +36,28 @@ public static class GlazeBomCases
         CheckKeys("JSON", jsonKeys, text, check);
         CheckKeys("JSONB", jsonbKeys, text, check);
         CheckKeys("BEVE", beveKeys, text, check);
+
+        // Managed strings are UTF-16 data: repeated leading U+FEFF and a leading U+FFFE are characters, not BOMs.
+        foreach (var (label, extra) in new[] { ("double leading U+FEFF", "﻿﻿x"), ("leading U+FFFE", "￾x") })
+        {
+            using Variant extraValue = extra;
+            check($"Glaze managed {label} marshals intact", extraValue.AsString() == extra);
+            using Variant extraJson = GlazeJSON.Parse(GlazeJSON.Stringify(extraValue));
+            using Variant extraJsonb = GlazeJSON.DecodeJsonb(GlazeJSON.EncodeJsonb(extraValue));
+            using Variant extraBeve = GlazeBEVE.Decode(GlazeBEVE.Encode(extraValue));
+            check($"Glaze JSON string {label} roundtrip", extraJson.AsString() == extra);
+            check($"Glaze JSONB string {label} roundtrip", extraJsonb.AsString() == extra);
+            check($"Glaze BEVE string {label} roundtrip", extraBeve.AsString() == extra);
+
+            using var extraDictionary = new Dictionary { [extra] = 1L, ["x"] = 2L };
+            using Variant extraInput = extraDictionary;
+            using Variant extraJsonKeys = GlazeJSON.Parse(GlazeJSON.Stringify(extraInput));
+            using Variant extraJsonbKeys = GlazeJSON.DecodeJsonb(GlazeJSON.EncodeJsonb(extraInput));
+            using Variant extraBeveKeys = GlazeBEVE.Decode(GlazeBEVE.Encode(extraInput));
+            CheckKeys($"JSON ({label})", extraJsonKeys, extra, check);
+            CheckKeys($"JSONB ({label})", extraJsonbKeys, extra, check);
+            CheckKeys($"BEVE ({label})", extraBeveKeys, extra, check);
+        }
     }
 
     private static void CheckKeys(string format, Variant result, string key, Action<string, bool> check)

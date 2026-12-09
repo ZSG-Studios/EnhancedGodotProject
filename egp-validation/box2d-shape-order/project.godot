@@ -1,0 +1,10 @@
+config_version=5
+[application]
+config/name="EGP Box2D public attached shape order"
+run/main_scene="res://ShapeOrder.tscn"
+[physics]
+2d/physics_engine="Box2D"
+3d/physics_engine="Dummy"
+
+[dotnet]
+project/assembly_name="ShapeOrder"
