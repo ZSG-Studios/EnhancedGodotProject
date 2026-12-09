@@ -159,6 +159,15 @@ xmake build -j"$(getconf _NPROCESSORS_ONLN)" egp-editor
 
 Use a separate configuration/output namespace for Windows, with `-p windows -a x64`, and its qualified x64 compiler/SDK environment. Keep the Windows build directory under about 70 characters (for example C:\src\EGP), or enable long paths; prebuilt release assets are unaffected. Build `egp-base` and `egp-addon-bindings` against the matching editor/API/bundle when preparing an application cohort. No target installs into a live application by default.
 
+### Build environment prerequisites
+
+The release build was produced from a clean environment set up as follows. A source build needs the same pieces:
+
+- **Tools on `PATH`.** xmake 3.1.3, the .NET SDK 11.0.100 (or a later 11.0 patch), CMake, Ninja and Python 3 must be found before any older system copies. The Windows addon build also needs the LLVM tools (`bin` directory) on `PATH`. The release used LLVM 23.1.3 and Ninja 1.13.2. Configuration stops if CMake is not found.
+- **Isolated .NET and NuGet state.** Point `DOTNET_ROOT` at the selected SDK and set `DOTNET_MULTILEVEL_LOOKUP=0` so no other installed SDK or runtime is picked up. Give the build its own `DOTNET_CLI_HOME` and `NUGET_PACKAGES` directories so cached packages from other projects cannot satisfy a restore. Set `DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1` and build with `-p:UseSharedCompilation=false` so no long-lived compiler server keeps files open or carries state between builds.
+- **Fresh xmake directories.** Use a new `XMAKE_CONFIGDIR` and `XMAKE_GLOBALDIR` for each platform and profile, as in the example above, and a new output directory. For a reproducible from-scratch build also pass `--ccache=n`.
+- **Short Windows roots.** Keep the Windows source and output roots short (a few characters under the drive root, for example `C:\src\EGP`). Deep generated paths otherwise exceed the 260-character `MAX_PATH` limit and the compile or link fails. Enabling Windows long-path support is an alternative, but the release build did not rely on it.
+
 For an existing qualified bundle, the public managed-consumer path can avoid another native/SDK producer:
 
 ```sh
