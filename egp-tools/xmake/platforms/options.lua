@@ -127,6 +127,24 @@ rule("egp.pathmap")
     -- The engine is set_symbols("none") and sets its targetdir in on_load: link a
     -- separate PDB there (shipped without it; /PDBALTPATH embeds only its name).
     after_load(function (target)
+        if target:is_plat("windows") then
+            -- MAX_PATH: object paths repeat the build root, variant, target name and
+            -- plat/arch/mode (template objects exceed 260 characters). After every
+            -- on_load has set its isolated dirs, move objects and dependencies to
+            -- <builddir>/o|d/<hash of the full original dir>, which keeps each target,
+            -- variant and mode isolated, and drop xmake's plat/arch/mode suffix. The
+            -- policy also covers the autogen dir: pin it under its full original
+            -- (mode-specific) path, to which xmake then appends only the target name.
+            local config = import("core.project.config")
+            local builddir = path.absolute(config.builddir(), egp_workspace)
+            local objectdir = path.normalize(path.absolute(target:objectdir()))
+            local dependir = path.normalize(path.absolute(target:dependir()))
+            local autogendir = target:autogendir()
+            target:set("policy", "build.intermediate_directory", false)
+            target:set("objectdir", path.join(builddir, "o", hash.strhash32(objectdir)))
+            target:set("dependir", path.join(builddir, "d", hash.strhash32(dependir)))
+            target:set("autogendir", autogendir)
+        end
         if target:is_plat("windows") and target:name() == "egp-engine" then
             local config = import("core.project.config")
             local pdb = (config.get("egp_engine_tests") and "godot-tests" or "godot") .. ".pdb"
