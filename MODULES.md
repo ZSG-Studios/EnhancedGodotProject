@@ -49,7 +49,7 @@ historical table above remains unchanged and is not the current build selection.
 
 | Workspace path | Selected commit |
 | --- | --- |
-| `egp-engine` | `e5911b6f2fe241ad6c0cd81f23a1073322fc8b3f` |
+| `egp-engine` | `92957a295a7336c99238d27813cb8bbe8087cfa7` |
 | `egp-gde` | `7e25611512137ca168131cf8e0a495897fc1c993` |
 | `egp-gde/godot-cpp` | `804011f0cf7beba990f6c3a791b604a0ca0c840d` |
 | `egp-docs` | `e7f48dcb85259079c9ea3d5ae33588868f967f1c` |
@@ -74,3 +74,11 @@ workflow. Matching final binaries, SDK/addon products, exports and physical GPU
 results require their own exact-cohort receipts; publishing these source pins
 does not clear those artifact gates. Optional GPUI distribution payloads remain
 subject to separate redistribution review and are not included.
+
+The follow-on source selection adds sequential Array repeat-disposal repair,
+CLI event flushing, the dummy editor accent correction and native-bound SDK
+provenance/Windows CLI publishing. The maintained Array regression is included
+with its Linux runner contract. Its runtime controls and the Windows CLI controls
+passed within their stated scopes; the dummy accent change has extracted native
+controls, rather than a new full editor build. These source checks do not
+establish a new complete editor/export/platform artifact qualification.

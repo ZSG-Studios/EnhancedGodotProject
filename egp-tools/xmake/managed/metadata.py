@@ -41,7 +41,8 @@ FRIFLO_FILES = ["Friflo.Engine.ECS.dll", "Friflo.Json.Burst.dll", "Friflo.Json.F
 
 
 def sha(p):
-    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+    with Path(p).open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def generated_root(root, explicit=None):
@@ -134,8 +135,164 @@ def versions(engine):
     return version, dotnet, constants, values["docs"]
 
 
+def native_file(row):
+    """Verify a pinned input, never a caller's provenance boolean."""
+    if not isinstance(row, dict) or not isinstance(row.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", row["sha256"]):
+        raise RuntimeError("Native proof requires an exact SHA256 file descriptor")
+    if not isinstance(row.get("path"), str) or not row["path"]:
+        raise RuntimeError("Native proof requires a nonempty absolute file path")
+    p = Path(row["path"])
+    if not p.is_absolute() or not p.is_file() or sha(p) != row["sha256"]:
+        raise RuntimeError("Native proof input missing or changed: " + str(p))
+    if "bytes" in row and p.stat().st_size != row["bytes"]:
+        raise RuntimeError("Native proof byte length mismatch")
+    return p
+
+
+def native_json(row):
+    return json.loads(native_file(row).read_text())
+
+
+def native_terminal(terminal, platform, source_hash, candidate):
+    request = terminal.get("request", terminal)
+    if terminal.get("state") != "DONE" or type(terminal.get("exit")) is not int or terminal["exit"] != 0:
+        raise RuntimeError("Native producer is not a successful terminal")
+    if request.get("source_receipt_sha256") != source_hash or request.get("candidate") != candidate:
+        raise RuntimeError("Native terminal source/candidate mismatch")
+    if request.get("platform") != platform or request.get("kind") != "compile":
+        raise RuntimeError("Native terminal platform/kind mismatch")
+    if platform == "linux":
+        if terminal.get("remaining_pids") != [] or terminal.get("error") is not None:
+            raise RuntimeError("Native Linux producer did not drain naturally")
+    else:
+        cleanup = terminal.get("job_cleanup_proof", {})
+        if terminal.get("job_assigned") is not True or cleanup.get("active_processes") != 0 or cleanup.get("forced_termination") is not False:
+            raise RuntimeError("Native Windows Job did not drain naturally")
+
+
+def native_interface(proof):
+    interface = native_json(proof["interface"])
+    if proof["platform"] == "linux":
+        return interface
+    # Windows published API and generated glue were captured in two preserved phases.
+    # Admit each actual phase, retaining the predecessor's unrelated failed glue attempt.
+    previous = native_json(proof["api_generation"])
+    pointer = interface["actual_checks"]["version_help_api_predecessor"]
+    if Path(pointer).resolve() != Path(proof["api_generation"]["path"]).resolve():
+        raise RuntimeError("Windows native API predecessor pin mismatch")
+    old_api, api = previous["API"], interface["API"]
+    native_file(old_api)
+    if old_api["sha256"] != api["sha256"] or api.get("predecessor_sha256") != old_api["sha256"]:
+        raise RuntimeError("Windows captured API changed between interface phases")
+    native_rows = interface["native"]
+    if not any(row["sha256"] == proof["editor"]["sha256"] for row in native_rows):
+        raise RuntimeError("Windows API/glue native editor mismatch")
+    files = {}
+    for row in interface["glue_files"]:
+        key = Path(row["path"]).as_posix()
+        if key in files:
+            raise RuntimeError("Duplicate Windows generated glue member")
+        files[key] = row["sha256"]
+    return {"native": proof["editor"], "api": {"path": api["path"], "sha256": api["sha256"]},
+            "source_receipt_sha256": interface["source_freeze_sha256"],
+            "phases": [phase for phase in previous["phases"] if "--dump-extension-api" in phase.get("argv", [])]
+                      + [phase for phase in interface["actual_checks"]["metadata_phases"] if "--generate-mono-glue" in phase.get("argv", [])],
+            "glue": {"root": interface["glue_root"], "count": len(files), "files": files}}
+
+
+def admit_native(a, source_editor=None):
+    proof_path = getattr(a, "native_receipt", None)
+    proof_hash = getattr(a, "native_receipt_sha256", None)
+    if not proof_path and not proof_hash:
+        if a.baseline:
+            return None
+        raise RuntimeError("Verified native receipt and exact SHA256 required; no inferred native provenance")
+    if a.baseline or not proof_path or not proof_hash:
+        raise RuntimeError("Native proof requires both pins and cannot be baseline")
+    descriptor = {"path": str(proof_path.resolve()), "sha256": proof_hash}
+    proof = native_json(descriptor)
+    if not isinstance(proof, dict) or not isinstance(proof.get("platform"), str):
+        raise RuntimeError("Native admission envelope must be an object with scalar platform")
+    platform = proof.get("platform")
+    if proof.get("schema") != "egp-native-sdk-admission-1" or platform not in {"linux", "windows"}:
+        raise RuntimeError("Unsupported native SDK admission schema/platform")
+    if platform != ("windows" if os.name == "nt" else "linux"):
+        raise RuntimeError("Native SDK must be compiled on its actual platform")
+    editor = native_file(proof["editor"])
+    if source_editor is not None and (editor.resolve() != source_editor.resolve() or sha(source_editor) != proof["editor"]["sha256"]):
+        raise RuntimeError("Native proof/editor capture mismatch")
+    source = native_json(proof["source"])
+    producer = native_json(proof["producer"])
+    terminal = native_json(proof["terminal"])
+    native_terminal(terminal, platform, proof["source"]["sha256"], proof["candidate"])
+    native_file(proof["configuration"])
+    if not proof.get("tools"):
+        raise RuntimeError("Native tool identity closure missing")
+    for tool in proof["tools"]:
+        native_file(tool)
+    if platform == "linux":
+        if producer.get("target") != "editor" or producer.get("tests") is not False or producer.get("mono") is not True:
+            raise RuntimeError("Native SDK requires the Mono editor production profile")
+        if producer.get("source_receipt_sha256") != proof["source"]["sha256"]:
+            raise RuntimeError("Native producer source mismatch")
+        if not any(r.get("sha256") == proof["editor"]["sha256"] for r in producer.get("files", [])):
+            raise RuntimeError("Native editor absent from sealed producer")
+        phases = {r["label"]: r for r in producer.get("phases", [])}
+        for label in ("configure", "compile"):
+            phase = phases.get(label, {})
+            if phase.get("exit") != 0 or not phase.get("pid") or "xmake" not in Path(phase.get("argv", [""])[0]).name:
+                raise RuntimeError("Actual xmake native compile/configuration proof missing")
+        if "egp-engine" not in phases["compile"]["argv"]:
+            raise RuntimeError("Native compile target mismatch")
+        closure = native_json(proof["compile_proof"])
+        if closure.get("kind") != "exact-current-final-link-compiler-dependency-closure" or closure.get("artifact", {}).get("sha256") != proof["editor"]["sha256"]:
+            raise RuntimeError("Native current-link proof/editor mismatch")
+        if closure.get("source_receipt_sha256") != proof["source"]["sha256"] or closure.get("actual_profile_flags") != {"TOOLS_ENABLED": True, "DEBUG_ENABLED": True, "TESTS_ENABLED": False}:
+            raise RuntimeError("Native source/profile proof mismatch")
+        if not closure.get("units") or len(closure["units"]) != closure.get("link_object_count") or not closure.get("actual_dependencies"):
+            raise RuntimeError("Native current-link dependency closure incomplete")
+        for field in ("link_metadata", "source_snapshot", "main_compiler_metadata", "raw_actual_xmake_decoded_metadata"):
+            native_file(closure[field])
+    else:
+        if producer.get("candidate") != proof["candidate"] or producer.get("freeze_sha256") != proof["source"]["sha256"]:
+            raise RuntimeError("Windows native source/candidate mismatch")
+        profile = producer["profiles"]["editor"]
+        if not any(r.get("sha256") == proof["editor"]["sha256"] for r in profile.get("artifacts", [])):
+            raise RuntimeError("Windows native editor absent from sealed producer")
+        if profile.get("original_native_terminal") != terminal:
+            raise RuntimeError("Windows sealed producer/terminal mismatch")
+        compile_proof = profile["compile_profile_link_reused"]
+        native_file({"path": compile_proof["log"], "sha256": compile_proof["sha256"]})
+        native_file({"path": compile_proof["stderr"], "sha256": compile_proof["stderr_sha256"]})
+        if compile_proof.get("compile_commands", 0) < 1 or compile_proof.get("link_commands", 0) < 1 or compile_proof.get("mode_assertions_pass") is not True:
+            raise RuntimeError("Windows actual native compile/link/profile missing")
+    interface = native_interface(proof)
+    if interface.get("native", {}).get("sha256") != proof["editor"]["sha256"] or interface.get("api") != proof["api"]:
+        raise RuntimeError("Native API/interface/editor mismatch")
+    native_file(proof["api"])
+    if interface.get("source_receipt_sha256") != proof["source"]["sha256"]:
+        raise RuntimeError("Native interface/source mismatch")
+    phases = interface.get("phases", [])
+    for option in ("--dump-extension-api", "--generate-mono-glue"):
+        if not any(r.get("exit") == 0 and option in r.get("argv", []) for r in phases):
+            raise RuntimeError("Fresh actual API/glue generation proof missing")
+    glue = interface.get("glue", {})
+    if glue.get("root") != proof["glue_root"] or not glue.get("files") or len(glue["files"]) != glue.get("count"):
+        raise RuntimeError("Native generated-glue map incomplete")
+    root = Path(proof["glue_root"]).resolve()
+    for relative, digest in glue["files"].items():
+        member = (root / relative).resolve()
+        member.relative_to(root)
+        native_file({"path": str(member), "sha256": digest})
+    return {"schema": proof["schema"], "receipt": descriptor, "platform": platform,
+            "candidate": proof["candidate"], "source": proof["source"], "editor": proof["editor"],
+            "api": proof["api"], "interface": proof["interface"], "glue_root": proof["glue_root"],
+            **({"api_generation": proof["api_generation"]} if platform == "windows" else {})}
+
+
 def capture_editor(a):
     source = a.editor.resolve()
+    admission = admit_native(a, source)
     before = sha(source)
     destination = output(a.root, a.out / "editor-inputs" / before / source.name, a.data_root)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -159,7 +316,7 @@ def capture_editor(a):
         raise RuntimeError("Native editor identity changed across capture")
     receipt = {"schema": 1, "source_editor": str(source), "source_sha256_before": before,
                "source_sha256_after": after, "editor": str(destination), "editor_sha256": before,
-               "native_xmake_provenance": not a.baseline}
+               "native_xmake_provenance": admission is not None, "native_admission": admission}
     record(a.out / "editor-input-receipt.json", receipt)
     print(json.dumps(receipt))
 
@@ -172,6 +329,10 @@ def validate_editor(a, prepared=False):
         raise RuntimeError("Editor phase path differs from immutable captured identity")
     if sha(captured) != expected or receipt["source_sha256_before"] != expected or receipt["source_sha256_after"] != expected:
         raise RuntimeError("Editor capture hash mismatch")
+    if receipt.get("native_xmake_provenance"):
+        admission = admit_native(a)
+        if admission != receipt.get("native_admission") or admission["editor"]["sha256"] != expected:
+            raise RuntimeError("Native admission changed across SDK phases")
     if prepared:
         info = json.loads((a.out / "source-receipt.json").read_text())
         if info["editor"] != str(captured) or info["editor_sha256"] != expected or info.get("editor_capture") != receipt:
@@ -229,8 +390,15 @@ def mark_glue(a):
     for p in required:
         if not p.is_file():
             raise RuntimeError(f"Matching editor did not generate {p}")
-    rows = [{"path": str(p.relative_to(core)), "sha256": sha(p)}
+    rows = [{"path": p.relative_to(core).as_posix(), "sha256": sha(p)}
             for p in sorted(core.rglob("*")) if p.is_file() and "Generated" in p.parts]
+    if captured.get("native_admission"):
+        interface = native_interface(captured["native_admission"])
+        expected = interface["glue"]["files"]
+        # Native generator writes below GodotSharp/, whereas SDK snapshots start there.
+        expected = {k.removeprefix("GodotSharp/"): v for k, v in expected.items()}
+        if {r["path"]: r["sha256"] for r in rows} != expected:
+            raise RuntimeError("SDK generated glue differs from native-bound interface")
     record(a.out / "glue-receipt.json", {"editor_sha256": captured["editor_sha256"], "editor_capture": captured, "files": rows})
 
 
@@ -250,6 +418,48 @@ def collect_api(a):
         copy(matches[0], a.out / "sdk/GodotSharp/Api" / a.configuration / name)
 
 
+def windows_cli_publish(a):
+    publish = a.out / "cli-publish/win-x64"
+    name = "GodotTools.IdeMessaging.CLI"
+    executable = publish / (name + ".exe")
+    with executable.open("rb") as stream:
+        header = stream.read(64)
+        if header[:2] != b"MZ" or len(header) != 64:
+            raise RuntimeError("Windows IDE CLI is not a native PE apphost")
+        offset = int.from_bytes(header[60:64], "little")
+        if offset < 64 or offset > executable.stat().st_size - 26:
+            raise RuntimeError("Windows IDE CLI invalid PE offset")
+        stream.seek(offset)
+        pe = stream.read(26)
+    if pe[:4] != b"PE\0\0" or int.from_bytes(pe[4:6], "little") != 0x8664 or int.from_bytes(pe[24:26], "little") != 0x20b:
+        raise RuntimeError("Windows IDE CLI requires AMD64 PE32+ apphost")
+    runtime = dotnet_contract.runtime_config(publish / (name + ".runtimeconfig.json"))
+    deps = json.loads((publish / (name + ".deps.json")).read_text())
+    runtime_target = deps.get("runtimeTarget", {}).get("name", "")
+    if not runtime_target.endswith("/win-x64") or ".NETCoreApp,Version=v11.0" not in runtime_target:
+        raise RuntimeError("Windows IDE CLI publish runtime target mismatch")
+    for target in deps.get("targets", {}).values():
+        for library in target.values():
+            for relative in library.get("runtime", {}):
+                if relative.endswith(".dll") and not (publish / Path(relative).name).is_file():
+                    raise RuntimeError("Windows IDE CLI runtime dependency missing: " + relative)
+    phases = []
+    for path in sorted((a.out / "logs").glob("*.receipt.json")):
+        phase = json.loads(path.read_text())
+        command = phase.get("command", [])
+        if "publish" in command and "win-x64" in command and any(Path(v).resolve() == publish.resolve() for v in command if isinstance(v, str) and not v.startswith("-")):
+            if phase.get("exit") != 0 or "Release" not in command or "-p:UseAppHost=true" not in command:
+                raise RuntimeError("Windows IDE CLI actual publish did not succeed")
+            phases.append({"path": str(path), "sha256": sha(path), "command": command})
+    if not phases:
+        raise RuntimeError("Windows IDE CLI lacks actual Release publish receipt")
+    for item in sorted(publish.iterdir()):
+        if item.is_file():
+            copy(item, a.out / "sdk/GodotSharp/Tools" / item.name)
+    return {"platform": "windows", "rid": "win-x64", "configuration": "Release", "PE": "AMD64 PE32+",
+            "apphost_sha256": sha(executable), "runtime": runtime, "publish_phases": phases}
+
+
 def collect_sdk(a):
     captured = validate_editor(a, prepared=True)
     glue = json.loads((a.out / "glue-receipt.json").read_text())
@@ -257,6 +467,15 @@ def collect_sdk(a):
         raise RuntimeError("Glue/SDK editor identity mismatch")
     if captured["native_xmake_provenance"] != (not a.baseline):
         raise RuntimeError("SDK native provenance differs from captured editor")
+    if captured.get("native_admission"):
+        interface = native_interface(captured["native_admission"])
+        expected = {k.removeprefix("GodotSharp/"): v for k, v in interface["glue"]["files"].items()}
+        core = a.out / "source/modules/mono/glue/GodotSharp"
+        if {r["path"]: r["sha256"] for r in glue["files"]} != expected:
+            raise RuntimeError("Collected SDK/native glue map mismatch")
+        for row in glue["files"]:
+            if sha(core / row["path"]) != row["sha256"]:
+                raise RuntimeError("Compiled SDK glue input changed after native binding")
     version = json.loads((a.out / "source-receipt.json").read_text())["version"]
     runtime_contracts = [dotnet_contract.runtime_config(p) for p in sorted((a.out / "sdk").rglob("*.runtimeconfig.json"))]
     if not runtime_contracts:
@@ -268,10 +487,14 @@ def collect_sdk(a):
     for p in sorted((a.out / "packages/Release").glob("*nupkg")):
         copy(p, a.out / "feed" / p.name)
         copy(p, a.out / "sdk/GodotSharp/Tools/nupkgs" / p.name)
-    cli = a.out / "source/modules/mono/editor/GodotTools/GodotTools.IdeMessaging.CLI/bin/Release/net11.0"
-    for item in cli.glob("*"):
-        if item.is_file():
-            copy(item, a.out / "sdk/GodotSharp/Tools" / item.name)
+    cli_publish = None
+    if (captured.get("native_admission") or {}).get("platform") == "windows":
+        cli_publish = windows_cli_publish(a)
+    else:
+        cli = a.out / "source/modules/mono/editor/GodotTools/GodotTools.IdeMessaging.CLI/bin/Release/net11.0"
+        for item in cli.glob("*"):
+            if item.is_file():
+                copy(item, a.out / "sdk/GodotSharp/Tools" / item.name)
     for name in ("GodotTools.dll", "GodotTools.IdeMessaging.CLI.dll", "Godot.SourceGenerators.dll"):
         if not list((a.out / "source/modules/mono/editor").rglob(name)) and not (a.out / "sdk/GodotSharp/Tools" / name).exists():
             raise RuntimeError(f"Missing editor/generator output: {name}")
@@ -286,13 +509,13 @@ def collect_sdk(a):
             for directory in (a.out / "sdk", a.out / "feed") for p in sorted(directory.rglob("*")) if p.is_file()]
     observed_toolchain = json.loads((a.out / "dotnet-toolchain.json").read_text())
     dotnet_contract.sdk_version(observed_toolchain["sdk"])
-    record(a.out / "sdk-receipt.json", {"version": version, "artifacts": rows,
+    record(a.out / "sdk-receipt.json", {"version": version, "artifacts": rows, "windows_cli_publish": cli_publish,
                                         "selected_toolchain": observed_toolchain,
                                         "toolchain_receipt_sha256": sha(a.out / "dotnet-toolchain.json"),
                                         "dotnet_contract": {"framework": dotnet_contract.FRAMEWORK, "sdk_baseline": dotnet_contract.SDK_VERSION, "runtime_baseline": dotnet_contract.RUNTIME_VERSION},
                                         "runtime_configs": runtime_contracts,
                                         "package_selection": {"policy": "content-bound-v1", "manifest": package_manifest.relative_to(a.out).as_posix(), "sha256": sha(package_manifest)},
-                                        "editor_sha256": captured["editor_sha256"], "editor_capture": captured, "native_xmake_provenance": not a.baseline})
+                                        "editor_sha256": captured["editor_sha256"], "editor_capture": captured, "native_xmake_provenance": captured["native_xmake_provenance"], "native_admission": captured.get("native_admission"), "platform": (captured.get("native_admission") or {}).get("platform")})
 
 
 def nuget(a):
@@ -943,6 +1166,8 @@ def main():
     p.add_argument("--bundle-receipt", type=Path)
     p.add_argument("--bundle-output", type=Path)
     p.add_argument("--import-log", type=Path)
+    p.add_argument("--native-receipt", type=Path)
+    p.add_argument("--native-receipt-sha256")
     p.add_argument("--baseline", action="store_true")
     p.add_argument("--baseline-path", type=Path)
     p.add_argument("--log", type=Path)

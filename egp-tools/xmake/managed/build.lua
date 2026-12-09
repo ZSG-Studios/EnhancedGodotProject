@@ -27,8 +27,27 @@ local function context(target)
             platform=target:plat() == "windows" and "windows" or "linuxbsd"}
 end
 
+-- Explicit supplied-native proof is admitted by metadata; never relabel it as baseline.
+local function native_receipt_args(args, baseline)
+    local receipt = config.get("egp_native_receipt")
+    local digest = config.get("egp_native_receipt_sha256")
+    if receipt or digest then
+        assert(type(receipt) == "string" and #receipt > 0 and
+               type(digest) == "string" and #digest == 64 and not digest:find("[^0-9a-f]"),
+               "Supply egp_native_receipt and its exact lowercase SHA256 together")
+        local absolute = path.absolute(receipt, workspace)
+        assert(os.isfile(absolute), "Supplied native receipt is missing: " .. absolute)
+        table.join2(args, {"--native-receipt", absolute, "--native-receipt-sha256", digest})
+    elseif baseline and config.get("egp_editor") then
+        table.insert(args, "--baseline")
+    end
+    return args
+end
+
 local function metadata(c, action, args, capture)
     local argv = {helper, action, "--root", workspace, "--data-root", c.generated, "--out", c.out}
+    -- Place helper options before run's -- delimiter so they never reach the compiler.
+    native_receipt_args(argv, action == "capture-editor" or action == "collect-sdk")
     table.join2(argv, args or {})
     if capture then return os.iorunv(c.python, argv) end
     os.execv(c.python, argv)
@@ -76,7 +95,6 @@ function glue(target)
         end
         assert(os.isfile(c.editor), "Matching native editor is missing: " .. c.editor)
         local capture_args = {"--editor", c.editor}
-        if config.get("egp_editor") then table.insert(capture_args, "--baseline") end
         local captured = json.decode(metadata(c, "capture-editor", capture_args, true))
         c.editor = captured.editor
         local data = json.decode(metadata(c, "prepare-sdk", {"--engine", c.engine, "--editor", c.editor}, true))
@@ -106,8 +124,23 @@ function sdk(target)
         local args = table.join(common, {"-p:PackageOutputPath=" .. path.join(c.out, "packages/Release") .. path.sep(),
             "-p:GodotOutputDataDir=" .. sdkroot, "-p:GodotApiAssembliesDir=" .. path.join(sdkroot, "Api/Debug"),
             "-p:SolutionDir=" .. path.join(mono, "editor/GodotTools") .. path.sep(), "-p:GodotPlatform=" .. c.platform})
-        for _, name in ipairs({"GodotTools", "GodotTools.IdeMessaging.CLI"}) do
-            build(c, name, path.join(mono, "editor/GodotTools", name, name .. ".csproj"), "Release", args)
+        build(c, "GodotTools", path.join(mono, "editor/GodotTools/GodotTools/GodotTools.csproj"), "Release", args)
+        local cli_project = path.join(mono, "editor/GodotTools/GodotTools.IdeMessaging.CLI/GodotTools.IdeMessaging.CLI.csproj")
+        if target:plat() == "windows" then
+            -- Metadata validates/collects this complete RID-specific publish closure.
+            local cli_publish = path.join(c.out, "cli-publish/win-x64")
+            local publish = {"publish", cli_project, "--nologo", "--disable-build-servers", "-m:" .. tostring(c.jobs),
+                "-c", "Release", "--runtime", "win-x64", "--self-contained", "false", "-p:UseAppHost=true",
+                "-p:UseSharedCompilation=false", "-p:NuGetAudit=false",
+                "-p:RestoreConfigFile=" .. path.join(c.out, "NuGet.Config"), "--output", cli_publish}
+            table.join2(publish, args)
+            if config.get("egp_no_restore") then table.insert(publish, "--no-restore") end
+            if config.get("egp_rebuild") then table.insert(publish, "-p:NoIncremental=true") end
+            execute(c, "GodotTools.IdeMessaging.CLI-publish-win-x64", c.dotnet, publish)
+            assert(os.isfile(path.join(cli_publish, "GodotTools.IdeMessaging.CLI.exe")),
+                   "Windows IDE CLI publish must produce its genuine apphost")
+        else
+            build(c, "GodotTools.IdeMessaging.CLI", cli_project, "Release", args)
         end
         if target:plat() == "windows" then
             build(c, "OpenVisualStudio", path.join(mono, "editor/GodotTools/GodotTools.OpenVisualStudio/GodotTools.OpenVisualStudio.csproj"), "Release", args)
@@ -116,7 +149,6 @@ function sdk(target)
             build(c, name, path.join(mono, "editor/Godot.NET.Sdk", name, name .. ".csproj"), "Release", args)
         end
         local final = {"--editor", c.editor}
-        if config.get("egp_editor") then table.insert(final, "--baseline") end
         metadata(c, "collect-sdk", final)
         if config.get("egp_managed_baseline") then
             metadata(c, "compare", {"--baseline-path", path.absolute(config.get("egp_managed_baseline"), workspace)})
