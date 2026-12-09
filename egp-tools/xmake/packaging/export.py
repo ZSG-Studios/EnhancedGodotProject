@@ -476,6 +476,23 @@ def missing_packages(text):
     return sorted(set(re.findall(r'Unable to find package ([A-Za-z0-9_.-]+?)(?:\.? No packages exist| with version)',text)))
 
 
+def with_no_focus(settings):
+    """Project settings text with display/window/size/no_focus=true, for a test run on a shared host."""
+    lines=settings.splitlines(keepends=True)
+    newline='\r\n' if settings.endswith('\r\n') else '\n'
+    if lines and not lines[-1].endswith(('\n','\r')):lines[-1]+=newline
+    start=next((i for i,line in enumerate(lines) if line.strip()=='[display]'),None)
+    if start is None:
+        return ''.join(lines)+newline+'[display]'+newline+newline+'window/size/no_focus=true'+newline
+    end=next((i for i in range(start+1,len(lines)) if lines[i].lstrip().startswith('[')),len(lines))
+    for i in range(start+1,end):
+        if re.match(r'window/size/no_focus\s*=',lines[i]):
+            lines[i]='window/size/no_focus=true'+newline
+            return ''.join(lines)
+    lines.insert(start+1,'window/size/no_focus=true'+newline)
+    return ''.join(lines)
+
+
 def plan(request, allow_composition=True):
     r = json.loads(Path(request).read_text())
     if r.get('schema') != 1:
@@ -531,8 +548,11 @@ def plan(request, allow_composition=True):
         raise ValueError('Mono project settings and one root project input required')
     dotnet_contract.project_framework(source/projects[0])
     settings=(source/'project.godot').read_text()
-    if not re.search(r'window/size/no_focus\s*=\s*true',settings):
-        raise ValueError('Scratch project must explicitly set display/window/size/no_focus=true')
+    # The project is exported as authored. A test harness that will run the package on a shared
+    # host asks for NoFocus in its request; the project itself never has to carry the setting.
+    no_focus=r['project'].get('no_focus',False)
+    if not isinstance(no_focus,bool):
+        raise ValueError('project.no_focus must be true or false')
     assembly=re.search(r'project/assembly_name\s*=\s*"([^"]+)"',settings)
     if not assembly or not re.fullmatch(r'[A-Za-z0-9_.-]+',assembly.group(1)):
         raise ValueError('Explicit safe Mono assembly name required')
@@ -543,6 +563,7 @@ def plan(request, allow_composition=True):
     identity=hashlib.sha256(json.dumps(r,sort_keys=True).encode()).hexdigest()[:24]
     base=data/'tests'/'exported-packages'/identity
     result=dict(identity=identity,mode=mode,assembly=assembly.group(1),csproj=projects[0],editor=str(editor),template=str(template),console=str(console) if console else None,target_platform=target_platform,preset='Windows' if target_platform=='windows' else 'Linux',executable='consumer.exe' if target_platform=='windows' else 'consumer.x86_64',dotnet=str(dotnet),source=str(source),base=str(base),project=str(base/'project'),package=str(base/'package'),archive=str(base/'package.zip'),execute_host=host['platform'],host_eligibility=host,windows_editor_launch=host['platform']=='windows')
+    result['no_focus'] = no_focus
     result['expected_package_native'] = expected_native
     if composition: result['editor_import_composition'] = composition
     return r,result
@@ -568,6 +589,11 @@ def execute(request):
         rel=relative(row['path']);dest=project/rel;dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(Path(p['source'])/rel,dest)
         if sha(dest)!=row['sha256']:raise ValueError('Project changed during capture: '+str(rel))
+    if p['no_focus']:
+        # Only the scratch copy changes; the authored project and its recorded hashes are untouched.
+        scratch_settings=project/'project.godot'
+        with scratch_settings.open(newline='') as stream:authored_settings=stream.read()
+        with scratch_settings.open('w',newline='') as stream:stream.write(with_no_focus(authored_settings))
     materialize_editor_import(project, p.get('editor_import_composition'))
     feed=base/'feed';feed.mkdir()
     for row in r['nuget_files']:

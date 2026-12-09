@@ -211,6 +211,30 @@ class PhysicalProofIntegrationChecks(unittest.TestCase):
         self.assertFalse((base/'package-receipt.json').exists())
         self.assertFalse(Path(plan['archive']).exists())
 
+    def ordinary_project(self,no_focus=None):
+        """Replace the fixture project settings with ones that do not set NoFocus."""
+        authored='[dotnet]\nproject/assembly_name="Test"\n'
+        row=self.fixture.file('project/project.godot',authored)
+        next(r for r in self.fixture.request['project']['files'] if r['path']=='project.godot')['sha256']=row['sha256']
+        if no_focus is not None:self.fixture.request['project']['no_focus']=no_focus
+        self.fixture.publish_proof()
+        return authored
+
+    def test_ordinary_project_is_exported_as_authored(self):
+        authored=self.ordinary_project()
+        receipt=self.execute_unit()
+        self.assertEqual(receipt['state'],'EXPORTED_RUNTIME_PENDING')
+        self.assertIs(receipt['plan']['no_focus'],False)
+        self.assertEqual((Path(receipt['plan']['project'])/'project.godot').read_text(),authored)
+
+    def test_harness_no_focus_changes_only_the_scratch_project(self):
+        authored=self.ordinary_project(True)
+        receipt=self.execute_unit()
+        self.assertIs(receipt['plan']['no_focus'],True)
+        scratch=(Path(receipt['plan']['project'])/'project.godot').read_text()
+        self.assertEqual(scratch,authored+'\n[display]\n\nwindow/size/no_focus=true\n')
+        self.assertEqual((self.fixture.root/'project/project.godot').read_text(),authored)
+
     def test_synthetic_execute_control_emits_runtime_pending_receipt_only(self):
         receipt=self.execute_unit()
         self.assertEqual(receipt['state'],'EXPORTED_RUNTIME_PENDING')

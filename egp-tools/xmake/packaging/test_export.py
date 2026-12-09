@@ -129,6 +129,56 @@ class NativeExportChecks(unittest.TestCase):
             EXPORT.verify_native_package(expected+expected,expected)
 
 
+    def without_no_focus(self, request, no_focus=None):
+        """Rewrite the candidate as an ordinary project that does not set NoFocus."""
+        settings = self.artifact('project/project.godot','[dotnet]\nproject/assembly_name="Test"\n')
+        next(row for row in request['project']['files'] if row['path']=='project.godot')['sha256'] = settings['sha256']
+        if no_focus is not None: request['project']['no_focus'] = no_focus
+        self.artifact('request.json',json.dumps(request))
+
+    def test_ordinary_project_without_no_focus_plans(self):
+        for platform in ('linux','windows'):
+            with self.subTest(platform=platform):
+                request, _, _ = self.candidate(platform,'release')
+                self.without_no_focus(request)
+                self.assertIs(self.plan()['no_focus'],False)
+
+    def test_harness_requests_no_focus_in_the_request(self):
+        request, _, _ = self.candidate('linux','release')
+        self.without_no_focus(request,True)
+        self.assertIs(self.plan()['no_focus'],True)
+        self.without_no_focus(request,False)
+        self.assertIs(self.plan()['no_focus'],False)
+        for invalid in ('true',1,None):
+            request['project']['no_focus'] = invalid
+            self.artifact('request.json',json.dumps(request))
+            with self.assertRaisesRegex(ValueError,'project.no_focus must be true or false'):
+                with mock.patch.object(EXPORT,'_compatibility_verifier'):
+                    EXPORT.plan(self.root/'request.json')
+
+    def test_no_focus_override_text(self):
+        wanted = 'window/size/no_focus=true'
+        cases = {
+            '[dotnet]\nproject/assembly_name="Test"\n': '[dotnet]\nproject/assembly_name="Test"\n\n[display]\n\n'+wanted+'\n',
+            '[dotnet]\nproject/assembly_name="Test"': '[dotnet]\nproject/assembly_name="Test"\n\n[display]\n\n'+wanted+'\n',
+            '[display]\n\nwindow/size/viewport_width=640\n[dotnet]\nx=1\n': '[display]\n'+wanted+'\n\nwindow/size/viewport_width=640\n[dotnet]\nx=1\n',
+            '[display]\nwindow/size/no_focus=false\n[dotnet]\nx=1\n': '[display]\n'+wanted+'\n[dotnet]\nx=1\n',
+            '[display]\nwindow/size/no_focus = false\n': '[display]\n'+wanted+'\n',
+            '[display]\n'+wanted+'\n[dotnet]\nx=1\n': '[display]\n'+wanted+'\n[dotnet]\nx=1\n',
+            # Another section's key of the same name is not the display setting.
+            '[other]\nwindow/size/no_focus=false\n': '[other]\nwindow/size/no_focus=false\n\n[display]\n\n'+wanted+'\n',
+            '[display]\r\nx=1\r\n': '[display]\r\n'+wanted+'\r\nx=1\r\n',
+            '': '\n[display]\n\n'+wanted+'\n',
+        }
+        for settings, expected in cases.items():
+            with self.subTest(settings=settings):
+                result = EXPORT.with_no_focus(settings)
+                self.assertEqual(result,expected)
+                self.assertEqual(EXPORT.with_no_focus(result),result)
+                parsed = configparser.ConfigParser(interpolation=None);parsed.optionxform = str
+                parsed.read_string(result)
+                self.assertEqual(parsed['display']['window/size/no_focus'],'true')
+
     def verify_for_platform(self,files,expected,platform):
         # Predecessor compatibility permits a genuine wrong-case rejection
         # assertion, rather than failing solely on a new argument signature.

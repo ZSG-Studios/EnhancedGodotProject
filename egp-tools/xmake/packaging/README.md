@@ -11,7 +11,7 @@ Prepare a complete schema-1 request with:
 - `compatibility_receipt` and its complete physical source/API/glue/SDK/native-probe evidence. Optional `compatibility_transport` must map the required evidence without changing its identities.
 - Mode/platform-matching `native_receipts`, redistribution `licenses`, and an exact offline `nuget_feed`/`nuget_files` manifest, including required runtime packs.
 
-Each artifact descriptor supplies its absolute `path` and `sha256`; preserve additional profile/source fields required by the verifier. Keep prepared projects separate from generated caches. Project settings must declare the Mono assembly and NoFocus. A template version label or exit zero cannot replace the matching producer and compatibility receipts.
+Each artifact descriptor supplies its absolute `path` and `sha256`; preserve additional profile/source fields required by the verifier. Keep prepared projects separate from generated caches. Project settings must declare the Mono assembly. A template version label or exit zero cannot replace the matching producer and compatibility receipts.
 
 ### .NET runtime packs
 
@@ -36,7 +36,15 @@ Each additional feed follows the same rules as `nuget_feed`: an absolute directo
 
 ### NoFocus
 
-`project.godot` must set `display/window/size/no_focus=true`. `export.py` produces packages for automated validation, which run on shared hosts and must not take keyboard focus. For a game you ship, export from the editor instead; it has no such requirement.
+`export.py` exports the project as it is authored; `project.godot` does not need `display/window/size/no_focus`.
+
+A test harness whose package will run on a shared host, where its window must not take keyboard focus, adds `"no_focus": true` to the `project` object of its request:
+
+```json
+"project": {"root": "ABSOLUTE_PROJECT_DIRECTORY", "mode": "release", "no_focus": true, "files": [...]}
+```
+
+`export.py` then sets `display/window/size/no_focus=true` in its scratch copy of `project.godot` before the build and export, so the exported package carries it. The authored project is not changed, and the plan and the package receipt record `no_focus`. Leave the field out for a game you ship.
 
 Replace `REQUEST_JSON` with the actual request file:
 
