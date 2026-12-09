@@ -49,10 +49,10 @@ historical table above remains unchanged and is not the current build selection.
 
 | Workspace path | Selected commit |
 | --- | --- |
-| `egp-engine` | `7f2819a857a98c48c138fbd2b9776d0f3fe62bd9` |
-| `egp-gde` | `7b16e31a61b827a3d30baf323845de6d209103ee` |
-| `egp-gde/godot-cpp` | `804011f0cf7beba990f6c3a791b604a0ca0c840d` |
-| `egp-docs` | `e7f48dcb85259079c9ea3d5ae33588868f967f1c` |
+| `egp-engine` | `e3a769429a25a806d41c3955bb33f3b8991c266c` |
+| `egp-gde` | `1160f2123d4314ce2634fcc591f1e8ea9176a32d` |
+| `egp-gde/godot-cpp` | `2600a49a911c4a7447deed817a3d36071f199f1b` |
+| `egp-docs` | `0047813ba8c5640bfadaf7af3217448ceb284b79` |
 | `egp-website` | `08884a14be98a5e01aae093901e64367129af6d8` |
 
 The current engine and CPP selections contain genuine official upstream history through

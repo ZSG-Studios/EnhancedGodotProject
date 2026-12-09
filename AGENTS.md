@@ -46,6 +46,8 @@ GitHub Actions are intentionally disabled for this source publication. Do not en
 
 ## Source review and attribution
 
+AI tools may write code and open pull requests under [AI-POLICY.md](AI-POLICY.md). Every AI-assisted commit must be a useful fix or feature with no churn, must disclose the assistance (for example a `Co-Authored-By` trailer), and must be reviewed line by line by a human maintainer before merge. Upstream Godot syncs follow [UPSTREAM-SYNC.md](UPSTREAM-SYNC.md): commit sync within 24 hours, and releases 1–2 weeks behind Godot releases. Public contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
 Preserve upstream authorship, copyright, licenses and required notices. Review exact child refs, additions/deletions, modes and line endings. Publish child commits before advancing integration gitlinks; never invent ancestry or substitute SHA256 artifact hashes for Git commit IDs. Missing source files require explicit disposition rather than automatic deletion.
 
 Keep generated binaries/packages/caches/logs, credentials, SSH or private host configuration, paid/private assets and internal coordination records out of public source. Never publish an internal review archive wholesale. Optional dependency availability does not establish redistribution rights. Website deployment and live-project activation require their own explicit scope.

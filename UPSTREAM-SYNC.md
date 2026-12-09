@@ -1,0 +1,44 @@
+# Upstream sync policy
+
+EGP is a fork of [Godot](https://github.com/godotengine/godot), and we intend to stay close to it.
+
+## Commitments
+
+| What | Commitment |
+| --- | --- |
+| Commit sync | EGP-Engine tracks Godot `master`. Upstream commits are synced into EGP within **24 hours**. |
+| Releases | EGP releases follow Godot releases on a similar schedule, typically **1–2 weeks behind** the matching Godot release. |
+| Companion forks | EGP-CPP tracks [godot-cpp](https://github.com/godotengine/godot-cpp) `master` and EGP-Docs tracks [godot-docs](https://github.com/godotengine/godot-docs) `master` on the same basis. |
+
+The release delay allows each upstream release to be merged, built for Windows x64 and Linux x86_64, and checked against EGP's validation suites before an EGP release ships.
+
+## How a sync works
+
+Syncs are reviewed merges, never blind overwrites. The steps follow the [engine sync procedure](egp-tools/egp-upstream-sync.md):
+
+1. Fetch upstream `master` and compare it with the last merged upstream commit.
+2. Merge it with genuine upstream history. Upstream authorship stays intact.
+3. Keep EGP's deliberate scope:
+   - Vulkan and Forward+ on Windows x64 and Linux x86_64.
+   - .NET 11 C# and native C++.
+   - No GDScript, OpenGL/Compatibility, Direct3D 12, Metal, mobile, web or built-in multiplayer.
+   Upstream changes that only touch removed features are skipped. Changes to shared files are reviewed individually.
+4. Rebuild the affected components and run the nearest relevant checks before the sync is published.
+5. Publish the engine first, then advance the integration repository's pins ([MODULES.md](MODULES.md)).
+
+A merge that conflicts with EGP changes, or fails its checks, stays open until it is resolved. It is never forced through. The 24-hour target covers getting upstream commits reviewed and merged; a commit that needs a real fix is reported instead of silently skipped.
+
+## Releases
+
+- When Godot publishes a release (for example 4.8-stable), EGP merges it, builds both platforms and runs the validation suites.
+- EGP then tags its own release, typically one to two weeks later.
+- EGP releases have their own version numbers (`v0.1.0`, …). Release notes name the Godot version each release is based on.
+
+## Status
+
+As of EGP 0.1.0 (December 2026):
+- EGP-Engine contains Godot `master` through `a87a55fe`.
+- EGP-CPP contains godot-cpp `master` through `8f5fd84d`.
+- EGP-Docs contains godot-docs `master` through `aa12dbed`.
+
+Each was the upstream head when 0.1.0 was prepared.

@@ -19,6 +19,67 @@ Mobile, web, macOS, OpenGL/Compatibility, Direct3D 12 and Metal are outside this
 
 A source commit identifies code. A usable editor or exported application also needs compatible native binaries, GodotSharp assemblies, SDK packages, generated addon bindings, runtime dependencies and their verification receipts. Qualification belongs to that exact cohort and platform.
 
+## Release 0.1 quick start
+
+EGP 0.1.0 is the first tagged release. It is based on Godot 4.8 (`master`, after 4.8-rc2). Download it from the [Releases page](https://github.com/ZSG-Studios/EnhancedGodotProject/releases).
+
+| Asset | Contents |
+| --- | --- |
+| `EGP-0.1.0-editor-windows-x86_64.zip` | Windows x64 Mono editor with matching GodotSharp |
+| `EGP-0.1.0-editor-linux-x86_64.tar.xz` | Linux x86_64 Mono editor with matching GodotSharp |
+| `EGP-0.1.0-export-templates.tpz` | Windows and Linux debug/release export templates |
+| `EGP-0.1.0-sdk-nuget.zip` | GodotSharp, GodotSharpEditor, Godot.NET.Sdk and Godot.SourceGenerators packages |
+| `SHA256SUMS` | Checksums for every asset |
+
+1. Install the [.NET SDK 11.0.100](https://dotnet.microsoft.com/download) or a later 11.0 patch, plus a current Vulkan GPU driver.
+2. Download the editor for your platform, the export templates and `SHA256SUMS`. Verify them with `sha256sum -c SHA256SUMS`, or with `Get-FileHash` on Windows.
+3. Extract the editor and start it. Create a C# project with the Forward+ renderer.
+4. Install the export templates from **Editor → Manage Export Templates → Install from File**, selecting the `.tpz`.
+5. If a C# project cannot restore `Godot.NET.Sdk`, extract `EGP-0.1.0-sdk-nuget.zip` and add it as a local NuGet source:
+   `dotnet nuget add source /path/to/egp-sdk-nuget --name egp-0.1`
+6. To use the EGP addons or the Signal Recovery demo, build the addon profile from this repository (see [Build and validation pipeline](#build-and-validation-pipeline)). Prebuilt addon packages are not part of 0.1.
+
+Release notes list fixes, validation results and known limits for each release.
+
+## Policies
+
+- [AI policy](AI-POLICY.md):
+  - AI tools may write code and open pull requests.
+  - Every AI-assisted commit must be useful.
+  - A human maintainer reviews it line by line before merge.
+  - AI assistance is disclosed.
+- [Upstream sync](UPSTREAM-SYNC.md):
+  - EGP tracks Godot `master`, with upstream commits synced within 24 hours.
+  - EGP releases follow Godot releases on a similar schedule, 1–2 weeks behind.
+- [Contributing](CONTRIBUTING.md): where changes go, how they are tested and reviewed.
+
+## Features at a glance
+
+- **Engine and editor:** Godot 4.8 Mono with a single shared Vulkan RenderingDevice and Forward+ (including SDFGI), on Windows x64 and Linux x86_64.
+- **Managed runtime:** CLR 11 / .NET 11 (`net11.0`), with GodotSharp, the editor tooling, source generators and the matching SDK NuGet packages.
+- **Required addons:** Box2D (2D physics server, with snapshot/restore for rollback) and Box3D (3D physics server). Also:
+  - LimboAI behaviour trees and state machines
+  - Opus audio
+  - LiteNetLib/LiteEntitySystem transport and replication
+  - Friflo ECS
+  - the Friflo-LiteNet replication bridge
+  - BoxLN prediction and rollback
+- **Optional addons:**
+  - Glaze (JSON, JSONB and BEVE)
+  - FastNoise2
+  - GPUI (UI)
+  - DuckDB (Windows x64 only)
+- **Native extensions:** C++ GDExtensions through the pinned EGP-CPP bindings, generated from the matching engine API. The installed addon set gets generated C# wrappers (`Gde.Generated`).
+- **Demo:** [Signal Recovery](egp-project/demos/egp_demo/README.md), a C# rover game using the physics, ECS and transport integrations. It includes a loopback multiplayer swarm.
+- **Validation:** [validation suites](egp-validation/README.md) covering:
+  - core, addon, render and tooling quality checks
+  - Vulkan core and window-lifecycle fixtures
+  - an editor/demo test matrix
+  - signal-recovery transport checks
+  - packaged-export runs on physical and software Vulkan
+
+The sections below describe each system and the build in detail.
+
 ## Implemented systems
 
 The existing integration separates rendering, simulation, state and transport so that projects can compose them explicitly:

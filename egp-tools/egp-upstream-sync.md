@@ -1,5 +1,7 @@
 # EGP upstream sync
 
+The sync commitments are in [UPSTREAM-SYNC.md](../UPSTREAM-SYNC.md): Godot `master` commits are synced within 24 hours, and EGP releases follow Godot releases 1–2 weeks behind. This page describes the engine merge procedure.
+
 The engine fork lives in `egp-engine`. Its authoritative upstream is `https://github.com/godotengine/godot.git` on `master`. EGP main selects the merged Vulkan-only source with explicit EGP commits. The record below describes an earlier upstream-sync checkpoint; compare the current engine ancestry and source before selecting new upstream work. A clean status or equality with the cached remote ref is insufficient to establish the applied revision.
 
 ## Sync procedure
