@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compile actual ShaderRD cache worker/join bodies against a bounded CPU seam.
 
-Run compilation/execution only on dev-server. --emit-only performs static extraction.
+Run compilation/execution only on the build host. --emit-only performs static extraction.
 The seam supplies thread pool, RD bytecode admission and compilation outcomes; it
 never substitutes the production worker or post-join reduction. TSan is mandatory
 for the race verdict; ordinary outcomes alone cannot detect predecessor weakness.
@@ -170,8 +170,10 @@ def main():
     cpp.write_text(HARNESS.replace('@METHODS@', worker + '\n' + end).replace('@FIXED@', 'true' if fixed else 'false'))
     result = {'source': str(source_path), 'source_sha256': hashlib.sha256(source_path.read_bytes()).hexdigest(), 'header_sha256': hashlib.sha256(header_path.read_bytes()).hexdigest(), 'extracted_methods': ['_load_variant_from_cache', '_compile_version_end'], 'fixed_layout': fixed, 'emit_only': args.emit_only, 'checks': []}
     if not args.emit_only:
-        if os.environ.get('EGP_QUALITY_SERVER_HOST') != 'dev-server':
-            raise RuntimeError('Compilation/execution requires parent-owned dev-server route and EGP_QUALITY_SERVER_HOST=dev-server')
+        # The caller states the build-host route by setting EGP_QUALITY_SERVER_HOST to the
+        # build host alias (EGP_REMOTE_HOST, default the maintainers' host).
+        if os.environ.get('EGP_QUALITY_SERVER_HOST') != os.environ.get('EGP_REMOTE_HOST', 'dev-server'):
+            raise RuntimeError('Compilation/execution requires the build-host route: set EGP_QUALITY_SERVER_HOST to the build host alias')
         cxx = os.environ.get('CXX', 'g++')
         modes = [('ordinary', []), ('instrumented', ['-DTRACK_GROUP_WRITES'])]
         if not args.skip_tsan:

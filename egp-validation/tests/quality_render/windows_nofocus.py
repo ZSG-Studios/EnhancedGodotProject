@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compile extracted Windows NoFocus boundaries with instrumented Win32 stubs.
 
-Run only on the assigned dev-server. This checks actual C++ source control flow;
+Run only on the assigned build host. This checks actual C++ source control flow;
 it does not qualify native Windows focus/maximization or GPU behavior.
 Example: windows_nofocus.py --source display_server_windows.cpp --output WORK
 Use --expect fail for the frozen predecessor; a failure then proves sensitivity.

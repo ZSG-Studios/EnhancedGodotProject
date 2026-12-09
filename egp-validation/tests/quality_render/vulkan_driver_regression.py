@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compile extracted, frozen Vulkan driver boundaries against deterministic fake Vulkan.
 
-Run on dev-server only. No GPU/engine startup. Example:
+Run on the build host only. No GPU/engine startup. Example:
 python3 vulkan_driver_regression.py --source rendering_device_driver_vulkan.cpp \
   --work-dir /owned/scratch --expect fixed --output result.json
 The actual method bodies are extracted unchanged; mocks supply queue/device facts.
