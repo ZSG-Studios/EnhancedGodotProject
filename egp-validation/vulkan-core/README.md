@@ -11,7 +11,7 @@ One managed scene and one GLSL compute body are shared by Linux and Windows. Use
 
 ## Producer prerequisites and commands
 
-The producer supplies a **named frozen candidate** and matching native editor, generated API/glue, GodotSharp/Godot.NET.Sdk 4.8.0-rc package feed, physical package hashes and source/config receipt. This fixture targets net10.0, as the versioned EGP managed fixtures do. Baseline API signature reference is `egp-project/extension_api.json`; actual build-time authority is the frozen editor-generated API. Reconcile any changed signatures before compiling.
+The producer supplies a **named frozen candidate** and matching native editor, generated API/glue, GodotSharp/Godot.NET.Sdk 4.8.0-rc package feed, physical package hashes and source/config receipt. This fixture targets net11.0, as the versioned EGP managed fixtures do. Baseline API signature reference is `egp-project/extension_api.json`; actual build-time authority is the frozen editor-generated API. Reconcile any changed signatures before compiling.
 
 Stage the fixture into an isolated mutable consumer directory under `.egp-data`; do not generate `.godot`, `bin` or `obj` inside these source files. Example after a fresh SDK producer handoff:
 

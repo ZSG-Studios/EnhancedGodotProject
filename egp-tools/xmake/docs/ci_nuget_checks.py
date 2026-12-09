@@ -78,7 +78,7 @@ def main():
     calls = []
     def process(argv, **kwargs):
         calls.append(argv)
-        value = refs[0] if argv[:3] == ['git','-C',str(failure)] and 'rev-parse' in argv else refs[1] if 'rev-parse' in argv else '10.0.100' if argv[0] == 'dotnet' else ''
+        value = refs[0] if argv[:3] == ['git','-C',str(failure)] and 'rev-parse' in argv else refs[1] if 'rev-parse' in argv else '11.0.100' if argv[0] == 'dotnet' else ''
         return subprocess.CompletedProcess(argv, 0, value, '')
     argv = [str(helper), '--workspace', str(failure), '--engine-source', str(root/'egp-engine'), '--platform', 'linux', '--profile', 'linux-mono-editor', '--workspace-ref', refs[0], '--engine-ref', refs[1]]
     with mock.patch.object(sys,'argv',argv), mock.patch.object(module.subprocess,'run',side_effect=process), mock.patch.object(module.urllib.request,'urlopen',return_value=io.BytesIO(b'{"resources":[{"@type":"PackageBaseAddress/3.0.0"}]}')), mock.patch.object(module,'acquire_nuget',side_effect=ValueError('NuGet hash mismatch fixture')):

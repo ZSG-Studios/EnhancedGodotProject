@@ -1,9 +1,9 @@
 {
   "schema": "egp-vulkan-core-source-1",
   "files": {
-    "README.md": "d937570355bfb029a62a20864ba7e185bdfcc354fe8eba1fc1be227ff95ee9d2",
+    "README.md": "afe4d37e26769f7d2635fbcf687858fcacb7a44d7061c7c6e5e4d364c8b24f79",
     "VulkanCoreSmoke.cs": "d57026ccaa44016f31f63b0cbd3419e2a0c7fdb9031c3ad030535a39ef0cd436",
-    "VulkanCoreSmoke.csproj": "b88bfdfce32b97f839888b1d5c5a7268e5cdf484cc3646acd16729d3f387fc8c",
+    "VulkanCoreSmoke.csproj": "76e6f18ca192bd6ab5c8b84683029acd1b055417ffa2c82aa842be56cfbef10e",
     "compute.glsl": "9c8ab62c99c68a15d331e73064c8828fa22614cffa462527523022d45f3eb7d1",
     "main.tscn": "8f3bec40ac8d2577c26e59812b40c6db700a2aa4fc79089ba7e7795ed099a4db",
     "project.godot": "fb37f0fa4f80559573a34aea1172d5de7f28417623503ef7902581c1c89f4692",
@@ -11,5 +11,5 @@
   },
   "apiReference": "egp-project/extension_api.json",
   "apiReferenceSha256": "14604f4c9922f58d88337419b4dce831d534dbfd4cd80f5e61b5a6b19d51ce7c",
-  "runtimeStatus": "CANONICAL_FIXTURE_AND_VALIDATOR_UPDATED; scene source compiled and actual05 accepted under guarded Linux Vulkan; Windows consumer pending"
+  "runtimeStatus": "NET11_SOURCE_RETARGETED_NOT_NEW_RUNTIME_ACCEPTANCE; prior runtime evidence retains original identity"
 }

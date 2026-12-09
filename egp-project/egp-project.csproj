@@ -1,6 +1,6 @@
 <Project Sdk="Godot.NET.Sdk/4.8.0-rc">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <RootNamespace>EGP</RootNamespace>
     <FrifloLiteNetAssembly>addons/gde_friflo_ln_compat/managed/FrifloLiteNet.dll</FrifloLiteNetAssembly>

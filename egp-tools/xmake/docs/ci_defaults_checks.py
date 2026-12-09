@@ -171,7 +171,7 @@ def main():
     mocked_calls = []
     def process(argv, **kwargs):
         mocked_calls.append(argv)
-        value = refs[0] if argv[:3] == ['git', '-C', str(failure_root)] and 'rev-parse' in argv else refs[1] if 'rev-parse' in argv else '10.0.100' if argv[0] == 'dotnet' else ''
+        value = refs[0] if argv[:3] == ['git', '-C', str(failure_root)] and 'rev-parse' in argv else refs[1] if 'rev-parse' in argv else '11.0.100' if argv[0] == 'dotnet' else ''
         return subprocess.CompletedProcess(argv, 0, value, '')
     arguments = [str(helper), '--workspace', str(failure_root), '--engine-source', str(root/'egp-engine'), '--platform', 'linux', '--profile', 'linux-mono-editor', '--workspace-ref', refs[0], '--engine-ref', refs[1]]
     with mock.patch.object(sys, 'argv', arguments), mock.patch.object(module.subprocess, 'run', side_effect=process), mock.patch.object(module.urllib.request, 'urlopen', side_effect=OSError('NuGet offline fixture')):
@@ -180,7 +180,7 @@ def main():
     check('NuGet failure fails required preflight and prevents any build', code == 2 and failure_receipt['state'] == 'FAILED' and all('build' not in argv and 'restore' not in argv for argv in mocked_calls), mocked=True, exit=code, error=failure_receipt.get('error'))
     selection = json.loads((failure_root/'.egp-data/global.json').read_text())
     product_selection = json.loads((root/'egp-engine/modules/mono/global.json').read_text())
-    check('generated SDK exact version blocks newer host majors without source mutation', selection['sdk']['version'] == product_selection['sdk']['version'] and selection['sdk']['rollForward'] == 'disable' and product_selection['sdk']['rollForward'] == 'latestMajor')
+    check('generated SDK exact version blocks newer host majors without source mutation', selection['sdk']['version'] == product_selection['sdk']['version'] and selection['sdk']['rollForward'] == 'disable' and product_selection['sdk']['rollForward'] == 'latestPatch')
     # Compare immutable committed action pins, not a machine-local historical archive.
     for relative in ['.github/workflows/linux_builds.yml', '.github/workflows/windows_builds.yml', '.github/workflows/runner.yml', '.github/actions/godot-build/action.yml']:
         before = committed(relative)

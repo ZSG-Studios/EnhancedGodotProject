@@ -18,8 +18,8 @@ installation into source or upgrade global tools during a build.
 
 | Host | Native target | Required graphics | Other tools |
 | --- | --- | --- | --- |
-| Linux | x86_64 | Vulkan | C/C++ compiler and platform development headers, Python, .NET 10 |
-| Windows | x86_64 | Vulkan | x64 Visual Studio developer environment, Windows SDK, Vulkan inputs, Python, .NET 10 |
+| Linux | x86_64 | Vulkan | C/C++ compiler and platform development headers, Python, .NET 11 |
+| Windows | x86_64 | Vulkan | x64 Visual Studio developer environment, Windows SDK, Vulkan inputs, Python, .NET 11 |
 
 Linux and Windows share the Vulkan core and Forward+ renderer. macOS support is removed. Windows builds, SDK generation and headless CPU checks run only on dev-server; dev-laptop-win consumes immutable server-built artifacts for GPU checks.
 
@@ -139,7 +139,7 @@ Keep the following contracts while moving their orchestration to xmake:
   generation targets. Platform-specific SDK metadata requires the SDK owner's
   review; extension-based deletion is unsafe.
 - The project's `.csproj`, `.sln` and `NuGet.Config`, including the matching
-  Godot.NET.Sdk version, `net10.0`, addon references and restore-source contract.
+  Godot.NET.Sdk version, `net11.0`, addon references and restore-source contract.
 - EGP addon bridge/native-host managed `.csproj`, `.props`, analyzers and NuGet
   source metadata; the csgen project; fixture projects and validation targets.
 
@@ -233,9 +233,9 @@ checks Linux C++/Wayland tools; provisions only the existing hash-pinned Windows
 Mesa NIR archive into integration `.egp-data` (source/generated includes/library
 and manifest receipt); and preloads the 72 qualified external SDK packages from `ci-nuget-inputs.json`
 using exact HTTPS URLs/SHA256/SHA512/size checks into the generated feed,
-and writes generated `.NET10` SDK selection using the unchanged product version
+and writes generated `.NET11` SDK selection using the unchanged product version
 with CI `rollForward=disable` before checking SDK/feed availability. Product
-`global.json` remains unchanged; its downstream `latestMajor` policy cannot select
+The engine product `global.json` requests stable11.0.100 with `latestPatch`; generated CI `rollForward=disable` prevents selecting
 a newer preinstalled SDK for these CI producers. No host bulk Mesa/PIX/Agility install
 is used by supported rows. Product metadata retains package restore through the
 shared managed backend: generated NuGet.Config clears inherited sources and adds

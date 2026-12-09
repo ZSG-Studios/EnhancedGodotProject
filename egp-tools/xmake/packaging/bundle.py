@@ -4,8 +4,10 @@ import argparse
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
-import shutil
 import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "managed"))
+import dotnet_contract
+import shutil
 import tempfile
 
 
@@ -50,6 +52,9 @@ def sdk_inputs(managed, editor, allow_baseline=False):
     missing = required - seen
     if missing:
         raise ValueError("Incomplete SDK bundle: " + ", ".join(sorted(missing)))
+    dotnet_contract.sdk_receipt(receipt)
+    for mode in ("Debug", "Release"):
+        dotnet_contract.runtime_config(managed / "sdk/GodotSharp/Api" / mode / "GodotPlugins.runtimeconfig.json")
     return receipt, files, editor_hash
 
 
@@ -98,7 +103,7 @@ def stage(root, editor, managed, platform, arch, mode, allow_baseline=False, dat
                 "editor": "bin/" + executable, "editor_sha256": editor_hash,
                 "sdk_version": receipt["version"], "native_xmake_provenance": receipt.get("native_xmake_provenance") is True,
                 "artifacts": expected, "runtime_accepted": False, "published_provenance_accepted": False,
-                "runtime_requirements": "Matching .NET 10 runtime; compatible OS C/C++ runtime and supported graphics driver. No runtime libraries installed by packaging."}
+                "runtime_requirements": "Matching .NET 11 runtime; compatible OS C/C++ runtime and supported graphics driver. No runtime libraries installed by packaging."}
             (temporary / "bundle-receipt.json").write_text(json.dumps(metadata, indent=2) + "\n")
             temporary.rename(final)
     else:

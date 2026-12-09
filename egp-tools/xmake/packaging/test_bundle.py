@@ -25,13 +25,17 @@ class BundleChecks(unittest.TestCase):
                  for mode in ("Debug", "Release") for name in ("GodotSharp", "GodotSharpEditor", "GodotPlugins")]
         names += [f"sdk/GodotSharp/Tools/nupkgs/{name}.4.8.0-rc.nupkg"
                   for name in ("GodotSharp", "GodotSharpEditor", "Godot.NET.Sdk", "Godot.SourceGenerators")]
+        names += [f"sdk/GodotSharp/Api/{mode}/GodotPlugins.runtimeconfig.json" for mode in ("Debug", "Release")]
         self.rows = []
         for name in names:
             p = self.managed / name
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(("unit-fixture:" + name).encode())
+            if name.endswith(".runtimeconfig.json"):
+                p.write_text(json.dumps({"runtimeOptions": {"tfm": "net11.0", "framework": {"name": "Microsoft.NETCore.App", "version": "11.0.0"}, "rollForward": "LatestPatch"}}))
+            else:
+                p.write_bytes(("unit-fixture:" + name).encode())
             self.rows.append({"path": name, "sha256": sha(p)})
-        self.receipt = {"version": "4.8.0-rc", "editor_sha256": sha(self.editor),
+        self.receipt = {"dotnet_contract": {"framework": "net11.0", "sdk_baseline": "11.0.100", "runtime_baseline": "11.0.0"}, "version": "4.8.0-rc", "editor_sha256": sha(self.editor),
                         "native_xmake_provenance": True, "artifacts": self.rows}
         self.write_receipt()
     def tearDown(self):
@@ -41,6 +45,13 @@ class BundleChecks(unittest.TestCase):
     def bundle(self, allow=False):
         with contextlib.redirect_stdout(io.StringIO()):
             return stage(self.root, self.editor, self.managed, "linux", "x86_64", "debug", allow)
+    def test_old_runtime_receipt_rejected_without_staging(self):
+        self.receipt["dotnet_contract"]["framework"] = "net10.0"
+        self.write_receipt()
+        with self.assertRaisesRegex(ValueError, "NET 11"):
+            self.bundle()
+        self.assertFalse((self.root / ".egp-data/build").exists())
+
     def test_windows_bundle_executable(self):
         with contextlib.redirect_stdout(io.StringIO()):
             result = stage(self.root, self.editor, self.managed, "windows", "x86_64", "debug")

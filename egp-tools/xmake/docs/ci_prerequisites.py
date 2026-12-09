@@ -9,10 +9,12 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "managed"))
+import dotnet_contract
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import urllib.request
 
@@ -88,7 +90,7 @@ def plan(root, engine, platform, profile, mode='debug'):
             'source_policy': 'exact reviewed integration Git checkout and recursively pinned gitlinks; explicit current engine checkout override',
             'xmake': 'existing hash-pinned godot-deps/bootstrap.py, no system install',
             'compiler': 'Visual Studio x64 + Windows SDK discovered by xmake' if platform == 'windows' else 'host C++ toolchain and wayland-scanner',
-            'managed': {'sdk': '10.0.100 (existing setup-dotnet input; generated CI rollForward=disable; product metadata unchanged)',
+            'managed': {'sdk': '11.0.100 stable (generated CI rollForward=disable; product latestPatch; no major10 fallback)',
                         'global_json_sha256': digest(product/'global.json'),
                         'feed': str(managed/'feed'), 'packages': str(managed/'nuget-packages'),
                         'consumer_packages': str(managed/'consumer-packages/<generated-feed-digest>'),
@@ -151,8 +153,9 @@ def main():
                 # including Windows hosts with newer SDKs already installed.
                 sdk_pin = generated(root, root/'.egp-data/global.json')
                 product_selection = json.loads((engine/'modules/mono/global.json').read_text())
-                # Product allows latestMajor for downstream use; CI must select
-                # the already configured SDK version, not a newer host major.
+                # Product permits stable11 latestPatch; CI pins its exact baseline.
+                if product_selection['sdk'] != dotnet_contract.SDK_POLICY['sdk']:
+                    raise ValueError('Engine SDK policy must be stable11.0.100/latestPatch, no major fallback')
                 product_selection['sdk']['rollForward'] = 'disable'
                 product_pin = (json.dumps(product_selection, indent=2) + '\n').encode()
                 if sdk_pin.exists() and sdk_pin.read_bytes() != product_pin:
@@ -163,10 +166,10 @@ def main():
                                            'exit': child.returncode, 'stdout': child.stdout, 'stderr': child.stderr})
                 if child.returncode:
                     raise ValueError('matching product SDK selection failed')
-                version = child.stdout.strip()
+                version = dotnet_contract.sdk_version(child.stdout)
                 result['managed']['generated_global_json'] = str(sdk_pin)
-                if version != product_selection['sdk']['version'] or not version.startswith('10.'):
-                    raise ValueError('matching configured .NET SDK10 version is required')
+                if version != product_selection['sdk']['version'] or not version.startswith('11.'):
+                    raise ValueError('matching configured .NET SDK11 version is required')
                 with urllib.request.urlopen(result['managed']['source'], timeout=60) as response:
                     feed = json.load(response)
                 if not any(str(r.get('@type', '')).startswith('PackageBaseAddress/') for r in feed.get('resources', [])):

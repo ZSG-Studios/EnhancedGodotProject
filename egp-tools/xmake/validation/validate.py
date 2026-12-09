@@ -3,9 +3,11 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "managed"))
+import dotnet_contract
 import re
 import subprocess
-import sys
 
 # Preserve the readiness IDs, completion expressions and frame budgets.
 SCENARIOS = {
@@ -54,6 +56,8 @@ def bindings_contract(dll, scratch, evidence):
          'is_instantiable': True, 'methods': [{'name': 'answer', 'is_static': False,
          'is_virtual': False, 'return_value': {'type': 'int'}, 'arguments': []}]}]}
     api.write_text(json.dumps(data))
+    dotnet_contract.runtime_config(Path(dll).with_suffix('.runtimeconfig.json'))
+    dotnet_contract.probe('dotnet', scratch)
     cmd = ['dotnet', str(dll), str(api), str(out)]
     row = invoke(cmd, scratch, 'exit 0 and typed MigrationProbe wrapper', evidence)
     if row['exit'] != 0 or not out.is_file():
