@@ -1,22 +1,10 @@
-# Vulkan-only EnhancedGodotProject
+# Agent and contributor guide for EnhancedGodotProject
 
-EGP main integrates the Vulkan-only Linux/Windows baseline while preserving newer EGP fixes and genuine source history. NRI and all other graphical backends are removed.
-
-## Current EGP team
-
-| Chat | Responsibility |
-| --- | --- |
-| `EGP-Coordinator` | Current board, priorities, cross-chat relays and final release |
-| `EGP-PRIMARY` | Main implementation/build sequence |
-| `EGP-SECONDARY` | Independent implementation and verification |
-
-Use the verified persistent identities in the local coordination roster. The coordinator owns the Current board and inter-project relays. Use useful disjoint temporary subagents, one writer per deliverable and steering-only active follow-ups. Preserve active builds, artifacts and user sessions. Numbered workers remain retired; reports retain their historical identities.
+EnhancedGodotProject (EGP) is a Godot 4.8 Mono fork for .NET 11. It supports Windows x64 and Linux x86_64 with Vulkan and the Forward+ renderer only. NRI and all other graphical backends are removed. This file gives the technical rules for anyone, human or AI agent, changing the source. Start with [README.md](README.md) for the build commands and [CONTRIBUTING.md](CONTRIBUTING.md) for how to submit a change.
 
 Use one shared Vulkan RenderingDevice/core for all platforms. Platform adapters own surface extensions and native window lifecycle only; do not duplicate devices, rendering, shaders or resource logic by platform. Forward+ is the sole graphical renderer; retire Mobile and all fallbacks to it. Only Linux and Windows are supported; macOS and its KosmicKrisp tooling are removed.
 
 Slang integration will compile to SPIR-V after the new Vulkan baseline passes its actual Linux/Windows gates. Macro/config/source checks do not establish graphics runtime acceptance.
-
-# Contributing to EnhancedGodotProject
 
 ## Repository layout
 
@@ -26,7 +14,7 @@ The integration root records exact child commits. `egp-engine` owns the engine/e
 
 Use the root `xmake.lua` entrypoint and explicit targets documented in README.md. First-party orchestration uses xmake. Retained third-party CMake/Ninja/native build files are vendor backends; required .NET `.csproj`, `.props`, `.targets` and package metadata remain product inputs. Preserve exact source/package pins; upgrades are separately reviewed changes.
 
-Keep all generated builds, caches, API/glue, logs and scratch consumers under the owning project's `.egp-data`. Keep sources separate from outputs and use isolated platform/mode configuration directories. Never overwrite an artifact loaded by a running editor or another consumer. Preserve starting changes and immutable matching editor/SDK/API/addon cohorts; do not install into a live game by default.
+Keep all generated builds, caches, API/glue, logs and scratch consumers under the owning project's `.egp-data`. Keep sources separate from outputs and use isolated platform/mode configuration directories. Never overwrite an artifact loaded by a running editor or another consumer. Keep the editor, SDK, API and addons you build against matched to one another; do not install into a live game by default.
 
 ## Supported technical scope
 
@@ -38,11 +26,9 @@ Box2D and Box3D provide physics servers; Friflo ECS and LiteNet integrations own
 
 Implement small changes and run their nearest decisive compile/consumer checks. Reuse unchanged compatible evidence; do not repeat clean builds or broad matrices without changed inputs, a failure or an unresolved required gate. Record exact source/configuration/dependency identity, commands, exit status and physical artifact hashes. Compile, headless, GPU and packaged results establish separate scopes; do not claim a runtime pass from exit0 with ERROR diagnostics.
 
-Use a dedicated WindowsServer build host for all Windows compilation (engine, SDK, addons, templates, exports and test/guard helpers) and headless CPU, internal, managed, import, network and packaged-runtime tests. Windows desktop hosts are GPU-test-only and receive immutable matching server-built EXE/PDB/runtime/addon/helper artifacts. Do not start or resume desktop compilation; safely finish an active compiler and checkpoint/drain queued work before transferring ownership to the build host. Linux native builds and tests remain on Linux.
+Build Windows targets with the native Windows x64 toolchain and Linux targets on Linux; do not cross-build one through the other's filesystem. Physical GPU checks consume already built, hash-identified artifacts and should not open network sockets or take window focus. A build output has one writer at a time; do not replace files another running process has loaded.
 
-GPU desktop checks remain socket-free, including loopback, with NoFocus before launch, exact-target guard qualification and strict kernel/job cleanup. GPU-bound admission/cleanup and read-only artifact identity checks do not authorize standalone CPU tests or helper compilation. Preserve active GPU/user sessions, shared services and consumer artifacts. A build/output has one writer through terminal completion or an explicit safe ownership transfer.
-
-GitHub Actions are intentionally disabled for this source publication. Do not enable or dispatch workflows or deploy the website as a side effect of a build or source push. Local receipt-bound xmake validation remains the verification path.
+GitHub Actions are intentionally disabled for this source publication. Do not enable or dispatch workflows or deploy the website as a side effect of a build or source push. Local xmake validation, as described in [README.md](README.md#build-and-validation-pipeline), remains the verification path.
 
 ## Source review and attribution
 
@@ -50,4 +36,4 @@ AI tools may write code and open pull requests under [AI-POLICY.md](AI-POLICY.md
 
 Preserve upstream authorship, copyright, licenses and required notices. Review exact child refs, additions/deletions, modes and line endings. Publish child commits before advancing integration gitlinks; never invent ancestry or substitute SHA256 artifact hashes for Git commit IDs. Missing source files require explicit disposition rather than automatic deletion.
 
-Keep generated binaries/packages/caches/logs, credentials, SSH or private host configuration, paid/private assets and internal coordination records out of public source. Never publish an internal review archive wholesale. Optional dependency availability does not establish redistribution rights. Website deployment and live-project activation require their own explicit scope.
+Keep generated binaries/packages/caches/logs, credentials, SSH or private host configuration and paid/private assets out of public source. Optional dependency availability does not establish redistribution rights. Website deployment and live-project activation require their own explicit scope.

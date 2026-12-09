@@ -79,7 +79,7 @@ and Worker 8 checks it independently.
 
 | Incoming caller/reference | Dependency that must be resolved before removal |
 | --- | --- |
-| Root `AGENTS.md` Windows instructions, root/developer docs | Coordinator/MAIN ownership; updated command guidance after replacement acceptance |
+| Root `AGENTS.md` Windows instructions, root/developer docs | Maintainer ownership; updated command guidance after replacement acceptance |
 | `egp-gde/README.md` and module READMEs | CMake layout/presets, `build-gde`, `build-gdext`, `gen-csharp-bindings`, CTest examples; route edits to addon/coordinator owner |
 | `egp-project/egp-project.csproj` `CheckBaseAddonReferences` error | Replace obsolete wrapper hint through managed owner; keep required addon-reference guard |
 | Retired build-gde/build-gdext wrapper names | No executable wrapper remains; source docs must name root xmake targets and explicit generated activation |
