@@ -24,6 +24,10 @@ function arguments(name, opt)
             else table.join2(args, {"--" .. key, opt[key]}) end
         end
     end
+    -- Same roots as the egp.pathmap rule: vendor objects carry no host paths.
+    for _, entry in ipairs(opt.prefix_map or {}) do
+        table.join2(args, {"--prefix-map=" .. entry[1] .. "=" .. entry[2]})
+    end
     for _, definition in ipairs(opt.defines or {}) do
         table.join2(args, {"--define", definition})
     end
@@ -48,7 +52,12 @@ function options(target)
     local root=target:data("egp.workspace.root") or config.get("egp_workspace") or path.absolute(path.join(adapter_module_root,"../../.."))
     root=path.normalize(path.absolute(root))
     local layout=import("layout",{rootdir=path.join(adapter_module_root,"..")})
-    return {root = root, data_root=layout.generated_root(root,config.get("egp_generated_root")), plat = target:plat(), arch = target:arch(),
+    local data_root=layout.generated_root(root,config.get("egp_generated_root"))
+    local prefix_map={{root, "egp"}, {data_root, "egp-data"}}
+    if config.builddir then
+        table.insert(prefix_map, {path.normalize(path.absolute(config.builddir(), root)), "egp-build"})
+    end
+    return {root = root, data_root=data_root, prefix_map=prefix_map, plat = target:plat(), arch = target:arch(),
         mode = config.get("mode") or "debug", precision = config.get("egp_precision") or "single", jobs = selected_jobs(),
         python = config.get("egp_python")}
 end

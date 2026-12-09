@@ -100,15 +100,33 @@ rule("egp.pathmap")
             {generated or path.join(egp_workspace, ".egp-data"), "egp-data"},
             {path.absolute(config.builddir(), egp_workspace), "egp-build"}
         }
+        -- xmake compiles every source file by its path relative to the project
+        -- directory, so GDE binding/doc shards under the generated root reach debug
+        -- info as ../<x>/.egp-data/... or .egp-data/...: map those spellings too.
+        -- Only GDE graph targets (addons, godot-cpp); engine flags are unchanged.
+        local gde_root = path.join(egp_workspace, "egp-gde")
+        local scriptdir = path.normalize(path.absolute(target:scriptdir()))
+        if is_host("windows") then gde_root, scriptdir = gde_root:lower(), scriptdir:lower() end
+        if scriptdir == gde_root or scriptdir:startswith(gde_root .. "/") or scriptdir:startswith(gde_root .. "\\") then
+            for i = 2, 3 do
+                local relative = path.relative(path.normalize(path.absolute(roots[i][1])), os.projectdir())
+                if relative ~= "." and not path.is_absolute(relative) then
+                    table.insert(roots, {relative, roots[i][2], relative = true})
+                end
+            end
+        end
+        local function spelling(entry)
+            return entry.relative and entry[1] or path.normalize(path.absolute(entry[1]))
+        end
         if target:is_plat("windows") then
             -- /d1trimfile strips the first matching prefix without substituting one:
             -- trim nested roots (generated root, builddir) before the workspace.
             table.sort(roots, function (a, b)
-                return #path.normalize(path.absolute(a[1])) > #path.normalize(path.absolute(b[1]))
+                return #spelling(a) > #spelling(b)
             end)
         end
         for _, entry in ipairs(roots) do
-            local root = path.normalize(path.absolute(entry[1]))
+            local root = spelling(entry)
             if target:is_plat("windows") then
                 local back, forward = (root:gsub("/", "\\")), (root:gsub("\\", "/"))
                 for _, spelled in ipairs({back .. "\\", forward .. "/"}) do

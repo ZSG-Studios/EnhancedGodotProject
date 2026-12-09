@@ -94,6 +94,33 @@ def gpui_quickjs_notice(header):
     return text.encode('utf-8'), values
 
 
+def prefix_map_flags(args):
+    """Compiler flags mapping each ROOT=NAME (most general first) out of vendor
+    objects, matching the egp.pathmap rule: GCC/Clang -ffile-prefix-map (last
+    match wins), MSVC /d1trimfile (first match wins: longest first, both
+    separators), clang-cl /clang:-ffile-prefix-map."""
+    entries=[]
+    for item in getattr(args, 'prefix_map', None) or []:
+        root, sep, name = item.rpartition('=')
+        if not sep or not root or not name:
+            raise ValueError(f'invalid --prefix-map {item}; expected ROOT=NAME')
+        if any(ch.isspace() for ch in root+name) or '"' in root+name:
+            raise ValueError(f'--prefix-map root/name cannot contain whitespace or quotes: {item}')
+        entries.append((root.rstrip('/\\') or root, name))
+    if not entries: return ''
+    if args.plat != 'windows':
+        return ' '.join(f'-ffile-prefix-map={root}={name}' for root, name in entries)
+    compiler=(args.cc or '').replace('\\','/').rsplit('/',1)[-1].lower().removesuffix('.exe')
+    flags=[]
+    for root, name in sorted(entries, key=lambda e: len(e[0]), reverse=True):
+        forward=root.replace('\\','/')
+        if compiler == 'clang-cl':
+            flags.append(f'/clang:-ffile-prefix-map={forward}={name}')
+        else:
+            flags += [f'/d1trimfile:{forward.replace("/", chr(92))}{chr(92)}', f'/d1trimfile:{forward}/']
+    return ' '.join(flags)
+
+
 def execute(args):
     if args.plat not in ('linux', 'windows'):
         raise ValueError('Supported vendor platforms are Linux and Windows')
@@ -190,6 +217,12 @@ def execute(args):
     for key, value in [('CMAKE_C_COMPILER',args.cc),('CMAKE_CXX_COMPILER',args.cxx),
                        ('CMAKE_C_FLAGS',args.cflags),('CMAKE_CXX_FLAGS',args.cxxflags)]:
         if value: common[key] = value
+    # Debug info and __FILE__ must not retain host paths. *_FLAGS_INIT keeps
+    # CMake's platform defaults (for example MSVC /EHsc) that CMAKE_*_FLAGS replaces.
+    path_flags = prefix_map_flags(args)
+    if path_flags:
+        common['CMAKE_C_FLAGS_INIT'] = path_flags
+        common['CMAKE_CXX_FLAGS_INIT'] = path_flags
     identity = {'source_sha256':observed['sha256'], 'plat':args.plat,'arch':args.arch,
                 'mode':args.mode, 'precision':args.precision, 'options':common,
                 'backend':recipe['backend'], 'adapter_sha256':adapter_hash()}
@@ -410,6 +443,8 @@ def main():
     parser.add_argument('--xmake',default='xmake')
     parser.add_argument('--archive',default=os.environ.get('EGP_DUCKDB_ARCHIVE'),help='Existing local exact-pinned SDK archive, never downloaded automatically')
     parser.add_argument('--define',action='append',default=[])
+    parser.add_argument('--prefix-map',action='append',default=[],metavar='ROOT=NAME',
+        help='Host root mapped out of compiled vendor paths (workspace, generated root, build directory)')
     parser.add_argument('--result')
     parser.add_argument('--plan',action='store_true',help='resolve immutable build identity without writing/building')
     args=parser.parse_args()
