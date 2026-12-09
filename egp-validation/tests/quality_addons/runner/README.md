@@ -21,7 +21,7 @@ The runner copies only selected addon modules into its own project; ownership
 needs only the real engine API and loads no addon DSO. It compiles exactly one
 production GdeObject copy, rather than also globbing installed copies.
 
-All compilation, import and CPU execution use the dev-server broker. The Python
+All compilation, import and CPU execution use the build-host broker. The Python
 entry point refuses `run`/`build` outside server paths/host. A coordinator request
 must use kind `compile`, jobs32, the explicit CLR11 managed contract and unique
 source/output custody. Pass a fresh `case` child of the broker output directory,

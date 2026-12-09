@@ -2,7 +2,7 @@
 
 These fixtures exercise actual native/managed boundaries for the 2026-12-08
 addon repair assignment. They are independent of the broad scenario matrices.
-Run compilation and headless execution on dev-server through an owned broker
+Run compilation and headless execution on the build host through an owned broker
 request, using a frozen source/test closure and separate mutable output.
 
 `runner/run.py` is the maintained direct entry point. Its help documents the

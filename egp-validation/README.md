@@ -23,7 +23,7 @@ Headless alone does not select the dummy renderer. The shared matrix supplies
 both dummy flags; standalone commands must supply them too.
 
 Run all builds, imports, headless CPU, managed, network and package checks on
-dev-server: Windows uses native NTFS workspaces; Linux uses Fedora WSL2 ext4. The Windows GPU laptop consumes immutable qualified
+Build host: Windows uses native NTFS workspaces; Linux uses Fedora WSL2 ext4. The Windows GPU laptop consumes immutable qualified
 artifacts only, with NoFocus, exact-target guarding and socket-free cleanup.
 Historical records and retained demos below keep their original platform claims.
 
@@ -37,7 +37,7 @@ local fixtures retain their authored role restrictions.
 
 ## Stage and run
 
-Use PowerShell 7.2 or later from the assigned native Windows or Fedora WSL2 workspace root on dev-server, with SDK11.0.100/runtime11.0.0/net11.0 and the qualified matching addon cohort. Set `$editor` to the executable in the matching qualified bundle receipt. Reuse an owned prepared source with the changed files and required addon prefix. If a validation copy is needed, stage one using the command below. `-SkipImport` avoids importing before the runtime runner builds and imports the isolated consumer.
+Use PowerShell 7.2 or later from the assigned native Windows or Fedora WSL2 workspace root on the build host, with SDK11.0.100/runtime11.0.0/net11.0 and the qualified matching addon cohort. Set `$editor` to the executable in the matching qualified bundle receipt. Reuse an owned prepared source with the changed files and required addon prefix. If a validation copy is needed, stage one using the command below. `-SkipImport` avoids importing before the runtime runner builds and imports the isolated consumer.
 
 ~~~powershell
 $validationProject = & ./egp-tools/stage-validation-project.ps1 -SkipImport
@@ -55,7 +55,7 @@ For a change to Opus, select its single readiness check. Choose the fixture or c
 ./egp-tools/run-readiness.ps1 -ProjectPath $validationProject -EditorPath $editor -Check opus
 ~~~
 
-For network changes, use the [quick Signal Recovery test](../egp-project/demos/egp_demo/README.md#loopback-play) in disposable state on the assigned dev-server platform. Some fixtures open sockets even in local mode. Both platforms' socket use and editor import belong on dev-server; GPU hosts are not a CPU/network fallback. For frozen candidate qualification, run the required readiness checks and scenario matrix in their assigned environments. Reuse the same prepared copy when its inputs match. To browse fixtures, open the prepared game and select `res://tests/index/test_level_index.tscn`.
+For network changes, use the [quick Signal Recovery test](../egp-project/demos/egp_demo/README.md#loopback-play) in disposable state on the assigned build-host platform. Some fixtures open sockets even in local mode. Both platforms' socket use and editor import belong on the build host; GPU hosts are not a CPU/network fallback. For frozen candidate qualification, run the required readiness checks and scenario matrix in their assigned environments. Reuse the same prepared copy when its inputs match. To browse fixtures, open the prepared game and select `res://tests/index/test_level_index.tscn`.
 
 ## Optional Signal Recovery smoke
 
@@ -118,3 +118,16 @@ fixture IDs and relative resource paths for comparisons. The
 artifacts the checker needs, and the
 [upstream tracker](../egp-tools/egp-extension-upstream.md) records the
 earlier Friflo compatibility and Signal Recovery results.
+
+## Build-host settings for the runners
+
+The quality-registry runner and the fixture runners refuse to run outside an admitted build host and its workspace roots. The defaults are the maintainers' host; set these environment variables to admit your own.
+
+| Variable | Default | Checked against |
+| --- | --- | --- |
+| `EGP_VALIDATION_WINDOWS_HOST` | `dev-server-win` | `COMPUTERNAME` on native Windows (case-insensitive) |
+| `EGP_VALIDATION_WINDOWS_ROOT` | `C:/DevBuild` | Source, data and output paths on Windows |
+| `EGP_VALIDATION_WSL_DISTRO` | `DevBuild-Fedora-45` | `WSL_DISTRO_NAME` on Linux. Set it to an empty value to admit native Linux |
+| `EGP_VALIDATION_LINUX_ROOT` | `/srv/devbuild/egp` | Source, data and output paths on Linux |
+
+The Linux runners also require UID 1000.

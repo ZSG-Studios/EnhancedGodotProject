@@ -5,7 +5,7 @@ against small API stubs. They do not compile a substitute engine or qualify nati
 Win32 focus, physical Vulkan, exports, or full ShaderRD integration. The full
 engine candidate remains a separate integration gate.
 
-Run on **dev-server Fedora**, with a frozen payload, never on the development PC:
+Run on **the Fedora build host**, with a frozen payload, never on the development PC:
 
 ```sh
 python3 -B run_suite.py --payload /path/to/immutable/payload --output /path/to/new/owned/output
@@ -21,10 +21,4 @@ and command/exit evidence; source extraction results do not close product gates.
 
 ## Optional physical residual handoffs
 
-`vulkan_physical/` contains the server-built C#11 main-RenderingDevice readback and
-canvas cache workload, plus a post-exit content oracle. `windows_physical_fixture/`
-and `windows_physical_oracle.py` provide native Windows focus/geometry phases and
-an external observer. These are deliberately separate from the portable stub suite:
-compile/import on dev-server, then execute only under PRIMARY/coordinator's named
-immutable candidate and GPU owner's guards. Their local READMEs specify inputs,
-content assertions, external custody gates and cache-attribution limits.
+The physical-GPU readback and Windows focus/geometry fixtures (`vulkan_physical/`, `windows_physical_fixture/`, `windows_physical_oracle.py`) are not part of this source release. The portable stub suite above is the complete maintained set here.

@@ -33,7 +33,7 @@ The Survey Lab core is locked until calibration. Press E in its ring, then press
 
 ## Loopback play
 
-For a transport edit, run one dedicated server, a headless human client and two bot clients through the real UDP delay, jitter, loss and reconnect path in an owned disposable namespace on `dev-server`: native Windows for Windows checks or Fedora WSL2 for Linux checks. The [swarm driver](../../../egp-validation/signal-recovery/swarm/README.md) records the observed results. All builds, imports, headless and network checks use that server. Physical Windows GPU runs on `dev-laptop-win` remain socket-free, including loopback; physical Linux GPU runs remain on the source PC. The PowerShell driver below requires PowerShell 7.2 or later on the selected server platform.
+For a transport edit, run one dedicated server, a headless human client and two bot clients through the real UDP delay, jitter, loss and reconnect path in an owned disposable namespace on the build host: native Windows for Windows checks or Fedora WSL2 for Linux checks. The [swarm driver](../../../egp-validation/signal-recovery/swarm/README.md) records the observed results. All builds, imports, headless and network checks use that server. Physical Windows GPU runs on the Windows GPU host remain socket-free, including loopback; physical Linux GPU runs remain on the source PC. The PowerShell driver below requires PowerShell 7.2 or later on the selected server platform.
 
 ```powershell
 ./egp-validation/signal-recovery/swarm/Invoke-SignalRecoverySwarm.ps1 -Quick -GameExecutable $godot -PreparedProject $project

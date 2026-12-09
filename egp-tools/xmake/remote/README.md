@@ -1,5 +1,7 @@
 # Central Windows and Fedora WSL2 xmake runs
 
+This directory is the maintainers' own remote build client and broker. It is published for reference. The host alias and roots are settings with the maintainers' values as defaults (see [Host and root settings](#host-and-root-settings)); the broker, launcher and server-side helpers are pinned to that deployment and are not a general-purpose service.
+
 New builds use `egp-server xmake --platform windows|linux -- <xmake argv>`
 through the qualified default graph, or an explicitly coordinator-qualified frozen
 request. The legacy `windows.py configure/build` and `egp-remote-configure/build`
@@ -9,10 +11,10 @@ These refusals prevent capped builds, pre-lock input replacement and stale
 external-engine source admission. Preserve existing runs and collect them with
 their original frozen controllers; no aliases, loaded scripts or releases change.
 
-All Windows and Linux builds/headless CPU tests run on `dev-server` (32 logical CPUs).
+All Windows and Linux builds/headless CPU tests run on the build host (32 logical CPUs).
 Windows executes natively on NTFS; Linux uses the separate clean Fedora WSL2
-ext4 workspace. Local development/Git stays on this PC; physical Linux GPU
-execution stays here and Windows GPU stays on `dev-laptop-win`. No local build
+ext4 workspace. Local development/Git stays on the developer workstation; physical Linux GPU
+execution stays here and Windows GPU stays on the Windows GPU host. No local build
 or headless fallback is permitted. Preserve already launched jobs to safe boundaries.
 
 Git sync pins exact commits and explicit dirty overlays; builds consume immutable
@@ -22,13 +24,13 @@ Automatic checks/staging never reset source, replace loaded artifacts or reboot.
 The current setup/readiness and provisioning owner are recorded in
 the configured build-host contract; distro readiness is not implied by this guide.
 
-`dev-laptop-win` is GPU-test-only: receive immutable, hash-verified server-built
+The Windows GPU host is GPU-test-only: receive immutable, hash-verified server-built
 PE/PDB files, matching SDK/addons and their receipts for Vulkan Forward+ execution. Do not
 compile, rebuild, bootstrap tools or compile test/guard helpers on the laptop.
 Use the existing qualified GPU runner with socket-free/NoFocus and cleanup gates;
-a missing helper must be produced on `dev-server` and transferred as an artifact.
+a missing helper must be produced on the build host and transferred as an artifact.
 
-Use the existing strict SSH configuration for `dev-server` and an explicitly
+Use the existing strict SSH configuration for the build host and an explicitly
 handed-off source workspace. Every new stage is a content-addressed physical source snapshot;
 the original engine checkout is verified against the earlier handoff manifest
 and remains unchanged. Transport hashes establish byte integrity, not Git or
@@ -37,7 +39,7 @@ runs. Neither staging nor compilation creates an xmake service.
 
 The retained legacy `windows.py` supports `inventory`, `stage`, and `collect`.
 Its `configure` and `build` names remain parser-compatible refusal boundaries.
-Mutable staging/bootstrap actions require `dev-server`; `dev-laptop-win` remains
+Mutable staging/bootstrap actions require the build host; the Windows GPU host remains
 GPU-only.
 `bootstrap` is only for the initial pinned, isolated tool setup. Do not repeat
 it for an already verified executable. Pass `--remote-workspace`,
@@ -89,11 +91,11 @@ installation, or publication is performed.
 
 ## Focused regression entrypoint
 
-Freeze the candidate and run `python -I -B egp-tools/xmake/remote/tests/run_audit_regressions.py --case dispatcher|windows|linux|source|all` on dev-server. The runner rejects other hosts. For Fedora `source` or `all`, provide `--predecessor-transport <frozen-original-source_transport.py>`; `--scratch` optionally selects a new assigned source-sync namespace. This checks custody/path/timeout/refusal boundaries and never builds an engine or activates a release. Actual disposable Job/controller probes are retained with the repair evidence and remain required when those boundaries change.
+Freeze the candidate and run `python -I -B egp-tools/xmake/remote/tests/run_audit_regressions.py --case dispatcher|windows|linux|source|all` on the build host. The runner rejects other hosts. For Fedora `source` or `all`, provide `--predecessor-transport <frozen-original-source_transport.py>`; `--scratch` optionally selects a new assigned source-sync namespace. This checks custody/path/timeout/refusal boundaries and never builds an engine or activates a release. Actual disposable Job/controller probes are retained with the repair evidence and remain required when those boundaries change.
 
 ## Deep residual cases
 
-The maintained runner also accepts `--case updater` on native dev-server Windows with explicit `--updater-helper`, `--updater-helper-sha256` and a new `--scratch`. The helper must be an immutable ROOT-only derivative bound to that isolated scratch stage; synthetic payloads are never installed. This checks the real worker, errors, reuse and bounded suspension/timeout followed by natural completion. It does not simulate a network timeout.
+The maintained runner also accepts `--case updater` on native build-host Windows with explicit `--updater-helper`, `--updater-helper-sha256` and a new `--scratch`. The helper must be an immutable ROOT-only derivative bound to that isolated scratch stage; synthetic payloads are never installed. This checks the real worker, errors, reuse and bounded suspension/timeout followed by natural completion. It does not simulate a network timeout.
 
 For the source case, `--source-assembly --scratch <new-cases>` enables real CAS assembly only inside a prepared private mount namespace with a matching isolation marker. The test refuses an unisolated CAS. The frozen namespace harness and before/after isolation evidence are retained under the pipeline deep-pass report. Never bind or replace production CAS globally.
 

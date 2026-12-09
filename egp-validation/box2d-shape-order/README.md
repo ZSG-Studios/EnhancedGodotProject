@@ -15,7 +15,7 @@ install receipts; predecessor substitution belongs only in a separately
 identified isolated project. No canonical native implementation changes or
 native private methods are part of this maintained test.
 
-Runtime invocation (through the assigned dev-server broker):
+Runtime invocation (through the assigned build-host broker):
 
 ```text
 python -B run.py --variant successor --editor <SDK04-editor> --project <isolated-built-project> --output <fresh-owned-output> --owned-runtime <qualified-owned_runtime.py>

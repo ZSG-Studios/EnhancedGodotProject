@@ -1,6 +1,6 @@
 # ScrollContainer emulated touch regression
 
-Run every compile, import and CPU check on dev-server from immutable inputs.
+Run every compile, import and CPU check on the build host from immutable inputs.
 Do not build, import or execute this fixture on the development PC or GPU laptop.
 The coordinator owns the frozen candidate and run outputs. These commands document
 execution; they do not authorize rerunning an already owned/completed job.
@@ -74,7 +74,7 @@ SDK `11.0.100` and runtime `11.0.0` through the qualified private toolchain.
 A historical fixed editor may check the fixture itself but cannot qualify a
 new engine-source repair. Do not substitute stock Godot SDK/native artifacts.
 
-On Fedora dev-server, set these absolute paths from the owning artifact/SDK
+On the Fedora build host, set these absolute paths from the owning artifact/SDK
 receipts: `EGP_DOTNET` (qualified dotnet executable), `EGP_EDITOR` (matching
 candidate Mono editor), `EGP_NUGET_CONFIG` (qualified restore configuration
 containing its matching EGP SDK feed), `EGP_SCROLL_PROJECT` (disposable frozen
@@ -113,7 +113,7 @@ JSON `success: true`; a missing result or timeout never passes.
 
 Freeze `test_source_boundary.py`, original/repaired `source_boundary.py`, and the
 exact original/repaired scene sources into a new owned server packet. Run on
-dev-server only, using the packet manifest for `ORACLE_SOURCE` and a new output
+The build host only, using the packet manifest for `ORACLE_SOURCE` and a new output
 for `ORACLE_WORK`:
 
 ```bash

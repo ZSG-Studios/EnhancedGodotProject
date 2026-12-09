@@ -4,7 +4,7 @@
 compiles/runs it against frozen predecessor/successor `BoxLNRollback.cs` with the
 same qualified native prefix, SDK11 and fixed common wrapper sources.
 
-Run only through the approved dev-server Fedora broker, with fresh isolated
+Run only through the approved build-host Fedora broker, with fresh isolated
 output. The input directory's `inputs.json` pins the two rollback sources,
 unchanged cases, common `GdeObject.cs`/`Box2DRollbackApi.cs`, inherited socket guard,
 editor/native receipt/binary hashes, assertion count and expected predecessor

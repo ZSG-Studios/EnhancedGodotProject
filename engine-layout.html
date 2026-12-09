@@ -57,8 +57,8 @@ Direct3D 12, Metal, OpenGL, macOS, mobile and web are unsupported.</p>
 <tr><td>egp-tools / xmake.lua</td><td>Explicit egp-editor, egp-sdk, egp-base, egp-addon-bindings, egp-project and validation targets; genuine vendor backends remain behind adapters.</td></tr>
 <tr><td>.egp-data</td><td>Isolated build/cache/tests/logs/archive state; remote generated roots stay separate from immutable source snapshots. No default live-game installation.</td></tr>
 </table>
-<p>Develop/Git/static checks locally. All compilation and headless CPU/import/network/package checks run on dev-server (native Windows or Fedora WSL2 ext4).
-Physical Linux GPU uses this PC; physical Windows GPU uses dev-laptop-win with immutable guarded, socket-free, NoFocus inputs.
+<p>Develop/Git/static checks locally. All compilation and headless CPU/import/network/package checks run on the build host (native Windows or Fedora WSL2 ext4).
+Physical Linux GPU uses the developer workstation; physical Windows GPU uses the Windows GPU host with immutable guarded, socket-free, NoFocus inputs.
 New server launches use all 32 logical CPUs and OS-available RAM without application resource caps or synthetic memory admission.</p>
 <p>The original disk inventory below is retained as history only. Its source counts, old platforms, .NET10, removed wrappers and output paths do not govern current builds or upstream preservation.</p>
 </section>

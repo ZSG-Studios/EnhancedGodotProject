@@ -21,7 +21,7 @@ installation into source or upgrade global tools during a build.
 | Linux | x86_64 | Vulkan | C/C++ compiler and platform development headers, Python, .NET 11 |
 | Windows | x86_64 | Vulkan | x64 Visual Studio developer environment, Windows SDK, Vulkan inputs, Python, .NET 11 |
 
-Linux and Windows share the Vulkan core and Forward+ renderer. macOS support is removed. Windows builds, SDK generation and headless CPU checks run only on dev-server; dev-laptop-win consumes immutable server-built artifacts for GPU checks.
+Linux and Windows share the Vulkan core and Forward+ renderer. macOS support is removed. Windows builds, SDK generation and headless CPU checks run only on the build host; the Windows GPU host consumes immutable server-built artifacts for GPU checks.
 
 CMake, Ninja, Make or another upstream build tool can still be required by a
 vendor adapter. This exception applies inside its named third-party source
@@ -117,11 +117,11 @@ SCons runtime dependence. Build a staged addon set before dumping the loaded
 extension API and regenerating C# wrappers. Verify that the generated bindings
 compile in the nearest affected project consumer.
 
-No default build installs into `egp-project` or DWP. Select an isolated staging
+No default build installs into `egp-project` or a consumer game project. Select an isolated staging
 prefix, verify its manifests and runtime dependencies, then obtain the owning
 coordinator's activation handoff. Keep licences, notices, managed references and
-analyzers with the addon. DWP must validate physical copies under its own data
-root. An adjacent EGP build is an input, not DWP activation evidence.
+analyzers with the addon. A consumer project must validate physical copies under its own data
+root. An adjacent EGP build is an input, not consumer activation evidence.
 
 Windows laptop runtime stays socket-free, including localhost, unless the
 coordinator separately schedules networking. Native compilation via existing
@@ -336,7 +336,7 @@ The optional legacy output argument must name that generated layout under
 and `--xmake` select explicit qualified inputs; `--plan` prints calls without
 building. A missing matching editor uses the normal product graph bundle;
 an explicit preserved editor is an engineering input for this binding target.
-The wrapper does not activate or modify any EGP/DWP game. Coordinate one writer
+The wrapper does not activate or modify any EGP or consumer game. Coordinate one writer
 for the selected generated namespace; Windows CMD execution remains unqualified
 by the Linux routing tests. External GDE docs that formerly described live
 output must be updated by their owning writer.
@@ -388,7 +388,7 @@ SCons; they are not xmake execution dependencies. In particular, the independent
 generator methods alias is its own support module, not legacy detect_modules.
 
 The historical graph-removal checkpoint did not qualify its Windows/unsupported
-variants, post-upstream source binaries, game/GPU or networking. Its e588/e832/DWP
+variants, post-upstream source binaries, game/GPU or networking. Its e588/e832/consumer
 payloads and receipts remain historical evidence, not current acceptance. Current
 Linux/Windows source, GPU and packaged gates require their named candidate;
 macOS is removed and has no acceptance gate. Never invoke a retired first-party graph through an

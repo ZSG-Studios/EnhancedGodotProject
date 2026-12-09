@@ -6,7 +6,7 @@ CPU-only editor invocations use
 `--headless --rendering-method dummy --rendering-driver dummy`. Dummy results
 do not establish GPU acceptance; historical evidence keeps its original scope.
 
-All targets are explicit and keep generated data under `.egp-data`. The root's default help build does not execute fixtures. Run the build and headless examples below on the owning dev-server platform with its selected xmake tool and isolated lane configuration directory. From this PC, source `dev-env.sh` for server dispatch; do not invoke a local compiler or headless product-test fallback. New managed consumers require the matching Godot 4.8 Mono editor, .NET 11 SDK/runtime and qualified addon cohort. Select only the assigned fixture or frozen aggregate.
+All targets are explicit and keep generated data under `.egp-data`. The root's default help build does not execute fixtures. Run the build and headless examples below on the owning build-host platform with its selected xmake tool and isolated lane configuration directory. From the developer workstation, source `dev-env.sh` for server dispatch; do not invoke a local compiler or headless product-test fallback. New managed consumers require the matching Godot 4.8 Mono editor, .NET 11 SDK/runtime and qualified addon cohort. Select only the assigned fixture or frozen aggregate.
 
 ## Native and generator consumers
 
@@ -33,7 +33,7 @@ The explicit `run.autobuild:n` policy is required for this prepared runtime-only
 
 Success requires real assertions/completion markers, native exit zero, stable controller/helper/launcher sources, physical engine/stdout/stderr logs, complete verbose cleanup and no engine errors or orphan/unclaimed StringNames. The owned launcher retains root/descendant custody through termination and writes an owned-tree receipt; lifecycle evidence is recorded separately. The adapter's native runtime deadline defaults to 120 seconds with separate bounded cleanup grace. Timeout or forced descendant cleanup is failure, not natural lifecycle acceptance. Retain failed attempts and use fresh evidence paths.
 
-Run all Linux compilation and headless CPU/import/managed/network/package checks on dev-server in the Fedora WSL2 ext4 workspace. Run the Windows equivalents natively on dev-server in NTFS workspaces. Physical Linux GPU checks run only on this PC; physical Windows GPU checks run only on dev-laptop-win with the assigned guards and immutable matching artifacts. GPU hosts do not provide a CPU-validation fallback or helper compilation. Linux runtime acceptance does not establish Windows kernel/consumer acceptance, and neither headless route establishes physical GPU or packaged-runtime acceptance.
+Run all Linux compilation and headless CPU/import/managed/network/package checks on the build host in the Fedora WSL2 ext4 workspace. Run the Windows equivalents natively on the build host in NTFS workspaces. Physical Linux GPU checks run only on the developer workstation; physical Windows GPU checks run only on the Windows GPU host with the assigned guards and immutable matching artifacts. GPU hosts do not provide a CPU-validation fallback or helper compilation. Linux runtime acceptance does not establish Windows kernel/consumer acceptance, and neither headless route establishes physical GPU or packaged-runtime acceptance.
 
 ## Owned generated-root receipts
 

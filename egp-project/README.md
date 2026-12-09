@@ -11,7 +11,7 @@ The current graphical target is **Vulkan Forward+ on Windows and Linux x86_64**.
 
 For a game-only edit, use the [existing editor bundle and matching base prefix](../README.md#build-and-validation-pipeline). See [validation](../egp-validation/README.md#stage-and-run) for a focused consumer check on an owned prepared copy. The supported inputs are the matching Godot 4.8 Mono EGP editor, Godot.NET.Sdk, private .NET SDK 11.0.100/runtime 11.0.0 with net11.0 packages, PowerShell 7.2 or later and project-pinned xmake.
 
-For changes to the editor or base producers, select isolated `XMAKE_CONFIGDIR` and `XMAKE_GLOBALDIR` under `.egp-data/cache/xmake`. From the assigned workspace on `dev-server`, select the affected target. Windows uses native NTFS workspaces; Linux uses Fedora WSL2 ext4. For a Windows candidate, the target sequence is:
+For changes to the editor or base producers, select isolated `XMAKE_CONFIGDIR` and `XMAKE_GLOBALDIR` under `.egp-data/cache/xmake`. From the assigned workspace on the build host, select the affected target. Windows uses native NTFS workspaces; Linux uses Fedora WSL2 ext4. For a Windows candidate, the target sequence is:
 
 ~~~powershell
 xmake f -p windows -a x64 -m debug --egp_graphics=vulkan
@@ -29,7 +29,7 @@ xmake build -j32 egp-base
 xmake build -j32 egp-project
 ~~~
 
-Run these producer targets only when their inputs changed; a game-only edit consumes the qualified bundle and addon prefix. New server builds use all 32 logical CPUs and OS-available RAM without application caps or memory-based compiler throttling. All Windows and Linux compilation and headless/CPU/import/network checks run on `dev-server`. Physical Windows GPU checks alone run on `dev-laptop-win`; physical Linux GPU checks run on the development PC. GPU consumers use immutable hash-qualified artifacts with assigned guards. Preserve live sessions and output ownership.
+Run these producer targets only when their inputs changed; a game-only edit consumes the qualified bundle and addon prefix. New server builds use all 32 logical CPUs and OS-available RAM without application caps or memory-based compiler throttling. All Windows and Linux compilation and headless/CPU/import/network checks run on the build host. Physical Windows GPU checks alone run on the Windows GPU host; physical Linux GPU checks run on the development PC. GPU consumers use immutable hash-qualified artifacts with assigned guards. Preserve live sessions and output ownership.
 
 The graph selects the matching SDK/feed. `egp-project` builds an isolated managed consumer. Use the recorded readiness evidence for its named platform candidate and run the required gates for a changed candidate.
 
@@ -39,7 +39,7 @@ The editor and adjacent GodotSharp are in the verified generated bundle identifi
 by its receipt. No build target installs into this game or imports it automatically.
 The owning project coordinator must separately approve physical-copy/hash and
 consumer checks before activation. Windows editor-mode import requires a suitable
-network-approved `dev-server` runner because headless editor initialization can open sockets. Linux network checks run in Fedora WSL2 on `dev-server` in owned disposable state.
+network-approved build-host runner because headless editor initialization can open sockets. Linux network checks run in Fedora WSL2 on the build host in owned disposable state.
 
 ## Launch
 

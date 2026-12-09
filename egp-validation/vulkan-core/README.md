@@ -21,7 +21,7 @@ dotnet restore "$STAGED_FIXTURE/VulkanCoreSmoke.csproj" --source "$FRESH_SDK_FEE
 dotnet build "$STAGED_FIXTURE/VulkanCoreSmoke.csproj" --no-restore -c Debug
 ```
 
-Windows equivalents run **only on dev-server**, including imports, headless CPU tests and guard compilation. Transfer immutable editor/managed assembly/SDK/guard outputs to dev-laptop-win; that laptop performs only GPU consumers. macOS is unsupported; its fixture overrides and platform acceptance requirements are removed.
+Windows equivalents run **only on the build host**, including imports, headless CPU tests and guard compilation. Transfer immutable editor/managed assembly/SDK/guard outputs to the Windows GPU host; that laptop performs only GPU consumers. macOS is unsupported; its fixture overrides and platform acceptance requirements are removed.
 
 The guarded runner's inner engine arguments are:
 

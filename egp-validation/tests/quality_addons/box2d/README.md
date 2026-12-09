@@ -4,7 +4,7 @@ The maintained QualityAddons runner selects this suite with `--cases box2d`.
 It requires a named frozen test addon containing `box2d_contract_probe.cpp` in
 addition to the production `egp-addon-box2d` source set. This export is test-only:
 never include it in release payloads or replace a loaded addon. All compilation,
-import and headless execution run on dev-server through an owned broker request.
+import and headless execution run on the build host through an owned broker request.
 
 Compile the probe with the exact same compiler, EGP-CPP headers/archive,
 Box2D vendor headers/library, precision, debug/release and ABI flags as that

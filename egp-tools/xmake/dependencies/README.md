@@ -136,5 +136,5 @@ Linux and Windows rendering use Vulkan. Windows source provisioning does not
 acquire the former Mesa NIR/SPIR-V-to-DXIL archive, Direct3D SDKs, PIX or Agility.
 The Windows compiler and Windows SDK remain explicit toolchain prerequisites.
 Windows configuration/builds, SDK generation and headless CPU tests run on
-`dev-server`; `dev-laptop-win` performs GPU checks using server-built artifacts.
+The build host; the Windows GPU host performs GPU checks using server-built artifacts.
 Remote transport still verifies immutable source and artifact hashes.

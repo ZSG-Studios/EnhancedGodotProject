@@ -50,9 +50,9 @@ and driver as well as headless mode.
 
 ## Commands and options
 
-Run all compilation and headless/CPU/import/network tests on `dev-server`: native
+Run all compilation and headless/CPU/import/network tests on the build host: native
 Windows NTFS workspaces or Fedora WSL2 ext4 for Linux. Physical Windows GPU
-checks run only on `dev-laptop-win`; physical Linux GPU checks run only on the
+checks run only on the Windows GPU host; physical Linux GPU checks run only on the
 development PC, using immutable qualified artifacts and the assigned guards.
 Preserve active runs and loaded binaries. New server builds use all 32 logical
 CPUs and OS-available RAM without application caps or memory-based throttling.
@@ -171,7 +171,7 @@ marker, exact lock, live ancestry and actually held lock. Invalid/stale/unrelate
 inheritance fails; only the owner releases its handle. Per-profile receipts
 remain authoritative, independently of this shared mutable-build lease.
 
-For independent scene, readiness and matrix checks on `dev-server`, pass separate `-RuntimeNamespace <name>` values to the PowerShell launchers and a matching editor bundle. Each namespace owns its generated build directories, xmake state, NuGet cache and lease under `.egp-data/tests/runtime-namespaces/<name>/.egp-data`. Use a stable name for a series of edits. Supply an already staged project with the required addons, or use that namespace's install prefix. The default shared root still reads the default installed addon prefix. Runs of a single scene receive unique log and user-data directories; an explicit log destination belongs to its caller.
+For independent scene, readiness and matrix checks on the build host, pass separate `-RuntimeNamespace <name>` values to the PowerShell launchers and a matching editor bundle. Each namespace owns its generated build directories, xmake state, NuGet cache and lease under `.egp-data/tests/runtime-namespaces/<name>/.egp-data`. Use a stable name for a series of edits. Supply an already staged project with the required addons, or use that namespace's install prefix. The default shared root still reads the default installed addon prefix. Runs of a single scene receive unique log and user-data directories; an explicit log destination belongs to its caller.
 
 ## Evidence and limitations
 

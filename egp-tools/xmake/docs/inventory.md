@@ -93,7 +93,7 @@ and Worker 8 checks it independently.
 | Website `build-website.yml` / `build-pr.yml` → external build action | Now call `egp-website` with exact graph pin and frozen dependency cache; preserve deploy step except relocated artifact path; no workflow executed |
 
 The machine-readable scan is kept locally under
-`.egp-data/logs/xmake-migration/EGP-WORKER-6/`: `inventory.json`,
+`.egp-data/logs/xmake-migration/local/`: `inventory.json`,
 `inventory.tsv`, `references.txt`, and the reproducible `inventory.py` scanner.
 It records source hashes, modes and exact reference lines, including hidden CI.
 It skips cached/generated/vendor trees and retains historical/documentation

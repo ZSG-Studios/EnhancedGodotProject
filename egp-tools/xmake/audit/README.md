@@ -3,7 +3,7 @@
 Run from the workspace root with Python 3 (standard library only):
 
 ```sh
-python3 egp-tools/xmake/audit/audit.py --out .egp-data/logs/xmake-migration/EGP-WORKER-8/current.json --gate
+python3 egp-tools/xmake/audit/audit.py --out .egp-data/logs/xmake-migration/local/current.json --gate
 PYTHONDONTWRITEBYTECODE=1 python3 egp-tools/xmake/audit/test_audit.py
 ```
 
@@ -74,7 +74,7 @@ are separate. No live project addon installation or automatic cleanup occurs.
 Capture prior or migrated artifact interfaces without launching the editor:
 
 ```sh
-python3 egp-tools/xmake/audit/interfaces.py --editor PATH --packages NUPKG_DIRECTORY --out .egp-data/logs/xmake-migration/EGP-WORKER-8/interfaces.json
+python3 egp-tools/xmake/audit/interfaces.py --editor PATH --packages NUPKG_DIRECTORY --out .egp-data/logs/xmake-migration/local/interfaces.json
 ```
 
 Add `--previous BASELINE_JSON` to compare exported ELF symbols, loader dependencies,

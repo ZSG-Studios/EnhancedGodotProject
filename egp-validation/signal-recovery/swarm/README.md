@@ -6,21 +6,21 @@ Current graphical clients use Vulkan Forward+ on Windows x64 or Linux x86_64.
 CPU-only hosts and clients require both `--rendering-method dummy` and
 `--rendering-driver dummy` with `--headless`. The current wrapper must be
 checked for those flags before use; this README does not change its arguments.
-All builds, imports, headless and socket workloads belong on `dev-server`: native Windows for Windows checks and Fedora WSL2 for Linux checks. The GPU laptop remains socket-free, including loopback.
+All builds, imports, headless and socket workloads belong on the build host: native Windows for Windows checks and Fedora WSL2 for Linux checks. The GPU laptop remains socket-free, including loopback.
 The portable bot instructions below describe fixture capability, not additional
 qualified EGP product platforms or permission to run laptop socket workloads.
 
 ## Quick server loopback check
 
-On the assigned native Windows or Fedora WSL2 runner on `dev-server`, start from an already built and imported Signal Recovery scratch project. This command starts the real headless dedicated server and game client on ephemeral loopback ports, plus one bot on each of the average and impaired profiles. It verifies authoritative movement, the human seat, a bot disconnect/rejoin and final cleanup. Use the normal 249-bot route below for capacity acceptance. Run remote final testing only after the local scenario passes on the intended candidate.
+On the assigned native Windows or Fedora WSL2 runner on the build host, start from an already built and imported Signal Recovery scratch project. This command starts the real headless dedicated server and game client on ephemeral loopback ports, plus one bot on each of the average and impaired profiles. It verifies authoritative movement, the human seat, a bot disconnect/rejoin and final cleanup. Use the normal 249-bot route below for capacity acceptance. Run remote final testing only after the local scenario passes on the intended candidate.
 
 ~~~powershell
 ./egp-validation/signal-recovery/swarm/Invoke-SignalRecoverySwarm.ps1 -Quick -GameExecutable $matchingEditor -PreparedProject $scratchProject
 ~~~
 
-## Run on the assigned dev-server runner
+## Run on the assigned build-host runner
 
-For native Windows on `dev-server`, pass the matching Windows console executable. The runner starts a dedicated host on an ephemeral IPv4 loopback port, launches the bots, then starts the real Godot client through its own proxy.
+For native Windows on the build host, pass the matching Windows console executable. The runner starts a dedicated host on an ephemeral IPv4 loopback port, launches the bots, then starts the real Godot client through its own proxy.
 
 ~~~powershell
 .\egp-validation\signal-recovery\swarm\Invoke-SignalRecoverySwarm.ps1 -GameExecutable 'D:\test\signal-recovery.console.exe'
@@ -47,11 +47,11 @@ With `-PreparedProject`, the bot build uses that game’s `LiteNetLib.dll` and `
 
 An owned dedicated run also requires the human client to report a decoded field frame with a server tick and the expected occupied seats. The final receipt records that observation, the exit and cleanup of each owned process, `phase=finished` and `cleanupComplete=true`. An attached external client has no captured client telemetry. Interactive receipts identify the active hold or human relay until cleanup finishes. An engine error or cleanup failure produces a failed receipt.
 
-For a socket-free build and protocol check on `dev-server`, run the script with `-SelfTest`.
+For a socket-free build and protocol check on the build host, run the script with `-SelfTest`.
 
 ## LAN fixture capability (separate host assignment)
 
-The fixture can separate its authority, bot runner and human client. Current EGP build/headless/network checks still run on `dev-server`; the commands below describe capability for a separately assigned network session. They do not authorize socket workloads on `dev-laptop-win`, a new host, or additional product platforms. Run the owned loopback check first on the intended candidate. Preserve existing firewall settings.
+The fixture can separate its authority, bot runner and human client. Current EGP build/headless/network checks still run on the build host; the commands below describe capability for a separately assigned network session. They do not authorize socket workloads on the Windows GPU host, a new host, or additional product platforms. Run the owned loopback check first on the intended candidate. Preserve existing firewall settings.
 
 Before starting a LAN authority or human client, set `EGP_DEMO_PILOT_TOKEN` in each process environment to the same private random 32-byte value encoded as 64 hexadecimal characters. For example, an assigned PowerShell authority shell can generate it with:
 
@@ -63,7 +63,7 @@ Pass that same value privately to the assigned human-client environment; do not 
 
 On the assigned authority host, start the matching console package with `--headless --rendering-method dummy --rendering-driver dummy -- --demo-swarm --demo-dedicated=PORT --demo-bind=AUTHORITY_IPV4 --demo-swarm-report`. Replace `AUTHORITY_IPV4` with a private RFC1918 IPv4 address assigned to that host, written in canonical dotted-decimal form: `10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.0/16`. Public, loopback and link-local addresses, IPv6, hostnames and noncanonical spellings are rejected by the demo LAN selectors. Replace `PORT` with an owned available UDP port in 1–65535. Use the same actual address/port in bot and human commands. `--demo-dedicated=0` can instead allocate a port; read the actual `udpPort` from `EGP_SWARM` telemetry before connecting.
 
-Publish the portable helper on `dev-server` with the .NET 11 SDK; use the .NET 11 runtime on the assigned runner. Portable x64/ARM64 helper capability does not qualify EGP product platforms. Supply the installed matching game's `LiteNetLib.dll` if building from a copy without its `egp-project/addons` tree.
+Publish the portable helper on the build host with the .NET 11 SDK; use the .NET 11 runtime on the assigned runner. Portable x64/ARM64 helper capability does not qualify EGP product platforms. Supply the installed matching game's `LiteNetLib.dll` if building from a copy without its `egp-project/addons` tree.
 
 ~~~text
 dotnet publish egp-validation/signal-recovery/swarm/SignalRecoverySwarm.csproj -c Release --artifacts-path .egp-data/build/validation/signal-swarm-lan -o .egp-data/build/validation/signal-swarm-lan/portable --self-contained false -p:UseAppHost=false -p:NuGetAudit=false
@@ -79,4 +79,4 @@ The runner selects its outbound IPv4 interface using its routing table. Add `--b
 
 After `EGP_SWARM_SATURATED`, the assigned human client on the authority host, with the matching pilot-token environment, connects directly to the authority using `--demo-swarm --demo-join=PORT --demo-connect=AUTHORITY_IPV4 --demo-swarm-report`. A graphical client also supplies `--rendering-method forward_plus --rendering-driver vulkan`; a CPU-only client supplies `--headless --rendering-method dummy --rendering-driver dummy`. Current `--demo-connect` uses `AUTHORITY_IPV4` as both its local bind and destination, so this human-client example requires that address on the client host. This direct LAN route does not use the loopback driver's `humanProxyPort`. `EGP_SWARM_HOLDING` marks acceptance. Stop owned bots with Ctrl+C, or supply `--cancel-file PATH` and create it to drain them.
 
-The copied helper supports `dotnet SignalRecoverySwarm.dll --self-test` without sockets; current CPU validation remains on `dev-server`.
+The copied helper supports `dotnet SignalRecoverySwarm.dll --self-test` without sockets; current CPU validation remains on the build host.

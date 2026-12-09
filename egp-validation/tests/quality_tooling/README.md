@@ -43,7 +43,7 @@ output directory. To select a bounded family, add one or more
 `--suite physical-streams`, `--suite matrix-physical`, `--suite result-match`,
 `--suite archive-qc` arguments. No selection means all registered suites.
 
-Fedora execution is also supported only on dev-server WSL2, with the parent
+Fedora execution is also supported only on build-host WSL2, with the parent
 supplying an explicit qualified absolute `--pwsh` path. No local fallback.
 
 For standard discovery on the same eligible server, provide the fixture context:
