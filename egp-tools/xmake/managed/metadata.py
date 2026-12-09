@@ -1037,7 +1037,8 @@ def install_addon(a):
                               for p in sorted((addon / "managed").glob("*.dll"))],
                "runtimePackages": [{"idAndVersion": k, "nugetSha512": deps[k]["sha512"]} for k in keys],
                "inputSelection": a.friflo_input,
-               "sourceReceipt": str(a.out / "friflo-export-receipt.json") if a.friflo_input == "committed-export" else str(a.out / "friflo-qualified-input.json") if a.friflo_input == "qualified-export" else str(a.out / "friflo-source-gate.json")})
+               # A file name in the managed build output, not a path: this file is installed with the addon.
+               "sourceReceipt": "friflo-export-receipt.json" if a.friflo_input == "committed-export" else "friflo-qualified-input.json" if a.friflo_input == "qualified-export" else "friflo-source-gate.json"})
     else:
         copy(built / "FrifloLiteNet.dll", addon / "managed/FrifloLiteNet.dll")
     record(a.out / (a.module + "-receipt.json"), {"prefix": str(prefix), "configuration": a.configuration,
