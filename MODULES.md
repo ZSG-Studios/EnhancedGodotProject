@@ -49,8 +49,8 @@ historical table above remains unchanged and is not the current build selection.
 
 | Workspace path | Selected commit |
 | --- | --- |
-| `egp-engine` | `92957a295a7336c99238d27813cb8bbe8087cfa7` |
-| `egp-gde` | `755fedf833410395894b266384a7e9be3f158309` |
+| `egp-engine` | `7f2819a857a98c48c138fbd2b9776d0f3fe62bd9` |
+| `egp-gde` | `7b16e31a61b827a3d30baf323845de6d209103ee` |
 | `egp-gde/godot-cpp` | `804011f0cf7beba990f6c3a791b604a0ca0c840d` |
 | `egp-docs` | `e7f48dcb85259079c9ea3d5ae33588868f967f1c` |
 | `egp-website` | `08884a14be98a5e01aae093901e64367129af6d8` |
@@ -88,3 +88,11 @@ normalization does not admit parent, sibling or drive escapes. The real full-roo
 Windows configure and public managed-consumer target passed with nine containment
 controls. Optional native/vendor products were not built; Linux execution and
 physical/editor/export gates remain separate.
+
+The final release-candidate selection adds the managed-string U+FEFF/U+FFFE
+interop fix, the SDFGI jump-flood workgroup fallback for devices below 8x8x8
+compute workgroups, the freedesktop portal accent-color guard, the Box2D
+attached-shape user-data rebind, prebuilt binding inputs, the .NET 11 retarget of
+addon/root fixtures and tooling, and the validation-matrix defect fixes. These
+sources match the validated final candidate; artifact qualification remains
+recorded by exact-cohort receipts.
