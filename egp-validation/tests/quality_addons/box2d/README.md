@@ -65,3 +65,15 @@ must pass31/31. These are distinct from the original9-check predecessor cohort
 above; preserve each named source, binary and evidence set. Reuse compatible common
 native objects, rebuilding only the two changed production cpp objects and probe.
 The test-only export remains excluded from release artifacts.
+
+## Attached-shape probe
+
+`box2d_attached_probe.cpp` is a second test-only export, built into the frozen
+test addon the same way as the contract probe. `quality_box2d_attached_probe()`
+attaches shapes to bodies in a real space and returns seven result bits: the
+native shape's user data points at its owner (1); the owner array was observed
+to move while growing (2); the native shape stayed valid (4) and its user data
+followed the moved owner (8); after removing an earlier shape the remaining
+native shape stayed valid (16) and points at its shifted owner (32); and the
+same holds for removal by shape resource (64). A pass is 127. No case in
+`Box2DCases.cs` calls it; the caller loads the export from the test addon.
