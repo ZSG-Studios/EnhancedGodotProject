@@ -141,6 +141,72 @@ def windows_pathmap_override(entries, lang):
             f'endif()\n')
 
 
+def owner_alive(holder):
+    """True/False when the lock owner runs on this host, None when it cannot be judged."""
+    if holder.get('host') != platform.node() or not isinstance(holder.get('pid'), int):
+        return None
+    pid = holder['pid']
+    if os.name == 'nt':
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            return bool(kernel32.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def acquire_lock(lock_path, owner, timeout=None, poll=0.5, unreadable_grace=10.0):
+    """Take the vendor build lock. Parallel graph targets can request the same vendor:
+    wait while a live owner on this host builds it, then run (the receipt is rewritten
+    by each run). A lock is never stolen: a dead or foreign owner fails with its record.
+    The lock appears complete (hard link of a written temp file), never half-written."""
+    if timeout is None:
+        timeout = float(os.environ.get('EGP_VENDOR_LOCK_WAIT', '3600'))
+    deadline = time.monotonic() + timeout
+    unreadable_since = None
+    staged = lock_path.with_name(f'{lock_path.name}.{owner["token"]}')
+    staged.write_text(json.dumps(owner))
+    try:
+        while True:
+            try:
+                os.link(staged, lock_path)
+                return
+            except FileExistsError:
+                pass
+            try:
+                text = lock_path.read_text()
+                holder = json.loads(text)
+                unreadable_since = None
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError):
+                # A lock written by an older runner may still be filling in.
+                holder, text = {}, '<unreadable>'
+                unreadable_since = unreadable_since or time.monotonic()
+                if time.monotonic() - unreadable_since < unreadable_grace:
+                    time.sleep(poll)
+                    continue
+            alive = owner_alive(holder)
+            if alive is True and time.monotonic() < deadline:
+                time.sleep(poll)
+                continue
+            state = 'dead owner' if alive is False else ('wait timed out' if alive else 'owner not verifiable')
+            raise ValueError(f'vendor build already owned ({state}): {lock_path}; owner={text}; preserve owner run/lock, retry after handoff')
+    finally:
+        staged.unlink(missing_ok=True)
+
+
 def execute(args):
     if args.plat not in ('linux', 'windows'):
         raise ValueError('Supported vendor platforms are Linux and Windows')
@@ -302,12 +368,7 @@ def execute(args):
     base.mkdir(parents=True,exist_ok=True)
     lock_path = base/'build.lock'
     owner = {'pid':os.getpid(),'host':platform.node(),'token':uuid.uuid4().hex,'library':args.library}
-    try:
-        lock_fd = os.open(lock_path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
-    except FileExistsError:
-        raise ValueError(f'vendor build already owned: {lock_path}; owner={lock_path.read_text()}; preserve owner run/lock, retry after handoff')
-    with os.fdopen(lock_fd,'w') as lock:
-        json.dump(owner,lock)
+    acquire_lock(lock_path, owner)
     receipt = {**identity,'library':args.library,'source':str(source),'prefix':str(prefix),
                'commands':[], 'state':'WORKING', 'host':platform.platform(), 'python':sys.version,
                'workspace':str(root),'data_root':str(data_root),'dependencies':dependency_receipts}
