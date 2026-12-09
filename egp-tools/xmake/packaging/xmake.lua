@@ -15,6 +15,10 @@ target("egp-editor")
             "--managed-out", managed, "--platform", target:plat(), "--arch", target:arch(),
             "--mode", config.get("mode") or "debug"
         }
+        if target:is_plat("windows") then
+            -- egp-engine builds the launcher beside the editor (EGP-Engine xmake/templates.lua).
+            table.join2(args, {"--console", path.join(path.directory(native:targetfile()), "godot.console.exe")})
+        end
         if config.get("egp_generated_root") then table.join2(args, {"--data-root", config.get("egp_generated_root")}) end
         local json = import("core.base.json")
         local result = json.decode(os.iorunv(config.get("egp_python") or (os.host() == "windows" and "python" or "python3"), args))

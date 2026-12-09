@@ -100,6 +100,7 @@ def native_artifact(root, plat, arch, mode, internal):
     expected = {'bin/'+('godot.exe' if plat=='windows' else 'godot'),
                 'bin/GodotSharp/Api/Debug/GodotSharp.dll','bin/GodotSharp/Api/Release/GodotSharp.dll',
                 'bin/GodotSharp/Tools/GodotTools.dll'}
+    if plat=='windows': expected.add('bin/godot.console.exe')
     if not expected.issubset(names) or len(names)!=len(set(names)):
         raise ValueError('bundle is missing matching GodotSharp/tool artifacts or has duplicate paths')
     for row in artifacts:

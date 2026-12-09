@@ -70,19 +70,41 @@ def generated_root(root, explicit=None):
     return path
 
 
-def stage(root, editor, managed, platform, arch, mode, allow_baseline=False, data_root=None):
+def console_launcher(console, platform, editor_hash):
+    """The Windows editor ships with its console launcher; no other platform has one."""
+    if platform != "windows":
+        if console is not None:
+            raise ValueError("Only the Windows editor bundle has a console launcher")
+        return None, None
+    if console is None:
+        raise ValueError("Windows editor bundle requires the console launcher (godot.console.exe)")
+    console = Path(console).resolve()
+    if not console.is_file() or not console.stat().st_size:
+        raise ValueError(f"Console launcher is missing: {console}")
+    console_hash = sha(console)
+    if console_hash == editor_hash:
+        raise ValueError("Console launcher must be the separate launcher program, not a copy of the editor")
+    return console, console_hash
+
+
+def stage(root, editor, managed, platform, arch, mode, allow_baseline=False, data_root=None, console=None):
     if platform not in ("linux", "windows"):
         raise ValueError("Supported editor bundle platforms are Linux and Windows")
     root, editor, managed = Path(root).resolve(), Path(editor).resolve(), Path(managed).resolve()
     receipt, sdk, editor_hash = sdk_inputs(managed, editor, allow_baseline)
-    identity = hashlib.sha256(json.dumps({"schema": 1, "editor": editor_hash,
-        "sdk": receipt, "platform": platform, "arch": arch, "mode": mode}, sort_keys=True).encode()).hexdigest()[:24]
+    console, console_hash = console_launcher(console, platform, editor_hash)
+    key = {"schema": 1, "editor": editor_hash, "sdk": receipt, "platform": platform, "arch": arch, "mode": mode}
+    # Linux identities stay as they were; a Windows bundle is also bound to its launcher.
+    if console_hash: key["console"] = console_hash
+    identity = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:24]
     data = generated_root(root, data_root)
     base = contained(data / "build/xmake" / platform / arch / mode / "editor", data)
     base.mkdir(parents=True, exist_ok=True)
     final = contained(base / identity, base)
     executable = "godot.exe" if platform == "windows" else "godot"
     expected = [{"path": "bin/" + executable, "sha256": editor_hash}]
+    # The launcher starts the executable whose name is its own without ".console".
+    if console_hash: expected.append({"path": "bin/godot.console.exe", "sha256": console_hash})
     expected += [{"path": (Path("bin") / rel).as_posix(), "sha256": digest} for _, rel, digest in sdk]
     def verify(directory):
         for row in expected:
@@ -94,6 +116,7 @@ def stage(root, editor, managed, platform, arch, mode, allow_baseline=False, dat
             temporary = Path(temporary)
             (temporary / "bin").mkdir()
             shutil.copy2(editor, temporary / "bin" / executable)
+            if console: shutil.copy2(console, temporary / "bin/godot.console.exe")
             for source, rel, digest in sdk:
                 target = temporary / "bin" / rel
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -102,6 +125,7 @@ def stage(root, editor, managed, platform, arch, mode, allow_baseline=False, dat
             metadata = {"schema": 1, "platform": platform, "architecture": arch, "mode": mode,
                 "editor": "bin/" + executable, "editor_sha256": editor_hash,
                 "sdk_version": receipt["version"], "native_xmake_provenance": receipt.get("native_xmake_provenance") is True,
+                "console": "bin/godot.console.exe" if console else None, "console_sha256": console_hash,
                 "artifacts": expected, "runtime_accepted": False, "published_provenance_accepted": False,
                 "runtime_requirements": "Matching .NET 11 runtime; compatible OS C/C++ runtime and supported graphics driver. No runtime libraries installed by packaging."}
             (temporary / "bundle-receipt.json").write_text(json.dumps(metadata, indent=2) + "\n")
@@ -126,6 +150,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--editor", type=Path, required=True)
+    parser.add_argument("--console", type=Path, help="Windows console launcher built beside the editor (godot.console.exe)")
     parser.add_argument("--managed-out", type=Path, required=True)
     parser.add_argument("--platform", choices=("linux", "windows"), required=True)
     parser.add_argument("--arch", choices=("x86_64", "x64", "arm64"), required=True)
@@ -134,7 +159,7 @@ def main():
     parser.add_argument("--allow-baseline", action="store_true", help="Explicit engineering-only validation; normal target never uses this")
     a = parser.parse_args()
     try:
-        stage(a.root, a.editor, a.managed_out, a.platform, a.arch, a.mode, a.allow_baseline, a.data_root)
+        stage(a.root, a.editor, a.managed_out, a.platform, a.arch, a.mode, a.allow_baseline, a.data_root, a.console)
     except (OSError, ValueError, KeyError) as error:
         print(f"Editor bundle error: {error}", file=sys.stderr)
         return 1

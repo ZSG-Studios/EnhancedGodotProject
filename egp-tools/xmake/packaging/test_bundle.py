@@ -52,11 +52,46 @@ class BundleChecks(unittest.TestCase):
             self.bundle()
         self.assertFalse((self.root / ".egp-data/build").exists())
 
+    def console(self, content=b"unit-fixture-console"):
+        console = self.root / "native/godot.console.exe"
+        console.write_bytes(content)
+        return console
+
     def test_windows_bundle_executable(self):
+        console = self.console()
         with contextlib.redirect_stdout(io.StringIO()):
-            result = stage(self.root, self.editor, self.managed, "windows", "x86_64", "debug")
+            result = stage(self.root, self.editor, self.managed, "windows", "x86_64", "debug", console=console)
         self.assertEqual(Path(result["editor"]).name, "godot.exe")
         self.assertEqual(sha(result["editor"]), sha(self.editor))
+        staged = Path(result["bundle"]) / "bin/godot.console.exe"
+        self.assertEqual(sha(staged), sha(console))
+        receipt = json.loads(Path(result["receipt"]).read_text())
+        self.assertEqual(receipt["console"], "bin/godot.console.exe")
+        self.assertEqual(receipt["console_sha256"], sha(console))
+        self.assertIn({"path": "bin/godot.console.exe", "sha256": sha(console)}, receipt["artifacts"])
+        # A different launcher is a different bundle; the first one is not rewritten.
+        with contextlib.redirect_stdout(io.StringIO()):
+            other = stage(self.root, self.editor, self.managed, "windows", "x86_64", "debug", console=self.console(b"other-console"))
+        self.assertNotEqual(other["bundle"], result["bundle"])
+        self.assertEqual(staged.read_bytes(), b"unit-fixture-console")
+
+    def test_windows_bundle_requires_separate_console_launcher(self):
+        with self.assertRaisesRegex(ValueError, "requires the console launcher"):
+            stage(self.root, self.editor, self.managed, "windows", "x86_64", "debug")
+        with self.assertRaisesRegex(ValueError, "Console launcher is missing"):
+            stage(self.root, self.editor, self.managed, "windows", "x86_64", "debug", console=self.root / "native/absent.exe")
+        with self.assertRaisesRegex(ValueError, "not a copy of the editor"):
+            stage(self.root, self.editor, self.managed, "windows", "x86_64", "debug", console=self.console(self.editor.read_bytes()))
+        self.assertFalse((self.root / ".egp-data/build").exists())
+
+    def test_linux_bundle_has_no_console_launcher(self):
+        with self.assertRaisesRegex(ValueError, "Only the Windows editor bundle"):
+            stage(self.root, self.editor, self.managed, "linux", "x86_64", "debug", console=self.console())
+        first = self.bundle()
+        receipt = json.loads(Path(first["receipt"]).read_text())
+        self.assertIsNone(receipt["console"])
+        self.assertEqual([row["path"] for row in receipt["artifacts"]][0], "bin/godot")
+        self.assertFalse((Path(first["bundle"]) / "bin/godot.console.exe").exists())
 
     def test_removed_platform_rejected_before_inputs_or_output(self):
         for platform in ("macosx", "darwin", "osx"):
