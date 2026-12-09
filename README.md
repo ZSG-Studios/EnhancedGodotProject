@@ -159,7 +159,7 @@ xmake f -p linux -a x86_64 -m debug \
 xmake build -j"$(getconf _NPROCESSORS_ONLN)" egp-editor
 ```
 
-Use a separate configuration/output namespace for Windows, with `-p windows -a x64`, and its qualified x64 compiler/SDK environment. Windows source builds through the root xmake graph need a short build directory (for example C:\b), because generated-source object paths can exceed the 260-character Windows path limit. Prebuilt release assets are unaffected. Build `egp-base` and `egp-addon-bindings` against the matching editor/API/bundle when preparing an application cohort. No target installs into a live application by default.
+Use a separate configuration/output namespace for Windows, with `-p windows -a x64`, and its qualified x64 compiler/SDK environment. Windows source builds need the checkout path to stay under about 55 characters (for example C:\src\EGP), because object paths can otherwise exceed the 260-character Windows limit. Build `egp-base` and `egp-addon-bindings` against the matching editor/API/bundle when preparing an application cohort. No target installs into a live application by default.
 
 For an existing qualified bundle, the public managed-consumer path can avoid another native/SDK producer:
 
