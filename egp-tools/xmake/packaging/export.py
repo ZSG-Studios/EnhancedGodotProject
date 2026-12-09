@@ -444,6 +444,38 @@ def verify_editor_import(project, composition):
         if sha(project/relative(name)) != digest: raise ValueError('Target Release input changed during editor phase')
 
 
+def offline_feed(path, files, seen):
+    feed=Path(path)
+    if not feed.is_absolute() or not feed.is_dir() or not any(feed.glob('*.nupkg')):
+        raise ValueError('Exact offline package feed required')
+    if not files:
+        raise ValueError('Frozen offline package hash manifest required')
+    package_names=set()
+    for row in files:
+        rel=relative(row['path'])
+        if len(rel.parts)!=1 or rel.suffix!='.nupkg' or rel.name.casefold() in seen:
+            raise ValueError('Invalid/duplicate offline package input')
+        seen.add(rel.name.casefold());package_names.add(rel.name)
+        checked_artifact(dict(path=str(feed/rel),sha256=row['sha256']))
+    if {p.name for p in feed.glob('*.nupkg')}!=package_names:
+        raise ValueError('Unmanifested offline package input')
+    return feed
+
+
+def additional_feeds(request):
+    """Optional extra offline feeds, e.g. the .NET runtime packs for the target."""
+    rows=request.get('additional_nuget_feeds') or []
+    if not isinstance(rows,list) or any(not isinstance(row,dict) or not isinstance(row.get('path'),str) for row in rows):
+        raise ValueError('additional_nuget_feeds must list {path, files} feed directories')
+    seen={relative(row['path']).name.casefold() for row in request.get('nuget_files') or []}
+    return [(offline_feed(row['path'],row.get('files'),seen),row['files']) for row in rows]
+
+
+def missing_packages(text):
+    """Package ids named by NuGet's not-found errors (NU1101/NU1102)."""
+    return sorted(set(re.findall(r'Unable to find package ([A-Za-z0-9_.-]+?)(?:\.? No packages exist| with version)',text)))
+
+
 def plan(request, allow_composition=True):
     r = json.loads(Path(request).read_text())
     if r.get('schema') != 1:
@@ -505,20 +537,8 @@ def plan(request, allow_composition=True):
     if not assembly or not re.fullmatch(r'[A-Za-z0-9_.-]+',assembly.group(1)):
         raise ValueError('Explicit safe Mono assembly name required')
     dotnet=checked_artifact(r['dotnet'])
-    feed=Path(r['nuget_feed'])
-    if not feed.is_absolute() or not feed.is_dir() or not any(feed.glob('*.nupkg')):
-        raise ValueError('Exact offline package feed required')
-    if not r.get('nuget_files'):
-        raise ValueError('Frozen offline package hash manifest required')
-    package_names=set()
-    for row in r['nuget_files']:
-        rel=relative(row['path'])
-        if len(rel.parts)!=1 or rel.suffix!='.nupkg' or rel.name in package_names:
-            raise ValueError('Invalid/duplicate offline package input')
-        package_names.add(rel.name)
-        checked_artifact(dict(path=str(feed/rel),sha256=row['sha256']))
-    if {p.name for p in feed.glob('*.nupkg')}!=package_names:
-        raise ValueError('Unmanifested offline package input')
+    offline_feed(r['nuget_feed'], r.get('nuget_files'), set())
+    additional_feeds(r)
     composition = editor_import_composition(r, allow_composition)
     identity=hashlib.sha256(json.dumps(r,sort_keys=True).encode()).hexdigest()[:24]
     base=data/'tests'/'exported-packages'/identity
@@ -553,8 +573,15 @@ def execute(request):
     for row in r['nuget_files']:
         dest=feed/row['path'];shutil.copyfile(Path(r['nuget_feed'])/row['path'],dest)
         if sha(dest)!=row['sha256']:raise ValueError('Offline package changed during capture: '+row['path'])
+    feeds=[('frozen',feed)]
+    for index,(extra_source,extra_files) in enumerate(additional_feeds(r),1):
+        extra=base/('feed-'+str(index));extra.mkdir()
+        for row in extra_files:
+            dest=extra/row['path'];shutil.copyfile(extra_source/row['path'],dest)
+            if sha(dest)!=row['sha256']:raise ValueError('Offline package changed during capture: '+row['path'])
+        feeds.append(('frozen-'+str(index),extra))
     from xml.sax.saxutils import escape
-    (project/'NuGet.Config').write_text('<configuration><packageSources><clear/><add key="frozen" value="'+escape(str(feed),{'"':'&quot;'})+'"/></packageSources></configuration>\n')
+    (project/'NuGet.Config').write_text('<configuration><packageSources><clear/>'+''.join('<add key="'+key+'" value="'+escape(str(path),{'"':'&quot;'})+'"/>' for key,path in feeds)+'</packageSources></configuration>\n')
     def cfg(value):return json.dumps(str(value))
     presets='[preset.0]\nname='+cfg(p['preset'])+'\nplatform='+cfg('Windows Desktop' if p['target_platform']=='windows' else 'Linux')+'\nrunnable=true\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter=""\nexport_path=""\n[preset.0.options]\ncustom_template/debug='+cfg(p['template'])+'\ncustom_template/release='+cfg(p['template'])+'\nbinary_format/architecture="x86_64"\nbinary_format/embed_pck=false\ndotnet/embed_build_outputs=false\n'
     if p['target_platform']=='windows':presets+='application/modify_resources=false\n'
@@ -577,12 +604,18 @@ def execute(request):
         (base/'commands.json').write_text(json.dumps(commands,indent=2)+'\n')
         text=out.read_text(errors='replace')+'\n'+err.read_text(errors='replace')
         if proc.returncode or re.search(r'^(?:SCRIPT )?ERROR:|error (?:NU|NETSDK|MSB|CS)\d+',text,re.M):
+            # The editor's publish reports restore errors in its MSBuild issue log, not on stdout.
+            for issues in sorted(base.rglob('msbuild_issues.csv')):text+='\n'+issues.read_text(errors='replace')
+            missing=missing_packages(text)
+            if missing:
+                raise RuntimeError('Export phase failed: '+label+'; the offline feeds lack NuGet packages: '+', '.join(missing)
+                                   +'. Add them to nuget_feed/nuget_files, or list a directory that holds them in additional_nuget_feeds; see '+str(base))
             raise RuntimeError('Export phase failed: '+label+'; see '+str(base))
     run('dotnet-version',[p['dotnet'],'--version'])
     dotnet_contract.sdk_version((base/'dotnet-version.stdout.log').read_text())
     run('dotnet-runtimes',[p['dotnet'],'--list-runtimes'])
     dotnet_contract.runtime_list((base/'dotnet-runtimes.stdout.log').read_text())
-    run('consumer-build',[p['dotnet'],'build',str(project/p['csproj']),'-c','Debug','--nologo','--disable-build-servers','-p:UseSharedCompilation=false','-nodeReuse:false','-p:RestoreSources='+str(feed)])
+    run('consumer-build',[p['dotnet'],'build',str(project/p['csproj']),'-c','Debug','--nologo','--disable-build-servers','-p:UseSharedCompilation=false','-nodeReuse:false','-p:RestoreSources='+'%3B'.join(str(path) for _,path in feeds)])
     common=[p['editor'],'--headless','--rendering-method','dummy','--rendering-driver','dummy','--audio-driver','Dummy','--path',str(project)]
     run('import',common+['--editor','--import'])
     verify_editor_import(project, p.get('editor_import_composition'))

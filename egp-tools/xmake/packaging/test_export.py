@@ -164,5 +164,29 @@ class NativeExportChecks(unittest.TestCase):
             self.verify_for_platform(expected+[dict(path='Example.dll',sha256='a'*64)],expected,'windows')
 
 
+    def test_additional_feed_is_manifest_bound(self):
+        request, _, _ = self.candidate('linux','debug')
+        pack = self.artifact('packs/microsoft.netcore.app.runtime.linux-x64.11.0.0.nupkg','SYNTHETIC PACK')
+        row = dict(path=str(self.root/'packs'),files=[dict(path=Path(pack['path']).name,sha256=pack['sha256'])])
+        request['additional_nuget_feeds'] = [row]
+        self.artifact('request.json',json.dumps(request))
+        self.plan()
+        self.artifact('packs/unlisted.nupkg','SYNTHETIC UNLISTED')
+        with self.assertRaisesRegex(ValueError,'Unmanifested offline package input'):
+            self.plan()
+        (self.root/'packs/unlisted.nupkg').unlink()
+        request['additional_nuget_feeds'] = [dict(row,files=[dict(path=Path(pack['path']).name,sha256='0'*64)])]
+        self.artifact('request.json',json.dumps(request))
+        with self.assertRaisesRegex(ValueError,'Missing/changed physical artifact'):
+            self.plan()
+
+    def test_missing_packages_are_named(self):
+        text = ('error,/x/p.csproj,0,0,NU1101,Unable to find package Microsoft.NETCore.App.Runtime.linux-x64. No packages exist with this id in source(s): frozen,/x/p.csproj\n'
+                'p.csproj : error NU1102: Unable to find package Example.Pack with version (>= 2.0.0)\n'
+                'error NU1101: Unable to find package Microsoft.NETCore.App.Runtime.linux-x64. No packages exist with this id in source(s): frozen\n')
+        self.assertEqual(EXPORT.missing_packages(text),['Example.Pack','Microsoft.NETCore.App.Runtime.linux-x64'])
+        self.assertEqual(EXPORT.missing_packages('error CS0103: unrelated'),[])
+
+
 if __name__ == '__main__':
     unittest.main()

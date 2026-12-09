@@ -13,6 +13,31 @@ Prepare a complete schema-1 request with:
 
 Each artifact descriptor supplies its absolute `path` and `sha256`; preserve additional profile/source fields required by the verifier. Keep prepared projects separate from generated caches. Project settings must declare the Mono assembly and NoFocus. A template version label or exit zero cannot replace the matching producer and compatibility receipts.
 
+### .NET runtime packs
+
+The export publishes a self-contained application, so restore needs the .NET runtime packs for the target: `Microsoft.NETCore.App.Runtime.<rid>` and `Microsoft.AspNetCore.App.Runtime.<rid>` at the runtime baseline (11.0.0), where `<rid>` is `linux-x64` or `win-x64`. EGP does not ship Microsoft's packs. Download them from nuget.org, or copy them from a machine that has restored them, and supply them offline in one of two ways:
+
+- add the `.nupkg` files to `nuget_feed` and list them in `nuget_files`; or
+- keep them in a separate directory and list it in `additional_nuget_feeds`:
+
+```json
+"additional_nuget_feeds": [
+  {
+    "path": "ABSOLUTE_RUNTIME_PACK_DIRECTORY",
+    "files": [
+      {"path": "microsoft.netcore.app.runtime.linux-x64.11.0.0.nupkg", "sha256": "PACK_SHA256"},
+      {"path": "microsoft.aspnetcore.app.runtime.linux-x64.11.0.0.nupkg", "sha256": "PACK_SHA256"}
+    ]
+  }
+]
+```
+
+Each additional feed follows the same rules as `nuget_feed`: an absolute directory, every `.nupkg` in it listed with its hash, and no file name repeated across feeds. If a package is missing from every feed, the export stops with an error that names the missing package ids.
+
+### NoFocus
+
+`project.godot` must set `display/window/size/no_focus=true`. `export.py` produces packages for automated validation, which run on shared hosts and must not take keyboard focus. For a game you ship, export from the editor instead; it has no such requirement.
+
 Replace `REQUEST_JSON` with the actual request file:
 
 ```sh
