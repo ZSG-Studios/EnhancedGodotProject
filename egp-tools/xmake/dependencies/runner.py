@@ -15,6 +15,7 @@ import re
 
 sys.dont_write_bytecode = True
 from provenance import source_receipt, cache_input, verify_dependency, qualify_source
+from acquire import materialize
 from recipes import audio, optional, physics
 
 
@@ -208,6 +209,11 @@ def execute(args):
     if args.library not in all_recipes:
         raise ValueError(f'no standalone vendor recipe for {args.library}; available: {", ".join(sorted(all_recipes))}')
     recipe = all_recipes[args.library]
+    if args.fetch_dependencies:
+        # The only command that may use the network. Builds stay offline.
+        for dep in recipe.get('requires', []):
+            print(json.dumps(materialize(root,data_root,dep,network=True),sort_keys=True))
+        return
     source = root / recipe['source']
     entry = next((e for e in catalog['libraries'] if e['source'] == recipe['source']),
                  {'source_sha256':recipe.get('source_sha256')})
@@ -258,7 +264,10 @@ def execute(args):
         if args.plan:
             options[dep['cmake_option']] = str(dep_source)
             continue
+        # Offline: extract the pinned archive from the cache when the source is absent.
+        acquired=materialize(root,data_root,dep)
         dep_source,qualified=verify_dependency(root,data_root,dep)
+        qualified['acquisition']=acquired['action']
         dependency_inputs[dep['name']]=dep_source
         dependency_receipts.append(qualified)
         # Dependencies are also copied; native configure never sees a writable live vendor tree.
@@ -424,7 +433,8 @@ def execute(args):
                 raise ValueError('live vendor input changed during build; acceptance invalid')
             for dep in recipe.get('requires',[]):
                 _,after_dep=verify_dependency(root,data_root,dep)
-                if after_dep!=next(r for r in dependency_receipts if r['name']==dep['name']):
+                before_dep={k:v for k,v in next(r for r in dependency_receipts if r['name']==dep['name']).items() if k!='acquisition'}
+                if after_dep!=before_dep:
                     raise ValueError('pinned dependency input changed during build')
             if recipe.get('consumer_defines'):
                 exports='\n'.join(p.read_text(encoding='utf-8') for p in prefix.rglob('*Targets.cmake'))
@@ -453,7 +463,7 @@ def execute(args):
 
 def adapter_hash():
     here = Path(__file__).parent
-    paths = [here/'runner.py',here/'provenance.py',*sorted((here/'recipes').glob('*.py'))]
+    paths = [here/'runner.py',here/'provenance.py',here/'acquire.py',*sorted((here/'recipes').glob('*.py'))]
     digest = hashlib.sha256()
     for p in paths: digest.update(p.read_bytes())
     return digest.hexdigest()
@@ -480,6 +490,8 @@ def main():
         help='Host root mapped out of compiled vendor paths (workspace, generated root, build directory)')
     parser.add_argument('--result')
     parser.add_argument('--plan',action='store_true',help='resolve immutable build identity without writing/building')
+    parser.add_argument('--fetch-dependencies',action='store_true',
+        help='download (when absent), verify and extract the pinned dependency archives of this library, then exit; builds never download')
     args=parser.parse_args()
     if args.arch == 'x64': args.arch = 'x86_64'
     if args.runtime is None:

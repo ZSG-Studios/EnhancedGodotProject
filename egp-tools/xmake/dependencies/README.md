@@ -42,7 +42,7 @@ present in this checkout; the bridge is the actual current integration seam.
 | box2d, box3d | Copied vendor CMake/Ninja | Existing hash-matched source, CMake, Ninja, native compiler |
 | opus | Copied vendor CMake/Ninja | Same; DRED/OSCE/Deep PLC remain off |
 | glaze | Copied headers | Hash-matched source |
-| fastnoise2 | Copied vendor CMake/Ninja | Exact clean FastSIMD cache revision from inventory; offline CPM |
+| fastnoise2 | Copied vendor CMake/Ninja | Exact FastSIMD revision, extracted by the build from its pinned archive; offline CPM |
 
 FastNoise accepts the exact clean FastSIMD checkout or the explicitly qualified
 exact-commit archive plus its provenance receipt. Archive acceptance verifies
@@ -55,6 +55,36 @@ producer receipts must qualify all three ordered transitive targets (FastNoise,
 FastSIMD_FastNoise, FastSIMD); `attach` consumes actual installed archive paths.
 An interface-only target is accepted only from the vendor's installed export.
 An absent pin/tool fails before configure, without network acquisition.
+
+### FastSIMD acquisition
+
+The FastNoise2 recipe pins the FastSIMD commit, the sha256 of its exact-commit
+archive, and the sha256 and file count of the extracted tree. `acquire.py` uses
+those pins; nothing is extracted by hand.
+
+- **Build (always offline).** When `cache/fastsimd/<revision>` is absent, the
+  build checks `cache/fastsimd-archives/<revision>/FastSIMD.tar.gz` against the
+  pinned digest, checks the commit recorded in the archive, extracts it, checks
+  the complete tree, and writes the provenance receipt. It then builds as usual.
+  With no archive in the cache it stops before configure and names the path,
+  URL and digest it needs. It never downloads.
+- **Fetch (the one networked command).** Run this once on a host with network
+  access. It downloads the pinned archive when absent, then verifies and extracts
+  it. A download with another digest is discarded.
+
+  ```text
+  python egp-tools/xmake/dependencies/runner.py fastnoise2 --root <workspace> \
+      [--data-root <generated>/.egp-data] --fetch-dependencies
+  ```
+- **Offline host.** Copy `FastSIMD.tar.gz` (sha256
+  `1bd7a8617bc6583baccad45e0e8100a2b2bcbb37e85e9fc8d9dbf226052a0b79`) to
+  `<generated>/.egp-data/cache/fastsimd-archives/<revision>/`. The build does the
+  rest. A cache in the source root's `.egp-data` is read when the generated root
+  has none; new files are written only under the generated root.
+
+An existing `cache/fastsimd/<revision>` directory is never replaced. It must
+still qualify as a clean exact Git checkout or through a receipt whose digests
+equal the recipe pins.
 
 The qualified pin exports one static FastNoise archive containing its FastSIMD
 object inputs and two interface-only transitive targets. Producer receipts

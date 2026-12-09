@@ -130,8 +130,10 @@ def main():
     fastsimd_cache=root/'.egp-data/cache/fastsimd/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a'
     fastsimd_proof=root/'.egp-data/cache/fastsimd-provenance/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a.json'
     fastsimd_qualified=json.loads(fastsimd_proof.read_text()) if fastsimd_proof.is_file() else {}
+    # Pins committed in the recipe are authoritative; a cache receipt is optional.
+    fastsimd_pin=next((d for d in native_recipes.get('fastnoise2',{}).get('requires',[]) if d['name']=='FastSIMD'),{})
     result={'schema_version':1,'hash_algorithm':'sha256 over sorted file-kind/NUL/relative-path/NUL/file-sha256/newline; excludes .git and explicit per-row excluded_generated_files',
-        'network':'disabled; explicit exact-pin acquisition requires coordinator assignment',
+        'network':'disabled during builds; runner.py --fetch-dependencies is the only acquisition command and keeps only recipe-pinned archive bytes',
         'provenance':'Local content receipts; root/GDE Git metadata missing; no revision fabricated.',
         'engine_pin_document':'egp-engine/thirdparty/README.md',
         'libraries':libraries,
@@ -140,9 +142,9 @@ def main():
              'note':'Current first-party parent adds live snapshot bridge to Box3D library; compile with same vendor C flags/defines/private src includes. No disposable patch exists in this checkout.'}],
         'external_pinned_inputs':[{'id':'fastsimd','revision':'f7e9ce6fca475731c0a3c115ec29dcfd36886b2a','present':fastsimd_cache.is_dir(),
              'source':fastsimd_cache.relative_to(root).as_posix(),
-             'archive_url':fastsimd_qualified.get('url'),
-             'archive_sha256':fastsimd_qualified.get('archive_sha256'),
-             'source_tree_sha256':fastsimd_qualified.get('source_tree_sha256'),
+             'archive_url':(fastsimd_pin['url'].removesuffix('.git')+'/archive/'+fastsimd_pin['revision']+'.tar.gz') if fastsimd_pin.get('archive_sha256') else fastsimd_qualified.get('url'),
+             'archive_sha256':fastsimd_pin.get('archive_sha256') or fastsimd_qualified.get('archive_sha256'),
+             'source_tree_sha256':fastsimd_pin.get('source_tree_sha256') or fastsimd_qualified.get('source_tree_sha256'),
              'qualification_receipt':fastsimd_proof.relative_to(root).as_posix() if fastsimd_proof.is_file() else None,
              'pin_source':'egp-gde/gde-fastnoise2/FastNoise2/src/CMakeLists.txt'}]}
     publish_inventory(output, result)

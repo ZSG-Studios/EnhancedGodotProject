@@ -1,4 +1,7 @@
-"""Deterministic byte receipts for local vendor inputs; never contact a remote."""
+"""Deterministic byte receipts for local vendor inputs; never contact a remote.
+
+acquire.py owns extraction and the one explicit download command.
+"""
 import hashlib
 import os
 import json
@@ -87,6 +90,10 @@ def verify_dependency(root, data_root, dep):
                 or hashlib.sha256(archive.read_bytes()).hexdigest()!=proof.get('archive_sha256')
                 or observed['sha256']!=proof.get('source_tree_sha256')):
             raise ValueError(f'{dep["name"]} exact-commit archive provenance/source hash mismatch')
+        # Pins committed in the recipe outrank a receipt found in a cache.
+        for field in ('archive_sha256','source_tree_sha256'):
+            if dep.get(field) and proof.get(field)!=dep[field]:
+                raise ValueError(f'{dep["name"]} {field} differs from the pinned recipe value {dep[field]}')
     if not git_verified and not proof:
         raise ValueError(f'{dep["name"]} needs genuine clean exact Git input or qualified exact-commit archive receipt; never fabricate Git metadata: {source}')
     return source, {'name':dep['name'],'revision':dep['revision'],'url':dep.get('url'),
