@@ -141,6 +141,20 @@ def windows_pathmap_override(entries, lang):
             f'endif()\n')
 
 
+_WINDOWS_ABSOLUTE = re.compile(r'^[A-Za-z]:[\\/]')
+
+
+def cmake_value(value, plat):
+    """Spell Windows absolute paths with forward slashes on the CMake command line.
+    Projects may write a cache path verbatim into generated CMake code (FastSIMD's
+    try_compile does), where a backslash starts an escape sequence. CMake accepts
+    forward slashes for every path on Windows. Build identity keeps the original value."""
+    value = str(value)
+    if plat == 'windows' and _WINDOWS_ABSOLUTE.match(value):
+        return value.replace('\\', '/')
+    return value
+
+
 def owner_alive(holder):
     """True/False when the lock owner runs on this host, None when it cannot be judged."""
     if holder.get('host') != platform.node() or not isinstance(holder.get('pid'), int):
@@ -453,7 +467,7 @@ def execute(args):
                     common['CMAKE_PROJECT_Opus_INCLUDE'] = str(hook)
                     receipt['target_runtime_override']['hook'] = str(hook)
                 run([cmake,'-S',str(snapshot),'-B',str(build),'-G','Ninja']+
-                    [f'-D{k}={v}' for k,v in sorted(common.items())],log,receipt['commands'])
+                    [f'-D{k}={cmake_value(v, args.plat)}' for k,v in sorted(common.items())],log,receipt['commands'])
                 run([cmake,'--build',str(build),'--parallel',str(args.jobs)],log,receipt['commands'])
                 run([cmake,'--install',str(build),'--prefix',str(prefix)],log,receipt['commands'])
             elif recipe['backend'] == 'pinned-sdk':
