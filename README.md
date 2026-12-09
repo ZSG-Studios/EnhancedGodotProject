@@ -174,7 +174,7 @@ xmake f -p linux -a x86_64 -m debug \
 xmake build -j"$(getconf _NPROCESSORS_ONLN)" egp-project
 ```
 
-The receipt must authenticate the selected editor and current SDK package family. Same-version package caches are isolated and their extracted compiler inputs are checked. Changing a package, native API, selected addon or prepared consumer requires a new input identity and the affected checks.
+The receipt must authenticate the selected editor and current SDK package family. Same-version package caches are isolated and their extracted compiler inputs are checked. Source builds of the managed addons that use the qualified Friflo export (`egp_managed_friflo_input=qualified-export`) restore NuGet packages only from the build's local package feed (`<managed output>/feed`). Seed that feed with the Friflo third-party packages before building; otherwise restore fails with NU1101. Prebuilt release assets are unaffected. Changing a package, native API, selected addon or prepared consumer requires a new input identity and the affected checks.
 
 Template profiles use `egp_engine_target=template_debug` with debug mode or `template_release` with release mode. Their genuine outputs, selected platform dependencies and managed package closure enter the export receipt. A native template build alone is not an exported application's runtime acceptance.
 
