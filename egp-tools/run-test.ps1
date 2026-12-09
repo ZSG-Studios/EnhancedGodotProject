@@ -43,6 +43,13 @@ if (-not $SkipBuild) {
         !(Test-Path -LiteralPath $scenePath -PathType Leaf)) { throw 'Built scratch project does not contain the selected scene.' }
   } catch { Write-Warning $_; exit 3 }
 }
+# ValidationOnly.targets compiles these fixtures out without their optional addons; report that as blocked, not as a missing class.
+$optionalFixtures = @{ 'tests/test_generated_bindings.tscn' = @('gde_glaze', 'gde_fastnoise2') }
+$sceneKey = $scenePath.Substring($projectPrefix.Length).Replace('\', '/')
+if ($optionalFixtures.ContainsKey($sceneKey)) {
+  $absent = @($optionalFixtures[$sceneKey] | Where-Object { !(Test-Path -LiteralPath (Join-Path $project "addons/$_/bin/$_.gdextension") -PathType Leaf) })
+  if ($absent.Count -gt 0) { Write-Warning "BLOCKED: $sceneKey requires optional addons absent from the project: $($absent -join ', ')"; exit 77 }
+}
 $engine = & (Join-Path $PSScriptRoot 'xmake/docs/resolve-runtime-editor.ps1') -EditorPath $EditorPath -Workspace $root
 if (!(Test-Path -LiteralPath $engine -PathType Leaf)) { throw "Matching EGP editor is missing; pass -EditorPath: $engine" }
 if (-not $LogPath) {

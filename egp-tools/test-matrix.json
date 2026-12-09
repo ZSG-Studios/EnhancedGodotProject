@@ -69,7 +69,9 @@
       "id": "duckdb",
       "scene": "res://tests/gameplay_libraries/test_duckdb_level.tscn",
       "optional": true,
-      "extension": "res://addons/gde_duckdb/bin/gde_duckdb.gdextension"
+      "extension": "res://addons/gde_duckdb/bin/gde_duckdb.gdextension",
+      "platforms": ["windows"],
+      "platformContract": "egp-gde/xmake/duckdb.lua qualify(): the pinned DuckDB SDK is Windows x64 only; Linux is unsupported (egp-gde/gde-duckdb/README.md)."
     },
     {
       "id": "glaze-codec",

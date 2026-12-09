@@ -120,6 +120,12 @@ foreach ($entry in $manifest.cases) {
       ($entry.extension -and $entry.extension -cnotmatch '^res://addons/(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)+[A-Za-z0-9_][A-Za-z0-9_.-]*\.gdextension$')) {
     throw "Invalid test matrix entry: $($entry.id)"
   }
+  # An authored platform scope (e.g. a Windows-only vendor SDK) must cite its contract and stay optional.
+  if ($entry.Contains('platforms') -and (!$entry.optional -or @($entry.platforms).Count -eq 0 -or
+      @($entry.platforms | Where-Object { $_ -cnotin 'linux','windows' }).Count -or
+      $entry.platformContract -isnot [string] -or [string]::IsNullOrWhiteSpace($entry.platformContract))) {
+    throw "Invalid platform scope for test matrix entry: $($entry.id)"
+  }
   $registered.Add($entry.id, $entry)
 }
 if ($List) {
@@ -184,7 +190,7 @@ New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
 Write-Host "Test matrix logs: $logRoot"
 
 $summary = [ordered]@{
-  version = 1; runId = $runId; project = $project; seed = $Seed
+  version = 1; runId = $runId; project = $project; seed = $Seed; platform = ($IsWindows ? 'windows' : 'linux')
   candidate = $null
   lifecyclePolicy = $lifecyclePolicy
   lifecycleHelperSha256 = (Get-FileHash -LiteralPath $lifecycleHelper -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -388,6 +394,9 @@ function Complete-Role($child, $test, [string]$mode, [string]$token) {
   if ($result.status -eq 'passed' -and $result.passed -lt 1) { throw "The $($child.role) role passed without asserting anything." }
   if ($result.status -eq 'skipped' -and (!$test.optional -or [string]::IsNullOrWhiteSpace($result.message))) {
     throw "Unexpected skip from the $($child.role) role. $($result.message)"
+  }
+  if ($test.Contains('platforms') -and $summary.platform -cnotin $test.platforms -and $result.status -ne 'skipped') {
+    throw "The $($test.id) case ran on an unsupported platform ($($summary.platform)). $($test.platformContract)"
   }
   if ($RequireAddonCoverage -and $test.extension) {
     $absent = $test.id -cin $addonCoverage.absentOptional

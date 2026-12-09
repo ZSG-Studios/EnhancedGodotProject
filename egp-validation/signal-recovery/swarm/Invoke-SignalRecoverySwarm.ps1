@@ -2,6 +2,8 @@
 [CmdletBinding(DefaultParameterSetName='Package')]
 param(
     [Parameter(Mandatory, ParameterSetName='Package')][string]$GameExecutable,
+    [Parameter(ParameterSetName='Package')][string]$PreparedProject,
+    [Parameter(ParameterSetName='Package')][switch]$Quick,
     [Parameter(Mandatory, ParameterSetName='Attach')][string]$AttachHostLog,
     [Parameter(ParameterSetName='Attach')][ValidateRange(1,65535)][int]$HostPort,
     [Parameter(Mandatory, ParameterSetName='SelfTest')][switch]$SelfTest,
@@ -10,6 +12,7 @@ param(
     [ValidateRange(0,248)][int]$Churn=16,
     [ValidateRange(0,2147483647)][int]$Seed=1729,
     [ValidateRange(20,300)][int]$TimeoutSeconds=90,
+    [ValidateRange(1,1800)][int]$SetupTimeoutSeconds=120,
     [Parameter(ParameterSetName='Attach')][switch]$KeepHumanProxy,
     [Parameter(ParameterSetName='Attach')][switch]$HoldAtCapacity,
     [string]$RunDirectory
@@ -18,6 +21,19 @@ param(
 $ErrorActionPreference='Stop'
 if($HoldAtCapacity -and $KeepHumanProxy){throw 'Choose one interactive hold mode.'}
 if($HoldAtCapacity -and !$PSBoundParameters.ContainsKey('Churn')){$Churn=0}
+$botCount=if($Quick){2}else{249}
+$occupied=$botCount+1
+if($Quick){
+    if(!$PSBoundParameters.ContainsKey('Impaired')){$Impaired=1}
+    if(!$PSBoundParameters.ContainsKey('Churn')){$Churn=1}
+    if($Impaired -gt $botCount -or $Churn -ge $botCount){throw 'Quick uses two bots. Choose at most two impaired bots and one reconnect.'}
+}
+if($PreparedProject){
+    $PreparedProject=(Resolve-Path -LiteralPath $PreparedProject).Path
+    foreach($inputFile in 'project.godot','demos/egp_demo/egp_demo.tscn'){
+        if(!(Test-Path -LiteralPath (Join-Path $PreparedProject $inputFile) -PathType Leaf)){throw "Prepared project lacks $inputFile"}
+    }
+}
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $run=if($RunDirectory){[IO.Path]::GetFullPath($RunDirectory,$root)}else{
     Join-Path $root ('.egp-data/logs/signal-swarm/'+[guid]::NewGuid().ToString('N'))
@@ -29,13 +45,6 @@ if(!$run.StartsWith($root+[IO.Path]::DirectorySeparatorChar,[StringComparison]::
 New-Item -ItemType Directory -Path $run | Out-Null
 Write-Host "Signal Recovery swarm logs are in $run"
 $artifacts=Join-Path $run 'build'
-$project=Join-Path $PSScriptRoot 'SignalRecoverySwarm.csproj'
-& dotnet build $project -c Release --artifacts-path $artifacts --configfile (Join-Path $PSScriptRoot 'NuGet.Config') --disable-build-servers -p:NuGetAudit=false *> "$run/build.log"
-if($LASTEXITCODE){throw "Swarm build failed. See $run/build.log"}
-$botAssembly=Join-Path $artifacts 'bin/SignalRecoverySwarm/release/SignalRecoverySwarm.dll'
-& dotnet $botAssembly --self-test *> "$run/self-test.log"
-if($LASTEXITCODE){throw "Socket-free checks failed. See $run/self-test.log"}
-
 $owned=[Collections.Generic.List[object]]::new()
 function Start-TestChild([string]$Name,[string]$Executable,[string]$Folder,[string[]]$Arguments,[bool]$Godot){
     $info=[Diagnostics.ProcessStartInfo]::new($Executable)
@@ -45,6 +54,11 @@ function Start-TestChild([string]$Name,[string]$Executable,[string]$Folder,[stri
     $info.RedirectStandardOutput=$true
     $info.RedirectStandardError=$true
     if($Godot){
+        foreach($kind in 'DATA','CACHE','CONFIG'){
+            $state=Join-Path $run "$Name-userdata/$kind"
+            New-Item -ItemType Directory -Path $state -Force | Out-Null
+            $info.Environment["XDG_${kind}_HOME"]=$state
+        }
         $info.Environment['APPDATA']=Join-Path $run "$Name-userdata/roaming"
         $info.Environment['LOCALAPPDATA']=Join-Path $run "$Name-userdata/local"
         New-Item -ItemType Directory -Path $info.Environment['APPDATA'],$info.Environment['LOCALAPPDATA'] -Force | Out-Null
@@ -74,8 +88,10 @@ function Save-Json($Value,[string]$Path){
     [IO.File]::Move($temp,$Path,$true)
 }
 function Start-Demo([string]$Name,[string]$Argument){
-    Start-TestChild $Name $game $gameDir @('--headless','--log-file',(Join-Path $run "$Name.engine.log"),
-        '--','--demo-swarm','--demo-swarm-report',$Argument) $true
+    $argsList=@('--headless','--rendering-method','dummy','--rendering-driver','dummy','--log-file',(Join-Path $run "$Name.engine.log"))
+    if($PreparedProject){$argsList+=@('--path',$PreparedProject,'res://demos/egp_demo/egp_demo.tscn')}
+    $argsList+=@('--','--demo-swarm','--demo-swarm-report',$Argument)
+    Start-TestChild $Name $game $gameDir $argsList $true
 }
 function Host-Reports($Lines,[switch]$SkipMalformed){
     foreach($line in $Lines){
@@ -96,13 +112,19 @@ function Host-Reports($Lines,[switch]$SkipMalformed){
 }
 
 function Assert-LinkMetrics(){
-    if($links.average.bots -ne (249-$Impaired) -or $links.impaired.bots -ne $Impaired -or
+    if($links.seed -ne $Seed -or $links.average.bots -ne ($botCount-$Impaired) -or $links.impaired.bots -ne $Impaired -or
        $links.average.rttSamples -ne $links.average.bots -or $links.impaired.rttSamples -ne $links.impaired.bots -or
-       ($Impaired -gt 0 -and $Impaired -lt 249 -and $links.impaired.meanRttMs -le $links.average.meanRttMs)){
+       ($Impaired -gt 0 -and $Impaired -lt $botCount -and $links.impaired.meanRttMs -le $links.average.meanRttMs)){
         throw "The measured link cohorts did not match the requested profiles. See $run"
     }
-    if($Mode -eq 'Dedicated' -and (!$links.humanProxy -or $links.humanProxy.toHost.forwarded -eq 0 -or
-       $links.humanProxy.fromHost.forwarded -eq 0)){throw "The dedicated human used no proxy traffic. See $run"}
+    foreach($cohort in $links.average,$links.impaired){
+        if($cohort.bots -gt 0 -and !($cohort.toHost.forwarded -gt 0 -and $cohort.fromHost.forwarded -gt 0 -and $cohort.meanRttMs -gt 0)){
+            throw "Active bot cohort lacks bidirectional traffic or measured RTT. See $run"
+        }
+    }
+    if($Mode -eq 'Dedicated' -and !($links.humanProxy.toHost.forwarded -gt 0 -and $links.humanProxy.fromHost.forwarded -gt 0)){
+        throw "The dedicated human used no bidirectional proxy traffic. See $run"
+    }
 }
 
 function Read-AttachedLines($Reader,$State,[char[]]$Buffer){
@@ -152,6 +174,60 @@ function Test-AttachedLogReader(){
     'Attached log framing and strict stdout checks passed.'
 }
 
+function Invoke-DotnetSetup([string]$Name,[string[]]$Arguments){
+    $info=[Diagnostics.ProcessStartInfo]::new($dotnet)
+    $info.UseShellExecute=$false
+    $info.RedirectStandardOutput=$true
+    $info.RedirectStandardError=$true
+    foreach($argument in $Arguments){$info.ArgumentList.Add($argument)}
+    $stdout=[IO.File]::Open("$run/$Name.log",'CreateNew','Write','ReadWrite')
+    $stderr=$process=$null
+    $copies=@()
+    try {
+        $stderr=[IO.File]::Open("$run/$Name.stderr.log",'CreateNew','Write','ReadWrite')
+        $process=[Diagnostics.Process]::Start($info)
+        $copies=@($process.StandardOutput.BaseStream.CopyToAsync($stdout); $process.StandardError.BaseStream.CopyToAsync($stderr))
+        if(!$process.WaitForExit($SetupTimeoutSeconds*1000)){throw "$Name exceeded $SetupTimeoutSeconds seconds. See $run"}
+        if($process.ExitCode -ne 0){throw "$Name failed (exit $($process.ExitCode)). See $run"}
+    }finally{
+        try {
+            if($process){
+                if(!$process.HasExited){
+                    try { $process.Kill($true) } catch [InvalidOperationException] { if(!$process.HasExited){throw} }
+                }
+                if(!$process.WaitForExit(5000)){throw "Could not stop $Name PID $($process.Id)."}
+                if($copies.Count -and ![Threading.Tasks.Task]::WaitAll($copies,5000)){throw "Timed out draining $Name logs."}
+            }
+        }finally{
+            if($process){$process.Dispose()}
+            if($stderr){$stderr.Dispose()}
+            $stdout.Dispose()
+        }
+    }
+}
+try {
+    $dotnet=(Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
+    if($PSCmdlet.ParameterSetName -eq 'Package'){
+        $game=(Resolve-Path -LiteralPath $GameExecutable).Path
+        if(!(Test-Path -LiteralPath $game -PathType Leaf)){throw "Game executable is missing: $game"}
+    }
+    $project=Join-Path $PSScriptRoot 'SignalRecoverySwarm.csproj'
+    $gameSource=if($PreparedProject){$PreparedProject}else{Join-Path $root 'egp-project'}
+    $liteNet=(Resolve-Path -LiteralPath (Join-Path $gameSource 'addons/gde_litenet/managed/LiteNetLib.dll')).Path
+    $protocol=(Resolve-Path -LiteralPath (Join-Path $gameSource 'demos/egp_demo/DemoSwarmProtocol.cs')).Path
+    Save-Json @{
+        sourceProject=$gameSource; liteNet=@{path=$liteNet;sha256=(Get-FileHash -LiteralPath $liteNet).Hash};
+        protocol=@{path=$protocol;sha256=(Get-FileHash -LiteralPath $protocol).Hash}
+    } "$run/bot-inputs.json"
+    Invoke-DotnetSetup 'build' @('build',$project,'-c','Release','--artifacts-path',$artifacts,'--configfile',(Join-Path $PSScriptRoot 'NuGet.Config'),
+        '--disable-build-servers','-p:NuGetAudit=false',"-p:LiteNetAssembly=$liteNet","-p:SwarmProtocolSource=$protocol")
+    $botAssembly=Join-Path $artifacts 'bin/SignalRecoverySwarm/release/SignalRecoverySwarm.dll'
+    Invoke-DotnetSetup 'self-test' @($botAssembly,'--self-test')
+}catch{
+    Save-Json @{status='failed'; phase='setup'; error=$_.Exception.Message; children=@()} "$run/summary.json"
+    throw
+}
+
 if($SelfTest){
     Get-Content "$run/self-test.log"
     Test-AttachedLogReader
@@ -180,12 +256,13 @@ $closedTick=-1
 $peak=$null
 $latest=$null
 $links=$null
-$game=$null
 $gameDir=$null
+$clientObservation=$null
+$pendingSummary=$null
+$failure=$null
 $cancel=Join-Path $run 'cancel-bots'
 try {
     if($PSCmdlet.ParameterSetName -eq 'Package'){
-        $game=(Resolve-Path -LiteralPath $GameExecutable).Path
         $gameDir=Split-Path -Parent $game
         $serverRole=if($Mode -eq 'Dedicated'){'--demo-dedicated=0'}else{'--demo-host=0'}
         $server=Start-Demo 'host' $serverRole
@@ -216,18 +293,17 @@ try {
                 $boundPort=[int]$sample.udpPort
                 $ready=$true
                 Save-Json $sample "$run/host-ready.json"
-                $dotnet=(Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
-                $botArguments=@($botAssembly,'--port',"$boundPort",'--bots','249',
+                $botArguments=@($botAssembly,'--port',"$boundPort",'--bots',"$botCount",
                     '--impaired',"$Impaired",'--churn',"$Churn",'--seed',"$Seed",'--with-human',
                     '--timeout-seconds',"$TimeoutSeconds",'--cancel-file',$cancel)
                 if($Mode -eq 'Dedicated'){$botArguments+=@('--human-proxy')}
                 if($HoldAtCapacity){$botArguments+=@('--hold-at-capacity')}
                 $bots=Start-TestChild 'bots' $dotnet $root $botArguments $false
             }elseif(!$saturated -and $Mode -eq 'Dedicated' -and $sample.occupied -ne $sample.bots){
-                throw 'A human connected before the 249-bot saturation marker.'
+                throw 'A human connected before the bot fleet was ready.'
             }
-            if($saturated -and $sample.bots -eq 249 -and $sample.occupied -eq 250 -and
-               $sample.botsWithInput -eq 249 -and $sample.inputPackets -ge 249 -and $sample.entities -ge 32768){
+            if($saturated -and $sample.bots -eq $botCount -and $sample.occupied -eq $occupied -and
+               $sample.botsWithInput -eq $botCount -and $sample.inputPackets -ge $botCount -and $sample.entities -ge 32768){
                 $peak=$sample
             }
         }
@@ -247,20 +323,20 @@ try {
                     Save-Json $data "$run/human-proxy-ready.json"
                 }
                 'SATURATED' {
-                    if(!$overflowRejected -or $data.bots -ne 249 -or $data.uniquePeerIds -ne 249 -or
-                       $data.uniquePorts -ne 249 -or $data.uniqueServerEndpoints -ne 249 -or $data.moved -ne 249){throw 'The bot capacity or movement proof failed.'}
+                    if((!$Quick -and !$overflowRejected) -or $data.bots -ne $botCount -or $data.uniquePeerIds -ne $botCount -or
+                       $data.uniquePorts -ne $botCount -or $data.uniqueServerEndpoints -ne $botCount -or $data.moved -ne $botCount){throw 'The bot capacity or movement proof failed.'}
                     $saturated=$true
                     if($Mode -eq 'Dedicated' -and !$humanProxyPort){throw 'Human relay is absent.'}
-                    Save-Json @{hostPort=$boundPort; humanProxyPort=$humanProxyPort; bots=249; role=$Mode} "$run/saturated.json"
+                    Save-Json @{hostPort=$boundPort; humanProxyPort=$humanProxyPort; bots=$botCount; role=$Mode} "$run/saturated.json"
                     if($server -and $Mode -eq 'Dedicated'){
                         $human=Start-Demo 'human' "--demo-join=$humanProxyPort"
                     }
                 }
-                'HUMAN' {$seenHuman=$data.occupied -eq 250 -and $data.seat -eq 0}
-                'VERIFIED' {$verified=$data.bots -eq 249 -and $data.occupied -eq 250 -and $data.moved -eq 249 -and $data.rejoined -eq $Churn}
+                'HUMAN' {$seenHuman=$data.occupied -eq $occupied -and $data.seat -eq 0}
+                'VERIFIED' {$verified=$data.bots -eq $botCount -and $data.occupied -eq $occupied -and $data.moved -eq $botCount -and $data.rejoined -eq $Churn}
                 'LINKS' {$links=$data}
                 'HOLDING' {
-                    $holdReady=$data.bots -eq 249 -and $data.occupied -eq 250
+                    $holdReady=$data.bots -eq $botCount -and $data.occupied -eq $occupied
                 }
                 'CLOSED' {
                     $closed=$true
@@ -272,13 +348,21 @@ try {
         }
 
         if($human){
-            [void]@(Read-Output $human)
+            foreach($line in @(Read-Output $human)){
+                if(!$line.StartsWith('EGP_SWARM ')){continue}
+                $observation=$line.Substring(10) | ConvertFrom-Json -ErrorAction Stop
+                if($observation.role -ceq 'client' -and $observation.fieldFrames -gt 0 -and
+                   $observation.serverTick -gt 0 -and $observation.rxBytes -gt 0 -and $observation.peers -gt 0 -and
+                   $observation.occupied -eq $occupied -and $observation.bots -eq $botCount){
+                    $clientObservation=$observation
+                }
+            }
             if($human.Process.HasExited){throw "Human client exited $($human.Process.ExitCode). See $run"}
         }
         if($HoldAtCapacity -and !$holding -and $holdReady -and $verified -and $seenHuman -and $peak -and $links){
             Assert-LinkMetrics
             $holding=$true
-            Save-Json @{status='passed'; holdAtCapacity=$true; mode=$Mode; udpPort=$boundPort; humanProxyPort=$humanProxyPort;
+            Save-Json @{status='passed'; quick=[bool]$Quick; botCount=$botCount; holdAtCapacity=$true; phase='at-capacity'; cleanupComplete=$false; mode=$Mode; udpPort=$boundPort; humanProxyPort=$humanProxyPort;
                 peak=$peak; links=$links; rejoined=$Churn} "$run/summary.json"
             Write-Host "Accepted 249 bots and one human. All bots remain active. Stop with Ctrl+C or create $cancel."
         }
@@ -286,45 +370,68 @@ try {
             throw "Swarm process exited before graceful cleanup. See $run"
         }
         if($closed -and $latest -and $latest.physicsTick -gt $closedTick -and $latest.bots -eq 0){
-            if(!$verified -or !$seenHuman -or !$peak -or !$links -or
-               ($Mode -eq 'Dedicated' -and (!$links.humanProxy -or $links.humanProxy.toHost.forwarded -eq 0 -or
-                $links.humanProxy.fromHost.forwarded -eq 0))){
-                throw "Swarm acceptance did not complete. See $run"
-            }
+            if(!$verified -or !$seenHuman -or !$peak -or !$links){throw "Swarm acceptance did not complete. See $run"}
+            if($human -and !$clientObservation){throw "Owned human client provided no decoded field frame at occupancy $occupied. See $run"}
             Assert-LinkMetrics
-            if($latest -and $latest.physicsTick -gt $closedTick -and $latest.bots -eq 0 -and ($latest.occupied -eq 1 -or ($HoldAtCapacity -and $latest.occupied -eq 0))){
-                Save-Json @{status='passed'; holdAtCapacity=[bool]$HoldAtCapacity; mode=$Mode; udpPort=$boundPort; humanProxyPort=$humanProxyPort; peak=$peak; links=$links;
-                    afterBotsClosed=$latest; rejoined=$Churn} "$run/summary.json"
-                Write-Host "Passed. Port $boundPort, 249 bots, one human seat and zero bots after cleanup."
+            if($latest.occupied -eq 1 -or ($HoldAtCapacity -and $latest.occupied -eq 0)){
+                $pendingSummary=[ordered]@{status='passed'; quick=[bool]$Quick; botCount=$botCount; holdAtCapacity=[bool]$HoldAtCapacity; mode=$Mode;
+                    udpPort=$boundPort; humanProxyPort=$humanProxyPort; peak=$peak; links=$links; clientObservation=$clientObservation;
+                    afterBotsClosed=$latest; rejoined=$Churn; phase='human-proxy-active'; cleanupComplete=$false}
                 if($KeepHumanProxy -and $humanProxyPort){
+                    Save-Json $pendingSummary "$run/summary.json"
                     Write-Host "Human proxy remains on 127.0.0.1:$humanProxyPort. Stop with Ctrl+C or create $cancel."
                     while(!$bots.Process.HasExited -and !(Test-Path -LiteralPath $cancel)){
                         [void]@(Read-Output $bots)
                         Start-Sleep -Milliseconds 200
                     }
                 }
-                return
+                break
             }
         }
         Start-Sleep -Milliseconds 20
     }
-    throw "Timed out waiting for admission or cleanup. See $run"
+    if(!$pendingSummary){throw "Timed out waiting for admission or cleanup. See $run"}
+}catch{
+    $failure=$_.Exception.Message
+    throw
 }finally{
+    $cleanupErrors=[Collections.Generic.List[string]]::new()
+    $childResults=[Collections.Generic.List[object]]::new()
     if($bots -and !$bots.Process.HasExited){
-        [IO.File]::WriteAllText($cancel,'stop')
-        [void]$bots.Process.WaitForExit(4000)
+        try {
+            [IO.File]::WriteAllText($cancel,'stop')
+            [void]$bots.Process.WaitForExit(4000)
+        }catch{ $cleanupErrors.Add($_.Exception.Message) }
     }
     for($i=$owned.Count-1;$i -ge 0;--$i){
         $child=$owned[$i]
-        if(!$child.Process.HasExited){
-            $child.Process.Kill($true)
-            [void]$child.Process.WaitForExit(5000)
-        }
-        [void]@(Read-Output $child)
-        if($child.Errors.IsCompleted){
+        try {
+            $killed=$false
+            if(!$child.Process.HasExited){
+                try { $child.Process.Kill($true); $killed=$true } catch [InvalidOperationException] { if(!$child.Process.HasExited){throw} }
+            }
+            if(!$child.Process.WaitForExit(5000)){throw "Owned $($child.Name) PID $($child.Process.Id) is still running."}
+            [void]@(Read-Output $child)
+            if(!$child.Errors.Wait(5000)){throw "Timed out draining $($child.Name) stderr."}
             $child.Errors.GetAwaiter().GetResult() | Set-Content -LiteralPath (Join-Path $run "$($child.Name).stderr.log")
-        }
-        $child.Process.Dispose()
+            $childResults.Add([ordered]@{role=$child.Name; pid=$child.Process.Id; exit=$child.Process.ExitCode; stoppedByRunner=$killed})
+            if($pendingSummary -and (($killed -and $child.Name -eq 'bots') -or (!$killed -and $child.Process.ExitCode -ne 0))){
+                throw "Owned $($child.Name) did not exit as expected (exit $($child.Process.ExitCode), forced=$killed)."
+            }
+            $diagnostics=@($child.Log,"$run/$($child.Name).stderr.log","$run/$($child.Name).engine.log") | Where-Object {Test-Path -LiteralPath $_ -PathType Leaf}
+            $engineError=$diagnostics | ForEach-Object {Select-String -LiteralPath $_ -Pattern '^\s*(?:(?:SCRIPT|USER|SHADER) )?ERROR:' | Select-Object -First 1} | Select-Object -First 1
+            if($engineError){throw "$($child.Name) logged $($engineError.Line)"}
+        }catch{ $cleanupErrors.Add($_.Exception.Message) }finally{ $child.Process.Dispose() }
     }
     if($attached){$attached.Dispose()}
+    if($failure -or $cleanupErrors.Count){
+        Save-Json @{status='failed'; mode=$Mode; quick=[bool]$Quick; error=$failure; cleanupErrors=$cleanupErrors; children=$childResults} "$run/summary.json"
+        if(!$failure){throw ($cleanupErrors -join ' | ')}
+    }elseif($pendingSummary){
+        $pendingSummary.phase='finished'
+        $pendingSummary.cleanupComplete=$true
+        $pendingSummary.children=$childResults
+        Save-Json $pendingSummary "$run/summary.json"
+        Write-Host "Passed. Port $boundPort, $botCount bots, one human seat and zero bots after cleanup."
+    }
 }

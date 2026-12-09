@@ -82,6 +82,11 @@ foreach ($entry in $manifest.cases) {
         $entry.optional -isnot [bool] -or $entry.scene -cnotmatch '^res://.+\.tscn$') {
         throw "Invalid manifest case '$($entry.id)'."
     }
+    if ($entry.Contains('platforms') -and (!$entry.optional -or @($entry.platforms).Count -eq 0 -or
+            @($entry.platforms | Where-Object { $_ -cnotin 'linux','windows' }).Count -or
+            $entry.platformContract -isnot [string] -or [string]::IsNullOrWhiteSpace($entry.platformContract))) {
+        throw "Invalid platform scope for manifest case '$($entry.id)'."
+    }
     $cases.Add($entry.id, $entry)
 }
 foreach ($id in $AllowOptionalSkip) {
@@ -135,8 +140,13 @@ foreach ($record in $summaryRecords) {
         $before = $errors.Count
         if (!(Test-Integer $row.elapsedMs 0)) { $errors.Add("Invalid elapsed time for $label.") }
         $skip = $row.status -ceq 'skipped'
-        if ($skip -and ($id -cnotin $AllowOptionalSkip -or $row.reason -isnot [string] -or
+        # An authored manifest platform scope, not a caller waiver, permits skips on the runner-recorded unsupported platform.
+        $platformSkip = $skip -and $cases[$id].Contains('platforms') -and $summary.platform -cin 'linux','windows' -and
+            $summary.platform -cnotin $cases[$id].platforms -and ($null -eq $summary.candidate -or $summary.candidate.platform -ceq $summary.platform)
+        if ($skip -and !$platformSkip -and ($id -cnotin $AllowOptionalSkip -or $row.reason -isnot [string] -or
                 [string]::IsNullOrWhiteSpace($row.reason) -or $StressPass.ContainsKey($id))) {
+            $errors.Add("Unexpected skip for $label.")
+        } elseif ($platformSkip -and ($row.reason -isnot [string] -or [string]::IsNullOrWhiteSpace($row.reason) -or $StressPass.ContainsKey($id))) {
             $errors.Add("Unexpected skip for $label.")
         } elseif (!$skip -and $row.status -cne 'passed') {
             $errors.Add("Failed or incomplete evidence for $label. $($row.reason)")
@@ -226,7 +236,8 @@ foreach ($record in $summaryRecords) {
         if ($errors.Count -eq $before) {
             $rows[$key] = $true
             if (!$skip) { $timings.Add([pscustomobject]@{ caseId = $id; mode = $row.mode; elapsedMs = $row.elapsedMs }) }
-            if ($skip) { Write-Host "Allowed skip for $label. $($row.reason)" }
+            if ($platformSkip) { Write-Host "Allowed platform skip for $label on $($summary.platform). $($cases[$id].platformContract)" }
+            elseif ($skip) { Write-Host "Allowed skip for $label. $($row.reason)" }
         }
     }
 }
