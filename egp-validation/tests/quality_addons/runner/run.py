@@ -96,7 +96,7 @@ def main():
     (project / ".godot/extension_list.cfg").write_text("".join("res://" + p.relative_to(project).as_posix() + "\n" for p in manifests))
     (project / "NuGet.Config").write_text('<configuration><packageSources><clear/><add key="qualified" value="' +
         escape(str(args.feed), {'"': '&quot;'}) + '"/></packageSources></configuration>\n')
-    (project / "global.json").write_text(json.dumps({"sdk": {"version": "11.0.100", "rollForward": "disable"}}) + "\n")
+    (project / "global.json").write_text(json.dumps({"sdk": {"version": "11.0.101", "rollForward": "disable"}}) + "\n")
     inputs = {str(p): digest(p) for p in required}
     prefix_inputs = {str(p.relative_to(args.prefix)): digest(p) for p in (args.prefix / "addons").rglob("*") if p.is_file()}
     record = {"schema": "egp-quality-addons-run-1", "cases": selected, "inputs": inputs,
@@ -183,8 +183,8 @@ def main():
     actual_exit = record["phases"][-1]["exit"]
     if failed != expected or actual_exit != (1 if expected else 0) or not result["checks"]:
         raise RuntimeError("Runtime failed-check set or exit differs from explicit predecessor/successor expectation")
-    if result["runtime"] != "11.0.0":
-        raise RuntimeError("Runtime cohort differs from required 11.0.0")
+    if result["runtime"] != "11.0.1":
+        raise RuntimeError("Runtime cohort differs from required 11.0.1")
     errors = {phase: [line.split("ERROR:", 1)[1].strip() for line in (output / (phase + ".log")).read_text(errors="replace").splitlines()
                       if "ERROR:" in line] for phase in ("import", "runtime")}
     record["engine_errors"] = {"observed": errors, "expected_runtime": args.expect_engine_error}

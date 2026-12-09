@@ -40,7 +40,7 @@ class PhysicalProofFixture:
         self.pkg=self.file('feed/Synthetic.nupkg',b'SYNTHETIC SDK PACKAGE')
         sdk=dict(version='unit',editor_sha256=self.editor['sha256'],native_xmake_provenance=True,
                  artifacts=[dict(path='feed/Synthetic.nupkg',sha256=self.pkg['sha256'])],
-                 dotnet_contract=dict(framework='net11.0',sdk_baseline='11.0.100',runtime_baseline='11.0.0'))
+                 dotnet_contract=dict(framework='net11.0',sdk_baseline='11.0.101',runtime_baseline='11.0.1'))
         self.sdk=self.doc('evidence/sdk.json',sdk)
         # Exact source maps (no applicability bridge or ignored authored changes).
         source_rows={}
@@ -148,8 +148,8 @@ class PhysicalProofIntegrationChecks(unittest.TestCase):
 
     def command_standin(self,fail_stage=None):
         def invoke(argv,**kwargs):
-            if argv[1]=='--version':stage='dotnet-version';text='11.0.100\n'
-            elif argv[1]=='--list-runtimes':stage='dotnet-runtimes';text='Microsoft.NETCore.App 11.0.0 [/SYNTHETIC]\n'
+            if argv[1]=='--version':stage='dotnet-version';text='11.0.101\n'
+            elif argv[1]=='--list-runtimes':stage='dotnet-runtimes';text='Microsoft.NETCore.App 11.0.1 [/SYNTHETIC]\n'
             elif argv[1]=='build':stage='consumer-build';text='SYNTHETIC BUILD RESPONSE\n'
             elif '--import' in argv:stage='import';text='SYNTHETIC IMPORT RESPONSE\n'
             else:stage='export';text='SYNTHETIC EXPORT RESPONSE\n'
@@ -163,7 +163,7 @@ class PhysicalProofIntegrationChecks(unittest.TestCase):
                 (package/'consumer.pck').write_bytes(b'SYNTHETIC PCK')
                 (package/'GodotSharp.dll').write_bytes(b'SYNTHETIC MANAGED API')
                 (package/'Test.dll').write_bytes(b'SYNTHETIC MANAGED CONSUMER')
-                (package/'Test.runtimeconfig.json').write_text(json.dumps(dict(runtimeOptions=dict(tfm='net11.0',framework=dict(name='Microsoft.NETCore.App',version='11.0.0'),rollForward='LatestPatch'))))
+                (package/'Test.runtimeconfig.json').write_text(json.dumps(dict(runtimeOptions=dict(tfm='net11.0',framework=dict(name='Microsoft.NETCore.App',version='11.0.1'),rollForward='LatestPatch'))))
                 shutil.copyfile(self.fixture.root/'project/example.template_release.x86_64.so',package/'example.template_release.x86_64.so')
             return subprocess.CompletedProcess(argv,0)
         return invoke

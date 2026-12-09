@@ -171,7 +171,7 @@ def main():
     mocked_calls = []
     def process(argv, **kwargs):
         mocked_calls.append(argv)
-        value = refs[0] if argv[:3] == ['git', '-C', str(failure_root)] and 'rev-parse' in argv else refs[1] if 'rev-parse' in argv else '11.0.100' if argv[0] == 'dotnet' else ''
+        value = refs[0] if argv[:3] == ['git', '-C', str(failure_root)] and 'rev-parse' in argv else refs[1] if 'rev-parse' in argv else '11.0.101' if argv[0] == 'dotnet' else ''
         return subprocess.CompletedProcess(argv, 0, value, '')
     arguments = [str(helper), '--workspace', str(failure_root), '--engine-source', str(root/'egp-engine'), '--platform', 'linux', '--profile', 'linux-mono-editor', '--workspace-ref', refs[0], '--engine-ref', refs[1]]
     with mock.patch.object(sys, 'argv', arguments), mock.patch.object(module.subprocess, 'run', side_effect=process), mock.patch.object(module.urllib.request, 'urlopen', side_effect=OSError('NuGet offline fixture')):

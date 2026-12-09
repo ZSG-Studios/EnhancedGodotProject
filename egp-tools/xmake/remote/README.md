@@ -49,6 +49,9 @@ output root's `.egp-data`. Existing download/tool inputs remain in the original
 workspace cache. The profile table describes retained staging metadata and historical
 target coverage; new configure/build calls use the qualified dispatcher above.
 
+`update_helper.py` and `wsl-bootstrap-egp.sh` pin .NET SDK 11.0.101 and runtime 11.0.1. Copies of them that were
+installed on the build host before that change still pin 11.0.100; replace those copies before the next use.
+
 Profiles have different source guarantees:
 
 | Profile | Captured inputs | Historical target coverage |

@@ -11,7 +11,7 @@ The current code integrates these systems through the engine, GDExtensions and m
 | Platforms | Linux x86_64 and Windows x64 |
 | Graphics | Vulkan with Forward+ |
 | Headless work | Explicit dummy rendering method and driver |
-| Managed applications | Godot 4.8 Mono, .NET SDK 11.0.100 and CLR 11.0.0; stable 11.0 patch policy |
+| Managed applications | Godot 4.8 Mono, .NET SDK 11.0.101 and CLR 11.0.1; stable 11.0 patch policy |
 | First-party build entrypoint | Root `xmake.lua`, using the pinned xmake 3.1.3 tool |
 | Languages | C# and native C++; Luau integration belongs to the planned core architecture |
 
@@ -34,7 +34,7 @@ EGP 0.1.0 is the first tagged release. It is based on Godot 4.8 (`master`, after
 | `EGP-0.1.0-THIRD-PARTY-NOTICES.txt` | License notices for the engine, the SDK and every addon |
 | `SHA256SUMS` | Checksums for every asset |
 
-1. Install the [.NET SDK 11.0.100](https://dotnet.microsoft.com/download) or a later 11.0 patch, plus a current Vulkan GPU driver.
+1. Install the [.NET SDK 11.0.101](https://dotnet.microsoft.com/download) or a later 11.0 patch, plus a current Vulkan GPU driver.
 2. Download the editor for your platform, the export templates and `SHA256SUMS`. Verify them with `sha256sum -c SHA256SUMS`, or with `Get-FileHash` on Windows.
 3. Extract the editor and start it. Create a C# project with the Forward+ renderer.
 4. Install the export templates from **Editor → Manage Export Templates → Install from File**, selecting the `.tpz`.
@@ -163,7 +163,7 @@ Use a separate configuration/output namespace for Windows, with `-p windows -a x
 
 The release build was produced from a clean environment set up as follows. A source build needs the same pieces:
 
-- **Tools on `PATH`.** xmake 3.1.3, the .NET SDK 11.0.100 (or a later 11.0 patch), CMake, Ninja and Python 3 must be found before any older system copies. The Windows addon build also needs the LLVM tools (`bin` directory) on `PATH`. The release used LLVM 23.1.3 and Ninja 1.13.2. Configuration stops if CMake is not found.
+- **Tools on `PATH`.** xmake 3.1.3, the .NET SDK 11.0.101 (or a later 11.0 patch), CMake, Ninja and Python 3 must be found before any older system copies. The Windows addon build also needs the LLVM tools (`bin` directory) on `PATH`. The release used LLVM 23.1.3 and Ninja 1.13.2. Configuration stops if CMake is not found.
 - **Isolated .NET and NuGet state.** Point `DOTNET_ROOT` at the selected SDK and set `DOTNET_MULTILEVEL_LOOKUP=0` so no other installed SDK or runtime is picked up. Give the build its own `DOTNET_CLI_HOME` and `NUGET_PACKAGES` directories so cached packages from other projects cannot satisfy a restore. Set `DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1` and build with `-p:UseSharedCompilation=false` so no long-lived compiler server keeps files open or carries state between builds.
 - **Fresh xmake directories.** Use a new `XMAKE_CONFIGDIR` and `XMAKE_GLOBALDIR` for each platform and profile, as in the example above, and a new output directory. For a reproducible from-scratch build also pass `--ccache=n`.
 - **Physical output root.** The engine source generator refuses an output root that is, or sits under, a symlink or a Windows junction. Pass the resolved physical path (for example the output of `realpath`) as the output and generated root.

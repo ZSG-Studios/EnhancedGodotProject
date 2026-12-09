@@ -31,21 +31,21 @@
   <!-- EGP products use only the .NET 11 SDK, TFM and runtime major. -->
   <PropertyGroup>
     <RollForward>LatestPatch</RollForward>
-    <RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion>
+    <RuntimeFrameworkVersion>11.0.1</RuntimeFrameworkVersion>
     <TargetLatestRuntimePatch>false</TargetLatestRuntimePatch>
   </PropertyGroup>
   <Target Name="CheckGodotDotNet11" BeforeTargets="_CheckForInvalidConfigurationAndPlatform;CollectPackageReferences;PrepareForBuild">
     <Error Condition=" '$(TargetFramework)' != 'net11.0' or '$(TargetFrameworks)' != '' " Text="EGP requires a single net11.0 target framework." />
     <!-- Global command-line properties cannot be reset by the defaults above. -->
-    <Error Condition=" '$(RuntimeFrameworkVersion)' != '11.0.0' " Text="EGP requires RuntimeFrameworkVersion=11.0.0; overrides are unsupported." />
+    <Error Condition=" '$(RuntimeFrameworkVersion)' != '11.0.1' " Text="EGP requires RuntimeFrameworkVersion=11.0.1; overrides are unsupported." />
     <Error Condition=" '$(RollForward)' != 'LatestPatch' " Text="EGP requires RollForward=LatestPatch; other runtime roll-forward policies are unsupported." />
     <Error Condition=" '$(TargetLatestRuntimePatch)' != 'false' " Text="EGP requires TargetLatestRuntimePatch=false." />
     <Error Condition=" '$(RuntimeFrameworkName)' != '' and '$(RuntimeFrameworkName)' != 'Microsoft.NETCore.App' " Text="EGP requires the Microsoft.NETCore.App runtime framework." />
     <PropertyGroup>
       <_GodotStableDotNet11Sdk>$([System.Text.RegularExpressions.Regex]::IsMatch('$(NETCoreSdkVersion)', '^11\.0\.1[0-9]{2}$'))</_GodotStableDotNet11Sdk>
     </PropertyGroup>
-    <Error Condition=" '$(_GodotStableDotNet11Sdk)' != 'True' " Text="EGP requires a stable .NET SDK 11.0.1xx (11.0.100/latestPatch)." />
-    <Error Condition=" '$(_GodotStableDotNet11Sdk)' == 'True' and $([MSBuild]::VersionLessThan('$(NETCoreSdkVersion)', '11.0.100')) " Text="EGP requires a stable .NET SDK 11.0.1xx (11.0.100/latestPatch)." />
+    <Error Condition=" '$(_GodotStableDotNet11Sdk)' != 'True' " Text="EGP requires a stable .NET SDK 11.0.1xx (11.0.101/latestPatch)." />
+    <Error Condition=" '$(_GodotStableDotNet11Sdk)' == 'True' and $([MSBuild]::VersionLessThan('$(NETCoreSdkVersion)', '11.0.101')) " Text="EGP requires a stable .NET SDK 11.0.1xx (11.0.101/latestPatch)." />
   </Target>
 
   <!-- GodotSharp references -->

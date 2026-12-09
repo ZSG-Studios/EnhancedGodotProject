@@ -11,25 +11,25 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
-SDK_VERSION = "11.0.100"
-RUNTIME_VERSION = "11.0.0"
+SDK_VERSION = "11.0.101"
+RUNTIME_VERSION = "11.0.1"
 FRAMEWORK = "net11.0"
 # Full reviewed SDK target bytes; refresh only with an explicitly reviewed policy change.
-APPROVED_SDK_TARGETS_SHA256 = "5442aa6cba8835116bf3d5c86e8f6d50f2db26e34feb23831a8d77a39cb0c84f"
+APPROVED_SDK_TARGETS_SHA256 = "fb35087ad749ab1709cf5d5e6461e38ce3af03c01f08f2683ca98700c457fc57"
 SDK_POLICY = {"sdk": {"version": SDK_VERSION, "rollForward": "latestPatch", "allowPrerelease": False}}
 
 
 def sdk_version(text):
     value = text.strip()
     match = re.fullmatch(r"11\.0\.(1\d\d)", value)
-    if not match:
-        raise ValueError("Stable .NET 11 SDK 11.0.100/latestPatch (11.0.1xx) required; found " + repr(value))
+    if not match or int(match.group(1)) < 101:
+        raise ValueError("Stable .NET 11 SDK 11.0.101/latestPatch (11.0.1xx) required; found " + repr(value))
     return value
 
 
 def runtime_version(value):
-    if not isinstance(value, str) or not re.fullmatch(r"11\.0\.\d+", value):
-        raise ValueError(".NET 11 runtime 11.0.0 or stable 11.0 patch required; found " + repr(value))
+    if not isinstance(value, str) or not re.fullmatch(r"11\.0\.[1-9]\d*", value):
+        raise ValueError(".NET 11 runtime 11.0.1 or stable 11.0 patch required; found " + repr(value))
     return value
 
 

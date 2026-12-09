@@ -54,7 +54,7 @@ def validate_manifest(manifest):
                           'dotnet-runtime-windows-x64', 'dotnet-runtime-linux-x64'):
             role = 'sdk' if p['id'].startswith('dotnet-sdk-') else 'runtime'
             platform = 'windows-x64' if '-windows-' in p['id'] else 'linux-x64'
-            version = '11.0.100' if role == 'sdk' else '11.0.0'
+            version = '11.0.101' if role == 'sdk' else '11.0.1'
             if p['version'] != version or p['platform'] != platform:
                 raise ValueError('Exact CLR11 SDK/runtime pin required')
             rid, suffix = ('win-x64', 'zip') if platform == 'windows-x64' else ('linux-x64', 'tar.gz')
@@ -70,7 +70,7 @@ def validate_manifest(manifest):
             bridge = p['existingWSLArchive']
             if p['id'] != 'dotnet-sdk-linux-x64' or not isinstance(bridge, dict) or set(bridge) != {'distro', 'user', 'path'}:
                 raise ValueError('Only pinned Linux SDK cache bridge supported')
-            expected_path = '/srv/devbuild/egp/cache/downloads/dotnet-sdk-11.0.100-linux-x64.' + p.get('expectedSHA512', '') + '.tar.gz'
+            expected_path = '/srv/devbuild/egp/cache/downloads/dotnet-sdk-11.0.101-linux-x64.' + p.get('expectedSHA512', '') + '.tar.gz'
             if bridge != {'distro': 'DevBuild-Fedora-45', 'user': 'devbuild', 'path': expected_path}:
                 raise ValueError('Exact provisioned Fedora/cache path required')
             if 'existingArchive' in p:

@@ -43,7 +43,7 @@ def main():
     selected=(out/'sdk-version.log').read_text().strip()
     if sdk or re.fullmatch(r'11\.0\.1[0-9]{2}',selected) is None:
         raise ValueError('Stable SDK11.0.1xx required; observed '+selected)
-    (out/'global.json').write_text(json.dumps({'sdk':{'version':'11.0.100','rollForward':'latestPatch','allowPrerelease':False}}))
+    (out/'global.json').write_text(json.dumps({'sdk':{'version':'11.0.101','rollForward':'latestPatch','allowPrerelease':False}}))
     (out/'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
     source_rel='egp-engine/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators'
     harness=out/'harness';harness.mkdir();gen=harness/'generator';gen.mkdir()
@@ -60,7 +60,7 @@ def main():
         for rel,dest in [(source_rel+'/ScriptPathAttributeGenerator.cs',gen/'ScriptPathAttributeGenerator.cs'),(source_rel+'/TrampolineCollectorDispatchGenerator.cs',gen/'TrampolineCollectorDispatchGenerator.cs'),('egp-tools/gde-csgen/Program.cs',tool/'Program.cs')]:
             shutil.copy2(args.before_root/rel,dest)
     shutil.copy2(tests/'GeneratorBoundaryHarness.cs.in',harness/'Program.cs')
-    sdk_props='<TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion><RollForward>LatestPatch</RollForward><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><UseSharedCompilation>false</UseSharedCompilation>'
+    sdk_props='<TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion>11.0.1</RuntimeFrameworkVersion><RollForward>LatestPatch</RollForward><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><UseSharedCompilation>false</UseSharedCompilation>'
     (harness/'Harness.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>'+sdk_props+'</PropertyGroup><ItemGroup><Reference Include="Microsoft.CodeAnalysis"><HintPath>$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.dll</HintPath></Reference><Reference Include="Microsoft.CodeAnalysis.CSharp"><HintPath>$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll</HintPath></Reference></ItemGroup></Project>')
     sources={str(p.relative_to(out)):hashlib.sha256(p.read_bytes()).hexdigest() for p in list(gen.glob('*.cs'))+[tool/'Program.cs',tool/'gde-csgen.csproj',harness/'Program.cs']}
     (out/'source-manifest.json').write_text(json.dumps(sources,indent=2))

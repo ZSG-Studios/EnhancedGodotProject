@@ -108,9 +108,9 @@ public partial class RollbackDriver : Node {
  }
 }
 ''')
-        (project / 'RollbackDriver.csproj').write_text('''<Project Sdk="Godot.NET.Sdk/4.8.0-rc"><PropertyGroup><TargetFramework>net11.0</TargetFramework><EnableDynamicLoading>true</EnableDynamicLoading><EnableDefaultCompileItems>false</EnableDefaultCompileItems><Nullable>enable</Nullable><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion><RollForward>LatestPatch</RollForward><TargetLatestRuntimePatch>false</TargetLatestRuntimePatch></PropertyGroup><ItemGroup><Compile Include="RollbackDriver.cs;RollbackCases.cs;BoxLNRollback.cs;Box2DRollbackApi.cs;GdeObject.cs" /></ItemGroup></Project>''')
+        (project / 'RollbackDriver.csproj').write_text('''<Project Sdk="Godot.NET.Sdk/4.8.0-rc"><PropertyGroup><TargetFramework>net11.0</TargetFramework><EnableDynamicLoading>true</EnableDynamicLoading><EnableDefaultCompileItems>false</EnableDefaultCompileItems><Nullable>enable</Nullable><RuntimeFrameworkVersion>11.0.1</RuntimeFrameworkVersion><RollForward>LatestPatch</RollForward><TargetLatestRuntimePatch>false</TargetLatestRuntimePatch></PropertyGroup><ItemGroup><Compile Include="RollbackDriver.cs;RollbackCases.cs;BoxLNRollback.cs;Box2DRollbackApi.cs;GdeObject.cs" /></ItemGroup></Project>''')
         (project / 'NuGet.Config').write_text('<configuration><packageSources><clear/><add key="frozen-sdk11" value="' + str(private_feed) + '"/></packageSources></configuration>')
-        (project / 'global.json').write_text('{"sdk":{"version":"11.0.100","rollForward":"disable"}}')
+        (project / 'global.json').write_text('{"sdk":{"version":"11.0.101","rollForward":"disable"}}')
         (project / 'project.godot').write_text('config_version=5\n[application]\nconfig/name="RollbackDriver"\nrun/main_scene="res://probe.tscn"\n[dotnet]\nproject/assembly_name="RollbackDriver"\n[physics]\n2d/physics_engine="Box2D"\n3d/physics_engine="Dummy"\n')
         (project / 'probe.tscn').write_text('[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://RollbackDriver.cs" id="1"]\n[node name="RollbackDriver" type="Node"]\nscript=ExtResource("1")\n')
         (project / '.godot').mkdir()

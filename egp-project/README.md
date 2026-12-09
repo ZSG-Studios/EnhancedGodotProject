@@ -9,7 +9,7 @@ landing pad. [Controls and multiplayer launch instructions](demos/egp_demo/READM
 
 The current graphical target is **Vulkan Forward+ on Windows and Linux x86_64**. Other platforms and graphics backends are outside this qualification. Recorded results apply to their named frozen artifacts; editing this checkout does not qualify a new product.
 
-For a game-only edit, use the [existing editor bundle and matching base prefix](../README.md#build-and-validation-pipeline). See [validation](../egp-validation/README.md#stage-and-run) for a focused consumer check on an owned prepared copy. The supported inputs are the matching Godot 4.8 Mono EGP editor, Godot.NET.Sdk, private .NET SDK 11.0.100/runtime 11.0.0 with net11.0 packages, PowerShell 7.2 or later and project-pinned xmake.
+For a game-only edit, use the [existing editor bundle and matching base prefix](../README.md#build-and-validation-pipeline). See [validation](../egp-validation/README.md#stage-and-run) for a focused consumer check on an owned prepared copy. The supported inputs are the matching Godot 4.8 Mono EGP editor, Godot.NET.Sdk, private .NET SDK 11.0.101/runtime 11.0.1 with net11.0 packages, PowerShell 7.2 or later and project-pinned xmake.
 
 For changes to the editor or base producers, select isolated `XMAKE_CONFIGDIR` and `XMAKE_GLOBALDIR` under `.egp-data/cache/xmake`. From the assigned workspace on the build host, select the affected target. Windows uses native NTFS workspaces; Linux uses Fedora WSL2 ext4. For a Windows candidate, the target sequence is:
 

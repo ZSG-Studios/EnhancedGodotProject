@@ -238,8 +238,8 @@ engine binaries or their listener implementation is made by this guard.
 
 ## Strict .NET 11 production selection
 
-New production uses SDK 11.0.100 with stable `latestPatch` in the 11.0.1xx
-feature band, runtime 11.0.0 or a stable 11.0 patch, and `net11.0` applications.
+New production uses SDK 11.0.101 with stable `latestPatch` in the 11.0.1xx
+feature band, runtime 11.0.1 or a stable 11.0 patch, and `net11.0` applications.
 Previews, major10-only hosts and cross-major runtime fallback are rejected.
 Keep other projects' installed SDK/runtime versions intact; select the qualified
 private toolchain through the owning process PATH and fresh generated namespace.

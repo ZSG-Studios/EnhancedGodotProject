@@ -70,7 +70,7 @@ project; never import or build the maintained source directory in place.
 
 Use the qualified matching EGP Godot.NET.Sdk `4.8.0-rc` feed and a Mono editor
 built from the named engine candidate. The consumer targets .NET 11; select
-SDK `11.0.100` and runtime `11.0.0` through the qualified private toolchain.
+SDK `11.0.101` and runtime `11.0.1` through the qualified private toolchain.
 A historical fixed editor may check the fixture itself but cannot qualify a
 new engine-source repair. Do not substitute stock Godot SDK/native artifacts.
 
@@ -94,7 +94,7 @@ export EGP_SCROLL_OUTPUT
   --path "$EGP_SCROLL_PROJECT"
 ```
 
-Verify the reported SDK is `11.0.100` before restore/build. Preserve each exit and
+Verify the reported SDK is `11.0.101` before restore/build. Preserve each exit and
 log under the named run; stop on restore/build/import failure. Both dummy flags
 are required for the CPU-only run; headless alone does not choose the renderer.
 Use the owning server wrapper's bounded process-tree cleanup/deadline contract.

@@ -678,7 +678,7 @@ def execute(request):
         for row in files:z.write(package/row['path'],row['path'])
     if sha(request) != request_digest:
         raise ValueError('Export request changed during archive creation; no package accepted')
-    receipt=dict(schema=1,dotnet_framework='net11.0',runtime_baseline='11.0.0',runtime_configs=runtime_configs,state='EXPORTED_RUNTIME_PENDING',request_sha256=request_digest,plan=p,commands=commands,files=files,archive_sha256=sha(p['archive']),runtime_accepted=False)
+    receipt=dict(schema=1,dotnet_framework='net11.0',runtime_baseline='11.0.1',runtime_configs=runtime_configs,state='EXPORTED_RUNTIME_PENDING',request_sha256=request_digest,plan=p,commands=commands,files=files,archive_sha256=sha(p['archive']),runtime_accepted=False)
     (base/'package-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
     return receipt
 

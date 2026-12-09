@@ -37,7 +37,7 @@ local fixtures retain their authored role restrictions.
 
 ## Stage and run
 
-Use PowerShell 7.2 or later from the assigned native Windows or Fedora WSL2 workspace root on the build host, with SDK11.0.100/runtime11.0.0/net11.0 and the qualified matching addon cohort. Set `$editor` to the executable in the matching qualified bundle receipt. Reuse an owned prepared source with the changed files and required addon prefix. If a validation copy is needed, stage one using the command below. `-SkipImport` avoids importing before the runtime runner builds and imports the isolated consumer.
+Use PowerShell 7.2 or later from the assigned native Windows or Fedora WSL2 workspace root on the build host, with SDK11.0.101/runtime11.0.1/net11.0 and the qualified matching addon cohort. Set `$editor` to the executable in the matching qualified bundle receipt. Reuse an owned prepared source with the changed files and required addon prefix. If a validation copy is needed, stage one using the command below. `-SkipImport` avoids importing before the runtime runner builds and imports the isolated consumer.
 
 ~~~powershell
 $validationProject = & ./egp-tools/stage-validation-project.ps1 -SkipImport

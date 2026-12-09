@@ -15,7 +15,7 @@ Each artifact descriptor supplies its absolute `path` and `sha256`; preserve add
 
 ### .NET runtime packs
 
-The export publishes a self-contained application, so restore needs the .NET runtime packs for the target: `Microsoft.NETCore.App.Runtime.<rid>` and `Microsoft.AspNetCore.App.Runtime.<rid>` at the runtime baseline (11.0.0), where `<rid>` is `linux-x64` or `win-x64`. EGP does not ship Microsoft's packs. Download them from nuget.org, or copy them from a machine that has restored them, and supply them offline in one of two ways:
+The export publishes a self-contained application, so restore needs the .NET runtime packs for the target: `Microsoft.NETCore.App.Runtime.<rid>` and `Microsoft.AspNetCore.App.Runtime.<rid>` at the runtime baseline (11.0.1), where `<rid>` is `linux-x64` or `win-x64`. EGP does not ship Microsoft's packs. Download them from nuget.org, or copy them from a machine that has restored them, and supply them offline in one of two ways:
 
 - add the `.nupkg` files to `nuget_feed` and list them in `nuget_files`; or
 - keep them in a separate directory and list it in `additional_nuget_feeds`:

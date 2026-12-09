@@ -92,12 +92,12 @@ class ReceivedPolicyTests(unittest.TestCase):
             self.assertNotIn('RECEIVED_POLICY_ACCEPTED',text)
 
     def test_received_archive_accepts_stable_sdk_feature_band(self):
-        for version in ('11.0.100','11.0.101','11.0.199'):
+        for version in ('11.0.101','11.0.102','11.0.199'):
             with self.subTest(version=version):self.check_policy(version,True)
 
     def test_received_archive_rejects_wrong_or_preview_sdk_feature_band(self):
         for version in ('10.0.100','12.0.100','11.0.200','11.1.100',
-                        '11.0.99','11.0.100-preview.1','11.0.1000','garbage'):
+                        '11.0.99','11.0.100','11.0.101-preview.1','11.0.1000','garbage'):
             with self.subTest(version=version):self.check_policy(version,False)
 
     def test_received_archive_rejects_framework_runtime_and_rollforward_overrides(self):
@@ -106,7 +106,7 @@ class ReceivedPolicyTests(unittest.TestCase):
                     {'RollForward':'LatestMajor'}, {'TargetLatestRuntimePatch':'true'},
                     {'RuntimeFrameworkName':'Microsoft.AspNetCore.App'})
         for properties in controls:
-            with self.subTest(properties=properties):self.check_policy('11.0.100',False,**properties)
+            with self.subTest(properties=properties):self.check_policy('11.0.101',False,**properties)
 
 
 if __name__=='__main__':unittest.main()

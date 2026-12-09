@@ -31,11 +31,11 @@ class BundleChecks(unittest.TestCase):
             p = self.managed / name
             p.parent.mkdir(parents=True, exist_ok=True)
             if name.endswith(".runtimeconfig.json"):
-                p.write_text(json.dumps({"runtimeOptions": {"tfm": "net11.0", "framework": {"name": "Microsoft.NETCore.App", "version": "11.0.0"}, "rollForward": "LatestPatch"}}))
+                p.write_text(json.dumps({"runtimeOptions": {"tfm": "net11.0", "framework": {"name": "Microsoft.NETCore.App", "version": "11.0.1"}, "rollForward": "LatestPatch"}}))
             else:
                 p.write_bytes(("unit-fixture:" + name).encode())
             self.rows.append({"path": name, "sha256": sha(p)})
-        self.receipt = {"dotnet_contract": {"framework": "net11.0", "sdk_baseline": "11.0.100", "runtime_baseline": "11.0.0"}, "version": "4.8.0-rc", "editor_sha256": sha(self.editor),
+        self.receipt = {"dotnet_contract": {"framework": "net11.0", "sdk_baseline": "11.0.101", "runtime_baseline": "11.0.1"}, "version": "4.8.0-rc", "editor_sha256": sha(self.editor),
                         "native_xmake_provenance": True, "artifacts": self.rows}
         self.write_receipt()
     def tearDown(self):

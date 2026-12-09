@@ -34,7 +34,7 @@ inside that immutable Linux request:
   --prefix <qualified-addon-project-prefix>
   --gde-object <frozen-production-GdeObject.cs>
   --editor <qualified-SDK-backed-editor>
-  --dotnet /srv/devbuild/egp/toolchains/dotnet/11.0.100/dotnet
+  --dotnet /srv/devbuild/egp/toolchains/dotnet/11.0.101/dotnet
   --feed <matching-qualified-SDK-feed>
   --output <new-owned-output>
   --cases ownership

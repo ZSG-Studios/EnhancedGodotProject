@@ -235,7 +235,7 @@ and manifest receipt); and preloads the 72 qualified external SDK packages from 
 using exact HTTPS URLs/SHA256/SHA512/size checks into the generated feed,
 and writes generated `.NET11` SDK selection using the unchanged product version
 with CI `rollForward=disable` before checking SDK/feed availability. Product
-The engine product `global.json` requests stable11.0.100 with `latestPatch`; generated CI `rollForward=disable` prevents selecting
+The engine product `global.json` requests stable11.0.101 with `latestPatch`; generated CI `rollForward=disable` prevents selecting
 a newer preinstalled SDK for these CI producers. No host bulk Mesa/PIX/Agility install
 is used by supported rows. Product metadata retains package restore through the
 shared managed backend: generated NuGet.Config clears inherited sources and adds

@@ -272,9 +272,9 @@ def validate_request(r, platform, *, new_submission=True):
         raise ValueError("Secret transport is outside pipeline receipts")
     if new_submission:
         contract = r.get("managed_contract")
-        expected = {"SDK": "11.0.100", "runtime": "11.0.0", "framework": "net11.0", "other_major_fallback": False}
+        expected = {"SDK": "11.0.101", "runtime": "11.0.1", "framework": "net11.0", "other_major_fallback": False}
         if contract is not None and contract != expected:
-            raise ValueError("New managed requests require SDK11.0.100/runtime11.0.0/net11.0 with no other-major fallback")
+            raise ValueError("New managed requests require SDK11.0.101/runtime11.0.1/net11.0 with no other-major fallback")
         selected = [env.get(k, "") for k in ("DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_HOST_PATH")]
         executable = r["argv"][0].replace("\\", "/")
         if PurePosixPath(executable).name.lower() in ("dotnet", "dotnet.exe"):
@@ -688,7 +688,7 @@ def default_request(args):
         candidate=candidate, source_receipt_sha256=receipt_sha, source=source, output=output,
         argv=[seed["executable"]], jobs=32, resource_policy="os-managed-uncapped",
         environment=environment, toolchain=copy.deepcopy(seed["toolchain"]))
-    request["managed_contract"] = {"SDK":"11.0.100", "runtime":"11.0.0", "framework":"net11.0", "other_major_fallback":False}
+    request["managed_contract"] = {"SDK":"11.0.101", "runtime":"11.0.1", "framework":"net11.0", "other_major_fallback":False}
     if args.platform == "linux":
         request.update(distro=seed["distro"], linux=copy.deepcopy(seed["linux"]))
     else:

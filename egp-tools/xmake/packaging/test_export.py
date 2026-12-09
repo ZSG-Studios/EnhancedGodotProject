@@ -50,7 +50,7 @@ class NativeExportChecks(unittest.TestCase):
         editor.update(platform='linux',source_identity='synthetic-source')
         template = self.artifact('template','SYNTHETIC TEMPLATE')
         template.update(platform=platform,variant='template_'+mode,tools=False,source_identity='synthetic-source')
-        sdk = self.artifact('sdk.json',json.dumps(dict(editor_sha256=editor['sha256'],native_xmake_provenance=True,dotnet_contract=dict(framework='net11.0',sdk_baseline='11.0.100',runtime_baseline='11.0.0'))))
+        sdk = self.artifact('sdk.json',json.dumps(dict(editor_sha256=editor['sha256'],native_xmake_provenance=True,dotnet_contract=dict(framework='net11.0',sdk_baseline='11.0.101',runtime_baseline='11.0.1'))))
         notice = self.artifact('NOTICE','SYNTHETIC NOTICE');notice['install_name']='NOTICE'
         pkg = self.artifact('feed/pkg.nupkg','SYNTHETIC NUPKG')
         request = dict(schema=1,target_platform=platform,editor=editor,template=template,sdk_receipt=sdk,licenses=[notice],data_root=str(self.root/'output/.egp-data'),project=dict(root=str(self.root/'project'),files=rows,mode=mode),dotnet=self.artifact('dotnet','SYNTHETIC DOTNET'),nuget_feed=str(self.root/'feed'),nuget_files=[dict(path='pkg.nupkg',sha256=pkg['sha256'])],native_receipts=[self.artifact('native.json',json.dumps(dict(platform=platform,mode=mode,files=native_files)))])

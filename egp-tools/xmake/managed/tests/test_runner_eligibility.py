@@ -156,7 +156,7 @@ class ProcessBoundaryTests(unittest.TestCase):
                         mock.patch.dict(os.environ, {runner.EXPECTED_HOST_ENV: "TEST-SERVER"}), \
                         mock.patch.object(runner, "windows_identity", return_value={"computer_name": "TEST-SERVER", "product_type": 3}), \
                         mock.patch.object(self.metadata.subprocess, "Popen") as launch, \
-                        mock.patch.object(self.metadata.dotnet_contract, "probe", return_value={"sdk": "11.0.100", "framework": "net11.0"}):
+                        mock.patch.object(self.metadata.dotnet_contract, "probe", return_value={"sdk": "11.0.101", "framework": "net11.0"}):
                     launch.return_value.pid = 12345
                     launch.return_value.wait.return_value = 0
                     self.assertEqual(self.metadata.run(args), 0)

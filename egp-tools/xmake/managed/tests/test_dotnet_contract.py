@@ -15,7 +15,7 @@ sys.path.insert(0, str(LANE))
 import dotnet_contract as contract
 
 SDK_TARGETS_FIXTURE = Path(__file__).with_name("fixtures") / "sdk11/Sdk.targets"
-SDK_TARGETS_SHA256 = "5442aa6cba8835116bf3d5c86e8f6d50f2db26e34feb23831a8d77a39cb0c84f"
+SDK_TARGETS_SHA256 = "fb35087ad749ab1709cf5d5e6461e38ce3af03c01f08f2683ca98700c457fc57"
 
 
 class ContractTests(unittest.TestCase):
@@ -27,17 +27,17 @@ class ContractTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
     def test_stable_sdk11_patch_policy(self):
-        for version in ['11.0.100', '11.0.101', '11.0.199']:
+        for version in ['11.0.101', '11.0.102', '11.0.199']:
             self.assertEqual(contract.sdk_version(version+'\n'), version)
     def test_old_new_preview_or_wrong_feature_band_rejected(self):
-        for version in ['10.0.100', '10.0.403', '9.0.100', '12.0.100', '11.0.100-preview.1', '11.0.200', '11.0.99', 'garbage']:
+        for version in ['10.0.100', '10.0.403', '9.0.100', '12.0.100', '11.0.101-preview.1', '11.0.200', '11.0.99', '11.0.100', 'garbage']:
             with self.subTest(version=version), self.assertRaisesRegex(ValueError, '11'):
                 contract.sdk_version(version)
     def test_runtime11_required_not_merely_sdk(self):
-        for inventory in ['Microsoft.NETCore.App 10.0.15 [/old]', 'Microsoft.AspNetCore.App 11.0.0 [/asp]', '']:
+        for inventory in ['Microsoft.NETCore.App 10.0.15 [/old]', 'Microsoft.AspNetCore.App 11.0.1 [/asp]', '']:
             with self.assertRaises(ValueError): contract.runtime_list(inventory)
-        self.assertEqual(contract.runtime_list('Microsoft.NETCore.App 10.0.15 [/old]\nMicrosoft.NETCore.App 11.0.0 [/new]')[0]['version'],'11.0.0')
-    def config(self, tfm='net11.0', version='11.0.0', roll='LatestPatch', contained=False):
+        self.assertEqual(contract.runtime_list('Microsoft.NETCore.App 10.0.15 [/old]\nMicrosoft.NETCore.App 11.0.1 [/new]')[0]['version'],'11.0.1')
+    def config(self, tfm='net11.0', version='11.0.1', roll='LatestPatch', contained=False):
         options={'tfm':tfm,'rollForward':roll}
         framework={'name':'Microsoft.NETCore.App','version':version}
         options.update({'includedFrameworks':[framework]} if contained else {'framework':framework})
@@ -45,7 +45,7 @@ class ContractTests(unittest.TestCase):
     def test_framework_and_self_contained11_configs(self):
         for contained in [False,True]:self.assertEqual(contract.runtime_config(self.config(contained=contained))['self_contained'],contained)
     def test_old_mixed_major_and_rollforward_configs_rejected(self):
-        for tfm,version,roll in [('net10.0','10.0.0','LatestPatch'),('net11.0','10.0.15','LatestPatch'),('net11.0','12.0.0','LatestPatch'),('net11.0','11.0.0','LatestMajor'),('net11.0','11.0.0','Major')]:
+        for tfm,version,roll in [('net10.0','10.0.0','LatestPatch'),('net11.0','10.0.15','LatestPatch'),('net11.0','12.0.0','LatestPatch'),('net11.0','11.0.1','LatestMajor'),('net11.0','11.0.1','Major')]:
             with self.subTest(tfm=tfm,version=version,roll=roll),self.assertRaises(ValueError):contract.runtime_config(self.config(tfm,version,roll))
     def test_project11_only_and_mixed10_rejected(self):
         p=self.root/'Consumer.csproj'
@@ -64,10 +64,10 @@ class ContractTests(unittest.TestCase):
             with self.assertRaises(ValueError):contract.probe('/selected/dotnet',self.root)
             self.assertEqual(run.call_count,1)
     def test_probe_11_records_selected_binary_and_runtime(self):
-        values=[subprocess.CompletedProcess([],0,'11.0.100\n',''),subprocess.CompletedProcess([],0,'Microsoft.NETCore.App 11.0.0 [/selected/shared/Microsoft.NETCore.App]\n','')]
+        values=[subprocess.CompletedProcess([],0,'11.0.101\n',''),subprocess.CompletedProcess([],0,'Microsoft.NETCore.App 11.0.1 [/selected/shared/Microsoft.NETCore.App]\n','')]
         with mock.patch.object(contract.subprocess,'run',side_effect=values) as run:
             result=contract.probe('/selected/dotnet',self.root)
-            self.assertEqual(result['sdk'],'11.0.100');self.assertFalse(result['major_fallback'])
+            self.assertEqual(result['sdk'],'11.0.101');self.assertFalse(result['major_fallback'])
             self.assertEqual(run.call_args.kwargs['env']['DOTNET_GENERATE_ASPNET_CERTIFICATE'],'false')
     def test_file_spec_metadata_import_without_sibling_sys_path(self):
         with mock.patch.object(sys,'path',[p for p in sys.path if p!=str(LANE)]):
@@ -82,7 +82,7 @@ class ContractTests(unittest.TestCase):
             launch.assert_not_called()
         self.assertFalse((out/'global.json').exists())
     def test_receipt_cannot_relabel_old_framework(self):
-        for receipt in [{},{'dotnet_contract':{'framework':'net10.0','sdk_baseline':'11.0.100','runtime_baseline':'11.0.0'}}]:
+        for receipt in [{},{'dotnet_contract':{'framework':'net10.0','sdk_baseline':'11.0.101','runtime_baseline':'11.0.1'}}]:
             with self.assertRaises(ValueError):contract.sdk_receipt(receipt)
 
 

@@ -22,8 +22,8 @@ class ControlCases(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='control-', dir=SCRATCH) as name:
             root = Path(name)
             manifest = {'schema': 1, 'packages': [{
-                'id': 'dotnet-runtime-windows-x64', 'version': '11.0.0', 'platform': 'windows-x64',
-                'url': 'https://builds.dotnet.microsoft.com/dotnet/Runtime/11.0.0/dotnet-runtime-11.0.0-win-x64.zip',
+                'id': 'dotnet-runtime-windows-x64', 'version': '11.0.1', 'platform': 'windows-x64',
+                'url': 'https://builds.dotnet.microsoft.com/dotnet/Runtime/11.0.1/dotnet-runtime-11.0.1-win-x64.zip',
                 'officialOrigin': 'https://builds.dotnet.microsoft.com', 'size': 1,
                 'provenance': 'Synthetic protocol control; no worker or archive is used',
                 'expectedSHA256': 'a' * 64}]}

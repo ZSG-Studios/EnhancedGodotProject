@@ -144,7 +144,7 @@ def main():
             require(re.fullmatch(r'[0-9A-Za-z.+-]+', package_version), 'Unsafe Godot SDK package version')
             shutil.copyfile(probe, project/'ArrayDisposeProbe.cs')
             (project/'global.json').write_text(json.dumps({'sdk':{'version':sdk_version,'rollForward':'latestPatch','allowPrerelease':False}}))
-            (project/'Probe.csproj').write_text('<Project Sdk="Godot.NET.Sdk/'+package_version+'"><PropertyGroup><TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion><RollForward>LatestPatch</RollForward><AssemblyName>ArrayDisposeProbe</AssemblyName><EnableDynamicLoading>true</EnableDynamicLoading><LangVersion>14</LangVersion></PropertyGroup></Project>')
+            (project/'Probe.csproj').write_text('<Project Sdk="Godot.NET.Sdk/'+package_version+'"><PropertyGroup><TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion>11.0.1</RuntimeFrameworkVersion><RollForward>LatestPatch</RollForward><AssemblyName>ArrayDisposeProbe</AssemblyName><EnableDynamicLoading>true</EnableDynamicLoading><LangVersion>14</LangVersion></PropertyGroup></Project>')
             (project/'project.godot').write_text('config_version=5\n[application]\nconfig/name="Array Dispose Regression"\nrun/main_scene="res://main.tscn"\n[dotnet]\nproject/assembly_name="ArrayDisposeProbe"\n[physics]\n2d/physics_engine="Dummy"\n3d/physics_engine="Dummy"\n')
             (project/'main.tscn').write_text('[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://ArrayDisposeProbe.cs" id="1"]\n[node name="ArrayDisposeProbe" type="Node"]\nscript = ExtResource("1")\n')
             config = work/'NuGet.Config'

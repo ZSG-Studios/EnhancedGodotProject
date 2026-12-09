@@ -13,41 +13,39 @@
     },
     {
       "id": "dotnet-sdk-windows-x64",
-      "version": "11.0.100",
+      "version": "11.0.101",
       "platform": "windows-x64",
-      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.100/dotnet-sdk-11.0.100-win-x64.zip",
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-win-x64.zip",
       "officialOrigin": "https://builds.dotnet.microsoft.com",
-      "size": 337835326,
-      "expectedSHA512": "5cdd9122c84873f090038548ebe8a4786e5c50a6b1b9792ca2c6dab82fd74a0d7f1d6cdf59e7dcd25e4903dd44f37af5d7ed73ecd3bca4d0cce948b5572452c3",
-      "expectedSHA256": "ae800f1fa1a6428e0d7c740bb745d9414f15334118c51e246dab9850b738fadd",
-      "existingArchive": "C:/EGPFull20261207/secondary/dotnet11/windows-toolchain/cache02/downloads/dotnet-sdk-11.0.100-win-x64.zip",
-      "provenance": "Pinned official archive identity retained from reviewed acquisition; cache staging does not apply or upgrade the toolchain."
+      "size": 337986752,
+      "expectedSHA512": "990af75124d50732a6a9455cef83ed6bdccb47e46a0aec558cddebcc7767efb7e2d84e1464dbf14f9343d00fbbee24ab43d3a82be0752e0736103a6be73d788f",
+      "expectedSHA256": "de706aea182b1552e652f6e8827ccf0b8d6ee3e6ab52f924df6b2aebc34286e2",
+      "existingArchive": "C:/DevBuild/egp/toolchains/dotnet/11.0.101/downloads/dotnet-sdk-11.0.101-win-x64.zip",
+      "provenance": "SHA512 published in Microsoft's .NET 11.0 release metadata for 11.0.1; size and SHA256 measured on the staged archive. Cache staging does not apply or upgrade the toolchain."
     },
     {
       "id": "dotnet-runtime-windows-x64",
-      "version": "11.0.0",
+      "version": "11.0.1",
       "platform": "windows-x64",
-      "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/11.0.0/dotnet-runtime-11.0.0-win-x64.zip",
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/11.0.1/dotnet-runtime-11.0.1-win-x64.zip",
       "officialOrigin": "https://builds.dotnet.microsoft.com",
-      "size": 39856058,
-      "expectedSHA512": "48d200527a30d2b21e361d1e91c9b71df736e7da76383d7f7b4e4102a1bc78d1e4690c6540f308598ed036ca30e92de90ac80628f4ca498c55e826d86b1fe313",
-      "expectedSHA256": "b2be975bd87e8a79f633e3e5cdff6a383aa62de197ab3ba5e11e1e150433c7ed",
-      "existingArchive": "C:/EGPFull20261207/secondary/dotnet11/windows-toolchain/cache02/downloads/dotnet-runtime-11.0.0-win-x64.zip",
-      "provenance": "Pinned official archive identity retained from reviewed acquisition; cache staging does not apply or upgrade the toolchain."
+      "size": 39988260,
+      "expectedSHA512": "4c7d4abf3ed22e536e88bdabe2e928eb1fce7ab42166eff8dae0e35634a13d6247a41493bb62cf85173c8ee0f380c28ee73545e976ab2e8373c70c82d362859d",
+      "provenance": "SHA512 published in Microsoft's .NET 11.0 release metadata for 11.0.1; size from the official download. Cache staging does not apply or upgrade the toolchain."
     },
     {
       "id": "dotnet-sdk-linux-x64",
-      "version": "11.0.100",
+      "version": "11.0.101",
       "platform": "linux-x64",
-      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.100/dotnet-sdk-11.0.100-linux-x64.tar.gz",
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz",
       "officialOrigin": "https://builds.dotnet.microsoft.com",
-      "size": 211463422,
-      "expectedSHA512": "1bec9cca2ec689b1e80245b84f2b53c9441d1aa6daccf2ceb27490768bffa95954fa585bd275def31069d874d543d9ba9e6591fe9ade2dbd9f34ec5c0fd0050c",
-      "provenance": "Pinned official archive identity retained from reviewed acquisition; cache staging does not apply or upgrade the toolchain.",
+      "size": 211478232,
+      "expectedSHA512": "295c0ef8402bc44557afca3ec502aae5cff0fd3b0311e3aa617b15b04d5346bec039012c109fc27f116ab4db2b96f3af0846d72b38dfc5fd7d1aa2c0fc2d6c06",
+      "provenance": "SHA512 published in Microsoft's .NET 11.0 release metadata for 11.0.1; size from the official download. Cache staging does not apply or upgrade the toolchain.",
       "existingWSLArchive": {
         "distro": "DevBuild-Fedora-45",
         "user": "devbuild",
-        "path": "/srv/devbuild/egp/cache/downloads/dotnet-sdk-11.0.100-linux-x64.1bec9cca2ec689b1e80245b84f2b53c9441d1aa6daccf2ceb27490768bffa95954fa585bd275def31069d874d543d9ba9e6591fe9ade2dbd9f34ec5c0fd0050c.tar.gz"
+        "path": "/srv/devbuild/egp/cache/downloads/dotnet-sdk-11.0.101-linux-x64.295c0ef8402bc44557afca3ec502aae5cff0fd3b0311e3aa617b15b04d5346bec039012c109fc27f116ab4db2b96f3af0846d72b38dfc5fd7d1aa2c0fc2d6c06.tar.gz"
       }
     }
   ]

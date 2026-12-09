@@ -8,12 +8,12 @@
 set -Eeuo pipefail
 umask 022
 readonly BASE=/srv/devbuild/egp
-readonly XMAKE_VERSION=3.1.3 SDK_VERSION=11.0.100 RUNTIME_VERSION=11.0.0
+readonly XMAKE_VERSION=3.1.3 SDK_VERSION=11.0.101 RUNTIME_VERSION=11.0.1
 readonly XMAKE_SHA256=7bafe5bfde5cd57bc961c4fd6fe1b8bc20b349ee02cdbc9b45d63f44daa621af
-readonly DOTNET_SHA512=1bec9cca2ec689b1e80245b84f2b53c9441d1aa6daccf2ceb27490768bffa95954fa585bd275def31069d874d543d9ba9e6591fe9ade2dbd9f34ec5c0fd0050c
+readonly DOTNET_SHA512=295c0ef8402bc44557afca3ec502aae5cff0fd3b0311e3aa617b15b04d5346bec039012c109fc27f116ab4db2b96f3af0846d72b38dfc5fd7d1aa2c0fc2d6c06
 readonly XMAKE_URL=https://github.com/xmake-io/xmake/releases/download/v3.1.3/xmake-bundle-v3.1.3.linux.x86_64
 readonly XMAKE_METADATA=https://api.github.com/repos/xmake-io/xmake/releases/tags/v3.1.3
-readonly DOTNET_URL=https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.100/dotnet-sdk-11.0.100-linux-x64.tar.gz
+readonly DOTNET_URL=https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz
 readonly DOTNET_METADATA=https://builds.dotnet.microsoft.com/dotnet/release-metadata/11.0/releases.json
 receipt= receipt_sha256= action=plan system_package_stage=0 ignored_memory_cap_bytes= package_snapshot= package_snapshot_sha256=
 fail() { printf 'EGP_BOOTSTRAP_BLOCKED: %s\n' "$*" >&2; exit 1; }
@@ -199,8 +199,8 @@ export DOTNET_MULTILEVEL_LOOKUP=0 DOTNET_ROLL_FORWARD=LatestPatch DOTNET_ROLL_FO
 unset DOTNET_PROCESSOR_COUNT EGP_LINKJOBS
 export EGP_BUILD_JOBS=32 CMAKE_BUILD_PARALLEL_LEVEL=32 MAKEFLAGS=-j32 CARGO_BUILD_JOBS=32
 xmake="$BASE/toolchains/xmake/3.1.3/xmake"
-dotnet_root="$BASE/toolchains/dotnet/11.0.100"
-dotnet_archive="$BASE/cache/downloads/dotnet-sdk-11.0.100-linux-x64.$DOTNET_SHA512.tar.gz"
+dotnet_root="$BASE/toolchains/dotnet/11.0.101"
+dotnet_archive="$BASE/cache/downloads/dotnet-sdk-11.0.101-linux-x64.$DOTNET_SHA512.tar.gz"
 fetch() {
     local url=$1 destination=$2
     [[ ! -e $destination && ! -L $destination ]] || fail "Refuse overwriting an existing download: $destination"
@@ -220,9 +220,9 @@ if len(assets)!=1 or assets[0].get('digest')!='sha256:'+xhash or assets[0].get('
     raise SystemExit('Official xmake asset URL/digest differs from accepted pin')
 d=json.loads((folder/'dotnet-releases.json').read_text());matched=[]
 for release in d.get('releases',[]):
-    if release.get('release-version')!='11.0.0' or release.get('runtime',{}).get('version')!='11.0.0': continue
+    if release.get('release-version')!='11.0.1' or release.get('runtime',{}).get('version')!='11.0.1': continue
     for sdk in [release.get('sdk',{}),*release.get('sdks',[])]:
-        if sdk.get('version')=='11.0.100':
+        if sdk.get('version')=='11.0.101':
             matched += [f for f in sdk.get('files',[]) if f.get('rid')=='linux-x64' and f.get('url')==durl and f.get('hash','').lower()==dhash]
 if not matched: raise SystemExit('Official .NET release/SDK/Linux archive SHA512 differs from accepted pin')
 PY_OFFICIAL
@@ -249,14 +249,14 @@ import hashlib,json,pathlib,sys,tarfile
 archive,folder,digest=sys.argv[1:];root=pathlib.Path(folder)
 with tarfile.open(archive,'r:gz') as tf: tf.extractall(root,filter='data')
 if (root/'dotnet').read_bytes()[:4]!=b'\x7fELF': raise SystemExit('Linux ELF host required')
-critical=['dotnet','host/fxr/11.0.0/libhostfxr.so','shared/Microsoft.NETCore.App/11.0.0/libcoreclr.so',
-          'shared/Microsoft.NETCore.App/11.0.0/libhostpolicy.so','sdk/11.0.100/dotnet.dll','sdk/11.0.100/Roslyn/bincore/csc.dll']
+critical=['dotnet','host/fxr/11.0.1/libhostfxr.so','shared/Microsoft.NETCore.App/11.0.1/libcoreclr.so',
+          'shared/Microsoft.NETCore.App/11.0.1/libhostpolicy.so','sdk/11.0.101/dotnet.dll','sdk/11.0.101/Roslyn/bincore/csc.dll']
 rows={}
 for name in critical:
     p=root/name
     if not p.is_file() or p.is_symlink(): raise SystemExit('Critical SDK/runtime payload missing: '+name)
     rows[name]=hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
-(root/'.egp-integrity.json').write_text(json.dumps({'sdk':'11.0.100','runtime':'11.0.0','archive_sha512':digest,'critical_sha256':rows},indent=2)+'\n')
+(root/'.egp-integrity.json').write_text(json.dumps({'sdk':'11.0.101','runtime':'11.0.1','archive_sha512':digest,'critical_sha256':rows},indent=2)+'\n')
 PY_EXTRACT
         mv -T -- "$staging" "$dotnet_root"
     fi
@@ -268,7 +268,7 @@ import hashlib,json,pathlib,sys
 root=pathlib.Path(sys.argv[1]);p=root/'.egp-integrity.json'
 if root.is_symlink() or not p.is_file(): raise SystemExit('Existing SDK lacks EGP integrity receipt; never replace it blindly')
 d=json.loads(p.read_text())
-if d.get('archive_sha512')!=sys.argv[2] or d.get('sdk')!='11.0.100' or d.get('runtime')!='11.0.0': raise SystemExit('Existing SDK receipt pin mismatch')
+if d.get('archive_sha512')!=sys.argv[2] or d.get('sdk')!='11.0.101' or d.get('runtime')!='11.0.1': raise SystemExit('Existing SDK receipt pin mismatch')
 for name,expected in d['critical_sha256'].items():
     p=root/name
     if p.is_symlink() or not p.is_file() or hashlib.file_digest(p.open('rb'),'sha256').hexdigest()!=expected:
@@ -287,14 +287,14 @@ import json,os,pathlib,re,subprocess,sys
 folder,digest,action=sys.argv[1:];p=pathlib.Path(folder)
 x=re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]','',(p/'xmake-version.log').read_text());sdk=(p/'dotnet-version.log').read_text().strip()
 if not re.search(r'\bxmake v3\.1\.3(?:\+|\s|$)',x): raise SystemExit('Actual xmake version mismatch')
-if sdk!='11.0.100': raise SystemExit('Actual selected SDK mismatch; no other-major fallback')
+if sdk!='11.0.101': raise SystemExit('Actual selected SDK mismatch; no other-major fallback')
 sdks=[line.split()[0] for line in (p/'dotnet-sdks.log').read_text().splitlines() if line.strip()]
-if sdks!=['11.0.100']: raise SystemExit('Unexpected SDK inventory in isolated toolchain')
+if sdks!=['11.0.101']: raise SystemExit('Unexpected SDK inventory in isolated toolchain')
 runtimes=[tuple(line.split()[:2]) for line in (p/'dotnet-runtimes.log').read_text().splitlines() if line.strip()]
-if ('Microsoft.NETCore.App','11.0.0') not in runtimes or any(v!='11.0.0' for _,v in runtimes): raise SystemExit('Actual runtime inventory differs from exact11.0.0 qualification')
+if ('Microsoft.NETCore.App','11.0.1') not in runtimes or any(v!='11.0.1' for _,v in runtimes): raise SystemExit('Actual runtime inventory differs from exact11.0.1 qualification')
 d={'state':'READY_EGP_TOOLCHAIN_VERSIONS_AND_INTEGRITY_ONLY','action':action,'provisioning_receipt_sha256':digest,
    'root':'/srv/devbuild/egp','filesystem':'ext4','distro':os.environ['WSL_DISTRO_NAME'],'kernel':subprocess.check_output(['uname','-r'],text=True).strip(),
-   'uid':os.geteuid(),'logical_cores':32,'xmake':'3.1.3','sdk':sdk,'runtime':'11.0.0','runtime_inventory':runtimes,
+   'uid':os.geteuid(),'logical_cores':32,'xmake':'3.1.3','sdk':sdk,'runtime':'11.0.1','runtime_inventory':runtimes,
    'scope_policy':'ownership/PID/output tracking only; no application resource caps',
    'scheduler_jobs':32,'product_compile_headless_GPU_acceptance':False}
 (p/'receipt.json').write_text(json.dumps(d,indent=2)+'\n')
@@ -307,5 +307,5 @@ PY_RECEIPT
     printf 'export XMAKE_GLOBALDIR=%q DOTNET_CLI_HOME=%q NUGET_PACKAGES=%q\n' "$XMAKE_GLOBALDIR" "$DOTNET_CLI_HOME" "$NUGET_PACKAGES"
     printf 'export DOTNET_MULTILEVEL_LOOKUP=0 DOTNET_ROLL_FORWARD=LatestPatch DOTNET_ROLL_FORWARD_TO_PRERELEASE=0 DOTNET_EnableDiagnostics=0 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_GENERATE_ASPNET_CERTIFICATE=false\n'
     printf 'unset DOTNET_PROCESSOR_COUNT EGP_LINKJOBS\nexport EGP_BUILD_JOBS=32 CMAKE_BUILD_PARALLEL_LEVEL=32 MAKEFLAGS=-j32 CARGO_BUILD_JOBS=32\n'
-} >"$BASE/env/egp-xmake3.1.3-dotnet11.0.100-uncapped.sh"
+} >"$BASE/env/egp-xmake3.1.3-dotnet11.0.101-uncapped.sh"
 printf 'EGP bootstrap verified; receipt=%s\n' "$run_dir/receipt.json"

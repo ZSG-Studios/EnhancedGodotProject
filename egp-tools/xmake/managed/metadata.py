@@ -343,7 +343,7 @@ def validate_editor(a, prepared=False):
 def prepare_sdk(a):
     selection = json.loads((a.engine / "modules/mono/global.json").read_text())
     if selection != dotnet_contract.SDK_POLICY:
-        raise RuntimeError("Engine source must select stable .NET11.0.100/latestPatch with prerelease disabled")
+        raise RuntimeError("Engine source must select stable .NET11.0.101/latestPatch with prerelease disabled")
     captured = validate_editor(a)
     mono = a.engine / "modules/mono"
     dst = a.out / "source/modules/mono"
@@ -633,7 +633,7 @@ def prepare_consumer(a):
         project_path = dst / project.name
     else:
         project_path = dst / "Smoke.csproj"
-        write(project_path, f'<Project Sdk="Godot.NET.Sdk/{version}"><PropertyGroup><TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion><RollForward>LatestPatch</RollForward>'
+        write(project_path, f'<Project Sdk="Godot.NET.Sdk/{version}"><PropertyGroup><TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion>11.0.1</RuntimeFrameworkVersion><RollForward>LatestPatch</RollForward>'
               '<EnableDynamicLoading>true</EnableDynamicLoading><EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>'
               '<CompilerGeneratedFilesOutputPath>generated</CompilerGeneratedFilesOutputPath>'
               '<DefaultItemExcludes>$(DefaultItemExcludes);generated/**</DefaultItemExcludes></PropertyGroup></Project>\n')
@@ -1048,7 +1048,7 @@ def install_addon(a):
 def prepare_inspector(a):
     dst = a.out / "tools/inspector"
     write(dst / "inspector.csproj", '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType>'
-          '<TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion><RollForward>LatestPatch</RollForward><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>\n')
+          '<TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion>11.0.1</RuntimeFrameworkVersion><RollForward>LatestPatch</RollForward><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>\n')
     write(dst / "Program.cs", 'using System.Reflection; using System.Text.Json;\n'
           'var rows = args.Skip(1).ToDictionary(p => Path.GetFileName(p), p => AssemblyName.GetAssemblyName(p).FullName);\n'
           'File.WriteAllText(args[0], JsonSerializer.Serialize(rows));\n')

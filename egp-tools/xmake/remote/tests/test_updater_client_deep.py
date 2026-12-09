@@ -197,8 +197,8 @@ def main():
         fixture_paths.append(path)
     packages = []
     for fixture in fixture_paths:
-        packages.append(dict(id='dotnet-runtime-windows-x64', version='11.0.0', platform='windows-x64',
-            url='https://builds.dotnet.microsoft.com/dotnet/Runtime/11.0.0/dotnet-runtime-11.0.0-win-x64.zip',
+        packages.append(dict(id='dotnet-runtime-windows-x64', version='11.0.1', platform='windows-x64',
+            url='https://builds.dotnet.microsoft.com/dotnet/Runtime/11.0.1/dotnet-runtime-11.0.1-win-x64.zip',
             officialOrigin='https://builds.dotnet.microsoft.com', size=fixture.stat().st_size,
             expectedSHA256=sha(fixture), existingArchive=str(fixture),
             provenance='Synthetic boundary payload only; never official or installed'))

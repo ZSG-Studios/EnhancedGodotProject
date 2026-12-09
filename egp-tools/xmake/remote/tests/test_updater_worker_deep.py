@@ -43,9 +43,9 @@ def main():
     with fixture.open('xb') as handle:
         for _ in range(32):
             handle.write(bytes(range(256)) * 4096)
-    package = {'id': 'dotnet-runtime-windows-x64', 'version': '11.0.0',
+    package = {'id': 'dotnet-runtime-windows-x64', 'version': '11.0.1',
                'platform': 'windows-x64',
-               'url': 'https://builds.dotnet.microsoft.com/dotnet/Runtime/11.0.0/dotnet-runtime-11.0.0-win-x64.zip',
+               'url': 'https://builds.dotnet.microsoft.com/dotnet/Runtime/11.0.1/dotnet-runtime-11.0.1-win-x64.zip',
                'officialOrigin': 'https://builds.dotnet.microsoft.com',
                'size': fixture.stat().st_size, 'expectedSHA256': digest(fixture),
                'existingArchive': str(fixture),

@@ -8,7 +8,7 @@ middle index63 must leave that location empty and shift every later index.
 Normal body/shape/space RID frees are followed by three real physics frames and
 verbose engine cleanup observation. There are262 actual functional assertions.
 
-Build `ShapeOrder.csproj` with the admitted SDK04 private feed and SDK11.0.100,
+Build `ShapeOrder.csproj` with the admitted SDK04 private feed and SDK11.0.101,
 compiler servers disabled and32workers, then stage the same compiled fixture
 with the exact selected immutable Box2D loader/library. Preserve original
 install receipts; predecessor substitution belongs only in a separately
