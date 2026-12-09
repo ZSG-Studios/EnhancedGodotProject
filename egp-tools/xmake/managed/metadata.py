@@ -1090,7 +1090,23 @@ def feed_digest(out):
     return digest.hexdigest()[:20]
 
 
-def deterministic_env(a):
+def _seen_spellings(spellings, seen):
+    """Windows: MSBuild derives obj/PDB paths from the spelling on the command line and
+    the working directory, and Roslyn's PathMap match is ordinal (case-sensitive). Return
+    each root as it is spelled (any case, either separator) inside those strings."""
+    keys = {s.rstrip("/").rstrip(chr(92)).replace("/", chr(92)).lower() for s in spellings}
+    found = set()
+    for value in seen:
+        for part in {str(value)} | {str(value).split("=", 1)[1]} if "=" in str(value) else {str(value)}:
+            part = part.strip('"')
+            norm = part.replace("/", chr(92)).lower()
+            for key in keys:
+                if norm.startswith(key) and (len(norm) == len(key) or norm[len(key)] == chr(92)):
+                    found.add(part[:len(key)])
+    return found
+
+
+def deterministic_env(a, seen=()):
     """MSBuild properties that map build-host roots out of C# outputs (PDB paths, CallerFilePath).
 
     Set as environment variables for every process run launches, so GodotSharp, the SDK packages,
@@ -1104,6 +1120,7 @@ def deterministic_env(a):
         # resolved path; map every spelling seen by xmake and by the filesystem.
         spellings = {str(root), str(Path(root).resolve())}
         if sys.platform == "win32":
+            spellings |= _seen_spellings(spellings, seen)
             spellings |= {s.replace("\\", "/") for s in spellings} | {s.replace("/", "\\") for s in spellings}
         pairs += [f"{spelled.rstrip('/').rstrip(chr(92))}={mapped}" for spelled in sorted(spellings)]
     if any("," in pair or ";" in pair for pair in pairs):
@@ -1130,7 +1147,7 @@ def run(a):
                 "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER": "1",
                 "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1", "DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE": "1",
                 "DOTNET_GENERATE_ASPNET_CERTIFICATE": "false", "DOTNET_NOLOGO": "1"})
-    env.update(deterministic_env(a))
+    env.update(deterministic_env(a, [a.cwd, *cmd]))
     temporary = a.out / "temp"
     temporary.mkdir(parents=True, exist_ok=True)
     env.update({key: str(temporary) for key in ("TMPDIR", "TMP", "TEMP")})

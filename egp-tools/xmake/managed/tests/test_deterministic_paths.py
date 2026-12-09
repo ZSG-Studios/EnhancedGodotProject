@@ -45,6 +45,17 @@ class DeterministicPaths(unittest.TestCase):
         self.assertIn(root.replace("/", "\\"), sources)
         self.assertIn(root, sources)
 
+    def test_windows_maps_command_line_spelling_of_root(self):
+        # MSBuild uses the command-line spelling; Roslyn's PathMap match is case-sensitive.
+        root = str(self.a.out.resolve())
+        spelled = root.swapcase()
+        with mock.patch.object(sys, "platform", "win32"):
+            sources = self.sources(metadata.deterministic_env(
+                self.a, [spelled, "-p:Out=" + spelled + "/obj/x.pdb", spelled + "-sibling/y"]))
+        self.assertIn(spelled, sources)
+        self.assertIn(spelled.replace("/", "\\"), sources)
+        self.assertNotIn(spelled + "-sibling", sources)
+
     def test_separator_in_root_rejected(self):
         self.a.root = Path(self.tmp.name) / "a,b"
         with self.assertRaises(RuntimeError):
