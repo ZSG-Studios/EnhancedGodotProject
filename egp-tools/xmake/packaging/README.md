@@ -41,7 +41,7 @@ This fragment omits the mandatory artifact/proof fields. Replace the placeholder
 
 ## Debug editor import for a Release target
 
-For native Windows Release exports, an optional fragment binds a complete independently valid Debug export request:
+For native Windows or Linux x86_64 Release exports (editor and target on the same platform), an optional fragment binds a complete independently valid Debug export request:
 
 ```json
 "editor_import_request": {

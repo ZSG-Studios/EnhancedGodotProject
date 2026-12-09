@@ -253,15 +253,16 @@ def bind_exported_native(exports, source, digest, target='', target_platform='wi
     return dest
 
 
-def verify_composed_package(files, composition):
+def verify_composed_package(files, composition, target_platform='windows'):
     if not composition: return
     actual = {}
-    expected = {x['path'].casefold():x for x in composition['expected_package_native']}
-    forbidden_names = {Path(x['path']).name.casefold() for x in composition['imports']}
+    fold = (lambda value: value.casefold()) if target_platform == 'windows' else (lambda value: value)
+    expected = {fold(x['path']):x for x in composition['expected_package_native']}
+    forbidden_names = {fold(Path(x['path']).name) for x in composition['imports']}
     forbidden_hashes = {x['sha256'] for x in composition['imports']}
-    forbidden_paths = {x.casefold() for x in composition['exclude_from_package']}
+    forbidden_paths = {fold(x) for x in composition['exclude_from_package']}
     for row in files:
-        key = relative(row['path']).as_posix().casefold()
+        key = fold(relative(row['path']).as_posix())
         if key in actual: raise ValueError('Case-alias package path collision')
         actual[key] = row
         authorized = key in expected and row['sha256'] == expected[key]['sha256']
@@ -280,15 +281,17 @@ def editor_import_composition(request, allow_composition):
         return None
     if not allow_composition:
         raise ValueError('Nested editor-import composition is prohibited')
-    if (request['editor']['platform'] != 'windows' or request.get('target_platform') != 'windows'
+    tp = request.get('target_platform', 'windows')
+    if (tp not in ('linux', 'windows') or request['editor']['platform'] != tp
             or request['template']['variant'] != 'template_release' or request['project']['mode'] != 'release'):
-        raise ValueError('Editor-import composition requires a native Windows Release target')
+        raise ValueError('Editor-import composition requires a native Windows or Linux Release target')
+    suffix = '.dll' if tp == 'windows' else '.so'
     debug_path = checked_artifact(row)
     debug_request, debug_plan = plan(debug_path, allow_composition=False)
     if sha(debug_path) != row['sha256']: raise ValueError('Debug import request changed during verification')
-    if (debug_plan['target_platform'] != 'windows' or debug_plan['mode'] != 'debug'
+    if (debug_plan['target_platform'] != tp or debug_plan['mode'] != 'debug'
             or debug_request['editor']['sha256'] != request['editor']['sha256']
-            or debug_request['editor']['platform'] != 'windows'
+            or debug_request['editor']['platform'] != tp
             or debug_request['dotnet']['sha256'] != request['dotnet']['sha256']):
         raise ValueError('Debug import must bind the same editor/toolchain with a genuine Debug template proof')
     identity = composition_identity(request)
@@ -311,13 +314,13 @@ def editor_import_composition(request, allow_composition):
     extensions = {x for x in target_files if x.endswith('.gdextension')}
     if not extensions or extensions != {x for x in debug_files if x.endswith('.gdextension')}:
         raise ValueError('Debug import descriptor set must exactly match the Release target')
-    debug_produced = native_produced_files(debug_request, 'debug')
-    target_produced = native_produced_files(request, 'release')
+    debug_produced = native_produced_files(debug_request, 'debug', tp)
+    target_produced = native_produced_files(request, 'release', tp)
     import io
     descriptors = []; imports = {}; targets = {}; exports = {}; target_export_sources = set()
     def native(value, mode, files, root, produced=None):
         value = value.strip().strip('"')
-        if not value.startswith('res://') or '.template_' + mode + '.' not in value or not value.endswith('.dll'):
+        if not value.startswith('res://') or '.template_' + mode + '.' not in value or not value.endswith(suffix):
             raise ValueError('Composition requires genuine mode-specific library filenames')
         rel = relative(value[6:]).as_posix()
         if rel not in files or (produced is not None and produced.get(rel) != files[rel]):
@@ -328,24 +331,24 @@ def editor_import_composition(request, allow_composition):
         if debug_produced.get(name) != debug_files[name]:
             raise ValueError('Debug descriptor lacks a physical native producer identity: ' + name)
         target = descriptor(target_root / name); debug = descriptor(debug_root / name)
-        original_release_dependencies = native_dependency_selection(target, 'release')
+        original_release_dependencies = native_dependency_selection(target, 'release', target_platform=tp)
         nonmode = lambda c: {section:dict(c[section]) for section in c.sections() if section not in ('libraries','dependencies')}
         if nonmode(target) != nonmode(debug):
             raise ValueError('Editor/target descriptor configuration differs: ' + name)
-        key = 'windows.debug.x86_64'; target_key = 'windows.release.x86_64'
+        key = tp + '.debug.x86_64'; target_key = tp + '.release.x86_64'
         if not debug.has_option('libraries', key):
             raise ValueError('Debug import descriptor lacks actual debug mapping: ' + name)
         # Generic and unrelated-platform keys are never imported or overwritten.
         library = native(debug['libraries'][key], 'debug', debug_files, debug_root, debug_produced)
         target_library = native(target['libraries'][target_key], 'release', target_files, target_root)
-        if native_library_selection(debug,'debug',editor=True) != 'res://' + library:
+        if native_library_selection(debug,'debug',editor=True,target_platform=tp) != 'res://' + library:
             raise ValueError('Debug editor feature selection differs from bound import library')
-        if native_library_selection(target,'release') != 'res://' + target_library:
+        if native_library_selection(target,'release',target_platform=tp) != 'res://' + target_library:
             raise ValueError('Release feature selection differs from bound target library')
         targets[target_library] = target_files[target_library]
-        bind_exported_native(exports, target_library, target_files[target_library])
+        bind_exported_native(exports, target_library, target_files[target_library], target_platform=tp)
         target_export_sources.add(target_library)
-        for dependency in native_dependencies(target, 'release'):
+        for dependency in native_dependencies(target, 'release', target_platform=tp):
             dependency = dict(dependency, source=native_resource(dependency['source'],name))
             rel = dependency['source']
             if rel not in target_files or target_produced.get(rel) != target_files[rel]:
@@ -353,20 +356,20 @@ def editor_import_composition(request, allow_composition):
             checked_artifact(dict(path=str(target_root/rel),sha256=target_files[rel]))
             targets[rel] = target_files[rel]
             target_export_sources.add(rel)
-            bind_exported_native(exports, rel, target_files[rel], dependency['target'])
+            bind_exported_native(exports, rel, target_files[rel], dependency['target'], tp)
         if target.has_option('libraries', key) and target['libraries'][key] != debug['libraries'][key]:
             raise ValueError('Conflicting preexisting editor Debug mapping: ' + name)
         target['libraries'][key] = debug['libraries'][key]
         imports[library] = dict(path=library, source=str(debug_root/library), sha256=debug_files[library])
-        selected_debug = native_dependency_selection(debug, 'debug', editor=True)
-        selected_target_debug = native_dependency_selection(target, 'debug', editor=True)
+        selected_debug = native_dependency_selection(debug, 'debug', editor=True, target_platform=tp)
+        selected_target_debug = native_dependency_selection(target, 'debug', editor=True, target_platform=tp)
         imported_selectors = {selected_debug['selector']} if selected_debug else set()
         for existing_key in target['dependencies'] if target.has_section('dependencies') else []:
             if {'debug','editor'} & set(existing_key.split('.')) and existing_key not in imported_selectors:
                 raise ValueError('Unbound preexisting Debug dependency mapping')
         if not selected_debug and selected_target_debug and selected_target_debug['rows']:
             raise ValueError('Debug dependency absence conflicts with Release-generic dependencies')
-        for dependency in native_dependencies(debug, 'debug', editor=True):
+        for dependency in native_dependencies(debug, 'debug', editor=True, target_platform=tp):
             dependency = dict(dependency, source=native_resource(dependency['source'],name))
             rel = dependency['source']
             if rel not in debug_files or debug_produced.get(rel) != debug_files[rel]:
@@ -393,11 +396,11 @@ def editor_import_composition(request, allow_composition):
         # A preexisting generic selector can shadow the imported generic key.
         # Preserve exact first-match identities/rows in both modes or reject;
         # never reorder a shared generic entry at the Release target's expense.
-        if native_dependency_selection(target,'debug',editor=True) != selected_debug:
+        if native_dependency_selection(target,'debug',editor=True,target_platform=tp) != selected_debug:
             raise ValueError('Composed Debug first-match dependency selection differs from original')
-        if native_dependency_selection(target,'release') != original_release_dependencies:
+        if native_dependency_selection(target,'release',target_platform=tp) != original_release_dependencies:
             raise ValueError('Composed Release first-match dependency selection differs from original')
-        if native_library_selection(target,'debug',editor=True) != 'res://' + library or native_library_selection(target,'release') != 'res://' + target_library:
+        if native_library_selection(target,'debug',editor=True,target_platform=tp) != 'res://' + library or native_library_selection(target,'release',target_platform=tp) != 'res://' + target_library:
             raise ValueError('Composed native library feature selection differs')
         output = io.StringIO(); target.write(output, space_around_delimiters=False)
         content = output.getvalue()
@@ -609,7 +612,7 @@ def execute(request):
         if sha(dest)!=row['sha256']:raise ValueError('Redistribution notice changed during capture')
     files=[dict(path=f.relative_to(package).as_posix(),sha256=sha(f),bytes=f.stat().st_size) for f in sorted(package.rglob('*')) if f.is_file()]
     verify_native_package(files, p['expected_package_native'],p['target_platform'])
-    verify_composed_package(files, p.get('editor_import_composition'))
+    verify_composed_package(files, p.get('editor_import_composition'), p['target_platform'])
     if sha(request) != request_digest:
         raise ValueError('Export request changed during execution; no package accepted')
     with zipfile.ZipFile(p['archive'],'x',zipfile.ZIP_DEFLATED) as z:
