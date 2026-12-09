@@ -19,7 +19,7 @@ The numbered-worker ownership and checkpoint receipts below document the earlier
 | Engine managed | Retired exact Mono `build_assemblies.py`, `mono_configure.py` and empty `build_scripts/__init__.py` after matching native1bf6603f SDK/bundle acceptance and caller verification | Worker 4 completed bounded retirement; `egp-engine-glue` / `egp-sdk` / `egp-editor` own orchestration; .NET compiler, shipped SDK/package metadata and IDE contracts retained |
 | Engine CI | Linux/Windows workflows (historical Mac workflow removed), composite build/dependency/cache/compat actions, `.github/changed_files.yml`, pre-commit SCons dependency | Worker 6 owns assigned workflows/actions plus changed-files/CODEOWNERS/precommit build metadata; existing owner memberships/pins/type stubs retained |
 | EGP-GDE common | `cmake/gde.cmake`, shared presets and helper `.cmake` files | Worker 2; replace native graph and generate a source-of-truth test manifest |
-| EGP modules | `CMakeLists.txt`/`CMakePresets.json` in box2d, box3d, boxln-compat, duckdb, fastnoise2, friflo-ecs, glaze, gpui, limboai, litenet, opus; managed friflo-ln-compat project | Worker 2 native graph; Worker 4 managed orchestration; module sources/manifests remain |
+| EGP modules | `CMakeLists.txt`/`CMakePresets.json` in box2d, box3d, boxln-compat, fastnoise2, friflo-ecs, glaze, limboai, litenet, opus; managed friflo-ln-compat project | Worker 2 native graph; Worker 4 managed orchestration; module sources/manifests remain |
 | EGP-CPP fork | `godot-cpp/SConstruct`, CMake files, tools/generators and test build definitions | Worker 2, with pinned fork provenance; not a blanket vendor exclusion |
 | Managed tools | `egp-tools/gde-csgen/*.csproj`, binding dump/generator wrapper | Worker 4 target interface; Worker 6 wrapper call-site after acceptance |
 | Production project | `egp-project.csproj`, solution, NuGet source, addon reference `.props` and required addon reference guard (product metadata retained) | Worker 4 orchestration/consumer metadata; no game features |
@@ -67,10 +67,8 @@ trees and record exact inputs, options and artifacts.
 | `gde-glaze/glaze` | Header source, CMake, upstream tests/examples |
 | `gde-opus/opus` | CMake/Make/Meson/Autotools and upstream tests |
 | `gde-limboai/limboai` | Upstream SCons/CMake and generation helpers; EGP `gde-limboai` wrapper remains first-party |
-| `gde-gpui/gpui-kit-cpp`, `gpui-kit-cpp-dist` | Upstream library/distribution inputs and Rust/native toolchain metadata |
 | `gde-friflo-ecs/Friflo.Engine.ECS` | Upstream managed projects/package metadata; first-party managed host remains in EGP scope |
 | `gde-litenet/LiteNetLib`, `LiteEntitySystem` | Upstream managed/native projects and source; EGP packaging/host remains in EGP scope |
-| DuckDB pinned archive/SDK recipe | Verified archive source and hash; EGP `gde-duckdb` native graph remains first-party |
 | `egp-tools/python`, `references` | Bundled tool distributions/reference checkouts; not migration source or a reason to copy their build systems |
 
 GDE-relative paths above are under `egp-gde/`. Reference exclusion is an inventory

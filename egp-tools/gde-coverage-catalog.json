@@ -33,16 +33,6 @@
       "tier": "base"
     },
     {
-      "id": "duckdb",
-      "native": true,
-      "addon": "gde_duckdb",
-      "case": "duckdb",
-      "suite": "standalone",
-      "tier": "optional",
-      "scene": "egp-gde/gde-duckdb/tests/godot/test_duckdb.tscn",
-      "runtime_class": "^DuckDBDatabase$"
-    },
-    {
       "id": "fastnoise2",
       "native": true,
       "addon": "gde_fastnoise2",
@@ -83,16 +73,6 @@
         "glaze-codec",
         "glaze-query"
       ]
-    },
-    {
-      "id": "gpui",
-      "native": true,
-      "addon": "gde_gpui",
-      "case": "gpui",
-      "suite": "matrix",
-      "tier": "optional",
-      "limitation": "Headless coverage excludes native desktop rendering and input. The separate desktop smoke needs a windowed Windows host.",
-      "runtime_class": "^GpuiView$"
     },
     {
       "id": "limboai",

@@ -18,7 +18,6 @@ public partial class GdeBindingsCheck : Node
         CheckGlaze();
         CheckFastNoise2();
         CheckOpus();
-        CheckGpui();
         CheckBoxPhysics();
         GD.Print($"GdeBindingsCheck: {(_failures == 0 ? "PASSED" : "FAILED")} ({_failures} failure(s))");
         GetTree().Quit(_failures == 0 ? 0 : 1);
@@ -150,16 +149,6 @@ public partial class GdeBindingsCheck : Node
         Check("OpusCodec.PacketSamples", OpusCodec.PacketSamples(probe, sampleRate) == frameSize);
         Check("OpusCodec.PacketChannels", OpusCodec.PacketChannels(probe) == channels);
         Check("OpusCodec.ErrorString", OpusCodec.ErrorString(0) == "success", OpusCodec.ErrorString(0));
-    }
-
-    private void CheckGpui()
-    {
-        var view = new GpuiView();
-        bool isControl = view.NativeNode is Control;
-        Check("GpuiView node is a Control", isControl);
-        // Opening needs a real window, which a headless run does not have.
-        Check("GpuiView.IsOpen before open", !view.IsOpen);
-        view.NativeNode.Free();
     }
 
     private void CheckBoxPhysics()

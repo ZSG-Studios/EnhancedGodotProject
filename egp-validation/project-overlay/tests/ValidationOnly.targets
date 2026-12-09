@@ -1,5 +1,5 @@
 <Project>
-  <ItemGroup Condition="!Exists('$(MSBuildProjectDirectory)/addons/gde_glaze/csharp/GlazeJSON.cs') Or !Exists('$(MSBuildProjectDirectory)/addons/gde_fastnoise2/csharp/FastNoise2Generator.cs') Or !Exists('$(MSBuildProjectDirectory)/addons/gde_opus/csharp/OpusEncoderStream.cs') Or !Exists('$(MSBuildProjectDirectory)/addons/gde_gpui/csharp/GpuiView.cs')">
+  <ItemGroup Condition="!Exists('$(MSBuildProjectDirectory)/addons/gde_glaze/csharp/GlazeJSON.cs') Or !Exists('$(MSBuildProjectDirectory)/addons/gde_fastnoise2/csharp/FastNoise2Generator.cs') Or !Exists('$(MSBuildProjectDirectory)/addons/gde_opus/csharp/OpusEncoderStream.cs')">
     <Compile Remove="demos/gde_bindings/GdeBindingsCheck.cs" />
   </ItemGroup>
   <!-- Godot.NET.Sdk references GodotSharpEditor only for Debug; every other configuration lacks EditorPlugin. -->
@@ -15,9 +15,6 @@
   </PropertyGroup>
   <PropertyGroup Condition="Exists('$(MSBuildProjectDirectory)/addons/gde_fastnoise2/bin/gde_fastnoise2.gdextension')">
     <DefineConstants>$(DefineConstants);EGP_OPTIONAL_FASTNOISE2</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition="Exists('$(MSBuildProjectDirectory)/addons/gde_gpui/bin/gde_gpui.gdextension')">
-    <DefineConstants>$(DefineConstants);EGP_OPTIONAL_GPUI</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="!Exists('$(MSBuildProjectDirectory)/addons/gde_glaze/bin/gde_glaze.gdextension') Or !Exists('$(MSBuildProjectDirectory)/addons/gde_fastnoise2/bin/gde_fastnoise2.gdextension')">
     <Compile Remove="tests/TestGeneratedBindings.cs" />

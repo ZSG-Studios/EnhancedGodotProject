@@ -47,13 +47,12 @@
     },
     "egp-validation-optional": {
       "default": false,
-      "build": "delegates to existing egp-test-gpui/duckdb/fastnoise2; DuckDB DLL/license staging verified",
+      "build": "delegates to existing egp-test-fastnoise2",
       "execution": "none"
     },
     "egp-validation-optional-check": {
       "default": false,
-      "build": "explicit delegation to egp-gpui-check/egp-duckdb-check/egp-fastnoise2-check",
-      "runtime_gates": "GPUI checks Linux only; DuckDB checks Windows x64/single only"
+      "build": "explicit delegation to egp-fastnoise2-check"
     }
   },
   "options": [

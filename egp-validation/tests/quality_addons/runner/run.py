@@ -33,10 +33,8 @@ def main():
     for name in ("source", "prefix", "gde_object", "editor", "dotnet", "feed", "output"):
         setattr(args, name, getattr(args, name).resolve())
     selected = args.cases.split(",")
-    if not selected or any(s not in ("ownership", "glaze", "box2d", "gpui") for s in selected) or len(set(selected)) != len(selected):
-        raise ValueError("Select nonempty distinct ownership/glaze/box2d/gpui cases")
-    if "gpui" in selected and args.action == "run":
-        raise ValueError("GPUI runtime requires separate physical Windows guard; use build/prepare then guarded invocation")
+    if not selected or any(s not in ("ownership", "glaze", "box2d") for s in selected) or len(set(selected)) != len(selected):
+        raise ValueError("Select nonempty distinct ownership/glaze/box2d cases")
     if "box2d" in selected and (not args.box2d_library or not args.box2d_library.resolve().is_file()):
         raise ValueError("Box2D requires its frozen instrumented addon --box2d-library")
     box2d_errors = {
@@ -55,7 +53,7 @@ def main():
         raise ValueError("Output must be separate from frozen source and input prefix")
     runner = args.source / "egp-validation/tests/quality_addons/runner"
     cases = {"ownership": "ownership/OwnershipCases.cs", "glaze": "ui_data/GlazeBomCases.cs",
-             "box2d": "box2d/Box2DCases.cs", "gpui": "ui_data/GpuiCanvasCases.cs"}
+             "box2d": "box2d/Box2DCases.cs"}
     # Validate every predecessor before creating the mutable output.
     required = [args.gde_object, args.editor, args.dotnet, runner / "QualityAddons.csproj",
                 runner / "QualityAddonsRunner.cs", runner / "project.godot", runner / "QualityAddons.tscn"]

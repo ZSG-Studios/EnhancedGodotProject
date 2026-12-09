@@ -10,9 +10,9 @@ namespace EGP.Tests;
 
 public static class GameplayLibraries
 {
-    public static string[] ScenarioIds => ["limboai", "opus", "glaze", "fastnoise2", "gpui"];
+    public static string[] ScenarioIds => ["limboai", "opus", "glaze", "fastnoise2"];
 
-    public static bool IsOptional(string scenario) => scenario is "glaze" or "fastnoise2" or "gpui";
+    public static bool IsOptional(string scenario) => scenario is "glaze" or "fastnoise2";
 
     public static bool IsAvailable(string scenario) => scenario switch
     {
@@ -21,7 +21,6 @@ public static class GameplayLibraries
             ClassDB.ClassExists("OpusCodec"),
         "glaze" => ClassDB.ClassExists("GlazeJSON"),
         "fastnoise2" => ClassDB.ClassExists("FastNoise2Generator"),
-        "gpui" => ClassDB.ClassExists("GpuiView"),
         _ => throw new ArgumentOutOfRangeException(nameof(scenario), scenario, "Unknown library scenario."),
     };
 
@@ -42,7 +41,6 @@ public static class GameplayLibraries
             "opus" => Opus(seed, check, plot),
             "glaze" => Glaze(seed, check),
             "fastnoise2" => Noise(seed, check, plot),
-            "gpui" => Gpui(host, seed, check),
             _ => throw new ArgumentOutOfRangeException(nameof(scenario)),
         };
     }
@@ -347,41 +345,6 @@ public static class GameplayLibraries
         samples += terrain.Length;
         check("fastnoise2 reports a runtime SIMD level", !string.IsNullOrWhiteSpace(noise.GetSimdLevel()));
         return $"fastnoise2/{samples}";
-#else
-        throw new InvalidOperationException("Optional addon unavailable; fixture availability gate must skip before execution.");
-#endif
-    }
-
-    private static string Gpui(Node host, int seed, Action<string, bool> check)
-    {
-#if EGP_OPTIONAL_GPUI
-        int cycles = 16 + (seed & 15), closed = 0, ready = 0;
-        bool headless = DisplayServer.GetName().Equals("headless", StringComparison.OrdinalIgnoreCase);
-        bool rejected = true;
-        for (int i = 0; i < cycles; i++)
-        {
-            var view = new GpuiView();
-            var control = (Control)view.Native;
-            host.AddChild(control);
-            try
-            {
-                view.OnGpuiReady(() => ready++);
-                if (headless && i == 0)
-                    rejected = view.Open() == (long)Error.Unavailable;
-                view.Notify();
-                view.Close();
-                view.Close();
-                if (!view.IsOpen()) closed++;
-            }
-            finally
-            {
-                control.Free();
-            }
-        }
-        check("gpui unopened hosts support notify, idempotent close, and disposal",
-            closed == cycles && ready == 0);
-        if (headless) check("gpui rejects native window creation on a headless role", rejected);
-        return FormattableString.Invariant($"gpui/{closed}/{ready}");
 #else
         throw new InvalidOperationException("Optional addon unavailable; fixture availability gate must skip before execution.");
 #endif

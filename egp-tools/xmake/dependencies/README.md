@@ -43,23 +43,6 @@ present in this checkout; the bridge is the actual current integration seam.
 | opus | Copied vendor CMake/Ninja | Same; DRED/OSCE/Deep PLC remain off |
 | glaze | Copied headers | Hash-matched source |
 | fastnoise2 | Copied vendor CMake/Ninja | Exact clean FastSIMD cache revision from inventory; offline CPM |
-| gpui | Hash-qualified source and installed headers | Native C11/C++20/host compilation and platform links owned by GDE lane |
-| duckdb | Local pinned binary SDK | Windows x64; `archive` or `EGP_DUCKDB_ARCHIVE`, exact existing archive SHA256 |
-
-The SDK adapter safely extracts the existing exact-hash archive, verifies the
-AMD64 PE32+ DLL/version marker and every COFF import object, and installs all
-public SDK headers, import library, DLL and retained license. Pure SDK staging
-can run on Linux for a Windows target; it does not certify Windows linking or
-execution. Linux addon selection fails explicitly. The one-time exact pinned
-archive acquisition was separately assigned; ordinary builds never download it.
-
-`egp-vendor-gpui` qualifies and snapshots the existing amalgam/QuickJS inputs and
-installs headers/license. `plan` returns `source_dir` and `source_files` for the
-native GDE graph. Its receipt says `native_compiled=false`: qualification is not
-native compilation. `attach` adds headers only, without invented native archives.
-The GDE lane owns separate QuickJS C11 and amalgam/host C++20 native targets and
-their private flags/platform links. The earlier `gpui.lua` candidate is retained
-for the coordinator's removal checkpoint and is not invoked by this adapter.
 
 FastNoise accepts the exact clean FastSIMD checkout or the explicitly qualified
 exact-commit archive plus its provenance receipt. Archive acceptance verifies

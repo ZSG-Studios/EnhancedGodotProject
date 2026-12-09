@@ -9534,49 +9534,6 @@ namespace Gde.Generated
         }
     }
 
-    /// <summary>Wrapper for the GDExtension class <c>GpuiView</c>, whose native base is <c>Control</c>.</summary>
-    public sealed class GpuiView : GdeExtensionObject
-    {
-        private const string NativeClassName = "GpuiView";
-
-        /// <summary>Creates a new native instance through ClassDB.</summary>
-        /// <exception cref="InvalidOperationException">The extension that provides this class is not loaded.</exception>
-        public GpuiView() : this(InstantiateNative(NativeClassName)) { }
-
-        /// <summary>Wraps an existing native object.</summary>
-        public GpuiView(GodotObject native) : base(native) { }
-
-        /// <summary>Calls the native method <c>GpuiView.open</c>.</summary>
-        public long Open(string title = "GPUI")
-            => Call("open", title).AsInt64();
-
-        /// <summary>Calls the native method <c>GpuiView.close</c>.</summary>
-        public void Close()
-        {
-            Call("close");
-        }
-
-        /// <summary>Calls the native method <c>GpuiView.notify</c>.</summary>
-        public void Notify()
-        {
-            Call("notify");
-        }
-
-        /// <summary>Calls the native method <c>GpuiView.is_open</c>.</summary>
-        public bool IsOpen()
-            => Call("is_open").AsBool();
-
-        /// <summary>Connects a callback to the native signal <c>GpuiView.gpui_ready</c>.</summary>
-        public void OnGpuiReady(Action callback) =>
-            Native.Connect("gpui_ready", Callable.From(callback));
-
-        private static GodotObject InstantiateNative(string className)
-        {
-            GodotObject native = ClassDB.Instantiate(className).AsGodotObject();
-            return native ?? throw new InvalidOperationException($"GDExtension class '{className}' is not available. Is its extension enabled in the project?");
-        }
-    }
-
     /// <summary>Wrapper for the GDExtension class <c>LimboDebugger</c>, whose native base is <c>Object</c>.</summary>
     public sealed class LimboDebugger : GdeExtensionObject
     {

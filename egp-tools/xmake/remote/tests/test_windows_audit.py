@@ -50,7 +50,7 @@ class WindowsRetirementTests(unittest.TestCase):
                 self.assertEqual(list(Path(root).iterdir()), [], 'refused CLI created mutable receipts')
 
     def test_laptop_mutable_staging_refused_before_any_write(self):
-        for action in ('bootstrap', 'stage', 'stage-duckdb'):
+        for action in ('bootstrap', 'stage'):
             with self.subTest(action=action), tempfile.TemporaryDirectory() as root:
                 args = argparse.Namespace(action=action, owner='EGP-AUDIT-PIPELINE',
                     ssh_host='dev-laptop-win', ssh_config=Path(root) / 'absent', root=Path(root),

@@ -1,7 +1,7 @@
 -- Vendor-owned native build systems are intentionally retained behind this lane.
 local vendor_root = os.scriptdir()
 local workspace_root = path.absolute(path.join(vendor_root, "../../.."))
-for _, name in ipairs({"box2d", "box3d", "opus", "glaze", "fastnoise2", "gpui", "duckdb"}) do
+for _, name in ipairs({"box2d", "box3d", "opus", "glaze", "fastnoise2"}) do
     target("egp-vendor-" .. name)
         set_kind("phony")
         set_default(false)

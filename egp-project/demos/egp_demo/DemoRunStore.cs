@@ -3,7 +3,6 @@ using System;
 using System.Globalization;
 using System.IO;
 using Godot;
-using GodotArray = Godot.Collections.Array;
 using GodotDictionary = Godot.Collections.Dictionary;
 
 namespace Egp.Demo;
@@ -11,15 +10,11 @@ namespace Egp.Demo;
 public partial class DemoRunStore : Node
 {
     private const string SummaryPath = "user://signal_recovery_run.json";
-    private const string HistoryPath = "user://signal_recovery_history.duckdb";
     private const string GlazeClass = "GlazeJSON";
-    private const string DuckDbClass = "DuckDBDatabase";
-    private const string GpuiClass = "GpuiView";
     private const int SummaryVersion = 1;
     private const int TotalCores = 3;
 
     private CanvasLayer? _inspection;
-    private Control? _nativeDisplayCheck;
 
     public string Save(int recovered, bool calibrated, double seconds)
     {
@@ -55,7 +50,7 @@ public partial class DemoRunStore : Node
             return "Run summary could not be saved.";
         }
 
-        return AppendHistory(recovered, calibrated, seconds);
+        return "Run summary saved.";
     }
 
     public string ReadSummary()
@@ -93,8 +88,6 @@ public partial class DemoRunStore : Node
     {
         if (_inspection is not null)
         {
-            _nativeDisplayCheck?.Call("close").Dispose();
-            _nativeDisplayCheck = null;
             _inspection.Hide();
             _inspection.QueueFree();
             _inspection = null;
@@ -125,11 +118,6 @@ public partial class DemoRunStore : Node
         close.Pressed += () => ToggleDiagnostics();
         header.AddChild(close);
         contents.AddChild(new Label { Text = ReadSummary(), AutowrapMode = TextServer.AutowrapMode.WordSmart });
-        if (ReadHistoryCount() is long count)
-            contents.AddChild(new Label { Text = $"Local history · {count} saved runs" });
-
-        if (OperatingSystem.IsWindows())
-            AddNativeDisplayCheck(contents);
 
         return "Run inspection opened.";
     }
@@ -181,97 +169,5 @@ public partial class DemoRunStore : Node
         }
         using var parser = new Json();
         return parser.Parse(json) == Error.Ok ? parser.Data : default;
-    }
-
-    private static string AppendHistory(int recovered, bool calibrated, double seconds)
-    {
-        using GodotObject? database = InstantiateOptional(DuckDbClass);
-        if (database is null)
-            return "Run summary saved.";
-
-        using Variant opened = database.Call("open", HistoryPath, false);
-        if (!opened.AsBool())
-            return "Run summary saved. Local history could not be opened.";
-
-        try
-        {
-            using var schema = Statement(database, "execute", """
-                CREATE TABLE IF NOT EXISTS recovery_runs (
-                    recovered BIGINT NOT NULL, calibrated BOOLEAN NOT NULL, seconds DOUBLE NOT NULL,
-                    completed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-                )
-                """);
-            if (Succeeded(schema))
-            {
-                using var inserted = Statement(database, "execute",
-                    "INSERT INTO recovery_runs (recovered, calibrated, seconds) VALUES (?, ?, ?)",
-                    recovered, calibrated, seconds);
-                if (Succeeded(inserted))
-                    return "Run summary saved and added to local history.";
-            }
-            return "Run summary saved. Local history could not be updated.";
-        }
-        finally
-        {
-            database.Call("close").Dispose();
-        }
-    }
-
-    private static long? ReadHistoryCount()
-    {
-        if (!Godot.FileAccess.FileExists(HistoryPath))
-            return null;
-        using GodotObject? database = InstantiateOptional(DuckDbClass);
-        if (database is null)
-            return null;
-        using Variant opened = database.Call("open", HistoryPath, true);
-        if (!opened.AsBool())
-            return null;
-
-        try
-        {
-            using var result = Statement(database, "query", "SELECT count(*) FROM recovery_runs");
-            if (!Succeeded(result))
-                return null;
-            using var rows = result["rows"].AsGodotArray();
-            using var row = rows[0].AsGodotArray();
-            return row[0].AsInt64();
-        }
-        finally
-        {
-            database.Call("close").Dispose();
-        }
-    }
-
-    private static GodotDictionary Statement(GodotObject database, string method, string sql, params Variant[] values)
-    {
-        using var parameters = new GodotArray(values);
-        using Variant result = database.Call(method, sql, parameters);
-        return result.AsGodotDictionary();
-    }
-
-    private static bool Succeeded(GodotDictionary result) =>
-        result.TryGetValue("ok", out Variant ok) && ok.AsBool();
-
-    private void AddNativeDisplayCheck(VBoxContainer contents)
-    {
-        if (InstantiateOptional(GpuiClass) is not Control view)
-            return;
-
-        var title = new Label { Text = "GPUI native display check" };
-        contents.AddChild(title);
-        view.CustomMinimumSize = new Vector2(0, 112);
-        contents.AddChild(view);
-        using Variant opened = view.Call("open", "Signal Recovery display check");
-        if (opened.AsInt32() == (int)Error.Ok)
-        {
-            _nativeDisplayCheck = view;
-        }
-        else
-        {
-            view.Hide();
-            view.QueueFree();
-            title.Text = "GPUI native display check unavailable";
-        }
     }
 }

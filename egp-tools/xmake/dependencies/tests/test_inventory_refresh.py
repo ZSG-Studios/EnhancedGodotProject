@@ -263,24 +263,6 @@ class RefreshTests(unittest.TestCase):
                 self.refresh(root, recipes)
             self.assertEqual(output.read_bytes(), before)
 
-    def test_sdk_keeps_archive_identity_distinct_from_extracted_tree(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            _, _, recipes = self.fixture(root)
-            sdk = root / 'sdk'
-            sdk.mkdir()
-            (sdk / 'duckdb.h').write_text('fixture SDK\n')
-            archive_digest = 'a' * 64
-            recipes['duckdb'] = {'source': 'sdk', 'backend': 'pinned-sdk', 'source_sha256': archive_digest}
-            result = self.refresh(root, recipes)
-            actual = next(r for r in result['libraries'] if r['id'] == 'duckdb')
-            self.assertEqual(actual['source_sha256'], archive_digest)
-            self.assertEqual(actual['archive_sha256'], archive_digest)
-            self.assertEqual(actual['source_tree_sha256'], inventory.source_receipt(sdk)['sha256'])
-            self.assertNotEqual(actual['source_tree_sha256'], archive_digest)
-            external = next(r for r in result['external_pinned_inputs'] if r['id'] == 'duckdb')
-            self.assertEqual(external['pin_source'], 'egp-tools/xmake/dependencies/recipes/optional.py')
-
 
 if __name__ == '__main__':
     unittest.main()

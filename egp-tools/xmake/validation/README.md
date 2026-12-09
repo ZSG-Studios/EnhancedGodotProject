@@ -12,7 +12,7 @@ All targets are explicit and keep generated data under `.egp-data`. The root's d
 
 For a native change, build only its target, for example `xmake build egp-test-box2d-body`, then run `xmake run -w /absolute/path/to/owned/scratch egp-test-box2d-body` using an existing, writable scratch directory. The aggregate is for a frozen candidate or a regression across fixtures.
 
-`xmake build egp-native-tests` compiles and executes the twelve socket-free native fixtures. `xmake build egp-validation` also checks all eight readiness registrations and all twenty-one scenario-matrix source scenes. Real game, GPU, network and packaged scenario execution has separate gates.
+`xmake build egp-native-tests` compiles and executes the twelve socket-free native fixtures. `xmake build egp-validation` also checks all eight readiness registrations and all nineteen scenario-matrix source scenes. Real game, GPU, network and packaged scenario execution has separate gates.
 
 Configure `--egp_validation_bindings=<xmake-built-gde-csgen.dll>` to test generated typed wrappers, exclusion of engine classes, deterministic output and preservation after core-only/malformed input. `xmake build egp-validation-bindings` runs that consumer independently of native/runtime tests. Build the producer with `egp-managed-csgen`; validation never silently substitutes an installed generator.
 
@@ -56,9 +56,9 @@ Direct canonical `run-test.ps1` and `run-readiness.ps1` calls have a bounded `-T
 
 ## Public optional fixtures
 
-Configure `--egp_validation_optional=gpui|fastnoise2|duckdb`. `egp-validation-optional` builds the existing Worker2 public fixture target, with no duplicate core/fixture compilation definition and no execution. `egp-validation-optional-check` explicitly delegates to `egp-gpui-check`, `egp-fastnoise2-check` or `egp-duckdb-check`.
+Configure `--egp_validation_optional=fastnoise2`. `egp-validation-optional` builds the existing Worker2 public fixture target, with no duplicate core/fixture compilation definition and no execution. `egp-validation-optional-check` explicitly delegates to `egp-fastnoise2-check`.
 
-GPUI uses its native C11 QuickJS/C++20 core/platform contract. Its headless checks run on Linux; Windows window-opening checks remain separately scheduled. DuckDB requires the qualified pinned Windows x64, single-precision SDK. `x64` normalizes to `x86_64`. The public fixture stages its DLL; validation additionally verifies and stages the qualified DLL/license receipt, honors the selected generated root, and rejects corrupted or escaping artifacts. Windows import-link/runtime acceptance is separate from Linux SDK-byte staging. `none` selects no optional fixture.
+`x64` normalizes to `x86_64`. `none` selects no optional fixture.
 
 `native-tests.json` version1 is the native-registration reader contract, including target/source/platform/status/acceptance. `manifest.json` documents the validation target/options/scenario interfaces without parsing obsolete CMake files.
 

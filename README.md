@@ -29,8 +29,8 @@ EGP 0.1.0 is the first tagged release. It is based on Godot 4.8 (`master`, after
 | `EGP-0.1.0-editor-linux-x86_64.tar.xz` | Linux x86_64 Mono editor with matching GodotSharp |
 | `EGP-0.1.0-export-templates.tpz` | Windows and Linux debug/release export templates |
 | `EGP-0.1.0-sdk-nuget-windows-x86_64.zip`, `EGP-0.1.0-sdk-nuget-linux-x86_64.zip` | GodotSharp, GodotSharpEditor, Godot.NET.Sdk and Godot.SourceGenerators packages. Each zip matches the packages bundled in that platform's editor; do not mix the two in one NuGet cache |
-| `EGP-0.1.0-addons-windows-x86_64-debug.zip`, `...-release.zip` | The Windows addon set: Box2D, Box3D, DuckDB, FastNoise2, Friflo ECS, Glaze, LimboAI, LiteNet and Opus, with their C# wrappers and licenses |
-| `EGP-0.1.0-addons-linux-x86_64-debug.zip`, `...-release.zip` | The same set for Linux, without DuckDB (Windows-only) |
+| `EGP-0.1.0-addons-windows-x86_64-debug.zip`, `...-release.zip` | The Windows addon set: Box2D, Box3D, FastNoise2, Friflo ECS, Glaze, LimboAI, LiteNet and Opus, with their C# wrappers and licenses |
+| `EGP-0.1.0-addons-linux-x86_64-debug.zip`, `...-release.zip` | The same set for Linux |
 | `EGP-0.1.0-THIRD-PARTY-NOTICES.txt` | License notices for the engine, the SDK and every addon |
 | `SHA256SUMS` | Checksums for every asset |
 
@@ -40,7 +40,7 @@ EGP 0.1.0 is the first tagged release. It is based on Godot 4.8 (`master`, after
 4. Install the export templates from **Editor → Manage Export Templates → Install from File**, selecting the `.tpz`.
 5. If a C# project cannot restore `Godot.NET.Sdk`, extract the `EGP-0.1.0-sdk-nuget` zip for your platform and add it as a local NuGet source:
    `dotnet nuget add source /path/to/egp-sdk-nuget --name egp-0.1`
-6. To use the EGP addons, extract the addon zip for your platform into your project root (it adds `addons/`). Use the `debug` zip in the editor and for debug exports. For a release export, replace it with the `release` zip; the two use different library keys and cannot be mixed. The C# bindings are prebuilt; regenerating them requires a source build. GPUI is not included in public 0.1 packages pending redistribution review; its generated C# bindings are present but inert without the native library. To use only some addons, or to build them yourself, see [Build and validation pipeline](#build-and-validation-pipeline).
+6. To use the EGP addons, extract the addon zip for your platform into your project root (it adds `addons/`). Use the `debug` zip in the editor and for debug exports. For a release export, replace it with the `release` zip; the two use different library keys and cannot be mixed. The C# bindings are prebuilt; regenerating them requires a source build. To use only some addons, or to build them yourself, see [Build and validation pipeline](#build-and-validation-pipeline).
 
 Release notes list fixes, validation results and known limits for each release.
 
@@ -70,8 +70,6 @@ Release notes list fixes, validation results and known limits for each release.
 - **Optional addons:**
   - Glaze (JSON, JSONB and BEVE)
   - FastNoise2
-  - GPUI (UI)
-  - DuckDB (Windows x64 only)
 - **Native extensions:** C++ GDExtensions through the pinned EGP-CPP bindings, generated from the matching engine API. The installed addon set gets generated C# wrappers (`Gde.Generated`).
 - **Demo:** [Signal Recovery](egp-project/demos/egp_demo/README.md), a C# rover game using the physics, ECS and transport integrations. It includes a loopback multiplayer swarm.
 - **Validation:** [validation suites](egp-validation/README.md) covering:
@@ -95,7 +93,7 @@ The existing integration separates rendering, simulation, state and transport so
 | ECS | Friflo ECS and its Godot integration provide managed entity/state facilities. Projects retain explicit simulation and scene-projection responsibilities. |
 | Transport and replication | LiteNetLib/LiteEntitySystem integration and the Friflo-LiteNet bridge connect transport, entity replication and project logic. |
 | Behaviour and audio | LimboAI and Opus are part of the required base addon profile. |
-| Optional integrations | Glaze, FastNoise2 and GPUI have explicit prerequisites and checks. DuckDB is currently a Windows x64 option. |
+| Optional integrations | Glaze and FastNoise2 have explicit prerequisites and checks. |
 | Native addon interfaces | The pinned EGP-CPP fork, generated from the matching engine API, supports GDExtensions. The addon API dump feeds the C# wrapper generator. |
 
 These are present integration layers. Their existence does not make them engine-core ECS services or establish every optional feature on every platform. The module inventories and individual contracts live in [EGP-GDE](https://github.com/ZSG-Studios/EGP-GDE) and [DEPENDENCIES.md](DEPENDENCIES.md).

@@ -16,7 +16,7 @@ New-Item -ItemType Directory -Force $qc | Out-Null
     -OutputPath "$qc/exact-ledger.json"
 ```
 
-`supported` is the default profile and includes optional addons. `-Profile base` marks optional rows out of profile. The catalog assigns each module a fixture and records known limits. Required matrix cases need passes in all three modes. Skip results contribute no pass. DuckDB uses its standalone C# fixture. A module source directory or manifest alone does not establish that a native addon loaded.
+`supported` is the default profile and includes optional addons. `-Profile base` marks optional rows out of profile. The catalog assigns each module a fixture and records known limits. Required matrix cases need passes in all three modes. Skip results contribute no pass. A module source directory or manifest alone does not establish that a native addon loaded.
 
 ## Evidence format
 

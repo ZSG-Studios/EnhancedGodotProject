@@ -171,7 +171,7 @@ if ($FrozenInputs) {
         if ($relative -cnotmatch '^(?:tests|demos/(?:friflo_ecs|gde_bindings))/.+\.(?:cs|gd|tscn|tres)$' -or
             $relative -cmatch '^tests/(?:index(?:-audit)?/|addon_contracts/limbo_editor/)' -or
             $relative -cin @('tests/addon_contracts/test_opus_errors.tscn',
-                'tests/gameplay_libraries/test_gpui_desktop.tscn','tests/gameplay_libraries/test_limboai_debugger.tscn',
+                'tests/gameplay_libraries/test_limboai_debugger.tscn',
                 'tests/glaze/benchmark_glaze.tscn','tests/glaze/GlazeBenchmark.cs')) { continue }
         $supportFilesChecked++
         $file = Resolve-FixtureResource "res://$relative"
@@ -272,7 +272,6 @@ if ($Context -eq 'export') {
 }
 
 $knownSpecial = [ordered]@{
-    'res://tests/gameplay_libraries/test_gpui_desktop.tscn'='visible-desktop'
     'res://tests/gameplay_libraries/test_limboai_debugger.tscn'='editor-only'
     'res://tests/addon_contracts/test_opus_errors.tscn'='expected-error'
     'res://tests/glaze/benchmark_glaze.tscn'='benchmark'

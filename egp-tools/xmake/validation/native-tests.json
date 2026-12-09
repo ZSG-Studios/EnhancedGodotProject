@@ -146,33 +146,6 @@
       "enabled_by": "egp_validation_optional=fastnoise2",
       "validation_target": "egp-validation-optional-check",
       "native_owner": "EGP-WORKER-2 public fixture graph"
-    },
-    {
-      "module": "gpui",
-      "target": "egp-test-gpui",
-      "source": "egp-gde/gde-gpui/tests/test_gpui.cpp",
-      "platforms": [
-        "linux",
-        "windows"
-      ],
-      "status": "implemented",
-      "acceptance": "Linux direct public core/fixture/check passes via validation alias; Windows native window execution requires separate scheduling",
-      "enabled_by": "egp_validation_optional=gpui",
-      "validation_target": "egp-validation-optional-check",
-      "native_owner": "EGP-WORKER-2 public fixture graph"
-    },
-    {
-      "module": "duckdb",
-      "target": "egp-test-duckdb",
-      "source": "egp-gde/gde-duckdb/tests/test_database.cpp",
-      "platforms": [
-        "windows"
-      ],
-      "status": "implemented",
-      "acceptance": "Public Windows fixture/core/runtime graph; x64 normalization and pinned DLL/license staging verified, real Windows native runtime remains Worker7",
-      "enabled_by": "egp_validation_optional=duckdb",
-      "validation_target": "egp-validation-optional-check",
-      "native_owner": "EGP-WORKER-2 public fixture graph"
     }
   ]
 }

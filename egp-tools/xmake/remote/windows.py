@@ -4,7 +4,6 @@ No listener, global installation, vendor mutation, or chat dispatch. Each invoca
 retains command/stdout/stderr/exit receipts under the owning workspace .egp-data.
 """
 import argparse
-import ast
 import base64
 import hashlib
 import json
@@ -63,7 +62,7 @@ class Remote:
     def __init__(self, args):
         if args.action in {"configure", "build"}:
             raise ValueError(LEGACY_BUILD_RETIRED)
-        if args.action in {"bootstrap", "stage", "stage-duckdb"} and args.ssh_host.casefold() != "dev-server":
+        if args.action in {"bootstrap", "stage"} and args.ssh_host.casefold() != "dev-server":
             raise ValueError("Legacy mutable staging/tool actions require dev-server; laptop is GPU-only")
         self.args = args
         self.owner = getattr(args, "owner", None) or "EGP-WORKER-7"
@@ -133,51 +132,6 @@ class Remote:
 
     def profile_pointer(self):
         return self.data + "\\cache\\xmake\\profiles\\" + self.args.profile + ".json"
-
-    def stage_duckdb(self):
-        # Consume Worker5's exact existing archive and qualified prefix. No
-        # acquisition, recipe execution, install callback, or system mutation.
-        recipe_file = self.root / "egp-tools/xmake/dependencies/recipes/optional.py"
-        recipe_bytes = recipe_file.read_bytes()
-        tree = ast.parse(recipe_bytes)
-        body = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "recipes")
-        mapping = next(n.value for n in body.body if isinstance(n, ast.Return))
-        recipe = next(ast.literal_eval(value) for key, value in zip(mapping.keys, mapping.values) if ast.literal_eval(key) == "duckdb")
-        archive = self.root / recipe["archive"]
-        if not archive.is_file() or digest(archive) != recipe["source_sha256"]:
-            raise ValueError("Exact existing DuckDB SDK archive missing/mismatched; owner Worker5, no reacquisition")
-        candidates = []
-        for prefix in (self.root / ".egp-data/build/xmake/windows/x86_64/debug/vendors/duckdb").glob("*/install"):
-            receipt_path = prefix.parent / "receipt.json"
-            if receipt_path.is_file():
-                receipt = json.loads(receipt_path.read_text())
-                if receipt.get("state") == "DONE" and receipt.get("exit_status") == 0 and receipt.get("archive_sha256") == recipe["source_sha256"]:
-                    candidates.append((prefix, receipt_path, receipt))
-        if len(candidates) != 1:
-            raise ValueError("Need exactly one completed qualified Worker5 SDK prefix")
-        prefix, original_receipt, owner_receipt = candidates[0]
-        expected = {row["path"]: row["sha256"] for row in owner_receipt["artifacts"]}
-        files = sorted(p.relative_to(prefix).as_posix() for p in prefix.rglob("*") if p.is_file())
-        payload, manifest, captured = capture(prefix, files, self.logs, "duckdb-sdk", receipt_fields={
-            "sdk_version":recipe["version"], "upstream_archive_sha256":recipe["source_sha256"],
-            "recipe_source_sha256":hashlib.sha256(recipe_bytes).hexdigest(), "owner_receipt_sha256":digest(original_receipt),
-            "native_compiled":False, "provenance":"Copied exact qualified pinned SDK bytes; no native SDK/source build claimed"})
-        for row in captured["files"]:
-            if expected.get(row["path"]) != row["sha256"]:
-                raise ValueError("SDK captured bytes differ from completed owner receipt: " + row["path"])
-        license_row = next(row for row in captured["files"] if row["path"] == "licenses/DuckDB.txt")
-        if license_row["sha256"] != recipe["license_sha256"]:
-            raise ValueError("SDK license differs from pinned recipe")
-        transport = self.data + "\\cache\\xmake\\transport\\" + self.run
-        self.transfer(archive, self.data + "\\cache\\xmake\\dependencies\\duckdb\\" + recipe["version"] + "\\" + archive.name, "duckdb-original-archive")
-        self.transfer(payload, transport + "\\sdk.zip", "sdk-archive")
-        self.transfer(manifest, transport + "\\sdk.json", "sdk-manifest")
-        self.transfer(Path(__file__).with_name("receive.py"), transport + "\\receive.py", "sdk-receiver")
-        destination = self.output_data + "\\cache\\xmake\\dependencies\\duckdb\\" + recipe["version"]
-        argv = [transport + "\\receive.py", "--archive", transport + "\\sdk.zip", "--manifest", transport + "\\sdk.json",
-                "--snapshot-parent", destination + "\\verified", "--pointer", destination + "\\current.json"]
-        raw = self.ps("& " + quote(self.args.remote_python) + " " + " ".join(quote(x) for x in argv) + "; exit $LASTEXITCODE", "sdk-verified-copy")
-        (self.logs / "sdk-prefix.json").write_text(raw)
 
     def stage(self):
         files, clearance = source_plan(self.root, self.args.profile, self.args.addon_clearance)
@@ -358,7 +312,7 @@ class Remote:
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action", choices=["inventory", "bootstrap", "stage", "stage-duckdb", "configure", "build", "collect"])
+    p.add_argument("action", choices=["inventory", "bootstrap", "stage", "configure", "build", "collect"])
     p.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[3])
     p.add_argument("--remote-workspace", required=True)
     p.add_argument("--output-root", help="Isolated remote output root, preferably NTFS; all generated data remains beneath its .egp-data")

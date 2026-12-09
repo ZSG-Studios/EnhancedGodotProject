@@ -64,15 +64,6 @@ def engine_inventory_receipt(source, relative):
     return {'sha256':digest.hexdigest(), 'files':files}, metadata
 
 
-def sdk_identity(entry, observed, recipe):
-    """SDK build identity is its pinned archive, never an extracted tree digest."""
-    entry['source_tree_sha256'] = observed['sha256']
-    entry['source_sha256'] = recipe['source_sha256']
-    entry['archive_sha256'] = recipe['source_sha256']
-    entry['source_identity_kind'] = 'pinned-sdk-archive'
-    return entry
-
-
 def publish_inventory(output, result):
     """Commit complete JSON beside its predecessor; never truncate reviewed data."""
     mode = stat.S_IMODE(output.stat().st_mode)
@@ -119,8 +110,7 @@ def main():
             'patch_notes':text[text.index('Patches:'):] if 'Patches:' in text else '',
             **git_revision(source)})
     native_recipes=recipes()
-    extra={'gpui-source':'egp-gde/gde-gpui/gpui-kit-cpp',
-           'limboai':'egp-gde/gde-limboai/limboai',
+    extra={'limboai':'egp-gde/gde-limboai/limboai',
            'egp-cpp-external-headers':'egp-gde/godot-cpp/include/godot_cpp/thirdparty'}
     for name,path in {**{n:r['source'] for n,r in native_recipes.items()},**extra}.items():
         source=root/path
@@ -135,17 +125,11 @@ def main():
         raise ValueError('reviewed pinned sources are missing: ' + ', '.join(sorted(missing_pins)))
     for entry in libraries:
         observed={'sha256':entry['source_sha256'], 'files':[None] * entry['file_count']}
-        recipe=native_recipes.get(entry['id'], {})
-        if recipe.get('backend') == 'pinned-sdk':
-            sdk_identity(entry, observed, recipe)
-        else:
-            retain_reviewed_identity(entry, observed, reviewed_libraries.get(entry['id']))
+        retain_reviewed_identity(entry, observed, reviewed_libraries.get(entry['id']))
     bridge=root/'egp-gde/gde-box3d/src/spaces/box3d_live_snapshot.c'
     fastsimd_cache=root/'.egp-data/cache/fastsimd/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a'
     fastsimd_proof=root/'.egp-data/cache/fastsimd-provenance/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a.json'
     fastsimd_qualified=json.loads(fastsimd_proof.read_text()) if fastsimd_proof.is_file() else {}
-    duckdb_archive=root/'.egp-data/cache/xmake/dependencies/duckdb/2.0.1/duckdb-shared-libs-windows-amd64.tar.gz'
-    duckdb_sha=hashlib.sha256(duckdb_archive.read_bytes()).hexdigest() if duckdb_archive.is_file() else None
     result={'schema_version':1,'hash_algorithm':'sha256 over sorted file-kind/NUL/relative-path/NUL/file-sha256/newline; excludes .git and explicit per-row excluded_generated_files',
         'network':'disabled; explicit exact-pin acquisition requires coordinator assignment',
         'provenance':'Local content receipts; root/GDE Git metadata missing; no revision fabricated.',
@@ -160,12 +144,7 @@ def main():
              'archive_sha256':fastsimd_qualified.get('archive_sha256'),
              'source_tree_sha256':fastsimd_qualified.get('source_tree_sha256'),
              'qualification_receipt':fastsimd_proof.relative_to(root).as_posix() if fastsimd_proof.is_file() else None,
-             'pin_source':'egp-gde/gde-fastnoise2/FastNoise2/src/CMakeLists.txt'},
-            {'id':'duckdb','version':'2.0.1','platform':'windows/x86_64','backend':'prebuilt-sdk',
-             'archive':'duckdb-shared-libs-windows-amd64.tar.gz','sha256':'d51f23831423b82418ee1d5bae324484f9fbe4a2c2424fa5b6be3392453c62ce',
-             'pin_source':'egp-tools/xmake/dependencies/recipes/optional.py','outputs':['duckdb.lib','duckdb.dll','duckdb.h','licenses/DuckDB.txt'],
-             'cached_archive':duckdb_archive.relative_to(root).as_posix(),'observed_archive_sha256':duckdb_sha,
-             'present':duckdb_sha=='d51f23831423b82418ee1d5bae324484f9fbe4a2c2424fa5b6be3392453c62ce'}]}
+             'pin_source':'egp-gde/gde-fastnoise2/FastNoise2/src/CMakeLists.txt'}]}
     publish_inventory(output, result)
     print(f'{len(libraries)} vendor source receipts -> {output}')
 

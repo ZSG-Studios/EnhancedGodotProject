@@ -14,7 +14,6 @@ public partial class GameplayLibraryLevel : Node
     private Label? _result;
     private Control? _graph;
     private float[] _samples = [];
-    private Control? _gpui;
 
     public override void _Ready()
     {
@@ -62,7 +61,6 @@ public partial class GameplayLibraryLevel : Node
             "opus" => "Opus codec round trip",
             "glaze" => "Glaze JSON round trip",
             "fastnoise2" => "FastNoise2 terrain samples",
-            "gpui" => "GPUI host lifecycle",
             _ => Scenario,
         };
         var title = new Label { Text = name };
@@ -75,35 +73,6 @@ public partial class GameplayLibraryLevel : Node
             _graph = new Control { CustomMinimumSize = new Vector2(560, 180) };
             _graph.Draw += DrawSamples;
             column.AddChild(_graph);
-        }
-        if (Scenario == "gpui" && GameplayLibraries.IsAvailable(Scenario))
-        {
-            var controls = new HBoxContainer();
-            var open = new Button { Text = "Open or close GPUI" };
-            var notify = new Button { Text = "Notify" };
-            var status = new Label { Text = "Closed" };
-            column.AddChild(controls);
-            controls.AddChild(open);
-            controls.AddChild(notify);
-            controls.AddChild(status);
-            _gpui = (Control)ClassDB.Instantiate("GpuiView").AsGodotObject();
-            var native = _gpui;
-            native.CustomMinimumSize = new Vector2(560, 350);
-            native.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
-            column.AddChild(native);
-            _gpui.Connect("gpui_ready", Callable.From(() => status.Text = "Open"));
-            open.Pressed += () =>
-            {
-                if (_gpui.Call("is_open").AsBool())
-                {
-                    _gpui.Call("close");
-                    status.Text = "Closed";
-                    return;
-                }
-                long error = _gpui.Call("open", "EGP GPUI test").AsInt64();
-                status.Text = error == (long)Error.Ok && _gpui.Call("is_open").AsBool() ? "Open" : $"Open returned {(Error)error}";
-            };
-            notify.Pressed += () => _gpui.Call("notify");
         }
     }
 

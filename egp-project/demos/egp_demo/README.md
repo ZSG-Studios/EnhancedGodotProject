@@ -69,5 +69,4 @@ For a server-owned capacity check, the [swarm validation driver](../../../egp-va
 | LiteNet | The driver sends controls to the authority and receives mission and rig state. |
 | LimboAI and Opus | A guide follows mission transitions. Feedback cues play after an Opus encode/decode round trip when the streams are available. |
 | FastNoise2 | Terrain sampling varies rover traction. A built-in sampler covers the optional absence. |
-| Glaze and DuckDB | Completed runs save a JSON summary under `user://`. The optional DuckDB addon also stores run history. The summary can use Godot JSON. |
-| GPUI | The run inspection invokes the optional Windows native view check. Its in-game panel remains available without GPUI. |
+| Glaze | Completed runs save a JSON summary under `user://`. The summary can use Godot JSON. |

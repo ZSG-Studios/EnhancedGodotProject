@@ -85,7 +85,7 @@ public static class OwnershipCases
             owner.AddChild(parent);
             var attached = new OwnedNode();
             ulong attachedId = Remember(attached.Node);
-            parent.AddChild(attached.Node); // Parenting retains wrapper ownership, as GpuiView.AddTo does.
+            parent.AddChild(attached.Node); // Parenting retains wrapper ownership.
             attached.Dispose();
             attached.Dispose();
             check("ownership.owned-node-parented.queued", attached.IsDisposed && attached.Native == null &&

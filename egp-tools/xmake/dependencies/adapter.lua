@@ -16,7 +16,7 @@ function arguments(name, opt)
     table.join2(args,{"--xmake",opt.xmake or os.programfile()})
     if opt.data_root then table.join2(args,{"--data-root",opt.data_root}) end
     if opt.disable_simd then table.join2(args, {"--disable-simd"}) end
-    for _, key in ipairs({"runtime", "cc", "cxx", "cflags", "cxxflags", "cmake", "archive"}) do
+    for _, key in ipairs({"runtime", "cc", "cxx", "cflags", "cxxflags", "cmake"}) do
         if opt[key] then
             -- A flag value may itself begin with '-' or look like a runner option.
             -- Keep the exact string attached to its option for argparse.
@@ -67,7 +67,7 @@ function attach(target, name, opt)
     local layout = plan(name, opt)
     target:add("includedirs", path.join(layout.prefix, "include"), {public = true})
     target:add("linkdirs", path.join(layout.prefix, "lib"), {public = true})
-    local library = ({box2d = "box2d", box3d = "box3d", opus = "opus", duckdb = "duckdb"})[name]
+    local library = ({box2d = "box2d", box3d = "box3d", opus = "opus"})[name]
     if library then
         if (opt.mode or "debug") == "debug" then
             if name == "box2d" or name == "box3d" then library = library .. "d" end
@@ -92,8 +92,6 @@ function attach(target, name, opt)
         end
         target:add("defines",receipt.consumer_defines or {},{public=true})
     end
-    -- GPUI qualification intentionally contributes headers/source paths only.
-    -- Worker2 owns the C11/C++20 native groups, host seams and platform links.
     if opt.plat == "linux" and library then target:add("syslinks", "m", {public = true}) end
     return layout
 end

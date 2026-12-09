@@ -149,7 +149,6 @@ New server launches use all 32 logical CPUs and OS-available RAM without applica
   <tr><td><code>gde-fastnoise2/</code></td><td>FastNoise2 integration</td><td>CMake</td></tr>
   <tr><td><code>gde-glaze/</code></td><td>JSON through the Glaze library (<code>GlazeJSON</code>)</td><td>CMake</td></tr>
   <tr><td><code>gde-opus/</code></td><td>Opus codec</td><td>CMake</td></tr>
-  <tr><td><code>gde-gpui/</code></td><td>GPUI user-interface library</td><td>CMake</td></tr>
   <tr><td><code>gde-litenet/</code></td><td>LiteNetLib and LiteEntitySystem (C# networking). Not installed in the project, which references the NuGet packages directly</td><td>dotnet</td></tr>
   <tr><td><code>gde-boxln-compat/</code></td><td>Prediction and rollback for networked Box2D and Box3D bodies over LiteEntitySystem, with immediate correction during topology changes and visual smoothing</td><td>C# sources, shipped into the project</td></tr>
   <tr><td><code>csharp/</code>, <code>cmake/</code></td><td>C# side of the extensions; shared CMake helper (<code>gde.cmake</code>) that binds every <code>gde-*</code> extension to the local <code>godot-cpp</code></td><td></td></tr>
@@ -163,7 +162,7 @@ New server launches use all 32 logical CPUs and OS-available RAM without applica
 ├── tests/                   <i>test_rollback, test_boxln and test_boxln_3d (host and client over loopback UDP), test_generated_bindings</i>
 └── addons/
     ├── gde_box2d/  gde_box3d/  gde_boxln-compat/   <i>physics and the rollback shim</i>
-    ├── gde_fastnoise2/  gde_glaze/  gde_opus/  gde_gpui/  gde_limboai/
+    ├── gde_fastnoise2/  gde_glaze/  gde_opus/  gde_limboai/
     └── gde_shared/          <i>GdeGenerated.cs: typed C# wrappers for all 109 extension classes</i></div>
 
 <h2>Bundled third-party libraries <small><code>thirdparty/</code></small></h2>

@@ -127,7 +127,7 @@ def source_plan(root, profile, clearance_path=None):
             if not assignment.is_relative_to((root / ".egp-data/coordination/assignments").resolve()) or "Owner EGP-WORKER-7" not in text or "Base addon source-profile staging now authorized" not in text:
                 raise ValueError("Markdown source clearance must be the explicit owning coordinator assignment")
             clearance = dict(coordinator="EGP-Coordinator", capture_authorized=True, paths=["egp-gde"],
-                targets=["egp-base", "egp-base-native", "egp-addon-duckdb", "egp-addons-all"],
+                targets=["egp-base", "egp-base-native", "egp-addons-all"],
                 authorization={"path":str(assignment), "sha256":hashlib.sha256(assignment.read_bytes()).hexdigest(),
                     "scope":"read-only immutable capture of actual EGP-GDE authored/vendor source; preserves active runs"})
         else:
@@ -170,11 +170,7 @@ def capture(root, files, folder, profile, clearance=None, receipt_fields=None):
         raise ValueError("Cannot replace captured transport identity fields")
     sources = {}
     for value in files:
-        if profile == "duckdb-sdk":
-            if value not in {"bin/duckdb.dll", "lib/duckdb.lib", "licenses/DuckDB.txt"} and not (value.startswith("include/duckdb") and value.endswith(".h") and "/" not in value[len("include/"):]):
-                raise ValueError("Unexpected pinned SDK input: " + value)
-        else:
-            safe_relative(value)
+        safe_relative(value)
         source = physical_input(root, value)
         if not source.is_file():
             raise ValueError("Missing physical source input: " + value)

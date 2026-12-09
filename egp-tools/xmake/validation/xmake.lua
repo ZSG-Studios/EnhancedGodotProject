@@ -143,15 +143,14 @@ target_end()
 -- platform/vendor downloads, windows, or GPU work to the default native suite.
 option("egp_validation_optional")
     set_default("none")
-    set_values("none", "fastnoise2", "gpui", "duckdb")
+    set_values("none", "fastnoise2")
     set_showmenu(true)
     set_description("Explicit optional native fixture to compile; run separately after platform qualification")
 option_end()
 local optional_fixture = get_config("egp_validation_optional") or "none"
 if optional_fixture ~= "none" then
-    -- Worker2 owns each native graph, including GPUI's private C/C++ core and
-    -- DuckDB's first-party database implementation. Never redefine its targets.
-    local checks = {gpui="egp-gpui-check", duckdb="egp-duckdb-check", fastnoise2="egp-fastnoise2-check"}
+    -- Worker2 owns each native graph. Never redefine its targets.
+    local checks = {fastnoise2="egp-fastnoise2-check"}
     target("egp-validation-optional")
         set_kind("phony")
         set_default(false)
@@ -159,17 +158,6 @@ if optional_fixture ~= "none" then
         on_load(function (target)
             local contract = import("optional", {rootdir=path.join(root, "egp-tools/xmake/validation")})
             contract.validate(optional_fixture, target:plat(), target:arch(), get_config("egp_precision"), false)
-        end)
-        on_build(function (target)
-            if optional_fixture == "duckdb" then
-                local fixture=target:dep("egp-test-duckdb")
-                local adapter=import("adapter", {rootdir=path.join(root,"egp-tools/xmake/dependencies")})
-                local options=adapter.options(fixture); options.root=root
-                local sdk=adapter.plan("duckdb", options)
-                os.execv(get_config("egp_python") or (is_host("windows") and "python" or "python3"),
-                    {path.join(root,"egp-tools/xmake/validation/optional.py"),"stage-duckdb","--root",root,
-                     "--sdk",sdk.prefix,"--output",fixture:targetdir(),"--arch",fixture:arch(),"--data-root",options.data_root})
-            end
         end)
     target_end()
     target("egp-validation-optional-check")

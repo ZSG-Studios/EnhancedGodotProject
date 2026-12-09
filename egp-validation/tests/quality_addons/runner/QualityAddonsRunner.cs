@@ -19,8 +19,7 @@ public partial class QualityAddonsRunner : Node
         var allowed = new Dictionary<string, string> {
             ["ownership"] = "QualityAddons.OwnershipCases",
             ["glaze"] = "EGP.Tests.QualityAddons.GlazeBomCases",
-            ["box2d"] = "QualityAddons.Box2DCases",
-            ["gpui"] = "EGP.Tests.QualityAddons.GpuiCanvasCases"
+            ["box2d"] = "QualityAddons.Box2DCases"
         };
         void Check(string name, bool passed)
         {
@@ -42,19 +41,6 @@ public partial class QualityAddonsRunner : Node
                 {
                     Func<Task> nextFrame = async () => { await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); };
                     await (Task)asynchronous.Invoke(null, new object[] { this, nextFrame, report })!;
-                    if (checks.Count == before) Check(suite + "/no_checks_executed", false);
-                    continue;
-                }
-                if (suite == "gpui")
-                {
-                    if (!OperatingSystem.IsWindows() || DisplayServer.GetName() == "headless" ||
-                        Environment.GetEnvironmentVariable("EGP_QUALITY_ADDONS_GPU_GUARDED") != "1")
-                        throw new InvalidOperationException("GPUI requires explicit guarded physical Windows GPU admission");
-                    string pixelPath = Environment.GetEnvironmentVariable("EGP_QUALITY_ADDONS_PIXELS")
-                        ?? throw new InvalidOperationException("GPUI requires an owned absolute pixel evidence path");
-                    Func<Task> nextFrame = async () => { await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); };
-                    MethodInfo gpuMethod = type.GetMethod("Run", BindingFlags.Public | BindingFlags.Static)!;
-                    await (Task)gpuMethod.Invoke(null, new object[] { this, nextFrame, report, pixelPath })!;
                     if (checks.Count == before) Check(suite + "/no_checks_executed", false);
                     continue;
                 }

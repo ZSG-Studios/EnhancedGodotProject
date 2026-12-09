@@ -21,8 +21,6 @@ The table preserves the original staging observations and upstream credit. Its s
 | egp-gde/gde-opus/opus | 20d68ddd27e124a046f77b27c9cc7b97e9605044 | https://github.com/xiph/opus | Clean locally |
 | egp-gde/gde-glaze/glaze | bc55f19d8d55a62b7d491eb3cb79e8de63970f5f | https://github.com/stephenberry/glaze | Clean locally |
 | egp-gde/gde-fastnoise2/FastNoise2 | c35d6041ce7efc05bc84e26d762f6a38d2dcc71e | https://github.com/Auburn/FastNoise2 | Clean locally |
-| egp-gde/gde-gpui/gpui-kit-cpp | ec33059bac28d51b166edc9c76ed8009492b7a4b | https://github.com/kjk/gpui-kit-cpp | Clean locally |
-| egp-gde/gde-gpui/gpui-kit-cpp-dist | f8fbf11d2a36cc0e9e7d2556438108d114663500 | https://github.com/kjk/gpui-kit-cpp-dist | Local changes |
 
 ## xmake and pinned dependencies
 

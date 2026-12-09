@@ -27,9 +27,9 @@ dev-server: Windows uses native NTFS workspaces; Linux uses Fedora WSL2 ext4. Th
 artifacts only, with NoFocus, exact-target guarding and socket-free cleanup.
 Historical records and retained demos below keep their original platform claims.
 
-The full current matrix is 21 cases across local, listen and dedicated modes,
-seeds 1729/1730/1731 and two repeats: 378 rows. Full-profile Linux permits only
-the 18 authored DuckDB skips; Windows expects no skips. Missing optional addons
+The full current matrix is 19 cases across local, listen and dedicated modes,
+seeds 1729/1730/1731 and two repeats: 342 rows. Full-profile Windows and Linux
+expect no skips. Missing optional addons
 in a base profile may produce their authored skips, but do not qualify a full
 profile. Preserve per-role results, semantic comparisons, natural exits and
 owned-port cleanup; a scenario row is not a process or role count. Socket-free

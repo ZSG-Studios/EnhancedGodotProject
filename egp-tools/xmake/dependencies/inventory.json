@@ -1765,38 +1765,6 @@
       "observed_source_sha256": "85d6724ce1a4fbb82f70749be5d32f736027fff2465f199c97108655a2106452"
     },
     {
-      "id": "gpui",
-      "owner": "vendor",
-      "source": "egp-gde/gde-gpui/gpui-kit-cpp-dist",
-      "source_sha256": "d9698721aaa04eb8428a21063f2060ff347809aae6a5bbc7c3432faaee6ed1cf",
-      "file_count": 470,
-      "backend": "qualified-source",
-      "recipe": {
-        "source": "egp-gde/gde-gpui/gpui-kit-cpp-dist",
-        "backend": "qualified-source",
-        "libraries": [],
-        "required_sources": [
-          "gpui.cpp",
-          "gpui.h",
-          "quickjs/quickjs.c",
-          "quickjs/quickjs.h"
-        ],
-        "declared_source_revision": "ec33059bac28d51b166edc9c76ed8009492b7a4b",
-        "revision_document": "readme.md",
-        "license_document": "readme.md",
-        "headers": [
-          "include/gpui.h",
-          "include/quickjs/quickjs.h"
-        ],
-        "options": {},
-        "native_owner": "EGP-WORKER-2 mixed GPUI/QuickJS/host xmake graph"
-      },
-      "patches": [],
-      "revision": "f8fbf11d2a36cc0e9e7d2556438108d114663500",
-      "error": null,
-      "revision_origin": "observed-git"
-    },
-    {
       "id": "glaze",
       "owner": "vendor",
       "source": "egp-gde/gde-glaze/glaze",
@@ -1892,24 +1860,6 @@
       "observed_source_sha256": "2fb84903f40945a23ae879b41ee01c5e82435df643c946ee8c1e090fde541cff"
     },
     {
-      "id": "gpui-source",
-      "owner": "vendor",
-      "source": "egp-gde/gde-gpui/gpui-kit-cpp",
-      "source_sha256": "2dbcdedd556d1c1518027004ad62a630f66b61a2e521b001b4e4e532e182a67e",
-      "file_count": 1417,
-      "backend": "source-only",
-      "recipe": null,
-      "patches": [
-        {
-          "path": "egp-gde/gde-gpui/gpui-kit-cpp/src/quickjs/js_make_error.patch",
-          "sha256": "f434db5a4b630641d97f6c0b2249288582d4b5836fda0685bdef644c5030be8b"
-        }
-      ],
-      "revision": "ec33059bac28d51b166edc9c76ed8009492b7a4b",
-      "error": null,
-      "revision_origin": "observed-git"
-    },
-    {
       "id": "limboai",
       "owner": "vendor",
       "source": "egp-gde/gde-limboai/limboai",
@@ -1959,24 +1909,6 @@
       "source_tree_sha256": "1dc84f13adc835ed419b4732be99ab0c4e7160f550801125977d933994180cb7",
       "qualification_receipt": ".egp-data/cache/fastsimd-provenance/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a.json",
       "pin_source": "egp-gde/gde-fastnoise2/FastNoise2/src/CMakeLists.txt"
-    },
-    {
-      "id": "duckdb",
-      "version": "2.0.1",
-      "platform": "windows/x86_64",
-      "backend": "prebuilt-sdk",
-      "archive": "duckdb-shared-libs-windows-amd64.tar.gz",
-      "sha256": "d51f23831423b82418ee1d5bae324484f9fbe4a2c2424fa5b6be3392453c62ce",
-      "pin_source": "egp-tools/xmake/dependencies/recipes/optional.py",
-      "outputs": [
-        "duckdb.lib",
-        "duckdb.dll",
-        "duckdb.h",
-        "licenses/DuckDB.txt"
-      ],
-      "cached_archive": ".egp-data/cache/xmake/dependencies/duckdb/2.0.1/duckdb-shared-libs-windows-amd64.tar.gz",
-      "observed_archive_sha256": "d51f23831423b82418ee1d5bae324484f9fbe4a2c2424fa5b6be3392453c62ce",
-      "present": true
     }
   ]
 }

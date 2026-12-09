@@ -60,20 +60,6 @@
       "extension": "res://addons/gde_fastnoise2/bin/gde_fastnoise2.gdextension"
     },
     {
-      "id": "gpui",
-      "scene": "res://tests/gameplay_libraries/test_gpui_level.tscn",
-      "optional": true,
-      "extension": "res://addons/gde_gpui/bin/gde_gpui.gdextension"
-    },
-    {
-      "id": "duckdb",
-      "scene": "res://tests/gameplay_libraries/test_duckdb_level.tscn",
-      "optional": true,
-      "extension": "res://addons/gde_duckdb/bin/gde_duckdb.gdextension",
-      "platforms": ["windows"],
-      "platformContract": "egp-gde/xmake/duckdb.lua qualify(): the pinned DuckDB SDK is Windows x64 only; Linux is unsupported (egp-gde/gde-duckdb/README.md)."
-    },
-    {
       "id": "glaze-codec",
       "scene": "res://tests/glaze/test_glaze_codec.tscn",
       "optional": true,

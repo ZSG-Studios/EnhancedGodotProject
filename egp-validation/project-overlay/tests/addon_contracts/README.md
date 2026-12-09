@@ -4,8 +4,7 @@ These scenes live under the main C# Godot project, `egp-project`. Open
 `egp-project/project.godot` in the matching EGP Mono editor. In the
 FileSystem dock, open a gameplay test scene and use **Run Current Scene**
 (F6) to view its local result. LimboAI, Opus and FastNoise2 display sample
-graphs. The regular GPUI test opens a native child only when its on-screen
-open control is used.
+graphs.
 
 ## Headless matrix
 
@@ -15,18 +14,18 @@ workspace root with the matching addon DLLs and C# wrappers installed in
 
 | Cases | Godot scene folder |
 | --- | --- |
-| `limboai`, `opus`, `glaze`, `fastnoise2`, `gpui` | `res://tests/gameplay_libraries/` |
+| `limboai`, `opus`, `glaze`, `fastnoise2` | `res://tests/gameplay_libraries/` |
 | `limbo-contracts`, `opus-contracts` | `res://tests/addon_contracts/` |
 | `glaze-codec`, `glaze-query` | `res://tests/glaze/` |
 
 ```powershell
-.\egp-tools\run-test-matrix.ps1 -Case limboai,limbo-contracts,opus,opus-contracts,glaze,glaze-codec,glaze-query,fastnoise2,gpui
+.\egp-tools\run-test-matrix.ps1 -Case limboai,limbo-contracts,opus,opus-contracts,glaze,glaze-codec,glaze-query,fastnoise2
 ```
 
 The default run starts local, listen-server and dedicated-server cases with
 LiteNet clients in the network modes. Use `-Mode local` for a headless
-single-process pass. With all five addons installed, expect 27 passes and
-zero skips. Base intentionally skips Glaze, FastNoise2 and GPUI cases.
+single-process pass. With all four addons installed, expect 24 passes and
+zero skips. Base intentionally skips Glaze and FastNoise2 cases.
 Use `-RequireAddonCoverage` with the full matrix to verify that every
 installed addon manifest maps to a case. Use a separate project copy when
 switching addon DLL configurations. The scoped [contract manifest](matrix.json) and
@@ -49,18 +48,11 @@ $logs = (New-Item -ItemType Directory -Force .\.egp-data\logs\addon-fixtures).Fu
 | `res://tests/gameplay_libraries/test_limboai_debugger.tscn` | Headless local scene with the Debug LimboAI addon. Exercises a live tree and debugger control. |
 | `res://tests/addon_contracts/limbo_editor/plugin.cfg` | Actual headless editor in an isolated Debug project. Exercises editor-only resource and branch signals. |
 | `res://tests/addon_contracts/test_opus_errors.tscn` | Headless local scene. Emits expected native errors and reports the assertion result. |
-| `res://tests/gameplay_libraries/test_gpui_desktop.tscn` | Interactive Windows display. Automatically opens and closes a native child window. |
 | `res://tests/glaze/benchmark_glaze.tscn` | Headless local benchmark. Prints timing and payload sizes and exits. |
 
 ```powershell
 & $engine --headless --path $testProject --log-file (Join-Path $logs 'limbo-debugger.log') res://tests/gameplay_libraries/test_limboai_debugger.tscn -- --egp-run=limboai-debugger --require-editor-tools
 & $engine --headless --path $testProject --log-file (Join-Path $logs 'glaze-benchmark.log') res://tests/glaze/benchmark_glaze.tscn
-```
-
-Run this desktop command only when you want the visible window check.
-
-```powershell
-& $engine --path $testProject --resolution 800x480 --log-file (Join-Path $logs 'gpui-desktop.log') res://tests/gameplay_libraries/test_gpui_desktop.tscn -- --egp-run=gpui-desktop
 ```
 
 ## LimboAI
@@ -117,4 +109,3 @@ container I/O, `OpusHead` and `OpusTags` have no public addon binding.
 | --- | --- | --- |
 | Glaze | `GlazeJSON.stringify`, `parse`, `parse_utf8`, `validate`, `get_last_error`, `select_pointer`, `select_jmespath`, `apply_patch`, `apply_merge_patch`, `encode_jsonb`, `decode_jsonb`. `GlazeBEVE.encode`, `decode`, `encode_packed`, `decode_packed`, `get_last_error`. | `glaze`, `glaze-codec` and `glaze-query` test Godot calls. Native typed legacy BEVE, templates, reflection and native formats are tracked in the module's [coverage ledger](../../../egp-gde/gde-glaze/API_COVERAGE.md). |
 | FastNoise2 | `FastNoise2Generator.create_basic`, `load_node_tree`, `get_noise_2d`, `get_noise_3d`, `get_noise_4d`, `sample_grid_2d`, `sample_grid_3d`, `sample_tileable_2d`, `sample_positions_2d`, `sample_positions_3d`, `get_output_min`, `get_output_max`, `get_simd_level`. | The Godot `fastnoise2` case checks all four basic node types, seed repeatability, sample shapes, invalid input and built-in terrain. Native tests also exercise SIMD selection and node metadata serialization. |
-| GPUI | `GpuiView.open`, `close`, `notify`, `is_open`, `gpui_ready`. | The headless case exercises host lifecycle and rejection of windows. The Windows desktop fixture exercises successful open, repaint request, resize, hide/show and cleanup. The native GPUI executable tests custom adapter rendering and resize. `set_view` and `get_view` are C++ only. Linux and macOS native window hosting is unavailable in this EGP build. |

@@ -3,7 +3,7 @@
 This maintained fixture calls production APIs through the matching Godot .NET SDK,
 engine and selected native addon prefix. It does not scan source text or replace
 Godot APIs with stubs. `run.py` is the explicit suite registration and selects
-`ownership`, `glaze`, `box2d`, or `gpui`. Default CPU selection is ownership/glaze.
+`ownership`, `glaze`, or `box2d`. Default CPU selection is ownership/glaze.
 The sibling case files own assertions; a selected missing case or zero assertions
 fails. Every check and the actual runtime version go into `runtime-result.json`.
 
@@ -69,17 +69,6 @@ expectation, including counts, and rejects import errors. These options are
 available only when Box2D is selected. Ownership/Glaze retain strict no-ERROR
 acceptance. Preserve the complete expected diagnostics and source identities;
 do not broaden the allowlist to hide an unrelated failure.
-
-GPUI is explicit and excluded from headless execution. Use `build --cases gpui`
-on the assigned server with the Windows qualified prefix/editor/SDK. Transfer the
-matching compiled project and immutable inputs to the assigned physical Windows
-GPU host. The external NoFocus/exact-target/socket-free guard owns launch and
-cleanup. It sets `EGP_QUALITY_ADDONS_CASES=gpui`,
-`EGP_QUALITY_ADDONS_GPU_GUARDED=1`, `EGP_QUALITY_ADDONS_RESULT` and
-`EGP_QUALITY_ADDONS_PIXELS` to absolute owned evidence paths, then launches the
-same scene with Vulkan/Forward+ explicitly. That flag records external admission;
-it does not implement or replace the guard. The case checks real child bounds and
-pixels. A compile or headless result does not qualify GPUI child pixels.
 
 The `prepare` action assembles a disposable project without executing compilers or
 Godot. It still requires real declared inputs and never writes the frozen input

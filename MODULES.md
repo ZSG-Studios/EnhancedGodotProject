@@ -38,7 +38,7 @@ First-party builds use explicit xmake targets described in [README.md](README.md
 
 ## Pins and public boundaries
 
-[DEPENDENCIES.md](DEPENDENCIES.md) preserves upstream credit, historical staging bases and exact tested package/source relationships. Retain LiteNetLib2.1.5/published `aa6d03e548b8d23308905431be6f2273a5c0f363`; preserve the newer local reference checkout without treating it as the accepted package source. Genuine vendor pins and notices must remain intact. GPUI and its modified distribution require separate redistribution review; local availability is not public inclusion approval.
+[DEPENDENCIES.md](DEPENDENCIES.md) preserves upstream credit, historical staging bases and exact tested package/source relationships. Retain LiteNetLib2.1.5/published `aa6d03e548b8d23308905431be6f2273a5c0f363`; preserve the newer local reference checkout without treating it as the accepted package source. Genuine vendor pins and notices must remain intact.
 
 The BoxLN simulation fixture belongs to the [validation overlay](egp-validation/project-overlay/tests/boxln_support). Use a fresh isolated addon destination to avoid stale installed fixtures. Required root/GDE `.gitmodules`, licenses, reviewed public bootstrap/dependency inputs and attribution must be present in the approved source tree. Bootstrap depends on genuine committed gitlinks.
 
@@ -72,8 +72,7 @@ This publication includes completed native/addon lifetime and Vulkan boundary fi
 managed orchestration and validation tooling, and the documented CLR 11 server
 workflow. Matching final binaries, SDK/addon products, exports and physical GPU
 results require their own exact-cohort receipts; publishing these source pins
-does not clear those artifact gates. Optional GPUI distribution payloads remain
-subject to separate redistribution review and are not included.
+does not clear those artifact gates.
 
 The follow-on source selection adds sequential Array repeat-disposal repair,
 CLI event flushing, the dummy editor accent correction and native-bound SDK
@@ -82,12 +81,6 @@ with its Linux runner contract. Its runtime controls and the Windows CLI control
 passed within their stated scopes; the dummy accent change has extracted native
 controls, rather than a new full editor build. These source checks do not
 establish a new complete editor/export/platform artifact qualification.
-
-The GPUI adapter uses host-aware generated-path containment: Windows path-case
-normalization does not admit parent, sibling or drive escapes. The real full-root
-Windows configure and public managed-consumer target passed with nine containment
-controls. Optional native/vendor products were not built; Linux execution and
-physical/editor/export gates remain separate.
 
 The final release-candidate selection adds the managed-string U+FEFF/U+FFFE
 interop fix, the SDFGI jump-flood workgroup fallback for devices below 8x8x8

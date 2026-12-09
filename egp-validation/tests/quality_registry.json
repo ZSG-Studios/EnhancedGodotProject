@@ -272,41 +272,6 @@
         "egp-tools/xmake/dependencies/provenance.py",
         "egp-tools/xmake/dependencies/engine-lists.json",
         "egp-tools/xmake/dependencies/runner.py",
-        "egp-tools/xmake/dependencies/binary_sdk.py",
-        "egp-tools/xmake/dependencies/recipes/audio.py",
-        "egp-tools/xmake/dependencies/recipes/optional.py",
-        "egp-tools/xmake/dependencies/recipes/physics.py"
-      ],
-      "requirements": {
-        "tools": [
-          "python"
-        ],
-        "artifacts": []
-      },
-      "env": {}
-    },
-    {
-      "id": "libraries-gpui-notices",
-      "owner": "EGP-AUDIT-LIBRARIES",
-      "kind": "source-check",
-      "platforms": [
-        "linux",
-        "windows"
-      ],
-      "argv": [
-        "{python}",
-        "-B",
-        "{source}/egp-tools/xmake/dependencies/tests/test_gpui_notices.py",
-        "--header",
-        "{source}/egp-gde/gde-gpui/gpui-kit-cpp-dist/quickjs/quickjs.h",
-        "-v"
-      ],
-      "inputs": [
-        "egp-tools/xmake/dependencies/tests/test_gpui_notices.py",
-        "egp-tools/xmake/dependencies/runner.py",
-        "egp-gde/gde-gpui/gpui-kit-cpp-dist/quickjs/quickjs.h",
-        "egp-tools/xmake/dependencies/provenance.py",
-        "egp-tools/xmake/dependencies/binary_sdk.py",
         "egp-tools/xmake/dependencies/recipes/audio.py",
         "egp-tools/xmake/dependencies/recipes/optional.py",
         "egp-tools/xmake/dependencies/recipes/physics.py"
@@ -733,7 +698,6 @@
         "egp-tools/xmake/dependencies/adapter.lua",
         "egp-tools/xmake/dependencies/runner.py",
         "egp-tools/xmake/dependencies/provenance.py",
-        "egp-tools/xmake/dependencies/binary_sdk.py",
         "egp-tools/xmake/dependencies/recipes/audio.py",
         "egp-tools/xmake/dependencies/recipes/optional.py",
         "egp-tools/xmake/dependencies/recipes/physics.py"
