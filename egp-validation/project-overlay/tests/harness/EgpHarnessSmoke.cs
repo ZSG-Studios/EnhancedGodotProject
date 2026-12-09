@@ -12,12 +12,26 @@ public partial class EgpHarnessSmoke : Node
 {
     public override void _Ready()
     {
-        string? control = OS.GetCmdlineUserArgs()
-            .SingleOrDefault(argument => argument.StartsWith("--egp-harness-control=", StringComparison.Ordinal));
-        if (control != null)
-            EgpTestHarness.Run(this, "harness-smoke", context => RunControl(context, control[22..]));
+        // Only detect the control here. Resolving it happens inside the protected Run, so a
+        // malformed command line still emits a result and quits instead of hanging.
+        string[] arguments = OS.GetCmdlineUserArgs();
+        if (arguments.Any(IsControlArgument))
+            EgpTestHarness.Run(this, "harness-smoke", context => RunControl(context, ResolveControl(arguments)));
         else
             EgpTestHarness.RunReplicated(this, "harness-smoke", Run);
+    }
+
+    private const string ControlPrefix = "--egp-harness-control=";
+
+    private static bool IsControlArgument(string argument) =>
+        argument.StartsWith(ControlPrefix, StringComparison.Ordinal);
+
+    private static string ResolveControl(string[] arguments)
+    {
+        string[] controls = arguments.Where(IsControlArgument).ToArray();
+        if (controls.Length != 1)
+            throw new InvalidOperationException($"Expected one {ControlPrefix} argument, found {controls.Length}.");
+        return controls[0][ControlPrefix.Length..];
     }
 
     private async Task<string> Run(EgpTestContext context)
@@ -55,6 +69,11 @@ public partial class EgpHarnessSmoke : Node
             Rejects<ArgumentException>("--egp-timeout-seconds=1801"));
         context.Check("context refuses repeated argument keys",
             Rejects<InvalidOperationException>("--egp-seed=1", "--egp-seed=2"));
+        bool duplicateControlRejected = false;
+        try { _ = ResolveControl(["--egp-harness-control=empty", "--egp-harness-control=check"]); }
+        catch (InvalidOperationException) { duplicateControlRejected = true; }
+        context.Check("harness control resolution refuses duplicates and returns a single value",
+            duplicateControlRejected && ResolveControl(["--egp-seed=1", "--egp-harness-control=skip"]) == "skip");
         var client = new EgpTestContext(this, "harness-control",
             ["--egp-mode=listen", "--egp-role=client", "--egp-port=65535", "--egp-timeout-seconds=1"]);
         context.Check("valid boundary client retains its actual assigned role and port",
