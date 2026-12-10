@@ -220,9 +220,10 @@
                                  }
                 },
     "mesa_source_build":  {
-        "note":  "Building Mesa's lavapipe from source in the Windows build environment, with one patch. A test tool only: never in a release asset. Nothing here has been fetched; every size and hash is the publisher's own (Mesa release notes, PyPI, GitHub, Meson WrapDB), read by EGP-Core on 2026-12-10. Needs the owner's approval before any download.",
+        "note":  "Building Mesa's lavapipe from source in the Windows build environment, with two patches. A test tool only: never in a release asset. Nothing here has been fetched; every size and hash is the publisher's own (Mesa release notes, PyPI, GitHub, Meson WrapDB), read by EGP-Core on 2026-12-10. Needs the owner's approval before any download.",
         "mesa":  {"version": "26.2.8", "url": "https://archive.mesa3d.org/mesa-26.2.8.tar.xz", "bytes": 68811796, "sha256": "58878dbad3a4bf7ec29639f5db8e2905631a52169729282a2f2614adf3cecbcf"},
         "patch":  {"file": "mesa-26.2.8-A-win32-sw-present-dibits.patch", "bytes": 1915, "sha256": "bdfe12a9e6849db08cadd08cd699a83304066be88481db99cdde5a72f3a2db27", "apply": "-p1 at the top of the Mesa tree", "touches": "src/vulkan/wsi/wsi_common_win32.cpp", "pristine_sha256": "ac44ee1c58cb692ae5c77c151e719d96dea862fbd64298131af49877a904a3e6", "switch": "environment variable MESA_VK_WSI_WIN32_SW_DIBITS=1; without it the driver behaves as shipped"},
+        "patch_cmat":  {"file": "mesa-26.2.8-C-cmat-unused-locals.patch", "bytes": 2065, "sha256": "fe2965620bf954414f2b0fd7fbf14da73898de4cb85d3e268ff849db3febd2d3", "apply": "-p1 at the top of the Mesa tree, after the A patch", "touches": "src/gallium/frontends/lavapipe/nir/lvp_nir_lower_cooperative_matrix.c", "pristine_sha256": "b326966e1be73f3e62d186ecf4c1751c5d4cb8f5a7b3897184aca5945ca1a1b5", "reason": "the three reduce lowerings copied a cmat description into a local read only by assert(), so a release build (NDEBUG) reported C4189 at lines 457, 506 and 565; the assert now reads the description itself. Replaces the former /wd4189 build setting."},
         "llvm":  "windows.llvm in this file (static libraries, static C runtime, RTTI off)",
         "python_packages":  [
             {"file": "meson-1.12.1-py3-none-any.whl", "bytes": 1108668, "sha256": "930bc7542cbd9f57009e182fd014eba48cf1a0180a7b9006d2d32d8f168d8b02", "note": "Mesa needs 1.4.0 or later"},
@@ -244,7 +245,6 @@
         "receipt_must_state":  ["Mesa tag", "archive sha256", "patch sha256", "LLVM version", "DLL sha256"],
         "build_steps_beyond_configure":  [
             {"step": "zstd library", "what": "zstd.lib built from the zstd 1.5.7 source vendored in the engine (thirdparty/zstd, engine commit 641fa34), folders common, compress and decompress", "command": "cl /nologo /c /O2 /MT /DZSTD_DISABLE_ASM /DNDEBUG, then lib", "setting": "-Dc_link_args and -Dcpp_link_args = the path of zstd.lib", "reason": "the LLVM 23.1.6 archive is built with zstd and ships no zstd library (8 unresolved externals at link)"},
-            {"step": "warning C4189 off", "setting": "-Dc_args=/wd4189 -Dcpp_args=/wd4189", "reason": "Mesa's src/gallium/frontends/lavapipe/nir/lvp_nir_lower_cooperative_matrix.c (lines 457, 506, 565) fails a release build with C4189 as an error"},
             {"step": "glslangValidator", "what": "the glslang zip holds only glslang.exe; it is copied to glslangValidator.exe"}
         ],
         "built":  {"date": "2026-12-10", "where": "the Windows build environment, C:\\tools\\lavapipe-src-26.2.8\\bin", "vulkan_lvp_dll_sha256": "64b72e2aff0064171eb0efc7ff80acc65760d8fd30728a61f1440d7a573453f6", "llvm": "23.1.6", "note": "Built by hand steps, not yet repeated from the script alone: the zstd step and the warning setting were made with meson configure on the build folder. They are to be moved into the build script."}

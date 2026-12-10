@@ -1,0 +1,44 @@
+--- a/src/gallium/frontends/lavapipe/nir/lvp_nir_lower_cooperative_matrix.c
++++ b/src/gallium/frontends/lavapipe/nir/lvp_nir_lower_cooperative_matrix.c
+@@ -454,13 +454,12 @@
+ {
+    nir_deref_instr *dst_deref = nir_src_as_deref(call->params[0]);
+    nir_deref_instr *src0_deref = nir_src_as_deref(call->params[1]);
+-   struct glsl_cmat_description src_desc = *glsl_get_cmat_description(src0_deref->type);
+    nir_function *fnptr = call->callee;
+    nir_cmat_reduce reduce = nir_cmat_call_reduce_flags(call);
+    nir_def *src0 = load_cmat_src(b, call->params[1]);
+    nir_def *src1 = load_cmat_src(b, call->params[2]);
+ 
+-   assert(src_desc.use == GLSL_CMAT_USE_ACCUMULATOR);
++   assert(glsl_get_cmat_description(src0_deref->type)->use == GLSL_CMAT_USE_ACCUMULATOR);
+ 
+    nir_def *comps[NIR_MAX_VEC_COMPONENTS] = {0};
+ 
+@@ -503,13 +502,12 @@
+ {
+    nir_deref_instr *dst_deref = nir_src_as_deref(call->params[0]);
+    nir_deref_instr *src_deref = nir_src_as_deref(call->params[1]);
+-   struct glsl_cmat_description src_desc = *glsl_get_cmat_description(src_deref->type);
+    nir_cmat_reduce reduce = nir_cmat_call_reduce_flags(call);
+    nir_def *src = load_cmat_src(b, call->params[1]);
+    nir_function *fnptr = call->callee;
+    nir_def *lane_id = nir_load_subgroup_invocation(b);
+ 
+-   assert(src_desc.use == GLSL_CMAT_USE_ACCUMULATOR);
++   assert(glsl_get_cmat_description(src_deref->type)->use == GLSL_CMAT_USE_ACCUMULATOR);
+ 
+    nir_def *comps[NIR_MAX_VEC_COMPONENTS] = {0};
+    for (unsigned i = 0; i < CMAT_LEN; ++i) {
+@@ -562,10 +560,9 @@
+ {
+    nir_deref_instr *dst_deref = nir_src_as_deref(call->params[0]);
+    nir_deref_instr *src_deref = nir_src_as_deref(call->params[1]);
+-   struct glsl_cmat_description src_desc = *glsl_get_cmat_description(src_deref->type);
+    nir_function *fnptr = call->callee;
+    nir_def *lane_id = nir_load_subgroup_invocation(b);
+-   assert(src_desc.use == GLSL_CMAT_USE_ACCUMULATOR);
++   assert(glsl_get_cmat_description(src_deref->type)->use == GLSL_CMAT_USE_ACCUMULATOR);
+ 
+    nir_def *comps[NIR_MAX_VEC_COMPONENTS];
+ 
