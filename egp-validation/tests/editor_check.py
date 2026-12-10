@@ -81,7 +81,7 @@ class Check:
         self.env = dict(os.environ, DOTNET_ROOT=dotnet_root, DOTNET_MULTILEVEL_LOOKUP='0',
                         PATH=dotnet_root + os.pathsep + os.environ.get('PATH', ''),
                         NUGET_PACKAGES=str(self.out / 'nuget'), DOTNET_CLI_HOME=str(self.out / 'dotnet-home'),
-                        DOTNET_CLI_TELEMETRY_OPTOUT='1', DOTNET_NOLOGO='1', GODOT_SILENCE_ROOT_WARNING='1',
+                        DOTNET_CLI_TELEMETRY_OPTOUT='1', DOTNET_NOLOGO='1',
                         MSBUILDDISABLENODEREUSE='1', DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER='1')
         if offline_proxy:
             # Every HTTP(S) request from dotnet goes to a dead local port: a package that is not
