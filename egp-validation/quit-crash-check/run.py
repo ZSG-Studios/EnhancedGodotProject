@@ -3,10 +3,11 @@
 
 Builds the project offline against the bundle's packages, imports it with the editor, then
 starts it <repeats> times in each mode. The default modes are collect, nocollect, dispose and latenative;
-they are expected to leave no ERROR line at all. A run fails on
+a run of them fails on any ERROR line, a leaked reference included. A run fails on
 a non-zero exit, a time limit, a crash or binding-lifetime line in its log, or a missing ready
 line. Headless, dummy renderer: no window. Exit 0 means every run passed.
 """
+import re
 import sys
 from pathlib import Path
 
@@ -21,6 +22,28 @@ MEASURING_MODES = ('latethread',)
 FILES = ('project.godot', 'main.tscn', 'QuitCrashCheck.cs', 'QuitCrashCheck.csproj')
 BAD = r'FATAL|rc_owner|Program crashed|handle_crash|Unhandled exception|Disposable not registered'
 DECIDING = BAD + r'|ERROR|EGP_QUIT_CHECK_READY|\.NET location|Framework:'
+LEAK = 'Leaked unsafe reference'
+
+
+def reasons(mode, code, text):
+    """Why one run fails; empty when it passes. The same rule the release gate applies: no ERROR line.
+
+    A measuring mode makes the engine report leaked references on purpose, so for it those lines alone are
+    counted and not judged; any other ERROR line still fails it.
+    """
+    found = []
+    if code != 0:
+        found.append('exit %d' % code)
+    if re.search(BAD, text):
+        found.append('crash or binding-lifetime line')
+    if ('EGP_QUIT_CHECK_READY mode=' + mode) not in text:
+        found.append('ready line missing')
+    errors = [x for x in text.splitlines() if re.match(r'\s*ERROR:', x)]
+    if mode in MEASURING_MODES:
+        errors = [x for x in errors if LEAK not in x]
+    if errors:
+        found.append('%d ERROR line(s)' % len(errors))
+    return found
 
 
 def body(args):
@@ -33,7 +56,7 @@ def body(args):
         return check.finish(False, 'build; see %s' % check.fail_file('build', 'build exit=%d' % code, log, r'error|rror:', 20))
     failures = 0
     code, log = check.editor('import', '--import', timeout=600)
-    if code == 0 and editor_check.count(log, BAD) == 0:
+    if code == 0 and editor_check.count(log, BAD) == 0 and editor_check.count(log, r'^\s*ERROR:') == 0:
         check.say('PASS  import')
     else:
         failures += 1
@@ -44,10 +67,11 @@ def body(args):
         for i in range(1, args.repeats + 1):
             code, log = check.editor('%s-%d' % (mode, i), '--', mode)
             text = editor_check.read(log)
-            leaks += text.count('Leaked unsafe reference')
-            if code != 0 or editor_check.count(log, BAD) or ('EGP_QUIT_CHECK_READY mode=' + mode) not in text:
+            leaks += text.count(LEAK)
+            why = reasons(mode, code, text)
+            if why:
                 bad += 1
-                check.fail_file(mode, 'run %d exit=%d log=%s' % (i, code, log), log, DECIDING)
+                check.fail_file(mode, 'run %d %s log=%s' % (i, '; '.join(why), log), log, DECIDING)
         failures += bad
         if bad:
             check.say('FAIL  %s %d/%d (see %s)' % (mode, args.repeats - bad, args.repeats, check.logs / (mode + '.fail.txt')))
