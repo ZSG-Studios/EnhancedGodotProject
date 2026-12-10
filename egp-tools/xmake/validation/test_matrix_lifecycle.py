@@ -181,8 +181,10 @@ class MatrixLifecycleTests(unittest.TestCase):
         self.assertEqual(next(row['sha256'] for row in rows if row['path'].endswith('lifecycle.ps1')), sha(HELPER))
 
 
-    @unittest.skipIf(os.name == 'nt', 'POSIX executable fake editor; no product runtime')
     def test_readiness_and_single_scene_reject_lifecycle_false_green(self):
+        # The fake editor is a Python script: on Linux an executable with a #! line, on Windows a .cmd that runs
+        # the same script with this Python (CreateProcessW starts a .cmd through cmd.exe, inside the runtime Job).
+        # No product runtime starts on either platform.
         base = self.directory(); source = base / 'workspace'
         for name in ['egp-tools/run-test.ps1', 'egp-tools/run-readiness.ps1', 'egp-tools/xmake/validation/lifecycle.ps1', 'egp-tools/xmake/validation/owned_runtime.py', 'egp-tools/xmake/remote/windows_resource.py']:
             path = source / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes((ROOT / name).read_bytes())
@@ -191,17 +193,22 @@ class MatrixLifecycleTests(unittest.TestCase):
         resolver.write_text('param($EditorPath,$Workspace)\n$EditorPath\n')
         project = source / '.egp-data/tests/project'; (project / 'tests').mkdir(parents=True)
         (project / 'tests/test_ecs_physics.tscn').write_text('[gd_scene format=3]')
-        editor = base / 'fake-editor'
-        editor.write_text('#!' + sys.executable + '\n' + "import sys,pathlib,json\na=sys.argv[1:];assert a.count('--verbose')==1\nmode=pathlib.Path(__file__).with_suffix('.mode').read_text()\nlog=pathlib.Path(a[a.index('--log-file')+1])\ntext='PASS fixture assertion\\n[ecs-physics] 1/1 passed\\n'\nif mode!='missing':log.write_text(text)\nprint(text,end='')\nif mode!='quiet':print('Unloading: Disposing tracked instances...\\nUnloading: Finished disposing tracked instances.')\nif mode=='leak':print('Orphan StringName: _probe\\nStringName: 108 unclaimed string names at exit.',file=sys.stderr)\nsys.exit(7 if mode=='nativefail' else 0)\n")
-        editor.chmod(0o755)
+        script = base / 'fake-editor'
+        script.write_text('#!' + sys.executable + '\n' + "import sys,pathlib,json\na=sys.argv[1:];assert a.count('--verbose')==1\nmode=pathlib.Path(__file__).with_suffix('.mode').read_text()\nlog=pathlib.Path(a[a.index('--log-file')+1])\ntext='PASS fixture assertion\\n[ecs-physics] 1/1 passed\\n'\nif mode!='missing':log.write_text(text)\nprint(text,end='')\nif mode!='quiet':print('Unloading: Disposing tracked instances...\\nUnloading: Finished disposing tracked instances.')\nif mode=='leak':print('Orphan StringName: _probe\\nStringName: 108 unclaimed string names at exit.',file=sys.stderr)\nsys.exit(7 if mode=='nativefail' else 0)\n")
+        if os.name == 'nt':
+            editor = base / 'fake-editor.cmd'
+            editor.write_text('@"' + sys.executable + '" "' + str(script) + '" %*\r\n@exit /b %ERRORLEVEL%\r\n')
+        else:
+            script.chmod(0o755)
+            editor = script
         for mode in ['clean', 'leak', 'missing', 'quiet', 'nativefail']:
             with self.subTest(mode=mode):
-                editor.with_suffix('.mode').write_text(mode)
+                script.with_suffix('.mode').write_text(mode)
                 result = self.call([source / 'egp-tools/run-readiness.ps1', '-Check', 'ecs-physics', '-SkipBuild', '-ProjectPath', project, '-EditorPath', editor])
                 self.assertEqual(result.returncode == 0, mode == 'clean', result.stdout + result.stderr)
                 if mode == 'leak': self.assertIn('108 unclaimed', result.stdout)
         # Direct single-scene runner must independently reject the same false-green assertions.
-        editor.with_suffix('.mode').write_text('leak')
+        script.with_suffix('.mode').write_text('leak')
         log = base / 'direct.log'
         result = self.call([source / 'egp-tools/run-test.ps1', '-Scene', 'tests/test_ecs_physics.tscn', '-SkipBuild', '-LogPath', log, '-ProjectPath', project, '-EditorPath', editor])
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)

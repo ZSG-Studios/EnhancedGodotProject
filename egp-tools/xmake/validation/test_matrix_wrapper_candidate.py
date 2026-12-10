@@ -8,7 +8,6 @@ import copy
 import importlib.util
 import io
 import json
-import os
 from pathlib import Path
 import shutil
 import sys
@@ -20,7 +19,7 @@ from unittest import mock
 SOURCE = Path(__file__).with_name('matrix.py')
 MATRIX = types.ModuleType('egp_matrix_candidate_test')
 MATRIX.__file__ = str(SOURCE)
-exec(compile(Path(os.environ.get('EGP_MATRIX_WRAPPER_SOURCE', SOURCE)).read_bytes(), str(SOURCE), 'exec'), MATRIX.__dict__)
+exec(compile(SOURCE.read_bytes(), str(SOURCE), 'exec'), MATRIX.__dict__)
 
 
 class MatrixCandidateChecks(unittest.TestCase):
@@ -64,11 +63,7 @@ class MatrixCandidateChecks(unittest.TestCase):
                 return dict(passed=True,remaining_pids=[],custody='recording-only')
             def close(this):
                 if cleanup_failure:raise OSError('injected close failure')
-        current=hasattr(MATRIX,'spawn_controller')
-        if timed_out and not current and sys.platform!='win32':
-            self.skipTest('Predecessor timeout uses fake PID; reproduce only Windows missing os.killpg, never signal on POSIX')
-        spawn_target,spawn_name=(MATRIX,'spawn_controller') if current else (MATRIX.subprocess,'Popen')
-        with mock.patch.object(spawn_target,spawn_name,side_effect=Child) as popen, mock.patch.object(sys,'argv',['matrix.py',action,'--root',str(self.root),'--request',str(self.request_path)]), contextlib.redirect_stdout(io.StringIO()):
+        with mock.patch.object(MATRIX,'spawn_controller',side_effect=Child) as popen, mock.patch.object(sys,'argv',['matrix.py',action,'--root',str(self.root),'--request',str(self.request_path)]), contextlib.redirect_stdout(io.StringIO()):
             code=MATRIX.main()
         return code,popen
 
@@ -166,14 +161,6 @@ class MatrixCandidateChecks(unittest.TestCase):
                 self.call_wrapper()
         self.request.pop('modes')
         with self.assertRaisesRegex(ValueError,'nonempty array'):self.call_wrapper()
-
-    def test_predecessor_windows_timeout_trace_is_reproduced_without_live_child(self):
-        if hasattr(MATRIX,'spawn_controller') or sys.platform!='win32':
-            self.skipTest('Predecessor-only Windows static child control')
-        with self.assertRaisesRegex(AttributeError,'killpg'):
-            self.call_wrapper(timed_out=True)
-        receipt=Path(self.request['data_root'])/'logs/run/unit-controller/receipt.json'
-        self.assertFalse(receipt.exists(),'Predecessor unexpectedly wrote a terminal receipt')
 
     def test_timeout_writes_bounded_terminal_receipt(self):
         code,_=self.call_wrapper(timed_out=True)
