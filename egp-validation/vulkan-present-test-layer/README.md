@@ -29,15 +29,15 @@ python build.py --compiler cl  --vulkan-include <egp-engine>/thirdparty/vulkan/i
 Set these for the engine process only:
 
 ```
-VK_ADD_LAYER_PATH=<layer-dir>
-VK_LOADER_LAYERS_ENABLE=VK_LAYER_EGP_present_test
+VK_ADD_IMPLICIT_LAYER_PATH=<layer-dir>
+EGP_VK_PRESENT_TEST_LAYER=1
 EGP_VK_PRESENT_TEST=fail            (or observe)
 ```
 
-Do not use `VK_INSTANCE_LAYERS`, which makes the loader warn. Validation stays on through the engine's `--gpu-validation`. A gate using the layer requires:
+The layer is an implicit layer. The loader loads it only when `EGP_VK_PRESENT_TEST_LAYER` is exactly `1`, and never when `EGP_VK_PRESENT_TEST_LAYER_DISABLE` is set; the loader requires that disable variable for implicit layers. Enabled this way, the loader logs no warning. Do not use `VK_LOADER_LAYERS_ENABLE` ("forced enabled due to env var") or `VK_INSTANCE_LAYERS`: the loader warns about both. Validation stays on through the engine's `--gpu-validation`. A gate using the layer requires:
 
 - the `device mode=` line, which proves the layer is active;
 - 0 loader and `Vulkan Debug Report` warning lines;
-- the validation layer loaded.
+- the validation layer loaded: the engine's line `Vulkan: enabled instance layers: VK_LAYER_KHRONOS_validation`.
 
-`VK_LOADER_LAYERS_ENABLE` needs Vulkan loader 1.3.234 or newer.
+`VK_ADD_IMPLICIT_LAYER_PATH` is read by the pinned loader 1.4.363 on both platforms (Fedora's package in Dev-Linux, the source build at tag `vulkan-sdk-1.4.363.0` in Dev-Windows). The loader ignores it in an elevated process.

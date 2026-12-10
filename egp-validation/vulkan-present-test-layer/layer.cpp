@@ -3,8 +3,9 @@
 /**************************************************************************/
 /* EGP test-only Vulkan layer VK_LAYER_EGP_present_test.                  */
 /*                                                                        */
-/* Used by the present gates only, enabled per run through the loader's   */
-/* VK_ADD_LAYER_PATH and VK_LOADER_LAYERS_ENABLE. Mode by the variable    */
+/* Used by the present gates only: an implicit layer found through       */
+/* VK_ADD_IMPLICIT_LAYER_PATH and switched on by its own variable         */
+/* EGP_VK_PRESENT_TEST_LAYER=1 (manifest enable_environment). Mode by     */
 /* EGP_VK_PRESENT_TEST ("observe" unless it is exactly "fail"):          */
 /*   fail     every vkQueuePresentKHR is passed to the driver (so the     */
 /*            images are given back) and then reported to the engine as   */

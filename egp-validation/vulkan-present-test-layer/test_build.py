@@ -25,6 +25,10 @@ checks = {
     'manifest path linux': build.manifest('gcc')['layer']['library_path'] == './libVK_LAYER_EGP_present_test.so',
     'manifest name': build.manifest('gcc')['layer']['name'] == build.NAME,
     'manifest is json': json.loads(json.dumps(build.manifest('gcc')))['file_format_version'] == '1.2.0',
+    'implicit: enabled by its own variable': build.manifest('msvc')['layer']['enable_environment'] == {'EGP_VK_PRESENT_TEST_LAYER': '1'},
+    'implicit: disable variable present': build.manifest('gcc')['layer']['disable_environment'] == {'EGP_VK_PRESENT_TEST_LAYER_DISABLE': '1'},
+    'no forced enable anywhere': all('VK_LOADER_LAYERS_ENABLE=' not in (Path(build.__file__).resolve().parent / f).read_text(encoding='utf-8')
+                                     for f in ('README.md', 'layer.cpp', 'build.py')),
     'warning list matches engine': all(w in (Path(build.__file__).resolve().parents[2] / 'egp-engine/xmake/warnings.lua').read_text()
                                        for w in build.GCC_WARNINGS)
     if (Path(build.__file__).resolve().parents[2] / 'egp-engine/xmake/warnings.lua').is_file() else True,

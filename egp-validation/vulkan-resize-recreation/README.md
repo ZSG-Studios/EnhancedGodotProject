@@ -10,8 +10,8 @@ Run the project with a real display: Xvfb on Linux, the desktop session in Dev-W
 
 ```
 EGP_VULKAN_RESIZE_OUTPUT=<absolute, empty folder>
-VK_ADD_LAYER_PATH=<layer-dir>
-VK_LOADER_LAYERS_ENABLE=VK_LAYER_EGP_present_test
+VK_ADD_IMPLICIT_LAYER_PATH=<layer-dir>
+EGP_VK_PRESENT_TEST_LAYER=1
 EGP_VK_PRESENT_TEST=observe
 ```
 

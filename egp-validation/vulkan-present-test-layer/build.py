@@ -2,7 +2,7 @@
 """Build the test-only Vulkan layer VK_LAYER_EGP_present_test and its loader manifest.
 
 One shared library and one manifest go into --output, nothing else, so the folder can be
-given to the loader as VK_ADD_LAYER_PATH. Objects and the import library go to --scratch.
+given to the loader as VK_ADD_IMPLICIT_LAYER_PATH. Objects and the import library go to --scratch.
 The layer is compiled with the engine's warning set (egp-engine/xmake/warnings.lua), as
 errors: it is new code and starts at zero.
 
@@ -19,6 +19,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 NAME = 'VK_LAYER_EGP_present_test'
+# An implicit layer the loader loads only when ENABLE is set to exactly "1", and never when DISABLE is set.
+# Enabled this way the loader logs no warning; VK_LOADER_LAYERS_ENABLE ("forced enabled") and
+# VK_INSTANCE_LAYERS both make it warn. The loader requires disable_environment for implicit layers.
+ENABLE = ('EGP_VK_PRESENT_TEST_LAYER', '1')
+DISABLE = ('EGP_VK_PRESENT_TEST_LAYER_DISABLE', '1')
 EXPORTS = ('vkNegotiateLoaderLayerInterfaceVersion', 'vkGetInstanceProcAddr', 'vkGetDeviceProcAddr')
 # Same lists as egp-engine/xmake/warnings.lua (upstream Godot's "extra" level, without its exceptions).
 GCC_WARNINGS = ['-Wall', '-Wextra', '-Wwrite-strings', '-Wshadow', '-Walloc-zero', '-Wduplicated-branches',
@@ -57,7 +62,9 @@ def manifest(style):
     return {'file_format_version': '1.2.0',
             'layer': {'name': NAME, 'type': 'GLOBAL', 'library_path': './' + library_name(style),
                       'api_version': '1.3.0', 'implementation_version': '1',
-                      'description': 'EGP test-only layer: fails or observes presents (EGP_VK_PRESENT_TEST=fail|observe)'}}
+                      'description': 'EGP test-only layer: fails or observes presents (EGP_VK_PRESENT_TEST=fail|observe)',
+                      'enable_environment': {ENABLE[0]: ENABLE[1]},
+                      'disable_environment': {DISABLE[0]: DISABLE[1]}}}
 
 
 def main():
