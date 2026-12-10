@@ -1,0 +1,20 @@
+<!-- Exported-game addon check. See README.md. Modelled on egp-project/egp-project.csproj
+     and egp-validation/project-overlay/tests/ValidationOnly.targets (the two optional defines). -->
+<Project Sdk="Godot.NET.Sdk/4.8.0-rc">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <!-- Not verified: meant to stop the self-contained publish from asking for the AspNetCore runtime pack,
+         which nothing here references. The Microsoft.NETCore.App.Runtime pack is still needed. -->
+    <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
+    <FrifloLiteNetAssembly>addons/gde_friflo_ln_compat/managed/FrifloLiteNet.dll</FrifloLiteNetAssembly>
+    <FrifloEcsAddonPath Condition="'$(FrifloEcsAddonPath)' == ''">$(MSBuildProjectDirectory)/addons/gde_friflo_ecs</FrifloEcsAddonPath>
+    <DefineConstants>$(DefineConstants);EGP_OPTIONAL_GLAZE;EGP_OPTIONAL_FASTNOISE2</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="FrifloLiteNet" HintPath="$(FrifloLiteNetAssembly)" Private="true" />
+  </ItemGroup>
+  <Import Project="addons/gde_litenet/GodotLiteNet.References.props" />
+  <Import Project="$(FrifloEcsAddonPath)/FrifloEcs.References.props" />
+</Project>
