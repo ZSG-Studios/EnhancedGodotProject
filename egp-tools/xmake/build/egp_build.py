@@ -62,7 +62,8 @@ def stop_on_signals():
 def parser():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                 fromfile_prefix_chars="@")
-    p.add_argument("stage", choices=[*core.ORDER, "package", "release-set", "release-native-tests", "debug-native-tests", "all"])
+    p.add_argument("stage", choices=[*core.ORDER, "package", "release-set", "release-native-tests", "debug-native-tests",
+                                         "release-fbx2gltf", "debug-fbx2gltf", "all"])
     p.add_argument("--platform", choices=["linux", "windows"], default="windows" if os.name == "nt" else "linux")
     p.add_argument("--name", required=True, help="label of this build, used in the summary and package folder names")
     p.add_argument("--src", required=True, help="the EnhancedGodotProject checkout")
@@ -90,6 +91,8 @@ def parser():
                    help="release, debug, templates: build into an output root an earlier build used, reusing its xmake "
                         "cache and objects (receipt: cold: incremental, and the receipt it builds on); without it a used "
                         "root is refused")
+    p.add_argument("--fbx2gltf-cache", help="release-fbx2gltf, debug-fbx2gltf (Windows): read-only folder of the pinned "
+                                             "archives of egp-tools/fbx2gltf/dependencies.json (default <out>/.egp-data/cache/fbx2gltf)")
     p.add_argument("--keep-going", action="store_true",
                    help="release, debug: when the engine fails to compile, build each vendor library and each part of "
                         "the engine's own sources on its own, so one run shows every part's errors; the stage still fails")

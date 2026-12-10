@@ -22,7 +22,7 @@ ADAPTER_NAMES = ["NAME", "ARCH", "XMAKE_GLOBAL_DIR", "DOTNET_HOME_DIR", "MAX_OUT
 def settings(tmp, **more):
     values = dict(src=str(tmp / "src"), logs=str(tmp / "logs"), out_release=str(tmp / "r"), out_debug=str(tmp / "d"),
                   jobs=None, path_prepend=None, dotnet_root=None, vcvars=None, git="git", preflight=None,
-                  ignore_dirty=None, warnings_target=None, pkg=None, release_tools=None, release_version=None, peer_package=None, private_patterns=None, incremental=False, keep_going=False, name="t")
+                  ignore_dirty=None, warnings_target=None, pkg=None, release_tools=None, release_version=None, peer_package=None, private_patterns=None, incremental=False, keep_going=False, fbx2gltf_cache=None, name="t")
     values.update(more)
     return types.SimpleNamespace(**values)
 
@@ -228,6 +228,25 @@ class SummaryTests(unittest.TestCase):
             lines = summary.read_text().splitlines()
             self.assertTrue(lines[0].startswith("== release: started"))
             self.assertTrue(lines[-1].startswith("STAGE RELEASE FAILED not started: cold build refused"))
+
+    def test_fbx2gltf_names_every_archive_missing_or_not_of_its_pinned_hash(self):
+        with tempfile.TemporaryDirectory() as t:
+            tmp = Path(t)
+            (tmp / "src" / "egp-tools" / "fbx2gltf").mkdir(parents=True)
+            good, bad = b"good archive", b"changed archive"
+            import hashlib
+            rows = [{"archive": "a.tar.gz", "sha256": hashlib.sha256(good).hexdigest()},
+                    {"archive": "b.tar.gz", "sha256": hashlib.sha256(good).hexdigest()},
+                    {"archive": "c.tar.gz", "sha256": hashlib.sha256(good).hexdigest()}]
+            (tmp / "src" / "egp-tools" / "fbx2gltf" / "dependencies.json").write_text(json.dumps({"dependencies": rows}))
+            cache = tmp / "cache"
+            cache.mkdir()
+            (cache / "a.tar.gz").write_bytes(good)
+            (cache / "b.tar.gz").write_bytes(bad)
+            build = core.Build(settings(tmp), platform_windows)
+            self.assertEqual(build.fbx2gltf_missing(cache), (["b.tar.gz", "c.tar.gz"], 3))
+            self.assertEqual(sorted(platform_windows.extra_stages()), ["debug-fbx2gltf", "release-fbx2gltf"])
+            self.assertEqual(platform_linux.extra_stages(), {})
 
     def test_keep_going_splits_the_engine_into_vendor_targets_and_source_folders(self):
         shown = ("\x1b[1mdeps:\x1b[0m\n  -> egp-engine-generated -> ./egp-engine/xmake.lua:101\n"

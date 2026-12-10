@@ -16,7 +16,11 @@ Stages
     release-native-tests, debug-native-tests
                               the native test programs of the addons, built (not run) on a finished addon pass;
                               not part of "all"
+    release-fbx2gltf, debug-fbx2gltf
+                              Windows only (platform_windows.extra_stages): the FBX to glTF converter and its
+                              writer baselines, in that mode's output root; not part of "all"
 """
+import json
 import os
 import re
 import shutil
@@ -588,6 +592,56 @@ class Build:
             receipt.add(f"result: FAILED ({', '.join(bad)})")
             raise StepFailed(bad[0], receipt)
         receipt.add("result: OK")
+        return receipt.path
+
+    FBX2GLTF = "egp-tools/fbx2gltf"
+    FBX2GLTF_TARGETS = ("egp-fbx2gltf", "egp-fbx-writer-baselines")
+
+    def fbx2gltf_missing(self, cache):
+        """The archives of egp-tools/fbx2gltf/dependencies.json that are not in `cache` with their pinned sha256."""
+        rows = json.loads((Path(self.src) / self.FBX2GLTF / "dependencies.json").read_text(encoding="utf-8"))["dependencies"]
+        return [row["archive"] for row in rows
+                if not (cache / row["archive"]).is_file() or receipts.sha256(cache / row["archive"]) != row["sha256"]], len(rows)
+
+    def stage_fbx2gltf(self, mode):
+        """The FBX to glTF converter and its writer baselines (Windows only), built in this mode's output root
+        from the pinned archives of their dependencies; nothing is downloaded, so a missing archive fails the
+        stage. Its own xmake project and xmake folders, beside the engine's."""
+        out = self.roots[mode]
+        if not out.is_dir():
+            raise SystemExit(f"fbx2gltf builds in the {mode} output root, which does not exist: {out}")
+        env, jobs = self.env(out, config_dir="fc"), self.jobs(mode)
+        env["XMAKE_GLOBALDIR"] = str(out / "fg")
+        receipt = self.open_receipt(f"fbx2gltf-{mode}", "EGP fbx2gltf receipt", out, mode, "no", env, jobs)
+        self.preflight(receipt, env, out)
+        data = out / ".egp-data"
+        cache = Path(self.s.fbx2gltf_cache) if self.s.fbx2gltf_cache else data / "cache" / "fbx2gltf"
+
+        receipt.step("dependencies")
+        missing, total = self.fbx2gltf_missing(cache)
+        self.need(receipt, "dependencies", not missing,
+                  f"archives missing in {cache} or not of their pinned sha256 (nothing is downloaded): {', '.join(missing)}")
+        receipt.add(f"dependency archives: {total} in {cache}, each of its pinned sha256")
+        receipt.ok("dependencies")
+
+        receipt.step("configure")
+        code = self.run(receipt, env, ["xmake", "f", *self.SHOW_ALL_WARNINGS, "-y", "-P", self.FBX2GLTF, "-p", self.p.NAME,
+                                       "-a", self.p.ARCH, "-m", mode, f"--egp_generated_root={data}",
+                                       f"--egp_fbx_dependency_cache={cache}"])
+        self.need(receipt, "configure", code == 0, f"xmake configure exit {code}")
+        receipt.ok("configure")
+
+        built = []
+        for target in self.FBX2GLTF_TARGETS:
+            receipt.step(target)
+            code = self.xmake_build(receipt, env, jobs[0], target, "-P", self.FBX2GLTF)
+            found = [p for p in (data / "build").rglob(target + ".exe") if mode in p.parts]
+            self.need(receipt, target, code == 0 and len(found) == 1, f"xmake exit {code}, {len(found)} {target}.exe found")
+            receipt.add(f"{target}: xmake exit 0  {found[0]}")
+            built.append(found[0])
+            receipt.ok(target)
+        receipt.add(f"finished: {receipts.utc_iso()}", *self.compiler_lines(env, out, "fc"), "sha256:", *receipts.hash_lines(built),
+                    "result: OK")
         return receipt.path
 
     def stage_package(self):

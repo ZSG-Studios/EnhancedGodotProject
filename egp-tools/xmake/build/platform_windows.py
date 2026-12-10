@@ -104,8 +104,9 @@ def memory_bytes():
 
 
 def extra_stages():
-    """Platform-only stages, run after the common ones: name -> function(build). None yet on Windows."""
-    return {}
+    """Platform-only stages: name -> function(build). egp-tools/fbx2gltf is a Windows x64 tool."""
+    return {"release-fbx2gltf": lambda build: build.stage_fbx2gltf("release"),
+            "debug-fbx2gltf": lambda build: build.stage_fbx2gltf("debug")}
 
 
 def xmake_compiler(env, tool, saved):
