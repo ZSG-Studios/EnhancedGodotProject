@@ -261,5 +261,30 @@ class NativeExportChecks(unittest.TestCase):
         self.assertEqual(EXPORT.missing_packages('error CS0103: unrelated'),[])
 
 
+class WindowsExecutionHost(unittest.TestCase):
+    """export.py admits a Windows export only on a native Windows server named by the request; a desktop is refused.
+    The real host reader (managed/runner_eligibility.py) runs with only its Windows API probe replaced."""
+    def admit(self, product_type):
+        import importlib.util
+        import sys
+        path = BACKEND.resolve().parents[1] / "managed" / "runner_eligibility.py"
+        spec = importlib.util.spec_from_file_location("egp_test_runner_eligibility", path)
+        reader = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(reader)
+        request = {"editor": {"platform": "windows"}, "target_platform": "windows",
+                   "execution_host": {"platform": "windows", "expected_host": "BUILD-SERVER"}}
+        probe = {"computer_name": "BUILD-SERVER", "product_type": product_type, "major": 10, "minor": 0, "build": 26100}
+        with mock.patch.object(EXPORT, "_native_eligibility", return_value=(reader, "digest")),                 mock.patch.object(reader, "windows_identity", return_value=probe),                 mock.patch.object(sys, "platform", "win32"):
+            return EXPORT.execution_host(request)
+
+    def test_server_is_admitted(self):
+        self.assertEqual(self.admit(3)["platform"], "windows")
+
+    def test_desktop_is_refused(self):
+        with self.assertRaisesRegex(RuntimeError, "desktop"):
+            self.admit(1)
+
+
+
 if __name__ == '__main__':
     unittest.main()

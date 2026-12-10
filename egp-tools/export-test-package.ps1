@@ -13,7 +13,8 @@ if (!$XmakePath) {
     $XmakePath = Join-Path $root ".egp-data/cache/xmake/tool/$asset"
 }
 if (!(Test-Path -LiteralPath $XmakePath -PathType Leaf)) { throw 'The pinned isolated xmake tool is required.' }
-if ($Action -eq 'execute' -and !$IsLinux) { throw 'Editor-mode export requires the approved Linux scratch runner. Windows desktop export/import is disabled.' }
+# A Windows execute is admitted by export.py itself (execution_host: managed/runner_eligibility.py), only on a native
+# Windows server named in the request; a desktop (NT product type 1) is refused there, so no editor runs on a desktop.
 $identity = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($request))).Substring(0,24).ToLowerInvariant()
 $scratch = Join-Path $root ".egp-data/tests/export-driver/$identity"
 New-Item -ItemType Directory -Force -Path $scratch | Out-Null
