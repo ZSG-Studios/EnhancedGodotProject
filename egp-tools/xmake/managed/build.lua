@@ -283,7 +283,7 @@ function addon(target, module)
             if module == "litenet" then
                 build(c, module, path.join(src, "GodotLiteNet.csproj"), configuration, args)
             elseif module == "friflo-ecs" then
-                local publish = {"publish", path.join(src, "upstream/src/ECS/Friflo.Engine.ECS.csproj"), "-m:" .. tostring(c.jobs), "-c", configuration,
+                local publish = {"publish", path.join(src, "upstream-patched/src/ECS/Friflo.Engine.ECS.csproj"), "-m:" .. tostring(c.jobs), "-c", configuration,
                     "-f", "net11.0", "-p:TargetFrameworks=net11.0", "-p:ContinuousIntegrationBuild=true",
                     "--artifacts-path", path.join(c.out, "addon-intermediates", module, "upstream"),
                     "-p:BaseIntermediateOutputPath=" .. path.join(c.out, "addon-intermediates", module, "upstream/obj") .. path.sep(),
@@ -291,7 +291,7 @@ function addon(target, module)
                     "-p:RestoreConfigFile=" .. path.join(c.out, "NuGet.Config")}
                 if config.get("egp_no_restore") then table.insert(publish, "--no-restore") end
                 if config.get("egp_rebuild") then
-                    build(c, "friflo-upstream-rebuild", path.join(src, "upstream/src/ECS/Friflo.Engine.ECS.csproj"), configuration,
+                    build(c, "friflo-upstream-rebuild", path.join(src, "upstream-patched/src/ECS/Friflo.Engine.ECS.csproj"), configuration,
                         {"-f", "net11.0", "-p:TargetFrameworks=net11.0", "--artifacts-path",
                          path.join(c.out, "addon-intermediates", module, "upstream"),
                          "-p:BaseIntermediateOutputPath=" .. path.join(c.out, "addon-intermediates", module, "upstream/obj") .. path.sep(),

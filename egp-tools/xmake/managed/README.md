@@ -137,6 +137,16 @@ build. It never claims the dirty live checkout is pristine. Export receipts
 enumerate the selected component paths. No network clone or pin adjustment is
 performed.
 
+In every input mode the export stays pristine and is checked as above. EGP's own
+changes to the pinned source are the `*.patch` files in
+`egp-gde/gde-friflo-ecs/upstream-patches`. They are applied in name order, with
+`git -c core.autocrlf=false apply --whitespace=nowarn`, to a copy at
+`addon-source/friflo-ecs/upstream-patched`, which is what the publish compiles.
+`friflo-patch-receipt.json` records the pristine and patched file hashes and
+each patch's path and sha256; the installed `friflo-provenance.json` lists the
+patches. The patched `src/Directory.Build.targets` must name the Friflo pin.
+The copy is rebuilt when an input changes; a copy changed in place fails.
+
 The generator CLI is:
 
 ```sh

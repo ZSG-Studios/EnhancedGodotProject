@@ -36,6 +36,8 @@ API_FILES = {"GodotSharp.dll", "GodotSharp.pdb", "GodotSharp.xml",
 PACKAGES = ("GodotSharp", "GodotSharpEditor", "Godot.NET.Sdk", "Godot.SourceGenerators")
 FRIFLO_REV = "3929d8ea29c1f80baa48fc21866969a198f321c9"
 FRIFLO_URL = "https://github.com/friflo/Friflo.Engine.ECS.git"
+# EGP's patches to the pinned Friflo source, applied in name order to a copy of the export (friflo_patch).
+FRIFLO_PATCHES = "egp-gde/gde-friflo-ecs/upstream-patches"
 THIRD_PARTY_LOCK = "third-party-packages.lock.json"
 FRIFLO_FILES = ["Friflo.Engine.ECS.dll", "Friflo.Json.Burst.dll", "Friflo.Json.Fliox.dll",
                 "Friflo.Json.Fliox.Annotation.dll"]
@@ -834,6 +836,7 @@ def verify_friflo(a):
         import_qualified_friflo(a)
         if json.loads(imported.read_text()) != previous:
             raise RuntimeError("Qualified input identity changed after preparation")
+        verify_friflo_patch(a)
         return
     receipt = json.loads((a.out / "friflo-export-receipt.json").read_text())
     if receipt["revision"] != FRIFLO_REV or receipt["origin"] != FRIFLO_URL:
@@ -852,6 +855,7 @@ def verify_friflo(a):
             raise RuntimeError("Pinned Friflo commit/tree/direct origin changed after export")
     if checkout_fingerprint(repo) != receipt["checkout_before"]:
         raise RuntimeError("Dirty live Friflo checkout changed from preserved source receipt")
+    verify_friflo_patch(a)
     record(a.out / "friflo-export-verification.json", {"revision": FRIFLO_REV, "files": len(receipt["files"]),
            "source": str(source), "original_dirty_checkout_unchanged": True, "exit": 0})
 
@@ -889,6 +893,73 @@ def import_qualified_friflo(a):
            "bundle": str(a.friflo_export.resolve()), "receipt_sha256": a.friflo_receipt_sha256,
            "archive_sha256": a.friflo_archive_sha256, "source": str(destination), "manifest": manifest,
            "original_verification_receipt": receipt, "new_git_checkout": False})
+
+
+def tree_rows(root):
+    """Every regular file under root, as {path, sha256}; the snapshot manifest is not part of the source."""
+    root = Path(root)
+    rows = []
+    for p in sorted(root.rglob("*")):
+        if p.is_symlink():
+            raise RuntimeError(f"Symlink in Friflo source tree: {p}")
+        if p.is_file() and p.relative_to(root).as_posix() != ".egp-inputs.json":
+            rows.append({"path": p.relative_to(root).as_posix(), "sha256": sha(p)})
+    return rows
+
+
+def friflo_patch(a, pristine, patched):
+    """Apply every EGP patch to a fresh copy of the verified Friflo export; the export itself stays pristine.
+
+    The copy is rebuilt only when its inputs (pristine tree, patch files, pin) change. When they are unchanged,
+    the copy must still hold exactly the recorded patched files: a changed copy is damage and fails.
+    """
+    pristine, patched = Path(pristine), Path(patched)
+    patches = sorted((a.root / FRIFLO_PATCHES).glob("*.patch"))
+    command = ["git", "-c", "core.autocrlf=false", "apply", "--whitespace=nowarn"]
+    inputs = {"revision": FRIFLO_REV, "pristine": tree_rows(pristine), "command": command,
+              "patches": [{"path": p.relative_to(a.root).as_posix(), "sha256": sha(p)} for p in patches]}
+    receipt_path = a.out / "friflo-patch-receipt.json"
+    if patched.exists():
+        receipt = json.loads(receipt_path.read_text()) if receipt_path.is_file() else {}
+        if {k: receipt.get(k) for k in inputs} == inputs:
+            if tree_rows(patched) != receipt.get("patched"):
+                raise RuntimeError(f"Damaged patched Friflo source: {patched}")
+            return receipt
+        shutil.rmtree(patched)
+    staging = patched.with_name(patched.name + ".staging")
+    if staging.exists():
+        shutil.rmtree(staging)
+    shutil.copytree(pristine, staging, ignore=shutil.ignore_patterns(".egp-inputs.json"))
+    # The output tree lies inside the integration checkout; the ceiling keeps git apply from finding that
+    # repository, so it patches this folder as plain files, with each file's own line endings kept.
+    env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(staging.parent))
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        env.pop(name, None)
+    applied = []
+    for patch in patches:
+        process = subprocess.run(command + [str(patch)], cwd=staging, env=env, capture_output=True, text=True)
+        applied.append({"path": patch.relative_to(a.root).as_posix(), "exit": process.returncode,
+                        "stderr": process.stderr.strip()})
+        if process.returncode:
+            record(receipt_path, dict(inputs, applied=applied, result="FAILED"))
+            raise RuntimeError(f"Friflo patch does not apply: {patch.name}: {process.stderr.strip()}")
+    targets = staging / "src/Directory.Build.targets"
+    found = re.findall(r"<EgpFrifloRevision>([0-9a-f]{40})</EgpFrifloRevision>", targets.read_text(encoding="utf-8")) \
+        if targets.is_file() else []
+    if found != [FRIFLO_REV]:
+        raise RuntimeError(f"Patched src/Directory.Build.targets must name the Friflo pin {FRIFLO_REV} once; found {found}")
+    receipt = dict(inputs, applied=applied, patched=tree_rows(staging), result="OK")
+    staging.rename(patched)
+    record(receipt_path, receipt)
+    return receipt
+
+
+def verify_friflo_patch(a):
+    """The patched copy the build compiled still holds exactly the recorded files."""
+    receipt = json.loads((a.out / "friflo-patch-receipt.json").read_text())
+    patched = a.out / "addon-source/friflo-ecs/upstream-patched"
+    if receipt.get("result") != "OK" or receipt.get("revision") != FRIFLO_REV or tree_rows(patched) != receipt["patched"]:
+        raise RuntimeError(f"Patched Friflo source changed after preparation: {patched}")
 
 
 def prepare_tool(a):
@@ -996,6 +1067,7 @@ def prepare_addon(a):
                 raise RuntimeError("Friflo requires pristine exact upstream pin/direct origin; see friflo-source-gate.json")
             else:
                 snapshot(vendor, dst / "upstream")
+        friflo_patch(a, dst / "upstream", dst / "upstream-patched")
         snapshot(gde / "gde-friflo-ecs/managed", dst / "adapter")
     elif a.module == "litenet":
         snapshot(gde / "gde-litenet/src", dst)
@@ -1037,6 +1109,9 @@ def install_addon(a):
                               for p in sorted((addon / "managed").glob("*.dll"))],
                "runtimePackages": [{"idAndVersion": k, "nugetSha512": deps[k]["sha512"]} for k in keys],
                "inputSelection": a.friflo_input,
+               # EGP's patches to the pinned source (file name and sha256), applied in this order.
+               "patches": [{"file": Path(r["path"]).name, "sha256": r["sha256"]}
+                           for r in json.loads((a.out / "friflo-patch-receipt.json").read_text())["patches"]],
                # A file name in the managed build output, not a path: this file is installed with the addon.
                "sourceReceipt": "friflo-export-receipt.json" if a.friflo_input == "committed-export" else "friflo-qualified-input.json" if a.friflo_input == "qualified-export" else "friflo-source-gate.json"})
     else:
