@@ -73,7 +73,7 @@ def is_ok(receipt):
 def source_lines(git, src, ignore=()):
     """The source and dirty-file lines. `ignore` holds path fragments whose status lines are left out."""
     def run(*args):
-        return subprocess.run([git, "-C", str(src), *args], capture_output=True, text=True,
+        return subprocess.run([git, "-C", str(src), *args], capture_output=True, encoding="utf-8", errors="replace",
                               stdin=subprocess.DEVNULL).stdout.strip()
 
     skip = ("__pycache__", *ignore)

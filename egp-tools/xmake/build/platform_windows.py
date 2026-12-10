@@ -19,7 +19,7 @@ def compiler_env(env, settings):
     if not settings.vcvars:
         raise SystemExit("windows builds need --vcvars <path of vcvars64.bat>")
     out = subprocess.run(["cmd", "/d", "/c", "call", settings.vcvars, ">nul", "&&", "set"], capture_output=True,
-                         text=True, env=env, stdin=subprocess.DEVNULL)
+                         encoding="utf-8", errors="replace", env=env, stdin=subprocess.DEVNULL)
     if out.returncode != 0:
         raise SystemExit(f"{settings.vcvars} failed: {out.stderr.strip()[:300]}")
     for line in out.stdout.splitlines():
@@ -65,7 +65,7 @@ def link_test_data(tree):
 
 def first_line(command, env):
     try:
-        out = subprocess.run(command, capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL).stdout
+        out = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", env=env, stdin=subprocess.DEVNULL).stdout
     except OSError as error:
         return f"{command[0]}: {error}"
     out = re.sub(r"\x1b\[[0-9;]*m", "", out)  # some tools colour their version line
@@ -106,7 +106,7 @@ def extra_stages():
 def xmake_compiler(env, tool, saved):
     """Identity of the compiler xmake used for the engine and addons, read from the compiler itself."""
     try:
-        banner = subprocess.run([tool("cl")], capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL).stderr
+        banner = subprocess.run([tool("cl")], capture_output=True, encoding="utf-8", errors="replace", env=env, stdin=subprocess.DEVNULL).stderr
     except OSError as error:
         banner = f"cl: {error}"
     return (banner.strip().splitlines() or ["cl: no banner"])[0].strip()

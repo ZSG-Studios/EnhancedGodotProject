@@ -44,6 +44,12 @@ class AdapterTests(unittest.TestCase):
             public = sorted(n for n in vars(module) if not n.startswith("_") and n in ADAPTER_NAMES)
             self.assertEqual(public, sorted(ADAPTER_NAMES))
 
+    def test_tool_output_that_is_not_text_does_not_stop_the_driver(self):
+        # Without a console some tools print bytes that are no valid text; the version line must still be a string.
+        command = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'tool \x81\xff v1\n')"]
+        for module in (platform_linux, platform_windows):
+            self.assertTrue(module.first_line(command, None).startswith("tool "))
+
     def test_editor_files_start_with_the_file_that_is_run(self):
         self.assertEqual(platform_linux.editor_files(Path("bin"))[0].name, "godot")
         self.assertEqual([p.name for p in platform_windows.editor_files(Path("bin"))], ["godot.exe", "godot.console.exe"])

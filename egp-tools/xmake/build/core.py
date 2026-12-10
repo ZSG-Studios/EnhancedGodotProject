@@ -135,7 +135,7 @@ class Build:
         if not Path(binary).is_file():
             return ""
         try:
-            out = subprocess.run([str(binary), *HEADLESS, "--version"], capture_output=True, text=True, env=env,
+            out = subprocess.run([str(binary), *HEADLESS, "--version"], capture_output=True, encoding="utf-8", errors="replace", env=env,
                                  stdin=subprocess.DEVNULL, timeout=300).stdout
         except (OSError, subprocess.TimeoutExpired):
             return ""
@@ -176,7 +176,7 @@ class Build:
             receipt.add("preflight: none configured (--preflight)")
             return
         result = subprocess.run([sys.executable, "-B", self.s.preflight, "--platform", self.p.NAME, "--src",
-                                 str(self.src), "--out", str(out), "--build-env"], capture_output=True, text=True,
+                                 str(self.src), "--out", str(out), "--build-env"], capture_output=True, encoding="utf-8", errors="replace",
                                 env=env, stdin=subprocess.DEVNULL)
         receipt.add(f"preflight: {self.s.preflight} exit {result.returncode}",
                     *("    " + line for line in (result.stdout + result.stderr).splitlines()))
@@ -496,7 +496,7 @@ class Build:
                                      "--prefix", str(managed / "install" / "project"), "--feed", str(flat),
                                      "--platform", self.p.NAME, "--mode", mode, "--expect-natives", str(len(NATIVE_ADDONS)),
                                      "--out", str(work / "addons" / f"{prefix}-{mode}.zip")],
-                                    capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
+                                    capture_output=True, encoding="utf-8", errors="replace", env=env, stdin=subprocess.DEVNULL)
             (work / "addons" / f"package-{mode}.json").write_text(result.stdout, encoding="utf-8")
             receipt.note(result.stderr)
             self.need(receipt, f"package-addons-{mode}", result.returncode == 0)

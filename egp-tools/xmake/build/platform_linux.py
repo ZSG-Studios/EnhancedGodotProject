@@ -51,7 +51,7 @@ def link_test_data(tree):
 
 def first_line(command, env):
     try:
-        out = subprocess.run(command, capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL).stdout
+        out = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", env=env, stdin=subprocess.DEVNULL).stdout
     except OSError as error:
         return f"{command[0]}: {error}"
     out = re.sub(r"\x1b\[[0-9;]*m", "", out)  # some tools colour their version line
