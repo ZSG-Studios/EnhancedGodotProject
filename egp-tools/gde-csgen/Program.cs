@@ -39,7 +39,9 @@ List<GenClass> generated = allClasses
     .Select(cls => GenClass.From(cls, extensionClasses))
     .ToList();
 
-string code = Emit(generated);
+// The generated file has LF line ends on every platform, so two platforms' builds of the same mode
+// write the same bytes (AppendLine writes CRLF on Windows).
+string code = Emit(generated).Replace("\r\n", "\n");
 string fullPath = Path.GetFullPath(output);
 Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
 File.WriteAllText(fullPath, code, new UTF8Encoding(false));
