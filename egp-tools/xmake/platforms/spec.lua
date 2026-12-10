@@ -69,8 +69,22 @@ function describe(plat, arch, engine, generated, opts)
         local function text(file) return (io.readfile(file):gsub("\r\n", "\n")) end
         assert(text(sdk_header) == text(path.join(input_root, "thirdparty/accesskit/include/accesskit.h")),
                "The accesskit-c SDK header differs from thirdparty/accesskit/include/accesskit.h (0.23.1): " .. sdk)
-        local libdir = path.join(sdk, plat == "windows" and "lib/windows/x86_64/msvc/static" or "lib/linux/x86_64/static")
-        assert(os.isdir(libdir), "The accesskit-c SDK has no static library for this platform: " .. libdir)
+        -- The pin must be complete (a null hash stops, as for every pinned download) and the library the engine links
+        -- must be the pinned one, not only a matching header.
+        assert(opts.workspace, "The AccessKit driver needs the workspace to read egp-tools/pins/tools.json")
+        local pins_file = path.join(opts.workspace, "egp-tools/pins/tools.json")
+        local pin = ((import("core.base.json").loadfile(pins_file).common or {}).accesskit_c) or {}
+        assert(pin.version == "0.23.1", "egp-tools/pins/tools.json common.accesskit_c must pin version 0.23.1 (the in-tree header)")
+        assert(type(pin.sha256) == "string" and type(pin.bytes) == "number",
+               "egp-tools/pins/tools.json common.accesskit_c has a null sha256 or bytes: record them from the fetched zip before turning the AccessKit driver on")
+        local lib_pin = (pin.libraries or {})[plat == "windows" and "win_x64" or "linux_x64"]
+        assert(lib_pin and type(lib_pin.path) == "string" and type(lib_pin.sha256) == "string",
+               "egp-tools/pins/tools.json common.accesskit_c.libraries has no path and sha256 for " .. plat)
+        local library = path.join(sdk, lib_pin.path)
+        assert(os.isfile(library), "The accesskit-c SDK has no static library for this platform: " .. library)
+        assert(hash.sha256(library):lower() == lib_pin.sha256:lower(),
+               "The accesskit-c static library differs from the pinned one (egp-tools/pins/tools.json common.accesskit_c.libraries): " .. library)
+        local libdir = path.directory(library)
         table.insert(s.defines, "ACCESSKIT_ENABLED")
         table.insert(s.includedirs, path.join(engine, "thirdparty/accesskit/include"))
         s.linkdirs = {libdir}

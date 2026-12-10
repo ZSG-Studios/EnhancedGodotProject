@@ -100,7 +100,12 @@
                                        "note":  "Prebuilt static accesskit-c for the AccessKit screen-reader driver, the archive upstream Godot's misc/scripts/install_accesskit.py fetches. One zip for both platforms: lib/windows/x86_64/msvc/static and lib/linux/x86_64/static. Extract it and pass its top folder as --egp_accesskit_sdk (or EGP_ACCESSKIT_SDK); the build checks its include/accesskit.h against egp-engine/thirdparty/accesskit (sha1 300e20f908da029fc1e3ffa37bc0d2e06adc4334, upstream's 0.23.1 marker).",
                                        "url":  "https://github.com/godotengine/godot-accesskit-c-static/releases/download/0.23.1/accesskit-c-0.23.1.zip",
                                        "bytes":  null,
-                                       "sha256":  null
+                                       "sha256":  null,
+                                       "libraries":  {
+                                                         "note":  "sha256 of the static library the engine links, read from the zip at the first fetch. The build (egp-tools/xmake/platforms/spec.lua) stops when the zip or the library hash here is null, or when the extracted library differs.",
+                                                         "win_x64":  {"path": "lib/windows/x86_64/msvc/static/accesskit.lib", "sha256": null},
+                                                         "linux_x64":  {"path": "lib/linux/x86_64/static/libaccesskit.a", "sha256": null}
+                                                     }
                                    },
                    "vulkan_sdk_tag":  "vulkan-sdk-1.4.363.0"
                },
