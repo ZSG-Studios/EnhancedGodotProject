@@ -5,6 +5,7 @@
     {"gate": "R5-hostpaths-engine", "id": "hostpaths-engine-scan", "expected": 1, "what": "one host-path scan over the editor, feed and template roots"},
     {"gate": "R5-hostpaths-rest", "id": "hostpaths-rest-scans", "expected": 2, "what": "the addons and the consumer project"},
     {"gate": "R6-version-line", "id": "version-line", "expected": 1, "what": "the editor's --version line"},
+    {"gate": "R6-api-compat", "id": "api-compat-folders", "expected": 8, "what": "folders of egp-engine/misc/extension_api_validation, each validated against its release's pinned reference API (4.0 to 4.7)"},
     {"gate": "R6-quit-check", "id": "quit-check-cases", "expected": 80, "what": "quit-check cases of the release editor"},
     {"gate": "R6-new-project", "id": "new-project-checks", "expected": 10, "what": "checks on a newly created project"},
     {"gate": "R6-doctests", "id": "doctest-cases", "expected": 1389, "what": "doctest test cases of the engine test binary in the dummy pass"},
