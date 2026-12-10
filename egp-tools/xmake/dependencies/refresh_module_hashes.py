@@ -10,11 +10,13 @@ After a reviewed change to a vendored input, refresh the record here on the work
 --rev reads each file as committed in the engine repository (git show REV:path), so uncommitted edits in a
 shared workstation tree never reach the record. A build checkout holds committed bytes, as the check expects.
 
-The recorded set is every file a group can select: its files, headers and transcoder, plus the optional thorvg
-external loaders that engine_modules.lua adds, plus every vendored header (HEADER_SUFFIXES) under thirdparty/
-in a group's include directories, the directories of its files and OPTIONAL_HEADER_ROOTS, since a compiled
-file reads those too. A header added or removed there shows as added or dropped. A selected file or header
-root that is missing from the tree is an error; nothing is dropped silently. One line per changed entry, then one summary line.
+The recorded set is every file in each vendored library a group reads: every file under thirdparty/<library>/
+for each library named by a group's files, headers, transcoder or include directories (own and exported), by
+the optional thorvg loaders, or by OPTIONAL_LIBRARIES (the include directories engine_modules.lua adds). That
+takes in headers, a .c or .cpp #included by another source, data files and the library's recorded patches,
+with no list of exceptions to keep correct. An engine directory such as an exported "." is not vendored. A
+file added or removed there shows as added or dropped; a selected file or a library missing from the tree is an
+error; nothing is dropped silently. One line per changed entry, then one summary line.
 """
 import argparse
 import hashlib
@@ -30,13 +32,9 @@ OPTIONAL_INPUTS = (
     'thirdparty/thorvg/src/loaders/external_jpg/tvgJpgLoader.cpp',
     'thirdparty/thorvg/src/loaders/external_webp/tvgWebpLoader.cpp',
 )
-# engine_modules.lua adds these include directories: libktx with Vulkan, thorvg with the webp/jpg loaders.
-OPTIONAL_HEADER_ROOTS = (
-    'thirdparty/vulkan/include',
-    'thirdparty/thorvg/src/loaders/external_webp', 'thirdparty/libwebp/src',
-    'thirdparty/thorvg/src/loaders/external_jpg', 'thirdparty/libjpeg-turbo/src',
-)
-HEADER_SUFFIXES = ('.h', '.hh', '.hpp', '.hxx', '.inl', '.inc', '.ipp')
+# engine_modules.lua adds include directories from these libraries: Vulkan for libktx, libwebp and libjpeg-turbo
+# for thorvg's webp/jpg loaders.
+OPTIONAL_LIBRARIES = ('thirdparty/vulkan', 'thirdparty/libwebp', 'thirdparty/libjpeg-turbo')
 VENDOR_PREFIX = 'thirdparty/'
 
 
@@ -50,21 +48,23 @@ def selectable_inputs(data):
     return sorted(files)
 
 
-def header_roots(data):
-    """Vendored directories whose headers a group's compilation can read: its include directories (own and
-    exported), the directory of each selected file, and the ones engine_modules.lua adds. Only thirdparty/ is
-    vendored: an exported engine directory such as "." is engine source, not a vendor input."""
-    roots = set(OPTIONAL_HEADER_ROOTS)
+def vendor_libraries(data):
+    """The thirdparty/<library> directories a group reads: from its selected files and its include directories
+    (own and exported), the optional loaders and OPTIONAL_LIBRARIES. Paths outside thirdparty/ are engine source."""
+    paths = set(OPTIONAL_LIBRARIES) | set(OPTIONAL_INPUTS)
     for group in data['groups']:
-        roots.update(group.get('includedirs') or [])
-        roots.update((group.get('exports') or {}).get('includedirs') or [])
-        for name in [*(group.get('files') or []), *(group.get('headers') or [])]:
-            roots.add(name.rsplit('/', 1)[0])
-    return sorted(root for root in roots if root.startswith(VENDOR_PREFIX))
+        paths.update(group.get('files') or [])
+        paths.update(group.get('headers') or [])
+        if group.get('transcoder'):
+            paths.add(group['transcoder'])
+        paths.update(group.get('includedirs') or [])
+        paths.update((group.get('exports') or {}).get('includedirs') or [])
+    return sorted({'/'.join(path.split('/')[:2]) for path in paths
+                   if path.startswith(VENDOR_PREFIX) and len(path.split('/')) >= 2 and path.split('/')[1]})
 
 
-def vendored_headers(engine, roots, rev=None):
-    """Header files under each root, recursively, as engine-relative POSIX names; and the roots that are absent."""
+def vendored_files(engine, roots, rev=None):
+    """Every file under each root, recursively, as engine-relative POSIX names; and the roots that are absent."""
     if rev:
         # One listing for every root: -z keeps names exact, core.quotepath does not apply.
         process = subprocess.run(['git', '-C', str(engine), 'ls-tree', '-r', '-z', '--name-only', rev, '--', *roots],
@@ -79,7 +79,7 @@ def vendored_headers(engine, roots, rev=None):
             if base.is_dir():
                 listed.extend(path.relative_to(engine).as_posix() for path in base.rglob('*') if path.is_file())
     absent = [root + '/' for root in roots if not any(name.startswith(root + '/') for name in listed)]
-    return {name for name in listed if name.endswith(HEADER_SUFFIXES)}, absent
+    return set(listed), absent
 
 
 def file_sha256(path):
@@ -112,8 +112,8 @@ def blob_sha256s(engine, rev, names):
 
 def compute(data, engine, rev=None):
     hashes = {}
-    headers, missing = vendored_headers(engine, header_roots(data), rev)
-    names = sorted(set(selectable_inputs(data)) | headers)
+    vendored, missing = vendored_files(engine, vendor_libraries(data), rev)
+    names = sorted(set(selectable_inputs(data)) | vendored)
     blobs = blob_sha256s(engine, rev, names) if rev else {}
     for name in names:
         if rev:

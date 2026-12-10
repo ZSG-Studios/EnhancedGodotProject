@@ -34,20 +34,21 @@ def sha(data):
 
 
 def write_fixture(root, hashes=None, extra_files=()):
-    """A workspace with one group, its listed header, an unlisted header under its include directory, the optional
-    thorvg loaders and the manifest. A non-header file in the include directory is not an input."""
+    """A workspace with one vendored library (a compiled source, its listed header, an unlisted header, a .c that
+    a.c #includes and a data file), the optional thorvg loaders and libraries, and the manifest. Every file of the
+    library is an input; the engine's own files under the exported "." are not."""
     engine = root / 'engine'
-    sources = {'thirdparty/fx/a.c': b'int a(void) { return 1; }\n', 'thirdparty/fx/a.h': b'int a(void);\n',
-               'thirdparty/fx/detail/b.inl': b'inline int b() { return 2; }\n'}
-    (engine / 'thirdparty/fx').mkdir(parents=True)
-    (engine / 'thirdparty/fx/README.txt').write_bytes(b'not an input\n')
-    # The group exports "." (the engine root); engine headers there are engine source, not vendor inputs.
-    (engine / 'core').mkdir()
+    sources = {'thirdparty/fx/a.c': b'#include "impl/inc.c"\nint a(void) { return 1; }\n',
+               'thirdparty/fx/a.h': b'int a(void);\n',
+               'thirdparty/fx/detail/b.inl': b'inline int b() { return 2; }\n',
+               'thirdparty/fx/impl/inc.c': b'static int inc(void) { return 3; }\n',
+               'thirdparty/fx/data/table.bin': b'\x00\x01\x02'}
+    (engine / 'core').mkdir(parents=True)
     (engine / 'core/engine.h').write_bytes(b'/* engine */\n')
     for name in refresh.OPTIONAL_INPUTS:
         sources[name] = b'/* loader */\n'
-    for root in refresh.OPTIONAL_HEADER_ROOTS:
-        sources[root + '/fixture.h'] = b'/* header */\n'
+    for library in refresh.OPTIONAL_LIBRARIES:
+        sources[library + '/fixture.h'] = b'/* header */\n'
     for name, data in sources.items():
         (engine / name).parent.mkdir(parents=True, exist_ok=True)
         (engine / name).write_bytes(data)
@@ -77,8 +78,9 @@ class RefreshCommandTests(unittest.TestCase):
             self.assertEqual(code, 0, lines)
             recorded = json.loads(manifest.read_bytes())['input_sha256']
             self.assertEqual(list(recorded), sorted(['thirdparty/fx/a.c', 'thirdparty/fx/a.h', 'thirdparty/fx/detail/b.inl',
+                                                     'thirdparty/fx/impl/inc.c', 'thirdparty/fx/data/table.bin',
                                                      *refresh.OPTIONAL_INPUTS,
-                                                     *(root + '/fixture.h' for root in refresh.OPTIONAL_HEADER_ROOTS)]))
+                                                     *(library + '/fixture.h' for library in refresh.OPTIONAL_LIBRARIES)]))
             self.assertEqual(recorded['thirdparty/fx/a.c'], sha((engine / 'thirdparty/fx/a.c').read_bytes()))
             before = manifest.read_bytes()
             code, lines = run_refresh('--engine', engine, '--manifest', manifest)
@@ -99,7 +101,7 @@ class RefreshCommandTests(unittest.TestCase):
             self.assertTrue(lines[-1].startswith('check: FAIL'), lines)
             self.assertEqual(manifest.read_bytes(), before)
 
-    def test_unlisted_vendor_header_is_recorded_and_checked(self):
+    def test_unlisted_vendor_file_is_recorded_and_checked(self):
         with tempfile.TemporaryDirectory() as temp:
             engine, manifest = write_fixture(Path(temp))
             self.assertEqual(run_refresh('--engine', engine, '--manifest', manifest, '--check')[0], 0)
@@ -112,13 +114,23 @@ class RefreshCommandTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn(f'mismatch thirdparty/fx/detail/b.inl expected {old} actual {sha(changed)}', lines)
             self.assertIn(f'unrecorded thirdparty/fx/detail/c.hpp actual {sha(added)}', lines)
-            self.assertFalse(any('README.txt' in line or 'core/engine.h' in line for line in lines), lines)
+            self.assertFalse(any('core/engine.h' in line for line in lines), lines)
 
-    def test_missing_include_directory_fails_without_writing(self):
+    def test_changed_included_c_file_fails_the_check(self):
+        with tempfile.TemporaryDirectory() as temp:
+            engine, manifest = write_fixture(Path(temp))
+            old = sha((engine / 'thirdparty/fx/impl/inc.c').read_bytes())
+            changed = b'static int inc(void) { return 4; }\n'
+            (engine / 'thirdparty/fx/impl/inc.c').write_bytes(changed)
+            code, lines = run_refresh('--engine', engine, '--manifest', manifest, '--check')
+            self.assertEqual(code, 1)
+            self.assertIn(f'mismatch thirdparty/fx/impl/inc.c expected {old} actual {sha(changed)}', lines)
+
+    def test_missing_library_directory_fails_without_writing(self):
         with tempfile.TemporaryDirectory() as temp:
             engine, manifest = write_fixture(Path(temp))
             data = json.loads(manifest.read_bytes())
-            data['groups'][0]['includedirs'].append('thirdparty/absent')
+            data['groups'][0]['includedirs'].append('thirdparty/absent/include')
             manifest.write_bytes((json.dumps(data, indent=2) + '\n').encode())
             before = manifest.read_bytes()
             code, lines = run_refresh('--engine', engine, '--manifest', manifest)
@@ -207,6 +219,16 @@ class BuildCheckTests(unittest.TestCase):
             self.assertFalse(result['ok'], result)
             self.assertIn(f'thirdparty/fx/a.h expected {old} actual {sha(changed)}', result['error'])
             self.assertIn('refresh_module_hashes.py', result['error'])
+
+    def test_changed_included_c_file_fails_the_build_check(self):
+        with tempfile.TemporaryDirectory() as temp:
+            engine, manifest = write_fixture(Path(temp))
+            old = sha((engine / 'thirdparty/fx/impl/inc.c').read_bytes())
+            changed = b'static int inc(void) { return 5; }\n'
+            (engine / 'thirdparty/fx/impl/inc.c').write_bytes(changed)
+            result = self.source_groups(manifest.parents[3], engine)
+            self.assertFalse(result['ok'], result)
+            self.assertIn(f'thirdparty/fx/impl/inc.c expected {old} actual {sha(changed)}', result['error'])
 
     def test_changed_unlisted_header_fails_the_build_check(self):
         with tempfile.TemporaryDirectory() as temp:
