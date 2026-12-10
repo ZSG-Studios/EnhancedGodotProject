@@ -1,0 +1,464 @@
+{
+ "schema": 1,
+ "description": "NuGet packages the vendor test projects restore (Godot.SourceGenerators.Tests; Friflo Tests, Tests-internal, Tests-NativeAOT; LiteNetLib.Tests; LiteEntitySystem.Tests and AnalyzerTest), built for net11.0. package_cache.py fetch downloads them from nuget.org only, checks each against nuget.org's published SHA512 (and the lock's sha256 where the lock has the row), and reports lock rows for the ones the lock lacks. resolution_only rows are lower versions NuGet may visit while resolving. Approved by the owner, relayed by EGP-Coordinator on 2026-12-10.",
+ "source": "https://api.nuget.org/v3-flatcontainer",
+ "packages": [
+  {
+   "id": "coverlet.collector",
+   "version": "6.0.0"
+  },
+  {
+   "id": "coverlet.collector",
+   "version": "6.0.4"
+  },
+  {
+   "id": "DiffPlex",
+   "version": "1.7.2"
+  },
+  {
+   "id": "dotnet-coverage",
+   "version": "17.13.1"
+  },
+  {
+   "id": "Friflo.Json.Fliox.Hub",
+   "version": "1.0.4"
+  },
+  {
+   "id": "Humanizer.Core",
+   "version": "2.14.1"
+  },
+  {
+   "id": "LiteNetLib",
+   "version": "2.0.1"
+  },
+  {
+   "id": "Microsoft.ApplicationInsights",
+   "version": "2.23.0"
+  },
+  {
+   "id": "Microsoft.Bcl.AsyncInterfaces",
+   "version": "7.0.0"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.Analyzer.Testing",
+   "version": "1.1.2"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.Analyzers",
+   "version": "3.0.0"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.CodeFix.Testing",
+   "version": "1.1.2"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.Common",
+   "version": "3.8.0"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.CSharp",
+   "version": "3.8.0"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.CSharp.Analyzer.Testing",
+   "version": "1.1.2"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.CSharp.Analyzer.Testing.XUnit",
+   "version": "1.1.2"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.CSharp.CodeFix.Testing",
+   "version": "1.1.2"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.CSharp.CodeFix.Testing.XUnit",
+   "version": "1.1.2"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.CSharp.SourceGenerators.Testing",
+   "version": "1.1.2"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.CSharp.SourceGenerators.Testing.XUnit",
+   "version": "1.1.2"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.CSharp.Workspaces",
+   "version": "1.0.1"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.CSharp.Workspaces",
+   "version": "4.8.0"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.SourceGenerators.Testing",
+   "version": "1.1.2"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.Testing.Verifiers.XUnit",
+   "version": "1.1.2"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.Workspaces.Common",
+   "version": "1.0.1"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.Workspaces.Common",
+   "version": "3.8.0"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.Workspaces.Common",
+   "version": "4.8.0"
+  },
+  {
+   "id": "Microsoft.CodeCoverage",
+   "version": "17.6.0"
+  },
+  {
+   "id": "Microsoft.CodeCoverage",
+   "version": "17.12.0"
+  },
+  {
+   "id": "Microsoft.CodeCoverage",
+   "version": "18.0.0"
+  },
+  {
+   "id": "Microsoft.CodeCoverage",
+   "version": "18.0.1"
+  },
+  {
+   "id": "Microsoft.CodeCoverage.MSBuild",
+   "version": "17.13.1"
+  },
+  {
+   "id": "Microsoft.Composition",
+   "version": "1.0.27"
+  },
+  {
+   "id": "Microsoft.DiaSymReader",
+   "version": "2.0.0"
+  },
+  {
+   "id": "Microsoft.DotNet.ILCompiler",
+   "version": "11.0.1"
+  },
+  {
+   "id": "Microsoft.Extensions.DependencyModel",
+   "version": "6.0.1"
+  },
+  {
+   "id": "Microsoft.NET.Test.Sdk",
+   "version": "17.6.0"
+  },
+  {
+   "id": "Microsoft.NET.Test.Sdk",
+   "version": "17.12.0"
+  },
+  {
+   "id": "Microsoft.NET.Test.Sdk",
+   "version": "18.0.0"
+  },
+  {
+   "id": "Microsoft.NET.Test.Sdk",
+   "version": "18.0.1"
+  },
+  {
+   "id": "Microsoft.NETCore.App.Runtime.NativeAOT.linux-x64",
+   "version": "11.0.1",
+   "platforms": [
+    "linux"
+   ]
+  },
+  {
+   "id": "Microsoft.NETCore.App.Runtime.NativeAOT.win-x64",
+   "version": "11.0.1",
+   "platforms": [
+    "windows"
+   ]
+  },
+  {
+   "id": "Microsoft.Testing.Extensions.CodeCoverage",
+   "version": "17.13.1"
+  },
+  {
+   "id": "Microsoft.Testing.Extensions.Telemetry",
+   "version": "2.0.2"
+  },
+  {
+   "id": "Microsoft.Testing.Extensions.TrxReport",
+   "version": "1.4.3"
+  },
+  {
+   "id": "Microsoft.Testing.Extensions.TrxReport.Abstractions",
+   "version": "1.4.3"
+  },
+  {
+   "id": "Microsoft.Testing.Extensions.TrxReport.Abstractions",
+   "version": "2.0.2"
+  },
+  {
+   "id": "Microsoft.Testing.Extensions.VSTestBridge",
+   "version": "2.0.2"
+  },
+  {
+   "id": "Microsoft.Testing.Platform",
+   "version": "1.4.3"
+  },
+  {
+   "id": "Microsoft.Testing.Platform",
+   "version": "2.0.2"
+  },
+  {
+   "id": "Microsoft.Testing.Platform.MSBuild",
+   "version": "1.4.3"
+  },
+  {
+   "id": "Microsoft.Testing.Platform.MSBuild",
+   "version": "2.0.2"
+  },
+  {
+   "id": "Microsoft.TestPlatform.AdapterUtilities",
+   "version": "18.0.1"
+  },
+  {
+   "id": "Microsoft.TestPlatform.ObjectModel",
+   "version": "17.6.0"
+  },
+  {
+   "id": "Microsoft.TestPlatform.ObjectModel",
+   "version": "17.12.0"
+  },
+  {
+   "id": "Microsoft.TestPlatform.ObjectModel",
+   "version": "18.0.0"
+  },
+  {
+   "id": "Microsoft.TestPlatform.ObjectModel",
+   "version": "18.0.1"
+  },
+  {
+   "id": "Microsoft.TestPlatform.TestHost",
+   "version": "17.6.0"
+  },
+  {
+   "id": "Microsoft.TestPlatform.TestHost",
+   "version": "17.12.0"
+  },
+  {
+   "id": "Microsoft.TestPlatform.TestHost",
+   "version": "18.0.0"
+  },
+  {
+   "id": "Microsoft.TestPlatform.TestHost",
+   "version": "18.0.1"
+  },
+  {
+   "id": "Microsoft.VisualStudio.Composition",
+   "version": "16.1.8"
+  },
+  {
+   "id": "Microsoft.VisualStudio.Composition.NetFxAttributes",
+   "version": "16.1.8"
+  },
+  {
+   "id": "Microsoft.VisualStudio.Validation",
+   "version": "15.0.82"
+  },
+  {
+   "id": "MSTest.Analyzers",
+   "version": "3.6.4"
+  },
+  {
+   "id": "MSTest.Engine",
+   "version": "1.0.0-alpha.24530.4"
+  },
+  {
+   "id": "MSTest.SourceGeneration",
+   "version": "1.0.0-alpha.24530.4"
+  },
+  {
+   "id": "MSTest.TestAdapter",
+   "version": "3.0.4"
+  },
+  {
+   "id": "MSTest.TestFramework",
+   "version": "3.0.4"
+  },
+  {
+   "id": "MSTest.TestFramework",
+   "version": "3.6.4"
+  },
+  {
+   "id": "Newtonsoft.Json",
+   "version": "13.0.3"
+  },
+  {
+   "id": "NuGet.Common",
+   "version": "6.3.4"
+  },
+  {
+   "id": "NuGet.Configuration",
+   "version": "6.3.4"
+  },
+  {
+   "id": "NuGet.Frameworks",
+   "version": "5.11.0"
+  },
+  {
+   "id": "NuGet.Frameworks",
+   "version": "6.3.4"
+  },
+  {
+   "id": "NuGet.Packaging",
+   "version": "6.3.4"
+  },
+  {
+   "id": "NuGet.Protocol",
+   "version": "6.3.4"
+  },
+  {
+   "id": "NuGet.Resolver",
+   "version": "6.3.4"
+  },
+  {
+   "id": "NuGet.Versioning",
+   "version": "6.3.4"
+  },
+  {
+   "id": "NUnit",
+   "version": "3.13.3"
+  },
+  {
+   "id": "NUnit",
+   "version": "4.4.0"
+  },
+  {
+   "id": "NUnit3TestAdapter",
+   "version": "4.6.0"
+  },
+  {
+   "id": "NUnit3TestAdapter",
+   "version": "6.1.0"
+  },
+  {
+   "id": "runtime.linux-x64.Microsoft.DotNet.ILCompiler",
+   "version": "11.0.1",
+   "platforms": [
+    "linux"
+   ]
+  },
+  {
+   "id": "runtime.win-x64.Microsoft.DotNet.ILCompiler",
+   "version": "11.0.1",
+   "platforms": [
+    "windows"
+   ]
+  },
+  {
+   "id": "System.ComponentModel.Composition",
+   "version": "4.5.0"
+  },
+  {
+   "id": "System.Composition",
+   "version": "7.0.0"
+  },
+  {
+   "id": "System.Composition.AttributedModel",
+   "version": "7.0.0"
+  },
+  {
+   "id": "System.Composition.Convention",
+   "version": "7.0.0"
+  },
+  {
+   "id": "System.Composition.Hosting",
+   "version": "7.0.0"
+  },
+  {
+   "id": "System.Composition.Runtime",
+   "version": "7.0.0"
+  },
+  {
+   "id": "System.Composition.TypedParts",
+   "version": "7.0.0"
+  },
+  {
+   "id": "System.Security.Cryptography.Pkcs",
+   "version": "5.0.0"
+  },
+  {
+   "id": "System.Security.Cryptography.Pkcs",
+   "version": "9.0.21"
+  },
+  {
+   "id": "System.Security.Cryptography.ProtectedData",
+   "version": "4.4.0"
+  },
+  {
+   "id": "System.Security.Permissions",
+   "version": "4.5.0"
+  },
+  {
+   "id": "xunit",
+   "version": "2.9.3"
+  },
+  {
+   "id": "xunit.abstractions",
+   "version": "2.0.3"
+  },
+  {
+   "id": "xunit.analyzers",
+   "version": "1.18.0"
+  },
+  {
+   "id": "xunit.assert",
+   "version": "2.3.0"
+  },
+  {
+   "id": "xunit.assert",
+   "version": "2.9.3"
+  },
+  {
+   "id": "xunit.core",
+   "version": "2.9.3"
+  },
+  {
+   "id": "xunit.extensibility.core",
+   "version": "2.9.3"
+  },
+  {
+   "id": "xunit.extensibility.execution",
+   "version": "2.9.3"
+  },
+  {
+   "id": "xunit.runner.visualstudio",
+   "version": "3.1.5"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.Analyzers",
+   "version": "1.0.0",
+   "resolution_only": true
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.Common",
+   "version": "1.0.1",
+   "resolution_only": true
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.CSharp",
+   "version": "1.0.1",
+   "resolution_only": true
+  },
+  {
+   "id": "Microsoft.Testing.Extensions.TrxReport.Abstractions",
+   "version": "1.4.2",
+   "resolution_only": true
+  },
+  {
+   "id": "Microsoft.Testing.Platform",
+   "version": "1.4.2",
+   "resolution_only": true
+  }
+ ]
+}

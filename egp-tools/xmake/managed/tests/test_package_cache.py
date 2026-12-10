@@ -99,6 +99,72 @@ class PackageCache(unittest.TestCase):
 PIN = "aa6d03e548b8d23308905431be6f2273a5c0f363"
 
 
+class Fetch(unittest.TestCase):
+    """fetch with a fake nuget.org: no network is used."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = Path(self.tmp.name)
+        self.served = {"locked.pkg": b"locked", "new.pkg": b"new", "bad.pkg": b"bad"}
+        lock = base / "lock.json"
+        lock.write_text(json.dumps({"schema": 1, "packages": [
+            {"id": "Locked.Pkg", "version": "1.0.0", "sha256": hashlib.sha256(b"locked").hexdigest(), "bytes": 6}]}))
+        patcher = mock.patch.object(package_cache, "LOCK", lock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.request = base / "request.json"
+        self.cache, self.result = base / "cache", base / "result.json"
+
+    def get(self, url):
+        import base64
+        if url.startswith(package_cache.REGISTRATION):
+            package_id = url[len(package_cache.REGISTRATION) + 1:].split("/")[0]
+            return json.dumps({"catalogEntry": "https://api.nuget.org/catalog/" + package_id}).encode()
+        if url.startswith("https://api.nuget.org/catalog/"):
+            package_id = url.rsplit("/", 1)[1]
+            published = b"published" if package_id == "bad.pkg" else self.served[package_id]
+            return json.dumps({"packageHashAlgorithm": "SHA512",
+                               "packageHash": base64.b64encode(hashlib.sha512(published).digest()).decode()}).encode()
+        assert url.startswith(package_cache.FEED), url
+        return self.served[url.split("/")[-3]]
+
+    def run_fetch(self, packages):
+        self.request.write_text(json.dumps({"packages": packages}))
+        text = io.StringIO()
+        with contextlib.redirect_stdout(text):
+            code = package_cache.fetch(self.cache, self.request, self.result, get=self.get)
+        return code, text.getvalue(), json.loads(self.result.read_text())
+
+    def test_fetch_keeps_published_packages_and_reports_new_lock_rows(self):
+        code, out, result = self.run_fetch([{"id": "Locked.Pkg", "version": "1.0.0"}, {"id": "New.Pkg", "version": "2.0.0"}])
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.cache / "new.pkg.2.0.0.nupkg").read_bytes(), b"new")
+        self.assertEqual(result["new_lock_rows"], [{"id": "New.Pkg", "version": "2.0.0", "scope": "tests", "bytes": 3,
+                                                     "sha256": hashlib.sha256(b"new").hexdigest()}])
+        code, out, _ = self.run_fetch([{"id": "New.Pkg", "version": "2.0.0"}])
+        self.assertIn("1 already cached", out)
+
+    def test_fetch_refuses_a_package_unequal_to_nuget_orgs_hash(self):
+        code, out, result = self.run_fetch([{"id": "Bad.Pkg", "version": "1.0.0"}])
+        self.assertEqual(code, 1)
+        self.assertIn("REFUSED bad.pkg.1.0.0.nupkg", out)
+        self.assertFalse((self.cache / "bad.pkg.1.0.0.nupkg").exists())
+        self.assertEqual(result["new_lock_rows"], [])
+
+    def test_fetch_refuses_a_package_unequal_to_the_lock(self):
+        self.served["locked.pkg"] = b"changed"
+        code, out, _ = self.run_fetch([{"id": "Locked.Pkg", "version": "1.0.0"}])
+        self.assertEqual(code, 1)
+        self.assertIn("lock", out.split("REFUSED", 1)[1])
+
+    def test_fetch_skips_other_platforms_and_reads_only_nuget_org(self):
+        other = "linux" if package_cache.os.name == "nt" else "windows"
+        code, out, _ = self.run_fetch([{"id": "New.Pkg", "version": "2.0.0", "platforms": [other]}])
+        self.assertIn("fetch 0 requested", out)
+        with self.assertRaisesRegex(ValueError, "nuget.org only"):
+            package_cache.http_get("https://example.invalid/x")
+
+
 class SourcePins(unittest.TestCase):
     """A shipped package's nuspec commit must equal the submodule pin its tests build from."""
 

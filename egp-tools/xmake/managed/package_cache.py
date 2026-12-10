@@ -4,26 +4,37 @@
                                                                      (each --from folder is searched recursively)
     package_cache.py check --cache DIR [--scope build|all]           one line: is the cache complete for the scope
     package_cache.py source-pins --cache DIR --root WORKSPACE        shipped packages built from the pinned submodule
+    package_cache.py fetch --cache DIR --result FILE [--request FILE] download the requested test packages (network)
 
 The cache is one flat folder of <id>.<version>.nupkg files (lower case), each byte-equal to its row in
 third-party-packages.lock.json (sha256). `fill` reads packages that earlier restores left on this host (flat
 folders or NuGet global-packages layouts), checks each against the lock and copies it in. It never downloads:
 a package found nowhere is reported by name, and one with another digest is refused.
+`fetch` is the one networked command, for packages the owner approved (test-packages.json): it downloads
+from nuget.org only and keeps a package only when its SHA512 equals the hash nuget.org publishes for it (catalog
+packageHash) and, for a row the lock already has, its sha256 equals the lock. It writes the lock rows for the
+packages the lock lacks to --result, for review and commit on the workstation. Builds never call it.
 Rows whose "scope" is "tests" are needed only by test projects, and rows with "platforms" only there; `check`
 covers the build rows of this platform unless asked for all.
 """
 import argparse
+import base64
+import gzip
 import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+import urllib.request
 import uuid
 import zipfile
 from pathlib import Path
 
 LOCK = Path(__file__).resolve().parent / "third-party-packages.lock.json"
+REQUEST = Path(__file__).resolve().parent / "test-packages.json"
+FEED = "https://api.nuget.org/v3-flatcontainer"
+REGISTRATION = "https://api.nuget.org/v3/registration5-gz-semver2"
 
 
 def rows(scope):
@@ -117,6 +128,70 @@ def check(cache, scope):
     return 0 if ok else 1
 
 
+def http_get(url):
+    """GET from nuget.org; the registration hive is served gzip-compressed."""
+    if not url.startswith("https://api.nuget.org/"):
+        raise ValueError("fetch reads nuget.org only, not " + url)
+    with urllib.request.urlopen(url, timeout=120) as response:
+        data = response.read()
+    return gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
+
+
+def published_sha512(package_id, version, get):
+    """The SHA512 (hex) that nuget.org's catalog publishes for this package version."""
+    leaf = json.loads(get(f"{REGISTRATION}/{package_id}/{version}.json"))
+    entry = json.loads(get(leaf["catalogEntry"]))
+    if entry.get("packageHashAlgorithm") != "SHA512" or not entry.get("packageHash"):
+        raise ValueError(f"nuget.org publishes no SHA512 for {package_id} {version}")
+    return base64.b64decode(entry["packageHash"]).hex()
+
+
+def fetch(cache, request, result, get=http_get):
+    here = "windows" if os.name == "nt" else "linux"
+    locked = {(r["id"].lower(), r["version"].lower()): r
+              for r in json.loads(LOCK.read_text(encoding="utf-8"))["packages"]}
+    wanted = [r for r in json.loads(request.read_text(encoding="utf-8"))["packages"]
+              if here in r.get("platforms", [here])]
+    cache.mkdir(parents=True, exist_ok=True)
+    rows, counts, failed = [], {"downloaded": 0, "already cached": 0, "refused": 0}, 0
+    for entry in wanted:
+        package_id, version = entry["id"].lower(), entry["version"].lower()
+        name = f"{package_id}.{version}.nupkg"
+        lock_row = locked.get((package_id, version))
+        target = cache / name
+        try:
+            expected512 = published_sha512(package_id, version, get)
+            if target.is_file():
+                data, state = target.read_bytes(), "already cached"
+            else:
+                data, state = get(f"{FEED}/{package_id}/{version}/{name}"), "downloaded"
+            digest512, digest256 = hashlib.sha512(data).hexdigest(), hashlib.sha256(data).hexdigest()
+            if digest512 != expected512 or (lock_row and digest256 != lock_row["sha256"]):
+                counts["refused"] += 1
+                failed += 1
+                print(f"REFUSED {name}: sha512 {digest512[:16]}... published {expected512[:16]}..."
+                      + (f", sha256 {digest256[:16]}... lock {lock_row['sha256'][:16]}..." if lock_row else ""))
+                continue
+            if state == "downloaded":
+                staged = cache / f".{name}.{uuid.uuid4().hex}.tmp"
+                staged.write_bytes(data)
+                os.replace(staged, target)
+            counts[state] += 1
+            if not lock_row:
+                row = {"id": entry["id"], "version": entry["version"], "sha256": digest256, "bytes": len(data), "scope": "tests"}
+                if "platforms" in entry:
+                    row["platforms"] = entry["platforms"]
+                rows.append(row)
+        except Exception as error:  # one line per package; the summary counts it as failed
+            failed += 1
+            print(f"FAILED {name}: {error}")
+    result.parent.mkdir(parents=True, exist_ok=True)
+    result.write_text(json.dumps({"platform": here, "new_lock_rows": rows}, indent=1) + "\n", encoding="utf-8")
+    print(f"{'PASS' if not failed else 'FAIL'} fetch {len(wanted)} requested for {here}: "
+          + ", ".join(f"{v} {k}" for k, v in counts.items()) + f", {failed} failed; {len(rows)} new lock rows in {result}")
+    return 1 if failed else 0
+
+
 def nuspec_commit(package):
     """The commit in the package's nuspec <repository commit="..."/>, or None."""
     with zipfile.ZipFile(package) as archive:
@@ -173,7 +248,13 @@ def main(argv=None):
     s = sub.add_parser("source-pins")
     s.add_argument("--cache", type=Path, required=True)
     s.add_argument("--root", type=Path, required=True)
+    g = sub.add_parser("fetch")
+    g.add_argument("--cache", type=Path, required=True)
+    g.add_argument("--result", type=Path, required=True)
+    g.add_argument("--request", type=Path, default=REQUEST)
     a = parser.parse_args(argv)
+    if a.command == "fetch":
+        return fetch(a.cache, a.request, a.result)
     if a.command == "fill":
         return fill(a.cache, a.sources)
     if a.command == "source-pins":
