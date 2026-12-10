@@ -1,25 +1,30 @@
 {
  "schema": 1,
- "description": "Pinned third-party NuGet inputs for the offline (qualified-export) managed addon restore. Every package is byte-identical to the nuget.org v3 flat-container copy. Godot SDK packages are not listed: they come only from the selected SDK bundle.",
+ "description": "Pinned third-party NuGet inputs for the offline (qualified-export) managed addon restore. Every package is byte-identical to the nuget.org v3 flat-container copy. Godot SDK packages are not listed: they come only from the selected SDK bundle. Builds restore only from the package cache filled from this lock (package_cache.py); rows with \"scope\": \"tests\" are needed only by test projects, rows with \"platforms\" only on those platforms. Rows with \"source\" are shipped as published packages; their nuspec repository commit must equal that submodule pin (package_cache.py source-pins).",
  "origin": "https://api.nuget.org/v3-flatcontainer",
  "packages": [
   {
    "id": "coverlet.collector",
    "version": "6.0.4",
    "sha256": "89e89497b1b9a55290e15eabc6111ed1e85ea74feed51043dc4008eb70104c8d",
-   "bytes": 2243960
+   "bytes": 2243960,
+   "scope": "tests"
   },
   {
    "id": "DiffPlex",
    "version": "1.7.2",
    "sha256": "56c9fcd5db8098f20f911e348796c4cfb860b45e4ab799c000685066b41bab11",
-   "bytes": 92255
+   "bytes": 92255,
+   "scope": "tests"
   },
   {
    "id": "envdte",
    "version": "17.8.37221",
    "sha256": "8ca49971e781fbf230acea99dd4497e8779242dc4a08fb3d57303bdf73471045",
-   "bytes": 158612
+   "bytes": 158612,
+   "platforms": [
+    "windows"
+   ]
   },
   {
    "id": "Friflo.Json.Burst",
@@ -43,7 +48,8 @@
    "id": "Humanizer.Core",
    "version": "2.14.1",
    "sha256": "117be88dd74fbbef492a0386f4d4908144df5aad51a4e630eda7710cf28327aa",
-   "bytes": 538179
+   "bytes": 538179,
+   "scope": "tests"
   },
   {
    "id": "Humanizer.Core",
@@ -85,13 +91,21 @@
    "id": "LiteEntitySystem",
    "version": "1.3.0",
    "sha256": "d488857961ca3395a752456591483a2ae0015951fa98158cbb74a769bc442f43",
-   "bytes": 194603
+   "bytes": 194603,
+   "source": {
+    "repository": "egp-gde/gde-litenet",
+    "path": "LiteEntitySystem"
+   }
   },
   {
    "id": "LiteNetLib",
    "version": "2.1.5",
    "sha256": "889ec9ee4ce65319cf65996b5215b32632283d1eefa3d675fd37a524fc2ff97c",
-   "bytes": 182754
+   "bytes": 182754,
+   "source": {
+    "repository": "egp-gde/gde-litenet",
+    "path": "LiteNetLib"
+   }
   },
   {
    "id": "Microsoft.Bcl.AsyncInterfaces",
@@ -103,7 +117,8 @@
    "id": "Microsoft.Bcl.AsyncInterfaces",
    "version": "7.0.0",
    "sha256": "d5ed37d44dba8ab688aae9fce1a7747c2211e0c259d61710a38c8537e07b51f1",
-   "bytes": 95839
+   "bytes": 95839,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.Build",
@@ -139,7 +154,8 @@
    "id": "Microsoft.CodeAnalysis.Analyzer.Testing",
    "version": "1.1.2",
    "sha256": "35e3b37cdffd5a25ff1ac662710fa80d4b8fad982bc5370ff30ee4b3300a69a6",
-   "bytes": 1561613
+   "bytes": 1561613,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.CodeAnalysis.Analyzers",
@@ -157,7 +173,8 @@
    "id": "Microsoft.CodeAnalysis.CodeFix.Testing",
    "version": "1.1.2",
    "sha256": "ea5eedbd4d7d26835ffce5f129649eca9075df2f4f06da340f0aad987514197a",
-   "bytes": 396768
+   "bytes": 396768,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.CodeAnalysis.Common",
@@ -199,37 +216,43 @@
    "id": "Microsoft.CodeAnalysis.CSharp.Analyzer.Testing",
    "version": "1.1.2",
    "sha256": "013e40829986f7267c12315ddb7665599c02d04ed2bf33707bcdf201aca9df00",
-   "bytes": 138546
+   "bytes": 138546,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.CodeAnalysis.CSharp.Analyzer.Testing.XUnit",
    "version": "1.1.2",
    "sha256": "cc88dd768d7ef1944034ed9a24d3c26ed0e13727fa44eee0924cab02e54b93bd",
-   "bytes": 133849
+   "bytes": 133849,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.CodeAnalysis.CSharp.CodeFix.Testing",
    "version": "1.1.2",
    "sha256": "689c816c9c1ba2962d018f2978208d047aea9d5f77594faee0ad86d9f4ef3964",
-   "bytes": 140690
+   "bytes": 140690,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.CodeAnalysis.CSharp.CodeFix.Testing.XUnit",
    "version": "1.1.2",
    "sha256": "ed59574320bf09b127518e140c8700b78f26816484cc76455c773a14385b11ae",
-   "bytes": 134435
+   "bytes": 134435,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.CodeAnalysis.CSharp.SourceGenerators.Testing",
    "version": "1.1.2",
    "sha256": "5a475c1ecaab1509d712472ec963c83f26d8db9403ce93047a6f4a7e53f0167d",
-   "bytes": 90239
+   "bytes": 90239,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.CodeAnalysis.CSharp.SourceGenerators.Testing.XUnit",
    "version": "1.1.2",
    "sha256": "c18083668a4bb9c92d0d0a730026ff0538feb786aba45baa50400ac5f8cb93b5",
-   "bytes": 87397
+   "bytes": 87397,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.CodeAnalysis.CSharp.Workspaces",
@@ -241,25 +264,29 @@
    "id": "Microsoft.CodeAnalysis.CSharp.Workspaces",
    "version": "4.8.0",
    "sha256": "58dcdcfba98aab33ef88e23458c7612b2ad6b3cbb7d9b7c68f65f099f2fb6f01",
-   "bytes": 2044703
+   "bytes": 2044703,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.CodeAnalysis.SourceGenerators.Testing",
    "version": "1.1.2",
    "sha256": "e67a4be09f23c5c05398d053f64dc235e193d252167e6581557c33122a91ca98",
-   "bytes": 90121
+   "bytes": 90121,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.CodeAnalysis.Testing.Verifiers.XUnit",
    "version": "1.1.2",
    "sha256": "97045771e8fb9c0eac6bf4ace07c0306088c1b7353071f697a22f19f89745ab9",
-   "bytes": 167665
+   "bytes": 167665,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.CodeAnalysis.Workspaces.Common",
    "version": "1.0.1",
    "sha256": "fd260f92ae4b84ea045a2fab701643c902f653471093662bca4349383ad12d5b",
-   "bytes": 2481170
+   "bytes": 2481170,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.CodeAnalysis.Workspaces.Common",
@@ -271,31 +298,35 @@
    "id": "Microsoft.CodeAnalysis.Workspaces.Common",
    "version": "3.8.0",
    "sha256": "dc3ef15775755ac514f4e30c10e8fecfd1a8b820ca5d2042e19fd2cecfce7161",
-   "bytes": 4106823
+   "bytes": 4106823,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.CodeAnalysis.Workspaces.Common",
    "version": "4.8.0",
    "sha256": "5fc4784a95953bf8298a9e5ead565fe63082c7c117dd5cc846d36b4222c32283",
-   "bytes": 7858844
+   "bytes": 7858844,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.CodeCoverage",
    "version": "18.0.0",
    "sha256": "d5137185e09801232eb030b8f015ed68edcc867227c35e4955f8df2ccd553060",
-   "bytes": 10063289
+   "bytes": 10063289,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.NET.ILLink.Tasks",
-   "version": "11.0.0",
-   "sha256": "5222303e533aa1e27baf757e65e8af3a67463b85bf8aef69c70d9af75e41422f",
-   "bytes": 1557856
+   "version": "11.0.1",
+   "sha256": "d46dbab242b683c793f522ce1e5a8f25486ec7b87a2cf1b6e72ac15503605016",
+   "bytes": 1553894
   },
   {
    "id": "Microsoft.NET.Test.Sdk",
    "version": "18.0.0",
    "sha256": "f625bef66bcc7998035f04a8474f1b9ef44db0de234fc39559c8eade5704f9cb",
-   "bytes": 39744
+   "bytes": 39744,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.NETCore.Platforms",
@@ -337,31 +368,38 @@
    "id": "Microsoft.TestPlatform.ObjectModel",
    "version": "18.0.0",
    "sha256": "3bf8af1dda083beab59f46f227d3993b8aae3aa002383dcadd09b4d307e1b999",
-   "bytes": 1666011
+   "bytes": 1666011,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.TestPlatform.TestHost",
    "version": "18.0.0",
    "sha256": "a80217d91ab1ae7875c5a6118c26e492fbcc9b8d3ba322a286ac958d4457e706",
-   "bytes": 3260139
+   "bytes": 3260139,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.VisualStudio.Composition",
    "version": "16.1.8",
    "sha256": "c854f8b77524df547910f740c71b1302646e8afe7c32562860be094f5cb09474",
-   "bytes": 2130183
+   "bytes": 2130183,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.VisualStudio.Composition.NetFxAttributes",
    "version": "16.1.8",
    "sha256": "1457a6206fa6f115943e8e56fa40873e1e589f87c64beb698c68904dc4f4b001",
-   "bytes": 72086
+   "bytes": 72086,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.VisualStudio.Interop",
    "version": "17.8.37221",
    "sha256": "9f8807a20b364fe4713bb382b858884eef74293c9c86a67271032a3dbba436e1",
-   "bytes": 3566485
+   "bytes": 3566485,
+   "platforms": [
+    "windows"
+   ]
   },
   {
    "id": "Microsoft.VisualStudio.SolutionPersistence",
@@ -373,7 +411,8 @@
    "id": "Microsoft.VisualStudio.Validation",
    "version": "15.0.82",
    "sha256": "ec915a03f1d91d58ec12d4e1fe21c344b8b945cb80dfd28abef0a4b88e094057",
-   "bytes": 487752
+   "bytes": 487752,
+   "scope": "tests"
   },
   {
    "id": "NETStandard.Library",
@@ -391,19 +430,22 @@
    "id": "Newtonsoft.Json",
    "version": "13.0.3",
    "sha256": "872fc189e638ab1056555b03aaa38f68bcb54286e221aa646eb1129babf63c77",
-   "bytes": 2441966
+   "bytes": 2441966,
+   "scope": "tests"
   },
   {
    "id": "NuGet.Common",
    "version": "6.3.4",
    "sha256": "183cc4cb1f7fc1d54e500ae2f78ba80e30a199f0e706123dd2705fce81daaedb",
-   "bytes": 190977
+   "bytes": 190977,
+   "scope": "tests"
   },
   {
    "id": "NuGet.Configuration",
    "version": "6.3.4",
    "sha256": "a9720e34829c0885c952634942cecc20d435f2a204501c93b56e71b0e4686687",
-   "bytes": 216030
+   "bytes": 216030,
+   "scope": "tests"
   },
   {
    "id": "NuGet.Frameworks",
@@ -415,31 +457,36 @@
    "id": "NuGet.Frameworks",
    "version": "6.3.4",
    "sha256": "ceaa20bacdc75d06128aa7e78551f68ddd956576beb93b266b0feec03f1d9606",
-   "bytes": 173827
+   "bytes": 173827,
+   "scope": "tests"
   },
   {
    "id": "NuGet.Packaging",
    "version": "6.3.4",
    "sha256": "d4b28ce6f81f34a9fcbf62dcaa26a5c267329c0088491e7bab5de7ec8da541b5",
-   "bytes": 943325
+   "bytes": 943325,
+   "scope": "tests"
   },
   {
    "id": "NuGet.Protocol",
    "version": "6.3.4",
    "sha256": "8f72f86c3cccfb4fd4e1d9bdabdd780cda4eccfa4e3d685aa257ce14aa2c7404",
-   "bytes": 1044612
+   "bytes": 1044612,
+   "scope": "tests"
   },
   {
    "id": "NuGet.Resolver",
    "version": "6.3.4",
    "sha256": "ad761781d24cb709dedec924e23320ab2665c21dd00935fd8481efbd769fc543",
-   "bytes": 184880
+   "bytes": 184880,
+   "scope": "tests"
   },
   {
    "id": "NuGet.Versioning",
    "version": "6.3.4",
    "sha256": "e823185507867d7bbec677abdd3de6825fe241f5e2622c681e2ce6acd03a6ef4",
-   "bytes": 126203
+   "bytes": 126203,
+   "scope": "tests"
   },
   {
    "id": "ReflectionAnalyzers",
@@ -475,7 +522,8 @@
    "id": "System.ComponentModel.Composition",
    "version": "4.5.0",
    "sha256": "c71799b35cc892197665753c09a3ad0a4317d4ddbdd082bb6db1d8784283d1a4",
-   "bytes": 195799
+   "bytes": 195799,
+   "scope": "tests"
   },
   {
    "id": "System.Composition",
@@ -487,7 +535,8 @@
    "id": "System.Composition",
    "version": "7.0.0",
    "sha256": "623871bb3b95740cd1047350cbdcbfd444be965dd0b4b71dda8fa8f3023231aa",
-   "bytes": 45232
+   "bytes": 45232,
+   "scope": "tests"
   },
   {
    "id": "System.Composition.AttributedModel",
@@ -499,7 +548,8 @@
    "id": "System.Composition.AttributedModel",
    "version": "7.0.0",
    "sha256": "dece760f293627aeaffc1e0b2d81413325e5d08f03143b218c4fac3235b8b9b3",
-   "bytes": 103246
+   "bytes": 103246,
+   "scope": "tests"
   },
   {
    "id": "System.Composition.Convention",
@@ -511,7 +561,8 @@
    "id": "System.Composition.Convention",
    "version": "7.0.0",
    "sha256": "3783249015d24247052ac11d7127bace6c85c8c985387988d81368df05b17ed9",
-   "bytes": 161837
+   "bytes": 161837,
+   "scope": "tests"
   },
   {
    "id": "System.Composition.Hosting",
@@ -523,7 +574,8 @@
    "id": "System.Composition.Hosting",
    "version": "7.0.0",
    "sha256": "ee589018c69528d654d62593217bea7f4486f333e86d1a0bb16eeaf75e970b73",
-   "bytes": 178461
+   "bytes": 178461,
+   "scope": "tests"
   },
   {
    "id": "System.Composition.Runtime",
@@ -535,7 +587,8 @@
    "id": "System.Composition.Runtime",
    "version": "7.0.0",
    "sha256": "3a8d41c5218b11399d35c62f9e419d826ec96009d09afd6363480bd23fbe3ddd",
-   "bytes": 117007
+   "bytes": 117007,
+   "scope": "tests"
   },
   {
    "id": "System.Composition.TypedParts",
@@ -547,7 +600,8 @@
    "id": "System.Composition.TypedParts",
    "version": "7.0.0",
    "sha256": "e99ccd764df9a901b7b6d8808b8397ae28656bb2d53fecb67cbddbc78d3fdf6b",
-   "bytes": 184082
+   "bytes": 184082,
+   "scope": "tests"
   },
   {
    "id": "System.Diagnostics.Debug",
@@ -721,19 +775,22 @@
    "id": "System.Security.Cryptography.Pkcs",
    "version": "9.0.21",
    "sha256": "a8a473808ee7b4a29eb4c917022d946d677a9afecd565d176eb719ffe286ab9b",
-   "bytes": 823206
+   "bytes": 823206,
+   "scope": "tests"
   },
   {
    "id": "System.Security.Cryptography.ProtectedData",
    "version": "4.4.0",
    "sha256": "462e77426157f08f141f4c783e2910d59034ed94a70545d2b5de6b05f19614e1",
-   "bytes": 185701
+   "bytes": 185701,
+   "scope": "tests"
   },
   {
    "id": "System.Security.Permissions",
    "version": "4.5.0",
    "sha256": "15ae9d5fa1b2b1ed40fd10688a7f1c55a1d078f6df06fa7a8e35b15173e15ca4",
-   "bytes": 245985
+   "bytes": 245985,
+   "scope": "tests"
   },
   {
    "id": "System.Text.Encoding",
@@ -781,55 +838,64 @@
    "id": "xunit",
    "version": "2.9.3",
    "sha256": "04fae949b8e5201ecfa07fa8702baca8c0eb3198114194b3793789cc72bf23d7",
-   "bytes": 31659
+   "bytes": 31659,
+   "scope": "tests"
   },
   {
    "id": "xunit.abstractions",
    "version": "2.0.3",
    "sha256": "d03d72fc2df8880448f7a81bddb00e1bcb5c18f323c7e7cc69b4cfa727469403",
-   "bytes": 75155
+   "bytes": 75155,
+   "scope": "tests"
   },
   {
    "id": "xunit.analyzers",
    "version": "1.18.0",
    "sha256": "0ce81a98b9df8bd51ae480e6dc9566f4c68e15b4926e6ab997c8f634f3b7a9dd",
-   "bytes": 269902
+   "bytes": 269902,
+   "scope": "tests"
   },
   {
    "id": "xunit.assert",
    "version": "2.3.0",
    "sha256": "94df8d894110a075a6a1a9948efb0db763d58475d87872478c7464d414ece91f",
-   "bytes": 51807
+   "bytes": 51807,
+   "scope": "tests"
   },
   {
    "id": "xunit.assert",
    "version": "2.9.3",
    "sha256": "bc760e75ef1b775d293a6afb89301836d3e5a87cec265e31dedd430ee61d0c20",
-   "bytes": 246078
+   "bytes": 246078,
+   "scope": "tests"
   },
   {
    "id": "xunit.core",
    "version": "2.9.3",
    "sha256": "aa4550f09c3f2d95a6c62ae43cec22af2edbbd99f722e691ceefeca761fc6a7c",
-   "bytes": 33553
+   "bytes": 33553,
+   "scope": "tests"
   },
   {
    "id": "xunit.extensibility.core",
    "version": "2.9.3",
    "sha256": "99ca555fe9b447b1747aff426819db6a2f60b6ee0655caa28c4b91a9ef3d0f48",
-   "bytes": 298787
+   "bytes": 298787,
+   "scope": "tests"
   },
   {
    "id": "xunit.extensibility.execution",
    "version": "2.9.3",
    "sha256": "dabc4cb360ede1c01c98e14cc0fe587774693f40679a22fc71794acac5d8d23c",
-   "bytes": 379849
+   "bytes": 379849,
+   "scope": "tests"
   },
   {
    "id": "xunit.runner.visualstudio",
    "version": "3.1.5",
    "sha256": "3b9eb9efcf3840695db33b045901420d14d7562141999e06182fb8894faeb124",
-   "bytes": 1327518
+   "bytes": 1327518,
+   "scope": "tests"
   }
  ]
 }

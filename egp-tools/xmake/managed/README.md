@@ -237,6 +237,17 @@ and third-party package transport manifests are separate. The local Linux
 qualification supplement identifies its exact .NET SDK version; a different
 remote SDK must supply its own matching compiler-toolchain package inputs.
 
+`package_cache.py` keeps the host package cache that offline builds read.
+`fill --cache DIR --from DIR...` copies locked packages already on the host after
+checking their SHA256; it never downloads. `check --cache DIR` prints one PASS or
+FAIL line for this platform's build rows. `source-pins --cache DIR --root DIR`
+checks that each lock row with a `source` carries the nuspec repository commit
+that the named submodule's gitlink records. Rows with `"scope": "tests"` are
+needed only by vendor test projects and rows with `platforms` only there;
+`seed-packages` requires every build row for the current platform. With
+`egp_managed_offline=y` the generated NuGet.Config lists only the generated
+feed and the package-cache directories, never nuget.org.
+
 ## Windows editor import restriction
 
 `egp-project-import` is blocked by default on a Windows target or Windows host,

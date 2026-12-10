@@ -527,7 +527,15 @@ def nuget(a):
     sources = ET.SubElement(conf, "packageSources")
     ET.SubElement(sources, "clear")
     ET.SubElement(sources, "add", key="egp-generated", value=str(a.out / "feed"))
-    ET.SubElement(sources, "add", key="nuget.org", value="https://api.nuget.org/v3/index.json")
+    if a.offline:
+        # Cold builds restore third-party packages only from the hash-locked package cache (package_cache.py).
+        caches = _package_sources(a)
+        if not caches:
+            raise RuntimeError("--offline needs the package cache: pass --package-source or set EGP_MANAGED_PACKAGE_SOURCE")
+        for index, cache in enumerate(caches):
+            ET.SubElement(sources, "add", key=f"egp-package-cache-{index}", value=str(cache))
+    else:
+        ET.SubElement(sources, "add", key="nuget.org", value="https://api.nuget.org/v3/index.json")
     ET.indent(conf, space="  ")
     write(a.out / "NuGet.Config", ET.tostring(conf, encoding="unicode") + "\n")
 
@@ -1179,6 +1187,21 @@ def _fetch_package(origin, row, attempts=4):
     raise RuntimeError(f"Pinned package download failed: {url}: {error}")
 
 
+def _package_sources(a):
+    sources = [Path(p) for p in (a.package_source or [])]
+    sources += [Path(p) for p in os.environ.get("EGP_MANAGED_PACKAGE_SOURCE", "").split(os.pathsep) if p]
+    for source in sources:
+        if not source.is_dir():
+            raise RuntimeError("Offline package source is not a directory: " + str(source))
+    return sources
+
+
+def _required_here(row):
+    """Build rows for this platform must be staged; rows for test projects or another platform are staged when present."""
+    here = "windows" if os.name == "nt" else "linux"
+    return row.get("scope", "build") == "build" and here in row.get("platforms", [here])
+
+
 def seed_packages(a):
     """Stage the hash-pinned third-party NuGet inputs into the private restore feed.
 
@@ -1186,6 +1209,7 @@ def seed_packages(a):
     package is taken from an existing feed file, then from the supplied offline
     package directories, then (unless --offline) from the lock's public origin.
     Every byte source is checked against the lock; nothing unpinned is admitted.
+    With --offline every build row for this platform must be found locally.
     """
     lock_path = Path(__file__).parent / THIRD_PARTY_LOCK
     lock = json.loads(lock_path.read_text())
@@ -1196,11 +1220,7 @@ def seed_packages(a):
             not re.fullmatch(r"[0-9A-Za-z._+-]+", name) or not re.fullmatch(r"[0-9a-f]{64}", row["sha256"])
             or name.startswith(tuple(p.lower() + "." for p in PACKAGES)) for name, row in zip(names, rows)):
         raise RuntimeError("Invalid third-party package lock: " + str(lock_path))
-    sources = [Path(p) for p in (a.package_source or [])]
-    sources += [Path(p) for p in os.environ.get("EGP_MANAGED_PACKAGE_SOURCE", "").split(os.pathsep) if p]
-    for source in sources:
-        if not source.is_dir():
-            raise RuntimeError("Offline package source is not a directory: " + str(source))
+    sources = _package_sources(a)
     feed = a.out / "feed"
     feed.mkdir(parents=True, exist_ok=True)
     receipt = a.out / "third-party-feed.json"
@@ -1249,7 +1269,7 @@ def seed_packages(a):
         found = local(row, name)
         if found is None:
             if a.offline:
-                return {"file": name, "missing": True}
+                return {"file": name, "missing": True, "required": _required_here(row)}
             found = _fetch_package(origin, row)
             if hashlib.sha256(found[0]).hexdigest() != row["sha256"]:
                 raise RuntimeError("Downloaded package differs from the lock: " + found[1])
@@ -1261,12 +1281,15 @@ def seed_packages(a):
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=8) as pool:
         staged = list(pool.map(stage, zip(rows, names)))
-    missing = [row["file"] for row in staged if row.get("missing")]
+    missing = [row["file"] for row in staged if row.get("missing") and row["required"]]
+    staged = [row for row in staged if not row.get("missing")]
+    not_staged = len(rows) - len(staged)
     if missing:
         raise RuntimeError("Offline restore feed lacks %d pinned package(s); supply egp_managed_package_source "
                            "or allow the pinned download: %s" % (len(missing), ", ".join(missing[:8])))
     retry(record, receipt, {"lock": lock_path.name, "lock_sha256": sha(lock_path), "origin": origin,
-          "offline": bool(a.offline), "feed": str(feed), "packages": staged})
+          "offline": bool(a.offline), "feed": str(feed), "packages": staged,
+          "not_staged_test_or_other_platform_rows": not_staged})
     print(json.dumps({"feed": str(feed), "packages": len(staged),
                       "downloaded": sum(1 for row in staged if row["from"].startswith("https://"))}))
 

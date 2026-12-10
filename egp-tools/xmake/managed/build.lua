@@ -53,6 +53,20 @@ local function metadata(c, action, args, capture)
     os.execv(c.python, argv)
 end
 
+-- The package-cache arguments every restore-related metadata step takes: with egp_managed_offline the
+-- hash-locked cache in egp_managed_package_source is the only third-party package source.
+local function package_args()
+    local args = {}
+    local source = config.get("egp_managed_package_source")
+    if source then
+        for _, directory in ipairs(path.splitenv(source)) do
+            table.join2(args, {"--package-source", path.absolute(directory, workspace)})
+        end
+    end
+    if config.get("egp_managed_offline") then table.insert(args, "--offline") end
+    return args
+end
+
 local function execute(c, phase, program, args, cwd)
     local stamp = os.date("%Y%m%dT%H%M%S") .. "-" .. tostring(math.random(100000, 999999))
     local log = path.join(c.out, "logs", stamp .. "-" .. phase .. ".log")
@@ -98,7 +112,7 @@ function glue(target)
         local captured = json.decode(metadata(c, "capture-editor", capture_args, true))
         c.editor = captured.editor
         local data = json.decode(metadata(c, "prepare-sdk", {"--engine", c.engine, "--editor", c.editor}, true))
-        metadata(c, "nuget")
+        metadata(c, "nuget", package_args())
         if data.glue_required then
             metadata(c, "reset-glue")
             execute(c, "mono-glue", c.editor, {"--headless", "--rendering-method", "dummy", "--rendering-driver", "dummy", "--generate-mono-glue",
@@ -211,7 +225,7 @@ end
 function csgen(target)
         local c = context(target)
         metadata(c, "prepare-tool")
-        metadata(c, "nuget")
+        metadata(c, "nuget", package_args())
         build(c, "csgen", path.join(c.out, "tools/gde-csgen/gde-csgen.csproj"), "Release",
               {"--artifacts-path", path.join(c.out, "csgen-intermediates"), "-o", path.join(c.out, "csgen")})
         target:data_set("egp.managed.csgen", path.join(c.out, "csgen/gde-csgen.dll"))
@@ -267,15 +281,7 @@ function addon(target, module)
             metadata(c, "prepare-addon", table.join({"--module", module}, friflo_args))
             if input == "qualified-export" then
                 -- Offline restore reads only <managed>/feed: stage the hash-pinned third-party inputs first.
-                local seed = {}
-                local source = config.get("egp_managed_package_source")
-                if source then
-                    for _, directory in ipairs(path.splitenv(source)) do
-                        table.join2(seed, {"--package-source", path.absolute(directory, workspace)})
-                    end
-                end
-                if config.get("egp_managed_offline") then table.insert(seed, "--offline") end
-                metadata(c, "seed-packages", seed)
+                metadata(c, "seed-packages", package_args())
             end
             local src = path.join(c.out, "addon-source", module)
             local dest = path.join(c.out, "addon-build", module)
