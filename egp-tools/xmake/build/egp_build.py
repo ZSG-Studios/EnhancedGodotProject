@@ -86,6 +86,10 @@ def parser():
     p.add_argument("--peer-package", help="release-set: the other platform's package transport file (<name>.tar, "
                                           "with <name>.tar.sha256.txt beside it)")
     p.add_argument("--release-version", help="package: version in the asset names, e.g. 0.1.0")
+    p.add_argument("--incremental", action="store_true",
+                   help="release, debug, templates: build into an output root an earlier build used, reusing its xmake "
+                        "cache and objects (receipt: cold: incremental, and the receipt it builds on); without it a used "
+                        "root is refused")
     p.add_argument("--warnings", choices=["report", "enforce"], default="report",
                    help="report: count distinct warnings per stage and in the end line; "
                         "enforce: also fail the build when any warning is left")

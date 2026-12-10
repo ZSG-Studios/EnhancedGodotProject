@@ -22,7 +22,7 @@ ADAPTER_NAMES = ["NAME", "ARCH", "XMAKE_GLOBAL_DIR", "DOTNET_HOME_DIR", "MAX_OUT
 def settings(tmp, **more):
     values = dict(src=str(tmp / "src"), logs=str(tmp / "logs"), out_release=str(tmp / "r"), out_debug=str(tmp / "d"),
                   jobs=None, path_prepend=None, dotnet_root=None, vcvars=None, git="git", preflight=None,
-                  ignore_dirty=None, warnings_target=None, pkg=None, release_tools=None, release_version=None, peer_package=None, private_patterns=None, name="t")
+                  ignore_dirty=None, warnings_target=None, pkg=None, release_tools=None, release_version=None, peer_package=None, private_patterns=None, incremental=False, name="t")
     values.update(more)
     return types.SimpleNamespace(**values)
 
@@ -228,6 +228,25 @@ class SummaryTests(unittest.TestCase):
             lines = summary.read_text().splitlines()
             self.assertTrue(lines[0].startswith("== release: started"))
             self.assertTrue(lines[-1].startswith("STAGE RELEASE FAILED not started: cold build refused"))
+
+    def test_a_used_root_is_reused_only_with_incremental(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "logs").mkdir()
+            (tmp / "r").mkdir()
+            build = core.Build(settings(tmp), platform_linux)
+            with self.assertRaises(SystemExit):
+                build.cold_or_incremental(tmp / "r", True)
+            self.assertEqual(build.cold_or_incremental(tmp / "r", False), "yes")
+            build = core.Build(settings(tmp, incremental=True), platform_linux)
+            self.assertEqual(build.cold_or_incremental(tmp / "r", True), "incremental")
+            earlier = tmp / "logs" / "full-release-20261210-100000.receipt.txt"
+            earlier.write_text(f"output: {tmp / 'r'}   log: x\n   cold: yes\nresult: OK\n", encoding="utf-8")
+            receipt = receipts.Receipt(tmp / "logs" / "full-release-20261210-110000.receipt.txt", tmp / "logs" / "x.log")
+            receipt.add(f"output: {tmp / 'r'}   log: x", "platform: linux x86_64   mode: release   cold: incremental", "result: OK")
+            build.note_base(receipt, "incremental", "full-release-*.receipt.txt", tmp / "r")
+            self.assertIn(f"its receipt here: {earlier}", receipt.path.read_text(encoding="utf-8"))
+            self.assertEqual(build.cold_receipt("release"), receipt.path)   # the newest full build is the base now
 
     def test_a_stage_left_open_is_marked_interrupted_at_the_next_start(self):
         with tempfile.TemporaryDirectory() as tmp:

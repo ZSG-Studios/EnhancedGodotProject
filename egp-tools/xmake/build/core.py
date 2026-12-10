@@ -268,11 +268,11 @@ class Build:
     def stage_full(self, mode):
         out = self.roots[mode]
         # An empty folder is accepted: an unprivileged builder may be handed one it could not create itself.
-        if out.exists() and (not out.is_dir() or any(out.iterdir())):
-            raise SystemExit(f"cold build refused: {out} exists and is not empty")
+        cold = self.cold_or_incremental(out, out.exists() and (not out.is_dir() or any(out.iterdir())))
         out.mkdir(parents=True, exist_ok=True)
         env, jobs = self.env(out), self.jobs(mode)
-        receipt = self.open_receipt(f"full-{mode}", "EGP full build receipt", out, mode, "yes", env, jobs)
+        receipt = self.open_receipt(f"full-{mode}", "EGP full build receipt", out, mode, cold, env, jobs)
+        self.note_base(receipt, cold, f"full-{mode}-*.receipt.txt", out)
         self.preflight(receipt, env, out)
         count = jobs[0]
         managed = self.managed(out, mode)
@@ -314,9 +314,27 @@ class Build:
         self.finish(receipt, env, out, mode, native, bundles[0])
         return receipt.path
 
+    def cold_or_incremental(self, out, used):
+        """"yes" for a build into a new or empty root; "incremental" when --incremental lets a build reuse the
+        root of an earlier one (its xmake cache and objects); otherwise a used root is refused."""
+        if not used:
+            return "yes"
+        if not self.s.incremental:
+            raise SystemExit(f"cold build refused: {out} exists and is not empty (--incremental reuses it)")
+        return "incremental"
+
+    def note_base(self, receipt, cold, pattern, out):
+        """An incremental build names the receipt of the build whose cache it reuses."""
+        if cold != "incremental":
+            return
+        earlier = [p for p in self.logs.glob(pattern) if p != receipt.path and f"output: {out}   " in p.read_text(encoding="utf-8", errors="replace")]
+        base = max(earlier, key=lambda p: (p.stat().st_mtime, p.name)) if earlier else None
+        receipt.add(f"incremental: reuses the cache of the earlier build in {out}; its receipt here: {base or 'none in ' + str(self.logs)}")
+
     def cold_receipt(self, mode):
+        """The receipt of the newest full build of a mode with result OK: cold, or incremental on an earlier one."""
         out = self.roots[mode]
-        found = [p for p in self.logs.glob(f"full-{mode}-*.receipt.txt") if self.is_receipt_of(p, out, cold="yes")]
+        found = [p for p in self.logs.glob(f"full-{mode}-*.receipt.txt") if self.is_receipt_of(p, out, cold="(?:yes|incremental)")]
         if not found:
             raise SystemExit(f"no cold {mode} receipt with result OK for {out} in {self.logs}: run stage {mode} first")
         return max(found, key=lambda p: (p.stat().st_mtime, p.name))
@@ -405,11 +423,11 @@ class Build:
     def stage_templates(self):
         out = self.roots["release"]
         existing = list((out / "build" / self.p.NAME / self.p.ARCH).glob("*/engine-template-*"))
-        if existing:
-            raise SystemExit(f"cold build refused: template output exists under {out}")
+        cold = self.cold_or_incremental(out, bool(existing))
         out.mkdir(parents=True, exist_ok=True)
         env, jobs = self.env(out, "config-tpl"), self.jobs("release")
-        receipt = self.open_receipt("templates", "EGP export templates receipt", out, "debug and release", "yes", env, jobs)
+        receipt = self.open_receipt("templates", "EGP export templates receipt", out, "debug and release", cold, env, jobs)
+        self.note_base(receipt, cold, "templates-*.receipt.txt", out)
         self.preflight(receipt, env, out)
         bad = False
         for target, mode in (("template_debug", "debug"), ("template_release", "release")):
