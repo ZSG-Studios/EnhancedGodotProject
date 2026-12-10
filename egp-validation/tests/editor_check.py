@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Shared steps for the small headless C# project checks (quit-crash-check, new-project-check).
+"""Shared steps for the small headless C# project checks (quit-crash-check, new-project-check,
+box-default-physics).
 
 One copy for Linux and Windows. A check copies its project into a new output folder, builds it
 offline against the editor bundle's packages, and starts the editor headless with the dummy
 renderer and audio: no window, no network. Every start has a time limit and is stopped with its
-whole process tree when it runs over. Results go to ``summary.txt`` (one line per result, one
+whole process tree when it runs over. A check that names addons installs them from the built
+addon prefix (``--addon-prefix``, its ``addons/<name>`` folders), the way a user adds them to a
+project. Results go to ``summary.txt`` (one line per result, one
 marker line) and, for a failure, at most 20 deciding lines in ``logs/<name>.fail.txt``.
 """
 import argparse
@@ -34,13 +37,14 @@ def arguments(description, repeats, extra=None):
     parser.add_argument('--output', type=Path, required=True, help='new folder for the project copy, logs and summary')
     parser.add_argument('--host', type=Path, required=True, help='host.json of this build home')
     parser.add_argument('--repeats', type=int, default=repeats)
+    parser.add_argument('--addon-prefix', type=Path, help='built addon prefix whose addons/ folder holds gde_box2d, gde_box3d, ...')
     if extra:
         extra(parser)
     return parser.parse_args()
 
 
 class Check:
-    def __init__(self, name, marker, args, source, files, offline_proxy=False):
+    def __init__(self, name, marker, args, source, files, offline_proxy=False, addons=()):
         self.name, self.marker, self.args = name, marker, args
         for path in (args.editor, args.feed, args.dotnet, args.output):
             if not path.is_absolute():
@@ -49,6 +53,13 @@ class Check:
             raise ValueError('Editor, dotnet and package folder must exist')
         if args.repeats < 1:
             raise ValueError('At least one repeat required')
+        prefix = getattr(args, 'addon_prefix', None)
+        if addons and prefix is None:
+            raise ValueError('--addon-prefix required: this check installs ' + ', '.join(addons))
+        if prefix is not None and (not prefix.is_absolute() or not (prefix / 'addons').is_dir()):
+            raise ValueError('Addon prefix must be an absolute folder with an addons/ folder: ' + str(prefix))
+        if prefix is not None and any(not (prefix / 'addons' / a).is_dir() for a in addons):
+            raise ValueError('Addon prefix lacks one of: ' + ', '.join(addons))
         if args.output.exists():
             raise ValueError('Output folder exists; give a new one')
         host_identity.admit(args.host, [args.output])
@@ -59,6 +70,8 @@ class Check:
         self.logs.mkdir()
         for name_ in files:
             shutil.copyfile(source / name_, self.project / name_)
+        for addon in addons:
+            shutil.copytree(prefix / 'addons' / addon, self.project / 'addons' / addon)
         fallback = '<fallbackPackageFolders><clear /></fallbackPackageFolders>' if offline_proxy else ''
         (self.project / 'NuGet.Config').write_text(
             '<?xml version="1.0" encoding="utf-8"?>\n<configuration><packageSources><clear />'
@@ -79,6 +92,10 @@ class Check:
         digest = hashlib.sha256(args.editor.read_bytes()).hexdigest()
         self.say('check %s date=%s repeats=%d' % (name, time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), args.repeats))
         self.say('editor %s sha256=%s' % (args.editor, digest))
+        for addon in addons:
+            files_ = sorted(p for p in (self.project / 'addons' / addon).rglob('*') if p.is_file())
+            tree = hashlib.sha256(b''.join(p.relative_to(self.project).as_posix().encode() + b'\0' + hashlib.sha256(p.read_bytes()).digest() for p in files_)).hexdigest()
+            self.say('addon %s files=%d tree_sha256=%s' % (addon, len(files_), tree))
 
     def say(self, line):
         print(line, flush=True)

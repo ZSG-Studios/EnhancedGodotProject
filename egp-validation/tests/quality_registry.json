@@ -777,6 +777,8 @@
         "{artifact:sdk-feed}",
         "--dotnet",
         "{dotnet}",
+        "--addon-prefix",
+        "{artifact:addon-prefix}",
         "--output",
         "{output}/run",
         "--host",
@@ -798,11 +800,64 @@
           "dotnet"
         ],
         "artifacts": [
+          "addon-prefix",
           "editor",
           "sdk-feed"
         ]
       },
       "env": {}
+    },
+    {
+      "id": "box-default-physics",
+      "owner": "EGP-Core",
+      "kind": "product-runtime-gate",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-I",
+        "-B",
+        "{source}/egp-validation/box-default-physics/run.py",
+        "--editor",
+        "{artifact:editor}",
+        "--feed",
+        "{artifact:sdk-feed}",
+        "--dotnet",
+        "{dotnet}",
+        "--addon-prefix",
+        "{artifact:addon-prefix}",
+        "--output",
+        "{output}/run",
+        "--host",
+        "{host}"
+      ],
+      "inputs": [
+        "egp-validation/box-default-physics/run.py",
+        "egp-validation/tests/editor_check.py",
+        "egp-validation/tests/host_identity.py",
+        "egp-validation/tests/process_group.py",
+        "egp-validation/box-default-physics/project.godot",
+        "egp-validation/box-default-physics/main.tscn",
+        "egp-validation/box-default-physics/BoxDefaultPhysics.cs",
+        "egp-validation/box-default-physics/BoxDefaultPhysics.csproj"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "dotnet"
+        ],
+        "artifacts": [
+          "addon-prefix",
+          "editor",
+          "sdk-feed"
+        ]
+      },
+      "env": {},
+      "notes": [
+        "A project at DEFAULT physics with the Box2D and Box3D addons installed must run on Box: both servers Box, a body holds its shape, 0 \"Falling back to dummy PhysicsServer\" lines in every start including the first."
+      ]
     },
     {
       "id": "managed-new-project",
@@ -823,6 +878,8 @@
         "{artifact:sdk-feed}",
         "--dotnet",
         "{dotnet}",
+        "--addon-prefix",
+        "{artifact:addon-prefix}",
         "--output",
         "{output}/run",
         "--host",
@@ -844,6 +901,7 @@
           "dotnet"
         ],
         "artifacts": [
+          "addon-prefix",
           "editor",
           "sdk-feed"
         ]

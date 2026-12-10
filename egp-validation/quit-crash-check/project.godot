@@ -7,8 +7,3 @@ config/features=PackedStringArray("4.8", "C#")
 
 [dotnet]
 project/assembly_name="QuitCrashCheck"
-
-[physics]
-
-2d/physics_engine="Dummy"
-3d/physics_engine="Dummy"
