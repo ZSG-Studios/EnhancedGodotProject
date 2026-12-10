@@ -1,0 +1,250 @@
+{
+    "schema":  1,
+    "about":  "Every download made for building and testing EGP, in one place. Readers: the Linux and Windows container recipes, the container create scripts, the host tool fetch on the maintainer PC, and the preflight. Rules: (1) no reader keeps a version default of its own; (2) a download is verified against bytes and sha256 before use and a mismatch stops; (3) a null hash stops the reader, it is never \"skip the check\"; (4) where Linux takes a tool from Fedora packages the version here is the expected one and the preflight fails when the installed version differs; (5) test tools listed here never enter a release asset.",
+    "hash_status":  "not recorded yet: one recorded fetch fills it; a recipe that meets null stops",
+    "common":  {
+                   "dotnet_sdk":  {
+                                      "version":  "11.0.101",
+                                      "linux_x64":  {
+                                                        "url":  "https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz",
+                                                        "bytes":  null,
+                                                        "sha256":  null
+                                                    },
+                                      "win_x64":  {
+                                                      "url":  "https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-win-x64.zip",
+                                                      "bytes":  null,
+                                                      "sha256":  null
+                                                  }
+                                  },
+                   "dotnet_runtime_pack":  {
+                                               "version":  "11.0.1",
+                                               "use":  "C# export check only; not a build input",
+                                               "linux_x64":  {
+                                                                 "url":  "https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.runtime.linux-x64/11.0.1/microsoft.netcore.app.runtime.linux-x64.11.0.1.nupkg",
+                                                                 "bytes":  42297519,
+                                                                 "sha256":  "8459464fb17239f1ed5fa9e32e340afef055f9615da9a70d84b3fe97a17c791f",
+                                                                 "sha512":  "f2ecce7f2e36482249dfa98da8228d57c83269fecfce2fc87e702620a6987d39e96ecc3fde2e63d974d7ff13b6f00e7bc64b8aadde0be626274741002c9e2d32"
+                                                             },
+                                               "win_x64":  {
+                                                               "url":  "https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.runtime.win-x64/11.0.1/microsoft.netcore.app.runtime.win-x64.11.0.1.nupkg",
+                                                               "bytes":  43965135,
+                                                               "sha256":  null,
+                                                               "sha512":  "062af9a14556f38138b24d59d043131dea97b36aa5c70e0d0e4f2682bee9a0a5d990fe39cf7ddb2b8ad1e6af911b71c72f75c38d3d7c19f8e1816b58819bd541"
+                                                           }
+                                           },
+                   "xmake":  {
+                                 "version":  "3.1.3",
+                                 "linux_source":  {
+                                                      "url":  "https://github.com/xmake-io/xmake/releases/download/v3.1.3/xmake-v3.1.3.tar.gz",
+                                                      "bytes":  null,
+                                                      "sha256":  null
+                                                  },
+                                 "win_x64":  {
+                                                 "url":  "https://github.com/xmake-io/xmake/releases/download/v3.1.3/xmake-bundle-v3.1.3.win64.exe",
+                                                 "bytes":  null,
+                                                 "sha256":  null
+                                             }
+                             },
+                   "pwsh":  {
+                                "version":  "7.7.1",
+                                "linux_x64":  {
+                                                  "url":  "https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/powershell-7.7.1-linux-x64.tar.gz",
+                                                  "bytes":  null,
+                                                  "sha256":  null
+                                              },
+                                "win_x64":  {
+                                                "url":  "https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/PowerShell-7.7.1-win-x64.zip",
+                                                "bytes":  null,
+                                                "sha256":  null
+                                            }
+                            },
+                   "python":  {
+                                  "version":  "3.14.0",
+                                  "note":  "One version on both containers (ruling 2026-12-10). Today Dev-Windows has 3.14.0 and Dev-Linux has Fedora's 3.15.2; how Linux gets 3.14.0 is not decided yet.",
+                                  "win_x64":  {
+                                                  "url":  "https://www.python.org/ftp/python/3.14.0/python-3.14.0-amd64.exe",
+                                                  "bytes":  null,
+                                                  "sha256":  null
+                                              },
+                                  "linux_x64":  null
+                              },
+                   "cmake":  {
+                                 "version":  "4.3.0",
+                                 "win_x64":  {
+                                                 "url":  "https://github.com/Kitware/CMake/releases/download/v4.3.0/cmake-4.3.0-windows-x86_64.zip",
+                                                 "bytes":  null,
+                                                 "sha256":  null
+                                             },
+                                 "linux_x64":  null
+                             },
+                   "ninja":  {
+                                 "version":  "1.13.2",
+                                 "win_x64":  {
+                                                 "url":  "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip",
+                                                 "bytes":  null,
+                                                 "sha256":  null
+                                             },
+                                 "linux_x64":  null
+                             },
+                   "mesa":  {
+                                "version":  "26.2.8",
+                                "note":  "Software Vulkan (lavapipe) for tests. Linux: Fedora package, same by check. Windows: windows.lavapipe below."
+                            },
+                   "vulkan_sdk_tag":  "vulkan-sdk-1.4.363.0"
+               },
+    "linux":  {
+                  "base_image":  {
+                                     "image":  "fedora:45",
+                                     "digest":  null
+                                 },
+                  "fedora_packages":  {
+                                          "note":  "Installed by dnf in the recipe; versions come with the base image and are checked by the preflight, not chosen here. Expected versions are recorded from the first build of the pinned image.",
+                                          "expected":  null
+                                      },
+                  "pip":  [
+                              {
+                                  "name":  "html2text",
+                                  "version":  null,
+                                  "sha256":  null
+                              },
+                              {
+                                  "name":  "packaging",
+                                  "version":  null,
+                                  "sha256":  null
+                              }
+                          ]
+              },
+    "windows":  {
+                    "base_image":  {
+                                       "image":  "mcr.microsoft.com/windows/servercore:ltsc2025",
+                                       "digest":  null
+                                   },
+                    "mingit":  {
+                                   "version":  "2.56.1.2",
+                                   "url":  "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip",
+                                   "bytes":  null,
+                                   "sha256":  null
+                               },
+                    "llvm":  {
+                                 "version":  "23.1.3",
+                                 "url":  "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.3/clang+llvm-23.1.3-x86_64-pc-windows-msvc.tar.xz",
+                                 "bytes":  null,
+                                 "sha256":  null
+                             },
+                    "vs_buildtools":  {
+                                          "note":  "The bootstrapper follows a moving channel and cannot be frozen by a hash alone: the component list and the installed version are stated here and checked by the preflight.",
+                                          "bootstrapper":  "https://aka.ms/vs/18/stable/vs_BuildTools.exe",
+                                          "components":  null,
+                                          "installed_version":  null
+                                      },
+                    "lavapipe":  {
+                                     "schema":  1,
+                                     "id":  "mesa-lavapipe-windows-x64",
+                                     "what":  "Mesa lavapipe (software Vulkan driver) for the Windows build container. A third-party build of Mesa by the mesa-dist-win project, not built by the Mesa project. Test tool only: never part of a release asset or a commit.",
+                                     "publisher":  "pal1000/mesa-dist-win (GitHub)",
+                                     "release_tag":  "26.2.8",
+                                     "mesa_version":  "26.2.8",
+                                     "asset":  "mesa3d-26.2.8-release-msvc.7z",
+                                     "url":  "https://github.com/pal1000/mesa-dist-win/releases/download/26.2.8/mesa3d-26.2.8-release-msvc.7z",
+                                     "size":  66165815,
+                                     "sha256":  "e4d6da116961fc5ab94c0b94ec3717a2f1c6fb93571d39f7544a20bb56c13c53",
+                                     "sha256_source":  "The digest GitHub computed for the asset at upload, read from the GitHub releases API on 2026-12-10. The project publishes no checksum and no signature of its own. This pin proves the file equals the one GitHub holds for that release; it does not prove who built it. To be confirmed by EGP-Build at the first download and recorded with the date.",
+                                     "driver":  "vulkan_lvp.dll",
+                                     "icd_manifest":  "lvp_icd.x86_64.json",
+                                     "install_dir":  "C:\\tools\\lavapipe",
+                                     "loader":  {
+                                                    "what":  "Khronos Vulkan loader (vulkan-1.dll), built in the container from source. The lavapipe package has none.",
+                                                    "repository":  "https://github.com/KhronosGroup/Vulkan-Loader",
+                                                    "tag":  "vulkan-sdk-1.4.363.0",
+                                                    "commit":  "fa218055ff4948b159f31d43f800c808a13d51df",
+                                                    "commit_source":  "git ls-remote --tags on 2026-12-10; the build script stops unless the checkout is this commit",
+                                                    "headers_repository":  "https://github.com/KhronosGroup/Vulkan-Headers",
+                                                    "headers_commit":  "6802bb4733b63ed5efd3adb308a6c885ef180ea1",
+                                                    "headers_commit_source":  "the commit the loader's UPDATE_DEPS checked out at the install of 2026-12-10 (its known_good.json names v1.4.363), read from RECEIPT.txt by the Coordinator; the build script stops before installing unless the fetched checkout is this commit"
+                                                },
+                                     "validation_layer":  {
+                                                              "what":  "Khronos validation layer (VkLayer_khronos_validation.dll and its json), built in the container from source. Test tool only: never in a release asset or a commit. Enabled per run with VK_LAYER_PATH and VK_INSTANCE_LAYERS; no registry value.",
+                                                              "repository":  "https://github.com/KhronosGroup/Vulkan-ValidationLayers",
+                                                              "tag":  "vulkan-sdk-1.4.363.0",
+                                                              "commit":  "15c64e73db67e27ff0215708fbe48684a35c6827",
+                                                              "commit_source":  "git ls-remote --tags on 2026-12-10",
+                                                              "install_dir":  "C:\\tools\\lavapipe\\layers",
+                                                              "dependencies_source":  "scripts/known_good.json at the tag, read 2026-12-10; these are the entries its update_deps.py fetches on Windows with tests off. Tag names resolved with git ls-remote. The build script stops before installing when a checkout differs or when any other repository was fetched.",
+                                                              "dependencies":  [
+                                                                                   {
+                                                                                       "name":  "Vulkan-Headers",
+                                                                                       "repository":  "https://github.com/KhronosGroup/Vulkan-Headers",
+                                                                                       "named":  "v1.4.363",
+                                                                                       "commit":  "6802bb4733b63ed5efd3adb308a6c885ef180ea1"
+                                                                                   },
+                                                                                   {
+                                                                                       "name":  "Vulkan-Utility-Libraries",
+                                                                                       "repository":  "https://github.com/KhronosGroup/Vulkan-Utility-Libraries",
+                                                                                       "named":  "d498a40c2e1fa6ce49667e8aaa4472c0db623cda",
+                                                                                       "commit":  "d498a40c2e1fa6ce49667e8aaa4472c0db623cda"
+                                                                                   },
+                                                                                   {
+                                                                                       "name":  "SPIRV-Headers",
+                                                                                       "repository":  "https://github.com/KhronosGroup/SPIRV-Headers",
+                                                                                       "named":  "496543121ce6419f23d6fa5d7194ba66c36212d2",
+                                                                                       "commit":  "496543121ce6419f23d6fa5d7194ba66c36212d2"
+                                                                                   },
+                                                                                   {
+                                                                                       "name":  "SPIRV-Tools",
+                                                                                       "repository":  "https://github.com/KhronosGroup/SPIRV-Tools",
+                                                                                       "named":  "ef96ed763b43b59b33b31b362f09a02b729fa1c9",
+                                                                                       "commit":  "ef96ed763b43b59b33b31b362f09a02b729fa1c9"
+                                                                                   },
+                                                                                   {
+                                                                                       "name":  "mimalloc",
+                                                                                       "repository":  "https://github.com/microsoft/mimalloc",
+                                                                                       "named":  "v3.5.3",
+                                                                                       "commit":  "d4881d338125e1cb7c47ba4cfb398d6f7c0c8d45",
+                                                                                       "note":  "Windows only; statically linked into the layer DLL. Not a Khronos repository."
+                                                                                   }
+                                                                               ]
+                                                          }
+                                 }
+                },
+    "host":  {
+                 "note":  "Test tools for the physical-GPU gates on the maintainer PC. Never installed, never on PATH, never in an asset.",
+                 "tools":  [
+                               {
+                                   "id":  "python-embed",
+                                   "version":  "3.14.0",
+                                   "url":  "https://www.python.org/ftp/python/3.14.0/python-3.14.0-embed-amd64.zip",
+                                   "sha256":  "8d4d3590c10449d78aa4375f534e6d5f3027d67fdc362dd1a882279db6f90fdf",
+                                   "download":  "tools/python-embed-download/python-3.14.0-embed-amd64.zip",
+                                   "unpack":  "tools/python-embed",
+                                   "probe":  "tools/python-embed/python.exe",
+                                   "auto":  true
+                               },
+                               {
+                                   "id":  "vulkan-sdk-installer",
+                                   "version":  "1.4.363.1",
+                                   "url":  "https://sdk.lunarg.com/sdk/download/1.4.363.1/windows/vulkansdk-windows-X64-1.4.363.1.exe",
+                                   "sha256":  "c02932bd9a968b22d404536108adaacac908c081cd6b0113f5bfefc523dd0a6a",
+                                   "download":  "tools/vulkan-sdk-download/vulkansdk-windows-X64-1.4.363.1.exe",
+                                   "probe":  "tools/vulkan-sdk-download/vulkansdk-windows-X64-1.4.363.1.exe",
+                                   "auto":  true,
+                                   "pinNote":  "sha256 is of the file fetched on the owner's yes; the installer is never run"
+                               },
+                               {
+                                   "id":  "vulkan-layers",
+                                   "version":  "1.4.363.1",
+                                   "probe":  "tools/vulkan-layers/VkLayer_khronos_validation.dll",
+                                   "auto":  false,
+                                   "files":  {
+                                                 "tools/vulkan-layers/VkLayer_khronos_validation.dll":  "451ed11cbc799f858cbc0e843766d2990527c03f93f7a85f03bc1e67b605a435",
+                                                 "tools/vulkan-layers/VkLayer_api_dump.dll":  "4f0431432e2491353dedfb6d652182b4bb199111abc6c23ca632337cd54c1a3b"
+                                             },
+                                   "pinNote":  "taken out of the installer by hand; verified here, not re-extracted automatically"
+                               }
+                           ]
+             },
+    "by_reference":  {
+                         "nuget_lock":  "egp-tools/xmake/managed/third-party-packages.lock.json",
+                         "vendor_inventory":  "egp-tools/xmake/dependencies/inventory.json",
+                         "note":  "Source pins of the build, not tools; they stay in their own files."
+                     }
+}
