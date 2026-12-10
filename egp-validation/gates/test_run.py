@@ -350,5 +350,61 @@ class LaterRowReplaces(unittest.TestCase):
         self.assertEqual([(r["name"], r["verdict"]) for r in found], [("R8-x", "PASS")])
 
 
+class LeftOutGates(unittest.TestCase):
+    """No gate is optional: a gate kept out of a release names the release and the reason, and parity shows it apart."""
+    CORE = {"id": "R1-core", "title": "t", "scope": "core", "modes": ["debug"], "needs": [], "rows": ["R1-core"]}
+    GPU = {"id": "gpu-x", "title": "t", "scope": "windows-host", "modes": ["release"], "needs": ["physical-gpu"], "rows": ["gpu-x"],
+           "na": {"linux": "no physical GPU host", "windows": "run on the host"}}
+    OUT = {"release": "v0.1.0", "reason": "owner's order"}
+
+    def parity(self, gates, rows=""):
+        registry = {"schema": 1, "platforms": ["linux", "windows"], "host_platforms": ["windows-host"], "gates": gates}
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            (tmp / "registry.json").write_text(json.dumps(registry), encoding="utf-8")
+            results = tmp / "r.md"
+            results.write_text(rows, encoding="utf-8")
+            old, run.HERE = run.HERE, tmp
+            try:
+                from contextlib import redirect_stdout
+                import io
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    code = run.command_parity(type("A", (), {"results": [results]})())
+            finally:
+                run.HERE = old
+        return code, out.getvalue()
+
+    def core_rows(self):
+        return "".join(run.format_row("R1-core", p, "debug", f"b {p} debug", "1/1", "PASS", "log", "exit 0") + "\n"
+                       for p in ("linux", "windows"))
+
+    def test_left_out_gate_is_shown_named_and_not_counted(self):
+        code, out = self.parity([self.CORE, dict(self.GPU, left_out=self.OUT)], self.core_rows())
+        self.assertEqual(code, 0, out)
+        self.assertIn("| gpu-x (LEFT OUT) |", out)
+        self.assertIn("LEFT OUT of v0.1.0 (MISSING", out)
+        self.assertIn("LEFT OUT of v0.1.0: gpu-x: owner's order", out)
+        self.assertIn("1 gate(s) left out and not counted (gpu-x)", out)
+
+    def test_without_left_out_the_same_gate_fails_parity(self):
+        code, out = self.parity([self.CORE, self.GPU], self.core_rows())
+        self.assertEqual(code, 1, out)
+        self.assertIn("PARITY NOT OK: 1 cell(s)", out)
+
+    def test_required_false_and_bad_left_out_are_refused(self):
+        for gate in (dict(self.GPU, required=False), dict(self.GPU, left_out={"release": "v0.1.0"}),
+                     dict(self.GPU, left_out={"release": "v0.1.0", "reason": " "})):
+            with self.subTest(gate=sorted(gate)), self.assertRaises(SystemExit):
+                self.parity([self.CORE, gate])
+
+    def test_every_physical_gpu_gate_is_left_out_of_v0_1_0_by_the_owner(self):
+        for gate in run.load_registry()["gates"]:
+            if "physical-gpu" in gate["needs"]:
+                with self.subTest(gate=gate["id"]):
+                    self.assertEqual(gate.get("left_out", {}).get("release"), "v0.1.0")
+                    self.assertIn("ignore anything to do with real gpu testing", gate["left_out"]["reason"])
+
+
 if __name__ == "__main__":
     unittest.main()

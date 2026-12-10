@@ -35,12 +35,20 @@ def load_registry():
         if gate["id"] in seen:
             raise SystemExit(f"registry.json: duplicate gate id {gate['id']}")
         seen.add(gate["id"])
+        if "required" in gate:
+            raise SystemExit(f"registry.json: {gate['id']}: no gate is optional; a gate kept out of a release names it in left_out")
+        left_out = gate.get("left_out")
+        if left_out is not None and not (isinstance(left_out, dict) and set(left_out) == {"release", "reason"}
+                                         and all(isinstance(v, str) and v.strip() for v in left_out.values())):
+            raise SystemExit(f"registry.json: {gate['id']}: left_out needs exactly a release and a reason")
     return registry
 
 
 def command_list(_args):
     for gate in load_registry()["gates"]:
         print(f"{gate['id']:26} {gate['scope']:13} {','.join(gate['modes']):14} {gate['title']}")
+        if gate.get("left_out"):
+            print(f"{'':26} LEFT OUT of {gate['left_out']['release']}: {gate['left_out']['reason']}")
         for note in gate.get("notes", []):
             print(f"{'':26} note: {note}")
     return 0
@@ -411,23 +419,32 @@ def command_parity(args):
     print("| Gate | " + " | ".join(platforms) + " |")
     print("|---|" + "---|" * len(platforms))
     bad = 0
+    left_out = []
     for gate in registry["gates"]:
         cells = []
-        optional = gate.get("required") is False
+        out = gate.get("left_out")
+        if out:
+            left_out.append(gate["id"])
         for platform in platforms:
             if platform in registry["host_platforms"] and gate["scope"] != platform:
                 cells.append("")
                 continue
             if gate["scope"] in registry["host_platforms"] and platform != gate["scope"]:
                 cells.append("N/A: " + gate.get("na", {}).get(platform, "no written reason"))
-                bad += 0 if optional or gate.get("na", {}).get(platform) else 1
+                bad += 0 if out or gate.get("na", {}).get(platform) else 1
                 continue
             state, note = cell_for(gate, platform, rows, by_id)
-            if optional and state == "MISSING":
-                state, note = "optional", "not run"
-            bad += (not optional) and state in ("FAIL", "NOT RUN", "MISSING")
+            if out:
+                # Shown, never counted: the gate is kept out of this release by name and reason, not passed.
+                shown = f"{state}: {note}" if note else state
+                cells.append(f"LEFT OUT of {out['release']} ({shown})")
+                continue
+            bad += state in ("FAIL", "NOT RUN", "MISSING")
             cells.append(f"{state}: {note}" if note else state)
-        print(f"| {gate['id']}{' (optional)' if optional else ''} | " + " | ".join(cells) + " |")
+        print(f"| {gate['id']}{' (LEFT OUT)' if out else ''} | " + " | ".join(cells) + " |")
+    for gate_id in left_out:
+        out = by_id[gate_id]["left_out"]
+        print(f"LEFT OUT of {out['release']}: {gate_id}: {out['reason']}")
     mismatched = 0
     for gate in registry["gates"]:
         if gate.get("cross_platform_hashes"):
@@ -436,7 +453,8 @@ def command_parity(args):
             for line in lines:
                 print(line)
     print(f"\nPARITY {'OK' if not bad and not mismatched else 'NOT OK'}: {bad} cell(s) that are FAIL, NOT RUN or MISSING; "
-          f"{mismatched} gate(s) whose hashes differ across platforms or lack a row")
+          f"{mismatched} gate(s) whose hashes differ across platforms or lack a row; "
+          f"{len(left_out)} gate(s) left out and not counted" + (f" ({', '.join(left_out)})" if left_out else ""))
     return 1 if bad or mismatched else 0
 
 

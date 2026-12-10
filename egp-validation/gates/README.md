@@ -14,6 +14,8 @@ One registry and one entry point for every EGP validation gate, the same on Linu
   `RUN VOID` and no row. The launch file is private to the machine that owns the build environments.
 - `run.py parity <results.md>` prints the gate by platform table. Every core gate must be PASS on both platforms
   or N/A with the registry's reason; FAIL, NOT RUN and MISSING cells make the command exit 1.
+  No gate is optional. A gate kept out of a release says so in `left_out` (`release` and `reason`); parity shows
+  it in LEFT OUT cells with whatever its rows say, lists it with its reason, and counts it in neither direction.
 
 Expected counts and expected archive contents are not typed here: entries with `expected.from` read them from
 the data files under `tests/expected/`.
