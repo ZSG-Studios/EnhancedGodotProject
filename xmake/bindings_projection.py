@@ -137,8 +137,10 @@ def stage(prefix, scratch):
             Path(temporary).unlink(missing_ok=True)
         return str(destination)
 
+    # A Windows debug DLL's PDB travels with it: the engine copies both for hot reload
+    # and warns when the PDB is missing. install.py installs PDBs for debug builds only.
     shutil.copytree(prefix / "addons", scratch / "addons", dirs_exist_ok=True,
-                    ignore=shutil.ignore_patterns("~*", "*.pdb", "*.ilk"), copy_function=copy)
+                    ignore=shutil.ignore_patterns("~*", "*.ilk"), copy_function=copy)
 
 
 def apply(prefix, scratch, projection):

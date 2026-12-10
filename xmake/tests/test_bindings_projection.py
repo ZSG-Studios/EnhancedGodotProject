@@ -235,6 +235,21 @@ class ProjectionTests(unittest.TestCase):
                                   for p in scratch.rglob("*") if p.is_file()})
         self.assertEqual(list(scratch.rglob(".binding-*")), [])
 
+    def test_staging_carries_debug_pdb_and_drops_loader_copies(self):
+        library = self.libraries["debug"]
+        pdb = library.with_suffix(".pdb")
+        pdb.write_bytes(b"pdb")
+        (library.parent / ("~" + library.name)).write_bytes(b"loader copy")
+        (library.parent / (library.stem + ".ilk")).write_bytes(b"ilk")
+        scratch = self.root / ".egp-data/scratch/projection"
+        scratch.mkdir(parents=True)
+        projection.stage(self.prefix, scratch)
+        copied = scratch / pdb.relative_to(self.prefix)
+        self.assertEqual(copied.read_bytes(), b"pdb")
+        names = {p.name for p in copied.parent.iterdir()}
+        self.assertNotIn("~" + library.name, names)
+        self.assertNotIn(library.stem + ".ilk", names)
+
     def test_staging_refuses_installed_prefix(self):
         before = self.manifest.read_bytes(), self.receipt.read_bytes()
         with self.assertRaisesRegex(ValueError, "disjoint"):
