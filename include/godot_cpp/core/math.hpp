@@ -364,7 +364,8 @@ _ALWAYS_INLINE_ float fposmodp(float p_x, float p_y) {
 
 _ALWAYS_INLINE_ int64_t posmod(int64_t p_x, int64_t p_y) {
 	ERR_FAIL_COND_V_MSG(p_y == 0, 0, "Division by zero in posmod is undefined. Returning 0 as fallback.");
-	int64_t value = p_x % p_y;
+	// modulo_no_overflow: INT64_MIN % -1 overflows (and traps on x86); its result is 0.
+	int64_t value = modulo_no_overflow(p_x, p_y);
 	if (((value < 0) && (p_y > 0)) || ((value > 0) && (p_y < 0))) {
 		value += p_y;
 	}
