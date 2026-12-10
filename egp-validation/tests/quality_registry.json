@@ -859,6 +859,35 @@
       ]
     },
     {
+      "id": "build-offline-driver",
+      "owner": "EGP-AUDIT-BUILD",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-tools/xmake/dependencies/tests/test_build_offline.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/dependencies/tests/test_build_offline.py",
+        "egp-tools/xmake/build/core.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {},
+      "notes": [
+        "1 test: the build driver (build/core.py) never calls the vendor runner with --fetch-dependencies."
+      ]
+    },
+    {
       "id": "managed-array-dispose",
       "owner": "EGP-Verify",
       "kind": "product-runtime-gate",
