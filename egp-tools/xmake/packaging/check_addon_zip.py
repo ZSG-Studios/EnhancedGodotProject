@@ -13,7 +13,9 @@ One line per result:
   b  per zip: the manifest's paths equal the expected list for its platform and mode;
   d  per zip: each descriptor has exactly one [libraries] line, for the zip's platform and mode,
      naming its own native; each addon with a native carries the godot-cpp licence text; no build
-     receipt, provenance or symbol file; no C# source with a CR byte;
+     receipt, provenance or symbol file; no C# source with a CR byte; each assembly in "built_per_mode"
+     is built in the configuration named for the zip's mode (one line per assembly, read from its
+     DebuggableAttribute), so a Debug assembly in a release zip cannot pass;
   c  per pair of manifests: debug against release of one platform, every path not in
      "differs_by_mode" has one sha256; Linux against Windows in one mode, every path not in
      "differs_by_platform" has one sha256.
@@ -34,6 +36,7 @@ MODES = ("debug", "release")
 DROPPED_NAMES = ("xmake-install-receipt.json", "xmake-shared-receipt.json", "friflo-provenance.json")
 DROPPED_SUFFIXES = ("composed-profile.json", ".pdb", ".debug", ".dbg", ".snupkg")
 SHOWN = 20  # lines of detail printed per result; the rest is counted
+DEBUGGING_MODES = {0x107: "Debug", 0x2: "Release"}  # DebuggableAttribute values that name a build configuration
 
 
 def real_path(pattern, expected, platform, mode):
@@ -99,12 +102,41 @@ def check_names(zip_path, listing, expected):
     return ok, {pattern: recorded[name] for name, pattern in wanted.items() if name in recorded}
 
 
+def built_configuration(data):
+    """Debug or Release, read from the assembly's DebuggableAttribute; UNKNOWN unless exactly one of the two occurs.
+
+    The attribute's blob is its length byte 0x08, the prolog 01 00, DebuggingModes as int32 little-endian, and
+    00 00 named arguments. 0x107 (DisableOptimizations set) is Debug, 0x2 is Release. Other blobs of the same
+    shape exist (Friflo.Engine.ECS has one reading 3), so only these two values count."""
+    found, start = set(), 0
+    while True:
+        at = data.find(b"\x08\x01\x00", start)
+        if at < 0 or at + 9 > len(data):
+            break
+        if data[at + 7:at + 9] == b"\x00\x00":
+            value = int.from_bytes(data[at + 3:at + 7], "little")
+            if value in DEBUGGING_MODES:
+                found.add(DEBUGGING_MODES[value])
+        start = at + 1
+    return found.pop() if len(found) == 1 else "UNKNOWN"
+
+
 def check_content(zip_path, listing, expected):
-    """d: what names and hashes do not show: descriptors, licence copies, dropped files, line endings."""
+    """d: what names and hashes do not show: descriptors, licence copies, dropped files, line endings,
+    and the build configuration of each assembly built per mode."""
     platform, mode = listing["platform"], listing["mode"]
     details = []
     with zipfile.ZipFile(zip_path) as archive:
         names = sorted(n for n in archive.namelist() if not n.endswith("/"))
+        per_mode = expected.get("built_per_mode")
+        if per_mode:
+            wanted = per_mode["configuration"][mode]
+            for name in per_mode["assemblies"]:
+                found = built_configuration(archive.read(name)) if name in names else "MISSING"
+                ok = found == wanted
+                print(f"     d {platform} {mode} {name.rsplit('/', 1)[-1]} {found} {'OK' if ok else 'FAIL, expected ' + wanted}")
+                if not ok:
+                    details.append(f"configuration: {name} is {found}, the {mode} zip needs {wanted}")
         descriptors = [n for n in names if n.endswith(".gdextension")]
         licences = set()
         for name in descriptors:

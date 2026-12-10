@@ -88,6 +88,22 @@ class CheckAddonZip(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertTrue(any(line.strip() == "extra: addons/extra.txt" for line in lines))
 
+    def test_assemblies_built_per_mode_must_match_the_zip_mode(self):
+        dll = "addons/gde_shared/csharp/GdeObject.cs"  # any listed path serves as the assembly in this small list
+        self.expected.write_text(json.dumps(dict(EXPECTED, built_per_mode={
+            "configuration": {"debug": "Debug", "release": "Release"}, "assemblies": [dll]})), encoding="utf-8")
+        blob = lambda modes: b"MZ\x00" + b"\x08\x01\x00" + modes.to_bytes(4, "little") + b"\x00\x00" + b"\x08\x01\x00\x03\x00\x00\x00\x00\x00"
+        debug_dll, release_dll = blob(0x107), blob(0x2)
+        code, lines = self.run_check([self.make("linux", "debug", changed={dll: debug_dll}),
+                                      self.make("linux", "release", changed={dll: debug_dll})])
+        self.assertIn("     d linux debug GdeObject.cs Debug OK", lines)
+        self.assertIn("     d linux release GdeObject.cs Debug FAIL, expected Release", lines)
+        self.assertTrue(any(line.startswith("FAIL d addons-linux-release.zip") for line in lines))
+        self.assertTrue(any(line.startswith("ok   d addons-linux-debug.zip") for line in lines))
+        self.assertEqual(check_addon_zip.built_configuration(release_dll), "Release")
+        self.assertEqual(check_addon_zip.built_configuration(debug_dll + release_dll), "UNKNOWN")
+        self.assertEqual(check_addon_zip.built_configuration(b"\x08\x01\x00\x03\x00\x00\x00\x00\x00"), "UNKNOWN")
+
 
 if __name__ == "__main__":
     unittest.main()
