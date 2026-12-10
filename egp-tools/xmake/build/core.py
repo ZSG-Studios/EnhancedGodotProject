@@ -315,11 +315,11 @@ class Build:
         receipt.ok("base")
 
         receipt.step("optional")
-        codes = [self.run(receipt, env, [sys.executable, "egp-tools/xmake/dependencies/runner.py", "fastnoise2", "--root",
-                                         self.src, "--jobs", jobs]),
-                 self.xmake_build(receipt, env, jobs, "egp-addon-glaze"),
+        # egp-vendor-fastnoise2 (a dependency of the addon) builds FastNoise2 for this platform from the cached,
+        # pinned FastSIMD archive; nothing here fetches or builds vendor sources on its own.
+        codes = [self.xmake_build(receipt, env, jobs, "egp-addon-glaze"),
                  self.xmake_build(receipt, env, jobs, "egp-addon-fastnoise2")]
-        self.need(receipt, "optional", codes == [0, 0, 0], f"runner, glaze and fastnoise2 exit codes {codes}")
+        self.need(receipt, "optional", codes == [0, 0], f"glaze and fastnoise2 exit codes {codes}")
         self.need(receipt, "optional", (addons / "gde_glaze").is_dir() and (addons / "gde_fastnoise2").is_dir())
         receipt.ok("optional")
 
