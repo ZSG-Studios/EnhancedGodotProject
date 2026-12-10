@@ -1176,6 +1176,42 @@
       ]
     },
     {
+      "id": "tooling-friflo-patch",
+      "owner": "EGP-AUDIT-TOOLING",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "{source}/egp-tools/xmake/managed/tests",
+        "-p",
+        "test_friflo_patch.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/managed/tests/test_friflo_patch.py",
+        "egp-tools/xmake/managed/metadata.py",
+        "egp-tools/xmake/managed/dotnet_contract.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {},
+      "notes": [
+        "Needs git on PATH and no network: the patch is built with git from a small CRLF/LF tree in a temporary work tree. Checks byte-exact apply to a copy, re-run keeps it, damaged copy fails, changed patch rebuilds, the targets file names the pin, a failing patch leaves no copy, patches apply in name order."
+      ]
+    },
+    {
       "id": "release-stage",
       "owner": "EGP-AUDIT-RELEASE",
       "kind": "source-check",
