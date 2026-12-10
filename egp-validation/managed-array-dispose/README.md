@@ -19,7 +19,7 @@ python3 -I -B egp-validation/managed-array-dispose/run.py \
 The expected request SHA is optional only when a parent broker/quality registry
 already pins the request artifact independently. The runner always records and
 rechecks raw request bytes. The host is the build home declared by `--host` (see `tests/host_identity.py`); `<root>` is the
-`root` it declares, `/work` in Dev-Linux;
+`root` it declares, `/work` in Dev-Linux and `C:\e` in Dev-Windows;
 request and output lie under its root, and the output must be fresh and contain `.egp-data`.
 
 ## Request inputs
