@@ -52,7 +52,7 @@ historical table above remains unchanged and is not the current build selection.
 | `egp-engine` | `641fa344fd5cc9ae999f5f9b6214b08f8d943fec` |
 | `egp-gde` | `71c2486cb72278dc75f2b9a15132e130b9a0ff66` |
 | `egp-gde/godot-cpp` | `2600a49a911c4a7447deed817a3d36071f199f1b` |
-| `egp-docs` | `7cc61c412c7198e54e51cada1774e0cc7065bd29` |
+| `egp-docs` | `0cb02b283d2a96dc5ce5f4c6c45d822d4725c41e` |
 | `egp-website` | `08884a14be98a5e01aae093901e64367129af6d8` |
 
 The current engine and CPP selections contain genuine official upstream history through
