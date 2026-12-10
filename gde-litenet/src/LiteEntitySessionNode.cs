@@ -304,14 +304,18 @@ public partial class LiteEntitySessionNode : Node, INetEventListener
         peer.Send(_writer, deliveryMethod);
     }
 
-    /// <summary>On a network client, sends a packet to the server as <see cref="SendPacket{T}"/> does; otherwise does nothing.</summary>
+    /// <summary>
+    /// On a network client, sends a packet to the server as <see cref="SendPacket{T}"/> does. When this node hosts,
+    /// or runs a direct local session, it does nothing.
+    /// </summary>
     /// <typeparam name="T">The packet class, as registered with <see cref="PacketProcessor"/>.</typeparam>
     /// <param name="packet">The packet to send.</param>
     /// <param name="deliveryMethod">How LiteNetLib delivers it.</param>
     public void SendPacketToServer<T>(T packet, DeliveryMethod deliveryMethod = DeliveryMethod.ReliableOrdered)
         where T : class, new()
     {
-        if (NetManager?.FirstPeer is { } serverPeer)
+        // On a server, FirstPeer is a client, not the server.
+        if (!IsServer && NetManager?.FirstPeer is { } serverPeer)
         {
             SendPacket(serverPeer, packet, deliveryMethod);
         }
