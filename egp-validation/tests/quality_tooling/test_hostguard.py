@@ -44,8 +44,11 @@ class HostGuardTests(unittest.TestCase):
             self.admission(platform=other)
 
     def test04_host_file_outside_its_root_rejected(self):
+        # The other root must exist: a missing root is refused earlier, for a different reason.
+        elsewhere = self.h.base / ('elsewhere-' + uuid.uuid4().hex)
+        elsewhere.mkdir(parents=True)
         with self.assertRaisesRegex(RuntimeError, 'under its own root'):
-            self.admission(root=str(self.h.base / 'elsewhere'))
+            self.admission(root=str(elsewhere))
 
     def test05_missing_host_file_rejected(self):
         with patch.object(fixtures, 'HOST', None):

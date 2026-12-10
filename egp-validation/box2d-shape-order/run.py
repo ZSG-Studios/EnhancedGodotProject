@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tests'))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # classify.py, also for a Python that does not add the script folder
 import host_identity
 from classify import classify
 

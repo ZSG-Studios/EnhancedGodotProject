@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import host_identity
 
 
