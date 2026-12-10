@@ -241,54 +241,6 @@
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
     {
-      "id": "engine-d3d12ma",
-      "owner": "vendor",
-      "source": "egp-engine/thirdparty/d3d12ma",
-      "source_sha256": "6df6d9f12881720da2ad704d083be73cc07dbb894ed9076fe43304370e4b3d30",
-      "file_count": 6,
-      "declared_upstream": [
-        "https://github.com/GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator"
-      ],
-      "declared_version": [
-        "3.1.0 (0fa62ed3a0a69b73230a8ec1faa752d4061c8dc8, 2026)"
-      ],
-      "backend": "embedded-source",
-      "integration_owner": "EGP-WORKER-1 engine native graph",
-      "patches": [
-        {
-          "path": "egp-engine/thirdparty/d3d12ma/patches/0001-mingw-support.patch",
-          "sha256": "b86c384e977d57a05536862de3a00ef0c2f45a1b1bcfc83bd6ffe26f85cd8873"
-        }
-      ],
-      "patch_notes": "Patches:\n\n- `0001-mingw-support.patch` ([GH-83452](https://github.com/godotengine/godot/pull/83452))\n\n",
-      "revision": null,
-      "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
-    },
-    {
-      "id": "engine-directx_headers",
-      "owner": "vendor",
-      "source": "egp-engine/thirdparty/directx_headers",
-      "source_sha256": "38f6a22f030b292e2a321d7c94c1d74ad9e7ff813dbbdd8c9b6328eba4af4e7f",
-      "file_count": 27,
-      "declared_upstream": [
-        "https://github.com/microsoft/DirectX-Headers"
-      ],
-      "declared_version": [
-        "git (25411c74bb9cc7c416b2ff01b3ad8a306811dfdd, 2025)"
-      ],
-      "backend": "embedded-source",
-      "integration_owner": "EGP-WORKER-1 engine native graph",
-      "patches": [
-        {
-          "path": "egp-engine/thirdparty/directx_headers/patches/0001-win7-8-dynamic-load.patch",
-          "sha256": "3902d9e40c4df6bf9d40049faca978526f312016e0d8ba390839eacb3243a6a7"
-        }
-      ],
-      "patch_notes": "Patches:\n\n- `0001-win7-8-dynamic-load.patch` ([GH-88496](https://github.com/godotengine/godot/pull/88496))\n\n",
-      "revision": null,
-      "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
-    },
-    {
       "id": "engine-doctest",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/doctest",
@@ -585,30 +537,6 @@
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
     {
-      "id": "engine-libbacktrace",
-      "owner": "vendor",
-      "source": "egp-engine/thirdparty/libbacktrace",
-      "source_sha256": "129850614b868b77261f8dca34fb5b0bffcd98dc16015c4a5b687015998a1435",
-      "file_count": 19,
-      "declared_upstream": [
-        "https://github.com/ianlancetaylor/libbacktrace"
-      ],
-      "declared_version": [
-        "git (4d2dd0b172f2c9192f83ba93425f868f2a13c553, 2022)"
-      ],
-      "backend": "embedded-source",
-      "integration_owner": "EGP-WORKER-1 engine native graph",
-      "patches": [
-        {
-          "path": "egp-engine/thirdparty/libbacktrace/patches/0001-big-files-support.patch",
-          "sha256": "a67016f6d6a9f8d20edee411fded206ad700ce1b2359a19e3fcf9c10be97b8d4"
-        }
-      ],
-      "patch_notes": "Patches:\n\n- `0001-big-files-support.patch` ([GH-100281](https://github.com/godotengine/godot/pull/100281))\n\n",
-      "revision": null,
-      "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
-    },
-    {
       "id": "engine-libjpeg-turbo",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/libjpeg-turbo",
@@ -876,66 +804,6 @@
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
     {
-      "id": "engine-metal-cpp",
-      "owner": "vendor",
-      "source": "egp-engine/thirdparty/metal-cpp",
-      "source_sha256": "ba4c84d8df5d6e538b918b7a8df2b54c8990e6abe55d0d36f32d11e70f6460c6",
-      "file_count": 142,
-      "declared_upstream": [
-        "https://developer.apple.com/metal/cpp/ (mirrored at https://github.com/apple/metal-cpp)"
-      ],
-      "declared_version": [
-        "26.0 (f567ed836e4cbb85788c42115a2682bbe68097ee, 2025)"
-      ],
-      "backend": "embedded-source",
-      "integration_owner": "EGP-WORKER-1 engine native graph",
-      "patches": [
-        {
-          "path": "egp-engine/thirdparty/metal-cpp/patches/0001-add-missing-apis.patch",
-          "sha256": "3ffe24bddc5936c56347c52a7bbf2850f20c00fd53b16a3316d70fc839dc802e"
-        },
-        {
-          "path": "egp-engine/thirdparty/metal-cpp/patches/0002-sharedptr-nil-safe-retain-release.patch",
-          "sha256": "371f8a0ea5df96826f7bfac1242aa2de8766859fdd60a987153f3f9f2b4a30ce"
-        }
-      ],
-      "patch_notes": "Patches:\n\n- `0001-add-missing-apis.patch` ([GH-114484](https://github.com/godotengine/godot/pull/114484))\n- `0002-sharedptr-nil-safe-retain-release.patch` ([GH-123439](https://github.com/godotengine/godot/pull/123439))\n\n",
-      "revision": null,
-      "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
-    },
-    {
-      "id": "engine-mingw-std-threads",
-      "owner": "vendor",
-      "source": "egp-engine/thirdparty/mingw-std-threads",
-      "source_sha256": "a80745990a9010a56d148108da9b4a949f59475d2d0d78c135ac9107ddf51651",
-      "file_count": 9,
-      "declared_upstream": [
-        "https://github.com/meganz/mingw-std-threads"
-      ],
-      "declared_version": [
-        "git (c931bac289dd431f1dd30fc4a5d1a7be36668073, 2023)"
-      ],
-      "backend": "embedded-source",
-      "integration_owner": "EGP-WORKER-1 engine native graph",
-      "patches": [
-        {
-          "path": "egp-engine/thirdparty/mingw-std-threads/patches/0001-disable-exceptions.patch",
-          "sha256": "65b224142f9fdde85f6e92d06a47544f757faa54a2db226c0ca24bba6316dc98"
-        },
-        {
-          "path": "egp-engine/thirdparty/mingw-std-threads/patches/0002-clang-std-replacements-leak.patch",
-          "sha256": "300c8d70677933d11e709fec29df5c738c54ccce8a0d75ce63f613eae998de08"
-        },
-        {
-          "path": "egp-engine/thirdparty/mingw-std-threads/patches/0003-explicit-includes.patch",
-          "sha256": "760be01844eb23465145d53eae891bd8f668514674fba96ca22245d990ce1e2e"
-        }
-      ],
-      "patch_notes": "Patches:\n\n- `0001-disable-exceptions.patch` ([GH-85039](https://github.com/godotengine/godot/pull/85039))\n- `0002-clang-std-replacements-leak.patch` ([GH-85208](https://github.com/godotengine/godot/pull/85208))\n- `0003-explicit-includes.patch` ([GH-111767](https://github.com/godotengine/godot/pull/111767))\n\n",
-      "revision": null,
-      "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
-    },
-    {
       "id": "engine-minizip",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/minizip",
@@ -1028,42 +896,6 @@
         }
       ],
       "patch_notes": "Patches:\n\n- `0001-remove-unused-save-features.patch` ([GH-113965](https://github.com/godotengine/godot/pull/113965))\n\n",
-      "revision": null,
-      "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
-    },
-    {
-      "id": "engine-offset_allocator",
-      "owner": "vendor",
-      "source": "egp-engine/thirdparty/offset_allocator",
-      "source_sha256": "d2c1215073a560ad6419cec3bdb0a7faef7a139c35041bb49bd7ab7223daadc6",
-      "file_count": 8,
-      "declared_upstream": [
-        "https://github.com/sebbbi/OffsetAllocator"
-      ],
-      "declared_version": [
-        "git (3610a7377088b1e8c8f1525f458c96038a4e6fc0, 2023)"
-      ],
-      "backend": "embedded-source",
-      "integration_owner": "EGP-WORKER-1 engine native graph",
-      "patches": [
-        {
-          "path": "egp-engine/thirdparty/offset_allocator/patches/0001-fix-allocation-count-tracking.patch",
-          "sha256": "372febc09a47fb26b2aefa4ef2fead0bbc1d1e42212835ac33c29d6245e2189e"
-        },
-        {
-          "path": "egp-engine/thirdparty/offset_allocator/patches/0002-fix-16-bit-node-indices.patch",
-          "sha256": "6d54c4180f86acf53d02bbe40e5ddcc24255a71b776ec2c765d114cbec00e931"
-        },
-        {
-          "path": "egp-engine/thirdparty/offset_allocator/patches/0003-fix-maximum-allocation-size.patch",
-          "sha256": "2ef745a9603a21ed186a9340a5a8337e6198fe69e9e630dd7f1effee89f49b22"
-        },
-        {
-          "path": "egp-engine/thirdparty/offset_allocator/patches/0004-add-header-guard.patch",
-          "sha256": "822314c8f7ff1cb9bcb4a45f5ad021fdee939734df54e196fbe1cf0e1f871207"
-        }
-      ],
-      "patch_notes": "Patches:\n\n- `0001-fix-allocation-count-tracking.patch` ([GH-121392](https://github.com/godotengine/godot/pull/121392))\n- `0002-fix-16-bit-node-indices.patch` ([GH-121392](https://github.com/godotengine/godot/pull/121392))\n- `0003-fix-maximum-allocation-size.patch` ([GH-121392](https://github.com/godotengine/godot/pull/121392))\n- `0004-add-header-guard.patch` ([GH-121392](https://github.com/godotengine/godot/pull/121392))\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -1228,25 +1060,6 @@
       ],
       "declared_version": [
         "git (71c806a838bdd7d517df19192a20f0c61b3ca29d, 2013)"
-      ],
-      "backend": "embedded-source",
-      "integration_owner": "EGP-WORKER-1 engine native graph",
-      "patches": [],
-      "patch_notes": "",
-      "revision": null,
-      "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
-    },
-    {
-      "id": "engine-spirv-cross",
-      "owner": "vendor",
-      "source": "egp-engine/thirdparty/spirv-cross",
-      "source_sha256": "5c8200478cb1bd1004c105f4feef587097436c1e6bf73be833b1ace44bdc072d",
-      "file_count": 30,
-      "declared_upstream": [
-        "https://github.com/KhronosGroup/SPIRV-Cross"
-      ],
-      "declared_version": [
-        "vulkan-sdk-1.4.335.0 (fb0c1a307cca4b4a9d891837bf4c44d17fe2d324, 2025)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
