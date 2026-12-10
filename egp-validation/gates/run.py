@@ -251,18 +251,21 @@ def command_parity(args):
     bad = 0
     for gate in registry["gates"]:
         cells = []
+        optional = gate.get("required") is False
         for platform in platforms:
             if platform in registry["host_platforms"] and gate["scope"] != platform:
                 cells.append("")
                 continue
             if gate["scope"] in registry["host_platforms"] and platform != gate["scope"]:
                 cells.append("N/A: " + gate.get("na", {}).get(platform, "no written reason"))
-                bad += 0 if gate.get("na", {}).get(platform) else 1
+                bad += 0 if optional or gate.get("na", {}).get(platform) else 1
                 continue
             state, note = cell_for(gate, platform, rows, by_id)
-            bad += state in ("FAIL", "NOT RUN", "MISSING")
+            if optional and state == "MISSING":
+                state, note = "optional", "not run"
+            bad += (not optional) and state in ("FAIL", "NOT RUN", "MISSING")
             cells.append(f"{state}: {note}" if note else state)
-        print(f"| {gate['id']} | " + " | ".join(cells) + " |")
+        print(f"| {gate['id']}{' (optional)' if optional else ''} | " + " | ".join(cells) + " |")
     print(f"\nPARITY {'OK' if not bad else 'NOT OK'}: {bad} cell(s) that are FAIL, NOT RUN or MISSING")
     return 1 if bad else 0
 
