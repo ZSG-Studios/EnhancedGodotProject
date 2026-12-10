@@ -10,7 +10,6 @@ param(
     [string]$EvidencePath,
     [string]$RuntimeApiPath,
     [switch]$RequireRuntimeBinary,
-    [ValidateSet('base','supported')][string]$Profile = 'supported',
     [ValidateSet('linux','windows')][string]$Platform = 'windows',
     [ValidateSet('debug','release')][string]$Mode = 'debug',
     [ValidateSet('editor','export')][string]$NativeContext = 'editor',
@@ -90,7 +89,7 @@ $modules = @{}
 $addons = @{}
 foreach ($row in $catalog.modules) {
     if ($row.id -cnotmatch '^[a-z][a-z0-9-]*$' -or $modules.ContainsKey($row.id) -or
-        $row.tier -cnotin 'base','optional' -or $row.suite -cnotin 'matrix','standalone') {
+        $row.tier -cne 'base' -or $row.suite -cnotin 'matrix','standalone') {
         throw "Invalid coverage module '$($row.id)'."
     }
     $modules.Add($row.id,$row)
@@ -214,7 +213,7 @@ if (!$runtimeRecords.Count) { $problems.Add('Missing loaded ClassDB extension AP
 $scenarios = @{}
 foreach ($module in $catalog.modules) {
     $id = $module.id
-    $inScope = $Profile -eq 'supported' -or $module.tier -eq 'base'
+    $inScope = $true  # the gate checks every catalog row: no profile leaves an addon out
     $entry = $registrations[$module.case]
     $registered = if ($module.suite -eq 'matrix') {
         $entry -and (Test-Path -LiteralPath (Join-Path $fixtureRoot ($entry.scene -replace '^res://','')) -PathType Leaf)
@@ -263,11 +262,10 @@ $resolved = foreach ($record in $records) {
     $module = $record.module ?? (Resolve-Module $record.path)
     $scenario = $scenarios[$module]
     $claim = $claims[$id]
-    $state = if (!$scenario) { 'unclassified' } elseif (!$scenario.in_scope) { 'out-of-profile' } else { 'missing' }
+    $state = if (!$scenario) { 'unclassified' } else { 'missing' }
     $reason = switch ($state) {
         missing { 'No accepted behavioral assertion for this exact member.' }
         unclassified { 'No reviewed module owner matches this surface.' }
-        out-of-profile { 'Optional coverage is outside the selected base profile.' }
     }
     if ($state -eq 'missing' -and $claim) {
         $reason = $claim.reason
@@ -335,7 +333,7 @@ foreach ($scenario in $scenarios.Values | Where-Object in_scope) {
 $counts = [ordered]@{}
 foreach ($group in $resolved | Group-Object {$_.status}) { $counts[$group.Name] = $group.Count }
 [ordered]@{
-    version=1; profile=$Profile; platform=$Platform; mode=$Mode; native_context=$NativeContext; precision=$Precision; counts=$counts; problems=@($problems.ToArray())
+    version=1; profile='all'; platform=$Platform; mode=$Mode; native_context=$NativeContext; precision=$Precision; counts=$counts; problems=@($problems.ToArray())
     modules=@($scenarios.Values | Sort-Object {$_.id}); members=@($resolved)
 } | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $OutputPath -Encoding utf8
 $counts | ConvertTo-Json -Compress

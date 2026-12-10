@@ -38,7 +38,7 @@
       "addon": "gde_fastnoise2",
       "case": "fastnoise2",
       "suite": "matrix",
-      "tier": "optional",
+      "tier": "base",
       "runtime_class": "^FastNoise2Generator$"
     },
     {
@@ -67,7 +67,7 @@
       "addon": "gde_glaze",
       "case": "glaze",
       "suite": "matrix",
-      "tier": "optional",
+      "tier": "base",
       "runtime_class": "^Glaze(?:JSON|BEVE|Query)$",
       "evidence_cases": [
         "glaze-codec",

@@ -42,7 +42,6 @@ $modules = foreach ($module in $catalog.modules | Sort-Object id) {
         [ordered]@{
             module=$module.id; tier=$module.tier; surface=$surfaceNames[$surface]; total=$records.Count
             verified=@($records | Where-Object status -eq 'verified').Count; missing=$missing.Count
-            outside_profile=@($records | Where-Object status -eq 'out-of-profile').Count
             unsupported=@($records | Where-Object status -eq 'unsupported').Count
             sample_missing=@($missing | Select-Object -First 8 -ExpandProperty id)
         }
