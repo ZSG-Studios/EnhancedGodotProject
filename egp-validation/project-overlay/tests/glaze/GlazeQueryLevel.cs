@@ -11,12 +11,10 @@ public partial class GlazeQueryLevel : Node
 
     public override void _Ready() => EgpTestHarness.RunReplicated(this, "glaze-query", context =>
     {
-        if (!ClassDB.ClassExists("GlazeJSON"))
-            context.Skip("GlazeJSON is unavailable.");
+        context.Require(ClassDB.ClassExists("GlazeJSON"), "GlazeJSON is installed");
 
         using var codec = ClassDB.Instantiate("GlazeJSON").AsGodotObject();
-        if (!codec.HasMethod("select_pointer"))
-            context.Skip("The installed Glaze addon predates the JSON query methods.");
+        context.Require(codec.HasMethod("select_pointer"), "the installed Glaze addon has the JSON query methods");
 
         using Variant escaped = codec.Call("select_pointer", Document, "/a~1b/~0");
         context.Check("pointer unescapes keys and preserves long.MaxValue", escaped.VariantType == Variant.Type.Int &&

@@ -24,6 +24,13 @@ public static class OwnershipCases
         public Node Node => (Node)Native;
     }
 
+    // A disposed wrapper drops its native reference: reading Native then throws ObjectDisposedException.
+    private static bool IsReleased(GdeObject wrapper)
+    {
+        try { _ = wrapper.Native; return false; }
+        catch (ObjectDisposedException) { return true; }
+    }
+
     public static async Task Run(Node owner, Func<Task> nextFrame, Action<string, bool> check)
     {
         // Two independent views must not dispose the cached singleton wrapper.
@@ -33,7 +40,7 @@ public static class OwnershipCases
         check("ownership.singleton.alias-control", ReferenceEquals(first.Native, second.Native));
         first.Dispose();
         first.Dispose();
-        check("ownership.borrowed.dispose-idempotent", first.IsDisposed && first.Native == null);
+        check("ownership.borrowed.dispose-idempotent", first.IsDisposed && IsReleased(first));
         check("ownership.singleton.alias-survives", GodotObject.IsInstanceValid(second.Native));
         if (GodotObject.IsInstanceValid(second.Native))
             check("ownership.singleton.remains-callable", second.Native.HasMethod("space_create"));
@@ -45,7 +52,7 @@ public static class OwnershipCases
         check("ownership.owned.initially-valid", GodotObject.IsInstanceValid(ownedNative));
         owned.Dispose();
         owned.Dispose();
-        check("ownership.owned.disposed", owned.IsDisposed && owned.Native == null &&
+        check("ownership.owned.disposed", owned.IsDisposed && IsReleased(owned) &&
             !GodotObject.IsInstanceValid(ownedNative));
 
         // A borrowed scene Node remains caller-owned and can still be freed by its owner.
@@ -75,7 +82,7 @@ public static class OwnershipCases
             ulong unattachedId = Remember(unattached.Node);
             unattached.Dispose();
             unattached.Dispose();
-            check("ownership.owned-node-unparented.queued", unattached.IsDisposed && unattached.Native == null &&
+            check("ownership.owned-node-unparented.queued", unattached.IsDisposed && IsReleased(unattached) &&
                 LiveNode(unattachedId)?.IsQueuedForDeletion() == true);
             await Drain();
             check("ownership.owned-node-unparented.gone-after-drain", LiveNode(unattachedId) == null);
@@ -88,7 +95,7 @@ public static class OwnershipCases
             parent.AddChild(attached.Node); // Parenting retains wrapper ownership.
             attached.Dispose();
             attached.Dispose();
-            check("ownership.owned-node-parented.queued", attached.IsDisposed && attached.Native == null &&
+            check("ownership.owned-node-parented.queued", attached.IsDisposed && IsReleased(attached) &&
                 LiveNode(attachedId)?.IsQueuedForDeletion() == true);
             await Drain();
             check("ownership.owned-node-parented.gone-after-drain", LiveNode(attachedId) == null);
@@ -119,14 +126,14 @@ public static class OwnershipCases
             check("ownership.parent-destroyed.child-gone", LiveNode(earlyId) == null);
             early.Dispose();
             early.Dispose();
-            check("ownership.parent-destroyed.dispose-safe", early.IsDisposed && early.Native == null);
+            check("ownership.parent-destroyed.dispose-safe", early.IsDisposed && IsReleased(early));
 
             var queued = new OwnedNode();
             ulong queuedId = Remember(queued.Node);
             queued.Node.QueueFree();
             queued.Dispose();
             queued.Dispose();
-            check("ownership.already-queued.dispose-safe", queued.IsDisposed && queued.Native == null &&
+            check("ownership.already-queued.dispose-safe", queued.IsDisposed && IsReleased(queued) &&
                 LiveNode(queuedId)?.IsQueuedForDeletion() == true);
             await Drain();
             check("ownership.already-queued.gone-after-drain", LiveNode(queuedId) == null);

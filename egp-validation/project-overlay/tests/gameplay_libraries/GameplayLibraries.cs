@@ -12,8 +12,6 @@ public static class GameplayLibraries
 {
     public static string[] ScenarioIds => ["limboai", "opus", "glaze", "fastnoise2"];
 
-    public static bool IsOptional(string scenario) => scenario is "glaze" or "fastnoise2";
-
     public static bool IsAvailable(string scenario) => scenario switch
     {
         "limboai" => Engine.HasSingleton("LimboUtility") && ClassDB.ClassExists("LimboHSM"),
@@ -32,7 +30,7 @@ public static class GameplayLibraries
     {
         if (!IsAvailable(scenario))
         {
-            if (!IsOptional(scenario)) check($"{scenario} required addon is available", false);
+            check($"{scenario} addon is available", false);
             return "unavailable";
         }
         return scenario switch

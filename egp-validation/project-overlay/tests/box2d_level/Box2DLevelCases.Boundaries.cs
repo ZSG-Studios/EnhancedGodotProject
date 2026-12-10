@@ -169,7 +169,8 @@ internal sealed partial class Box2DLevelCases
             var server = Engine.GetSingleton("PhysicsServer2D");
             server.Call("body_set_user_data", mover, 703).Dispose();
             PhysicsServer2D.BodySetState(mover, PhysicsServer2D.BodyState.LinearVelocity, Vector2.Right * 180);
-            Box2DRollbackApi.GetInstance().SpaceStep(space, Step);
+            (Box2DRollbackApi.GetInstance() ?? throw new InvalidOperationException("The Box2D rollback API is required."))
+                .SpaceStep(space, Step);
             var records = server.Call("space_get_body_move_events", space).AsGodotArray();
             _check("Godot bodies: user data survives a manual space step", server.Call("body_get_user_data", mover).AsInt32() == 703);
             bool reported = false;

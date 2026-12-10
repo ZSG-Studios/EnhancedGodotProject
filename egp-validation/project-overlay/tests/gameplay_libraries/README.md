@@ -19,8 +19,8 @@ checks its in-process client connection.
 .\egp-tools\run-test-matrix.ps1 -Case limboai,opus,glaze,fastnoise2 -Seed 1729
 ```
 
-LimboAI and Opus are required. Glaze and FastNoise2 skip when their
-extension classes are unavailable.
+All four libraries are required. A scenario whose extension classes are
+unavailable fails; none is skipped.
 
 ## Local debugger check
 

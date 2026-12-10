@@ -25,7 +25,7 @@ workspace root with the matching addon DLLs and C# wrappers installed in
 The default run starts local, listen-server and dedicated-server cases with
 LiteNet clients in the network modes. Use `-Mode local` for a headless
 single-process pass. With all four addons installed, expect 24 passes and
-zero skips. Base intentionally skips Glaze and FastNoise2 cases.
+zero skips. Every addon is required: a case whose addon is missing fails.
 Use `-RequireAddonCoverage` with the full matrix to verify that every
 installed addon manifest maps to a case. Use a separate project copy when
 switching addon DLL configurations. The scoped [contract manifest](matrix.json) and
@@ -103,7 +103,7 @@ container I/O, `OpusHead` and `OpusTags` have no public addon binding.
 & $engine --headless --path $testProject --log-file (Join-Path $logs 'opus-errors.log') res://tests/addon_contracts/test_opus_errors.tscn -- --egp-run=opus-errors
 ```
 
-## Optional addon audit
+## Glaze and FastNoise2 audit
 
 | Addon | Exercised Godot members | Additional coverage and boundaries |
 | --- | --- | --- |

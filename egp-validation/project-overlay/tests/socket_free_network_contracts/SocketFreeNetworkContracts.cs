@@ -65,8 +65,7 @@ public partial class SocketFreeNetworkContracts : Node
 
     private async Task Run(EgpTestContext context)
     {
-        if (context.Role != EgpTestRole.Local)
-            context.Skip("This fixture is local and opens no sockets.");
+        context.Require(context.Role == EgpTestRole.Local, "the socket-free fixture runs in the local role");
         CheckTransportGuards(context);
         CheckCodec(context);
         CheckBoxLnState(context);

@@ -13,8 +13,7 @@ public partial class GlazeCodecLevel : Node
 
     public override void _Ready() => EgpTestHarness.RunReplicated(this, "glaze-codec", context =>
     {
-        if (!ClassDB.ClassExists("GlazeBEVE"))
-            context.Skip("GlazeBEVE is unavailable in this addon installation.");
+        context.Require(ClassDB.ClassExists("GlazeBEVE") && ClassDB.ClassExists("GlazeJSON"), "Glaze addon classes are installed");
 
         using var json = ClassDB.Instantiate("GlazeJSON").AsGodotObject();
         using var beve = ClassDB.Instantiate("GlazeBEVE").AsGodotObject();

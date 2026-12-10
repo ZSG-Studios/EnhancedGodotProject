@@ -14,8 +14,7 @@ public partial class AddonFeatureSmoke : Node
 
     public override void _Ready() => EgpTestHarness.Run(this, Feature, async context =>
     {
-        if (context.Role != EgpTestRole.Local)
-            context.Skip("This addon feature fixture requires a local role.");
+        context.Require(context.Role == EgpTestRole.Local, "the addon feature fixture runs in the local role");
         await context.NextFrame();
         switch (Feature)
         {
@@ -30,12 +29,14 @@ public partial class AddonFeatureSmoke : Node
     private void VerifyLimboDebugger(EgpTestContext context)
     {
         context.Require(GameplayLibraries.IsAvailable("limboai"), "LimboAI is installed");
-        if (!LimboBehaviorTreeView.IsAvailable)
-        {
-            if (Array.Exists(OS.GetCmdlineUserArgs(), arg => arg == "--require-editor-tools"))
-                context.Require(false, "the installed LimboAI build provides its debugger control");
-            context.Skip("LimboAI debugger control is unavailable in the installed build.");
-        }
+        // The debugger control is editor tooling: the debug LimboAI build registers it and the release
+        // build leaves it out, so its presence must match the running build; it is never optional.
+        bool expected = OS.IsDebugBuild() || Array.Exists(OS.GetCmdlineUserArgs(), arg => arg == "--require-editor-tools");
+        context.Require(LimboBehaviorTreeView.IsAvailable == expected, expected
+            ? "the installed LimboAI build provides its debugger control"
+            : "the release LimboAI build leaves out its editor-only debugger control");
+        if (!expected)
+            return;
         context.Check("LimboAI editor plugin class is registered", ClassDB.ClassExists("LimboAIEditorPlugin"));
         var tree = new BehaviorTree();
         var task = new BTWaitTicks { NumTicks = 1 };

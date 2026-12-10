@@ -19,8 +19,8 @@ $validationProject = pwsh -File egp-tools/stage-validation-project.ps1 -SkipImpo
 
 Use an isolated test runner for listen and dedicated modes.
 
-The matrix treats Glaze as optional. Check the summary for passed tests when
-verifying an installation that should include Glaze.
+Glaze is a required addon. The `glaze`, `glaze-codec` and `glaze-query` cases
+fail, not skip, when its classes or JSON query methods are missing.
 
 ## Opt-in variant wire regression
 

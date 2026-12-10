@@ -23,12 +23,9 @@ public partial class GameplayLibraryLevel : Node
         EgpTestHarness.RunReplicated(this, Scenario, async context =>
         {
             await context.NextFrame();
-            if (GameplayLibraries.IsOptional(Scenario) && !GameplayLibraries.IsAvailable(Scenario))
-            {
-                if (_result != null) _result.Text = "Optional addon unavailable";
-                context.Skip($"{Scenario} optional addon unavailable");
-                return "unavailable";
-            }
+            bool available = GameplayLibraries.IsAvailable(Scenario);
+            if (!available && _result != null) _result.Text = "Addon unavailable";
+            context.Require(available, $"{Scenario} addon is installed");
 
             int passed = 0, failed = 0;
             string outcome = GameplayLibraries.Run(this, Scenario, context.Seed, (name, ok) =>
