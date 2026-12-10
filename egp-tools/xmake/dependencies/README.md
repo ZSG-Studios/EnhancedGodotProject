@@ -68,8 +68,10 @@ those pins; nothing is extracted by hand.
   the complete tree, and writes the provenance receipt. It then builds as usual.
   With no archive in the cache it stops before configure and names the path,
   URL and digest it needs. It never downloads.
-  The build driver (`egp-tools/xmake/build/core.py`) runs this offline form,
-  and the container preflight checks each archive-pinned dependency in
+  The build driver (`egp-tools/xmake/build/core.py`) does not call
+  `runner.py`: the `egp-vendor-fastnoise2` xmake target builds through the
+  adapter for the host platform and takes this offline path. The container
+  preflight checks each archive-pinned dependency in
   `inventory.json` for its cached archive and pinned sha256 instead of
   checking that GitHub is reachable.
 - **Fetch (the one networked command).** Run this once on a host with network
