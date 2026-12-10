@@ -1,5 +1,6 @@
 """Linux x86_64 adapter for the EGP build driver: only what the platform forces. Standard library only."""
 import os
+import re
 import subprocess
 
 NAME = "linux"
@@ -53,6 +54,7 @@ def first_line(command, env):
         out = subprocess.run(command, capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL).stdout
     except OSError as error:
         return f"{command[0]}: {error}"
+    out = re.sub(r"\x1b\[[0-9;]*m", "", out)  # some tools colour their version line
     return (out.strip().splitlines() or ["?"])[0].strip()
 
 
