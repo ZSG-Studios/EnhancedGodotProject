@@ -4,10 +4,13 @@ warning suppression in the tree the build compiles.
 Server: python -B THIS -v   (needs git and the pinned egp-gde/gde-fastnoise2/FastNoise2 checkout)
 """
 import importlib.util
+import io
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 
@@ -21,6 +24,15 @@ from recipes import optional  # noqa: E402
 
 SUPPRESSION = re.compile(r'/wd\d+|-Wno-[A-Za-z0-9-]+|(?<![A-Za-z0-9_-])-w(?![A-Za-z0-9_-])|#\s*pragma\s+warning\s*\(\s*disable'
                          r'|#\s*pragma\s+(?:GCC|clang)\s+diagnostic\s+ignored')
+
+
+def pinned_tree(source, destination):
+    """The committed bytes of the pinned checkout (git archive HEAD), as a build checkout holds them; a workstation
+    checkout made with core.autocrlf=true has CRLF files that the build's pinned source hash already rejects."""
+    destination.mkdir(parents=True)
+    archive = subprocess.run(['git', '-C', str(source), 'archive', '--format=tar', 'HEAD'], capture_output=True, check=True)
+    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
+        tar.extractall(destination, filter='data')
 
 
 def suppressions(tree):
@@ -52,12 +64,12 @@ class VendorPatchTests(unittest.TestCase):
             runner.recipe_patches({'patches': ['patches/fastnoise2/none.patch']})
 
     def test_patch_removes_every_suppression_and_leaves_the_pinned_tree_alone(self):
-        self.assertTrue(suppressions(self.source / 'src') + suppressions(self.source / 'include'),
-                        'the pinned tree is expected to carry the suppressions the patch removes')
         before = (self.source / 'src/CMakeLists.txt').read_bytes()
         with tempfile.TemporaryDirectory() as temp:
             snapshot = Path(temp) / 'source'
-            shutil.copytree(self.source, snapshot, ignore=shutil.ignore_patterns('.git'))
+            pinned_tree(self.source, snapshot)
+            self.assertTrue(suppressions(snapshot / 'src') + suppressions(snapshot / 'include'),
+                            'the pinned tree is expected to carry the suppressions the patch removes')
             commands = []
             with open(Path(temp) / 'patch.log', 'w+', encoding='utf-8') as log:
                 runner.apply_patches(snapshot, runner.recipe_patches(self.recipe), log, commands)
