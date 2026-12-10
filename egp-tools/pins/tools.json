@@ -95,6 +95,13 @@
                                 "version":  "26.2.8",
                                 "note":  "Software Vulkan (lavapipe) for tests. Linux: Fedora package, same by check. Windows: windows.lavapipe below."
                             },
+                   "accesskit_c":  {
+                                       "version":  "0.23.1",
+                                       "note":  "Prebuilt static accesskit-c for the AccessKit screen-reader driver, the archive upstream Godot's misc/scripts/install_accesskit.py fetches. One zip for both platforms: lib/windows/x86_64/msvc/static and lib/linux/x86_64/static. Extract it and pass its top folder as --egp_accesskit_sdk (or EGP_ACCESSKIT_SDK); the build checks its include/accesskit.h against egp-engine/thirdparty/accesskit (sha1 300e20f908da029fc1e3ffa37bc0d2e06adc4334, upstream's 0.23.1 marker).",
+                                       "url":  "https://github.com/godotengine/godot-accesskit-c-static/releases/download/0.23.1/accesskit-c-0.23.1.zip",
+                                       "bytes":  null,
+                                       "sha256":  null
+                                   },
                    "vulkan_sdk_tag":  "vulkan-sdk-1.4.363.0"
                },
     "linux":  {

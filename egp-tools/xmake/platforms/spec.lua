@@ -56,6 +56,31 @@ function describe(plat, arch, engine, generated, opts)
         s.cxflags = {"/utf-8", "/bigobj"}
 
     end
+    -- AccessKit screen-reader driver (drivers/accesskit), as upstream Godot builds it on Windows and Linux: the
+    -- in-tree header (thirdparty/accesskit, 0.23.1) and the prebuilt static accesskit-c of the same version
+    -- (egp-tools/pins/tools.json, common.accesskit_c). Never turned off silently: a missing SDK, or one whose
+    -- header differs from the in-tree one, stops the build.
+    -- Only the engine and contract targets pass accesskit; vendor groups do not need the driver.
+    if opts.accesskit == true then
+        local sdk = opts.accesskit_sdk
+        assert(sdk and sdk ~= "", "The AccessKit driver is on: set --egp_accesskit_sdk (or EGP_ACCESSKIT_SDK) to the extracted accesskit-c SDK pinned in egp-tools/pins/tools.json (common.accesskit_c)")
+        local sdk_header = path.join(sdk, "include/accesskit.h")
+        assert(os.isfile(sdk_header), "Not an accesskit-c SDK (no include/accesskit.h): " .. sdk)
+        local function text(file) return (io.readfile(file):gsub("\r\n", "\n")) end
+        assert(text(sdk_header) == text(path.join(input_root, "thirdparty/accesskit/include/accesskit.h")),
+               "The accesskit-c SDK header differs from thirdparty/accesskit/include/accesskit.h (0.23.1): " .. sdk)
+        local libdir = path.join(sdk, plat == "windows" and "lib/windows/x86_64/msvc/static" or "lib/linux/x86_64/static")
+        assert(os.isdir(libdir), "The accesskit-c SDK has no static library for this platform: " .. libdir)
+        table.insert(s.defines, "ACCESSKIT_ENABLED")
+        table.insert(s.includedirs, path.join(engine, "thirdparty/accesskit/include"))
+        s.linkdirs = {libdir}
+        s.static_links = {"accesskit"}
+        if plat == "windows" then
+            -- Upstream platform/windows/detect.py adds these with the library; the others it names are linked already.
+            for _, name in ipairs({"runtimeobject", "propsys", "userenv"}) do table.insert(s.links, name) end
+        end
+        s.accesskit = true
+    end
     return s
 end
 
