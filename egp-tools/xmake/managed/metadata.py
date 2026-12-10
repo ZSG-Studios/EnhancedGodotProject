@@ -915,18 +915,33 @@ def tree_rows(root):
     return rows
 
 
-def friflo_patch(a, pristine, patched):
+def friflo_patches(root, tests=False):
+    """The product's Friflo patches in application order (upstream-patches/*.patch), then with tests=True the
+    test-only patches (upstream-patches/tests/*.patch), which the shipped addon never receives."""
+    patches = sorted((root / FRIFLO_PATCHES).glob("*.patch"))
+    if not patches:
+        raise RuntimeError(f"No Friflo patches in {root / FRIFLO_PATCHES}")
+    if tests:
+        extra = sorted((root / FRIFLO_PATCHES / "tests").glob("*.patch"))
+        if not extra:
+            raise RuntimeError(f"--tests given but no test patches in {root / FRIFLO_PATCHES / 'tests'}")
+        patches += extra
+    return patches
+
+
+def friflo_patch(a, pristine, patched, tests=False, receipt_path=None):
     """Apply every EGP patch to a fresh copy of the verified Friflo export; the export itself stays pristine.
 
     The copy is rebuilt only when its inputs (pristine tree, patch files, pin) change. When they are unchanged,
     the copy must still hold exactly the recorded patched files: a changed copy is damage and fails.
+    The product build and the vendor test gates (patch-source --tests) both use this one patch step.
     """
     pristine, patched = Path(pristine), Path(patched)
-    patches = sorted((a.root / FRIFLO_PATCHES).glob("*.patch"))
+    patches = friflo_patches(a.root, tests)
     command = ["git", "-c", "core.autocrlf=false", "apply", "--whitespace=nowarn"]
     inputs = {"revision": FRIFLO_REV, "pristine": tree_rows(pristine), "command": command,
               "patches": [{"path": p.relative_to(a.root).as_posix(), "sha256": sha(p)} for p in patches]}
-    receipt_path = a.out / "friflo-patch-receipt.json"
+    receipt_path = Path(receipt_path) if receipt_path else a.out / "friflo-patch-receipt.json"
     if patched.exists():
         receipt = json.loads(receipt_path.read_text()) if receipt_path.is_file() else {}
         if {k: receipt.get(k) for k in inputs} == inputs:
@@ -960,6 +975,23 @@ def friflo_patch(a, pristine, patched):
     staging.rename(patched)
     record(receipt_path, receipt)
     return receipt
+
+
+def patch_source(a):
+    """patch-source: the product's patch step on a scratch copy, for the vendor test gates.
+
+    Copies --source (a pristine export at the pin) to --dest, applies upstream-patches/*.patch and, with --tests,
+    upstream-patches/tests/*.patch, and writes <dest>.patch-receipt.json (patch sha256s, patched tree)."""
+    if a.module != "friflo-ecs":
+        raise RuntimeError("patch-source supports --module friflo-ecs only")
+    if not a.source or not a.dest:
+        raise RuntimeError("patch-source needs --source and --dest")
+    source = Path(a.source).resolve()
+    dest = output(a.root, a.dest, a.data_root)
+    if not source.is_dir():
+        raise RuntimeError(f"--source is not a folder: {source}")
+    receipt = friflo_patch(a, source, dest, tests=a.tests, receipt_path=dest.with_name(dest.name + ".patch-receipt.json"))
+    print(json.dumps({"dest": str(dest), "patches": [p["path"] for p in receipt["patches"]], "result": receipt["result"]}))
 
 
 def verify_friflo_patch(a):
@@ -1399,7 +1431,7 @@ def main():
     p.add_argument("action", choices=["bundle-friflo", "capture-editor", "prepare-sdk", "mark-glue", "reset-glue", "collect-api", "collect-sdk", "nuget",
                                      "prepare-bundled-sdk", "prepare-consumer", "check-consumer", "prepare-tool", "prepare-addon",
                                      "install-addon", "prepare-inspector", "compare", "run", "verify-friflo", "mark-project-import", "prepare-import",
-                                     "prepare-tests", "qualify-test-packages", "collect-tests", "seed-packages"])
+                                     "prepare-tests", "qualify-test-packages", "collect-tests", "seed-packages", "patch-source"])
     p.add_argument("--root", type=Path, required=True)
     p.add_argument("--data-root", type=Path)
     p.add_argument("--out", type=Path, required=True)
@@ -1416,6 +1448,9 @@ def main():
     p.add_argument("--friflo-archive-sha256")
     p.add_argument("--package-source", action="append", type=Path)
     p.add_argument("--offline", action="store_true")
+    p.add_argument("--source", type=Path)
+    p.add_argument("--dest", type=Path)
+    p.add_argument("--tests", action="store_true")
     p.add_argument("--bundle-receipt", type=Path)
     p.add_argument("--bundle-output", type=Path)
     p.add_argument("--import-log", type=Path)
