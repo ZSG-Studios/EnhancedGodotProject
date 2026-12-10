@@ -639,7 +639,7 @@
     }
   ],
   "input_sha256": {
-    "thirdparty/README.md": "9c571bb0775054e6e470ccd48c542ce2a0cd5c02ebe097d9442a8bfdf0a6f107",
+    "thirdparty/README.md": "aa6d70283d50f0d1e33bb970f171c503a14e8d9f927f0ed746cbe766cd425c4a",
     "thirdparty/accesskit/LICENSE-MIT": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
     "thirdparty/accesskit/LICENSE.chromium": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308",
     "thirdparty/accesskit/include/accesskit.h": "1a99c7a8dac2f5b4fa99ab323d0274ab5a3bbac8bee02220ef941cde4d36af4f",
@@ -3283,7 +3283,7 @@
     "thirdparty/jolt_physics/Jolt/Physics/Vehicle/TrackedVehicleController.h": "defc241115572a460e4cc8e5661f6419dfe3735ac7cd0dcdd357b0e2b5a632c8",
     "thirdparty/jolt_physics/Jolt/Physics/Vehicle/VehicleAntiRollBar.cpp": "a8490d8e07ff2fb85d3d3a37288ddd595a6a223dddbaee156923be38270a30d4",
     "thirdparty/jolt_physics/Jolt/Physics/Vehicle/VehicleAntiRollBar.h": "572352e071af3ecfed7b6556f8aa7c4f6f38a92c822e46f59f799afe06a28b7a",
-    "thirdparty/jolt_physics/Jolt/Physics/Vehicle/VehicleCollisionTester.cpp": "596e5c20e43212897c19c06ad90e842338e67c14ef3a8c87453536e3284eefb0",
+    "thirdparty/jolt_physics/Jolt/Physics/Vehicle/VehicleCollisionTester.cpp": "165fdacd0076f21e54689a1b9467a54fe004e68f2f5fc1dae1c5906292ec961b",
     "thirdparty/jolt_physics/Jolt/Physics/Vehicle/VehicleCollisionTester.h": "1ae3195298c3ad5b4ad9d24bd47bfbeb8a2ce7a3fb74c6fd8a73f2718554ad51",
     "thirdparty/jolt_physics/Jolt/Physics/Vehicle/VehicleConstraint.cpp": "d90a221a22e5741711fc14fe7d3f951848b457cc6ee7633476e2435697b36757",
     "thirdparty/jolt_physics/Jolt/Physics/Vehicle/VehicleConstraint.h": "8a11d14161dd20e6bbd357532a0f7c9c99bdefeb1c061bc3677a526703bc79ab",
@@ -3328,6 +3328,7 @@
     "thirdparty/jolt_physics/LICENSE": "800abe35d64ad9defd636ff1ee8c961e06f0ebca3ef8d10083e8aa0e8ef86ac3",
     "thirdparty/jolt_physics/patches/0001-warning-set.patch": "3f83df218f7345fe078dbb227ce59b851e92908294c057d8c47cfccad80e5f03",
     "thirdparty/jolt_physics/patches/0002-validate-contact-cache.patch": "e2e1e73fdc44e9563eda46696436f4a2cbd9efd838a03fe35641ef9b26538058",
+    "thirdparty/jolt_physics/patches/0003-vehicle-tester-lock-check.patch": "9daa4bf45a2bd6a394d2fb9aaa917b23d8121ec0bfd95d0e8fcc720a17e45dd1",
     "thirdparty/libbacktrace/LICENSE": "ef8a9b3247488f8901ca60de9b17b745d7bd67e5ec1e622f80d62364572200d8",
     "thirdparty/libbacktrace/alloc.c": "59966eb1d816e3a6c52c14cd598bd7ed599df6c247961183c51cef655c7d3c28",
     "thirdparty/libbacktrace/atomic.c": "428286aa21cc866c7631efd6fd44c3a29c7992ce436ae36069541203e1657e15",
