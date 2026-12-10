@@ -62,6 +62,7 @@ def run(parent):
             ('two stop lines in one swap chain', lambda p: p['chains'][1].update(stopSeen=2)),
             ('child with 4 recreation lines', lambda p: p['chains'][2].update(recreateSeen=4)),
             ('main with 4 recreation lines', lambda p: p['chains'][0].update(recreateSeen=4)),
+            ('main with 1 recreation line', lambda p: (p['chains'][0].update(recreateSeen=1), p.update(recreateSeen=7))),
             ('window order', lambda p: p['chains'].reverse()),
             ('stop after the first capture', lambda p: p['chains'][2].update(frame=10)),
             ('other present line', lambda p: p.update(otherSeen=1)),

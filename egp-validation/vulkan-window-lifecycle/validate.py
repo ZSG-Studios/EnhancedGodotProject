@@ -100,8 +100,9 @@ def validate_present_test(p, captures):
     require(p['mode'] == 'fail', 'present test mode')
     chains = p['chains']
     require([c['role'] for c in chains] == list(SWAP_CHAINS) and all(c['stopSeen'] == 1 for c in chains), 'one stop line per swap chain, in window order')
-    # The main window's first presents (boot splash) precede the scene's logger, so only the run log has its full count.
-    require(0 <= chains[0]['recreateSeen'] <= RECREATIONS and all(c['recreateSeen'] == RECREATIONS for c in chains[1:]), 'recreation lines per swap chain')
+    # The boot splash's one present precedes the scene's logger (see the scene), so the scene sees 2 or 3 for main;
+    # the run log has the full count.
+    require(RECREATIONS - 1 <= chains[0]['recreateSeen'] <= RECREATIONS and all(c['recreateSeen'] == RECREATIONS for c in chains[1:]), 'recreation lines per swap chain')
     require(p['stopSeen'] == len(SWAP_CHAINS) and p['recreateSeen'] == sum(c['recreateSeen'] for c in chains), 'present failure line after the last stop line')
     frames = [c['frame'] for c in chains]
     require(frames == sorted(frames) and frames[-1] < captures[0]['frame'], 'swap chain stop order')

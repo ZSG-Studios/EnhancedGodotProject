@@ -145,8 +145,10 @@ public partial class VulkanWindowLifecycle : Node
         if (!_presentTestFail) return;
         for (int frame = 0; frame < 600 && _presentLog.Stop == _presentStopSeen; frame++) await Settle(1);
         int recreate = _presentLog.Recreate - _presentRecreateSeen, stop = _presentLog.Stop - _presentStopSeen;
-        // The main window's first presents (the boot splash) come before this script can log, so its count is a bound.
-        bool recreateOk = role == "main" ? recreate <= RecreationsPerSwapChain : recreate == RecreationsPerSwapChain;
+        // Only the boot splash presents before this script can log: one synchronous set_boot_image call in Main::setup2,
+        // which presents once, or not at all if the main window cannot be drawn yet. Frames start in Main::iteration,
+        // after this _Ready. So the main swap chain shows 2 or 3 recreation lines here, whatever the machine's speed.
+        bool recreateOk = role == "main" ? recreate >= RecreationsPerSwapChain - 1 && recreate <= RecreationsPerSwapChain : recreate == RecreationsPerSwapChain;
         Require(stop == 1 && recreateOk, "Swap chain " + role + ": " + recreate + " recreation and " + stop + " stop lines");
         _presentRecreateSeen += recreate; _presentStopSeen += stop;
         _presentChains.Add(new { role, recreateSeen = recreate, stopSeen = stop, frame = Engine.GetFramesDrawn() });
