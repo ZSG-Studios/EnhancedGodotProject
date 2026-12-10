@@ -13,8 +13,8 @@ The table preserves the original staging observations and upstream credit. Its s
 | egp-gde/gde-box2d | c5f55cb7dbc7362cb1941526a7d82b596cbb9b67 | https://github.com/erincatto/godot-box2d | Local changes |
 | egp-gde/gde-box2d/box2d | a394b5b698e40bdd3e14f005018deb44d7630f6c | https://github.com/erincatto/box2d | Clean locally |
 | egp-gde/gde-box3d | c5f55cb7dbc7362cb1941526a7d82b596cbb9b67 | https://github.com/erincatto/godot-box2d | Local changes |
-| egp-gde/gde-box3d/box3d | c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3 | https://github.com/erincatto/box3d | Local changes |
-| egp-gde/gde-limboai | 267f061c97f3a3f49115fbac24847cf0323ffef1 | https://github.com/limbonaut/limboai | Local changes |
+| egp-gde/gde-box3d/box3d | c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3 | https://github.com/erincatto/box3d | Unmodified upstream checkout; the EGP changes are in `egp-gde/gde-box3d` around it |
+| egp-gde/gde-limboai/limboai | 267f061c97f3a3f49115fbac24847cf0323ffef1 | https://github.com/limbonaut/limboai | Unmodified upstream checkout; the EGP build files and bindings are in `egp-gde/gde-limboai` around it |
 | egp-gde/gde-friflo-ecs/Friflo.Engine.ECS | 3929d8ea29c1f80baa48fc21866969a198f321c9 | https://github.com/friflo/Friflo.Engine.ECS | Clean locally |
 | egp-gde/gde-litenet/LiteNetLib | f5a2ed752597b45e16e4afc575a98d331dfbbe2f | https://github.com/RevenantX/LiteNetLib | Clean locally |
 | egp-gde/gde-litenet/LiteEntitySystem | 81d047aaa7c379983564cec9d07d435b54fb282b | https://github.com/RevenantX/LiteEntitySystem | Clean locally |
