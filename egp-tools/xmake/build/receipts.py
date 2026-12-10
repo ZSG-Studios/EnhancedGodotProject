@@ -229,8 +229,10 @@ def read_transport(tar, into):
     with tarfile.open(tar) as archive:
         for member in archive.getmembers():
             target = (into / member.name).resolve()
-            if not member.isfile() or into.resolve() not in target.parents:
-                raise ValueError(f"{tar}: member {member.name} is not a plain file inside the transport")
+            if not (member.isfile() or member.isdir()) or into.resolve() not in [target, *target.parents]:
+                raise ValueError(f"{tar}: member {member.name} is not a plain file or folder inside the transport")
+            if member.isdir():   # folders come with their files; a tar made by hand lists them too
+                continue
             archive.extract(member, into, filter="data")
             names.append(member.name)
     return names

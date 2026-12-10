@@ -296,6 +296,20 @@ class TransportTests(unittest.TestCase):
                 receipts.write_transport(tar, tmp / "w", ("stage",), {})   # never over an existing file
             self.assertEqual(receipts.read_transport(tar, tmp / "in"), names)
             self.assertEqual((tmp / "in" / "stage" / "a.zip").read_bytes(), b"a")
+            import tarfile
+            hand = tmp / "hand.tar"   # made by hand: folder entries, then files
+            with tarfile.open(hand, "w") as archive:
+                archive.add(str(tmp / "w" / "stage"), arcname="stage")
+            Path(f"{hand}.sha256.txt").write_text(f"{receipts.sha256(hand)}  hand.tar\n")
+            self.assertEqual(receipts.read_transport(hand, tmp / "hand"), ["stage/a.zip"])
+            link = tmp / "link.tar"
+            with tarfile.open(link, "w") as archive:
+                entry = tarfile.TarInfo("stage/evil")
+                entry.type, entry.linkname = tarfile.SYMTYPE, "/etc/passwd"
+                archive.addfile(entry)
+            Path(f"{link}.sha256.txt").write_text(f"{receipts.sha256(link)}  link.tar\n")
+            with self.assertRaises(ValueError):
+                receipts.read_transport(link, tmp / "link")
             Path(f"{tar}.sha256.txt").write_text("0" * 64 + "  w.tar\n")
             with self.assertRaises(ValueError):
                 receipts.read_transport(tar, tmp / "in2")
