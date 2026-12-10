@@ -5,6 +5,7 @@ One registry and one entry point for every EGP validation gate, the same on Linu
 - `registry.json` defines each gate once: id, title, scope (`core` or a host platform), build modes, the build
   roles it needs, and the result rows that belong to it. A gate that cannot run on a platform carries a written
   reason under `na`; a gate still missing a run or a reason on a platform says so under `open`.
+  Optional `notes` is a list of sentences shown with the gate (for example why a count differs by platform).
 - `run.py list` prints the gates.
 - `run.py run <platform> <tag> <mode> <gates> --launch <file>` runs gates. In this first step it starts the
   existing runners unchanged through the command named in the launch file. The launch file is private to the

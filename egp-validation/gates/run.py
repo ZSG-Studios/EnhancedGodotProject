@@ -36,6 +36,8 @@ def load_registry():
 def command_list(_args):
     for gate in load_registry()["gates"]:
         print(f"{gate['id']:26} {gate['scope']:13} {','.join(gate['modes']):14} {gate['title']}")
+        for note in gate.get("notes", []):
+            print(f"{'':26} note: {note}")
     return 0
 
 

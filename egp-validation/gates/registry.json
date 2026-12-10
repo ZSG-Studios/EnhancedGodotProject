@@ -9,7 +9,7 @@
     {"id": "R6-quit-check", "title": "Editor quits cleanly, repeated, after import", "scope": "core", "modes": ["release"], "needs": ["editor"], "rows": ["R6 quit check"]},
     {"id": "R6-new-project", "title": "New project is created, imported and opened", "scope": "core", "modes": ["release"], "needs": ["editor", "feed"], "rows": ["R6 new-project check"]},
     {"id": "R6-quality", "title": "Quality registry, every applicable entry", "scope": "core", "modes": ["debug"], "needs": ["editor", "addons", "feed"], "rows": ["R6-quality"]},
-    {"id": "R6-doctests", "title": "Engine test binary, full suite on the dummy driver", "scope": "core", "modes": ["debug"], "needs": ["test-binary"], "rows": ["R6-doctests"], "not_rows": ["R6-doctests, RenderingDevice"]},
+    {"id": "R6-doctests", "title": "Engine test binary, full suite on the dummy driver", "scope": "core", "modes": ["debug"], "needs": ["test-binary"], "rows": ["R6-doctests"], "not_rows": ["R6-doctests, RenderingDevice"], "notes": []},
     {"id": "R6-doctests-vulkan", "title": "Engine test binary, RenderingDevice cases on software Vulkan", "scope": "core", "modes": ["debug"], "needs": ["test-binary", "software-vulkan"], "rows": ["R6-doctests, RenderingDevice"], "also_in": {"linux": "R6-doctests"}},
     {"id": "R6-vulkan-software", "title": "vulkan-core and vulkan-windows-lifecycle fixtures on software Vulkan", "scope": "core", "modes": ["release", "debug"], "needs": ["editor", "feed", "software-vulkan"], "rows": ["R6-vulkan-software"]},
     {"id": "R6-readiness", "title": "Project readiness checks", "scope": "core", "modes": ["debug"], "needs": ["editor", "addons", "feed"], "rows": ["R6-readiness"]},
