@@ -1,13 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Godot;
 
 // Quit-crash check for engine commit f7843dc ("Keep C# instance bindings valid through engine quit").
 // Leaves many RefCounted wrappers alive, dropped, natively referenced or disposed, then quits.
-// Mode comes from the user argument after "--": collect | nocollect | dispose | latenative.
+// Mode comes from the user argument after "--": collect | nocollect | dispose | latenative | latethread.
 public partial class QuitCrashCheck : Node
 {
     private const int Count = 4000;
+    private const int LateObjects = 2000;
 
     // Kept alive until quit: the engine's shutdown pass disposes these.
     private static readonly List<RefCounted> Held = new();
@@ -61,6 +63,42 @@ public partial class QuitCrashCheck : Node
             path.Dispose();
             dictionary.Dispose();
             dictionary.Dispose();
+        }
+
+        if (mode == "latethread")
+        {
+            // A managed background thread that keeps asking for instance bindings while the engine quits:
+            // each `new Gradient()` ties a new binding, each `Duplicate()` asks for the binding of an object
+            // that came back from native. The thread notices the shutdown pass (it disposes `sentinel`), goes
+            // on for a bounded number of objects so that it overlaps the release of the bindings, then stops,
+            // so that it does not call into an engine that has been torn down further.
+            var sentinel = new RandomNumberGenerator();
+            Held.Add(sentinel);
+            var started = new ManualResetEventSlim(false);
+            var thread = new Thread(() =>
+            {
+                int afterShutdown = 0;
+                while (afterShutdown < LateObjects)
+                {
+                    try
+                    {
+                        var gradient = new Gradient();
+                        _ = gradient.Duplicate();
+                    }
+                    catch (Exception)
+                    {
+                        // A refused request at quit may surface as an exception in managed code; that is allowed.
+                    }
+                    started.Set();
+                    if (!GodotObject.IsInstanceValid(sentinel))
+                    {
+                        afterShutdown++;
+                    }
+                }
+            })
+            { IsBackground = true, Name = "egp-quit-check-late" };
+            thread.Start();
+            started.Wait();
         }
 
         if (mode == "latenative")

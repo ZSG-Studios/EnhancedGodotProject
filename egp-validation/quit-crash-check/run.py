@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Quit-crash check: a C# project must start and quit cleanly, many times, in four modes.
+"""Quit-crash check: a C# project must start and quit cleanly, many times, in five modes.
 
 Builds the project offline against the bundle's packages, imports it with the editor, then
-starts it <repeats> times in each mode (collect, nocollect, dispose, latenative). A run fails on
+starts it <repeats> times in each mode (collect, nocollect, dispose, latenative, latethread). A run fails on
 a non-zero exit, a time limit, a crash or binding-lifetime line in its log, or a missing ready
 line. Headless, dummy renderer: no window. Exit 0 means every run passed.
 """
@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'tests'))
 import editor_check
 
-MODES = ('collect', 'nocollect', 'dispose', 'latenative')
+MODES = ('collect', 'nocollect', 'dispose', 'latenative', 'latethread')
 FILES = ('project.godot', 'main.tscn', 'QuitCrashCheck.cs', 'QuitCrashCheck.csproj')
 BAD = r'FATAL|rc_owner|Program crashed|handle_crash|Unhandled exception|Disposable not registered'
 DECIDING = BAD + r'|ERROR|EGP_QUIT_CHECK_READY|\.NET location|Framework:'
