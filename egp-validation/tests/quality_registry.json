@@ -1141,6 +1141,41 @@
       "env": {}
     },
     {
+      "id": "tooling-windows-resource",
+      "owner": "EGP-AUDIT-TOOLING",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "{source}/egp-tools/xmake/remote/tests",
+        "-p",
+        "test_windows_resource.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/remote/tests/test_windows_resource.py",
+        "egp-tools/xmake/remote/windows_resource.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {},
+      "notes": [
+        "Offline: admission math and a mocked kernel32, no process started (kernel32 is opened only inside Windows() on win32). Runs on Linux too: a failing ctypes.wintypes import there is a fault of the module, not a reason to drop Linux."
+      ]
+    },
+    {
       "id": "release-stage",
       "owner": "EGP-AUDIT-RELEASE",
       "kind": "source-check",
