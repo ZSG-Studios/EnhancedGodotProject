@@ -12,7 +12,7 @@ window/size/window_width_override=384
 window/size/window_height_override=256
 window/size/no_focus=true
 window/subwindows/embed_subwindows=false
-window/vsync/vsync_mode=0
+window/vsync/vsync_mode=1
 
 [dotnet]
 project/assembly_name="VulkanWindowLifecycle"

@@ -6,7 +6,7 @@
     "VulkanCoreSmoke.csproj": "7f16319900db94ccfa945039606994d83678079f1342a199e0e1e35a4b96634c",
     "compute.glsl": "9c8ab62c99c68a15d331e73064c8828fa22614cffa462527523022d45f3eb7d1",
     "main.tscn": "8f3bec40ac8d2577c26e59812b40c6db700a2aa4fc79089ba7e7795ed099a4db",
-    "project.godot": "fb37f0fa4f80559573a34aea1172d5de7f28417623503ef7902581c1c89f4692",
+    "project.godot": "64fa2e47b2a5e18377cd7bba6ca0013c3663f10537b9b1bb56a4b1f69e696e79",
     "validate.py": "a5e8dc642208234b8d44dca2cb20fc93f327cac31c3ff8efe7664289b31d52f5"
   },
   "apiReference": "egp-project/extension_api.json",
