@@ -449,9 +449,30 @@ class Build:
         self.p.link_test_data(tree)
         if not (tree / "tests" / "data").exists():
             receipt.add(f"WARNING: test data not found beside {binaries[0].parent}")
+        layer = self.present_test_layer(receipt, env, out)
         receipt.add(f"finished: {receipts.utc_iso()}", *self.compiler_lines(env, out, "config-tests"),
-                    "sha256:", *receipts.hash_lines(binaries), "result: OK")
+                    "sha256:", *receipts.hash_lines([*binaries, *layer]), "result: OK")
         return receipt.path
+
+    def present_test_layer(self, receipt, env, out):
+        """The test-only Vulkan layer the present gates load (egp-validation/vulkan-present-test-layer), built with
+        the engine's warnings as errors into a new folder of its own, so a gate reading an earlier one is never
+        written over. Returns its two files."""
+        receipt.step("present-test-layer")
+        stamp = receipts.utc_stamp()
+        folder, scratch = out / "test-layer" / stamp, out / "tmp" / f"test-layer-{stamp}"
+        source = self.src / "egp-validation" / "vulkan-present-test-layer"
+        code = self.run(receipt, env, [sys.executable, "-B", source / "build.py", "--compiler", self.p.TEST_LAYER_COMPILER,
+                                       "--vulkan-include", self.src / "egp-engine" / "thirdparty" / "vulkan" / "include",
+                                       "--output", folder, "--scratch", scratch], cwd=source)
+        text = receipt.log.read_text(encoding="utf-8", errors="replace")
+        verdict = [line for line in text.splitlines() if line.startswith("EGP_VK_PRESENT_TEST_LAYER BUILD")][-1:]
+        receipt.add(f"present test layer: {verdict[0] if verdict else 'no result line'}", f"present test layer folder: {folder}")
+        files = sorted(p for p in folder.iterdir() if p.is_file()) if folder.is_dir() else []
+        self.need(receipt, "present-test-layer", code == 0 and bool(verdict) and " BUILD PASS " in verdict[0] + " "
+                  and len(files) == 2, f"exit {code}, {verdict}, files {files}")
+        receipt.ok("present-test-layer")
+        return files
 
     def stage_native_tests(self, mode):
         """Builds every native test program with the configuration of the addon pass. Every target is tried,

@@ -25,6 +25,10 @@ def process_env(env):
     return env
 
 
+# Compiler for the present test layer (egp-validation/vulkan-present-test-layer/build.py --compiler).
+TEST_LAYER_COMPILER = "g++"
+
+
 def configure_flags(settings):
     return ["--cc=gcc", "--cxx=g++", "--ld=g++", "--sh=g++", "--ar=ar"]
 

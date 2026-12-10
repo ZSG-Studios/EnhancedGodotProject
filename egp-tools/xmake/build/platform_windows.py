@@ -36,6 +36,11 @@ def process_env(env):
     return env
 
 
+# Compiler for the present test layer (egp-validation/vulkan-present-test-layer/build.py --compiler); the
+# MSVC environment comes from compiler_env.
+TEST_LAYER_COMPILER = "cl"
+
+
 def configure_flags(settings):
     return ["--egp_python=" + sys.executable]
 
