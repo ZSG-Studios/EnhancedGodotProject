@@ -1,5 +1,6 @@
 """Focused residual input controls; actual QC calls, dev-server only."""
 import json
+import re
 import unittest
 from quality_fixtures import harness, candidate_record, CANDIDATE_SHA256
 
@@ -32,7 +33,9 @@ class QcInputTests(unittest.TestCase):
         output = self.invoke(fixture, **kwargs)
         self.assertEqual(output.returncode == 0, accepted, output.stdout + output.stderr)
         if reason:
-            self.assertIn(reason, output.stdout + output.stderr)
+            text = output.stdout + output.stderr
+            # PowerShell wraps a long error message at the console width ("\n     | ").
+            self.assertIn(reason, text + re.sub(r'\s*\n\s*\|\s*', ' ', text))
         return output
 
     def test_clean_selected_mode_and_authored_skip(self):
