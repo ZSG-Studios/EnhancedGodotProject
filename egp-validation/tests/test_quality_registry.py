@@ -236,8 +236,6 @@ if a.mode=='fail':sys.exit(23)
         self.assertIn('probe.py',result['results'][0]['changed_inputs'])
 
     def test_interrupted_controller_records_unknown_without_killing_child(self):
-        if os.name=='nt':
-            self.skipTest('POSIX targeted SIGINT control; Windows Job custody is separate')
         release=self.root/'release-child'
         self.entries=[self.entry('probe','wait',release)]
         self.registry.write_text(json.dumps(dict(schema=1,entries=self.entries)))
@@ -247,8 +245,13 @@ if a.mode=='fail':sys.exit(23)
         with log.open('w') as stream:
             # A child inherits an ignored SIGINT (a shell starts background jobs that way), and Python then never
             # raises KeyboardInterrupt. Give the controller default SIGINT handling, as an operator's shell would.
-            controller=subprocess.Popen(command,env=self.env,stdout=stream,stderr=subprocess.STDOUT,
-                                        preexec_fn=lambda:signal.signal(signal.SIGINT,signal.SIG_DFL))
+            if os.name=='nt':
+                # Its own console process group, so the Ctrl+Break below reaches the controller and nothing else.
+                controller=subprocess.Popen(command,env=self.env,stdout=stream,stderr=subprocess.STDOUT,
+                                            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+            else:
+                controller=subprocess.Popen(command,env=self.env,stdout=stream,stderr=subprocess.STDOUT,
+                                            preexec_fn=lambda:signal.signal(signal.SIGINT,signal.SIG_DFL))
             started=None
             for _ in range(1500):
                 result_path=self.output/'result.json'
@@ -261,15 +264,23 @@ if a.mode=='fail':sys.exit(23)
                 if controller.poll() is not None:break
                 time.sleep(.02)
             self.assertIsNotNone(started,'controlled child never started')
-            controller.send_signal(signal.SIGINT)
+            child=WindowsProcess(started) if os.name=='nt' else None
             try:
-                self.assertEqual(controller.wait(timeout=30),130)
+                controller.send_signal(signal.CTRL_BREAK_EVENT if os.name=='nt' else signal.SIGINT)
+                try:
+                    self.assertEqual(controller.wait(timeout=30),130)
+                finally:
+                    release.write_text('interrupt handled')
+                if child:
+                    # The owned dummy child ends by itself once released, with its own exit code 0: it was not stopped.
+                    self.assertEqual(child.wait_exit(30),0,'owned dummy child did not reach its natural boundary')
             finally:
-                release.write_text('interrupt handled')
+                if child:child.close()
         result=json.loads((self.output/'result.json').read_text())
         self.assertEqual(result['state'],'UNKNOWN')
         self.assertEqual(result['results'][0]['state'],'UNKNOWN')
         self.assertEqual(result['results'][0]['pid'],started)
+        if os.name=='nt':return
         # The owned dummy child exits naturally once released; do not kill a process to fake cleanup.
         for _ in range(1500):
             stat=Path('/proc')/str(started)/'stat'
@@ -280,14 +291,39 @@ if a.mode=='fail':sys.exit(23)
         else:self.fail('owned dummy child did not reach its natural boundary')
 
     def test_spawn_failure_is_not_counted_as_execution(self):
-        if os.name=='nt':
-            self.skipTest('Exec format fixture is POSIX-specific; registry Windows execution tested separately')
-        tool=self.root/'not-an-executable-format';tool.write_text('unlaunchable');tool.chmod(0o755)
+        # POSIX refuses an executable text file without a #! line (ENOEXEC); Windows refuses a text file
+        # named as a program (ERROR_BAD_EXE_FORMAT). Either way the process never starts.
+        tool=self.root/('not-an-executable-format'+('.exe' if os.name=='nt' else ''));tool.write_text('unlaunchable');tool.chmod(0o755)
         self.inputs.write_text(json.dumps({'tools':{'cxx':str(tool)}}))
         self.entries[0]['requirements']['tools']=['cxx'];self.entries[0]['argv']=['{cxx}']
         result=self.run_registry(expected=1)
         self.assertEqual((result['executed'],result['failed']),(0,1))
         self.assertFalse(result['results'][0]['process_started'])
+
+
+class WindowsProcess:
+    """A handle to a running process by pid, opened before it can exit, to read how it ended."""
+    def __init__(self,pid):
+        import ctypes
+        from ctypes import wintypes
+        self.kernel32=ctypes.WinDLL('kernel32',use_last_error=True)
+        self.kernel32.OpenProcess.restype=wintypes.HANDLE
+        self.kernel32.OpenProcess.argtypes=(wintypes.DWORD,wintypes.BOOL,wintypes.DWORD)
+        self.kernel32.WaitForSingleObject.argtypes=(wintypes.HANDLE,wintypes.DWORD)
+        self.kernel32.GetExitCodeProcess.argtypes=(wintypes.HANDLE,ctypes.POINTER(wintypes.DWORD))
+        self.kernel32.CloseHandle.argtypes=(wintypes.HANDLE,)
+        self.DWORD=wintypes.DWORD
+        # SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+        self.handle=self.kernel32.OpenProcess(0x00100000|0x1000,False,pid)
+        if not self.handle:raise OSError(ctypes.get_last_error(),f'Cannot open process {pid}')
+    def wait_exit(self,seconds):
+        import ctypes
+        if self.kernel32.WaitForSingleObject(self.handle,int(seconds*1000))!=0:return None
+        code=self.DWORD()
+        if not self.kernel32.GetExitCodeProcess(self.handle,ctypes.byref(code)):raise OSError(ctypes.get_last_error(),'GetExitCodeProcess failed')
+        return code.value
+    def close(self):
+        self.kernel32.CloseHandle(self.handle)
 
 
 if __name__=='__main__':

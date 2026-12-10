@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 import uuid
@@ -204,11 +205,21 @@ def execute(args):
             save()
             try:
                 with log.open('w') as stream:
-                    process = subprocess.Popen(argv, cwd=source, env=environment, stdout=stream, stderr=subprocess.STDOUT, shell=False)
+                    # On Windows the child gets its own console process group, so an operator's Ctrl+C or
+                    # Ctrl+Break reaches the controller only, as a targeted SIGINT does on POSIX.
+                    group = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == 'nt' else {}
+                    process = subprocess.Popen(argv, cwd=source, env=environment, stdout=stream, stderr=subprocess.STDOUT, shell=False, **group)
                     row.update(pid=process.pid, process_started=True)
                     try:
                         save()
-                        row['exit'] = process.wait()
+                        # A wait without a timeout cannot be interrupted on Windows; short waits let the
+                        # interrupt through on both platforms.
+                        while True:
+                            try:
+                                row['exit'] = process.wait(timeout=0.2)
+                                break
+                            except subprocess.TimeoutExpired:
+                                pass
                     except KeyboardInterrupt:
                         row.update(state='UNKNOWN', exit=None, next_action='Owner collects existing PID; no automatic restart or termination')
                         receipt.update(state='UNKNOWN', executed=sum(x['process_started'] for x in receipt['results']),
@@ -247,6 +258,9 @@ def main():
     parser.add_argument('--inputs', type=Path)
     parser.add_argument('--plan', action='store_true')
     args = parser.parse_args()
+    if os.name == 'nt':
+        # A console Ctrl+Break, the interrupt that can target one process group, is handled like Ctrl+C.
+        signal.signal(signal.SIGBREAK, signal.default_int_handler)
     try:
         return execute(args)
     except (OSError, ValueError, TypeError, KeyError) as error:
