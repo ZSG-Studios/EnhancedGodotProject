@@ -53,6 +53,13 @@ def main():
         dest = addon / "bin" / platform
         dest.mkdir(parents=True, exist_ok=True)
         shutil.copy2(lib, dest / lib.name)
+        if platform == "windows" and args.mode != "release":
+            # The engine copies a debug DLL's PDB with it for hot reload and looks for it
+            # beside the DLL; xmake writes it next to the DLL under the same name.
+            pdb = lib.with_suffix(".pdb")
+            if not pdb.is_file():
+                raise ValueError(f"Missing debug symbols for {lib.name}: {pdb}")
+            shutil.copy2(pdb, dest / pdb.name)
         entry = "limboai_init" if args.module == "limboai" else "gde_" + name + "_init"
         feature = "release" if args.mode == "release" else "debug"
         precision = ".double" if args.precision == "double" else ""
