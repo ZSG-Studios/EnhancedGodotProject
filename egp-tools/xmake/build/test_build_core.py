@@ -174,7 +174,8 @@ class SummaryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             (tmp / "logs").mkdir()
-            (tmp / "r").mkdir()  # the release root exists, so the cold build is refused before anything runs
+            (tmp / "r").mkdir()
+            (tmp / "r" / "left-over").write_text("x")  # the release root holds something: refused before anything runs
             build = core.Build(settings(tmp), platform_linux)
             summary = tmp / "logs" / "s.txt"
             self.assertEqual(core.run_stage(build, "release", summary), 1)

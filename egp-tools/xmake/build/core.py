@@ -240,9 +240,10 @@ class Build:
 
     def stage_full(self, mode):
         out = self.roots[mode]
-        if out.exists():
-            raise SystemExit(f"cold build refused: {out} exists")
-        out.mkdir(parents=True)
+        # An empty folder is accepted: an unprivileged builder may be handed one it could not create itself.
+        if out.exists() and (not out.is_dir() or any(out.iterdir())):
+            raise SystemExit(f"cold build refused: {out} exists and is not empty")
+        out.mkdir(parents=True, exist_ok=True)
         env, jobs = self.env(out), self.jobs(mode)
         receipt = self.open_receipt(f"full-{mode}", "EGP full build receipt", out, mode, "yes", env, jobs)
         self.preflight(receipt, env, out)
