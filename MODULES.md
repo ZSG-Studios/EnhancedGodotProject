@@ -89,3 +89,8 @@ attached-shape user-data rebind, prebuilt binding inputs, the .NET 11 retarget o
 addon/root fixtures and tooling, and the validation-matrix defect fixes. These
 sources match the validated final candidate; artifact qualification remains
 recorded by exact-cohort receipts.
+
+3D physics uses the Jolt Physics module (`egp-engine/modules/jolt_physics`), which
+is the default 3D physics server. Jolt is built for cross-platform determinism on
+x86-64 Linux and Windows; the exact scope of that claim, and what it does not
+cover, is in DEPENDENCIES.md (Jolt Physics) and `egp-engine/thirdparty/README.md`.

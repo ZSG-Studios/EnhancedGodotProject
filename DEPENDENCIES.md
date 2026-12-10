@@ -45,6 +45,10 @@ FastNoise2 `c35d6041ce7efc05bc84e26d762f6a38d2dcc71e`. Original pins and
 canonical hashes remain unchanged. Qualification accepts only the listed complete
 raw identities; it does not normalize arbitrary input text.
 
+## Jolt Physics
+
+Jolt Physics is vendored in `egp-engine/thirdparty/jolt_physics` at upstream commit `9ef191427303adda58f500b016ff8f4874e85556` (5.7.0+git), with EGP patches listed in `thirdparty/README.md`. It is built with `JPH_CROSS_PLATFORM_DETERMINISTIC`, `JPH_USE_SSE4_1` and `JPH_USE_SSE4_2`. Scope of that define: the same Jolt source, patches, defines and EGP compiler flags (no FMA, GCC `-ffp-contract=off`, MSVC `/fp:precise`), with the same physics calls made in the same order and with the same inputs, give the same Jolt simulation state on x86-64 Linux and x86-64 Windows. It does not cover different Jolt versions or defines, other architectures, Godot-side code outside Jolt, or the order of query results, listener callbacks and active-body lists. Upstream verifies the mode on AVX2 builds, not on EGP's SSE4.2 build; EGP claims it only after its own Linux-against-Windows state-hash gate passes.
+
 ## Local evidence and publication refs
 
 [README.md](README.md) describes how local xmake builds and the editor, SDK, template, package, GPU and portable-proof checks are run; it does not contain their results. Named receipts bind exact source/configuration/dependencies and artifact hashes. These hashes are not Git commit IDs, and local passes do not qualify arbitrary inputs or broader gameplay.
