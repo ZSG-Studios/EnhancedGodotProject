@@ -181,6 +181,9 @@ class Build:
         receipt.add(f"preflight: {self.s.preflight} exit {result.returncode}",
                     *("    " + line for line in (result.stdout + result.stderr).splitlines()))
         if result.returncode != 0:
+            # The preflight's own lines go to the stage log too, so the short errors file names what failed.
+            with receipt.log.open("a", encoding="utf-8", errors="replace", newline="\n") as handle:
+                handle.write(result.stdout + result.stderr)
             self.fail(receipt, "preflight")
 
     def fail(self, receipt, step, reason=None):

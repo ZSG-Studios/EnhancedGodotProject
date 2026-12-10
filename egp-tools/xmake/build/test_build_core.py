@@ -169,6 +169,21 @@ class CompilerRecordTests(unittest.TestCase):
             self.assertEqual(len(lines), 4)
 
 
+class PreflightTests(unittest.TestCase):
+    def test_a_failed_preflight_is_named_in_the_errors_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "logs").mkdir()
+            check = tmp / "check.py"
+            check.write_text("import sys\nprint('    PASS tools: found')\nprint('    FAIL output location writable: /x')\nsys.exit(1)\n")
+            build = core.Build(settings(tmp, preflight=str(check)), FakePlatform(0))
+            receipt = receipts.Receipt(tmp / "logs" / "s.receipt.txt", tmp / "logs" / "s.log")
+            with self.assertRaises(receipts.StepFailed):
+                build.preflight(receipt, None, tmp / "r")
+            self.assertEqual(receipts.write_errors(receipt.log).read_text().splitlines(),
+                             ["FAIL output location writable: /x"])
+
+
 class SummaryTests(unittest.TestCase):
     def test_refused_stage_writes_a_failed_marker(self):
         with tempfile.TemporaryDirectory() as tmp:

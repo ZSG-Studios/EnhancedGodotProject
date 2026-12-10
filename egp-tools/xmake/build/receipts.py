@@ -27,7 +27,7 @@ import time
 import zipfile
 from pathlib import Path
 
-ERROR = re.compile(r"\berror\b|\bfatal\b|FAILED|Traceback|\bKilled\b|undefined reference|out of memory|cannot find", re.I)
+ERROR = re.compile(r"\berror\b|\bfatal\b|FAILED|^\s*FAIL\b|Traceback|\bKilled\b|undefined reference|out of memory|cannot find", re.I)
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 HASH_LINE = re.compile(r"^([0-9a-f]{64})\s+(\S.*?)\s*$")
 
