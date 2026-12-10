@@ -59,38 +59,55 @@ namespace Gde.BoxLN
             _images = new byte[capacity][];
         }
 
-        /// <summary>Captures the world as it stands at the end of a tick. Overwrites the oldest entry when full.</summary>
-        public void Capture(uint tick)
+        // Ring offsets follow stored tick identity, never the numeric tick delta.
+        private int FindTick(uint tick)
         {
-            byte[] image = _server.SpaceSnapshot(_space);
-            if (image.Length == 0)
+            for (int i = 0; i < Count; i++)
             {
-                return;
+                int index = (OldestIndex + i) & _mask;
+                if (_ticks[index] == tick) return index;
             }
-            // When full this lands on the oldest entry and replaces it in place.
-            int index = (OldestIndex + Count) & _mask;
-            _ticks[index] = tick;
-            _images[index] = image;
-            if (Count == _capacity)
-            {
-                OldestIndex = (OldestIndex + 1) & _mask;
-            }
-            else
-            {
-                Count++;
-            }
+            return -1;
         }
 
-        /// <summary>True when a snapshot for exactly this tick is held.</summary>
-        public bool HasTick(uint tick)
+        /// <summary>
+        /// Captures this exact tick. Recapture replaces its image; sparse and out-of-order
+        /// labels are supported. When full, retains the newest capacity unsigned labels.
+        /// </summary>
+        public void Capture(uint tick)
         {
-            if (Count == 0 || tick < _ticks[OldestIndex])
+            int existing = FindTick(tick);
+            if (existing < 0 && Count == _capacity && tick < _ticks[OldestIndex]) return;
+            byte[] image = _server.SpaceSnapshot(_space);
+            if (image.Length == 0) return; // Failed capture preserves existing history.
+            if (existing >= 0)
             {
-                return false;
+                _images[existing] = image;
+                return;
             }
-            uint newest = _ticks[(OldestIndex + Count - 1) & _mask];
-            return tick <= newest;
+            if (Count == _capacity)
+            {
+                _images[OldestIndex] = null;
+                OldestIndex = (OldestIndex + 1) & _mask;
+                Count--;
+            }
+            int position = 0;
+            while (position < Count && _ticks[(OldestIndex + position) & _mask] < tick) position++;
+            for (int i = Count; i > position; i--)
+            {
+                int destination = (OldestIndex + i) & _mask;
+                int source = (OldestIndex + i - 1) & _mask;
+                _ticks[destination] = _ticks[source];
+                _images[destination] = _images[source];
+            }
+            int index = (OldestIndex + position) & _mask;
+            _ticks[index] = tick;
+            _images[index] = image;
+            Count++;
         }
+
+        /// <summary>True only when a successfully captured image for this exact tick is held.</summary>
+        public bool HasTick(uint tick) => FindTick(tick) >= 0;
 
         /// <summary>
         /// Restores the world to the end of a tick. The physics server re-attaches every body, shape
@@ -98,11 +115,11 @@ namespace Gde.BoxLN
         /// </summary>
         public bool Restore(uint tick)
         {
-            if (!HasTick(tick))
+            int index = FindTick(tick);
+            if (index < 0)
             {
                 return false;
             }
-            int index = (OldestIndex + (int)(tick - _ticks[OldestIndex])) & _mask;
             return _server.SpaceRestore(_space, _images[index]);
         }
 
@@ -110,15 +127,25 @@ namespace Gde.BoxLN
         /// Rolls back to a tick and simulates forward to a target tick, handing each tick to a callback
         /// that must re-apply that tick's local input before the world is stepped.
         /// </summary>
-        /// <returns>False when the start tick is no longer held.</returns>
+        /// <remarks>Discard cached future images and regenerate through the target. Labels use unsigned numeric order.</remarks>
+        /// <returns>False when the start tick is absent or the target precedes it.</returns>
         public bool Resimulate(uint fromTick, uint toTick, float step, Action<uint> beforeTick)
         {
             if (toTick < fromTick || !Restore(fromTick))
             {
                 return false;
             }
-            for (uint tick = fromTick + 1; tick <= toTick; tick++)
+            // Future images belong to the old simulation branch, not this replay.
+            while (Count > 0)
             {
+                int newest = (OldestIndex + Count - 1) & _mask;
+                if (_ticks[newest] <= fromTick) break;
+                _images[newest] = null;
+                Count--;
+            }
+            for (uint tick = fromTick; tick != toTick;)
+            {
+                tick++; // Completes at uint.MaxValue without wrapping the loop.
                 beforeTick?.Invoke(tick);
                 _server.SpaceStep(_space, step);
                 Capture(tick);
@@ -192,19 +219,14 @@ namespace Gde.BoxLN
                 WindowStart = tick;
                 HasAny = true;
             }
-            uint newestAllowed = WindowStart + (uint)_inputs.Length - 1;
-            if (tick > newestAllowed)
-            {
-                uint shift = tick - newestAllowed;
-                for (uint i = 0; i < shift; i++)
-                {
-                    _present[(WindowStart + i) & _mask] = false;
-                }
-                WindowStart += shift;
-            }
             if (tick < WindowStart)
             {
                 return;
+            }
+            uint capacity = (uint)_inputs.Length;
+            if (tick - WindowStart >= capacity)
+            {
+                DropBefore(tick - capacity + 1);
             }
             _inputs[tick & _mask] = input;
             _present[tick & _mask] = true;
@@ -217,7 +239,7 @@ namespace Gde.BoxLN
         /// <summary>Reads the input for a tick.</summary>
         public bool TryGet(uint tick, out TInput input)
         {
-            if (!HasAny || tick < WindowStart || tick > WindowStart + (uint)_inputs.Length - 1 || !_present[tick & _mask])
+            if (!HasAny || tick < WindowStart || tick - WindowStart >= (uint)_inputs.Length || !_present[tick & _mask])
             {
                 input = default;
                 return false;
@@ -243,10 +265,16 @@ namespace Gde.BoxLN
         /// <summary>Drops history before a tick, once it can no longer be needed.</summary>
         public void DropBefore(uint tick)
         {
-            if (HasAny && tick > WindowStart)
+            if (!HasAny || tick <= WindowStart)
             {
-                WindowStart = tick;
+                return;
             }
+            uint clearCount = Math.Min(tick - WindowStart, (uint)_present.Length);
+            for (uint i = 0; i < clearCount; i++)
+            {
+                _present[(WindowStart + i) & _mask] = false;
+            }
+            WindowStart = tick;
         }
     }
 }

@@ -37,7 +37,8 @@ namespace Gde
     /// <summary>Encodes PCM frames to Opus packets for low-latency voice.</summary>
     /// <remarks>
     /// Feed whole frames of <see cref="FrameSize"/> samples per channel (480 samples = 10 ms at 48 kHz) and send the
-    /// returned packets to an <see cref="OpusDecoderStream"/> in order. All settings must be applied after <see cref="Setup"/>.
+    /// returned packets to an <see cref="OpusDecoderStream"/> in order. Before <see cref="Setup"/>, the encoder
+    /// reports zero for numeric settings, false for flags and Auto for bandwidth and signal. Apply settings after setup.
     /// </remarks>
     public sealed class OpusEncoderStream : GdeObject
     {

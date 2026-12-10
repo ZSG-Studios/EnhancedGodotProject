@@ -1,6 +1,7 @@
 // Wire format for the boxln shim. Everything is little-endian and written with plain .NET IO so the
 // same bytes can be read on any peer and by a dedicated server without Godot.
 using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.Runtime.InteropServices;
 
@@ -68,7 +69,8 @@ namespace Gde.BoxLN
             type = default;
             tick = 0;
             payloadOffset = 0;
-            if (length < 5)
+            if (payload == null || offset < 0 || length < HeaderSize ||
+                offset > payload.Length || length > payload.Length - offset)
             {
                 return false;
             }
@@ -78,8 +80,8 @@ namespace Gde.BoxLN
                 return false;
             }
             type = (BoxLNMessageType)raw;
-            tick = BitConverter.ToUInt32(payload, offset + 1);
-            payloadOffset = offset + 5;
+            tick = BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(offset + 1, sizeof(uint)));
+            payloadOffset = offset + HeaderSize;
             return true;
         }
     }

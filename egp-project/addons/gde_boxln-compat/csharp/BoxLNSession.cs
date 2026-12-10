@@ -113,12 +113,19 @@ namespace Gde.BoxLN
                 UnconnectedMessagesEnabled = false,
                 DisconnectTimeout = 10000,
             };
-            if (!_net.Start())
+            bool localName = string.Equals(address, "localhost", StringComparison.OrdinalIgnoreCase);
+            bool localAddress = IPAddress.TryParse(address, out IPAddress? destination) && IPAddress.IsLoopback(destination);
+            if (localAddress && destination?.AddressFamily == AddressFamily.InterNetwork)
+                _net.IPv6Enabled = false;
+            bool started = localName || localAddress
+                ? _net.Start(IPAddress.Loopback, IPAddress.IPv6Loopback, 0)
+                : _net.Start();
+            if (!started)
             {
                 Close();
                 return Error.CantCreate;
             }
-            if (_net.Connect(address, port, _connectionKey) == null)
+            if (_net.Connect(localName ? "localhost" : address, port, _connectionKey) == null)
             {
                 Close();
                 return Error.CantConnect;
