@@ -6,6 +6,7 @@ Thank you for helping. This guide covers all EGP repositories:
 - [EGP-GDE](https://github.com/ZSG-Studios/EGP-GDE)
 - [EGP-CPP](https://github.com/ZSG-Studios/EGP-CPP)
 - [EGP-Docs](https://github.com/ZSG-Studios/EGP-Docs)
+- [EGP-Website](https://github.com/ZSG-Studios/EGP-Website)
 
 Please be respectful in issues, reviews and pull requests.
 
@@ -23,6 +24,7 @@ Please be respectful in issues, reviews and pull requests.
    - Addons go to EGP-GDE.
    - C++ bindings go to EGP-CPP.
    - Documentation goes to EGP-Docs.
+   - Website changes go to EGP-Website. The site is not deployed from pull requests.
    - Build tooling, validation, demos and module pins go to this repository.
 2. **Keep pull requests focused.** One fix or feature per pull request; no unrelated reformatting.
 3. **Keep upstream files close to upstream.** Minimal edits to files EGP shares with Godot keep the 24-hour sync clean.
