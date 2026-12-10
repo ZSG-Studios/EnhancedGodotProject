@@ -107,6 +107,8 @@ def scan_logs(roots, since, skip_files=(), expected=(), exclude=None, platform=N
     minus the declared expected lines. A declared line with "count" is asserted, not only exempted: across the files read it must
     match exactly that many times, or the scan reports an EXPECTED-COUNT finding (missing and extra copies both fail). "count" is a
     number, or an object keyed "<platform>-<mode>" or "<platform>" when the count differs by design; a missing key also fails.
+    Where the design bounds a line instead of fixing it (a ruling must say so), "min" and/or "max" take the same forms. A line
+    counts toward every rule it matches, so a rule for (a)|(b) together and one for (b) alone can bound the same lines.
     Returns ({kind: [(path, line)]}, files read)."""
     import os
     rules = [(e["kind"], re.compile(e["line"]), re.compile(e.get("path", ""))) for e in expected]
@@ -136,25 +138,32 @@ def scan_logs(roots, since, skip_files=(), expected=(), exclude=None, platform=N
                             if not kind:
                                 continue
                             slash = key.replace("\\", "/")
-                            hit = next((i for i, (k, lp, pp) in enumerate(rules) if k == kind and lp.search(line) and pp.search(slash)), None)
-                            if hit is not None:
-                                tally[hit] += 1
+                            hits = [i for i, (k, lp, pp) in enumerate(rules) if k == kind and lp.search(line) and pp.search(slash)]
+                            for i in hits:
+                                tally[i] += 1
+                            if hits:
                                 continue
                             found.setdefault(kind, []).append((key, line))
                 except OSError:
                     continue
+    def bound(value):
+        return value.get(f"{platform}-{mode}", value.get(str(platform))) if isinstance(value, dict) else value
+
     for rule, n in zip(expected, tally):
-        if "count" not in rule:
+        keys = [k for k in ("count", "min", "max") if k in rule]
+        if not keys:
             continue
-        want = rule["count"]
-        if isinstance(want, dict):
-            want = want.get(f"{platform}-{mode}", want.get(str(platform)))
-        if want is None:
-            found.setdefault("EXPECTED-COUNT", []).append(
-                (rule.get("path", ""), f"{rule['kind']} line {rule['line']} has no count for {platform} {mode}"))
-        elif n != want:
-            found.setdefault("EXPECTED-COUNT", []).append(
-                (rule.get("path", ""), f"{rule['kind']} line {rule['line']} matched {n} time(s), the gate expects exactly {want}"))
+        values = {k: bound(rule[k]) for k in keys}
+        missing = [k for k, v in values.items() if v is None]
+        if missing:
+            problem = f"has no {'/'.join(missing)} for {platform} {mode}"
+        elif "count" in values and n != values["count"]:
+            problem = f"matched {n} time(s), the gate expects exactly {values['count']}"
+        elif "min" in values and n < values["min"] or "max" in values and n > values["max"]:
+            problem = f"matched {n} time(s), the gate expects {values.get('min', 0)} to {values.get('max', 'any')}"
+        else:
+            continue
+        found.setdefault("EXPECTED-COUNT", []).append((rule.get("path", ""), f"{rule['kind']} line {rule['line']} {problem}"))
     return found, len(seen)
 
 

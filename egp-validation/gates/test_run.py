@@ -24,7 +24,9 @@ STOP = "ERROR: Couldn't present to Vulkan queue (VkResult error -5). It failed s
 # What a clean run of each gate with counted expected_lines writes: the clean control plants it, so the counts are met exactly.
 COUNTED_SAMPLES = {
     "R6-vulkan-present-recovery": {"vulkan-core/logs/runtime.log": [RECREATE] * 3 + [STOP],
-                                   "vulkan-core/logs/errors.txt": [RECREATE] * 3 + [STOP]},
+                                   "vulkan-core/logs/errors.txt": [RECREATE] * 3 + [STOP],
+                                   "vulkan-window-lifecycle/logs/runtime.log": [RECREATE] * 5 + [STOP],
+                                   "vulkan-window-lifecycle/logs/errors.txt": [RECREATE] * 5 + [STOP]},
 }
 
 
@@ -263,6 +265,21 @@ class ExpectedLineCounts(unittest.TestCase):
         self.assertIn("EXPECTED-COUNT", scan("linux", "debug", *two))
         found = scan("windows", "debug", *one)
         self.assertIn("has no count for windows debug", found["EXPECTED-COUNT"][0][1])
+
+    def test_ranges_and_overlapping_rules(self):
+        both = {"kind": "ERROR", "line": r"^ERROR: (?:retry|stop)\.$", "path": r"/fixture/", "min": 4, "max": 6, "reason": "t"}
+        stop = {"kind": "ERROR", "line": r"^ERROR: stop\.$", "path": r"/fixture/", "min": 1, "reason": "t"}
+        def scan(*lines):
+            with tempfile.TemporaryDirectory() as tmp:
+                log = pathlib.Path(tmp) / "fixture" / "run.log"
+                log.parent.mkdir()
+                log.write_text("".join(l + "\n" for l in lines), encoding="utf-8")
+                return run.scan_logs([tmp], 0, (), [both, stop], None, "linux", "debug")[0]
+        self.assertEqual(scan(*["ERROR: retry."] * 3, "ERROR: stop."), {})              # 4 together, 1 stop
+        self.assertEqual(scan(*["ERROR: retry."] * 4, "ERROR: stop.", "ERROR: stop."), {})
+        self.assertIn("expects 4 to 6", scan(*["ERROR: retry."] * 2, "ERROR: stop.")["EXPECTED-COUNT"][0][1])
+        self.assertIn("expects 4 to 6", scan(*["ERROR: retry."] * 6, "ERROR: stop.")["EXPECTED-COUNT"][0][1])
+        self.assertIn("expects 1 to any", scan(*["ERROR: retry."] * 5)["EXPECTED-COUNT"][0][1])
 
     def test_without_count_any_number_is_exempt(self):
         rule = {k: v for k, v in self.RULE.items() if k != "count"}
