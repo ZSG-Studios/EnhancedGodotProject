@@ -829,6 +829,36 @@
       ]
     },
     {
+      "id": "tooling-package-cache",
+      "owner": "EGP-AUDIT-BUILD",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-tools/xmake/managed/tests/test_package_cache.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/managed/tests/test_package_cache.py",
+        "egp-tools/xmake/managed/package_cache.py",
+        "egp-tools/xmake/managed/third-party-packages.lock.json"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {},
+      "notes": [
+        "7 tests, stdlib only, no network: the offline NuGet package cache check, and source-pins (a shipped LiteNet package's nuspec repository commit must equal the gde-litenet gitlink; missing or different fails). Uses temporary fixture packages, not the real cache."
+      ]
+    },
+    {
       "id": "managed-array-dispose",
       "owner": "EGP-Verify",
       "kind": "product-runtime-gate",
