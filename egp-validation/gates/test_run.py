@@ -88,5 +88,16 @@ class RunGates(unittest.TestCase):
         self.assertEqual(run.expected_for(gates["R6-readiness"])[0], None)
 
 
+class LaterRowReplaces(unittest.TestCase):
+    def test_later_row_with_same_name_platform_and_mode_wins(self):
+        gate = {"id": "G", "rows": ["G"]}
+        rows = [{"name": "G, first driver", "platform": "windows", "mode": "release", "count": "0/2", "verdict": "FAIL"},
+                {"name": "G", "platform": "windows", "mode": "debug", "count": "2/2", "verdict": "PASS"},
+                {"name": "G", "platform": "windows", "mode": "release", "count": "2/2", "verdict": "PASS"}]
+        found = run.rows_for(gate, "windows", rows)
+        self.assertEqual(sorted((r["mode"], r["verdict"]) for r in found), [("debug", "PASS"), ("release", "PASS")])
+        self.assertEqual(run.cell_for(gate, "windows", rows, {"G": gate})[0], "PASS")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -218,7 +218,15 @@ def rows_for(gate, platform, rows):
             continue
         if any(row["name"].startswith(prefix) for prefix in gate.get("rows", [])):
             out.append(row)
-    return out
+    # A later row replaces earlier ones of the same platform and mode when it has the same name, or when its name is
+    # exactly a row name of the registry (the runner's own row): the earlier rows stay in the file as history.
+    kept = []
+    for row in out:
+        exact = row["name"] in gate.get("rows", [])
+        kept = [k for k in kept if not (k["platform"] == row["platform"] and k["mode"] == row["mode"]
+                                        and (k["name"] == row["name"] or (exact and k["name"].startswith(row["name"]))))]
+        kept.append(row)
+    return kept
 
 
 def cell_for(gate, platform, rows, by_id):
