@@ -1,6 +1,6 @@
 # Security advisories for pinned dependencies
 
-This file records published advisories that match a dependency pinned by EGP 0.1, and what each means for EGP as built. Scanners that match on version alone will report all of them. The review was done by checking which upstream files are vendored and which functions engine code calls, against EGP-Engine commit `e3a76942`. Nothing was built or run for it, and calls made inside the third-party libraries themselves were not traced.
+This file records published advisories that match a dependency pinned by EGP 0.1, and what each means for EGP as built. Scanners that match on version alone will report all of them. The review was done by checking which upstream files are vendored and which functions engine code calls, against EGP-Engine commit `e3a76942`. The 0.1 engine commit `641fa344` vendors the same library versions: between the two, the only change under `thirdparty/` is an added AccessKit license file. Nothing was built or run for it, and calls made inside the third-party libraries themselves were not traced.
 
 ## Advisories that do not apply to EGP as built
 
