@@ -14,7 +14,11 @@ target("egp-docs-cpp-example")
     set_basename("gdexample")
     set_default(false)
     set_languages("c++17")
-    add_files(path.join(sample, "src/*.cpp"))
+    -- The default sample folder may hold no sources (only its SConstruct): add files only when they exist,
+    -- so loading the build does not warn; building this target without them fails in before_build.
+    if os.isdir(path.join(sample, "src")) then
+        add_files(path.join(sample, "src/*.cpp"))
+    end
     add_includedirs(path.join(sample, "src"), path.join(workspace, "egp-gde/godot-cpp/include"), path.join(workspace, "egp-gde/godot-cpp/gdextension"))
     add_defines("GDEXTENSION", "THREADS_ENABLED", "HOT_RELOAD_ENABLED")
     if is_mode("debug") then add_defines("DEBUG_ENABLED") end
@@ -46,6 +50,7 @@ target("egp-docs-cpp-example")
     before_build(function (target)
         assert(target:plat() == "linux" or target:plat() == "windows", "Tutorial supports only Linux/Windows desktop profiles")
         assert(target:arch() == "x86_64" or target:arch() == "x64", "Tutorial requires x86_64 profile")
+        assert(os.isdir(path.join(sample, "src")), "Tutorial sources missing: set egp_example_source to a folder with src/*.cpp")
         assert(library and os.isfile(library), "Set egp_example_cpp_library to a matching qualified EGP-CPP static library")
         assert(generated and os.isfile(path.join(generated, "gen/include/godot_cpp/classes/sprite2d.hpp")), "Tutorial requires matching Sprite2D profile headers")
         os.execv(is_host("windows") and "python" or "python3", {path.join(workspace, "egp-tools/xmake/docs/example_inputs.py"),
