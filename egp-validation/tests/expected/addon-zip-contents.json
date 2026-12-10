@@ -25,6 +25,21 @@
       "addons/gde_litenet/managed/GodotLiteNet.dll"
     ]
   },
+  "symbols": {
+    "note": "Debug symbols ship only in the Windows debug zips: one PDB beside each template_debug DLL, named as the DLL's CodeView record names it, so the engine finds it. Every other zip holds no .pdb, .debug or .dbg file.",
+    "only_in": ["windows-debug"],
+    "must_match_codeview": true,
+    "files": [
+      "addons/gde_box2d/bin/windows/gde-box2d.windows.template_debug.x86_64.pdb",
+      "addons/gde_box3d/bin/windows/gde-box3d.windows.template_debug.x86_64.pdb",
+      "addons/gde_fastnoise2/bin/windows/gde-fastnoise2.windows.template_debug.x86_64.pdb",
+      "addons/gde_friflo_ecs/bin/windows/gde-friflo-ecs.windows.template_debug.x86_64.pdb",
+      "addons/gde_glaze/bin/windows/gde-glaze.windows.template_debug.x86_64.pdb",
+      "addons/gde_limboai/bin/windows/gde-limboai.windows.template_debug.x86_64.pdb",
+      "addons/gde_litenet/bin/windows/gde-litenet.windows.template_debug.x86_64.pdb",
+      "addons/gde_opus/bin/windows/gde-opus.windows.template_debug.x86_64.pdb"
+    ]
+  },
   "differs_by_platform": [
     "THIRD-PARTY-NOTICES.md",
     "addons/gde_*/bin/<plat>/<native:*>",
