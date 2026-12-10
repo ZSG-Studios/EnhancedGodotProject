@@ -8,6 +8,7 @@ One entry point. Writes, in --out:
   receipt.txt   binary hash, working directory, set variables, Vulkan loader hash and the driver the loader picks
   results.txt   one line per test case: PASS, FAIL, CRASH or HANG, then the summary line
   failures.txt  only the FAIL, CRASH and HANG lines
+  errors.txt    per case, each distinct ERROR/WARNING line (with its "at:" line) and leak report, with counts
 and prints the summary line. A case that runs past a limit is recorded as HANG: a failure, never a skip.
 Exit status: 0 when every case passed, 1 otherwise, 2 for a usage or start error.
 """
@@ -62,6 +63,41 @@ class Console(threading.Thread):
         self.fail_patterns = [re.compile(p.encode()) for p in fail_patterns]
         self.xml_path = xml_path
         self.flagged = {}  # case name -> [count, first matching line]
+        self.diagnostics = {}  # case name -> {distinct diagnostic: count}, in first-seen order
+        self.last_key = None
+
+    def case_now(self):
+        """The running case, reread from the report only when it has grown."""
+        if not self.xml_path:
+            return "(run)"
+        try:
+            size = os.path.getsize(self.xml_path)
+        except OSError:
+            size = -1
+        if size != getattr(self, "_case_size", None):
+            self._case_size, self._case_name = size, running_case(self.xml_path)
+        return self._case_name
+
+    def note_diagnostic(self, text):
+        """Count distinct ERROR/WARNING lines (with their "at:" line) and exit-time leak reports per running case."""
+        stripped = text.strip()
+        if stripped.startswith("at:") and self.last_key:
+            case, key = self.last_key
+            counts = self.diagnostics[case]
+            joined = f"{key} | {stripped}"
+            if key in counts and joined != key:
+                n = counts.pop(key)
+                counts[joined] = counts.get(joined, 0) + n
+            self.last_key = None
+            return
+        self.last_key = None
+        if not (stripped.startswith(("ERROR:", "WARNING:", "USER ERROR:", "USER WARNING:", "SCRIPT ERROR:"))
+                or LEAK.search(stripped)):
+            return
+        case = self.case_now()
+        counts = self.diagnostics.setdefault(case, {})
+        counts[stripped] = counts.get(stripped, 0) + 1
+        self.last_key = (case, stripped)
 
     def run(self):
         tail = b""
@@ -80,8 +116,9 @@ class Console(threading.Thread):
             for line in lines:
                 if b"EGP_" in line:
                     self.markers.write(line.rstrip(b"\r") + b"\n")
+                self.note_diagnostic(line.rstrip(b"\r").decode("utf-8", "replace"))
                 if self.fail_patterns and any(p.search(line) for p in self.fail_patterns):
-                    entry = self.flagged.setdefault(running_case(self.xml_path), [0, line.rstrip(b"\r").decode("utf-8", "replace")])
+                    entry = self.flagged.setdefault(self.case_now(), [0, line.rstrip(b"\r").decode("utf-8", "replace")])
                     entry[0] += 1
             if len(tail) > 65536:
                 tail = b""
@@ -90,6 +127,8 @@ class Console(threading.Thread):
         self.console.close()
         self.markers.close()
 
+
+LEAK = re.compile(r"instances? leaked|leaked at exit|resources? still in use|orphan|leaked jobs|RID allocations? .*leaked", re.I)
 
 ATTR = re.compile(r'(\w+)="([^"]*)"')
 
@@ -291,10 +330,18 @@ def main():
     if not cases and not stopped and code != 0:
         counts["CRASH"] += 1
         lines.append(f"CRASH (before the first test case) :: exit status {code}")
+    diag = []
+    for case, found in console.diagnostics.items():
+        diag.append(f"CASE {case}")
+        diag += [f"  {n}x {short(text, 300)}" for text, n in found.items()]
+    (out / "errors.txt").write_text("\n".join(diag + [f"{len(console.diagnostics)} cases printed ERROR/WARNING lines or leak reports "
+                                                      "(reported, not failed; see AGENTS.md: exit 0 with ERROR is no pass by itself)"]) + "\n",
+                                    encoding="utf-8")
     bad = counts["FAIL"] + counts["CRASH"] + counts["HANG"]
     verdict = "PASSED" if bad == 0 and code == 0 else "FAILED"
     summary = (f"DOCTESTS {verdict} {args.label}: {len(cases)} cases, {counts['PASS']} pass, {counts['FAIL']} fail, {counts['CRASH']} crash, "
-               f"{counts['HANG']} hang; exit {code}; {minutes:.1f} min; console {console.total / 1048576:.0f} MB"
+               f"{counts['HANG']} hang; {len(console.diagnostics)} with ERROR/WARNING or leak lines; exit {code}; {minutes:.1f} min; "
+               f"console {console.total / 1048576:.0f} MB"
                + (f"; stopped: {stopped}" if stopped else ""))
     (out / "results.txt").write_text("\n".join(lines + [summary]) + "\n", encoding="utf-8")
     (out / "failures.txt").write_text("\n".join([l for l in lines if not l.startswith("PASS ")] + [summary]) + "\n", encoding="utf-8")
