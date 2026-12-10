@@ -11,7 +11,8 @@ The zip holds addons/** without build receipts, internal manifests and symbol fi
 texts under LICENSES/ and a generated THIRD-PARTY-NOTICES.md. Packaging fails if the native library
 count differs from --expect-natives or if any bundled third-party managed assembly has no license
 text in the zip. Members are sorted and carry fixed timestamps and permissions, so the same inputs
-give the same zip. A JSON summary is printed on success.
+give the same zip. Beside the zip a manifest, ZIP.manifest.json, lists path, size and sha256 of every
+file in it. A JSON summary is printed on success.
 """
 import argparse
 import hashlib
@@ -249,10 +250,27 @@ def asset_name(version, platform, mode):
     return f"EGP-{version}-addons-{platform}-x86_64-{mode}.zip"
 
 
+def manifest_path(out):
+    """The manifest sits beside the zip, never inside it, so the zip's file count stays what it is."""
+    return out.with_name(out.name + ".manifest.json")
+
+
+def manifest(zip_name, platform, mode, members):
+    """Path, size and sha256 of every file in the zip, sorted by path; bytes with LF on every platform.
+
+    check_addon_zip.py compares the zip with it, and the four manifests of a release with each other.
+    """
+    files = [{"path": name, "size": len(members[name]), "sha256": sha(members[name])} for name in sorted(members)]
+    listing = {"schema": 1, "zip": zip_name, "platform": platform, "mode": mode, "files": files}
+    return (json.dumps(listing, indent=1) + "\n").encode("utf-8")
+
+
 def package(prefix, feed, platform, mode, expect_natives, out, version="0.1.0"):
     prefix, feed, out = Path(prefix), Path(feed), Path(out)
-    if out.exists():
-        raise PackagingError(f"refusing to overwrite {out.name}")
+    listing = manifest_path(out)
+    for existing in (out, listing):
+        if existing.exists():
+            raise PackagingError(f"refusing to overwrite {existing.name}")
     members, dropped = collect(prefix)
     native = natives(members, platform)
     if len(native) != expect_natives:
@@ -277,7 +295,10 @@ def package(prefix, feed, platform, mode, expect_natives, out, version="0.1.0"):
     data = write_zip(members)
     with open(out, "xb") as f:
         f.write(data)
+    with open(listing, "xb") as f:
+        f.write(manifest(out.name, platform, mode, members))
     return {"zip": out.name, "sha256": sha(data), "bytes": len(data), "entries": len(members), "platform": platform, "mode": mode,
+            "manifest": listing.name,
             "natives": [base(n) for n in native], "dropped": dropped,
             "assemblies": [{k: r[k] for k in ("assembly", "package", "version", "license", "license_files")} for r in rows],
             "notices_sha256": sha(members[NOTICES]), "license_check": check["state"], "zlib": zlib.ZLIB_RUNTIME_VERSION}

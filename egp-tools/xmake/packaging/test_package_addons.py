@@ -147,6 +147,23 @@ class PackageAddonsChecks(unittest.TestCase):
         with self.assertRaisesRegex(PackagingError, "refusing to overwrite"):
             package(self.prefix, self.feed, "linux", "release", 2, a)
 
+    def test_manifest_beside_the_zip_lists_every_file(self):
+        summary, out = self.run_package()
+        listing = out.with_name(out.name + ".manifest.json")
+        self.assertEqual(summary["manifest"], listing.name)
+        raw = listing.read_bytes()
+        self.assertNotIn(b"\r", raw)
+        data = json.loads(raw)
+        self.assertEqual((data["schema"], data["zip"], data["platform"], data["mode"]), (1, out.name, "linux", "release"))
+        with zipfile.ZipFile(out) as z:
+            want = [{"path": n, "size": len(z.read(n)), "sha256": hashlib.sha256(z.read(n)).hexdigest()} for n in z.namelist()]
+        self.assertEqual(data["files"], want)
+        self.assertNotIn(listing.name, [f["path"] for f in data["files"]])
+        out.unlink()
+        with self.assertRaisesRegex(PackagingError, "refusing to overwrite"):
+            package(self.prefix, self.feed, "linux", "release", 2, out)
+        self.assertFalse(out.exists())
+
     def test_command_line(self):
         out = self.root / "cli.zip"
         argv = ["--prefix", str(self.prefix), "--feed", str(self.feed), "--platform", "linux", "--mode", "release", "--out", str(out)]
