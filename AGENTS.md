@@ -20,6 +20,8 @@ Keep all generated builds, caches, API/glue, logs and scratch consumers under th
 
 Edit and commit source on the workstation only. Committed work reaches the build environments by Git; all building, testing and validation happens there, one environment per platform. Never edit inside a build environment and never carry files around Git.
 
+When a fix or an upstream sync changes a build input (engine, addons, build driver, pins or child commits), stop every running build on both platforms and rebuild from the new commit; results of a stopped build count for nothing. Changes to test tooling or documents alone do not stop a build.
+
 Read results through short, filtered views: stage markers, distinct error lines, receipt summaries, one line per gate. Do not read a whole build log, receipt folder or status file into an agent's context; if a view is missing, add one to the tooling instead of running a one-off command. Every build or test script has one entry point, writes one line per result and a short failure file, and marks a failed or interrupted stage explicitly. Maintainers' local helpers for this loop live under `.egp-data` and are not public source.
 
 ## Supported technical scope
