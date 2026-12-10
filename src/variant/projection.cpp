@@ -870,8 +870,7 @@ int Projection::get_pixels_per_meter(int p_for_pixel_width) const {
 	// - the projection plane is rectangular (i.e. columns[0][2] and [1][2] == 0 if columns[2][3] != 0)
 	real_t width = 2 * (-get_z_near() * columns[2][3] + columns[3][3]) / columns[0][0];
 	const real_t pixels_per_meter = p_for_pixel_width / width;
-	ERR_FAIL_COND_V_MSG(!(pixels_per_meter >= static_cast<real_t>(INT32_MIN) && pixels_per_meter < -static_cast<real_t>(INT32_MIN)), 0, "Pixels per meter is outside the int range.");
-	return static_cast<int>(pixels_per_meter); // Note : return type should be real_t (kept as int for compatibility for now).
+	return Math::truncate_to_int32(pixels_per_meter); // Note : return type should be real_t (kept as int for compatibility for now).
 }
 
 bool Projection::is_orthogonal() const {

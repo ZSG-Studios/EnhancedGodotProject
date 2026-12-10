@@ -162,8 +162,8 @@ Vector3::operator String() const {
 
 // Converts one component, which must fit int32_t.
 static int32_t _component_to_int32(real_t p_value) {
-	ERR_FAIL_COND_V_MSG(!(p_value >= static_cast<real_t>(INT32_MIN) && p_value < -static_cast<real_t>(INT32_MIN)), 0, "Component is outside the int32_t range.");
-	return static_cast<int32_t>(p_value);
+	// Truncates toward zero like the implicit conversion did; NaN and values outside int32_t are an error.
+	return Math::truncate_to_int32(p_value);
 }
 
 Vector3::operator Vector3i() const {
