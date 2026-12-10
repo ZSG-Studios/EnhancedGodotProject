@@ -137,7 +137,20 @@ def main():
     ap.add_argument("--idle-min", type=float, default=5.0, help="limit for one case: no new report element for this long")
     ap.add_argument("--console-cap-mb", type=float, default=200.0)
     ap.add_argument("--label", default="doctests", help="name used in the summary line")
+    ap.add_argument("--env", action="append", default=[], metavar="NAME=VALUE",
+                    help="set a variable for the test process, e.g. VK_DRIVER_FILES=<lavapipe ICD manifest>; repeatable")
+    ap.add_argument("--path-prepend", action="append", default=[], metavar="DIR",
+                    help="put DIR first on PATH for the test process, e.g. the folder of the Vulkan loader; repeatable")
     args = ap.parse_args()
+    env = dict(os.environ)
+    for item in args.env:
+        name, sep, value = item.partition("=")
+        if not sep or not name:
+            print(f"run_doctests: --env needs NAME=VALUE, got {item!r}", file=sys.stderr)
+            return 2
+        env[name] = value
+    if args.path_prepend:
+        env["PATH"] = os.pathsep.join(args.path_prepend + [env.get("PATH", "")])
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -153,7 +166,7 @@ def main():
     started = time.time()
     try:
         proc = subprocess.Popen(command, cwd=args.cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                start_new_session=(os.name != "nt"))
+                                env=env, start_new_session=(os.name != "nt"))
     except OSError as error:
         print(f"run_doctests: cannot start {args.binary}: {error}", file=sys.stderr)
         return 2
