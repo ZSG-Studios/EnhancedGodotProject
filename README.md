@@ -29,7 +29,7 @@ EGP 0.1.0 is the first tagged release. It is based on Godot 4.8 (`master`, after
 | `EGP-0.1.0-editor-linux-x86_64.tar.xz` | Linux x86_64 Mono editor with matching GodotSharp |
 | `EGP-0.1.0-export-templates.tpz` | Windows and Linux debug/release export templates |
 | `EGP-0.1.0-sdk-nuget-windows-x86_64.zip`, `EGP-0.1.0-sdk-nuget-linux-x86_64.zip` | GodotSharp, GodotSharpEditor, Godot.NET.Sdk and Godot.SourceGenerators packages. Each zip matches the packages bundled in that platform's editor; do not mix the two in one NuGet cache |
-| `EGP-0.1.0-addons-windows-x86_64-debug.zip`, `...-release.zip` | The Windows addon set: Box2D, Box3D, FastNoise2, Friflo ECS, Glaze, LimboAI, LiteNet and Opus, with their C# wrappers and licenses |
+| `EGP-0.1.0-addons-windows-x86_64-debug.zip`, `...-release.zip` | The Windows addon set: the eight addons (Box2D, Box3D, FastNoise2, Friflo ECS, Glaze, LimboAI, LiteNet, Opus), the BoxLN and Friflo-LiteNet bridges and the shared C# wrapper they need, with licenses |
 | `EGP-0.1.0-addons-linux-x86_64-debug.zip`, `...-release.zip` | The same set for Linux |
 | `EGP-0.1.0-THIRD-PARTY-NOTICES.txt` | License notices for the engine, the SDK and every addon |
 | `SHA256SUMS` | Checksums for every asset |
