@@ -1103,6 +1103,155 @@
         "artifacts": []
       },
       "env": {}
+    },
+    {
+      "id": "validation-quality-tooling-pwsh",
+      "owner": "EGP-AUDIT-VALIDATION",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "{source}/egp-validation/tests",
+        "-p",
+        "test_quality_tooling_pwsh.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-validation/tests/test_quality_tooling_pwsh.py",
+        "egp-validation/tests/quality_tooling/run.py",
+        "egp-validation/tests/quality_tooling/quality_fixtures.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "tooling-gde-coverage-all-rows",
+      "owner": "EGP-AUDIT-TOOLING",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "{source}/egp-tools/xmake/validation",
+        "-p",
+        "test_gde_coverage_all_rows.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/validation/test_gde_coverage_all_rows.py",
+        "egp-tools/check-gde-coverage.ps1",
+        "egp-tools/export-gde-coverage-triage.ps1",
+        "egp-tools/gde-coverage-catalog.json"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "tooling-packaged-runtime-name",
+      "owner": "EGP-AUDIT-TOOLING",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "{source}/egp-tools/xmake/validation",
+        "-p",
+        "test_packaged_runtime_name.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/validation/test_packaged_runtime_name.py",
+        "egp-tools/run-test-matrix.ps1"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "release-stage",
+      "owner": "EGP-AUDIT-RELEASE",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "{source}/egp-tools/xmake/release",
+        "-p",
+        "test_release_stage.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/release/.gitattributes",
+        "egp-tools/xmake/release/README.md",
+        "egp-tools/xmake/release/build_notices.py",
+        "egp-tools/xmake/release/check_no_host_paths.py",
+        "egp-tools/xmake/release/check_nupkg_payload.py",
+        "egp-tools/xmake/release/check_provenance.py",
+        "egp-tools/xmake/release/check_stage.py",
+        "egp-tools/xmake/release/editor-tooling-licenses.json",
+        "egp-tools/xmake/release/release_stage.py",
+        "egp-tools/xmake/release/stage_assets.py",
+        "egp-tools/xmake/release/stage_build.py",
+        "egp-tools/xmake/release/test_release_stage.py",
+        "egp-tools/xmake/release/third-party-allowlist.json",
+        "egp-tools/xmake/release/upstream-licenses.json",
+        "egp-tools/xmake/release/upstream-licenses/JetBrains__rd@485d95243f0c.LICENSE",
+        "egp-tools/xmake/release/upstream-licenses/JetBrains__resharper-unity@49269b3aa51a.license.txt",
+        "egp-tools/xmake/release/upstream-licenses/NuGet__NuGet.Client@aa7eb9987d28.LICENSE.txt",
+        "egp-tools/xmake/release/upstream-licenses/dotnet__roslyn@5e3a11e2e7f9.License.txt",
+        "egp-tools/xmake/release/upstream-licenses/microsoft__MSBuildLocator@e0281df33274.LICENSE",
+        "egp-tools/xmake/release/upstream-licenses/microsoft__vs-solutionpersistence@19c3ca7dc997.LICENSE"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {}
     }
   ]
 }
