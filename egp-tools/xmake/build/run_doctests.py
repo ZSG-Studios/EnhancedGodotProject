@@ -49,7 +49,9 @@ def running_case(xml_path):
         with open(xml_path, "rb") as f:
             f.seek(0, os.SEEK_END)
             f.seek(max(0, f.tell() - 262144))
-            names = re.findall(rb'<TestCase name="([^"]*)"', f.read())
+            # Leave out the self-closing tags of skipped cases: they are listed but never run.
+            names = [n for n, rest in re.findall(rb'<TestCase name="([^"]*)"((?:"[^"]*"|[^>"])*)>', f.read())
+                     if not rest.rstrip().endswith(b"/") and b'skipped="true"' not in rest]
         return html.unescape(names[-1].decode("utf-8", "replace")) if names else "(before the first test case)"
     except OSError:
         return "(before the first test case)"
@@ -141,10 +143,15 @@ def attrs(tag):
 def parse_cases(xml_text):
     """Read doctest's XML report, also when it was cut off by a crash or a stop. Returns a list of case dicts."""
     cases, case, subcases = [], None, []
-    for m in re.finditer(r"<(/?)(TestCase|SubCase|Expression|Exception|Original|Expanded|Info|OverallResultsAsserts|Message|Text)\b([^>]*)>([^<]*)", xml_text):
+    # A quoted attribute value may hold ">" (test names such as "a -> b"), so a tag runs to the first ">" outside quotes.
+    for m in re.finditer(r'<(/?)(TestCase|SubCase|Expression|Exception|Original|Expanded|Info|OverallResultsAsserts|Message|Text)\b((?:"[^"]*"|[^>"])*)>([^<]*)', xml_text):
         closing, name, tag, text = m.group(1), m.group(2), m.group(3), html.unescape(m.group(4)).strip()
         if name == "TestCase" and not closing:
             a = attrs(tag)
+            if a.get("skipped") == "true" or tag.rstrip().endswith("/"):
+                # A case left out by --test-case or --test-case-exclude: listed by doctest, never run.
+                case = None
+                continue
             case = {"name": a.get("name", "?"), "file": a.get("filename", ""), "line": a.get("line", ""),
                     "failures": [], "crash": None, "done": False, "ok": None}
             cases.append(case)
