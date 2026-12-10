@@ -1,0 +1,40 @@
+--- a/src/vulkan/wsi/wsi_common_win32.cpp
++++ b/src/vulkan/wsi/wsi_common_win32.cpp
+@@ -28,6 +28,7 @@
+ 
+ #include "util/cnd_monotonic.h"
+ #include "util/timespec.h"
++#include "util/u_debug.h"
+ #include "util/u_thread.h"
+ #include "vk_format.h"
+ #include "vk_instance.h"
+@@ -850,7 +851,28 @@
+       dptr += image->sw.bmp_row_pitch;
+       ptr += image->base.row_pitches[0];
+    }
+-   if (!StretchBlt(chain->chain_dc, 0, 0, chain->extent.width, chain->extent.height, image->sw.dc, 0, 0, chain->extent.width, chain->extent.height, SRCCOPY))
++   bool copied;
++   if (debug_get_bool_option("MESA_VK_WSI_WIN32_SW_DIBITS", false)) {
++      /* Hand the pixels of the DIB section to GDI directly instead of copying
++       * from the memory DC. A window in a session without a display surface
++       * (a service window station, a Windows container) refuses every
++       * DC-to-DC copy, but accepts pixels given by pointer. The call still
++       * decides the result: every scan line must be taken.
++       */
++      BITMAPINFO info = { 0 };
++      info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
++      info.bmiHeader.biWidth = chain->extent.width;
++      info.bmiHeader.biHeight = -(LONG)chain->extent.height;
++      info.bmiHeader.biPlanes = 1;
++      info.bmiHeader.biBitCount = 32;
++      info.bmiHeader.biCompression = BI_RGB;
++      copied = StretchDIBits(chain->chain_dc, 0, 0, chain->extent.width, chain->extent.height,
++                             0, 0, chain->extent.width, chain->extent.height,
++                             image->sw.ppvBits, &info, DIB_RGB_COLORS, SRCCOPY) == (int)chain->extent.height;
++   } else {
++      copied = StretchBlt(chain->chain_dc, 0, 0, chain->extent.width, chain->extent.height, image->sw.dc, 0, 0, chain->extent.width, chain->extent.height, SRCCOPY);
++   }
++   if (!copied)
+       chain->status = VK_ERROR_MEMORY_MAP_FAILED;
+ 
+    wsi_win32_set_image_idle(chain, image);

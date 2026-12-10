@@ -1,0 +1,2 @@
+# Patches are applied and hash-checked byte for byte: no line-ending conversion.
+*.patch -text
