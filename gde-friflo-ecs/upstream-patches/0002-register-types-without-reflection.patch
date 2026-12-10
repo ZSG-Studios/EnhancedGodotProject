@@ -1,0 +1,899 @@
+diff --git a/src/ECS/Base/AssemblyLoader.cs b/src/ECS/Base/AssemblyLoader.cs
+index 8cbf9f0..779deac 100644
+--- a/src/ECS/Base/AssemblyLoader.cs
++++ b/src/ECS/Base/AssemblyLoader.cs
+@@ -49,7 +49,10 @@ internal sealed class AssemblyLoader
+         return sb.ToString();
+     }
+ 
++    private const string ReflectionMessage = "Finds component, tag and script types by reflection. Types used with NativeAOT are registered with NativeAOT.Register...<T>().";
++
+     // --------------------------- query all component, script and tag types ---------------------------
++    [RequiresUnreferencedCode(ReflectionMessage)]
+     internal Assembly[] GetEngineDependants()
+     {
+         var stopwatch = new Stopwatch(); 
+@@ -76,7 +79,7 @@ internal sealed class AssemblyLoader
+         return result;
+     }
+     
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026", Justification = "Not called for NativeAOT")]
++    [RequiresUnreferencedCode(ReflectionMessage)]
+     private void CheckAssembly(Assembly assembly)
+     {
+         if (!checkedAssemblies.Add(assembly)) {
+@@ -104,6 +107,7 @@ internal sealed class AssemblyLoader
+     }
+     
+     [ExcludeFromCodeCoverage] // running tests without debugging load all assemblies successful
++    [RequiresUnreferencedCode(ReflectionMessage)]
+     private void CheckReferencedAssembly(AssemblyName assemblyName)
+     {
+         if (AssemblyLoaderUtils.SystemAssemblyNames.Contains(assemblyName.Name)) {
+@@ -156,7 +160,8 @@ internal sealed class AssemblyLoader
+         toLoad.ForEach(path => loadedAssemblies.Add(domain.Load(AssemblyName.GetAssemblyName(path))));        
+     } */
+    
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026", Justification = "Not called for NativeAOT")]
++    [RequiresUnreferencedCode(ReflectionMessage)]
++    [RequiresDynamicCode(ReflectionMessage)]
+     internal static void GetComponentTypes(Assembly assembly, int assemblyIndex, List<AssemblyType> componentTypes)
+     {
+         componentTypes.Clear();
+@@ -181,23 +186,23 @@ internal sealed class AssemblyLoader
+                 }
+             }
+             if (isClass && !type.IsAbstract && type.IsSubclassOf(typeof(Script))) {
+-                componentTypes.Add(new AssemblyType(type, SchemaTypeKind.Script, assemblyIndex));
++                componentTypes.Add(new AssemblyType(SchemaTypeFactory.CreateByReflection(type, SchemaTypeKind.Script), assemblyIndex));
+             }
+         }
+     }
+     
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050", Justification = "Not called for NativeAOT")]
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2055", Justification = "Not called for NativeAOT")]
++    [RequiresUnreferencedCode(ReflectionMessage)]
++    [RequiresDynamicCode(ReflectionMessage)]
+     private static void AddType(int assemblyIndex, Type type, SchemaTypeKind kind, List<AssemblyType> componentTypes)
+     {
+         if (!type.IsGenericType) {
+-            componentTypes.Add(new AssemblyType(type, kind, assemblyIndex));
++            componentTypes.Add(new AssemblyType(SchemaTypeFactory.CreateByReflection(type, kind), assemblyIndex));
+             return;
+         }
+         var genericTypes = SchemaUtils.GetGenericInstanceTypes(type);
+         foreach (var genericType in genericTypes) {
+             var genType = type.MakeGenericType(genericType.types);
+-            componentTypes.Add(new AssemblyType(genType, kind, assemblyIndex));
++            componentTypes.Add(new AssemblyType(SchemaTypeFactory.CreateByReflection(genType, kind), assemblyIndex));
+         }
+     }
+ }
+diff --git a/src/ECS/Base/NativeAOT.cs b/src/ECS/Base/NativeAOT.cs
+index 7def0fd..7ffd2e5 100644
+--- a/src/ECS/Base/NativeAOT.cs
++++ b/src/ECS/Base/NativeAOT.cs
+@@ -110,23 +110,32 @@ A type initializer threw an exception. To determine which type, inspect the Inne
+         RegisterTag<Disabled>();
+     }
+     
+-    private void AddType(Type type, SchemaTypeKind kind)
++    private void AddType(SchemaTypeFactory factory)
+     {
+-        var assembly = type.Assembly;
++        var assembly = factory.type.Assembly;
+         if (!assemblyMap.TryGetValue(assembly, out int assemblyIndex)) {
+             assemblyIndex = assemblies.Count;
+             assemblyMap.Add(assembly, assemblyIndex);
+             assemblies.Add(assembly);
+         }
+-        schemaTypes.AddSchemaType(new AssemblyType(type, kind, assemblyIndex));
++        schemaTypes.AddSchemaType(new AssemblyType(factory, assemblyIndex));
+     }
+     
+-    public void RegisterComponent<T>() where T : struct, IComponent 
++    public void RegisterComponent<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] T>() where T : struct, IComponent 
+     {
+         InitSchema();
+         if (typeSet.Add(typeof(T))) {
+-            AddType(typeof(T), SchemaTypeKind.Component);
+-            SchemaUtils.CreateComponentType<T>(0, null, null); // dummy call to prevent trimming required type info
++            if (!ComponentIndexUtils.IsIndexedComponent(typeof(T))) {
++                AddType(new ComponentFactory<T>());
++                return;
++            }
++            // An indexed component needs its index type: registered with RegisterIndexedComponent...<T,TValue>(),
++            // or found by reflection where that is supported.
++            if (SchemaUtils.IsReflectionRegistrationSupported) {
++                AddType(SchemaTypeFactory.CreateByReflection(typeof(T), SchemaTypeKind.Component));
++                return;
++            }
++            throw new InvalidOperationException($"Native AOT requires registration of IIndexedComponent with aot.RegisterIndexedComponent(). type: {typeof(T)}.");
+         }
+     }
+     
+@@ -137,12 +146,9 @@ A type initializer threw an exception. To determine which type, inspect the Inne
+         InitSchema();
+         if (typeSet.Add(typeof(T)))
+         {
+-            AddType(typeof(T), SchemaTypeKind.Component);
+-            SchemaUtils.CreateComponentType<T>(0, null, null);              // dummy call to prevent trimming required type info
++            AddType(new IndexedComponentFactory<T>(typeof(ValueClassIndex<T, TValue>), typeof(TValue),
++                (store, componentType) => new ValueClassIndex<T, TValue>(store, componentType)));
+             IndexedValueUtils.GetIndexedComponentValue<T, TValue>(default); // dummy call to prevent trimming required type info
+-            ComponentIndexUtils.CreateComponentIndexNativeAot[typeof(T)] = (store, componentType) => {
+-                return new ValueClassIndex<T, TValue>(store, componentType);
+-            };
+         }
+     }
+     
+@@ -153,12 +159,9 @@ A type initializer threw an exception. To determine which type, inspect the Inne
+         InitSchema();
+         if (typeSet.Add(typeof(T)))
+         {
+-            AddType(typeof(T), SchemaTypeKind.Component);
+-            SchemaUtils.CreateComponentType<T>(0, null, null);              // dummy call to prevent trimming required type info
++            AddType(new IndexedComponentFactory<T>(typeof(ValueStructIndex<T, TValue>), typeof(TValue),
++                (store, componentType) => new ValueStructIndex<T, TValue>(store, componentType)));
+             IndexedValueUtils.GetIndexedComponentValue<T, TValue>(default); // dummy call to prevent trimming required type info
+-            ComponentIndexUtils.CreateComponentIndexNativeAot[typeof(T)] = (store, componentType) => {
+-                return new ValueStructIndex<T, TValue>(store, componentType);
+-            };
+         }
+     }
+     
+@@ -168,12 +171,9 @@ A type initializer threw an exception. To determine which type, inspect the Inne
+         InitSchema();
+         if (typeSet.Add(typeof(T)))
+         {
+-            AddType(typeof(T), SchemaTypeKind.Component);
+-            SchemaUtils.CreateComponentType<T>(0, null, null);              // dummy call to prevent trimming required type info
++            AddType(new IndexedComponentFactory<T>(typeof(EntityIndex<T>), typeof(Entity),
++                (store, componentType) => new EntityIndex<T>(store, componentType)));
+             IndexedValueUtils.GetIndexedComponentValue<T, Entity>(default); // dummy call to prevent trimming required type info
+-            ComponentIndexUtils.CreateComponentIndexNativeAot[typeof(T)] = (store, componentType) => {
+-                return new EntityIndex<T>(store, componentType);
+-            };
+         }
+     }
+     
+@@ -183,12 +183,9 @@ A type initializer threw an exception. To determine which type, inspect the Inne
+         InitSchema();
+         if (typeSet.Add(typeof(T)))
+         {
+-            AddType(typeof(T), SchemaTypeKind.Component);
++            AddType(new RelationFactory<T>(typeof(GenericEntityRelations<T, TKey>), typeof(TKey),
++                (componentType, archetype, heap) => new GenericEntityRelations<T, TKey>(componentType, archetype, heap)));
+             RelationUtils.GetRelationKey<T,TKey>(default);          // dummy call to prevent trimming required type info
+-            SchemaUtils.CreateRelationType<T>(0, null, null);       // dummy call to prevent trimming required type info
+-            AbstractEntityRelations.CreateEntityRelationsNativeAot[typeof(T)] = (componentType, archetype, heap) => {
+-                return new GenericEntityRelations<T, TKey>(componentType, archetype, heap);
+-            };
+         }
+     }
+     
+@@ -198,12 +195,9 @@ A type initializer threw an exception. To determine which type, inspect the Inne
+         InitSchema();
+         if (typeSet.Add(typeof(T)))
+         {
+-            AddType(typeof(T), SchemaTypeKind.Component);
++            AddType(new RelationFactory<T>(typeof(EntityLinkRelations<T>), typeof(Entity),
++                (componentType, archetype, heap) => new EntityLinkRelations<T>(componentType, archetype, heap)));
+             RelationUtils.GetRelationKey<T,Entity>(default);        // dummy call to prevent trimming required type info
+-            SchemaUtils.CreateRelationType<T>(0, null, null);       // dummy call to prevent trimming required type info
+-            AbstractEntityRelations.CreateEntityRelationsNativeAot[typeof(T)] = (componentType, archetype, heap) => {
+-                return new EntityLinkRelations<T>(componentType, archetype, heap);
+-            };
+         }
+     }
+ 
+@@ -211,8 +205,7 @@ A type initializer threw an exception. To determine which type, inspect the Inne
+     {
+         InitSchema();
+         if (typeSet.Add(typeof(T))) {
+-            AddType(typeof(T), SchemaTypeKind.Tag);
+-            SchemaUtils.CreateTagType<T>(0);                        // dummy call to prevent trimming required type info
++            AddType(new TagFactory<T>());
+         }
+     }
+     
+@@ -220,8 +213,7 @@ A type initializer threw an exception. To determine which type, inspect the Inne
+     {
+         InitSchema();
+         if (typeSet.Add(typeof(T))) {
+-            AddType(typeof(T), SchemaTypeKind.Script);
+-            SchemaUtils.CreateScriptType<T>(0);          // dummy call to prevent trimming required type info
++            AddType(new ScriptFactory<T>());
+         }
+     }
+ }
+\ No newline at end of file
+diff --git a/src/ECS/Base/SchemaTypeFactory.cs b/src/ECS/Base/SchemaTypeFactory.cs
+new file mode 100644
+index 0000000..82dd96f
+--- /dev/null
++++ b/src/ECS/Base/SchemaTypeFactory.cs
+@@ -0,0 +1,131 @@
++﻿// Copyright (c) Ullrich Praetz - https://github.com/friflo. All rights reserved.
++// See LICENSE file in the project root for full license information.
++
++using System;
++using System.Diagnostics.CodeAnalysis;
++using System.Reflection;
++using Friflo.Engine.ECS.Index;
++using Friflo.Engine.ECS.Relations;
++
++// ReSharper disable once CheckNamespace
++namespace Friflo.Engine.ECS;
++
++/// <summary>
++/// Creates the <see cref="SchemaType"/> of one component, relation, tag or script type.<br/>
++/// The generic factories below are created in generic code with the type as type argument - e.g. by
++/// <see cref="NativeAOT"/>.<c>Register...&lt;T&gt;()</c> - so creating a schema type needs no reflection.<br/>
++/// Only <see cref="CreateByReflection"/>, used for types found by reflection, creates a factory from a <see cref="Type"/>.
++/// </summary>
++internal abstract class SchemaTypeFactory
++{
++    internal readonly   Type            type;
++    internal readonly   SchemaTypeKind  kind;
++
++    /// <summary> True for indexed components and relations. <see cref="SchemaTypes"/> orders them first. </summary>
++    internal virtual    bool            IsIndexed => false;
++
++    protected SchemaTypeFactory(Type type, SchemaTypeKind kind) {
++        this.type   = type;
++        this.kind   = kind;
++    }
++
++    internal abstract SchemaType Create(int index);
++
++    private const string ReflectionMessage = "Creates generic types from a Type found by reflection. Types used with NativeAOT are registered with NativeAOT.Register...<T>().";
++
++    [RequiresUnreferencedCode(ReflectionMessage)]
++    [RequiresDynamicCode(ReflectionMessage)]
++    internal static SchemaTypeFactory CreateByReflection(Type type, SchemaTypeKind kind)
++    {
++        switch (kind) {
++            case SchemaTypeKind.Tag:
++                return Instantiate(typeof(TagFactory<>), type);
++            case SchemaTypeKind.Script:
++                return Instantiate(typeof(ScriptFactory<>), type);
++        }
++        if (!typeof(IComponent).IsAssignableFrom(type)) {
++            var relationType    = RelationTypeUtils.GetEntityRelationsType(type, out Type keyType);
++            var createRelations = RelationTypeUtils.GetCreateEntityRelations(relationType);
++            return Instantiate(typeof(RelationFactory<>), type, relationType, keyType, createRelations);
++        }
++        var indexType = ComponentIndexUtils.GetIndexType(type, out var indexValueType);
++        if (indexType == null) {
++            return Instantiate(typeof(ComponentFactory<>), type);
++        }
++        var createIndex = ComponentIndexUtils.GetCreateComponentIndex(indexType);
++        return Instantiate(typeof(IndexedComponentFactory<>), type, indexType, indexValueType, createIndex);
++    }
++
++    [RequiresUnreferencedCode(ReflectionMessage)]
++    [RequiresDynamicCode(ReflectionMessage)]
++    private static SchemaTypeFactory Instantiate(Type genericFactory, Type type, params object[] args)
++    {
++        var factoryType = genericFactory.MakeGenericType(type);
++        var flags       = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
++        return (SchemaTypeFactory)Activator.CreateInstance(factoryType, flags, null, args, null);
++    }
++}
++
++internal sealed class TagFactory<T> : SchemaTypeFactory
++    where T : struct, ITag
++{
++    internal TagFactory() : base(typeof(T), SchemaTypeKind.Tag) { }
++
++    internal override SchemaType Create(int index) => SchemaUtils.CreateTagType<T>(index);
++}
++
++internal sealed class ScriptFactory<T> : SchemaTypeFactory
++    where T : Script, new()
++{
++    internal ScriptFactory() : base(typeof(T), SchemaTypeKind.Script) { }
++
++    internal override SchemaType Create(int index) => SchemaUtils.CreateScriptType<T>(index);
++}
++
++internal sealed class ComponentFactory<T> : SchemaTypeFactory
++    where T : struct, IComponent
++{
++    internal ComponentFactory() : base(typeof(T), SchemaTypeKind.Component) { }
++
++    internal override SchemaType Create(int index) => SchemaUtils.CreateComponentType<T>(index, null, null, null);
++}
++
++internal sealed class IndexedComponentFactory<T> : SchemaTypeFactory
++    where T : struct, IComponent
++{
++    private  readonly   Type                    indexType;
++    private  readonly   Type                    indexValueType;
++    private  readonly   CreateComponentIndex    createIndex;
++
++    internal override   bool                    IsIndexed => true;
++
++    internal IndexedComponentFactory(Type indexType, Type indexValueType, CreateComponentIndex createIndex)
++        : base(typeof(T), SchemaTypeKind.Component)
++    {
++        this.indexType      = indexType;
++        this.indexValueType = indexValueType;
++        this.createIndex    = createIndex;
++    }
++
++    internal override SchemaType Create(int index) => SchemaUtils.CreateComponentType<T>(index, indexType, indexValueType, createIndex);
++}
++
++internal sealed class RelationFactory<T> : SchemaTypeFactory
++    where T : struct, IRelation
++{
++    private  readonly   Type                    relationType;
++    private  readonly   Type                    keyType;
++    private  readonly   CreateEntityRelations   createRelations;
++
++    internal override   bool                    IsIndexed => relationType != null;
++
++    internal RelationFactory(Type relationType, Type keyType, CreateEntityRelations createRelations)
++        : base(typeof(T), SchemaTypeKind.Component)
++    {
++        this.relationType       = relationType;
++        this.keyType            = keyType;
++        this.createRelations    = createRelations;
++    }
++
++    internal override SchemaType Create(int index) => SchemaUtils.CreateRelationType<T>(index, relationType, keyType, createRelations);
++}
+diff --git a/src/ECS/Base/SchemaTypes.cs b/src/ECS/Base/SchemaTypes.cs
+index b9446a9..7ff3965 100644
+--- a/src/ECS/Base/SchemaTypes.cs
++++ b/src/ECS/Base/SchemaTypes.cs
+@@ -3,7 +3,6 @@
+ 
+ using System;
+ using System.Collections.Generic;
+-using System.Diagnostics.CodeAnalysis;
+ using System.Reflection;
+ using Friflo.Engine.ECS.Index;
+ using Friflo.Engine.ECS.Relations;
+@@ -17,12 +16,21 @@ internal readonly struct AssemblyType
+     internal readonly   Type            type;
+     internal readonly   int             assemblyIndex;
+     internal readonly   SchemaTypeKind  kind;
++    /// <summary> Creates the schema type. Null only in tests that add a bare type. </summary>
++    internal readonly   SchemaTypeFactory factory;
+     
+     internal AssemblyType(Type type, SchemaTypeKind  kind, int assemblyIndex) {
+         this.type           = type;
+         this.kind           = kind;
+         this.assemblyIndex  = assemblyIndex;
+     }
++    
++    internal AssemblyType(SchemaTypeFactory factory, int assemblyIndex) {
++        this.type           = factory.type;
++        this.kind           = factory.kind;
++        this.factory        = factory;
++        this.assemblyIndex  = assemblyIndex;
++    }
+ }
+ 
+ internal sealed class SchemaTypes
+@@ -60,22 +68,19 @@ internal sealed class SchemaTypes
+         }
+         OrderComponentTypes();
+         foreach (var type in tagTypes) {
+-            var schemaType = CreateTagType(type.type);
+-            engineTypes[type.assemblyIndex].Add(schemaType);
++            var tagType = (TagType)type.factory.Create(tags.Count + 1);
++            tags.Add(tagType);
++            engineTypes[type.assemblyIndex].Add(tagType);
+         }
+         foreach (var type in componentTypes) {
+-            
+-            SchemaType schemaType;
+-            if (typeof(IComponent).IsAssignableFrom(type.type)) {
+-                schemaType = CreateComponentType(type.type);
+-            } else {
+-                schemaType = CreateRelationType(type.type);
+-            }
+-            engineTypes[type.assemblyIndex].Add(schemaType);
++            var componentType = (ComponentType)type.factory.Create(components.Count + 1);
++            components.Add(componentType);
++            engineTypes[type.assemblyIndex].Add(componentType);
+         }
+         foreach (var type in scriptTypes) {
+-            var schemaType = CreateScriptType(type.type);
+-            engineTypes[type.assemblyIndex].Add(schemaType);
++            var scriptType = (ScriptType)type.factory.Create(scripts.Count + 1);
++            scripts.Add(scriptType);
++            engineTypes[type.assemblyIndex].Add(scriptType);
+         }
+         var dependants = new EngineDependant[assemblyCount];
+         for (int n = 0; n < assemblyCount; n++) {
+@@ -93,8 +98,7 @@ internal sealed class SchemaTypes
+         for (int n = 0; n < count; n++) {
+             var type        = componentTypes[n];
+             buffer[n]       = type;
+-            var isIndex     = ComponentIndexUtils.GetIndexType(type.type, out _)              != null ||
+-                              RelationTypeUtils.GetEntityRelationsType(type.type, out _) != null;
++            var isIndex     = type.factory.IsIndexed;
+             isIndexType[n]  = isIndex;
+             if (isIndex) indexCount++;
+         }
+@@ -110,60 +114,4 @@ internal sealed class SchemaTypes
+             }
+         }
+     }
+-
+-    private const BindingFlags Flags    = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.InvokeMethod;
+-    
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070", Justification = "Not called for NativeAOT")]
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050", Justification = "Not called for NativeAOT")]
+-    private SchemaType CreateTagType(Type type)
+-    {
+-        var tagIndex        = tags.Count + 1;
+-        var createParams    = new object[] { tagIndex };
+-        var method          = typeof(SchemaUtils).GetMethod(nameof(SchemaUtils.CreateTagType), Flags);
+-        var genericMethod   = method!.MakeGenericMethod(type);
+-        var tagType         = (TagType)genericMethod.Invoke(null, createParams);
+-        tags.Add(tagType);
+-        return tagType;
+-    }
+-        
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070", Justification = "Not called for NativeAOT")]
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050", Justification = "Not called for NativeAOT")]
+-    private SchemaType CreateComponentType(Type type)
+-    {
+-        var structIndex     = components.Count + 1;
+-        var indexType       = ComponentIndexUtils.GetIndexType(type, out var indexValueType);
+-        var createParams    = new object[] { structIndex, indexType, indexValueType };
+-        var method          = typeof(SchemaUtils).GetMethod(nameof(SchemaUtils.CreateComponentType), Flags);
+-        var genericMethod   = method!.MakeGenericMethod(type);
+-        var componentType   = (ComponentType)genericMethod.Invoke(null, createParams);
+-        components.Add(componentType);
+-        return componentType;
+-    }
+-    
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070", Justification = "Not called for NativeAOT")]
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050", Justification = "Not called for NativeAOT")]
+-    private SchemaType CreateRelationType(Type type)
+-    {
+-        var structIndex     = components.Count + 1;
+-        var relationType    = RelationTypeUtils.GetEntityRelationsType(type, out Type keyType);
+-        var createParams    = new object[] { structIndex, relationType, keyType };
+-        var method          = typeof(SchemaUtils).GetMethod(nameof(SchemaUtils.CreateRelationType), Flags);
+-        var genericMethod   = method!.MakeGenericMethod(type);
+-        var componentType   = (ComponentType)genericMethod.Invoke(null, createParams);
+-        components.Add(componentType);
+-        return componentType;
+-    }
+-    
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070", Justification = "Not called for NativeAOT")]
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050", Justification = "Not called for NativeAOT")]
+-    private SchemaType CreateScriptType(Type type)
+-    {
+-        var scriptIndex     = scripts.Count + 1;
+-        var createParams    = new object[] { scriptIndex };
+-        var method          = typeof(SchemaUtils).GetMethod(nameof(SchemaUtils.CreateScriptType), Flags);
+-        var genericMethod   = method!.MakeGenericMethod(type);
+-        var scriptType      = (ScriptType)genericMethod.Invoke(null, createParams);
+-        scripts.Add(scriptType);
+-        return scriptType;
+-    }
+-}
+\ No newline at end of file
++}
+diff --git a/src/ECS/Base/SchemaUtils.cs b/src/ECS/Base/SchemaUtils.cs
+index 78c8be0..5a7b2ef 100644
+--- a/src/ECS/Base/SchemaUtils.cs
++++ b/src/ECS/Base/SchemaUtils.cs
+@@ -6,6 +6,8 @@ using System.Collections.Generic;
+ using System.Diagnostics.CodeAnalysis;
+ using System.Linq;
+ using System.Reflection;
++using Friflo.Engine.ECS.Index;
++using Friflo.Engine.ECS.Relations;
+ 
+ // ReSharper disable UseCollectionExpression
+ // ReSharper disable once CheckNamespace
+@@ -13,25 +15,40 @@ namespace Friflo.Engine.ECS;
+ 
+ internal static class SchemaUtils
+ {
+-    [ExcludeFromCodeCoverage]
+-    private static bool RegisterComponentTypesByReflection() {
+-        if (Platform.IsUnityRuntime) {
+-            return true;
+-        }
+-        // Android does not require AOT. No need to register components via: new NativeAOT()
+-        return System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported;
+-    //  return System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeCompiled;
+-    }
+-    
++    private const string ReflectionRegistrationSwitch = "Friflo.Engine.ECS.RegisterTypesByReflection";
++
++    /// <summary>
++    /// True when component, tag and script types are found by reflection in the loaded assemblies.<br/>
++    /// False in apps without dynamic code (NativeAOT) and in trimmed apps: they register their types with
++    /// <see cref="NativeAOT"/>. An app can turn reflection off with the runtime switch
++    /// <c>Friflo.Engine.ECS.RegisterTypesByReflection</c> = false.
++    /// </summary>
++#if NETSTANDARD2_1
++    // Unity loads the netstandard2.1 assembly and registers types by reflection, also with IL2CPP.
++    // Android does not require AOT. No need to register components via: new NativeAOT()
++    internal static bool IsReflectionRegistrationSupported =>
++        Platform.IsUnityRuntime || System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported;
++#else
++    // Android does not require AOT. No need to register components via: new NativeAOT()
++    [FeatureSwitchDefinition(ReflectionRegistrationSwitch)]
++    [FeatureGuard(typeof(RequiresUnreferencedCodeAttribute))]
++    [FeatureGuard(typeof(RequiresDynamicCodeAttribute))]
++    internal static bool IsReflectionRegistrationSupported =>
++        System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported &&
++        (!AppContext.TryGetSwitch(ReflectionRegistrationSwitch, out bool enabled) || enabled);
++#endif
++
+     [ExcludeFromCodeCoverage]
+     internal static EntitySchema RegisterSchemaTypes()
+     {
+-        if (!RegisterComponentTypesByReflection()) {
+-            return NativeAOT.GetSchema();
++        if (IsReflectionRegistrationSupported) {
++            return RegisterTypes();
+         }
+-        return RegisterTypes();
++        return NativeAOT.GetSchema();
+     }
+-    
++
++    [RequiresUnreferencedCode("Finds component, tag and script types by reflection")]
++    [RequiresDynamicCode("Finds component, tag and script types by reflection")]
+     private static EntitySchema RegisterTypes()
+     {
+         var assemblyLoader  = new AssemblyLoader();
+@@ -54,7 +71,7 @@ internal static class SchemaUtils
+         return new EntitySchema(dependants, schemaTypes);
+     }
+     
+-    internal static ComponentType CreateComponentType<T>(int structIndex, Type indexType, Type indexValueType)
++    internal static ComponentType CreateComponentType<T>(int structIndex, Type indexType, Type indexValueType, CreateComponentIndex createIndex)
+         where T : struct, IComponent
+     {
+         string componentKey;
+@@ -64,10 +81,10 @@ internal static class SchemaUtils
+         } else {
+             componentKey = GetComponentKey(type);
+         }
+-        return new ComponentType<T>(componentKey, structIndex, indexType, indexValueType);
++        return new ComponentType<T>(componentKey, structIndex, indexType, indexValueType, createIndex);
+     }
+     
+-    internal static ComponentType CreateRelationType<T>(int structIndex, Type relationType, Type keyType)
++    internal static ComponentType CreateRelationType<T>(int structIndex, Type relationType, Type keyType, CreateEntityRelations createRelations)
+         where T : struct, IRelation
+     {
+         string componentKey;
+@@ -77,7 +94,7 @@ internal static class SchemaUtils
+         } else {
+             componentKey = GetComponentKey(type);
+         }
+-        return new RelationType<T>(componentKey, structIndex, relationType, keyType);
++        return new RelationType<T>(componentKey, structIndex, relationType, keyType, createRelations);
+     }
+     
+     internal static ScriptType CreateScriptType<T>(int scriptIndex)
+diff --git a/src/ECS/Base/TrimmingAttributes.cs b/src/ECS/Base/TrimmingAttributes.cs
+index 6d32532..5b486d2 100644
+--- a/src/ECS/Base/TrimmingAttributes.cs
++++ b/src/ECS/Base/TrimmingAttributes.cs
+@@ -421,4 +421,34 @@ namespace System.Diagnostics.CodeAnalysis
+         All = ~None
+     }
+ #endif
++
++#if !NET9_0_OR_GREATER
++    /// <summary>
++    /// Indicates that the specified public static boolean get-only property
++    /// guards access to the specified feature.
++    /// </summary>
++    [AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = true)]
++    internal sealed class FeatureGuardAttribute : Attribute
++    {
++        public FeatureGuardAttribute(Type featureType) {
++            FeatureType = featureType;
++        }
++
++        public Type FeatureType { get; }
++    }
++
++    /// <summary>
++    /// Indicates that the specified public static boolean get-only property
++    /// corresponds to the feature switch specified by name.
++    /// </summary>
++    [AttributeUsage(AttributeTargets.Property, Inherited = false)]
++    internal sealed class FeatureSwitchDefinitionAttribute : Attribute
++    {
++        public FeatureSwitchDefinitionAttribute(string switchName) {
++            SwitchName = switchName;
++        }
++
++        public string SwitchName { get; }
++    }
++#endif
+ }
+\ No newline at end of file
+diff --git a/src/ECS/Base/Types/ComponentType.cs b/src/ECS/Base/Types/ComponentType.cs
+index cac4eb5..afa1e16 100644
+--- a/src/ECS/Base/Types/ComponentType.cs
++++ b/src/ECS/Base/Types/ComponentType.cs
+@@ -3,6 +3,7 @@
+ 
+ using System;
+ using System.Diagnostics.CodeAnalysis;
++using Friflo.Engine.ECS.Index;
+ using Friflo.Engine.ECS.Relations;
+ using Friflo.Engine.ECS.Serialize;
+ using Friflo.Json.Fliox;
+@@ -35,6 +36,12 @@ public abstract class ComponentType : SchemaType, IComparable<ComponentType>
+     public   readonly   Type        RelationKeyType;//  8
+     
+     internal            int         nameSortOrder;  //  4
++    
++    /// <summary> Creates the index of an indexed component. Null if <see cref="IndexType"/> is null. </summary>
++    internal readonly   CreateComponentIndex    createIndex;
++    
++    /// <summary> Creates the relations of a relation component. Null if <see cref="RelationType"/> is null. </summary>
++    internal readonly   CreateEntityRelations   createRelations;
+     #endregion
+ 
+ #region methods
+@@ -50,7 +57,8 @@ public abstract class ComponentType : SchemaType, IComparable<ComponentType>
+     [ExcludeFromCodeCoverage] internal virtual  BatchComponent      CreateBatchComponent()                  => throw new InvalidOperationException();
+     [ExcludeFromCodeCoverage] internal virtual  ComponentCommands   CreateComponentCommands()               => throw new InvalidOperationException();
+     
+-    internal ComponentType(string componentKey, int structIndex, Type type, Type indexType, Type indexValueType, int byteSize, Type relationType, Type keyType)
++    internal ComponentType(string componentKey, int structIndex, Type type, Type indexType, Type indexValueType, int byteSize, Type relationType, Type keyType,
++        CreateComponentIndex createIndex, CreateEntityRelations createRelations)
+         : base (componentKey, type, Component)
+     {
+         StructIndex     = structIndex;
+@@ -60,6 +68,8 @@ public abstract class ComponentType : SchemaType, IComparable<ComponentType>
+         IndexValueType  = indexValueType;
+         RelationType    = relationType;
+         RelationKeyType = keyType;
++        this.createIndex     = createIndex;
++        this.createRelations = createRelations;
+     }
+     #endregion
+ 
+@@ -96,8 +106,8 @@ internal sealed class ComponentType<T> : ComponentType
+     public   override   string          ToString()  => $"Component: [{typeof(T).Name}]";
+     #endregion
+ 
+-    internal ComponentType(string componentKey, int structIndex, Type indexType, Type indexValueType)
+-        : base(componentKey, structIndex, typeof(T), indexType, indexValueType, StructPadding<T>.ByteSize, null, null)
++    internal ComponentType(string componentKey, int structIndex, Type indexType, Type indexValueType, CreateComponentIndex createIndex)
++        : base(componentKey, structIndex, typeof(T), indexType, indexValueType, StructPadding<T>.ByteSize, null, null, createIndex, null)
+     {
+     }
+     
+@@ -137,8 +147,8 @@ internal sealed class RelationType<T> : ComponentType
+     
+ 
+     
+-    internal RelationType(string componentKey, int structIndex, Type relationType, Type keyType)
+-        : base(componentKey, structIndex, typeof(T), null, null, StructPadding<T>.ByteSize, relationType, keyType)
++    internal RelationType(string componentKey, int structIndex, Type relationType, Type keyType, CreateEntityRelations createRelations)
++        : base(componentKey, structIndex, typeof(T), null, null, StructPadding<T>.ByteSize, relationType, keyType, null, createRelations)
+     {
+     }
+     
+diff --git a/src/ECS/Index/Utils/ComponentIndexUtils.cs b/src/ECS/Index/Utils/ComponentIndexUtils.cs
+index e2c838b..1fdf132 100644
+--- a/src/ECS/Index/Utils/ComponentIndexUtils.cs
++++ b/src/ECS/Index/Utils/ComponentIndexUtils.cs
+@@ -2,7 +2,6 @@
+ // See LICENSE file in the project root for full license information.
+ 
+ using System;
+-using System.Collections.Generic;
+ using System.Diagnostics.CodeAnalysis;
+ using System.Reflection;
+ 
+@@ -13,32 +12,47 @@ internal delegate AbstractComponentIndex CreateComponentIndex(EntityStore store,
+ 
+ internal static class ComponentIndexUtils
+ {
+-    internal static readonly Dictionary<Type, CreateComponentIndex> CreateComponentIndexNativeAot = new ();
+-    
+-    /// Call constructors of<br/>
++    /// Creates the index of an indexed component, one of<br/>
+     /// <see cref="ValueStructIndex{TIndexedComponent,TValue}"/>
+     /// <see cref="ValueClassIndex{TIndexedComponent,TValue}"/>
+     /// <see cref="EntityIndex{TIndexedComponent}"/>
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2080", Justification = "TODO")] // TODO
+     internal static AbstractComponentIndex CreateComponentIndex(EntityStore store, ComponentType componentType)
+     {
+-        var flags   = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.CreateInstance;
+-        var paramTypes = new [] { typeof(EntityStore), typeof(ComponentType) };
+-        var constructor = componentType.IndexType.GetConstructor(flags, null, paramTypes, null);
+-        if (constructor == null) {
+-            // constructor is null in Native AOT
+-            if (!CreateComponentIndexNativeAot.TryGetValue(componentType.Type, out var create)) {
+-                throw new InvalidOperationException($"Native AOT requires registration of IIndexedComponent with aot.RegisterIndexedComponent(). type: {componentType.Type}.");   
++        var create = componentType.createIndex;
++        if (create == null) {
++            throw new InvalidOperationException($"Native AOT requires registration of IIndexedComponent with aot.RegisterIndexedComponent(). type: {componentType.Type}.");
++        }
++        return create(store, componentType);
++    }
++    
++    /// <summary> True if the component type implements <see cref="IIndexedComponent{TValue}"/>. </summary>
++    internal static bool IsIndexedComponent([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] Type componentType)
++    {
++        foreach (var i in componentType.GetInterfaces()) {
++            if (i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IIndexedComponent<>)) {
++                return true;
+             }
+-            return create(store, componentType);
+         }
+-        var args    = new object[] { store, componentType };
+-        var obj     = constructor.Invoke(args);
+-        var index   = (AbstractComponentIndex)obj!;
+-        return index;
++        return false;
+     }
+     
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070", Justification = "TODO")] // TODO
++    private const string ReflectionMessage = "Creates index types from a Type found by reflection. Types used with NativeAOT are registered with NativeAOT.RegisterIndexedComponent...<T>().";
++    
++    [RequiresUnreferencedCode(ReflectionMessage)]
++    [RequiresDynamicCode(ReflectionMessage)]
++    internal static CreateComponentIndex GetCreateComponentIndex(Type indexType)
++    {
++        var flags       = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.CreateInstance;
++        var paramTypes  = new [] { typeof(EntityStore), typeof(ComponentType) };
++        var constructor = indexType.GetConstructor(flags, null, paramTypes, null);
++        if (constructor == null) {
++            return null;
++        }
++        return (store, componentType) => (AbstractComponentIndex)constructor.Invoke(new object[] { store, componentType })!;
++    }
++
++    [RequiresUnreferencedCode(ReflectionMessage)]
++    [RequiresDynamicCode(ReflectionMessage)]
+     internal static Type GetIndexType(Type componentType, out Type valueType)
+     {
+         var interfaces = componentType.GetInterfaces();
+@@ -56,10 +70,8 @@ internal static class ComponentIndexUtils
+         return null;
+     }
+     
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2055", Justification = "TODO")] // TODO
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2065", Justification = "TODO")] // TODO
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070", Justification = "TODO")] // TODO
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050", Justification = "TODO")] // TODO
++    [RequiresUnreferencedCode(ReflectionMessage)]
++    [RequiresDynamicCode(ReflectionMessage)]
+     private static Type MakeIndexType(Type valueType, Type componentType)
+     {
+         if (valueType == typeof(Entity)) {
+@@ -75,6 +87,7 @@ internal static class ComponentIndexUtils
+         }
+         return typeof(ValueStructIndex<,>).   MakeGenericType(typeArgs);
+     }
++
+     
+     private static Type GetComponentIndex(Type type)
+     {
+diff --git a/src/ECS/Relations/Internal/AbstractEntityRelations.cs b/src/ECS/Relations/Internal/AbstractEntityRelations.cs
+index 3f9a55b..158e8e4 100644
+--- a/src/ECS/Relations/Internal/AbstractEntityRelations.cs
++++ b/src/ECS/Relations/Internal/AbstractEntityRelations.cs
+@@ -4,8 +4,6 @@
+ 
+ using System;
+ using System.Collections.Generic;
+-using System.Diagnostics.CodeAnalysis;
+-using System.Reflection;
+ using Friflo.Engine.ECS.Collections;
+ 
+ // ReSharper disable MemberCanBeProtected.Global
+@@ -20,8 +18,6 @@ internal abstract class AbstractEntityRelations
+     internal            int                         version;
+     internal            int                         Count       => archetype.Count;
+     public    override  string                      ToString()  => $"relation count: {archetype.Count}";
+-
+-    internal static readonly Dictionary<Type, CreateEntityRelations> CreateEntityRelationsNativeAot = new ();
+ #region fields
+     /// Single <see cref="Archetype"/> containing all relations of a specific <see cref="IRelation{TKey}"/>
+     internal  readonly  Archetype                   archetype;
+@@ -77,26 +73,16 @@ internal abstract class AbstractEntityRelations
+     /// Call constructors of<br/>
+     /// <see cref="GenericEntityRelations{TRelation,TKey}"/>
+     /// <see cref="EntityLinkRelations{TRelation}"/>
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2080", Justification = "TODO")] // TODO
+     private static AbstractEntityRelations CreateEntityRelations(EntityStoreBase store, ComponentType componentType)
+     {
+         var heap        = componentType.CreateHeap();
+         var config      = EntityStoreBase.GetArchetypeConfig(store);
+         var archetype   = new Archetype(config, heap);
+-        
+-        var flags       = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.CreateInstance;
+-        var paramTypes  = new [] { typeof(ComponentType), typeof(Archetype), typeof(StructHeap) };
+-        var constructor = componentType.RelationType.GetConstructor(flags, null, paramTypes, null);
+-        if (constructor == null) {
+-            // constructor is null in Native AOT
+-            if (!CreateEntityRelationsNativeAot.TryGetValue(componentType.Type, out var create)) {
+-                throw new InvalidOperationException($"Native AOT requires registration of IRelation with aot.RegisterRelation(). type: {componentType.Type}.");   
+-            }
+-            return create(componentType, archetype, heap);
++        var create      = componentType.createRelations;
++        if (create == null) {
++            throw new InvalidOperationException($"Native AOT requires registration of IRelation with aot.RegisterRelation(). type: {componentType.Type}.");
+         }
+-        var args        = new object[] { componentType, archetype, heap };
+-        var obj         = constructor.Invoke(args);
+-        return (AbstractEntityRelations)obj;
++        return create(componentType, archetype, heap);
+     }
+     
+     private static AbstractEntityRelations[] CreateRelationsMap() {
+diff --git a/src/ECS/Relations/Internal/RelationTypeUtils.cs b/src/ECS/Relations/Internal/RelationTypeUtils.cs
+index 53ef2ce..889ebb3 100644
+--- a/src/ECS/Relations/Internal/RelationTypeUtils.cs
++++ b/src/ECS/Relations/Internal/RelationTypeUtils.cs
+@@ -3,13 +3,17 @@
+ 
+ using System;
+ using System.Diagnostics.CodeAnalysis;
++using System.Reflection;
+ 
+ // ReSharper disable once CheckNamespace
+ namespace Friflo.Engine.ECS.Relations;
+ 
+ internal static class RelationTypeUtils
+ {
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070", Justification = "TODO")] // TODO
++    private const string ReflectionMessage = "Creates relation types from a Type found by reflection. Types used with NativeAOT are registered with NativeAOT.Register...Relation<T>().";
++    
++    [RequiresUnreferencedCode(ReflectionMessage)]
++    [RequiresDynamicCode(ReflectionMessage)]
+     internal static Type GetEntityRelationsType(Type componentType, out Type keyType)
+     {
+         var interfaces = componentType.GetInterfaces();
+@@ -27,9 +31,25 @@ internal static class RelationTypeUtils
+         return null;
+     }
+     
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2055", Justification = "TODO")] // TODO
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070", Justification = "TODO")] // TODO
+-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050", Justification = "TODO")] // TODO
++    /// <summary> Returns null if <paramref name="relationType"/> is null. </summary>
++    [RequiresUnreferencedCode(ReflectionMessage)]
++    [RequiresDynamicCode(ReflectionMessage)]
++    internal static CreateEntityRelations GetCreateEntityRelations(Type relationType)
++    {
++        if (relationType == null) {
++            return null;
++        }
++        var flags       = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.CreateInstance;
++        var paramTypes  = new [] { typeof(ComponentType), typeof(Archetype), typeof(StructHeap) };
++        var constructor = relationType.GetConstructor(flags, null, paramTypes, null);
++        if (constructor == null) {
++            return null;
++        }
++        return (componentType, archetype, heap) => (AbstractEntityRelations)constructor.Invoke(new object[] { componentType, archetype, heap })!;
++    }
++    
++    [RequiresUnreferencedCode(ReflectionMessage)]
++    [RequiresDynamicCode(ReflectionMessage)]
+     private static Type MakeIndexType(Type componentType, Type keyType)
+     {
+         if (keyType == typeof(Entity)) {
+@@ -38,4 +58,3 @@ internal static class RelationTypeUtils
+         return typeof(GenericEntityRelations<,>).MakeGenericType(new [] { componentType, keyType });
+     }
+ }
+-

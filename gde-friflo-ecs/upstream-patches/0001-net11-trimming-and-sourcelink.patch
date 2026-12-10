@@ -27,46 +27,6 @@ index 0000000..c3da49c
 +                RepositoryUrl="$(EgpFrifloRepositoryUrl)" />
 +  </ItemGroup>
 +</Project>
-diff --git a/src/ECS/Base/SchemaTypes.cs b/src/ECS/Base/SchemaTypes.cs
-index b9446a9..50f6bfc 100644
---- a/src/ECS/Base/SchemaTypes.cs
-+++ b/src/ECS/Base/SchemaTypes.cs
-@@ -112,9 +112,11 @@ internal sealed class SchemaTypes
-     }
- 
-     private const BindingFlags Flags    = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.InvokeMethod;
-+    private const string RegisteredTypeArgument = "The type argument is one the trimmer has kept with its constructor: on NativeAOT every such type was registered through a NativeAOT.Register*<T>() method, whose call instantiates this same generic code with T; on the reflection path (dynamic code supported) the types come from Assembly.GetTypes(), see AssemblyLoader.";
-     
-     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070", Justification = "Not called for NativeAOT")]
-     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050", Justification = "Not called for NativeAOT")]
-+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2071", Justification = RegisteredTypeArgument)]
-     private SchemaType CreateTagType(Type type)
-     {
-         var tagIndex        = tags.Count + 1;
-@@ -128,6 +130,7 @@ internal sealed class SchemaTypes
-         
-     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070", Justification = "Not called for NativeAOT")]
-     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050", Justification = "Not called for NativeAOT")]
-+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2071", Justification = RegisteredTypeArgument)]
-     private SchemaType CreateComponentType(Type type)
-     {
-         var structIndex     = components.Count + 1;
-@@ -142,6 +145,7 @@ internal sealed class SchemaTypes
-     
-     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070", Justification = "Not called for NativeAOT")]
-     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050", Justification = "Not called for NativeAOT")]
-+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2071", Justification = RegisteredTypeArgument)]
-     private SchemaType CreateRelationType(Type type)
-     {
-         var structIndex     = components.Count + 1;
-@@ -156,6 +160,7 @@ internal sealed class SchemaTypes
-     
-     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070", Justification = "Not called for NativeAOT")]
-     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050", Justification = "Not called for NativeAOT")]
-+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2071", Justification = RegisteredTypeArgument)]
-     private SchemaType CreateScriptType(Type type)
-     {
-         var scriptIndex     = scripts.Count + 1;
 diff --git a/src/ECS/Base/Types/ComponentEnum.cs b/src/ECS/Base/Types/ComponentEnum.cs
 index ff34ac2..6426539 100644
 --- a/src/ECS/Base/Types/ComponentEnum.cs
@@ -202,41 +162,3 @@ index f3ab537..d95bd77 100644
    </ItemGroup>
  
  </Project>
-diff --git a/src/ECS/Index/Utils/ComponentIndexUtils.cs b/src/ECS/Index/Utils/ComponentIndexUtils.cs
-index e2c838b..febe2b7 100644
---- a/src/ECS/Index/Utils/ComponentIndexUtils.cs
-+++ b/src/ECS/Index/Utils/ComponentIndexUtils.cs
-@@ -38,6 +38,8 @@ internal static class ComponentIndexUtils
-         return index;
-     }
-     
-+    private const string RegisteredTypeArgument = "The type argument is one the trimmer has kept with its constructor: on NativeAOT every such type was registered through a NativeAOT.Register*<T>() method, whose call instantiates this same generic code with T; on the reflection path (dynamic code supported) the types come from Assembly.GetTypes(), see AssemblyLoader.";
-+
-     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070", Justification = "TODO")] // TODO
-     internal static Type GetIndexType(Type componentType, out Type valueType)
-     {
-@@ -60,6 +62,7 @@ internal static class ComponentIndexUtils
-     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2065", Justification = "TODO")] // TODO
-     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070", Justification = "TODO")] // TODO
-     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050", Justification = "TODO")] // TODO
-+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2071", Justification = RegisteredTypeArgument)]
-     private static Type MakeIndexType(Type valueType, Type componentType)
-     {
-         if (valueType == typeof(Entity)) {
-diff --git a/src/ECS/Relations/Internal/RelationTypeUtils.cs b/src/ECS/Relations/Internal/RelationTypeUtils.cs
-index 53ef2ce..8433a8d 100644
---- a/src/ECS/Relations/Internal/RelationTypeUtils.cs
-+++ b/src/ECS/Relations/Internal/RelationTypeUtils.cs
-@@ -27,9 +27,12 @@ internal static class RelationTypeUtils
-         return null;
-     }
-     
-+    private const string RegisteredTypeArgument = "The type argument is one the trimmer has kept with its constructor: on NativeAOT every such type was registered through a NativeAOT.Register*<T>() method, whose call instantiates this same generic code with T; on the reflection path (dynamic code supported) the types come from Assembly.GetTypes(), see AssemblyLoader.";
-+
-     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2055", Justification = "TODO")] // TODO
-     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070", Justification = "TODO")] // TODO
-     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050", Justification = "TODO")] // TODO
-+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2071", Justification = RegisteredTypeArgument)]
-     private static Type MakeIndexType(Type componentType, Type keyType)
-     {
-         if (keyType == typeof(Entity)) {

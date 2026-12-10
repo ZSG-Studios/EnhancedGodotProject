@@ -30,12 +30,48 @@ Clears the warnings the .NET 11 build of the upstream project reported.
 - **IL2090** (same files): the enum member is read with `GetField`, and `TEnum`
   is annotated `PublicFields` on the two helper classes and on the public
   `ComponentType.AsEnum<TEnum>()` and `TagType.AsEnum<TEnum>()`.
-- **IL2071** (`SchemaTypes.cs`, `ComponentIndexUtils.cs`,
-  `RelationTypeUtils.cs`): the `MakeGenericMethod` / `MakeGenericType` calls
-  take a `System.Type` whose constructor the trimmer cannot see. An annotation
-  cannot reach it: the types come from `Assembly.GetTypes()` or
-  `Type.GenericTypeArguments`. The existing upstream suppressions on these
-  methods gain IL2071 with the reason it is safe: on NativeAOT every such type
-  was registered through `NativeAOT.Register*<T>()`, whose call instantiates
-  the same generic code with `T`; the reflection path runs only when dynamic
-  code is supported.
+
+## 0002-register-types-without-reflection.patch
+
+Rewrites how component, relation, tag and script types become schema types,
+so that no `System.Type` taken from `Assembly.GetTypes()` or
+`Type.GenericTypeArguments` reaches a generic instantiation the trimmer cannot
+see (IL2071). It adds no suppression.
+
+- **Factories** (new `Base/SchemaTypeFactory.cs`): every registered type
+  carries a `SchemaTypeFactory`: `ComponentFactory<T>`,
+  `IndexedComponentFactory<T>`, `RelationFactory<T>`, `TagFactory<T>` or
+  `ScriptFactory<T>`. Each `NativeAOT.Register...<T>()` creates its factory in
+  generic code, together with the index or relation type and a delegate that
+  creates the index or the relations. `SchemaTypes` creates every schema type
+  through its factory, with no `MakeGenericMethod`, and asks the factory
+  whether a type is indexed when it orders indexed types first.
+- **Index and relation creation** (`ComponentIndexUtils.cs`,
+  `AbstractEntityRelations.cs`): `ComponentType` keeps the creation delegate.
+  It replaces the constructor reflection and the two NativeAOT side
+  dictionaries.
+- **Reflection path** (`AssemblyLoader.cs`, `SchemaUtils.cs`,
+  `ComponentIndexUtils.cs`, `RelationTypeUtils.cs`): types in the loaded
+  assemblies are found as before. The methods that do it are now marked
+  `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, and the upstream
+  `UnconditionalSuppressMessage` attributes they carried (IL2026, IL2055,
+  IL2065, IL2070, IL2080 and IL3050) are removed. The path runs only behind
+  `SchemaUtils.IsReflectionRegistrationSupported`, a feature guard for both
+  attributes (`[FeatureGuard]`, with `[FeatureSwitchDefinition]`
+  `Friflo.Engine.ECS.RegisterTypesByReflection`). The guard is false without
+  dynamic code. `TrimmingAttributes.cs` gains polyfills of the two .NET 9
+  attributes for older targets.
+- **Behaviour**: unchanged where dynamic code is supported. On NativeAOT, an
+  indexed component registered with `RegisterComponent<T>()` instead of
+  `RegisterIndexedComponent...<T, TValue>()` now throws when it is
+  registered, not when its index is first used. An app can turn reflection
+  registration off with the runtime switch above and register its types with
+  `NativeAOT` instead.
+- **Public API**: unchanged, except that the type parameter of
+  `NativeAOT.RegisterComponent<T>()` is annotated
+  `[DynamicallyAccessedMembers(Interfaces)]`, so that it can recognize an
+  indexed component. Callers that pass a concrete type see no difference.
+
+Upstream suppressions that do not concern registration stay as they are
+(`CopyScriptUtils`, `CopyValueUtils`, `SchemaType`, `ScriptType`,
+`MemberPath`, `IndexedValueUtils`, `RelationUtils`, `Relations`).
