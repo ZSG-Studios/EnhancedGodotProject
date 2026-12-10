@@ -7,7 +7,6 @@ import io
 import json
 import os
 import re
-from types import SimpleNamespace
 from pathlib import Path
 import subprocess
 import sys
@@ -90,69 +89,6 @@ def main():
     spec.loader.exec_module(module)
     check('Vulkan prerequisites expose no obsolete archive acquisition API', not hasattr(module, 'acquire_mesa'))
     check('obsolete Windows shader archive manifest retired', not (root/'egp-tools/xmake/dependencies/mesa-nir.json').exists())
-    remote_dir = root/'egp-tools/xmake/remote'
-    sys.path.insert(0, str(remote_dir))
-    remote_spec = importlib.util.spec_from_file_location('windows_remote_vulkan_checks', remote_dir/'windows.py')
-    remote_module = importlib.util.module_from_spec(remote_spec)
-    remote_spec.loader.exec_module(remote_module)
-    remote_root = output/'remote-root'
-    remote_root.mkdir()
-    args = SimpleNamespace(ssh_host='dev-server', ssh_config=output/'unused-ssh-config', root=remote_root,
-                           remote_workspace=r'C:\VulkanIsolated', output_root=r'C:\VulkanOutput',
-                           profile='engine', mode='debug', jobs=1, target='egp-engine', arch='x64',
-                           engine_target='editor', files=None, verbose=False, remote_python='python',
-                           vcvars=r'C:\VS\vcvars64.bat', sdk='10.0.28000.0')
-    remote = remote_module.Remote(args)
-    remote.configdir = r'C:\VulkanOutput\.egp-data\config'
-    remote.project_file = r'C:\VulkanOutput\.egp-data\project\xmake.lua'
-    staged = dict(snapshot_root=r'C:\VulkanIsolated\snapshot', engine_root=r'C:\VulkanIsolated\engine', verified_engine_files=1)
-    with mock.patch.object(remote, 'project', return_value=r'C:\VulkanOutput\.egp-data\project'), mock.patch.object(remote, 'staged', return_value=staged), mock.patch.object(remote, 'transfer'), mock.patch.object(remote, 'ps'):
-        remote.compile(True)
-    batch = (remote.logs/'command.cmd').read_text()
-    check('actual Windows configure composition selects Vulkan without retired bootstrap arguments', '--egp_graphics=vulkan' in batch and '--egp_mesa_root' not in batch and 'd3d12' not in batch.lower(), mocked_transport=True)
-    check('Windows compiler, SDK and ownership safeguards remain in generated command', args.vcvars in batch and args.sdk in batch and 'if errorlevel 1 exit /b' in batch and 'XMAKE_CONFIGDIR' in batch and 'PYTHONDONTWRITEBYTECODE=1' in batch, mocked_transport=True)
-    with mock.patch.object(remote, 'invoke', return_value='') as invoke:
-        remote.ps('Write-Output checked', 'source-only-check')
-    ssh = invoke.call_args.args[0]
-    check('strict SSH identity and batch policy preserved', ssh[0] == 'ssh' and 'StrictHostKeyChecking=yes' in ssh and 'BatchMode=yes' in ssh and str(args.ssh_config) in ssh, mocked_transport=True)
-    for host in ['-oProxyCommand=bad', 'host;bad', 'host name']:
-        try:
-            remote_module.ssh_host(host)
-            rejected = False
-        except argparse.ArgumentTypeError:
-            rejected = True
-        check('SSH shell/option host rejected: '+host, rejected)
-    with mock.patch.object(remote, 'staged', return_value={'verified_engine_files': 0}), mock.patch.object(remote, 'project') as project:
-        try:
-            remote.compile(False)
-            rejected = False
-        except ValueError:
-            rejected = True
-        check('engine source handoff still rejects before project/transport work', rejected and not project.called, mocked_transport=True)
-    server_host = remote.ssh_host
-    for host in ['dev-laptop-win', 'dev-laptop', 'localhost']:
-        remote.ssh_host = host
-        with mock.patch.object(remote, 'project') as project:
-            try:
-                remote.compile(True)
-                rejected = False
-            except ValueError:
-                rejected = True
-            check('non-server configure/build rejected before transport: '+host, rejected and not project.called, mocked_transport=True)
-    remote.ssh_host = server_host
-    check('Windows xmake release and hash pin unchanged', remote_module.VERSION == '3.1.3' and remote_module.WINDOWS_SHA256 == 'f8171a7132e9a7f6bf00e587fc6709266b179d3ada80a5c23a6731eee1af6974')
-    snapshot_spec = importlib.util.spec_from_file_location('snapshot_vulkan_checks', remote_dir/'snapshot.py')
-    snapshot_module = importlib.util.module_from_spec(snapshot_spec)
-    snapshot_spec.loader.exec_module(snapshot_module)
-    planned, _ = snapshot_module.source_plan(root, 'engine')
-    check('real engine source profile has no retired Mesa manifest dependency', 'egp-tools/xmake/dependencies/mesa-nir.json' not in planned)
-    for bad_path in ['../escape', '.egp-data/private', 'C:/escape', 'bin/output.exe']:
-        try:
-            snapshot_module.safe_relative(bad_path)
-            rejected = False
-        except ValueError:
-            rejected = True
-        check('source snapshot path policy preserved: '+bad_path, rejected)
     integration_ref = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
     engine_ref = subprocess.check_output(['git', '-C', str(root/'egp-engine'), 'rev-parse', 'HEAD'], text=True).strip()
     plan_root = output/'plan-root'

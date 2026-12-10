@@ -26,7 +26,6 @@ local components = {
     "egp-tools/xmake/managed/xmake.lua",
     "egp-tools/xmake/validation/xmake.lua",
     "egp-tools/xmake/validation/quality.lua",
-    "egp-tools/xmake/remote/xmake.lua",
     "egp-tools/xmake/docs/ecosystem.lua",
     "egp-tools/xmake/packaging/xmake.lua",
     "egp-tools/fbx2gltf/xmake.lua"

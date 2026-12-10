@@ -32,7 +32,7 @@ ROOTS = ('egp-engine', 'egp-gde', 'egp-tools', 'egp-project',
 LANES = ('egp-tools/xmake/platforms/options.lua',
          'egp-tools/xmake/dependencies/xmake.lua', 'egp-engine/xmake.lua',
          'egp-gde/xmake.lua', 'egp-tools/xmake/managed/xmake.lua',
-         'egp-tools/xmake/validation/xmake.lua', 'egp-tools/xmake/remote/xmake.lua')
+         'egp-tools/xmake/validation/xmake.lua')
 TARGETS = ('egp-engine', 'egp-sdk', 'egp-base', 'egp-validation',
            'egp-project', 'egp-native-tests')
 BUILD_NAMES = {'SConstruct', 'SCsub', 'SConscript', 'CMakeLists.txt',
@@ -71,7 +71,7 @@ def category(rel):
 
 def owner(rel):
     for lane, worker in [('audit', 8), ('dependencies', 5), ('managed', 4),
-                         ('validation', 3), ('platforms', 7), ('remote', 7), ('docs', 6)]:
+                         ('validation', 3), ('platforms', 7), ('docs', 6)]:
         if under(rel, f'egp-tools/xmake/{lane}'):
             return f'EGP-WORKER-{worker}'
     if rel.startswith('egp-engine/.github/'):

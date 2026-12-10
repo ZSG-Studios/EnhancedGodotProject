@@ -10,22 +10,9 @@ option("egp_generated_root")
     set_showmenu(true)
     set_description("Absolute isolated .egp-data root for mutable callback output; distinct from authored workspace")
 option_end()
-for _, name in ipairs({"egp_install_prefix", "egp_remote_workspace"}) do
-    option(name)
-        set_showmenu(true)
-        set_description(name == "egp_install_prefix" and "Explicit verified artifact installation prefix" or "Isolated Windows remote workspace")
-    option_end()
-end
-for name, description in pairs({egp_remote_ssh_host = "Explicit user SSH-config alias or DNS host", egp_remote_ssh_config = "Explicit user-owned SSH configuration file"}) do
-    option(name)
-        set_showmenu(true)
-        set_description(description)
-    option_end()
-end
-option("egp_remote_jobs")
+option("egp_install_prefix")
     set_showmenu(true)
-    set_default("auto")
-    set_description("Remote native logical-CPU scheduler count, or an explicit supported job count")
+    set_description("Explicit verified artifact installation prefix")
 option_end()
 
 for name, description in pairs({egp_editor = "Explicit matching editor for engine API generation", egp_api = "Optional existing matching engine API dump", egp_engine_source = "Optional authored engine source snapshot"}) do
@@ -65,18 +52,6 @@ for _, name in ipairs({"egp_no_restore", "egp_rebuild"}) do
 end
 
 
-for _, name in ipairs({"egp_remote_output_root", "egp_remote_addon_clearance"}) do
-    option(name)
-        set_showmenu(true)
-        set_description("Explicit isolated remote output root / coordinator addon source-clearance receipt")
-    option_end()
-end
-for name, value in pairs({egp_remote_profile = "engine", egp_remote_target = "egp-engine", egp_remote_python = "python"}) do
-    option(name)
-        set_showmenu(true)
-        set_default(value)
-    option_end()
-end
 
 option("egp_engine_target")
     set_default("editor")
