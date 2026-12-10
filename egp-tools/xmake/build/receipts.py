@@ -1,0 +1,146 @@
+"""Receipts, logs and failure files for the EGP build driver. Standard library only.
+
+One receipt format on every platform:
+
+    <title>
+    platform: <name> <arch>   mode: <mode>   cold: <yes|addons-rerun|no>
+    started: <UTC ISO time>   jobs: <N> (<how the count was chosen>)
+    command: <argv>
+    source: root <commit> engine <commit> gde <commit>
+    source dirty files: <N>
+        dirty: <git status line>            (one per dirty file)
+    tools: <name version> | <name version> | ...
+    output: <root>   log: <log>
+    preflight: ...
+    step <name>: ok <UTC time>              (or FAILED)
+    finished: <UTC ISO time>
+    sha256:
+    <64 hex>  <absolute path>
+    result: OK                              (or: result: FAILED at <step>)
+
+Times are UTC. Tool versions are read from the tools, never typed in.
+"""
+import hashlib
+import re
+import subprocess
+import time
+import zipfile
+from pathlib import Path
+
+ERROR = re.compile(r"\berror\b|\bfatal\b|FAILED|Traceback|\bKilled\b|undefined reference|out of memory|cannot find", re.I)
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+HASH_LINE = re.compile(r"^([0-9a-f]{64})\s+(\S.*?)\s*$")
+
+
+def utc_iso():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def utc_clock():
+    return time.strftime("%H:%M:%S", time.gmtime())
+
+
+def utc_stamp():
+    return time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def hash_lines(paths):
+    return [f"{sha256(p)}  {p}" for p in paths]
+
+
+def recorded_hashes(receipt):
+    """Maps each path named on a sha256 line of a receipt to its hash (path compared without case or slash form)."""
+    recorded = {}
+    for line in Path(receipt).read_text(encoding="utf-8", errors="replace").splitlines():
+        match = HASH_LINE.match(line.strip())
+        if match:
+            recorded[match.group(2).replace("\\", "/").lower()] = match.group(1)
+    return recorded
+
+
+def is_ok(receipt):
+    return re.search(r"^result: OK\s*$", Path(receipt).read_text(encoding="utf-8", errors="replace"), re.M) is not None
+
+
+def source_lines(git, src, ignore=()):
+    """The source and dirty-file lines. `ignore` holds path fragments whose status lines are left out."""
+    def run(*args):
+        return subprocess.run([git, "-C", str(src), *args], capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL).stdout.strip()
+
+    skip = ("__pycache__", *ignore)
+    dirty = [line for line in run("status", "--porcelain", "--ignore-submodules=none").splitlines()
+             if not any(fragment in line for fragment in skip)]
+    head = (f"source: root {run('rev-parse', 'HEAD')} engine {run('-C', 'egp-engine', 'rev-parse', 'HEAD')} "
+            f"gde {run('-C', 'egp-gde', 'rev-parse', 'HEAD')}")
+    return [head, f"source dirty files: {len(dirty)}"] + ["    dirty: " + line for line in dirty]
+
+
+class Receipt:
+    """A receipt that is written line by line, so an interrupted build leaves what it reached."""
+
+    def __init__(self, path, log):
+        self.path, self.log = Path(path), Path(log)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text("", encoding="utf-8")
+        self.log.write_text("", encoding="utf-8")
+
+    def add(self, *lines):
+        with self.path.open("a", encoding="utf-8", newline="\n") as handle:
+            for line in lines:
+                handle.write(str(line) + "\n")
+
+    def note(self, text):
+        with self.log.open("a", encoding="utf-8", errors="replace", newline="\n") as handle:
+            handle.write(text + "\n")
+
+    def step(self, name):
+        self.note(f"== {name} {utc_clock()}")
+
+    def ok(self, name):
+        self.add(f"step {name}: ok {utc_clock()}")
+
+    def fail(self, name):
+        self.add(f"step {name}: FAILED {utc_clock()}", f"result: FAILED at {name}")
+
+
+class StepFailed(Exception):
+    """A build step did not produce what it must; the receipt already says which."""
+
+
+def write_errors(log):
+    """Writes the first 20 distinct error lines of a log, and the 10 lines after a Traceback, to <log>.errors.txt."""
+    log = Path(log)
+    seen, lines, follow = set(), [], 0
+    text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+    for raw in text.splitlines():
+        line = ANSI.sub("", raw).rstrip()[:300]
+        if follow and line.strip():
+            lines.append("    " + line.strip())
+            follow -= 1
+            continue
+        line = line.strip()
+        if line and ERROR.search(line) and line not in seen:
+            seen.add(line)
+            lines.append(line)
+            follow = 10 if "Traceback" in line else 0
+            if len(seen) == 20:
+                break
+    target = Path(str(log) + ".errors.txt")
+    target.write_text("\n".join(lines or [f"no error line matched; see the last lines of {log}"]) + "\n", encoding="utf-8")
+    return target
+
+
+def package_entries(path):
+    """Content hashes of a .nupkg's members. The .psmdcp part has a random name and a time stamp; it is metadata only."""
+    with zipfile.ZipFile(path) as archive:
+        return {name: hashlib.sha256(archive.read(name)).hexdigest()
+                for name in archive.namelist() if not name.endswith(".psmdcp")}

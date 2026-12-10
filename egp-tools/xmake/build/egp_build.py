@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""One entry point for every EGP build stage, the same on Linux and Windows.
+
+    python -B egp-tools/xmake/build/egp_build.py <stage> [options]
+    python -B egp-tools/xmake/build/egp_build.py <stage> @my-machine.args     (options read from a file, one per line)
+
+Stages: release, release-addons, templates, debug, debug-addons, tests, package, and "all" (the six build
+stages in that order, stopping at the first failure; --from <stage> starts the sequence there).
+
+Every path is an option, so this file names no machine. A stage prints nothing that has to be captured. It
+appends to the summary file:
+    == <stage>: started <UTC time>
+    == ended after <S> s <UTC time>
+    STAGE <NAME> DONE <receipt>      or      STAGE <NAME> FAILED ...
+    BUILD OK <UTC time>              or      BUILD FAILED: <stage>          (stage "all" only)
+When a stage fails, the first distinct error lines of its log are written to <log>.errors.txt.
+Standard library only.
+"""
+import argparse
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import core  # noqa: E402
+import receipts  # noqa: E402
+
+
+def platform_module(name):
+    if name == "windows":
+        import platform_windows
+        return platform_windows
+    import platform_linux
+    return platform_linux
+
+
+def parser():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                fromfile_prefix_chars="@")
+    p.add_argument("stage", choices=[*core.ORDER, "package", "all"])
+    p.add_argument("--platform", choices=["linux", "windows"], default="windows" if os.name == "nt" else "linux")
+    p.add_argument("--name", required=True, help="label of this build, used in the summary and package folder names")
+    p.add_argument("--src", required=True, help="the EnhancedGodotProject checkout")
+    p.add_argument("--out-release", required=True, help="output root of the release build (must not exist for a cold build)")
+    p.add_argument("--out-debug", required=True, help="output root of the debug build")
+    p.add_argument("--logs", required=True, help="folder for logs, receipts and the summary")
+    p.add_argument("--summary", help="summary file (default <logs>/build-<name>.summary.txt)")
+    p.add_argument("--from", dest="first", choices=core.ORDER, help='with "all": the stage to start at')
+    p.add_argument("--jobs", type=int, help="job count; default min(processors, memory / GB per job)")
+    p.add_argument("--git", default="git")
+    p.add_argument("--dotnet-root", help="folder of the pinned .NET SDK; put first on PATH")
+    p.add_argument("--path-prepend", action="append", help="tool folder to put on PATH (repeatable)")
+    p.add_argument("--vcvars", help="windows: path of vcvars64.bat")
+    p.add_argument("--preflight", help="preflight script run as step 0 of every stage")
+    p.add_argument("--ignore-dirty", action="append", help="path fragment left out of the dirty-file list (repeatable)")
+    p.add_argument("--warnings-target", help="addon pass: also rebuild this target with warnings shown, to its own file")
+    p.add_argument("--pkg", help="package: parent folder for the package output")
+    p.add_argument("--release-tools", help="package: folder holding stage_build.py")
+    p.add_argument("--release-version", help="package: version in the asset names, e.g. 0.1.0")
+    return p
+
+
+def main(argv=None):
+    settings = parser().parse_args(argv)
+    platform = platform_module(settings.platform)
+    limit = platform.MAX_OUTPUT_ROOT_LENGTH
+    for root in (settings.out_release, settings.out_debug):
+        if limit and len(root) > limit:
+            raise SystemExit(f"output root {root} is longer than {limit} characters; vendor builds overflow the path limit")
+    logs = Path(settings.logs)
+    logs.mkdir(parents=True, exist_ok=True)
+    summary = Path(settings.summary) if settings.summary else logs / f"build-{settings.name}.summary.txt"
+    build = core.Build(settings, platform)
+
+    def say(line):
+        with summary.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(line + "\n")
+
+    say(f"BUILD {platform.NAME} {settings.name} stage {settings.stage} started {receipts.utc_iso()}")
+    if settings.stage != "all":
+        return core.run_stage(build, settings.stage, summary)
+    first = core.ORDER.index(settings.first) if settings.first else 0
+    for stage in core.ORDER[first:]:
+        if core.run_stage(build, stage, summary) != 0:
+            say(f"BUILD FAILED: {stage}")
+            return 1
+    say(f"BUILD OK {receipts.utc_iso()}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

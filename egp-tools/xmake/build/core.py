@@ -1,0 +1,504 @@
+"""The EGP build stages, once, for every platform. Standard library only.
+
+A platform module (platform_linux, platform_windows) supplies only what the platform forces: names, the
+compiler environment, a few flags and file names. Every path comes from the caller's settings; nothing here
+names a machine, a container or a private folder.
+
+Stages
+    release, debug            cold build of one mode: native editor, SDK packages, editor bundle, base addons,
+                              optional addons (Glaze, FastNoise2), bindings
+    release-addons, debug-addons
+                              addon pass on a finished cold build: reuse check, addons again, licence check,
+                              Box3D integration test, feed aligned to the bundled packages
+    templates                 the two export templates
+    tests                     the engine test binary (debug)
+    package                   one platform's addon zips and staged archives
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import receipts
+from receipts import Receipt, StepFailed
+
+ORDER = ["release", "release-addons", "templates", "debug", "debug-addons", "tests"]
+NATIVE_ADDONS = ["box2d", "box3d", "fastnoise2", "friflo_ecs", "glaze", "limboai", "litenet", "opus"]
+# Memory one compile or link job may need, in GB; the job count is min(processors, memory / this).
+GB_PER_JOB = {"release": 2.0, "debug": 2.5}
+HEADLESS = ["--headless", "--rendering-method", "dummy", "--rendering-driver", "dummy", "--audio-driver", "Dummy"]
+
+
+def mode_of(stage):
+    return "debug" if stage.startswith("debug") or stage == "tests" else "release"
+
+
+class Build:
+    def __init__(self, settings, platform):
+        self.s, self.p = settings, platform
+        self.src = Path(settings.src)
+        self.logs = Path(settings.logs)
+        self.roots = {"release": Path(settings.out_release), "debug": Path(settings.out_debug)}
+        self.argv = " ".join(sys.argv)
+
+    # ---- environment and tools -------------------------------------------------------------------------
+
+    def env(self, out, config_dir="config"):
+        env = dict(os.environ)
+        prepend = list(self.s.path_prepend or [])
+        if self.s.dotnet_root:
+            env["DOTNET_ROOT"] = self.s.dotnet_root
+            prepend.insert(0, self.s.dotnet_root)
+        if prepend:
+            env["PATH"] = os.pathsep.join(prepend + [env.get("PATH", "")])
+        env.update({
+            "XMAKE_CONFIGDIR": str(out / config_dir),
+            "XMAKE_GLOBALDIR": str(out / self.p.XMAKE_GLOBAL_DIR),
+            "DOTNET_MULTILEVEL_LOOKUP": "0",
+            "DOTNET_CLI_HOME": str(out / self.p.DOTNET_HOME_DIR),
+            "NUGET_PACKAGES": str(out / "nuget"),
+            "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+            "DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER": "1",
+            # MSBuild worker nodes must end with their build; a node that outlives it blocks the next one.
+            "MSBUILDDISABLENODEREUSE": "1",
+        })
+        env = self.p.process_env(env)
+        return self.p.compiler_env(env, self.s)
+
+    @staticmethod
+    def tool(env):
+        """Resolves a tool name on the PATH of the build environment, not on this process's own."""
+        return lambda name: shutil.which(name, path=env.get("PATH")) or name
+
+    def jobs(self, mode):
+        if self.s.jobs:
+            return int(self.s.jobs), "set by --jobs"
+        cpus = os.cpu_count() or 1
+        memory = self.p.memory_bytes()
+        if not memory:
+            return cpus, f"{cpus} processors, memory unknown"
+        gb = memory / (1 << 30)
+        count = max(1, min(cpus, int(gb / GB_PER_JOB[mode])))
+        return count, f"min({cpus} processors, {gb:.0f} GB / {GB_PER_JOB[mode]} GB per {mode} job)"
+
+    def run(self, receipt, env, command, cwd=None):
+        """Runs one command with its output appended to the stage log. Returns the exit code."""
+        command = [self.tool(env)(command[0]), *map(str, command[1:])]
+        receipt.note("$ " + " ".join(command))
+        with receipt.log.open("ab") as log:
+            return subprocess.run(command, cwd=str(cwd or self.src), env=env, stdout=log,
+                                  stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL).returncode
+
+    def xmake_configure(self, receipt, env, out, mode, *extra):
+        generated = out / ".egp-data"
+        return self.run(receipt, env, ["xmake", "f", "-y", "-p", self.p.NAME, "-a", self.p.ARCH, "-m", mode,
+                                       *self.p.configure_flags(self.s), "-o", out / "build",
+                                       "--egp_graphics=vulkan", "--egp_mono=y",
+                                       f"--egp_generated_root={generated}", *extra])
+
+    def xmake_build(self, receipt, env, jobs, target, *flags):
+        return self.run(receipt, env, ["xmake", "build", *flags, f"-j{jobs}", target])
+
+    # ---- layout ----------------------------------------------------------------------------------------
+
+    def managed(self, out, mode):
+        return out / ".egp-data" / "build" / "xmake" / self.p.NAME / self.p.ARCH / mode
+
+    def engine_bin(self, out, mode, target="engine"):
+        return out / "build" / self.p.NAME / self.p.ARCH / mode / target / "bin"
+
+    def bundles(self, out, mode):
+        name = self.p.editor_files(Path("."))[0].name
+        editor = self.managed(out, mode) / "editor"
+        return sorted(p for p in editor.rglob(name) if p.is_file() and p.parent.name == "bin") if editor.is_dir() else []
+
+    def expected_version_prefix(self):
+        text = (self.src / "egp-engine" / "version.py").read_text(encoding="utf-8")
+        major, minor = (re.search(rf"^{key}\s*=\s*(\d+)", text, re.M).group(1) for key in ("major", "minor"))
+        return f"{major}.{minor}."
+
+    def editor_version(self, binary, env):
+        if not Path(binary).is_file():
+            return ""
+        try:
+            out = subprocess.run([str(binary), *HEADLESS, "--version"], capture_output=True, text=True, env=env,
+                                 stdin=subprocess.DEVNULL, timeout=300).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+        return (out.strip().splitlines() or [""])[-1].strip()
+
+    def version_ok(self, version):
+        return version.startswith(self.expected_version_prefix()) and "mono" in version
+
+    # ---- receipts --------------------------------------------------------------------------------------
+
+    def open_receipt(self, kind, title, out, mode, cold, env, jobs):
+        stamp = receipts.utc_stamp()
+        receipt = Receipt(self.logs / f"{kind}-{stamp}.receipt.txt", self.logs / f"{kind}-{stamp}.log")
+        count, how = jobs
+        receipt.add(title,
+                    f"platform: {self.p.NAME} {self.p.ARCH}   mode: {mode}   cold: {cold}",
+                    f"started: {receipts.utc_iso()}   jobs: {count} ({how})",
+                    f"command: {self.argv}",
+                    *receipts.source_lines(self.s.git, self.src, self.s.ignore_dirty or ()),
+                    "tools: " + " | ".join(self.p.tool_versions(env, self.tool(env)) + ["Python " + sys.version.split()[0]]),
+                    f"output: {out}   log: {receipt.log}")
+        return receipt
+
+    def preflight(self, receipt, env, out):
+        """Step 0 of every stage: nothing is built unless the preflight passes in the build's own environment."""
+        if not self.s.preflight:
+            receipt.add("preflight: none configured (--preflight)")
+            return
+        result = subprocess.run([sys.executable, "-B", self.s.preflight, "--platform", self.p.NAME, "--src",
+                                 str(self.src), "--out", str(out), "--build-env"], capture_output=True, text=True,
+                                env=env, stdin=subprocess.DEVNULL)
+        receipt.add(f"preflight: {self.s.preflight} exit {result.returncode}",
+                    *("    " + line for line in (result.stdout + result.stderr).splitlines()))
+        if result.returncode != 0:
+            self.fail(receipt, "preflight")
+
+    def fail(self, receipt, step, reason=None):
+        if reason:
+            receipt.note(f"{step}: {reason}")
+        receipt.fail(step)
+        raise StepFailed(step, receipt)
+
+    def need(self, receipt, step, condition, reason=None):
+        if not condition:
+            self.fail(receipt, step, reason)
+
+    def finish(self, receipt, out, mode, native, bundle):
+        managed = self.managed(out, mode)
+        addons = managed / "install" / "project" / "addons"
+        nupkgs = bundle.parent / "GodotSharp" / "Tools" / "nupkgs"
+        natives = sorted(p for p in addons.rglob("*") if p.is_file() and p.suffix in (".so", ".dll"))
+        names = sorted({p.name for p in natives if p.suffix in self.p.NATIVE_LIBRARY_SUFFIXES
+                        and p.parent.name == self.p.NAME and p.parent.parent.name == "bin"})
+        receipt.add(f"finished: {receipts.utc_iso()}",
+                    "addons: " + " ".join(sorted(p.name for p in addons.iterdir())),
+                    "sha256:",
+                    *receipts.hash_lines([native, bundle, *sorted((managed / "managed" / "feed").glob("*.nupkg"))]),
+                    "bundle package copies and bundle receipt:",
+                    *receipts.hash_lines([*sorted(nupkgs.glob("*.nupkg")), *sorted(managed.rglob("bundle-receipt.json"))]),
+                    "addon binaries:",
+                    *receipts.hash_lines(natives),
+                    f"addon natives: {len(names)} ({', '.join(names)})",
+                    "result: OK")
+
+    # ---- the steps shared by the cold build and the addon pass ---------------------------------------
+
+    def addon_steps(self, receipt, env, out, mode, jobs, bundle):
+        addons = self.managed(out, mode) / "install" / "project" / "addons"
+        receipt.step("base")
+        self.xmake_configure(receipt, env, out, mode, f"--egp_editor={bundle}")
+        self.xmake_build(receipt, env, jobs, "egp-base")
+        self.need(receipt, "base", (addons / "gde_friflo_ecs" / "FrifloEcs.References.props").is_file()
+                  and (addons / "gde_litenet" / "GodotLiteNet.References.props").is_file()
+                  and (addons / "gde_friflo_ln_compat" / "managed" / "FrifloLiteNet.dll").is_file())
+        receipt.ok("base")
+
+        receipt.step("optional")
+        self.run(receipt, env, [sys.executable, "egp-tools/xmake/dependencies/runner.py", "fastnoise2", "--root",
+                                self.src, "--jobs", jobs, "--fetch-dependencies"])
+        self.xmake_build(receipt, env, jobs, "egp-addon-glaze")
+        self.xmake_build(receipt, env, jobs, "egp-addon-fastnoise2")
+        self.need(receipt, "optional", (addons / "gde_glaze").is_dir() and (addons / "gde_fastnoise2").is_dir())
+        receipt.ok("optional")
+
+        receipt.step("bindings")
+        self.xmake_build(receipt, env, jobs, "egp-addon-bindings")
+        self.need(receipt, "bindings", (addons / "gde_shared" / "csharp" / "GdeGenerated.cs").is_file())
+        receipt.ok("bindings")
+
+    # ---- stages ----------------------------------------------------------------------------------------
+
+    def stage_full(self, mode):
+        out = self.roots[mode]
+        if out.exists():
+            raise SystemExit(f"cold build refused: {out} exists")
+        out.mkdir(parents=True)
+        env, jobs = self.env(out), self.jobs(mode)
+        receipt = self.open_receipt(f"full-{mode}", "EGP full build receipt", out, mode, "yes", env, jobs)
+        self.preflight(receipt, env, out)
+        count = jobs[0]
+        managed = self.managed(out, mode)
+        native = self.p.editor_files(self.engine_bin(out, mode))[0]
+
+        receipt.step("native")
+        self.xmake_configure(receipt, env, out, mode)
+        self.xmake_build(receipt, env, count, "egp-engine")
+        self.need(receipt, "native", native.is_file())
+        version = self.editor_version(native, env)
+        self.need(receipt, "native-version", self.version_ok(version), f"version output: {version!r}")
+        receipt.add(f"native version: {version}")
+        receipt.ok("native")
+
+        receipt.step("sdk")
+        self.xmake_configure(receipt, env, out, mode, f"--egp_editor={native}")
+        self.xmake_build(receipt, env, count, "egp-sdk")
+        feed = managed / "managed" / "feed"
+        self.need(receipt, "sdk", len(list(feed.glob("*.nupkg"))) >= 4, f"fewer than 4 packages in {feed}")
+        receipt.ok("sdk")
+
+        receipt.step("bundle")
+        self.run(receipt, env, [sys.executable, "egp-tools/xmake/packaging/bundle.py", "--root", self.src,
+                                "--editor", native, *self.p.bundle_arguments(native.parent),
+                                "--managed-out", managed / "managed", "--platform", self.p.NAME, "--arch",
+                                self.p.ARCH, "--mode", mode, "--data-root", out / ".egp-data", "--allow-baseline"])
+        bundles = self.bundles(out, mode)
+        self.need(receipt, "bundle", len(bundles) == 1, f"expected one editor bundle, found {len(bundles)}")
+        receipt.ok("bundle")
+
+        self.addon_steps(receipt, env, out, mode, count, bundles[0])
+
+        # The addon pass packs the SDK packages again; keep the cold ones so they can be compared later.
+        keep = Path(str(receipt.path).replace(".receipt.txt", ".cold-feed"))
+        keep.mkdir()
+        for package in sorted(feed.glob("*.nupkg")):
+            shutil.copy2(package, keep / package.name)
+        receipt.add(f"cold feed copy: {keep} ({len(list(keep.iterdir()))} packages, the bytes of the feed lines below)")
+        self.finish(receipt, out, mode, native, bundles[0])
+        return receipt.path
+
+    def cold_receipt(self, mode):
+        out = self.roots[mode]
+        found = [p for p in self.logs.glob(f"full-{mode}-*.receipt.txt") if self.is_receipt_of(p, out, cold="yes")]
+        if not found:
+            raise SystemExit(f"no cold {mode} receipt with result OK for {out} in {self.logs}: run stage {mode} first")
+        return max(found, key=lambda p: (p.stat().st_mtime, p.name))
+
+    @staticmethod
+    def is_receipt_of(path, out, cold=None):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        return (f"output: {out}   " in text and re.search(r"^result: OK\s*$", text, re.M) is not None
+                and (cold is None or re.search(rf"   cold: {cold}\s*$", text, re.M) is not None))
+
+    def stage_addons(self, mode):
+        out = self.roots[mode]
+        cold = self.cold_receipt(mode)
+        native = self.p.editor_files(self.engine_bin(out, mode))[0]
+        bundles = self.bundles(out, mode)
+        if len(bundles) != 1:
+            raise SystemExit(f"expected exactly one editor bundle under {self.managed(out, mode) / 'editor'}")
+        bundle = bundles[0]
+        env, jobs = self.env(out), self.jobs(mode)
+        receipt = self.open_receipt(f"full-{mode}", "EGP full build receipt", out, mode, "addons-rerun", env, jobs)
+        receipt.add(f"cold receipt: {cold}")
+        self.preflight(receipt, env, out)
+        count = jobs[0]
+        managed = self.managed(out, mode)
+        addons = managed / "install" / "project" / "addons"
+
+        receipt.step("reuse")
+        recorded = receipts.recorded_hashes(cold)
+        for path in (native, bundle):
+            got, want = receipts.sha256(path), recorded.get(str(path).replace("\\", "/").lower())
+            receipt.note(f"{'reused unchanged' if got == want else 'NOT the recorded file'}: {path} {got} (receipt {want})")
+            self.need(receipt, "reuse", got == want)
+        receipt.add(f"native version: {self.editor_version(native, env)}")
+        receipt.ok("reuse")
+
+        if self.s.warnings_target:
+            # Optional, the same on every platform: a full rebuild of one target with warnings shown, to its own file.
+            warnings = self.logs / f"warnings-{mode}-{receipt.path.name.split('.')[0].split('-', 2)[2]}.txt"
+            self.xmake_configure(receipt, env, out, mode, f"--egp_editor={bundle}")
+            with warnings.open("wb") as handle:
+                subprocess.run([self.tool(env)("xmake"), "build", "-w", "-r", f"-j{count}", self.s.warnings_target],
+                               cwd=str(self.src), env=env, stdout=handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+            receipt.add(f"warnings of {self.s.warnings_target}: {warnings}")
+
+        self.addon_steps(receipt, env, out, mode, count, bundle)
+
+        receipt.step("godot-cpp-license")
+        for addon in NATIVE_ADDONS:
+            license_file = addons / f"gde_{addon}" / "licenses" / "godot-cpp-LICENSE.md"
+            self.need(receipt, "godot-cpp-license", license_file.is_file(), f"missing {license_file}")
+        receipt.ok("godot-cpp-license")
+
+        receipt.step("box3d-test")
+        self.need(receipt, "box3d-test-build", self.xmake_build(receipt, env, count, "egp-test-box3d-integration", "-w") == 0)
+        result = Path(str(receipt.path).replace(f"full-{mode}-", f"box3d-integration-{mode}-").replace(".receipt.txt", ".txt"))
+        with result.open("wb") as handle:
+            code = subprocess.run([self.tool(env)("xmake"), "run", "egp-test-box3d-integration"], cwd=str(self.src),
+                                  env=env, stdout=handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL).returncode
+        summary = ([line for line in result.read_text(encoding="utf-8", errors="replace").splitlines()
+                    if line.startswith("Summary:")] or [""])[-1]
+        receipt.add(f"box3d integration test: exit {code}  {summary}  ({result})")
+        self.need(receipt, "box3d-test", code == 0 and " 0 failed" in summary)
+        receipt.ok("box3d-test")
+
+        receipt.step("align-feed")
+        feed, bundled = managed / "managed" / "feed", bundle.parent / "GodotSharp" / "Tools" / "nupkgs"
+        packages = sorted(bundled.glob("*.nupkg"))
+        self.need(receipt, "align-feed", len(packages) >= 4, f"expected the SDK packages under {bundled}")
+        for package in packages:
+            target = feed / package.name
+            self.need(receipt, "align-feed", target.is_file(), f"{target} is missing")
+            if target.read_bytes() == package.read_bytes():
+                receipt.add(f"feed equals bundle: {package.name}")
+            else:
+                self.need(receipt, "align-feed", receipts.package_entries(target) == receipts.package_entries(package),
+                          f"feed package {target} differs in content from the bundled {package}")
+                shutil.copyfile(package, target)
+                receipt.add(f"feed aligned to bundle (contents identical): {package.name}")
+        receipt.ok("align-feed")
+
+        self.finish(receipt, out, mode, native, bundle)
+        return receipt.path
+
+    def stage_templates(self):
+        out = self.roots["release"]
+        existing = list((out / "build" / self.p.NAME / self.p.ARCH).glob("*/engine-template-*"))
+        if existing:
+            raise SystemExit(f"cold build refused: template output exists under {out}")
+        out.mkdir(parents=True, exist_ok=True)
+        env, jobs = self.env(out, "config-tpl"), self.jobs("release")
+        receipt = self.open_receipt("templates", "EGP export templates receipt", out, "debug and release", "yes", env, jobs)
+        self.preflight(receipt, env, out)
+        bad = False
+        for target, mode in (("template_debug", "debug"), ("template_release", "release")):
+            receipt.step(f"configure {target} {mode}")
+            self.xmake_configure(receipt, env, out, mode, f"--egp_engine_target={target}")
+            code = self.xmake_build(receipt, env, jobs[0], "egp-engine")
+            receipt.note(f"== exit {code} {target} {receipts.utc_clock()}")
+            binary = self.p.editor_files(self.engine_bin(out, mode, "engine-" + target.replace("_", "-")))[0]
+            version = self.editor_version(binary, env)
+            good = code == 0 and self.version_ok(version)
+            bad = bad or not good
+            receipt.add(f"{target}: {'ok' if good else 'FAILED'}  xmake exit {code}  version '{version}'  {receipts.utc_clock()}")
+            if binary.is_file():
+                receipt.add(*receipts.hash_lines([binary]))
+        receipt.add(f"finished: {receipts.utc_iso()}", "result: FAILED" if bad else "result: OK")
+        if bad:
+            raise StepFailed("templates", receipt)
+        return receipt.path
+
+    def stage_tests(self):
+        out = self.roots["debug"]
+        out.mkdir(parents=True, exist_ok=True)
+        env, jobs = self.env(out, "config-tests"), self.jobs("debug")
+        receipt = self.open_receipt("engine-tests", "EGP engine test binary receipt", out, "debug", "no", env, jobs)
+        self.preflight(receipt, env, out)
+        receipt.step("configure")
+        self.need(receipt, "configure", self.xmake_configure(receipt, env, out, "debug", "--egp_engine_tests=y") == 0)
+        # xmake f can exit 0 after a script error in the configure step; the build would then lack the test target.
+        self.need(receipt, "configure", "Traceback" not in receipt.log.read_text(encoding="utf-8", errors="replace"),
+                  "a Python traceback in the configure output")
+        receipt.step("build")
+        code = self.xmake_build(receipt, env, jobs[0], "egp-engine")
+        binaries = self.p.test_binaries(out / "build" / self.p.NAME / self.p.ARCH / "debug")
+        self.need(receipt, "build", code == 0 and bool(binaries), f"xmake exit {code}, test binaries {binaries}")
+        tree = binaries[0].parent.parent
+        self.p.link_test_data(tree)
+        if not (tree / "tests" / "data").exists():
+            receipt.add(f"WARNING: test data not found beside {binaries[0].parent}")
+        receipt.add(f"finished: {receipts.utc_iso()}", "sha256:", *receipts.hash_lines(binaries), "result: OK")
+        return receipt.path
+
+    def stage_package(self):
+        if not (self.s.pkg and self.s.release_tools and self.s.release_version):
+            raise SystemExit("package needs --pkg, --release-tools and --release-version")
+        inputs = {}
+        for mode in ("release", "debug"):
+            found = [p for p in self.logs.glob(f"full-{mode}-*.receipt.txt")
+                     if self.is_receipt_of(p, self.roots[mode], cold="addons-rerun")]
+            if not found:
+                raise SystemExit(f"package needs the {mode} addon-pass receipt: run stage {mode}-addons first")
+            inputs[mode] = max(found, key=lambda p: (p.stat().st_mtime, p.name))
+        found = [p for p in self.logs.glob("templates-*.receipt.txt") if self.is_receipt_of(p, self.roots["release"])]
+        if not found:
+            raise SystemExit("package needs the templates receipt: run stage templates first")
+        inputs["templates"] = max(found, key=lambda p: (p.stat().st_mtime, p.name))
+
+        work = Path(self.s.pkg) / f"{self.s.name}-{receipts.utc_stamp()}"
+        (work / "addons").mkdir(parents=True)  # a new folder every run; an existing one is an error
+        env = self.env(self.roots["release"])
+        receipt = Receipt(self.logs / f"package-{work.name}.receipt.txt", self.logs / f"package-{work.name}.log")
+        receipt.add("EGP packaging receipt (one platform: addon zips and staged archives)",
+                    f"platform: {self.p.NAME} {self.p.ARCH}   written: {receipts.utc_iso()}",
+                    f"command: {self.argv}",
+                    *receipts.source_lines(self.s.git, self.src, self.s.ignore_dirty or ()),
+                    *(f"inputs: {kind} receipt {path}" for kind, path in inputs.items()),
+                    f"output: {work}   log: {receipt.log}")
+        prefix = f"EGP-{self.s.release_version}-addons-{self.p.NAME}-x86_64"
+        for mode in ("release", "debug"):
+            receipt.step(f"package-addons {mode}")
+            managed = self.managed(self.roots[mode], mode)
+            # package_addons.py wants one flat folder of packages; the build keeps the restored third-party
+            # packages in NuGet cache layout, so they are collected here.
+            flat = work / f"feed-{mode}"
+            flat.mkdir()
+            for package in [*sorted((managed / "managed" / "consumer-packages").rglob("*.nupkg")),
+                            *sorted((managed / "managed" / "feed").glob("*.nupkg"))]:
+                if not (flat / package.name).exists():
+                    shutil.copy2(package, flat / package.name)
+            result = subprocess.run([sys.executable, str(self.src / "egp-tools/xmake/packaging/package_addons.py"),
+                                     "--prefix", str(managed / "install" / "project"), "--feed", str(flat),
+                                     "--platform", self.p.NAME, "--mode", mode, "--expect-natives", str(len(NATIVE_ADDONS)),
+                                     "--out", str(work / "addons" / f"{prefix}-{mode}.zip")],
+                                    capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
+            (work / "addons" / f"package-{mode}.json").write_text(result.stdout, encoding="utf-8")
+            receipt.note(result.stderr)
+            self.need(receipt, f"package-addons-{mode}", result.returncode == 0)
+            receipt.ok(f"package-addons {mode}")
+        receipt.step("stage-platform")
+        code = self.run(receipt, env, [sys.executable, Path(self.s.release_tools) / "stage_build.py", "platform",
+                                       "--platform", self.p.NAME,
+                                       "--full-receipt", f"release={inputs['release']}",
+                                       "--full-receipt", f"debug={inputs['debug']}",
+                                       "--templates-receipt", inputs["templates"],
+                                       "--addon-zip", f"release={work / 'addons' / (prefix + '-release.zip')}",
+                                       "--addon-zip", f"debug={work / 'addons' / (prefix + '-debug.zip')}",
+                                       "--stage", work / "stage", "--meta", work / "meta"])
+        self.need(receipt, "stage-platform", code == 0)
+        receipt.ok("stage-platform")
+        files = sorted(p for folder in ("stage", "addons", "meta") for p in (work / folder).rglob("*") if p.is_file())
+        receipt.add(f"finished: {receipts.utc_iso()}", "sha256:", *receipts.hash_lines(files), "result: OK")
+        return receipt.path
+
+    def stage(self, name):
+        if name in ("release", "debug"):
+            return self.stage_full(name)
+        if name.endswith("-addons"):
+            return self.stage_addons(mode_of(name))
+        if name == "templates":
+            return self.stage_templates()
+        if name == "tests":
+            return self.stage_tests()
+        if name == "package":
+            return self.stage_package()
+        extra = self.p.extra_stages().get(name)
+        if extra:
+            return extra(self)
+        raise SystemExit(f"unknown stage {name}")
+
+
+def run_stage(build, name, summary):
+    """Runs one stage and appends its marker lines to the summary. Returns 0 or 1."""
+    start = time.time()
+    label = name.upper().replace("-", " ")
+
+    def say(line):
+        with summary.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(line + "\n")
+
+    say(f"== {name}: started {receipts.utc_clock()}")
+    marker = f"STAGE {label} FAILED (the driver ended before the stage returned)"
+    try:
+        proof = build.stage(name)
+        marker = f"STAGE {label} DONE {proof}"
+        return 0
+    except StepFailed as failure:
+        step, receipt = failure.args
+        marker = f"STAGE {label} FAILED at {step}: {receipt.log} (errors: {receipts.write_errors(receipt.log)})"
+        return 1
+    except SystemExit as refusal:
+        marker = f"STAGE {label} FAILED not started: {refusal}"
+        return 1
+    finally:  # also when the driver is interrupted: the summary never ends on a bare start line
+        say(f"== ended after {int(time.time() - start)} s {receipts.utc_clock()}")
+        say(marker)
