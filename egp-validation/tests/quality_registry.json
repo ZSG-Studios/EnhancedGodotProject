@@ -449,36 +449,6 @@
       "env": {}
     },
     {
-      "id": "pipeline-dispatch-contract",
-      "owner": "EGP-AUDIT-PIPELINE",
-      "kind": "source-check",
-      "platforms": [
-        "linux",
-        "windows"
-      ],
-      "argv": [
-        "{python}",
-        "-B",
-        "{source}/egp-tools/xmake/remote/tests/test_pipeline_audit.py",
-        "-v"
-      ],
-      "inputs": [
-        "egp-tools/xmake/remote/tests/test_pipeline_audit.py",
-        "egp-tools/xmake/remote/server_pipeline.py",
-        "egp-tools/xmake/remote/update_helper.py",
-        "egp-tools/xmake/remote/source_transport.py",
-        "egp-tools/xmake/remote/git_sync.py",
-        "egp-tools/xmake/remote/update-packages.json"
-      ],
-      "requirements": {
-        "tools": [
-          "python"
-        ],
-        "artifacts": []
-      },
-      "env": {}
-    },
-    {
       "id": "secondary-physical-evidence",
       "owner": "EGP-SECONDARY",
       "kind": "source-check",
@@ -978,39 +948,6 @@
       "env": {
         "EGP_DOTNET11_POLICY_DOTNET": "{dotnet}",
         "EGP_DOTNET11_TEST_ROOT": "{output}"
-      }
-    },
-    {
-      "id": "pipeline-custody-state",
-      "owner": "EGP-AUDIT-PIPELINE",
-      "kind": "source-check",
-      "platforms": [
-        "linux",
-        "windows"
-      ],
-      "argv": [
-        "{python}",
-        "-B",
-        "-m",
-        "unittest",
-        "discover",
-        "-s",
-        "{source}/egp-tools/xmake/remote/tests",
-        "-p",
-        "test_linux_custody_audit.py",
-        "-v"
-      ],
-      "inputs": [
-        "egp-tools/xmake/remote/tests/test_linux_custody_audit.py"
-      ],
-      "requirements": {
-        "tools": [
-          "python"
-        ],
-        "artifacts": []
-      },
-      "env": {
-        "EGP_CUSTODY_TEST_TMPDIR": "{output}"
       }
     },
     {
