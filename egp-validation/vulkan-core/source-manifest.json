@@ -1,9 +1,9 @@
 {
   "schema": "egp-vulkan-core-source-1",
   "files": {
-    "README.md": "afe4d37e26769f7d2635fbcf687858fcacb7a44d7061c7c6e5e4d364c8b24f79",
+    "README.md": "cf7d8700b11c3209eb0d330c2ba2d7d54c3d5c7a28f15aa7679adf0e4452f5f8",
     "VulkanCoreSmoke.cs": "d57026ccaa44016f31f63b0cbd3419e2a0c7fdb9031c3ad030535a39ef0cd436",
-    "VulkanCoreSmoke.csproj": "76e6f18ca192bd6ab5c8b84683029acd1b055417ffa2c82aa842be56cfbef10e",
+    "VulkanCoreSmoke.csproj": "7f16319900db94ccfa945039606994d83678079f1342a199e0e1e35a4b96634c",
     "compute.glsl": "9c8ab62c99c68a15d331e73064c8828fa22614cffa462527523022d45f3eb7d1",
     "main.tscn": "8f3bec40ac8d2577c26e59812b40c6db700a2aa4fc79089ba7e7795ed099a4db",
     "project.godot": "fb37f0fa4f80559573a34aea1172d5de7f28417623503ef7902581c1c89f4692",
