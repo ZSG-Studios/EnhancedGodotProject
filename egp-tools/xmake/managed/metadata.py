@@ -999,7 +999,6 @@ def prepare_addon(a):
         snapshot(gde / "gde-friflo-ecs/managed", dst / "adapter")
     elif a.module == "litenet":
         snapshot(gde / "gde-litenet/src", dst)
-        write(dst / "Directory.Build.props", '<Project><PropertyGroup><NoWarn>$(NoWarn);RS2008</NoWarn></PropertyGroup></Project>\n')
     elif a.module == "friflo-ln-compat":
         snapshot(gde / "gde-friflo-ln-compat/src", dst)
 

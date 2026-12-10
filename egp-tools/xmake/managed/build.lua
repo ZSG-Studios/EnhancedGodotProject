@@ -116,7 +116,7 @@ function sdk(target)
         local sdkroot = path.join(c.out, "sdk/GodotSharp")
         local common = {"-p:GodotFloat64=" .. (config.get("egp_precision") == "double" and "true" or "false")}
         for _, config in ipairs({"Debug", "Release"}) do
-            local args = table.join(common, {"-p:NoWarn=1591", "-p:PackageOutputPath=" .. path.join(c.out, "packages", config) .. path.sep()})
+            local args = table.join(common, {"-p:PackageOutputPath=" .. path.join(c.out, "packages", config) .. path.sep()})
             build(c, "api-" .. config, path.join(mono, "glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj"), config, args)
             build(c, "plugins-" .. config, path.join(mono, "glue/GodotSharp/GodotPlugins/GodotPlugins.csproj"), config, args)
             metadata(c, "collect-api", {"--configuration", config})
