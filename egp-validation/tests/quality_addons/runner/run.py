@@ -14,6 +14,9 @@ import subprocess
 import sys
 from xml.sax.saxutils import escape
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests'))
+import host_identity
+
 
 def pathmap(root, mapped, seen=()):
     """PathMap pairs for one build root. Roslyn matches prefixes ordinally, while Windows tools
@@ -47,6 +50,7 @@ def main():
     parser.add_argument("action", choices=("prepare", "build", "run"))
     for name in ("source", "prefix", "gde-object", "editor", "dotnet", "feed", "output"):
         parser.add_argument("--" + name, required=True, type=Path)
+    parser.add_argument("--host", type=Path, help="host.json of this build home; required for build and run")
     parser.add_argument("--cases", default="ownership,glaze")
     parser.add_argument("--expect-failed-check", action="append", default=[])
     parser.add_argument("--expect-engine-error", action="append", default=[],
@@ -86,10 +90,9 @@ def main():
     if not list(args.feed.glob("*")):
         raise ValueError("Qualified SDK package feed is empty")
     if args.action != "prepare":
-        server = (os.name == "nt" and os.environ.get("COMPUTERNAME", "").upper() == os.environ.get("EGP_VALIDATION_WINDOWS_HOST", "dev-server-win").upper()) or (
-            sys.platform == "linux" and output.is_relative_to(Path(os.environ.get("EGP_VALIDATION_LINUX_ROOT", "/srv/devbuild/egp"))))
-        if not server:
-            raise RuntimeError("Compilation/headless execution is dev-server only; local prepare is static only")
+        if args.host is None:
+            raise RuntimeError("Compilation/headless execution needs the build home host file (--host); local prepare is static only")
+        host_identity.admit(args.host, [output])
     project = output / "project"
     (project / "cases").mkdir(parents=True)
     (project / "production").mkdir()

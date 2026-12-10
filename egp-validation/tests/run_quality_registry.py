@@ -10,6 +10,9 @@ import subprocess
 import sys
 import uuid
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import host_identity
+
 KINDS = {'source-check', 'native-test', 'product-runtime-gate'}
 TOOLS = {'python', 'xmake', 'powershell', 'dotnet', 'cxx'}
 TOKEN = re.compile(r'\{([a-z][a-z0-9_:-]*)\}')
@@ -32,27 +35,9 @@ def physical(path):
     return p.resolve()
 
 
-def server_platform(source, data):
-    # The admitted host and roots default to the maintainers' build host.
-    # EGP_VALIDATION_WINDOWS_HOST, EGP_VALIDATION_WINDOWS_ROOT, EGP_VALIDATION_WSL_DISTRO
-    # and EGP_VALIDATION_LINUX_ROOT name another one; an empty distro admits native Linux.
-    if os.name == 'nt':
-        require(os.environ.get('COMPUTERNAME', '').lower() == os.environ.get('EGP_VALIDATION_WINDOWS_HOST', 'dev-server-win').lower(), 'Configured native Windows build host required')
-        require(all(p.is_relative_to(Path(os.environ.get('EGP_VALIDATION_WINDOWS_ROOT', 'C:/DevBuild')).resolve()) for p in (source, data)), 'Use owned native server workspace')
-        return 'windows'
-    require(sys.platform == 'linux' and os.environ.get('WSL_DISTRO_NAME', '') == os.environ.get('EGP_VALIDATION_WSL_DISTRO', 'DevBuild-Fedora-45')
-            and os.getuid() == 1000, 'Configured Linux build host UID1000 required')
-    boundary = Path(os.environ.get('EGP_VALIDATION_LINUX_ROOT', '/srv/devbuild/egp'))
-    require(all(p.is_relative_to(boundary) for p in (source, data)), 'Use owned Fedora server workspace')
-    mounts = []
-    for line in Path('/proc/self/mountinfo').read_text().splitlines():
-        before, _, after = line.partition(' - ')
-        mount = Path(re.sub(r'\\([0-7]{3})', lambda m: chr(int(m[1], 8)), before.split()[4]))
-        mounts.append((mount, after.split()[0]))
-    for path in (source, data):
-        covering = [(len(str(m)), kind) for m, kind in mounts if path.is_relative_to(m)]
-        require(covering and max(covering)[1] == 'ext4', 'Source/output must be on Fedora ext4')
-    return 'linux'
+def server_platform(host, source, data):
+    # One rule for both platforms: the build home's declared host file (see host_identity.py).
+    return host_identity.admit(host, [source, data])
 
 
 def read_registry(path):
@@ -77,7 +62,7 @@ def read_registry(path):
         require(entry['argv'][0] in {'{' + x + '}' for x in req['tools']}, 'argv executable must be a declared tool')
         require(isinstance(entry['inputs'], list) and entry['inputs'] and all(isinstance(x, str) and x and not Path(x).is_absolute() and '..' not in Path(x).parts and '\\' not in x for x in entry['inputs']), 'Invalid source inputs')
         require(isinstance(entry['env'], dict) and all(isinstance(k, str) and re.fullmatch(r'[A-Z][A-Z0-9_]*', k) and isinstance(v, str) and '\x00' not in v for k, v in entry['env'].items()), 'Invalid entry environment')
-        allowed = {'source', 'output', *req['tools'], *('artifact:' + x for x in req['artifacts'])}
+        allowed = {'source', 'output', 'host', *req['tools'], *('artifact:' + x for x in req['artifacts'])}
         for arg in [*entry['argv'], *entry['env'].values()]:
             require(all(m in allowed for m in TOKEN.findall(arg)), 'Unknown/undeclared placeholder')
             require('{' not in TOKEN.sub('', arg) and '}' not in TOKEN.sub('', arg), 'Malformed placeholder')
@@ -114,7 +99,9 @@ def execute(args):
     require(Path(args.output).is_absolute(), 'Absolute fresh output required')
     output = physical(args.output)
     require(output != data and output.is_relative_to(data) and not output.exists(), 'Output must be fresh beneath selected generated root')
-    platform = server_platform(source, data)
+    require(args.host.is_absolute(), 'Absolute host file required')
+    host = server_platform(args.host, source, data)
+    platform = host['platform']
     registry = physical(args.registry or source / 'egp-validation/tests/quality_registry.json')
     registry_bytes = registry.read_bytes()
     entries = read_registry(registry)['entries']
@@ -158,7 +145,7 @@ def execute(args):
         prepared.append((entry, artifacts, source_hashes))
     output.mkdir(parents=True, exist_ok=False)
     receipt = dict(schema=1, run_id=uuid.uuid4().hex, state='PLAN_ONLY' if args.plan else 'WORKING',
-                   source_root=str(source), generated_root=str(data), platform=platform,
+                   source_root=str(source), generated_root=str(data), platform=platform, host=host,
                    registry=str(registry), registry_sha256=hashlib.sha256(registry_bytes).hexdigest(),
                    executor_sha256=executor_sha256, tools=tool_receipts, selected=[x['id'] for x in selected], results=[],
                    inputs_manifest_sha256=inputs_sha256,
@@ -169,7 +156,7 @@ def execute(args):
     for entry, artifacts, source_hashes in prepared:
         child_output = output / entry['id']
         child_output.mkdir()
-        values = dict(source=str(source), output=str(child_output), **tools,
+        values = dict(source=str(source), output=str(child_output), host=host['host_file'], **tools,
                       **{'artifact:' + name: row['path'] for name, row in artifacts.items()})
         def expand(value):
             return TOKEN.sub(lambda match: values[match[1]], value)
@@ -250,6 +237,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-root', type=Path, required=True)
     parser.add_argument('--data-root', type=Path)
+    parser.add_argument('--host', type=Path, required=True, help='host.json of this build home; children receive it as {host}')
     parser.add_argument('--registry', type=Path)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--select', required=True)

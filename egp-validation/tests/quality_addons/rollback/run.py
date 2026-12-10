@@ -5,11 +5,13 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-import pwd
 import re
 import shutil
 import subprocess
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests'))
+import host_identity
 
 
 def sha(path):
@@ -24,9 +26,9 @@ def main():
     p.add_argument('--feed', required=True, type=Path)
     p.add_argument('--dotnet', required=True, type=Path)
     p.add_argument('--output', required=True, type=Path)
+    p.add_argument('--host', required=True, type=Path, help='host.json of this build home')
     args = p.parse_args()
-    if sys.platform != 'linux' or os.getuid() != 1000 or not str(args.output.resolve()).startswith(os.environ.get('EGP_VALIDATION_LINUX_ROOT', '/srv/devbuild/egp').rstrip('/') + '/'):
-        raise ValueError('This maintained producer runs only as devbuild on dev-server Fedora; no local fallback.')
+    host = host_identity.admit(args.host, [args.output.absolute()])
     source = args.inputs.resolve()
     manifest = json.loads((source / 'inputs.json').read_text())
     for name, expected in manifest['files'].items():
@@ -37,7 +39,7 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     env = dict(os.environ)
-    env.update(USER=pwd.getpwuid(os.getuid()).pw_name, LOGNAME=pwd.getpwuid(os.getuid()).pw_name,
+    env.update(USER=host['user'], LOGNAME=host['user'],
                GODOT_EDITOR_NO_IPC='1', GODOT_EDITOR_NO_FOCUS='1',
                DOTNET_EnableDiagnostics='0', DOTNET_EnableDiagnostics_IPC='0',
                COMPlus_EnableDiagnostics='0', COMPlus_EnableDiagnostics_IPC='0')

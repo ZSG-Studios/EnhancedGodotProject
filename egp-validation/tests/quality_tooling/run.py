@@ -12,13 +12,17 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--workspace',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True,help='New owned server-only evidence directory')
+    parser.add_argument('--host',type=Path,required=True,help='host.json of this build home')
     parser.add_argument('--pwsh',type=Path,default=Path('C:/EGPFull20261206/tools/pwsh-7.4.6/portable/pwsh.exe') if os.name=='nt' else None)
     parser.add_argument('--helper-script',type=Path,help='Optional exact frozen lifecycle.ps1 with parent API')
     parser.add_argument('--qc-script',type=Path,help='Optional exact frozen checker for before/after regression evidence')
     parser.add_argument('--suite',action='append',choices=[e['id'] for e in registry['entries']])
     args=parser.parse_args()
-    from quality_fixtures import require_server
-    require_server()
+    import quality_fixtures
+    quality_fixtures.HOST=args.host
+    quality_fixtures.require_server()
+    import host_identity
+    host_identity.admit(args.host,[args.output.absolute()])
     if args.pwsh is None or not args.pwsh.is_absolute() or not args.pwsh.is_file():parser.error('Supply qualified absolute --pwsh; no PATH fallback')
     workspace=args.workspace.resolve();output=args.output.absolute()
     if output.exists():parser.error('Preserve previous evidence; --output must be NEW')

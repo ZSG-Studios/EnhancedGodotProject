@@ -32,7 +32,8 @@ Use the verified native Windows tool paths; no PATH assumption:
   'FROZEN_WORKSPACE/egp-validation/tests/quality_tooling/run.py' `
   --workspace 'FROZEN_WORKSPACE' `
   --pwsh 'C:/EGPFull20261206/tools/pwsh-7.4.6/portable/pwsh.exe' `
-  --output 'C:/DevBuild/egp/tests/quality-tooling-NEW_SCOPE'
+  --output 'C:/DevBuild/egp/tests/quality-tooling-NEW_SCOPE' `
+  --host 'C:/DevBuild/host.json'
 ```
 
 The output must be NEW. `result.json` records tests/failures/errors/skips, registry

@@ -206,7 +206,8 @@
       ],
       "inputs": [
         "egp-validation/tests/test_quality_registry.py",
-        "egp-validation/tests/run_quality_registry.py"
+        "egp-validation/tests/run_quality_registry.py",
+        "egp-validation/tests/host_identity.py"
       ],
       "requirements": {
         "tools": [
@@ -459,9 +460,12 @@
         "--output",
         "{output}/tooling",
         "--pwsh",
-        "{powershell}"
+        "{powershell}",
+        "--host",
+        "{host}"
       ],
       "inputs": [
+        "egp-validation/tests/host_identity.py",
         "egp-validation/tests/quality_tooling/run.py",
         "egp-validation/tests/quality_tooling/registry.json",
         "egp-validation/tests/quality_tooling/quality_fixtures.py",
@@ -614,9 +618,12 @@
         "--output",
         "{output}/runtime",
         "--cases",
-        "ownership"
+        "ownership",
+        "--host",
+        "{host}"
       ],
       "inputs": [
+        "egp-validation/tests/host_identity.py",
         "egp-validation/tests/quality_addons/runner/run.py",
         "egp-validation/tests/quality_addons/runner/QualityAddonsRunner.cs",
         "egp-validation/tests/quality_addons/ownership/OwnershipCases.cs",
@@ -726,9 +733,12 @@
         "--request",
         "{artifact:array-dispose-request}",
         "--output",
-        "{output}/run"
+        "{output}/run",
+        "--host",
+        "{host}"
       ],
       "inputs": [
+        "egp-validation/tests/host_identity.py",
         "egp-validation/managed-array-dispose/run.py",
         "egp-validation/managed-array-dispose/ArrayDisposeProbe.cs"
       ],

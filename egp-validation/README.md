@@ -121,13 +121,21 @@ earlier Friflo compatibility and Signal Recovery results.
 
 ## Build-host settings for the runners
 
-The quality-registry runner and the fixture runners refuse to run outside an admitted build host and its workspace roots. The defaults are the maintainers' host; set these environment variables to admit your own.
+The quality-registry runner and the fixture runners refuse to run outside a declared build home. The rule is one module, [`tests/host_identity.py`](tests/host_identity.py), and it is the same on Linux and Windows.
 
-| Variable | Default | Checked against |
-| --- | --- | --- |
-| `EGP_VALIDATION_WINDOWS_HOST` | `dev-server-win` | `COMPUTERNAME` on native Windows (case-insensitive) |
-| `EGP_VALIDATION_WINDOWS_ROOT` | `C:/DevBuild` | Source, data and output paths on Windows |
-| `EGP_VALIDATION_WSL_DISTRO` | `DevBuild-Fedora-45` | `WSL_DISTRO_NAME` on Linux. Set it to an empty value to admit native Linux |
-| `EGP_VALIDATION_LINUX_ROOT` | `/srv/devbuild/egp` | Source, data and output paths on Linux |
+A build home declares itself once in a `host.json` under its root:
 
-The Linux runners also require UID 1000.
+```json
+{"schema": 1, "name": "Dev-Linux", "platform": "linux", "root": "/work", "owner": "devbuild"}
+```
+
+Every runner takes it as `--host <file>`; the registry runner hands the same file to its children as `{host}`. Four checks are made:
+
+| Check | Meaning |
+| --- | --- |
+| Declared host | The file is well formed and names the platform the process runs on |
+| Root | The host file and every source, data and output path lie under `root`, with no link in any path |
+| Owner | The current user is `owner` |
+| Local disk | `root` is on a local filesystem, not a network or host-shared one |
+
+No environment variable takes part. To check a home by hand: `python egp-validation/tests/host_identity.py --host <file> [paths]` prints `HOST OK: …` or `HOST REFUSED: <reason>`.

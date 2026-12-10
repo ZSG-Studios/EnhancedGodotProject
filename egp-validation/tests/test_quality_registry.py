@@ -11,6 +11,9 @@ import sys
 import unittest
 import uuid
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import host_identity
+
 OPTIONS = None
 
 
@@ -38,6 +41,14 @@ if a.mode=='fail':sys.exit(23)
         self.inputs = self.root / 'inputs.json'
         self.inputs.write_text('{}')
         self.env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+        # Each case is its own small build home: the rule under test is the real one.
+        self.host = self.root / 'host.json'
+        self.write_host()
+
+    def write_host(self, **changes):
+        host = dict(schema=1, name='Registry-Contract', platform=host_identity.platform_name(), root=str(self.root), owner=host_identity.current_user())
+        host.update(changes)
+        self.host.write_text(json.dumps(host))
 
     def entry(self, name, mode='pass', target=None):
         argv = ['{python}', '-B', '{source}/probe.py', '--output', '{output}', '--mode', mode]
@@ -50,7 +61,7 @@ if a.mode=='fail':sys.exit(23)
         self.registry.write_text(json.dumps(dict(schema=1, entries=self.entries)))
         command = [sys.executable, '-B', str(OPTIONS.executor), '--source-root', str(self.root),
                    '--registry', str(self.registry), '--output', str(self.output), '--select', select,
-                   '--inputs', str(self.inputs)]
+                   '--inputs', str(self.inputs), '--host', str(self.host)]
         if plan:
             command.append('--plan')
         command += extra or []
@@ -97,12 +108,25 @@ if a.mode=='fail':sys.exit(23)
             self.assertIsNone(self.run_registry(expected=2))
 
     def test_wrong_host_or_platform_fails_not_skips(self):
-        self.env['WSL_DISTRO_NAME']='wrong-host'
-        self.env['COMPUTERNAME']='wrong-host'
+        self.write_host(owner=host_identity.current_user()+'-someone-else')
         self.assertIsNone(self.run_registry(expected=2))
-        self.env=dict(os.environ,PYTHONDONTWRITEBYTECODE='1')
+        self.write_host(platform='windows' if os.name!='nt' else 'linux')
+        self.assertIsNone(self.run_registry(expected=2))
+        self.write_host(root=str(self.root/'.egp-data'))
+        self.assertIsNone(self.run_registry(expected=2))
+        self.host.unlink()
+        self.assertIsNone(self.run_registry(expected=2))
+        self.write_host()
         self.entries[0]['platforms']=['windows' if os.name!='nt' else 'linux']
         self.assertIsNone(self.run_registry(expected=2))
+
+    def test_host_rule_ignores_environment_and_child_receives_host_file(self):
+        self.env.update(COMPUTERNAME='wrong-host',WSL_DISTRO_NAME='wrong-host',EGP_VALIDATION_WINDOWS_HOST='wrong-host',
+                        EGP_VALIDATION_WSL_DISTRO='wrong-host',EGP_VALIDATION_WINDOWS_ROOT='Z:/nowhere',EGP_VALIDATION_LINUX_ROOT='/nowhere')
+        self.entries[0]['argv']+=['--target','{host}']
+        result=self.run_registry()
+        self.assertEqual(result['results'][0]['argv'][-1],str(self.host.resolve()))
+        self.assertEqual((result['host']['name'],result['host']['platform']),('Registry-Contract',host_identity.platform_name()))
 
     def test_missing_tool_and_artifact_fail_before_output(self):
         self.entries[0]['requirements']['tools'].append('cxx')
@@ -205,7 +229,7 @@ if a.mode=='fail':sys.exit(23)
         self.entries=[self.entry('probe','wait')]
         self.registry.write_text(json.dumps(dict(schema=1,entries=self.entries)))
         command=[sys.executable,'-B',str(OPTIONS.executor),'--source-root',str(self.root),
-                 '--registry',str(self.registry),'--output',str(self.output),'--select','probe']
+                 '--registry',str(self.registry),'--output',str(self.output),'--select','probe','--host',str(self.host)]
         log=self.root/'interruption.log'
         with log.open('w') as stream:
             controller=subprocess.Popen(command,env=self.env,stdout=stream,stderr=subprocess.STDOUT)

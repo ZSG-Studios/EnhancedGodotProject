@@ -1,8 +1,11 @@
 """Synthetic physical evidence, backed by actual PS helper/QC calls on dev-server."""
 from pathlib import Path
-import copy,hashlib,json,os,platform,subprocess,uuid
+import copy,hashlib,json,os,subprocess,sys,uuid
 
 HERE=Path(__file__).resolve().parent
+sys.path.insert(0,str(HERE.parent))
+import host_identity
+HOST=None  # host.json of this build home; run.py sets it from --host.
 CATALOG=json.loads((HERE/'fixtures.json').read_text(encoding='utf8'))
 CLEAN=CATALOG['lifecycle_clean']
 DEFAULT_WINDOWS_PWSH='C:/EGPFull20261206/tools/pwsh-7.4.6/portable/pwsh.exe'
@@ -16,14 +19,10 @@ def candidate_record(**changes):
 
 def digest(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 def require_server():
-    # Defaults are the maintainers' build host; EGP_VALIDATION_WINDOWS_HOST and
-    # EGP_VALIDATION_WSL_DISTRO name another one. An empty distro admits native Linux.
-    if os.name=='nt':
-        if os.environ.get('COMPUTERNAME','').upper()!=os.environ.get('EGP_VALIDATION_WINDOWS_HOST', 'dev-server-win').upper():raise RuntimeError('Quality controls execute only on dev-server Windows')
-        return
-    distro=os.environ.get('EGP_VALIDATION_WSL_DISTRO', 'DevBuild-Fedora-45')
-    if os.environ.get('WSL_DISTRO_NAME','')!=distro or (distro and 'microsoft' not in platform.release().lower()):
-        raise RuntimeError('Quality controls execute only on dev-server Fedora WSL2')
+    # One rule for both platforms: the build home's declared host file (see ../host_identity.py).
+    if HOST is None:raise RuntimeError('Quality controls need the build home host file (--host)')
+    try:return host_identity.admit(HOST)
+    except host_identity.HostRefused as error:raise RuntimeError('Quality controls execute only on the declared build host: '+str(error))
 
 def result_record(*,skip=False,run_id=None,seed=1729):
     return dict(version=1,caseId='probe',mode='local',role='local',runId=('a'*32 if run_id is None else run_id)+'-probe-local-1',seed=seed,status='skipped' if skip else 'passed',passed=0 if skip else 1,failed=0,elapsedMs=1,fingerprint=None,message=CATALOG['optional_skip_reason'] if skip else None)

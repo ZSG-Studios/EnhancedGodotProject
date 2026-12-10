@@ -16,6 +16,9 @@ import time
 import traceback
 from xml.sax.saxutils import escape
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tests'))
+import host_identity
+
 
 def require(value, message):
     if not value:
@@ -61,12 +64,12 @@ def main():
     parser.add_argument('--request', type=Path, required=True)
     parser.add_argument('--request-sha256', help='Independent reviewed hash; registry/broker may instead pin this request artifact externally')
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--host', type=Path, required=True, help='host.json of this build home')
     args = parser.parse_args()
-    require(sys.platform == 'linux' and os.environ.get('WSL_DISTRO_NAME', '') == os.environ.get('EGP_VALIDATION_WSL_DISTRO', 'DevBuild-Fedora-45')
-            and os.getuid() == 1000, 'Owned dev-server Fedora UID1000 required')
+    require(sys.platform == 'linux', 'This runner stops a timed-out child by process group; Windows execution is not implemented yet')
     require(args.request.is_absolute() and args.output.is_absolute(), 'Absolute request/output required')
-    require(args.output.resolve().is_relative_to(Path(os.environ.get('EGP_VALIDATION_LINUX_ROOT', '/srv/devbuild/egp')))
-            and '.egp-data' in args.output.parts and not args.output.exists(), 'Fresh owned server .egp-data output required')
+    host_identity.admit(args.host, [args.request, args.output])
+    require('.egp-data' in args.output.parts and not args.output.exists(), 'Fresh output under the build home .egp-data required')
     raw = args.request.read_bytes()
     request_hash = hashlib.sha256(raw).hexdigest()
     if args.request_sha256:

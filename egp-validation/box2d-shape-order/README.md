@@ -1,6 +1,6 @@
 # Box2D public attached-shape ordering
 
-Server-only Windows regression using the supported C#/.NET11 SDK04 editor. The
+Build-home regression for Linux and Windows using the supported C#/.NET11 SDK04 editor. The
 fixture uses public PhysicsServer2D only: a static body joins an active native
 space before growing to128 separated circle shapes. After normal engine physics
 frames, every centre must return the correct body RID and shape index. Removing
@@ -18,7 +18,7 @@ native private methods are part of this maintained test.
 Runtime invocation (through the assigned build-host broker):
 
 ```text
-python -B run.py --variant successor --editor <SDK04-editor> --project <isolated-built-project> --output <fresh-owned-output> --owned-runtime <qualified-owned_runtime.py>
+python -B run.py --variant successor --editor <SDK04-editor> --project <isolated-built-project> --output <fresh-owned-output> --host <host.json of the build home> --owned-runtime <qualified-owned_runtime.py>
 ```
 
 Use `--variant predecessor` for the isolated product differing only in the

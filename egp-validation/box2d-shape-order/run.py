@@ -6,6 +6,10 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tests'))
+import host_identity
 from classify import classify
 
 
@@ -14,18 +18,18 @@ def main():
     parser.add_argument('--editor', type=Path, required=True)
     parser.add_argument('--project', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--host', type=Path, required=True, help='host.json of this build home')
     parser.add_argument('--owned-runtime', type=Path, required=True)
     parser.add_argument('--variant', choices=['predecessor', 'successor'], required=True)
     args = parser.parse_args()
-    if os.name != 'nt' or not str(args.output.resolve()).lower().startswith(str(Path(os.environ.get('EGP_VALIDATION_WINDOWS_ROOT', 'C:/DevBuild'))).lower().rstrip('\\') + '\\'):
-        raise ValueError('Run only on the assigned Windows dev-server output; no local fallback.')
+    host_identity.admit(args.host, [args.output.absolute()])
     args.output.mkdir(parents=True, exist_ok=False)
     commands = []
     common = [str(args.editor), '--headless', '--rendering-method', 'dummy',
               '--rendering-driver', 'dummy', '--audio-driver', 'Dummy',
               '--verbose', '--path', str(args.project)]
     for name, argv in [('import', common + ['--editor', '--import']),
-                       ('runtime', [os.sys.executable, '-I', '-B', str(args.owned_runtime),
+                       ('runtime', [sys.executable, '-I', '-B', str(args.owned_runtime),
                                     '--timeout-seconds', '45', '--receipt',
                                     str(args.output / 'natural-cleanup.json'), '--',
                                     *common, '--quit-after', '1800'])]:

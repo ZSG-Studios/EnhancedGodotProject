@@ -11,13 +11,14 @@ is not implemented by this runner.
 python3 -I -B egp-validation/managed-array-dispose/run.py \
   --request /srv/devbuild/egp/.egp-data/tests/<owned>/request.json \
   --request-sha256 <independently-reviewed-64-lowercase-hex> \
-  --output /srv/devbuild/egp/.egp-data/tests/<owned>/fresh-run
+  --output /srv/devbuild/egp/.egp-data/tests/<owned>/fresh-run \
+  --host /srv/devbuild/egp/host.json
 ```
 
 The expected request SHA is optional only when a parent broker/quality registry
 already pins the request artifact independently. The runner always records and
-rechecks raw request bytes. Required host is the configured Fedora WSL2 distribution (`EGP_VALIDATION_WSL_DISTRO`), UID1000;
-output must be fresh beneath `/srv/devbuild/egp` and contain `.egp-data`.
+rechecks raw request bytes. The host is the build home declared by `--host` (see `tests/host_identity.py`);
+request and output lie under its root, and the output must be fresh and contain `.egp-data`.
 
 ## Request inputs
 
