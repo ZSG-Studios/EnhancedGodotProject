@@ -8,7 +8,6 @@ import host_identity
 HOST=None  # host.json of this build home; run.py sets it from --host.
 CATALOG=json.loads((HERE/'fixtures.json').read_text(encoding='utf8'))
 CLEAN=CATALOG['lifecycle_clean']
-DEFAULT_WINDOWS_PWSH='C:/EGPFull20261206/tools/pwsh-7.4.6/portable/pwsh.exe'
 _CANDIDATE_UNSET=object()
 CANDIDATE_SHA256='c'*64
 
@@ -38,7 +37,9 @@ class Harness:
         if not os.environ.get('EGP_QUALITY_WORKSPACE') or not os.environ.get('EGP_QUALITY_OUTPUT'):raise RuntimeError('Use run.py or supply EGP_QUALITY_WORKSPACE and a fresh EGP_QUALITY_OUTPUT')
         self.root=Path(os.environ['EGP_QUALITY_WORKSPACE']).resolve();self.base=Path(os.environ['EGP_QUALITY_OUTPUT']).resolve()
         self.base.mkdir(parents=True,exist_ok=True)
-        self.pwsh=Path(os.environ.get('EGP_QUALITY_PWSH') or (DEFAULT_WINDOWS_PWSH if os.name=='nt' else ''))
+        # The pinned PowerShell of this container, always given (run.py --pwsh, the registry's {powershell}); never a default path or PATH.
+        if not os.environ.get('EGP_QUALITY_PWSH'):raise RuntimeError('EGP_QUALITY_PWSH is required: the absolute path of the pinned PowerShell; no default, no PATH assumption')
+        self.pwsh=Path(os.environ['EGP_QUALITY_PWSH'])
         if not self.pwsh.is_absolute() or not self.pwsh.is_file():raise RuntimeError('Explicit qualified PowerShell path required; no PATH assumption')
         self.helper=Path(os.environ.get('EGP_QUALITY_HELPER') or self.root/'egp-tools/xmake/validation/lifecycle.ps1').resolve()
         self.qc_script=Path(os.environ.get('EGP_QUALITY_QC') or self.root/'egp-tools/check-test-matrix.ps1').resolve()

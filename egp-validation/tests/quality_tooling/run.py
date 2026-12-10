@@ -13,7 +13,7 @@ def main():
     parser.add_argument('--workspace',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True,help='New owned server-only evidence directory')
     parser.add_argument('--host',type=Path,required=True,help='host.json of this build home')
-    parser.add_argument('--pwsh',type=Path,default=Path('C:/EGPFull20261206/tools/pwsh-7.4.6/portable/pwsh.exe') if os.name=='nt' else None)
+    parser.add_argument('--pwsh',type=Path,required=True,help='absolute path of the pinned PowerShell (the registry passes {powershell}); no default')
     parser.add_argument('--helper-script',type=Path,help='Optional exact frozen lifecycle.ps1 with parent API')
     parser.add_argument('--qc-script',type=Path,help='Optional exact frozen checker for before/after regression evidence')
     parser.add_argument('--suite',action='append',choices=[e['id'] for e in registry['entries']])
