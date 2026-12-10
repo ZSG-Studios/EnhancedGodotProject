@@ -14,6 +14,8 @@ For a native change, build only its target, for example `xmake build egp-test-bo
 
 `xmake build egp-native-tests` compiles and executes the twelve socket-free native fixtures. `xmake build egp-validation` also checks all eight readiness registrations and all nineteen scenario-matrix source scenes. Real game, GPU, network and packaged scenario execution has separate gates.
 
+`validate.py` reports each of its parts (catalog, bindings, runtime) as PASS, FAIL or NOT RUN with the reason, and passes only when every part named by `--require` ran and passed; a required part that did not run fails the result by name. Called directly, it requires all three. The xmake targets name their own scope: `egp-validation` builds require the catalog, plus bindings when `--egp_validation_bindings` is configured; its runtime run requires catalog and runtime (plus bindings when configured); `egp-validation-bindings` requires catalog and bindings. The scenario-matrix cases are run by gate R6-matrix, not by `validate.py`.
+
 Configure `--egp_validation_bindings=<xmake-built-gde-csgen.dll>` to test generated typed wrappers, exclusion of engine classes, deterministic output and preservation after core-only/malformed input. `xmake build egp-validation-bindings` runs that consumer independently of native/runtime tests. Build the producer with `egp-managed-csgen`; validation never silently substitutes an installed generator.
 
 ## Prepared runtime checks

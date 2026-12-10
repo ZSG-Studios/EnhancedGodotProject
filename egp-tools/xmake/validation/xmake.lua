@@ -112,7 +112,9 @@ target("egp-validation")
         local generated_root = get_config("egp_generated_root")
         if generated_root then table.insert(argv, "--generated-root"); table.insert(argv, generated_root) end
         local bindings = get_config("egp_validation_bindings")
-        if bindings then table.insert(argv, "--bindings"); table.insert(argv, bindings) end
+        local require = "catalog"
+        if bindings then table.insert(argv, "--bindings"); table.insert(argv, bindings); require = "catalog,bindings" end
+        table.insert(argv, "--require"); table.insert(argv, require)
         os.execv(get_config("egp_python") or (is_host("windows") and "python" or "python3"), argv)
     end)
     on_run(function (target)
@@ -122,6 +124,10 @@ target("egp-validation")
         local pwsh = get_config("egp_validation_pwsh")
         if pwsh then table.insert(argv, "--pwsh"); table.insert(argv, pwsh) end
         if get_config("egp_validation_runtime_only") then table.insert(argv, "--runtime-only") end
+        local bindings = get_config("egp_validation_bindings")
+        local require = "catalog,runtime"
+        if bindings then table.insert(argv, "--bindings"); table.insert(argv, bindings); require = "catalog,bindings,runtime" end
+        table.insert(argv, "--require"); table.insert(argv, require)
         for _, key in ipairs({"project", "editor", "checks"}) do
             local value = get_config("egp_validation_" .. key)
             assert(value, "runtime requires explicit --egp_validation_" .. key)
@@ -138,7 +144,7 @@ target("egp-validation-bindings")
     on_build(function (target)
         local dll = get_config("egp_validation_bindings")
         assert(dll, "build egp-managed-csgen, then configure --egp_validation_bindings=<generated DLL>")
-        local argv = {validation_script, "--root", root, "--bindings", dll}
+        local argv = {validation_script, "--root", root, "--bindings", dll, "--require", "catalog,bindings"}
         local generated_root = get_config("egp_generated_root")
         if generated_root then table.insert(argv, "--generated-root"); table.insert(argv, generated_root) end
         os.execv(get_config("egp_python") or (is_host("windows") and "python" or "python3"), argv)

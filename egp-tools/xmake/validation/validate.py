@@ -1,4 +1,10 @@
-"""Consumer checks for the xmake validation lane; no default engine launch."""
+"""Consumer checks for the xmake validation lane; no default engine launch.
+
+Three parts: catalog (scene catalog and scenario matrix structure), bindings (the generator DLL contract) and runtime
+(strict readiness fixtures). --require names the parts this call must run (default: all three). Every part is reported
+PASS, FAIL or NOT RUN with its reason, and the status is PASS only when every required part ran and passed; a required
+part that did not run fails the result by name. The scenario matrix cases themselves are run by gate R6-matrix, not here.
+"""
 import argparse
 import hashlib
 import json
@@ -20,6 +26,7 @@ SCENARIOS = {
     'limboai': ('test_limboai.tscn', 600, r'^LimboAI: [1-9]\d* checks passed, exit 0\s*$', True),
     'opus': ('test_opus.tscn', 600, r'^\[opus\] ([1-9]\d*)/\1 passed\s*$', True),
 }
+PARTS = ('catalog', 'bindings', 'runtime')
 
 
 def completed(text, code, expression):
@@ -108,7 +115,13 @@ def main():
     parser.add_argument('--project')
     parser.add_argument('--editor')
     parser.add_argument('--checks')
+    parser.add_argument('--require', default=','.join(PARTS),
+                        help='comma-separated parts this call must run: ' + ', '.join(PARTS) + ' (default: all)')
     args = parser.parse_args()
+    required = [part for part in args.require.split(',') if part]
+    unknown = sorted(set(required) - set(PARTS))
+    if unknown or not required:
+        parser.error('--require takes a non-empty list of: ' + ', '.join(PARTS) + (f' (unknown: {", ".join(unknown)})' if unknown else ''))
     if args.runtime_only and not args.runtime:
         parser.error('--runtime-only requires --runtime')
     if not 1 <= args.runtime_timeout_seconds <= 2147483:
@@ -124,8 +137,10 @@ def main():
     scratch = data_root / 'tests/xmake-migration/worker-3/validation'
     scratch.mkdir(parents=True, exist_ok=True)
     evidence = []
-    result = {'status': 'FAIL', 'runtime': 'SKIPPED (explicit opt-in required)', 'commands': evidence}
+    parts = {part: 'NOT RUN' for part in PARTS}
+    result = {'status': 'FAIL', 'required': required, 'parts': parts, 'commands': evidence}
     try:
+        parts['catalog'] = 'FAIL'
         for scene, _, _, _ in SCENARIOS.values():
             if not (root / 'egp-validation/project-overlay/tests' / scene).is_file():
                 raise ValueError(f'validation catalog source scene absent: {scene}')
@@ -143,13 +158,18 @@ def main():
             scene_path = (root / 'egp-validation/project-overlay' / scene[6:]).resolve()
             if not scene_path.is_relative_to((root / 'egp-validation/project-overlay').resolve()) or not scene_path.is_file():
                 raise ValueError(f'matrix scene source absent or outside overlay: {scene}')
-        result['scenario_matrix'] = {'path': str(matrix_path), 'sha256': hashlib.sha256(matrix_bytes).hexdigest(), 'cases': ids, 'execution': 'SKIPPED (network/GPU/packaged roles retain separate gates)'}
+        result['scenario_matrix'] = {'path': str(matrix_path), 'sha256': hashlib.sha256(matrix_bytes).hexdigest(), 'cases': ids,
+                                     'cases_run_by': 'gate R6-matrix'}
+        parts['catalog'] = 'PASS'
 
         if args.bindings:
+            parts['bindings'] = 'FAIL'
             result['generated_sha256'] = bindings_contract(args.bindings.resolve(), scratch, evidence)
+            parts['bindings'] = 'PASS'
         else:
-            result['bindings'] = 'SKIPPED (explicit xmake-built generator DLL required)'
+            parts['bindings'] = 'NOT RUN: no --bindings generator DLL given'
         if args.runtime:
+            parts['runtime'] = 'FAIL'
             project, editor, selected = runtime_preflight(root, args.project, args.editor, args.checks)
             # Consumers must build/import through their owning xmake targets first.
             for key in selected:
@@ -163,10 +183,19 @@ def main():
                              timeout=args.runtime_timeout_seconds + 60)
                 if row['exit'] != 0:
                     raise ValueError(f'fixture failed, crashed or did not complete: {key}')
-            result['runtime'] = 'PASS: ' + ','.join(selected)
-        result['status'] = 'PASS'
+            parts['runtime'] = 'PASS: ' + ','.join(selected)
+        else:
+            parts['runtime'] = 'NOT RUN: --runtime not given'
     except (ValueError, OSError) as error:
         result['error'] = str(error)
+        for part, state in parts.items():
+            if state == 'NOT RUN':
+                parts[part] = 'NOT RUN: stopped by the error above'
+    missing = [f'{part} ({parts[part]})' for part in required if not parts[part].startswith('PASS')]
+    if missing:
+        result['failed_required'] = missing
+    else:
+        result['status'] = 'PASS'
     (scratch / 'receipt.json').write_text(json.dumps(result, indent=2) + '\n')
     print(json.dumps(result, indent=2))
     return 0 if result['status'] == 'PASS' else 1
