@@ -86,19 +86,24 @@ function options(target)
         python = config.get("egp_python")}
 end
 
+-- What a consumer links by name from a vendor prefix. Only libraries linked by name get the prefix's
+-- lib directory: glaze is header-only and FastNoise2 links its receipt's full paths, so neither gets a
+-- link directory that may not exist.
+function link_plan(name, mode, prefix)
+    local library = ({box2d = "box2d", box3d = "box3d", opus = "opus"})[name]
+    if not library then return {linkdirs = {}, links = {}} end
+    if (mode or "debug") == "debug" and (name == "box2d" or name == "box3d") then library = library .. "d" end
+    return {linkdirs = {path.join(prefix, "lib")}, links = {library}}
+end
+
 function attach(target, name, opt)
     opt = opt or options(target)
     local layout = plan(name, opt)
     target:add("includedirs", path.join(layout.prefix, "include"), {public = true})
-    target:add("linkdirs", path.join(layout.prefix, "lib"), {public = true})
-    local library = ({box2d = "box2d", box3d = "box3d", opus = "opus"})[name]
-    if library then
-        if (opt.mode or "debug") == "debug" then
-            if name == "box2d" or name == "box3d" then library = library .. "d" end
-            if name == "fastnoise2" then library = library .. "D" end
-        end
-        target:add("links", library, {public = true})
-    end
+    local linking = link_plan(name, opt.mode, layout.prefix)
+    for _, dir in ipairs(linking.linkdirs) do target:add("linkdirs", dir, {public = true}) end
+    for _, library in ipairs(linking.links) do target:add("links", library, {public = true}) end
+    local library = linking.links[1]
     if opt.precision == "double" and (name == "box2d" or name == "box3d") then
         target:add("defines", name:upper() .. "_DOUBLE_PRECISION", {public = true})
     end
