@@ -46,7 +46,7 @@ class AdapterTests(unittest.TestCase):
 
     def test_tool_output_that_is_not_text_does_not_stop_the_driver(self):
         # Without a console some tools print bytes that are no valid text; the version line must still be a string.
-        command = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'tool \x81\xff v1\n')"]
+        command = [sys.executable, "-c", r"import sys; sys.stdout.buffer.write(b'tool \x81\xff v1\n')"]
         for module in (platform_linux, platform_windows):
             self.assertTrue(module.first_line(command, None).startswith("tool "))
 
