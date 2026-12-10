@@ -1,4 +1,4 @@
 # The Vulkan fixtures pin their own sources by SHA-256 in source-manifest.json.
 # Keep those files LF on every platform so the pins match on a Windows checkout too.
 /vulkan-core/* text eol=lf
-/vulkan-windows-lifecycle/* text eol=lf
+/vulkan-window-lifecycle/* text eol=lf
