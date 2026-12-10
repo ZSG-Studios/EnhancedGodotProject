@@ -10,10 +10,10 @@ uses the same runner: a timed-out child is stopped with its whole tree by
 
 ```
 python3 -I -B egp-validation/managed-array-dispose/run.py \
-  --request /srv/devbuild/egp/.egp-data/tests/<owned>/request.json \
+  --request <scratch>/<owned>/request.json \
   --request-sha256 <independently-reviewed-64-lowercase-hex> \
-  --output /srv/devbuild/egp/.egp-data/tests/<owned>/fresh-run \
-  --host /srv/devbuild/egp/host.json
+  --output <scratch>/<owned>/fresh-run \
+  --host <host.json of this container>
 ```
 
 The expected request SHA is optional only when a parent broker/quality registry

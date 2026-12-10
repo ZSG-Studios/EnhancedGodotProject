@@ -22,8 +22,8 @@ explicitly use `--headless --rendering-method dummy --rendering-driver dummy`.
 Headless alone does not select the dummy renderer. The shared matrix supplies
 both dummy flags; standalone commands must supply them too.
 
-Run all builds, imports, headless CPU, managed, network and package checks on
-Build host: Windows uses native NTFS workspaces; Linux uses Fedora WSL2 ext4. The Windows GPU laptop consumes immutable qualified
+Run all builds, imports, headless CPU, managed, network and package checks in
+the build containers: one build container per platform (Fedora for Linux, Windows Server for Windows), each with its own native workspace. A physical GPU check consumes immutable qualified
 artifacts only, with NoFocus, exact-target guarding and socket-free cleanup.
 Historical records and retained demos below keep their original platform claims.
 
@@ -36,7 +36,7 @@ local fixtures require the local role and fail in any other.
 
 ## Stage and run
 
-Use PowerShell 7.2 or later from the assigned native Windows or Fedora WSL2 workspace root on the build host, with SDK11.0.101/runtime11.0.1/net11.0 and the qualified matching addon cohort. Set `$editor` to the executable in the matching qualified bundle receipt. Reuse an owned prepared source with the changed files and required addon prefix. If a validation copy is needed, stage one using the command below. `-SkipImport` avoids importing before the runtime runner builds and imports the isolated consumer.
+Use PowerShell 7.2 or later from the workspace root in the platform's build container, with SDK11.0.101/runtime11.0.1/net11.0 and the qualified matching addon cohort. Set `$editor` to the executable in the matching qualified bundle receipt. Reuse an owned prepared source with the changed files and required addon prefix. If a validation copy is needed, stage one using the command below. `-SkipImport` avoids importing before the runtime runner builds and imports the isolated consumer.
 
 ~~~powershell
 $validationProject = & ./egp-tools/stage-validation-project.ps1 -SkipImport

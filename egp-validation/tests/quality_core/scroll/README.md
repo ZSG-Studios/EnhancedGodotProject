@@ -15,10 +15,10 @@ remain working. The successor must pass all cases.
 
 The first frozen packet is `EGP-CORE-repair-c8077cd5fdc9`. Its remote source layout
 is `before/scroll_container.cpp`, `after/scroll_container.cpp` and
-`tests/scroll/source_boundary.py`. Exact standalone Fedora server commands are:
+`tests/scroll/source_boundary.py`. Exact standalone commands in the Fedora build container are:
 
 ```bash
-candidate=/srv/devbuild/egp/quality-core/EGP-CORE-repair-c8077cd5fdc9
+candidate=<scratch>/quality-core/<candidate>
 python3 -I -B "$candidate/source/tests/scroll/source_boundary.py" \
   --compiler /usr/bin/g++ \
   --source "$candidate/source/before/scroll_container.cpp" \

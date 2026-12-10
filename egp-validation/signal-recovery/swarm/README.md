@@ -6,13 +6,13 @@ Current graphical clients use Vulkan Forward+ on Windows x64 or Linux x86_64.
 CPU-only hosts and clients require both `--rendering-method dummy` and
 `--rendering-driver dummy` with `--headless`. The current wrapper must be
 checked for those flags before use; this README does not change its arguments.
-All builds, imports, headless and socket workloads belong on the build host: native Windows for Windows checks and Fedora WSL2 for Linux checks. The GPU laptop remains socket-free, including loopback.
+All builds, imports, headless and socket workloads belong in the build containers: the Windows container for Windows checks and the Fedora container for Linux checks. A physical GPU machine remains socket-free, including loopback.
 The portable bot instructions below describe fixture capability, not additional
 qualified EGP product platforms or permission to run laptop socket workloads.
 
 ## Quick server loopback check
 
-On the assigned native Windows or Fedora WSL2 runner on the build host, start from an already built and imported Signal Recovery scratch project. This command starts the real headless dedicated server and game client on ephemeral loopback ports, plus one bot on each of the average and impaired profiles. It verifies authoritative movement, the human seat, a bot disconnect/rejoin and final cleanup. Use the normal 249-bot route below for capacity acceptance. Run remote final testing only after the local scenario passes on the intended candidate.
+In the platform's build container, start from an already built and imported Signal Recovery scratch project. This command starts the real headless dedicated server and game client on ephemeral loopback ports, plus one bot on each of the average and impaired profiles. It verifies authoritative movement, the human seat, a bot disconnect/rejoin and final cleanup. Use the normal 249-bot route below for capacity acceptance. Run remote final testing only after the local scenario passes on the intended candidate.
 
 ~~~powershell
 ./egp-validation/signal-recovery/swarm/Invoke-SignalRecoverySwarm.ps1 -Quick -GameExecutable $matchingEditor -PreparedProject $scratchProject

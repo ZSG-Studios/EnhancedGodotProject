@@ -40,12 +40,7 @@ inside that immutable Linux request:
   --cases ownership
 ```
 
-Submit via the ordinary dispatcher:
-
-```sh
-python3 -B egp-tools/xmake/remote/server_pipeline.py run --platform linux \
-  --request <frozen-request.json> --receipts <own-report-directory>/dispatcher
-```
+In a gate, the quality registry runs it (entries of kind `product-runtime-gate`).
 
 For a negative predecessor case add one `--expect-failed-check` for each exact
 expected failing predicate (the runner prepends `suite/` to case names). Success

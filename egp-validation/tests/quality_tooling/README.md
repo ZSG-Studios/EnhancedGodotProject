@@ -28,12 +28,12 @@ The source closure is the new suite plus these read-only files:
 Use the verified native Windows tool paths; no PATH assumption:
 
 ```powershell
-& 'C:/EGPTools/python/python.exe' -I -B `
+& '<pinned python.exe>' -I -B `
   'FROZEN_WORKSPACE/egp-validation/tests/quality_tooling/run.py' `
   --workspace 'FROZEN_WORKSPACE' `
-  --pwsh 'C:/EGPFull20261206/tools/pwsh-7.4.6/portable/pwsh.exe' `
-  --output 'C:/DevBuild/egp/tests/quality-tooling-NEW_SCOPE' `
-  --host 'C:/DevBuild/host.json'
+  --pwsh '<pinned pwsh.exe>' `
+  --output '<scratch>/quality-tooling-NEW_SCOPE' `
+  --host '<host.json of this container>'
 ```
 
 The output must be NEW. `result.json` records tests/failures/errors/skips, registry
@@ -44,16 +44,16 @@ output directory. To select a bounded family, add one or more
 `--suite physical-streams`, `--suite matrix-physical`, `--suite result-match`,
 `--suite archive-qc` arguments. No selection means all registered suites.
 
-Fedora execution is also supported only on build-host WSL2, with the parent
-supplying an explicit qualified absolute `--pwsh` path. No local fallback.
+The same command runs in the Fedora build container, with the parent supplying
+an explicit qualified absolute `--pwsh` path. No local fallback.
 
-For standard discovery on the same eligible server, provide the fixture context:
+For standard discovery in the same build container, provide the fixture context:
 
 ```powershell
 $env:EGP_QUALITY_WORKSPACE = 'FROZEN_WORKSPACE'
-$env:EGP_QUALITY_OUTPUT = 'C:/DevBuild/egp/tests/quality-tooling-NEW_DISCOVERY_SCOPE'
-$env:EGP_QUALITY_PWSH = 'C:/EGPFull20261206/tools/pwsh-7.4.6/portable/pwsh.exe'
-& 'C:/EGPTools/python/python.exe' -B -m unittest discover `
+$env:EGP_QUALITY_OUTPUT = '<scratch>/quality-tooling-NEW_DISCOVERY_SCOPE'
+$env:EGP_QUALITY_PWSH = '<pinned pwsh.exe>'
+& '<pinned python.exe>' -B -m unittest discover `
   -s 'FROZEN_WORKSPACE/egp-validation/tests/quality_tooling' -p 'test_*.py' -v
 ```
 
