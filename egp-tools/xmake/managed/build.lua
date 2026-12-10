@@ -265,6 +265,18 @@ function addon(target, module)
                 end
             end
             metadata(c, "prepare-addon", table.join({"--module", module}, friflo_args))
+            if input == "qualified-export" then
+                -- Offline restore reads only <managed>/feed: stage the hash-pinned third-party inputs first.
+                local seed = {}
+                local source = config.get("egp_managed_package_source")
+                if source then
+                    for _, directory in ipairs(path.splitenv(source)) do
+                        table.join2(seed, {"--package-source", path.absolute(directory, workspace)})
+                    end
+                end
+                if config.get("egp_managed_offline") then table.insert(seed, "--offline") end
+                metadata(c, "seed-packages", seed)
+            end
             local src = path.join(c.out, "addon-source", module)
             local dest = path.join(c.out, "addon-build", module)
             local args = {"--artifacts-path", path.join(c.out, "addon-intermediates", module), "-o", dest}

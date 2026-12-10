@@ -215,9 +215,14 @@ The vendor's intermediate directory is overridden into managed generated
 intermediates; authored exported source remains unchanged.
 
 Qualified-export Friflo publish/adapter/inspector restore uses only the staged
-`managed/feed` directory with NuGet auditing disabled. Stage pinned third-party
-NuGet inputs there alongside the matching generated Godot SDK packages first;
-missing inputs fail locally rather than fetch from a public feed. Source export
+`managed/feed` directory with NuGet auditing disabled. The addon targets stage
+the pinned third-party NuGet inputs there themselves (`metadata.py seed-packages`)
+from `third-party-packages.lock.json`: an already staged file, then the
+directories in `egp_managed_package_source` (or `EGP_MANAGED_PACKAGE_SOURCE`),
+then the lock's nuget.org origin. Every source is checked against the locked
+SHA256 and the result is recorded in `third-party-feed.json`. Set
+`egp_managed_offline=y` to forbid the download; a missing package then fails
+before any restore. The restore itself never contacts a public feed. Source export
 and third-party package transport manifests are separate. The local Linux
 qualification supplement identifies its exact .NET SDK version; a different
 remote SDK must supply its own matching compiler-toolchain package inputs.

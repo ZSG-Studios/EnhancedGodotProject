@@ -36,6 +36,7 @@ API_FILES = {"GodotSharp.dll", "GodotSharp.pdb", "GodotSharp.xml",
 PACKAGES = ("GodotSharp", "GodotSharpEditor", "Godot.NET.Sdk", "Godot.SourceGenerators")
 FRIFLO_REV = "3929d8ea29c1f80baa48fc21866969a198f321c9"
 FRIFLO_URL = "https://github.com/friflo/Friflo.Engine.ECS.git"
+THIRD_PARTY_LOCK = "third-party-packages.lock.json"
 FRIFLO_FILES = ["Friflo.Engine.ECS.dll", "Friflo.Json.Burst.dll", "Friflo.Json.Fliox.dll",
                 "Friflo.Json.Fliox.Annotation.dll"]
 
@@ -1084,6 +1085,118 @@ def compare(a):
         raise RuntimeError("SDK baseline public interface comparison failed")
 
 
+def _package_file(row):
+    return f"{row['id'].lower()}.{row['version'].lower()}.nupkg"
+
+
+def _fetch_package(origin, row, attempts=4):
+    import time
+    import urllib.request
+    name = _package_file(row)
+    url = f"{origin}/{row['id'].lower()}/{row['version'].lower()}/{name}"
+    error = None
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(url, timeout=120) as response:
+                return response.read(), url
+        except OSError as caught:
+            error = caught
+            time.sleep(2 * (attempt + 1))
+    raise RuntimeError(f"Pinned package download failed: {url}: {error}")
+
+
+def seed_packages(a):
+    """Stage the hash-pinned third-party NuGet inputs into the private restore feed.
+
+    The offline (qualified-export) addon restore reads only <out>/feed. Each locked
+    package is taken from an existing feed file, then from the supplied offline
+    package directories, then (unless --offline) from the lock's public origin.
+    Every byte source is checked against the lock; nothing unpinned is admitted.
+    """
+    lock_path = Path(__file__).parent / THIRD_PARTY_LOCK
+    lock = json.loads(lock_path.read_text())
+    origin = lock["origin"].rstrip("/")
+    rows = lock["packages"]
+    names = [_package_file(row) for row in rows]
+    if lock.get("schema") != 1 or len(set(names)) != len(names) or any(
+            not re.fullmatch(r"[0-9A-Za-z._+-]+", name) or not re.fullmatch(r"[0-9a-f]{64}", row["sha256"])
+            or name.startswith(tuple(p.lower() + "." for p in PACKAGES)) for name, row in zip(names, rows)):
+        raise RuntimeError("Invalid third-party package lock: " + str(lock_path))
+    sources = [Path(p) for p in (a.package_source or [])]
+    sources += [Path(p) for p in os.environ.get("EGP_MANAGED_PACKAGE_SOURCE", "").split(os.pathsep) if p]
+    for source in sources:
+        if not source.is_dir():
+            raise RuntimeError("Offline package source is not a directory: " + str(source))
+    feed = a.out / "feed"
+    feed.mkdir(parents=True, exist_ok=True)
+    receipt = a.out / "third-party-feed.json"
+    # Each managed addon target runs this step: keep the first recorded origin of a staged file.
+    try:
+        earlier = {row["file"]: row for row in json.loads(receipt.read_text())["packages"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        earlier = {}
+
+    def local(row, name):
+        for source in sources:
+            # Flat feed (either file-name case) or a NuGet global-packages layout.
+            for candidate in (source / name, source / f"{row['id']}.{row['version']}.nupkg",
+                              source / row["id"].lower() / row["version"].lower() / name):
+                if candidate.is_file():
+                    data = candidate.read_bytes()
+                    if hashlib.sha256(data).hexdigest() != row["sha256"]:
+                        raise RuntimeError("Offline package differs from the lock: " + str(candidate))
+                    return data, str(candidate)
+        return None
+
+    def retry(action, *args):
+        # The managed addon targets run this step concurrently. On Windows a replace can
+        # collide with another process reading the same file: retry, then re-verify.
+        import time
+        for attempt in range(40):
+            try:
+                return action(*args)
+            except PermissionError:
+                if attempt == 39:
+                    raise
+                time.sleep(0.25)
+
+    def stage(pair):
+        return retry(stage_once, pair)
+
+    def stage_once(pair):
+        row, name = pair
+        target = feed / name
+        if target.is_file():
+            if sha(target) != row["sha256"]:
+                raise RuntimeError("Staged package differs from the lock: " + str(target))
+            known = earlier.get(name, {})
+            return {"file": name, "sha256": row["sha256"],
+                    "from": known.get("from", "feed") if known.get("sha256") == row["sha256"] else "feed"}
+        found = local(row, name)
+        if found is None:
+            if a.offline:
+                return {"file": name, "missing": True}
+            found = _fetch_package(origin, row)
+            if hashlib.sha256(found[0]).hexdigest() != row["sha256"]:
+                raise RuntimeError("Downloaded package differs from the lock: " + found[1])
+        write(target, found[0])
+        if sha(target) != row["sha256"]:
+            raise RuntimeError("Staged package differs from the lock: " + str(target))
+        return {"file": name, "sha256": row["sha256"], "from": found[1]}
+
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        staged = list(pool.map(stage, zip(rows, names)))
+    missing = [row["file"] for row in staged if row.get("missing")]
+    if missing:
+        raise RuntimeError("Offline restore feed lacks %d pinned package(s); supply egp_managed_package_source "
+                           "or allow the pinned download: %s" % (len(missing), ", ".join(missing[:8])))
+    retry(record, receipt, {"lock": lock_path.name, "lock_sha256": sha(lock_path), "origin": origin,
+          "offline": bool(a.offline), "feed": str(feed), "packages": staged})
+    print(json.dumps({"feed": str(feed), "packages": len(staged),
+                      "downloaded": sum(1 for row in staged if row["from"].startswith("https://"))}))
+
+
 def feed_digest(out):
     digest = hashlib.sha256()
     for package in sorted((out / "feed").glob("*.nupkg")):
@@ -1189,7 +1302,7 @@ def main():
     p.add_argument("action", choices=["bundle-friflo", "capture-editor", "prepare-sdk", "mark-glue", "reset-glue", "collect-api", "collect-sdk", "nuget",
                                      "prepare-bundled-sdk", "prepare-consumer", "check-consumer", "prepare-tool", "prepare-addon",
                                      "install-addon", "prepare-inspector", "compare", "run", "verify-friflo", "mark-project-import", "prepare-import",
-                                     "prepare-tests", "qualify-test-packages", "collect-tests"])
+                                     "prepare-tests", "qualify-test-packages", "collect-tests", "seed-packages"])
     p.add_argument("--root", type=Path, required=True)
     p.add_argument("--data-root", type=Path)
     p.add_argument("--out", type=Path, required=True)
@@ -1204,6 +1317,8 @@ def main():
     p.add_argument("--friflo-export", type=Path)
     p.add_argument("--friflo-receipt-sha256")
     p.add_argument("--friflo-archive-sha256")
+    p.add_argument("--package-source", action="append", type=Path)
+    p.add_argument("--offline", action="store_true")
     p.add_argument("--bundle-receipt", type=Path)
     p.add_argument("--bundle-output", type=Path)
     p.add_argument("--import-log", type=Path)
