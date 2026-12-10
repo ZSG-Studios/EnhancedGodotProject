@@ -3,7 +3,6 @@ warning suppression in the tree the build compiles.
 
 Server: python -B THIS -v   (needs git and the pinned egp-gde/gde-fastnoise2/FastNoise2 checkout)
 """
-import io
 import importlib.util
 from pathlib import Path
 import re
@@ -60,7 +59,8 @@ class VendorPatchTests(unittest.TestCase):
             snapshot = Path(temp) / 'source'
             shutil.copytree(self.source, snapshot, ignore=shutil.ignore_patterns('.git'))
             commands = []
-            runner.apply_patches(snapshot, runner.recipe_patches(self.recipe), io.StringIO(), commands)
+            with open(Path(temp) / 'patch.log', 'w+', encoding='utf-8') as log:
+                runner.apply_patches(snapshot, runner.recipe_patches(self.recipe), log, commands)
             self.assertEqual([c['exit_status'] for c in commands], [0])
             self.assertEqual(suppressions(snapshot / 'src') + suppressions(snapshot / 'include'), [])
             text = (snapshot / 'src/CMakeLists.txt').read_text(encoding='utf-8')
@@ -71,8 +71,9 @@ class VendorPatchTests(unittest.TestCase):
     def test_patch_changed_after_planning_fails(self):
         rows = [dict(row, sha256='0' * 64) for row in runner.recipe_patches(self.recipe)]
         with tempfile.TemporaryDirectory() as temp:
-            with self.assertRaisesRegex(ValueError, 'changed during the build'):
-                runner.apply_patches(Path(temp), rows, io.StringIO(), [])
+            with open(Path(temp) / 'patch.log', 'w+', encoding='utf-8') as log:
+                with self.assertRaisesRegex(ValueError, 'changed during the build'):
+                    runner.apply_patches(Path(temp), rows, log, [])
 
 
 if __name__ == '__main__':
