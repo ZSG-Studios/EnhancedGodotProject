@@ -17,6 +17,7 @@ Preserve the renderer mapping in `egp-engine/xmake.lua`, `egp-engine/xmake` and 
 
 This historical source/validation record does not establish current checkout or artifact readiness.
 
+- Merged on December 10, 2026: Godot `master` through `b05456ca643b6c2cff572a2e25b95a94de5a6b51` as a true merge (engine `240a554a`, parents `67c3572e` and `b05456ca`), previous base `300b860be5d5fed0432169c1e11aad66e3b73500`. Four upstream commits, nine files: `scene/gui/subviewport_container.cpp` and eight under `modules/visual_shader/`. No conflict. Not yet built or gated when written.
 - Merged on December 10, 2026: Godot `master` through `300b860be5d5fed0432169c1e11aad66e3b73500` as a true merge (engine `dc28540c`), previous base `a87a55fe557a764fdf1f9f9f4e952e02b9b4342a`.
 - Applied: `scene/resources/3d/mesh_library.cpp` (upstream `a2aa2050`; blob equal to upstream's). Skipped as removed features: `modules/gdscript/gdscript_vm.cpp` and `modules/gdscript/tests/scripts/runtime/errors/for_loop_iterator_array_size.notest.gd` (upstream `687b6bd5`).
 - EGP divergences from upstream to carry through future syncs:
