@@ -8,10 +8,10 @@ The stage must hold exactly the ten assets of the plan plus SHA256SUMS. Checks:
 - SHA256SUMS has one line per asset, in the `sha256sum` format, and every hash matches the file;
 - no asset reaches the 2 GiB GitHub limit;
 - each archive opens and holds what the plan says: the editors (editor binary, GodotSharp, the four SDK
-  packages; the Windows one also godot.console.exe), the export templates (version.txt and six
-  binaries), the SDK zips (the four packages, the same versions as in that platform's editor), the addon
-  zips (eight native libraries of the right mode, the eight addons, the two bridges and the shared
-  wrapper, THIRD-PARTY-NOTICES.md, LICENSES/LGPL-3.0.txt and GPL-3.0.txt);
+  packages, LICENSE.txt and COPYRIGHT.txt at the root; the Windows one also godot.console.exe), the export
+  templates (version.txt and six binaries), the SDK zips (the four packages, the same versions as in that
+  platform's editor), the addon zips (eight native libraries of the right mode, the eight addons, the two
+  bridges and the shared wrapper, THIRD-PARTY-NOTICES.md, LICENSES/LGPL-3.0.txt and GPL-3.0.txt);
 - no symbol file (except the native addon PDBs of the Windows debug addon zip, addons/<addon>/bin/windows/*.pdb),
   build receipt or removed addon (GPUI, DuckDB) anywhere;
 - the notices file names every component the plan requires.
@@ -112,7 +112,7 @@ def check_editor(stage, asset, top, exe, extra):
     outside = [n for n in names if not n.startswith(top + "/")]
     if outside:
         bad(f"{asset}: members outside {top}/: {outside[:3]}")
-    for wanted in [exe, *extra]:
+    for wanted in [exe, *extra, "LICENSE.txt", "COPYRIGHT.txt"]:
         if f"{top}/{wanted}" not in names:
             bad(f"{asset}: {wanted} is missing")
     if modes and not modes.get(f"{top}/{exe}", 0) & 0o100:

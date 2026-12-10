@@ -13,8 +13,10 @@ build-templates.{sh,cmd} (text receipts: "source: root <c> engine <c> gde <c>", 
        --templates-receipt <templates-*.receipt.txt>
        --addon-zip release=<zip> --addon-zip debug=<zip>
        --stage <dir for this platform's assets> --meta <dir for manifest and loose templates>
+       --engine-source <egp-engine checkout> [--git <git>]
 
-   Writes into --stage: the editor archive, the SDK NuGet zip and the two addon zips (bytes unchanged,
+   Writes into --stage: the editor archive (with the engine's LICENSE.txt and COPYRIGHT.txt at its root,
+   read at the receipt's engine commit), the SDK NuGet zip and the two addon zips (bytes unchanged,
    release names). Writes into --meta: platform-<platform>.json and templates-<platform>/.
 
 2. Copy both --stage directories into one directory and both --meta directories side by side, then:
@@ -38,11 +40,13 @@ the same archives. Nothing is overwritten: an existing output file is an error.
 """
 import argparse
 import hashlib
+import io
 import json
 import lzma
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tarfile
 import zipfile
@@ -58,6 +62,7 @@ HASH_LINE = re.compile(r"^([0-9a-f]{64})\s+(\S.*?)\s*$")
 SOURCE_LINE = re.compile(r"^source: root ([0-9a-f]{40}) engine ([0-9a-f]{40}) gde ([0-9a-f]{40})\s*$")
 TEMPLATE_LINE = re.compile(r"^(template_debug|template_release): (\S+)\s+xmake exit (\d+)\s+version '([^']*)'")
 NATIVE_SUFFIX = {"linux": ".so", "windows": ".dll"}
+ENGINE_NOTICES = ("LICENSE.txt", "COPYRIGHT.txt")  # put at the root of each editor archive
 
 
 def die(message):
@@ -216,6 +221,20 @@ def platform_step(args):
     files = [(arc, path) for arc, path in files if "bin/" + arc in listed]
     for arc, path in files:
         need(path, listed["bin/" + arc], "bundle file")
+    # The engine's licence and copyright notices at the archive root, readable without running the editor (the
+    # binary also embeds them, shown in Help > About). Read from the engine commit the release receipt names,
+    # so they are the texts of the source that was built.
+    notices = {}
+    for doc in ENGINE_NOTICES:
+        if "bin/" + doc in listed:
+            die(f"{bundle_receipt}: the bundle already has {doc}; the archive root copy would clash")
+        try:
+            notices[doc] = subprocess.run([args.git, "-C", str(args.engine_source), "show", f"{rel['source'][1]}:{doc}"],
+                                          capture_output=True, check=True, stdin=subprocess.DEVNULL).stdout
+        except (OSError, subprocess.CalledProcessError) as error:
+            die(f"cannot read {doc} at engine {rel['source'][1]} from {args.engine_source}: {error}")
+        if not notices[doc].strip():
+            die(f"{doc} at engine {rel['source'][1]} is empty")
     name = f"{RELEASE}-editor-{plat}-x86_64"
     if plat == "linux":
         out = stage / (name + ".tar.xz")
@@ -231,6 +250,12 @@ def platform_step(args):
                 info.mode = 0o755 if runnable else 0o644
                 with open(path, "rb") as handle:
                     tar.addfile(info, handle)
+            for doc, data in sorted(notices.items()):
+                info = tarfile.TarInfo(f"{name}/{doc}")
+                info.size, info.mtime, info.mode = len(data), EPOCH, 0o644
+                info.uid = info.gid = 0
+                info.uname = info.gname = ""
+                tar.addfile(info, io.BytesIO(data))
     else:
         console = bin_dir / "godot.console.exe"
         if not console.is_file():
@@ -240,8 +265,11 @@ def platform_step(args):
         with zipfile.ZipFile(out, "w") as archive:
             for arc, path in files:
                 zadd(archive, f"{name}/{arc}", path.read_bytes(), exe=arc.endswith(".exe"))
+            for doc, data in sorted(notices.items()):
+                zadd(archive, f"{name}/{doc}", data)
     prov[out.name] = dict(bundle=norm(bin_dir.parent), editor_sha256=rel["hashes"][bundled],
                           native_editor_sha256=rel["hashes"][native], files=len(files),
+                          engine_notices={doc: hashlib.sha256(data).hexdigest() for doc, data in sorted(notices.items())},
                           bundle_receipt_sha256=sha(bundle_receipt), left_out_unlisted=unlisted)
 
     # SDK NuGet zip: the four Godot packages from the release feed, equal to the copies bundled in the editor.
@@ -431,6 +459,9 @@ def main():
                    help="where files named in the receipts are now, e.g. C:/o/ar=/work/win/ar (repeatable)")
     p.add_argument("--stage", required=True)
     p.add_argument("--meta", required=True)
+    p.add_argument("--engine-source", type=Path, required=True,
+                   help="egp-engine checkout holding the receipt's engine commit; LICENSE.txt and COPYRIGHT.txt are read from it")
+    p.add_argument("--git", default="git")
     p.set_defaults(run=platform_step)
     p = sub.add_parser("combine")
     p.add_argument("--meta", action="append", required=True)

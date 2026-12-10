@@ -734,7 +734,8 @@ class Build:
                                        "--templates-receipt", inputs["templates"],
                                        "--addon-zip", f"release={work / 'addons' / (prefix + '-release.zip')}",
                                        "--addon-zip", f"debug={work / 'addons' / (prefix + '-debug.zip')}",
-                                       "--stage", work / "stage", "--meta", work / "meta"])
+                                       "--stage", work / "stage", "--meta", work / "meta",
+                                       "--engine-source", self.src / "egp-engine", "--git", self.s.git])
         self.need(receipt, "stage-platform", code == 0)
         receipt.ok("stage-platform")
 
