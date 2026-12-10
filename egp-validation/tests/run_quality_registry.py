@@ -72,6 +72,21 @@ def read_registry(path):
     return data
 
 
+# A skipped test is not a pass: every check runs on both platforms or has a real equivalent there.
+SKIP_TOTAL = re.compile(r'\bskipped=(\d+)\)|\b(\d+) skipped\b')
+SKIP_CASE = re.compile(r' \.\.\. skipped\b|^SKIP\b')
+
+
+def skipped_tests(log):
+    """How many tests this log says were skipped: the largest total a runner printed ("OK (skipped=3)",
+    "1 skipped") or, if larger, the number of single "... skipped" / "SKIP" lines."""
+    totals, cases = [0], 0
+    for line in Path(log).read_text(encoding='utf-8', errors='replace').splitlines():
+        totals += [int(n) for pair in SKIP_TOTAL.findall(line) for n in pair if n]
+        cases += bool(SKIP_CASE.search(line))
+    return max(max(totals), cases)
+
+
 def artifact_identity(row):
     require(isinstance(row, dict) and set(row) in ({'path', 'sha256'}, {'path', 'sha256', 'manifest'}), 'Invalid artifact declaration')
     require(isinstance(row['sha256'], str) and re.fullmatch(r'[0-9a-f]{64}', row['sha256']), 'Invalid artifact SHA256')
@@ -227,6 +242,9 @@ def execute(args):
                         save()
                         return 130
                 row['state'] = 'PASS' if row['exit'] == 0 else 'FAIL'
+                skipped = skipped_tests(log)
+                if skipped:
+                    row.update(state='FAIL', skipped=skipped)
             except (OSError, ValueError) as error:
                 row.update(state='FAIL', error=str(error), exit=None)
             try:
