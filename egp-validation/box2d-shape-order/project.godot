@@ -4,7 +4,7 @@ config/name="EGP Box2D public attached shape order"
 run/main_scene="res://ShapeOrder.tscn"
 [physics]
 2d/physics_engine="Box2D"
-3d/physics_engine="Dummy"
+3d/physics_engine="Box3D"
 
 [dotnet]
 project/assembly_name="ShapeOrder"

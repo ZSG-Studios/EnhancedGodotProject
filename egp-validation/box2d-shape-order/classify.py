@@ -24,6 +24,9 @@ def classify(record):
             and markers[0].get('failed') == len(failures)
             and markers[0].get('passed') == 262 - len(failures)
             and markers[0].get('physicsFramesAfterFree') == 3)
+    # The 262 checks are Box2D's only if Box2D's server answered them: exactly one server line naming it.
+    box2d_server = [row.get('physics2d') for row in record.get('servers', [])] == ['Box2DPhysicsServer2D']
+    full = full and box2d_server
     controls = [row for row in checks if row.get('label') in CONTROL_LABELS]
     controls_pass = len(controls) == 6 and all(row['passed'] for row in controls)
     natural = (cleanup.get('state') == 'DONE' and cleanup.get('source_stable') is True
@@ -46,7 +49,7 @@ def classify(record):
               and all(row['label'] not in CONTROL_LABELS for row in failures)
               and exact_negative_diagnostics):
             verdict = 'PREDECESSOR_FUNCTIONAL_FAILURE'
-    return dict(verdict=verdict, full_262_assertion_vector=full,
+    return dict(verdict=verdict, full_262_assertion_vector=full, box2d_server=box2d_server,
                 six_controls_pass=controls_pass, natural_cleanup=natural,
                 public_failures=len(failures), missing_hit_failures=len(zero_hits),
                 expected_native_guard_diagnostics=len(diagnostics) if exact_negative_diagnostics else None,

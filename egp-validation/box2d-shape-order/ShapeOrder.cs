@@ -22,6 +22,8 @@ public partial class ShapeOrder : Node
     {
         try
         {
+            // Which physics servers are active: the checks below prove Box2D's behaviour only when it is Box2D's server that answers.
+            GD.Print("SHAPE_ORDER_SERVER " + JsonSerializer.Serialize(new { physics2d = PhysicsServer2D.Singleton.GetClass(), physics3d = PhysicsServer3D.Singleton.GetClass() }));
             space = PhysicsServer2D.SpaceCreate();
             PhysicsServer2D.SpaceSetActive(space, true);
             body = PhysicsServer2D.BodyCreate();

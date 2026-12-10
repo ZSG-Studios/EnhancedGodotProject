@@ -46,9 +46,10 @@ def main():
     stderr = (args.output / 'runtime.stderr.log').read_text(errors='replace')
     checks = [json.loads(line[len('SHAPE_ORDER_CHECK '):]) for line in stdout.splitlines() if line.startswith('SHAPE_ORDER_CHECK ')]
     markers = [json.loads(line[len('SHAPE_ORDER_RESULT '):]) for line in stdout.splitlines() if line.startswith('SHAPE_ORDER_RESULT ')]
+    servers = [json.loads(line[len('SHAPE_ORDER_SERVER '):]) for line in stdout.splitlines() if line.startswith('SHAPE_ORDER_SERVER ')]
     diagnostics = [line for line in (stdout + '\n' + stderr).splitlines()
                    if re.match(r'^\s*(?:ERROR:|SCRIPT ERROR:|Orphan StringName:|StringName: [1-9])', line)
-                   or any(token in line for token in ['ObjectDB instances leaked', 'resources still in use at exit', 'Leaked instance:', 'RID allocations of type'])]
+                   or any(token in line for token in ['ObjectDB instances leaked', 'resources still in use at exit', 'Leaked instance:', 'RID allocations of type', 'Falling back to dummy PhysicsServer'])]
     cleanup = json.loads((args.output / 'natural-cleanup.json').read_text())
     complete = (len(checks) == 262 and len(markers) == 1 and markers[0]['total'] == 262
                 and markers[0]['physicsFramesAfterFree'] == 3 and not diagnostics
@@ -66,7 +67,7 @@ def main():
           and all(row['label'].startswith(('growth-centre-', 'remove-centre-')) for row in failures)):
         disposition = 'PREDECESSOR_FUNCTIONAL_FAILURE'
     result = dict(variant=args.variant, disposition=disposition, complete=complete,
-                  checks=checks, markers=markers, failures=failures, diagnostics=diagnostics,
+                  servers=servers, checks=checks, markers=markers, failures=failures, diagnostics=diagnostics,
                   commands=commands, cleanup=cleanup,
                   stdout_sha256=hashlib.sha256((args.output / 'runtime.stdout.log').read_bytes()).hexdigest(),
                   stderr_sha256=hashlib.sha256((args.output / 'runtime.stderr.log').read_bytes()).hexdigest())
