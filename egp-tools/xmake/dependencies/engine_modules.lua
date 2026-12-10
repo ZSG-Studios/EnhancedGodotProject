@@ -55,6 +55,10 @@ function source_groups(source_root, plat, arch, mode, opt)
             if vulkan then
                 table.insert(group.includedirs, "thirdparty/vulkan/include")
             else define(group, "LIBKTX", true) end
+        elseif group.name == "jolt-physics" then
+            -- Jolt aborts at start-up when its feature bits differ between the library and its
+            -- callers; egp-engine checks these exports against its module defines (graph.jolt_defines).
+            if editor then define(group, "JPH_DEBUG_RENDERER", true) end
         elseif group.name == "thorvg" then
             for _, enabled in ipairs({{webp, "webp", "libwebp/src"}, {jpg, "jpg", "libjpeg-turbo/src"}}) do
                 if enabled[1] then
