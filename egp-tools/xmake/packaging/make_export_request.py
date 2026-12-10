@@ -2,14 +2,16 @@
 """Write the identity of one exported-game run from a finished build's own receipts. Standard library only.
 
     make_export_request.py write --receipt R [--receipt R ...] --platform linux|windows --mode debug|release
-        [--addon-mode debug|release] --editor FILE --template-debug FILE --template-release FILE
+        [--addon-mode debug|release] --editor FILE --template-debug FILE --template-release FILE [--console FILE]
+        [--addon-zip ZIP ...]
         --addons DIR --feed DIR --runtime-packs DIR --project DIR --out REQUEST.json
     make_export_request.py check --request REQUEST.json
 
 "write" binds every input to the receipts by sha256 and refuses what it cannot bind; nothing in the request is
 typed by hand:
   - the receipts must all name the same source (root, engine, gde) and have result OK where they state one;
-  - the editor, both templates, every .nupkg of the feed and every addon native (.so/.dll under addons/*/bin)
+  - the editor, both templates, the Windows console launcher, every .nupkg of the feed, every addon native
+    (.so/.dll under addons/*/bin), each addon zip and its .manifest.json
     must appear in a receipt's hash lines with the same sha256 and file name;
   - the other addon files, the runtime packs and the project files are hashed as found (the addons come from
     the install of the bound build, the runtime packs are a test tool, the project is source).
@@ -102,7 +104,13 @@ def write(args):
                "receipts": receipts,
                "editor": bound(args.editor, hashes, problems, "editor"),
                "templates": {"debug": bound(args.template_debug, hashes, problems, "template debug"),
-                             "release": bound(args.template_release, hashes, problems, "template release")}}
+                             "release": bound(args.template_release, hashes, problems, "template release")},
+               "console": bound(args.console, hashes, problems, "console") if args.console else None,
+               "addon_zips": [{"zip": bound(z, hashes, problems, "addon zip"),
+                               "manifest": bound(Path(str(z) + ".manifest.json"), hashes, problems, "addon zip manifest")}
+                              for z in (args.addon_zip or [])]}
+    if args.platform == "windows" and not args.console:
+        problems.append("console: a Windows export needs --console (the console launcher of the template)")
     for key, folder in (("addons", args.addons), ("feed", args.feed), ("runtime_packs", args.runtime_packs), ("project", args.project)):
         request[key] = {"root": str(folder), "files": tree(folder, problems, key)}
     for row in request["feed"]["files"]:
@@ -135,6 +143,7 @@ def check(args):
         return 1
     differences = []
     single = [request["editor"], request["templates"]["debug"], request["templates"]["release"]] + request["receipts"]
+    single += ([request["console"]] if request.get("console") else []) + [row[k] for row in request.get("addon_zips", []) for k in ("zip", "manifest")]
     for row in single:
         if not Path(row["path"]).is_file() or sha(row["path"]) != row["sha256"]:
             differences.append(f"changed or missing: {row['path']}")
@@ -159,6 +168,8 @@ def main(argv=None):
     w.add_argument("--platform", choices=("linux", "windows"), required=True)
     w.add_argument("--mode", choices=("debug", "release"), required=True)
     w.add_argument("--addon-mode", choices=("debug", "release"))
+    w.add_argument("--console", type=Path)
+    w.add_argument("--addon-zip", type=Path, action="append")
     for name in ("editor", "template-debug", "template-release", "addons", "feed", "runtime-packs", "project", "out"):
         w.add_argument("--" + name, type=Path, required=True)
     c = actions.add_parser("check")

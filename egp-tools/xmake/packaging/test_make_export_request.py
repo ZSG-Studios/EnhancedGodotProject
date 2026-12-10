@@ -77,6 +77,31 @@ class MakeExportRequest(unittest.TestCase):
         self.assertIn("feed: GodotSharp.4.8.0-rc.nupkg", text)
         self.assertFalse((self.root / "request.json").exists())
 
+    def test_addon_zip_and_manifest_are_bound_and_windows_needs_the_console(self):
+        for name in ("zips/EGP-0.1.0-addons-linux-x86_64-release.zip", "zips/EGP-0.1.0-addons-linux-x86_64-release.zip.manifest.json"):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(name.encode())
+            self.files[name] = path
+        everything = ["bin/godot", "tpl/linux_debug.x86_64", "tpl/linux_release.x86_64",
+                      "addons/gde_box2d/bin/linux/libgde-box2d.so", "feed/GodotSharp.4.8.0-rc.nupkg",
+                      "zips/EGP-0.1.0-addons-linux-x86_64-release.zip"]
+        receipt = self.receipt("full.receipt.txt", everything)
+        zip_args = ["--addon-zip", str(self.files["zips/EGP-0.1.0-addons-linux-x86_64-release.zip"])]
+        code, lines = self.run_main(self.write_args([receipt]) + zip_args)
+        self.assertEqual(code, 1)
+        self.assertIn("addon zip manifest: EGP-0.1.0-addons-linux-x86_64-release.zip.manifest.json sha256", "\n".join(lines))
+        receipt = self.receipt("full2.receipt.txt", everything + ["zips/EGP-0.1.0-addons-linux-x86_64-release.zip.manifest.json"])
+        code, lines = self.run_main(self.write_args([receipt]) + zip_args)
+        self.assertEqual(code, 0, lines)
+        request = json.loads((self.root / "request.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(request["addon_zips"]), 1)
+        args = self.write_args([receipt], out="windows.json")
+        args[args.index("linux")] = "windows"
+        code, lines = self.run_main(args)
+        self.assertEqual(code, 1)
+        self.assertTrue(any("a Windows export needs --console" in line for line in lines))
+
     def test_a_failed_receipt_is_refused(self):
         everything = ["bin/godot", "tpl/linux_debug.x86_64", "tpl/linux_release.x86_64",
                       "addons/gde_box2d/bin/linux/libgde-box2d.so", "feed/GodotSharp.4.8.0-rc.nupkg"]
