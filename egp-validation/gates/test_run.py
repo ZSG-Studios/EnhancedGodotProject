@@ -98,6 +98,13 @@ class LaterRowReplaces(unittest.TestCase):
         self.assertEqual(sorted((r["mode"], r["verdict"]) for r in found), [("debug", "PASS"), ("release", "PASS")])
         self.assertEqual(run.cell_for(gate, "windows", rows, {"G": gate})[0], "PASS")
 
+    def test_runner_row_named_by_gate_id_counts_for_the_gate(self):
+        gate = {"id": "R8-x", "rows": ["R8 x, debug export", "R8 x, control"]}
+        rows = [{"name": "R8 x, debug export", "platform": "linux", "mode": "debug", "count": "0/8", "verdict": "FAIL"},
+                {"name": "R8-x", "platform": "linux", "mode": "debug", "count": "8/8", "verdict": "PASS"}]
+        found = run.rows_for(gate, "linux", rows)
+        self.assertEqual([(r["name"], r["verdict"]) for r in found], [("R8-x", "PASS")])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -216,15 +216,17 @@ def rows_for(gate, platform, rows):
             continue
         if any(row["name"].startswith(prefix) for prefix in gate.get("not_rows", [])):
             continue
-        if any(row["name"].startswith(prefix) for prefix in gate.get("rows", [])):
+        # The runner names its row by the gate id; that row belongs to the gate whatever its registry row names are.
+        if row["name"] == gate["id"] or any(row["name"].startswith(prefix) for prefix in gate.get("rows", [])):
             out.append(row)
     # A later row replaces earlier ones of the same platform and mode when it has the same name, or when its name is
-    # exactly a row name of the registry (the runner's own row): the earlier rows stay in the file as history.
+    # exactly a row name of the registry or the gate id (the runner's own row): the earlier rows stay in the file as history.
     kept = []
     for row in out:
         exact = row["name"] in gate.get("rows", [])
+        own = row["name"] == gate["id"]   # the runner's row stands for the whole gate in its platform and mode
         kept = [k for k in kept if not (k["platform"] == row["platform"] and k["mode"] == row["mode"]
-                                        and (k["name"] == row["name"] or (exact and k["name"].startswith(row["name"]))))]
+                                        and (own or k["name"] == row["name"] or (exact and k["name"].startswith(row["name"]))))]
         kept.append(row)
     return kept
 
