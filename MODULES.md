@@ -49,14 +49,14 @@ historical table above remains unchanged and is not the current build selection.
 
 | Workspace path | Selected commit |
 | --- | --- |
-| `egp-engine` | `641fa344fd5cc9ae999f5f9b6214b08f8d943fec` |
-| `egp-gde` | `71c2486cb72278dc75f2b9a15132e130b9a0ff66` |
+| `egp-engine` | `4644d96890126af664658ef60be28b6a5f05326b` |
+| `egp-gde` | `e5570e79dffb95a1c3b72879729b5243556b6787` |
 | `egp-gde/godot-cpp` | `2600a49a911c4a7447deed817a3d36071f199f1b` |
-| `egp-docs` | `0cb02b283d2a96dc5ce5f4c6c45d822d4725c41e` |
+| `egp-docs` | `122c708034345ef1018b74a7d81140e38f2643e7` |
 | `egp-website` | `08884a14be98a5e01aae093901e64367129af6d8` |
 
 The current engine and CPP selections contain genuine official upstream history through
-`a87a55fe557a764fdf1f9f9f4e952e02b9b4342a` and
+`300b860be5d5fed0432169c1e11aad66e3b73500` and
 `8f5fd84de8d5f533c5f72bb438e9e5cb8b029137`, respectively, while preserving
 EGP feature removals and xmake orchestration. This advances the current source
 selection; historical migration identities above remain unchanged.

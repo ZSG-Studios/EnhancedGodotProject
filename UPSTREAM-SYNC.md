@@ -49,8 +49,8 @@ The 24-hour target therefore depends on review: the workflow opens the pull requ
 ## Status
 
 As of EGP 0.1.0 (December 2026):
-- EGP-Engine contains Godot `master` through `a87a55fe`.
+- EGP-Engine contains Godot `master` through `300b860b`.
 - EGP-CPP contains godot-cpp `master` through `8f5fd84d`.
-- EGP-Docs contains godot-docs `master` through `aa12dbed`.
+- EGP-Docs contains godot-docs `master` through `acb0b193`.
 
 Each was the upstream head when 0.1.0 was prepared.

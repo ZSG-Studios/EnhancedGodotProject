@@ -17,6 +17,13 @@ Preserve the renderer mapping in `egp-engine/xmake.lua`, `egp-engine/xmake` and 
 
 This historical source/validation record does not establish current checkout or artifact readiness.
 
+- Merged on December 10, 2026: Godot `master` through `300b860be5d5fed0432169c1e11aad66e3b73500` as a true merge (engine `dc28540c`), previous base `a87a55fe557a764fdf1f9f9f4e952e02b9b4342a`.
+- Applied: `scene/resources/3d/mesh_library.cpp` (upstream `a2aa2050`; blob equal to upstream's). Skipped as removed features: `modules/gdscript/gdscript_vm.cpp` and `modules/gdscript/tests/scripts/runtime/errors/for_loop_iterator_array_size.notest.gd` (upstream `687b6bd5`).
+- EGP divergences from upstream to carry through future syncs:
+  - `editor/editor_node.cpp` (engine `1337802b`): a command-line export exits with failure when an export step reported an error-level message, even if the export call returned OK. Upstream exits 0 with "completed with warnings".
+  - `drivers/vulkan/rendering_device_driver_vulkan.cpp` and `.h` (engine `7f529d07`, `86847f07`): after a failed present (other than out of date) the swap chain is marked for recreation, at most three times in a row; upstream only prints the error. May be reduced to the message after its gates.
+  - `xmake/internal_tests.py` and `xmake/generate.py` (engine `a2f67cff`): sources are read as UTF-8. These are EGP's own build scripts, not upstream files.
+- Not yet built or gated when written.
 - Checked and applied on December 2, 2026. Previous base `277de86547d2db2477cf1c3bc4135c801bb064d0`, applied revision `40be60ed71f431c4907e4e3f82607fd2d62f4387`.
 - `8b027cc06d` / `71e588df8d` revert the change that stopped clearing the Variant object pointer. `40be60ed71` / `964a323c9b` fix .NET trampoline fallback for legacy classes.
 - Applied only `core/variant/variant.cpp` and `modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ExtensionMethods.cs`. No upstream changes involved a removed feature. Both applied files matched the upstream Git blob IDs and passed `git diff --check`.
