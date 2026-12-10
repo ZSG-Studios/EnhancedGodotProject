@@ -2225,6 +2225,7 @@ def generate_engine_class_source(class_api, used_classes, fully_used_classes, us
                 result.append("\tCHECK_METHOD_BIND(_gde_method_bind);")
 
             is_ref = False
+            close_cast = False
             if not vararg:
                 if has_return:
                     return_type = method["return_value"]["type"]
@@ -2236,10 +2237,18 @@ def generate_engine_class_source(class_api, used_classes, fully_used_classes, us
                         else:
                             method_call += f"return ({get_gdextension_type(correct_type(return_type, meta_type))})::godot::internal::_call_native_mb_ret<int64_t>(_gde_method_bind, _owner"
                     elif is_pod_type(return_type) or is_variant(return_type):
+                        # Ptrcalls return integers as int64_t and floats as double; a method declared with a
+                        # narrower type (meta int32, float...) converts the returned value to it explicitly.
+                        cpp_return_type = correct_type(return_type, meta_type)
+                        call_return_type = get_gdextension_type(cpp_return_type)
+                        call_prefix = "return "
+                        if call_return_type != cpp_return_type and cpp_return_type != "bool":
+                            call_prefix = f"return static_cast<{cpp_return_type}>("
+                            close_cast = True
                         if method["is_static"]:
-                            method_call += f"return ::godot::internal::_call_native_mb_ret<{get_gdextension_type(correct_type(return_type, meta_type))}>(_gde_method_bind, nullptr"
+                            method_call += f"{call_prefix}::godot::internal::_call_native_mb_ret<{call_return_type}>(_gde_method_bind, nullptr"
                         else:
-                            method_call += f"return ::godot::internal::_call_native_mb_ret<{get_gdextension_type(correct_type(return_type, meta_type))}>(_gde_method_bind, _owner"
+                            method_call += f"{call_prefix}::godot::internal::_call_native_mb_ret<{call_return_type}>(_gde_method_bind, _owner"
                     elif is_refcounted(return_type):
                         if method["is_static"]:
                             method_call += f"return Ref<{return_type}>::_gde_internal_constructor(::godot::internal::_call_native_mb_ret_obj<{return_type}>(_gde_method_bind, nullptr"
@@ -2281,6 +2290,8 @@ def generate_engine_class_source(class_api, used_classes, fully_used_classes, us
 
             if is_ref:
                 method_call += ")"  # Close Ref<> constructor.
+            if close_cast:
+                method_call += ")"  # Close static_cast<> to the declared return type.
             method_call += ");"
             result.append(method_call)
 
@@ -2577,7 +2588,9 @@ def generate_utility_functions(api, output_dir, hooks=None):
                 source.append(f"\t{get_gdextension_type(correct_type(function['return_type']))} ret;")
             else:
                 source.append("\tVariant ret;")
-            function_call += "_gde_function(&ret, reinterpret_cast<GDExtensionConstVariantPtr *>(p_args), p_arg_count"
+            # The utility function pointer takes an int32_t count; a vararg call's count is the number of
+            # arguments the caller passed, which always fits.
+            function_call += "_gde_function(&ret, reinterpret_cast<GDExtensionConstVariantPtr *>(p_args), static_cast<int32_t>(p_arg_count)"
 
         function_call += ");"
         source.append(function_call)
