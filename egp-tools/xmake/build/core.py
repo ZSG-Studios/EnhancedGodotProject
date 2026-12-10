@@ -13,6 +13,9 @@ Stages
     templates                 the two export templates
     tests                     the engine test binary (debug)
     package                   one platform's addon zips and staged archives
+    release-native-tests, debug-native-tests
+                              the native test programs of the addons, built (not run) on a finished addon pass;
+                              not part of "all"
 """
 import os
 import re
@@ -30,6 +33,11 @@ ORDER = ["release", "release-addons", "templates", "debug", "debug-addons", "tes
 NATIVE_ADDONS = ["box2d", "box3d", "fastnoise2", "friflo_ecs", "glaze", "limboai", "litenet", "opus"]
 # Memory one compile or link job may need, in GB; the job count is min(processors, memory / this).
 GB_PER_JOB = {"release": 2.0, "debug": 2.5}
+# The native test programs of egp-tools/xmake/validation/xmake.lua. They are not default targets.
+NATIVE_TESTS = ["egp-test-box3d-integration", "egp-test-box3d-native",
+                *("egp-test-box2d-" + name for name in ("body", "cast", "dynamictree", "joints", "shape",
+                                                         "simulation_regression", "world")),
+                "egp-test-opus"]
 HEADLESS = ["--headless", "--rendering-method", "dummy", "--rendering-driver", "dummy", "--audio-driver", "Dummy"]
 
 
@@ -402,6 +410,38 @@ class Build:
         receipt.add(f"finished: {receipts.utc_iso()}", "sha256:", *receipts.hash_lines(binaries), "result: OK")
         return receipt.path
 
+    def stage_native_tests(self, mode):
+        """Builds every native test program with the configuration of the addon pass. Every target is tried,
+        so one that does not build does not hide the others; the stage passes only when all were built."""
+        out = self.roots[mode]
+        bundles = self.bundles(out, mode)
+        if len(bundles) != 1:
+            raise SystemExit(f"native tests need the finished {mode} build: no single editor bundle under {out}")
+        env, jobs = self.env(out), self.jobs(mode)
+        receipt = self.open_receipt(f"native-tests-{mode}", "EGP native test programs receipt", out, mode, "no", env, jobs)
+        self.preflight(receipt, env, out)
+        receipt.step("configure")
+        self.need(receipt, "configure", self.xmake_configure(receipt, env, out, mode, f"--egp_editor={bundles[0]}") == 0)
+        folders = [root / ".egp-data" / "build" / "xmake" / self.p.NAME / self.p.ARCH / mode / "validation"
+                   for root in (self.src, out)]
+        built, bad = [], []
+        for target in NATIVE_TESTS:
+            receipt.step(target)
+            code = self.xmake_build(receipt, env, jobs[0], target)
+            found = [p for folder in folders for p in (folder / target, folder / (target + ".exe")) if p.is_file()]
+            good = code == 0 and len(found) == 1
+            receipt.add(f"{target}: {'ok' if good else 'FAILED'}  xmake exit {code}  "
+                        f"{found[0] if len(found) == 1 else f'{len(found)} files found'}  {receipts.utc_clock()}")
+            (built if good else bad).append(found[0] if good else target)
+        receipt.add(f"finished: {receipts.utc_iso()}",
+                    f"built: {len(built)} of {len(NATIVE_TESTS)} (xmake build -j{jobs[0]} <target>, one call per target; none is run here)",
+                    "sha256:", *receipts.hash_lines(built))
+        if bad:
+            receipt.add(f"result: FAILED ({', '.join(bad)})")
+            raise StepFailed(bad[0], receipt)
+        receipt.add("result: OK")
+        return receipt.path
+
     def stage_package(self):
         if not (self.s.pkg and self.s.release_tools and self.s.release_version):
             raise SystemExit("package needs --pkg, --release-tools and --release-version")
@@ -474,6 +514,8 @@ class Build:
             return self.stage_tests()
         if name == "package":
             return self.stage_package()
+        if name.endswith("-native-tests"):
+            return self.stage_native_tests(mode_of(name))
         extra = self.p.extra_stages().get(name)
         if extra:
             return extra(self)

@@ -17,6 +17,7 @@ Options can be kept in a file, one per line, and passed as `@file`.
 | `release-addons`, `debug-addons` | addon pass on a finished cold build: checks the editor and bundle against the cold receipt, builds the addons again, checks licences, runs the Box3D integration test, aligns the feed with the bundled packages |
 | `templates` | the debug and release export templates |
 | `tests` | the engine test binary (debug) |
+| `release-native-tests`, `debug-native-tests` | the addons' native test programs, built but not run, on a finished addon pass; not part of `all` |
 | `package` | this platform's two addon zips and staged archives, into a new folder |
 | `all` | the six build stages in order, stopping at the first failure; `--from <stage>` starts there |
 

@@ -4,8 +4,9 @@
     python -B egp-tools/xmake/build/egp_build.py <stage> [options]
     python -B egp-tools/xmake/build/egp_build.py <stage> @my-machine.args     (options read from a file, one per line)
 
-Stages: release, release-addons, templates, debug, debug-addons, tests, package, and "all" (the six build
-stages in that order, stopping at the first failure; --from <stage> starts the sequence there).
+Stages: release, release-addons, templates, debug, debug-addons, tests, package, release-native-tests,
+debug-native-tests, and "all" (the first six in that order, stopping at the first failure; --from <stage>
+starts the sequence there).
 
 Every path is an option, so this file names no machine. A stage prints nothing that has to be captured. It
 appends to the summary file:
@@ -38,7 +39,7 @@ def platform_module(name):
 def parser():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                 fromfile_prefix_chars="@")
-    p.add_argument("stage", choices=[*core.ORDER, "package", "all"])
+    p.add_argument("stage", choices=[*core.ORDER, "package", "release-native-tests", "debug-native-tests", "all"])
     p.add_argument("--platform", choices=["linux", "windows"], default="windows" if os.name == "nt" else "linux")
     p.add_argument("--name", required=True, help="label of this build, used in the summary and package folder names")
     p.add_argument("--src", required=True, help="the EnhancedGodotProject checkout")
