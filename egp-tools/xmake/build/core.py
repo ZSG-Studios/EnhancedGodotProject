@@ -469,8 +469,8 @@ class Build:
         return receipt.path
 
     def stage_package(self):
-        if not (self.s.pkg and self.s.release_tools and self.s.release_version):
-            raise SystemExit("package needs --pkg, --release-tools and --release-version")
+        if not (self.s.pkg and self.s.release_version):
+            raise SystemExit("package needs --pkg and --release-version")
         inputs = {}
         for mode in ("release", "debug"):
             found = [p for p in self.logs.glob(f"full-{mode}-*.receipt.txt")
@@ -487,6 +487,7 @@ class Build:
         (work / "addons").mkdir(parents=True)  # a new folder every run; an existing one is an error
         env = self.env(self.roots["release"])
         receipt = Receipt(self.logs / f"package-{work.name}.receipt.txt", self.logs / f"package-{work.name}.log")
+        self.receipts_opened.append(receipt)
         receipt.add("EGP packaging receipt (one platform: addon zips and staged archives)",
                     f"platform: {self.p.NAME} {self.p.ARCH}   written: {receipts.utc_iso()}",
                     f"command: {self.argv}",
@@ -515,7 +516,7 @@ class Build:
             self.need(receipt, f"package-addons-{mode}", result.returncode == 0)
             receipt.ok(f"package-addons {mode}")
         receipt.step("stage-platform")
-        code = self.run(receipt, env, [sys.executable, Path(self.s.release_tools) / "stage_build.py", "platform",
+        code = self.run(receipt, env, [sys.executable, self.release_tools() / "stage_build.py", "platform",
                                        "--platform", self.p.NAME,
                                        "--full-receipt", f"release={inputs['release']}",
                                        "--full-receipt", f"debug={inputs['debug']}",
@@ -525,8 +526,124 @@ class Build:
                                        "--stage", work / "stage", "--meta", work / "meta"])
         self.need(receipt, "stage-platform", code == 0)
         receipt.ok("stage-platform")
+
+        # The SDK packages and the editor archive must carry the packages the cold build made, byte for byte.
+        receipt.step("nupkg-payload")
+        cold = self.cold_receipt("release")
+        archives = sorted(p for p in (work / "stage").iterdir() if "-sdk-nuget-" in p.name or "-editor-" in p.name)
+        self.need(receipt, "nupkg-payload", len(archives) == 2, f"expected the SDK zip and the editor archive, found {archives}")
+        code = self.run(receipt, env, [sys.executable, self.release_tools() / "check_nupkg_payload.py",
+                                       "--cold-receipt", cold,
+                                       "--cold-feed", self.managed(self.roots["release"], "release") / "managed" / "feed",
+                                       *[arg for archive in archives for arg in ("--all-in", archive)]])
+        self.need(receipt, "nupkg-payload", code == 0)
+        receipt.ok("nupkg-payload")
+
+        # One file carries this platform's part to the release-set stage on the other platform: the staged assets,
+        # the meta folder and the receipts they rest on. Its sha256 is written beside it and checked there.
+        receipt.step("transport")
+        carried = {"receipts/" + path.name: path for path in (inputs["release"], inputs["debug"], inputs["templates"],
+                                                              cold, self.cold_receipt("debug"))}
+        tar = Path(f"{work}.tar")
+        receipts.write_transport(tar, work, ("stage", "meta"), carried)
+        receipt.add(f"transport: {tar} {receipts.sha256(tar)}")
+        receipt.ok("transport")
         files = sorted(p for folder in ("stage", "addons", "meta") for p in (work / folder).rglob("*") if p.is_file())
-        receipt.add(f"finished: {receipts.utc_iso()}", "sha256:", *receipts.hash_lines(files), "result: OK")
+        receipt.add(f"finished: {receipts.utc_iso()}", "sha256:", *receipts.hash_lines([*files, tar]), "result: OK")
+        return receipt.path
+
+    def release_tools(self):
+        """The release scripts (stage_build.py and its checks): --release-tools, else the copy in the source."""
+        return Path(self.s.release_tools) if self.s.release_tools else self.src / "egp-tools" / "xmake" / "release"
+
+    def commits(self):
+        """root, engine and egp-gde commits of the source checkout: the commits of record of a release set."""
+        def head(path):
+            out = subprocess.run([self.s.git, "-C", str(path), "rev-parse", "HEAD"], capture_output=True, encoding="utf-8")
+            if out.returncode:
+                raise SystemExit(f"cannot read the commit of {path}: {out.stderr.strip()}")
+            return out.stdout.strip()
+        return head(self.src), head(self.src / "egp-engine"), head(self.src / "egp-gde")
+
+    def stage_release_set(self):
+        """The ten-asset release set from this platform's package and the other platform's transport file:
+        combine (export templates, provenance), notices, seal, SHA256SUMS, and every check of the set."""
+        if not (self.s.pkg and self.s.release_version and self.s.peer_package):
+            raise SystemExit("release-set needs --pkg, --release-version and --peer-package")
+        tools, peer = self.release_tools(), Path(self.s.peer_package)
+        found = [p for p in self.logs.glob("package-*.receipt.txt")
+                 if re.search(r"^result: OK\s*$", p.read_text(encoding="utf-8", errors="replace"), re.M)]
+        if not found:
+            raise SystemExit(f"release-set needs this platform's package with result OK in {self.logs}: run stage package first")
+        own_receipt = max(found, key=lambda p: (p.stat().st_mtime, p.name))
+        own = Path(re.search(r"^output: (.+?)   log:", own_receipt.read_text(encoding="utf-8"), re.M).group(1))
+        root, engine, gde = self.commits()
+        text = (self.src / "egp-engine" / "version.py").read_text(encoding="utf-8")
+        version = ".".join(re.search(rf'^{key}\s*=\s*"?(\w+)"?', text, re.M).group(1) for key in ("major", "minor", "status"))
+
+        work = Path(self.s.pkg) / f"{self.s.name}-release-set-{receipts.utc_stamp()}"
+        work.mkdir(parents=True)  # a new folder every run
+        env = self.env(self.roots["release"])
+        receipt = Receipt(self.logs / f"release-set-{work.name}.receipt.txt", self.logs / f"release-set-{work.name}.log")
+        self.receipts_opened.append(receipt)
+        receipt.add("EGP release set receipt (both platforms: ten assets, notices, SHA256SUMS, provenance)",
+                    f"written: {receipts.utc_iso()}   command: {self.argv}",
+                    *receipts.source_lines(self.s.git, self.src, self.s.ignore_dirty or ()),
+                    f"commits of record: root {root} engine {engine} egp-gde {gde}",
+                    f"inputs: own package {own} (receipt {own_receipt})", f"inputs: peer transport {peer}",
+                    f"output: {work}   log: {receipt.log}")
+
+        receipt.step("peer-transport")
+        peer_dir = work / "peer"
+        try:
+            names = receipts.read_transport(peer, peer_dir)
+        except ValueError as refusal:
+            receipt.note(str(refusal))
+            self.need(receipt, "peer-transport", False, str(refusal))
+        receipt.add(f"peer transport: {receipts.sha256(peer)} equal to its .sha256.txt, {len(names)} files")
+        metas = {p.stem.split("-", 1)[1]: p.parent for p in [*own.glob("meta/platform-*.json"), *peer_dir.glob("meta/platform-*.json")]}
+        self.need(receipt, "peer-transport", sorted(metas) == ["linux", "windows"], f"platform manifests found: {sorted(metas)}")
+        receipt.ok("peer-transport")
+
+        stage, meta = work / "stage", work / "meta"
+        stage.mkdir()
+        for folder in (own / "stage", peer_dir / "stage"):
+            for asset in sorted(folder.iterdir()):
+                if asset.name != "SHA256SUMS":
+                    shutil.copy2(asset, stage / asset.name)
+        py = [sys.executable, "-B"]
+        steps = [
+            ("combine", [*py, tools / "stage_build.py", "combine", "--meta", metas["linux"], "--meta", metas["windows"],
+                         "--stage", stage, "--templates-version", f"{version}.mono", "--out-meta", meta]),
+            ("notices", [*py, tools / "build_notices.py", stage, self.src / "egp-engine", self.src,
+                         stage / f"EGP-{self.s.release_version}-THIRD-PARTY-NOTICES.txt",
+                         tools / "editor-tooling-licenses.json", tools / "upstream-licenses.json"]),
+            ("seal", [*py, tools / "stage_build.py", "seal", "--stage", stage, "--out-meta", meta]),
+            ("sha256sums", [*py, tools / "stage_assets.py", stage, meta / "expected.json"]),
+            ("check-stage", [*py, tools / "check_stage.py", stage]),
+            ("check-provenance", [*py, tools / "check_provenance.py", meta / "provenance.json", "--engine-root", root,
+                                  "--engine", engine, "--addon-gde", gde,
+                                  *[arg for path in sorted([*own_receipts(own_receipt), *peer_dir.glob("receipts/full-release-*"),
+                                                            *peer_dir.glob("receipts/templates-*")])
+                                    for arg in ("--cold-receipt", path)]]),
+        ]
+        for step, command in steps:
+            receipt.step(step)
+            self.need(receipt, step, self.run(receipt, env, command) == 0)
+            receipt.ok(step)
+
+        receipt.step("verify-sha256sums")
+        try:
+            listed = receipts.check_sums(stage / "SHA256SUMS")
+        except ValueError as mismatch:
+            receipt.note(str(mismatch))
+            listed = set()
+        assets = sorted(p for p in stage.iterdir() if p.name != "SHA256SUMS")
+        self.need(receipt, "verify-sha256sums", listed == {p.name for p in assets} and len(assets) == 10,
+                  f"SHA256SUMS lists {sorted(listed)}; the stage holds {[p.name for p in assets]}")
+        receipt.ok("verify-sha256sums")
+        receipt.add(f"finished: {receipts.utc_iso()}", "assets:", *receipts.hash_lines([*assets, stage / "SHA256SUMS"]),
+                    "meta:", *receipts.hash_lines(sorted(meta.iterdir())), "result: OK")
         return receipt.path
 
     def stage(self, name):
@@ -540,12 +657,24 @@ class Build:
             return self.stage_tests()
         if name == "package":
             return self.stage_package()
+        if name == "release-set":
+            return self.stage_release_set()
         if name.endswith("-native-tests"):
             return self.stage_native_tests(mode_of(name))
         extra = self.p.extra_stages().get(name)
         if extra:
             return extra(self)
         raise SystemExit(f"unknown stage {name}")
+
+
+def own_receipts(package_receipt):
+    """The cold full-release and templates receipts a package receipt names as its inputs or that sit beside it."""
+    text = package_receipt.read_text(encoding="utf-8", errors="replace")
+    named = [Path(m) for m in re.findall(r"^inputs: templates receipt (.+)$", text, re.M)]
+    logs = package_receipt.parent
+    cold = [p for p in logs.glob("full-release-*.receipt.txt")
+            if re.search(r"   cold: yes\s*$", p.read_text(encoding="utf-8", errors="replace"), re.M)]
+    return [*named, *([max(cold, key=lambda p: (p.stat().st_mtime, p.name))] if cold else [])]
 
 
 def run_stage(build, name, summary):
@@ -560,6 +689,7 @@ def run_stage(build, name, summary):
     say(f"== {name}: started {receipts.utc_clock()}")
     marker = f"STAGE {label} INTERRUPTED (the driver was stopped before the stage returned)"
     opened = len(build.receipts_opened)
+    tool_logs = receipts.inner_logs(build.roots.values())
     try:
         proof = build.stage(name)
         marker = f"STAGE {label} DONE {proof}"
@@ -580,11 +710,19 @@ def run_stage(build, name, summary):
     finally:  # also when the driver is interrupted: the summary never ends on a bare start line
         say(f"== ended after {int(time.time() - start)} s {receipts.utc_clock()}")
         roots = [build.src, *build.roots.values(), Path.home()]
-        for receipt in build.receipts_opened[opened:]:
-            if receipt.log.is_file():
-                count, listing = receipts.write_warnings(receipt.log, roots)
-                build.warnings += count
-                say(f"WARNINGS {label} {count} distinct: {listing}")
+        stage_logs = [receipt.log for receipt in build.receipts_opened[opened:] if receipt.log.is_file()]
+        for log in stage_logs:
+            count, listing = receipts.write_warnings(log, roots)
+            build.warnings += count
+            say(f"WARNINGS {label} {count} distinct: {listing}")
+        # The C# builds and the glue generation write their own logs inside the output roots; their warnings
+        # count too, or a build with C# warnings would pass --warnings enforce.
+        inner = sorted(path for path, seen in receipts.inner_logs(build.roots.values()).items() if tool_logs.get(path) != seen)
+        if inner:
+            anchor = stage_logs[-1] if stage_logs else summary.parent / f"{name}-{receipts.utc_stamp()}.log"
+            count, listing = receipts.write_inner_warnings(anchor, inner, roots)
+            build.warnings += count
+            say(f"WARNINGS {label} TOOL LOGS {count} distinct in {len(inner)} logs: {listing}")
         say(marker)
 
 

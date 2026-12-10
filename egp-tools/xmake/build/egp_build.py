@@ -4,15 +4,18 @@
     python -B egp-tools/xmake/build/egp_build.py <stage> [options]
     python -B egp-tools/xmake/build/egp_build.py <stage> @my-machine.args     (options read from a file, one per line)
 
-Stages: release, release-addons, templates, debug, debug-addons, tests, package, release-native-tests,
-debug-native-tests, and "all" (the first six in that order, stopping at the first failure; --from <stage>
-starts the sequence there).
+Stages: release, release-addons, templates, debug, debug-addons, tests, package, release-set,
+release-native-tests, debug-native-tests, and "all" (the first six in that order, stopping at the first failure;
+--from <stage> starts the sequence there). "package" stages one platform and writes its transport file
+(<package folder>.tar and .tar.sha256.txt); "release-set", run once on one platform after both packages, takes
+the other platform's transport file (--peer-package) and makes the ten-asset set with its checks.
 
 Every path is an option, so this file names no machine. A stage prints nothing that has to be captured. It
 appends to the summary file:
     == <stage>: started <UTC time>
     == ended after <S> s <UTC time>
     WARNINGS <NAME> <n> distinct: <log>.warnings.txt                     (one per log the stage wrote)
+    WARNINGS <NAME> TOOL LOGS <n> distinct in <k> logs: <file>           (C# and glue logs in the output roots)
     STAGE <NAME> DONE <receipt>      or      STAGE <NAME> FAILED ...      or      STAGE <NAME> INTERRUPTED ...
     BUILD OK <UTC time> WARNINGS <n> or      BUILD FAILED: <stage>          (stage "all" only)
                                      or      BUILD FAILED: WARNINGS <n>     (--warnings enforce and n > 0)
@@ -58,7 +61,7 @@ def stop_on_signals():
 def parser():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                 fromfile_prefix_chars="@")
-    p.add_argument("stage", choices=[*core.ORDER, "package", "release-native-tests", "debug-native-tests", "all"])
+    p.add_argument("stage", choices=[*core.ORDER, "package", "release-set", "release-native-tests", "debug-native-tests", "all"])
     p.add_argument("--platform", choices=["linux", "windows"], default="windows" if os.name == "nt" else "linux")
     p.add_argument("--name", required=True, help="label of this build, used in the summary and package folder names")
     p.add_argument("--src", required=True, help="the EnhancedGodotProject checkout")
@@ -76,7 +79,10 @@ def parser():
     p.add_argument("--ignore-dirty", action="append", help="path fragment left out of the dirty-file list (repeatable)")
     p.add_argument("--warnings-target", help="addon pass: also rebuild this target with warnings shown, to its own file")
     p.add_argument("--pkg", help="package: parent folder for the package output")
-    p.add_argument("--release-tools", help="package: folder holding stage_build.py")
+    p.add_argument("--release-tools", help="package, release-set: folder of stage_build.py and its checks "
+                                           "(default egp-tools/xmake/release in --src)")
+    p.add_argument("--peer-package", help="release-set: the other platform's package transport file (<name>.tar, "
+                                          "with <name>.tar.sha256.txt beside it)")
     p.add_argument("--release-version", help="package: version in the asset names, e.g. 0.1.0")
     p.add_argument("--warnings", choices=["report", "enforce"], default="report",
                    help="report: count distinct warnings per stage and in the end line; "

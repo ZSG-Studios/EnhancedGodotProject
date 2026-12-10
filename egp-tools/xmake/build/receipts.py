@@ -172,6 +172,86 @@ def write_warnings(log, roots=()):
     return len(counts), path
 
 
+# Logs that tools write inside an output root (the C# builds and the glue generation write one per phase): the driver's
+# stage log names only the phase, so their warnings are counted from these files.
+INNER_LOGS = (".egp-data/logs/*.log", ".egp-data/build/xmake/*/*/*/managed/logs/*.log")
+
+
+def inner_logs(roots):
+    """The tool logs inside the output roots with their (modification time, size): compare two readings to find the
+    logs a stage wrote (a clock reading is not enough: a file's time stamp can be earlier than the clock)."""
+    found = {path for root in roots for pattern in INNER_LOGS for path in Path(root).glob(pattern)}
+    return {path: (path.stat().st_mtime_ns, path.stat().st_size) for path in found if path.is_file()}
+
+
+def write_inner_warnings(stage_log, logs, roots=()):
+    """Writes <stage_log>.inner-warnings.txt: the distinct warning lines of the tool logs of one stage, each with its
+    count and the phase that printed it (the log name without its time stamp). Returns (distinct, path)."""
+    counts = {}
+    for log in logs:
+        phase = re.sub(r"^\d{8}T\d{6}-\d+-", "", Path(log).stem)
+        for line, count in warning_lines(log, roots).items():
+            counts[(phase, line)] = counts.get((phase, line), 0) + count
+    path = Path(str(stage_log) + ".inner-warnings.txt")
+    path.write_text("".join(f"{count:6d}  {phase}: {line}\n" for (phase, line), count
+                            in sorted(counts.items(), key=lambda i: (-i[1], i[0]))), encoding="utf-8")
+    return len(counts), path
+
+
+def write_transport(tar, base, folders, extra):
+    """Writes one tar of the given folders under `base` plus `extra` ({name in the tar: file}), members sorted,
+    and <tar>.sha256.txt beside it ("<sha256>  <name>"). An existing tar is an error."""
+    import tarfile
+    if tar.exists():
+        raise SystemExit(f"{tar} exists")
+    members = sorted([(path.relative_to(base).as_posix(), path) for folder in folders
+                      for path in (base / folder).rglob("*") if path.is_file()] + sorted(extra.items()))
+    with tarfile.open(tar, "w") as archive:
+        for name, path in members:
+            archive.add(str(path), arcname=name, recursive=False)
+    Path(f"{tar}.sha256.txt").write_text(f"{sha256(tar)}  {tar.name}\n", encoding="ascii")
+    return [name for name, _ in members]
+
+
+def read_transport(tar, into):
+    """Checks a transport tar against its .sha256.txt and unpacks it into the new folder `into` (plain files
+    only, no path outside it). Returns the member names. Raises ValueError on any mismatch."""
+    import tarfile
+    beside = Path(f"{tar}.sha256.txt")
+    if not (Path(tar).is_file() and beside.is_file()):
+        raise ValueError(f"missing {tar} or {beside}")
+    want = beside.read_text(encoding="ascii").split()[0]
+    got = sha256(tar)
+    if got != want:
+        raise ValueError(f"{tar}: sha256 {got}, {beside.name} says {want}")
+    into.mkdir()
+    names = []
+    with tarfile.open(tar) as archive:
+        for member in archive.getmembers():
+            target = (into / member.name).resolve()
+            if not member.isfile() or into.resolve() not in target.parents:
+                raise ValueError(f"{tar}: member {member.name} is not a plain file inside the transport")
+            archive.extract(member, into, filter="data")
+            names.append(member.name)
+    return names
+
+
+def check_sums(sums):
+    """Checks every "<sha256>  <name>" line of a SHA256SUMS file against the file beside it. Returns the names;
+    raises ValueError on a mismatch or a missing file."""
+    names = set()
+    for line in Path(sums).read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        want, name = line.split(None, 1)
+        name = name.lstrip("*")
+        path = Path(sums).parent / name
+        if not path.is_file() or sha256(path) != want:
+            raise ValueError(f"SHA256SUMS: {name} does not match")
+        names.add(name)
+    return names
+
+
 def package_entries(path):
     """Content hashes of a .nupkg's members. The .psmdcp part has a random name and a time stamp; it is metadata only."""
     with zipfile.ZipFile(path) as archive:

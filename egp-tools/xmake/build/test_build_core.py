@@ -21,7 +21,7 @@ ADAPTER_NAMES = ["NAME", "ARCH", "XMAKE_GLOBAL_DIR", "DOTNET_HOME_DIR", "MAX_OUT
 def settings(tmp, **more):
     values = dict(src=str(tmp / "src"), logs=str(tmp / "logs"), out_release=str(tmp / "r"), out_debug=str(tmp / "d"),
                   jobs=None, path_prepend=None, dotnet_root=None, vcvars=None, git="git", preflight=None,
-                  ignore_dirty=None, warnings_target=None, pkg=None, release_tools=None, release_version=None, name="t")
+                  ignore_dirty=None, warnings_target=None, pkg=None, release_tools=None, release_version=None, peer_package=None, name="t")
     values.update(more)
     return types.SimpleNamespace(**values)
 
@@ -248,8 +248,76 @@ class WarningTests(unittest.TestCase):
             self.assertEqual(distinct, len(receipts.warning_lines(log, ["/work/src-r2/EGP", "/other/tree"])))
             self.assertTrue(listing.read_text(encoding="utf-8").startswith("     2  egp-gde/a.cpp:48:39"))
 
+    def test_tool_logs_inside_the_output_root_are_counted_per_stage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "logs").mkdir()
+            build = core.Build(settings(tmp), platform_linux)
+            managed = Path(build.roots["release"]) / ".egp-data/build/xmake/linux/x86_64/release/managed/logs"
+            managed.mkdir(parents=True)
+            old = managed / "20261210T100000-111111-GodotTools.log"
+            old.write_text("Peer.cs(1,1): warning CS8602: old\n", encoding="utf-8")
+            # written by an earlier run: present before the stage starts, so not this stage's
+            summary = tmp / "logs" / "s.txt"
+
+            def stage(_name):
+                (managed / "20261210T110000-222222-mono-glue.log").write_text(
+                    "WARNING: Method 'a' conflicts with an already existing method in type 'B' and has been ignored.\n"
+                    "Peer.cs(22,59): warning CS8602: Dereference of a possibly null reference. [/x/P.csproj]\n"
+                    "Peer.cs(22,59): warning CS8602: Dereference of a possibly null reference. [/x/P.csproj]\n",
+                    encoding="utf-8")
+                return "proof"
+            build.stage = stage
+            self.assertEqual(core.run_stage(build, "release", summary), 0)
+            self.assertEqual(build.warnings, 2)
+            line = next(l for l in summary.read_text().splitlines() if "TOOL LOGS" in l)
+            self.assertTrue(line.startswith("WARNINGS RELEASE TOOL LOGS 2 distinct in 1 logs: "))
+            listing = Path(line.split(": ", 1)[1]).read_text(encoding="utf-8")
+            self.assertIn("     2  mono-glue: Peer.cs(22,59): warning CS8602", listing)
+            self.assertNotIn("old", listing)
+
     def test_xmake_is_asked_for_every_warning(self):
         self.assertEqual(core.Build.SHOW_ALL_WARNINGS, ("-v", "-D"))
+
+
+class TransportTests(unittest.TestCase):
+    def test_a_transport_round_trip_and_its_refusals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "w" / "stage").mkdir(parents=True)
+            (tmp / "w" / "meta" / "templates-windows").mkdir(parents=True)
+            (tmp / "w" / "stage" / "a.zip").write_bytes(b"a")
+            (tmp / "w" / "meta" / "templates-windows" / "t.exe").write_bytes(b"t")
+            (tmp / "r.txt").write_text("result: OK\n")
+            tar = tmp / "w.tar"
+            names = receipts.write_transport(tar, tmp / "w", ("stage", "meta"), {"receipts/r.txt": tmp / "r.txt"})
+            self.assertEqual(names, ["meta/templates-windows/t.exe", "receipts/r.txt", "stage/a.zip"])
+            with self.assertRaises(SystemExit):
+                receipts.write_transport(tar, tmp / "w", ("stage",), {})   # never over an existing file
+            self.assertEqual(receipts.read_transport(tar, tmp / "in"), names)
+            self.assertEqual((tmp / "in" / "stage" / "a.zip").read_bytes(), b"a")
+            Path(f"{tar}.sha256.txt").write_text("0" * 64 + "  w.tar\n")
+            with self.assertRaises(ValueError):
+                receipts.read_transport(tar, tmp / "in2")
+
+    def test_sha256sums_are_checked_against_the_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "a").write_bytes(b"a")
+            (tmp / "SHA256SUMS").write_text(f"{receipts.sha256(tmp / 'a')}  a\n")
+            self.assertEqual(receipts.check_sums(tmp / "SHA256SUMS"), {"a"})
+            (tmp / "a").write_bytes(b"b")
+            with self.assertRaises(ValueError):
+                receipts.check_sums(tmp / "SHA256SUMS")
+
+    def test_release_set_refuses_without_its_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "logs").mkdir()
+            build = core.Build(settings(tmp), platform_linux)
+            summary = tmp / "logs" / "s.txt"
+            self.assertEqual(core.run_stage(build, "release-set", summary), 1)
+            self.assertIn("STAGE RELEASE SET FAILED not started: release-set needs", summary.read_text())
 
 
 if __name__ == "__main__":
