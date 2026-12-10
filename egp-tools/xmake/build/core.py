@@ -64,6 +64,8 @@ class Build:
             "DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER": "1",
             # MSBuild worker nodes must end with their build; a node that outlives it blocks the next one.
             "MSBUILDDISABLENODEREUSE": "1",
+            # Build helpers written in Python must not leave __pycache__ folders in the checkout.
+            "PYTHONDONTWRITEBYTECODE": "1",
         })
         env = self.p.process_env(env)
         return self.p.compiler_env(env, self.s)
