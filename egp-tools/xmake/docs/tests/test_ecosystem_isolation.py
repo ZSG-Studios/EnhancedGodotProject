@@ -28,7 +28,8 @@ CACHE = "cache/xmake/{}/" + PLAT + "/" + ARCH + "/debug"
 class EcosystemIsolation(unittest.TestCase):
     def setUp(self):
         if OPTIONS is None:
-            self.skipTest("Requires the explicit server CLI configuration (--scratch and pinned xmake)")
+            self.fail("missing prerequisite: run this file directly with --scratch DIR and --xmake PINNED_XMAKE "
+                      "(the docs ecosystem gate does); nothing is skipped")
 
     def fixture(self, generated="override", docs_output=None, docs_options=None,
                 development=True):

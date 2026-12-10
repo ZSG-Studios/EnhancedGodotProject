@@ -367,8 +367,9 @@ def prepare_sdk(a):
     ET.indent(props, space="  ")
     write(dst / "SdkPackageVersions.props", ET.tostring(props, encoding="unicode") + "\n")
     write(dst / "editor/Godot.NET.Sdk/Godot.SourceGenerators/Generated/Common.Constants.cs",
-          'namespace Godot.SourceGenerators\n{\n#pragma warning disable IDE0040\n'
-          '    partial class Common\n    {\n        public const string VersionDocsUrl = '
+          # Same modifiers as Common.cs (public static partial class Common), so IDE0040 has nothing to report.
+          'namespace Godot.SourceGenerators\n{\n'
+          '    public static partial class Common\n    {\n        public const string VersionDocsUrl = '
           f'"https://docs.godotengine.org/en/{docs}";\n    }}\n}}\n')
     editor_hash = sha(a.editor)
     info = {"schema": 1, "version": version, "editor": str(a.editor), "editor_sha256": editor_hash,

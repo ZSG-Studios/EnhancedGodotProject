@@ -1,8 +1,8 @@
 """Execute policy from the received admitted archive, on dev-server only.
 
 Run with EGP_DOTNET11_TEST_ROOT=<owned scratch> and
-EGP_DOTNET11_POLICY_DOTNET=<qualified absolute SDK11 host>. The ordinary
-unit-only suite skips these subprocess checks unless the host is explicitly set.
+EGP_DOTNET11_POLICY_DOTNET=<qualified absolute SDK11 host>. Without both
+variables every case fails and names the missing one; nothing is skipped.
 No SDK installation, restore, compiler, engine or product process is launched.
 Synthetic package payloads exercise archive admission; full real Sdk.targets
 bytes are then extracted from the admitted output feed and run by MSBuild.
@@ -20,12 +20,14 @@ from xml.sax.saxutils import escape
 import test_dotnet_contract as fixtures
 
 
-@unittest.skipUnless(os.environ.get('EGP_DOTNET11_POLICY_DOTNET'),
-                     'Explicit qualified dev-server SDK11 host required')
 class ReceivedPolicyTests(unittest.TestCase):
     make_bundle = fixtures.BundleAdmissionTests.make_bundle
 
     def setUp(self):
+        missing = [name for name in ('EGP_DOTNET11_POLICY_DOTNET', 'EGP_DOTNET11_TEST_ROOT') if not os.environ.get(name)]
+        if missing:
+            self.fail('missing prerequisite: ' + ', '.join(missing)
+                      + ' (the received SDK policy gate sets them; this test needs the qualified SDK11 host)')
         scratch = Path(os.environ['EGP_DOTNET11_TEST_ROOT'])
         scratch.mkdir(parents=True, exist_ok=True)
         # Keep logs, received archive and extracted target after terminal result.
