@@ -16,6 +16,18 @@ Four checks, identical on both platforms:
 The platform adapter is the two functions ``current_user`` and ``filesystem``; nothing else
 differs. No environment variable takes part, so a child given the same file reaches the same
 answer as its parent.
+
+What the rule does and does not cover:
+
+- Tool paths (dotnet, a compiler, Python) are outside the root and are not checked here; only
+  the source, data and output paths handed to ``admit`` are. A runner that pins a tool does so
+  by hash.
+- A link is refused in a given path or in any of its parents, not somewhere beneath a given
+  folder. A folder that contains links passes; handing in one of those links does not.
+- A volume or virtual disk mounted into a container counts as a local disk (for example ext4
+  on Linux, a fixed drive on Windows); network and host-shared filesystems do not.
+
+One home has one owner: the unprivileged account that both builds and tests there.
 """
 import argparse
 import json
