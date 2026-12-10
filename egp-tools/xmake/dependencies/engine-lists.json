@@ -1104,7 +1104,6 @@
         "basisu_ssim.cpp",
         "basisu_uastc_enc.cpp",
         "basisu_uastc_hdr_4x4_enc.cpp",
-        "jpgd.cpp",
         "pvpngreader.cpp"
       ],
       "review_source": "modules/basis_universal/SCsub",
