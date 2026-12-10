@@ -17,11 +17,10 @@ def compiler_env(env, settings):
 
 
 def process_env(env):
-    # xmake refuses to run as root unless told to, and the editor warns. Builds should run unprivileged;
-    # these two keep a root build working where that is not set up yet.
+    # xmake refuses to run as root unless told to. Builds run as the unprivileged devbuild user; this keeps a
+    # root build working where that is not set up yet. The editor's running-as-root warning is never silenced.
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         env["XMAKE_ROOT"] = "y"
-        env["GODOT_SILENCE_ROOT_WARNING"] = "1"
     return env
 
 
