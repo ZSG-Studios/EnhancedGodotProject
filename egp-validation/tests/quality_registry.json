@@ -798,6 +798,37 @@
       ]
     },
     {
+      "id": "build-vendor-patches",
+      "owner": "EGP-AUDIT-BUILD",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-tools/xmake/dependencies/tests/test_vendor_patches.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/dependencies/tests/test_vendor_patches.py",
+        "egp-tools/xmake/dependencies/runner.py",
+        "egp-tools/xmake/dependencies/recipes/optional.py",
+        "egp-tools/xmake/dependencies/patches/fastnoise2/0001-no-warning-suppression.patch"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {},
+      "notes": [
+        "4 tests: a missing or changed patch fails, the recipe records each patch with its sha256, and the FastNoise2 patch removes every warning suppression from an isolated copy while the pinned checkout (egp-gde/gde-fastnoise2/FastNoise2) stays untouched. Needs git and that checkout; fails without them."
+      ]
+    },
+    {
       "id": "managed-array-dispose",
       "owner": "EGP-Verify",
       "kind": "product-runtime-gate",
