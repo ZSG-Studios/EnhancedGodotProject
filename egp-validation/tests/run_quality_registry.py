@@ -47,7 +47,9 @@ def read_registry(path):
     seen = set()
     for entry in data['entries']:
         require(isinstance(entry, dict), 'Entry must be an object')
-        require(set(entry) == {'id', 'owner', 'kind', 'platforms', 'argv', 'inputs', 'requirements', 'env'}, 'Unknown/missing entry fields')
+        require(set(entry) - {'notes'} == {'id', 'owner', 'kind', 'platforms', 'argv', 'inputs', 'requirements', 'env'}, 'Unknown/missing entry fields')
+        # Optional remarks for people, for example why a count differs by platform. They change nothing that runs.
+        require(isinstance(entry.get('notes', []), list) and all(isinstance(x, str) and x for x in entry.get('notes', [])), 'notes must be a list of nonempty strings')
         name = entry['id']
         require(isinstance(name, str) and IDENTIFIER.fullmatch(name) and name not in seen, 'Duplicate/invalid registry ID')
         seen.add(name)

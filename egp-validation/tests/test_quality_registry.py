@@ -107,6 +107,14 @@ if a.mode=='fail':sys.exit(23)
             else:self.entries[0]['env']={'BAD':'nul\x00value'}
             self.assertIsNone(self.run_registry(expected=2))
 
+    def test_optional_notes_accepted_and_malformed_notes_rejected(self):
+        self.entries[0]['notes']=['Counts differ by platform for a written reason.']
+        self.assertEqual(self.run_registry()['executed'],1)
+        for bad in ('one string',[''],[1],{'a':'b'}):
+            self.entries[0]['notes']=bad
+            self.output=self.root/'.egp-data'/('result-'+uuid.uuid4().hex)
+            self.assertIsNone(self.run_registry(expected=2))
+
     def test_wrong_host_or_platform_fails_not_skips(self):
         self.write_host(owner=host_identity.current_user()+'-someone-else')
         self.assertIsNone(self.run_registry(expected=2))
