@@ -1,4 +1,6 @@
 // Typed C# wrapper for the gde_box3d GDExtension (Box3DPhysicsServer3D & Box3DDirectSpaceState3D).
+#nullable enable
+
 using Godot;
 using Godot.Collections;
 using System;
@@ -115,31 +117,31 @@ namespace Gde
 
         // --- Native Box3D Joint APIs ---
 
-        public static void JointMakeDistance(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary options = null) =>
+        public static void JointMakeDistance(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary? options = null) =>
             Server.Call("joint_make_distance", joint, bodyA, frameA, bodyB, frameB, options ?? new Dictionary());
 
-        public static void JointMakeWeld(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary options = null) =>
+        public static void JointMakeWeld(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary? options = null) =>
             Server.Call("joint_make_weld", joint, bodyA, frameA, bodyB, frameB, options ?? new Dictionary());
 
-        public static void JointMakeMotor(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary options = null) =>
+        public static void JointMakeMotor(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary? options = null) =>
             Server.Call("joint_make_motor", joint, bodyA, frameA, bodyB, frameB, options ?? new Dictionary());
 
-        public static void JointMakeWheel(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary options = null) =>
+        public static void JointMakeWheel(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary? options = null) =>
             Server.Call("joint_make_wheel", joint, bodyA, frameA, bodyB, frameB, options ?? new Dictionary());
 
-        public static void JointMakeParallel(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary options = null) =>
+        public static void JointMakeParallel(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary? options = null) =>
             Server.Call("joint_make_parallel", joint, bodyA, frameA, bodyB, frameB, options ?? new Dictionary());
 
-        public static void JointMakeMotionLock(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary options = null) =>
+        public static void JointMakeMotionLock(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary? options = null) =>
             Server.Call("joint_make_motion_lock", joint, bodyA, frameA, bodyB, frameB, options ?? new Dictionary());
 
-        public static void JointMakeMover(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary options = null) =>
+        public static void JointMakeMover(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary? options = null) =>
             Server.Call("joint_make_mover", joint, bodyA, frameA, bodyB, frameB, options ?? new Dictionary());
 
-        public static void JointMakePogo(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary options = null) =>
+        public static void JointMakePogo(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary? options = null) =>
             Server.Call("joint_make_pogo", joint, bodyA, frameA, bodyB, frameB, options ?? new Dictionary());
 
-        public static void JointMakeTire(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary options = null) =>
+        public static void JointMakeTire(Rid joint, Rid bodyA, Transform3D frameA, Rid bodyB, Transform3D frameB, Dictionary? options = null) =>
             Server.Call("joint_make_tire", joint, bodyA, frameA, bodyB, frameB, options ?? new Dictionary());
 
         public static void JointSetConstraintTuning(Rid joint, float hertz, float dampingRatio) =>
@@ -212,7 +214,7 @@ namespace Gde
             float radius,
             Vector3 translation,
             uint collisionMask = uint.MaxValue,
-            Godot.Collections.Array<Rid> exclude = null) =>
+            Godot.Collections.Array<Rid>? exclude = null) =>
             spaceState.Call("cast_mover", origin, center1, center2, radius, translation, collisionMask, exclude ?? new Godot.Collections.Array<Rid>()).AsSingle();
 
         public static Godot.Collections.Array<Dictionary> CollideMover(
@@ -222,7 +224,7 @@ namespace Gde
             Vector3 center2,
             float radius,
             uint collisionMask = uint.MaxValue,
-            Godot.Collections.Array<Rid> exclude = null,
+            Godot.Collections.Array<Rid>? exclude = null,
             int maxPlanes = 16) =>
             spaceState.Call("collide_mover", origin, center1, center2, radius, collisionMask, exclude ?? new Godot.Collections.Array<Rid>(), maxPlanes).AsGodotArray<Dictionary>();
 

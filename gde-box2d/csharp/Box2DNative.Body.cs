@@ -1,3 +1,5 @@
+#nullable enable
+
 using Godot;
 using Godot.Collections;
 
@@ -8,7 +10,7 @@ namespace Gde
         // --- Body API ---
 
         /// <summary>Creates a body in <paramref name="worldId"/> and returns its packed <c>b2BodyId</c>.</summary>
-        public long BodyCreate(long worldId, Dictionary def = null) =>
+        public long BodyCreate(long worldId, Dictionary? def = null) =>
             Call("body_create", worldId, def ?? new Dictionary()).AsInt64();
 
         /// <summary>Destroys a body and its attached shapes and joints.</summary>

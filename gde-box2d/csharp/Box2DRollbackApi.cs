@@ -1,6 +1,8 @@
 // C# wrapper for the rollback half of the gde_box2d GDExtension (Box2DPhysicsServer2D).
 // The live server object is reached through the engine singleton, not ClassDB.Instantiate:
 // a second instance would own a second, empty physics world.
+#nullable enable
+
 using Godot;
 using System;
 
@@ -12,7 +14,7 @@ namespace Gde
         private Box2DRollbackApi(GodotObject native) : base(native) { }
 
         /// <summary>The live physics server, or null when the project's 2D physics engine is not Box2D.</summary>
-        public static Box2DRollbackApi GetInstance()
+        public static Box2DRollbackApi? GetInstance()
         {
             if (!Engine.HasSingleton("PhysicsServer2D"))
             {

@@ -2,6 +2,8 @@
 // Godot has no static C# bindings for GDExtension classes (they are reached through engine
 // base classes with dynamic calls). ClassDB-created objects are owned; existing objects
 // are borrowed, so disposing a view cannot invalidate another managed alias.
+#nullable enable
+
 using Godot;
 using System;
 
@@ -12,17 +14,20 @@ namespace Gde
     /// queues native deletion; allow the scene tree to drain before checking destruction.</remarks>
     public abstract class GdeObject : IDisposable
     {
+        private GodotObject? native;
+
         /// <summary>The native Godot object. Exposed for anything the wrapper does not cover.</summary>
-        public GodotObject Native { get; private set; }
+        /// <exception cref="ObjectDisposedException">The wrapper has been disposed.</exception>
+        public GodotObject Native => native ?? throw new ObjectDisposedException(GetType().FullName);
 
         private readonly bool ownsNative;
 
         protected GdeObject(string className)
         {
             using Variant instance = ClassDB.Instantiate(className);
-            Native = instance.As<GodotObject>();
+            native = instance.As<GodotObject>();
             ownsNative = true;
-            if (Native == null)
+            if (native == null)
             {
                 throw new InvalidOperationException(
                     $"GDExtension class '{className}' is not available. Is its extension enabled in the project?");
@@ -32,7 +37,7 @@ namespace Gde
         /// <summary>Borrows an existing object; disposing this wrapper leaves it alive.</summary>
         protected GdeObject(GodotObject native)
         {
-            Native = native;
+            this.native = native ?? throw new ArgumentNullException(nameof(native));
         }
 
         protected Variant Call(string method, params Variant[] args) => Native.Call(method, args);
@@ -64,9 +69,9 @@ namespace Gde
                 return;
             }
             IsDisposed = true;
-            if (ownsNative && GodotObject.IsInstanceValid(Native))
+            if (ownsNative && native != null && GodotObject.IsInstanceValid(native))
             {
-                if (Native is Node node)
+                if (native is Node node)
                 {
                     // Keep the binding alive until Godot deletes the native Node.
                     // This is safe during callbacks and also covers unattached Nodes.
@@ -77,10 +82,10 @@ namespace Gde
                 }
                 else
                 {
-                    Native.Dispose();
+                    native.Dispose();
                 }
             }
-            Native = null;
+            native = null;
         }
     }
 }

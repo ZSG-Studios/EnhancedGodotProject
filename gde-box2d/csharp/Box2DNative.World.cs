@@ -1,3 +1,5 @@
+#nullable enable
+
 using Godot;
 using Godot.Collections;
 
@@ -8,7 +10,7 @@ namespace Gde
         // --- World API ---
 
         /// <summary>Creates a standalone Box2D world and returns its packed <c>b2WorldId</c>.</summary>
-        public long WorldCreate(Dictionary def = null) =>
+        public long WorldCreate(Dictionary? def = null) =>
             Call("world_create", def ?? new Dictionary()).AsInt64();
 
         /// <summary>Destroys a Box2D world.</summary>
@@ -22,7 +24,7 @@ namespace Gde
             Call("world_step", worldId, timeStep, subStepCount);
 
         /// <summary>Collects debug draw primitives for the world into an array of command dictionaries.</summary>
-        public Array WorldDraw(long worldId, Dictionary options = null) =>
+        public Array WorldDraw(long worldId, Dictionary? options = null) =>
             Call("world_draw", worldId, options ?? new Dictionary()).AsGodotArray();
 
         /// <summary>Returns the bounding box of all shapes in the world.</summary>
@@ -41,31 +43,31 @@ namespace Gde
         public Array WorldGetJointEvents(long worldId) => Call("world_get_joint_events", worldId).AsGodotArray();
 
         /// <summary>Queries shapes overlapping an AABB relative to <paramref name="origin"/>.</summary>
-        public Dictionary WorldOverlapAabb(long worldId, Vector2 origin, Rect2 aabb, Dictionary filter = null, int maxResults = 64) =>
+        public Dictionary WorldOverlapAabb(long worldId, Vector2 origin, Rect2 aabb, Dictionary? filter = null, int maxResults = 64) =>
             Call("world_overlap_aabb", worldId, origin, aabb, filter ?? new Dictionary(), maxResults).AsGodotDictionary();
 
         /// <summary>Queries shapes overlapping a generic shape proxy relative to <paramref name="origin"/>.</summary>
-        public Dictionary WorldOverlapShape(long worldId, Vector2 origin, Dictionary proxy, Dictionary filter = null, int maxResults = 64) =>
+        public Dictionary WorldOverlapShape(long worldId, Vector2 origin, Dictionary proxy, Dictionary? filter = null, int maxResults = 64) =>
             Call("world_overlap_shape", worldId, origin, proxy, filter ?? new Dictionary(), maxResults).AsGodotDictionary();
 
         /// <summary>Casts a ray through the world and collects hits.</summary>
-        public Dictionary WorldCastRay(long worldId, Vector2 origin, Vector2 translation, Dictionary filter = null, int maxResults = 64) =>
+        public Dictionary WorldCastRay(long worldId, Vector2 origin, Vector2 translation, Dictionary? filter = null, int maxResults = 64) =>
             Call("world_cast_ray", worldId, origin, translation, filter ?? new Dictionary(), maxResults).AsGodotDictionary();
 
         /// <summary>Casts a ray through the world and returns the closest hit.</summary>
-        public Dictionary WorldCastRayClosest(long worldId, Vector2 origin, Vector2 translation, Dictionary filter = null) =>
+        public Dictionary WorldCastRayClosest(long worldId, Vector2 origin, Vector2 translation, Dictionary? filter = null) =>
             Call("world_cast_ray_closest", worldId, origin, translation, filter ?? new Dictionary()).AsGodotDictionary();
 
         /// <summary>Casts a shape proxy through the world and collects hits.</summary>
-        public Dictionary WorldCastShape(long worldId, Vector2 origin, Dictionary proxy, Vector2 translation, Dictionary filter = null, int maxResults = 64) =>
+        public Dictionary WorldCastShape(long worldId, Vector2 origin, Dictionary proxy, Vector2 translation, Dictionary? filter = null, int maxResults = 64) =>
             Call("world_cast_shape", worldId, origin, proxy, translation, filter ?? new Dictionary(), maxResults).AsGodotDictionary();
 
         /// <summary>Casts a capsule mover through the world and returns the safe fraction in [0, 1].</summary>
-        public float WorldCastMover(long worldId, Vector2 origin, Dictionary mover, Vector2 translation, Dictionary filter = null) =>
+        public float WorldCastMover(long worldId, Vector2 origin, Dictionary mover, Vector2 translation, Dictionary? filter = null) =>
             Call("world_cast_mover", worldId, origin, mover, translation, filter ?? new Dictionary()).AsSingle();
 
         /// <summary>Collides a capsule mover against the world and returns collision planes.</summary>
-        public Array WorldCollideMover(long worldId, Vector2 origin, Dictionary mover, Dictionary filter = null, int maxPlanes = 32) =>
+        public Array WorldCollideMover(long worldId, Vector2 origin, Dictionary mover, Dictionary? filter = null, int maxPlanes = 32) =>
             Call("world_collide_mover", worldId, origin, mover, filter ?? new Dictionary(), maxPlanes).AsGodotArray();
 
         /// <summary>Enables or disables body sleeping globally in the world.</summary>
