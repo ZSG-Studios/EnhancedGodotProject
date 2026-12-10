@@ -7,7 +7,8 @@
 PROJECT is the install prefix project directory (it contains addons/). FEED is the managed NuGet
 feed directory the addons were built from; its nuspecs supply the package metadata for the notices.
 
-The zip holds addons/** without build receipts, internal manifests and symbol files, the GNU license
+The zip holds addons/** without build receipts, internal manifests and symbol files (the Windows debug
+zip keeps the .pdb files beside its native DLLs, under addons/*/bin/windows/), the GNU license
 texts under LICENSES/ and a generated THIRD-PARTY-NOTICES.md. Packaging fails if the native library
 count differs from --expect-natives or if any bundled third-party managed assembly has no license
 text in the zip. Members are sorted and carry fixed timestamps and permissions, so the same inputs
@@ -57,7 +58,13 @@ def base(name):
     return name.rsplit("/", 1)[-1]
 
 
-def collect(project):
+def keeps_symbols(name, platform, mode):
+    """Only the Windows debug zip ships symbols: the .pdb files beside the native DLLs."""
+    return (platform == "windows" and mode == "debug" and name.lower().endswith(".pdb")
+            and name.startswith("addons/") and "/bin/windows/" in name)
+
+
+def collect(project, platform=None, mode=None):
     """Return ({zip name: bytes}, [dropped names]) for addons/** under the prefix."""
     addons = project / "addons"
     if not addons.is_dir():
@@ -67,7 +74,7 @@ def collect(project):
         if not p.is_file() or p.is_symlink():
             continue
         name = p.relative_to(project).as_posix()
-        if p.name in DROP_NAMES or p.name.lower().endswith(DROP_SUFFIXES):
+        if p.name in DROP_NAMES or (p.name.lower().endswith(DROP_SUFFIXES) and not keeps_symbols(name, platform, mode)):
             dropped.append(name)
         else:
             members[name] = p.read_bytes()
@@ -271,7 +278,7 @@ def package(prefix, feed, platform, mode, expect_natives, out, version="0.1.0"):
     for existing in (out, listing):
         if existing.exists():
             raise PackagingError(f"refusing to overwrite {existing.name}")
-    members, dropped = collect(prefix)
+    members, dropped = collect(prefix, platform, mode)
     native = natives(members, platform)
     if len(native) != expect_natives:
         raise PackagingError(f"native count {len(native)} != expected {expect_natives}: {[base(n) for n in native]}")
@@ -300,6 +307,7 @@ def package(prefix, feed, platform, mode, expect_natives, out, version="0.1.0"):
     return {"zip": out.name, "sha256": sha(data), "bytes": len(data), "entries": len(members), "platform": platform, "mode": mode,
             "manifest": listing.name,
             "natives": [base(n) for n in native], "dropped": dropped,
+            "symbols": sorted(base(n) for n in members if keeps_symbols(n, platform, mode)),
             "assemblies": [{k: r[k] for k in ("assembly", "package", "version", "license", "license_files")} for r in rows],
             "notices_sha256": sha(members[NOTICES]), "license_check": check["state"], "zlib": zlib.ZLIB_RUNTIME_VERSION}
 

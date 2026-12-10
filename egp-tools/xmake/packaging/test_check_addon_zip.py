@@ -104,6 +104,53 @@ class CheckAddonZip(unittest.TestCase):
         self.assertEqual(check_addon_zip.built_configuration(debug_dll + release_dll), "UNKNOWN")
         self.assertEqual(check_addon_zip.built_configuration(b"\x08\x01\x00\x03\x00\x00\x00\x00\x00"), "UNKNOWN")
 
+    def pe_with_codeview(self, pdb_path):
+        """A minimal PE32+ image whose debug directory holds one CodeView RSDS record naming pdb_path."""
+        import struct
+        data = bytearray(0x300)
+        data[0:2] = b"MZ"
+        struct.pack_into("<I", data, 0x3C, 0x40)
+        data[0x40:0x44] = b"PE\0\0"
+        struct.pack_into("<HH", data, 0x44, 0x8664, 1)          # machine, one section
+        struct.pack_into("<H", data, 0x54, 240)                 # size of the optional header
+        struct.pack_into("<H", data, 0x58, 0x20B)               # PE32+
+        struct.pack_into("<II", data, 0x58 + 112 + 6 * 8, 0x1000, 28)   # debug directory
+        struct.pack_into("<IIII", data, 0x58 + 240 + 8, 0x100, 0x1000, 0x100, 0x200)  # section: size, rva, raw size, raw pointer
+        struct.pack_into("<IIII", data, 0x200 + 12, 2, 24 + len(pdb_path) + 1, 0, 0x220)  # type 2 = CodeView
+        record = b"RSDS" + bytes(16) + struct.pack("<I", 1) + pdb_path.encode() + b"\0"
+        data[0x220:0x220 + len(record)] = record
+        return bytes(data)
+
+    def symbols_case(self, named="gde-box2d.windows.template_debug.x86_64.pdb", linux_release_extra=None):
+        pdb = "addons/gde_box2d/bin/windows/gde-box2d.windows.template_debug.x86_64.pdb"
+        dll = "addons/gde_box2d/bin/windows/gde-box2d.windows.template_debug.x86_64.dll"
+        self.expected.write_text(json.dumps(dict(EXPECTED, symbols={"only_in": ["windows-debug"], "must_match_codeview": True, "files": [pdb]})),
+                                 encoding="utf-8")
+        zips = [self.make("linux", "debug"), self.make("linux", "release", changed=linux_release_extra),
+                self.make("windows", "debug", changed={dll: self.pe_with_codeview("C:\\b\\out\\" + named), pdb: b"pdb"}),
+                self.make("windows", "release")]
+        return self.run_check(zips)
+
+    def test_symbols_ship_only_in_the_windows_debug_zip_and_match_codeview(self):
+        code, lines = self.symbols_case()
+        self.assertEqual((code, lines[-1]), (0, "ADDON ZIP CHECK: 16 of 16"), lines)
+        self.assertIn("     d windows debug gde-box2d.windows.template_debug.x86_64.dll codeview gde-box2d.windows.template_debug.x86_64.pdb OK", lines)
+        self.assertTrue(any(line.startswith("ok   b addons-windows-debug.zip: 7 paths, 7 expected (windows debug, 6 + 1 symbol files)") for line in lines))
+
+    def test_a_dll_naming_another_pdb_fails_d(self):
+        code, lines = self.symbols_case(named="other.pdb")
+        self.assertEqual(code, 1)
+        self.assertTrue(any(line.startswith("FAIL d addons-windows-debug.zip") for line in lines))
+        self.assertIn("     d windows debug gde-box2d.windows.template_debug.x86_64.dll codeview other.pdb FAIL, listed "
+                      "gde-box2d.windows.template_debug.x86_64.pdb", lines)
+
+    def test_a_symbol_file_in_another_zip_is_named(self):
+        code, lines = self.symbols_case(linux_release_extra={"addons/gde_box2d/bin/linux/x.debug": b"sym"})
+        self.assertEqual(code, 1)
+        self.assertTrue(any(line.strip() == "extra: addons/gde_box2d/bin/linux/x.debug (symbol file; symbols ship only in windows-debug)" for line in lines))
+        self.assertTrue(any(line.strip() == "dropped: addons/gde_box2d/bin/linux/x.debug must not ship (symbol file)" for line in lines))
+        self.assertEqual(check_addon_zip.codeview_pdb(b"MZ" + bytes(100))[0], None)
+
 
 if __name__ == "__main__":
     unittest.main()

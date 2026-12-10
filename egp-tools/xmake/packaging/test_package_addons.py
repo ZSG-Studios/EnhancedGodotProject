@@ -103,6 +103,25 @@ class PackageAddonsChecks(unittest.TestCase):
         self.assertNotIn(str(self.root).encode(), out.read_bytes() + b"".join(content.values()))
         self.assertNotIn(str(self.root), json.dumps(summary))
 
+    def test_windows_debug_keeps_the_pdb_beside_each_native_dll_only(self):
+        for name in ("gde_box2d/bin/windows/gde-box2d.windows.template_debug.x86_64.dll", "gde_box2d/bin/windows/gde-box2d.windows.template_debug.x86_64.pdb",
+                     "gde_litenet/bin/windows/gde-litenet.windows.template_debug.x86_64.dll", "gde_litenet/bin/windows/gde-litenet.windows.template_debug.x86_64.pdb"):
+            p = self.prefix / "addons" / name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"fixture:" + name.encode())
+        summary, out = self.run_package(platform="windows", mode="debug")
+        with zipfile.ZipFile(out) as z:
+            names = set(z.namelist())
+        self.assertEqual(summary["symbols"], ["gde-box2d.windows.template_debug.x86_64.pdb", "gde-litenet.windows.template_debug.x86_64.pdb"])
+        self.assertIn("addons/gde_box2d/bin/windows/gde-box2d.windows.template_debug.x86_64.pdb", names)
+        self.assertNotIn("addons/gde_litenet/managed/GodotLiteNet.pdb", names)
+        self.assertIn("addons/gde_litenet/managed/GodotLiteNet.pdb", summary["dropped"])
+        for name in ("gde_box2d/bin/windows/gde-box2d.windows.template_debug.x86_64.dll", "gde_litenet/bin/windows/gde-litenet.windows.template_debug.x86_64.dll"):
+            (self.prefix / "addons" / name).rename(self.prefix / "addons" / name.replace("debug", "release"))
+        summary, out = self.run_package(platform="windows", mode="release")
+        self.assertEqual(summary["symbols"], [])
+        self.assertIn("addons/gde_box2d/bin/windows/gde-box2d.windows.template_debug.x86_64.pdb", summary["dropped"])
+
     def test_native_count_is_asserted(self):
         with self.assertRaisesRegex(PackagingError, "native count 2 != expected 3"):
             self.run_package(expect=3)

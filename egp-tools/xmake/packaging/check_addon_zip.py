@@ -7,18 +7,24 @@ Each ZIP has its manifest beside it, ZIP.manifest.json, written by package_addon
 contents file is egp-validation/tests/expected/addon-zip-contents.json: "files" is the expected path
 list with the placeholders <plat> and <native:MODULE>, "native_name" gives the real library name per
 platform, and "differs_by_mode" / "differs_by_platform" list the path patterns whose bytes may differ.
+"symbols" lists the symbol files (literal paths) that ship only in the zips named in "only_in"
+("<platform>-<mode>"); with "must_match_codeview" each native DLL of such a zip must name its listed
+PDB in its CodeView (RSDS) debug record.
 
 One line per result:
   a  per zip: the zip's files equal its manifest by path, size and sha256;
-  b  per zip: the manifest's paths equal the expected list for its platform and mode;
+  b  per zip: the manifest's paths equal the expected list for its platform and mode, plus the symbol
+     files where the zip is in "symbols"."only_in"; a symbol file in any other zip is named as such;
   d  per zip: each descriptor has exactly one [libraries] line, for the zip's platform and mode,
      naming its own native; each addon with a native carries the godot-cpp licence text; no build
-     receipt, provenance or symbol file; no C# source with a CR byte; each assembly in "built_per_mode"
+     receipt or provenance file; no symbol file (.pdb, .debug, .dbg) but the listed ones of a zip in
+     "symbols"."only_in", where each native DLL's CodeView record must name its listed PDB (one line per
+     DLL); no C# source with a CR byte; each assembly in "built_per_mode"
      is built in the configuration named for the zip's mode (one line per assembly, read from its
      DebuggableAttribute), so a Debug assembly in a release zip cannot pass;
   c  per pair of manifests: debug against release of one platform, every path not in
      "differs_by_mode" has one sha256; Linux against Windows in one mode, every path not in
-     "differs_by_platform" has one sha256.
+     "differs_by_platform" has one sha256. Symbol files exist in one zip only and are not compared.
 A release has four zips, so sixteen results: four each of a, b, c and d. A pair whose zips were not both
 given is printed as NOT RUN and is not a pass. Every difference is named on its own line, with both
 hashes where two files differ. Last line: "ADDON ZIP CHECK: n of m". Exit 0 only when n equals m.
@@ -35,6 +41,7 @@ PLATFORMS = ("linux", "windows")
 MODES = ("debug", "release")
 DROPPED_NAMES = ("xmake-install-receipt.json", "xmake-shared-receipt.json", "friflo-provenance.json")
 DROPPED_SUFFIXES = ("composed-profile.json", ".pdb", ".debug", ".dbg", ".snupkg")
+SYMBOL_SUFFIXES = (".pdb", ".debug", ".dbg")
 SHOWN = 20  # lines of detail printed per result; the rest is counted
 DEBUGGING_MODES = {0x107: "Debug", 0x2: "Release"}  # DebuggableAttribute values that name a build configuration
 
@@ -48,6 +55,49 @@ def real_path(pattern, expected, platform, mode):
         native = expected["native_name"][platform].replace("<mod>", path[start + len("<native:"):end]).replace("<mode>", mode)
         path = path[:start] + native + path[end + 1:]
     return path
+
+
+def symbol_files(expected, platform, mode):
+    """The symbol files a zip of this platform and mode must hold; empty for every other zip."""
+    symbols = expected.get("symbols") or {}
+    return list(symbols.get("files", [])) if f"{platform}-{mode}" in symbols.get("only_in", []) else []
+
+
+def codeview_pdb(data):
+    """The PDB path a PE image's CodeView (RSDS) debug record names, or a reason it names none."""
+    import struct
+    try:
+        if data[:2] != b"MZ":
+            return None, "not a PE image"
+        pe = struct.unpack_from("<I", data, 0x3C)[0]
+        if data[pe:pe + 4] != b"PE\0\0":
+            return None, "not a PE image"
+        sections, optional_size = struct.unpack_from("<H", data, pe + 6)[0], struct.unpack_from("<H", data, pe + 20)[0]
+        optional = pe + 24
+        magic = struct.unpack_from("<H", data, optional)[0]
+        directories = optional + {0x20B: 112, 0x10B: 96}.get(magic, -1)
+        if directories < optional:
+            return None, f"unknown optional header magic {magic:#x}"
+        rva, size = struct.unpack_from("<II", data, directories + 6 * 8)
+        if not rva or not size:
+            return None, "no debug directory"
+        table = optional + optional_size
+        offset = None
+        for i in range(sections):
+            virtual_size, virtual_address, raw_size, raw_pointer = struct.unpack_from("<IIII", data, table + 40 * i + 8)
+            if virtual_address <= rva < virtual_address + max(virtual_size, raw_size):
+                offset = raw_pointer + rva - virtual_address
+                break
+        if offset is None:
+            return None, "debug directory is in no section"
+        for entry in range(size // 28):
+            kind, _, _, pointer = struct.unpack_from("<IIII", data, offset + 28 * entry + 12)
+            if kind == 2 and data[pointer:pointer + 4] == b"RSDS":
+                end = data.index(b"\0", pointer + 24)
+                return data[pointer + 24:end].decode("utf-8", "replace"), None
+        return None, "no CodeView RSDS record"
+    except (struct.error, ValueError) as error:
+        return None, f"unreadable PE image ({error})"
 
 
 def may_differ(pattern, patterns):
@@ -90,15 +140,25 @@ def check_names(zip_path, listing, expected):
     """b: the manifest's paths against the expected list. Returns (ok, {expected pattern: sha256})."""
     platform, mode = listing["platform"], listing["mode"]
     wanted = {real_path(pattern, expected, platform, mode): pattern for pattern in expected["files"]}
+    base_count = len(wanted)
+    symbols = symbol_files(expected, platform, mode)
+    wanted.update({name: name for name in symbols})
+    every_symbol = set((expected.get("symbols") or {}).get("files", []))
     recorded = {f["path"]: f["sha256"] for f in listing["files"]}
     details = [f"missing: {name}" for name in sorted(set(wanted) - set(recorded))]
-    details += [f"extra: {name}" for name in sorted(set(recorded) - set(wanted))]
-    if len(wanted) != expected["files_per_zip"]:
-        details.append(f"expected file is inconsistent: {len(wanted)} paths listed, files_per_zip {expected['files_per_zip']}")
+    for name in sorted(set(recorded) - set(wanted)):
+        if name.lower().endswith(SYMBOL_SUFFIXES):
+            where = ", ".join((expected.get("symbols") or {}).get("only_in", [])) or "no zip"
+            details.append(f"extra: {name} (symbol file; symbols ship only in {where})")
+        else:
+            details.append(f"extra: {name}")
+    if base_count != expected["files_per_zip"] or len(symbols) != len(set(symbols)) or (set(symbols) - every_symbol):
+        details.append(f"expected file is inconsistent: {base_count} paths listed, files_per_zip {expected['files_per_zip']}")
     natives = sum(1 for pattern in expected["files"] if "<native:" in pattern and real_path(pattern, expected, platform, mode) in recorded)
     if natives != expected["natives_per_zip"]:
         details.append(f"natives: {natives} of {expected['natives_per_zip']}")
-    ok = report(not details, "b", zip_path.name, f"{len(recorded)} paths, {len(wanted)} expected ({platform} {mode})", details)
+    shown = f"{len(wanted)} expected ({platform} {mode}" + (f", {base_count} + {len(symbols)} symbol files)" if symbols else ")")
+    ok = report(not details, "b", zip_path.name, f"{len(recorded)} paths, {shown}", details)
     return ok, {pattern: recorded[name] for name, pattern in wanted.items() if name in recorded}
 
 
@@ -170,10 +230,24 @@ def check_content(zip_path, listing, expected):
             details.append(f"descriptors: {len(descriptors)} of {expected['natives_per_zip']}")
         if len(licences) > 1:
             details.append(f"licence: the godot-cpp licence copies have {len(licences)} different texts")
+        symbols = symbol_files(expected, platform, mode)
+        if symbols and (expected.get("symbols") or {}).get("must_match_codeview"):
+            for name in sorted(n for n in names if n.endswith(".dll") and f"/bin/{platform}/" in n):
+                folder = name.rsplit("/", 1)[0] + "/"
+                listed = [s for s in symbols if s.startswith(folder) and "/" not in s[len(folder):]]
+                pdb, problem = codeview_pdb(archive.read(name))
+                named = pdb.replace("\\", "/").rsplit("/", 1)[-1] if pdb else None
+                ok = len(listed) == 1 and named == listed[0].rsplit("/", 1)[-1]
+                print(f"     d {platform} {mode} {name.rsplit('/', 1)[-1]} codeview {named or problem} "
+                      + ("OK" if ok else "FAIL, listed " + (", ".join(s.rsplit('/', 1)[-1] for s in listed) or "no PDB in its folder")))
+                if not ok:
+                    details.append(f"codeview: {name} names {named or problem}; listed {', '.join(listed) or 'none'}")
         for name in names:
             base = name.rsplit("/", 1)[-1]
+            if name in symbols:
+                continue
             if base in DROPPED_NAMES or base.lower().endswith(DROPPED_SUFFIXES):
-                details.append(f"dropped: {name} must not ship")
+                details.append(f"dropped: {name} must not ship" + (" (symbol file)" if base.lower().endswith(SYMBOL_SUFFIXES) else ""))
             if name.endswith(".cs") and b"\r" in archive.read(name):
                 details.append(f"line endings: {name} contains a CR byte")
     return report(not details, "d", zip_path.name, f"{len(descriptors)} descriptors, licence copies, dropped files, C# line endings", details)
