@@ -59,7 +59,10 @@ see (IL2071). It adds no suppression.
   `SchemaUtils.IsReflectionRegistrationSupported`, a feature guard for both
   attributes (`[FeatureGuard]`, with `[FeatureSwitchDefinition]`
   `Friflo.Engine.ECS.RegisterTypesByReflection`). The guard is false without
-  dynamic code. `TrimmingAttributes.cs` gains polyfills of the two .NET 9
+  dynamic code. Like the feature guards in the .NET libraries, it is an
+  auto-property that reads the switch once; the trimmer replaces it with the
+  switch value an app sets, so a trimmed app that is not NativeAOT sets the
+  switch to false. `TrimmingAttributes.cs` gains polyfills of the two .NET 9
   attributes for older targets.
 - **Behaviour**: unchanged where dynamic code is supported. On NativeAOT, an
   indexed component registered with `RegisterComponent<T>()` instead of

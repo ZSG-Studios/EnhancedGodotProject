@@ -485,7 +485,7 @@ index b9446a9..7ff3965 100644
 \ No newline at end of file
 +}
 diff --git a/src/ECS/Base/SchemaUtils.cs b/src/ECS/Base/SchemaUtils.cs
-index 78c8be0..5a7b2ef 100644
+index 78c8be0..5743a53 100644
 --- a/src/ECS/Base/SchemaUtils.cs
 +++ b/src/ECS/Base/SchemaUtils.cs
 @@ -6,6 +6,8 @@ using System.Collections.Generic;
@@ -497,7 +497,7 @@ index 78c8be0..5a7b2ef 100644
  
  // ReSharper disable UseCollectionExpression
  // ReSharper disable once CheckNamespace
-@@ -13,25 +15,40 @@ namespace Friflo.Engine.ECS;
+@@ -13,25 +15,42 @@ namespace Friflo.Engine.ECS;
  
  internal static class SchemaUtils
  {
@@ -515,9 +515,8 @@ index 78c8be0..5a7b2ef 100644
 +
 +    /// <summary>
 +    /// True when component, tag and script types are found by reflection in the loaded assemblies.<br/>
-+    /// False in apps without dynamic code (NativeAOT) and in trimmed apps: they register their types with
-+    /// <see cref="NativeAOT"/>. An app can turn reflection off with the runtime switch
-+    /// <c>Friflo.Engine.ECS.RegisterTypesByReflection</c> = false.
++    /// False in apps without dynamic code (NativeAOT) and in apps that set the runtime switch
++    /// <c>Friflo.Engine.ECS.RegisterTypesByReflection</c> to false: they register their types with <see cref="NativeAOT"/>.
 +    /// </summary>
 +#if NETSTANDARD2_1
 +    // Unity loads the netstandard2.1 assembly and registers types by reflection, also with IL2CPP.
@@ -526,10 +525,13 @@ index 78c8be0..5a7b2ef 100644
 +        Platform.IsUnityRuntime || System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported;
 +#else
 +    // Android does not require AOT. No need to register components via: new NativeAOT()
++    // An auto-property, like the feature guards in the .NET libraries: the switch is read once, and the trimmer
++    // replaces the property with the switch value an app sets. A trimmed app that is not NativeAOT sets
++    // the switch to false and registers its types with NativeAOT.
 +    [FeatureSwitchDefinition(ReflectionRegistrationSwitch)]
 +    [FeatureGuard(typeof(RequiresUnreferencedCodeAttribute))]
 +    [FeatureGuard(typeof(RequiresDynamicCodeAttribute))]
-+    internal static bool IsReflectionRegistrationSupported =>
++    internal static bool IsReflectionRegistrationSupported { get; } =
 +        System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported &&
 +        (!AppContext.TryGetSwitch(ReflectionRegistrationSwitch, out bool enabled) || enabled);
 +#endif
@@ -552,7 +554,7 @@ index 78c8be0..5a7b2ef 100644
      private static EntitySchema RegisterTypes()
      {
          var assemblyLoader  = new AssemblyLoader();
-@@ -54,7 +71,7 @@ internal static class SchemaUtils
+@@ -54,7 +73,7 @@ internal static class SchemaUtils
          return new EntitySchema(dependants, schemaTypes);
      }
      
@@ -561,7 +563,7 @@ index 78c8be0..5a7b2ef 100644
          where T : struct, IComponent
      {
          string componentKey;
-@@ -64,10 +81,10 @@ internal static class SchemaUtils
+@@ -64,10 +83,10 @@ internal static class SchemaUtils
          } else {
              componentKey = GetComponentKey(type);
          }
@@ -574,7 +576,7 @@ index 78c8be0..5a7b2ef 100644
          where T : struct, IRelation
      {
          string componentKey;
-@@ -77,7 +94,7 @@ internal static class SchemaUtils
+@@ -77,7 +96,7 @@ internal static class SchemaUtils
          } else {
              componentKey = GetComponentKey(type);
          }
