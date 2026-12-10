@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import types
@@ -140,15 +141,34 @@ class ProjectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "escapes project"):
             self.plan()
 
+    def junction_outside(self, folder):
+        """Windows: move a folder outside the prefix and leave a directory junction to it, which needs no
+        privilege (a symbolic link does, and the build environments do not grant it)."""
+        outside = self.root / ("outside-" + folder.name)
+        shutil.move(str(folder), str(outside))
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(folder), str(outside)], check=True, capture_output=True)
+        self.assertTrue(folder.resolve() == outside.resolve() and not folder.resolve().is_relative_to(self.prefix.resolve()))
+
     def test_library_symlink_escape(self):
-        outside = self.root / self.libraries["release"].name
-        outside.write_bytes(self.libraries["release"].read_bytes())
-        self.libraries["release"].unlink()
-        self.libraries["release"].symlink_to(outside)
+        if os.name == "nt":
+            # The library's folder is a junction to a copy outside the prefix.
+            self.junction_outside(self.libraries["release"].parent)
+        else:
+            outside = self.root / self.libraries["release"].name
+            outside.write_bytes(self.libraries["release"].read_bytes())
+            self.libraries["release"].unlink()
+            self.libraries["release"].symlink_to(outside)
         with self.assertRaisesRegex(ValueError, "Missing/escaping"):
             self.plan()
 
     def test_receipt_symlink_escape(self):
+        if os.name == "nt":
+            # A junction can only redirect the receipt's folder, which also holds the descriptor's folder, so
+            # the descriptor check refuses first: nothing outside the prefix is read either way.
+            self.junction_outside(self.addon)
+            with self.assertRaisesRegex(ValueError, "escapes prefix"):
+                self.plan()
+            return
         outside = self.root / "receipt.json"
         outside.write_bytes(self.receipt.read_bytes())
         self.receipt.unlink()
