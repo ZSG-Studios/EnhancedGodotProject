@@ -75,11 +75,15 @@ class HostIdentity(unittest.TestCase):
         self.refused('unreadable')
 
     def test_refuses_linked_path(self):
+        # A symbolic link on Linux; on Windows a directory junction, the link any account may create
+        # (a symbolic link there needs SeCreateSymbolicLinkPrivilege, which the build account lacks).
         link = self.root / 'link'
-        try:
+        (self.root / 'data').mkdir(exist_ok=True)
+        if os.name == 'nt':
+            import _winapi
+            _winapi.CreateJunction(str(self.root / 'data'), str(link))
+        else:
             link.symlink_to(self.root / 'data', target_is_directory=True)
-        except OSError:
-            self.skipTest('this account may not create links')
         self.refused('Linked path refused', [link / 'x'])
 
     def test_refuses_remote_filesystem(self):
