@@ -710,6 +710,37 @@
         "artifacts": []
       },
       "env": {}
+    },
+    {
+      "id": "managed-array-dispose",
+      "owner": "EGP-Verify",
+      "kind": "product-runtime-gate",
+      "platforms": [
+        "linux"
+      ],
+      "argv": [
+        "{python}",
+        "-I",
+        "-B",
+        "{source}/egp-validation/managed-array-dispose/run.py",
+        "--request",
+        "{artifact:array-dispose-request}",
+        "--output",
+        "{output}/run"
+      ],
+      "inputs": [
+        "egp-validation/managed-array-dispose/run.py",
+        "egp-validation/managed-array-dispose/ArrayDisposeProbe.cs"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": [
+          "array-dispose-request"
+        ]
+      },
+      "env": {}
     }
   ]
 }
