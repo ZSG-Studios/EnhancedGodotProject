@@ -90,6 +90,9 @@ def parser():
                    help="release, debug, templates: build into an output root an earlier build used, reusing its xmake "
                         "cache and objects (receipt: cold: incremental, and the receipt it builds on); without it a used "
                         "root is refused")
+    p.add_argument("--keep-going", action="store_true",
+                   help="release, debug: when the engine fails to compile, build each vendor library and each part of "
+                        "the engine's own sources on its own, so one run shows every part's errors; the stage still fails")
     p.add_argument("--warnings", choices=["report", "enforce"], default="report",
                    help="report: count distinct warnings per stage and in the end line; "
                         "enforce: also fail the build when any warning is left")

@@ -131,6 +131,52 @@ class Build:
     def xmake_build(self, receipt, env, jobs, target, *flags):
         return self.run(receipt, env, ["xmake", "build", *self.SHOW_ALL_WARNINGS, *flags, f"-j{jobs}", target])
 
+    @staticmethod
+    def vendor_targets(shown):
+        """The egp-engine-vendor-* targets in the deps of `xmake show -t egp-engine` output."""
+        return sorted(set(re.findall(r"-> (egp-engine-vendor-[\w.+-]+)", re.sub(r"\x1b\[[0-9;]*m", "", shown))))
+
+    @staticmethod
+    def source_parts(source):
+        """The engine's own C and C++ sources split by folder, as (label, [patterns relative to `source`]): each top
+        folder's own files, then each of its subfolders with everything under it. thirdparty/ is left out: the vendor
+        targets build it."""
+        def patterns(base, files, deep):
+            suffixes = sorted({f.suffix for f in files if f.suffix in (".c", ".cpp")})
+            return [f"{base}/{'**' if deep else '*'}{suffix}" for suffix in suffixes]
+
+        parts = []
+        for top in sorted(p for p in source.iterdir() if p.is_dir() and p.name != "thirdparty"):
+            own = patterns(top.name, [f for f in top.iterdir() if f.is_file()], False)
+            if own:
+                parts.append((f"{top.name}/*", own))
+            for sub in sorted(p for p in top.iterdir() if p.is_dir()):
+                deep = patterns(f"{top.name}/{sub.name}", [f for f in sub.rglob("*") if f.is_file()], True)
+                if deep:
+                    parts.append((f"{top.name}/{sub.name}/**", deep))
+        return parts
+
+    def keep_going(self, receipt, env, out, mode, jobs):
+        """After a failed engine build, with --keep-going: xmake stops at its first failed job, so this builds each
+        vendor library, then each part of the engine's own sources (source_parts), on its own; one run then shows
+        the errors of every part. Only out-of-date objects compile. It reports, and decides nothing: the native
+        step fails all the same. Returns the parts that failed."""
+        shown = subprocess.run([self.tool(env)("xmake"), "show", "-t", "egp-engine"], cwd=str(self.src),
+                               env=self.spawn(env), capture_output=True, text=True, errors="replace",
+                               stdin=subprocess.DEVNULL)
+        vendors = self.vendor_targets(shown.stdout)
+        source = self.engine_bin(out, mode).parent / "source"
+        relative = Path(os.path.relpath(source, self.src)).as_posix()
+        parts = self.source_parts(source) if source.is_dir() else []
+        failed = [name for name in vendors if self.xmake_build(receipt, env, jobs, name, "--shallow") != 0]
+        for label, patterns in parts:
+            files = ":".join(f"{relative}/{pattern}" for pattern in patterns)
+            if self.xmake_build(receipt, env, jobs, "egp-engine", "--shallow", f"--files={files}") != 0:
+                failed.append(label)
+        receipt.add(f"keep-going: built {len(vendors)} vendor libraries (xmake show exit {shown.returncode}) and "
+                    f"{len(parts)} parts of the engine's own sources one by one; failed: {', '.join(failed) or 'none'}")
+        return failed
+
     # ---- layout ----------------------------------------------------------------------------------------
 
     def managed(self, out, mode):
@@ -295,6 +341,8 @@ class Build:
         # The exit codes decide, not only the file: a build reusing an output root (--incremental) still has the
         # earlier build's editor when this one fails to compile.
         codes = [self.xmake_configure(receipt, env, out, mode), self.xmake_build(receipt, env, count, "egp-engine")]
+        if codes[0] == 0 and codes[1] != 0 and self.s.keep_going:
+            self.keep_going(receipt, env, out, mode, count)
         self.need(receipt, "native", codes == [0, 0], f"configure and build exit codes {codes}")
         self.need(receipt, "native", native.is_file())
         version = self.editor_version(native, env)

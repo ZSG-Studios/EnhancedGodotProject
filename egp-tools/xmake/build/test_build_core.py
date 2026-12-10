@@ -22,7 +22,7 @@ ADAPTER_NAMES = ["NAME", "ARCH", "XMAKE_GLOBAL_DIR", "DOTNET_HOME_DIR", "MAX_OUT
 def settings(tmp, **more):
     values = dict(src=str(tmp / "src"), logs=str(tmp / "logs"), out_release=str(tmp / "r"), out_debug=str(tmp / "d"),
                   jobs=None, path_prepend=None, dotnet_root=None, vcvars=None, git="git", preflight=None,
-                  ignore_dirty=None, warnings_target=None, pkg=None, release_tools=None, release_version=None, peer_package=None, private_patterns=None, incremental=False, name="t")
+                  ignore_dirty=None, warnings_target=None, pkg=None, release_tools=None, release_version=None, peer_package=None, private_patterns=None, incremental=False, keep_going=False, name="t")
     values.update(more)
     return types.SimpleNamespace(**values)
 
@@ -228,6 +228,23 @@ class SummaryTests(unittest.TestCase):
             lines = summary.read_text().splitlines()
             self.assertTrue(lines[0].startswith("== release: started"))
             self.assertTrue(lines[-1].startswith("STAGE RELEASE FAILED not started: cold build refused"))
+
+    def test_keep_going_splits_the_engine_into_vendor_targets_and_source_folders(self):
+        shown = ("\x1b[1mdeps:\x1b[0m\n  -> egp-engine-generated -> ./egp-engine/xmake.lua:101\n"
+                 "  -> \x1b[2megp-engine-vendor-sdl\x1b[0m\n  -> egp-engine-vendor-basis-universal\n"
+                 "  -> egp-engine-vendor-sdl\n")
+        self.assertEqual(core.Build.vendor_targets(shown), ["egp-engine-vendor-basis-universal", "egp-engine-vendor-sdl"])
+        with tempfile.TemporaryDirectory() as t:
+            source = Path(t)
+            for name in ("main/main.cpp", "core/math/aabb.cpp", "core/io/zip/x.c", "core/io/y.cpp", "core/z.h",
+                         "editor/icons/a.svg", "thirdparty/sdl/s.c", "modules/jolt/j.cpp"):
+                (source / name).parent.mkdir(parents=True, exist_ok=True)
+                (source / name).write_text("")
+            self.assertEqual(core.Build.source_parts(source), [
+                ("core/io/**", ["core/io/**.c", "core/io/**.cpp"]),
+                ("core/math/**", ["core/math/**.cpp"]),
+                ("main/*", ["main/*.cpp"]),
+                ("modules/jolt/**", ["modules/jolt/**.cpp"])])
 
     def test_a_used_root_is_reused_only_with_incremental(self):
         with tempfile.TemporaryDirectory() as tmp:
