@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Box default physics check: a project at DEFAULT physics with the Box addons runs on Box.
+"""Box default physics check: a project at DEFAULT physics with the Box addons runs on Jolt.
 
 The project leaves physics/2d/physics_engine and physics/3d/physics_engine at DEFAULT and gets
 the Box2D and Box3D addons from the built addon prefix, the way a user installs them. The editor
 imports it once (its first start) and then runs the scene <repeats> times. Every start must have
 exit 0 and no "Falling back to dummy PhysicsServer" line and no ERROR line; every run must also
-report Box2DPhysicsServer2D and Box3DPhysicsServer3D as the active servers, with a body that holds
-the shape added to it (the dummy servers report none). Headless, dummy renderer: no window.
+report the built-in JoltPhysicsServer2D and JoltPhysicsServer3D as the active servers (they outrank
+the addons' servers), with a body that holds the shape added to it (the dummy servers report none). Headless, dummy renderer: no window.
 Exit 0 means pass.
 """
 import re
@@ -20,7 +20,7 @@ import editor_check
 FILES = ('project.godot', 'main.tscn', 'BoxDefaultPhysics.cs', 'BoxDefaultPhysics.csproj')
 ADDONS = ('gde_box2d', 'gde_box3d')
 FALLBACK = 'Falling back to dummy PhysicsServer'
-SENTINEL = 'EGP_BOX_DEFAULT_PHYSICS server2d=Box2DPhysicsServer2D server3d=Box3DPhysicsServer3D passed=4 failed=0'
+SENTINEL = 'EGP_BOX_DEFAULT_PHYSICS server2d=JoltPhysicsServer2D server3d=JoltPhysicsServer3D passed=4 failed=0'
 BAD = r'^\s*ERROR:|FATAL|Unhandled exception|' + FALLBACK
 DECIDING = BAD + r'|EGP_BOX_DEFAULT_PHYSICS|BOX_DEFAULT_CHECK|\.NET location|Framework:'
 
@@ -37,7 +37,7 @@ def reasons(code, text, run):
     if errors:
         found.append('%d ERROR line(s)' % len(errors))
     if run and SENTINEL not in text:
-        found.append('result line missing or not Box on both servers')
+        found.append('result line missing or not Jolt on both servers')
     return found
 
 

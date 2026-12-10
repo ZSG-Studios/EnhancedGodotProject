@@ -2,7 +2,10 @@ using System;
 using Godot;
 
 // The project leaves physics/2d and physics/3d/physics_engine at DEFAULT and has the Box2D and
-// Box3D addons installed. The active servers must then be Box2D and Box3D, and they must work.
+// Box3D addons installed. DEFAULT must still resolve to the built-in Jolt Physics servers (they
+// register at a higher priority than any addon), and they must work. The "PhysicsServer2D" and
+// "PhysicsServer3D" singletons are thread-safe wrappers; the Jolt servers themselves are the
+// "JoltPhysicsServer2D" and "JoltPhysicsServer3D" singletons.
 public partial class BoxDefaultPhysics : Node
 {
     private int passed, failed;
@@ -15,10 +18,10 @@ public partial class BoxDefaultPhysics : Node
 
     public override void _Ready()
     {
-        string server2D = Engine.GetSingleton("PhysicsServer2D")?.GetClass() ?? "none";
-        string server3D = Engine.GetSingleton("PhysicsServer3D")?.GetClass() ?? "none";
-        Check("server-2d-is-box2d", server2D == "Box2DPhysicsServer2D");
-        Check("server-3d-is-box3d", server3D == "Box3DPhysicsServer3D");
+        string server2D = Engine.HasSingleton("JoltPhysicsServer2D") ? Engine.GetSingleton("JoltPhysicsServer2D").GetClass() : "none";
+        string server3D = Engine.HasSingleton("JoltPhysicsServer3D") ? Engine.GetSingleton("JoltPhysicsServer3D").GetClass() : "none";
+        Check("server-2d-is-jolt", server2D == "JoltPhysicsServer2D");
+        Check("server-3d-is-jolt", server3D == "JoltPhysicsServer3D");
 
         // The dummy servers report no shapes; a working server reports the one added.
         Rid space2D = PhysicsServer2D.SpaceCreate();
@@ -30,7 +33,7 @@ public partial class BoxDefaultPhysics : Node
             PhysicsServer2D.BodySetSpace(body2D, space2D);
             PhysicsServer2D.ShapeSetData(shape2D, 4.0f);
             PhysicsServer2D.BodyAddShape(body2D, shape2D, Transform2D.Identity);
-            Check("box2d-body-holds-shape", PhysicsServer2D.BodyGetShapeCount(body2D) == 1);
+            Check("jolt2d-body-holds-shape", PhysicsServer2D.BodyGetShapeCount(body2D) == 1);
         }
         finally
         {
@@ -48,7 +51,7 @@ public partial class BoxDefaultPhysics : Node
             PhysicsServer3D.BodySetSpace(body3D, space3D);
             PhysicsServer3D.ShapeSetData(shape3D, 0.5f);
             PhysicsServer3D.BodyAddShape(body3D, shape3D, Transform3D.Identity);
-            Check("box3d-body-holds-shape", PhysicsServer3D.BodyGetShapeCount(body3D) == 1);
+            Check("jolt3d-body-holds-shape", PhysicsServer3D.BodyGetShapeCount(body3D) == 1);
         }
         finally
         {

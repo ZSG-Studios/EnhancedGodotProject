@@ -931,7 +931,57 @@
       },
       "env": {},
       "notes": [
-        "A project at DEFAULT physics with the Box2D and Box3D addons installed must run on Box: both servers Box, a body holds its shape, 0 \"Falling back to dummy PhysicsServer\" lines in every start including the first."
+        "A project at DEFAULT physics with the Box2D and Box3D addons installed must still run on the built-in Jolt Physics servers (PLAN-B P12): JoltPhysicsServer2D and JoltPhysicsServer3D singletons, a body holds its shape, 0 \"Falling back to dummy PhysicsServer\" lines in every start including the first."
+      ]
+    },
+    {
+      "id": "physics-2d",
+      "owner": "EGP-Core",
+      "kind": "product-runtime-gate",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-I",
+        "-B",
+        "{source}/egp-validation/physics-2d/run.py",
+        "--editor",
+        "{artifact:editor}",
+        "--feed",
+        "{artifact:sdk-feed}",
+        "--dotnet",
+        "{dotnet}",
+        "--output",
+        "{output}/run",
+        "--host",
+        "{host}"
+      ],
+      "inputs": [
+        "egp-validation/physics-2d/run.py",
+        "egp-validation/tests/editor_check.py",
+        "egp-validation/tests/host_identity.py",
+        "egp-validation/tests/process_group.py",
+        "egp-validation/physics-2d/project.godot",
+        "egp-validation/physics-2d/main.tscn",
+        "egp-validation/physics-2d/Physics2DFixture.cs",
+        "egp-validation/physics-2d/CountingBody.cs",
+        "egp-validation/physics-2d/Physics2DFixture.csproj"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "dotnet"
+        ],
+        "artifacts": [
+          "editor",
+          "sdk-feed"
+        ]
+      },
+      "env": {},
+      "notes": [
+        "Jolt Physics 2D scene fixtures P1 to P11 (PLAN-B 9.2) and T-DET: 118 checks pass in every run, only the two ERROR lines the fixture provokes, the same state hash in 3 runs. physics-2d/compare_hash.py holds the Windows hash against the Linux hash."
       ]
     },
     {

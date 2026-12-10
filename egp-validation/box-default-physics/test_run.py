@@ -14,7 +14,7 @@ FALLBACK = 'WARNING: Falling back to dummy PhysicsServer2D; 2D physics functiona
 
 
 class Verdict(unittest.TestCase):
-    def test_box_on_both_servers_passes(self):
+    def test_jolt_on_both_servers_passes(self):
         self.assertEqual(run.reasons(0, 'BOX_DEFAULT_CHECK x pass\n' + run.SENTINEL + '\n', run=True), [])
 
     def test_fallback_line_fails_import_and_run(self):
@@ -22,9 +22,9 @@ class Verdict(unittest.TestCase):
         self.assertIn('1 fallback line(s)', run.reasons(0, FALLBACK + run.SENTINEL, run=True))
 
     def test_dummy_or_missing_result_fails(self):
-        dummy = 'EGP_BOX_DEFAULT_PHYSICS server2d=PhysicsServer2DDummy server3d=Box3DPhysicsServer3D passed=3 failed=1\n'
-        self.assertEqual(run.reasons(1, dummy, run=True), ['exit 1', 'result line missing or not Box on both servers'])
-        self.assertEqual(run.reasons(0, '', run=True), ['result line missing or not Box on both servers'])
+        dummy = 'EGP_BOX_DEFAULT_PHYSICS server2d=none server3d=JoltPhysicsServer3D passed=3 failed=1\n'
+        self.assertEqual(run.reasons(1, dummy, run=True), ['exit 1', 'result line missing or not Jolt on both servers'])
+        self.assertEqual(run.reasons(0, '', run=True), ['result line missing or not Jolt on both servers'])
 
     def test_error_line_fails(self):
         self.assertEqual(run.reasons(0, run.SENTINEL + '\nERROR: something\n', run=True), ['1 ERROR line(s)'])
