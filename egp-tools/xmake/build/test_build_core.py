@@ -21,7 +21,7 @@ ADAPTER_NAMES = ["NAME", "ARCH", "XMAKE_GLOBAL_DIR", "DOTNET_HOME_DIR", "MAX_OUT
 def settings(tmp, **more):
     values = dict(src=str(tmp / "src"), logs=str(tmp / "logs"), out_release=str(tmp / "r"), out_debug=str(tmp / "d"),
                   jobs=None, path_prepend=None, dotnet_root=None, vcvars=None, git="git", preflight=None,
-                  ignore_dirty=None, warnings_target=None, pkg=None, release_tools=None, release_version=None, peer_package=None, name="t")
+                  ignore_dirty=None, warnings_target=None, pkg=None, release_tools=None, release_version=None, peer_package=None, private_patterns=None, name="t")
     values.update(more)
     return types.SimpleNamespace(**values)
 
@@ -313,16 +313,6 @@ class TransportTests(unittest.TestCase):
             Path(f"{tar}.sha256.txt").write_text("0" * 64 + "  w.tar\n")
             with self.assertRaises(ValueError):
                 receipts.read_transport(tar, tmp / "in2")
-
-    def test_sha256sums_are_checked_against_the_files(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp)
-            (tmp / "a").write_bytes(b"a")
-            (tmp / "SHA256SUMS").write_text(f"{receipts.sha256(tmp / 'a')}  a\n")
-            self.assertEqual(receipts.check_sums(tmp / "SHA256SUMS"), {"a"})
-            (tmp / "a").write_bytes(b"b")
-            with self.assertRaises(ValueError):
-                receipts.check_sums(tmp / "SHA256SUMS")
 
     def test_release_set_refuses_without_its_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:

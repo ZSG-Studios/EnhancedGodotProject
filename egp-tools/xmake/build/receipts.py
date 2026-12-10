@@ -238,22 +238,6 @@ def read_transport(tar, into):
     return names
 
 
-def check_sums(sums):
-    """Checks every "<sha256>  <name>" line of a SHA256SUMS file against the file beside it. Returns the names;
-    raises ValueError on a mismatch or a missing file."""
-    names = set()
-    for line in Path(sums).read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        want, name = line.split(None, 1)
-        name = name.lstrip("*")
-        path = Path(sums).parent / name
-        if not path.is_file() or sha256(path) != want:
-            raise ValueError(f"SHA256SUMS: {name} does not match")
-        names.add(name)
-    return names
-
-
 def package_entries(path):
     """Content hashes of a .nupkg's members. The .psmdcp part has a random name and a time stamp; it is metadata only."""
     with zipfile.ZipFile(path) as archive:

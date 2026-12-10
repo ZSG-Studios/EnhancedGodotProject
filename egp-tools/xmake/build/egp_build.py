@@ -8,7 +8,8 @@ Stages: release, release-addons, templates, debug, debug-addons, tests, package,
 release-native-tests, debug-native-tests, and "all" (the first six in that order, stopping at the first failure;
 --from <stage> starts the sequence there). "package" stages one platform and writes its transport file
 (<package folder>.tar and .tar.sha256.txt); "release-set", run once on one platform after both packages, takes
-the other platform's transport file (--peer-package) and makes the ten-asset set with its checks.
+the other platform's transport file (--peer-package) and runs egp-tools/xmake/release/release_stage.py on both
+parts: the ten-asset set with its notices, SHA256SUMS, provenance and every check of the set.
 
 Every path is an option, so this file names no machine. A stage prints nothing that has to be captured. It
 appends to the summary file:
@@ -81,6 +82,7 @@ def parser():
     p.add_argument("--pkg", help="package: parent folder for the package output")
     p.add_argument("--release-tools", help="package, release-set: folder of stage_build.py and its checks "
                                            "(default egp-tools/xmake/release in --src)")
+    p.add_argument("--private-patterns", help="release-set: file of the private names no asset may carry (kept outside source)")
     p.add_argument("--peer-package", help="release-set: the other platform's package transport file (<name>.tar, "
                                           "with <name>.tar.sha256.txt beside it)")
     p.add_argument("--release-version", help="package: version in the asset names, e.g. 0.1.0")
