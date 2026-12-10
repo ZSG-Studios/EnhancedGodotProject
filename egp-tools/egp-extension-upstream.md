@@ -87,17 +87,19 @@ with a client. The run logs are under
 
 ## Opus and FastSIMD candidate follow-up
 
+The logs named here were local scratch files and are not published.
+
 ### Opus
 
-- Staged `20d68ddd27e124a046f77b27c9cc7b97e9605044` on `egp/opus-20d68ddd` in [the isolated vendor checkout](./_test-projects/egp-opus-20d68ddd/godot-gdext/gde-opus/opus). The six upstream commits only change `src/opus_encoder.c`, including DTX, SILK bandwidth and CELT transitions. The diff passed `git diff --check`. The EGP build used its existing wrappers and codec options.
-- Windows Debug native and managed builds passed. The [module CTest log](./_test-projects/egp-opus-20d68ddd/ctest-opus.log) identifies libopus `1.6.1-117-g20d68ddd` and reports 1/1 passing. The [upstream encoder CTest log](./_test-projects/egp-opus-20d68ddd/opus-upstream-encode.log) reports 1/1 passing, including the encoder regression routine. The [Godot Opus scene](./_test-projects/egp-opus-20d68ddd/tools/build-logs/readiness-f9c889cb36444df29c3adadcbb301d85/opus.log) passed 17/17.
-- The [final base readiness run](./_test-projects/egp-opus-20d68ddd/readiness-confirmation.log) passed 8/8 scenes and 162 checks. The initial scratch import did not finish, so the test used copies of the existing LimboAI icon import artifacts. A BoxLN 3D interpolation assertion failed on two earlier runs. Four alternating [baseline and candidate comparisons](./_test-projects/egp-opus-20d68ddd/boxln-3d-comparison.log) passed for each DLL, and the final base run passed the assertion.
-- On December 2, 2026, the [isolated Windows Release build](./_test-projects/egp-opus-20d68ddd/build-opus-release.log) passed [module CTest](./_test-projects/egp-opus-20d68ddd/ctest-opus-release.log) (1/1) and the [Godot Opus runtime gate](./_test-projects/egp-opus-20d68ddd/readiness-opus-release.log) (17/17). The runtime check temporarily mapped the scratch editor's Windows debug feature to the candidate Release DLL and then restored the scratch manifest.
+- Staged `20d68ddd27e124a046f77b27c9cc7b97e9605044` on `egp/opus-20d68ddd` in the isolated vendor checkout. The six upstream commits only change `src/opus_encoder.c`, including DTX, SILK bandwidth and CELT transitions. The diff passed `git diff --check`. The EGP build used its existing wrappers and codec options.
+- Windows Debug native and managed builds passed. The module CTest log identifies libopus `1.6.1-117-g20d68ddd` and reports 1/1 passing. The upstream encoder CTest log reports 1/1 passing, including the encoder regression routine. The Godot Opus scene passed 17/17.
+- The final base readiness run passed 8/8 scenes and 162 checks. The initial scratch import did not finish, so the test used copies of the existing LimboAI icon import artifacts. A BoxLN 3D interpolation assertion failed on two earlier runs. Four alternating baseline and candidate comparisons passed for each DLL, and the final base run passed the assertion.
+- On December 2, 2026, the isolated Windows Release build passed module CTest (1/1) and the Godot Opus runtime gate (17/17). The runtime check temporarily mapped the scratch editor's Windows debug feature to the candidate Release DLL and then restored the scratch manifest.
 - The main vendor checkout was fast-forwarded from `ba1d664ca860a1154afa31081cd2a3f72fc8f2b1` to `20d68ddd27e124a046f77b27c9cc7b97e9605044`. The installed Debug and Release DLL hashes matched before and after promotion. The running preview retained its current binaries. Candidate DLLs are in the isolated project's addon.
 
 ### FastSIMD
 
-- Evaluated `1059f95cfda54910c252a038eb52466253a740cc` by overriding the dependency source only in [the scratch build](./_test-projects/egp-fastsimd-1059f95). The build resolved FastSIMD to that checkout, built with clang-cl, and [passed module CTest](./_test-projects/egp-fastsimd-1059f95/ctest-fastnoise2.log) on the host's AVX512 dispatch path. The [generated](./_test-projects/egp-opus-20d68ddd/bindings-generated.log) and [hand-written](./_test-projects/egp-opus-20d68ddd/bindings-handwritten.log) binding scenes both passed with both candidate DLLs loaded in the isolated project.
+- Evaluated `1059f95cfda54910c252a038eb52466253a740cc` by overriding the dependency source only in the scratch build. The build resolved FastSIMD to that checkout, built with clang-cl, and passed module CTest on the host's AVX512 dispatch path. The generated and hand-written binding scenes both passed with both candidate DLLs loaded in the isolated project.
 - The live FastSIMD pin stays at `f7e9ce6fca475731c0a3c115ec29dcfd36886b2a`. FastNoise2's watched revision still selects that exact commit. A committed override would detach the dependency from the parent's tested selection. Retest when FastNoise2 advances its pin or the coordinator approves an explicit EGP override.
 
 ## GitHub publisher handoff
