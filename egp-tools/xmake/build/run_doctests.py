@@ -10,7 +10,10 @@ One entry point. Writes, in --out:
   failures.txt  only the FAIL, CRASH and HANG lines
   failed-checks.txt  every failing check of every case, with its values and CAPTUREd/INFO text
   errors.txt    per case, each distinct ERROR/WARNING line (with its "at:" line) and leak report, with counts
+  left-out.txt  the cases a --test-case or --test-case-exclude filter left out, by name
 and prints the summary line. A case that runs past a limit is recorded as HANG: a failure, never a skip.
+doctest runs with --no-skip, so a case marked doctest::skip runs and passes or fails like any other. A case
+reported skipped although no filter was given is a FAIL.
 Exit status: 0 when every case passed, 1 otherwise, 2 for a usage or start error.
 """
 import argparse
@@ -140,8 +143,9 @@ def attrs(tag):
     return {k: html.unescape(v) for k, v in ATTR.findall(tag)}
 
 
-def parse_cases(xml_text):
-    """Read doctest's XML report, also when it was cut off by a crash or a stop. Returns a list of case dicts."""
+def parse_cases(xml_text, skipped=None):
+    """Read doctest's XML report, also when it was cut off by a crash or a stop. Returns a list of case dicts;
+    the names of cases doctest reports skipped (never run) are appended to `skipped` when it is given."""
     cases, case, subcases = [], None, []
     # A quoted attribute value may hold ">" (test names such as "a -> b"), so a tag runs to the first ">" outside quotes.
     for m in re.finditer(r'<(/?)(TestCase|SubCase|Expression|Exception|Original|Expanded|Info|OverallResultsAsserts|Message|Text)\b((?:"[^"]*"|[^>"])*)>([^<]*)', xml_text):
@@ -149,7 +153,9 @@ def parse_cases(xml_text):
         if name == "TestCase" and not closing:
             a = attrs(tag)
             if a.get("skipped") == "true" or tag.rstrip().endswith("/"):
-                # A case left out by --test-case or --test-case-exclude: listed by doctest, never run.
+                # Listed by doctest, never run: left out by a filter (doctest runs with --no-skip).
+                if skipped is not None:
+                    skipped.append((a.get("name", "?"), a.get("filename", ""), a.get("line", "")))
                 case = None
                 continue
             case = {"name": a.get("name", "?"), "file": a.get("filename", ""), "line": a.get("line", ""),
@@ -278,7 +284,8 @@ def main():
         return 2
     write_receipt(out / "receipt.txt", args, env)
     xml_path = out / "doctest.xml"
-    command = [args.binary, "--test", "--no-colors", "--reporters=xml", f"--out={xml_path}"]
+    # --no-skip: cases marked doctest::skip run too; a skip must never hide a case from the results.
+    command = [args.binary, "--test", "--no-colors", "--no-skip", "--reporters=xml", f"--out={xml_path}"]
     if args.test_case:
         command.append(f"--test-case={args.test_case}")
     if args.test_case_exclude:
@@ -316,8 +323,18 @@ def main():
     console.join(timeout=30)
     minutes = (time.time() - started) / 60
 
-    cases = parse_cases(xml_path.read_text(encoding="utf-8", errors="replace") if xml_path.exists() else "")
+    skipped = []
+    cases = parse_cases(xml_path.read_text(encoding="utf-8", errors="replace") if xml_path.exists() else "", skipped)
     lines, counts = [], {"PASS": 0, "FAIL": 0, "CRASH": 0, "HANG": 0}
+    filtered = bool(args.test_case or args.test_case_exclude)
+    if not filtered:
+        # With --no-skip and no filter nothing may be left out; a skipped case here is a failure, by name.
+        for name, file, line in skipped:
+            counts["FAIL"] += 1
+            lines.append(f"FAIL {name} :: {base(file)}:{line} :: reported skipped although no filter was given")
+    note = " by the filter" if filtered else (" WITHOUT a filter (each one a FAIL)" if skipped else "")
+    (out / "left-out.txt").write_text("".join(f"{name} :: {base(file)}:{line}\n" for name, file, line in skipped)
+                                      + f"{len(skipped)} cases left out{note}\n", encoding="utf-8")
     for i, c in enumerate(cases):
         where = f'{base(c["file"])}:{c["line"]}'
         last_open = (i == len(cases) - 1) and not c["done"]
@@ -366,7 +383,8 @@ def main():
     bad = counts["FAIL"] + counts["CRASH"] + counts["HANG"]
     verdict = "PASSED" if bad == 0 and code == 0 else "FAILED"
     summary = (f"DOCTESTS {verdict} {args.label}: {len(cases)} cases, {counts['PASS']} pass, {counts['FAIL']} fail, {counts['CRASH']} crash, "
-               f"{counts['HANG']} hang; {len(console.diagnostics)} with ERROR/WARNING or leak lines; exit {code}; {minutes:.1f} min; "
+               f"{counts['HANG']} hang; {len(skipped)} left out" + (" by the filter" if filtered else "") + "; "
+               f"{len(console.diagnostics)} with ERROR/WARNING or leak lines; exit {code}; {minutes:.1f} min; "
                f"console {console.total / 1048576:.0f} MB"
                + (f"; stopped: {stopped}" if stopped else ""))
     (out / "results.txt").write_text("\n".join(lines + [summary]) + "\n", encoding="utf-8")
