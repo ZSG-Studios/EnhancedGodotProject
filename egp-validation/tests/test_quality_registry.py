@@ -20,7 +20,7 @@ OPTIONS = None
 class RegistryContracts(unittest.TestCase):
     def setUp(self):
         if OPTIONS is None:
-            self.skipTest('Requires explicit frozen executor and assigned server scratch')
+            self.fail('prerequisites missing: run this file directly with --executor <frozen quality executor> and --scratch <absolute assigned server scratch>; these cases never skip')
         self.root = OPTIONS.scratch / ('case-' + uuid.uuid4().hex)
         self.root.mkdir(parents=True)
         self.output = self.root / '.egp-data/result'
@@ -129,7 +129,23 @@ if a.mode=='fail':sys.exit(23)
         self.host.unlink()
         self.assertIsNone(self.run_registry(expected=2))
         self.write_host()
-        self.entries[0]['platforms']=['windows' if os.name!='nt' else 'linux']
+        other='windows' if os.name!='nt' else 'linux'
+        self.entries[0]['platforms']=[other]
+        self.entries[0]['na']={host_identity.platform_name():'a written reason it cannot apply here'}
+        self.assertIsNone(self.run_registry(expected=2))
+
+    def test_left_out_platform_needs_its_reason(self):
+        this, other = host_identity.platform_name(), ('windows' if os.name!='nt' else 'linux')
+        self.entries.append(dict(self.entry('elsewhere'), platforms=[this], na={other:'no such compiler there'}))
+        self.assertEqual(self.run_registry()['executed'],1)
+        for na in (None, {}, {other:''}, {other:' '}, {other:'r', this:'r'}, {other:1}, 'reason'):
+            elsewhere=dict(self.entry('elsewhere'), platforms=[this])
+            if na is not None:elsewhere['na']=na
+            self.entries=[self.entry('probe'), elsewhere]
+            self.output=self.root/'.egp-data'/('result-'+uuid.uuid4().hex)
+            self.assertIsNone(self.run_registry(expected=2))
+        self.entries=[dict(self.entry('probe'), na={other:'not left out, so no reason belongs here'})]
+        self.output=self.root/'.egp-data'/('result-'+uuid.uuid4().hex)
         self.assertIsNone(self.run_registry(expected=2))
 
     def test_host_rule_ignores_environment_and_child_receives_host_file(self):

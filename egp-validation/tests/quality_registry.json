@@ -160,6 +160,7 @@
       "owner": "EGP-AUDIT-BUILD",
       "kind": "source-check",
       "platforms": [
+        "linux",
         "windows"
       ],
       "argv": [
@@ -563,6 +564,93 @@
         "artifacts": []
       },
       "env": {}
+    },
+    {
+      "id": "render-shader-cache-stress",
+      "owner": "EGP-AUDIT-RENDER",
+      "kind": "native-test",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-validation/tests/quality_render/shader_cache_concurrency.py",
+        "--source",
+        "{source}/egp-engine/servers/rendering/renderer_rd/shader_rd.cpp",
+        "--header",
+        "{source}/egp-engine/servers/rendering/renderer_rd/shader_rd.h",
+        "--output",
+        "{output}/native",
+        "--part",
+        "stress",
+        "--compiler",
+        "{cxx}",
+        "--host",
+        "{host}"
+      ],
+      "inputs": [
+        "egp-validation/tests/quality_render/shader_cache_concurrency.py",
+        "egp-validation/tests/native_compile.py",
+        "egp-validation/tests/host_identity.py",
+        "egp-engine/servers/rendering/renderer_rd/shader_rd.cpp",
+        "egp-engine/servers/rendering/renderer_rd/shader_rd.h"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "cxx"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "render-shader-cache-tsan",
+      "owner": "EGP-AUDIT-RENDER",
+      "kind": "native-test",
+      "platforms": [
+        "linux"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-validation/tests/quality_render/shader_cache_concurrency.py",
+        "--source",
+        "{source}/egp-engine/servers/rendering/renderer_rd/shader_rd.cpp",
+        "--header",
+        "{source}/egp-engine/servers/rendering/renderer_rd/shader_rd.h",
+        "--output",
+        "{output}/native",
+        "--part",
+        "tsan",
+        "--compiler",
+        "{cxx}",
+        "--host",
+        "{host}"
+      ],
+      "inputs": [
+        "egp-validation/tests/quality_render/shader_cache_concurrency.py",
+        "egp-validation/tests/native_compile.py",
+        "egp-validation/tests/host_identity.py",
+        "egp-engine/servers/rendering/renderer_rd/shader_rd.cpp",
+        "egp-engine/servers/rendering/renderer_rd/shader_rd.h"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "cxx"
+        ],
+        "artifacts": []
+      },
+      "env": {},
+      "notes": [
+        "Checked on Dev-Linux, 2026-12-10: gcc and gcc-c++ 16.2.1-3.fc45 with libtsan-16.2.1-3.fc45 from Fedora; g++ -fsanitize=thread builds as devbuild."
+      ],
+      "na": {
+        "windows": "no compiler EGP uses on Windows has ThreadSanitizer (MSVC has none; clang-cl's TSan does not support Windows); the stress part runs there as render-shader-cache-stress"
+      }
     },
     {
       "id": "core-editor-help",

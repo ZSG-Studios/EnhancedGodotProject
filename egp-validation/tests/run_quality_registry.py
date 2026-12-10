@@ -48,7 +48,7 @@ def read_registry(path):
     seen = set()
     for entry in data['entries']:
         require(isinstance(entry, dict), 'Entry must be an object')
-        require(set(entry) - {'notes'} == {'id', 'owner', 'kind', 'platforms', 'argv', 'inputs', 'requirements', 'env'}, 'Unknown/missing entry fields')
+        require(set(entry) - {'notes', 'na'} == {'id', 'owner', 'kind', 'platforms', 'argv', 'inputs', 'requirements', 'env'}, 'Unknown/missing entry fields')
         # Optional remarks for people, for example why a count differs by platform. They change nothing that runs.
         require(isinstance(entry.get('notes', []), list) and all(isinstance(x, str) and x for x in entry.get('notes', [])), 'notes must be a list of nonempty strings')
         name = entry['id']
@@ -57,6 +57,10 @@ def read_registry(path):
         require(isinstance(entry['owner'], str) and entry['owner'], 'Missing owner')
         require(entry['kind'] in KINDS, 'Unknown check kind')
         require(isinstance(entry['platforms'], list) and entry['platforms'] and set(entry['platforms']) <= {'linux', 'windows'}, 'Invalid platforms')
+        # No check is optional: a platform an entry leaves out is named in na with the reason it cannot apply there.
+        na = entry.get('na', {})
+        require(isinstance(na, dict) and set(na) == {'linux', 'windows'} - set(entry['platforms'])
+                and all(isinstance(x, str) and x.strip() for x in na.values()), 'Each platform left out needs its reason in na, and only those')
         req = entry['requirements']
         require(isinstance(req, dict) and set(req) == {'tools', 'artifacts'}, 'Invalid requirements')
         require(isinstance(req['tools'], list) and set(req['tools']) <= TOOLS, 'Unknown required tool')

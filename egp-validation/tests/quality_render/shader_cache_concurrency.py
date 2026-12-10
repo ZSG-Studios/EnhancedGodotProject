@@ -1,17 +1,28 @@
 #!/usr/bin/env python3
 """Compile actual ShaderRD cache worker/join bodies against a bounded CPU seam.
 
-Run compilation/execution only on the build host. --emit-only performs static extraction.
-The seam supplies thread pool, RD bytecode admission and compilation outcomes; it
-never substitutes the production worker or post-join reduction. TSan is mandatory
-for the race verdict; ordinary outcomes alone cannot detect predecessor weakness.
+Run compilation/execution only on the build host (--host, checked by host_identity). --emit-only performs static
+extraction. The seam supplies thread pool, RD bytecode admission and compilation outcomes; it never substitutes the
+production worker or post-join reduction.
+
+Two parts, each a quality entry of its own:
+  --part stress  the ordinary and instrumented builds and their six cases (14 checks), on Linux and Windows;
+  --part tsan    the ThreadSanitizer build and its race case (2 checks), on Linux. TSan is what sees the race;
+                 ordinary outcomes alone cannot. No compiler EGP uses on Windows has TSan, so Windows records it N/A.
+Every expected check of the part must run and pass; one that did not run is printed NOT RUN and fails the part.
 """
 import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import host_identity  # noqa: E402
+import native_compile  # noqa: E402
 
 
 def method(source, name):
@@ -144,6 +155,29 @@ int main(int argc,char **argv) {
 '''
 
 
+CASES = (('all-hit', 0, 0, 0), ('one-reject', 1, 0, 0), ('multi-reject', 3, 0, 0), ('disabled-rejects', 3, 3, 0),
+         ('mixed', 15, 10, 0), ('fallback-failure', 3, 0, 1))
+# Each part's builds: (label, defines, TSan), and the cases each build runs.
+PARTS = {'stress': (('ordinary', (), False, CASES), ('instrumented', ('TRACK_GROUP_WRITES',), False, CASES)),
+         'tsan': (('tsan', (), True, tuple(c for c in CASES if c[0] == 'multi-reject')),)}
+
+
+def expected_checks(part):
+    """The labels a part must report: each build's compile, then its cases (14 for stress, 2 for tsan)."""
+    return tuple(f'{label}-{step}' for label, _, _, cases in PARTS[part] for step in ('compile', *(c[0] for c in cases)))
+
+
+def compile_command(compiler, cpp, binary, defines, tsan):
+    """One build at -O1 with threads; the command line follows the compiler's style (native_compile)."""
+    if native_compile.style_of(compiler) == 'msvc':
+        if tsan:
+            raise ValueError('ThreadSanitizer needs a gcc-style compiler (g++ or clang++ on Linux)')
+        return [str(compiler), '/nologo', '/std:c++17', '/EHsc', '/O1', *('/D' + d for d in defines), str(cpp),
+                '/Fe:' + str(binary), '/Fo:' + str(binary.parent) + os.sep]
+    return [str(compiler), '-std=c++17', '-O1', *([] if os.name == 'nt' else ['-pthread']), *('-D' + d for d in defines),
+            *(['-fsanitize=thread', '-g'] if tsan else []), str(cpp), '-o', str(binary)]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--source', required=True)
@@ -151,43 +185,42 @@ def main():
     parser.add_argument('--output', required=True)
     parser.add_argument('--expect-race', action='store_true')
     parser.add_argument('--emit-only', action='store_true')
-    parser.add_argument('--skip-tsan', action='store_true', help='Explicit instrumentation-only run; race detector gate remains open')
+    parser.add_argument('--part', choices=sorted(PARTS), help='the part to compile and run (required unless --emit-only)')
+    parser.add_argument('--compiler', help='C++ compiler for the part (required unless --emit-only)')
+    parser.add_argument('--host', type=Path, help='host.json of this build home (required unless --emit-only)')
     args = parser.parse_args()
+    if not args.emit_only and not (args.part and args.compiler and args.host):
+        parser.error('compiling and running needs --part, --compiler and --host')
     source_path, header_path = Path(args.source), Path(args.header)
     source, header = source_path.read_text(), header_path.read_text()
     worker = method(source, '_load_variant_from_cache')
     end = method(source, '_compile_version_end')
     fixed = 'variant_cache_rejected[variant] = 1;' in worker
     if fixed:
-        assert 'LocalVector<uint8_t> variant_cache_rejected;' in header
-        assert 'variant_cache_rejected.resize_initialized(variant_defines.size())' in source
-        assert 'variant_cache_rejected[group_to_variant_map[p_group][i]] = 0;' in source
-        assert 'group_loaded_from_cache.write' not in worker
-        assert end.index('wait_for_group_task_completion') < end.index('variant_cache_rejected[variant_id]')
+        assert 'LocalVector<uint8_t> variant_cache_rejected;' in header, 'shader_rd.h: no LocalVector<uint8_t> variant_cache_rejected'
+        # The size may be cast to the vector's index type (static_cast<uint32_t>(...)); both spell the same resize.
+        assert re.search(r'variant_cache_rejected\.resize_initialized\((?:static_cast<uint32_t>\()?variant_defines\.size\(\)\)?\)', source), \
+            'shader_rd.cpp: variant_cache_rejected is not resized to variant_defines.size()'
+        assert 'variant_cache_rejected[group_to_variant_map[p_group][i]] = 0;' in source, 'shader_rd.cpp: the group reset of variant_cache_rejected is missing'
+        assert 'group_loaded_from_cache.write' not in worker, '_load_variant_from_cache still writes group_loaded_from_cache'
+        assert end.index('wait_for_group_task_completion') < end.index('variant_cache_rejected[variant_id]'), \
+            '_compile_version_end reads variant_cache_rejected before the group tasks are joined'
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
     cpp = output / 'shader_cache_concurrency.cpp'
     cpp.write_text(HARNESS.replace('@METHODS@', worker + '\n' + end).replace('@FIXED@', 'true' if fixed else 'false'))
     result = {'source': str(source_path), 'source_sha256': hashlib.sha256(source_path.read_bytes()).hexdigest(), 'header_sha256': hashlib.sha256(header_path.read_bytes()).hexdigest(), 'extracted_methods': ['_load_variant_from_cache', '_compile_version_end'], 'fixed_layout': fixed, 'emit_only': args.emit_only, 'checks': []}
     if not args.emit_only:
-        # The caller states the build-host route by setting EGP_QUALITY_SERVER_HOST to the
-        # build host alias (EGP_REMOTE_HOST, default the maintainers' host).
-        if os.environ.get('EGP_QUALITY_SERVER_HOST') != os.environ.get('EGP_REMOTE_HOST', 'dev-server'):
-            raise RuntimeError('Compilation/execution requires the build-host route: set EGP_QUALITY_SERVER_HOST to the build host alias')
-        cxx = os.environ.get('CXX', 'g++')
-        modes = [('ordinary', []), ('instrumented', ['-DTRACK_GROUP_WRITES'])]
-        if not args.skip_tsan:
-            modes.append(('tsan', ['-fsanitize=thread', '-g']))
-        result['tsan_skipped'] = args.skip_tsan
-        for label, flags in modes:
-            binary = output / ('shader_cache_' + label)
-            command = [cxx, '-std=c++17', '-O1', '-pthread', *flags, str(cpp), '-o', str(binary)]
+        result['host'] = host_identity.admit(args.host, [output.absolute()])
+        result['part'] = args.part
+        for label, defines, tsan, cases in PARTS[args.part]:
+            binary = native_compile.executable(output / ('shader_cache_' + label))
+            command = compile_command(args.compiler, cpp, binary, defines, tsan)
             compiled = subprocess.run(command, capture_output=True, text=True)
             (output / (label + '-compile.log')).write_text(compiled.stdout + compiled.stderr)
             result['checks'].append({'label': label + '-compile', 'command': command, 'exit': compiled.returncode})
             if compiled.returncode:
                 break
-            cases = [('all-hit', 0, 0, 0), ('one-reject', 1, 0, 0), ('multi-reject', 3, 0, 0), ('disabled-rejects', 3, 3, 0), ('mixed', 15, 10, 0), ('fallback-failure', 3, 0, 1)] if label != 'tsan' else [('multi-reject', 3, 0, 0)]
             for case, reject, disabled, failure in cases:
                 run = subprocess.run([str(binary), str(reject), str(disabled), str(failure)], capture_output=True, text=True, timeout=20, env={**os.environ, 'TSAN_OPTIONS': 'halt_on_error=1:exitcode=66'})
                 log = run.stdout + run.stderr
@@ -195,7 +228,12 @@ def main():
                 expected_race = label == 'tsan' and args.expect_race
                 passed = (run.returncode == 66 and 'WARNING: ThreadSanitizer: data race' in log and '_load_variant_from_cache' in log) if expected_race else run.returncode == 0
                 result['checks'].append({'label': label + '-' + case, 'exit': run.returncode, 'expected_race': expected_race, 'pass': passed})
-        result['pass'] = len(result['checks']) == (14 if args.skip_tsan else 16) and all(c.get('pass', c['exit'] == 0) for c in result['checks'])
+        expected = expected_checks(args.part)
+        ran = {c['label'] for c in result['checks']}
+        result['not_run'] = [label for label in expected if label not in ran]
+        result['pass'] = not result['not_run'] and len(result['checks']) == len(expected) and all(c.get('pass', c['exit'] == 0) for c in result['checks'])
+        for label in result['not_run']:
+            print(f'NOT RUN {label}', file=sys.stderr)
     (output / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
     print(json.dumps(result))
     return 0 if args.emit_only or result['pass'] else 1
