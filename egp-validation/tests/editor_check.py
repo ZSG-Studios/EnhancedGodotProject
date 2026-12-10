@@ -26,7 +26,7 @@ HEADLESS = ['--headless', '--rendering-method', 'dummy', '--rendering-driver', '
 TIMED_OUT = 124
 
 
-def arguments(description, repeats):
+def arguments(description, repeats, extra=None):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument('--editor', type=Path, required=True, help='editor binary of the bundle under test')
     parser.add_argument('--feed', type=Path, required=True, help='the bundle folder holding the Godot .nupkg files')
@@ -34,6 +34,8 @@ def arguments(description, repeats):
     parser.add_argument('--output', type=Path, required=True, help='new folder for the project copy, logs and summary')
     parser.add_argument('--host', type=Path, required=True, help='host.json of this build home')
     parser.add_argument('--repeats', type=int, default=repeats)
+    if extra:
+        extra(parser)
     return parser.parse_args()
 
 
@@ -127,10 +129,10 @@ def count(path, pattern):
     return sum(1 for line in read(path).splitlines() if re.search(pattern, line))
 
 
-def main(body, description, repeats):
+def main(body, description, repeats, extra=None):
     """Run a check body; a refused host or bad argument prints one line and exits 2."""
     try:
-        return body(arguments(description, repeats))
+        return body(arguments(description, repeats, extra))
     except (host_identity.HostRefused, ValueError, OSError) as error:
         print('CHECK NOT STARTED: ' + str(error))
         return 2
