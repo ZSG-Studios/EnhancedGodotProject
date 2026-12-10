@@ -127,6 +127,15 @@ object/static targets and mirror remapping. Worker3 owns the supplemental
 Groups expose their consumer `exports`, source flags and generator requirements.
 No runtime code reads legacy SCsub or captured compiler commands.
 
+`engine-modules.json` records `input_sha256` for every vendored input a module
+group can select. `engine_modules.lua` checks each one on every call and fails
+the build with the file, the expected and the actual hash; there is no skip
+switch. After a reviewed change to such a file, refresh the record on the
+workstation from the committed engine and commit it:
+`python3 -B egp-tools/xmake/dependencies/refresh_module_hashes.py --rev HEAD`
+(`--check` reports differences without writing). Never refresh inside a build
+environment. Tests: `tests/test_module_input_hashes.py --xmake PINNED_XMAKE`.
+
 `inventory.json` records current local source hashes and the engine upstream
 README's declared versions/patches. Missing Git provenance is explicit; a local
 content hash is not a clean published revision. `inventory.py` is an explicit

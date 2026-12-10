@@ -1,5 +1,26 @@
 -- Authored bundled module metadata. No source-tree build scripts are read or run.
 local metadata_directory = os.scriptdir()
+local refresh_command = "python3 -B egp-tools/xmake/dependencies/refresh_module_hashes.py"
+
+-- Every vendored input named in input_sha256 must hash to its recorded value: a mismatch fails the
+-- build with file, expected and actual hash. Refresh the record with refresh_command, never skip it.
+function check_input_hashes(data, source_root)
+    local expected = data.input_sha256
+    assert(type(expected) == "table", "engine_modules: input_sha256 missing from the metadata manifest")
+    local files, mismatches = table.orderkeys(expected), {}
+    for _, file in ipairs(files) do
+        local absolute = path.absolute(file, source_root)
+        local actual = os.isfile(absolute) and hash.sha256(absolute):lower() or "missing"
+        if actual ~= expected[file] then
+            table.insert(mismatches, file .. " expected " .. tostring(expected[file]) .. " actual " .. actual)
+        end
+    end
+    if #mismatches > 0 then
+        raise("engine_modules: %d vendored input(s) differ from engine-modules.json input_sha256 (refresh: %s)\n%s",
+            #mismatches, refresh_command, table.concat(mismatches, "\n"))
+    end
+    return #files
+end
 
 function source_groups(source_root, plat, arch, mode, opt)
     local json = import("core.base.json")
@@ -13,6 +34,7 @@ function source_groups(source_root, plat, arch, mode, opt)
     assert(os.isfile(manifest), "engine_modules: metadata manifest missing: " .. manifest)
     local data = json.loadfile(manifest)
     assert(data and data.version == 1, "engine_modules: unsupported metadata manifest version")
+    check_input_hashes(data, source_root)
     local editor = opt.editor ~= false
     local vulkan = opt.vulkan
     if vulkan == nil then vulkan = plat == "linux" end
@@ -67,6 +89,12 @@ function source_groups(source_root, plat, arch, mode, opt)
                     table.insert(group.includedirs, "thirdparty/" .. enabled[3])
                     define(group, "THORVG_" .. enabled[2]:upper() .. "_LOADER_SUPPORT", true)
                 end
+            end
+        end
+        for _, list in ipairs({group.files, group.headers}) do
+            for _, file in ipairs(list) do
+                assert(data.input_sha256[file], "engine_modules: selected input has no input_sha256 entry: " .. file
+                    .. " (refresh: " .. refresh_command .. ")")
             end
         end
         group.files = absolute(group.files)
