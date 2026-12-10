@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "note": "Expected results of the addon tests. Every number is the same on Linux and Windows and in debug and release, unless a row says otherwise. A gate's expected count is the sum of expected over its rows; a row with expected_by_host gives the number for an editor run and for a game run. Each number was derived from the fixture source and seen in a run of candidate r1.",
+  "rows": [
+    {"gate": "R7-addon-load", "id": "addon-load-box2d", "addon": "box2d", "kind": "harness", "scene": "res://tests/box2d_solver/test_box2d_solver.tscn", "case": "box2d-solver", "expected": 78, "own_checks": 75, "harness_checks": 3, "fingerprint": "A87859C12FF2CAA0E7280DB247723927C66B0A75D37FBB58F1734BD91454D236", "socket": "none"},
+    {"gate": "R7-addon-load", "id": "addon-load-box3d", "addon": "box3d", "kind": "harness", "scene": "res://tests/test_box3d_level.tscn", "case": "box3d-level", "expected": 141, "own_checks": 138, "harness_checks": 3, "socket": "none"},
+    {"gate": "R7-addon-load", "id": "addon-load-fastnoise2", "addon": "fastnoise2", "kind": "harness", "scene": "res://tests/gameplay_libraries/test_fastnoise2_level.tscn", "case": "fastnoise2", "expected": 20, "own_checks": 17, "harness_checks": 3, "socket": "none", "skipped_means": "the native did not load"},
+    {"gate": "R7-addon-load", "id": "addon-load-glaze", "addon": "glaze", "kind": "harness", "scene": "res://tests/gameplay_libraries/test_glaze_level.tscn", "case": "glaze", "expected": 7, "own_checks": 4, "harness_checks": 3, "socket": "none", "skipped_means": "the native did not load"},
+    {"gate": "R7-addon-load", "id": "addon-load-limboai", "addon": "limboai", "kind": "plain", "scene": "res://tests/test_limboai.tscn", "expected_by_host": {"editor": 20, "game": 19}, "host_reason": "the editor run adds --require-editor-tools, one more check; a game has no editor plugin class", "socket": "none"},
+    {"gate": "R7-addon-load", "id": "addon-load-opus", "addon": "opus", "kind": "plain", "scene": "res://tests/test_opus.tscn", "expected": 17, "socket": "none"},
+    {"gate": "R7-addon-load", "id": "addon-load-litenet", "addon": "litenet", "covers": ["litenet", "boxln-bridge"], "kind": "harness", "scene": "res://tests/socket_free_network_contracts/test_socket_free_network_contracts.tscn", "case": "socket-free-network-contracts", "expected": 30, "own_checks": 30, "harness_checks": 0, "socket": "none"},
+    {"gate": "R7-addon-load", "id": "addon-load-friflo-ecs", "addon": "friflo_ecs", "kind": "harness", "scene": "res://tests/friflo_ecs/test_friflo_ecs_host.tscn", "case": "friflo-ecs-host", "expected": 20, "own_checks": 17, "harness_checks": 3, "socket": "loopback"},
+    {"gate": "R7-addon-load", "id": "addon-load-ecs-litenet", "addon": "friflo-litenet-bridge", "kind": "plain", "scene": "res://tests/test_ecs_litenet.tscn", "expected": 16, "socket": "loopback"},
+    {"gate": "R7-quality-addons", "id": "quality-addons-ownership", "kind": "runner", "expected": 18, "socket": "none"},
+    {"gate": "R7-quality-addons", "id": "quality-addons-glaze-ui-data", "addon": "glaze", "kind": "runner", "expected": 24, "socket": "none"},
+    {"gate": "R7-attached-shape", "id": "box2d-attached-shape", "addon": "box2d", "kind": "fixture", "expected": 262, "verdict": "SUCCESSOR_PASS", "socket": "none"},
+    {"gate": "R7-box3d-integration", "id": "box3d-integration", "addon": "box3d", "kind": "native-binary", "target": "egp-test-box3d-integration", "expected": 8, "summary_line": "Summary: 8 passed, 0 failed", "socket": "none"},
+    {"gate": "R9-demo", "id": "demo-solo", "kind": "demo", "expected": 22, "socket": "none"},
+    {"gate": "R9-demo", "id": "demo-dedicated", "kind": "demo", "expected": 6, "socket": "loopback"},
+    {"gate": "R9-demo", "id": "demo-client", "kind": "demo", "expected": 15, "socket": "loopback"},
+    {"gate": "R8-exported-game", "id": "exported-addon-check", "kind": "exported-game", "expected": 8, "last_line": "EXPORTED ADDON CHECK: 8 of 8 mode=<mode>", "control_expected": 0, "socket": "none"}
+  ]
+}
