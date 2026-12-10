@@ -5,7 +5,8 @@ runner. The runner creates a fresh owned project/runtime under build-host Fedora
 `.egp-data`, consumes hash-qualified received bundles, and either reuses an exact
 compiled probe project or compiles the probe once. It never builds an SDK/native
 engine or changes an input bundle, source tree or sealed SDK. Windows execution
-is not implemented by this runner.
+uses the same runner: a timed-out child is stopped with its whole tree by
+`tests/process_group.py` (process group on Linux, job object on Windows).
 
 ```
 python3 -I -B egp-validation/managed-array-dispose/run.py \

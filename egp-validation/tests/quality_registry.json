@@ -727,7 +727,8 @@
       "owner": "EGP-Verify",
       "kind": "product-runtime-gate",
       "platforms": [
-        "linux"
+        "linux",
+        "windows"
       ],
       "argv": [
         "{python}",
@@ -743,6 +744,7 @@
       ],
       "inputs": [
         "egp-validation/tests/host_identity.py",
+        "egp-validation/tests/process_group.py",
         "egp-validation/managed-array-dispose/run.py",
         "egp-validation/managed-array-dispose/ArrayDisposeProbe.cs"
       ],

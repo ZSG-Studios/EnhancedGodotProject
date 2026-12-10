@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the actual Array scene on immutable bundle derivatives; dev-server Fedora only.
+"""Run the actual Array scene on immutable bundle derivatives, on a declared build home.
 Never builds an SDK or changes a supplied bundle. See README.md for request schema.
 """
 import argparse
@@ -18,6 +18,7 @@ from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tests'))
 import host_identity
+import process_group
 
 
 def require(value, message):
@@ -66,7 +67,6 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--host', type=Path, required=True, help='host.json of this build home')
     args = parser.parse_args()
-    require(sys.platform == 'linux', 'This runner stops a timed-out child by process group; Windows execution is not implemented yet')
     require(args.request.is_absolute() and args.output.is_absolute(), 'Absolute request/output required')
     host_identity.admit(args.host, [args.request, args.output])
     require('.egp-data' in args.output.parts and not args.output.exists(), 'Fresh output under the build home .egp-data required')
@@ -114,16 +114,17 @@ def main():
         row = dict(label=label, command=list(map(str, command)), cwd=str(cwd), stdout=str(stdout), stderr=str(stderr), start=time.time())
         state['phases'].append(row)
         with stdout.open('wb') as stream, stderr.open('wb') as errors:
-            child = subprocess.Popen(row['command'], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                                     stdout=stream, stderr=errors, start_new_session=True)
+            child = process_group.start(row['command'], cwd=cwd, env=env, stdout=stream, stderr=errors)
             row['pid'] = child.pid
             save()
             try:
                 code = child.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
                 row['timed_out'] = True
-                os.killpg(child.pid, signal.SIGKILL)
+                process_group.stop(child)
                 code = child.wait()
+            finally:
+                process_group.release(child)
         row.update(exit=code, end=time.time())
         save()
         require(not row.get('timed_out') and code == expected, label+' unexpected terminal; inspect owned logs')
