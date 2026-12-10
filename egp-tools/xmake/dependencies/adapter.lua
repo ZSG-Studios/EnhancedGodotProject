@@ -6,6 +6,27 @@ local function selected_jobs()
     import("core.base.option")
     return tonumber(option.get("jobs")) or os.cpuinfo("ncpu")
 end
+-- The engine's warning flags for one platform, read from egp-engine/xmake/warnings.lua of this
+-- source tree through its own apply(target) with a recording target, so that file stays the one source.
+function warning_flags(plat)
+    local recorded = {c = {}, cxx = {}}
+    local data = {}
+    local stub = {
+        data = function (self, key) return data[key] end,
+        data_set = function (self, key, value) data[key] = value end,
+        is_plat = function (self, value) return value == plat end,
+        add = function (self, kind, flags)
+            flags = type(flags) == "table" and flags or {flags}
+            for _, lang in ipairs(kind == "cxflags" and {"c", "cxx"} or kind == "cflags" and {"c"} or kind == "cxxflags" and {"cxx"} or {}) do
+                table.join2(recorded[lang], flags)
+            end
+            assert(kind == "cxflags" or kind == "cflags" or kind == "cxxflags", "warnings.lua adds an unexpected " .. kind)
+        end}
+    import("warnings", {rootdir = path.join(adapter_module_root, "../../../egp-engine/xmake"), anonymous = true}).apply(stub)
+    assert(#recorded.c > 0 and #recorded.cxx > 0, "warnings.lua gave no warning flags for " .. plat)
+    return recorded
+end
+
 function arguments(name, opt)
     opt = opt or {}
     local root = opt.root or os.projectdir()
@@ -16,6 +37,9 @@ function arguments(name, opt)
     table.join2(args,{"--xmake",opt.xmake or os.programfile()})
     if opt.data_root then table.join2(args,{"--data-root",opt.data_root}) end
     if opt.disable_simd then table.join2(args, {"--disable-simd"}) end
+    local warnings = opt.warnings or warning_flags(opt.plat or os.host())
+    for _, flag in ipairs(warnings.c) do table.insert(args, "--warning-c=" .. flag) end
+    for _, flag in ipairs(warnings.cxx) do table.insert(args, "--warning-cxx=" .. flag) end
     for _, key in ipairs({"runtime", "cc", "cxx", "cflags", "cxxflags", "cmake"}) do
         if opt[key] then
             -- A flag value may itself begin with '-' or look like a runner option.

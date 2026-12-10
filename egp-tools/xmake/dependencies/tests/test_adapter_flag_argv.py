@@ -86,6 +86,17 @@ class AdapterFlagArgvTests(unittest.TestCase):
                          else 'MultiThreaded$<$<CONFIG:Debug>:Debug>')
         for key in ('cflags', 'cxxflags'):
             self.assertEqual(namespace[key], (row['options'] or {}).get(key), 'flag bytes changed across Lua/argparse')
+        # The engine's warning set reaches every vendor build, read from egp-engine/xmake/warnings.lua.
+        if row['platform'] == 'windows':
+            self.assertEqual((namespace['warning_c'], namespace['warning_cxx']), (['/W4'], ['/W4']))
+        else:
+            for key, only in (('warning_c', '-Wenum-conversion'), ('warning_cxx', '-Wnon-virtual-dtor')):
+                self.assertIn('-Wall', namespace[key])
+                self.assertIn('-Wextra', namespace[key])
+                self.assertIn(only, namespace[key])
+            self.assertNotIn('-Wenum-conversion', namespace['warning_cxx'])
+        for flags in (namespace['warning_c'], namespace['warning_cxx']):
+            self.assertFalse([f for f in flags if f in ('-w', '/w', '/W0') or f.startswith(('-Wno-', '/wd'))])
 
     def test_clean_and_slash_controls(self):
         for row in self.rows:
