@@ -101,3 +101,12 @@ def memory_bytes():
 def extra_stages():
     """Platform-only stages, run after the common ones: name -> function(build). None yet on Windows."""
     return {}
+
+
+def xmake_compiler(env, tool, saved):
+    """Identity of the compiler xmake used for the engine and addons, read from the compiler itself."""
+    try:
+        banner = subprocess.run([tool("cl")], capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL).stderr
+    except OSError as error:
+        banner = f"cl: {error}"
+    return (banner.strip().splitlines() or ["cl: no banner"])[0].strip()

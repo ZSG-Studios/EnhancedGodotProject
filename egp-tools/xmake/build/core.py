@@ -159,6 +159,17 @@ class Build:
                     f"output: {out}   log: {receipt.log}")
         return receipt
 
+    def compiler_lines(self, env, out, config_dir="config"):
+        """Every compiler that built something under this output root, per component, from the build's own
+        records: xmake's saved configuration for the engine and addons, CMake's for each vendor build."""
+        saved = receipts.xmake_toolchain(out / config_dir, self.p.NAME, self.p.ARCH)
+        settings = " ".join(f"{key}={saved[key]}" for key in receipts.XMAKE_KEYS if key in saved) or "no saved setting"
+        lines = ["compilers:",
+                 f"    engine and addons (xmake: {settings}): {self.p.xmake_compiler(env, self.tool(env), saved)}"]
+        for component, found in sorted(receipts.cmake_compilers(out).items()):
+            lines.append(f"    vendor {component} (cmake): " + "; ".join(found))
+        return lines
+
     def preflight(self, receipt, env, out):
         """Step 0 of every stage: nothing is built unless the preflight passes in the build's own environment."""
         if not self.s.preflight:
@@ -182,14 +193,14 @@ class Build:
         if not condition:
             self.fail(receipt, step, reason)
 
-    def finish(self, receipt, out, mode, native, bundle):
+    def finish(self, receipt, env, out, mode, native, bundle):
         managed = self.managed(out, mode)
         addons = managed / "install" / "project" / "addons"
         nupkgs = bundle.parent / "GodotSharp" / "Tools" / "nupkgs"
         natives = sorted(p for p in addons.rglob("*") if p.is_file() and p.suffix in (".so", ".dll"))
         names = sorted({p.name for p in natives if p.suffix in self.p.NATIVE_LIBRARY_SUFFIXES
                         and p.parent.name == self.p.NAME and p.parent.parent.name == "bin"})
-        receipt.add(f"finished: {receipts.utc_iso()}",
+        receipt.add(f"finished: {receipts.utc_iso()}", *self.compiler_lines(env, out),
                     "addons: " + " ".join(sorted(p.name for p in addons.iterdir())),
                     "sha256:",
                     *receipts.hash_lines([native, bundle, *sorted((managed / "managed" / "feed").glob("*.nupkg"))]),
@@ -272,7 +283,7 @@ class Build:
         for package in sorted(feed.glob("*.nupkg")):
             shutil.copy2(package, keep / package.name)
         receipt.add(f"cold feed copy: {keep} ({len(list(keep.iterdir()))} packages, the bytes of the feed lines below)")
-        self.finish(receipt, out, mode, native, bundles[0])
+        self.finish(receipt, env, out, mode, native, bundles[0])
         return receipt.path
 
     def cold_receipt(self, mode):
@@ -358,7 +369,7 @@ class Build:
                 receipt.add(f"feed aligned to bundle (contents identical): {package.name}")
         receipt.ok("align-feed")
 
-        self.finish(receipt, out, mode, native, bundle)
+        self.finish(receipt, env, out, mode, native, bundle)
         return receipt.path
 
     def stage_templates(self):
@@ -383,7 +394,8 @@ class Build:
             receipt.add(f"{target}: {'ok' if good else 'FAILED'}  xmake exit {code}  version '{version}'  {receipts.utc_clock()}")
             if binary.is_file():
                 receipt.add(*receipts.hash_lines([binary]))
-        receipt.add(f"finished: {receipts.utc_iso()}", "result: FAILED" if bad else "result: OK")
+        receipt.add(f"finished: {receipts.utc_iso()}", *self.compiler_lines(env, out, "config-tpl"),
+                    "result: FAILED" if bad else "result: OK")
         if bad:
             raise StepFailed("templates", receipt)
         return receipt.path
@@ -407,7 +419,8 @@ class Build:
         self.p.link_test_data(tree)
         if not (tree / "tests" / "data").exists():
             receipt.add(f"WARNING: test data not found beside {binaries[0].parent}")
-        receipt.add(f"finished: {receipts.utc_iso()}", "sha256:", *receipts.hash_lines(binaries), "result: OK")
+        receipt.add(f"finished: {receipts.utc_iso()}", *self.compiler_lines(env, out, "config-tests"),
+                    "sha256:", *receipts.hash_lines(binaries), "result: OK")
         return receipt.path
 
     def stage_native_tests(self, mode):
@@ -433,7 +446,7 @@ class Build:
             receipt.add(f"{target}: {'ok' if good else 'FAILED'}  xmake exit {code}  "
                         f"{found[0] if len(found) == 1 else f'{len(found)} files found'}  {receipts.utc_clock()}")
             (built if good else bad).append(found[0] if good else target)
-        receipt.add(f"finished: {receipts.utc_iso()}",
+        receipt.add(f"finished: {receipts.utc_iso()}", *self.compiler_lines(env, out),
                     f"built: {len(built)} of {len(NATIVE_TESTS)} (xmake build -j{jobs[0]} <target>, one call per target; none is run here)",
                     "sha256:", *receipts.hash_lines(built))
         if bad:

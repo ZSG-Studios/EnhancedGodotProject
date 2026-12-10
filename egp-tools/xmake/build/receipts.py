@@ -144,3 +144,46 @@ def package_entries(path):
     with zipfile.ZipFile(path) as archive:
         return {name: hashlib.sha256(archive.read(name)).hexdigest()
                 for name in archive.namelist() if not name.endswith(".psmdcp")}
+
+
+XMAKE_KEYS = ("toolchain", "cc", "cxx", "ld", "sh", "ar", "vs", "vs_toolset", "vs_sdkver")
+
+
+def xmake_toolchain(config_dir, plat, arch):
+    """The compiler settings xmake recorded for a configuration: <config dir>/.xmake/<plat>/<arch>/xmake.conf."""
+    conf = Path(config_dir) / ".xmake" / plat / arch / "xmake.conf"
+    if not conf.is_file():
+        return {}
+    found = {}
+    for key, value in re.findall(r'^\s*(\w+)\s*=\s*"([^"]*)"', conf.read_text(encoding="utf-8", errors="replace"), re.M):
+        if key in XMAKE_KEYS:
+            found[key] = value
+    return found
+
+
+def cmake_compilers(root):
+    """The compilers CMake recorded for each vendor build under an output root: {component: [text, ...]}.
+
+    CMake writes CMakeFiles/<version>/CMake<LANG>Compiler.cmake when it configures; the component is the
+    folder after "vendors" in its path, or the build folder's own path when there is none."""
+    root = Path(root)
+    found = {}
+    for record in sorted(root.rglob("CMake*Compiler.cmake")) if root.is_dir() else []:
+        language = re.fullmatch(r"CMake(\w+)Compiler\.cmake", record.name)
+        if not language or language.group(1) == "RC":
+            continue
+        text = record.read_text(encoding="utf-8", errors="replace")
+        lang = language.group(1)
+
+        def value(name):
+            match = re.search(rf'set\(CMAKE_{lang}_{name} "([^"]*)"\)', text)
+            return match.group(1) if match else ""
+
+        parts = record.relative_to(root).parts
+        component = parts[parts.index("vendors") + 1] if "vendors" in parts[:-1] else "/".join(parts[:-3]) or "."
+        identity = " ".join(filter(None, [value("COMPILER_ID"), value("COMPILER_VERSION")])) or "unknown"
+        variant = value("COMPILER_FRONTEND_VARIANT")
+        line = f"{lang} {identity}{' (' + variant + ' front end)' if variant else ''} {value('COMPILER')}"
+        if line not in found.setdefault(component, []):
+            found[component].append(line)
+    return found

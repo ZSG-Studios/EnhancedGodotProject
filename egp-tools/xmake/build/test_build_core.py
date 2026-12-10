@@ -14,7 +14,7 @@ import receipts  # noqa: E402
 
 ADAPTER_NAMES = ["NAME", "ARCH", "XMAKE_GLOBAL_DIR", "DOTNET_HOME_DIR", "MAX_OUTPUT_ROOT_LENGTH",
                  "NATIVE_LIBRARY_SUFFIXES", "compiler_env", "process_env", "configure_flags", "editor_files",
-                 "bundle_arguments", "test_binaries", "link_test_data", "tool_versions", "memory_bytes",
+                 "bundle_arguments", "test_binaries", "link_test_data", "tool_versions", "xmake_compiler", "memory_bytes",
                  "extra_stages"]
 
 
@@ -111,6 +111,56 @@ class ReceiptTests(unittest.TestCase):
             self.assertIn("    cause line", lines)
             self.assertEqual(lines.count("error: one"), 0)  # inside the ten lines kept after the traceback
             self.assertEqual(receipts.write_errors(Path(tmp) / "none.log").read_text().startswith("no error line"), True)
+
+
+class CompilerRecordTests(unittest.TestCase):
+    def make_records(self, tmp):
+        conf = tmp / "config" / ".xmake" / "linux" / "x86_64"
+        conf.mkdir(parents=True)
+        (conf / "xmake.conf").write_text('{\n    ar = "ar",\n    cc = "gcc",\n    cxx = "g++",\n    ld = "g++",\n'
+                                         '    mode = "release",\n    plat = "linux"\n}\n')
+        vendor = tmp / ".egp-data" / "build" / "xmake" / "linux" / "x86_64" / "release" / "vendors" / "fastnoise2" / "abc" / "build" / "CMakeFiles" / "4.3.0"
+        vendor.mkdir(parents=True)
+        (vendor / "CMakeCXXCompiler.cmake").write_text('set(CMAKE_CXX_COMPILER "/usr/bin/clang++")\n'
+                                                       'set(CMAKE_CXX_COMPILER_ID "Clang")\nset(CMAKE_CXX_COMPILER_VERSION "23.1.6")\n'
+                                                       'set(CMAKE_CXX_COMPILER_FRONTEND_VARIANT "GNU")\n')
+        (vendor / "CMakeCCompiler.cmake").write_text('set(CMAKE_C_COMPILER "/usr/bin/cc")\nset(CMAKE_C_COMPILER_ID "GNU")\n'
+                                                     'set(CMAKE_C_COMPILER_VERSION "16.2.1")\n')
+        (vendor / "CMakeRCCompiler.cmake").write_text('set(CMAKE_RC_COMPILER "rc")\n')
+        loose = tmp / "other" / "build" / "CMakeFiles" / "4.3.0"
+        loose.mkdir(parents=True)
+        (loose / "CMakeCCompiler.cmake").write_text('set(CMAKE_C_COMPILER "cl.exe")\nset(CMAKE_C_COMPILER_ID "MSVC")\n'
+                                                    'set(CMAKE_C_COMPILER_VERSION "19.52")\n')
+
+    def test_records_are_read_per_component(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            self.make_records(tmp)
+            self.assertEqual(receipts.xmake_toolchain(tmp / "config", "linux", "x86_64"),
+                             {"ar": "ar", "cc": "gcc", "cxx": "g++", "ld": "g++"})
+            self.assertEqual(receipts.xmake_toolchain(tmp / "none", "linux", "x86_64"), {})
+            found = receipts.cmake_compilers(tmp)
+            self.assertEqual(found["fastnoise2"], ["C GNU 16.2.1 /usr/bin/cc",
+                                                   "CXX Clang 23.1.6 (GNU front end) /usr/bin/clang++"])
+            self.assertEqual(found["other/build"], ["C MSVC 19.52 cl.exe"])
+            self.assertEqual(sorted(found), ["fastnoise2", "other/build"])
+
+    def test_receipt_lines_name_every_component(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            self.make_records(tmp)
+
+            class Platform(FakePlatform):
+                @staticmethod
+                def xmake_compiler(env, tool, saved):
+                    return "g++ (GCC) 16.2.1 from " + saved["cxx"]
+
+            lines = core.Build(settings(tmp), Platform(0)).compiler_lines({}, tmp)
+            self.assertEqual(lines[0], "compilers:")
+            self.assertEqual(lines[1], "    engine and addons (xmake: cc=gcc cxx=g++ ld=g++ ar=ar): g++ (GCC) 16.2.1 from g++")
+            self.assertEqual(lines[2], "    vendor fastnoise2 (cmake): C GNU 16.2.1 /usr/bin/cc; "
+                                       "CXX Clang 23.1.6 (GNU front end) /usr/bin/clang++")
+            self.assertEqual(len(lines), 4)
 
 
 class SummaryTests(unittest.TestCase):

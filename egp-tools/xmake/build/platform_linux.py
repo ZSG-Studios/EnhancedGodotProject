@@ -83,3 +83,8 @@ def memory_bytes():
 def extra_stages():
     """Platform-only stages, run after the common ones: name -> function(build). None on Linux."""
     return {}
+
+
+def xmake_compiler(env, tool, saved):
+    """Identity of the compiler xmake used for the engine and addons, read from the compiler itself."""
+    return first_line([tool(saved.get("cxx", "g++")), "--version"], env)
