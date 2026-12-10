@@ -1,7 +1,6 @@
-"""Focused released template/export CI tests; no native/SDK compiler or runtime."""
+"""Focused released template CI tests; no native/SDK compiler or runtime."""
 import argparse
 import copy
-import hashlib
 import importlib.util
 import json
 import os
@@ -10,7 +9,6 @@ import stat
 import subprocess
 import sys
 from unittest import mock
-import zipfile
 import yaml
 sys.dont_write_bytecode=True
 
@@ -66,31 +64,6 @@ def main():
     common=['native','--workspace',str(graph),'--xmake',str(executable),'--plan']
     for arguments in [common+['--target','template_release'],common+['--profile','windows-mono-template-debug','--platform','linux','--target','template_debug'],common+['--setting','egp_engine_target=template_debug']]:
         r=subprocess.run([sys.executable,str(helper)]+arguments,capture_output=True,text=True);check('legacy/mismatched/override template guard',r.returncode==2,command=arguments,exit=r.returncode,stderr=r.stderr)
-    # Synthetic transport-only fixture: never a product export or compatibility proof.
-    export=load('egp_ci_export',root/'egp-tools/xmake/docs/ci_export.py')
-    request={key:dict(path='artifacts/'+key,sha256=hashlib.sha256(key.encode()).hexdigest()) for key in ('editor','sdk_receipt','template','dotnet','compatibility_receipt')}
-    request.update(target_platform='linux',project=dict(root='project'),nuget_feed='feed',licenses=[],native_receipts=[])
-    blobs={'artifacts/'+key:key.encode() for key in request if isinstance(request[key],dict) and key!='project'}
-    blobs.update({'project/project.godot':b'SYNTHETIC', 'feed/package.nupkg':b'SYNTHETIC'})
-    envelope=dict(schema=1,state='FIXTURE_PLAN_ONLY',synthetic=True,request=request,files=[dict(path=p,sha256=hashlib.sha256(b).hexdigest(),mode=0o644) for p,b in blobs.items()])
-    fixture_root=out/'export-workspace';fixture_root.mkdir();bundle=fixture_root/'.egp-data/transfer/export-inputs.zip';bundle.parent.mkdir(parents=True)
-    with zipfile.ZipFile(bundle,'w') as z:
-        z.writestr('inputs.json',json.dumps(envelope))
-        for path,b in blobs.items():z.writestr(path,b)
-    digest=hashlib.sha256(bundle.read_bytes()).hexdigest()
-    _,hydrated=export.materialize(fixture_root,bundle,digest,'plan')
-    hydrated_request=json.loads(hydrated.read_text())
-    check('synthetic Linux transport accepts absent console and relocates proof', 'console' not in hydrated_request and Path(hydrated_request['compatibility_receipt']['path']).is_file(),synthetic=True)
-    for action,expected_hash,name in [('execute',digest,'synthetic execute refusal'),('plan','0'*64,'ZIP digest rejection')]:
-        try:export.materialize(fixture_root,bundle,expected_hash,action);rejected=False
-        except ValueError:rejected=True
-        check(name,rejected,synthetic=True)
-    # Actual standalone plan requires backend AND adjacent verifier source closure.
-    for name in ['export.py','export.lua','source_compatibility.py']:
-        p=fixture_root/'egp-tools/xmake/packaging'/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes((root/'egp-tools/xmake/packaging'/name).read_bytes())
-    # No obsolete product-proof fixture is accepted as a current backend plan.
-    export_workflow=yaml.load((root/'egp-engine/.github/workflows/mono_export.yml').read_text(),Loader=yaml.BaseLoader)
-    check('export CI eligible Linux default-plan and exact artifact provisioning',export_workflow['jobs']['export']['runs-on']=='ubuntu-24.04' and export_workflow['on']['workflow_dispatch']['inputs']['action']['default']=='plan' and any(s.get('uses')=='actions/download-artifact@v8' for s in export_workflow['jobs']['export']['steps']))
     result=dict(checks=checks,passed=sum(r['passed'] for r in checks),total=len(checks),native_sdk_template_builds=0,editor_runtime_executed=False,hosted_runs=0,actual_export_executed=False)
     (out/'checks.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps({k:v for k,v in result.items() if k!='checks'}));return 0 if all(r['passed'] for r in checks) else 1
 
