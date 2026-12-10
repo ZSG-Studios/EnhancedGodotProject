@@ -144,6 +144,16 @@ class Build:
         editor = self.managed(out, mode) / "editor"
         return sorted(p for p in editor.rglob(name) if p.is_file() and p.parent.name == "bin") if editor.is_dir() else []
 
+    def current_bundles(self, out, mode):
+        """The editor bundles holding the native editor this root's build made, byte for byte. An incremental
+        build leaves the earlier build's bundle in place (another process may have it loaded), so the bundle
+        of this build is found by its editor's content, not by being the only one."""
+        native = self.p.editor_files(self.engine_bin(out, mode))[0]
+        if not native.is_file():
+            return []
+        digest = receipts.sha256(native)
+        return [p for p in self.bundles(out, mode) if receipts.sha256(p) == digest]
+
     def expected_version_prefix(self):
         text = (self.src / "egp-engine" / "version.py").read_text(encoding="utf-8")
         major, minor = (re.search(rf"^{key}\s*=\s*(\d+)", text, re.M).group(1) for key in ("major", "minor"))
@@ -232,7 +242,7 @@ class Build:
                     "sha256:",
                     *receipts.hash_lines([native, bundle, *sorted((managed / "managed" / "feed").glob("*.nupkg"))]),
                     "bundle package copies and bundle receipt:",
-                    *receipts.hash_lines([*sorted(nupkgs.glob("*.nupkg")), *sorted(managed.rglob("bundle-receipt.json"))]),
+                    *receipts.hash_lines([*sorted(nupkgs.glob("*.nupkg")), *sorted(Path(bundle).parent.parent.rglob("bundle-receipt.json"))]),
                     "addon binaries:",
                     *receipts.hash_lines(natives),
                     f"addon natives: {len(names)} ({', '.join(names)})",
@@ -299,8 +309,9 @@ class Build:
                                 "--editor", native, *self.p.bundle_arguments(native.parent),
                                 "--managed-out", managed / "managed", "--platform", self.p.NAME, "--arch",
                                 self.p.ARCH, "--mode", mode, "--data-root", out / ".egp-data", "--allow-baseline"])
-        bundles = self.bundles(out, mode)
-        self.need(receipt, "bundle", len(bundles) == 1, f"expected one editor bundle, found {len(bundles)}")
+        bundles = self.current_bundles(out, mode)
+        self.need(receipt, "bundle", len(bundles) == 1,
+                  f"expected one editor bundle of this build's editor, found {len(bundles)} of {len(self.bundles(out, mode))}")
         receipt.ok("bundle")
 
         self.addon_steps(receipt, env, out, mode, count, bundles[0])
@@ -349,9 +360,9 @@ class Build:
         out = self.roots[mode]
         cold = self.cold_receipt(mode)
         native = self.p.editor_files(self.engine_bin(out, mode))[0]
-        bundles = self.bundles(out, mode)
+        bundles = self.current_bundles(out, mode)
         if len(bundles) != 1:
-            raise SystemExit(f"expected exactly one editor bundle under {self.managed(out, mode) / 'editor'}")
+            raise SystemExit(f"expected exactly one editor bundle of {native} under {self.managed(out, mode) / 'editor'}")
         bundle = bundles[0]
         env, jobs = self.env(out), self.jobs(mode)
         receipt = self.open_receipt(f"full-{mode}", "EGP full build receipt", out, mode, "addons-rerun", env, jobs)
@@ -496,9 +507,9 @@ class Build:
         """Builds every native test program with the configuration of the addon pass. Every target is tried,
         so one that does not build does not hide the others; the stage passes only when all were built."""
         out = self.roots[mode]
-        bundles = self.bundles(out, mode)
+        bundles = self.current_bundles(out, mode)
         if len(bundles) != 1:
-            raise SystemExit(f"native tests need the finished {mode} build: no single editor bundle under {out}")
+            raise SystemExit(f"native tests need the finished {mode} build: no single editor bundle of its editor under {out}")
         env, jobs = self.env(out), self.jobs(mode)
         receipt = self.open_receipt(f"native-tests-{mode}", "EGP native test programs receipt", out, mode, "no", env, jobs)
         self.preflight(receipt, env, out)
@@ -590,7 +601,8 @@ class Build:
         # sha256 is written beside it and checked where it is read.
         receipt.step("transport")
         release = self.managed(self.roots["release"], "release")
-        bundles = sorted((release / "editor").rglob("bundle-receipt.json"))
+        current = self.current_bundles(self.roots["release"], "release")
+        bundles = sorted(current[0].parent.parent.rglob("bundle-receipt.json")) if len(current) == 1 else current
         self.need(receipt, "transport", len(bundles) == 1, f"expected one release bundle receipt, found {bundles}")
         carried = {"receipts/cold-release.receipt.txt": self.cold_receipt("release"),
                    "receipts/templates.receipt.txt": inputs["templates"],

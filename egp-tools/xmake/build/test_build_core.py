@@ -248,6 +248,21 @@ class SummaryTests(unittest.TestCase):
             self.assertIn(f"its receipt here: {earlier}", receipt.path.read_text(encoding="utf-8"))
             self.assertEqual(build.cold_receipt("release"), receipt.path)   # the newest full build is the base now
 
+    def test_the_bundle_of_this_build_is_found_by_its_editor_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            build = core.Build(settings(tmp), platform_linux)
+            out = tmp / "r"
+            native = build.engine_bin(out, "debug") / "godot"
+            native.parent.mkdir(parents=True)
+            native.write_bytes(b"new editor")
+            for name, data in (("aaa", b"old editor"), ("bbb", b"new editor")):
+                editor = build.managed(out, "debug") / "editor" / name / "bin" / "godot"
+                editor.parent.mkdir(parents=True)
+                editor.write_bytes(data)
+            self.assertEqual(len(build.bundles(out, "debug")), 2)
+            self.assertEqual([p.parent.parent.name for p in build.current_bundles(out, "debug")], ["bbb"])
+
     def test_a_stage_left_open_is_marked_interrupted_at_the_next_start(self):
         with tempfile.TemporaryDirectory() as tmp:
             summary = Path(tmp) / "s.txt"
