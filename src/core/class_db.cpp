@@ -404,7 +404,7 @@ void ClassDB::_editor_get_classes_used_callback(GDExtensionTypePtr p_packed_stri
 	}
 }
 
-void ClassDB::initialize_class(const ClassInfo &p_cl) {
+void ClassDB::initialize_class(const ClassInfo &) {
 }
 
 void ClassDB::initialize(GDExtensionInitializationLevel p_level) {

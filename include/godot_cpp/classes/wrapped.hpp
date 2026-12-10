@@ -108,27 +108,27 @@ protected:
 	virtual bool _is_extension_class() const { return false; }
 	static const StringName *_get_extension_class_name(); // This is needed to retrieve the class name before the godot object has its _extension and _extension_instance members assigned.
 
-	void _notification(int p_what) {}
-	bool _set(const StringName &p_name, const Variant &p_property) { return false; }
-	bool _get(const StringName &p_name, Variant &r_property) const { return false; }
-	void _get_property_list(List<PropertyInfo> *p_list) const {}
-	bool _property_can_revert(const StringName &p_name) const { return false; }
-	bool _property_get_revert(const StringName &p_name, Variant &r_property) const { return false; }
-	void _validate_property(PropertyInfo &p_property) const {}
+	void _notification([[maybe_unused]] int p_what) {}
+	bool _set([[maybe_unused]] const StringName &p_name, [[maybe_unused]] const Variant &p_property) { return false; }
+	bool _get([[maybe_unused]] const StringName &p_name, [[maybe_unused]] Variant &r_property) const { return false; }
+	void _get_property_list([[maybe_unused]] List<PropertyInfo> *p_list) const {}
+	bool _property_can_revert([[maybe_unused]] const StringName &p_name) const { return false; }
+	bool _property_get_revert([[maybe_unused]] const StringName &p_name, [[maybe_unused]] Variant &r_property) const { return false; }
+	void _validate_property([[maybe_unused]] PropertyInfo &p_property) const {}
 	String _to_string() const { return "<Wrapped#0>"; }
 
-	static void notification_bind(GDExtensionClassInstancePtr p_instance, int32_t p_what, GDExtensionBool p_reversed) {}
-	static GDExtensionBool set_bind(GDExtensionClassInstancePtr p_instance, GDExtensionConstStringNamePtr p_name, GDExtensionConstVariantPtr p_value) { return false; }
-	static GDExtensionBool get_bind(GDExtensionClassInstancePtr p_instance, GDExtensionConstStringNamePtr p_name, GDExtensionVariantPtr r_ret) { return false; }
-	static const GDExtensionPropertyInfo *get_property_list_bind(GDExtensionClassInstancePtr p_instance, uint32_t *r_count) { return nullptr; }
-	static void free_property_list_bind(GDExtensionClassInstancePtr p_instance, const GDExtensionPropertyInfo *p_list, uint32_t p_count) {}
-	static GDExtensionBool property_can_revert_bind(GDExtensionClassInstancePtr p_instance, GDExtensionConstStringNamePtr p_name) { return false; }
-	static GDExtensionBool property_get_revert_bind(GDExtensionClassInstancePtr p_instance, GDExtensionConstStringNamePtr p_name, GDExtensionVariantPtr r_ret) { return false; }
-	static GDExtensionBool validate_property_bind(GDExtensionClassInstancePtr p_instance, GDExtensionPropertyInfo *p_property) { return false; }
-	static void to_string_bind(GDExtensionClassInstancePtr p_instance, GDExtensionBool *r_is_valid, GDExtensionStringPtr r_out) {}
+	static void notification_bind([[maybe_unused]] GDExtensionClassInstancePtr p_instance, [[maybe_unused]] int32_t p_what, [[maybe_unused]] GDExtensionBool p_reversed) {}
+	static GDExtensionBool set_bind([[maybe_unused]] GDExtensionClassInstancePtr p_instance, [[maybe_unused]] GDExtensionConstStringNamePtr p_name, [[maybe_unused]] GDExtensionConstVariantPtr p_value) { return false; }
+	static GDExtensionBool get_bind([[maybe_unused]] GDExtensionClassInstancePtr p_instance, [[maybe_unused]] GDExtensionConstStringNamePtr p_name, [[maybe_unused]] GDExtensionVariantPtr r_ret) { return false; }
+	static const GDExtensionPropertyInfo *get_property_list_bind([[maybe_unused]] GDExtensionClassInstancePtr p_instance, [[maybe_unused]] uint32_t *r_count) { return nullptr; }
+	static void free_property_list_bind([[maybe_unused]] GDExtensionClassInstancePtr p_instance, [[maybe_unused]] const GDExtensionPropertyInfo *p_list, [[maybe_unused]] uint32_t p_count) {}
+	static GDExtensionBool property_can_revert_bind([[maybe_unused]] GDExtensionClassInstancePtr p_instance, [[maybe_unused]] GDExtensionConstStringNamePtr p_name) { return false; }
+	static GDExtensionBool property_get_revert_bind([[maybe_unused]] GDExtensionClassInstancePtr p_instance, [[maybe_unused]] GDExtensionConstStringNamePtr p_name, [[maybe_unused]] GDExtensionVariantPtr r_ret) { return false; }
+	static GDExtensionBool validate_property_bind([[maybe_unused]] GDExtensionClassInstancePtr p_instance, [[maybe_unused]] GDExtensionPropertyInfo *p_property) { return false; }
+	static void to_string_bind([[maybe_unused]] GDExtensionClassInstancePtr p_instance, [[maybe_unused]] GDExtensionBool *r_is_valid, [[maybe_unused]] GDExtensionStringPtr r_out) {}
 
 	void _postinitialize();
-	virtual void _notificationv(int32_t p_what, bool p_reversed = false) {}
+	virtual void _notificationv([[maybe_unused]] int32_t p_what, [[maybe_unused]] bool p_reversed = false) {}
 
 	Wrapped(const StringName &p_godot_class);
 	Wrapped(GodotObject *p_godot_object);
@@ -149,7 +149,7 @@ _ALWAYS_INLINE_ void _pre_initialize() {
 	Wrapped::_set_construct_info<T>();
 }
 
-_FORCE_INLINE_ void snarray_add_str(Vector<StringName> &arr) {
+_FORCE_INLINE_ void snarray_add_str([[maybe_unused]] Vector<StringName> &arr) {
 }
 
 _FORCE_INLINE_ void snarray_add_str(Vector<StringName> &arr, const StringName &p_str) {
@@ -493,19 +493,19 @@ public: \
 		return m_inherits::get_class_static(); \
 	} \
 \
-	static void free(void *data, GDExtensionClassInstancePtr ptr) { \
+	static void free([[maybe_unused]] void *data, [[maybe_unused]] GDExtensionClassInstancePtr ptr) { \
 	} \
 \
-	static void *_gde_binding_create_callback(void *p_token, void *p_instance) { \
+	static void *_gde_binding_create_callback([[maybe_unused]] void *p_token, void *p_instance) { \
 		/* Do not call memnew here, we don't want the post-initializer to be called */ \
 		return new (::godot::DefaultAllocator{}) m_class((GodotObject *)p_instance); \
 	} \
-	static void _gde_binding_free_callback(void *p_token, void *p_instance, void *p_binding) { \
+	static void _gde_binding_free_callback([[maybe_unused]] void *p_token, [[maybe_unused]] void *p_instance, void *p_binding) { \
 		/* Explicitly call the deconstructor to ensure proper lifecycle for non-trivial members */ \
 		reinterpret_cast<m_class *>(p_binding)->~m_class(); \
 		Memory::free_static(reinterpret_cast<m_class *>(p_binding)); \
 	} \
-	static GDExtensionBool _gde_binding_reference_callback(void *p_token, void *p_instance, GDExtensionBool p_reference) { \
+	static GDExtensionBool _gde_binding_reference_callback([[maybe_unused]] void *p_token, [[maybe_unused]] void *p_instance, [[maybe_unused]] GDExtensionBool p_reference) { \
 		return true; \
 	} \
 	static constexpr GDExtensionInstanceBindingCallbacks _gde_binding_callbacks = { \
