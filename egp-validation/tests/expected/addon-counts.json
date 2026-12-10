@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "Expected results of the addon tests. Every number is the same on Linux and Windows and in debug and release, unless a row says otherwise. A gate's expected count is the sum of expected over its rows; a row with expected_by_host gives the number for an editor run and for a game run. Each number was derived from the fixture source and seen in a run of candidate r1.",
+  "note": "Expected results of the addon tests. Every number is the same on Linux and Windows and in debug and release, unless a row says otherwise. A gate's expected count is the sum of expected over its rows; a row with expected_by_host gives the number for an editor run and for a game run. Each number was derived from the fixture source and seen in a run of candidate r1, except rows marked seen_in_run false.",
   "rows": [
     {"gate": "R7-addon-load", "id": "addon-load-box2d", "addon": "box2d", "kind": "harness", "scene": "res://tests/box2d_solver/test_box2d_solver.tscn", "case": "box2d-solver", "expected": 78, "own_checks": 75, "harness_checks": 3, "fingerprint": "A87859C12FF2CAA0E7280DB247723927C66B0A75D37FBB58F1734BD91454D236", "socket": "none"},
     {"gate": "R7-addon-load", "id": "addon-load-box3d", "addon": "box3d", "kind": "harness", "scene": "res://tests/test_box3d_level.tscn", "case": "box3d-level", "expected": 141, "own_checks": 138, "harness_checks": 3, "socket": "none"},
@@ -11,6 +11,7 @@
     {"gate": "R7-addon-load", "id": "addon-load-litenet", "addon": "litenet", "covers": ["litenet", "boxln-bridge"], "kind": "harness", "scene": "res://tests/socket_free_network_contracts/test_socket_free_network_contracts.tscn", "case": "socket-free-network-contracts", "expected": 30, "own_checks": 30, "harness_checks": 0, "socket": "none"},
     {"gate": "R7-addon-load", "id": "addon-load-friflo-ecs", "addon": "friflo_ecs", "kind": "harness", "scene": "res://tests/friflo_ecs/test_friflo_ecs_host.tscn", "case": "friflo-ecs-host", "expected": 20, "own_checks": 17, "harness_checks": 3, "socket": "loopback"},
     {"gate": "R7-addon-load", "id": "addon-load-ecs-litenet", "addon": "friflo-litenet-bridge", "kind": "plain", "scene": "res://tests/test_ecs_litenet.tscn", "expected": 16, "socket": "loopback"},
+    {"gate": "R7-friflo-socket-free", "id": "friflo-ecs-managed-smoke", "addon": "friflo_ecs", "kind": "standalone-project", "project": "egp-gde/gde-friflo-ecs/tests", "scene": "res://managed_smoke.tscn", "expected": 14, "seen_in_run": false, "pass_line_prefix": "[PASS] ", "last_line": "FRIFLO_ECS_MANAGED_SMOKE PASS", "socket": "none", "staging": "copy the project folder, install the addon package into its addons folder, point NuGet at the build feed, import, build, run headless with the dummy renderer"},
     {"gate": "R7-quality-addons", "id": "quality-addons-ownership", "kind": "runner", "expected": 18, "socket": "none"},
     {"gate": "R7-quality-addons", "id": "quality-addons-glaze-ui-data", "addon": "glaze", "kind": "runner", "expected": 24, "socket": "none"},
     {"gate": "R7-attached-shape", "id": "box2d-attached-shape", "addon": "box2d", "kind": "fixture", "expected": 262, "verdict": "SUCCESSOR_PASS", "socket": "none"},
