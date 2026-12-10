@@ -315,14 +315,16 @@ Color Color::hex64(uint64_t p_hex) {
 }
 
 static int _parse_col4(const String &p_str, int p_ofs) {
-	char character = p_str[p_ofs];
+	// The whole code point is compared: narrowing it to char first made non-ASCII characters whose low byte is a
+	// hex digit (U+0130 for '0', U+0141 for 'A') parse as that digit.
+	const char32_t character = p_str[p_ofs];
 
-	if (character >= '0' && character <= '9') {
-		return character - '0';
-	} else if (character >= 'a' && character <= 'f') {
-		return character + (10 - 'a');
-	} else if (character >= 'A' && character <= 'F') {
-		return character + (10 - 'A');
+	if (character >= U'0' && character <= U'9') {
+		return static_cast<int>(character - U'0');
+	} else if (character >= U'a' && character <= U'f') {
+		return static_cast<int>(character - U'a') + 10;
+	} else if (character >= U'A' && character <= U'F') {
+		return static_cast<int>(character - U'A') + 10;
 	}
 	return -1;
 }
