@@ -25,8 +25,8 @@ The export publishes a self-contained application, so restore needs the .NET run
   {
     "path": "ABSOLUTE_RUNTIME_PACK_DIRECTORY",
     "files": [
-      {"path": "microsoft.netcore.app.runtime.linux-x64.11.0.0.nupkg", "sha256": "PACK_SHA256"},
-      {"path": "microsoft.aspnetcore.app.runtime.linux-x64.11.0.0.nupkg", "sha256": "PACK_SHA256"}
+      {"path": "microsoft.netcore.app.runtime.linux-x64.11.0.1.nupkg", "sha256": "PACK_SHA256"},
+      {"path": "microsoft.aspnetcore.app.runtime.linux-x64.11.0.1.nupkg", "sha256": "PACK_SHA256"}
     ]
   }
 ]
