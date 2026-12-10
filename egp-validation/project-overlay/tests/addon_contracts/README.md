@@ -25,7 +25,8 @@ workspace root with the matching addon DLLs and C# wrappers installed in
 The default run starts local, listen-server and dedicated-server cases with
 LiteNet clients in the network modes. Use `-Mode local` for a headless
 single-process pass. With all four addons installed, expect 24 passes and
-zero skips. Every addon is required: a case whose addon is missing fails.
+zero skips. The validation project installs every addon, so a case whose addon
+is missing fails.
 Use `-RequireAddonCoverage` with the full matrix to verify that every
 installed addon manifest maps to a case. Use a separate project copy when
 switching addon DLL configurations. The scoped [contract manifest](matrix.json) and

@@ -19,8 +19,8 @@ checks its in-process client connection.
 .\egp-tools\run-test-matrix.ps1 -Case limboai,opus,glaze,fastnoise2 -Seed 1729
 ```
 
-All four libraries are required. A scenario whose extension classes are
-unavailable fails; none is skipped.
+Every gate installs all four libraries in the validation project, so a scenario
+whose extension classes are unavailable fails; none is skipped.
 
 ## Local debugger check
 

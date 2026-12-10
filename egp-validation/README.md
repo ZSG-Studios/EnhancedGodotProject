@@ -29,8 +29,8 @@ Historical records and retained demos below keep their original platform claims.
 
 The full current matrix is 19 cases across local, listen and dedicated modes,
 seeds 1729/1730/1731 and two repeats: 342 rows. Full-profile Windows and Linux
-expect no skips. Every addon is required, so a missing addon fails its case
-rather than skipping it. Preserve per-role results, semantic comparisons, natural exits and
+expect no skips. Every gate installs all eight addons in the validation project,
+so a missing addon fails its case rather than skipping it. Preserve per-role results, semantic comparisons, natural exits and
 owned-port cleanup; a scenario row is not a process or role count. Socket-free
 local fixtures require the local role and fail in any other.
 
