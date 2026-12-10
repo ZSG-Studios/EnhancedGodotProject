@@ -50,10 +50,10 @@ and driver as well as headless mode.
 
 ## Commands and options
 
-Run all compilation and headless/CPU/import/network tests on the build host: native
-Windows NTFS workspaces or Fedora WSL2 ext4 for Linux. Physical Windows GPU
-checks run only on the Windows GPU host; physical Linux GPU checks run only on the
-development PC, using immutable qualified artifacts and the assigned guards.
+Run all compilation and headless/CPU/import/network tests in the build server's
+containers: the Windows container for Windows, the Fedora container for Linux.
+Physical GPU checks run only on a GPU host, using immutable qualified artifacts
+and the assigned guards.
 Preserve active runs and loaded binaries. New server builds use all 32 logical
 CPUs and OS-available RAM without application caps or memory-based throttling.
 

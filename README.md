@@ -139,11 +139,11 @@ Build outputs, generated bindings and private caches stay outside source trees. 
 
 ## Build and validation pipeline
 
-Development and Git operations use the working checkout. Native compilation, SDK/addon/helper builds, editor import, headless CPU tests, transport tests and exports run on the configured build server. The configured Windows Server runs the native Windows x64 toolchain on NTFS and a clean Fedora WSL2 environment for Linux builds. Linux source, build and cache trees stay on the distribution's ext4 filesystem; Windows source and outputs stay on NTFS. This preserves each toolchain's path, case, permission and file-update semantics and avoids compiling Linux trees through a Windows-mounted filesystem.
+Development and Git operations use the working checkout. Native compilation, SDK/addon/helper builds, editor import, headless CPU tests, transport tests and exports run on the configured build server. The build server runs two containerd containers, one per platform: a Fedora container for Linux builds and a Windows container with the native Windows x64 toolchain. Each container keeps its source, build and cache trees on its own filesystem and receives source only through Git. This preserves each toolchain's path, case, permission and file-update semantics and never compiles one platform's tree through the other's filesystem. Both containers provide software Vulkan (lavapipe) for headless GPU tests.
 
 Each job receives frozen source and dependency selectors, isolated configuration/cache/output directories and a recorded owner. Results retain command arguments, tool/configuration identities, logs, exit status and artifact hashes. Compatible incremental objects can be reused when their inputs match. An active producer or loaded artifact stays with its owner through completion or a safe handoff.
 
-The supported build-server profile exposes all 32 logical CPUs and OS-managed memory; the Linux environment retains its observed OS/WSL ceilings. This workflow imposes no fixed single-linker limit, application memory cap or synthetic memory-reservation gate. Toolchain and dependency changes remain explicit, separately qualified changes.
+The supported build-server profile exposes all 32 logical CPUs and OS-managed memory; each container retains its observed OS ceilings. This workflow imposes no fixed single-linker limit, application memory cap or synthetic memory-reservation gate. Toolchain and dependency changes remain explicit, separately qualified changes.
 
 Run configuration commands on the selected build host. For example, a Linux editor profile uses a private generated root:
 
