@@ -287,31 +287,24 @@ class MethodBindT : public MethodBind {
 	void (MB_T::*method)(P...);
 
 protected:
-// GCC raises warnings in the case P = {} as the comparison is always false...
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wlogical-op"
-#endif
-	virtual GDExtensionVariantType gen_argument_type(int p_arg) const {
-		if (p_arg >= 0 && p_arg < (int)sizeof...(P)) {
-			return call_get_argument_type<P...>(p_arg);
-		} else {
-			return GDEXTENSION_VARIANT_TYPE_NIL;
+	virtual GDExtensionVariantType gen_argument_type([[maybe_unused]] int p_arg) const {
+		if constexpr (sizeof...(P) > 0) {
+			if (p_arg >= 0 && p_arg < static_cast<int>(sizeof...(P))) {
+				return call_get_argument_type<P...>(p_arg);
+			}
 		}
+		return GDEXTENSION_VARIANT_TYPE_NIL;
 	}
 
-	virtual PropertyInfo gen_argument_type_info(int p_arg) const {
+	virtual PropertyInfo gen_argument_type_info([[maybe_unused]] int p_arg) const {
 		PropertyInfo pi;
-		if (p_arg >= 0 && p_arg < (int)sizeof...(P)) {
-			call_get_argument_type_info<P...>(p_arg, pi);
-		} else {
-			pi = PropertyInfo();
+		if constexpr (sizeof...(P) > 0) {
+			if (p_arg >= 0 && p_arg < static_cast<int>(sizeof...(P))) {
+				call_get_argument_type_info<P...>(p_arg, pi);
+			}
 		}
 		return pi;
 	}
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 public:
 	virtual GDExtensionClassMethodArgumentMetadata get_argument_metadata(int p_argument) const {
@@ -363,31 +356,24 @@ class MethodBindTC : public MethodBind {
 	void (MB_T::*method)(P...) const;
 
 protected:
-// GCC raises warnings in the case P = {} as the comparison is always false...
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wlogical-op"
-#endif
-	virtual GDExtensionVariantType gen_argument_type(int p_arg) const {
-		if (p_arg >= 0 && p_arg < (int)sizeof...(P)) {
-			return call_get_argument_type<P...>(p_arg);
-		} else {
-			return GDEXTENSION_VARIANT_TYPE_NIL;
+	virtual GDExtensionVariantType gen_argument_type([[maybe_unused]] int p_arg) const {
+		if constexpr (sizeof...(P) > 0) {
+			if (p_arg >= 0 && p_arg < static_cast<int>(sizeof...(P))) {
+				return call_get_argument_type<P...>(p_arg);
+			}
 		}
+		return GDEXTENSION_VARIANT_TYPE_NIL;
 	}
 
-	virtual PropertyInfo gen_argument_type_info(int p_arg) const {
+	virtual PropertyInfo gen_argument_type_info([[maybe_unused]] int p_arg) const {
 		PropertyInfo pi;
-		if (p_arg >= 0 && p_arg < (int)sizeof...(P)) {
-			call_get_argument_type_info<P...>(p_arg, pi);
-		} else {
-			pi = PropertyInfo();
+		if constexpr (sizeof...(P) > 0) {
+			if (p_arg >= 0 && p_arg < static_cast<int>(sizeof...(P))) {
+				call_get_argument_type_info<P...>(p_arg, pi);
+			}
 		}
 		return pi;
 	}
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 public:
 	virtual GDExtensionClassMethodArgumentMetadata get_argument_metadata(int p_argument) const {
@@ -440,31 +426,25 @@ class MethodBindTR : public MethodBind {
 	R (MB_T::*method)(P...);
 
 protected:
-// GCC raises warnings in the case P = {} as the comparison is always false...
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wlogical-op"
-#endif
-	virtual GDExtensionVariantType gen_argument_type(int p_arg) const {
-		if (p_arg >= 0 && p_arg < (int)sizeof...(P)) {
-			return call_get_argument_type<P...>(p_arg);
-		} else {
-			return GDExtensionVariantType(GetTypeInfo<R>::VARIANT_TYPE);
+	virtual GDExtensionVariantType gen_argument_type([[maybe_unused]] int p_arg) const {
+		if constexpr (sizeof...(P) > 0) {
+			if (p_arg >= 0 && p_arg < static_cast<int>(sizeof...(P))) {
+				return call_get_argument_type<P...>(p_arg);
+			}
 		}
+		return GDExtensionVariantType(GetTypeInfo<R>::VARIANT_TYPE);
 	}
 
-	virtual PropertyInfo gen_argument_type_info(int p_arg) const {
-		if (p_arg >= 0 && p_arg < (int)sizeof...(P)) {
-			PropertyInfo pi;
-			call_get_argument_type_info<P...>(p_arg, pi);
-			return pi;
-		} else {
-			return GetTypeInfo<R>::get_class_info();
+	virtual PropertyInfo gen_argument_type_info([[maybe_unused]] int p_arg) const {
+		if constexpr (sizeof...(P) > 0) {
+			if (p_arg >= 0 && p_arg < static_cast<int>(sizeof...(P))) {
+				PropertyInfo pi;
+				call_get_argument_type_info<P...>(p_arg, pi);
+				return pi;
+			}
 		}
+		return GetTypeInfo<R>::get_class_info();
 	}
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 public:
 	virtual GDExtensionClassMethodArgumentMetadata get_argument_metadata(int p_argument) const {
@@ -522,31 +502,25 @@ class MethodBindTRC : public MethodBind {
 	R (MB_T::*method)(P...) const;
 
 protected:
-// GCC raises warnings in the case P = {} as the comparison is always false...
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wlogical-op"
-#endif
-	virtual GDExtensionVariantType gen_argument_type(int p_arg) const {
-		if (p_arg >= 0 && p_arg < (int)sizeof...(P)) {
-			return call_get_argument_type<P...>(p_arg);
-		} else {
-			return GDExtensionVariantType(GetTypeInfo<R>::VARIANT_TYPE);
+	virtual GDExtensionVariantType gen_argument_type([[maybe_unused]] int p_arg) const {
+		if constexpr (sizeof...(P) > 0) {
+			if (p_arg >= 0 && p_arg < static_cast<int>(sizeof...(P))) {
+				return call_get_argument_type<P...>(p_arg);
+			}
 		}
+		return GDExtensionVariantType(GetTypeInfo<R>::VARIANT_TYPE);
 	}
 
-	virtual PropertyInfo gen_argument_type_info(int p_arg) const {
-		if (p_arg >= 0 && p_arg < (int)sizeof...(P)) {
-			PropertyInfo pi;
-			call_get_argument_type_info<P...>(p_arg, pi);
-			return pi;
-		} else {
-			return GetTypeInfo<R>::get_class_info();
+	virtual PropertyInfo gen_argument_type_info([[maybe_unused]] int p_arg) const {
+		if constexpr (sizeof...(P) > 0) {
+			if (p_arg >= 0 && p_arg < static_cast<int>(sizeof...(P))) {
+				PropertyInfo pi;
+				call_get_argument_type_info<P...>(p_arg, pi);
+				return pi;
+			}
 		}
+		return GetTypeInfo<R>::get_class_info();
 	}
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 public:
 	virtual GDExtensionClassMethodArgumentMetadata get_argument_metadata(int p_argument) const {
@@ -603,31 +577,24 @@ class MethodBindTS : public MethodBind {
 	void (*function)(P...);
 
 protected:
-// GCC raises warnings in the case P = {} as the comparison is always false...
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wlogical-op"
-#endif
-	virtual GDExtensionVariantType gen_argument_type(int p_arg) const {
-		if (p_arg >= 0 && p_arg < (int)sizeof...(P)) {
-			return call_get_argument_type<P...>(p_arg);
-		} else {
-			return GDEXTENSION_VARIANT_TYPE_NIL;
+	virtual GDExtensionVariantType gen_argument_type([[maybe_unused]] int p_arg) const {
+		if constexpr (sizeof...(P) > 0) {
+			if (p_arg >= 0 && p_arg < static_cast<int>(sizeof...(P))) {
+				return call_get_argument_type<P...>(p_arg);
+			}
 		}
+		return GDEXTENSION_VARIANT_TYPE_NIL;
 	}
 
-	virtual PropertyInfo gen_argument_type_info(int p_arg) const {
+	virtual PropertyInfo gen_argument_type_info([[maybe_unused]] int p_arg) const {
 		PropertyInfo pi;
-		if (p_arg >= 0 && p_arg < (int)sizeof...(P)) {
-			call_get_argument_type_info<P...>(p_arg, pi);
-		} else {
-			pi = PropertyInfo();
+		if constexpr (sizeof...(P) > 0) {
+			if (p_arg >= 0 && p_arg < static_cast<int>(sizeof...(P))) {
+				call_get_argument_type_info<P...>(p_arg, pi);
+			}
 		}
 		return pi;
 	}
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 public:
 	virtual GDExtensionClassMethodArgumentMetadata get_argument_metadata(int p_arg) const {
@@ -667,32 +634,26 @@ class MethodBindTRS : public MethodBind {
 	R (*function)(P...);
 
 protected:
-// GCC raises warnings in the case P = {} as the comparison is always false...
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wlogical-op"
-#endif
-	virtual GDExtensionVariantType gen_argument_type(int p_arg) const {
-		if (p_arg >= 0 && p_arg < (int)sizeof...(P)) {
-			return call_get_argument_type<P...>(p_arg);
-		} else {
-			return GDExtensionVariantType(GetTypeInfo<R>::VARIANT_TYPE);
+	virtual GDExtensionVariantType gen_argument_type([[maybe_unused]] int p_arg) const {
+		if constexpr (sizeof...(P) > 0) {
+			if (p_arg >= 0 && p_arg < static_cast<int>(sizeof...(P))) {
+				return call_get_argument_type<P...>(p_arg);
+			}
 		}
+		return GDExtensionVariantType(GetTypeInfo<R>::VARIANT_TYPE);
 	}
 
-	virtual PropertyInfo gen_argument_type_info(int p_arg) const {
-		if (p_arg >= 0 && p_arg < (int)sizeof...(P)) {
-			PropertyInfo pi;
-			call_get_argument_type_info<P...>(p_arg, pi);
-			return pi;
-		} else {
-			return GetTypeInfo<R>::get_class_info();
+	virtual PropertyInfo gen_argument_type_info([[maybe_unused]] int p_arg) const {
+		if constexpr (sizeof...(P) > 0) {
+			if (p_arg >= 0 && p_arg < static_cast<int>(sizeof...(P))) {
+				PropertyInfo pi;
+				call_get_argument_type_info<P...>(p_arg, pi);
+				return pi;
+			}
 		}
+		return GetTypeInfo<R>::get_class_info();
 	}
 
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 public:
 	virtual GDExtensionClassMethodArgumentMetadata get_argument_metadata(int p_arg) const {

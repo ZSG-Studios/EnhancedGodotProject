@@ -470,13 +470,6 @@ void call_with_variant_args_retc_dv(T *p_instance, R (T::*p_method)(P...) const,
 	call_with_variant_args_retc_helper(p_instance, p_method, argsp.data(), r_ret, r_error, BuildIndexSequence<sizeof...(P)>{});
 }
 
-// GCC raises "parameter 'p_args' set but not used" when P = {},
-// it's not clever enough to treat other P values as making this branch valid.
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-but-set-parameter"
-#endif
-
 template <typename Q>
 void call_get_argument_type_helper(int p_arg, int &index, GDExtensionVariantType &type) {
 	if (p_arg == index) {
@@ -486,14 +479,13 @@ void call_get_argument_type_helper(int p_arg, int &index, GDExtensionVariantType
 }
 
 template <typename... P>
-GDExtensionVariantType call_get_argument_type(int p_arg) {
+GDExtensionVariantType call_get_argument_type([[maybe_unused]] int p_arg) {
 	GDExtensionVariantType type = GDEXTENSION_VARIANT_TYPE_NIL;
-	int index = 0;
-	// I think rocket science is simpler than modern C++.
-	using expand_type = int[];
-	expand_type a{ 0, (call_get_argument_type_helper<P>(p_arg, index, type), 0)... };
-	(void)a; // Suppress (valid, but unavoidable) -Wunused-variable warning.
-	(void)index; // Suppress GCC warning.
+	// Visit the parameter types in order; the one at p_arg sets the result.
+	if constexpr (sizeof...(P) > 0) {
+		int index = 0;
+		(call_get_argument_type_helper<P>(p_arg, index, type), ...);
+	}
 	return type;
 }
 
@@ -506,13 +498,12 @@ void call_get_argument_type_info_helper(int p_arg, int &index, PropertyInfo &inf
 }
 
 template <typename... P>
-void call_get_argument_type_info(int p_arg, PropertyInfo &info) {
-	int index = 0;
-	// I think rocket science is simpler than modern C++.
-	using expand_type = int[];
-	expand_type a{ 0, (call_get_argument_type_info_helper<P>(p_arg, index, info), 0)... };
-	(void)a; // Suppress (valid, but unavoidable) -Wunused-variable warning.
-	(void)index; // Suppress GCC warning.
+void call_get_argument_type_info([[maybe_unused]] int p_arg, [[maybe_unused]] PropertyInfo &info) {
+	// Visit the parameter types in order; the one at p_arg sets the result.
+	if constexpr (sizeof...(P) > 0) {
+		int index = 0;
+		(call_get_argument_type_info_helper<P>(p_arg, index, info), ...);
+	}
 }
 
 template <typename Q>
@@ -524,20 +515,19 @@ void call_get_argument_metadata_helper(int p_arg, int &index, GDExtensionClassMe
 }
 
 template <typename... P>
-GDExtensionClassMethodArgumentMetadata call_get_argument_metadata(int p_arg) {
+GDExtensionClassMethodArgumentMetadata call_get_argument_metadata([[maybe_unused]] int p_arg) {
 	GDExtensionClassMethodArgumentMetadata md = GDEXTENSION_METHOD_ARGUMENT_METADATA_NONE;
 
-	int index = 0;
-	// I think rocket science is simpler than modern C++.
-	using expand_type = int[];
-	expand_type a{ 0, (call_get_argument_metadata_helper<P>(p_arg, index, md), 0)... };
-	(void)a; // Suppress (valid, but unavoidable) -Wunused-variable warning.
-	(void)index;
+	// Visit the parameter types in order; the one at p_arg sets the result.
+	if constexpr (sizeof...(P) > 0) {
+		int index = 0;
+		(call_get_argument_metadata_helper<P>(p_arg, index, md), ...);
+	}
 	return md;
 }
 
 template <typename... P, size_t... Is>
-void call_with_variant_args_static(void (*p_method)(P...), const Variant **p_args, GDExtensionCallError &r_error, IndexSequence<Is...>) {
+void call_with_variant_args_static(void (*p_method)(P...), [[maybe_unused]] const Variant **p_args, GDExtensionCallError &r_error, IndexSequence<Is...>) {
 	r_error.error = GDEXTENSION_CALL_OK;
 
 #ifdef DEBUG_ENABLED
@@ -583,7 +573,7 @@ void call_with_variant_args_static_dv(void (*p_method)(P...), const GDExtensionC
 }
 
 template <typename... P, size_t... Is>
-void call_with_ptr_args_static_method_helper(void (*p_method)(P...), const GDExtensionConstTypePtr *p_args, IndexSequence<Is...>) {
+void call_with_ptr_args_static_method_helper(void (*p_method)(P...), [[maybe_unused]] const GDExtensionConstTypePtr *p_args, IndexSequence<Is...>) {
 	p_method(PtrToArg<P>::convert(p_args[Is])...);
 }
 
@@ -629,7 +619,7 @@ void call_with_variant_args_static_ret(void (*p_method)(P...), const Variant **p
 }
 
 template <typename R, typename... P, size_t... Is>
-void call_with_variant_args_static_ret(R (*p_method)(P...), const Variant **p_args, Variant &r_ret, GDExtensionCallError &r_error, IndexSequence<Is...>) {
+void call_with_variant_args_static_ret(R (*p_method)(P...), [[maybe_unused]] const Variant **p_args, Variant &r_ret, GDExtensionCallError &r_error, IndexSequence<Is...>) {
 	r_error.error = GDEXTENSION_CALL_OK;
 
 #ifdef DEBUG_ENABLED
@@ -675,7 +665,7 @@ void call_with_variant_args_static_ret_dv(R (*p_method)(P...), const GDExtension
 }
 
 template <typename R, typename... P, size_t... Is>
-void call_with_ptr_args_static_method_ret_helper(R (*p_method)(P...), const GDExtensionConstTypePtr *p_args, void *r_ret, IndexSequence<Is...>) {
+void call_with_ptr_args_static_method_ret_helper(R (*p_method)(P...), [[maybe_unused]] const GDExtensionConstTypePtr *p_args, void *r_ret, IndexSequence<Is...>) {
 	PtrToArg<R>::encode(p_method(PtrToArg<P>::convert(p_args[Is])...), r_ret);
 }
 
@@ -683,10 +673,6 @@ template <typename R, typename... P>
 void call_with_ptr_args_static_method_ret(R (*p_method)(P...), const GDExtensionConstTypePtr *p_args, void *r_ret) {
 	call_with_ptr_args_static_method_ret_helper<R, P...>(p_method, p_args, r_ret, BuildIndexSequence<sizeof...(P)>{});
 }
-
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 } // namespace godot
 
