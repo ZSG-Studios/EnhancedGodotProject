@@ -71,6 +71,10 @@ class Build:
             "DOTNET_MULTILEVEL_LOOKUP": "0",
             "DOTNET_CLI_HOME": str(out / self.p.DOTNET_HOME_DIR),
             "NUGET_PACKAGES": str(out / "nuget"),
+            # Temporary files go inside the output root, on the build's own disk: never the system volume
+            # (on Windows the container's C:\ is a small system disk; the build folders are a separate data disk).
+            # Made on first use (spawn), since a cold build's root must not exist at its preflight.
+            "TEMP": str(out / "tmp"), "TMP": str(out / "tmp"), "TMPDIR": str(out / "tmp"),
             "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
             "DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER": "1",
             # MSBuild worker nodes must end with their build; a node that outlives it blocks the next one.
@@ -97,8 +101,15 @@ class Build:
         count = max(1, min(cpus, int(gb / GB_PER_JOB[mode])))
         return count, f"min({cpus} processors, {gb:.0f} GB / {GB_PER_JOB[mode]} GB per {mode} job)"
 
+    @staticmethod
+    def spawn(env):
+        """Makes the build's temporary folder before a tool runs in `env`; returns `env`."""
+        Path(env["TMPDIR"]).mkdir(parents=True, exist_ok=True)
+        return env
+
     def run(self, receipt, env, command, cwd=None):
         """Runs one command with its output appended to the stage log. Returns the exit code."""
+        self.spawn(env)
         command = [self.tool(env)(command[0]), *map(str, command[1:])]
         receipt.note("$ " + " ".join(command))
         with receipt.log.open("ab") as log:
@@ -142,6 +153,7 @@ class Build:
         if not Path(binary).is_file():
             return ""
         try:
+            self.spawn(env)
             out = subprocess.run([str(binary), *HEADLESS, "--version"], capture_output=True, encoding="utf-8", errors="replace", env=env,
                                  stdin=subprocess.DEVNULL, timeout=300).stdout
         except (OSError, subprocess.TimeoutExpired):
@@ -183,8 +195,12 @@ class Build:
         if not self.s.preflight:
             receipt.add("preflight: none configured (--preflight)")
             return
+        writes = [self.logs, *([self.s.pkg] if self.s.pkg else [])]
+        # The preflight runs before a cold build's root may exist, so its temporary folder is beside the logs.
+        env = self.spawn({**(env if env is not None else os.environ), **{key: str(self.logs / "tmp-preflight") for key in ("TEMP", "TMP", "TMPDIR")}})
         result = subprocess.run([sys.executable, "-B", self.s.preflight, "--platform", self.p.NAME, "--src",
-                                 str(self.src), "--out", str(out), "--build-env"], capture_output=True, encoding="utf-8", errors="replace",
+                                 str(self.src), "--out", str(out), "--build-env",
+                                 *[arg for folder in writes for arg in ("--write", str(folder))]], capture_output=True, encoding="utf-8", errors="replace",
                                 env=env, stdin=subprocess.DEVNULL)
         receipt.add(f"preflight: {self.s.preflight} exit {result.returncode}",
                     *("    " + line for line in (result.stdout + result.stderr).splitlines()))
@@ -341,6 +357,7 @@ class Build:
             warnings = self.logs / f"warnings-{mode}-{receipt.path.name.split('.')[0].split('-', 2)[2]}.txt"
             self.xmake_configure(receipt, env, out, mode, f"--egp_editor={bundle}")
             with warnings.open("wb") as handle:
+                self.spawn(env)
                 subprocess.run([self.tool(env)("xmake"), "build", *self.SHOW_ALL_WARNINGS, "-r", f"-j{count}", self.s.warnings_target],
                                cwd=str(self.src), env=env, stdout=handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
             receipt.add(f"warnings of {self.s.warnings_target}: {warnings}")
@@ -357,6 +374,7 @@ class Build:
         self.need(receipt, "box3d-test-build", self.xmake_build(receipt, env, count, "egp-test-box3d-integration") == 0)
         result = Path(str(receipt.path).replace(f"full-{mode}-", f"box3d-integration-{mode}-").replace(".receipt.txt", ".txt"))
         with result.open("wb") as handle:
+            self.spawn(env)
             code = subprocess.run([self.tool(env)("xmake"), "run", "egp-test-box3d-integration"], cwd=str(self.src),
                                   env=env, stdout=handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL).returncode
         summary = ([line for line in result.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -506,6 +524,7 @@ class Build:
                             *sorted((managed / "managed" / "feed").glob("*.nupkg"))]:
                 if not (flat / package.name).exists():
                     shutil.copy2(package, flat / package.name)
+            self.spawn(env)
             result = subprocess.run([sys.executable, str(self.src / "egp-tools/xmake/packaging/package_addons.py"),
                                      "--prefix", str(managed / "install" / "project"), "--feed", str(flat),
                                      "--platform", self.p.NAME, "--mode", mode, "--expect-natives", str(len(NATIVE_ADDONS)),

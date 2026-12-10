@@ -1,4 +1,5 @@
 """Tests for the parts of the build driver that need no build: python -B egp-tools/xmake/build/test_build_core.py"""
+import json
 import sys
 import tempfile
 import types
@@ -182,6 +183,36 @@ class PreflightTests(unittest.TestCase):
                 build.preflight(receipt, None, tmp / "r")
             self.assertEqual(receipts.write_errors(receipt.log).read_text().splitlines(),
                              ["FAIL output location writable: /x"])
+
+
+class TemporaryFolderTests(unittest.TestCase):
+    def test_temporary_files_stay_in_the_output_root_and_are_made_on_first_use(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            build = core.Build(settings(tmp), platform_linux)
+            env = build.env(tmp / "r")
+            for key in ("TEMP", "TMP", "TMPDIR"):
+                self.assertEqual(env[key], str(tmp / "r" / "tmp"))
+            self.assertFalse((tmp / "r").exists())   # a cold root stays absent until a tool runs
+            build.spawn(env)
+            self.assertTrue((tmp / "r" / "tmp").is_dir())
+
+    def test_the_preflight_is_told_every_folder_the_stage_writes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "logs").mkdir()
+            seen = tmp / "args.txt"
+            script = tmp / "pf.py"
+            script.write_text("import json, os, sys\njson.dump([sys.argv[1:], os.environ['TMPDIR']], open(%r, 'w'))\n" % str(seen))
+            build = core.Build(settings(tmp, preflight=str(script), pkg=str(tmp / "pkg")), platform_linux)
+            receipt = receipts.Receipt(tmp / "logs" / "x.receipt.txt", tmp / "logs" / "x.log")
+            build.preflight(receipt, None, tmp / "r")
+            args, temp = json.loads(seen.read_text())
+            pairs = list(zip(args, args[1:]))
+            self.assertIn(("--write", str(tmp / "logs")), pairs)
+            self.assertIn(("--write", str(tmp / "pkg")), pairs)
+            self.assertEqual(temp, str(tmp / "logs" / "tmp-preflight"))
+            self.assertFalse((tmp / "r").exists())
 
 
 class SummaryTests(unittest.TestCase):
