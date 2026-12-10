@@ -10,21 +10,33 @@ namespace {
 std::mutex one_way_directions_mutex;
 std::unordered_map<const Box2DCollisionObject2D *, std::unordered_map<int, Vector2>> one_way_directions;
 
-Vector2 take_one_way_direction(const Box2DCollisionObject2D *p_owner, int p_index) {
-	const std::lock_guard<std::mutex> lock(one_way_directions_mutex);
+// The caller holds one_way_directions_mutex. Removes the shape's stored direction, if any, and gives it in r_direction.
+void erase_one_way_direction_locked(const Box2DCollisionObject2D *p_owner, int p_index, Vector2 *r_direction) {
 	auto owner = one_way_directions.find(p_owner);
 	if (owner == one_way_directions.end()) {
-		return Vector2(0.0, 1.0);
+		return;
 	}
 	auto value = owner->second.find(p_index);
-	Vector2 direction(0.0, 1.0);
 	if (value != owner->second.end()) {
-		direction = value->second;
+		if (r_direction) {
+			*r_direction = value->second;
+		}
 		owner->second.erase(value);
 	}
 	if (owner->second.empty()) {
 		one_way_directions.erase(owner);
 	}
+}
+
+void remove_one_way_direction(const Box2DCollisionObject2D *p_owner, int p_index) {
+	const std::lock_guard<std::mutex> lock(one_way_directions_mutex);
+	erase_one_way_direction_locked(p_owner, p_index, nullptr);
+}
+
+Vector2 take_one_way_direction(const Box2DCollisionObject2D *p_owner, int p_index) {
+	const std::lock_guard<std::mutex> lock(one_way_directions_mutex);
+	Vector2 direction(0.0, 1.0);
+	erase_one_way_direction_locked(p_owner, p_index, &direction);
 	return direction;
 }
 
@@ -45,7 +57,7 @@ Vector2 get_one_way_direction(const Box2DShapeInstance *p_instance) {
 void egp_box2d_set_one_way_direction(const Box2DShapeInstance *p_instance, const Vector2 &p_direction) {
 	const Vector2 direction = p_direction.normalized();
 	if (direction == Vector2(0.0, 1.0)) {
-		take_one_way_direction(p_instance->get_collision_object(), p_instance->get_index());
+		remove_one_way_direction(p_instance->get_collision_object(), p_instance->get_index());
 		return;
 	}
 	const std::lock_guard<std::mutex> lock(one_way_directions_mutex);
@@ -99,7 +111,7 @@ Box2DShapeInstance &Box2DShapeInstance::operator=(Box2DShapeInstance &&p_other) 
 
 void Box2DShapeInstance::_release() {
 	if (object && index >= 0) {
-		take_one_way_direction(object, index);
+		remove_one_way_direction(object, index);
 	}
 	if (shape && object) {
 		shape->remove_from_body(this);
