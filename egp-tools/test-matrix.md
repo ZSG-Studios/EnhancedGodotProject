@@ -28,15 +28,20 @@ Register the stable case ID and exact scene path in `test-matrix.json`. An optio
 
 Use `-RequireAddonCoverage` for the full base and all-installed gates. A case for a native addon declares its `extension` resource path. Every installed manifest must map to a selected case, and required manifests must exist. An absent optional addon must report an explicit skip. An installed addon must pass its selected cases.
 
-## Windows Release test packages
+## Exported test packages
 
-Use a prepared validation copy with the matching SDK feed, the intended addon profile, and the corresponding Windows x64 Release binaries. Set `$testProject` to that copy and `$releaseTemplate` to the matching EGP Mono `template_release` executable. The opt-in exporter restores the source project settings, preset and index manifest when it finishes. It returns the packaged console executable and records export logs and hashes under `.egp-data/logs/test-package`.
+Use a prepared validation copy with the matching SDK feed and the intended addon profile, and the receipts of the build that made the editor, the templates and the addons. Write the export request from those receipts, then export: on Linux for a Linux package, on the Windows server named in the request for a Windows package. The request and its options are described in [xmake/packaging/README.md](xmake/packaging/README.md).
 
 ~~~powershell
-$package = .\egp-tools\export-test-package.ps1 -ProjectPath $testProject -ReleaseTemplatePath $releaseTemplate
-.\egp-tools\run-test-matrix.ps1 -ProjectPath $testProject -PackagedRuntime $package -RequireAddonCoverage
-& $package -- --egp-test-scene=res://tests/index/test_level_index.tscn
+python egp-tools/xmake/packaging/make_export_request.py write --receipt $fullReceipt --platform windows --mode release `
+    --editor $editor --template-debug $templateDebug --template-release $templateRelease --console $console `
+    --addons $addons --feed $feed --runtime-packs $runtimePacks --project $testProject --dotnet $dotnet `
+    --executable game --expected-host $server --no-focus --out $request
+.\egp-tools\export-test-package.ps1 -RequestPath $request -Action execute -WorkPath $work
+.\egp-tools\run-test-matrix.ps1 -ProjectPath $testProject -PackagedRuntime "$work\package\game.exe" -RequireAddonCoverage
 ~~~
+
+The export writes `package\`, `package.zip`, `package-receipt.json` and its logs under `$work`, which must not exist beforehand. `-PackagedRuntime` takes a Windows executable beside its separate PCK.
 
 The matrix uses the isolated source for scene and addon inventory checks. Each test role runs from the exported directory and loads resources from its PCK. The test export can route an explicit test scene argument and includes a copy of the selected matrix manifest for its launcher. Pass the test scene argument when launching this package. The regular game export uses the production project's Signal Recovery entry scene.
 

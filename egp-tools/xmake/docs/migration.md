@@ -407,39 +407,17 @@ requires the proper variant/mode, authored source snapshot, template/console
 hashes and `template-receipt.json`; editor bundles never substitute for templates.
 Compile evidence and runtime/export qualification remain separate.
 
-Linux-only receipt-bound cross-export consumes released physical editor/SDK,
-Windows template+console, scratch project/addon files, exact .NET executable,
-complete offline NuGet archive manifest and redistribution notices. Export plan
-and execute targets have no engine/SDK producer dependencies. Transport preparation
-must preserve the original source identity and per-file hashes; no request from
-synthetic guard fixtures may be executed. Publication preparation retains tested
-LiteNet2.1.5/published aa6d03 pin; local f5 checkout is unchanged.
+Receipt-bound export runs on the platform it targets: a Linux game on Linux, a
+Windows game on the Windows server named in its request (a desktop is refused).
+`packaging/make_export_request.py` writes the request from a finished build's
+receipts: the editor, both templates, the Windows console launcher, the SDK feed
+packages, the addon libraries and any addon zips must appear in a receipt by
+sha256; the runtime packs, the dotnet executable and the project are hashed.
+`packaging/export_game.py` (targets `egp-export-plan|execute`) re-hashes every
+input before and after the export, exports headless with the request's templates
+and checks the package against them. Export targets have no engine/SDK producer
+dependencies. An export is a package artifact; running it is a separate gate.
 
-### Hosted receipt-only cross-export
-
-`mono_export.yml` is Linux-only and explicitly dispatched. Supply a reviewed
-integration40hex, released input-artifact run ID/name, exact SHA256 of the contained
-`export-inputs.zip`, and `action=plan|execute` (default plan). No Windows editor
-import/export or automatic engine/SDK rebuild occurs. The ZIP transport is a CI
-adapter; the released packaging `export.py` request contract remains authoritative.
-
-`inputs.json` inside the ZIP declares `schema=1`, `synthetic=false`,
-`state="RELEASED_EXPORT_INPUTS"`, `request` and `files:[{path,sha256,mode}]`.
-Modes are decimal420 (0644) or493 (0755). Request artifact `path` fields,
-`project.root`, `nuget_feed` and notice paths are ZIP-relative; all source/variant,
-per-file, SDK-receipt, template/console, .NET and package hashes are unchanged.
-The adapter materializes immutable physical inputs below integration `.egp-data`,
-sets an isolated `data_root` and validates the original request before invoking
-only `egp-export-plan|execute`. ZIP and complete per-file manifests must match;
-extra/missing/linked/escaping files and changed existing inputs fail. A synthetic
-or unreleased transport may be planned and is rejected for execution.
-
-The releasing owner must include all adjacent matching GodotSharp files, the
-complete runnable Linux .NET SDK tree, prepared scratch project/addons, exact
-Windows templates/console, complete offline NuGet feed (including win-x64 publish
-runtime packages) and license inputs. The earlier72SDK-package provisioning list
-is not an export/runtime feed closure. Real export still must pass its actual
-consumer-build/import/publish/package checks; a plan or compile alone is not
-export/runtime acceptance. Evidence survives failure; package upload occurs only
-when actually produced. No real input release, upload or dispatch is implied by
-these workflow declarations.
+The earlier `export.py` route, its compatibility-proof verifier and the hosted
+`mono_export.yml` transport were removed: they required compatibility documents
+no xmake build writes. LiteNet keeps its tested 2.1.5/published aa6d03 pin.

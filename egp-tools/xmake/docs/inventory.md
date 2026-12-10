@@ -49,7 +49,7 @@ of embedded build orchestration.
 | `run-test.bat` | Retain runtime launcher | Caller still resolves migrated PowerShell runtime helper |
 | `resolve-test-project.ps1`, `stage-validation-project.ps1`, `stage-test-level-index.ps1`, `initialize-gde-import.ps1` | Retain staging/import/resource resolution | No implicit compilation or live install; verify before any later cleanup |
 | `check-gde-coverage.ps1`, `check-gde-managed-pe-evidence.ps1`, `check-test-matrix.ps1` | Retain evidence/QC tools | Their schemas/evidence are not build systems |
-| `export-gde-api-inventory.ps1`, `export-test-package.ps1` | Retain API/export helpers | Explicit matching editor/project/packaged context; do not conflate export with build acceptance |
+| `export-gde-api-inventory.ps1`, `export-test-package.ps1` | Retain API/export helpers | Explicit matching editor/project/packaged context; the export helper drives `export_game.py` with a `make_export_request.py` request; do not conflate export with build acceptance |
 | `dumpbin.bat`, `archive-generated-data.ps1` | Retain inspection/recovery tools | No blanket extension deletion; preserve recovery state |
 
 ## Third-party exceptions

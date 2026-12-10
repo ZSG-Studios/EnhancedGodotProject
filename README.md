@@ -134,7 +134,7 @@ Build outputs, generated bindings and private caches stay outside source trees. 
 | `egp-project` | Managed consumer compilation and package checks |
 | `egp-project-import` | Explicit isolated consumer import |
 | `egp-native-tests` / `egp-quality-regressions` | Selected native fixtures and registered source/tool checks |
-| `egp-export-plan` / `egp-export-execute` | Receipt-bound package planning and real export |
+| `egp-export-plan` / `egp-export-execute` | Export one game from a receipt-bound request (`make_export_request.py`, `export_game.py`) |
 | `egp-docs` / `egp-website` | Documentation/site builds; publication and deployment are separate |
 
 ## Build and validation pipeline
