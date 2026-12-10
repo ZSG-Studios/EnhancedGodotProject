@@ -8,6 +8,7 @@ One entry point. Writes, in --out:
   receipt.txt   binary hash, working directory, set variables, Vulkan loader hash and the driver the loader picks
   results.txt   one line per test case: PASS, FAIL, CRASH or HANG, then the summary line
   failures.txt  only the FAIL, CRASH and HANG lines
+  failed-checks.txt  every failing check of every case, with its values and CAPTUREd/INFO text
   errors.txt    per case, each distinct ERROR/WARNING line (with its "at:" line) and leak report, with counts
 and prints the summary line. A case that runs past a limit is recorded as HANG: a failure, never a skip.
 Exit status: 0 when every case passed, 1 otherwise, 2 for a usage or start error.
@@ -140,7 +141,7 @@ def attrs(tag):
 def parse_cases(xml_text):
     """Read doctest's XML report, also when it was cut off by a crash or a stop. Returns a list of case dicts."""
     cases, case, subcases = [], None, []
-    for m in re.finditer(r"<(/?)(TestCase|SubCase|Expression|Exception|Original|Expanded|OverallResultsAsserts|Message|Text)\b([^>]*)>([^<]*)", xml_text):
+    for m in re.finditer(r"<(/?)(TestCase|SubCase|Expression|Exception|Original|Expanded|Info|OverallResultsAsserts|Message|Text)\b([^>]*)>([^<]*)", xml_text):
         closing, name, tag, text = m.group(1), m.group(2), m.group(3), html.unescape(m.group(4)).strip()
         if name == "TestCase" and not closing:
             a = attrs(tag)
@@ -162,7 +163,11 @@ def parse_cases(xml_text):
             a = attrs(tag)
             if a.get("success") == "false":
                 case["failures"].append({"where": f'{a.get("filename", "")}:{a.get("line", "")}', "type": a.get("type", ""),
-                                         "sub": "/".join(subcases), "original": "", "expanded": ""})
+                                         "sub": "/".join(subcases), "original": "", "expanded": "", "info": [], "open": True})
+        elif name == "Expression" and closing and case["failures"]:
+            case["failures"][-1]["open"] = False
+        elif name == "Info" and not closing and text and case["failures"] and case["failures"][-1].get("open"):
+            case["failures"][-1]["info"].append(text)
         elif name in ("Original", "Expanded") and not closing and case["failures"] and not case["failures"][-1][name.lower()]:
             case["failures"][-1][name.lower()] = text
         elif name == "Exception" and not closing:
@@ -311,7 +316,9 @@ def main():
             kind, detail = "CRASH", f"report ends inside this case; exit status {code}"
         elif c["failures"] or c["ok"] is False:
             kind, f = "FAIL", (c["failures"][0] if c["failures"] else None)
-            detail = (f'{base(f["where"])} {f["type"]}( {f["original"]} ) values: {f["expanded"]}' + (f' [subcase {f["sub"]}]' if f["sub"] else "")
+            detail = (f'{base(f["where"])} {f["type"]}( {f["original"]} ) values: {f["expanded"]}'
+                      + (f' [captured: {"; ".join(f.get("info", []))}]' if f.get("info") else "")
+                      + (f' [subcase {f["sub"]}]' if f["sub"] else "")
                       + (f' (+{len(c["failures"]) - 1} more)' if len(c["failures"]) > 1 else "")) if f else "test case failed"
         else:
             kind, detail = "PASS", ""
@@ -330,6 +337,12 @@ def main():
     if not cases and not stopped and code != 0:
         counts["CRASH"] += 1
         lines.append(f"CRASH (before the first test case) :: exit status {code}")
+    checks = []
+    for c in cases:
+        for f in c["failures"]:
+            checks.append(f'{c["name"]}' + (f' [subcase {f["sub"]}]' if f["sub"] else "") + f' :: {base(f["where"])} {f["type"]}( {f["original"]} )'
+                          + f' values: {f["expanded"]}' + (f' captured: {"; ".join(f.get("info", []))}' if f.get("info") else ""))
+    (out / "failed-checks.txt").write_text("\n".join(checks + [f"{len(checks)} failing checks"]) + "\n", encoding="utf-8")
     diag = []
     for case, found in console.diagnostics.items():
         diag.append(f"CASE {case}")
