@@ -14,6 +14,11 @@ rule("egp.gde.generated-root")
         end
         local arch = target:arch()
         assert(arch == "x64" or arch == "x86_64" or arch == "arm64", "EGP native addon/CPP profiles require desktop x86_64 or arm64; legacy 32-bit profiles are retired")
+        -- godot-cpp, the addons and the C++ consumers compile with the engine's warnings.
+        local kind = target:kind()
+        if kind == "static" or kind == "shared" or kind == "binary" or kind == "object" then
+            import("warnings", {rootdir = path.join(root, "egp-engine/xmake")}).apply(target)
+        end
     end)
 rule_end()
 add_rules("egp.gde.generated-root")
