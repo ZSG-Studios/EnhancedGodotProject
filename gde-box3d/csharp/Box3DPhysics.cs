@@ -22,7 +22,7 @@ namespace Gde
                 if (!Engine.HasSingleton(SingletonName))
                 {
                     throw new InvalidOperationException(
-                        "Box3DPhysicsServer3D singleton is not active. Set physics/3d/physics_engine = \"Box3D\".");
+                        "Box3DPhysicsServer3D singleton is not active. Install the Box3D addon; it is the 3D physics server for physics/3d/physics_engine DEFAULT or \"Box3D\".");
                 }
                 return Engine.GetSingleton(SingletonName);
             }
