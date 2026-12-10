@@ -47,6 +47,8 @@ def mode_of(stage):
 
 class Build:
     def __init__(self, settings, platform):
+        self.receipts_opened = []   # every receipt a stage opens, for its warning count
+        self.warnings = 0           # distinct warnings summed over the stages run by this driver
         self.s, self.p = settings, platform
         self.src = Path(settings.src)
         self.logs = Path(settings.logs)
@@ -103,15 +105,20 @@ class Build:
             return subprocess.run(command, cwd=str(cwd or self.src), env=env, stdout=log,
                                   stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL).returncode
 
+    # -v: xmake prints every warning of its own scripts (without it, only the first and "add -v for getting more
+    # warnings"); -D: every line of every compiler warning (without it, gcc output is cut after 16 lines per file).
+    # Both only add to the log; the stage's warning count (run_stage) reads what they show.
+    SHOW_ALL_WARNINGS = ("-v", "-D")
+
     def xmake_configure(self, receipt, env, out, mode, *extra):
         generated = out / ".egp-data"
-        return self.run(receipt, env, ["xmake", "f", "-y", "-p", self.p.NAME, "-a", self.p.ARCH, "-m", mode,
+        return self.run(receipt, env, ["xmake", "f", *self.SHOW_ALL_WARNINGS, "-y", "-p", self.p.NAME, "-a", self.p.ARCH, "-m", mode,
                                        *self.p.configure_flags(self.s), "-o", out / "build",
                                        "--egp_graphics=vulkan", "--egp_mono=y",
                                        f"--egp_generated_root={generated}", *extra])
 
     def xmake_build(self, receipt, env, jobs, target, *flags):
-        return self.run(receipt, env, ["xmake", "build", *flags, f"-j{jobs}", target])
+        return self.run(receipt, env, ["xmake", "build", *self.SHOW_ALL_WARNINGS, *flags, f"-j{jobs}", target])
 
     # ---- layout ----------------------------------------------------------------------------------------
 
@@ -149,6 +156,7 @@ class Build:
     def open_receipt(self, kind, title, out, mode, cold, env, jobs):
         stamp = receipts.utc_stamp()
         receipt = Receipt(self.logs / f"{kind}-{stamp}.receipt.txt", self.logs / f"{kind}-{stamp}.log")
+        self.receipts_opened.append(receipt)
         count, how = jobs
         receipt.add(title,
                     f"platform: {self.p.NAME} {self.p.ARCH}   mode: {mode}   cold: {cold}",
@@ -333,7 +341,7 @@ class Build:
             warnings = self.logs / f"warnings-{mode}-{receipt.path.name.split('.')[0].split('-', 2)[2]}.txt"
             self.xmake_configure(receipt, env, out, mode, f"--egp_editor={bundle}")
             with warnings.open("wb") as handle:
-                subprocess.run([self.tool(env)("xmake"), "build", "-w", "-r", f"-j{count}", self.s.warnings_target],
+                subprocess.run([self.tool(env)("xmake"), "build", *self.SHOW_ALL_WARNINGS, "-r", f"-j{count}", self.s.warnings_target],
                                cwd=str(self.src), env=env, stdout=handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
             receipt.add(f"warnings of {self.s.warnings_target}: {warnings}")
 
@@ -346,7 +354,7 @@ class Build:
         receipt.ok("godot-cpp-license")
 
         receipt.step("box3d-test")
-        self.need(receipt, "box3d-test-build", self.xmake_build(receipt, env, count, "egp-test-box3d-integration", "-w") == 0)
+        self.need(receipt, "box3d-test-build", self.xmake_build(receipt, env, count, "egp-test-box3d-integration") == 0)
         result = Path(str(receipt.path).replace(f"full-{mode}-", f"box3d-integration-{mode}-").replace(".receipt.txt", ".txt"))
         with result.open("wb") as handle:
             code = subprocess.run([self.tool(env)("xmake"), "run", "egp-test-box3d-integration"], cwd=str(self.src),
@@ -439,8 +447,9 @@ class Build:
         self.preflight(receipt, env, out)
         receipt.step("configure")
         self.need(receipt, "configure", self.xmake_configure(receipt, env, out, mode, f"--egp_editor={bundles[0]}") == 0)
-        folders = [root / ".egp-data" / "build" / "xmake" / self.p.NAME / self.p.ARCH / mode / "validation"
-                   for root in (self.src, out)]
+        # The validation targets build under the configured generated root (--egp_generated_root=<out>/.egp-data),
+        # never in the source checkout, so two runs in one checkout cannot share or overwrite them.
+        folders = [out / ".egp-data" / "build" / "xmake" / self.p.NAME / self.p.ARCH / mode / "validation"]
         built, bad = [], []
         for target in NATIVE_TESTS:
             receipt.step(target)
@@ -549,7 +558,8 @@ def run_stage(build, name, summary):
             handle.write(line + "\n")
 
     say(f"== {name}: started {receipts.utc_clock()}")
-    marker = f"STAGE {label} FAILED (the driver ended before the stage returned)"
+    marker = f"STAGE {label} INTERRUPTED (the driver was stopped before the stage returned)"
+    opened = len(build.receipts_opened)
     try:
         proof = build.stage(name)
         marker = f"STAGE {label} DONE {proof}"
@@ -569,4 +579,29 @@ def run_stage(build, name, summary):
         return 1
     finally:  # also when the driver is interrupted: the summary never ends on a bare start line
         say(f"== ended after {int(time.time() - start)} s {receipts.utc_clock()}")
+        roots = [build.src, *build.roots.values(), Path.home()]
+        for receipt in build.receipts_opened[opened:]:
+            if receipt.log.is_file():
+                count, listing = receipts.write_warnings(receipt.log, roots)
+                build.warnings += count
+                say(f"WARNINGS {label} {count} distinct: {listing}")
         say(marker)
+
+
+def close_open_stage(summary):
+    """A driver killed outright (SIGKILL, taskkill /F) cannot write its own marker. The next run of the driver
+    with the same summary writes it: the last stage that started and has no STAGE line is marked INTERRUPTED."""
+    if not summary.is_file():
+        return None
+    open_stage = None
+    for line in summary.read_text(encoding="utf-8", errors="replace").splitlines():
+        started = re.match(r"== (\S+): started", line)
+        if started:
+            open_stage = started.group(1)
+        elif line.startswith("STAGE "):
+            open_stage = None
+    if open_stage:
+        with summary.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(f"STAGE {open_stage.upper().replace('-', ' ')} INTERRUPTED (found open at "
+                         f"{receipts.utc_clock()}: the driver was stopped before the stage returned)\n")
+    return open_stage

@@ -42,6 +42,19 @@ Each stage writes one receipt and one log into the logs folder, and marker lines
 dirty files, tool versions read from the tools, the job count and how it was chosen, one line per step,
 sha256 of every artifact, and `result: OK` only when every step produced what it must.
 
+Every xmake call runs with `-v -D`, so the log holds every warning: without `-v` xmake shows only the first
+warning of its own scripts, and without `-D` it cuts compiler output after 16 lines per file. After each
+stage the distinct warnings of its log are counted, roots cut, into `<log>.warnings.txt`, with the line
+`WARNINGS <NAME> <n> distinct: <file>` in the summary. The end line of "all" is `BUILD OK <time> WARNINGS <n>`;
+with `--warnings enforce` a build that leaves any warning ends `BUILD FAILED: WARNINGS <n>`.
+
+A stage stopped by a signal (SIGTERM, SIGHUP, Ctrl-Break) writes `STAGE <NAME> INTERRUPTED` and the build
+`BUILD INTERRUPTED: <stage>`. A driver killed outright cannot write: the next start on the same summary marks
+the stage it left open `INTERRUPTED`.
+
+The native test programs are built under the run's output root (`<out>/.egp-data/build/xmake/.../validation`),
+never in the source checkout.
+
 Jobs default to `min(processors, memory / GB per job)` with 2.0 GB for release and 2.5 GB for debug;
 `--jobs` overrides it. The count and its reason are in the receipt.
 

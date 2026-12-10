@@ -12,13 +12,18 @@ Every path is an option, so this file names no machine. A stage prints nothing t
 appends to the summary file:
     == <stage>: started <UTC time>
     == ended after <S> s <UTC time>
-    STAGE <NAME> DONE <receipt>      or      STAGE <NAME> FAILED ...
-    BUILD OK <UTC time>              or      BUILD FAILED: <stage>          (stage "all" only)
-When a stage fails, the first distinct error lines of its log are written to <log>.errors.txt.
+    WARNINGS <NAME> <n> distinct: <log>.warnings.txt                     (one per log the stage wrote)
+    STAGE <NAME> DONE <receipt>      or      STAGE <NAME> FAILED ...      or      STAGE <NAME> INTERRUPTED ...
+    BUILD OK <UTC time> WARNINGS <n> or      BUILD FAILED: <stage>          (stage "all" only)
+                                     or      BUILD FAILED: WARNINGS <n>     (--warnings enforce and n > 0)
+    BUILD INTERRUPTED: <stage>                                              (stopped by a signal)
+When a stage fails, the first distinct error lines of its log are written to <log>.errors.txt. A stage the
+previous driver left open (killed outright) is marked INTERRUPTED when the driver next starts on the summary.
 Standard library only.
 """
 import argparse
 import os
+import signal
 import sys
 from pathlib import Path
 
@@ -34,6 +39,20 @@ def platform_module(name):
         return platform_windows
     import platform_linux
     return platform_linux
+
+
+class Interrupted(BaseException):
+    """Raised in the driver when it is asked to stop, so the running stage still writes its markers."""
+
+
+def stop_on_signals():
+    def stop(number, _frame):
+        raise Interrupted(signal.Signals(number).name)
+    # SIGTERM: kill, systemd, nerdctl stop; SIGHUP: the session ended; SIGBREAK: Ctrl-Break or a console close on
+    # Windows. "taskkill /F" and SIGKILL cannot be caught: close_open_stage marks those at the next start.
+    for name in ("SIGTERM", "SIGHUP", "SIGBREAK"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop)
 
 
 def parser():
@@ -59,6 +78,9 @@ def parser():
     p.add_argument("--pkg", help="package: parent folder for the package output")
     p.add_argument("--release-tools", help="package: folder holding stage_build.py")
     p.add_argument("--release-version", help="package: version in the asset names, e.g. 0.1.0")
+    p.add_argument("--warnings", choices=["report", "enforce"], default="report",
+                   help="report: count distinct warnings per stage and in the end line; "
+                        "enforce: also fail the build when any warning is left")
     return p
 
 
@@ -78,15 +100,23 @@ def main(argv=None):
         with summary.open("a", encoding="utf-8", newline="\n") as handle:
             handle.write(line + "\n")
 
+    core.close_open_stage(summary)
+    stop_on_signals()
     say(f"BUILD {platform.NAME} {settings.name} stage {settings.stage} started {receipts.utc_iso()}")
-    if settings.stage != "all":
-        return core.run_stage(build, settings.stage, summary)
-    first = core.ORDER.index(settings.first) if settings.first else 0
-    for stage in core.ORDER[first:]:
-        if core.run_stage(build, stage, summary) != 0:
-            say(f"BUILD FAILED: {stage}")
-            return 1
-    say(f"BUILD OK {receipts.utc_iso()}")
+    stages = [settings.stage] if settings.stage != "all" else core.ORDER[core.ORDER.index(settings.first) if settings.first else 0:]
+    try:
+        for stage in stages:
+            if core.run_stage(build, stage, summary) != 0:
+                say(f"BUILD FAILED: {stage}")
+                return 1
+    except (Interrupted, KeyboardInterrupt) as stop:
+        say(f"BUILD INTERRUPTED: {stage} ({type(stop).__name__} {stop})")
+        return 130
+    if settings.warnings == "enforce" and build.warnings:
+        say(f"BUILD FAILED: WARNINGS {build.warnings} (distinct, summed over the stages; see the WARNINGS lines)")
+        return 1
+    if settings.stage == "all":
+        say(f"BUILD OK {receipts.utc_iso()} WARNINGS {build.warnings}")
     return 0
 
 

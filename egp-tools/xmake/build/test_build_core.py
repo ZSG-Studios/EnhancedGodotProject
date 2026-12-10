@@ -198,6 +198,59 @@ class SummaryTests(unittest.TestCase):
             self.assertTrue(lines[0].startswith("== release: started"))
             self.assertTrue(lines[-1].startswith("STAGE RELEASE FAILED not started: cold build refused"))
 
+    def test_a_stage_left_open_is_marked_interrupted_at_the_next_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            summary = Path(tmp) / "s.txt"
+            summary.write_text("BUILD linux t stage all started x\n== release: started 10:00:00\nSTAGE RELEASE DONE r\n"
+                               "== release-addons: started 10:05:00\n", encoding="utf-8")
+            self.assertEqual(core.close_open_stage(summary), "release-addons")
+            last = summary.read_text(encoding="utf-8").splitlines()[-1]
+            self.assertTrue(last.startswith("STAGE RELEASE ADDONS INTERRUPTED (found open at "))
+            self.assertIsNone(core.close_open_stage(summary))   # closed once: nothing more is written
+
+    def test_a_stopped_stage_writes_interrupted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "logs").mkdir()
+            build = core.Build(settings(tmp), platform_linux)
+            summary = tmp / "logs" / "s.txt"
+
+            def stopped(_name):
+                raise KeyboardInterrupt
+            build.stage = stopped
+            with self.assertRaises(KeyboardInterrupt):
+                core.run_stage(build, "release", summary)
+            self.assertTrue(summary.read_text().splitlines()[-1].startswith("STAGE RELEASE INTERRUPTED"))
+
+
+class WarningTests(unittest.TestCase):
+    def test_distinct_warnings_are_counted_with_roots_cut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "x.log"
+            log.write_text("\n".join([
+                "/work/src-r2/EGP/egp-gde/a.cpp:48:39: warning: ignoring returned value [-Wunused-result]",
+                "/other/tree/egp-gde/a.cpp:48:39: warning: ignoring returned value [-Wunused-result]",
+                "C:\\e\\src\\egp-gde\\a.cpp(102): warning C4834: discarding return value",
+                "/work/out/r2c-debug/build/linux/x86_64/debug/engine/source/./core/a.h:1:2: warning: x",
+                "C:\\x\\App.cs(3,4): warning CS8618: field [C:\\x\\App.csproj]",
+                "   WARN  output location",
+                "\x1b[33mwarning: add -v for getting more warnings ..\x1b[0m",
+                "PREFLIGHT OK (0 failed, 1 warnings)",
+                "cc -Wall -Wno-unused -c a.cpp",
+                ]) + "\n", encoding="utf-8")
+            counts = receipts.warning_lines(log, ["/work/src-r2/EGP", "/other/tree", "C:\\e\\src", "C:\\x"])
+            self.assertEqual(counts["egp-gde/a.cpp:48:39: warning: ignoring returned value [-Wunused-result]"], 2)
+            self.assertIn("egp-gde/a.cpp(102): warning C4834: discarding return value", counts)
+            self.assertIn("egp-engine/core/a.h:1:2: warning: x", counts)
+            self.assertIn("App.cs(3,4): warning CS8618: field", counts)
+            self.assertEqual(len(counts), 6)
+            distinct, listing = receipts.write_warnings(log, ["/work/src-r2/EGP", "/other/tree"])
+            self.assertEqual(distinct, len(receipts.warning_lines(log, ["/work/src-r2/EGP", "/other/tree"])))
+            self.assertTrue(listing.read_text(encoding="utf-8").startswith("     2  egp-gde/a.cpp:48:39"))
+
+    def test_xmake_is_asked_for_every_warning(self):
+        self.assertEqual(core.Build.SHOW_ALL_WARNINGS, ("-v", "-D"))
+
 
 if __name__ == "__main__":
     unittest.main()

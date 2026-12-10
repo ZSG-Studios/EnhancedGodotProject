@@ -30,6 +30,12 @@ from pathlib import Path
 ERROR = re.compile(r"\berror\b|\bfatal\b|FAILED|^\s*FAIL\b|Traceback|\bKilled\b|undefined reference|out of memory|cannot find", re.I)
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 HASH_LINE = re.compile(r"^([0-9a-f]{64})\s+(\S.*?)\s*$")
+# Compiler and build-tool warnings: gcc/clang "warning:", MSVC/clang-cl "warning C4189:", linker "warning LNK4098:",
+# C# "warning CS8618:", xmake "warning:", CMake "CMake Warning", preflight "WARN".
+WARNING = re.compile(r"\bwarning(\s+[a-z]+\d+)?\s*:|^CMake Warning|^\s*WARN\b", re.I)
+# The engine is compiled from a copy of its sources inside the output root (one copy per mode and template).
+ENGINE_COPY = re.compile(r"[^\s'\"]*?/build/(?:linux|windows)/[^/]+/[^/]+/[^/]+/source/(?:\./)?")
+MSBUILD_PROJECT = re.compile(r"\s*\[[^\]]*\.csproj[^\]]*\]\s*$")
 
 
 def utc_iso():
@@ -137,6 +143,33 @@ def write_errors(log):
     target = Path(str(log) + ".errors.txt")
     target.write_text("\n".join(lines or [f"no error line matched; see the last lines of {log}"]) + "\n", encoding="utf-8")
     return target
+
+
+def warning_lines(log, roots=()):
+    """Distinct warning lines of a log with their counts, the given roots cut, so one warning reads the same
+    in every tree and output root. Read line by line: a verbose log costs no memory."""
+    cut = sorted({str(Path(root)).replace("\\", "/").rstrip("/") + "/" for root in roots if root}, key=len, reverse=True)
+    counts = {}
+    with Path(log).open("rb") as handle:
+        for raw in handle:
+            line = ANSI.sub("", raw.decode("utf-8", "replace")).strip()
+            if not WARNING.search(line):
+                continue
+            line = MSBUILD_PROJECT.sub("", line).replace("\\", "/")
+            for root in cut:
+                line = line.replace(root, "")
+            line = re.sub(r"\s+", " ", ENGINE_COPY.sub("egp-engine/", line))
+            counts[line] = counts.get(line, 0) + 1
+    return counts
+
+
+def write_warnings(log, roots=()):
+    """Writes <log>.warnings.txt (count, then the warning, most frequent first). Returns (distinct, path)."""
+    counts = warning_lines(log, roots)
+    path = Path(str(log) + ".warnings.txt")
+    path.write_text("".join(f"{count:6d}  {line}\n" for line, count in sorted(counts.items(), key=lambda i: (-i[1], i[0]))),
+                    encoding="utf-8")
+    return len(counts), path
 
 
 def package_entries(path):
