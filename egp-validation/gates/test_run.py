@@ -19,6 +19,15 @@ def say(text, code=0):
     return [sys.executable, "-I", "-B", "-c", f"import sys; print({text!r}); sys.exit({code})"]
 
 
+RECREATE = "ERROR: Couldn't present to Vulkan queue (VkResult error -5). The swap chain will be recreated."
+STOP = "ERROR: Couldn't present to Vulkan queue (VkResult error -5). It failed several times in a row and the swap chain is still broken."
+# What a clean run of each gate with counted expected_lines writes: the clean control plants it, so the counts are met exactly.
+COUNTED_SAMPLES = {
+    "R6-vulkan-present-recovery": {"vulkan-core/logs/runtime.log": [RECREATE] * 3 + [STOP],
+                                   "vulkan-core/logs/errors.txt": [RECREATE] * 3 + [STOP]},
+}
+
+
 class RunGates(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -52,13 +61,18 @@ class RunGates(unittest.TestCase):
         self.assertRegex(out, r"R6-matrix .*\*\*FAIL\*\* .*count 341, expected 342")
         self.assertIn("GATES NOT OK: 1 passed, 2 not passed", out)
 
-    def plant(self, line, name="tool.log", gate="R7-wrapper-probe"):
+    def plant(self, line, name="tool.log", gate="R7-wrapper-probe", samples=None):
         """A gate command that writes `line` into a log under the scanned logs folder and reports the gate's expected count as all passed."""
         spec = {g["id"]: g for g in run.load_registry()["gates"]}[gate]
         n = run.expected_for(spec, platform=self.platform)[0] or 1
         target = self.root / "logs" / "inner" / name
         out = "".join([f"{n} of {n} passed"] + [chr(10) + f"HASH {h} 0f" for h in spec.get("cross_platform_hashes", [])])
-        code = f"import pathlib,sys; p=pathlib.Path({str(target)!r}); p.parent.mkdir(parents=True,exist_ok=True); p.write_text({line!r}+chr(10)); print({out!r})"
+        # A list of pairs, not a dict: run.py formats each command part with str.format, so the code must hold no braces.
+        files = [(str(target), [line])] + [(str(self.root / "logs" / rel), body) for rel, body in (samples or {}).items()]
+        code = ("import pathlib\n"
+                f"for name, body in {files!r}:\n"
+                "    p = pathlib.Path(name); p.parent.mkdir(parents=True, exist_ok=True); p.write_text(''.join(l + chr(10) for l in body))\n"
+                f"print({out!r})")
         return {"command": [sys.executable, "-I", "-B", "-c", code], "count": r"(\d+) of (\d+) passed"}
 
     def test_log_scan_fails_on_each_kind(self):
@@ -98,11 +112,26 @@ class RunGates(unittest.TestCase):
         for gate in registry["gates"]:
             mode = "debug" if "debug" in gate["modes"] or "both" in gate["modes"] else gate["modes"][0]
             with self.subTest(gate=gate["id"]):
-                code, out = self.start(gate["id"], {gate["id"]: self.plant("engine started, all fine", gate["id"] + ".log", gate["id"])}, mode=mode)
+                samples = COUNTED_SAMPLES.get(gate["id"])
+                code, out = self.start(gate["id"], {gate["id"]: self.plant("engine started, all fine", gate["id"] + ".log", gate["id"], samples)}, mode=mode)
                 self.assertEqual(code, 0, out)   # control: the same gate with a clean log passes
-                code, out = self.start(gate["id"], {gate["id"]: self.plant("ERROR: planted for " + gate["id"], gate["id"] + ".log", gate["id"])}, mode=mode)
+                code, out = self.start(gate["id"], {gate["id"]: self.plant("ERROR: planted for " + gate["id"], gate["id"] + ".log", gate["id"], samples)}, mode=mode)
                 self.assertEqual(code, 1, out)
                 self.assertRegex(out, re_escape(gate["id"]) + r" .*\*\*FAIL\*\* \| [^|]* \| 1 ERROR line\(s\) in its logs")
+
+    def test_counted_lines_have_a_clean_sample_and_fail_when_missing_or_doubled(self):
+        """Every gate with counted expected_lines has a clean sample here; without its lines, or with them doubled, it fails."""
+        for gate in run.load_registry()["gates"]:
+            if not any("count" in rule for rule in gate.get("expected_lines", [])):
+                continue
+            with self.subTest(gate=gate["id"]):
+                self.assertIn(gate["id"], COUNTED_SAMPLES, "add the clean output of this gate to COUNTED_SAMPLES")
+                mode = "debug" if "debug" in gate["modes"] or "both" in gate["modes"] else gate["modes"][0]
+                doubled = {rel: body * 2 for rel, body in COUNTED_SAMPLES[gate["id"]].items()}
+                for samples in ({}, doubled):
+                    code, out = self.start(gate["id"], {gate["id"]: self.plant("fine", gate["id"] + ".log", gate["id"], samples)}, mode=mode)
+                    self.assertEqual(code, 1, out)
+                    self.assertIn("EXPECTED-COUNT line(s) in its logs", out)
 
     def test_expected_lines_are_exempt_only_where_declared(self):
         registry = run.load_registry()
@@ -219,6 +248,21 @@ class ExpectedLineCounts(unittest.TestCase):
     def test_other_errors_still_fail(self):
         found = self.scan("ERROR: planted refusal.", "ERROR: something else.")
         self.assertEqual([line for _, line in found["ERROR"]], ["ERROR: something else."])
+
+    def test_count_by_platform_and_mode(self):
+        rule = dict(self.RULE, count={"linux-release": 2, "linux": 1})
+        def scan(platform, mode, *lines):
+            with tempfile.TemporaryDirectory() as tmp:
+                log = pathlib.Path(tmp) / "fixture" / "run.log"
+                log.parent.mkdir()
+                log.write_text("".join(l + "\n" for l in lines), encoding="utf-8")
+                return run.scan_logs([tmp], 0, (), [rule], None, platform, mode)[0]
+        one, two = ["ERROR: planted refusal."], ["ERROR: planted refusal."] * 2
+        self.assertEqual(scan("linux", "release", *two), {})
+        self.assertEqual(scan("linux", "debug", *one), {})
+        self.assertIn("EXPECTED-COUNT", scan("linux", "debug", *two))
+        found = scan("windows", "debug", *one)
+        self.assertIn("has no count for windows debug", found["EXPECTED-COUNT"][0][1])
 
     def test_without_count_any_number_is_exempt(self):
         rule = {k: v for k, v in self.RULE.items() if k != "count"}

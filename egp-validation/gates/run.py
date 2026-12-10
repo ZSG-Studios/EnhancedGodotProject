@@ -102,10 +102,11 @@ LOG_SUFFIXES = {".log", ".out", ".txt", ".err", ".stdout", ".stderr"}
 LOG_SKIP_DIRS = {"nuget", "obj", "bin", "packages", "dotnet-home", "feed", "runtime-packs", ".git"}
 
 
-def scan_logs(roots, since, skip_files=(), expected=(), exclude=None):
+def scan_logs(roots, since, skip_files=(), expected=(), exclude=None, platform=None, mode=None):
     """Every ERROR / WARNING / Debug Report / leak line in text logs changed under roots since `since` (epoch seconds),
     minus the declared expected lines. A declared line with "count" is asserted, not only exempted: across the files read it must
-    match exactly that many times, or the scan reports an EXPECTED-COUNT finding (missing and extra copies both fail).
+    match exactly that many times, or the scan reports an EXPECTED-COUNT finding (missing and extra copies both fail). "count" is a
+    number, or an object keyed "<platform>-<mode>" or "<platform>" when the count differs by design; a missing key also fails.
     Returns ({kind: [(path, line)]}, files read)."""
     import os
     rules = [(e["kind"], re.compile(e["line"]), re.compile(e.get("path", ""))) for e in expected]
@@ -143,9 +144,17 @@ def scan_logs(roots, since, skip_files=(), expected=(), exclude=None):
                 except OSError:
                     continue
     for rule, n in zip(expected, tally):
-        if "count" in rule and n != rule["count"]:
+        if "count" not in rule:
+            continue
+        want = rule["count"]
+        if isinstance(want, dict):
+            want = want.get(f"{platform}-{mode}", want.get(str(platform)))
+        if want is None:
             found.setdefault("EXPECTED-COUNT", []).append(
-                (rule.get("path", ""), f"{rule['kind']} line {rule['line']} matched {n} time(s), the gate expects exactly {rule['count']}"))
+                (rule.get("path", ""), f"{rule['kind']} line {rule['line']} has no count for {platform} {mode}"))
+        elif n != want:
+            found.setdefault("EXPECTED-COUNT", []).append(
+                (rule.get("path", ""), f"{rule['kind']} line {rule['line']} matched {n} time(s), the gate expects exactly {want}"))
     return found, len(seen)
 
 
@@ -291,7 +300,7 @@ def command_run(args):
         if not roots:
             logs, read, scan_reason = {}, 0, "the launch entry names no scan_roots: the gate's logs were not read"
         else:
-            logs, read = scan_logs(roots, since, (), gate.get("expected_lines", []), entry.get("scan_exclude"))
+            logs, read = scan_logs(roots, since, (), gate.get("expected_lines", []), entry.get("scan_exclude"), args.platform, args.mode)
             scan_reason = "" if read else "no log file was read under scan_roots"
             scan_reason += "; ".join(f"{len(v)} {k} line(s) in its logs, first: {pathlib.Path(v[0][0]).name}: {v[0][1][:120]}" for k, v in logs.items())
             with open(run_dir / f"{gate_id}-{args.mode}.logscan.txt", "w", encoding="utf-8", newline="\n") as out:
