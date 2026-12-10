@@ -41,7 +41,7 @@ python egp-tools/xmake/packaging/make_export_request.py write --receipt $fullRec
 .\egp-tools\run-test-matrix.ps1 -ProjectPath $testProject -PackagedRuntime "$work\package\game.exe" -RequireAddonCoverage
 ~~~
 
-The export writes `package\`, `package.zip`, `package-receipt.json` and its logs under `$work`, which must not exist beforehand. `-PackagedRuntime` takes a Windows executable beside its separate PCK.
+The export writes `package\`, `package.zip`, `package-receipt.json` and its logs under `$work`, which must not exist beforehand. `-PackagedRuntime` takes the exported executable (`.exe` on Windows, `.x86_64` on Linux) beside its separate PCK.
 
 The matrix uses the isolated source for scene and addon inventory checks. Each test role runs from the exported directory and loads resources from its PCK. The test export can route an explicit test scene argument and includes a copy of the selected matrix manifest for its launcher. Pass the test scene argument when launching this package. The regular game export uses the production project's Signal Recovery entry scene.
 

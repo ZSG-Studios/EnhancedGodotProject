@@ -174,9 +174,9 @@ $workingDirectory = $project
 if ($PackagedRuntime) {
   $engine = (Resolve-Path -LiteralPath $PackagedRuntime).Path
   $workingDirectory = Split-Path -Parent $engine
-  $pack = $engine -replace '(?:\.console)?\.exe$', '.pck'
+  $pack = $engine -replace '(?:\.console)?\.(?:exe|x86_64)$', '.pck'
   if ($engine -eq $pack -or !(Test-Path -LiteralPath $engine -PathType Leaf) -or !(Test-Path -LiteralPath $pack -PathType Leaf)) {
-    throw "PackagedRuntime must point to an exported Windows executable beside its separate PCK: $engine"
+    throw "PackagedRuntime must point to an exported executable (Windows .exe, Linux .x86_64) beside its separate PCK: $engine"
   }
   if (Test-Path -LiteralPath (Join-Path $workingDirectory 'project.godot')) {
     throw 'Run the test package from an export directory without a loose project.godot.'
