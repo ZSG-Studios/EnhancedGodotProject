@@ -12,3 +12,8 @@ window/size/no_focus=true
 
 [dotnet]
 project/assembly_name="ScrollRegression"
+
+[physics]
+
+2d/physics_engine="Dummy"
+3d/physics_engine="Dummy"
