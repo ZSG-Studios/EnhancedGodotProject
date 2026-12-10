@@ -39,27 +39,41 @@ public partial class GlueCheck : Node
         {
             foreach (string name in new[] { "en-US", "tr-TR" })
             {
-                // Under invariant globalization only the invariant culture exists; the ordinal results must not change.
-                CultureInfo culture = Culture(name);
-                CultureInfo.CurrentCulture = culture;
-                string label = culture.Name.Length == 0 ? "invariant" : culture.Name;
-                GD.Print($"EGP_GLUE culture requested={name} used={label}");
-                Check($"casecmp-ordinal-{name}", () =>
+                // Each check sets its culture first; a culture that cannot be created fails the check.
+                Check($"casecmp-engine-{name}", () =>
                 {
-                    // Ordinal: 'a' (U+0061) sorts after 'B' (U+0042); a culture comparison puts "a" first.
+                    UseCulture(name);
+                    // By code point: 'a' (U+0061) sorts after 'B' (U+0042); a culture comparison puts "a" first.
                     Equal(1, "a".CasecmpTo("B"));
                     Equal(-1, "B".CasecmpTo("a"));
                     Equal(0, "abc".CasecmpTo("abc"));
                     Equal(-1, "ab".CasecmpTo("abc"));
                     Equal(1, "z".CasecmpTo("a"));
+                    // U+10000 is above U+FFFD as a code point, though its first UTF-16 unit (U+D800) is below it.
+                    Equal(1, "\U00010000".CasecmpTo("�"));
+                    Equal(-1, "�".CasecmpTo("\U00010000"));
                 });
-                Check($"nocasecmp-ordinal-{name}", () =>
+                Check($"nocasecmp-engine-{name}", () =>
                 {
+                    UseCulture(name);
                     Equal(-1, "a".NocasecmpTo("B"));
                     Equal(0, "ABC".NocasecmpTo("abc"));
                     Equal(1, "z".NocasecmpTo("A"));
-                    // The Turkish culture upper-cases 'i' to U+0130; ordinal case folding keeps 'I'.
+                    // The engine's case table, whatever the culture: the Turkish culture would upper-case 'i' to U+0130.
                     Equal(0, "i".NocasecmpTo("I"));
+                    Equal(0, "ı".NocasecmpTo("I"));
+                    Equal(0, "ſ".NocasecmpTo("S"));
+                    Equal(0, "\U00010428".NocasecmpTo("\U00010400"));
+                    Equal(1, "\U00010000".NocasecmpTo("�"));
+                });
+                Check($"compareto-culture-{name}", () =>
+                {
+                    CultureInfo culture = UseCulture(name);
+                    // The obsolete CompareTo keeps Godot's culture comparison; reflection calls it without CS0618.
+                    Equal(-1, Math.Sign(ObsoleteCompareTo("a", "B", true)));
+                    Equal(0, ObsoleteCompareTo("abc", "ABC", false));
+                    Equal(Math.Sign(culture.CompareInfo.Compare("a", "B", CompareOptions.None)),
+                        Math.Sign(ObsoleteCompareTo("a", "B", true)));
                 });
             }
         }
@@ -153,17 +167,24 @@ public partial class GlueCheck : Node
         }
     }
 
-    private static CultureInfo Culture(string name)
+    // Makes the named culture current; throws, failing the check, when the runtime cannot provide it.
+    private static CultureInfo UseCulture(string name)
     {
-        try
-        {
-            return CultureInfo.GetCultureInfo(name);
-        }
-        catch (CultureNotFoundException)
-        {
-            return CultureInfo.InvariantCulture;
-        }
+        if (AppContext.TryGetSwitch("System.Globalization.Invariant", out bool invariant) && invariant)
+            throw new InvalidOperationException($"invariant globalization is on, so culture {name} has no data of its own");
+        CultureInfo culture = CultureInfo.GetCultureInfo(name);
+        Equal(name, culture.Name);
+        CultureInfo.CurrentCulture = culture;
+        GD.Print($"EGP_GLUE culture {name}");
+        return culture;
     }
+
+    private static readonly MethodInfo CompareToMethod = typeof(StringExtensions).GetMethod(
+            "CompareTo", BindingFlags.Public | BindingFlags.Static, new[] { typeof(string), typeof(string), typeof(bool) })
+        ?? throw new InvalidOperationException("StringExtensions.CompareTo(string, string, bool) is missing");
+
+    private static int ObsoleteCompareTo(string instance, string to, bool caseSensitive) =>
+        (int)CompareToMethod.Invoke(null, new object[] { instance, to, caseSensitive })!;
 
     private void Check(string name, Action body)
     {
