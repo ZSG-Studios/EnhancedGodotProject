@@ -2,13 +2,15 @@
 """EGP validation gates: one registry, one entry point.
 
   run.py list                                   every gate in the registry
-  run.py run <platform> <tag> <mode> <gates> --launch <file>
-                                                run gates through the launcher named in a launch file
+  run.py run <platform> <tag> <mode> <gates> --launch <file> [--host <host.json>] [--results <file>]
+                                                run gates as the launch file says; rows only after a clean post-test
   run.py parity <results.md> [...]              gate x platform table from recorded rows
 
-Step 1 of the conversion: `run` wraps the existing runners unchanged. The launch file is private to the machine
-that owns the build environments (how to reach them, as which user, where scratch is); this file and the
-registry carry no host name, container name or private path. Standard library only.
+The launch file is private to the machine that owns the build environments (commands, scratch folder, the
+pre-test and post-test); this file and the registry carry no host name, container name or private path. A
+launch entry with a "gates" table is started gate by gate here, under the one host rule (tests/host_identity.py)
+and the one pass rule: exit 0, no ERROR line, and the count the data files under tests/expected/ name. A launch
+entry with only "command" hands the whole request to an older driver unchanged. Standard library only.
 """
 import argparse
 import json
@@ -41,11 +43,75 @@ def command_list(_args):
     return 0
 
 
+def expected_for(gate, host_kind="editor"):
+    """Expected count of a gate from the data file its registry entry names; None when the entry names none."""
+    source = gate.get("expected")
+    if not source or "gate" not in source:
+        return None, {}
+    data = json.loads((HERE.parent / source["from"]).read_text(encoding="utf-8"))
+    each = {}
+    for row in data["rows"]:
+        if row.get("gate") == source["gate"]:
+            each[row["id"]] = row["expected_by_host"][host_kind] if "expected_by_host" in row else row["expected"]
+    if not each:
+        raise SystemExit(f"{source['from']}: no row for gate {source['gate']}")
+    return (len(each) if source.get("per") == "row" else sum(each.values())), each
+
+
+def format_row(gate, platform, mode, build, count, result, evidence, note):
+    """The one result line: gate | platform | mode | build | count | result | evidence | note."""
+    clean = [str(c).replace("|", "/").replace("\n", " ") for c in (gate, platform, mode, build, count, f"**{result}**", evidence, note)]
+    return "| " + " | ".join(clean) + " |"
+
+
+def fill(parts, values):
+    return [part.format(**values) for part in parts]
+
+
+def run_logged(command, log, cwd=None, timeout=None):
+    with open(log, "wb") as out:
+        try:
+            return subprocess.run(command, cwd=cwd, stdout=out, stderr=subprocess.STDOUT, check=False, timeout=timeout).returncode
+        except subprocess.TimeoutExpired:
+            out.write(b"\nGATE TIMED OUT\n")
+            return 124
+        except OSError as error:
+            out.write(f"\nGATE COULD NOT START: {error}\n".encode())
+            return 127
+
+
+def judge(gate, spec, exit_code, text, expected):
+    """One pass rule for every gate: exit 0, no ERROR line, and the reported count equal to the expected one."""
+    reasons = []
+    if exit_code != 0:
+        reasons.append("timed out" if exit_code == 124 else f"exit {exit_code}")
+    errors = [line for line in text.splitlines() if line.startswith("ERROR")]
+    if errors and not spec.get("error_lines_are_test_output"):
+        reasons.append(f"{len(errors)} ERROR line(s), first: {errors[0][:120]}")
+    passed = total = None
+    if spec.get("count"):
+        found = re.findall(spec["count"], text, re.MULTILINE)
+        if found:
+            last = found[-1] if isinstance(found[-1], tuple) else (found[-1],)
+            passed = int(last[0])
+            total = int(last[1]) if len(last) > 1 else None
+        else:
+            reasons.append("no count line in the output")
+    want = expected if expected is not None else total
+    if passed is not None and want is not None and passed != want:
+        reasons.append(f"count {passed}, expected {want}")
+    if expected is not None and total is not None and total != expected:
+        reasons.append(f"the gate ran {total}, the data file expects {expected}")
+    count = "" if passed is None else f"{passed}/{want if want is not None else '?'}"
+    return ("PASS" if not reasons else "FAIL"), count, "; ".join(reasons)
+
+
 def command_run(args):
+    import datetime
     registry = load_registry()
-    known = {gate["id"] for gate in registry["gates"]}
+    by_id = {gate["id"]: gate for gate in registry["gates"]}
     gates = [g for g in args.gates.split(",") if g]
-    unknown = [g for g in gates if g not in known]
+    unknown = [g for g in gates if g not in by_id]
     if unknown:
         print("GATE FAILED: not in the registry: " + ", ".join(unknown))
         return 2
@@ -55,8 +121,69 @@ def command_run(args):
         print(f"GATE FAILED: the launch file has no platform {args.platform}")
         return 2
     values = {"platform": args.platform, "tag": args.tag, "mode": args.mode, "gates": ",".join(gates)}
-    command = [part.format(**values) for part in entry["command"]]
-    return subprocess.run(command, cwd=launch.get("cwd") or None, check=False).returncode
+    if "gates" not in entry:   # step 1 form: one command that runs the old driver, unchanged
+        return subprocess.run(fill(entry["command"], values), cwd=launch.get("cwd") or None, check=False).returncode
+
+    if not args.host:
+        print("GATE FAILED: --host <host.json> is required")
+        return 2
+    sys.path.insert(0, str(HERE.parent / "tests"))
+    import host_identity
+    scratch = pathlib.Path(entry["scratch"].format(**values))
+    try:
+        scratch.mkdir(parents=True, exist_ok=True)
+        facts = host_identity.admit(args.host, [scratch])
+    except (host_identity.HostRefused, OSError) as error:
+        print(f"GATE FAILED: host refused: {error}")
+        return 2
+    missing = [g for g in gates if g not in entry["gates"]]
+    if missing:
+        print("GATE FAILED: no launch entry on " + args.platform + " for: " + ", ".join(missing))
+        return 2
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
+    run_dir = scratch / f"gates-{args.tag}-{args.mode}-{stamp}"
+    run_dir.mkdir(parents=True)
+    values.update(host=str(pathlib.Path(args.host).resolve()), scratch=str(run_dir), build=f"{args.tag} {args.platform} {args.mode}")
+    cwd = entry.get("cwd") or None
+
+    def step(name):
+        command = entry.get(name)
+        if not command:
+            print(f"{name.upper()} SKIPPED: the launch file names none")
+            return True
+        code = run_logged(fill(command, values), run_dir / f"{name}.out", cwd, entry.get("timeout", 3600))
+        print(f"{name.upper()} {'OK' if code == 0 else 'FAILED'}" + ("" if code == 0 else f": exit {code}, see {run_dir / (name + '.out')}"))
+        return code == 0
+
+    if not step("pretest"):
+        return 1
+    rows, failed = [], 0
+    for gate_id in gates:
+        gate, spec = by_id[gate_id], entry["gates"][gate_id]
+        if args.mode not in gate["modes"] and "both" not in gate["modes"]:
+            rows.append(format_row(gate_id, args.platform, args.mode, values["build"], "", "NOT RUN", "", f"the registry runs this gate in {', '.join(gate['modes'])} only"))
+            failed += 1
+            continue
+        expected, each = expected_for(gate, spec.get("host_kind", "editor"))
+        gate_values = dict(values, gate=gate_id, expected="" if expected is None else str(expected))
+        log = run_dir / f"{gate_id}-{args.mode}.out"
+        code = run_logged(fill(spec["command"], gate_values), log, cwd, spec.get("timeout", entry.get("timeout", 3600)))
+        result, count, reason = judge(gate, spec, code, log.read_text(encoding="utf-8", errors="replace"), expected)
+        failed += result != "PASS"
+        note = reason or "exit 0, no ERROR line"
+        if result != "PASS":
+            (run_dir / f"{gate_id}-{args.mode}.fail.txt").write_text(reason + "\n", encoding="utf-8")
+        rows.append(format_row(gate_id, args.platform, args.mode, values["build"], count, result, str(log), f"{note}; host {facts['name']} as {facts['user']}"))
+    if not step("posttest"):
+        print(f"RUN VOID: the post-test failed, {len(rows)} row(s) are not recorded")
+        return 1
+    for row in rows:
+        print(row)
+    if args.results:
+        with open(args.results, "a", encoding="utf-8", newline="\n") as out:
+            out.write("\n".join(rows) + "\n")
+    print(f"GATES {'OK' if not failed else 'NOT OK'}: {len(rows) - failed} passed, {failed} not passed; run folder {run_dir}")
+    return 1 if failed else 0
 
 
 def verdict_of(cell):
@@ -150,6 +277,8 @@ def main():
     run.add_argument("mode", choices=["debug", "release"])
     run.add_argument("gates")
     run.add_argument("--launch", required=True)
+    run.add_argument("--host", help="the host.json of this build home (required when the launch file starts gates itself)")
+    run.add_argument("--results", help="append the rows to this file")
     run.set_defaults(func=command_run)
     parity = sub.add_parser("parity")
     parity.add_argument("results", nargs="+")
