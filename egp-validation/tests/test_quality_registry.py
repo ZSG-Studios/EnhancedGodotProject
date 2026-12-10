@@ -34,7 +34,11 @@ Path(a.output).mkdir(parents=True,exist_ok=True)
 print('probe',a.mode)
 if a.mode=='change':Path(a.target).write_text('changed by controlled fixture')
 if a.mode=='delete':Path(a.target).unlink()
-if a.mode=='wait':time.sleep(2)
+if a.mode=='wait':
+    # Wait for the test to release it, not for a fixed time: a slow machine must not end it before the interrupt.
+    for _ in range(3000):
+        if Path(a.target).exists():break
+        time.sleep(.02)
 if a.mode=='fail':sys.exit(23)
 ''')
         self.entries = [self.entry('probe')]
@@ -234,7 +238,8 @@ if a.mode=='fail':sys.exit(23)
     def test_interrupted_controller_records_unknown_without_killing_child(self):
         if os.name=='nt':
             self.skipTest('POSIX targeted SIGINT control; Windows Job custody is separate')
-        self.entries=[self.entry('probe','wait')]
+        release=self.root/'release-child'
+        self.entries=[self.entry('probe','wait',release)]
         self.registry.write_text(json.dumps(dict(schema=1,entries=self.entries)))
         command=[sys.executable,'-B',str(OPTIONS.executor),'--source-root',str(self.root),
                  '--registry',str(self.registry),'--output',str(self.output),'--select','probe','--host',str(self.host)]
@@ -245,7 +250,7 @@ if a.mode=='fail':sys.exit(23)
             controller=subprocess.Popen(command,env=self.env,stdout=stream,stderr=subprocess.STDOUT,
                                         preexec_fn=lambda:signal.signal(signal.SIGINT,signal.SIG_DFL))
             started=None
-            for _ in range(150):
+            for _ in range(1500):
                 result_path=self.output/'result.json'
                 if result_path.is_file():
                     try:
@@ -257,13 +262,16 @@ if a.mode=='fail':sys.exit(23)
                 time.sleep(.02)
             self.assertIsNotNone(started,'controlled child never started')
             controller.send_signal(signal.SIGINT)
-            self.assertEqual(controller.wait(timeout=5),130)
+            try:
+                self.assertEqual(controller.wait(timeout=30),130)
+            finally:
+                release.write_text('interrupt handled')
         result=json.loads((self.output/'result.json').read_text())
         self.assertEqual(result['state'],'UNKNOWN')
         self.assertEqual(result['results'][0]['state'],'UNKNOWN')
         self.assertEqual(result['results'][0]['pid'],started)
-        # The owned dummy child exits naturally; do not kill a process to fake cleanup.
-        for _ in range(200):
+        # The owned dummy child exits naturally once released; do not kill a process to fake cleanup.
+        for _ in range(1500):
             stat=Path('/proc')/str(started)/'stat'
             try:
                 if not stat.exists() or stat.read_text().rsplit(')',1)[1].split()[0]=='Z':break
