@@ -32,6 +32,8 @@ void initialize_gdextension_types(ModuleInitializationLevel p_level) {
 			PhysicsServer3DManager::get_singleton()->register_server(
 					"Box3D",
 					callable_mp_static(&create_box3d_physics_server));
+			// EGP has no built-in 3D physics server: a project left at DEFAULT uses Box3D when this addon is loaded.
+			PhysicsServer3DManager::get_singleton()->set_default_server("Box3D", 0);
 		} break;
 		case MODULE_INITIALIZATION_LEVEL_SCENE: {
 			Box3DProjectSettings::register_settings();

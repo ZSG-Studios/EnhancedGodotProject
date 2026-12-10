@@ -25,6 +25,8 @@ void initialize_gdextension_types(ModuleInitializationLevel p_level) {
 			PhysicsServer2DManager::get_singleton()->register_server(
 					"Box2D",
 					callable_mp_static(&create_box2d_physics_server));
+			// EGP has no built-in 2D physics server: a project left at DEFAULT uses Box2D when this addon is loaded.
+			PhysicsServer2DManager::get_singleton()->set_default_server("Box2D", 0);
 		} break;
 		case MODULE_INITIALIZATION_LEVEL_SCENE: {
 			Box2DProjectSettings::register_settings();
