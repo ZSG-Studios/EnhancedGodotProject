@@ -16,6 +16,12 @@ Use the root `xmake.lua` entrypoint and explicit targets documented in README.md
 
 Keep all generated builds, caches, API/glue, logs and scratch consumers under the owning project's `.egp-data`. Keep sources separate from outputs and use isolated platform/mode configuration directories. Never overwrite an artifact loaded by a running editor or another consumer. Keep the editor, SDK, API and addons you build against matched to one another; do not install into a live game by default.
 
+## Development loop and tooling
+
+Edit and commit source on the workstation only. Committed work reaches the build environments by Git; all building, testing and validation happens there, one environment per platform. Never edit inside a build environment and never carry files around Git.
+
+Read results through short, filtered views: stage markers, distinct error lines, receipt summaries, one line per gate. Do not read a whole build log, receipt folder or status file into an agent's context; if a view is missing, add one to the tooling instead of running a one-off command. Every build or test script has one entry point, writes one line per result and a short failure file, and marks a failed or interrupted stage explicitly. Maintainers' local helpers for this loop live under `.egp-data` and are not public source.
+
 ## Supported technical scope
 
 Linux x86_64 and Windows x64 use Vulkan as the sole graphical backend. macOS is unsupported and its platform, build and packaging paths are removed. Native D3D12, native Metal, OpenGL and NRI rendering paths are excluded. Preserve intentional removal of GDScript, OpenGL, Android, iOS, web and core engine networking unless a separately reviewed feature change restores them. The dummy driver supports headless fixtures and servers.
