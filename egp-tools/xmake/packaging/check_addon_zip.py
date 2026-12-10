@@ -11,10 +11,13 @@ platform, and "differs_by_mode" / "differs_by_platform" list the path patterns w
 One line per result:
   a  per zip: the zip's files equal its manifest by path, size and sha256;
   b  per zip: the manifest's paths equal the expected list for its platform and mode;
+  d  per zip: each descriptor has exactly one [libraries] line, for the zip's platform and mode,
+     naming its own native; each addon with a native carries the godot-cpp licence text; no build
+     receipt, provenance or symbol file; no C# source with a CR byte;
   c  per pair of manifests: debug against release of one platform, every path not in
      "differs_by_mode" has one sha256; Linux against Windows in one mode, every path not in
      "differs_by_platform" has one sha256.
-A release has four zips, so twelve results: four a, four b, four c. A pair whose zips were not both
+A release has four zips, so sixteen results: four each of a, b, c and d. A pair whose zips were not both
 given is printed as NOT RUN and is not a pass. Every difference is named on its own line, with both
 hashes where two files differ. Last line: "ADDON ZIP CHECK: n of m". Exit 0 only when n equals m.
 """
@@ -28,6 +31,8 @@ import zipfile
 
 PLATFORMS = ("linux", "windows")
 MODES = ("debug", "release")
+DROPPED_NAMES = ("xmake-install-receipt.json", "xmake-shared-receipt.json", "friflo-provenance.json")
+DROPPED_SUFFIXES = ("composed-profile.json", ".pdb", ".debug", ".dbg", ".snupkg")
 SHOWN = 20  # lines of detail printed per result; the rest is counted
 
 
@@ -94,6 +99,54 @@ def check_names(zip_path, listing, expected):
     return ok, {pattern: recorded[name] for name, pattern in wanted.items() if name in recorded}
 
 
+def check_content(zip_path, listing, expected):
+    """d: what names and hashes do not show: descriptors, licence copies, dropped files, line endings."""
+    platform, mode = listing["platform"], listing["mode"]
+    details = []
+    with zipfile.ZipFile(zip_path) as archive:
+        names = sorted(n for n in archive.namelist() if not n.endswith("/"))
+        descriptors = [n for n in names if n.endswith(".gdextension")]
+        licences = set()
+        for name in descriptors:
+            addon = name.split("/")[1]
+            keys, inside = [], False
+            for line in archive.read(name).decode("utf-8", "replace").splitlines():
+                line = line.strip()
+                if line.startswith("["):
+                    inside = line == "[libraries]"
+                elif inside and line and not line.startswith((";", "#")):
+                    keys.append(line)
+            native = expected["native_name"][platform].replace("<mod>", addon[len("gde_"):].replace("_", "-")).replace("<mode>", mode)
+            own = f"res://addons/{addon}/bin/{platform}/{native}"
+            if len(keys) != 1:
+                details.append(f"descriptor: {name} has {len(keys)} lines under [libraries], expected 1")
+            else:
+                key, _, target = keys[0].partition("=")
+                target = target.strip().strip('"')
+                if f"{platform}.{mode}." not in key:
+                    details.append(f"descriptor: {name} key is {key.strip()}, expected {platform}.{mode}")
+                if target != own:
+                    details.append(f"descriptor: {name} names {target}, expected {own}")
+                elif target[len("res://"):] not in names:
+                    details.append(f"descriptor: {name} names a file that is not in the zip")
+            licence = f"addons/{addon}/licenses/godot-cpp-LICENSE.md"
+            if licence not in names or not archive.read(licence).strip():
+                details.append(f"licence: no godot-cpp licence text at {licence}")
+            else:
+                licences.add(hashlib.sha256(archive.read(licence).replace(b"\r\n", b"\n")).hexdigest())
+        if len(descriptors) != expected["natives_per_zip"]:
+            details.append(f"descriptors: {len(descriptors)} of {expected['natives_per_zip']}")
+        if len(licences) > 1:
+            details.append(f"licence: the godot-cpp licence copies have {len(licences)} different texts")
+        for name in names:
+            base = name.rsplit("/", 1)[-1]
+            if base in DROPPED_NAMES or base.lower().endswith(DROPPED_SUFFIXES):
+                details.append(f"dropped: {name} must not ship")
+            if name.endswith(".cs") and b"\r" in archive.read(name):
+                details.append(f"line endings: {name} contains a CR byte")
+    return report(not details, "d", zip_path.name, f"{len(descriptors)} descriptors, licence copies, dropped files, C# line endings", details)
+
+
 def check_pair(label, first, second, hashes, allowed):
     """c: two manifests against each other, apart from the patterns allowed to differ."""
     subject = f"{first[0]} {first[1]} against {second[0]} {second[1]}"
@@ -121,18 +174,21 @@ def main(argv=None):
         if not zip_path.is_file() or not listing_path.is_file():
             absent = zip_path.name if not zip_path.is_file() else listing_path.name
             results += [report(False, "a", zip_path.name, f"NOT RUN, no file {absent}", []),
-                        report(False, "b", zip_path.name, f"NOT RUN, no file {absent}", [])]
+                        report(False, "b", zip_path.name, f"NOT RUN, no file {absent}", []),
+                        report(False, "d", zip_path.name, f"NOT RUN, no file {absent}", [])]
             continue
         listing = json.loads(listing_path.read_text(encoding="utf-8"))
         key = (listing.get("platform"), listing.get("mode"))
         if listing.get("schema") != 1 or key[0] not in PLATFORMS or key[1] not in MODES or key in hashes:
             results += [report(False, "a", zip_path.name, f"manifest not usable: schema {listing.get('schema')}, {key[0]} {key[1]}"
                                + (", given twice" if key in hashes else ""), []),
-                        report(False, "b", zip_path.name, "NOT RUN, manifest not usable", [])]
+                        report(False, "b", zip_path.name, "NOT RUN, manifest not usable", []),
+                        report(False, "d", zip_path.name, "NOT RUN, manifest not usable", [])]
             continue
         results.append(check_zip(zip_path, listing))
         ok, hashes[key] = check_names(zip_path, listing, expected)
         results.append(ok)
+        results.append(check_content(zip_path, listing, expected))
     for platform in PLATFORMS:
         results.append(check_pair("differs_by_mode", (platform, "debug"), (platform, "release"), hashes, expected["differs_by_mode"]))
     for mode in MODES:

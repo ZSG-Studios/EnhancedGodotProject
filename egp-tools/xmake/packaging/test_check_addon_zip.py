@@ -10,11 +10,12 @@ import zipfile
 import check_addon_zip
 
 EXPECTED = {
-    "schema": 1, "files_per_zip": 4, "natives_per_zip": 1,
+    "schema": 1, "files_per_zip": 6, "natives_per_zip": 1,
     "native_name": {"linux": "libgde-<mod>.linux.template_<mode>.x86_64.so", "windows": "gde-<mod>.windows.template_<mode>.x86_64.dll"},
-    "differs_by_mode": ["addons/gde_*/bin/<plat>/<native:*>", "addons/gde_shared/csharp/GdeGenerated.cs"],
-    "differs_by_platform": ["addons/gde_*/bin/<plat>/<native:*>"],
-    "files": ["LICENSES/GPL-3.0.txt", "addons/gde_box2d/bin/<plat>/<native:box2d>",
+    "differs_by_mode": ["addons/gde_*/bin/<plat>/<native:*>", "addons/gde_*/bin/gde_*.gdextension", "addons/gde_shared/csharp/GdeGenerated.cs"],
+    "differs_by_platform": ["addons/gde_*/bin/<plat>/<native:*>", "addons/gde_*/bin/gde_*.gdextension"],
+    "files": ["LICENSES/GPL-3.0.txt", "addons/gde_box2d/bin/<plat>/<native:box2d>", "addons/gde_box2d/bin/gde_box2d.gdextension",
+              "addons/gde_box2d/licenses/godot-cpp-LICENSE.md",
               "addons/gde_shared/csharp/GdeGenerated.cs", "addons/gde_shared/csharp/GdeObject.cs"],
 }
 
@@ -32,8 +33,10 @@ class CheckAddonZip(unittest.TestCase):
     def make(self, platform, mode, changed=None, manifest_changed=None):
         """Write one zip and its manifest; `changed` replaces file contents, `manifest_changed` only the manifest's."""
         native = EXPECTED["native_name"][platform].replace("<mod>", "box2d").replace("<mode>", mode)
+        descriptor = f"[configuration]\nentry_symbol = \"x\"\n[libraries]\n{platform}.{mode}.x86_64 = \"res://addons/gde_box2d/bin/{platform}/{native}\"\n"
         members = {"LICENSES/GPL-3.0.txt": b"license\n", f"addons/gde_box2d/bin/{platform}/{native}": (platform + mode).encode(),
-                   "addons/gde_shared/csharp/GdeGenerated.cs": mode.encode(), "addons/gde_shared/csharp/GdeObject.cs": b"class GdeObject {}\n"}
+                   "addons/gde_shared/csharp/GdeGenerated.cs": mode.encode(), "addons/gde_shared/csharp/GdeObject.cs": b"class GdeObject {}\n",
+                   "addons/gde_box2d/bin/gde_box2d.gdextension": descriptor.encode(), "addons/gde_box2d/licenses/godot-cpp-LICENSE.md": b"MIT\n"}
         members.update(changed or {})
         out = self.root / f"addons-{platform}-{mode}.zip"
         with zipfile.ZipFile(out, "w") as z:
@@ -51,13 +54,13 @@ class CheckAddonZip(unittest.TestCase):
             code = check_addon_zip.main(["--expected", str(self.expected)] + [str(z) for z in zips])
         return code, output.getvalue().splitlines()
 
-    def test_four_equal_zips_pass_twelve_results(self):
+    def test_four_equal_zips_pass_sixteen_results(self):
         code, lines = self.run_check([self.make(p, m) for p in ("linux", "windows") for m in ("debug", "release")])
-        self.assertEqual((code, lines[-1]), (0, "ADDON ZIP CHECK: 12 of 12"))
+        self.assertEqual((code, lines[-1]), (0, "ADDON ZIP CHECK: 16 of 16"))
 
     def test_a_missing_pair_is_not_a_pass(self):
         code, lines = self.run_check([self.make("linux", "debug"), self.make("linux", "release")])
-        self.assertEqual((code, lines[-1]), (1, "ADDON ZIP CHECK: 5 of 8"))
+        self.assertEqual((code, lines[-1]), (1, "ADDON ZIP CHECK: 7 of 10"))
         self.assertEqual(sum("NOT RUN" in line for line in lines), 3)
 
     def test_differences_are_named_with_both_hashes(self):
@@ -65,12 +68,20 @@ class CheckAddonZip(unittest.TestCase):
         zips = [self.make("linux", "debug"), self.make("linux", "release"), self.make("windows", "debug", changed=crlf),
                 self.make("windows", "release", manifest_changed={"LICENSES/GPL-3.0.txt": b"other\n"})]
         code, lines = self.run_check(zips)
-        self.assertEqual((code, lines[-1]), (1, "ADDON ZIP CHECK: 8 of 12"))
+        self.assertEqual((code, lines[-1]), (1, "ADDON ZIP CHECK: 11 of 16"))
         text = "\n".join(lines)
         for digest in (hashlib.sha256(b"class GdeObject {}\n").hexdigest(), hashlib.sha256(crlf["addons/gde_shared/csharp/GdeObject.cs"]).hexdigest()):
             self.assertIn(digest, text)
         self.assertIn("FAIL a addons-windows-release.zip", text)
         self.assertNotIn("GdeGenerated.cs", text)
+        self.assertIn("line endings: addons/gde_shared/csharp/GdeObject.cs contains a CR byte", text)
+
+    def test_descriptor_must_name_its_own_native_for_the_mode(self):
+        wrong = b"[libraries]\nlinux.release.x86_64 = \"res://addons/gde_box2d/bin/linux/libgde-box2d.linux.template_release.x86_64.so\"\n"
+        code, lines = self.run_check([self.make("linux", "debug", changed={"addons/gde_box2d/bin/gde_box2d.gdextension": wrong})])
+        self.assertEqual(code, 1)
+        self.assertTrue(any(line.startswith("FAIL d addons-linux-debug.zip") for line in lines))
+        self.assertEqual(sum("descriptor:" in line for line in lines), 2)
 
     def test_missing_and_extra_paths_fail_b(self):
         code, lines = self.run_check([self.make("linux", "debug", changed={"addons/extra.txt": b"x"})])
