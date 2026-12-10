@@ -240,7 +240,10 @@ if a.mode=='fail':sys.exit(23)
                  '--registry',str(self.registry),'--output',str(self.output),'--select','probe','--host',str(self.host)]
         log=self.root/'interruption.log'
         with log.open('w') as stream:
-            controller=subprocess.Popen(command,env=self.env,stdout=stream,stderr=subprocess.STDOUT)
+            # A child inherits an ignored SIGINT (a shell starts background jobs that way), and Python then never
+            # raises KeyboardInterrupt. Give the controller default SIGINT handling, as an operator's shell would.
+            controller=subprocess.Popen(command,env=self.env,stdout=stream,stderr=subprocess.STDOUT,
+                                        preexec_fn=lambda:signal.signal(signal.SIGINT,signal.SIG_DFL))
             started=None
             for _ in range(150):
                 result_path=self.output/'result.json'
