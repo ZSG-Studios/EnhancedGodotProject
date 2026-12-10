@@ -2299,7 +2299,11 @@ def generate_engine_class_source(class_api, used_classes, fully_used_classes, us
             if not method["is_virtual"]:
                 continue
 
-            method_signature = make_signature(class_name, method, use_template_get_node=use_template_get_node)
+            # The default body of a virtual uses none of its parameters: the definition leaves them
+            # unnamed, the declaration in the header keeps the names.
+            method_signature = make_signature(
+                class_name, method, use_template_get_node=use_template_get_node, unnamed_parameters=True
+            )
             method_signature += " {"
             if "return_value" in method and correct_type(method["return_value"]["type"]) != "void":
                 result.append(method_signature)
@@ -2603,11 +2607,15 @@ def camel_to_snake(name):
     return name.replace("2_D", "2D").replace("3_D", "3D").lower()
 
 
-def make_function_parameters(parameters, include_default=False, for_builtin=False, is_vararg=False):
+def make_function_parameters(parameters, include_default=False, for_builtin=False, is_vararg=False, unnamed=False):
     signature = []
 
     for index, par in enumerate(parameters):
         parameter = type_for_parameter(par["type"], par["meta"] if "meta" in par else None)
+        if unnamed:
+            # A body that does not use its parameters: leave them unnamed (-Wunused-parameter, MSVC C4100).
+            signature.append(parameter.rstrip())
+            continue
         parameter_name = escape_argument(par["name"])
         if len(parameter_name) == 0:
             parameter_name = "p_arg_" + str(index + 1)
@@ -2676,7 +2684,13 @@ def get_encoded_arg(arg_name, type_name, type_meta):
 
 
 def make_signature(
-    class_name, function_data, for_header=False, use_template_get_node=True, for_builtin=False, static=False
+    class_name,
+    function_data,
+    for_header=False,
+    use_template_get_node=True,
+    for_builtin=False,
+    static=False,
+    unnamed_parameters=False,
 ):
     function_signature = ""
 
@@ -2720,7 +2734,9 @@ def make_signature(
     arguments = function_data["arguments"] if "arguments" in function_data else []
 
     if not is_vararg:
-        function_signature += make_function_parameters(arguments, for_header, for_builtin, is_vararg)
+        function_signature += make_function_parameters(
+            arguments, for_header, for_builtin, is_vararg, unnamed=unnamed_parameters
+        )
     else:
         function_signature += "const Variant **p_args, GDExtensionInt p_arg_count"
 
