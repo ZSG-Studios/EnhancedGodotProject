@@ -166,6 +166,44 @@ def judge(gate, spec, exit_code, text, expected):
     return ("PASS" if not reasons else "FAIL"), count, "; ".join(reasons)
 
 
+HASH_LINE = re.compile(r"^HASH (\S+) ([0-9a-f]+)$", re.MULTILINE)
+ROW_HASH = re.compile(r"; hash (\S+)=([0-9a-f]+)")
+
+
+def read_hashes(gate, text):
+    """A gate that declares cross_platform_hashes prints "HASH <name> <lowercase hex>" exactly once per name. Missing, repeated or
+    empty values fail the gate; the values go into its row, where parity compares them across platforms."""
+    names = gate.get("cross_platform_hashes", [])
+    found = {}
+    for name, value in HASH_LINE.findall(text):
+        found.setdefault(name, []).append(value)
+    bad = [f"{name} printed {len(found.get(name, []))} time(s)" for name in names if len(found.get(name, [])) != 1]
+    return ({name: found[name][0] for name in names if len(found.get(name, [])) == 1}, "; ".join(bad))
+
+
+def compare_hashes(gate, rows, platforms):
+    """D1 determinism: for each mode, the latest PASS row of every platform must come from the same build tag and carry every
+    declared hash with equal values. Returns (ok, lines)."""
+    modes = ["debug", "release"] if "both" in gate["modes"] else gate["modes"]
+    names, ok, lines = gate["cross_platform_hashes"], True, []
+    for mode in modes:
+        latest = {}
+        for row in rows:
+            if row["name"] == gate["id"] and row["mode"] == mode and row["verdict"] == "PASS" and row["platform"] in platforms:
+                latest[row["platform"]] = row
+        missing = [p for p in platforms if p not in latest]
+        if missing:
+            ok = False; lines.append(f"DETERMINISM FAIL {gate['id']} {mode}: no PASS row on {', '.join(missing)}"); continue
+        tags = {p: latest[p]["build"].split(" ")[0] for p in platforms}
+        values = {p: dict(ROW_HASH.findall(latest[p]["note"])) for p in platforms}
+        bad = [n for n in names if any(not values[p].get(n) for p in platforms) or len({values[p].get(n) for p in platforms}) != 1]
+        good = len(set(tags.values())) == 1 and not bad
+        ok = ok and good
+        detail = ", ".join(f"{n} " + " ".join(f"{p}={values[p].get(n, 'none')}" for p in platforms) for n in names)
+        lines.append(f"DETERMINISM {'PASS' if good else 'FAIL'} {gate['id']} {mode} build {'/'.join(sorted(set(tags.values())))}: {detail}")
+    return ok, lines
+
+
 def command_run(args):
     import datetime
     registry = load_registry()
@@ -235,7 +273,11 @@ def command_run(args):
         import time
         since = time.time()   # file systems here keep sub-second times; earlier gates' last writes stay out
         code = run_logged(fill(spec["command"], gate_values), log, cwd, spec.get("timeout", entry.get("timeout", 3600)))
-        result, count, reason = judge(gate, spec, code, log.read_text(encoding="utf-8", errors="replace"), expected)
+        text = log.read_text(encoding="utf-8", errors="replace")
+        result, count, reason = judge(gate, spec, code, text, expected)
+        hashes, hash_reason = read_hashes(gate, text)
+        if hash_reason:
+            result, reason = "FAIL", "; ".join(x for x in (reason, hash_reason) if x)
         roots = [fill([r], gate_values)[0] for r in entry.get("scan_roots", [])]
         if not roots:
             logs, read, scan_reason = {}, 0, "the launch entry names no scan_roots: the gate's logs were not read"
@@ -255,6 +297,7 @@ def command_run(args):
         note = reason or f"exit 0, no ERROR line; logs: {read} file(s), 0 ERROR/WARNING/Debug Report/leak lines"
         if result != "PASS":
             (run_dir / f"{gate_id}-{args.mode}.fail.txt").write_text(reason + "\n", encoding="utf-8")
+        note += "".join(f"; hash {name}={value}" for name, value in hashes.items())
         rows.append(format_row(gate_id, args.platform, args.mode, values["build"], count, result, str(log), f"{note}; host {facts['name']} as {facts['user']}"))
     if not step("posttest"):
         print(f"RUN VOID: the post-test failed, {len(rows)} row(s) are not recorded")
@@ -287,7 +330,7 @@ def read_rows(paths):
             if verdict is None or "invalid" in cells[6].lower() or "superseded" in cells[6].lower() or "superseded" in cells[8].lower()[:400]:
                 continue
             platform = re.sub(r"\s+", "-", cells[2].lower())
-            rows.append({"name": cells[1], "platform": platform, "mode": cells[3], "count": cells[5], "verdict": verdict})
+            rows.append({"name": cells[1], "platform": platform, "mode": cells[3], "build": cells[4], "count": cells[5], "verdict": verdict, "note": cells[8]})
     return rows
 
 
@@ -358,8 +401,16 @@ def command_parity(args):
             bad += (not optional) and state in ("FAIL", "NOT RUN", "MISSING")
             cells.append(f"{state}: {note}" if note else state)
         print(f"| {gate['id']}{' (optional)' if optional else ''} | " + " | ".join(cells) + " |")
-    print(f"\nPARITY {'OK' if not bad else 'NOT OK'}: {bad} cell(s) that are FAIL, NOT RUN or MISSING")
-    return 1 if bad else 0
+    mismatched = 0
+    for gate in registry["gates"]:
+        if gate.get("cross_platform_hashes"):
+            ok, lines = compare_hashes(gate, rows, registry["platforms"])
+            mismatched += not ok
+            for line in lines:
+                print(line)
+    print(f"\nPARITY {'OK' if not bad and not mismatched else 'NOT OK'}: {bad} cell(s) that are FAIL, NOT RUN or MISSING; "
+          f"{mismatched} gate(s) whose hashes differ across platforms or lack a row")
+    return 1 if bad or mismatched else 0
 
 
 def main():

@@ -54,9 +54,11 @@ class RunGates(unittest.TestCase):
 
     def plant(self, line, name="tool.log", gate="R7-wrapper-probe"):
         """A gate command that writes `line` into a log under the scanned logs folder and reports the gate's expected count as all passed."""
-        n = run.expected_for({g["id"]: g for g in run.load_registry()["gates"]}[gate], platform=self.platform)[0] or 1
+        spec = {g["id"]: g for g in run.load_registry()["gates"]}[gate]
+        n = run.expected_for(spec, platform=self.platform)[0] or 1
         target = self.root / "logs" / "inner" / name
-        code = f"import pathlib,sys; p=pathlib.Path({str(target)!r}); p.parent.mkdir(parents=True,exist_ok=True); p.write_text({line!r}+chr(10)); print('{n} of {n} passed')"
+        out = "".join([f"{n} of {n} passed"] + [chr(10) + f"HASH {h} 0f" for h in spec.get("cross_platform_hashes", [])])
+        code = f"import pathlib,sys; p=pathlib.Path({str(target)!r}); p.parent.mkdir(parents=True,exist_ok=True); p.write_text({line!r}+chr(10)); print({out!r})"
         return {"command": [sys.executable, "-I", "-B", "-c", code], "count": r"(\d+) of (\d+) passed"}
 
     def test_log_scan_fails_on_each_kind(self):
@@ -167,6 +169,76 @@ class RunGates(unittest.TestCase):
         code, out = self.start("R6-readiness", {"R6-readiness": {"command": say("5 of 5 passed"), "count": r"(\d+) of (\d+) passed"}})
         self.assertEqual(code, 1)
         self.assertRegex(out, r"R6-readiness .*\*\*FAIL\*\* .*count 5, expected 8")
+
+
+class CrossPlatformHashes(unittest.TestCase):
+    GATE = "R6-jolt-determinism"
+    setUp, tearDown, start = RunGates.setUp, RunGates.tearDown, RunGates.start
+
+    def hashes(self, *lines):
+        out = ["2 of 2 passed"] + list(lines)
+        code = f"import pathlib; p=pathlib.Path({str(self.root / 'logs' / 'h.log')!r}); p.parent.mkdir(parents=True,exist_ok=True); p.write_text('ok'+chr(10)); print({chr(10).join(out)!r})"
+        return {self.GATE: {"command": [sys.executable, "-I", "-B", "-c", code], "count": r"(\d+) of (\d+) passed"}}
+
+    def test_each_declared_hash_printed_once_goes_into_the_row(self):
+        code, out = self.start(self.GATE, self.hashes("HASH EGP_JOLT2D_MATH_HASH 1a2b", "HASH EGP_JOLT3D_TDET_STATE_HASH 3c4d"))
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out, r"\*\*PASS\*\* .*; hash EGP_JOLT2D_MATH_HASH=1a2b; hash EGP_JOLT3D_TDET_STATE_HASH=3c4d")
+
+    def test_missing_or_repeated_hash_fails(self):
+        for lines, why in ((["HASH EGP_JOLT2D_MATH_HASH 1a2b"], "EGP_JOLT3D_TDET_STATE_HASH printed 0 time"),
+                           (["HASH EGP_JOLT2D_MATH_HASH 1a2b", "HASH EGP_JOLT2D_MATH_HASH 1a2b", "HASH EGP_JOLT3D_TDET_STATE_HASH 3c4d"],
+                            "EGP_JOLT2D_MATH_HASH printed 2 time"),
+                           (["HASH EGP_JOLT2D_MATH_HASH ", "HASH EGP_JOLT3D_TDET_STATE_HASH 3c4d"], "EGP_JOLT2D_MATH_HASH printed 0 time")):
+            with self.subTest(why=why):
+                code, out = self.start(self.GATE, self.hashes(*lines))
+                self.assertEqual(code, 1, out)
+                self.assertIn(why, out)
+
+
+class CompareHashes(unittest.TestCase):
+    GATE = {"id": "R6-jolt-determinism", "modes": ["both"], "cross_platform_hashes": ["A", "B"]}
+
+    def row(self, platform, mode, a, b, tag="w5d", verdict="PASS"):
+        note = "exit 0" + (f"; hash A={a}" if a else "") + (f"; hash B={b}" if b else "") + "; host h as u"
+        return {"name": "R6-jolt-determinism", "platform": platform, "mode": mode, "build": f"{tag} {platform} {mode}", "count": "2/2",
+                "verdict": verdict, "note": note}
+
+    def both(self, change=None):
+        change, rows = change or {}, []
+        for mode in ("debug", "release"):
+            for platform in ("linux", "windows"):
+                rows.append(self.row(platform, mode, change.get((platform, mode, "A"), "aa"), change.get((platform, mode, "B"), "bb"),
+                                     tag=change.get((platform, "tag"), "w5d")))
+        return rows
+
+    def test_equal_hashes_from_one_build_pass(self):
+        ok, lines = run.compare_hashes(self.GATE, self.both(), ["linux", "windows"])
+        self.assertTrue(ok, lines)
+        self.assertEqual(len(lines), 2)
+
+    def test_a_differing_hash_fails_that_mode(self):
+        ok, lines = run.compare_hashes(self.GATE, self.both({("windows", "release", "B"): "bc"}), ["linux", "windows"])
+        self.assertFalse(ok)
+        self.assertTrue(lines[0].startswith("DETERMINISM PASS") and lines[1].startswith("DETERMINISM FAIL"), lines)
+
+    def test_missing_value_platform_or_build_fails(self):
+        for rows in (self.both({("linux", "debug", "A"): ""}),
+                     [r for r in self.both() if r["platform"] != "windows"],
+                     self.both({("windows", "tag"): "w5e"}),
+                     [dict(r, verdict="FAIL") if r["platform"] == "linux" else r for r in self.both()]):
+            with self.subTest(rows=len(rows)):
+                ok, lines = run.compare_hashes(self.GATE, rows, ["linux", "windows"])
+                self.assertFalse(ok, lines)
+
+    def test_read_rows_keeps_build_and_note(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "r.md"
+            path.write_text(run.format_row("R6-jolt-determinism", "linux", "debug", "w5d linux debug", "2/2", "PASS", "log",
+                                           "exit 0; hash A=aa; hash B=bb; host h as u") + "\n", encoding="utf-8")
+            row = run.read_rows([path])[0]
+        self.assertEqual(row["build"], "w5d linux debug")
+        self.assertEqual(dict(run.ROW_HASH.findall(row["note"])), {"A": "aa", "B": "bb"})
 
 
 class LaterRowReplaces(unittest.TestCase):
