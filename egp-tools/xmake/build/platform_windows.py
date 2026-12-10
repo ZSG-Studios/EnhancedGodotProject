@@ -59,8 +59,8 @@ def test_binaries(build_dir):
 
 
 def link_test_data(tree):
-    """The tests read <binary dir>\\..\\tests\\data, version.py and misc: junction or copy them from the generated source."""
-    for name in ("tests", "misc"):
+    """The tests read <binary dir>\\..\\tests\\data, modules\\<module>\\tests\\data, version.py and misc: junction or copy them from the generated source."""
+    for name in ("tests", "modules", "misc"):
         if not (tree / name).exists() and (tree / "source" / name).exists():
             subprocess.run(["cmd", "/d", "/c", "mklink", "/J", str(tree / name), str(tree / "source" / name)],
                            capture_output=True, stdin=subprocess.DEVNULL, check=True)

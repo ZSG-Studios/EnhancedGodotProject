@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Run an engine test binary's doctests with a time limit, a no-progress limit and a console size cap.
+
+One entry point. Writes, in --out:
+  doctest.xml   doctest's streaming XML report (one element per line, flushed as each case runs)
+  console.txt   the binary's console, cut at --console-cap-mb
+  markers.txt   every console line that contains "EGP_" (hash and fixture markers), also past the cap
+  results.txt   one line per test case: PASS, FAIL, CRASH or HANG, then the summary line
+  failures.txt  only the FAIL, CRASH and HANG lines
+and prints the summary line. A case that runs past a limit is recorded as HANG: a failure, never a skip.
+Exit status: 0 when every case passed, 1 otherwise, 2 for a usage or start error.
+"""
+import argparse
+import html
+import os
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+
+def stop_tree(proc):
+    if proc.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, stdin=subprocess.DEVNULL)
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+            for _ in range(20):
+                if proc.poll() is not None:
+                    return
+                time.sleep(0.5)
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    proc.wait()
+
+
+class Console(threading.Thread):
+    def __init__(self, stream, console_path, markers_path, cap):
+        super().__init__(daemon=True)
+        self.stream, self.cap, self.total = stream, cap, 0
+        self.console = open(console_path, "wb")
+        self.markers = open(markers_path, "wb")
+
+    def run(self):
+        tail = b""
+        while True:
+            chunk = self.stream.read(65536)
+            if not chunk:
+                break
+            room = self.cap - self.total
+            if room > 0:
+                self.console.write(chunk[:room])
+                if len(chunk) >= room:
+                    self.console.write(b"\n[run_doctests] console cap reached; further output counted, not kept\n")
+            self.total += len(chunk)
+            lines = (tail + chunk).split(b"\n")
+            tail = lines.pop()
+            for line in lines:
+                if b"EGP_" in line:
+                    self.markers.write(line.rstrip(b"\r") + b"\n")
+            if len(tail) > 65536:
+                tail = b""
+        if b"EGP_" in tail:
+            self.markers.write(tail + b"\n")
+        self.console.close()
+        self.markers.close()
+
+
+ATTR = re.compile(r'(\w+)="([^"]*)"')
+
+
+def attrs(tag):
+    return {k: html.unescape(v) for k, v in ATTR.findall(tag)}
+
+
+def parse_cases(xml_text):
+    """Read doctest's XML report, also when it was cut off by a crash or a stop. Returns a list of case dicts."""
+    cases, case, subcases = [], None, []
+    for m in re.finditer(r"<(/?)(TestCase|SubCase|Expression|Exception|Original|Expanded|OverallResultsAsserts|Message|Text)\b([^>]*)>([^<]*)", xml_text):
+        closing, name, tag, text = m.group(1), m.group(2), m.group(3), html.unescape(m.group(4)).strip()
+        if name == "TestCase" and not closing:
+            a = attrs(tag)
+            case = {"name": a.get("name", "?"), "file": a.get("filename", ""), "line": a.get("line", ""),
+                    "failures": [], "crash": None, "done": False, "ok": None}
+            cases.append(case)
+            subcases = []
+        elif case is None:
+            continue
+        elif name == "TestCase" and closing:
+            case["done"] = True
+            case = None
+        elif name == "SubCase":
+            if closing:
+                subcases = subcases[:-1]
+            elif not tag.rstrip().endswith("/"):
+                subcases.append(attrs(tag).get("name", ""))
+        elif name == "Expression" and not closing:
+            a = attrs(tag)
+            if a.get("success") == "false":
+                case["failures"].append({"where": f'{a.get("filename", "")}:{a.get("line", "")}', "type": a.get("type", ""),
+                                         "sub": "/".join(subcases), "original": "", "expanded": ""})
+        elif name in ("Original", "Expanded") and not closing and case["failures"] and not case["failures"][-1][name.lower()]:
+            case["failures"][-1][name.lower()] = text
+        elif name == "Exception" and not closing:
+            a = attrs(tag)
+            if a.get("crash") == "true":
+                case["crash"] = text or "crash"
+            else:
+                case["failures"].append({"where": "", "type": "exception", "sub": "/".join(subcases), "original": text, "expanded": ""})
+        elif name == "OverallResultsAsserts":
+            case["ok"] = attrs(tag).get("test_case_success") == "true"
+    return cases
+
+
+def short(text, n=220):
+    text = re.sub(r"\s+", " ", text).strip()
+    return text if len(text) <= n else text[: n - 3] + "..."
+
+
+def base(path):
+    return re.split(r"[\\/]source[\\/]", path)[-1].lstrip(".\\/")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--binary", required=True, help="the engine test binary")
+    ap.add_argument("--cwd", required=True, help="working directory: the build's generated source tree")
+    ap.add_argument("--out", required=True, help="result folder, created; must be new or empty")
+    ap.add_argument("--test-case", default="", help="doctest --test-case filter, for example *JoltPhysics*")
+    ap.add_argument("--limit-min", type=float, default=60.0, help="wall-clock limit for the whole run")
+    ap.add_argument("--idle-min", type=float, default=5.0, help="limit for one case: no new report element for this long")
+    ap.add_argument("--console-cap-mb", type=float, default=200.0)
+    ap.add_argument("--label", default="doctests", help="name used in the summary line")
+    args = ap.parse_args()
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    if any(out.iterdir()):
+        print(f"run_doctests: {out} is not empty", file=sys.stderr)
+        return 2
+    xml_path = out / "doctest.xml"
+    command = [args.binary, "--test", "--no-colors", "--reporters=xml", f"--out={xml_path}"]
+    if args.test_case:
+        command.append(f"--test-case={args.test_case}")
+    if os.name != "nt":
+        command = ["nice", "-n", "19"] + command
+    started = time.time()
+    try:
+        proc = subprocess.Popen(command, cwd=args.cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                start_new_session=(os.name != "nt"))
+    except OSError as error:
+        print(f"run_doctests: cannot start {args.binary}: {error}", file=sys.stderr)
+        return 2
+    console = Console(proc.stdout, out / "console.txt", out / "markers.txt", int(args.console_cap_mb * 1024 * 1024))
+    console.start()
+
+    stopped, last_size, last_change = "", -1, time.time()
+    while proc.poll() is None:
+        time.sleep(2)
+        now = time.time()
+        size = xml_path.stat().st_size if xml_path.exists() else 0
+        if size != last_size:
+            last_size, last_change = size, now
+        if now - started > args.limit_min * 60:
+            stopped = f"run time limit {args.limit_min:g} min"
+        elif now - last_change > args.idle_min * 60:
+            stopped = f"no progress for {args.idle_min:g} min"
+        elif console.total > args.console_cap_mb * 1024 * 1024 * 4:
+            stopped = f"console over {args.console_cap_mb * 4:g} MB"
+        if stopped:
+            stop_tree(proc)
+            break
+    code = proc.wait()
+    console.join(timeout=30)
+    minutes = (time.time() - started) / 60
+
+    cases = parse_cases(xml_path.read_text(encoding="utf-8", errors="replace") if xml_path.exists() else "")
+    lines, counts = [], {"PASS": 0, "FAIL": 0, "CRASH": 0, "HANG": 0}
+    for i, c in enumerate(cases):
+        where = f'{base(c["file"])}:{c["line"]}'
+        last_open = (i == len(cases) - 1) and not c["done"]
+        if c["crash"]:
+            kind, detail = "CRASH", c["crash"]
+        elif last_open and stopped:
+            kind, detail = "HANG", stopped
+        elif last_open:
+            kind, detail = "CRASH", f"report ends inside this case; exit status {code}"
+        elif c["failures"] or c["ok"] is False:
+            kind, f = "FAIL", (c["failures"][0] if c["failures"] else None)
+            detail = (f'{base(f["where"])} {f["type"]}( {f["original"]} ) values: {f["expanded"]}' + (f' [subcase {f["sub"]}]' if f["sub"] else "")
+                      + (f' (+{len(c["failures"]) - 1} more)' if len(c["failures"]) > 1 else "")) if f else "test case failed"
+        else:
+            kind, detail = "PASS", ""
+        counts[kind] += 1
+        lines.append(f'{kind} {c["name"]} :: {where}' + (f" :: {short(detail)}" if detail else ""))
+    if stopped and not (cases and not cases[-1]["done"]):
+        counts["HANG"] += 1
+        lines.append(f"HANG (between test cases) :: {stopped}")
+    if not cases and not stopped and code != 0:
+        counts["CRASH"] += 1
+        lines.append(f"CRASH (before the first test case) :: exit status {code}")
+    bad = counts["FAIL"] + counts["CRASH"] + counts["HANG"]
+    verdict = "PASSED" if bad == 0 and code == 0 else "FAILED"
+    summary = (f"DOCTESTS {verdict} {args.label}: {len(cases)} cases, {counts['PASS']} pass, {counts['FAIL']} fail, {counts['CRASH']} crash, "
+               f"{counts['HANG']} hang; exit {code}; {minutes:.1f} min; console {console.total / 1048576:.0f} MB"
+               + (f"; stopped: {stopped}" if stopped else ""))
+    (out / "results.txt").write_text("\n".join(lines + [summary]) + "\n", encoding="utf-8")
+    (out / "failures.txt").write_text("\n".join([l for l in lines if not l.startswith("PASS ")] + [summary]) + "\n", encoding="utf-8")
+    print(summary)
+    return 0 if verdict == "PASSED" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

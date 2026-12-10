@@ -47,8 +47,8 @@ def test_binaries(build_dir):
 
 
 def link_test_data(tree):
-    """The tests read <binary dir>/../tests/data, version.py and misc: link them from the generated source."""
-    for name in ("tests", "version.py", "misc"):
+    """The tests read <binary dir>/../tests/data, modules/<module>/tests/data, version.py and misc: link them from the generated source."""
+    for name in ("tests", "modules", "version.py", "misc"):
         if not (tree / name).exists() and (tree / "source" / name).exists():
             (tree / name).symlink_to(os.path.join("source", name))
 
