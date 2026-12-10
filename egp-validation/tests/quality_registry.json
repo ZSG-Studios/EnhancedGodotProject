@@ -761,6 +761,43 @@
       ]
     },
     {
+      "id": "build-module-input-hashes",
+      "owner": "EGP-AUDIT-BUILD",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-tools/xmake/dependencies/tests/test_module_input_hashes.py",
+        "--xmake",
+        "{xmake}",
+        "--engine",
+        "{source}/egp-engine",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/dependencies/tests/test_module_input_hashes.py",
+        "egp-tools/xmake/dependencies/tests/test_module_input_hashes.lua",
+        "egp-tools/xmake/dependencies/engine_modules.lua",
+        "egp-tools/xmake/dependencies/refresh_module_hashes.py",
+        "egp-tools/xmake/dependencies/engine-modules.json"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "xmake"
+        ],
+        "artifacts": []
+      },
+      "env": {},
+      "notes": [
+        "11 tests: 6 test the hash refresh command offline (one needs git); 5 run engine_modules.lua through the pinned xmake and fail without it, the last checking the committed engine-modules.json against the engine tree, which must hold committed bytes."
+      ]
+    },
+    {
       "id": "managed-array-dispose",
       "owner": "EGP-Verify",
       "kind": "product-runtime-gate",
