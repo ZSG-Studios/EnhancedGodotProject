@@ -155,14 +155,14 @@ Vector2 Vector2::clampf(real_t p_min, real_t p_max) const {
 
 Vector2 Vector2::snapped(const Vector2 &p_step) const {
 	return Vector2(
-			Math::snapped(x, p_step.x),
-			Math::snapped(y, p_step.y));
+			static_cast<real_t>(Math::snapped(x, p_step.x)),
+			static_cast<real_t>(Math::snapped(y, p_step.y)));
 }
 
 Vector2 Vector2::snappedf(real_t p_step) const {
 	return Vector2(
-			Math::snapped(x, p_step),
-			Math::snapped(y, p_step));
+			static_cast<real_t>(Math::snapped(x, p_step)),
+			static_cast<real_t>(Math::snapped(y, p_step)));
 }
 
 Vector2 Vector2::limit_length(real_t p_len) const {
@@ -222,8 +222,14 @@ Vector2::operator String() const {
 	return "(" + String::num_real(x, true) + ", " + String::num_real(y, true) + ")";
 }
 
+// Converts one component, which must fit int32_t.
+static int32_t _component_to_int32(real_t p_value) {
+	ERR_FAIL_COND_V_MSG(!(p_value >= static_cast<real_t>(INT32_MIN) && p_value < -static_cast<real_t>(INT32_MIN)), 0, "Component is outside the int32_t range.");
+	return static_cast<int32_t>(p_value);
+}
+
 Vector2::operator Vector2i() const {
-	return Vector2i(x, y);
+	return Vector2i(_component_to_int32(x), _component_to_int32(y));
 }
 
 } // namespace godot

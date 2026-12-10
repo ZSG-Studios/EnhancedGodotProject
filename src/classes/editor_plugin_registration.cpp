@@ -43,7 +43,7 @@ void EditorPlugins::add_plugin_class(const StringName &p_class_name) {
 }
 
 void EditorPlugins::remove_plugin_class(const StringName &p_class_name) {
-	int index = plugin_classes.find(p_class_name);
+	int64_t index = plugin_classes.find(p_class_name);
 	ERR_FAIL_COND_MSG(index == -1, vformat("Editor plugin is not registered: %s", p_class_name));
 	plugin_classes.remove_at(index);
 	::godot::gdextension_interface::editor_remove_plugin(p_class_name._native_ptr());

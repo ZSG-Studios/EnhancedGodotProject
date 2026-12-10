@@ -148,7 +148,7 @@ CharString String::utf8() const {
 	str.resize_uninitialized(size);
 	::godot::gdextension_interface::string_to_utf8_chars(_native_ptr(), str.ptrw(), length);
 
-	str[length] = '\0';
+	str.ptrw()[length] = '\0';
 
 	return str;
 }
@@ -160,7 +160,7 @@ CharString String::ascii() const {
 	str.resize_uninitialized(size);
 	::godot::gdextension_interface::string_to_latin1_chars(_native_ptr(), str.ptrw(), length);
 
-	str[length] = '\0';
+	str.ptrw()[length] = '\0';
 
 	return str;
 }
@@ -172,7 +172,7 @@ Char16String String::utf16() const {
 	str.resize_uninitialized(size);
 	::godot::gdextension_interface::string_to_utf16_chars(_native_ptr(), str.ptrw(), length);
 
-	str[length] = '\0';
+	str.ptrw()[length] = '\0';
 
 	return str;
 }
@@ -184,7 +184,7 @@ Char32String String::utf32() const {
 	str.resize_uninitialized(size);
 	::godot::gdextension_interface::string_to_utf32_chars(_native_ptr(), str.ptrw(), length);
 
-	str[length] = '\0';
+	str.ptrw()[length] = '\0';
 
 	return str;
 }
@@ -196,7 +196,7 @@ CharWideString String::wide_string() const {
 	str.resize_uninitialized(size);
 	::godot::gdextension_interface::string_to_wide_chars(_native_ptr(), str.ptrw(), length);
 
-	str[length] = '\0';
+	str.ptrw()[length] = '\0';
 
 	return str;
 }

@@ -110,7 +110,7 @@ uint64_t Color::to_rgba64() const {
 }
 
 String _to_hex(float p_val) {
-	int v = Math::round(p_val * 255.0f);
+	int v = static_cast<int>(CLAMP(Math::round(p_val * 255.0f), 0.0f, 255.0f));
 	v = CLAMP(v, 0, 255);
 	String ret;
 
@@ -201,7 +201,7 @@ void Color::set_hsv(float p_h, float p_s, float p_v, float p_alpha) {
 
 	p_h *= 6.0f;
 	p_h = Math::fmod(p_h, 6);
-	i = Math::floor(p_h);
+	i = static_cast<int>(Math::floor(p_h));
 
 	f = p_h - i;
 	p = p_v * (1.0f - p_s);
@@ -343,7 +343,7 @@ Color Color::html(const String &p_rgba) {
 	}
 
 	const int current_pos = (p_rgba[0] == '#') ? 1 : 0;
-	const int num_of_digits = p_rgba.length() - current_pos;
+	const int64_t num_of_digits = p_rgba.length() - current_pos;
 
 	float r, g, b, a = 1.0f;
 
@@ -386,14 +386,14 @@ bool Color::html_is_valid(const String &p_color) {
 	}
 
 	const int current_pos = (color[0] == '#') ? 1 : 0;
-	const int len = color.length();
-	const int num_of_digits = len - current_pos;
+	const int64_t len = color.length();
+	const int64_t num_of_digits = len - current_pos;
 	if (!(num_of_digits == 3 || num_of_digits == 4 || num_of_digits == 6 || num_of_digits == 8)) {
 		return false;
 	}
 
 	// Check if each hex digit is valid.
-	for (int i = current_pos; i < len; i++) {
+	for (int64_t i = current_pos; i < len; i++) {
 		if (!is_hex_digit(p_color[i])) {
 			return false;
 		}
@@ -446,7 +446,7 @@ int Color::find_named_color(const String &p_name) {
 }
 
 int Color::get_named_color_count() {
-	return std_size(named_colors);
+	return static_cast<int>(std_size(named_colors));
 }
 
 String Color::get_named_color_name(int p_idx) {
@@ -476,10 +476,10 @@ Color Color::from_hsv(float p_h, float p_s, float p_v, float p_alpha) {
 }
 
 Color Color::from_rgbe9995(uint32_t p_rgbe) {
-	float r = p_rgbe & 0x1ff;
-	float g = (p_rgbe >> 9) & 0x1ff;
-	float b = (p_rgbe >> 18) & 0x1ff;
-	float e = (p_rgbe >> 27);
+	float r = static_cast<float>(p_rgbe & 0x1ff);
+	float g = static_cast<float>((p_rgbe >> 9) & 0x1ff);
+	float b = static_cast<float>((p_rgbe >> 18) & 0x1ff);
+	float e = static_cast<float>(p_rgbe >> 27);
 	float m = Math::pow(2.0f, e - 15.0f - 9.0f);
 
 	float rd = r * m;

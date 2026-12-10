@@ -95,7 +95,11 @@ public:
 
 	// Returns the number of characters in the buffer, including the terminating NUL character.
 	// In most cases, length() should be used instead.
-	_FORCE_INLINE_ int size() const { return _cowdata.size(); }
+	_FORCE_INLINE_ int size() const {
+		const typename CowData<T>::Size size = _cowdata.size();
+		CRASH_COND_MSG(size > INT32_MAX, "CharString is too long for its int size.");
+		return static_cast<int>(size);
+	}
 	// Returns the number of characters in the string (excluding terminating NUL character).
 	_FORCE_INLINE_ int length() const { return size() ? size() - 1 : 0; }
 	_FORCE_INLINE_ bool is_empty() const { return length() == 0; }

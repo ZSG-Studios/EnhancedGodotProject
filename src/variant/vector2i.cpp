@@ -47,16 +47,23 @@ Vector2i Vector2i::clampi(int32_t p_min, int32_t p_max) const {
 			CLAMP(y, p_min, p_max));
 }
 
+// Snaps one component; the snapped value can leave the int32_t range.
+static int32_t _snapped_component(int32_t p_value, int32_t p_step) {
+	const double snapped = Math::snapped(p_value, p_step);
+	ERR_FAIL_COND_V_MSG(snapped < INT32_MIN || snapped > INT32_MAX, p_value, "Snapped component is outside the int32_t range.");
+	return static_cast<int32_t>(snapped);
+}
+
 Vector2i Vector2i::snapped(const Vector2i &p_step) const {
 	return Vector2i(
-			Math::snapped(x, p_step.x),
-			Math::snapped(y, p_step.y));
+			_snapped_component(x, p_step.x),
+			_snapped_component(y, p_step.y));
 }
 
 Vector2i Vector2i::snappedi(int32_t p_step) const {
 	return Vector2i(
-			Math::snapped(x, p_step),
-			Math::snapped(y, p_step));
+			_snapped_component(x, p_step),
+			_snapped_component(y, p_step));
 }
 
 int64_t Vector2i::length_squared() const {
@@ -72,7 +79,7 @@ Vector2i::operator String() const {
 }
 
 Vector2i::operator Vector2() const {
-	return Vector2((int32_t)x, (int32_t)y);
+	return Vector2(static_cast<real_t>(x), static_cast<real_t>(y));
 }
 
 } // namespace godot

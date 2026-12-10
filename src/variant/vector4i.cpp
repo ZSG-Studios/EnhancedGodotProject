@@ -75,20 +75,27 @@ Vector4i Vector4i::clampi(int32_t p_min, int32_t p_max) const {
 			CLAMP(w, p_min, p_max));
 }
 
+// Snaps one component; the snapped value can leave the int32_t range.
+static int32_t _snapped_component(int32_t p_value, int32_t p_step) {
+	const double snapped = Math::snapped(p_value, p_step);
+	ERR_FAIL_COND_V_MSG(snapped < INT32_MIN || snapped > INT32_MAX, p_value, "Snapped component is outside the int32_t range.");
+	return static_cast<int32_t>(snapped);
+}
+
 Vector4i Vector4i::snapped(const Vector4i &p_step) const {
 	return Vector4i(
-			Math::snapped(x, p_step.x),
-			Math::snapped(y, p_step.y),
-			Math::snapped(z, p_step.z),
-			Math::snapped(w, p_step.w));
+			_snapped_component(x, p_step.x),
+			_snapped_component(y, p_step.y),
+			_snapped_component(z, p_step.z),
+			_snapped_component(w, p_step.w));
 }
 
 Vector4i Vector4i::snappedi(int32_t p_step) const {
 	return Vector4i(
-			Math::snapped(x, p_step),
-			Math::snapped(y, p_step),
-			Math::snapped(z, p_step),
-			Math::snapped(w, p_step));
+			_snapped_component(x, p_step),
+			_snapped_component(y, p_step),
+			_snapped_component(z, p_step),
+			_snapped_component(w, p_step));
 }
 
 Vector4i::operator String() const {
@@ -96,7 +103,7 @@ Vector4i::operator String() const {
 }
 
 Vector4i::operator Vector4() const {
-	return Vector4(x, y, z, w);
+	return Vector4(static_cast<real_t>(x), static_cast<real_t>(y), static_cast<real_t>(z), static_cast<real_t>(w));
 }
 
 static_assert(sizeof(Vector4i) == 4 * sizeof(int32_t));

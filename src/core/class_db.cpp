@@ -157,7 +157,7 @@ MethodBind *ClassDB::bind_methodfi(uint32_t p_flags, MethodBind *p_bind, const M
 
 	LocalVector<StringName> args;
 	args.resize(method_name.args.size());
-	size_t arg_index = 0;
+	uint32_t arg_index = 0;
 	for (StringName arg : method_name.args) {
 		args[arg_index++] = arg;
 	}
@@ -187,7 +187,7 @@ void ClassDB::bind_method_godot(const StringName &p_class_name, MethodBind *p_me
 	LocalVector<GDExtensionVariantPtr> def_args;
 	const LocalVector<Variant> &def_args_val = p_method->get_default_arguments();
 	def_args.resize(def_args_val.size());
-	for (size_t i = 0; i < def_args_val.size(); i++) {
+	for (uint32_t i = 0; i < def_args_val.size(); i++) {
 		def_args[i] = (GDExtensionVariantPtr)&def_args_val[i];
 	}
 

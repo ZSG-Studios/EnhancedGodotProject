@@ -180,17 +180,17 @@ Vector4 Vector4::posmodv(const Vector4 &p_modv) const {
 }
 
 void Vector4::snap(const Vector4 &p_step) {
-	x = Math::snapped(x, p_step.x);
-	y = Math::snapped(y, p_step.y);
-	z = Math::snapped(z, p_step.z);
-	w = Math::snapped(w, p_step.w);
+	x = static_cast<real_t>(Math::snapped(x, p_step.x));
+	y = static_cast<real_t>(Math::snapped(y, p_step.y));
+	z = static_cast<real_t>(Math::snapped(z, p_step.z));
+	w = static_cast<real_t>(Math::snapped(w, p_step.w));
 }
 
 void Vector4::snapf(real_t p_step) {
-	x = Math::snapped(x, p_step);
-	y = Math::snapped(y, p_step);
-	z = Math::snapped(z, p_step);
-	w = Math::snapped(w, p_step);
+	x = static_cast<real_t>(Math::snapped(x, p_step));
+	y = static_cast<real_t>(Math::snapped(y, p_step));
+	z = static_cast<real_t>(Math::snapped(z, p_step));
+	w = static_cast<real_t>(Math::snapped(w, p_step));
 }
 
 Vector4 Vector4::snapped(const Vector4 &p_step) const {
@@ -231,8 +231,14 @@ Vector4::operator String() const {
 
 static_assert(sizeof(Vector4) == 4 * sizeof(real_t));
 
+// Converts one component, which must fit int32_t.
+static int32_t _component_to_int32(real_t p_value) {
+	ERR_FAIL_COND_V_MSG(!(p_value >= static_cast<real_t>(INT32_MIN) && p_value < -static_cast<real_t>(INT32_MIN)), 0, "Component is outside the int32_t range.");
+	return static_cast<int32_t>(p_value);
+}
+
 Vector4::operator Vector4i() const {
-	return Vector4i(x, y, z, w);
+	return Vector4i(_component_to_int32(x), _component_to_int32(y), _component_to_int32(z), _component_to_int32(w));
 }
 
 } // namespace godot

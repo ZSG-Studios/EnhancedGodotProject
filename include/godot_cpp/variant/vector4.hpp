@@ -297,15 +297,15 @@ constexpr Vector4 operator*(float p_scalar, const Vector4 &p_vec) {
 }
 
 constexpr Vector4 operator*(double p_scalar, const Vector4 &p_vec) {
-	return p_vec * p_scalar;
+	return p_vec * static_cast<real_t>(p_scalar);
 }
 
 constexpr Vector4 operator*(int32_t p_scalar, const Vector4 &p_vec) {
-	return p_vec * p_scalar;
+	return p_vec * static_cast<real_t>(p_scalar);
 }
 
 constexpr Vector4 operator*(int64_t p_scalar, const Vector4 &p_vec) {
-	return p_vec * p_scalar;
+	return p_vec * static_cast<real_t>(p_scalar);
 }
 
 template <>

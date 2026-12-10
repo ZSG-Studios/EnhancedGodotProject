@@ -113,7 +113,7 @@ public:
 	_FORCE_INLINE_ bool erase(const T &p_val) {
 		int64_t idx = find(p_val);
 		if (idx >= 0) {
-			remove_at(idx);
+			remove_at(static_cast<U>(idx));
 			return true;
 		}
 		return false;
@@ -122,7 +122,7 @@ public:
 	bool erase_unordered(const T &p_val) {
 		int64_t idx = find(p_val);
 		if (idx >= 0) {
-			remove_at_unordered(idx);
+			remove_at_unordered(static_cast<U>(idx));
 			return true;
 		}
 		return false;
@@ -137,8 +137,8 @@ public:
 			if (idx == -1) {
 				break;
 			}
-			remove_at_unordered(idx);
-			from = idx;
+			remove_at_unordered(static_cast<U>(idx));
+			from = static_cast<U>(idx);
 			occurrences++;
 		}
 		return occurrences;

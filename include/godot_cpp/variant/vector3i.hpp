@@ -251,15 +251,18 @@ constexpr Vector3i operator*(int32_t p_scalar, const Vector3i &p_vector) {
 }
 
 constexpr Vector3i operator*(int64_t p_scalar, const Vector3i &p_vector) {
-	return p_vector * p_scalar;
+	ERR_FAIL_COND_V_MSG(p_scalar < INT32_MIN || p_scalar > INT32_MAX, Vector3i(), "Scalar is outside the int32_t range.");
+	return p_vector * static_cast<int32_t>(p_scalar);
 }
 
 constexpr Vector3i operator*(float p_scalar, const Vector3i &p_vector) {
-	return p_vector * p_scalar;
+	ERR_FAIL_COND_V_MSG(!(p_scalar >= -2147483648.0f && p_scalar < 2147483648.0f), Vector3i(), "Scalar is outside the int32_t range.");
+	return p_vector * static_cast<int32_t>(p_scalar);
 }
 
 constexpr Vector3i operator*(double p_scalar, const Vector3i &p_vector) {
-	return p_vector * p_scalar;
+	ERR_FAIL_COND_V_MSG(!(p_scalar > -2147483649.0 && p_scalar < 2147483648.0), Vector3i(), "Scalar is outside the int32_t range.");
+	return p_vector * static_cast<int32_t>(p_scalar);
 }
 
 constexpr Vector3i &Vector3i::operator/=(int32_t p_scalar) {

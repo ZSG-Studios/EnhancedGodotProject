@@ -113,7 +113,7 @@ constexpr uint32_t closest_power_of_2(uint32_t p_number) {
 constexpr int32_t get_shift_from_power_of_2(uint64_t p_bits) {
 	for (uint64_t i = 0; i < (uint64_t)64; i++) {
 		if (p_bits == (uint64_t)((uint64_t)1 << i)) {
-			return i;
+			return static_cast<int32_t>(i);
 		}
 	}
 

@@ -36,7 +36,8 @@ namespace godot {
 
 static void custom_callable_mp_call(void *p_userdata, const GDExtensionConstVariantPtr *p_args, GDExtensionInt p_argument_count, GDExtensionVariantPtr r_return, GDExtensionCallError *r_error) {
 	CallableCustomMethodPointerBase *callable_method_pointer = (CallableCustomMethodPointerBase *)p_userdata;
-	callable_method_pointer->call((const Variant **)p_args, p_argument_count, *(Variant *)r_return, *r_error);
+	CRASH_COND_MSG(p_argument_count < 0 || p_argument_count > INT32_MAX, "Argument count is outside the int range.");
+	callable_method_pointer->call((const Variant **)p_args, static_cast<int>(p_argument_count), *(Variant *)r_return, *r_error);
 }
 
 static GDExtensionBool custom_callable_mp_is_valid(void *p_userdata) {

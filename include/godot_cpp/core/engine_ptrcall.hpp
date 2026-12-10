@@ -71,7 +71,7 @@ template <typename R, typename... Args>
 R _call_utility_ret(GDExtensionPtrUtilityFunction func, const Args &...args) {
 	typename PtrToArg<R>::EncodeT ret;
 	std::array<GDExtensionConstTypePtr, sizeof...(Args)> mb_args = { { (GDExtensionConstTypePtr)args... } };
-	func(&ret, mb_args.data(), mb_args.size());
+	func(&ret, mb_args.data(), sizeof...(Args));
 	return static_cast<R>(ret);
 }
 
@@ -79,14 +79,14 @@ template <typename... Args>
 Object *_call_utility_ret_obj(const GDExtensionPtrUtilityFunction func, const Args &...args) {
 	GodotObject *ret = nullptr;
 	std::array<GDExtensionConstTypePtr, sizeof...(Args)> mb_args = { { (GDExtensionConstTypePtr)args... } };
-	func(&ret, mb_args.data(), mb_args.size());
+	func(&ret, mb_args.data(), sizeof...(Args));
 	return (Object *)::godot::internal::get_object_instance_binding(ret);
 }
 
 template <typename... Args>
 void _call_utility_no_ret(const GDExtensionPtrUtilityFunction func, const Args &...args) {
 	std::array<GDExtensionConstTypePtr, sizeof...(Args)> mb_args = { { (GDExtensionConstTypePtr)args... } };
-	func(nullptr, mb_args.data(), mb_args.size());
+	func(nullptr, mb_args.data(), sizeof...(Args));
 }
 
 } // namespace internal

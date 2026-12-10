@@ -42,7 +42,8 @@ int CallableCustomBase::get_argument_count(bool &r_is_valid) const {
 
 static void callable_custom_call(void *p_userdata, const GDExtensionConstVariantPtr *p_args, GDExtensionInt p_argument_count, GDExtensionVariantPtr r_return, GDExtensionCallError *r_error) {
 	CallableCustom *callable_custom = (CallableCustom *)p_userdata;
-	callable_custom->call((const Variant **)p_args, p_argument_count, *(Variant *)r_return, *r_error);
+	CRASH_COND_MSG(p_argument_count < 0 || p_argument_count > INT32_MAX, "Argument count is outside the int range.");
+	callable_custom->call((const Variant **)p_args, static_cast<int>(p_argument_count), *(Variant *)r_return, *r_error);
 }
 
 static GDExtensionBool callable_custom_is_valid(void *p_userdata) {

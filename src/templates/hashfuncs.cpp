@@ -42,7 +42,7 @@ uint32_t hash_murmur3_one_float(float p_in, uint32_t p_seed) {
 	if (p_in == 0.0f) {
 		u.f = 0.0;
 	} else if (Math::is_nan(p_in)) {
-		u.f = Math::NaN;
+		u.f = static_cast<float>(Math::NaN);
 	} else {
 		u.f = p_in;
 	}

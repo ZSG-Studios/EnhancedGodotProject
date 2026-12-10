@@ -327,15 +327,15 @@ constexpr Vector2 operator*(float p_scalar, const Vector2 &p_vec) {
 }
 
 constexpr Vector2 operator*(double p_scalar, const Vector2 &p_vec) {
-	return p_vec * p_scalar;
+	return p_vec * static_cast<real_t>(p_scalar);
 }
 
 constexpr Vector2 operator*(int32_t p_scalar, const Vector2 &p_vec) {
-	return p_vec * p_scalar;
+	return p_vec * static_cast<real_t>(p_scalar);
 }
 
 constexpr Vector2 operator*(int64_t p_scalar, const Vector2 &p_vec) {
-	return p_vec * p_scalar;
+	return p_vec * static_cast<real_t>(p_scalar);
 }
 
 typedef Vector2 Size2;
