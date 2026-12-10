@@ -1,6 +1,6 @@
 """Exercise real xmake docs/site callbacks with recording external tools.
 
-Run on the assigned Linux server only. No Sphinx, Jekyll, compiler, or product
+Run in a build environment (Linux or Windows) only. No Sphinx, Jekyll, compiler, or product
 process runs. --ecosystem accepts a frozen predecessor for negative controls.
 All generated projects and logs remain below the explicit --scratch directory.
 """
@@ -17,6 +17,12 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[4]
 OPTIONS = None
+WINDOWS = sys.platform == "win32"
+# xmake's names for the platform under test and its 64-bit architecture.
+PLAT = "windows" if WINDOWS else "linux"
+ARCH = "x64" if WINDOWS else "x86_64"
+BUILD = "build/xmake/" + PLAT + "/" + ARCH + "/debug"
+CACHE = "cache/xmake/{}/" + PLAT + "/" + ARCH + "/debug"
 
 
 class EcosystemIsolation(unittest.TestCase):
@@ -26,7 +32,7 @@ class EcosystemIsolation(unittest.TestCase):
 
     def fixture(self, generated="override", docs_output=None, docs_options=None,
                 development=True):
-        self.assertEqual(sys.platform, "linux", "Use the assigned Linux server")
+        self.assertIn(sys.platform, ("linux", "win32"), "Use a Linux or Windows build environment")
         case = OPTIONS.scratch / (self._testMethodName + "-" + uuid.uuid4().hex[:8])
         case.mkdir(parents=True)
         docs = case / "egp-tools/xmake/docs"
@@ -46,7 +52,7 @@ class EcosystemIsolation(unittest.TestCase):
             (site / name).write_text("# fixture\n")
         (case / "xmake.lua").write_text(
             'set_project("ecosystem-isolation-regression")\n'
-            'set_allowedplats("linux")\nset_allowedmodes("debug")\n'
+            'set_allowedplats("' + PLAT + '")\nset_allowedmodes("debug")\n'
             'option("egp_generated_root") option_end()\n'
             'option("egp_python") option_end()\n'
             'includes("egp-tools/xmake/docs/ecosystem.lua")\n')
@@ -60,17 +66,22 @@ class EcosystemIsolation(unittest.TestCase):
                            "else:\n"
                            "    with record.with_name('tool-probes.jsonl').open('a') as probes:\n"
                            "        probes.write(json.dumps(args) + '\\n')\n")
-        tool = case / "record-tool"
-        tool.write_text("#!/bin/sh\nexec " + shlex.quote(sys.executable) + " " +
-                        shlex.quote(str(capture)) + ' "$@"\n')
-        tool.chmod(0o755)
+        # A stand-in tool the platform can start: a shell script on Linux, a .cmd on Windows.
+        if WINDOWS:
+            tool = case / "record-tool.cmd"
+            tool.write_text('@"' + sys.executable + '" "' + str(capture) + '" %*\r\n', newline="")
+        else:
+            tool = case / "record-tool"
+            tool.write_text("#!/bin/sh\nexec " + shlex.quote(sys.executable) + " " +
+                            shlex.quote(str(capture)) + ' "$@"\n')
+            tool.chmod(0o755)
         env = dict(os.environ, EGP_ECOSYSTEM_RECORD=str(record), XMAKE_ROOT="y",
                    XMAKE_GLOBALDIR=str(case / ".egp-data/xmake-global"),
                    XMAKE_CONFIGDIR=str(case / ".egp-data/xmake-config"))
         for name in ("SPHINXBUILD", "SPHINXSOURCEDIR", "SPHINXBUILDDIR", "SPHINXOPTS", "SPHINXPAPER", "O", "FILELIST"):
             env.pop(name, None)
         override = case / "isolated/.egp-data"
-        args = [OPTIONS.xmake, "f", "-P", str(case), "-y", "-p", "linux", "-a", "x86_64", "-m", "debug",
+        args = [OPTIONS.xmake, "f", "-P", str(case), "-y", "-p", PLAT, "-a", ARCH, "-m", "debug",
                 "--egp_sphinx=" + str(tool), "--egp_bundle=" + str(tool),
                 "--egp_python=" + str(tool), "--egp_minify=" + str(tool),
                 "--egp_website_development=" + ("y" if development else "n")]
@@ -107,14 +118,14 @@ class EcosystemIsolation(unittest.TestCase):
         if website:
             output = Path(args[args.index("--output") + 1])
             cache = Path(args[args.index("--cache") + 1])
-            self.assertEqual(output, generated / "build/xmake/linux/x86_64/debug" /
+            self.assertEqual(output, generated / BUILD /
                              ("website-development" if development else "website"))
-            self.assertEqual(cache, generated / "cache/xmake/website/linux/x86_64/debug" /
+            self.assertEqual(cache, generated / CACHE.format("website") /
                              ("development" if development else "production"))
         else:
-            self.assertEqual(Path(args[3]), generated / "build/xmake/linux/x86_64/debug/docs")
+            self.assertEqual(Path(args[3]), generated / BUILD / "docs")
             cache = Path(args[args.index("-d") + 1])
-            self.assertEqual(cache, generated / "cache/xmake/docs/linux/x86_64/debug/doctrees/html")
+            self.assertEqual(cache, generated / CACHE.format("docs") / "doctrees/html")
         self.assertTrue(cache.is_relative_to(generated))
 
     def test_default_callbacks(self):
