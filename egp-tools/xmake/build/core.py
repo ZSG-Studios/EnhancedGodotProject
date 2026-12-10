@@ -130,7 +130,10 @@ class Build:
         return self.run(receipt, env, ["xmake", "f", *self.SHOW_ALL_WARNINGS, "-y", "-p", self.p.NAME, "-a", self.p.ARCH, "-m", mode,
                                        *self.p.configure_flags(self.s), "-o", out / "build",
                                        "--egp_graphics=vulkan", "--egp_mono=y",
-                                       f"--egp_generated_root={generated}", *extra])
+                                       f"--egp_generated_root={generated}",
+                                       # NuGet: restore only from the hash-locked package cache in the checkout, never a feed.
+                                       "--egp_managed_offline=y",
+                                       f"--egp_managed_package_source={self.src / '.egp-data' / 'cache' / 'nuget-packages'}", *extra])
 
     def xmake_build(self, receipt, env, jobs, target, *flags):
         return self.run(receipt, env, ["xmake", "build", *self.SHOW_ALL_WARNINGS, *flags, f"-j{jobs}", target])
