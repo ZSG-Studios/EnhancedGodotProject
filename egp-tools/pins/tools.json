@@ -242,8 +242,12 @@
         "not_needed":  ["pkg-config (LLVM is found through CMake)", "expat", "SPIRV-Tools", "external Vulkan headers (in Mesa's tree)"],
         "configure":  ["--wrap-mode=nodownload", "-Db_vscrt=mt", "-Dcpp_rtti=false", "-Dgallium-drivers=llvmpipe", "-Dvulkan-drivers=swrast", "--buildtype=release", "CMAKE_PREFIX_PATH or -Dcmake_prefix_path = the LLVM folder"],
         "receipt_must_state":  ["Mesa tag", "archive sha256", "patch sha256", "LLVM version", "DLL sha256"],
-        "build_steps_beyond_configure":  ["zstd.lib is built from the engine's vendored zstd 1.5.7 and given to the Mesa build", "warning C4189 is switched off for the Mesa build", "glslang.exe is copied to glslangValidator.exe if the zip ships only the former"],
-        "built":  {"date": "2026-12-10", "where": "the Windows build environment, C:\\tools\\lavapipe-src-26.2.8\\bin", "vulkan_lvp_dll_sha256": "64b72e2aff0064171eb0efc7ff80acc65760d8fd30728a61f1440d7a573453f6", "llvm": "23.1.6", "note": "The zstd step and the warning setting were made by hand on the build folder for this build; they are to be moved into the build script and the build repeated from the script alone."}
+        "build_steps_beyond_configure":  [
+            {"step": "zstd library", "what": "zstd.lib built from the zstd 1.5.7 source vendored in the engine (thirdparty/zstd, engine commit 641fa34), folders common, compress and decompress", "command": "cl /nologo /c /O2 /MT /DZSTD_DISABLE_ASM /DNDEBUG, then lib", "setting": "-Dc_link_args and -Dcpp_link_args = the path of zstd.lib", "reason": "the LLVM 23.1.6 archive is built with zstd and ships no zstd library (8 unresolved externals at link)"},
+            {"step": "warning C4189 off", "setting": "-Dc_args=/wd4189 -Dcpp_args=/wd4189", "reason": "Mesa's src/gallium/frontends/lavapipe/nir/lvp_nir_lower_cooperative_matrix.c (lines 457, 506, 565) fails a release build with C4189 as an error"},
+            {"step": "glslangValidator", "what": "the glslang zip holds only glslang.exe; it is copied to glslangValidator.exe"}
+        ],
+        "built":  {"date": "2026-12-10", "where": "the Windows build environment, C:\\tools\\lavapipe-src-26.2.8\\bin", "vulkan_lvp_dll_sha256": "64b72e2aff0064171eb0efc7ff80acc65760d8fd30728a61f1440d7a573453f6", "llvm": "23.1.6", "note": "Built by hand steps, not yet repeated from the script alone: the zstd step and the warning setting were made with meson configure on the build folder. They are to be moved into the build script."}
     },
     "host":  {
                  "note":  "Test tools for the physical-GPU gates on the maintainer PC. Never installed, never on PATH, never in an asset.",
