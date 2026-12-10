@@ -51,7 +51,7 @@ public partial class VulkanResizeRecreation : Node
                 step++;
                 Paint(left, right);
                 window.Size = size;
-                ulong resized = await WaitForSize(window, size);
+                long resized = await WaitForSize(window, size);
                 await Settle(FramesAfterResize);
                 await Capture(window, "resize-" + step, size, resized);
             }
@@ -87,7 +87,7 @@ public partial class VulkanResizeRecreation : Node
     private void Paint(Color left, Color right) { _left!.Color = left; _right!.Color = right; }
 
     // Returns the frame count when the native window first reports the new size.
-    private async Task<ulong> WaitForSize(Window window, Vector2I size)
+    private async Task<long> WaitForSize(Window window, Vector2I size)
     {
         for (int i = 0; i < 64; i++)
         {
@@ -106,7 +106,7 @@ public partial class VulkanResizeRecreation : Node
         }
     }
 
-    private async Task Capture(Window window, string phase, Vector2I size, ulong since)
+    private async Task Capture(Window window, string phase, Vector2I size, long since)
     {
         await Settle(1);
         using var texture = window.GetTexture(); using var image = texture.GetImage();
@@ -116,7 +116,7 @@ public partial class VulkanResizeRecreation : Node
         Require(windowSize == size && new Vector2I(w, h) == size && data.Length == w * h * 4, "Window/readback extent mismatch at " + phase);
         string raw = phase + ".rgba";
         File.WriteAllBytes(Path.Combine(_output, raw), data);
-        ulong frame = Engine.GetFramesDrawn();
+        long frame = Engine.GetFramesDrawn();
         _captures.Add(new { phase, width = w, height = h, windowSize = new[] { windowSize.X, windowSize.Y },
             frame, framesSinceResize = frame - since, rawFile = raw, sha256 = Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant() });
         GD.Print("VULKAN_RESIZE_CAPTURE " + phase + " " + w + "x" + h);
