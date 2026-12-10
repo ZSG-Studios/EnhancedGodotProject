@@ -134,7 +134,12 @@ Groups expose their consumer `exports`, source flags and generator requirements.
 No runtime code reads legacy SCsub or captured compiler commands.
 
 `engine-modules.json` records `input_sha256` for every vendored input a module
-group can select. `engine_modules.lua` checks each one on every call and fails
+group can select: its source files, listed headers and transcoder, and every
+vendored header (`.h`, `.hh`, `.hpp`, `.hxx`, `.inl`, `.inc`, `.ipp`) under
+`thirdparty/` in the group's include directories and its files' directories,
+plus the include directories `engine_modules.lua` adds (Vulkan for libktx, the
+thorvg webp and jpg loaders and their libraries). Engine directories such as an
+exported `.` are not vendor inputs. `engine_modules.lua` checks each one on every call and fails
 the build with the file, the expected and the actual hash; there is no skip
 switch. After a reviewed change to such a file, refresh the record on the
 workstation from the committed engine and commit it:

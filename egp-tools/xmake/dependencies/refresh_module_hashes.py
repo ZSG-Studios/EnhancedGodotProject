@@ -11,8 +11,10 @@ After a reviewed change to a vendored input, refresh the record here on the work
 shared workstation tree never reach the record. A build checkout holds committed bytes, as the check expects.
 
 The recorded set is every file a group can select: its files, headers and transcoder, plus the optional thorvg
-external loaders that engine_modules.lua adds. A selected file that is missing from the tree is an error;
-nothing is dropped silently. One line per changed entry, then one summary line.
+external loaders that engine_modules.lua adds, plus every vendored header (HEADER_SUFFIXES) under thirdparty/
+in a group's include directories, the directories of its files and OPTIONAL_HEADER_ROOTS, since a compiled
+file reads those too. A header added or removed there shows as added or dropped. A selected file or header
+root that is missing from the tree is an error; nothing is dropped silently. One line per changed entry, then one summary line.
 """
 import argparse
 import hashlib
@@ -28,6 +30,14 @@ OPTIONAL_INPUTS = (
     'thirdparty/thorvg/src/loaders/external_jpg/tvgJpgLoader.cpp',
     'thirdparty/thorvg/src/loaders/external_webp/tvgWebpLoader.cpp',
 )
+# engine_modules.lua adds these include directories: libktx with Vulkan, thorvg with the webp/jpg loaders.
+OPTIONAL_HEADER_ROOTS = (
+    'thirdparty/vulkan/include',
+    'thirdparty/thorvg/src/loaders/external_webp', 'thirdparty/libwebp/src',
+    'thirdparty/thorvg/src/loaders/external_jpg', 'thirdparty/libjpeg-turbo/src',
+)
+HEADER_SUFFIXES = ('.h', '.hh', '.hpp', '.hxx', '.inl', '.inc', '.ipp')
+VENDOR_PREFIX = 'thirdparty/'
 
 
 def selectable_inputs(data):
@@ -40,6 +50,38 @@ def selectable_inputs(data):
     return sorted(files)
 
 
+def header_roots(data):
+    """Vendored directories whose headers a group's compilation can read: its include directories (own and
+    exported), the directory of each selected file, and the ones engine_modules.lua adds. Only thirdparty/ is
+    vendored: an exported engine directory such as "." is engine source, not a vendor input."""
+    roots = set(OPTIONAL_HEADER_ROOTS)
+    for group in data['groups']:
+        roots.update(group.get('includedirs') or [])
+        roots.update((group.get('exports') or {}).get('includedirs') or [])
+        for name in [*(group.get('files') or []), *(group.get('headers') or [])]:
+            roots.add(name.rsplit('/', 1)[0])
+    return sorted(root for root in roots if root.startswith(VENDOR_PREFIX))
+
+
+def vendored_headers(engine, roots, rev=None):
+    """Header files under each root, recursively, as engine-relative POSIX names; and the roots that are absent."""
+    if rev:
+        # One listing for every root: -z keeps names exact, core.quotepath does not apply.
+        process = subprocess.run(['git', '-C', str(engine), 'ls-tree', '-r', '-z', '--name-only', rev, '--', *roots],
+                                 capture_output=True)
+        if process.returncode:
+            raise SystemExit(f'refresh: FAIL git ls-tree {rev}: {process.stderr.decode(errors="replace").strip()}')
+        listed = [name for name in process.stdout.decode('utf-8').split('\0') if name]
+    else:
+        listed = []
+        for root in roots:
+            base = engine / root
+            if base.is_dir():
+                listed.extend(path.relative_to(engine).as_posix() for path in base.rglob('*') if path.is_file())
+    absent = [root + '/' for root in roots if not any(name.startswith(root + '/') for name in listed)]
+    return {name for name in listed if name.endswith(HEADER_SUFFIXES)}, absent
+
+
 def file_sha256(path):
     digest = hashlib.sha256()
     with open(path, 'rb') as handle:
@@ -48,16 +90,34 @@ def file_sha256(path):
     return digest.hexdigest()
 
 
-def blob_sha256(engine, rev, name):
-    process = subprocess.run(['git', '-C', str(engine), 'cat-file', 'blob', f'{rev}:{name}'], capture_output=True)
-    return hashlib.sha256(process.stdout).hexdigest() if process.returncode == 0 else None
+def blob_sha256s(engine, rev, names):
+    """SHA256 of each name's blob at rev through one git cat-file --batch process; None for a name that is absent."""
+    request = b''.join(f'{rev}:{name}\n'.encode('utf-8') for name in names)
+    process = subprocess.run(['git', '-C', str(engine), 'cat-file', '--batch'], input=request, capture_output=True)
+    if process.returncode:
+        raise SystemExit(f'refresh: FAIL git cat-file --batch: {process.stderr.decode(errors="replace").strip()}')
+    out, position, digests = process.stdout, 0, {}
+    for name in names:
+        end = out.index(b'\n', position)
+        header = out[position:end].split()
+        position = end + 1
+        digests[name] = None
+        if len(header) == 3:  # "<oid> <type> <size>", then the content; otherwise "<name> missing"
+            size = int(header[2])
+            if header[1] == b'blob':
+                digests[name] = hashlib.sha256(out[position:position + size]).hexdigest()
+            position += size + 1
+    return digests
 
 
 def compute(data, engine, rev=None):
-    hashes, missing = {}, []
-    for name in selectable_inputs(data):
+    hashes = {}
+    headers, missing = vendored_headers(engine, header_roots(data), rev)
+    names = sorted(set(selectable_inputs(data)) | headers)
+    blobs = blob_sha256s(engine, rev, names) if rev else {}
+    for name in names:
         if rev:
-            digest = blob_sha256(engine, rev, name)
+            digest = blobs[name]
         else:
             path = engine / name
             digest = file_sha256(path) if path.is_file() else None
