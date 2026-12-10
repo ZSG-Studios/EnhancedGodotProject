@@ -4,7 +4,7 @@
 
 ## Build with xmake
 
-The production target is Windows x64 only. Use the pinned workspace xmake in an x64 Visual Studio Developer PowerShell with the Windows SDK and Python. No dependency is downloaded by this graph. Populate the read-only archive cache with the exact six filenames and SHA256 values in [dependencies.json](dependencies.json); only RapidJSON/yyjson are needed for the default converter. The other four archives are needed only for the explicit writer benchmark.
+The production target is Windows x64 only. Use the pinned workspace xmake in an x64 Visual Studio Developer PowerShell with the Windows SDK and Python. No dependency is downloaded by this graph. Populate the read-only archive cache with the exact six filenames and SHA256 values in [dependencies.json](dependencies.json), for example once on a host with network access: `python -B egp-tools/fbx2gltf/build.py fetch --workspace <root> --cache <cache>` downloads each missing archive from its pinned URL and keeps it only if its SHA256 equals the pin (the only networked command); only RapidJSON/yyjson are needed for the default converter. The other four archives are needed only for the explicit writer benchmark.
 
 ```powershell
 $root = (Get-Location).Path
@@ -15,6 +15,8 @@ xmake f -P egp-tools/fbx2gltf -p windows -a x64 -m release --egp_generated_root=
 xmake build -P egp-tools/fbx2gltf -j2 egp-fbx2gltf
 xmake build -P egp-tools/fbx2gltf -j2 egp-fbx2gltf-install
 ```
+
+A dependency row in `dependencies.json` may list `patches`: files under `patches/<id>/`, each with its SHA256, in file-name order. After extraction they are applied with `git apply`; a patch that does not apply, leaves a named file unchanged, differs from its pinned SHA256, or a `.patch` in the folder that is not listed fails the preparation. A patched source is cached under its own key and its receipt records the patches. Warnings in a vendor dependency are fixed this way, never hidden; simdutf compiles at `/W4 /WX`.
 
 The default archive input cache is `<data>/cache/fbx2gltf`. `--egp_fbx_dependency_cache=<absolute-cache>` selects an existing read-only archive cache; extraction/receipts still live beneath the selected generated root. Use `--egp_engine_source=<matching-engine-source>` for a separately qualified source tree. `--egp_fbx_install_prefix=<prefix>` must stay inside the selected `.egp-data`. All native objects, libraries, executables, extraction caches and receipts live beneath that root. Standalone config/global directories must be selected there before xmake loads the project; root integration owns its corresponding configuration.
 

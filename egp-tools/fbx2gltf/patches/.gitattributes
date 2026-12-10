@@ -1,0 +1,2 @@
+# Patches apply to pinned archive bytes: keep them byte-exact on every checkout.
+*.patch -text

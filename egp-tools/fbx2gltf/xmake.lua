@@ -100,7 +100,7 @@ else
                 add_cxxflags("/EHsc","/utf-8","/W4",{tools="cl"})
                 if is_mode("debug") then add_cxxflags("/Ob2",{tools="cl"})
                 else add_cxxflags("/O2","/Ob3","/Ot",{tools="cl"}) end
-            elseif id=="simdutf" then add_cxxflags("/WX","/W3","/sdl","/w34714",{tools="cl"}) end
+            elseif id=="simdutf" then add_cxxflags("/WX","/W4","/sdl","/w34714",{tools="cl"}) end
             on_load(function(target)
                 local build=import("build",{rootdir=tool,alias="fbx_build"})
                 local p=build.plan(tool)

@@ -5,8 +5,10 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import shutil
+import subprocess
 import tarfile
 import tempfile
+import urllib.request
 
 HERE = Path(__file__).resolve().parent
 
@@ -22,6 +24,55 @@ def data_root(workspace, explicit):
     return data
 
 
+def resolve_patches(row, here=HERE):
+    """The dependency's pinned patches, in order: each a file under patches/<id>/ with its SHA256 in
+    dependencies.json. The folder must hold exactly the listed .patch files. Returns the rows and a digest
+    that keys the patched extraction cache (None when unpatched)."""
+    listed = row.get('patches', [])
+    folder = here / 'patches' / row['id']
+    present = sorted(x.name for x in folder.glob('*.patch')) if folder.is_dir() else []
+    names = [PurePosixPath(x['file']).name for x in listed]
+    if sorted(names) != present:
+        raise ValueError('Patch folder ' + str(folder) + ' differs from dependencies.json for ' + row['id']
+                         + ': unlisted ' + str(sorted(set(present) - set(names))) + ', missing ' + str(sorted(set(names) - set(present))))
+    if names != sorted(names):
+        raise ValueError('Patches for ' + row['id'] + ' must be listed in file-name order')
+    rows = []
+    for entry in listed:
+        if PurePosixPath(entry['file']).parent != PurePosixPath('patches', row['id']):
+            raise ValueError('Patch outside patches/' + row['id'] + ': ' + entry['file'])
+        file = here / entry['file']
+        if sha(file) != entry['sha256']:
+            raise ValueError('Patch SHA256 mismatch for ' + entry['file'] + '; expected ' + entry['sha256'])
+        rows.append(dict(file=str(file), name=PurePosixPath(entry['file']).as_posix(), sha256=entry['sha256']))
+    digest = hashlib.sha256(json.dumps([[x['name'], x['sha256']] for x in rows]).encode()).hexdigest() if rows else None
+    return rows, digest
+
+
+def apply_patches(staged, patches):
+    """Apply each patch with git apply in a directory outside any repository; fail if one does not apply or
+    leaves a file it names unchanged."""
+    env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(staged.parent))
+    for patch in patches:
+        def git(*argv):
+            return subprocess.run(['git', '-c', 'core.autocrlf=false', 'apply', *argv, patch['file']],
+                                  cwd=staged, env=env, capture_output=True, text=True)
+        listing = git('--numstat')
+        if listing.returncode:
+            raise ValueError('Patch ' + patch['name'] + ' is unreadable: ' + listing.stderr.strip())
+        names = [line.split('\t', 2)[2] for line in listing.stdout.splitlines() if line.count('\t') >= 2]
+        if not names:
+            raise ValueError('Patch ' + patch['name'] + ' names no file')
+        before = {name: sha(staged / name) if (staged / name).is_file() else None for name in names}
+        applied = git('--whitespace=nowarn')
+        if applied.returncode:
+            raise ValueError('Patch ' + patch['name'] + ' does not apply: ' + applied.stderr.strip())
+        unchanged = [name for name in names
+                     if before[name] == (sha(staged / name) if (staged / name).is_file() else None)]
+        if unchanged:
+            raise ValueError('Patch ' + patch['name'] + ' left files unchanged: ' + ', '.join(unchanged))
+
+
 def plan(args):
     workspace = Path(args.workspace).resolve()
     data = data_root(workspace, args.data_root)
@@ -34,9 +85,12 @@ def plan(args):
         raise ValueError('FBX install prefix must remain under selected generated root')
     deps = {}
     for row in spec['dependencies']:
-        source = data / 'cache/fbx2gltf/extracted' / row['id'] / row['sha256'] / 'source'
+        patches, digest = resolve_patches(row)
+        key = row['sha256'] + ('-patched-' + digest[:16] if digest else '')
+        source = data / 'cache/fbx2gltf/extracted' / row['id'] / key / 'source'
         deps[row['id']] = dict(row, input_archive=str(cache / row['archive']), source=str(source),
-                              receipt=str(source.parent / 'source-receipt.json'))
+                              receipt=str(source.parent / 'source-receipt.json'), patch_files=patches,
+                              patch_digest=digest)
     return dict(workspace=str(workspace), data_root=str(data), engine=str(engine), base=str(base),
                 prefix=str(prefix), dependencies=deps, spec=spec, spec_sha256=sha(HERE / 'dependencies.json'),
                 helper_sha256=sha(Path(__file__)), supported=args.plat == 'windows' and args.arch in ('x64', 'x86_64'))
@@ -79,7 +133,9 @@ def prepare(p, dependency):
             raise ValueError('Unreceipted source cache exists; preserve it and choose another generated root')
         saved = json.loads(receipt.read_text())
         files = {str(x.relative_to(output)): sha(x) for x in output.rglob('*') if x.is_file()}
-        if saved['archive_sha256'] != row['sha256'] or saved['files'] != files:
+        recorded = [[x['name'], x['sha256']] for x in saved.get('patches', [])]
+        if saved['archive_sha256'] != row['sha256'] or saved['files'] != files or \
+                recorded != [[x['name'], x['sha256']] for x in row.get('patch_files', [])]:
             raise ValueError('Qualified source cache changed: ' + str(output))
         return
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -87,13 +143,37 @@ def prepare(p, dependency):
         staged = Path(temporary) / 'source'
         staged.mkdir()
         extract(archive, staged)
+        apply_patches(staged, row.get('patch_files', []))
         files = {str(x.relative_to(staged)): sha(x) for x in staged.rglob('*') if x.is_file()}
         for name in p['spec'].get('vendor_sources', {}).get(dependency, []):
             if not (staged / name).is_file():
                 raise ValueError('Pinned dependency lacks required native source: ' + dependency + '/' + name)
         os.replace(staged, output)
     receipt.write_text(json.dumps(dict(dependency=dependency, archive=str(archive), archive_sha256=row['sha256'],
+                                      patches=[dict(name=x['name'], sha256=x['sha256']) for x in row.get('patch_files', [])],
                                       source=str(output), files=files, network=False), indent=2) + '\n')
+
+
+def fetch(p, dependency):
+    """The one networked action: download the pinned archive from its dependencies.json URL into the archive
+    cache when absent, keeping it only if its SHA256 equals the pin. Builds never call this."""
+    row = p['dependencies'][dependency]
+    archive = Path(row['input_archive'])
+    if archive.is_file():
+        if sha(archive) != row['sha256']:
+            raise ValueError('Cached archive differs from its pin; preserve it for review: ' + str(archive))
+        print('fetch: PASS ' + dependency + ' already cached ' + row['sha256'])
+        return
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    staged = archive.with_name('.' + archive.name + '.part')
+    with urllib.request.urlopen(row['url'], timeout=120) as response, staged.open('wb') as out:
+        shutil.copyfileobj(response, out)
+    actual = sha(staged)
+    if actual != row['sha256']:
+        staged.unlink()
+        raise ValueError('Downloaded ' + dependency + ' from ' + row['url'] + ' has SHA256 ' + actual + '; pin ' + row['sha256'] + '; not kept')
+    os.replace(staged, archive)
+    print('fetch: PASS ' + dependency + ' downloaded ' + row['sha256'])
 
 
 def record(p, binary, kind):
@@ -125,7 +205,7 @@ def record(p, binary, kind):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['plan', 'prepare', 'receipt', 'install'])
+    parser.add_argument('action', choices=['plan', 'fetch', 'prepare', 'receipt', 'install'])
     parser.add_argument('--workspace', required=True)
     parser.add_argument('--data-root')
     parser.add_argument('--cache')
@@ -141,6 +221,9 @@ def main():
     p = plan(args)
     if args.action == 'plan':
         print(json.dumps(p))
+    elif args.action == 'fetch':
+        for dependency in [args.dependency] if args.dependency else sorted(p['dependencies']):
+            fetch(p, dependency)
     elif args.action == 'prepare':
         if not args.dependency:
             parser.error('prepare requires --dependency')
