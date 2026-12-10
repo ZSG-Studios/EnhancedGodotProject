@@ -11,10 +11,20 @@
     "addons/gde_*/bin/<plat>/<native:*>",
     "addons/gde_*/bin/gde_*.gdextension",
     "addons/gde_friflo_ecs/managed/Friflo.Engine.ECS.dll",
+    "addons/gde_friflo_ecs/managed/GodotFrifloEcs.dll",
     "addons/gde_friflo_ln_compat/managed/FrifloLiteNet.dll",
     "addons/gde_litenet/managed/GodotLiteNet.dll",
     "addons/gde_shared/csharp/GdeGenerated.cs"
   ],
+  "built_per_mode": {
+    "configuration": {"debug": "Debug", "release": "Release"},
+    "assemblies": [
+      "addons/gde_friflo_ecs/managed/Friflo.Engine.ECS.dll",
+      "addons/gde_friflo_ecs/managed/GodotFrifloEcs.dll",
+      "addons/gde_friflo_ln_compat/managed/FrifloLiteNet.dll",
+      "addons/gde_litenet/managed/GodotLiteNet.dll"
+    ]
+  },
   "differs_by_platform": [
     "THIRD-PARTY-NOTICES.md",
     "addons/gde_*/bin/<plat>/<native:*>",
