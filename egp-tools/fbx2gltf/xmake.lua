@@ -108,7 +108,7 @@ else
                 local source=p.dependencies[id].source
                 for _,file in ipairs(p.spec.vendor_sources[id]) do target:add("files",path.join(source,file),{always_added=true}) end
                 local include=id=="yyjson" and "src" or id=="simdjson" and "singleheader" or "include"
-                target:add("sysincludedirs",path.join(source,include),{public=true})
+                target:add("includedirs",path.join(source,include),{public=true})
                 if id=="simdutf" then target:add("includedirs",path.join(source,"src")) end
             end)
         target_end()
@@ -131,7 +131,7 @@ else
                 build.location(target,p)
                 for _,file in ipairs(p.spec[kind.."_sources"]) do target:add("files",path.join(tool,file)) end
                 local id=kind=="converter" and "rapidjson" or "cgltf"
-                target:add("sysincludedirs",path.join(p.dependencies[id].source,kind=="converter" and "include" or ""))
+                target:add("includedirs",path.join(p.dependencies[id].source,kind=="converter" and "include" or ""))
             end)
             after_build(function(target)
                 local build=import("build",{rootdir=tool,alias="fbx_build"})
