@@ -253,23 +253,26 @@ class Build:
     def addon_steps(self, receipt, env, out, mode, jobs, bundle):
         addons = self.managed(out, mode) / "install" / "project" / "addons"
         receipt.step("base")
-        self.xmake_configure(receipt, env, out, mode, f"--egp_editor={bundle}")
-        self.xmake_build(receipt, env, jobs, "egp-base")
+        codes = [self.xmake_configure(receipt, env, out, mode, f"--egp_editor={bundle}"),
+                 self.xmake_build(receipt, env, jobs, "egp-base")]
+        self.need(receipt, "base", codes == [0, 0], f"configure and build exit codes {codes}")
         self.need(receipt, "base", (addons / "gde_friflo_ecs" / "FrifloEcs.References.props").is_file()
                   and (addons / "gde_litenet" / "GodotLiteNet.References.props").is_file()
                   and (addons / "gde_friflo_ln_compat" / "managed" / "FrifloLiteNet.dll").is_file())
         receipt.ok("base")
 
         receipt.step("optional")
-        self.run(receipt, env, [sys.executable, "egp-tools/xmake/dependencies/runner.py", "fastnoise2", "--root",
-                                self.src, "--jobs", jobs, "--fetch-dependencies"])
-        self.xmake_build(receipt, env, jobs, "egp-addon-glaze")
-        self.xmake_build(receipt, env, jobs, "egp-addon-fastnoise2")
+        codes = [self.run(receipt, env, [sys.executable, "egp-tools/xmake/dependencies/runner.py", "fastnoise2", "--root",
+                                         self.src, "--jobs", jobs, "--fetch-dependencies"]),
+                 self.xmake_build(receipt, env, jobs, "egp-addon-glaze"),
+                 self.xmake_build(receipt, env, jobs, "egp-addon-fastnoise2")]
+        self.need(receipt, "optional", codes == [0, 0, 0], f"runner, glaze and fastnoise2 exit codes {codes}")
         self.need(receipt, "optional", (addons / "gde_glaze").is_dir() and (addons / "gde_fastnoise2").is_dir())
         receipt.ok("optional")
 
         receipt.step("bindings")
-        self.xmake_build(receipt, env, jobs, "egp-addon-bindings")
+        code = self.xmake_build(receipt, env, jobs, "egp-addon-bindings")
+        self.need(receipt, "bindings", code == 0, f"xmake exit {code}")
         self.need(receipt, "bindings", (addons / "gde_shared" / "csharp" / "GdeGenerated.cs").is_file())
         receipt.ok("bindings")
 
@@ -289,8 +292,10 @@ class Build:
         native = self.p.editor_files(self.engine_bin(out, mode))[0]
 
         receipt.step("native")
-        self.xmake_configure(receipt, env, out, mode)
-        self.xmake_build(receipt, env, count, "egp-engine")
+        # The exit codes decide, not only the file: a build reusing an output root (--incremental) still has the
+        # earlier build's editor when this one fails to compile.
+        codes = [self.xmake_configure(receipt, env, out, mode), self.xmake_build(receipt, env, count, "egp-engine")]
+        self.need(receipt, "native", codes == [0, 0], f"configure and build exit codes {codes}")
         self.need(receipt, "native", native.is_file())
         version = self.editor_version(native, env)
         self.need(receipt, "native-version", self.version_ok(version), f"version output: {version!r}")
@@ -298,8 +303,9 @@ class Build:
         receipt.ok("native")
 
         receipt.step("sdk")
-        self.xmake_configure(receipt, env, out, mode, f"--egp_editor={native}")
-        self.xmake_build(receipt, env, count, "egp-sdk")
+        codes = [self.xmake_configure(receipt, env, out, mode, f"--egp_editor={native}"),
+                 self.xmake_build(receipt, env, count, "egp-sdk")]
+        self.need(receipt, "sdk", codes == [0, 0], f"configure and build exit codes {codes}")
         feed = managed / "managed" / "feed"
         self.need(receipt, "sdk", len(list(feed.glob("*.nupkg"))) >= 4, f"fewer than 4 packages in {feed}")
         receipt.ok("sdk")
@@ -443,8 +449,8 @@ class Build:
         bad = False
         for target, mode in (("template_debug", "debug"), ("template_release", "release")):
             receipt.step(f"configure {target} {mode}")
-            self.xmake_configure(receipt, env, out, mode, f"--egp_engine_target={target}")
-            code = self.xmake_build(receipt, env, jobs[0], "egp-engine")
+            configured = self.xmake_configure(receipt, env, out, mode, f"--egp_engine_target={target}")
+            code = self.xmake_build(receipt, env, jobs[0], "egp-engine") if configured == 0 else configured
             receipt.note(f"== exit {code} {target} {receipts.utc_clock()}")
             binary = self.p.editor_files(self.engine_bin(out, mode, "engine-" + target.replace("_", "-")))[0]
             version = self.editor_version(binary, env)
