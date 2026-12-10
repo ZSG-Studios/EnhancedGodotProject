@@ -4,7 +4,8 @@
     make_export_request.py write --receipt R [--receipt R ...] --platform linux|windows --mode debug|release
         [--addon-mode debug|release] --editor FILE --template-debug FILE --template-release FILE [--console FILE]
         [--addon-zip ZIP ...]
-        --addons DIR --feed DIR --runtime-packs DIR --project DIR --out REQUEST.json
+        --addons DIR --feed DIR --runtime-packs DIR --project DIR --dotnet FILE [--executable NAME]
+        [--expected-host COMPUTERNAME (Windows)] [--no-focus] --out REQUEST.json
     make_export_request.py check --request REQUEST.json
 
 "write" binds every input to the receipts by sha256 and refuses what it cannot bind; nothing in the request is
@@ -13,15 +14,19 @@ typed by hand:
   - the editor, both templates, the Windows console launcher, every .nupkg of the feed, every addon native
     (.so/.dll under addons/*/bin), each addon zip and its .manifest.json
     must appear in a receipt's hash lines with the same sha256 and file name;
-  - the other addon files, the runtime packs and the project files are hashed as found (the addons come from
+  - the dotnet executable, the other addon files, the runtime packs and the project files are hashed as found (the addons come from
     the install of the bound build, the runtime packs are a test tool, the project is source).
 The request is written once (never overwritten). The last line printed is "EXPORT REQUEST <path> sha256 <hex>".
 
 "check" re-hashes every file the request names and prints "EXPORT REQUEST CHECK: OK" or the first differences;
 run it right before the export, so the export uses exactly the bound inputs. Exit 0 only on OK.
 
-The export itself is the one R8-exported-game uses (editor --import, dotnet build, editor --export-<mode> with
-the two templates as custom templates); this file only fixes what goes in.
+A Windows request names the computer the export must run on (--expected-host); export_game.py admits it only
+when that computer is a Windows server (managed/runner_eligibility.py). --no-focus makes export_game.py set
+display/window/size/no_focus=true in its scratch copy of project.godot. --executable names the exported game (default "game").
+
+export_game.py executes the request. The export is the one R8-exported-game uses (editor --import, dotnet build, editor --export-<mode> with
+the two templates as custom templates).
 """
 import argparse
 import hashlib
@@ -109,6 +114,16 @@ def write(args):
                "addon_zips": [{"zip": bound(z, hashes, problems, "addon zip"),
                                "manifest": bound(Path(str(z) + ".manifest.json"), hashes, problems, "addon zip manifest")}
                               for z in (args.addon_zip or [])]}
+    request["dotnet"] = {"path": str(args.dotnet), "sha256": sha(args.dotnet)} if args.dotnet.is_file() else None
+    if request["dotnet"] is None:
+        problems.append(f"dotnet: no file {args.dotnet}")
+    request["executable"] = args.executable
+    request["no_focus"] = bool(args.no_focus)
+    request["execution_host"] = {"platform": args.platform, "expected_host": args.expected_host} if args.platform == "windows" else {"platform": "linux"}
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", args.executable):
+        problems.append(f"executable: {args.executable!r} is not a plain file name")
+    if args.platform == "windows" and not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", args.expected_host or ""):
+        problems.append("execution host: a Windows export needs --expected-host, the bare computer name of the Windows server")
     if args.platform == "windows" and not args.console:
         problems.append("console: a Windows export needs --console (the console launcher of the template)")
     for key, folder in (("addons", args.addons), ("feed", args.feed), ("runtime_packs", args.runtime_packs), ("project", args.project)):
@@ -144,6 +159,7 @@ def check(args):
     differences = []
     single = [request["editor"], request["templates"]["debug"], request["templates"]["release"]] + request["receipts"]
     single += ([request["console"]] if request.get("console") else []) + [row[k] for row in request.get("addon_zips", []) for k in ("zip", "manifest")]
+    single += [request["dotnet"]]
     for row in single:
         if not Path(row["path"]).is_file() or sha(row["path"]) != row["sha256"]:
             differences.append(f"changed or missing: {row['path']}")
@@ -170,7 +186,10 @@ def main(argv=None):
     w.add_argument("--addon-mode", choices=("debug", "release"))
     w.add_argument("--console", type=Path)
     w.add_argument("--addon-zip", type=Path, action="append")
-    for name in ("editor", "template-debug", "template-release", "addons", "feed", "runtime-packs", "project", "out"):
+    w.add_argument("--executable", default="game")
+    w.add_argument("--expected-host")
+    w.add_argument("--no-focus", action="store_true")
+    for name in ("editor", "template-debug", "template-release", "addons", "feed", "runtime-packs", "project", "dotnet", "out"):
         w.add_argument("--" + name, type=Path, required=True)
     c = actions.add_parser("check")
     c.add_argument("--request", type=Path, required=True)

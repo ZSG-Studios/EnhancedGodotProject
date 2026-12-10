@@ -19,7 +19,7 @@ class MakeExportRequest(unittest.TestCase):
         for name, data in {"bin/godot": b"editor", "tpl/linux_debug.x86_64": b"tdebug", "tpl/linux_release.x86_64": b"trelease",
                            "addons/gde_box2d/bin/linux/libgde-box2d.so": b"native", "addons/gde_box2d/plugin.cfg": b"cfg",
                            "feed/GodotSharp.4.8.0-rc.nupkg": b"nupkg", "packs/runtime.nupkg": b"pack",
-                           "project/project.godot": b"[application]\n"}.items():
+                           "project/project.godot": b"[application]\n", "sdk/dotnet": b"dotnet"}.items():
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
@@ -46,7 +46,7 @@ class MakeExportRequest(unittest.TestCase):
         args += ["--platform", "linux", "--mode", "release", "--editor", str(self.files["bin/godot"]),
                  "--template-debug", str(self.files["tpl/linux_debug.x86_64"]), "--template-release", str(self.files["tpl/linux_release.x86_64"]),
                  "--addons", str(self.root / "addons"), "--feed", str(self.root / "feed"), "--runtime-packs", str(self.root / "packs"),
-                 "--project", str(self.root / "project"), "--out", str(self.root / out)]
+                 "--project", str(self.root / "project"), "--dotnet", str(self.files["sdk/dotnet"]), "--out", str(self.root / out)]
         return args
 
     def test_bound_inputs_write_a_request_that_checks_ok(self):

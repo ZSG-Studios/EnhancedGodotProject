@@ -27,4 +27,4 @@ target("egp-editor")
     end)
 target_end()
 
-includes(path.join(os.scriptdir(),"export.lua"))
+includes(path.join(os.scriptdir(),"export_game.lua"))
