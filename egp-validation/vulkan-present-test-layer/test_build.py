@@ -30,6 +30,7 @@ checks = {
     if (Path(build.__file__).resolve().parents[2] / 'egp-engine/xmake/warnings.lua').is_file() else True,
     'source defines the three exports': all(e + '(' in text for e in build.EXPORTS),
     'source default mode is observe': 'strcmp(value, "fail") == 0) ? Mode::FAIL : Mode::OBSERVE' in text,
+    'getenv only behind the helper': text.count('getenv(') == 1 and '_dupenv_s(' in text and 'CRT_SECURE_NO_WARNINGS' not in text,
 }
 try:
     build.style_of('g++', 'borland')

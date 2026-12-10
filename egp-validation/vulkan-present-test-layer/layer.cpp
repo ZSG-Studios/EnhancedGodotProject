@@ -65,14 +65,38 @@ void *dispatch_key(T p_handle) {
 	return *reinterpret_cast<void **>(p_handle);
 }
 
+// Copies an environment variable into r_value; false when it is not set. Every variable the layer
+// reads goes through here. MSVC's CRT marks getenv unsafe, so Windows uses _dupenv_s.
+bool read_variable(const char *p_name, char *r_value, size_t p_size) {
+	r_value[0] = '\0';
+#if defined(_WIN32)
+	char *buffer = nullptr;
+	size_t length = 0;
+	if (_dupenv_s(&buffer, &length, p_name) != 0 || buffer == nullptr) {
+		std::free(buffer);
+		return false;
+	}
+	std::snprintf(r_value, p_size, "%s", buffer);
+	std::free(buffer);
+	return true;
+#else
+	const char *value = std::getenv(p_name);
+	if (value == nullptr) {
+		return false;
+	}
+	std::snprintf(r_value, p_size, "%s", value);
+	return true;
+#endif
+}
+
 Mode mode() {
-	const char *value = std::getenv("EGP_VK_PRESENT_TEST");
-	return (value != nullptr && std::strcmp(value, "fail") == 0) ? Mode::FAIL : Mode::OBSERVE;
+	char value[16];
+	return (read_variable("EGP_VK_PRESENT_TEST", value, sizeof(value)) && std::strcmp(value, "fail") == 0) ? Mode::FAIL : Mode::OBSERVE;
 }
 
 VkResult failure_result() {
-	const char *value = std::getenv("EGP_VK_PRESENT_TEST_RESULT");
-	if (value == nullptr || *value == '\0') {
+	char value[32];
+	if (!read_variable("EGP_VK_PRESENT_TEST_RESULT", value, sizeof(value)) || value[0] == '\0') {
 		return VK_ERROR_MEMORY_MAP_FAILED; // -5, the result Windows lavapipe gives without its DIBITS switch.
 	}
 	const long result = std::strtol(value, nullptr, 10);
