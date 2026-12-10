@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 public partial class VulkanWindowLifecycle : Node
@@ -20,16 +21,45 @@ public partial class VulkanWindowLifecycle : Node
         public int Id = -1;
         public ulong Handle;
     }
+
+    // Counts the engine's present failure lines as it prints them; the engine may print them from the render thread.
+    private sealed partial class PresentFailureLog : Logger
+    {
+        private const string Present = "Couldn't present to Vulkan queue (VkResult error ";
+        private int _recreate, _stop, _other;
+        public int Recreate => Volatile.Read(ref _recreate);
+        public int Stop => Volatile.Read(ref _stop);
+        public int Other => Volatile.Read(ref _other);
+
+        public override void _LogError(string function, string file, int line, string code, string rationale, bool editorNotify, int errorType, Godot.Collections.Array<ScriptBacktrace> scriptBacktraces)
+        {
+            string message = string.IsNullOrEmpty(rationale) ? code : rationale;
+            if (!message.StartsWith(Present, StringComparison.Ordinal)) return;
+            if (message.EndsWith("). The swap chain will be recreated.", StringComparison.Ordinal)) Interlocked.Increment(ref _recreate);
+            else if (message.Contains("). It failed several times in a row", StringComparison.Ordinal)) Interlocked.Increment(ref _stop);
+            else Interlocked.Increment(ref _other);
+        }
+    }
+
+    // Recreation lines a swap chain prints before its stop line when every present fails (PRESENT_FAILURE_RECREATE_LIMIT).
+    private const int RecreationsPerSwapChain = 3;
     private Surface? _main, _a, _b;
     private readonly List<object> _windows = new();
     private readonly List<object> _captures = new();
     private readonly List<object> _events = new();
+    private readonly List<object> _presentChains = new();
+    private readonly PresentFailureLog _presentLog = new();
+    private bool _presentTestFail;
+    private int _presentRecreateSeen, _presentStopSeen;
     private string _output = "", _driver = "", _method = "";
     private string? _failure;
     private bool _aClosed, _cleanup, _outputReady;
 
     public override async void _Ready()
     {
+        // EGP's present test layer in fail mode fails every present (gate R6-vulkan-present-recovery).
+        _presentTestFail = System.Environment.GetEnvironmentVariable("EGP_VK_PRESENT_TEST") == "fail";
+        OS.AddLogger(_presentLog);
         // Do not mutate an ancestor's child list while its Ready notification is active.
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         try
@@ -48,8 +78,11 @@ public partial class VulkanWindowLifecycle : Node
             mainWindow.Title = "EGP lifecycle: main (owned)";
             mainWindow.Position = new Vector2I(32, 64);
             _main = Attach("main", mainWindow, Colors.Magenta, Colors.Cyan);
+            await AwaitPresentStop("main");
             _a = CreateChild("a", new Vector2I(448, 64), Colors.Red, new Color(0, 1, 0, 1));
+            await AwaitPresentStop("a");
             _b = CreateChild("b", new Vector2I(448, 320), Colors.Blue, Colors.Yellow);
+            await AwaitPresentStop("b");
             await Settle(4);
             Register(_main); Register(_a); Register(_b);
             Require(new[] { _main.Id, _a.Id, _b.Id }.Distinct().Count() == 3, "Native IDs aliased");
@@ -80,17 +113,52 @@ public partial class VulkanWindowLifecycle : Node
         {
             try { await Cleanup(); }
             catch (Exception error) { _failure = (_failure ?? "") + " Cleanup: " + error; GD.PushError("VULKAN_LIFECYCLE_CLEANUP_FAIL " + error); }
+            int recreateSeen = _presentLog.Recreate, stopSeen = _presentLog.Stop, otherSeen = _presentLog.Other;
+            OS.RemoveLogger(_presentLog);
+            string? presentError = PresentLinesError(recreateSeen, stopSeen, otherSeen);
+            if (presentError is not null)
+            {
+                _failure = (_failure is null ? "" : _failure + " ") + presentError;
+                GD.PushError("VULKAN_LIFECYCLE_FAIL " + presentError);
+            }
             if (_outputReady)
                 File.WriteAllText(Path.Combine(_output, "result.json"), JsonSerializer.Serialize(new
                 {
-                    schema = "egp-vulkan-lifecycle-1", status = _failure is null ? "scene-pass" : "fail",
+                    schema = "egp-vulkan-lifecycle-2", status = _failure is null ? "scene-pass" : "fail",
                     pid = OS.GetProcessId(), driver = _driver, method = _method, display = DisplayServer.GetName(),
                     windows = _windows, captures = _captures, events = _events,
-                    cleanup = new { childAClosed = _aClosed, ownedChildrenReleased = _cleanup }, error = _failure
+                    cleanup = new { childAClosed = _aClosed, ownedChildrenReleased = _cleanup },
+                    presentTest = new { mode = _presentTestFail ? "fail" : "off", chains = _presentChains, recreateSeen, stopSeen, otherSeen },
+                    error = _failure
                 }, new JsonSerializerOptions { WriteIndented = true }));
             GD.Print(_failure is null ? "VULKAN_LIFECYCLE_SCENE_PASS" : "VULKAN_LIFECYCLE_SCENE_FAIL");
             GetTree().Quit(_failure is null ? 0 : 1);
         }
+    }
+
+    // With every present failed, a swap chain prints RecreationsPerSwapChain recreation lines, one stop line, then
+    // nothing. Each window is created only after the previous swap chain's stop line, so no two swap chains report in
+    // the same present call and the run prints exactly that many lines per swap chain. The wait ends on the observed
+    // stop line; its frame limit only fails a run that never gets there.
+    private async Task AwaitPresentStop(string role)
+    {
+        if (!_presentTestFail) return;
+        for (int frame = 0; frame < 600 && _presentLog.Stop == _presentStopSeen; frame++) await Settle(1);
+        int recreate = _presentLog.Recreate - _presentRecreateSeen, stop = _presentLog.Stop - _presentStopSeen;
+        // The main window's first presents (the boot splash) come before this script can log, so its count is a bound.
+        bool recreateOk = role == "main" ? recreate <= RecreationsPerSwapChain : recreate == RecreationsPerSwapChain;
+        Require(stop == 1 && recreateOk, "Swap chain " + role + ": " + recreate + " recreation and " + stop + " stop lines");
+        _presentRecreateSeen += recreate; _presentStopSeen += stop;
+        _presentChains.Add(new { role, recreateSeen = recreate, stopSeen = stop, frame = Engine.GetFramesDrawn() });
+    }
+
+    // Lines after the last stop, or any line without the test layer, mean a swap chain reported outside its sequence.
+    private string? PresentLinesError(int recreateSeen, int stopSeen, int otherSeen)
+    {
+        if (otherSeen != 0) return "Unexpected present failure lines: " + otherSeen;
+        if (!_presentTestFail) return recreateSeen == 0 && stopSeen == 0 ? null : "Present failure lines without the present test layer";
+        if (_failure is not null) return null;
+        return recreateSeen == _presentRecreateSeen && stopSeen == _presentStopSeen && stopSeen == 3 ? null : "Present failure lines after the last stop line";
     }
 
     private Surface CreateChild(string role, Vector2I position, Color left, Color right)

@@ -43,7 +43,7 @@ def validate_scene(root):
     for name, digest in load(fixture / 'source-manifest.json')['files'].items():
         checked(fixture, name, digest)
     r = load(root / 'result.json')
-    require(r['schema'] == 'egp-vulkan-lifecycle-1' and r['status'] == 'scene-pass' and r['error'] is None, 'scene failure')
+    require(r['schema'] == 'egp-vulkan-lifecycle-2' and r['status'] == 'scene-pass' and r['error'] is None, 'scene failure')
     require(r['pid'] > 0 and r['driver'] == 'vulkan' and r['method'] == 'forward_plus' and r['display'] != 'headless', 'wrong process/graphics')
     require(r['cleanup'] == {'childAClosed': True, 'ownedChildrenReleased': True}, 'incomplete cleanup')
     require([w['role'] for w in r['windows']] == ['main', 'a', 'b'], 'window identities/order')
@@ -59,6 +59,7 @@ def validate_scene(root):
     captures = r['captures']
     require([c['phase'] for c in captures] == [c[0] for c in CASES], 'phase order/count')
     require(captures[6]['frame'] < event['frame'] < captures[7]['frame'], 'close/survivor frame ordering')
+    validate_present_test(r['presentTest'], captures)
     names = set()
     previous_frame = -1
     for c, (phase, role, w, h, left, right) in zip(captures, CASES):
@@ -82,6 +83,40 @@ def validate_scene(root):
                 require(all(abs(data[i + k] - v) <= 2 for k, v in enumerate(rgb)) and abs(data[i + 3] - 255) <= 1, f'{phase}: pixel {x},{y}')
     return r
 
+# With every present failed by EGP's present test layer (gate R6-vulkan-present-recovery), each of the three swap
+# chains prints exactly RECREATIONS recreation lines, then one stop line, then nothing: the scene creates each window
+# only after the previous swap chain's stop line, so no two swap chains report in the same present call.
+SWAP_CHAINS = ('main', 'a', 'b')
+RECREATIONS = 3
+RECREATE_LINE = "ERROR: Couldn't present to Vulkan queue (VkResult error -5). The swap chain will be recreated."
+STOP_LINE = re.compile(r"ERROR: Couldn't present to Vulkan queue \(VkResult error -5\)\. It failed several times in a row\b.*")
+PRESENT_LINE = re.compile(r"ERROR: Couldn't present to Vulkan queue\b")
+
+def validate_present_test(p, captures):
+    require(p['otherSeen'] == 0, 'unexpected present failure line')
+    if p['mode'] == 'off':
+        require(p['chains'] == [] and p['recreateSeen'] == 0 and p['stopSeen'] == 0, 'present failure without the present test layer')
+        return
+    require(p['mode'] == 'fail', 'present test mode')
+    chains = p['chains']
+    require([c['role'] for c in chains] == list(SWAP_CHAINS) and all(c['stopSeen'] == 1 for c in chains), 'one stop line per swap chain, in window order')
+    # The main window's first presents (boot splash) precede the scene's logger, so only the run log has its full count.
+    require(0 <= chains[0]['recreateSeen'] <= RECREATIONS and all(c['recreateSeen'] == RECREATIONS for c in chains[1:]), 'recreation lines per swap chain')
+    require(p['stopSeen'] == len(SWAP_CHAINS) and p['recreateSeen'] == sum(c['recreateSeen'] for c in chains), 'present failure line after the last stop line')
+    frames = [c['frame'] for c in chains]
+    require(frames == sorted(frames) and frames[-1] < captures[0]['frame'], 'swap chain stop order')
+
+def present_lines(log, mode):
+    """Checks the run log's present failure lines and returns the log without them."""
+    lines = log.split('\n')
+    found = [('stop' if STOP_LINE.fullmatch(line) else 'recreate' if line == RECREATE_LINE else 'other') for line in lines if PRESENT_LINE.match(line)]
+    if mode == 'off':
+        require(found == [], 'present failure without the present test layer')
+        return log
+    require(found == (['recreate'] * RECREATIONS + ['stop']) * len(SWAP_CHAINS), 'present failure lines: %d recreate, %d stop, %d other, in order %s' % (
+        found.count('recreate'), found.count('stop'), found.count('other'), ''.join(k[0] for k in found)))
+    return '\n'.join(line for line in lines if not PRESENT_LINE.match(line))
+
 # Terminal control sequences change presentation, never diagnostic severity.
 ANSI_ESCAPE = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])')
 RUNTIME_DIAGNOSTIC = re.compile(
@@ -96,9 +131,11 @@ RUNTIME_DIAGNOSTIC = re.compile(
     r'|[1-9]\d* RID allocations[^\n]*\bleaked at exit'
     r'|segmentation fault|access violation|heap corruption|\bDEVICE_LOST\b|\bCRASH(?:ED)?\b|LeakSanitizer)')
 
+def normalized(log):
+    return ANSI_ESCAPE.sub('', log).replace('\r\n', '\n').replace('\r', '\n')
+
 def runtime_diagnostic(log):
-    normalized = ANSI_ESCAPE.sub('', log).replace('\r\n', '\n').replace('\r', '\n')
-    return RUNTIME_DIAGNOSTIC.search(normalized)
+    return RUNTIME_DIAGNOSTIC.search(normalized(log))
 
 def validate_run(root, result, receipt_path):
     r = load(receipt_path)
@@ -112,7 +149,7 @@ def validate_run(root, result, receipt_path):
         p = Path(a['path']); require(p.is_absolute() and sha(p.read_bytes()) == a['sha256'], 'artifact identity')
     log = checked(root, r['logFile'], r['logSha256']).decode('utf-8', errors='replace')
     require('VULKAN_LIFECYCLE_SCENE_PASS' in log, 'missing actual scene marker')
-    require(runtime_diagnostic(log) is None, 'runtime error/leak/crash')
+    require(runtime_diagnostic(present_lines(normalized(log), result['presentTest']['mode'])) is None, 'runtime error/leak/crash')
     trace = checked(root, r['teardownFile'], r['teardownSha256']).decode('utf-8', errors='replace')
     require(r['teardownPid'] == result['pid'] and re.search(r'\bvkDestroyDevice\s*\(', trace) and re.search(r'\bvkDestroyInstance\s*\(', trace), 'native teardown missing')
     require(set(r['presentedWindowIds']) >= {w['id'] for w in result['windows']}, 'native present mapping missing')

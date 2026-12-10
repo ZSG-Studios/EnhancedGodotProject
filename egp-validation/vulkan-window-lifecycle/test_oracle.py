@@ -16,8 +16,9 @@ def run(parent):
     with tempfile.TemporaryDirectory(prefix='synthetic-lifecycle-', dir=parent) as tmp:
         root = Path(tmp)
         windows = [dict(role=role, id=i, handle=hex(100 + i)[2:], embedded=False, noFocus=True, forceNative=role != 'main') for i, role in enumerate(['main', 'a', 'b'])]
-        result = dict(schema='egp-vulkan-lifecycle-1', status='scene-pass', error=None, pid=123, driver='vulkan', method='forward_plus', display='synthetic-only', windows=windows,
-                      cleanup=dict(childAClosed=True, ownedChildrenReleased=True), events=[dict(kind='a-native-removed', removedId=1, remaining=[0, 2], frame=75)], captures=[])
+        result = dict(schema='egp-vulkan-lifecycle-2', status='scene-pass', error=None, pid=123, driver='vulkan', method='forward_plus', display='synthetic-only', windows=windows,
+                      cleanup=dict(childAClosed=True, ownedChildrenReleased=True), events=[dict(kind='a-native-removed', removedId=1, remaining=[0, 2], frame=75)], captures=[],
+                      presentTest=dict(mode='off', chains=[], recreateSeen=0, stopSeen=0, otherSeen=0))
         for index, (phase, role, w, h, left, right) in enumerate(o.CASES):
             raw = bytearray()
             for y in range(h):
@@ -52,6 +53,53 @@ def run(parent):
             except ValueError: checks.append('reject ' + label)
             else: raise AssertionError('accepted ' + label)
             result = prior
+        off = copy.deepcopy(result['presentTest'])
+        result['presentTest'] = dict(mode='fail', recreateSeen=8, stopSeen=3, otherSeen=0, chains=[
+            dict(role='main', recreateSeen=2, stopSeen=1, frame=3), dict(role='a', recreateSeen=3, stopSeen=1, frame=7), dict(role='b', recreateSeen=3, stopSeen=1, frame=9)])
+        save(); o.validate_scene(root); checks.append('positive present-failure scene')
+        present_mutations = [
+            ('present line after the last stop', lambda p: p.update(recreateSeen=9)),
+            ('two stop lines in one swap chain', lambda p: p['chains'][1].update(stopSeen=2)),
+            ('child with 4 recreation lines', lambda p: p['chains'][2].update(recreateSeen=4)),
+            ('main with 4 recreation lines', lambda p: p['chains'][0].update(recreateSeen=4)),
+            ('window order', lambda p: p['chains'].reverse()),
+            ('stop after the first capture', lambda p: p['chains'][2].update(frame=10)),
+            ('other present line', lambda p: p.update(otherSeen=1)),
+            ('missing swap chain', lambda p: p['chains'].pop()),
+        ]
+        for label, mutate in present_mutations:
+            prior = copy.deepcopy(result); mutate(result['presentTest']); save()
+            try: o.validate_scene(root)
+            except ValueError: checks.append('reject ' + label)
+            else: raise AssertionError('accepted ' + label)
+            result = prior
+        result['presentTest'] = off
+        prior = copy.deepcopy(result); result['presentTest'].update(stopSeen=1); save()
+        try: o.validate_scene(root)
+        except ValueError: checks.append('reject present failure without the present test layer')
+        else: raise AssertionError('accepted present failure without the present test layer')
+        result = prior; save()
+        stop = "ERROR: Couldn't present to Vulkan queue (VkResult error -5). It failed several times in a row: the swap chain is not recreated or reported again until a present works."
+        at = '   at: command_queue_execute_and_present (drivers/vulkan/rendering_device_driver_vulkan.cpp:3399)'
+        good = '\n'.join(['boot'] + ([o.RECREATE_LINE, at] * 3 + [stop, at, 'frame']) * 3 + ['VULKAN_LIFECYCLE_SCENE_PASS'])
+        require_ok = o.present_lines(good, 'fail')
+        if o.RECREATE_LINE in require_ok or stop in require_ok or o.runtime_diagnostic(require_ok) is not None:
+            raise AssertionError('present lines left in the log')
+        checks.append('positive present-failure log')
+        bad_logs = [
+            ('log with 2 recreation lines for a swap chain', good.replace(o.RECREATE_LINE + '\n' + at + '\n' + stop, stop, 1)),
+            ('log with a fourth stop line', good + '\n' + stop),
+            ('log with a recreation line after the last stop', good + '\n' + o.RECREATE_LINE),
+            ('log with only 2 swap chains', good.split('frame', 1)[1]),
+            ('log with another present error', good + "\nERROR: Couldn't present to Vulkan queue (VkResult error -4). The swap chain will be recreated."),
+        ]
+        for label, log in bad_logs:
+            try: o.present_lines(log, 'fail')
+            except ValueError: checks.append('reject ' + label)
+            else: raise AssertionError('accepted ' + label)
+        try: o.present_lines(good, 'off')
+        except ValueError: checks.append('reject present failure log without the present test layer')
+        else: raise AssertionError('accepted present failure log without the present test layer')
         for label, index, edit in [('wrong pixel/hash valid', 7, lambda b: b.__setitem__(0, 0)), ('nonopaque/hash valid', 8, lambda b: b.__setitem__(3, 0))]:
             capture = result['captures'][index]; path = root / capture['rawFile']; data = bytearray(path.read_bytes()); original = bytes(data); oldhash = capture['sha256']; edit(data); path.write_bytes(data); capture['sha256'] = o.sha(data); save()
             try: o.validate_scene(root)
