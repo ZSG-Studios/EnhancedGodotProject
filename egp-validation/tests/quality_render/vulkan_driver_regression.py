@@ -12,6 +12,9 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import native_compile
 
 
 def method(source, signature):
@@ -120,7 +123,8 @@ def main():
     p.add_argument('--work-dir',type=Path,required=True)
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--expect',choices=['predecessor','fixed'],required=True)
-    p.add_argument('--compiler',default='g++')
+    p.add_argument('--compiler',required=True,help='C++17 compiler; no default')
+    p.add_argument('--compiler-style',choices=['auto','gcc','msvc'],default='auto')
     args=p.parse_args()
     # Parent's existing broker supplies remote host/custody enforcement.
     data=args.source.read_bytes();source=data.decode()
@@ -129,10 +133,9 @@ def main():
       'bool RenderingDeviceDriverVulkan::pipeline_cache_create(',
       'void RenderingDeviceDriverVulkan::pipeline_cache_free('])
     args.work_dir.mkdir(parents=True,exist_ok=True)
-    cpp=args.work_dir/'vulkan_driver_extracted.cpp';exe=args.work_dir/'vulkan_driver_extracted'
+    cpp=args.work_dir/'vulkan_driver_extracted.cpp';exe=native_compile.executable(args.work_dir/'vulkan_driver_extracted')
     cpp.write_text(PRELUDE+bodies+TESTS)
-    command=[args.compiler,'-std=c++17','-Wall','-Wextra',str(cpp),'-o',str(exe)]
-    compile_result=subprocess.run(command,text=True,capture_output=True)
+    command,compile_result=native_compile.compile_cxx17(args.compiler,cpp,exe,optimise=True,warnings=True,style=args.compiler_style)
     run=subprocess.run([str(exe)],text=True,capture_output=True)if compile_result.returncode==0 else None
     failed=[s.removeprefix('FAIL ')for s in run.stdout.splitlines()if s.startswith('FAIL ')]if run else []
     expected=['dedicated-transfer-ownership','present-constrained-main','failed-create-rolls-back','retry-after-failure']if args.expect=='predecessor' else []

@@ -2,7 +2,9 @@
 """Server-only native boundary check; extracts the actual complete two methods.
 Stubs replace event transport/render/layout only. This is not an engine product test.
 """
-import argparse, hashlib, json, pathlib, subprocess
+import argparse, hashlib, json, pathlib, subprocess, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+import native_compile
 
 STUBS = r'''
 #include <cmath>
@@ -69,18 +71,19 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--source',type=pathlib.Path,required=True)
     p.add_argument('--work',type=pathlib.Path,required=True)
-    p.add_argument('--compiler',default='c++')
+    p.add_argument('--compiler',required=True,help='C++17 compiler; no default')
+    p.add_argument('--compiler-style',choices=['auto','gcc','msvc'],default='auto')
     p.add_argument('--expect',choices=['pass','fail'],required=True)
     a=p.parse_args();data=a.source.read_bytes();text=data.decode()
     # Complete original methods are compiled unchanged; reject ambiguous anchors.
     signatures=['void ScrollContainer::gui_input(const Ref<InputEvent> &p_gui_input)', 'void ScrollContainer::_cancel_drag()']
     for sig in signatures: assert text.count(sig)==1,sig
     a.work.mkdir(parents=True,exist_ok=False)
-    cpp=a.work/'boundary.cpp';exe=a.work/'boundary'
+    cpp=a.work/'boundary.cpp';exe=native_compile.executable(a.work/'boundary')
     cpp.write_text(STUBS+'\n'+'\n'.join(method(text,sig) for sig in signatures)+'\n'+DRIVER)
-    built=subprocess.run([a.compiler,'-std=c++17','-O0',str(cpp),'-o',str(exe)],capture_output=True,text=True)
+    compile_command,built=native_compile.compile_cxx17(a.compiler,cpp,exe,style=a.compiler_style)
     (a.work/'compile.stdout').write_text(built.stdout);(a.work/'compile.stderr').write_text(built.stderr)
-    result={'source':str(a.source.resolve()),'source_sha256':hashlib.sha256(data).hexdigest(),'extracted_sha256':hashlib.sha256(cpp.read_bytes()).hexdigest(),'compile_exit':built.returncode,'expect':a.expect}
+    result={'source':str(a.source.resolve()),'source_sha256':hashlib.sha256(data).hexdigest(),'extracted_sha256':hashlib.sha256(cpp.read_bytes()).hexdigest(),'compile_command':compile_command,'compile_exit':built.returncode,'expect':a.expect}
     if built.returncode==0:
         run=subprocess.run([str(exe.resolve())],capture_output=True,text=True)
         (a.work/'run.stdout').write_text(run.stdout);(a.work/'run.stderr').write_text(run.stderr)

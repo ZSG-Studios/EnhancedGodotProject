@@ -492,7 +492,8 @@
       "owner": "EGP-AUDIT-CORE",
       "kind": "native-test",
       "platforms": [
-        "linux"
+        "linux",
+        "windows"
       ],
       "argv": [
         "{python}",
@@ -509,6 +510,7 @@
       ],
       "inputs": [
         "egp-validation/tests/quality_core/scroll/source_boundary.py",
+        "egp-validation/tests/native_compile.py",
         "egp-engine/scene/gui/scroll_container.cpp"
       ],
       "requirements": {
@@ -525,7 +527,8 @@
       "owner": "EGP-AUDIT-RENDER",
       "kind": "native-test",
       "platforms": [
-        "linux"
+        "linux",
+        "windows"
       ],
       "argv": [
         "{python}",
@@ -544,6 +547,7 @@
       ],
       "inputs": [
         "egp-validation/tests/quality_render/vulkan_driver_regression.py",
+        "egp-validation/tests/native_compile.py",
         "egp-engine/drivers/vulkan/rendering_device_driver_vulkan.cpp"
       ],
       "requirements": {
