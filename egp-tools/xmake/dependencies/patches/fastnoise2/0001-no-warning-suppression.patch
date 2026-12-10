@@ -1,0 +1,33 @@
+diff --git a/include/FastNoise/Generators/Generator.inl b/include/FastNoise/Generators/Generator.inl
+index caaeaea..bf14a21 100644
+--- a/include/FastNoise/Generators/Generator.inl
++++ b/include/FastNoise/Generators/Generator.inl
+@@ -4,8 +4,6 @@
+ 
+ #include "Generator.h"
+ 
+-#pragma warning( disable:4250 )
+-
+ using namespace FastNoise;
+ 
+ static constexpr size_t kRegisterSize = std::max<size_t>( 4, FS::NativeRegisterCount<float>() * 2 );
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 46c2bd3..1f88081 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -77,13 +77,13 @@ endif()
+ target_link_libraries(FastNoise PUBLIC FastSIMD FastSIMD_FastNoise)
+ 
+ if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC")
+-    target_compile_options(FastSIMD_FastNoise PRIVATE /GL- /GS- /wd4251 /permissive-)
++    target_compile_options(FastSIMD_FastNoise PRIVATE /GL- /GS- /permissive-)
+     
+ elseif("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang" OR "${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU" OR "${CMAKE_CXX_COMPILER_ID}" STREQUAL "AppleClang")
+     if(MSVC)
+         target_compile_options(FastSIMD_FastNoise PRIVATE /GS-)
+     else()
+-        target_compile_options(FastSIMD_FastNoise PRIVATE -fno-stack-protector -Wno-nan-infinity-disabled)
++        target_compile_options(FastSIMD_FastNoise PRIVATE -fno-stack-protector)
+     endif()
+ endif()
+ 

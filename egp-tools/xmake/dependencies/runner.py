@@ -37,6 +37,35 @@ def contained(path, parent):
     return path
 
 
+def recipe_patches(recipe):
+    """Recorded vendor patches (paths relative to this folder) with their sha256, in application order."""
+    rows = []
+    for name in recipe.get('patches', []):
+        patch = Path(__file__).parent/name
+        if not patch.is_file():
+            raise ValueError(f'recorded vendor patch missing: {patch}')
+        rows.append({'file':name, 'sha256':hashlib.sha256(patch.read_bytes()).hexdigest()})
+    return rows
+
+
+def apply_patches(snapshot, rows, log, commands):
+    """Apply each recorded patch to the isolated copy, never to the pinned vendor tree."""
+    for row in rows:
+        patch = Path(__file__).parent/row['file']
+        if hashlib.sha256(patch.read_bytes()).hexdigest() != row['sha256']:
+            raise ValueError(f'recorded vendor patch changed during the build: {patch}')
+        env = {**os.environ, 'GIT_CEILING_DIRECTORIES':str(snapshot.parent)}
+        argv = ['git','-c','core.autocrlf=false','apply','--whitespace=nowarn','-p1',str(patch)]
+        record = {'argv':argv, 'cwd':str(snapshot), 'started':time.time()}
+        commands.append(record)
+        log.write('$ ' + json.dumps(argv) + '\n')
+        log.flush()
+        proc = subprocess.run(argv, cwd=snapshot, stdout=log, stderr=subprocess.STDOUT, env=env)
+        record.update(exit_status=proc.returncode, elapsed_seconds=time.time()-record['started'])
+        if proc.returncode:
+            raise ValueError(f'recorded vendor patch did not apply: {row["file"]}; see {log.name}')
+
+
 def run(argv, log, commands, cwd=None):
     record = {'argv': [str(x) for x in argv], 'cwd': str(cwd or Path.cwd()), 'started': time.time()}
     commands.append(record)
@@ -315,6 +344,9 @@ def execute(args):
     identity = {'source_sha256':observed['sha256'], 'plat':args.plat,'arch':args.arch, 'warnings':warnings,
                 'mode':args.mode, 'precision':args.precision, 'options':common,
                 'backend':recipe['backend'], 'adapter_sha256':adapter_hash()}
+    patches = recipe_patches(recipe)
+    if patches:
+        identity['patches'] = patches
     if pathmap_overrides:
         identity['pathmap_overrides'] = {lang: hashlib.sha256(body.encode()).hexdigest()
                                          for lang, body in pathmap_overrides.items()}
@@ -381,9 +413,25 @@ def execute(args):
             receipt['generated_compile_policy'] = {'path':str(policy_path),
                 'sha256':policy['cmake_sha256'], 'kind':policy['kind']}
         with (base/'build.log').open('a',encoding='utf-8') as log:
+            patched_marker = base/'source-patched.json'
             if not snapshot.exists():
                 shutil.copytree(source,snapshot,ignore=shutil.ignore_patterns('.git'),symlinks=True)
-            if source_receipt(snapshot)['sha256'] != observed['sha256']:
+                if source_receipt(snapshot)['sha256'] != observed['sha256']:
+                    raise ValueError(f'isolated vendor source changed: {snapshot}; preserve for inspection and use a fresh build identity')
+                if patches:
+                    apply_patches(snapshot, patches, log, receipt['commands'])
+                    patched_marker.write_text(json.dumps({'patches':patches,
+                        'sha256':source_receipt(snapshot)['sha256']}, sort_keys=True), encoding='utf-8')
+            expected_tree = observed['sha256']
+            if patches:
+                if not patched_marker.is_file():
+                    raise ValueError(f'isolated vendor source has no patch record: {snapshot}; use a fresh build identity')
+                marker = json.loads(patched_marker.read_text(encoding='utf-8'))
+                if marker['patches'] != patches:
+                    raise ValueError(f'isolated vendor source was patched differently: {snapshot}')
+                expected_tree = marker['sha256']
+                receipt['patched_source_sha256'] = expected_tree
+            if source_receipt(snapshot)['sha256'] != expected_tree:
                 raise ValueError(f'isolated vendor source changed: {snapshot}; preserve for inspection and use a fresh build identity')
             for dep in recipe.get('requires', []):
                 dep_snapshot = base/'dependencies'/dep['name']

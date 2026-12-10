@@ -7,6 +7,9 @@ def recipes():
             'source': 'egp-gde/gde-fastnoise2/FastNoise2', 'backend': 'cmake',
             'libraries': ['FastNoise','FastSIMD_FastNoise','FastSIMD'], 'headers': ['include/FastNoise/**/*.h'],
             'windows_compiler': 'clang-cl',
+            # Recorded patches applied to the isolated copy: they remove the vendor's warning suppressions
+            # (/wd4251, -Wno-nan-infinity-disabled, #pragma warning(disable:4250)).
+            'patches': ['patches/fastnoise2/0001-no-warning-suppression.patch'],
             'linux_gnu_cxx_flags': ['-fno-gnu-unique'],
             'consumer_defines': ['FASTNOISE_STATIC_LIB','FASTSIMD_STATIC_LIB','FASTSIMD_IS_RELAXED=1','FASTNOISE2_VERSION="1.1.1"'],
             'options': {'FASTNOISE2_TOOLS': 'OFF', 'FASTNOISE2_TESTS': 'OFF',

@@ -136,6 +136,16 @@ workstation from the committed engine and commit it:
 (`--check` reports differences without writing). Never refresh inside a build
 environment. Tests: `tests/test_module_input_hashes.py --xmake PINNED_XMAKE`.
 
+A vendor recipe may list recorded `patches` (files under `patches/<library>/`,
+kept byte-exact by `patches/.gitattributes`). `runner.py` applies them in order
+with `git apply` to the isolated copy under the build identity, never to the
+pinned vendor tree; each patch's sha256 is part of the build identity and the
+receipt, and the patched tree's hash is checked on every reuse. FastNoise2's
+patch removes its warning suppressions (`/wd4251`,
+`-Wno-nan-infinity-disabled`, `#pragma warning(disable:4250)`). Glaze builds
+with the `headers` backend, so its CMake file and its `-Wno-missing-braces`
+never reach an EGP compile. Tests: `tests/test_vendor_patches.py`.
+
 `inventory.json` records current local source hashes and the engine upstream
 README's declared versions/patches. Missing Git provenance is explicit; a local
 content hash is not a clean published revision. `inventory.py` is an explicit

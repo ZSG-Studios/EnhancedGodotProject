@@ -1,0 +1,79 @@
+"""Recorded vendor patches: runner.py applies them to the isolated copy only, and FastNoise2's patch leaves no
+warning suppression in the tree the build compiles.
+
+Server: python -B THIS -v   (needs git and the pinned egp-gde/gde-fastnoise2/FastNoise2 checkout)
+"""
+import io
+import importlib.util
+from pathlib import Path
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+
+DEPENDENCIES = Path(__file__).resolve().parents[1]
+WORKSPACE = DEPENDENCIES.parents[2]
+sys.path.insert(0, str(DEPENDENCIES))
+spec = importlib.util.spec_from_file_location('runner_under_test', DEPENDENCIES / 'runner.py')
+runner = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(runner)
+from recipes import optional  # noqa: E402
+
+SUPPRESSION = re.compile(r'/wd\d+|-Wno-[A-Za-z0-9-]+|(?<![A-Za-z0-9_-])-w(?![A-Za-z0-9_-])|#\s*pragma\s+warning\s*\(\s*disable'
+                         r'|#\s*pragma\s+(?:GCC|clang)\s+diagnostic\s+ignored')
+
+
+def suppressions(tree):
+    found = []
+    for path in sorted(tree.rglob('*')):
+        if path.is_file() and (path.name == 'CMakeLists.txt' or path.suffix in ('.cmake', '.h', '.hpp', '.inl', '.cpp')):
+            for number, line in enumerate(path.read_text(encoding='utf-8', errors='replace').splitlines(), 1):
+                if SUPPRESSION.search(line):
+                    found.append(f'{path.relative_to(tree)}:{number}: {line.strip()}')
+    return found
+
+
+class VendorPatchTests(unittest.TestCase):
+    def setUp(self):
+        self.recipe = optional.recipes()['fastnoise2']
+        self.source = WORKSPACE / self.recipe['source']
+        if not (self.source / 'src/CMakeLists.txt').is_file():
+            raise AssertionError(f'pinned FastNoise2 checkout required: {self.source}')
+        if not shutil.which('git'):
+            raise AssertionError('git is required')
+
+    def test_recipe_records_each_patch_with_its_sha256(self):
+        rows = runner.recipe_patches(self.recipe)
+        self.assertEqual([row['file'] for row in rows], ['patches/fastnoise2/0001-no-warning-suppression.patch'])
+        self.assertRegex(rows[0]['sha256'], '^[0-9a-f]{64}$')
+
+    def test_missing_patch_fails(self):
+        with self.assertRaisesRegex(ValueError, 'recorded vendor patch missing'):
+            runner.recipe_patches({'patches': ['patches/fastnoise2/none.patch']})
+
+    def test_patch_removes_every_suppression_and_leaves_the_pinned_tree_alone(self):
+        self.assertTrue(suppressions(self.source / 'src') + suppressions(self.source / 'include'),
+                        'the pinned tree is expected to carry the suppressions the patch removes')
+        before = (self.source / 'src/CMakeLists.txt').read_bytes()
+        with tempfile.TemporaryDirectory() as temp:
+            snapshot = Path(temp) / 'source'
+            shutil.copytree(self.source, snapshot, ignore=shutil.ignore_patterns('.git'))
+            commands = []
+            runner.apply_patches(snapshot, runner.recipe_patches(self.recipe), io.StringIO(), commands)
+            self.assertEqual([c['exit_status'] for c in commands], [0])
+            self.assertEqual(suppressions(snapshot / 'src') + suppressions(snapshot / 'include'), [])
+            text = (snapshot / 'src/CMakeLists.txt').read_text(encoding='utf-8')
+            self.assertIn('PRIVATE /GL- /GS- /permissive-)', text)
+            self.assertIn('PRIVATE -fno-stack-protector)', text)
+        self.assertEqual((self.source / 'src/CMakeLists.txt').read_bytes(), before)
+
+    def test_patch_changed_after_planning_fails(self):
+        rows = [dict(row, sha256='0' * 64) for row in runner.recipe_patches(self.recipe)]
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, 'changed during the build'):
+                runner.apply_patches(Path(temp), rows, io.StringIO(), [])
+
+
+if __name__ == '__main__':
+    unittest.main()
