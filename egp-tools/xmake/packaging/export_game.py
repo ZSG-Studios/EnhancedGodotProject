@@ -44,7 +44,8 @@ import sys
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "managed"))
+# Explicit paths: under "python -I" the script's own folder is not on sys.path.
+sys.path[:0] = [str(HERE), str(HERE.parent / "managed")]
 import dotnet_contract  # noqa: E402
 import make_export_request  # noqa: E402
 
