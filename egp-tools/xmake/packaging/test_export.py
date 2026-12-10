@@ -213,6 +213,29 @@ class NativeExportChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Case-alias'):
             self.verify_for_platform(expected+[dict(path='Example.dll',sha256='a'*64)],expected,'windows')
 
+    def composition(self):
+        return dict(expected_package_native=[dict(path='libexample.template_release.x86_64.so',sha256='a'*64)],
+                    imports=[dict(path='native/libexample.template_debug.x86_64.so',sha256='d'*64)],
+                    exclude_from_package=['native/libexample.template_debug.x86_64.so'])
+
+    def test_composed_package_is_case_exact_on_linux(self):
+        good=[dict(path='libexample.template_release.x86_64.so',sha256='a'*64)]
+        renamed=[dict(path='LibExample.template_release.x86_64.so',sha256='a'*64)]
+        EXPORT.verify_composed_package(good,self.composition(),'linux')
+        with self.assertRaisesRegex(ValueError,'missing/changed at exact destination'):
+            EXPORT.verify_composed_package(renamed,self.composition(),'linux')
+        # Distinct-case names are distinct Linux files, not an alias collision.
+        EXPORT.verify_composed_package(good+[dict(path='LIBEXAMPLE.template_release.x86_64.so',sha256='b'*64)],self.composition(),'linux')
+
+    def test_composed_package_stays_case_insensitive_on_windows(self):
+        renamed=[dict(path='LibExample.template_release.x86_64.so',sha256='a'*64)]
+        EXPORT.verify_composed_package(renamed,self.composition(),'windows')
+        EXPORT.verify_composed_package(renamed,self.composition())
+        with self.assertRaisesRegex(ValueError,'Case-alias'):
+            EXPORT.verify_composed_package(renamed+[dict(path='libexample.template_release.x86_64.so',sha256='a'*64)],self.composition(),'windows')
+        with self.assertRaisesRegex(ValueError,'Editor-only native payload'):
+            EXPORT.verify_composed_package(renamed+[dict(path='NATIVE/LibExample.template_debug.x86_64.so',sha256='c'*64)],self.composition(),'windows')
+
 
     def test_additional_feed_is_manifest_bound(self):
         request, _, _ = self.candidate('linux','debug')

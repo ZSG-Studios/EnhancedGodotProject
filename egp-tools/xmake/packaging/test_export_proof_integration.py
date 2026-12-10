@@ -164,7 +164,8 @@ class PhysicalProofIntegrationChecks(unittest.TestCase):
                 (package/'GodotSharp.dll').write_bytes(b'SYNTHETIC MANAGED API')
                 (package/'Test.dll').write_bytes(b'SYNTHETIC MANAGED CONSUMER')
                 (package/'Test.runtimeconfig.json').write_text(json.dumps(dict(runtimeOptions=dict(tfm='net11.0',framework=dict(name='Microsoft.NETCore.App',version='11.0.1'),rollForward='LatestPatch'))))
-                shutil.copyfile(self.fixture.root/'project/example.template_release.x86_64.so',package/'example.template_release.x86_64.so')
+                native=getattr(self,'native_standin',None) or ('example.template_release.x86_64.so',None)
+                (package/native[0]).write_bytes(native[1] if native[1] is not None else (self.fixture.root/'project/example.template_release.x86_64.so').read_bytes())
             return subprocess.CompletedProcess(argv,0)
         return invoke
 
@@ -242,6 +243,58 @@ class PhysicalProofIntegrationChecks(unittest.TestCase):
         self.assertEqual(receipt['request_sha256'],self.backend.sha(self.fixture.path))
         self.assertTrue(Path(receipt['plan']['archive']).is_file())
         self.assertEqual(len(receipt['commands']),5)
+
+
+    # Native package guards through the real plan/execute/materialize/verify/archive path:
+    # the compatibility verifier is NOT mocked here; only process launch is a stand-in.
+    def rejected_native(self,name,data,message):
+        _,plan=self.backend.plan(self.fixture.path)
+        self.native_standin=(name,data)
+        with self.assertRaisesRegex(ValueError,message):
+            self.execute_unit()
+        base=Path(plan['base'])
+        self.assertEqual([r['stage'] for r in json.loads((base/'commands.json').read_text())][-1],'export')
+        self.assertTrue((base/'package'/name).is_file())
+        self.assertFalse((base/'package-receipt.json').exists());self.assertFalse(Path(plan['archive']).exists())
+
+    def test_real_execute_rejects_case_renamed_native_on_linux(self):
+        self.rejected_native('Example.template_release.x86_64.so',None,'missing/changed at exact destination')
+
+    def test_real_execute_rejects_changed_native_bytes(self):
+        self.rejected_native('example.template_release.x86_64.so',b'SYNTHETIC OTHER NATIVE','missing/changed at exact destination')
+
+    def test_real_execute_archives_exact_native_destination(self):
+        import zipfile
+        receipt=self.execute_unit()
+        native=receipt['plan']['expected_package_native']
+        self.assertEqual([row['path'] for row in native],['example.template_release.x86_64.so'])
+        with zipfile.ZipFile(receipt['plan']['archive']) as archive:
+            self.assertIn(native[0]['path'],archive.namelist())
+            self.assertEqual(hashlib.sha256(archive.read(native[0]['path'])).hexdigest(),native[0]['sha256'])
+            self.assertEqual(sorted(archive.namelist()),sorted(row['path'] for row in receipt['files']))
+        self.assertEqual(receipt['archive_sha256'],self.backend.sha(receipt['plan']['archive']))
+
+    def republish_descriptor(self,text):
+        path=self.fixture.root/'project/addon.gdextension';path.write_text(text)
+        for row in self.fixture.request['project']['files']:
+            if row['path']=='addon.gdextension':row['sha256']=hashlib.sha256(path.read_bytes()).hexdigest()
+        self.fixture.publish_proof()
+
+    def test_real_plan_rejects_unbound_more_specific_library(self):
+        other=self.fixture.file('project/other.template_release.x86_64.so','SYNTHETIC UNBOUND NATIVE')
+        self.fixture.request['project']['files'].append(dict(path='other.template_release.x86_64.so',sha256=other['sha256']))
+        self.republish_descriptor('[configuration]\nentry_symbol="synthetic_init"\n[libraries]\nlinux.release.x86_64="res://example.template_release.x86_64.so"\n'
+                                  'linux.release.template_release.x86_64="res://other.template_release.x86_64.so"\n')
+        with mock.patch.object(self.backend.subprocess,'run') as command:
+            with self.assertRaisesRegex(ValueError,'producer receipt'):
+                self.backend.execute(self.fixture.path)
+            command.assert_not_called()
+        self.assertFalse((self.fixture.root/'output').exists())
+
+    def test_real_plan_rejects_wrong_platform_only_descriptor(self):
+        self.republish_descriptor('[configuration]\nentry_symbol="synthetic_init"\n[libraries]\nwindows.release.x86_64="res://example.template_release.x86_64.so"\n')
+        with self.assertRaisesRegex(ValueError,'selection differs'):
+            self.backend.plan(self.fixture.path)
 
 
 if __name__=='__main__':unittest.main()
