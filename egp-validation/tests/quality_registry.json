@@ -369,13 +369,47 @@
         "-s",
         "{source}/egp-tools/xmake/packaging",
         "-p",
-        "test_export.py",
+        "test_export_game.py",
         "-v"
       ],
       "inputs": [
-        "egp-tools/xmake/packaging/test_export.py",
-        "egp-tools/xmake/packaging/export.py",
-        "egp-tools/xmake/managed/dotnet_contract.py"
+        "egp-tools/xmake/packaging/test_export_game.py",
+        "egp-tools/xmake/packaging/export_game.py",
+        "egp-tools/xmake/packaging/make_export_request.py",
+        "egp-tools/xmake/managed/dotnet_contract.py",
+        "egp-tools/xmake/managed/runner_eligibility.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "validation-export-request",
+      "owner": "EGP-AUDIT-VALIDATION",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "{source}/egp-tools/xmake/packaging",
+        "-p",
+        "test_make_export_request.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/packaging/test_make_export_request.py",
+        "egp-tools/xmake/packaging/make_export_request.py"
       ],
       "requirements": {
         "tools": [
