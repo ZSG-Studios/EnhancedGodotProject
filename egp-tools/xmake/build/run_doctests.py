@@ -41,12 +41,27 @@ def stop_tree(proc):
     proc.wait()
 
 
+def running_case(xml_path):
+    """Name of the last test case the streaming report has opened."""
+    try:
+        with open(xml_path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - 262144))
+            names = re.findall(rb'<TestCase name="([^"]*)"', f.read())
+        return html.unescape(names[-1].decode("utf-8", "replace")) if names else "(before the first test case)"
+    except OSError:
+        return "(before the first test case)"
+
+
 class Console(threading.Thread):
-    def __init__(self, stream, console_path, markers_path, cap):
+    def __init__(self, stream, console_path, markers_path, cap, fail_patterns=(), xml_path=None):
         super().__init__(daemon=True)
         self.stream, self.cap, self.total = stream, cap, 0
         self.console = open(console_path, "wb")
         self.markers = open(markers_path, "wb")
+        self.fail_patterns = [re.compile(p.encode()) for p in fail_patterns]
+        self.xml_path = xml_path
+        self.flagged = {}  # case name -> [count, first matching line]
 
     def run(self):
         tail = b""
@@ -65,6 +80,9 @@ class Console(threading.Thread):
             for line in lines:
                 if b"EGP_" in line:
                     self.markers.write(line.rstrip(b"\r") + b"\n")
+                if self.fail_patterns and any(p.search(line) for p in self.fail_patterns):
+                    entry = self.flagged.setdefault(running_case(self.xml_path), [0, line.rstrip(b"\r").decode("utf-8", "replace")])
+                    entry[0] += 1
             if len(tail) > 65536:
                 tail = b""
         if b"EGP_" in tail:
@@ -133,7 +151,8 @@ def write_receipt(path, args, env):
     lines = [f"started: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}",
              f"binary: {args.binary}", f"binary sha256: {sha256(args.binary)}", f"cwd: {args.cwd}",
              f"test-case filter: {args.test_case or '(all)'}",
-             f"limits: run {args.limit_min:g} min, no progress {args.idle_min:g} min, console {args.console_cap_mb:g} MB kept"]
+             f"limits: run {args.limit_min:g} min, no progress {args.idle_min:g} min, console {args.console_cap_mb:g} MB kept",
+             f"fail patterns: {', '.join(args.fail_pattern) or '(none)'}"]
     for item in args.env:
         name, _, value = item.partition("=")
         lines.append(f"env {name}={value}" + (f" (sha256 {sha256(value)})" if os.path.isfile(value) else ""))
@@ -182,6 +201,8 @@ def main():
     ap.add_argument("--label", default="doctests", help="name used in the summary line")
     ap.add_argument("--env", action="append", default=[], metavar="NAME=VALUE",
                     help="set a variable for the test process, e.g. VK_DRIVER_FILES=<lavapipe ICD manifest>; repeatable")
+    ap.add_argument("--fail-pattern", action="append", default=[], metavar="REGEX",
+                    help="a console line matching REGEX fails the test case running at that moment, even if its checks passed; repeatable")
     ap.add_argument("--path-prepend", action="append", default=[], metavar="DIR",
                     help="put DIR first on PATH for the test process, e.g. the folder of the Vulkan loader; repeatable")
     args = ap.parse_args()
@@ -194,13 +215,13 @@ def main():
         env[name] = value
     if args.path_prepend:
         env["PATH"] = os.pathsep.join(args.path_prepend + [env.get("PATH", "")])
-    write_receipt(out / "receipt.txt", args, env)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         print(f"run_doctests: {out} is not empty", file=sys.stderr)
         return 2
+    write_receipt(out / "receipt.txt", args, env)
     xml_path = out / "doctest.xml"
     command = [args.binary, "--test", "--no-colors", "--reporters=xml", f"--out={xml_path}"]
     if args.test_case:
@@ -214,7 +235,8 @@ def main():
     except OSError as error:
         print(f"run_doctests: cannot start {args.binary}: {error}", file=sys.stderr)
         return 2
-    console = Console(proc.stdout, out / "console.txt", out / "markers.txt", int(args.console_cap_mb * 1024 * 1024))
+    console = Console(proc.stdout, out / "console.txt", out / "markers.txt", int(args.console_cap_mb * 1024 * 1024),
+                      args.fail_pattern, xml_path)
     console.start()
 
     stopped, last_size, last_change = "", -1, time.time()
@@ -254,8 +276,15 @@ def main():
                       + (f' (+{len(c["failures"]) - 1} more)' if len(c["failures"]) > 1 else "")) if f else "test case failed"
         else:
             kind, detail = "PASS", ""
+        if c["name"] in console.flagged:
+            n, first = console.flagged.pop(c["name"])
+            flag = f"console matched a --fail-pattern {n}x: {first}"
+            kind, detail = ("FAIL", flag) if kind == "PASS" else (kind, f"{detail}; {flag}")
         counts[kind] += 1
         lines.append(f'{kind} {c["name"]} :: {where}' + (f" :: {short(detail)}" if detail else ""))
+    for name, (n, first) in console.flagged.items():  # matches outside any recorded case
+        counts["FAIL"] += 1
+        lines.append(f"FAIL {name} :: console matched a --fail-pattern {n}x: {short(first)}")
     if stopped and not (cases and not cases[-1]["done"]):
         counts["HANG"] += 1
         lines.append(f"HANG (between test cases) :: {stopped}")
