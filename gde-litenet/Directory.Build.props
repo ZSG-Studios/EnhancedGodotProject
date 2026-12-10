@@ -7,8 +7,9 @@
   <PropertyGroup Condition="'$(GodotProjectDir)' == '' And '$(ArtifactsPath)' == ''">
     <ArtifactsPath>$(_EgpManagedRoot)</ArtifactsPath>
   </PropertyGroup>
-  <PropertyGroup>
-    <!-- Suppress upstream analyzer release-tracking warning RS2008 without modifying vendored LiteEntitySystem -->
-    <NoWarn>$(NoWarn);RS2008</NoWarn>
-  </PropertyGroup>
+  <!-- Release tracking (RS2008) for the analyzer in the pinned LiteEntitySystem submodule; see analyzer-releases/README.md. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'LiteEntitySystemAnalyzer'">
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)analyzer-releases/LiteEntitySystemAnalyzer/AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)analyzer-releases/LiteEntitySystemAnalyzer/AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
 </Project>

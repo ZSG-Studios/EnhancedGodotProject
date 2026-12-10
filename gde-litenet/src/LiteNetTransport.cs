@@ -122,7 +122,11 @@ public partial class LiteNetTransport : Node, INetEventListener
     /// <summary>When set, the host rejects new clients.</summary>
     public bool RefuseNewConnections { get => _refuseNewConnections; set => _refuseNewConnections = value; }
 
+    /// <summary>Polls network events once per frame; see <see cref="Poll"/>.</summary>
+    /// <param name="delta">Seconds since the previous frame; not used.</param>
     public override void _Process(double delta) => Poll();
+
+    /// <summary>Closes the transport when the node leaves the tree; see <see cref="Close"/>.</summary>
     public override void _ExitTree() => Close();
 
     /// <summary>Starts hosting on a port.</summary>

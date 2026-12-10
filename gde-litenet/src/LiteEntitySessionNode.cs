@@ -17,41 +17,91 @@ namespace GodotLiteNet;
 [GlobalClass]
 public partial class LiteEntitySessionNode : Node, INetEventListener
 {
+    /// <summary>Default first byte of LiteEntitySystem packets; see <see cref="EntitySystemPacketHeader"/>.</summary>
     public const byte DefaultEntitySystemHeader = 1;
+
+    /// <summary>Default first byte of packets sent with <see cref="SendPacket{T}"/>; see <see cref="CustomPacketHeader"/>.</summary>
     public const byte DefaultCustomPacketHeader = 2;
+
     // The upstream allocator starts at 1 and treats MaxPlayers as exclusive.
     private const int MaxSupportedClients = EntityManager.MaxPlayers - 1;
 
+    /// <summary>Key a client must send to be accepted. An empty key accepts every client.</summary>
     [Export]
     public string ConnectionKey { get; set; } = "GodotLiteNet";
 
+    /// <summary>Simulation ticks per second of the server's entity manager.</summary>
     [Export]
     public byte TickRate { get; set; } = 60;
 
+    /// <summary>
+    /// Most clients the server accepts. <see cref="StartServer"/> refuses a value below 0 or at least
+    /// LiteEntitySystem's <c>EntityManager.MaxPlayers</c>.
+    /// </summary>
     [Export]
     public int MaxClients { get; set; } = 64;
 
+    /// <summary>First byte that marks a packet for LiteEntitySystem. Server and clients must use the same value.</summary>
     [Export]
     public byte EntitySystemPacketHeader { get; set; } = DefaultEntitySystemHeader;
 
+    /// <summary>
+    /// First byte that marks a packet for <see cref="PacketProcessor"/>. Server and clients must use the same value,
+    /// different from <see cref="EntitySystemPacketHeader"/>.
+    /// </summary>
     [Export]
     public byte CustomPacketHeader { get; set; } = DefaultCustomPacketHeader;
 
+    /// <summary>The LiteNetLib manager of a network session, or <see langword="null"/> when none is running or the session is direct.</summary>
     public NetManager? NetManager { get; private set; }
+
+    /// <summary>
+    /// Serializes the packets sent with <see cref="SendPacket{T}"/> and dispatches received ones to their
+    /// subscribers. Godot value types are registered with it when the node enters the tree.
+    /// </summary>
     public NetPacketProcessor PacketProcessor { get; } = new();
+
+    /// <summary>The server's entity manager, or <see langword="null"/> when this node is not hosting.</summary>
     public ServerEntityManager? ServerManager { get; private set; }
+
+    /// <summary>
+    /// The client's entity manager, or <see langword="null"/> when this node is not a client. A network client
+    /// gets it once the connection completes; see <see cref="ClientConnected"/>.
+    /// </summary>
     public ClientEntityManager? ClientManager { get; private set; }
+
+    /// <summary>The server's entity manager when hosting, otherwise the client's, or <see langword="null"/>.</summary>
     public EntityManager? ActiveEntityManager => (EntityManager?)ServerManager ?? ClientManager;
 
+    /// <summary>Whether a session of any kind is running.</summary>
     public bool IsRunning => NetManager != null || ServerManager != null || ClientManager != null;
+
+    /// <summary>Whether this node hosts, over the network or in a direct local session.</summary>
     public bool IsServer => ServerManager != null;
+
+    /// <summary>Whether this node has a client entity manager: in a direct local session, or as a network client once connected.</summary>
     public bool IsClient => ClientManager != null;
+
+    /// <summary>The client's latest latency to the server in milliseconds, as LiteNetLib reports it; 0 otherwise.</summary>
     public int ClientPingMs { get; private set; }
 
+    /// <summary>On the server: a client connected and was added as a player.</summary>
     public event Action<NetPeer, NetPlayer>? ServerPlayerJoined;
+
+    /// <summary>On the server: a player's client disconnected and the player was removed.</summary>
     public event Action<NetPeer, DisconnectInfo>? ServerPlayerLeft;
+
+    /// <summary>On a client: the connection to the server completed and <see cref="ClientManager"/> was created.</summary>
     public event Action<NetPeer, ClientEntityManager>? ClientConnected;
+
+    /// <summary>On a client: the connection to the server ended and <see cref="ClientManager"/> was reset.</summary>
     public event Action<DisconnectInfo>? ClientDisconnected;
+
+    /// <summary>
+    /// A packet whose first byte is neither <see cref="EntitySystemPacketHeader"/> nor <see cref="CustomPacketHeader"/>
+    /// arrived. The reader is positioned at that first byte; the arguments are the sender, the reader, the channel
+    /// and the delivery method.
+    /// </summary>
     public event Action<NetPeer, NetPacketReader, byte, DeliveryMethod>? CustomPacketReceived;
 
     private EntityTypesMap? _typesMap;
@@ -59,17 +109,24 @@ public partial class LiteEntitySessionNode : Node, INetEventListener
     private DirectConnection? _directConnection;
     private readonly NetDataWriter _writer = new();
 
+    /// <summary>Initializes the libraries and registers Godot value types with <see cref="PacketProcessor"/>.</summary>
     public override void _EnterTree()
     {
         GodotLiteNetBootstrap.Initialize();
         GodotLiteNetBootstrap.RegisterGodotPacketTypes(PacketProcessor);
     }
 
+    /// <summary>Stops the session when the node leaves the tree; see <see cref="Stop"/>.</summary>
     public override void _ExitTree()
     {
         Stop();
     }
 
+    /// <summary>
+    /// Polls network events, then steps the server's and the client's entity managers, passing packets of a
+    /// direct local session between them.
+    /// </summary>
+    /// <param name="delta">Seconds since the previous physics frame; not used.</param>
     public override void _PhysicsProcess(double delta)
     {
         NetManager?.PollEvents();
@@ -79,6 +136,12 @@ public partial class LiteEntitySessionNode : Node, INetEventListener
         ClientManager?.Update();
     }
 
+    /// <summary>Stops any running session and hosts on a port with a server entity manager.</summary>
+    /// <param name="port">UDP port to listen on.</param>
+    /// <param name="typesMap">The entity types both sides register.</param>
+    /// <param name="sendRate">How often the server sends state, relative to <see cref="TickRate"/>.</param>
+    /// <param name="maxHistorySize">How many past states the entity manager keeps.</param>
+    /// <returns><see langword="false"/> when <see cref="MaxClients"/> is out of range or the port cannot be opened.</returns>
     public bool StartServer(
         int port,
         EntityTypesMap typesMap,
@@ -117,6 +180,15 @@ public partial class LiteEntitySessionNode : Node, INetEventListener
         return true;
     }
 
+    /// <summary>
+    /// Stops any running session and connects to a server. <see cref="ClientManager"/> is created when the
+    /// connection completes, with <see cref="ClientConnected"/>.
+    /// </summary>
+    /// <param name="address">Host name or IP address of the server.</param>
+    /// <param name="port">UDP port of the server.</param>
+    /// <param name="typesMap">The entity types both sides register.</param>
+    /// <param name="maxHistorySize">How many past states the entity manager keeps.</param>
+    /// <returns><see langword="false"/> when the socket cannot be opened or the connection cannot be started.</returns>
     public bool StartClient(
         string address,
         int port,
@@ -215,6 +287,14 @@ public partial class LiteEntitySessionNode : Node, INetEventListener
         ClientPingMs = 0;
     }
 
+    /// <summary>
+    /// Sends a packet to a peer: <see cref="CustomPacketHeader"/>, then the packet serialized by
+    /// <see cref="PacketProcessor"/>, which dispatches it to its subscribers on the other side.
+    /// </summary>
+    /// <typeparam name="T">The packet class, as registered with <see cref="PacketProcessor"/>.</typeparam>
+    /// <param name="peer">The receiver.</param>
+    /// <param name="packet">The packet to send.</param>
+    /// <param name="deliveryMethod">How LiteNetLib delivers it.</param>
     public void SendPacket<T>(NetPeer peer, T packet, DeliveryMethod deliveryMethod = DeliveryMethod.ReliableOrdered)
         where T : class, new()
     {
@@ -224,6 +304,10 @@ public partial class LiteEntitySessionNode : Node, INetEventListener
         peer.Send(_writer, deliveryMethod);
     }
 
+    /// <summary>On a network client, sends a packet to the server as <see cref="SendPacket{T}"/> does; otherwise does nothing.</summary>
+    /// <typeparam name="T">The packet class, as registered with <see cref="PacketProcessor"/>.</typeparam>
+    /// <param name="packet">The packet to send.</param>
+    /// <param name="deliveryMethod">How LiteNetLib delivers it.</param>
     public void SendPacketToServer<T>(T packet, DeliveryMethod deliveryMethod = DeliveryMethod.ReliableOrdered)
         where T : class, new()
     {

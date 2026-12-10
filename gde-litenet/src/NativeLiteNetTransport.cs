@@ -8,6 +8,7 @@ namespace GodotLiteNet;
 /// <summary>Connects the native ClassDB bridge to the same managed transport used directly from C#.</summary>
 public static class NativeLiteNetTransport
 {
+    /// <summary>The ClassDB name of the native bridge node that the gde_litenet GDExtension registers.</summary>
     public const string ClassName = "LiteNetTransportBridge";
 
     /// <summary>Creates a bound native node. Add the returned node to the scene tree to poll it.</summary>
