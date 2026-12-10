@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise actual Lua vendor/profile recipes without invoking any compiler.
 
-Run on dev-server. --vendor-file accepts the frozen predecessor for a negative
+Run on the build host. --vendor-file accepts the frozen predecessor for a negative
 control; all other inputs come from the named frozen --workspace.
 """
 import argparse

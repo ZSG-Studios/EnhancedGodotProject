@@ -1,6 +1,6 @@
 """Offline synthetic inventory regression; no vendor build or network access.
 
-Run on dev-server: python3 -B -m unittest discover -s
+Run on the build host: python3 -B -m unittest discover -s
  egp-tools/xmake/dependencies/tests -p test_inventory_refresh.py -v
 Set EGP_TEST_INVENTORY_SOURCE to a saved predecessor inventory.py for the
 expected-failure control. Every mutable fixture lives in TemporaryDirectory.
