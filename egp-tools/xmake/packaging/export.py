@@ -17,6 +17,29 @@ import subprocess
 import zipfile
 
 
+def pathmap(root, mapped, seen=()):
+    """PathMap pairs for one build root. Roslyn matches prefixes ordinally, while Windows tools
+    may spell the root in another case or with the other separator than the resolved path:
+    map the given, absolute and resolved spellings and every spelling seen in argv/cwd."""
+    spellings = {str(root), os.path.abspath(root), str(Path(root).resolve())}
+    if os.name == "nt":
+        keys = {s.rstrip("/\\").replace("/", "\\").lower() for s in spellings}
+        for value in seen:
+            value = str(value)
+            for part in {value, value.split("=", 1)[-1]}:
+                part = part.strip('"')
+                norm = part.replace("/", "\\").lower()
+                for key in keys:
+                    if norm.startswith(key) and (len(norm) == len(key) or norm[len(key)] == "\\"):
+                        spellings.add(part[:len(key)])
+        spellings |= {s[0].swapcase() + s[1:] for s in spellings if s[1:2] == ":"}
+        spellings |= {s.replace("\\", "/") for s in spellings} | {s.replace("/", "\\") for s in spellings}
+    pairs = [s.rstrip("/\\") + "=" + mapped for s in sorted(spellings)]
+    if any("," in pair or ";" in pair for pair in pairs):
+        raise RuntimeError("Deterministic PathMap roots must not contain ',' or ';'")
+    return ",".join(pairs)
+
+
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -620,7 +643,7 @@ def execute(request):
                    USERPROFILE=str(base/'home'))
     env['PATH']=str(Path(p['dotnet']).parent)+os.pathsep+env.get('PATH','')
     # MSBuild reads these as properties in the consumer build and the editor's export build: no build-host paths in shipped assemblies.
-    env.update(Deterministic='true',ContinuousIntegrationBuild='true',PathMap=str(base.resolve())+'=/_/')
+    env.update(Deterministic='true',ContinuousIntegrationBuild='true',PathMap=pathmap(base,'/_/',[project,p['dotnet'],p.get('editor','')]))
     commands=[]
     def run(label,args):
         out=base/(label+'.stdout.log');err=base/(label+'.stderr.log')
