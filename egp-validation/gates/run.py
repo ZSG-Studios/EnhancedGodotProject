@@ -104,9 +104,12 @@ LOG_SKIP_DIRS = {"nuget", "obj", "bin", "packages", "dotnet-home", "feed", "runt
 
 def scan_logs(roots, since, skip_files=(), expected=(), exclude=None):
     """Every ERROR / WARNING / Debug Report / leak line in text logs changed under roots since `since` (epoch seconds),
-    minus the declared expected lines. Returns ({kind: [(path, line)]}, files read)."""
+    minus the declared expected lines. A declared line with "count" is asserted, not only exempted: across the files read it must
+    match exactly that many times, or the scan reports an EXPECTED-COUNT finding (missing and extra copies both fail).
+    Returns ({kind: [(path, line)]}, files read)."""
     import os
     rules = [(e["kind"], re.compile(e["line"]), re.compile(e.get("path", ""))) for e in expected]
+    tally = [0] * len(rules)
     skip = {str(pathlib.Path(s)) for s in skip_files}
     found, seen = {}, set()
     for root in roots:
@@ -132,11 +135,17 @@ def scan_logs(roots, since, skip_files=(), expected=(), exclude=None):
                             if not kind:
                                 continue
                             slash = key.replace("\\", "/")
-                            if any(k == kind and lp.search(line) and pp.search(slash) for k, lp, pp in rules):
+                            hit = next((i for i, (k, lp, pp) in enumerate(rules) if k == kind and lp.search(line) and pp.search(slash)), None)
+                            if hit is not None:
+                                tally[hit] += 1
                                 continue
                             found.setdefault(kind, []).append((key, line))
                 except OSError:
                     continue
+    for rule, n in zip(expected, tally):
+        if "count" in rule and n != rule["count"]:
+            found.setdefault("EXPECTED-COUNT", []).append(
+                (rule.get("path", ""), f"{rule['kind']} line {rule['line']} matched {n} time(s), the gate expects exactly {rule['count']}"))
     return found, len(seen)
 
 

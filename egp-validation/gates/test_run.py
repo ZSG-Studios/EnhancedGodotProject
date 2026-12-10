@@ -196,6 +196,36 @@ class CrossPlatformHashes(unittest.TestCase):
                 self.assertIn(why, out)
 
 
+class ExpectedLineCounts(unittest.TestCase):
+    RULE = {"kind": "ERROR", "line": r"^ERROR: planted refusal\.$", "path": r"/fixture/", "count": 1, "reason": "test"}
+
+    def scan(self, *lines, rule=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = pathlib.Path(tmp) / "fixture" / "run.log"
+            log.parent.mkdir()
+            log.write_text("".join(l + "\n" for l in lines), encoding="utf-8")
+            return run.scan_logs([tmp], 0, (), [rule or self.RULE])[0]
+
+    def test_exactly_the_declared_count_passes(self):
+        self.assertEqual(self.scan("ok", "ERROR: planted refusal."), {})
+
+    def test_missing_or_extra_copies_fail(self):
+        for lines in ((), ("ERROR: planted refusal.", "ERROR: planted refusal.")):
+            with self.subTest(copies=len(lines)):
+                found = self.scan("ok", *lines)
+                self.assertEqual(list(found), ["EXPECTED-COUNT"], found)
+                self.assertIn(f"matched {len(lines)} time(s), the gate expects exactly 1", found["EXPECTED-COUNT"][0][1])
+
+    def test_other_errors_still_fail(self):
+        found = self.scan("ERROR: planted refusal.", "ERROR: something else.")
+        self.assertEqual([line for _, line in found["ERROR"]], ["ERROR: something else."])
+
+    def test_without_count_any_number_is_exempt(self):
+        rule = {k: v for k, v in self.RULE.items() if k != "count"}
+        self.assertEqual(self.scan("ERROR: planted refusal.", "ERROR: planted refusal.", rule=rule), {})
+        self.assertEqual(self.scan("ok", rule=rule), {})
+
+
 class CompareHashes(unittest.TestCase):
     GATE = {"id": "R6-jolt-determinism", "modes": ["both"], "cross_platform_hashes": ["A", "B"]}
 
