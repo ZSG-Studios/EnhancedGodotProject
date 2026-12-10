@@ -128,7 +128,8 @@
       "owner": "EGP-AUDIT-BUILD",
       "kind": "source-check",
       "platforms": [
-        "linux"
+        "linux",
+        "windows"
       ],
       "argv": [
         "{python}",
@@ -939,6 +940,167 @@
           "editor",
           "sdk-feed"
         ]
+      },
+      "env": {}
+    },
+    {
+      "id": "managed-received-sdk-policy",
+      "owner": "EGP-AUDIT-MANAGED",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "{source}/egp-tools/xmake/managed/tests",
+        "-p",
+        "test_received_sdk_policy.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/managed/tests/test_received_sdk_policy.py",
+        "egp-tools/xmake/managed/tests/test_dotnet_contract.py",
+        "egp-tools/xmake/managed/dotnet_contract.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "dotnet"
+        ],
+        "artifacts": []
+      },
+      "env": {
+        "EGP_DOTNET11_POLICY_DOTNET": "{dotnet}",
+        "EGP_DOTNET11_TEST_ROOT": "{output}"
+      }
+    },
+    {
+      "id": "pipeline-custody-state",
+      "owner": "EGP-AUDIT-PIPELINE",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "{source}/egp-tools/xmake/remote/tests",
+        "-p",
+        "test_linux_custody_audit.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/remote/tests/test_linux_custody_audit.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {
+        "EGP_CUSTODY_TEST_TMPDIR": "{output}"
+      }
+    },
+    {
+      "id": "validation-host-identity",
+      "owner": "EGP-AUDIT-VALIDATION",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-validation/tests/test_host_identity.py",
+        "{output}/host-identity"
+      ],
+      "inputs": [
+        "egp-validation/tests/test_host_identity.py",
+        "egp-validation/tests/host_identity.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {}
+    },
+    {
+      "id": "validation-matrix-lifecycle",
+      "owner": "EGP-AUDIT-VALIDATION",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "{source}/egp-tools/xmake/validation",
+        "-p",
+        "test_matrix_lifecycle.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/validation/test_matrix_lifecycle.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "powershell"
+        ],
+        "artifacts": []
+      },
+      "env": {
+        "EGP_TEST_PWSH": "{powershell}"
+      }
+    },
+    {
+      "id": "validation-matrix-wrapper-candidate",
+      "owner": "EGP-AUDIT-VALIDATION",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "{source}/egp-tools/xmake/validation",
+        "-p",
+        "test_matrix_wrapper_candidate.py",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/validation/test_matrix_wrapper_candidate.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
       },
       "env": {}
     }
