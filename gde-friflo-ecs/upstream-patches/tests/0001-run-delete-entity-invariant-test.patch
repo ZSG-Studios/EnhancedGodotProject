@@ -1,0 +1,13 @@
+diff --git a/src/Tests-internal/ECS/Test_EntityStore.cs b/src/Tests-internal/ECS/Test_EntityStore.cs
+index db884f9..309331f 100644
+--- a/src/Tests-internal/ECS/Test_EntityStore.cs
++++ b/src/Tests-internal/ECS/Test_EntityStore.cs
+@@ -11,7 +11,7 @@ namespace Internal.ECS {
+ public static class Test_EntityStore
+ {
+     /// <summary>Cover <see cref="EntityStore.DeleteNode"/></summary>
+-    [Ignore("check EntityStore.RemoveChildNode()")][Test]
++    [Test]
+     public static void Test_EntityStore_DeleteEntity()
+     {
+         var store = new EntityStore(PidType.UsePidAsId);

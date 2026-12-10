@@ -78,3 +78,29 @@ see (IL2071). It adds no suppression.
 Upstream suppressions that do not concern registration stay as they are
 (`CopyScriptUtils`, `CopyValueUtils`, `SchemaType`, `ScriptType`,
 `MemberPath`, `IndexedValueUtils`, `RelationUtils`, `Relations`).
+
+## 0003-remove-child-node-without-adding-tree-node.patch
+
+`EntityStore.RemoveChildNode` (`Entity/Store/NodeTree.cs`) removes a deleted
+entity's id from its parent's child list. It reached the parent's `TreeNode`
+through `GetTreeNodeRef`, which adds a `TreeNode` component to an entity that
+has none and dereferences the entity's archetype. When the tree invariant was
+broken (the parent id names an entity that does not exist, or a parent with
+no `TreeNode`), deleting the child therefore failed with a
+`NullReferenceException`, or changed the parent's archetype in the middle of a
+delete, instead of reporting the broken invariant. It now reads the parent's
+`TreeNode` without adding one and throws the invariant's
+`InvalidOperationException` in all three cases. A parent that lists the
+child always has a `TreeNode`, so the normal path is unchanged.
+
+## tests/
+
+Patches to Friflo's own test projects. The product build does not export the
+test projects and applies only the patches at the top of this folder; the
+test gates apply these after them, to a copy that also holds `src/Tests*`.
+
+- `0001-run-delete-entity-invariant-test.patch`: removes
+  `[Ignore("check EntityStore.RemoveChildNode()")]` from
+  `Tests-internal/ECS/Test_EntityStore.cs`, so that
+  `Test_EntityStore_DeleteEntity` runs. It covers the invariant check that
+  patch 0003 fixed.
