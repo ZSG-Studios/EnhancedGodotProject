@@ -87,7 +87,6 @@ function source_groups(source_root, plat, arch, mode, opt)
         {"EMBREE_TARGET_SSE2", "EMBREE_LOWEST_ISA", "TASKING_INTERNAL", "NDEBUG"})
     if plat == "windows" then
         table.join2(embree.defines,{"__SSE__","__SSE2__","__SSE3__","__SSSE3__","__SSE4_1__","__SSE4_2__"})
-        embree.cxflags={"/wd4324"}
     else
         embree.cxxflags={"-fno-strict-overflow","-fno-delete-null-pointer-checks","-fwrapv",
             "-fsigned-char","-fno-strict-aliasing","-fno-tree-vectorize","-fvisibility=hidden","-fvisibility-inlines-hidden"}
