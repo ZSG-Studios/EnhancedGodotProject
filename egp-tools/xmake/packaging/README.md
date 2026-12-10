@@ -101,7 +101,7 @@ A package receipt initially records `EXPORTED_RUNTIME_PENDING`. Qualify physical
 
 ```sh
 python egp-tools/xmake/packaging/package_addons.py --prefix INSTALL_PROJECT_DIR --feed MANAGED_FEED_DIR \
-    --platform linux --mode release --expect-natives 8 --out egp-0.1.0-addons-linux-x86_64-release.zip
+    --platform linux --mode release --expect-natives 8 --out EGP-0.1.0-addons-linux-x86_64-release.zip
 ```
 
 - `--prefix` is the install prefix project directory, the one that contains `addons/`. `--feed` is the managed NuGet feed directory the addons were built from; the notices take package versions, licenses and copyrights from its nuspecs. Neither is modified.

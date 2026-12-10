@@ -95,7 +95,10 @@ class PackageAddonsChecks(unittest.TestCase):
         self.assertIn("| Friflo.Json.Burst.dll | Friflo.Json.Burst | 1.0.4 | LGPL-3.0-only |", notices)
         self.assertIn(package_addons.FRIFLO_APPROVAL, notices)
         self.assertIn("- addons/gde_box2d/licenses/box2d-LICENSE", notices)
-        self.assertIn("(egp-0.1.0-addons-linux-x86_64-release)", notices)
+        self.assertIn("(EGP-0.1.0-addons-linux-x86_64-release)", notices)
+        # The notices name the package by its release asset name, which says x86_64 on Windows too.
+        self.assertEqual(package_addons.asset_name("0.1.0", "linux", "release"), "EGP-0.1.0-addons-linux-x86_64-release.zip")
+        self.assertEqual(package_addons.asset_name("0.1.0", "windows", "debug"), "EGP-0.1.0-addons-windows-x86_64-debug.zip")
         # Neither the archive nor the summary may name the build location.
         self.assertNotIn(str(self.root).encode(), out.read_bytes() + b"".join(content.values()))
         self.assertNotIn(str(self.root), json.dumps(summary))

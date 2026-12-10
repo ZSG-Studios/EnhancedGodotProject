@@ -241,6 +241,14 @@ def write_zip(members):
     return buffer.getvalue()
 
 
+def asset_name(version, platform, mode):
+    """File name the zip ships under as a release asset. The notices name the package by the same string.
+
+    Release asset names say x86_64 for both platforms, so ARCH (x64 on Windows) is not used here.
+    """
+    return f"EGP-{version}-addons-{platform}-x86_64-{mode}.zip"
+
+
 def package(prefix, feed, platform, mode, expect_natives, out, version="0.1.0"):
     prefix, feed, out = Path(prefix), Path(feed), Path(out)
     if out.exists():
@@ -261,7 +269,7 @@ def package(prefix, feed, platform, mode, expect_natives, out, version="0.1.0"):
     provenance = json.loads(provenance_path.read_text(encoding="utf-8")) if provenance_path.is_file() else None
     names = sorted(members)
     rows = assembly_rows(members, names, read_feed(feed, {a for a, _ in third_party(names)}), provenance)
-    label = f"egp-{version}-addons-{platform}-{ARCH[platform]}-{mode}"
+    label = asset_name(version, platform, mode)[:-len(".zip")]
     members[NOTICES] = notices(version, label, rows, names, provenance)
     check = license_check(members)
     if check["state"] != "PASS":
