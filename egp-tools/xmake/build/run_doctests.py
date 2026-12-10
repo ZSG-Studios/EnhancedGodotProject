@@ -5,6 +5,7 @@ One entry point. Writes, in --out:
   doctest.xml   doctest's streaming XML report (one element per line, flushed as each case runs)
   console.txt   the binary's console, cut at --console-cap-mb
   markers.txt   every console line that contains "EGP_" (hash and fixture markers), also past the cap
+  receipt.txt   binary hash, working directory, set variables, Vulkan loader hash and the driver the loader picks
   results.txt   one line per test case: PASS, FAIL, CRASH or HANG, then the summary line
   failures.txt  only the FAIL, CRASH and HANG lines
 and prints the summary line. A case that runs past a limit is recorded as HANG: a failure, never a skip.
@@ -118,6 +119,48 @@ def parse_cases(xml_text):
     return cases
 
 
+def sha256(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def write_receipt(path, args, env):
+    """Identity of what the run used: binary, working directory, set variables, the Vulkan loader and driver found."""
+    lines = [f"started: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}",
+             f"binary: {args.binary}", f"binary sha256: {sha256(args.binary)}", f"cwd: {args.cwd}",
+             f"test-case filter: {args.test_case or '(all)'}",
+             f"limits: run {args.limit_min:g} min, no progress {args.idle_min:g} min, console {args.console_cap_mb:g} MB kept"]
+    for item in args.env:
+        name, _, value = item.partition("=")
+        lines.append(f"env {name}={value}" + (f" (sha256 {sha256(value)})" if os.path.isfile(value) else ""))
+    for folder in args.path_prepend:
+        lines.append(f"PATH first: {folder}")
+        loader = os.path.join(folder, "vulkan-1.dll" if os.name == "nt" else "libvulkan.so.1")
+        if os.path.isfile(loader):
+            lines.append(f"vulkan loader: {loader} sha256 {sha256(loader)}")
+    if not args.env and not args.path_prepend:
+        lines.append("env: inherited unchanged (Vulkan loader default search)")
+    # Which driver the Vulkan loader picks for this environment, when vulkaninfo is present.
+    for tool in ("vulkaninfo",):
+        try:
+            res = subprocess.run([tool, "--summary"], capture_output=True, encoding="utf-8", errors="replace", env=env,
+                                 stdin=subprocess.DEVNULL, timeout=60)
+            picked = [l.strip() for l in res.stdout.splitlines() if re.match(r"\s*(deviceName|deviceType|driverName|driverInfo|apiVersion)\b", l)]
+            lines += [f"vulkaninfo: {l}" for l in picked] or [f"vulkaninfo: no device (exit {res.returncode})"]
+        except (OSError, subprocess.TimeoutExpired) as error:
+            lines.append(f"vulkaninfo: not run ({type(error).__name__})")
+    if os.name != "nt" and "VK_DRIVER_FILES" not in env and "VK_ICD_FILENAMES" not in env:
+        for folder in ("/etc/vulkan/icd.d", "/usr/share/vulkan/icd.d"):
+            manifest = os.path.join(folder, "lvp_icd.x86_64.json")
+            if os.path.isfile(manifest):
+                lines.append(f"lavapipe manifest on the default search: {manifest} sha256 {sha256(manifest)}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def short(text, n=220):
     text = re.sub(r"\s+", " ", text).strip()
     return text if len(text) <= n else text[: n - 3] + "..."
@@ -151,6 +194,7 @@ def main():
         env[name] = value
     if args.path_prepend:
         env["PATH"] = os.pathsep.join(args.path_prepend + [env.get("PATH", "")])
+    write_receipt(out / "receipt.txt", args, env)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
