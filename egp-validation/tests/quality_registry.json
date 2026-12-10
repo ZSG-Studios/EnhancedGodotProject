@@ -728,6 +728,39 @@
       "env": {}
     },
     {
+      "id": "build-adapter-link-plan",
+      "owner": "EGP-AUDIT-BUILD",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-tools/xmake/dependencies/tests/test_adapter_link_plan.py",
+        "--xmake",
+        "{xmake}",
+        "-v"
+      ],
+      "inputs": [
+        "egp-tools/xmake/dependencies/tests/test_adapter_link_plan.py",
+        "egp-tools/xmake/dependencies/tests/test_adapter_link_plan.lua",
+        "egp-tools/xmake/dependencies/adapter.lua"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "xmake"
+        ],
+        "artifacts": []
+      },
+      "env": {},
+      "notes": [
+        "FIXLIST W5: header-only glaze and FastNoise2 get no link directory; Box2D, Box3D and Opus link by name from <prefix>/lib in debug and release. Without xmake it fails (errors, exit 5), never skips."
+      ]
+    },
+    {
       "id": "managed-array-dispose",
       "owner": "EGP-Verify",
       "kind": "product-runtime-gate",
