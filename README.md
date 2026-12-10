@@ -29,13 +29,13 @@ EGP 0.1.0 is the first tagged release. It is based on Godot 4.8 (`master`, after
 | `EGP-0.1.0-editor-linux-x86_64.tar.xz` | Linux x86_64 Mono editor with matching GodotSharp |
 | `EGP-0.1.0-export-templates.tpz` | Windows and Linux debug/release export templates |
 | `EGP-0.1.0-sdk-nuget-windows-x86_64.zip`, `EGP-0.1.0-sdk-nuget-linux-x86_64.zip` | GodotSharp, GodotSharpEditor, Godot.NET.Sdk and Godot.SourceGenerators packages. Each zip matches the packages bundled in that platform's editor; do not mix the two in one NuGet cache |
-| `EGP-0.1.0-addons-windows-x86_64-debug.zip`, `...-release.zip` | The Windows addon set: the eight addons (Box2D, Box3D, FastNoise2, Friflo ECS, Glaze, LimboAI, LiteNet, Opus), the BoxLN and Friflo-LiteNet bridges and the shared C# wrapper they need, with licenses |
-| `EGP-0.1.0-addons-linux-x86_64-debug.zip`, `...-release.zip` | The same set for Linux |
+| `EGP-0.1.0-addons-windows-x86_64-debug.zip`, `EGP-0.1.0-addons-windows-x86_64-release.zip` | The Windows addon set: the eight addons (Box2D, Box3D, FastNoise2, Friflo ECS, Glaze, LimboAI, LiteNet, Opus), the BoxLN and Friflo-LiteNet bridges and the shared C# wrapper they need, with licenses |
+| `EGP-0.1.0-addons-linux-x86_64-debug.zip`, `EGP-0.1.0-addons-linux-x86_64-release.zip` | The same set for Linux. Use the debug package with the editor and for debug exports, the release package for release exports |
 | `EGP-0.1.0-THIRD-PARTY-NOTICES.txt` | License notices for the engine, the SDK and every addon |
 | `SHA256SUMS` | Checksums for every asset |
 
 1. Install the [.NET SDK 11.0.101](https://dotnet.microsoft.com/download) or a later 11.0 patch, plus a current Vulkan GPU driver.
-2. Download the editor for your platform, the export templates and `SHA256SUMS`. Verify them with `sha256sum -c SHA256SUMS`, or with `Get-FileHash` on Windows.
+2. Download the editor for your platform, the export templates and `SHA256SUMS` into one folder. Verify them with `sha256sum -c SHA256SUMS --ignore-missing` on Linux (without `--ignore-missing` every asset you did not download is reported as failed). On Windows, compare the output of `Get-FileHash <file> -Algorithm SHA256` with that file's line in `SHA256SUMS`.
 3. Extract the editor and start it. Create a C# project with the Forward+ renderer.
 4. Install the export templates from **Editor → Manage Export Templates → Install from File**, selecting the `.tpz`.
 5. If a C# project cannot restore `Godot.NET.Sdk`, extract the `EGP-0.1.0-sdk-nuget` zip for your platform and add it as a local NuGet source:
