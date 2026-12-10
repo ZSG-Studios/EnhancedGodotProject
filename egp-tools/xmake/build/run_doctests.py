@@ -195,6 +195,7 @@ def write_receipt(path, args, env):
     lines = [f"started: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}",
              f"binary: {args.binary}", f"binary sha256: {sha256(args.binary)}", f"cwd: {args.cwd}",
              f"test-case filter: {args.test_case or '(all)'}",
+             f"test-case exclude: {args.test_case_exclude or '(none)'}",
              f"limits: run {args.limit_min:g} min, no progress {args.idle_min:g} min, console {args.console_cap_mb:g} MB kept",
              f"fail patterns: {', '.join(args.fail_pattern) or '(none)'}"]
     for item in args.env:
@@ -239,6 +240,9 @@ def main():
     ap.add_argument("--cwd", required=True, help="working directory: the build's generated source tree")
     ap.add_argument("--out", required=True, help="result folder, created; must be new or empty")
     ap.add_argument("--test-case", default="", help="doctest --test-case filter, for example *JoltPhysics*")
+    ap.add_argument("--test-case-exclude", default="",
+                    help="doctest --test-case-exclude filter: a crash ends the test process, so a second run that leaves out "
+                         "the crashed case reports the cases after it; the left-out case stays a CRASH in the first run")
     ap.add_argument("--limit-min", type=float, default=60.0, help="wall-clock limit for the whole run")
     ap.add_argument("--idle-min", type=float, default=5.0, help="limit for one case: no new report element for this long")
     ap.add_argument("--console-cap-mb", type=float, default=200.0)
@@ -270,6 +274,8 @@ def main():
     command = [args.binary, "--test", "--no-colors", "--reporters=xml", f"--out={xml_path}"]
     if args.test_case:
         command.append(f"--test-case={args.test_case}")
+    if args.test_case_exclude:
+        command.append(f"--test-case-exclude={args.test_case_exclude}")
     if os.name != "nt":
         command = ["nice", "-n", "19"] + command
     started = time.time()
