@@ -1,6 +1,12 @@
 -- First-party native fixture graph. Vendor headers are consumed without a legacy build.
 local root = path.absolute(path.join(os.scriptdir(), "../../.."))
 local validation_script = path.join(os.scriptdir(), "validate.py")
+-- Native fixture binaries go under the configured generated root (a build passes --egp_generated_root=<out>/.egp-data),
+-- so each output root holds its own and the source checkout holds none; without that option, under the checkout as before.
+local function validation_dir(...)
+    local generated = get_config("egp_generated_root") or path.join(root, ".egp-data")
+    return path.join(generated, "build/xmake/$(plat)/$(arch)/$(mode)/validation", ...)
+end
 for _, key in ipairs({"project", "editor", "checks", "bindings", "pwsh"}) do
     option("egp_validation_" .. key)
         set_showmenu(true)
@@ -22,8 +28,8 @@ for _, fixture in ipairs({{"glaze", "test_glaze.cpp"}, {"glaze-formats", "test_g
         set_kind("binary")
         set_default(false)
         set_languages("cxx23")
-        set_targetdir(path.join(root, ".egp-data/build/xmake/$(plat)/$(arch)/$(mode)/validation"))
-        set_objectdir(path.join(root, ".egp-data/build/xmake/$(plat)/$(arch)/$(mode)/validation/.objs/" .. name))
+        set_targetdir(validation_dir())
+        set_objectdir(validation_dir(".objs", name))
         add_files(path.join(root, "egp-gde/gde-glaze/tests/" .. fixture[2]))
         add_includedirs(path.join(root, "egp-gde/gde-glaze/glaze/include"))
         if is_plat("windows") then add_cxxflags("/Zc:preprocessor", "/permissive-", {tools = "cl"}) end
@@ -59,8 +65,8 @@ if (get_config("egp_native_profile") or "all") == "all" then
             set_kind("binary")
             set_default(false)
             set_languages("c17", "cxx17")
-            set_targetdir(path.join(root, ".egp-data/build/xmake/$(plat)/$(arch)/$(mode)/validation"))
-            set_objectdir(path.join(root, ".egp-data/build/xmake/$(plat)/$(arch)/$(mode)/validation/.objs/" .. name))
+            set_targetdir(validation_dir())
+            set_objectdir(validation_dir(".objs", name))
             add_deps("egp-vendor-" .. definition.vendor)
             for _, source in ipairs(definition.files) do add_files(path.join(root, source)) end
             add_includedirs(path.join(root, "egp-gde/gde-" .. definition.vendor .. "/src"))
