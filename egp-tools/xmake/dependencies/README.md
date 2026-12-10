@@ -134,12 +134,12 @@ Groups expose their consumer `exports`, source flags and generator requirements.
 No runtime code reads legacy SCsub or captured compiler commands.
 
 `engine-modules.json` records `input_sha256` for every vendored input a module
-group can read: every file under `thirdparty/<library>/` for each library its
-source files, headers, transcoder or include directories name, plus the
-libraries `engine_modules.lua` adds (Vulkan for libktx, libwebp and
-libjpeg-turbo for the thorvg loaders). That covers headers, a `.c` or `.cpp`
-`#include`d by another source, data files and recorded patches, with no list of
-exceptions. Engine directories such as an exported `.` are not vendor inputs.
+group can read, and the rest of the vendored tree: every file under
+`thirdparty/`. That covers headers, a `.c` or `.cpp` `#include`d by another
+source, data files, recorded patches, reads across libraries and libraries no
+build group uses, with no list of exceptions. Engine directories such as an
+exported `.` are not vendor inputs. `refresh_module_hashes.py` names the
+recorded libraries no build group uses on one informational line.
 `engine_modules.lua` checks each one on every call and fails
 the build with the file, the expected and the actual hash; there is no skip
 switch. After a reviewed change to such a file, refresh the record on the

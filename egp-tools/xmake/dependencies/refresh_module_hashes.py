@@ -10,13 +10,13 @@ After a reviewed change to a vendored input, refresh the record here on the work
 --rev reads each file as committed in the engine repository (git show REV:path), so uncommitted edits in a
 shared workstation tree never reach the record. A build checkout holds committed bytes, as the check expects.
 
-The recorded set is every file in each vendored library a group reads: every file under thirdparty/<library>/
-for each library named by a group's files, headers, transcoder or include directories (own and exported), by
-the optional thorvg loaders, or by OPTIONAL_LIBRARIES (the include directories engine_modules.lua adds). That
-takes in headers, a .c or .cpp #included by another source, data files and the library's recorded patches,
-with no list of exceptions to keep correct. An engine directory such as an exported "." is not vendored. A
-file added or removed there shows as added or dropped; a selected file or a library missing from the tree is an
-error; nothing is dropped silently. One line per changed entry, then one summary line.
+The recorded set is every file under thirdparty/: headers, a .c or .cpp #included by another source, data
+files, recorded patches, and libraries no build group names, so no vendor file can change unseen and a read
+across libraries needs no list. Engine directories (such as an exported ".") are not vendored. A file added or
+removed shows as added or dropped. A selected file, or a library a group uses (its files, headers, transcoder
+or include directories, the optional thorvg loaders and OPTIONAL_LIBRARIES), missing from the tree is an error;
+nothing is dropped silently. One line per changed entry, one informational line naming the recorded libraries
+no build group uses, then one summary line.
 """
 import argparse
 import hashlib
@@ -35,7 +35,8 @@ OPTIONAL_INPUTS = (
 # engine_modules.lua adds include directories from these libraries: Vulkan for libktx, libwebp and libjpeg-turbo
 # for thorvg's webp/jpg loaders.
 OPTIONAL_LIBRARIES = ('thirdparty/vulkan', 'thirdparty/libwebp', 'thirdparty/libjpeg-turbo')
-VENDOR_PREFIX = 'thirdparty/'
+VENDOR_ROOT = 'thirdparty'
+VENDOR_PREFIX = VENDOR_ROOT + '/'
 
 
 def selectable_inputs(data):
@@ -49,7 +50,7 @@ def selectable_inputs(data):
 
 
 def vendor_libraries(data):
-    """The thirdparty/<library> directories a group reads: from its selected files and its include directories
+    """The thirdparty/<library> directories the build groups use: from its selected files and its include directories
     (own and exported), the optional loaders and OPTIONAL_LIBRARIES. Paths outside thirdparty/ are engine source."""
     paths = set(OPTIONAL_LIBRARIES) | set(OPTIONAL_INPUTS)
     for group in data['groups']:
@@ -110,9 +111,17 @@ def blob_sha256s(engine, rev, names):
     return digests
 
 
+def unused_libraries(data, names):
+    """Recorded thirdparty/<library> directories that no build group uses (informational)."""
+    present = {'/'.join(name.split('/')[:2]) for name in names if name.count('/') >= 2}
+    return sorted(present - set(vendor_libraries(data)))
+
+
 def compute(data, engine, rev=None):
     hashes = {}
-    vendored, missing = vendored_files(engine, vendor_libraries(data), rev)
+    vendored, _ = vendored_files(engine, [VENDOR_ROOT], rev)
+    missing = [library + '/' for library in vendor_libraries(data)
+               if not any(name.startswith(library + '/') for name in vendored)]
     names = sorted(set(selectable_inputs(data)) | vendored)
     blobs = blob_sha256s(engine, rev, names) if rev else {}
     for name in names:
@@ -154,6 +163,9 @@ def main(argv=None):
     for name in dropped:
         print(f'{"unselected" if args.check else "dropped"} {name}')
     differences = len(changed) + len(added) + len(dropped)
+    unused = unused_libraries(data, hashes)
+    if unused:
+        print(f'info: {len(unused)} recorded libraries used by no build group: {" ".join(unused)}')
     summary = f'{len(hashes)} inputs, {len(changed)} changed, {len(added)} added, {len(dropped)} dropped'
     if args.check:
         print(f'check: {"FAIL" if differences else "PASS"} {summary}')

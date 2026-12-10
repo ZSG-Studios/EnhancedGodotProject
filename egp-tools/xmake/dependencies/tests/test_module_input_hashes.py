@@ -35,14 +35,15 @@ def sha(data):
 
 def write_fixture(root, hashes=None, extra_files=()):
     """A workspace with one vendored library (a compiled source, its listed header, an unlisted header, a .c that
-    a.c #includes and a data file), the optional thorvg loaders and libraries, and the manifest. Every file of the
-    library is an input; the engine's own files under the exported "." are not."""
+    a.c #includes and a data file), a library no group uses, the optional thorvg loaders and libraries, and the
+    manifest. Every file under thirdparty/ is an input; the engine's own files under the exported "." are not."""
     engine = root / 'engine'
     sources = {'thirdparty/fx/a.c': b'#include "impl/inc.c"\nint a(void) { return 1; }\n',
                'thirdparty/fx/a.h': b'int a(void);\n',
                'thirdparty/fx/detail/b.inl': b'inline int b() { return 2; }\n',
                'thirdparty/fx/impl/inc.c': b'static int inc(void) { return 3; }\n',
-               'thirdparty/fx/data/table.bin': b'\x00\x01\x02'}
+               'thirdparty/fx/data/table.bin': b'\x00\x01\x02',
+               'thirdparty/other/unused.c': b'int unused;\n'}
     (engine / 'core').mkdir(parents=True)
     (engine / 'core/engine.h').write_bytes(b'/* engine */\n')
     for name in refresh.OPTIONAL_INPUTS:
@@ -79,13 +80,14 @@ class RefreshCommandTests(unittest.TestCase):
             recorded = json.loads(manifest.read_bytes())['input_sha256']
             self.assertEqual(list(recorded), sorted(['thirdparty/fx/a.c', 'thirdparty/fx/a.h', 'thirdparty/fx/detail/b.inl',
                                                      'thirdparty/fx/impl/inc.c', 'thirdparty/fx/data/table.bin',
+                                                     'thirdparty/other/unused.c',
                                                      *refresh.OPTIONAL_INPUTS,
                                                      *(library + '/fixture.h' for library in refresh.OPTIONAL_LIBRARIES)]))
             self.assertEqual(recorded['thirdparty/fx/a.c'], sha((engine / 'thirdparty/fx/a.c').read_bytes()))
             before = manifest.read_bytes()
             code, lines = run_refresh('--engine', engine, '--manifest', manifest)
             self.assertEqual((code, manifest.read_bytes()), (0, before))
-            self.assertEqual(lines[-1], 'refresh: PASS 10 inputs, 0 changed, 0 added, 0 dropped')
+            self.assertEqual(lines[-1], 'refresh: PASS 11 inputs, 0 changed, 0 added, 0 dropped')
 
     def test_check_reports_file_expected_and_actual_and_writes_nothing(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -115,6 +117,20 @@ class RefreshCommandTests(unittest.TestCase):
             self.assertIn(f'mismatch thirdparty/fx/detail/b.inl expected {old} actual {sha(changed)}', lines)
             self.assertIn(f'unrecorded thirdparty/fx/detail/c.hpp actual {sha(added)}', lines)
             self.assertFalse(any('core/engine.h' in line for line in lines), lines)
+
+    def test_library_no_group_uses_is_recorded_checked_and_named(self):
+        with tempfile.TemporaryDirectory() as temp:
+            engine, manifest = write_fixture(Path(temp))
+            code, lines = run_refresh('--engine', engine, '--manifest', manifest, '--check')
+            self.assertEqual(code, 0, lines)
+            self.assertIn('info: 1 recorded libraries used by no build group: thirdparty/other', lines)
+            self.assertTrue(lines[-1].startswith('check: PASS'), lines)
+            old = sha(b'int unused;\n')
+            changed = b'int changed;\n'
+            (engine / 'thirdparty/other/unused.c').write_bytes(changed)
+            code, lines = run_refresh('--engine', engine, '--manifest', manifest, '--check')
+            self.assertEqual(code, 1)
+            self.assertIn(f'mismatch thirdparty/other/unused.c expected {old} actual {sha(changed)}', lines)
 
     def test_changed_included_c_file_fails_the_check(self):
         with tempfile.TemporaryDirectory() as temp:
