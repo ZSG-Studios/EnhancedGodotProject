@@ -295,20 +295,19 @@ constexpr int64_t division_round_up(int64_t p_num, int64_t p_den) {
 constexpr uint64_t division_round_up(uint64_t p_num, uint64_t p_den) {
 	return (p_num + p_den - 1) / p_den;
 }
-GODOT_MSVC_WARNING_PUSH_AND_IGNORE(4146) // Unary minus operator applied to unsigned type, result still unsigned
+// Dividing the minimum value by -1 overflows (and traps on x86); its result wraps to the minimum value itself.
 constexpr int32_t division_no_overflow(int32_t p_num, int32_t p_den) {
 	if (unlikely(p_den == -1)) {
-		return int32_t(-uint32_t(p_num));
+		return p_num == INT32_MIN ? INT32_MIN : -p_num;
 	}
 	return p_num / p_den;
 }
 constexpr int64_t division_no_overflow(int64_t p_num, int64_t p_den) {
 	if (unlikely(p_den == -1)) {
-		return int64_t(-uint64_t(p_num));
+		return p_num == INT64_MIN ? INT64_MIN : -p_num;
 	}
 	return p_num / p_den;
 }
-GODOT_MSVC_WARNING_POP
 constexpr int32_t modulo_no_overflow(int32_t p_num, int32_t p_den) {
 	if (unlikely(p_den == -1)) {
 		return 0;
