@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import time
+import traceback
 from pathlib import Path
 
 import receipts
@@ -500,6 +501,12 @@ def run_stage(build, name, summary):
         return 1
     except SystemExit as refusal:
         marker = f"STAGE {label} FAILED not started: {refusal}"
+        return 1
+    except Exception:
+        # A fault of the driver itself: keep the traceback, since a detached run has no console to show it.
+        fault = summary.parent / f"driver-error-{receipts.utc_stamp()}.txt"
+        fault.write_text(traceback.format_exc(), encoding="utf-8")
+        marker = f"STAGE {label} FAILED driver error: {fault}"
         return 1
     finally:  # also when the driver is interrupted: the summary never ends on a bare start line
         say(f"== ended after {int(time.time() - start)} s {receipts.utc_clock()}")
