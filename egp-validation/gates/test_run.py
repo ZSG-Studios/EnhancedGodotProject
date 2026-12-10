@@ -25,8 +25,8 @@ STOP = "ERROR: Couldn't present to Vulkan queue (VkResult error -5). It failed s
 COUNTED_SAMPLES = {
     "R6-vulkan-present-recovery": {"vulkan-core/logs/runtime.log": [RECREATE] * 3 + [STOP],
                                    "vulkan-core/logs/errors.txt": [RECREATE] * 3 + [STOP],
-                                   "vulkan-window-lifecycle/logs/runtime.log": [RECREATE] * 5 + [STOP],
-                                   "vulkan-window-lifecycle/logs/errors.txt": [RECREATE] * 5 + [STOP]},
+                                   "vulkan-window-lifecycle/logs/runtime.log": ([RECREATE] * 3 + [STOP]) * 3,
+                                   "vulkan-window-lifecycle/logs/errors.txt": ([RECREATE] * 3 + [STOP]) * 3},
 }
 
 
