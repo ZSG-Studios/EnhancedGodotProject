@@ -27,10 +27,12 @@ SUPPRESSION = re.compile(r'/wd\d+|-Wno-[A-Za-z0-9-]+|(?<![A-Za-z0-9_-])-w(?![A-Z
 
 
 def pinned_tree(source, destination):
-    """The committed bytes of the pinned checkout (git archive HEAD), as a build checkout holds them; a workstation
-    checkout made with core.autocrlf=true has CRLF files that the build's pinned source hash already rejects."""
+    """The committed bytes of the pinned checkout, as a build checkout holds them. git archive applies the
+    caller's core.autocrlf/core.eol, so both are pinned off here: a workstation with core.autocrlf=true would
+    otherwise get CRLF files that the build's pinned source hash already rejects."""
     destination.mkdir(parents=True)
-    archive = subprocess.run(['git', '-C', str(source), 'archive', '--format=tar', 'HEAD'], capture_output=True, check=True)
+    archive = subprocess.run(['git', '-C', str(source), '-c', 'core.autocrlf=false', '-c', 'core.eol=lf',
+                              'archive', '--format=tar', 'HEAD'], capture_output=True, check=True)
     with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
         tar.extractall(destination, filter='data')
 
