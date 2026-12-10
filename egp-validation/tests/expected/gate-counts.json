@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "note": "Expected counts of the gates that count their own cases or checks. A gate fails when it reports any other number, so a run that silently does fewer cases cannot pass. Each number is the same on Linux and Windows and in every mode the gate runs in, unless a row gives expected_by_platform. Source: the count every passing run of candidate r2c reported on both platforms, checked against the gate's own definition (fixture lists, matrix cells, test cases); a row marked seen_in_run false was derived from the definition only. A change that adds or removes cases changes its row in the same reviewed commit.",
+  "rows": [
+    {"gate": "R5-hostpaths-engine", "id": "hostpaths-engine-scan", "expected": 1, "what": "one host-path scan over the editor, feed and template roots"},
+    {"gate": "R5-hostpaths-rest", "id": "hostpaths-rest-scans", "expected": 2, "what": "the addons and the consumer project"},
+    {"gate": "R6-version-line", "id": "version-line", "expected": 1, "what": "the editor's --version line"},
+    {"gate": "R6-quit-check", "id": "quit-check-cases", "expected": 80, "what": "quit-check cases of the release editor"},
+    {"gate": "R6-new-project", "id": "new-project-checks", "expected": 10, "what": "checks on a newly created project"},
+    {"gate": "R6-doctests", "id": "doctest-cases", "expected": 1389, "what": "doctest test cases of the engine test binary in the dummy pass"},
+    {"gate": "R6-doctests-vulkan", "id": "doctest-vulkan-cases", "expected": 5, "what": "RenderingDevice doctest cases on Mesa lavapipe"},
+    {"gate": "R6-doctests-box3d", "id": "doctest-box3d-cases", "expected": 3, "seen_in_run": false, "what": "the three Generic6DOFJoint3D drive cases on the Box3D backend"},
+    {"gate": "R6-vulkan-software", "id": "vulkan-software-fixtures", "expected": 2, "what": "vulkan-core and vulkan-window-lifecycle"},
+    {"gate": "R6-vulkan-present-recovery", "id": "present-recovery-fixtures", "expected_by_platform": {"linux": 2, "windows": 4}, "seen_in_run": false, "what": "both fixtures with the layer failing presents; on Windows both again as the driver-failure case"},
+    {"gate": "R6-vulkan-resize-recreation", "id": "resize-recreation-fixture", "expected": 1, "seen_in_run": false, "what": "the resize fixture"},
+    {"gate": "R6-native-tests", "id": "native-test-programs", "expected": 10, "what": "native test programs"},
+    {"gate": "R6-readiness", "id": "readiness-checks", "expected": 8, "what": "readiness checks"},
+    {"gate": "R6-matrix", "id": "matrix-cells", "expected": 342, "what": "matrix cells"},
+    {"gate": "R7-wrapper-probe", "id": "wrapper-probe-checks", "expected": 32, "what": "wrapper probe checks"},
+    {"gate": "R7-project-cs-equal", "id": "project-cs-files", "expected": 30, "what": "C# files compared by bytes"},
+    {"gate": "R10-assets", "id": "release-asset-checks", "expected": 6, "what": "host paths, zip contents, provenance, SDK packages, notices and checksums, editors and templates"}
+  ]
+}

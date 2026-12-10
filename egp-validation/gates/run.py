@@ -9,7 +9,10 @@
 The launch file is private to the machine that owns the build environments (commands, scratch folder, the
 pre-test and post-test); this file and the registry carry no host name, container name or private path. A
 launch entry with a "gates" table is started gate by gate here, under the one host rule (tests/host_identity.py)
-and the one pass rule: exit 0, no ERROR line, and the count the data files under tests/expected/ name. A launch
+and the one pass rule: exit 0, no ERROR line, and the count the data files under tests/expected/ name. After each
+gate every text log written under the launch entry's "scan_roots" while it ran is read: any ERROR, WARNING,
+Vulkan Debug Report / validation or leak line fails the gate, unless the registry declares that exact line as the
+gate's expected output ("expected_lines": an injected fault or a control case, with its reason). A launch
 entry with only "command" hands the whole request to an older driver unchanged. Standard library only.
 """
 import argparse
@@ -43,7 +46,7 @@ def command_list(_args):
     return 0
 
 
-def expected_for(gate, host_kind="editor"):
+def expected_for(gate, host_kind="editor", platform=None):
     """Expected count of a gate from the data file its registry entry names; None when the entry names none."""
     source = gate.get("expected")
     if not source or "gate" not in source:
@@ -52,7 +55,14 @@ def expected_for(gate, host_kind="editor"):
     each = {}
     for row in data["rows"]:
         if row.get("gate") == source["gate"]:
-            each[row["id"]] = row["expected_by_host"][host_kind] if "expected_by_host" in row else row["expected"]
+            if "expected_by_host" in row:
+                each[row["id"]] = row["expected_by_host"][host_kind]
+            elif "expected_by_platform" in row:
+                if platform not in row["expected_by_platform"]:
+                    raise SystemExit(f"{source['from']}: row {row['id']} gives no count for platform {platform}")
+                each[row["id"]] = row["expected_by_platform"][platform]
+            else:
+                each[row["id"]] = row["expected"]
     if not each:
         raise SystemExit(f"{source['from']}: no row for gate {source['gate']}")
     return (len(each) if source.get("per") == "row" else sum(each.values())), each
@@ -78,6 +88,56 @@ def run_logged(command, log, cwd=None, timeout=None):
         except OSError as error:
             out.write(f"\nGATE COULD NOT START: {error}\n".encode())
             return 127
+
+
+# Lines no gate may leave in any log it writes (central log scan; the registry's expected_lines are the only exceptions).
+LOG_KINDS = [
+    ("ERROR", re.compile(r"^\s*(?:ERROR|FATAL|SCRIPT ERROR|USER ERROR|USER SCRIPT ERROR):|Unhandled exception|: error (?:CS|MSB|NU|NETSDK|CA|IDE)\d+")),
+    ("WARNING", re.compile(r"^\s*(?:WARNING|USER WARNING|USER SCRIPT WARNING):|: warning (?:CS|MSB|NU|NETSDK|CA|IDE)\d+")),
+    ("DEBUG-REPORT", re.compile(r"Vulkan Debug Report|Loader Message|Validation Error|VUID-")),
+    ("LEAK", re.compile(r"\bleaked\b|were never freed|still in use at exit|Pages in use exist at exit|Orphan StringName")),
+]
+LOG_ZERO = re.compile(r"\b(?:leaked|errors?|warnings?)[=: ]+0\b|\b0 (?:leaked|errors?|warnings?)\b", re.I)
+LOG_SUFFIXES = {".log", ".out", ".txt", ".err", ".stdout", ".stderr"}
+LOG_SKIP_DIRS = {"nuget", "obj", "bin", "packages", "dotnet-home", "feed", "runtime-packs", ".git"}
+
+
+def scan_logs(roots, since, skip_files=(), expected=(), exclude=None):
+    """Every ERROR / WARNING / Debug Report / leak line in text logs changed under roots since `since` (epoch seconds),
+    minus the declared expected lines. Returns ({kind: [(path, line)]}, files read)."""
+    import os
+    rules = [(e["kind"], re.compile(e["line"]), re.compile(e.get("path", ""))) for e in expected]
+    skip = {str(pathlib.Path(s)) for s in skip_files}
+    found, seen = {}, set()
+    for root in roots:
+        for folder, dirs, files in os.walk(root):
+            dirs[:] = [d for d in dirs if d.lower() not in LOG_SKIP_DIRS]
+            for name in files:
+                path = pathlib.Path(folder) / name
+                key = str(path)
+                if path.suffix.lower() not in LOG_SUFFIXES or key in seen or key in skip or name.endswith((".logscan.txt", ".fail.txt")):
+                    continue
+                if exclude and re.search(exclude, key.replace("\\", "/")):
+                    continue
+                try:
+                    if path.stat().st_mtime < since:
+                        continue
+                    seen.add(key)
+                    with open(path, encoding="utf-8", errors="replace") as handle:
+                        for line in handle:
+                            line = line.rstrip("\r\n")
+                            if LOG_ZERO.search(line):
+                                continue
+                            kind = next((k for k, pattern in LOG_KINDS if pattern.search(line)), None)
+                            if not kind:
+                                continue
+                            slash = key.replace("\\", "/")
+                            if any(k == kind and lp.search(line) and pp.search(slash) for k, lp, pp in rules):
+                                continue
+                            found.setdefault(kind, []).append((key, line))
+                except OSError:
+                    continue
+    return found, len(seen)
 
 
 def judge(gate, spec, exit_code, text, expected):
@@ -142,7 +202,12 @@ def command_run(args):
         return 2
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
     run_dir = scratch / f"gates-{args.tag}-{args.mode}-{stamp}"
-    run_dir.mkdir(parents=True)
+    for n in range(2, 100):   # two runs started in the same second get their own folders
+        try:
+            run_dir.mkdir(parents=True)
+            break
+        except FileExistsError:
+            run_dir = scratch / f"gates-{args.tag}-{args.mode}-{stamp}-{n}"
     values.update(host=str(pathlib.Path(args.host).resolve()), scratch=str(run_dir), build=f"{args.tag} {args.platform} {args.mode}")
     cwd = entry.get("cwd") or None
 
@@ -164,13 +229,30 @@ def command_run(args):
             rows.append(format_row(gate_id, args.platform, args.mode, values["build"], "", "NOT RUN", "", f"the registry runs this gate in {', '.join(gate['modes'])} only"))
             failed += 1
             continue
-        expected, each = expected_for(gate, spec.get("host_kind", "editor"))
+        expected, each = expected_for(gate, spec.get("host_kind", "editor"), args.platform)
         gate_values = dict(values, gate=gate_id, expected="" if expected is None else str(expected))
         log = run_dir / f"{gate_id}-{args.mode}.out"
+        import time
+        since = time.time()   # file systems here keep sub-second times; earlier gates' last writes stay out
         code = run_logged(fill(spec["command"], gate_values), log, cwd, spec.get("timeout", entry.get("timeout", 3600)))
         result, count, reason = judge(gate, spec, code, log.read_text(encoding="utf-8", errors="replace"), expected)
+        roots = [fill([r], gate_values)[0] for r in entry.get("scan_roots", [])]
+        if not roots:
+            logs, read, scan_reason = {}, 0, "the launch entry names no scan_roots: the gate's logs were not read"
+        else:
+            logs, read = scan_logs(roots, since, (), gate.get("expected_lines", []), entry.get("scan_exclude"))
+            scan_reason = "" if read else "no log file was read under scan_roots"
+            scan_reason += "; ".join(f"{len(v)} {k} line(s) in its logs, first: {pathlib.Path(v[0][0]).name}: {v[0][1][:120]}" for k, v in logs.items())
+            with open(run_dir / f"{gate_id}-{args.mode}.logscan.txt", "w", encoding="utf-8", newline="\n") as out:
+                out.write(f"log scan: {read} file(s) under {', '.join(roots)}\n")
+                for k, v in logs.items():
+                    for path, line in v:
+                        out.write(f"{k}\t{path}\t{line}\n")
+        if scan_reason:
+            result = "FAIL"
+            reason = "; ".join(x for x in (reason, scan_reason) if x)
         failed += result != "PASS"
-        note = reason or "exit 0, no ERROR line"
+        note = reason or f"exit 0, no ERROR line; logs: {read} file(s), 0 ERROR/WARNING/Debug Report/leak lines"
         if result != "PASS":
             (run_dir / f"{gate_id}-{args.mode}.fail.txt").write_text(reason + "\n", encoding="utf-8")
         rows.append(format_row(gate_id, args.platform, args.mode, values["build"], count, result, str(log), f"{note}; host {facts['name']} as {facts['user']}"))
