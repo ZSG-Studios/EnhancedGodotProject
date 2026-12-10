@@ -1,0 +1,75 @@
+{
+ "JetBrains.Lifetimes/2024.3.0": {
+  "repository": "https://github.com/JetBrains/rd",
+  "commit": "485d95243f0cf99cdc6a357a51dad80216ce8828",
+  "path": "LICENSE",
+  "url": "https://raw.githubusercontent.com/JetBrains/rd/485d95243f0cf99cdc6a357a51dad80216ce8828/LICENSE",
+  "file": "upstream-licenses/JetBrains__rd@485d95243f0c.LICENSE",
+  "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+  "bytes": 11357
+ },
+ "JetBrains.RdFramework/2024.3.0": {
+  "repository": "https://github.com/JetBrains/rd",
+  "commit": "485d95243f0cf99cdc6a357a51dad80216ce8828",
+  "path": "LICENSE",
+  "url": "https://raw.githubusercontent.com/JetBrains/rd/485d95243f0cf99cdc6a357a51dad80216ce8828/LICENSE",
+  "file": "upstream-licenses/JetBrains__rd@485d95243f0c.LICENSE",
+  "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+  "bytes": 11357
+ },
+ "Microsoft.Build.Locator/1.6.10": {
+  "repository": "https://github.com/microsoft/MSBuildLocator",
+  "commit": "e0281df33274ac3c3e22acc9b07dcb4b31d57dc0",
+  "path": "LICENSE",
+  "url": "https://raw.githubusercontent.com/microsoft/MSBuildLocator/e0281df33274ac3c3e22acc9b07dcb4b31d57dc0/LICENSE",
+  "file": "upstream-licenses/microsoft__MSBuildLocator@e0281df33274.LICENSE",
+  "sha256": "990b71168a54194e2c0414bedfc3702b62cd0ae57a06240d874eb95ea8a81f69",
+  "bytes": 1183
+ },
+ "Microsoft.CodeAnalysis.CSharp/4.11.0": {
+  "repository": "https://github.com/dotnet/roslyn",
+  "commit": "5e3a11e2e7f952da93f9d35bd63a2fa181c0608b",
+  "path": "License.txt",
+  "url": "https://raw.githubusercontent.com/dotnet/roslyn/5e3a11e2e7f952da93f9d35bd63a2fa181c0608b/License.txt",
+  "file": "upstream-licenses/dotnet__roslyn@5e3a11e2e7f9.License.txt",
+  "sha256": "ae48df11a335dc1a615f4f938b69cba73bcf4485c4f97af49b38efb0f216353b",
+  "bytes": 1115
+ },
+ "Microsoft.CodeAnalysis.Common/4.11.0": {
+  "repository": "https://github.com/dotnet/roslyn",
+  "commit": "5e3a11e2e7f952da93f9d35bd63a2fa181c0608b",
+  "path": "License.txt",
+  "url": "https://raw.githubusercontent.com/dotnet/roslyn/5e3a11e2e7f952da93f9d35bd63a2fa181c0608b/License.txt",
+  "file": "upstream-licenses/dotnet__roslyn@5e3a11e2e7f9.License.txt",
+  "sha256": "ae48df11a335dc1a615f4f938b69cba73bcf4485c4f97af49b38efb0f216353b",
+  "bytes": 1115
+ },
+ "Microsoft.VisualStudio.SolutionPersistence/1.0.52": {
+  "repository": "https://github.com/microsoft/vs-solutionpersistence",
+  "commit": "19c3ca7dc997dba2b3a86f6c666e9f717f34c8fe",
+  "path": "LICENSE",
+  "url": "https://raw.githubusercontent.com/microsoft/vs-solutionpersistence/19c3ca7dc997dba2b3a86f6c666e9f717f34c8fe/LICENSE",
+  "file": "upstream-licenses/microsoft__vs-solutionpersistence@19c3ca7dc997.LICENSE",
+  "sha256": "b5cb7ff7859e7d282d98fc43ab081b0dda5dc659dc3385cf65740c759a7e6a6c",
+  "bytes": 1083
+ },
+ "NuGet.Frameworks/6.12.1": {
+  "repository": "https://github.com/NuGet/NuGet.Client",
+  "commit": "aa7eb9987d28e7169cfabfa484f2fdd22d2b91d2",
+  "path": "LICENSE.txt",
+  "url": "https://raw.githubusercontent.com/NuGet/NuGet.Client/aa7eb9987d28e7169cfabfa484f2fdd22d2b91d2/LICENSE.txt",
+  "file": "upstream-licenses/NuGet__NuGet.Client@aa7eb9987d28.LICENSE.txt",
+  "sha256": "f1e3c903178e459ebd0c25d2dc65ebf11163c0a0d3ae46690943dffd5813040e",
+  "bytes": 594
+ },
+ "JetBrains.Rider.PathLocator/1.0.12": {
+  "repository": "https://github.com/JetBrains/resharper-unity",
+  "commit": "49269b3aa51a41747376d47f8d2eb92e59772e04",
+  "path": "license.txt",
+  "url": "https://raw.githubusercontent.com/JetBrains/resharper-unity/49269b3aa51a41747376d47f8d2eb92e59772e04/license.txt",
+  "file": "upstream-licenses/JetBrains__resharper-unity@49269b3aa51a.license.txt",
+  "sha256": "aa42516d5d05b73713a8c75f141ed90fbc9f03ec818882b5e4e0abd921665232",
+  "bytes": 11364,
+  "note": "The nuspec names commit b8291389c53fbc4c035fab962083c925230c81a5, which the public repository does not contain, and no tag matches 1.0.12. This is the license file at the default branch head (master) on 2026-12-09."
+ }
+}
