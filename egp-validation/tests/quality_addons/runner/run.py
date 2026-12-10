@@ -15,6 +15,29 @@ import sys
 from xml.sax.saxutils import escape
 
 
+def pathmap(root, mapped, seen=()):
+    """PathMap pairs for one build root. Roslyn matches prefixes ordinally, while Windows tools
+    may spell the root in another case or with the other separator than the resolved path:
+    map the given, absolute and resolved spellings and every spelling seen in argv/cwd."""
+    spellings = {str(root), os.path.abspath(root), str(Path(root).resolve())}
+    if os.name == "nt":
+        keys = {s.rstrip("/\\").replace("/", "\\").lower() for s in spellings}
+        for value in seen:
+            value = str(value)
+            for part in {value, value.split("=", 1)[-1]}:
+                part = part.strip('"')
+                norm = part.replace("/", "\\").lower()
+                for key in keys:
+                    if norm.startswith(key) and (len(norm) == len(key) or norm[len(key)] == "\\"):
+                        spellings.add(part[:len(key)])
+        spellings |= {s[0].swapcase() + s[1:] for s in spellings if s[1:2] == ":"}
+        spellings |= {s.replace("\\", "/") for s in spellings} | {s.replace("/", "\\") for s in spellings}
+    pairs = [s.rstrip("/\\") + "=" + mapped for s in sorted(spellings)]
+    if any("," in pair or ";" in pair for pair in pairs):
+        raise RuntimeError("Deterministic PathMap roots must not contain ',' or ';'")
+    return ",".join(pairs)
+
+
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -156,7 +179,7 @@ def main():
         record["box2d_probe_library"] = {"path": str(candidates[0]), "sha256": digest(candidates[0]),
                                          "producer": str(args.box2d_library.resolve())}
     # Deterministic C# outputs: MSBuild reads these as properties; no build-host paths in assemblies.
-    env.update(Deterministic="true", ContinuousIntegrationBuild="true", PathMap=str(project.resolve()) + "=/_/")
+    env.update(Deterministic="true", ContinuousIntegrationBuild="true", PathMap=pathmap(project, "/_/", sys.argv[1:] + [os.getcwd()]))
     commands = [("build", [str(args.dotnet), "build", str(project / "QualityAddons.csproj"), "-m:32", "--nologo",
                           "--disable-build-servers", "-p:UseSharedCompilation=false", "-p:NuGetAudit=false"]),
                 ("import", [str(args.editor), "--headless", "--rendering-method", "dummy", "--rendering-driver", "dummy",
