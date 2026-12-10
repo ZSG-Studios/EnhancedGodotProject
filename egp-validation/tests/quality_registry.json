@@ -757,6 +757,98 @@
         ]
       },
       "env": {}
+    },
+    {
+      "id": "managed-quit-crash",
+      "owner": "EGP-Core",
+      "kind": "product-runtime-gate",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-I",
+        "-B",
+        "{source}/egp-validation/quit-crash-check/run.py",
+        "--editor",
+        "{artifact:editor}",
+        "--feed",
+        "{artifact:sdk-feed}",
+        "--dotnet",
+        "{dotnet}",
+        "--output",
+        "{output}/run",
+        "--host",
+        "{host}"
+      ],
+      "inputs": [
+        "egp-validation/quit-crash-check/run.py",
+        "egp-validation/tests/editor_check.py",
+        "egp-validation/tests/host_identity.py",
+        "egp-validation/tests/process_group.py",
+        "egp-validation/quit-crash-check/project.godot",
+        "egp-validation/quit-crash-check/main.tscn",
+        "egp-validation/quit-crash-check/QuitCrashCheck.cs",
+        "egp-validation/quit-crash-check/QuitCrashCheck.csproj"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "dotnet"
+        ],
+        "artifacts": [
+          "editor",
+          "sdk-feed"
+        ]
+      },
+      "env": {}
+    },
+    {
+      "id": "managed-new-project",
+      "owner": "EGP-Core",
+      "kind": "product-runtime-gate",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-I",
+        "-B",
+        "{source}/egp-validation/new-project-check/run.py",
+        "--editor",
+        "{artifact:editor}",
+        "--feed",
+        "{artifact:sdk-feed}",
+        "--dotnet",
+        "{dotnet}",
+        "--output",
+        "{output}/run",
+        "--host",
+        "{host}"
+      ],
+      "inputs": [
+        "egp-validation/new-project-check/run.py",
+        "egp-validation/tests/editor_check.py",
+        "egp-validation/tests/host_identity.py",
+        "egp-validation/tests/process_group.py",
+        "egp-validation/new-project-check/project.godot",
+        "egp-validation/new-project-check/main.tscn",
+        "egp-validation/new-project-check/Hello.cs",
+        "egp-validation/new-project-check/FirstProject.csproj"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "dotnet"
+        ],
+        "artifacts": [
+          "editor",
+          "sdk-feed"
+        ]
+      },
+      "env": {}
     }
   ]
 }
