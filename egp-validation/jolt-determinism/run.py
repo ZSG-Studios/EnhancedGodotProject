@@ -11,6 +11,11 @@ with no fallback to the dummy server and no ERROR line. Every run must write a c
 and every run's file must equal the first, step by step. The first run's file is kept as
 <output>/hashes.txt; compare.py holds the Windows file against the Linux file. Headless, dummy
 renderer: no window. Exit 0 means pass.
+
+For the gate runner (gates/registry.json, R6-jolt-determinism-steps) the summary ends with
+"<passed> of <total> passed": the import, each run and the same-file check, so <repeats> + 2 in all.
+A pass also prints "HASH EGP_JOLT_STEPS_FILE <sha256 of hashes.txt>"; the parity step compares it
+across platforms, and compare.py names the first step where two files differ.
 """
 import hashlib
 import re
@@ -103,7 +108,14 @@ def body(args):
             shutil.copyfile(files[0][1], kept)
             final = compare.parse(first, 'run-1')[1][-1][1]['all']
             check.say('PASS  same hashes in %d runs, %d steps' % (args.repeats, args.steps))
-            check.say('EGP_JOLT_DET_FILE %s sha256=%s final=%s' % (kept, hashlib.sha256(kept.read_bytes()).hexdigest(), final))
+            digest = hashlib.sha256(kept.read_bytes()).hexdigest()
+            check.say('EGP_JOLT_DET_FILE %s sha256=%s final=%s' % (kept, digest, final))
+            check.say('HASH EGP_JOLT_STEPS_FILE %s' % digest)
+    else:
+        check.say('FAIL  same hashes: not compared, only %d of the %d runs passed' % (len(files), args.repeats))
+        failures += 1
+    total = args.repeats + 2
+    check.say('%d of %d passed' % (total - min(failures, total), total))
     return check.finish(failures == 0, '%d failures, %d runs + import' % (failures, args.repeats))
 
 

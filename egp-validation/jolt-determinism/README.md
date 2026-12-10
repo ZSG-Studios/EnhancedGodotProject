@@ -42,3 +42,7 @@ The engine test binary's single hashes (`EGP_JOLT2D_MATH_HASH`, `EGP_JOLT3D_TDET
 gate `R6-jolt-determinism`) and the final hash of `physics-2d` T-DET stay as they are. This fixture
 adds 3D, joints, areas and casts, and finds the first step that differs. `test_run.py` tests the
 verdict and the comparison without an editor.
+
+Gate `R6-jolt-determinism-steps` (release, `gates/registry.json`) runs `run.py` on both platforms. Its
+summary ends with `4 of 4 passed` and `HASH EGP_JOLT_STEPS_FILE <sha256 of hashes.txt>`. The parity step
+fails when the two platforms' values differ; `compare.py` then names the step.

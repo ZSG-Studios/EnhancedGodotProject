@@ -11,6 +11,7 @@
     {"gate": "R6-doctests", "id": "doctest-cases", "expected": 1389, "what": "doctest test cases of the engine test binary in the dummy pass"},
     {"gate": "R6-doctests-vulkan", "id": "doctest-vulkan-cases", "expected": 5, "what": "RenderingDevice doctest cases on Mesa lavapipe"},
     {"gate": "R6-jolt-determinism", "id": "jolt-determinism-hashes", "expected": 2, "what": "determinism hashes the engine test binary prints once each: EGP_JOLT2D_MATH_HASH and EGP_JOLT3D_TDET_STATE_HASH"},
+    {"gate": "R6-jolt-determinism-steps", "id": "jolt-determinism-steps-checks", "expected": 4, "seen_in_run": false, "what": "the import, two runs and the same-file check of the per-step determinism fixture"},
     {"gate": "R6-doctests-box3d", "id": "doctest-box3d-cases", "expected": 3, "seen_in_run": false, "what": "the three Generic6DOFJoint3D drive cases on the Box3D backend"},
     {"gate": "R6-vulkan-software", "id": "vulkan-software-fixtures", "expected": 2, "what": "vulkan-core and vulkan-window-lifecycle"},
     {"gate": "R6-vulkan-present-recovery", "id": "present-recovery-fixtures", "expected_by_platform": {"linux": 2, "windows": 4}, "seen_in_run": false, "what": "both fixtures with the layer failing presents; on Windows both again as the driver-failure case"},
