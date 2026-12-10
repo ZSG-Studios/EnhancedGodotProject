@@ -89,11 +89,12 @@ def fill(cache, sources):
             continue
         os.replace(staged, target)
         copied += 1
-    print(f"fill: {kept} already cached, {copied} copied, {len(missing)} not found on this host, {len(refused)} refused")
     for line in refused:
         print("REFUSED " + line)
     for name in missing:
         print("MISSING " + name)
+    # The summary comes last, so a caller that keeps only the final line still gets the counts.
+    print(f"fill: {kept} already cached, {copied} copied, {len(missing)} not found on this host, {len(refused)} refused")
     return 1 if refused else 0
 
 

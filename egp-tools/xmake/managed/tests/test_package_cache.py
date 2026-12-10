@@ -62,6 +62,7 @@ class PackageCache(unittest.TestCase):
         self.assertEqual(code, 0, text)
         self.assertIn("2 copied", text)
         self.assertIn("MISSING test.only.1.0.0.nupkg", text)
+        self.assertTrue(text.splitlines()[-1].startswith("fill: 0 already cached, 2 copied"), text)
         code, text = self.call("check", "--cache", str(self.cache))
         self.assertEqual(code, 0, text)
         self.assertTrue(text.startswith("PASS 2/2 build"), text)
