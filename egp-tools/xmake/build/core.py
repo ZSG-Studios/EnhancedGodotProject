@@ -207,6 +207,32 @@ class Build:
         digest = receipts.sha256(native)
         return [p for p in self.bundles(out, mode) if receipts.sha256(p) == digest]
 
+    def build_bundle(self, out, mode):
+        """The editor of the bundle the newest OK full build of this mode used: the "bundle:" line its receipt
+        names, if that bundle still holds this build's editor. A receipt without the line (older driver) counts
+        only when exactly one bundle holds the editor. None when neither gives one bundle."""
+        current = self.current_bundles(out, mode)
+        try:
+            text = self.cold_receipt(mode).read_text(encoding="utf-8", errors="replace")
+        except SystemExit:
+            return None
+        named = re.search(r"^bundle: (.+?)\s*$", text, re.M)
+        if named:
+            path = Path(named.group(1))
+            return next((p for p in current if p.resolve() == path.resolve()), None)
+        return current[0] if len(current) == 1 else None
+
+    @staticmethod
+    def reported_bundle(log):
+        """The editor path in the last JSON line bundle.py printed to the stage log, or None."""
+        for line in reversed(log.read_text(encoding="utf-8", errors="replace").splitlines()):
+            if line.startswith('{"bundle": '):
+                try:
+                    return Path(json.loads(line)["editor"])
+                except (ValueError, KeyError):
+                    return None
+        return None
+
     def expected_version_prefix(self):
         text = (self.src / "egp-engine" / "version.py").read_text(encoding="utf-8")
         major, minor = (re.search(rf"^{key}\s*=\s*(\d+)", text, re.M).group(1) for key in ("major", "minor"))
@@ -366,16 +392,22 @@ class Build:
         receipt.ok("sdk")
 
         receipt.step("bundle")
-        self.run(receipt, env, [sys.executable, "egp-tools/xmake/packaging/bundle.py", "--root", self.src,
-                                "--editor", native, *self.p.bundle_arguments(native.parent),
-                                "--managed-out", managed / "managed", "--platform", self.p.NAME, "--arch",
-                                self.p.ARCH, "--mode", mode, "--data-root", out / ".egp-data", "--allow-baseline"])
+        code = self.run(receipt, env, [sys.executable, "egp-tools/xmake/packaging/bundle.py", "--root", self.src,
+                                       "--editor", native, *self.p.bundle_arguments(native.parent),
+                                       "--managed-out", managed / "managed", "--platform", self.p.NAME, "--arch",
+                                       self.p.ARCH, "--mode", mode, "--data-root", out / ".egp-data", "--allow-baseline"])
+        self.need(receipt, "bundle", code == 0, f"bundle.py exit code {code}")
+        # The bundle is the one bundle.py reports. Another bundle may hold the same editor bytes: a cached build
+        # whose editor did not change still gets a new bundle when other bundle inputs did, and the earlier one stays.
+        reported = self.reported_bundle(receipt.log)
         bundles = self.current_bundles(out, mode)
-        self.need(receipt, "bundle", len(bundles) == 1,
-                  f"expected one editor bundle of this build's editor, found {len(bundles)} of {len(self.bundles(out, mode))}")
+        reported = next((p for p in bundles if reported is not None and p.resolve() == reported.resolve()), reported)
+        self.need(receipt, "bundle", reported is not None and reported in bundles,
+                  f"bundle.py reported {reported}, which is not one of the {len(bundles)} bundles holding this build's editor")
+        receipt.add(f"bundle: {reported}")
         receipt.ok("bundle")
 
-        self.addon_steps(receipt, env, out, mode, count, bundles[0])
+        self.addon_steps(receipt, env, out, mode, count, reported)
 
         # The addon pass packs the SDK packages again; keep the cold ones so they can be compared later.
         keep = Path(str(receipt.path).replace(".receipt.txt", ".cold-feed"))
@@ -383,7 +415,7 @@ class Build:
         for package in sorted(feed.glob("*.nupkg")):
             shutil.copy2(package, keep / package.name)
         receipt.add(f"cold feed copy: {keep} ({len(list(keep.iterdir()))} packages, the bytes of the feed lines below)")
-        self.finish(receipt, env, out, mode, native, bundles[0])
+        self.finish(receipt, env, out, mode, native, reported)
         return receipt.path
 
     def cold_or_incremental(self, out, used):
@@ -421,10 +453,9 @@ class Build:
         out = self.roots[mode]
         cold = self.cold_receipt(mode)
         native = self.p.editor_files(self.engine_bin(out, mode))[0]
-        bundles = self.current_bundles(out, mode)
-        if len(bundles) != 1:
-            raise SystemExit(f"expected exactly one editor bundle of {native} under {self.managed(out, mode) / 'editor'}")
-        bundle = bundles[0]
+        bundle = self.build_bundle(out, mode)
+        if bundle is None:
+            raise SystemExit(f"no editor bundle of {native} named by the {mode} build's receipt under {self.managed(out, mode) / 'editor'}")
         env, jobs = self.env(out), self.jobs(mode)
         receipt = self.open_receipt(f"full-{mode}", "EGP full build receipt", out, mode, "addons-rerun", env, jobs)
         receipt.add(f"cold receipt: {cold}")
@@ -568,14 +599,14 @@ class Build:
         """Builds every native test program with the configuration of the addon pass. Every target is tried,
         so one that does not build does not hide the others; the stage passes only when all were built."""
         out = self.roots[mode]
-        bundles = self.current_bundles(out, mode)
-        if len(bundles) != 1:
-            raise SystemExit(f"native tests need the finished {mode} build: no single editor bundle of its editor under {out}")
+        bundle = self.build_bundle(out, mode)
+        if bundle is None:
+            raise SystemExit(f"native tests need the finished {mode} build: no editor bundle named by its receipt under {out}")
         env, jobs = self.env(out), self.jobs(mode)
         receipt = self.open_receipt(f"native-tests-{mode}", "EGP native test programs receipt", out, mode, "no", env, jobs)
         self.preflight(receipt, env, out)
         receipt.step("configure")
-        self.need(receipt, "configure", self.xmake_configure(receipt, env, out, mode, f"--egp_editor={bundles[0]}") == 0)
+        self.need(receipt, "configure", self.xmake_configure(receipt, env, out, mode, f"--egp_editor={bundle}") == 0)
         # The validation targets build under the configured generated root (--egp_generated_root=<out>/.egp-data),
         # never in the source checkout, so two runs in one checkout cannot share or overwrite them.
         folders = [out / ".egp-data" / "build" / "xmake" / self.p.NAME / self.p.ARCH / mode / "validation"]
@@ -712,8 +743,8 @@ class Build:
         # sha256 is written beside it and checked where it is read.
         receipt.step("transport")
         release = self.managed(self.roots["release"], "release")
-        current = self.current_bundles(self.roots["release"], "release")
-        bundles = sorted(current[0].parent.parent.rglob("bundle-receipt.json")) if len(current) == 1 else current
+        current = self.build_bundle(self.roots["release"], "release")
+        bundles = sorted(current.parent.parent.rglob("bundle-receipt.json")) if current is not None else []
         self.need(receipt, "transport", len(bundles) == 1, f"expected one release bundle receipt, found {bundles}")
         carried = {"receipts/cold-release.receipt.txt": self.cold_receipt("release"),
                    "receipts/templates.receipt.txt": inputs["templates"],

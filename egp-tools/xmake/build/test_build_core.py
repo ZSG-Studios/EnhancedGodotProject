@@ -38,6 +38,18 @@ class FakePlatform:
 
 
 class AdapterTests(unittest.TestCase):
+    def test_the_bundle_is_the_one_bundle_py_reports(self):
+        # A cached build whose editor did not change can leave two bundles with the same editor bytes;
+        # the driver takes the editor path from bundle.py's last JSON line, not the only matching bundle.
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "stage.log"
+            log.write_text('$ bundle.py\n{"bundle": "/o/a", "editor": "/o/a/bin/godot"}\nnoise\n'
+                           '{"bundle": "/o/b", "editor": "/o/b/bin/godot", "receipt": "/o/b/r"}\nbundle done\n',
+                           encoding="utf-8")
+            self.assertEqual(core.Build.reported_bundle(log), Path("/o/b/bin/godot"))
+            log.write_text("$ bundle.py\nTraceback\n", encoding="utf-8")
+            self.assertIsNone(core.Build.reported_bundle(log))
+
     def test_both_adapters_provide_the_same_interface(self):
         for module in (platform_linux, platform_windows):
             for name in ADAPTER_NAMES:
