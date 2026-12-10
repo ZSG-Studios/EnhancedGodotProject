@@ -1,8 +1,8 @@
 # Actual managed Array disposal regression
 
 `ArrayDisposeProbe.cs` is the actual Godot scene leaf. `run.py` is its maintained
-runner. The runner creates a fresh owned project/runtime under build-host Fedora
-`.egp-data`, consumes hash-qualified received bundles, and either reuses an exact
+runner. The runner creates a fresh owned project/runtime under the `.egp-data` of
+the Dev-Linux or Dev-Windows container, consumes hash-qualified received bundles, and either reuses an exact
 compiled probe project or compiles the probe once. It never builds an SDK/native
 engine or changes an input bundle, source tree or sealed SDK. Windows execution
 uses the same runner: a timed-out child is stopped with its whole tree by
@@ -18,7 +18,8 @@ python3 -I -B egp-validation/managed-array-dispose/run.py \
 
 The expected request SHA is optional only when a parent broker/quality registry
 already pins the request artifact independently. The runner always records and
-rechecks raw request bytes. The host is the build home declared by `--host` (see `tests/host_identity.py`);
+rechecks raw request bytes. The host is the build home declared by `--host` (see `tests/host_identity.py`); `<root>` is the
+`root` it declares, `/work` in Dev-Linux;
 request and output lie under its root, and the output must be fresh and contain `.egp-data`.
 
 ## Request inputs
@@ -127,7 +128,7 @@ after terminal. Failed output and logs remain in place for its owner.
 This is a sequential Array/native/tracker lifetime regression. It does not claim
 concurrent disposal safety, final native allocation/refcount instrumentation,
 SDK package/native producer provenance, GPU behavior or broader release acceptance.
-Compilation/runtime executions belong on the named build host under an explicit
+Compilation/runtime executions belong in the Dev-Linux or Dev-Windows container under an explicit
 coordinator-owned frozen request. Registry integration belongs to its owner;
 this leaf does not edit a registry or authorize a run by being present.
 
