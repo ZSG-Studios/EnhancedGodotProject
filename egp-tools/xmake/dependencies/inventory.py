@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Explicit maintainer inventory refresh. Does not acquire sources or change pins."""
+"""Explicit maintainer inventory refresh. Does not acquire sources or change pins.
+
+    inventory.py                     refresh every row from the working tree (a build host's checkout)
+    inventory.py --engine-rev REV    refresh only the engine-* rows from egp-engine's Git objects at REV, byte-exact
+                                     on any checkout (this PC converts line endings in the working tree); the other
+                                     rows and sections are kept as reviewed
+"""
+import argparse
 import hashlib
 import json
 import os
@@ -64,6 +71,101 @@ def engine_inventory_receipt(source, relative):
     return {'sha256':digest.hexdigest(), 'files':files}, metadata
 
 
+def git_tree_files(engine, rev, prefix):
+    """{path: (kind, bytes)} for every blob under prefix at rev; a symlink's bytes are its target, as os.readlink."""
+    listing = subprocess.run(['git', '--no-optional-locks', '-C', str(engine), 'ls-tree', '-r', '-z', '--full-tree', rev, prefix],
+                             capture_output=True, check=True).stdout
+    rows = []
+    for record in listing.split(b'\0'):
+        if not record:
+            continue
+        meta, _, name = record.partition(b'\t')
+        mode, kind, object_id = meta.split()
+        if kind != b'blob':
+            raise ValueError('unsupported tree entry under ' + prefix + ': ' + name.decode() + ' (' + kind.decode() + ')')
+        rows.append((name.decode(), 'symlink' if mode == b'120000' else 'file', object_id.decode()))
+    batch = subprocess.run(['git', '--no-optional-locks', '-C', str(engine), 'cat-file', '--batch'],
+                           input=''.join(oid + '\n' for _, _, oid in rows).encode(), capture_output=True, check=True).stdout
+    files, offset = {}, 0
+    for name, kind, object_id in rows:
+        end = batch.index(b'\n', offset)
+        header = batch[offset:end].split()
+        if header[0].decode() != object_id:
+            raise ValueError('git cat-file returned ' + header[0].decode() + ' for ' + object_id)
+        size = int(header[2])
+        files[name] = (kind, batch[end + 1:end + 1 + size])
+        offset = end + 1 + size + 1
+    return files
+
+
+def walk_receipt(files):
+    """source_receipt over {relative path: (kind, sha256)}, in os.walk order: a folder's sorted files, then its
+    sorted subfolders."""
+    tree = {}
+    for rel, value in files.items():
+        node = tree
+        *folders, name = rel.split('/')
+        for folder in folders:
+            node = node.setdefault(folder + '/', {})
+        node[name] = value
+    digest, ordered = hashlib.sha256(), []
+    def visit(node, base):
+        for name in sorted(n for n in node if not n.endswith('/')):
+            kind, sha = node[name]
+            rel = base + name
+            digest.update(f'{kind}\0{rel}\0{sha}\n'.encode())
+            ordered.append({'path': rel, 'sha256': sha, 'kind': kind})
+        for name in sorted(n[:-1] for n in node if n.endswith('/')):
+            visit(node[name + '/'], base + name + '/')
+    visit(tree, '')
+    return {'sha256': digest.hexdigest(), 'files': ordered}
+
+
+def engine_rows_at(root, rev, reviewed_libraries):
+    """The engine-* rows from egp-engine's Git objects at rev, as main() builds them from the working tree. The
+    one generated file (icudata.gen.h) is not in Git: its reviewed hash is carried into raw_source_sha256."""
+    engine = root / 'egp-engine'
+    readme = subprocess.run(['git', '-C', str(engine), 'show', rev + ':thirdparty/README.md'],
+                            capture_output=True, check=True).stdout.decode()
+    sections = {}
+    for section in readme.split('\n## ')[1:]:
+        name, _, body = section.partition('\n')
+        sections[name.strip()] = body
+    blobs = git_tree_files(engine, rev, 'thirdparty/')
+    folders = {}
+    for name, (kind, data) in blobs.items():
+        parts = name.split('/')
+        if len(parts) > 2:
+            folders.setdefault(parts[1], {})['/'.join(parts[2:])] = (kind, hashlib.sha256(data).hexdigest())
+    rows = []
+    for folder in sorted(folders):
+        relative = 'egp-engine/thirdparty/' + folder
+        files = folders[folder]
+        receipt = walk_receipt(files)
+        reviewed = reviewed_libraries.get('engine-' + folder, {})
+        generated = {}
+        if reviewed.get('excluded_generated_files'):
+            extra = {row['path'][len(relative) + 1:]: (row['kind'], row['sha256']) for row in reviewed['excluded_generated_files']}
+            generated = {'raw_source_sha256': walk_receipt({**files, **extra})['sha256'],
+                         'excluded_generated_files': reviewed['excluded_generated_files']}
+        text = sections.get(folder, '')
+        patches = sorted(rel for rel in files if rel.endswith('.patch'))
+        rows.append({'id': 'engine-' + folder, 'owner': 'vendor', 'source': relative,
+            'source_sha256': receipt['sha256'], 'file_count': len(receipt['files']),
+            **generated,
+            'declared_upstream': re.findall(r'^- Upstream: (.*)$', text, re.M),
+            'declared_version': re.findall(r'^- Version: (.*)$', text, re.M),
+            'backend': 'embedded-source' if 'CMakeLists.txt' not in files else 'cmake-available',
+            'integration_owner': 'EGP-WORKER-1 engine native graph',
+            'patches': [{'path': relative + '/' + rel, 'sha256': files[rel][1]} for rel in patches],
+            'patch_notes': text[text.index('Patches:'):] if 'Patches:' in text else '',
+            'revision': None, 'error': 'no vendor .git marker; content hash is a local source receipt, not published provenance'})
+    for entry in rows:
+        observed = {'sha256': entry['source_sha256'], 'files': [None] * entry['file_count']}
+        retain_reviewed_identity(entry, observed, reviewed_libraries.get(entry['id']))
+    return rows
+
+
 def publish_inventory(output, result):
     """Commit complete JSON beside its predecessor; never truncate reviewed data."""
     mode = stat.S_IMODE(output.stat().st_mode)
@@ -84,11 +186,24 @@ def publish_inventory(output, result):
             temporary.unlink(missing_ok=True)
 
 
-def main():
+def main(argv=()):
+    parser=argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--engine-rev')
+    args=parser.parse_args(list(argv))
     root=Path(__file__).resolve().parents[3]
     output=Path(__file__).parent/'inventory.json'
     reviewed=json.loads(output.read_text())
     reviewed_libraries={row['id']:row for row in reviewed['libraries']}
+    if args.engine_rev:
+        engine_rows=engine_rows_at(root, args.engine_rev, reviewed_libraries)
+        kept=[row for row in reviewed['libraries'] if not row['id'].startswith('engine-')]
+        old={row['id']:row for row in reviewed['libraries'] if row['id'].startswith('engine-')}
+        new={row['id']:row for row in engine_rows}
+        changed=sorted(i for i in new.keys() & old.keys() if new[i]!=old[i])
+        publish_inventory(output, dict(reviewed, libraries=engine_rows+kept))
+        print(f"engine rows at {args.engine_rev}: {len(engine_rows)}; changed {len(changed)}, added {sorted(new.keys()-old.keys())}, "
+              f"dropped {sorted(old.keys()-new.keys())}; other rows kept as reviewed -> {output}")
+        return
     readme=(root/'egp-engine/thirdparty/README.md').read_text()
     sections={}
     for section in readme.split('\n## ')[1:]:
@@ -151,4 +266,4 @@ def main():
     print(f'{len(libraries)} vendor source receipts -> {output}')
 
 
-if __name__=='__main__': main()
+if __name__=='__main__': main(sys.argv[1:])

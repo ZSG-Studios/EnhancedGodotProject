@@ -264,5 +264,41 @@ class RefreshTests(unittest.TestCase):
             self.assertEqual(output.read_bytes(), before)
 
 
+class EngineRevisionTests(unittest.TestCase):
+    """--engine-rev reads egp-engine's Git objects; its receipt equals source_receipt of the same tree on disk."""
+    def git(self, cwd, *argv):
+        import subprocess
+        return subprocess.run(['git', '-c', 'core.autocrlf=false', *argv], cwd=cwd, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def test_git_receipt_equals_the_working_tree_receipt(self):
+        import shutil
+        if not shutil.which('git'):
+            self.fail('missing prerequisite: git on PATH')
+        with tempfile.TemporaryDirectory() as temp:
+            engine = Path(temp) / 'egp-engine'
+            files = {'thirdparty/lib/b.c': b'b\n', 'thirdparty/lib/A.h': b'a\r\n', 'thirdparty/lib/z/y.c': b'y\n',
+                     'thirdparty/lib/a_dir/x.c': b'x\n', 'thirdparty/lib/patches/0001-fix.patch': b'p\n',
+                     'thirdparty/lib/CMakeLists.txt': b'c\n', 'thirdparty/README.md': b'# fixture\n\n## lib\n\n- Version: 1.0\n\nPatches:\n\n- fix\n'}
+            for name, data in files.items():
+                (engine / name).parent.mkdir(parents=True, exist_ok=True)
+                (engine / name).write_bytes(data)
+            self.git(temp, 'init', '-q', str(engine))
+            self.git(engine, 'add', '-A')
+            self.git(engine, '-c', 'user.name=t', '-c', 'user.email=t@invalid', 'commit', '-q', '-m', 'fixture')
+            rev = self.git(engine, 'rev-parse', 'HEAD')
+            (engine / 'thirdparty/lib/b.c').write_bytes(b'changed after the commit\n')
+            rows = inventory.engine_rows_at(Path(temp), rev, {})
+            (engine / 'thirdparty/lib/b.c').write_bytes(b'b\n')
+            expected = inventory.source_receipt(engine / 'thirdparty/lib')
+            self.assertEqual([row['id'] for row in rows], ['engine-lib'])
+            row = rows[0]
+            self.assertEqual((row['source_sha256'], row['file_count']), (expected['sha256'], len(expected['files'])))
+            self.assertEqual(row['declared_version'], ['1.0'])
+            self.assertEqual(row['backend'], 'cmake-available')
+            self.assertEqual([x['path'] for x in row['patches']], ['egp-engine/thirdparty/lib/patches/0001-fix.patch'])
+            self.assertTrue(row['patch_notes'].startswith('Patches:'))
+
+
 if __name__ == '__main__':
     unittest.main()
