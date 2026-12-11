@@ -26,14 +26,14 @@ option("egp_python")
     set_default(is_host("windows") and "python" or "python3")
     set_description("Python generator interpreter")
 option_end()
-for name, default in pairs({egp_mono = true, egp_x11 = true, egp_wayland = true, egp_accesskit = false}) do
+for name, default in pairs({egp_mono = true, egp_x11 = true, egp_wayland = true, egp_accesskit = true}) do
     option(name)
         set_showmenu(true)
         set_default(default)
     option_end()
 end
 -- The AccessKit driver (screen readers, as upstream Godot) links the prebuilt static accesskit-c pinned in
--- egp-tools/pins/tools.json (common.accesskit_c); off until both build containers have it. No default path: the build fails when the driver is on and
+-- egp-tools/pins/tools.json (common.accesskit_c). No default path: the build fails when the driver is on and
 -- this is not set; the environment variable EGP_ACCESSKIT_SDK is read when the option is absent.
 option("egp_accesskit_sdk")
     set_showmenu(true)
