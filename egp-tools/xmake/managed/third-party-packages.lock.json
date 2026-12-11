@@ -5,6 +5,13 @@
  "packages": [
   {
    "id": "coverlet.collector",
+   "version": "6.0.0",
+   "sha256": "2049b079331aa5c3e1147a6626c3d77e6321adabd83ab5aea608de3af326438a",
+   "bytes": 2218901,
+   "scope": "tests"
+  },
+  {
+   "id": "coverlet.collector",
    "version": "6.0.4",
    "sha256": "89e89497b1b9a55290e15eabc6111ed1e85ea74feed51043dc4008eb70104c8d",
    "bytes": 2243960,
@@ -15,6 +22,13 @@
    "version": "1.7.2",
    "sha256": "56c9fcd5db8098f20f911e348796c4cfb860b45e4ab799c000685066b41bab11",
    "bytes": 92255,
+   "scope": "tests"
+  },
+  {
+   "id": "dotnet-coverage",
+   "version": "17.13.1",
+   "sha256": "7409333650e9ae7cf1a187ad3359609635e1af4d0c7fc6720c7767bf56000246",
+   "bytes": 16206251,
    "scope": "tests"
   },
   {
@@ -43,6 +57,13 @@
    "version": "1.0.4",
    "sha256": "05a3479a4d229a8caa176780f2cacd2f46010625801cd1eec0bfd30e4bfbf515",
    "bytes": 45689
+  },
+  {
+   "id": "Friflo.Json.Fliox.Hub",
+   "version": "1.0.4",
+   "sha256": "8f01d226539c99defc883ddf706504772ef43e49e46dbf9901c5ef1fc19d9819",
+   "bytes": 1260292,
+   "scope": "tests"
   },
   {
    "id": "Humanizer.Core",
@@ -99,6 +120,13 @@
   },
   {
    "id": "LiteNetLib",
+   "version": "2.0.1",
+   "sha256": "62e4edce362a6f1a7d37ab5f55c9db4fd627868ef34face831e207280246a8b5",
+   "bytes": 149646,
+   "scope": "tests"
+  },
+  {
+   "id": "LiteNetLib",
    "version": "2.1.5",
    "sha256": "889ec9ee4ce65319cf65996b5215b32632283d1eefa3d675fd37a524fc2ff97c",
    "bytes": 182754,
@@ -106,6 +134,13 @@
     "repository": "egp-gde/gde-litenet",
     "path": "LiteNetLib"
    }
+  },
+  {
+   "id": "Microsoft.ApplicationInsights",
+   "version": "2.23.0",
+   "sha256": "e6c7f76e0ec26598c7b1e2be1777e839c84486655e8a878fc4c655bd2e918dbd",
+   "bytes": 1737910,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.Bcl.AsyncInterfaces",
@@ -159,6 +194,20 @@
   },
   {
    "id": "Microsoft.CodeAnalysis.Analyzers",
+   "version": "1.0.0",
+   "sha256": "e34b980f1e7523c81bcaf21a0a0a3c1c8b02a1ed4d8f3435b023dbf7a82978eb",
+   "bytes": 111526,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.Analyzers",
+   "version": "3.0.0",
+   "sha256": "2836c27ec056489e688445d42a9d6cd4b5fdc40d8d3ef5c4ff15738faf04742d",
+   "bytes": 887910,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.Analyzers",
    "version": "3.3.2",
    "sha256": "a4379a32a5fb6b4d47a7541df4fff2fc1dab10602fd9e218d0b77f9250595b98",
    "bytes": 1001624
@@ -178,9 +227,23 @@
   },
   {
    "id": "Microsoft.CodeAnalysis.Common",
+   "version": "1.0.1",
+   "sha256": "8e35ad76b1d22128011759bde0fd03b156d06b86312a77f609645660740b4c6f",
+   "bytes": 1762232,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.Common",
    "version": "3.11.0",
    "sha256": "94e5b9ab5900024f96a7079bf53699d4bced5b300e0edf7264a7ba48de6b915f",
    "bytes": 3921634
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.Common",
+   "version": "3.8.0",
+   "sha256": "dc6f6f49cfe01c7ec55a03b248b4eeb75f9e11a7f71faeaa70f3af34f2cec78a",
+   "bytes": 3740041,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.CodeAnalysis.Common",
@@ -196,9 +259,23 @@
   },
   {
    "id": "Microsoft.CodeAnalysis.CSharp",
+   "version": "1.0.1",
+   "sha256": "28c3e5df5826d749c01cc96714ac7ed848f997216cc6e65a80d3af52cc100b59",
+   "bytes": 3621666,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.CSharp",
    "version": "3.11.0",
    "sha256": "01516fd5ce9e322e4973a197c8bd8fdd64acf584ceb3784f3bb886abdb5926c0",
    "bytes": 9907709
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.CSharp",
+   "version": "3.8.0",
+   "sha256": "8bfaf757f368fd5cea989956c691a88abbe56c90db04f6bf38d66dcd8af1b9ce",
+   "bytes": 9204716,
+   "scope": "tests"
   },
   {
    "id": "Microsoft.CodeAnalysis.CSharp",
@@ -252,6 +329,13 @@
    "version": "1.1.2",
    "sha256": "c18083668a4bb9c92d0d0a730026ff0538feb786aba45baa50400ac5f8cb93b5",
    "bytes": 87397,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.CodeAnalysis.CSharp.Workspaces",
+   "version": "1.0.1",
+   "sha256": "68061264b4d27dbb89d18878374cd51209db6c83864a7b209f53c7dc27a8f626",
+   "bytes": 487589,
    "scope": "tests"
   },
   {
@@ -310,9 +394,65 @@
   },
   {
    "id": "Microsoft.CodeCoverage",
+   "version": "17.12.0",
+   "sha256": "9468e27e9a43d0e04c069dbca6351f3e2a5a79783bdfd9fc70f86d1d6a28e511",
+   "bytes": 9421347,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.CodeCoverage",
+   "version": "17.6.0",
+   "sha256": "b1893ef468f53351c8eb2101f19250e1f8aa1a3628b3ea2b79b57c6e5143490b",
+   "bytes": 9091946,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.CodeCoverage",
    "version": "18.0.0",
    "sha256": "d5137185e09801232eb030b8f015ed68edcc867227c35e4955f8df2ccd553060",
    "bytes": 10063289,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.CodeCoverage",
+   "version": "18.0.1",
+   "sha256": "1bacb98b21d9dd1dac8652c25bfb93bac8a8fd4a9c9d64fbf57f9401bc6f0d06",
+   "bytes": 10065448,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.CodeCoverage.MSBuild",
+   "version": "17.13.1",
+   "sha256": "31c7d6cb4823693ca7d3c5084103b55afc77bc4ad288459320d8c7ec4356aa91",
+   "bytes": 36911,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.Composition",
+   "version": "1.0.27",
+   "sha256": "1bfde9df3c4e582f07a8bb7b2e5e5ca8def9d3b17a37f1ba1bf1f329acd045d1",
+   "bytes": 155987,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.DiaSymReader",
+   "version": "2.0.0",
+   "sha256": "f21a2d66687c45be90ea80fd31e6fbe12bc075b0e8dfd63fd66f21e371c78e3c",
+   "bytes": 93176,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.DotNet.ILCompiler",
+   "version": "11.0.1",
+   "sha256": "b0fd4cd29b3b23df58cdd29e9b37a97bb8f2c76b6214277bafc1714974177cfe",
+   "bytes": 105289,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.Extensions.DependencyModel",
+   "version": "6.0.1",
+   "sha256": "02b5c9ee67d2cb0adf89fdbd71f91e6972f5b34b286528be4598008a6ba4a8dc",
+   "bytes": 122747,
    "scope": "tests"
   },
   {
@@ -323,10 +463,51 @@
   },
   {
    "id": "Microsoft.NET.Test.Sdk",
+   "version": "17.12.0",
+   "sha256": "0ca1446e1876c0fcda84d787744a058a0f2d661fcb115ac5739fb3a53e3706d8",
+   "bytes": 34293,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.NET.Test.Sdk",
+   "version": "17.6.0",
+   "sha256": "a6882c789c8c1888a44d9391b035cac3202144f4e4c62380015f9c791ebfdcae",
+   "bytes": 39463,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.NET.Test.Sdk",
    "version": "18.0.0",
    "sha256": "f625bef66bcc7998035f04a8474f1b9ef44db0de234fc39559c8eade5704f9cb",
    "bytes": 39744,
    "scope": "tests"
+  },
+  {
+   "id": "Microsoft.NET.Test.Sdk",
+   "version": "18.0.1",
+   "sha256": "d1cdffae9f5d8b4c3b1395267d187a3ebae6dc07b28bc34e8f96e6da2ea3021d",
+   "bytes": 39745,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.NETCore.App.Runtime.NativeAOT.linux-x64",
+   "version": "11.0.1",
+   "sha256": "4cc85a7bfe6348717cba9aeedf640ff492a044a896f17b819308e74d7d321d54",
+   "bytes": 28552690,
+   "scope": "tests",
+   "platforms": [
+    "linux"
+   ]
+  },
+  {
+   "id": "Microsoft.NETCore.App.Runtime.NativeAOT.win-x64",
+   "version": "11.0.1",
+   "sha256": "33e902cfa62f196f093f9c1c9407ab27e62df0de35e9d60cacad096cbb050974",
+   "bytes": 32525184,
+   "scope": "tests",
+   "platforms": [
+    "windows"
+   ]
   },
   {
    "id": "Microsoft.NETCore.Platforms",
@@ -365,6 +546,111 @@
    "bytes": 285433
   },
   {
+   "id": "Microsoft.Testing.Extensions.CodeCoverage",
+   "version": "17.13.1",
+   "sha256": "9bbe15ef5b9d831e0e6527297f255e0343a3e49288bdd5355b9c335f27941cb4",
+   "bytes": 15364941,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.Testing.Extensions.Telemetry",
+   "version": "2.0.2",
+   "sha256": "f1fdb75b7d76e4bd99004c51570bd749fb776bdde4fa949bff40995741e5162e",
+   "bytes": 484735,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.Testing.Extensions.TrxReport",
+   "version": "1.4.3",
+   "sha256": "e9cb03a75b9debfe282c7129a999ad762ecb2a5b80c09ebbe2de2f8d7f88fa92",
+   "bytes": 835412,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.Testing.Extensions.TrxReport.Abstractions",
+   "version": "1.4.2",
+   "sha256": "fbecc31e07d49a572df60acf15cdd4dc9a14ee3cc427bb4c49ba585a969f35a6",
+   "bytes": 115068,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.Testing.Extensions.TrxReport.Abstractions",
+   "version": "1.4.3",
+   "sha256": "437136b1f4cbe95bee2b55f6250b0da944d2f40b699c7f667f6697323d3d6f3f",
+   "bytes": 115123,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.Testing.Extensions.TrxReport.Abstractions",
+   "version": "2.0.2",
+   "sha256": "78f845224a16655b7bf53921bbad8cc58c8885e14c0617f53546c88a664867d7",
+   "bytes": 89940,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.Testing.Extensions.VSTestBridge",
+   "version": "2.0.2",
+   "sha256": "a1d9fa7d93bbc9a3ecdc468452bd761ab6951f96a7a74aff05a6c9a4997cabf7",
+   "bytes": 642697,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.Testing.Platform",
+   "version": "1.4.2",
+   "sha256": "4202a1cdbbf6fcf179a9e56d217683d6f0402bf58aa29a4580c6c517fab74bce",
+   "bytes": 3123199,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.Testing.Platform",
+   "version": "1.4.3",
+   "sha256": "2aa077fae04697479da5a1a5e90ca4b9b6f73ab553b3a21c3d6739f5443f230c",
+   "bytes": 3128038,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.Testing.Platform",
+   "version": "2.0.2",
+   "sha256": "2bc078b50698b259be9e3510e7d9f2be1e1fe1482b6cea3a0d080ef47c2dd1a6",
+   "bytes": 2640233,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.Testing.Platform.MSBuild",
+   "version": "1.4.3",
+   "sha256": "dbcf6185b954e79903bf36e24900054b13b286dd4c9574f87be6c443242a8a5b",
+   "bytes": 1344048,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.Testing.Platform.MSBuild",
+   "version": "2.0.2",
+   "sha256": "45b2f621efec431d3b85f7e26a8f12711fb233262a23c6acb650b4fee7f76f33",
+   "bytes": 1684374,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.TestPlatform.AdapterUtilities",
+   "version": "18.0.1",
+   "sha256": "2c4e71b3273be4445f955fc40380380d5fa36b62c06f4291fc33e29c01be0202",
+   "bytes": 652551,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.TestPlatform.ObjectModel",
+   "version": "17.12.0",
+   "sha256": "dd7047052b82c608002251d798a3503653ea32ac0594cf79d80bfa46b2f0d7fc",
+   "bytes": 1660190,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.TestPlatform.ObjectModel",
+   "version": "17.6.0",
+   "sha256": "c1e40f8ac8964ae339544799728e12d101c45ddd9b659c256f21e8682113e2e7",
+   "bytes": 1307263,
+   "scope": "tests"
+  },
+  {
    "id": "Microsoft.TestPlatform.ObjectModel",
    "version": "18.0.0",
    "sha256": "3bf8af1dda083beab59f46f227d3993b8aae3aa002383dcadd09b4d307e1b999",
@@ -372,10 +658,38 @@
    "scope": "tests"
   },
   {
+   "id": "Microsoft.TestPlatform.ObjectModel",
+   "version": "18.0.1",
+   "sha256": "a096d2ed2678e91cf2390fa00b2b16eea251cbb57c4654156b977cb9a8dbf753",
+   "bytes": 1665637,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.TestPlatform.TestHost",
+   "version": "17.12.0",
+   "sha256": "adff128747d0ab8e129debafb3ae2e9e49081e0f243a30c6584df98fd88bc792",
+   "bytes": 2882125,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.TestPlatform.TestHost",
+   "version": "17.6.0",
+   "sha256": "11ed922b3e7fe7bd65d5a60fd1bfc67da9accfebfa723cf2bb6b0a4c2e8b779b",
+   "bytes": 2581257,
+   "scope": "tests"
+  },
+  {
    "id": "Microsoft.TestPlatform.TestHost",
    "version": "18.0.0",
    "sha256": "a80217d91ab1ae7875c5a6118c26e492fbcc9b8d3ba322a286ac958d4457e706",
    "bytes": 3260139,
+   "scope": "tests"
+  },
+  {
+   "id": "Microsoft.TestPlatform.TestHost",
+   "version": "18.0.1",
+   "sha256": "39761fe6f838a620ebd74bded1b6766526fe9dbdf23a21dac8957772ee6c315e",
+   "bytes": 3260813,
    "scope": "tests"
   },
   {
@@ -415,6 +729,48 @@
    "scope": "tests"
   },
   {
+   "id": "MSTest.Analyzers",
+   "version": "3.6.4",
+   "sha256": "8e5afc195853c37d84acbaba604300e3e12958be543bfabd23f053f530e2c4ae",
+   "bytes": 332796,
+   "scope": "tests"
+  },
+  {
+   "id": "MSTest.Engine",
+   "version": "1.0.0-alpha.24530.4",
+   "sha256": "7003aa50ad4ecee16ab9d9dc14f1c3dd9bc5a695745de7ea7ae6d0b5f165bc0f",
+   "bytes": 318320,
+   "scope": "tests"
+  },
+  {
+   "id": "MSTest.SourceGeneration",
+   "version": "1.0.0-alpha.24530.4",
+   "sha256": "b9cf74b0d70b60415e00cdf55e83ce68a6d2b04e9b71686db6f087d520b57d45",
+   "bytes": 94829,
+   "scope": "tests"
+  },
+  {
+   "id": "MSTest.TestAdapter",
+   "version": "3.0.4",
+   "sha256": "731ca767a23af3560872525e1adbf53a203130e771ec50f2548ccd3a0d744e0a",
+   "bytes": 2364632,
+   "scope": "tests"
+  },
+  {
+   "id": "MSTest.TestFramework",
+   "version": "3.0.4",
+   "sha256": "689a86bc67ccd9f976746d393c580fb61ff5a8c855a43441316b8dbb8cade037",
+   "bytes": 1179997,
+   "scope": "tests"
+  },
+  {
+   "id": "MSTest.TestFramework",
+   "version": "3.6.4",
+   "sha256": "a5a081540e57b62001f0ec246c949bc3bbfe1ef4c52cdf6a1d182f41a789282d",
+   "bytes": 3053635,
+   "scope": "tests"
+  },
+  {
    "id": "NETStandard.Library",
    "version": "2.0.3",
    "sha256": "3eb87644f79bcffb3c0331dbdac3c7837265f2cdf58a7bfd93e431776f77c9ba",
@@ -445,6 +801,13 @@
    "version": "6.3.4",
    "sha256": "a9720e34829c0885c952634942cecc20d435f2a204501c93b56e71b0e4686687",
    "bytes": 216030,
+   "scope": "tests"
+  },
+  {
+   "id": "NuGet.Frameworks",
+   "version": "5.11.0",
+   "sha256": "9fe87172b7feb1733cd13bfd607f71e3e8704ec95589d16ae2d8c134f0336273",
+   "bytes": 217001,
    "scope": "tests"
   },
   {
@@ -489,10 +852,58 @@
    "scope": "tests"
   },
   {
+   "id": "NUnit",
+   "version": "3.13.3",
+   "sha256": "667fac24817b89e36abbfb76470271e963c56f58e5f54b8d1e275bfcfc74bf71",
+   "bytes": 1307336,
+   "scope": "tests"
+  },
+  {
+   "id": "NUnit",
+   "version": "4.4.0",
+   "sha256": "e60785e50385f97fd692e0848243d5287e0074ac78534a25a54d3b4bcf86de75",
+   "bytes": 1116243,
+   "scope": "tests"
+  },
+  {
+   "id": "NUnit3TestAdapter",
+   "version": "4.6.0",
+   "sha256": "f586afd9f6210b8c343a0b32530538ff9ac3cb81550d3a4a9d61eec25fee2894",
+   "bytes": 512620,
+   "scope": "tests"
+  },
+  {
+   "id": "NUnit3TestAdapter",
+   "version": "6.1.0",
+   "sha256": "029282a4c95d3a2e0d20753ed4579d96abe990b9a022cd619c14b2d36b73bf9b",
+   "bytes": 590804,
+   "scope": "tests"
+  },
+  {
    "id": "ReflectionAnalyzers",
    "version": "0.1.22-dev",
    "sha256": "340fe9c820b3cc87b056be887d9b4542347994e06705d4b3623e52ce0b0116fc",
    "bytes": 180177
+  },
+  {
+   "id": "runtime.linux-x64.Microsoft.DotNet.ILCompiler",
+   "version": "11.0.1",
+   "sha256": "1e3025db1bc053ebd0c2ed81bdc7cc81beb879a4f25c84d4571c93e509d05f57",
+   "bytes": 16125647,
+   "scope": "tests",
+   "platforms": [
+    "linux"
+   ]
+  },
+  {
+   "id": "runtime.win-x64.Microsoft.DotNet.ILCompiler",
+   "version": "11.0.1",
+   "sha256": "40b9ca3182b12c9a9cbbba4930701a73ece93b52c81786938b5cb7751f2c9752",
+   "bytes": 14582376,
+   "scope": "tests",
+   "platforms": [
+    "windows"
+   ]
   },
   {
    "id": "System.Buffers",
@@ -770,6 +1181,13 @@
    "version": "4.3.0",
    "sha256": "c0b0c79a8cebf38bf55b6cd8096631c63d0547424360749545a46e0e6d1b77fa",
    "bytes": 1060357
+  },
+  {
+   "id": "System.Security.Cryptography.Pkcs",
+   "version": "5.0.0",
+   "sha256": "92afedbd84126b6e26292be29052b67ca5009dec522f83cee0b90fa69aad6241",
+   "bytes": 1231881,
+   "scope": "tests"
   },
   {
    "id": "System.Security.Cryptography.Pkcs",
