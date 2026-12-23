@@ -45,3 +45,8 @@ AI tools may write code and open pull requests under [AI-POLICY.md](AI-POLICY.md
 Preserve upstream authorship, copyright, licenses and required notices. Review exact child refs, additions/deletions, modes and line endings. Publish child commits before advancing integration gitlinks; never invent ancestry or substitute SHA256 artifact hashes for Git commit IDs. Missing source files require explicit disposition rather than automatic deletion.
 
 Keep generated binaries/packages/caches/logs, credentials, SSH or private host configuration and paid/private assets out of public source. Optional dependency availability does not establish redistribution rights. Website deployment and live-project activation require their own explicit scope.
+
+## Keep editors open
+Reuse the matching running editor and hot reload changes, including major edits. Do not open duplicate editors or close them between checks, on handoff or for cleanup. Launch only when a live check is necessary, no matching session exists and the task permits it.
+Use the project's CLI and supported live reload tools. Verify the affected behavior and diagnose stale state with targeted refresh or reconnection first.
+Restart only on explicit request or when a specific verified blocker requires it and the task authorizes it. Explain the reason first. Protect unsaved work and other sessions.
