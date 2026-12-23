@@ -1,5 +1,7 @@
 #include "box3d_native_core.h"
 
+#include "../box3d_wind.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -813,7 +815,7 @@ b3Vec3 shape_get_closest_point(int64_t shape_id, b3Vec3 target) {
 }
 void shape_apply_wind(int64_t shape_id, b3Vec3 wind, float drag, float lift, float max_speed, bool wake) {
 	b3ShapeId id = unpack_shape_id(shape_id);
-	if (b3Shape_IsValid(id)) b3Shape_ApplyWind(id, wind, drag, lift, max_speed, wake);
+	if (b3Shape_IsValid(id)) box3d_apply_wind(id, wind, drag, lift, max_speed, wake);
 }
 
 // Hull builders & inspectors

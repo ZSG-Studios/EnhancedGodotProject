@@ -3,7 +3,7 @@
 ## Box3D
 
 - Upstream: https://github.com/erincatto/box3d
-- Upstream base: `c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3`
+- Upstream base: `804557eb957ae77454c33f09b34a23bd4ffb0708`
 - License: MIT (see `box3d/LICENSE`)
 - The GDE builds its in-process rollback bridge from `src/spaces/box3d_live_snapshot.c` into the Box3D static library. The bridge uses Box3D private headers and shares the library's compile settings. The vendored sources match the upstream base.
 

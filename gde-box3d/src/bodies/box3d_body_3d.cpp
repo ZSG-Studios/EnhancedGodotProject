@@ -1,6 +1,7 @@
 #include "box3d_body_3d.h"
 #include "../box3d_pair_filter.h"
 #include "../box3d_physics_server_3d.h"
+#include "../box3d_wind.h"
 #include "../spaces/box3d_physics_direct_space_state_3d.h"
 #include "../spaces/box3d_space_3d.h"
 #include "box3d_area_3d.h"
@@ -102,7 +103,7 @@ void Box3DBody3D::apply_wind(const Vector3 &p_wind, float p_drag, float p_lift, 
 	b3Vec3 wind = to_box3d(p_wind);
 	BodyShapeRange range(body_id);
 	for (b3ShapeId id : range) {
-		b3Shape_ApplyWind(id, wind, p_drag, p_lift, p_max_speed, p_wake);
+		box3d_apply_wind(id, wind, p_drag, p_lift, p_max_speed, p_wake);
 	}
 }
 

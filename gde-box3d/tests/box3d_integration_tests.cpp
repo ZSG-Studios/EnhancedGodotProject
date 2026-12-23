@@ -319,7 +319,7 @@ static void test_areas_wind_explosions_conveyor_kinematic() {
 	b3ShapeId wind_shape = b3CreateHullShape(wind_body, &wsdef, &unit_box.base);
 	set_godot_mass(wind_body, 1.0f);
 	for (int i = 0; i < 30; i++) {
-		b3Shape_ApplyWind(wind_shape, { 0.0f, 0.0f, 10.0f }, 1.0f, 0.0f, 10.0f, true);
+		b3Shape_ApplyWind(wind_shape, { 0.0f, 0.0f, 10.0f }, 1.0f, 0.0f, true);
 		b3World_Step(world, 1.0f / 60.0f, 4);
 	}
 	CHECK(b3Body_GetLinearVelocity(wind_body).z > 1.0f, "b3Shape_ApplyWind accelerated 1kg body in +Z");
