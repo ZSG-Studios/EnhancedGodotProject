@@ -108,6 +108,8 @@ static void test_shape_all_types_and_roundtrips() {
 	CHECK(sb.upperBound.x - sb.lowerBound.x >= 3.9f, "shape bounds span diameter");
 	b2MassData md = b2Shape_ComputeMassData(sc);
 	CHECK(md.mass > 0.0f, "shape mass positive");
+	// Box2D ignores wind until the world has been stepped once.
+	b2World_Step(world, 1.0f / 60.0f, 4);
 	b2Shape_ApplyWind(sc, { 10.0f, 0.0f }, 1.0f, 0.0f, true);
 	b2World_Step(world, 1.0f / 60.0f, 4);
 	CHECK(b2Body_GetLinearVelocity(body).x > 0.0f, "ApplyWind accelerates body");

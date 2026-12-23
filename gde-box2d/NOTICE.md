@@ -10,5 +10,5 @@
 ## Box2D
 
 - Upstream: https://github.com/erincatto/box2d
-- Upstream base: `a394b5b698e40bdd3e14f005018deb44d7630f6c`
+- Upstream base: `1b7aa84014e40caeb90cd80523d08f1473a2ebbc`
 - License: MIT (see `box2d/LICENSE`)
