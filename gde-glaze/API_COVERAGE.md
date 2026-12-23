@@ -1,6 +1,6 @@
 # Glaze coverage at the EGP pin
 
-The EGP checkout pins Glaze at `bc55f19d8d55a62b7d491eb3cb79e8de63970f5f`.
+The EGP checkout pins Glaze at `1f786c8d1b04045ac345342aeb544410d57ecfcb`.
 The [official manual](https://stephenberry.github.io/glaze/) documents the
 upstream API. The pinned headers and CTest results determine EGP availability.
 
