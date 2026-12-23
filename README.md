@@ -97,7 +97,7 @@ gde-<name>/
 | `gde-glaze` | Glaze (JSON) | C++ GDExtension |
 | `gde-fastnoise2` | FastNoise2 | C++ GDExtension |
 | `gde-opus` | libopus | C++ GDExtension |
-| `gde-limboai` | LimboAI at commit `267f061c` | C++ GDExtension |
+| `gde-limboai` | LimboAI at commit `fb3ff803` | C++ GDExtension |
 | `gde-box2d` | Box2D v3.2.0 (godot-box2d) | C++ GDExtension, 2D physics server, with snapshot and restore for rollback |
 | `gde-box3d` | Box3D (on a godot-box2d base) | C++ GDExtension, 3D physics server, with the Box3D-native API behind `Box3DNative` |
 | `gde-litenet` | LiteNetLib and LiteEntitySystem | Native extension and managed assemblies |
