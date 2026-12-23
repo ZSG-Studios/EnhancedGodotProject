@@ -3,7 +3,7 @@
 ## Opus (libopus)
 
 - Upstream: https://github.com/xiph/opus
-- Commit: `20d68ddd27e124a046f77b27c9cc7b97e9605044` (2026-11-30, "Switch to CELT right away when redundancy cannot fit")
+- Commit: `02ba31e11009478dfde4a0604f2e56a8cefd7548` (2026-12-12, "celt: add VERY_SMALL off the dependency chain in accumulating de-emphasis")
 - License: BSD-3-Clause. [COPYING](licenses/opus-COPYING.txt) preserves the full license and copyright text from the pinned checkout.
 - Patent licenses (royalty-free, listed in `opus/COPYING`):
   - Xiph.Org Foundation: https://datatracker.ietf.org/ipr/1524/

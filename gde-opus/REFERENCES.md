@@ -5,7 +5,7 @@ Per the "research and save working examples first" workflow.
 ## xiph/opus (official reference implementation and examples)
 
 - Repository: https://github.com/xiph/opus
-- Commit vendored: `20d68ddd27e124a046f77b27c9cc7b97e9605044` (2026-11-30), cloned unmodified into `opus/` (license preserved in `opus/COPYING`).
+- Commit vendored: `02ba31e11009478dfde4a0604f2e56a8cefd7548` (2026-12-12), cloned unmodified into `opus/` (license preserved in `opus/COPYING`).
 - Files inspected locally before implementation:
   - `opus/doc/trivial_example.c`: canonical create -> CTL -> encode -> decode -> destroy sequence (`opus_encoder_create`, `opus_encoder_ctl(OPUS_SET_BITRATE)`, `opus_decoder_create`, `opus_encode`, `opus_decode`, `opus_encoder_destroy`, `opus_decoder_destroy`).
   - `opus/include/opus.h` and `opus/include/opus_defines.h`: official C API signatures, float encode/decode (`opus_encode_float`, `opus_decode_float`), packet inspection (`opus_decoder_get_nb_samples`, `opus_packet_get_nb_samples`, `opus_packet_get_bandwidth`, `opus_packet_get_nb_channels`, `opus_strerror`), recommended 4000-byte output packet buffer, CTL macros (`OPUS_SET_BITRATE`, `OPUS_GET_BITRATE`, `OPUS_SET_BANDWIDTH`, `OPUS_SET_COMPLEXITY`, `OPUS_SET_VBR`, `OPUS_SET_INBAND_FEC`, `OPUS_SET_PACKET_LOSS_PERC`, `OPUS_SET_SIGNAL`, `OPUS_GET_LAST_PACKET_DURATION`), and PLC/FEC requirements (`data == NULL` for PLC, `decode_fec = 1` for in-band FEC, frame size a multiple of 2.5 ms).
