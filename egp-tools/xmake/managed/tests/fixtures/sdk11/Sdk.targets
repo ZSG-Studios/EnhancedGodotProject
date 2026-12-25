@@ -68,4 +68,13 @@
     <Error Text="The project or one of its dependencies references GodotSharp packages which is incompatible with the active Godot C# bindings. The active C# bindings is Godot .NET." Condition="$([System.String]::Copy('%(Reference.Identity)').Contains('GodotSharp.dll'))" />
   </Target>
 
+  <!--
+  EGP addons that ship managed libraries bring a references file. Import it here so that a project needs no
+  lines of its own. Each file sets a property; a project that imports one itself is therefore not asked twice.
+  -->
+  <Import Project="$(MSBuildProjectDirectory)/addons/gde_litenet/GodotLiteNet.References.props"
+          Condition=" '$(GdeLiteNetReferencesImported)' != 'true' and Exists('$(MSBuildProjectDirectory)/addons/gde_litenet/GodotLiteNet.References.props') " />
+  <Import Project="$(MSBuildProjectDirectory)/addons/gde_friflo_ecs/FrifloEcs.References.props"
+          Condition=" '$(GdeFrifloEcsReferencesImported)' != 'true' and Exists('$(MSBuildProjectDirectory)/addons/gde_friflo_ecs/FrifloEcs.References.props') " />
+
 </Project>
