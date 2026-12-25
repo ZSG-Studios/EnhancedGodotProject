@@ -20,7 +20,7 @@ sys.path.insert(0, str(HERE.parent / 'tests'))
 import editor_check
 
 FILES = ('project.godot', 'main.tscn', 'Physics2DFixture.cs', 'CountingBody.cs', 'Physics2DFixture.csproj')
-CHECKS = 118
+CHECKS = 119
 CASES = 12
 FALLBACK = 'Falling back to dummy PhysicsServer'
 SENTINEL = 'EGP_PHYSICS_2D passed=%d failed=0 cases=%d' % (CHECKS, CASES)

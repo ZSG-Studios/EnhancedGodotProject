@@ -12,7 +12,7 @@ server objects on real physics frames and asserts the outcomes C# game code depe
 | P4 | Area2D: body enter/exit, area enter, point gravity |
 | P5 | RayCast2D and ShapeCast2D on every shape type |
 | P6 | PinJoint2D rope, GrooveJoint2D slider, DampedSpringJoint2D |
-| P7 | Collision layers checked both ways |
+| P7 | Collision layers and masks: a body is stopped by what its own mask sees |
 | P8 | `space_snapshot`/`space_restore`/`space_step`, state hash, user data, move events, `cast_shape(_all)` |
 | P9 | One shape in two spaces, `shape_disabled`, freeing |
 | P10 | `free_rid` from a thread and a callback, nested `space_step`, flipped and scaled one-way |

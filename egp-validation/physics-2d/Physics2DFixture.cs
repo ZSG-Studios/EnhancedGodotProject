@@ -420,7 +420,8 @@ public partial class Physics2DFixture : Node
         groove.NodeA = groove.GetPathTo(grooveBase);
         groove.NodeB = groove.GetPathTo(slider);
 
-        // A weight on a damped spring.
+        // A weight on a damped spring. The joint's second anchor is Length below it, 50 px under the weight's origin, so the
+        // weight rests where the spring's pull equals gravity: 20 * (99 - 50) = 980, at y = 49.
         var springBase = new StaticBody2D { Position = new Vector2(600, 0) };
         world.AddChild(springBase);
         var weight = AddBody(world, new RigidBody2D { CanSleep = false }, new Vector2(600, 50), Circle(5));
@@ -442,7 +443,7 @@ public partial class Physics2DFixture : Node
         Check("rope-stays-taut", links[3].Position.Length() > 55, links[3].Position);
         Check("groove-keeps-line", Near(slider.Position.X, 300, 2.0f), slider.Position);
         Check("groove-stops-at-end", slider.Position.Y > 90 && slider.Position.Y < 106, slider.Position);
-        Check("spring-holds-weight", Near(weight.Position.X, 600, 2.0f) && weight.Position.Y > 60 && weight.Position.Y < 106, weight.Position);
+        Check("spring-holds-weight", Near(weight.Position, new Vector2(600, 49), 2.0f), weight.Position);
     }
 
     // ---- P7 Collision layers are checked both ways ----
@@ -452,7 +453,8 @@ public partial class Physics2DFixture : Node
         var floor = AddStatic(world, new Vector2(0, 510), Rect(1000, 20));
         floor.CollisionLayer = 2;
         floor.CollisionMask = 4;
-        // The floor's mask sees this ball's layer: they collide although the ball's mask is empty.
+        // Only the floor's mask sees the other. A body is stopped by what its own mask sees, and the floor does not move,
+        // so this ball falls through, as in Godot.
         var seen = AddBody(world, new RigidBody2D(), new Vector2(0, 400), Circle(10));
         seen.CollisionLayer = 4;
         seen.CollisionMask = 0;
@@ -460,8 +462,16 @@ public partial class Physics2DFixture : Node
         var unseen = AddBody(world, new RigidBody2D(), new Vector2(100, 400), Circle(10));
         unseen.CollisionLayer = 8;
         unseen.CollisionMask = 0;
+        // This ball's own mask sees the floor, whose mask sees nothing: it lands.
+        var blindFloor = AddStatic(world, new Vector2(2000, 510), Rect(200, 20));
+        blindFloor.CollisionLayer = 16;
+        blindFloor.CollisionMask = 0;
+        var seeing = AddBody(world, new RigidBody2D(), new Vector2(2000, 400), Circle(10));
+        seeing.CollisionLayer = 32;
+        seeing.CollisionMask = 16;
         await Frames(90);
-        Check("one-sided-mask-collides", Near(seen.Position.Y, 490, 2.0f), seen.Position);
+        Check("floor-mask-alone-does-not-stop-a-ball", seen.Position.Y > 600, seen.Position);
+        Check("own-mask-collides", Near(seeing.Position.Y, 490, 2.0f), seeing.Position);
         Check("no-mask-passes-through", unseen.Position.Y > 600, unseen.Position);
     }
 
@@ -686,7 +696,8 @@ public partial class Physics2DFixture : Node
         var onScaled = AddBody(world, new RigidBody2D(), new Vector2(500, 200), Circle(10));
         await Frames(90);
         Check("flipped-one-way-passes-from-above", fromAbove.Position.Y > 330, fromAbove.Position);
-        Check("flipped-one-way-stops-from-below", Near(fromBelow.Position.Y, 320, 2.5f), fromBelow.Position);
+        // Godot stops this ball about 5 px into the platform (y = 314.7), and so does the server.
+        Check("flipped-one-way-stops-from-below", Near(fromBelow.Position.Y, 314.7f, 2.5f), fromBelow.Position);
         Check("scaled-one-way-holds-from-above", Near(onScaled.Position.Y, 280, 2.0f), onScaled.Position);
         _ = flipped;
     }
