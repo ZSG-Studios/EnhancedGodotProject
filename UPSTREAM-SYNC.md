@@ -55,7 +55,8 @@ As of EGP 0.1.0 (December 2026):
 
 Each was the upstream head when 0.1.0 was prepared.
 
-Prepared on December 24, 2026, not yet built or released:
+Prepared on December 24, 2026. Nothing in it has been compiled or released:
+- EGP-Engine contains Godot `master` through `1d0a6fe9`.
 - EGP-CPP contains godot-cpp `master` through `7d69bf21`.
 - EGP-Docs contains godot-docs `master` through `a272665d`.
 - The addon libraries Box2D, Box3D, Opus, Glaze and LimboAI are updated. The commits are in the [sync record](egp-tools/egp-upstream-sync.md).

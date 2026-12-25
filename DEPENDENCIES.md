@@ -54,6 +54,6 @@ Jolt Physics is vendored in `egp-engine/thirdparty/jolt_physics` at upstream com
 [README.md](README.md) describes how local xmake builds and the editor, SDK, template, package, GPU and portable-proof checks are run; it does not contain their results. Named receipts bind exact source/configuration/dependencies and artifact hashes. These hashes are not Git commit IDs, and local passes do not qualify arbitrary inputs or broader gameplay.
 
 [MODULES.md](MODULES.md) records the exact current selected commits and preserves recovered historical integration pins. Upstream engine content base `277de86547d2db2477cf1c3bc4135c801bb064d0` is a verified ancestor of fork baseline `cab6a34bc964c8a02826ebb274bcae42e46f0513`. Migration engine commit `8b7ca1e99b3d8c44ef2bed8c79d89f2622452fe7` preserves that fork baseline as its sole parent; the old integration engine pin is a separate historical identity. This does not reconstruct missing original workspace metadata or assert the original root/GDE parent. Current selected engine and CPP commits contain genuine official history through
-`b05456ca643b6c2cff572a2e25b95a94de5a6b51` and
-`8f5fd84de8d5f533c5f72bb438e9e5cb8b029137`, respectively. New source acceptance
+`1d0a6fe97e8e19781f4915dafa6f745f795ce73e` and
+`7d69bf214ce5f4bd2a75ce9047f606bdd536e679`, respectively. New source acceptance
 and previously qualified artifact cohorts remain separate. Root/nested gitlinks bind genuine child commits; preserve unchanged verified vendor pins, licenses and upstream attribution. GitHub Actions remain disabled; no hosted execution, website deployment or live project activation is implied by source publication.

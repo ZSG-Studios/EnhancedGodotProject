@@ -49,15 +49,20 @@ historical table above remains unchanged and is not the current build selection.
 
 | Workspace path | Selected commit |
 | --- | --- |
-| `egp-engine` | `b7b32feed8bfd1e895ccd9285bfc207341cf5497` |
-| `egp-gde` | `b5712e08341315f3509859e5fcf3de1cbad324ca` |
-| `egp-gde/godot-cpp` | `e2f03e0ebe6683a2691abab1440fd82db571dedd` |
-| `egp-docs` | `122c708034345ef1018b74a7d81140e38f2643e7` |
+| `egp-engine` | `226c5558a6efe2edffc168a092a71ed839aad025` |
+| `egp-gde` | `79338416e26c32f75731c9ef614e72aac3f4bca4` |
+| `egp-gde/godot-cpp` | `8d1af3a2228a9a89584bf688179102b9d5745b4c` |
+| `egp-docs` | `cb9d0ed4c2efcd499182a962e43361f88f27ae9e` |
 | `egp-website` | `08884a14be98a5e01aae093901e64367129af6d8` |
 
+The engine, GDE, EGP-CPP and docs commits are the upstream sync of December 24,
+2026 ([sync record](egp-tools/egp-upstream-sync.md)). Nothing in this selection
+has been compiled or tested yet. The build and gate results described below
+belong to earlier selections.
+
 The current engine and CPP selections contain genuine official upstream history through
-`b05456ca643b6c2cff572a2e25b95a94de5a6b51` and
-`8f5fd84de8d5f533c5f72bb438e9e5cb8b029137`, respectively, while preserving
+`1d0a6fe97e8e19781f4915dafa6f745f795ce73e` and
+`7d69bf214ce5f4bd2a75ce9047f606bdd536e679`, respectively, while preserving
 EGP feature removals and xmake orchestration. This advances the current source
 selection; historical migration identities above remain unchanged.
 
