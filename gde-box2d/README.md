@@ -25,8 +25,9 @@ It does not install into the live game project automatically.
 
 To use it in your own project:
 
-1. Copy the qualified `<install-prefix>/addons/gde_box2d/` into that project's `addons/` folder. Keep the addon
-   directory name and layout so the paths in the manifest resolve.
+1. Copy the qualified `<install-prefix>/addons/gde_box2d/` and `<install-prefix>/addons/gde_shared/` into that
+   project's `addons/` folder. The C# classes of the addon build on `GdeObject` in `gde_shared`; without it a C#
+   project does not compile. Keep the directory names and layout so the paths in the manifest resolve.
 2. Open the project. Godot loads the extension at startup.
 3. In **Project Settings → Physics → 2D**, set **Physics Engine** to `Box2D`.
 4. Restart the editor.
