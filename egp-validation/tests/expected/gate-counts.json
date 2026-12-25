@@ -3,7 +3,7 @@
   "note": "Expected counts of the gates that count their own cases or checks. A gate fails when it reports any other number, so a run that silently does fewer cases cannot pass. Each number is the same on Linux and Windows and in every mode the gate runs in, unless a row gives expected_by_platform. Source: the count every passing run of candidate r2c reported on both platforms, checked against the gate's own definition (fixture lists, matrix cells, test cases); a row marked seen_in_run false was derived from the definition only. A change that adds or removes cases changes its row in the same reviewed commit.",
   "rows": [
     {"gate": "R5-hostpaths-engine", "id": "hostpaths-engine-scan", "expected": 1, "what": "one host-path scan over the editor, feed and template roots"},
-    {"gate": "R5-hostpaths-rest", "id": "hostpaths-rest-scans", "expected": 2, "what": "the addons and the consumer project"},
+    {"gate": "R5-hostpaths-rest", "id": "hostpaths-rest-scans", "expected": 2, "what": "the release and the debug addon tree"},
     {"gate": "R6-version-line", "id": "version-line", "expected": 1, "what": "the editor's --version line"},
     {"gate": "R6-api-compat", "id": "api-compat-folders", "expected": 8, "what": "folders of egp-engine/misc/extension_api_validation, each validated against its release's pinned reference API (4.0 to 4.7)"},
     {"gate": "R6-quit-check", "id": "quit-check-cases", "expected": 80, "what": "quit-check cases of the release editor"},

@@ -14,7 +14,10 @@ kept in such a file under .egp-data. Archives (zip, nupkg, tpz, tar) are scanned
 --allow third-party-allowlist.json: exact upstream files (by sha256) may carry their authors'
 public /home/ paths; our own patterns still fail in them. Its "strings" list allows one exact
 text in files of one exact name (upstream documentation examples); everything else in such a
-file is still scanned with every pattern.
+file is still scanned with every pattern. Its "linked" list allows the exact public build paths that a
+hash-pinned prebuilt library carries, because linking copies them into our binaries under any file
+name (linked_library_texts.py makes the lists: "texts", and "directories", which only count where the
+string ends right after them).
 """
 import argparse
 import hashlib
@@ -37,6 +40,8 @@ OWN = [r"/srv/devbuild", r"C:\\DevBuild", r"C:/DevBuild", r"\bdevbuild\b", r"\.e
 # carry from its own authors' machines. These are skipped only in allowlisted third-party files.
 PATTERNS = OWN + [r"(?<![\w.-])/home/", r"\b[A-Za-z]:[\\/]Users[\\/]"]
 STRINGS = "strings"
+LINKED = "linked"
+FOLDERS = "linked directories"
 ASCII_RUN = re.compile(rb"[\x20-\x7e]{6,}")
 UTF16_RUN = re.compile(rb"(?:[\x20-\x7e]\x00){6,}")
 ARCHIVES = (".zip", ".nupkg", ".snupkg", ".tpz")
@@ -68,6 +73,10 @@ def load_allow(path):
     # "strings": [{"file_name": ..., "text": ..., "reason": ...}]: one exact text in files of one exact
     # name, for upstream text whose file hash changes with every build. Kept under a key no sha256 can equal.
     allow[STRINGS] = [(row["file_name"], row["text"]) for row in loaded.get("strings", [])]
+    # "linked": [{"texts": [...], ...}]: longest first, so no text cuts another one short.
+    linked = loaded.get("linked", [])
+    allow[LINKED] = sorted({t for row in linked for t in row["texts"]}, key=len, reverse=True)
+    allow[FOLDERS] = sorted({t for row in linked for t in row.get("directories", [])}, key=len, reverse=True)
     return allow
 
 
@@ -114,6 +123,15 @@ def check(name, data, pattern, own, allow):
         for needle in (allowed.encode("ascii"), allowed.encode("utf-16-le")):
             blanked += data.count(needle)
             data = data.replace(needle, b"#" * len(needle))
+    for allowed in allow.get(LINKED, []):
+        needle = allowed.encode("ascii")
+        blanked += data.count(needle)
+        data = data.replace(needle, b"#" * len(needle))
+    # A directory only as a whole string: the NUL after it keeps every longer path under it a hit.
+    for allowed in allow.get(FOLDERS, []):
+        needle = allowed.encode("ascii") + b"\0"
+        blanked += data.count(needle)
+        data = data.replace(needle, b"#" * len(allowed) + b"\0")
     note = f"{blanked} occurrence(s) of allowed upstream text in {base}" if blanked else None
     return list(scan_bytes(data, pattern)), note
 
