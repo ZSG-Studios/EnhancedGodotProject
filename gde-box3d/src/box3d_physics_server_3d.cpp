@@ -1504,6 +1504,49 @@ void Box3DPhysicsServer3D::_pin_joint_set_param(const RID &p_joint, PhysicsServe
 	static_cast<Box3DPinJoint3D *>(joint)->set_param(p_param, p_value);
 }
 
+// Applied joint force (N) and torque (N*m), with the meaning Jolt gives the same calls.
+// Box3D already divides its impulses by the substep length, so no time step appears here.
+
+// A joint Box3D is not solving keeps the impulses of its last solved step, so report zero for it.
+static bool is_joint_solving(b3JointId p_joint_id) {
+	return b3Joint_IsValid(p_joint_id) &&
+			b3Body_IsEnabled(b3Joint_GetBodyA(p_joint_id)) &&
+			b3Body_IsEnabled(b3Joint_GetBodyB(p_joint_id));
+}
+
+static float applied_force(const Box3DJoint3D *p_joint) {
+	return is_joint_solving(p_joint->get_joint_id()) ? p_joint->get_constraint_force().length() : 0.0f;
+}
+
+static float applied_torque(const Box3DJoint3D *p_joint) {
+	return is_joint_solving(p_joint->get_joint_id()) ? p_joint->get_constraint_torque().length() : 0.0f;
+}
+
+// Jolt's hinge torque covers only the two axes that keep the hinge aligned, not the limit
+// or motor about the hinge axis. A hinge whose limits leave no travel is a fixed joint in
+// Jolt, which reports the whole torque.
+static float applied_hinge_torque(const Box3DJoint3D *p_joint) {
+	const b3JointId joint_id = p_joint->get_joint_id();
+	if (!is_joint_solving(joint_id)) {
+		return 0.0f;
+	}
+	const Vector3 torque = p_joint->get_constraint_torque();
+	if (b3RevoluteJoint_IsLimitEnabled(joint_id) && b3RevoluteJoint_GetLowerLimit(joint_id) >= b3RevoluteJoint_GetUpperLimit(joint_id)) {
+		return torque.length();
+	}
+	// The hinge axis is the local Z axis of frame A.
+	const b3Quat frame = b3MulQuat(b3Body_GetRotation(b3Joint_GetBodyA(joint_id)), b3Joint_GetLocalFrameA(joint_id).q);
+	const Vector3 axis = to_godot(b3RotateVector(frame, b3Vec3_axisZ));
+	return (torque - axis * torque.dot(axis)).length();
+}
+
+float Box3DPhysicsServer3D::_pin_joint_get_applied_force(const RID &p_joint) const {
+	Box3DJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, 0.0f);
+	ERR_FAIL_COND_V(joint->get_type() != JOINT_TYPE_PIN, 0.0f);
+	return applied_force(joint);
+}
+
 float Box3DPhysicsServer3D::_pin_joint_get_param(const RID &p_joint, PhysicsServer3D::PinJointParam p_param) const {
 	Box3DJoint3D *joint = joint_owner.get_or_null(p_joint);
 	ERR_FAIL_NULL_V(joint, 0.0f);
@@ -1597,6 +1640,20 @@ bool Box3DPhysicsServer3D::_hinge_joint_get_flag(const RID &p_joint, PhysicsServ
 	return static_cast<Box3DHingeJoint3D *>(joint)->get_flag(p_flag);
 }
 
+float Box3DPhysicsServer3D::_hinge_joint_get_applied_force(const RID &p_joint) const {
+	Box3DJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, 0.0f);
+	ERR_FAIL_COND_V(joint->get_type() != JOINT_TYPE_HINGE, 0.0f);
+	return applied_force(joint);
+}
+
+float Box3DPhysicsServer3D::_hinge_joint_get_applied_torque(const RID &p_joint) const {
+	Box3DJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, 0.0f);
+	ERR_FAIL_COND_V(joint->get_type() != JOINT_TYPE_HINGE, 0.0f);
+	return applied_hinge_torque(joint);
+}
+
 void Box3DPhysicsServer3D::_joint_make_slider(const RID &p_joint, const RID &p_body_a, const Transform3D &p_local_ref_a, const RID &p_body_b, const Transform3D &p_local_ref_b) {
 	Box3DJoint3D *old_joint = joint_owner.get_or_null(p_joint);
 	ERR_FAIL_NULL(old_joint);
@@ -1626,6 +1683,20 @@ float Box3DPhysicsServer3D::_slider_joint_get_param(const RID &p_joint, PhysicsS
 	return static_cast<Box3DSliderJoint3D *>(joint)->get_param(p_param);
 }
 
+float Box3DPhysicsServer3D::_slider_joint_get_applied_force(const RID &p_joint) const {
+	Box3DJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, 0.0f);
+	ERR_FAIL_COND_V(joint->get_type() != JOINT_TYPE_SLIDER, 0.0f);
+	return applied_force(joint);
+}
+
+float Box3DPhysicsServer3D::_slider_joint_get_applied_torque(const RID &p_joint) const {
+	Box3DJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, 0.0f);
+	ERR_FAIL_COND_V(joint->get_type() != JOINT_TYPE_SLIDER, 0.0f);
+	return applied_torque(joint);
+}
+
 void Box3DPhysicsServer3D::_joint_make_cone_twist(const RID &p_joint, const RID &p_body_a, const Transform3D &p_local_ref_a, const RID &p_body_b, const Transform3D &p_local_ref_b) {
 	Box3DJoint3D *old_joint = joint_owner.get_or_null(p_joint);
 	ERR_FAIL_NULL(old_joint);
@@ -1653,6 +1724,20 @@ float Box3DPhysicsServer3D::_cone_twist_joint_get_param(const RID &p_joint, Phys
 	ERR_FAIL_NULL_V(joint, 0.0f);
 	ERR_FAIL_COND_V(joint->get_type() != JOINT_TYPE_CONE_TWIST, 0.0f);
 	return static_cast<Box3DConeTwistJoint3D *>(joint)->get_param(p_param);
+}
+
+float Box3DPhysicsServer3D::_cone_twist_joint_get_applied_force(const RID &p_joint) const {
+	Box3DJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, 0.0f);
+	ERR_FAIL_COND_V(joint->get_type() != JOINT_TYPE_CONE_TWIST, 0.0f);
+	return applied_force(joint);
+}
+
+float Box3DPhysicsServer3D::_cone_twist_joint_get_applied_torque(const RID &p_joint) const {
+	Box3DJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, 0.0f);
+	ERR_FAIL_COND_V(joint->get_type() != JOINT_TYPE_CONE_TWIST, 0.0f);
+	return applied_torque(joint);
 }
 
 void Box3DPhysicsServer3D::_joint_make_generic_6dof(const RID &p_joint, const RID &p_body_a, const Transform3D &p_local_ref_a, const RID &p_body_b, const Transform3D &p_local_ref_b) {
@@ -1710,6 +1795,20 @@ Quaternion Box3DPhysicsServer3D::_generic_6dof_joint_get_angular_target_rotation
 	ERR_FAIL_NULL_V(joint, Quaternion());
 	ERR_FAIL_COND_V(joint->get_type() != JOINT_TYPE_6DOF, Quaternion());
 	return static_cast<Box3DGeneric6DOFJoint3D *>(joint)->get_angular_target_rotation();
+}
+
+float Box3DPhysicsServer3D::_generic_6dof_joint_get_applied_force(const RID &p_joint) const {
+	Box3DJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, 0.0f);
+	ERR_FAIL_COND_V(joint->get_type() != JOINT_TYPE_6DOF, 0.0f);
+	return applied_force(joint);
+}
+
+float Box3DPhysicsServer3D::_generic_6dof_joint_get_applied_torque(const RID &p_joint) const {
+	Box3DJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, 0.0f);
+	ERR_FAIL_COND_V(joint->get_type() != JOINT_TYPE_6DOF, 0.0f);
+	return applied_torque(joint);
 }
 
 PhysicsServer3D::JointType Box3DPhysicsServer3D::_joint_get_type(const RID &p_joint) const {

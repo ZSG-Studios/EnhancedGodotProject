@@ -242,6 +242,7 @@ public:
 	Vector3 _pin_joint_get_local_a(const RID &p_joint) const override;
 	void _pin_joint_set_local_b(const RID &p_joint, const Vector3 &p_local_b) override;
 	Vector3 _pin_joint_get_local_b(const RID &p_joint) const override;
+	float _pin_joint_get_applied_force(const RID &p_joint) const override;
 
 	void _joint_make_hinge(const RID &p_joint, const RID &p_body_a, const Transform3D &p_hinge_a, const RID &p_body_b, const Transform3D &p_hinge_b) override;
 	void _joint_make_hinge_simple(const RID &p_joint, const RID &p_body_a, const Vector3 &p_pivot_a, const Vector3 &p_axis_a, const RID &p_body_b, const Vector3 &p_pivot_b, const Vector3 &p_axis_b) override;
@@ -249,20 +250,28 @@ public:
 	float _hinge_joint_get_param(const RID &p_joint, PhysicsServer3D::HingeJointParam p_param) const override;
 	void _hinge_joint_set_flag(const RID &p_joint, PhysicsServer3D::HingeJointFlag p_flag, bool p_enabled) override;
 	bool _hinge_joint_get_flag(const RID &p_joint, PhysicsServer3D::HingeJointFlag p_flag) const override;
+	float _hinge_joint_get_applied_force(const RID &p_joint) const override;
+	float _hinge_joint_get_applied_torque(const RID &p_joint) const override;
 
 	void _joint_make_slider(const RID &p_joint, const RID &p_body_a, const Transform3D &p_local_ref_a, const RID &p_body_b, const Transform3D &p_local_ref_b) override;
 	void _slider_joint_set_param(const RID &p_joint, PhysicsServer3D::SliderJointParam p_param, float p_value) override;
 	float _slider_joint_get_param(const RID &p_joint, PhysicsServer3D::SliderJointParam p_param) const override;
+	float _slider_joint_get_applied_force(const RID &p_joint) const override;
+	float _slider_joint_get_applied_torque(const RID &p_joint) const override;
 
 	void _joint_make_cone_twist(const RID &p_joint, const RID &p_body_a, const Transform3D &p_local_ref_a, const RID &p_body_b, const Transform3D &p_local_ref_b) override;
 	void _cone_twist_joint_set_param(const RID &p_joint, PhysicsServer3D::ConeTwistJointParam p_param, float p_value) override;
 	float _cone_twist_joint_get_param(const RID &p_joint, PhysicsServer3D::ConeTwistJointParam p_param) const override;
+	float _cone_twist_joint_get_applied_force(const RID &p_joint) const override;
+	float _cone_twist_joint_get_applied_torque(const RID &p_joint) const override;
 
 	void _joint_make_generic_6dof(const RID &p_joint, const RID &p_body_a, const Transform3D &p_local_ref_a, const RID &p_body_b, const Transform3D &p_local_ref_b) override;
 	void _generic_6dof_joint_set_param(const RID &p_joint, Vector3::Axis p_axis, PhysicsServer3D::G6DOFJointAxisParam p_param, float p_value) override;
 	float _generic_6dof_joint_get_param(const RID &p_joint, Vector3::Axis p_axis, PhysicsServer3D::G6DOFJointAxisParam p_param) const override;
 	void _generic_6dof_joint_set_flag(const RID &p_joint, Vector3::Axis p_axis, PhysicsServer3D::G6DOFJointAxisFlag p_flag, bool p_enable) override;
 	bool _generic_6dof_joint_get_flag(const RID &p_joint, Vector3::Axis p_axis, PhysicsServer3D::G6DOFJointAxisFlag p_flag) const override;
+	float _generic_6dof_joint_get_applied_force(const RID &p_joint) const override;
+	float _generic_6dof_joint_get_applied_torque(const RID &p_joint) const override;
 	void _generic_6dof_joint_set_angular_target_rotation(const RID &p_joint, const Quaternion &p_target_rotation) override;
 	Quaternion _generic_6dof_joint_get_angular_target_rotation(const RID &p_joint) const override;
 
