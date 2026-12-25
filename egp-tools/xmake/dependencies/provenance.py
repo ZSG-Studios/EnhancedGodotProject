@@ -36,9 +36,9 @@ def qualify_source(entry, observed):
     policy = entry.get('source_qualification')
     if policy is not None:
         qualified_pins = {
-            'opus': ('egp-gde/gde-opus/opus', '20d68ddd27e124a046f77b27c9cc7b97e9605044'),
-            'box2d': ('egp-gde/gde-box2d/box2d', 'a394b5b698e40bdd3e14f005018deb44d7630f6c'),
-            'box3d': ('egp-gde/gde-box3d/box3d', 'c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3'),
+            'opus': ('egp-gde/gde-opus/opus', '02ba31e11009478dfde4a0604f2e56a8cefd7548'),
+            'box2d': ('egp-gde/gde-box2d/box2d', '1b7aa84014e40caeb90cd80523d08f1473a2ebbc'),
+            'box3d': ('egp-gde/gde-box3d/box3d', '804557eb957ae77454c33f09b34a23bd4ffb0708'),
             'fastnoise2': ('egp-gde/gde-fastnoise2/FastNoise2', 'c35d6041ce7efc05bc84e26d762f6a38d2dcc71e'),
         }
         source, pin = qualified_pins.get(entry.get('id'), (None, None))

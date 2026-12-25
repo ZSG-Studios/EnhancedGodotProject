@@ -2108,8 +2108,8 @@
       "id": "box2d",
       "owner": "vendor",
       "source": "egp-gde/gde-box2d/box2d",
-      "source_sha256": "ecdf5a7bbcf3d2e9c25de45c7f6b8b0d946a272f8b79e015906622439c6ae8b3",
-      "file_count": 344,
+      "source_sha256": "1bfc872cf7df038e49f8c07b24043fe8958d0410e0e5297e85dd89b164e47f24",
+      "file_count": 369,
       "backend": "cmake",
       "recipe": {
         "source": "egp-gde/gde-box2d/box2d",
@@ -2136,39 +2136,39 @@
         ]
       },
       "patches": [],
-      "revision": "a394b5b698e40bdd3e14f005018deb44d7630f6c",
+      "revision": "1b7aa84014e40caeb90cd80523d08f1473a2ebbc",
       "error": null,
       "revision_origin": "observed-git",
       "source_qualification": {
-        "revision": "a394b5b698e40bdd3e14f005018deb44d7630f6c",
+        "revision": "1b7aa84014e40caeb90cd80523d08f1473a2ebbc",
         "kind": "exact-pin-complete-raw-trees-v1",
         "representations": [
           {
             "name": "preserved-working-tree",
-            "sha256": "24a39395d8d64d794fe2a2d7c37a569038068242540c648d52a0ce7910294c82",
-            "file_count": 344
+            "sha256": "8ce28a5b36738a3df1b82c4f59568f8f0dc0759987de060d31edc1f487674e4e",
+            "file_count": 369
           },
           {
             "name": "complete-git-blobs",
-            "sha256": "ecdf5a7bbcf3d2e9c25de45c7f6b8b0d946a272f8b79e015906622439c6ae8b3",
-            "file_count": 344
+            "sha256": "1bfc872cf7df038e49f8c07b24043fe8958d0410e0e5297e85dd89b164e47f24",
+            "file_count": 369
           }
         ]
       },
       "observed_source_qualification": {
         "kind": "exact-pin-complete-raw-trees-v1",
-        "revision": "a394b5b698e40bdd3e14f005018deb44d7630f6c",
+        "revision": "1b7aa84014e40caeb90cd80523d08f1473a2ebbc",
         "representation": "preserved-working-tree",
-        "source_sha256": "24a39395d8d64d794fe2a2d7c37a569038068242540c648d52a0ce7910294c82",
-        "file_count": 344
+        "source_sha256": "8ce28a5b36738a3df1b82c4f59568f8f0dc0759987de060d31edc1f487674e4e",
+        "file_count": 369
       },
-      "observed_source_sha256": "24a39395d8d64d794fe2a2d7c37a569038068242540c648d52a0ce7910294c82"
+      "observed_source_sha256": "8ce28a5b36738a3df1b82c4f59568f8f0dc0759987de060d31edc1f487674e4e"
     },
     {
       "id": "box3d",
       "owner": "vendor",
       "source": "egp-gde/gde-box3d/box3d",
-      "source_sha256": "b561940cb20c51a756257391a45d0eb8143c97984b0f44e9cceec3c2712089b6",
+      "source_sha256": "2509c00af1d658315010260ce5dee74de07fe09b62dcbde04db9685174902540",
       "file_count": 470,
       "backend": "cmake",
       "recipe": {
@@ -2196,39 +2196,39 @@
         ]
       },
       "patches": [],
-      "revision": "c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3",
+      "revision": "804557eb957ae77454c33f09b34a23bd4ffb0708",
       "error": null,
       "revision_origin": "observed-git",
       "source_qualification": {
-        "revision": "c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3",
+        "revision": "804557eb957ae77454c33f09b34a23bd4ffb0708",
         "kind": "exact-pin-complete-raw-trees-v1",
         "representations": [
           {
             "name": "preserved-working-tree",
-            "sha256": "7af98eaedf0822e88e6fbdda86d5a48ed3dd7ce5c33339762a020e57f3aea149",
+            "sha256": "ea91ba5e198d5ecb15b7251122a073c49b23a30246c9ec58400062ea945d86e3",
             "file_count": 470
           },
           {
             "name": "complete-git-blobs",
-            "sha256": "b561940cb20c51a756257391a45d0eb8143c97984b0f44e9cceec3c2712089b6",
+            "sha256": "2509c00af1d658315010260ce5dee74de07fe09b62dcbde04db9685174902540",
             "file_count": 470
           }
         ]
       },
       "observed_source_qualification": {
         "kind": "exact-pin-complete-raw-trees-v1",
-        "revision": "c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3",
+        "revision": "804557eb957ae77454c33f09b34a23bd4ffb0708",
         "representation": "preserved-working-tree",
-        "source_sha256": "7af98eaedf0822e88e6fbdda86d5a48ed3dd7ce5c33339762a020e57f3aea149",
+        "source_sha256": "ea91ba5e198d5ecb15b7251122a073c49b23a30246c9ec58400062ea945d86e3",
         "file_count": 470
       },
-      "observed_source_sha256": "7af98eaedf0822e88e6fbdda86d5a48ed3dd7ce5c33339762a020e57f3aea149"
+      "observed_source_sha256": "ea91ba5e198d5ecb15b7251122a073c49b23a30246c9ec58400062ea945d86e3"
     },
     {
       "id": "opus",
       "owner": "vendor",
       "source": "egp-gde/gde-opus/opus",
-      "source_sha256": "85d6724ce1a4fbb82f70749be5d32f736027fff2465f199c97108655a2106452",
+      "source_sha256": "aa083080f52405077c1f8a2cb0246506a7e74e86da4f253166a1445f572eb107",
       "file_count": 768,
       "backend": "cmake",
       "recipe": {
@@ -2268,45 +2268,45 @@
           "sha256": "dae4b70aec68efdac0a271b39680eddda4ec5530cb647e10d164444a115b5ef0"
         }
       ],
-      "revision": "20d68ddd27e124a046f77b27c9cc7b97e9605044",
+      "revision": "02ba31e11009478dfde4a0604f2e56a8cefd7548",
       "error": null,
       "revision_origin": "observed-git",
       "source_qualification": {
-        "revision": "20d68ddd27e124a046f77b27c9cc7b97e9605044",
+        "revision": "02ba31e11009478dfde4a0604f2e56a8cefd7548",
         "kind": "exact-pin-complete-raw-trees-v1",
         "representations": [
           {
             "name": "preserved-working-tree",
-            "sha256": "85d6724ce1a4fbb82f70749be5d32f736027fff2465f199c97108655a2106452",
+            "sha256": "aa083080f52405077c1f8a2cb0246506a7e74e86da4f253166a1445f572eb107",
             "file_count": 768
           },
           {
             "name": "complete-git-blobs",
-            "sha256": "bd4846d720bd8369c97133b53338ed41340be224751f0f1d6d13394b53a82962",
+            "sha256": "15cb10f185e5cf4e7273878588ae79e030f238759c3d920329d16920be111ebb",
             "file_count": 768
           },
           {
             "name": "upstream-attributes-checkout-model",
-            "sha256": "ccad2f1991cb838aa1c02ef13c1fb0765187370f2d38b4033a8a21cea19d16ed",
+            "sha256": "20907fbaac04d68d67d50b51b2658ff69f64223a4e95ca3cad43b0165e64e9ea",
             "file_count": 768
           }
         ]
       },
       "observed_source_qualification": {
         "kind": "exact-pin-complete-raw-trees-v1",
-        "revision": "20d68ddd27e124a046f77b27c9cc7b97e9605044",
+        "revision": "02ba31e11009478dfde4a0604f2e56a8cefd7548",
         "representation": "preserved-working-tree",
-        "source_sha256": "85d6724ce1a4fbb82f70749be5d32f736027fff2465f199c97108655a2106452",
+        "source_sha256": "aa083080f52405077c1f8a2cb0246506a7e74e86da4f253166a1445f572eb107",
         "file_count": 768
       },
-      "observed_source_sha256": "85d6724ce1a4fbb82f70749be5d32f736027fff2465f199c97108655a2106452"
+      "observed_source_sha256": "aa083080f52405077c1f8a2cb0246506a7e74e86da4f253166a1445f572eb107"
     },
     {
       "id": "glaze",
       "owner": "vendor",
       "source": "egp-gde/gde-glaze/glaze",
-      "source_sha256": "ce1500cef963231f0dece6cd5971563a98f855cc79b91eb8c1a7355743900a0e",
-      "file_count": 724,
+      "source_sha256": "f4d107ccefe5c3a79aeb47ac7817463804ae737c956cdef0ca33c00020ed55e3",
+      "file_count": 752,
       "backend": "headers",
       "recipe": {
         "source": "egp-gde/gde-glaze/glaze",
@@ -2319,7 +2319,7 @@
         "options": {}
       },
       "patches": [],
-      "revision": "bc55f19d8d55a62b7d491eb3cb79e8de63970f5f",
+      "revision": "ee58258b2dc940ee073d4661b0991181d6340589",
       "error": null,
       "revision_origin": "observed-git"
     },
@@ -2404,12 +2404,12 @@
       "id": "limboai",
       "owner": "vendor",
       "source": "egp-gde/gde-limboai/limboai",
-      "source_sha256": "0a6fcb836f3730502f86413085b859742bb645b1130e8211f5c9c4bb1c4cac40",
-      "file_count": 803,
+      "source_sha256": "c64d2e871e7db95f9e5de84e193593e711b5af8ea732e50118f2ab427bfcef7d",
+      "file_count": 721,
       "backend": "source-only",
       "recipe": null,
       "patches": [],
-      "revision": "267f061c97f3a3f49115fbac24847cf0323ffef1",
+      "revision": "fb3ff803e97c0f0fd49f57c9b7ffb1f949f2c048",
       "error": null,
       "revision_origin": "observed-git"
     },
@@ -2435,7 +2435,7 @@
     {
       "source": "egp-gde/gde-box3d/src/spaces/box3d_live_snapshot.c",
       "owner": "EGP-WORKER-2",
-      "sha256": "e42985affdfb97d94d9f1c2bcfe61fb66f7fafbcf57952129028dff5f4c38ff7",
+      "sha256": "24c4ec29041fdbdb5f6549c7312720450a2fd7206f6029a0490148cdc739bfd0",
       "note": "Current first-party parent adds live snapshot bridge to Box3D library; compile with same vendor C flags/defines/private src includes. No disposable patch exists in this checkout."
     }
   ],
