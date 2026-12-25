@@ -16,7 +16,7 @@ matches when the recorded hash starts with it.
 Rules, one line of output per asset:
 - the two editors, the two SDK packages and the export templates (per platform) must name
   --engine as their engine commit and --engine-root as their root commit;
-- the four addon zips must name --addon-gde as their GDE commit and --engine as their engine commit
+- the two addon zips must name --addon-gde as their GDE commit and --engine as their engine commit
   (and --addon-root as their root commit, when given);
 - an asset with no commits recorded is a failure; an expected asset that is absent is a failure; so is
   an asset this script does not know.
@@ -58,7 +58,7 @@ RELEASE = "EGP-0.1.0"
 PLATFORMS = ("linux", "windows")
 EDITORS = {f"{RELEASE}-editor-linux-x86_64.tar.xz": "linux", f"{RELEASE}-editor-windows-x86_64.zip": "windows"}
 SDKS = {f"{RELEASE}-sdk-nuget-{plat}-x86_64.zip": plat for plat in PLATFORMS}
-ADDONS = {f"{RELEASE}-addons-{plat}-x86_64-{mode}.zip": plat for plat in PLATFORMS for mode in ("release", "debug")}
+ADDONS = {f"{RELEASE}-addons-{plat}-x86_64.zip": plat for plat in PLATFORMS}
 TEMPLATES = f"{RELEASE}-export-templates.tpz"
 HEX = re.compile(r"^[0-9a-f]{7,40}$")
 FULL = re.compile(r"^[0-9a-f]{40}$")
@@ -255,7 +255,7 @@ def self_test():
     cases = []
     cases.append(("a correct table", table(), expected, [], 0))
     bad = table()
-    bad["assets"][f"{RELEASE}-addons-linux-x86_64-debug.zip"]["source"]["gde"] = "f" * 40
+    bad["assets"][f"{RELEASE}-addons-linux-x86_64.zip"]["source"]["gde"] = "f" * 40
     cases.append(("one addon zip built from another GDE commit", bad, expected, [], 1))
     bad = table()
     bad["assets"][TEMPLATES]["source"]["windows"]["engine"] = "f" * 40
@@ -276,7 +276,7 @@ def self_test():
                   [receipt("cold", root, everything[1:])], 1))
     cases.append(("the same, but the cold receipt is for another root", table(engine_root=later), expected,
                   [receipt("other", "9" * 40, everything)], 6))
-    cases.append(("an addon root that is not the expected one", table(), dict(expected, addon_root="9" * 40), [], 4))
+    cases.append(("an addon root that is not the expected one", table(), dict(expected, addon_root="9" * 40), [], 2))
     # The addon rebuild put the bundle's copy of an SDK package into the feed: the cold receipt lists other bytes.
     no_linux_sdk = [h for h in everything if h != "03" * 32]
     linux_bundle = parse_bundle_receipt("linux bundle-receipt.json", json.dumps(dict(

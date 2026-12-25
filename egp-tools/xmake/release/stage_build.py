@@ -6,18 +6,18 @@ Adapted from the Fedora stage_build.py for the receipts written by build-egp-ful
 build-templates.{sh,cmd} (text receipts: "source: root <c> engine <c> gde <c>", "<sha256>  <path>" lines,
 "result: OK"). The two containers share no filesystem, so the work is split in three steps:
 
-1. In each container, after R4 and after package_addons.py has written that platform's two addon zips:
+1. In each container, after R4 and after package_addons.py has written that platform's addon zip:
 
    stage_build.py platform --platform linux|windows [--map <receipt path prefix>=<local prefix> ...]
        --full-receipt release=<full-release-*.receipt.txt> --full-receipt debug=<full-debug-*.receipt.txt>
        --templates-receipt <templates-*.receipt.txt>
-       --addon-zip release=<zip> --addon-zip debug=<zip>
+       --addon-zip <zip>
        --stage <dir for this platform's assets> --meta <dir for manifest and loose templates>
        --engine-source <egp-engine checkout> [--git <git>]
 
    Writes into --stage: the editor archive (with the engine's LICENSE.txt and COPYRIGHT.txt at its root,
-   read at the receipt's engine commit), the SDK NuGet zip and the two addon zips (bytes unchanged,
-   release names). Writes into --meta: platform-<platform>.json and templates-<platform>/.
+   read at the receipt's engine commit), the SDK NuGet zip and the addon zip (bytes unchanged,
+   release name). Writes into --meta: platform-<platform>.json and templates-<platform>/.
 
 2. Copy both --stage directories into one directory and both --meta directories side by side, then:
 
@@ -31,7 +31,7 @@ build-templates.{sh,cmd} (text receipts: "source: root <c> engine <c> gde <c>", 
 
    stage_build.py seal --stage <combined stage> --out-meta <dir>
 
-   Re-checks the nine archives against provenance.json and writes expected.json (ten assets) for
+   Re-checks the seven archives against provenance.json and writes expected.json (eight assets) for
    stage_assets.py.
 
 Every input is checked against the sha256 its build receipt recorded before it is packed. Symbols and
@@ -60,6 +60,7 @@ DROP_NAME = ("bundle-receipt.json",)
 SDK_PACKAGES = ("Godot.NET.Sdk.", "Godot.SourceGenerators.", "GodotSharp.", "GodotSharpEditor.")
 HASH_LINE = re.compile(r"^([0-9a-f]{64})\s+(\S.*?)\s*$")
 SOURCE_LINE = re.compile(r"^source: root ([0-9a-f]{40}) engine ([0-9a-f]{40}) gde ([0-9a-f]{40})\s*$")
+MODES = ("debug", "release")
 TEMPLATE_LINE = re.compile(r"^(template_debug|template_release): (\S+)\s+xmake exit (\d+)\s+version '([^']*)'")
 NATIVE_SUFFIX = {"linux": ".so", "windows": ".dll"}
 ENGINE_NOTICES = ("LICENSE.txt", "COPYRIGHT.txt")  # put at the root of each editor archive
@@ -172,6 +173,47 @@ def pairs(values, what):
     return out
 
 
+def check_addon_libraries(source_zip, full, plat, expect_natives):
+    """Every library in the addon zip is a file the full-build receipt of its mode hashed, at its addons/ path:
+    a template_debug or template_release native by its name, a managed/debug/ assembly in the debug build's
+    managed/, every other one in the release build's managed/. Both modes bring expect_natives natives, and an
+    assembly the two builds made differently is in the zip both ways."""
+    by_tail = {}
+    for mode in MODES:
+        by_tail[mode] = {"addons/" + path.split("/install/project/addons/", 1)[1]: digest
+                         for path, digest in full[mode]["hashes"].items() if "/install/project/addons/" in path}
+    checked, natives = 0, {mode: 0 for mode in MODES}
+    with zipfile.ZipFile(source_zip) as archive:
+        names = set(archive.namelist())
+        for inner in sorted(names):
+            if not inner.startswith("addons/") or not inner.lower().endswith((".dll", ".so")):
+                continue
+            base = inner.rsplit("/", 1)[-1]
+            native = f"/bin/{plat}/" in inner and inner.endswith(NATIVE_SUFFIX[plat]) and base.startswith(("gde-", "libgde-"))
+            tail = inner
+            if native:
+                built = [mode for mode in MODES if f".template_{mode}." in base]
+                if len(built) != 1:
+                    die(f"{source_zip}!{inner}: a native library names neither template_debug nor template_release")
+                mode = built[0]
+                natives[mode] += 1
+            elif "/managed/debug/" in inner:
+                mode, tail = "debug", inner.replace("/managed/debug/", "/managed/")
+            else:
+                mode = "release"
+                one, two = by_tail["release"].get(inner), by_tail["debug"].get(inner)
+                if "/managed/" in inner and one != two and inner.replace("/managed/", "/managed/debug/") not in names:
+                    die(f"{source_zip}!{inner}: the debug build made this assembly differently and the zip has no managed/debug/ copy")
+            got = hashlib.sha256(archive.read(inner)).hexdigest()
+            if by_tail[mode].get(tail) != got:
+                die(f"{source_zip}!{inner}: sha256 {got} is not what {full[mode]['path']} recorded ({by_tail[mode].get(tail)})")
+            checked += 1
+    for mode in MODES:
+        if natives[mode] != expect_natives:
+            die(f"{source_zip}: {natives[mode]} {mode} native addon libraries, expected {expect_natives}")
+    return dict(libraries_checked=checked, natives=natives)
+
+
 def platform_step(args):
     plat = args.platform
     for value in args.map or []:
@@ -181,7 +223,7 @@ def platform_step(args):
         MAPS.append((norm(old).rstrip("/"), norm(new).rstrip("/")))
     full = {mode: read_receipt(path) for mode, path in pairs(args.full_receipt, "--full-receipt").items()}
     templates = read_receipt(args.templates_receipt)
-    zips = pairs(args.addon_zip, "--addon-zip")
+    source_zip = args.addon_zip
     sources = {full["release"]["source"], full["debug"]["source"]}
     if len(sources) != 1:
         die(f"the release and debug receipts name different source commits: {sorted(sources)}")
@@ -288,29 +330,12 @@ def platform_step(args):
             members[Path(path).name] = want
     prov[out.name] = dict(members=members, equals_editor_bundled_nupkgs=True)
 
-    # Addon zips: bytes unchanged. Every native and managed library inside must be a file the matching
-    # full-build receipt hashed, at the same addons/ path.
-    for mode, source_zip in sorted(zips.items()):
-        by_tail = {}
-        for path, digest in full[mode]["hashes"].items():
-            if "/install/project/addons/" in path:
-                by_tail["addons/" + path.split("/install/project/addons/", 1)[1]] = digest
-        checked, natives = 0, 0
-        with zipfile.ZipFile(source_zip) as archive:
-            for inner in sorted(archive.namelist()):
-                if not inner.startswith("addons/") or not inner.lower().endswith((".dll", ".so")):
-                    continue
-                got = hashlib.sha256(archive.read(inner)).hexdigest()
-                if by_tail.get(inner) != got:
-                    die(f"{source_zip}!{inner}: sha256 {got} is not what {full[mode]['path']} recorded ({by_tail.get(inner)})")
-                checked += 1
-                natives += inner.endswith(NATIVE_SUFFIX[plat]) and Path(inner).name.startswith(("gde-", "libgde-"))
-        if natives != args.expect_natives:
-            die(f"{source_zip}: {natives} native addon libraries, expected {args.expect_natives}")
-        out = stage / f"{RELEASE}-addons-{plat}-x86_64-{mode}.zip"
-        refuse_existing(out)
-        shutil.copyfile(source_zip, out)
-        prov[out.name] = dict(original=norm(source_zip), libraries_checked=checked, natives=natives, receipt=full[mode]["path"])
+    # Addon zip: bytes unchanged, every library in it bound to the receipt of its mode.
+    found = check_addon_libraries(source_zip, full, plat, args.expect_natives)
+    out = stage / f"{RELEASE}-addons-{plat}-x86_64.zip"
+    refuse_existing(out)
+    shutil.copyfile(source_zip, out)
+    prov[out.name] = dict(original=norm(source_zip), receipts={mode: full[mode]["path"] for mode in MODES}, **found)
 
     # Templates: loose files for the combine step, named as in the .tpz.
     tdir = meta / f"templates-{plat}"
@@ -342,9 +367,8 @@ def platform_step(args):
             prov[item.name]["asset_sha256"] = assets[item.name]
             prov[item.name]["bytes"] = item.stat().st_size
     keys = ("root", "engine", "gde")
-    for name in prov:   # per asset: the commits its own receipt names
-        mode = "debug" if name.endswith("-debug.zip") else "release"
-        prov[name]["source"] = dict(zip(keys, full[mode]["source"]))
+    for name in prov:   # per asset: the commits its receipts name (release and debug name the same)
+        prov[name]["source"] = dict(zip(keys, rel["source"]))
     manifest = dict(schema=1, platform=plat, source=dict(zip(keys, rel["source"])),
                     templates_source=dict(zip(keys, templates["source"])),
                     receipts={"full-release": dict(path=full["release"]["path"], sha256=full["release"]["sha256"]),
@@ -430,8 +454,8 @@ def seal_step(args):
     assets = {}
     for name, row in sorted(record["assets"].items()):
         assets[name] = need(stage / name, row["asset_sha256"], "asset")
-    if len(assets) != 9:
-        die(f"provenance.json lists {len(assets)} archives, expected 9")
+    if len(assets) != 7:
+        die(f"provenance.json lists {len(assets)} archives, expected 7")
     notices = stage / f"{RELEASE}-THIRD-PARTY-NOTICES.txt"
     if not notices.is_file():
         die(f"{notices} is missing: run build_notices.py first")
@@ -442,7 +466,7 @@ def seal_step(args):
     (out_meta / "expected.json").write_text(json.dumps({"assets": assets}, indent=1) + "\n", encoding="utf-8")
     for name, digest in sorted(assets.items()):
         print(digest, name)
-    print(f"wrote {out_meta / 'expected.json'} (10 assets); next: stage_assets.py {stage} {out_meta / 'expected.json'}")
+    print(f"wrote {out_meta / 'expected.json'} (8 assets); next: stage_assets.py {stage} {out_meta / 'expected.json'}")
     return 0
 
 
@@ -453,7 +477,7 @@ def main():
     p.add_argument("--platform", choices=("linux", "windows"), required=True)
     p.add_argument("--full-receipt", action="append", metavar="MODE=PATH")
     p.add_argument("--templates-receipt", type=Path, required=True)
-    p.add_argument("--addon-zip", action="append", metavar="MODE=PATH")
+    p.add_argument("--addon-zip", type=Path, required=True, help="this platform's addon zip from package_addons.py")
     p.add_argument("--expect-natives", type=int, default=8)
     p.add_argument("--map", action="append", metavar="RECEIPT_PREFIX=LOCAL_PREFIX",
                    help="where files named in the receipts are now, e.g. C:/o/ar=/work/win/ar (repeatable)")

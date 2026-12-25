@@ -19,6 +19,7 @@
     {"gate": "R9-demo", "id": "demo-solo", "kind": "demo", "expected": 22, "socket": "none"},
     {"gate": "R9-demo", "id": "demo-dedicated", "kind": "demo", "expected": 6, "socket": "loopback"},
     {"gate": "R9-demo", "id": "demo-client", "kind": "demo", "expected": 15, "socket": "loopback"},
-    {"gate": "R8-exported-game", "id": "exported-addon-check", "kind": "exported-game", "expected": 8, "last_line": "EXPORTED ADDON CHECK: 8 of 8 mode=<mode>", "control_expected": 0, "socket": "none"}
+    {"gate": "R8-exported-game", "id": "exported-addon-check", "kind": "exported-game", "expected": 8, "last_line": "EXPORTED ADDON CHECK: 8 of 8 mode=<mode>", "control_expected": 0, "socket": "none"},
+    {"gate": "R8-addon-scene-export", "id": "addon-scene-export-check", "kind": "exported-game", "expected": 2, "last_line": "ADDON SCENE EXPORT CHECK: 2 of 2", "socket": "none"}
   ]
 }

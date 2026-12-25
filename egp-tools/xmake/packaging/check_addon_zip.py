@@ -3,29 +3,29 @@
 
     check_addon_zip.py --expected addon-zip-contents.json ZIP [ZIP ...]
 
-Each ZIP has its manifest beside it, ZIP.manifest.json, written by package_addons.py. The expected
-contents file is egp-validation/tests/expected/addon-zip-contents.json: "files" is the expected path
-list with the placeholders <plat> and <native:MODULE>, "native_name" gives the real library name per
-platform, and "differs_by_mode" / "differs_by_platform" list the path patterns whose bytes may differ.
-"symbols" lists the symbol files (literal paths) that ship only in the zips named in "only_in"
-("<platform>-<mode>"); with "must_match_codeview" each native DLL of such a zip must name its listed
-PDB in its CodeView (RSDS) debug record.
+Each ZIP has its manifest beside it, ZIP.manifest.json, written by package_addons.py. There is one zip per
+platform and it holds both build modes. The expected contents file is
+egp-validation/tests/expected/addon-zip-contents.json: "files" is the expected path list with the
+placeholders <plat> and <native:MODULE:MODE>, "native_name" gives the real library name per platform, and
+"differs_by_platform" lists the path patterns whose bytes may differ between the two zips. "symbols" lists
+the symbol files (literal paths) that ship only in the zips of the platforms in "only_in"; with
+"must_match_codeview" each template_debug DLL of such a zip must name its listed PDB in its CodeView (RSDS)
+debug record.
 
 One line per result:
   a  per zip: the zip's files equal its manifest by path, size and sha256;
-  b  per zip: the manifest's paths equal the expected list for its platform and mode, plus the symbol
-     files where the zip is in "symbols"."only_in"; a symbol file in any other zip is named as such;
-  d  per zip: each descriptor has exactly one [libraries] line, for the zip's platform and mode,
-     naming its own native; each addon with a native carries the godot-cpp licence text; no build
-     receipt or provenance file; no symbol file (.pdb, .debug, .dbg) but the listed ones of a zip in
-     "symbols"."only_in", where each native DLL's CodeView record must name its listed PDB (one line per
-     DLL); no C# source with a CR byte; each assembly in "built_per_mode"
-     is built in the configuration named for the zip's mode (one line per assembly, read from its
-     DebuggableAttribute), so a Debug assembly in a release zip cannot pass;
-  c  per pair of manifests: debug against release of one platform, every path not in
-     "differs_by_mode" has one sha256; Linux against Windows in one mode, every path not in
-     "differs_by_platform" has one sha256. Symbol files exist in one zip only and are not compared.
-A release has four zips, so sixteen results: four each of a, b, c and d. A pair whose zips were not both
+  b  per zip: the manifest's paths equal the expected list for its platform, plus the symbol files where the
+     platform is in "symbols"."only_in"; a symbol file in any other zip is named as such;
+  d  per zip: each descriptor has exactly two [libraries] lines, <platform>.debug.x86_64 and
+     <platform>.release.x86_64, each naming its own native of that mode, both in the zip and not the same
+     bytes; each addon with a native carries the godot-cpp licence text; no build receipt or provenance
+     file; no symbol file (.pdb, .debug, .dbg) but the listed ones; where symbols ship, each template_debug
+     DLL's CodeView record must name its listed PDB (one line per DLL); no C# source with a CR byte; each
+     assembly in "built_per_mode" is built in the configuration it is listed under (one line per assembly,
+     read from its DebuggableAttribute), so a Debug assembly cannot pass as the release one;
+  c  the Linux manifest against the Windows one: every path not in "differs_by_platform" has one sha256.
+     Symbol files exist in one zip only and are not compared.
+A release has two zips, so seven results: two each of a, b and d, and one c. A pair whose zips were not both
 given is printed as NOT RUN and is not a pass. Every difference is named on its own line, with both
 hashes where two files differ. Last line: "ADDON ZIP CHECK: n of m". Exit 0 only when n equals m.
 """
@@ -46,21 +46,25 @@ SHOWN = 20  # lines of detail printed per result; the rest is counted
 DEBUGGING_MODES = {0x107: "Debug", 0x2: "Release"}  # DebuggableAttribute values that name a build configuration
 
 
-def real_path(pattern, expected, platform, mode):
-    """An expected path with its placeholders filled in for one platform and mode."""
+def real_path(pattern, expected, platform):
+    """An expected path with its placeholders filled in for one platform."""
     path = pattern.replace("<plat>", platform)
     start = path.find("<native:")
     if start >= 0:
         end = path.index(">", start)
-        native = expected["native_name"][platform].replace("<mod>", path[start + len("<native:"):end]).replace("<mode>", mode)
-        path = path[:start] + native + path[end + 1:]
+        module, mode = path[start + len("<native:"):end].split(":")
+        path = path[:start] + native_name(expected, platform, module, mode) + path[end + 1:]
     return path
 
 
-def symbol_files(expected, platform, mode):
-    """The symbol files a zip of this platform and mode must hold; empty for every other zip."""
+def native_name(expected, platform, module, mode):
+    return expected["native_name"][platform].replace("<mod>", module).replace("<mode>", mode)
+
+
+def symbol_files(expected, platform):
+    """The symbol files the zip of this platform must hold; empty for the other."""
     symbols = expected.get("symbols") or {}
-    return list(symbols.get("files", [])) if f"{platform}-{mode}" in symbols.get("only_in", []) else []
+    return list(symbols.get("files", [])) if platform in symbols.get("only_in", []) else []
 
 
 def codeview_pdb(data):
@@ -138,26 +142,28 @@ def check_zip(zip_path, listing):
 
 def check_names(zip_path, listing, expected):
     """b: the manifest's paths against the expected list. Returns (ok, {expected pattern: sha256})."""
-    platform, mode = listing["platform"], listing["mode"]
-    wanted = {real_path(pattern, expected, platform, mode): pattern for pattern in expected["files"]}
+    platform = listing["platform"]
+    wanted = {real_path(pattern, expected, platform): pattern for pattern in expected["files"]}
     base_count = len(wanted)
-    symbols = symbol_files(expected, platform, mode)
+    symbols = symbol_files(expected, platform)
     wanted.update({name: name for name in symbols})
     every_symbol = set((expected.get("symbols") or {}).get("files", []))
     recorded = {f["path"]: f["sha256"] for f in listing["files"]}
     details = [f"missing: {name}" for name in sorted(set(wanted) - set(recorded))]
     for name in sorted(set(recorded) - set(wanted)):
         if name.lower().endswith(SYMBOL_SUFFIXES):
-            where = ", ".join((expected.get("symbols") or {}).get("only_in", [])) or "no zip"
-            details.append(f"extra: {name} (symbol file; symbols ship only in {where})")
+            where = ", ".join((expected.get("symbols") or {}).get("only_in", [])) or "no"
+            details.append(f"extra: {name} (symbol file; symbols ship only in the {where} zip)")
         else:
             details.append(f"extra: {name}")
     if base_count != expected["files_per_zip"] or len(symbols) != len(set(symbols)) or (set(symbols) - every_symbol):
         details.append(f"expected file is inconsistent: {base_count} paths listed, files_per_zip {expected['files_per_zip']}")
-    natives = sum(1 for pattern in expected["files"] if "<native:" in pattern and real_path(pattern, expected, platform, mode) in recorded)
-    if natives != expected["natives_per_zip"]:
-        details.append(f"natives: {natives} of {expected['natives_per_zip']}")
-    shown = f"{len(wanted)} expected ({platform} {mode}" + (f", {base_count} + {len(symbols)} symbol files)" if symbols else ")")
+    for mode in MODES:
+        found = sum(1 for pattern in expected["files"] if "<native:" in pattern and f":{mode}>" in pattern
+                    and real_path(pattern, expected, platform) in recorded)
+        if found != expected["natives_per_mode"]:
+            details.append(f"{mode} natives: {found} of {expected['natives_per_mode']}")
+    shown = f"{len(wanted)} expected ({platform}" + (f", {base_count} + {len(symbols)} symbol files)" if symbols else ")")
     ok = report(not details, "b", zip_path.name, f"{len(recorded)} paths, {shown}", details)
     return ok, {pattern: recorded[name] for name, pattern in wanted.items() if name in recorded}
 
@@ -181,64 +187,73 @@ def built_configuration(data):
     return found.pop() if len(found) == 1 else "UNKNOWN"
 
 
+def check_descriptor(archive, name, names, platform, expected):
+    """One line per mode, each naming that mode's own native, which is in the zip and differs from the other."""
+    addon, keys, inside, details = name.split("/")[1], [], False, []
+    for line in archive.read(name).decode("utf-8", "replace").splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            inside = line == "[libraries]"
+        elif inside and line and not line.startswith((";", "#")):
+            keys.append(line)
+    if len(keys) != len(MODES):
+        details.append(f"descriptor: {name} has {len(keys)} lines under [libraries], expected {len(MODES)}")
+    lines = {key.strip(): target.strip().strip('"') for key, _, target in (line.partition("=") for line in keys)}
+    module, digests = addon[len("gde_"):].replace("_", "-"), set()
+    for mode in MODES:
+        key = f"{platform}.{mode}.x86_64"
+        own = f"res://addons/{addon}/bin/{platform}/{native_name(expected, platform, module, mode)}"
+        if key not in lines:
+            details.append(f"descriptor: {name} has no {key} line")
+        elif lines[key] != own:
+            details.append(f"descriptor: {name} {key} names {lines[key]}, expected {own}")
+        elif own[len("res://"):] not in names:
+            details.append(f"descriptor: {name} {key} names a file that is not in the zip")
+        else:
+            digests.add(hashlib.sha256(archive.read(own[len("res://"):])).hexdigest())
+    if not details and len(digests) != len(MODES):
+        details.append(f"descriptor: {name} names the same library bytes for debug and release")
+    return details
+
+
 def check_content(zip_path, listing, expected):
     """d: what names and hashes do not show: descriptors, licence copies, dropped files, line endings,
     and the build configuration of each assembly built per mode."""
-    platform, mode = listing["platform"], listing["mode"]
+    platform = listing["platform"]
     details = []
     with zipfile.ZipFile(zip_path) as archive:
         names = sorted(n for n in archive.namelist() if not n.endswith("/"))
-        per_mode = expected.get("built_per_mode")
-        if per_mode:
-            wanted = per_mode["configuration"][mode]
-            for name in per_mode["assemblies"]:
+        for mode, assemblies in (expected.get("built_per_mode") or {}).items():
+            wanted = mode.capitalize()
+            for name in assemblies:
                 found = built_configuration(archive.read(name)) if name in names else "MISSING"
                 ok = found == wanted
-                print(f"     d {platform} {mode} {name.rsplit('/', 1)[-1]} {found} {'OK' if ok else 'FAIL, expected ' + wanted}")
+                print(f"     d {platform} {name[len('addons/'):]} {found} {'OK' if ok else 'FAIL, expected ' + wanted}")
                 if not ok:
-                    details.append(f"configuration: {name} is {found}, the {mode} zip needs {wanted}")
+                    details.append(f"configuration: {name} is {found}, it must be the {wanted} build")
         descriptors = [n for n in names if n.endswith(".gdextension")]
         licences = set()
         for name in descriptors:
             addon = name.split("/")[1]
-            keys, inside = [], False
-            for line in archive.read(name).decode("utf-8", "replace").splitlines():
-                line = line.strip()
-                if line.startswith("["):
-                    inside = line == "[libraries]"
-                elif inside and line and not line.startswith((";", "#")):
-                    keys.append(line)
-            native = expected["native_name"][platform].replace("<mod>", addon[len("gde_"):].replace("_", "-")).replace("<mode>", mode)
-            own = f"res://addons/{addon}/bin/{platform}/{native}"
-            if len(keys) != 1:
-                details.append(f"descriptor: {name} has {len(keys)} lines under [libraries], expected 1")
-            else:
-                key, _, target = keys[0].partition("=")
-                target = target.strip().strip('"')
-                if f"{platform}.{mode}." not in key:
-                    details.append(f"descriptor: {name} key is {key.strip()}, expected {platform}.{mode}")
-                if target != own:
-                    details.append(f"descriptor: {name} names {target}, expected {own}")
-                elif target[len("res://"):] not in names:
-                    details.append(f"descriptor: {name} names a file that is not in the zip")
+            details += check_descriptor(archive, name, names, platform, expected)
             licence = f"addons/{addon}/licenses/godot-cpp-LICENSE.md"
             if licence not in names or not archive.read(licence).strip():
                 details.append(f"licence: no godot-cpp licence text at {licence}")
             else:
                 licences.add(hashlib.sha256(archive.read(licence).replace(b"\r\n", b"\n")).hexdigest())
-        if len(descriptors) != expected["natives_per_zip"]:
-            details.append(f"descriptors: {len(descriptors)} of {expected['natives_per_zip']}")
+        if len(descriptors) != expected["natives_per_mode"]:
+            details.append(f"descriptors: {len(descriptors)} of {expected['natives_per_mode']}")
         if len(licences) > 1:
             details.append(f"licence: the godot-cpp licence copies have {len(licences)} different texts")
-        symbols = symbol_files(expected, platform, mode)
+        symbols = symbol_files(expected, platform)
         if symbols and (expected.get("symbols") or {}).get("must_match_codeview"):
-            for name in sorted(n for n in names if n.endswith(".dll") and f"/bin/{platform}/" in n):
+            for name in sorted(n for n in names if n.endswith(".dll") and f"/bin/{platform}/" in n and ".template_debug." in n):
                 folder = name.rsplit("/", 1)[0] + "/"
                 listed = [s for s in symbols if s.startswith(folder) and "/" not in s[len(folder):]]
                 pdb, problem = codeview_pdb(archive.read(name))
                 named = pdb.replace("\\", "/").rsplit("/", 1)[-1] if pdb else None
                 ok = len(listed) == 1 and named == listed[0].rsplit("/", 1)[-1]
-                print(f"     d {platform} {mode} {name.rsplit('/', 1)[-1]} codeview {named or problem} "
+                print(f"     d {platform} {name.rsplit('/', 1)[-1]} codeview {named or problem} "
                       + ("OK" if ok else "FAIL, listed " + (", ".join(s.rsplit('/', 1)[-1] for s in listed) or "no PDB in its folder")))
                 if not ok:
                     details.append(f"codeview: {name} names {named or problem}; listed {', '.join(listed) or 'none'}")
@@ -255,13 +270,13 @@ def check_content(zip_path, listing, expected):
 
 def check_pair(label, first, second, hashes, allowed):
     """c: two manifests against each other, apart from the patterns allowed to differ."""
-    subject = f"{first[0]} {first[1]} against {second[0]} {second[1]}"
+    subject = f"{first} against {second}"
     if first not in hashes or second not in hashes:
-        missing = [f"{p} {m}" for p, m in (first, second) if (p, m) not in hashes]
+        missing = [p for p in (first, second) if p not in hashes]
         return report(False, "c", subject, f"NOT RUN, no zip given for {' and '.join(missing)}", [])
     one, two = hashes[first], hashes[second]
     compared = [p for p in sorted(set(one) & set(two)) if not may_differ(p, allowed)]
-    details = [f"differs: {p} {first[0]} {first[1]} {one[p]} {second[0]} {second[1]} {two[p]}" for p in compared if one[p] != two[p]]
+    details = [f"differs: {p} {first} {one[p]} {second} {two[p]}" for p in compared if one[p] != two[p]]
     return report(not details, "c", subject, f"{len(compared)} paths must be equal ({label}), {len(details)} differ", details)
 
 
@@ -271,8 +286,8 @@ def main(argv=None):
     parser.add_argument("zips", type=Path, nargs="+", metavar="ZIP", help="addon zip with ZIP.manifest.json beside it")
     args = parser.parse_args(argv)
     expected = json.loads(args.expected.read_text(encoding="utf-8"))
-    if expected.get("schema") != 1:
-        print(f"check_addon_zip: {args.expected.name} has schema {expected.get('schema')}, this script reads 1", file=sys.stderr)
+    if expected.get("schema") != 2:
+        print(f"check_addon_zip: {args.expected.name} has schema {expected.get('schema')}, this script reads 2", file=sys.stderr)
         return 2
     results, hashes = [], {}
     for zip_path in args.zips:
@@ -284,9 +299,9 @@ def main(argv=None):
                         report(False, "d", zip_path.name, f"NOT RUN, no file {absent}", [])]
             continue
         listing = json.loads(listing_path.read_text(encoding="utf-8"))
-        key = (listing.get("platform"), listing.get("mode"))
-        if listing.get("schema") != 1 or key[0] not in PLATFORMS or key[1] not in MODES or key in hashes:
-            results += [report(False, "a", zip_path.name, f"manifest not usable: schema {listing.get('schema')}, {key[0]} {key[1]}"
+        key = listing.get("platform")
+        if listing.get("schema") != 2 or key not in PLATFORMS or key in hashes:
+            results += [report(False, "a", zip_path.name, f"manifest not usable: schema {listing.get('schema')}, {key}"
                                + (", given twice" if key in hashes else ""), []),
                         report(False, "b", zip_path.name, "NOT RUN, manifest not usable", []),
                         report(False, "d", zip_path.name, "NOT RUN, manifest not usable", [])]
@@ -295,10 +310,7 @@ def main(argv=None):
         ok, hashes[key] = check_names(zip_path, listing, expected)
         results.append(ok)
         results.append(check_content(zip_path, listing, expected))
-    for platform in PLATFORMS:
-        results.append(check_pair("differs_by_mode", (platform, "debug"), (platform, "release"), hashes, expected["differs_by_mode"]))
-    for mode in MODES:
-        results.append(check_pair("differs_by_platform", ("linux", mode), ("windows", mode), hashes, expected["differs_by_platform"]))
+    results.append(check_pair("differs_by_platform", "linux", "windows", hashes, expected["differs_by_platform"]))
     print(f"ADDON ZIP CHECK: {sum(results)} of {len(results)}")
     return 0 if all(results) else 1
 

@@ -3,16 +3,18 @@
 
 Usage: check_stage.py <stage dir> [--expect-natives 8]
 
-The stage must hold exactly the ten assets of the plan plus SHA256SUMS. Checks:
-- the file list is exactly the plan's ten names and SHA256SUMS;
+The stage must hold exactly the eight assets of the plan plus SHA256SUMS. Checks:
+- the file list is exactly the plan's eight names and SHA256SUMS;
 - SHA256SUMS has one line per asset, in the `sha256sum` format, and every hash matches the file;
 - no asset reaches the 2 GiB GitHub limit;
 - each archive opens and holds what the plan says: the editors (editor binary, GodotSharp, the four SDK
   packages, LICENSE.txt and COPYRIGHT.txt at the root; the Windows one also godot.console.exe), the export
   templates (version.txt and six binaries), the SDK zips (the four packages, the same versions as in that
-  platform's editor), the addon zips (eight native libraries of the right mode, the eight addons, the two
+  platform's editor), the addon zips (eight debug and eight release native libraries, one descriptor per addon
+  naming both, the four C# libraries built per mode in managed/ and managed/debug/, the eight addons, the two
   bridges and the shared wrapper, THIRD-PARTY-NOTICES.md, LICENSES/LGPL-3.0.txt and GPL-3.0.txt);
-- no symbol file (except the native addon PDBs of the Windows debug addon zip, addons/<addon>/bin/windows/*.pdb),
+- no symbol file (except the PDBs of the debug DLLs in the Windows addon zip,
+  addons/<addon>/bin/windows/*.template_debug.x86_64.pdb),
   build receipt or removed addon (GPUI, DuckDB) anywhere;
 - the notices file names every component the plan requires.
 
@@ -31,13 +33,13 @@ R = "EGP-0.1.0"
 EDITOR_WIN, EDITOR_LINUX = f"{R}-editor-windows-x86_64.zip", f"{R}-editor-linux-x86_64.tar.xz"
 TEMPLATES, NOTICES = f"{R}-export-templates.tpz", f"{R}-THIRD-PARTY-NOTICES.txt"
 SDK = {p: f"{R}-sdk-nuget-{p}-x86_64.zip" for p in ("windows", "linux")}
-ADDONS = {(p, m): f"{R}-addons-{p}-x86_64-{m}.zip" for p in ("windows", "linux") for m in ("debug", "release")}
+ADDONS = {p: f"{R}-addons-{p}-x86_64.zip" for p in ("windows", "linux")}
 ASSETS = sorted([EDITOR_WIN, EDITOR_LINUX, TEMPLATES, NOTICES, *SDK.values(), *ADDONS.values()])
 LIMIT = 2 * 1024**3
 SYMBOLS = (".pdb", ".debug", ".dbg", ".snupkg")
-# R6: only the Windows debug addon zip ships symbols, each native addon's PDB beside its DLL.
-SYMBOL_ZIP = "EGP-0.1.0-addons-windows-x86_64-debug.zip"
-SHIPPED_PDB = re.compile(r"^addons/[^/]+/bin/windows/[^/]+\.pdb$", re.I)
+# R6: only the Windows addon zip ships symbols, the PDB of each native addon's debug DLL beside it.
+SYMBOL_ZIP = "EGP-0.1.0-addons-windows-x86_64.zip"
+SHIPPED_PDB = re.compile(r"^addons/[^/]+/bin/windows/[^/]+\.template_debug\.x86_64\.pdb$", re.I)
 RECEIPTS = ("xmake-install-receipt.json", "xmake-shared-receipt.json", "friflo-provenance.json", "composed-profile.json",
             "bundle-receipt.json")
 REMOVED = re.compile(r"gpui|duckdb", re.I)
@@ -48,6 +50,10 @@ ADDON_DIRS = ["gde_box2d", "gde_box3d", "gde_boxln-compat", "gde_fastnoise2", "g
               "gde_glaze", "gde_limboai", "gde_litenet", "gde_opus", "gde_shared", "limboai"]
 NATIVE_ADDONS = ["box2d", "box3d", "fastnoise2", "friflo-ecs", "glaze", "limboai", "litenet", "opus"]
 NATIVE_SUFFIX = {"linux": ".so", "windows": ".dll"}
+NATIVE_NAME = {"linux": "libgde-{}.linux.template_{}.x86_64.so", "windows": "gde-{}.windows.template_{}.x86_64.dll"}
+MODES = ("debug", "release")
+PER_MODE_DLLS = ["gde_friflo_ecs/managed/Friflo.Engine.ECS.dll", "gde_friflo_ecs/managed/GodotFrifloEcs.dll",
+                 "gde_friflo_ln_compat/managed/FrifloLiteNet.dll", "gde_litenet/managed/GodotLiteNet.dll"]
 CPP_LICENSE_DIRS = ["gde_box2d", "gde_box3d", "gde_fastnoise2", "gde_friflo_ecs", "gde_glaze", "gde_limboai", "gde_litenet", "gde_opus"]
 NOTICE_NEEDLES = ["Godot Engine", "AccessKit", "Chromium", "Box2D", "Box3D", "FastNoise2", "FastSIMD", "Glaze", "LimboAI", "Opus",
                   "LiteNetLib", "LiteEntitySystem", "K4os.Compression.LZ4", "Friflo.Engine.ECS", "Friflo.Json.Burst",
@@ -150,18 +156,37 @@ def check_templates(stage):
     return version
 
 
-def check_addons(stage, platform, mode, expect):
-    asset = ADDONS[(platform, mode)]
+def library_lines(text):
+    """{key: path} of a .gdextension's [libraries] section, and how many lines it has."""
+    lines, inside = [], False
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            inside = line == "[libraries]"
+        elif inside and line and not line.startswith((";", "#")):
+            lines.append(line)
+    return {k.strip(): v.strip().strip('"') for k, _, v in (line.partition("=") for line in lines)}, len(lines)
+
+
+def check_addons(stage, platform, expect):
+    asset = ADDONS[platform]
     with zipfile.ZipFile(stage / asset) as archive:
         if archive.testzip():
             bad(f"{asset}: corrupt member")
         names = archive.namelist()
+        descriptors = {addon: archive.read(n).decode("utf-8", "replace") for addon in NATIVE_ADDONS
+                       for n in [f"addons/gde_{addon.replace('-', '_')}/bin/gde_{addon.replace('-', '_')}.gdextension"] if n in names}
+        pairs = [(f"addons/{dll}", "addons/" + dll.replace("/managed/", "/managed/debug/")) for dll in PER_MODE_DLLS]
+        same = [one for one, two in pairs if one in names and two in names and archive.read(one) == archive.read(two)]
     common(asset, names)
     for wanted in ("THIRD-PARTY-NOTICES.md", "LICENSES/LGPL-3.0.txt", "LICENSES/GPL-3.0.txt",
                    "addons/gde_shared/csharp/GdeGenerated.cs", "addons/gde_litenet/licenses/K4os.Compression.LZ4-LICENSE.txt",
+                   *[name for pair in pairs for name in pair],
                    *[f"addons/{d}/licenses/godot-cpp-LICENSE.md" for d in CPP_LICENSE_DIRS]):
         if wanted not in names:
             bad(f"{asset}: {wanted} is missing")
+    for name in same:
+        bad(f"{asset}: {name} and its managed/debug/ copy are the same file")
     stray = sorted(n for n in names if not n.startswith(("addons/", "LICENSES/")) and n != "THIRD-PARTY-NOTICES.md")
     if stray:
         bad(f"{asset}: unexpected top-level members {stray[:5]}")
@@ -170,14 +195,27 @@ def check_addons(stage, platform, mode, expect):
         bad(f"{asset}: addon directories {dirs} differ from the plan's {ADDON_DIRS}")
     natives = sorted(n.rsplit("/", 1)[-1] for n in names if f"/bin/{platform}/" in n and n.endswith(NATIVE_SUFFIX[platform])
                      and n.rsplit("/", 1)[-1].startswith(("gde-", "libgde-")))
-    if len(natives) != expect:
-        bad(f"{asset}: {len(natives)} native addon libraries, expected {expect}: {natives}")
+    for mode in MODES:
+        found = [n for n in natives if f".template_{mode}." in n]
+        if len(found) != expect:
+            bad(f"{asset}: {len(found)} {mode} native addon libraries, expected {expect}: {found}")
     for native in natives:
-        if f".template_{mode}." not in native:
-            bad(f"{asset}: {native} is not a {mode} build")
+        if not any(f".template_{mode}." in native for mode in MODES):
+            bad(f"{asset}: {native} is neither a debug nor a release build")
     for addon in NATIVE_ADDONS:
-        if not any(n.split(".")[0] in (f"gde-{addon}", f"libgde-{addon}") for n in natives):
-            bad(f"{asset}: no native library for {addon}")
+        directory = "gde_" + addon.replace("-", "_")
+        lines, count = library_lines(descriptors.get(addon, ""))
+        if addon not in descriptors:
+            bad(f"{asset}: no descriptor for {addon}")
+        elif count != len(MODES):
+            bad(f"{asset}: {directory}.gdextension has {count} library lines, expected {len(MODES)}")
+        for mode in MODES:
+            member = f"addons/{directory}/bin/{platform}/{NATIVE_NAME[platform].format(addon, mode)}"
+            if member not in names:
+                bad(f"{asset}: no {mode} native library for {addon}")
+            key = f"{platform}.{mode}.x86_64"
+            if addon in descriptors and lines.get(key) != "res://" + member:
+                bad(f"{asset}: {directory}.gdextension {key} names {lines.get(key)}, expected res://{member}")
     other = "linux" if platform == "windows" else "windows"
     if any(f"/bin/{other}/" in n for n in names):
         bad(f"{asset}: holds {other} binaries")
@@ -210,7 +248,7 @@ def main():
             else:
                 sums[match.group(2)] = match.group(1)
         if sorted(sums) != ASSETS:
-            bad(f"SHA256SUMS lists {sorted(sums)}, expected the ten assets")
+            bad(f"SHA256SUMS lists {sorted(sums)}, expected the eight assets")
     for asset in have:
         digest = sha(stage / asset)
         if asset in sums and sums[asset] != digest:
@@ -229,9 +267,9 @@ def main():
                 check_sdk(stage, asset, bundled.get(platform))
         if TEMPLATES in have:
             check_templates(stage)
-        for (platform, mode), asset in ADDONS.items():
+        for platform, asset in ADDONS.items():
             if asset in have:
-                check_addons(stage, platform, mode, args.expect_natives)
+                check_addons(stage, platform, args.expect_natives)
     except (zipfile.BadZipFile, tarfile.TarError, KeyError, OSError) as error:
         bad(f"archive could not be read: {error}")
     if NOTICES in have:
@@ -247,7 +285,7 @@ def main():
         print("\n".join(errors))
         print(f"FAIL: {len(errors)} problems")
         return 1
-    print(f"OK: ten assets match the plan and SHA256SUMS ({stage})")
+    print(f"OK: eight assets match the plan and SHA256SUMS ({stage})")
     return 0
 
 

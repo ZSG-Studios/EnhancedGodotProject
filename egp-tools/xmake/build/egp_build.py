@@ -9,7 +9,7 @@ release-native-tests, debug-native-tests, and "all" (the first six in that order
 --from <stage> starts the sequence there). "package" stages one platform and writes its transport file
 (<package folder>.tar and .tar.sha256.txt); "release-set", run once on one platform after both packages, takes
 the other platform's transport file (--peer-package) and runs egp-tools/xmake/release/release_stage.py on both
-parts: the ten-asset set with its notices, SHA256SUMS, provenance and every check of the set.
+parts: the eight-asset set with its notices, SHA256SUMS, provenance and every check of the set.
 
 Every path is an option, so this file names no machine. A stage prints nothing that has to be captured. It
 appends to the summary file:

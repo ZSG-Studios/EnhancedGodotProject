@@ -16,11 +16,11 @@ of the build; OUT a new folder (it must not exist). FILE holds the private names
 Each DIR/receipt is that platform's output of "stage_build.py platform" and its build, copied into Dev-Linux.
 The steps run in order, each with its log in OUT/logs:
 
-  1 collect      the platform stages' files into OUT/stage (eight assets, no name twice)
+  1 collect      the platform stages' files into OUT/stage (six assets, no name twice)
   2 combine      stage_build.py combine: export-templates.tpz and provenance.json
   3 notices      build_notices.py: EGP-0.1.0-THIRD-PARTY-NOTICES.txt
   4 seal         stage_build.py seal
-  5 assets       stage_assets.py: the ten assets against expected.json, SHA256SUMS written
+  5 assets       stage_assets.py: the eight assets against expected.json, SHA256SUMS written
   6 check-stage  check_stage.py
   7 sha256sums   every SHA256SUMS line re-hashed here (as "sha256sum -c")
   8 provenance   check_provenance.py with the source commits read from the receipts' source lines
@@ -28,7 +28,7 @@ The steps run in order, each with its log in OUT/logs:
 
 One line per step, "step <n> <name>: OK" or "FAILED (exit <n>), see <log>"; the first failure stops the stage.
 OUT/release-stage.receipt.txt is written at the end in the build receipts' format: a source line, one line per
-step, "result: OK|FAILED" and "<sha256>  <path>" for the ten assets, SHA256SUMS and provenance.json. On failure
+step, "result: OK|FAILED" and "<sha256>  <path>" for the eight assets, SHA256SUMS and provenance.json. On failure
 OUT/release-stage.failed.txt names the step and the last lines of its log. Exit 0 only when every step is OK.
 """
 import argparse
@@ -143,15 +143,15 @@ def main(argv=None):
                 if sha(target) != sha(path):
                     raise ValueError(f"{path.name} changed while it was copied")
                 copied.append(f"{platform} {path.name}")
-        if len(copied) != 8:
-            raise ValueError(f"expected eight platform assets, found {len(copied)}: {', '.join(copied)}")
+        if len(copied) != 6:
+            raise ValueError(f"expected six platform assets, found {len(copied)}: {', '.join(copied)}")
         return "\n".join(copied) + "\n"
 
     def sums():
         rows = [line.split(None, 1) for line in (stage / "SHA256SUMS").read_text(encoding="utf-8").splitlines() if line.strip()]
         bad = [f"{name.lstrip('*')}: {digest} recorded, {sha(stage / name.lstrip('*'))} found" for digest, name in rows
                if sha(stage / name.lstrip("*")) != digest]
-        if len(rows) != 10 or bad:
+        if len(rows) != 8 or bad:
             raise ValueError(f"{len(rows)} lines, {len(bad)} differ: " + "; ".join(bad))
         return "".join(f"{name.lstrip('*')}: OK\n" for _, name in rows)
 

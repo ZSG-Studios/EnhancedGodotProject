@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[sub_resource type="BTSequence" id="seq"]
+
+[sub_resource type="BehaviorTree" id="tree"]
+root_task = SubResource("seq")
+
+[node name="Game" type="Node"]
+
+[node name="Player" type="BTPlayer" parent="."]
+behavior_tree = SubResource("tree")

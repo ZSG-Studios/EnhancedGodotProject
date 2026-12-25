@@ -2,7 +2,7 @@
 """Write the identity of one exported-game run from a finished build's own receipts. Standard library only.
 
     make_export_request.py write --receipt R [--receipt R ...] --platform linux|windows --mode debug|release
-        [--addon-mode debug|release] --editor FILE --template-debug FILE --template-release FILE [--console FILE]
+        --editor FILE --template-debug FILE --template-release FILE [--console FILE]
         [--addon-zip ZIP ...]
         --addons DIR --feed DIR --runtime-packs DIR --project DIR --dotnet FILE [--executable NAME]
         [--expected-host COMPUTERNAME (Windows)] [--no-focus] --out REQUEST.json
@@ -104,7 +104,6 @@ def write(args):
     if len(sources) > 1:
         problems.append("receipt: the receipts name different sources: " + "; ".join(" ".join(s) for s in sorted(sources)))
     request = {"schema": 1, "kind": "egp-exported-game-request", "platform": args.platform, "mode": args.mode,
-               "addon_mode": args.addon_mode or args.mode,
                "source": dict(zip(("root", "engine", "gde"), next(iter(sources)))) if len(sources) == 1 else None,
                "receipts": receipts,
                "editor": bound(args.editor, hashes, problems, "editor"),
@@ -183,7 +182,6 @@ def main(argv=None):
     w.add_argument("--receipt", action="append", required=True)
     w.add_argument("--platform", choices=("linux", "windows"), required=True)
     w.add_argument("--mode", choices=("debug", "release"), required=True)
-    w.add_argument("--addon-mode", choices=("debug", "release"))
     w.add_argument("--console", type=Path)
     w.add_argument("--addon-zip", type=Path, action="append")
     w.add_argument("--executable", default="game")

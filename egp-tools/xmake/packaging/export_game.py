@@ -172,7 +172,7 @@ def plan(request_path):
     names = game_files(request)
     natives = selected_natives(request)
     return request, {"request": str(request_path), "request_sha256": sha(request_path), "host": host, "source": request["source"],
-                     "platform": request["platform"], "mode": request["mode"], "addon_mode": request["addon_mode"],
+                     "platform": request["platform"], "mode": request["mode"],
                      "template": request["templates"][request["mode"]], "names": names, "natives": natives,
                      "no_focus": request["no_focus"]}
 
@@ -357,7 +357,7 @@ def execute(request_path, work):
     inputs_unchanged(request_path, request_digest, "while the archive was written")
     receipt = {"schema": 1, "kind": "egp-exported-game-receipt", "state": "EXPORTED_RUNTIME_PENDING", "runtime_accepted": False,
                "request": str(request_path), "request_sha256": request_digest, "source": request["source"],
-               "platform": p["platform"], "mode": p["mode"], "addon_mode": p["addon_mode"], "host": p["host"],
+               "platform": p["platform"], "mode": p["mode"], "host": p["host"],
                "dotnet_framework": dotnet_contract.FRAMEWORK, "runtime_baseline": dotnet_contract.RUNTIME_VERSION,
                "runtime_configs": runtime_configs, "names": names, "natives": p["natives"], "no_focus": p["no_focus"],
                "commands": commands, "package": str(package), "files": files, "archive": str(archive), "archive_sha256": sha(archive)}

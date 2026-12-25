@@ -129,25 +129,27 @@ public partial class ExportedAddonCheck : Node3D
     }
 
     /// Null when all three parts hold: the extension is loaded, its class exists, and the descriptor in
-    /// the pack has exactly one library key, for this platform and mode, naming a native of this mode.
+    /// the pack has exactly the debug and the release library key of this platform, the one of this mode
+    /// naming a native of this mode. Loading comes first, so that the control tests it.
     /// Descriptor layout as written by egp-gde/xmake/install.py (line 57 and the lines after it).
     private string? LoadProof(string name, string className)
     {
         string descriptor = $"res://addons/gde_{name}/bin/gde_{name}.gdextension";
+        if (!GDExtensionManager.IsExtensionLoaded(descriptor))
+            return "extension not loaded";
+        if (!ClassDB.ClassExists(className))
+            return "class missing " + className;
         var config = new ConfigFile();
         if (config.Load(descriptor) != Error.Ok)
             return "descriptor missing " + descriptor;
         string[] keys = config.GetSectionKeys("libraries");
         string expectedKey = $"{_platform}.{_mode}.x86_64";
-        if (keys.Length != 1 || keys[0] != expectedKey)
-            return $"descriptor key [{string.Join(",", keys)}] expected {expectedKey}";
+        string[] bothKeys = [$"{_platform}.debug.x86_64", $"{_platform}.release.x86_64"];
+        if (!keys.Order().SequenceEqual(bothKeys))
+            return $"descriptor key [{string.Join(",", keys)}] expected {string.Join(",", bothKeys)}";
         string library = config.GetValue("libraries", expectedKey).AsString();
         if (!library.Contains($".template_{_mode}.", StringComparison.Ordinal))
             return "descriptor library is not a " + _mode + " native: " + library;
-        if (!GDExtensionManager.IsExtensionLoaded(descriptor))
-            return "extension not loaded";
-        if (!ClassDB.ClassExists(className))
-            return "class missing " + className;
         return null;
     }
 

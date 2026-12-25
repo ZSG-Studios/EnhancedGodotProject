@@ -1,25 +1,33 @@
 #!/usr/bin/env python3
-"""Package an addon install prefix as the release addon zip. Read-only on the prefix and the feed.
+"""Package the two addon install prefixes of one platform as the release addon zip. Read-only on the prefixes and the feed.
 
-    package_addons.py --prefix PROJECT --feed FEED --platform {linux,windows} --mode {debug,release}
+    package_addons.py --prefix-release PROJECT --prefix-debug PROJECT --feed FEED --platform {linux,windows}
                       --expect-natives N --out ZIP
 
-PROJECT is the install prefix project directory (it contains addons/). FEED is the managed NuGet
-feed directory the addons were built from; its nuspecs supply the package metadata for the notices.
+Each PROJECT is an install prefix project directory (it contains addons/), one per build mode. FEED is the
+managed NuGet feed directory the addons were built from; its nuspecs supply the package metadata for the
+notices.
 
-The zip holds addons/** without build receipts, internal manifests and symbol files (the Windows debug
-zip keeps the .pdb files beside its native DLLs, under addons/*/bin/windows/), the GNU license
-texts under LICENSES/ and a generated THIRD-PARTY-NOTICES.md. Packaging fails if the native library
-count differs from --expect-natives or if any bundled third-party managed assembly has no license
-text in the zip. Members are sorted and carry fixed timestamps and permissions, so the same inputs
-give the same zip. Beside the zip a manifest, ZIP.manifest.json, lists path, size and sha256 of every
-file in it. A JSON summary is printed on success.
+One zip per platform holds both modes: the debug and the release native library of every addon, one
+.gdextension per addon with a line for each, the release builds of the C# libraries in managed/, the debug
+builds of those that differ in managed/debug/ (the .References.props files choose by configuration) and the
+debug build of GdeGenerated.cs, which holds every wrapper of the release one. Every other file must be byte
+equal in the two prefixes.
+
+The zip holds addons/** without build receipts, internal manifests and symbol files (the Windows zip keeps
+the .pdb files beside its template_debug DLLs, under addons/*/bin/windows/), the GNU license texts under
+LICENSES/ and a generated THIRD-PARTY-NOTICES.md. Packaging fails if a prefix's native library count differs
+from --expect-natives or if any bundled third-party managed assembly has no license text in the zip. Members
+are sorted and carry fixed timestamps and permissions, so the same inputs give the same zip. Beside the zip a
+manifest, ZIP.manifest.json, lists path, size and sha256 of every file in it. A JSON summary is printed on
+success.
 """
 import argparse
 import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
@@ -31,6 +39,11 @@ DROP_SUFFIXES = ("composed-profile.json", ".pdb", ".debug", ".dbg", ".snupkg")
 ARCH = {"linux": "x86_64", "windows": "x64"}
 NATIVE_SUFFIX = {"linux": ".so", "windows": ".dll"}
 FIRST_PARTY = {"GodotLiteNet.dll", "GodotFrifloEcs.dll", "FrifloLiteNet.dll"}
+# The C# libraries built per mode. The zip holds the release build at this path and the debug build in debug/ beside it.
+PER_MODE_DLLS = ("addons/gde_friflo_ecs/managed/Friflo.Engine.ECS.dll", "addons/gde_friflo_ecs/managed/GodotFrifloEcs.dll",
+                 "addons/gde_friflo_ln_compat/managed/FrifloLiteNet.dll", "addons/gde_litenet/managed/GodotLiteNet.dll")
+GENERATED = "addons/gde_shared/csharp/GdeGenerated.cs"
+WRAPPER = re.compile(r'\[typeof\(([\w.]+)\)\]\s*=\s*"([^"]+)"')
 TIMESTAMP = (2026, 1, 1, 0, 0, 0)
 NOTICES = "THIRD-PARTY-NOTICES.md"
 GNU = {"LICENSES/LGPL-3.0.txt": ("LGPL-3.0.txt", "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"),
@@ -59,9 +72,9 @@ def base(name):
 
 
 def keeps_symbols(name, platform, mode):
-    """Only the Windows debug zip ships symbols: the .pdb files beside the native DLLs."""
+    """Only the Windows zip ships symbols: the .pdb files beside its template_debug DLLs."""
     return (platform == "windows" and mode == "debug" and name.lower().endswith(".pdb")
-            and name.startswith("addons/") and "/bin/windows/" in name)
+            and name.startswith("addons/") and "/bin/windows/" in name and ".template_debug." in base(name))
 
 
 def collect(project, platform=None, mode=None):
@@ -89,6 +102,80 @@ def natives(names, platform):
 def third_party(names):
     return sorted((base(n), n) for n in names
                   if ("/managed/" in n or "/analyzers/" in n) and n.endswith(".dll") and base(n) not in FIRST_PARTY)
+
+
+def debug_path(name):
+    folder, _, file = name.rpartition("/")
+    return f"{folder}/debug/{file}"
+
+
+def descriptor_parts(name, data):
+    """(the lines that are not [libraries] entries, the [libraries] entries) of one .gdextension."""
+    other, entries, inside = [], [], False
+    for line in data.decode("utf-8").splitlines():
+        text = line.strip()
+        if text.startswith("["):
+            inside = text == "[libraries]"
+            other.append(line)
+        elif inside and text and not text.startswith((";", "#")):
+            entries.append(line)
+        else:
+            other.append(line)
+    if "[libraries]" not in [line.strip() for line in other]:
+        raise PackagingError(f"{name} has no [libraries] section")
+    return other, entries
+
+
+def merge_descriptor(name, platform, release, debug):
+    """One descriptor with the debug and the release line. Everything else in the two must be equal."""
+    parts = {"release": descriptor_parts(name, release), "debug": descriptor_parts(name, debug)}
+    if parts["release"][0] != parts["debug"][0]:
+        raise PackagingError(f"{name} differs between the prefixes outside its [libraries] lines")
+    for mode, (_, entries) in parts.items():
+        if len(entries) != 1 or entries[0].partition("=")[0].strip() != f"{platform}.{mode}.x86_64":
+            raise PackagingError(f"{name} of the {mode} prefix needs exactly the line {platform}.{mode}.x86_64")
+    lines = list(parts["debug"][0])
+    at = [line.strip() for line in lines].index("[libraries]") + 1
+    while at < len(lines) and not lines[at].strip():
+        at += 1
+    lines[at:at] = parts["debug"][1] + parts["release"][1]
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def merge(release, debug, platform):
+    """One member set from the release and the debug prefix; any difference that is not expected is an error."""
+    members = {}
+    for name in sorted(set(release) | set(debug)):
+        one, two = release.get(name), debug.get(name)
+        descriptor = name.endswith(".gdextension")
+        if descriptor or name == GENERATED or name in PER_MODE_DLLS:
+            if one is None or two is None:
+                raise PackagingError(f"{name} is in the {'debug' if one is None else 'release'} prefix only")
+            if descriptor:
+                members[name] = merge_descriptor(name, platform, one, two)
+            elif name == GENERATED:
+                listed = [set(WRAPPER.findall(data.decode("utf-8"))) for data in (one, two)]
+                if not all(listed):
+                    raise PackagingError(f"no wrapper entry found in the {'release' if not listed[0] else 'debug'} {name}; "
+                                         "the pattern that reads it no longer matches")
+                missing = listed[0] - listed[1]
+                if missing:
+                    raise PackagingError(f"the debug {name} lacks wrappers of the release one: {sorted(c for c, _ in missing)}")
+                members[name] = two
+            else:
+                if one == two:
+                    raise PackagingError(f"{name} is the same in both prefixes; one of them was not built in its mode")
+                members[name], members[debug_path(name)] = one, two
+        elif one is None or two is None:
+            mode = "debug" if one is None else "release"
+            if f"/bin/{platform}/" not in name or f".template_{mode}." not in base(name):
+                raise PackagingError(f"{name} is in the {mode} prefix only")
+            members[name] = two if one is None else one
+        elif one != two:
+            raise PackagingError(f"{name} differs between the release and the debug prefix")
+        else:
+            members[name] = one
+    return members
 
 
 def read_feed(feed, wanted):
@@ -131,6 +218,8 @@ def license_files(names, assembly, package):
 def assembly_rows(members, names, feed, provenance):
     rows = []
     for assembly, path in third_party(members):
+        if "/managed/debug/" in path:
+            continue  # the debug build of an assembly that has its row already
         if assembly.startswith("Friflo."):
             if provenance is None:
                 raise PackagingError(f"{assembly} ships but the prefix has no {FRIFLO_PROVENANCE}")
@@ -186,6 +275,8 @@ def notices(version, label, rows, names, provenance):
     md = ["# Third-party notices", "",
           f"EGP {version} addons ({label}). Bundled third-party managed assemblies and the license text shipped for each. Native addon "
           "third-party components carry their license texts under each addon's licenses/ directory (listed below).", "",
+          "The C# libraries that differ between the build modes ship twice, the release build in managed/ and the debug build in "
+          "managed/debug/, under the same licenses.", "",
           "## Managed assemblies", "",
           "| Assembly | Package (NuGet) | Version | License | Copyright | License file(s) |", "|---|---|---|---|---|---|"]
     md += ["| %s | %s | %s | %s | %s | %s |" % (r["assembly"], cell(r["package"]), cell(r["version"]), cell(r["license"]),
@@ -249,12 +340,12 @@ def write_zip(members):
     return buffer.getvalue()
 
 
-def asset_name(version, platform, mode):
+def asset_name(version, platform):
     """File name the zip ships under as a release asset. The notices name the package by the same string.
 
     Release asset names say x86_64 for both platforms, so ARCH (x64 on Windows) is not used here.
     """
-    return f"EGP-{version}-addons-{platform}-x86_64-{mode}.zip"
+    return f"EGP-{version}-addons-{platform}-x86_64.zip"
 
 
 def manifest_path(out):
@@ -262,39 +353,66 @@ def manifest_path(out):
     return out.with_name(out.name + ".manifest.json")
 
 
-def manifest(zip_name, platform, mode, members):
+def manifest(zip_name, platform, members):
     """Path, size and sha256 of every file in the zip, sorted by path; bytes with LF on every platform.
 
-    check_addon_zip.py compares the zip with it, and the four manifests of a release with each other.
+    check_addon_zip.py compares the zip with it, and the two manifests of a release with each other.
     """
     files = [{"path": name, "size": len(members[name]), "sha256": sha(members[name])} for name in sorted(members)]
-    listing = {"schema": 1, "zip": zip_name, "platform": platform, "mode": mode, "files": files}
+    listing = {"schema": 2, "zip": zip_name, "platform": platform, "files": files}
     return (json.dumps(listing, indent=1) + "\n").encode("utf-8")
 
 
-def package(prefix, feed, platform, mode, expect_natives, out, version="0.1.0"):
-    prefix, feed, out = Path(prefix), Path(feed), Path(out)
+def read_provenance(prefix):
+    path = prefix / FRIFLO_PROVENANCE
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def check_debug_friflo(members, release, debug):
+    """The debug Friflo.Engine.ECS.dll answers to the debug prefix's provenance, which names the same source."""
+    paths = [n for n in members if "/managed/debug/Friflo." in n]
+    if not paths:
+        return
+    if release is None or debug is None:
+        raise PackagingError(f"both prefixes need {FRIFLO_PROVENANCE}")
+    for key in ("revision", "upstream", "runtimePackages"):
+        if release[key] != debug[key]:
+            raise PackagingError(f"the debug and release Friflo provenance files name a different {key}")
+    recorded = {a["file"]: a["sha256"] for a in debug["assemblies"]}
+    for path in paths:
+        if recorded.get(base(path)) != sha(members[path]):
+            raise PackagingError(f"{path} does not match the debug Friflo provenance file")
+
+
+def package(prefix_release, prefix_debug, feed, platform, expect_natives, out, version="0.1.0"):
+    prefixes = {"release": Path(prefix_release), "debug": Path(prefix_debug)}
+    feed, out = Path(feed), Path(out)
     listing = manifest_path(out)
     for existing in (out, listing):
         if existing.exists():
             raise PackagingError(f"refusing to overwrite {existing.name}")
-    members, dropped = collect(prefix, platform, mode)
+    collected, dropped = {}, []
+    for mode, prefix in prefixes.items():
+        collected[mode], gone = collect(prefix, platform, mode)
+        dropped += [f"{mode}:{name}" for name in gone]
+        native = natives(collected[mode], platform)
+        if len(native) != expect_natives:
+            raise PackagingError(f"{mode} native count {len(native)} != expected {expect_natives}: {[base(n) for n in native]}")
+        wrong = [n for n in native if f".template_{mode}." not in base(n)]
+        if wrong:
+            raise PackagingError(f"natives of the {mode} prefix are not {mode} builds: {[base(n) for n in wrong]}")
+    members = merge(collected["release"], collected["debug"], platform)
     native = natives(members, platform)
-    if len(native) != expect_natives:
-        raise PackagingError(f"native count {len(native)} != expected {expect_natives}: {[base(n) for n in native]}")
-    wrong = [n for n in native if f".template_{mode}." not in base(n)]
-    if wrong:
-        raise PackagingError(f"natives are not {mode} builds: {[base(n) for n in wrong]}")
     for name, (source, digest) in GNU.items():
         data = (HERE / "licenses" / source).read_bytes()
         if sha(data) != digest:
             raise PackagingError(f"licenses/{source} is not the pinned text; check for line-ending conversion")
         members[name] = data
-    provenance_path = prefix / FRIFLO_PROVENANCE
-    provenance = json.loads(provenance_path.read_text(encoding="utf-8")) if provenance_path.is_file() else None
+    provenance = read_provenance(prefixes["release"])
+    check_debug_friflo(members, provenance, read_provenance(prefixes["debug"]))
     names = sorted(members)
     rows = assembly_rows(members, names, read_feed(feed, {a for a, _ in third_party(names)}), provenance)
-    label = asset_name(version, platform, mode)[:-len(".zip")]
+    label = asset_name(version, platform)[:-len(".zip")]
     members[NOTICES] = notices(version, label, rows, names, provenance)
     check = license_check(members)
     if check["state"] != "PASS":
@@ -303,27 +421,27 @@ def package(prefix, feed, platform, mode, expect_natives, out, version="0.1.0"):
     with open(out, "xb") as f:
         f.write(data)
     with open(listing, "xb") as f:
-        f.write(manifest(out.name, platform, mode, members))
-    return {"zip": out.name, "sha256": sha(data), "bytes": len(data), "entries": len(members), "platform": platform, "mode": mode,
+        f.write(manifest(out.name, platform, members))
+    return {"zip": out.name, "sha256": sha(data), "bytes": len(data), "entries": len(members), "platform": platform,
             "manifest": listing.name,
-            "natives": [base(n) for n in native], "dropped": dropped,
-            "symbols": sorted(base(n) for n in members if keeps_symbols(n, platform, mode)),
+            "natives": [base(n) for n in native], "dropped": sorted(dropped),
+            "symbols": sorted(base(n) for n in members if keeps_symbols(n, platform, "debug")),
             "assemblies": [{k: r[k] for k in ("assembly", "package", "version", "license", "license_files")} for r in rows],
             "notices_sha256": sha(members[NOTICES]), "license_check": check["state"], "zlib": zlib.ZLIB_RUNTIME_VERSION}
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--prefix", type=Path, required=True, help="install prefix project directory containing addons/")
+    parser.add_argument("--prefix-release", type=Path, required=True, help="release install prefix project directory containing addons/")
+    parser.add_argument("--prefix-debug", type=Path, required=True, help="debug install prefix project directory containing addons/")
     parser.add_argument("--feed", type=Path, required=True, help="managed NuGet feed directory the addons were built from")
     parser.add_argument("--platform", choices=sorted(ARCH), required=True)
-    parser.add_argument("--mode", choices=("debug", "release"), required=True)
-    parser.add_argument("--expect-natives", type=int, required=True, help="number of native addon libraries the zip must contain")
+    parser.add_argument("--expect-natives", type=int, required=True, help="number of native addon libraries each prefix must contain")
     parser.add_argument("--out", type=Path, required=True, help="zip to create; an existing file is never overwritten")
     parser.add_argument("--version", default="0.1.0", help="release version named in the notices (default: %(default)s)")
     args = parser.parse_args(argv)
     try:
-        summary = package(args.prefix, args.feed, args.platform, args.mode, args.expect_natives, args.out, args.version)
+        summary = package(args.prefix_release, args.prefix_debug, args.feed, args.platform, args.expect_natives, args.out, args.version)
     except PackagingError as error:
         print(f"package_addons: {error}", file=sys.stderr)
         return 1

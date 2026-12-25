@@ -698,42 +698,43 @@ class Build:
         env = self.env(self.roots["release"])
         receipt = Receipt(self.logs / f"package-{work.name}.receipt.txt", self.logs / f"package-{work.name}.log")
         self.receipts_opened.append(receipt)
-        receipt.add("EGP packaging receipt (one platform: addon zips and staged archives)",
+        receipt.add("EGP packaging receipt (one platform: addon zip and staged archives)",
                     f"platform: {self.p.NAME} {self.p.ARCH}   written: {receipts.utc_iso()}",
                     f"command: {self.argv}",
                     *receipts.source_lines(self.s.git, self.src, self.s.ignore_dirty or ()),
                     *(f"inputs: {kind} receipt {path}" for kind, path in inputs.items()),
                     f"output: {work}   log: {receipt.log}")
-        prefix = f"EGP-{self.s.release_version}-addons-{self.p.NAME}-x86_64"
+        addon_zip = work / "addons" / f"EGP-{self.s.release_version}-addons-{self.p.NAME}-x86_64.zip"
+        receipt.step("package-addons")
+        # package_addons.py wants one flat folder of packages; the build keeps the restored third-party
+        # packages in NuGet cache layout, so they are collected here. The release build's copy of a name wins.
+        flat = work / "feed"
+        flat.mkdir()
+        prefixes = {}
         for mode in ("release", "debug"):
-            receipt.step(f"package-addons {mode}")
             managed = self.managed(self.roots[mode], mode)
-            # package_addons.py wants one flat folder of packages; the build keeps the restored third-party
-            # packages in NuGet cache layout, so they are collected here.
-            flat = work / f"feed-{mode}"
-            flat.mkdir()
+            prefixes[mode] = managed / "install" / "project"
             for package in [*sorted((managed / "managed" / "consumer-packages").rglob("*.nupkg")),
                             *sorted((managed / "managed" / "feed").glob("*.nupkg"))]:
                 if not (flat / package.name).exists():
                     shutil.copy2(package, flat / package.name)
-            self.spawn(env)
-            result = subprocess.run([sys.executable, str(self.src / "egp-tools/xmake/packaging/package_addons.py"),
-                                     "--prefix", str(managed / "install" / "project"), "--feed", str(flat),
-                                     "--platform", self.p.NAME, "--mode", mode, "--expect-natives", str(len(NATIVE_ADDONS)),
-                                     "--out", str(work / "addons" / f"{prefix}-{mode}.zip")],
-                                    capture_output=True, encoding="utf-8", errors="replace", env=env, stdin=subprocess.DEVNULL)
-            (work / "addons" / f"package-{mode}.json").write_text(result.stdout, encoding="utf-8")
-            receipt.note(result.stderr)
-            self.need(receipt, f"package-addons-{mode}", result.returncode == 0)
-            receipt.ok(f"package-addons {mode}")
+        self.spawn(env)
+        result = subprocess.run([sys.executable, str(self.src / "egp-tools/xmake/packaging/package_addons.py"),
+                                 "--prefix-release", str(prefixes["release"]), "--prefix-debug", str(prefixes["debug"]),
+                                 "--feed", str(flat), "--platform", self.p.NAME, "--expect-natives", str(len(NATIVE_ADDONS)),
+                                 "--out", str(addon_zip)],
+                                capture_output=True, encoding="utf-8", errors="replace", env=env, stdin=subprocess.DEVNULL)
+        (work / "addons" / "package.json").write_text(result.stdout, encoding="utf-8")
+        receipt.note(result.stderr)
+        self.need(receipt, "package-addons", result.returncode == 0)
+        receipt.ok("package-addons")
         receipt.step("stage-platform")
         code = self.run(receipt, env, [sys.executable, self.release_tools() / "stage_build.py", "platform",
                                        "--platform", self.p.NAME,
                                        "--full-receipt", f"release={inputs['release']}",
                                        "--full-receipt", f"debug={inputs['debug']}",
                                        "--templates-receipt", inputs["templates"],
-                                       "--addon-zip", f"release={work / 'addons' / (prefix + '-release.zip')}",
-                                       "--addon-zip", f"debug={work / 'addons' / (prefix + '-debug.zip')}",
+                                       "--addon-zip", addon_zip,
                                        "--stage", work / "stage", "--meta", work / "meta",
                                        "--engine-source", self.src / "egp-engine", "--git", self.s.git])
         self.need(receipt, "stage-platform", code == 0)
@@ -766,7 +767,7 @@ class Build:
         return Path(self.s.release_tools) if self.s.release_tools else self.src / "egp-tools" / "xmake" / "release"
 
     def stage_release_set(self):
-        """The ten-asset release set from both platforms' package transport files: release_stage.py (combine,
+        """The eight-asset release set from both platforms' package transport files: release_stage.py (combine,
         notices, seal, SHA256SUMS, check_stage, provenance and payload checks) with the unpacked parts."""
         if not (self.s.pkg and self.s.peer_package and self.s.private_patterns):
             raise SystemExit("release-set needs --pkg, --peer-package and --private-patterns")
@@ -787,7 +788,7 @@ class Build:
         env = self.env(self.roots["release"])
         receipt = Receipt(self.logs / f"release-set-{work.name}.receipt.txt", self.logs / f"release-set-{work.name}.log")
         self.receipts_opened.append(receipt)
-        receipt.add("EGP release set receipt (both platforms: ten assets, notices, SHA256SUMS, provenance)",
+        receipt.add("EGP release set receipt (both platforms: eight assets, notices, SHA256SUMS, provenance)",
                     f"written: {receipts.utc_iso()}   command: {self.argv}",
                     *receipts.source_lines(self.s.git, self.src, self.s.ignore_dirty or ()),
                     f"inputs: own package receipt {own_receipt}",

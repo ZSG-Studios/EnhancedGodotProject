@@ -7,8 +7,8 @@ expected.json: {"assets": {"<asset name>": "<sha256>"}} built from the producer 
 Every member (recursing into zip/nupkg/tpz/tar) goes through check_no_host_paths.py beside this file
 with the hash-pinned third-party-allowlist.json, plus the extra internal markers below and the private
 patterns of --extra-file (one regex per line; kept under .egp-data, never in source).
-Symbol files are refused, except the native addon PDBs that ship in the Windows debug addon zip
-(addons/<addon>/bin/windows/*.pdb), which are still scanned for host paths.
+Symbol files are refused, except the native addon PDBs that ship in the Windows addon zip
+(addons/<addon>/bin/windows/*.template_debug.x86_64.pdb), which are still scanned for host paths.
 Writes <staging_dir>/SHA256SUMS only when every check passes.
 """
 import hashlib, importlib.util, json, re, sys
@@ -21,9 +21,9 @@ _spec.loader.exec_module(gate)
 EXTRA = [r"C:\\Users\\", r"dev-server", r"dev-laptop", r"\.egp-data"]
 ALLOW = gate.load_allow(HERE / "third-party-allowlist.json")
 SYMBOLS = (".pdb", ".debug", ".dbg", ".snupkg")
-# R6: the Windows debug addon zip carries each native addon's PDB beside its DLL; nothing else ships symbols.
-SYMBOL_ZIP = "EGP-0.1.0-addons-windows-x86_64-debug.zip"
-SHIPPED_PDB = re.compile(r"^addons/[^/]+/bin/windows/[^/]+\.pdb$", re.I)
+# R6: the Windows addon zip carries the PDB of each native addon's debug DLL beside it; nothing else ships symbols.
+SYMBOL_ZIP = "EGP-0.1.0-addons-windows-x86_64.zip"
+SHIPPED_PDB = re.compile(r"^addons/[^/]+/bin/windows/[^/]+\.template_debug\.x86_64\.pdb$", re.I)
 # Build receipts and internal manifests never ship (coordinator decision 2026-12-09).
 RECEIPTS = ("xmake-install-receipt.json", "xmake-shared-receipt.json", "friflo-provenance.json", "composed-profile.json")
 LIMIT = 2 * 1024**3
@@ -32,7 +32,7 @@ NOT_PUBLIC = re.compile(r"gpui|duckdb", re.I)
 
 
 def shipped_symbol(asset, inner):
-    """True only for a native addon PDB at its place in the Windows debug addon zip (not nested deeper)."""
+    """True only for a native addon PDB at its place in the Windows addon zip (not nested deeper)."""
     head, _, member = inner.partition("!")
     return asset == SYMBOL_ZIP and "!" not in member and bool(SHIPPED_PDB.match(member))
 

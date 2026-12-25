@@ -19,7 +19,7 @@ Expected counts are in `../tests/expected/addon-counts.json` (gate `R8-exported-
 
 ## What it needs, and what it does not
 
-- The EGP editor, the Godot SDK packages and both export templates of the same build, and the addon package of the **same mode as the export**.
+- The EGP editor, the Godot SDK packages and both export templates of the same build, and the platform's addon zip (one zip, both modes).
 - **No socket by default.** The LiteNet row uses `LiteEntitySessionNode.StartDirectLocal`, which connects a server and a client entity manager in memory inside one process; the driver asserts `session.NetManager == null` (no UDP manager exists) and that the native transport bridge reports local port 0. No `Host`, `Join`, `CreateClient` or `CreateServer` call is made anywhere.
 - **No rendering device.** The driver creates no mesh, material, camera, light, viewport texture or shader; the Box3D row uses collision shapes only. Run the game with `--headless`. It therefore does not depend on lavapipe or any Vulkan device in the containers. The project file still names Forward+ and Vulkan, as every EGP project does; with `--headless` they are not used.
 - No window, no input, no files written.
@@ -29,9 +29,9 @@ Expected counts are in `../tests/expected/addon-counts.json` (gate `R8-exported-
 `<editor>` is the EGP editor binary, `<work>` an empty scratch folder. The option names were checked against `egp-engine/main/main.cpp`.
 
 1. Copy the five files into `<work>/release`.
-2. Extract the **release** addon zip into `<work>/release`, so that `<work>/release/addons` exists.
+2. Extract the platform's addon zip into `<work>/release`, so that `<work>/release/addons` exists.
 3. Import: `<editor> --headless --path <work>/release --import`
-   The editor prints `No GDExtension library found for current OS and architecture` for all eight extensions here. That is expected: no editor loads the release package. The import must still end.
+   The editor loads the debug library of all eight, also before a release export. No `ERROR:` line is expected.
    **Gate check after the import:** `<work>/release/.godot/extension_list.cfg` must exist and hold eight lines, one per descriptor (`res://addons/gde_<name>/bin/gde_<name>.gdextension`). An exported game loads only what this file names. From the source it is written with every descriptor the file scan finds, whether or not it loaded (`egp-engine/core/extension/gdextension_manager.cpp`, `ensure_extensions_loaded`, lines 370-400), and last night's logs agree: the `Error loading extension: '<path>'` lines come from reading that list. If it has fewer than eight lines, stop and report that; do not export.
 4. Build the C#: `dotnet build <work>/release/addon-export-check.csproj -c ExportRelease`
    The generated wrapper `addons/gde_shared/csharp/GdeGenerated.cs` comes with the addon package (written by the build's bindings step for that mode); no editor has to generate anything, and the C# build does not need the natives to be loaded. NuGet packages: restore from the build's package feed and the runtime-pack folder only, with a `NuGet.Config` that the runner writes per run (none is in the draft, so that the source is the gate's choice).
@@ -39,7 +39,7 @@ Expected counts are in `../tests/expected/addon-counts.json` (gate `R8-exported-
 5. Export: `<editor> --headless --path <work>/release --export-release "Linux" <work>/out-release/addon-export-check.x86_64`
 6. Run: `<work>/out-release/addon-export-check.x86_64 --headless`, keep stdout, stderr and the exit code.
 
-For **debug**: the same in `<work>/debug` with the **debug** addon zip, `-c ExportDebug`, `--export-debug`, output in `<work>/out-debug`. In step 3 the editor loads all eight and prints no such error.
+For **debug**: the same in `<work>/debug` with the same zip, `-c ExportDebug`, `--export-debug`, output in `<work>/out-debug`.
 
 For Windows: preset name `"Windows Desktop"`, output `addon-export-check.exe`.
 
@@ -76,30 +76,38 @@ Debug: the same twelve lines with `mode=debug` in the first and last line.
 
 `fastnoise2 simd=` must be the same in both modes on one machine. Between Linux and Windows, or between machines, a different SIMD level is not a failure; the sum should still agree within the tolerance. `glaze json=` and `beve=` are byte counts and must be equal everywhere. The values seen on r1 are in the status paragraph at the top.
 
-## The control: a release game with the debug package
+## The control: a release game without the release lines
 
 **Pass rule for the control:** exit code not 0, and no line `EXPORTED ADDON CHECK: 8 of 8`. The exact text below is what the source leads me to expect and is to be observed, not required.
 
-Run once on purpose, to show the check can fail. In `<work>/control`: the five files, the **debug** addon zip, import, `dotnet build -c ExportRelease`, `--export-release`, run.
+Run once on purpose, to show the check can fail. In `<work>/control`: the five files and the addon zip; delete the `<plat>.release.x86_64` line from all eight `.gdextension` files; then import, `dotnet build -c ExportRelease`, `--export-release`, run.
 
 Expected:
 
 ```
 ADDON-CHECK start mode=release platform=<plat>
-ADDON box2d FAIL descriptor key [<plat>.debug.x86_64] expected <plat>.release.x86_64
-ADDON box3d FAIL descriptor key [<plat>.debug.x86_64] expected <plat>.release.x86_64
-ADDON fastnoise2 FAIL descriptor key [<plat>.debug.x86_64] expected <plat>.release.x86_64
-ADDON friflo_ecs FAIL descriptor key [<plat>.debug.x86_64] expected <plat>.release.x86_64
-ADDON glaze FAIL descriptor key [<plat>.debug.x86_64] expected <plat>.release.x86_64
-ADDON limboai FAIL descriptor key [<plat>.debug.x86_64] expected <plat>.release.x86_64
-ADDON litenet FAIL descriptor key [<plat>.debug.x86_64] expected <plat>.release.x86_64
-ADDON opus FAIL descriptor key [<plat>.debug.x86_64] expected <plat>.release.x86_64
+ADDON box2d FAIL extension not loaded
+ADDON box3d FAIL extension not loaded
+ADDON fastnoise2 FAIL extension not loaded
+ADDON friflo_ecs FAIL extension not loaded
+ADDON glaze FAIL extension not loaded
+ADDON limboai FAIL extension not loaded
+ADDON litenet FAIL extension not loaded
+ADDON opus FAIL extension not loaded
 BRIDGE boxln_compat COMPILED Gde.BoxLN.BoxLNSession
 BRIDGE friflo_ln_compat LOADED <version>
 EXPORTED ADDON CHECK: 0 of 8 mode=release
 ```
 
 Exit code 1. The engine will also print its own `No GDExtension library found` errors at start. The export itself does not stop: for an extension with no matching library the exporter only adds a warning, `No "<os>" library found for GDExtension` (`editor/export/gdextension_export_plugin.h`, about line 190), so expect eight of those in the export output.
+
+## The scene check
+
+`../addon-scene-export-check/run.py` exports a project whose scene holds a LimboAI behavior tree, with the editor, for debug and release, and fails on any `ERROR:` line, a changed scene or a library of the wrong mode. This driver builds its addon objects in code, so it cannot see data lost from a scene. Run both:
+
+```sh
+python egp-validation/addon-scene-export-check/run.py --editor <editor> --template-debug <template> --template-release <template> --addons <addon zip> --work <new folder>
+```
 
 ## The loopback case for the two bridges (opt-in)
 

@@ -17,7 +17,6 @@ python egp-tools/xmake/packaging/make_export_request.py check --request REQUEST_
 - The editor, both templates, the Windows console launcher, every `.nupkg` of the feed, every native library under `addons/*/bin`, and each addon zip with its `.manifest.json` must appear in a receipt's hash lines with the same sha256 and file name. Anything else is refused.
 - The dotnet executable, the other addon files, the runtime packs and the project files are hashed as found.
 - A Windows request needs `--console` and `--expected-host`, the bare computer name of the Windows server that runs the export.
-- `--addon-mode` exports with the addons of the other mode (the control case of the exported-game gate).
 - The request is written once and never overwritten. The last line printed is `EXPORT REQUEST <path> sha256 <hex>`.
 
 `check` re-hashes every file the request names and prints `EXPORT REQUEST CHECK: OK` or each difference.
@@ -64,16 +63,18 @@ Run the checks with `python -B -m unittest test_make_export_request test_export_
 
 ## Addon release zips
 
-`package_addons.py` builds the release addon zip for one platform and mode from an addon install prefix:
+`package_addons.py` builds the release addon zip of one platform, with both build modes, from the debug and the release addon install prefix:
 
 ```sh
-python egp-tools/xmake/packaging/package_addons.py --prefix INSTALL_PROJECT_DIR --feed MANAGED_FEED_DIR \
-    --platform linux --mode release --expect-natives 8 --out EGP-0.1.0-addons-linux-x86_64-release.zip
+python egp-tools/xmake/packaging/package_addons.py --prefix-release RELEASE_PROJECT_DIR --prefix-debug DEBUG_PROJECT_DIR \
+    --feed MANAGED_FEED_DIR --platform linux --expect-natives 8 --out EGP-0.1.0-addons-linux-x86_64.zip
 ```
 
-- `--prefix` is the install prefix project directory, the one that contains `addons/`. `--feed` is the managed NuGet feed directory the addons were built from; the notices take package versions, licenses and copyrights from its nuspecs. Neither is modified.
-- The zip contains `addons/**` without build receipts and internal manifests (`xmake-install-receipt.json`, `xmake-shared-receipt.json`, `friflo-provenance.json`, `*composed-profile.json`) and without symbol files (`.pdb`, `.debug`, `.dbg`, `.snupkg`). It adds `LICENSES/LGPL-3.0.txt` and `LICENSES/GPL-3.0.txt` from `packaging/licenses/` and a generated `THIRD-PARTY-NOTICES.md`.
-- Packaging stops with an error if the number of native addon libraries differs from `--expect-natives`, if a native is not a build of the requested mode, if a bundled third-party managed assembly has no license file in the prefix or no package in the feed, if a Friflo assembly does not match `friflo-provenance.json`, or if a pinned license text has changed. The K4os.Compression.LZ4 license text is installed by the GDE build (`gde-litenet/licenses/`) and must be present in the prefix.
+- Each prefix is an install prefix project directory, the one that contains `addons/`. `--feed` is the managed NuGet feed directory the addons were built from; the notices take package versions, licenses and copyrights from its nuspecs. Nothing is modified.
+- The zip holds both native libraries of every addon and one `.gdextension` per addon with a `debug` and a `release` line, so the editor and both exports work from one extraction. The C# libraries that differ between the modes are in `managed/` (release) and `managed/debug/` (debug); the `.References.props` files take the debug ones in `Debug` and `ExportDebug`. `GdeGenerated.cs` is the debug one, which holds every wrapper of the release one (and `BehaviorTreeView`, which release libraries do not register).
+- Every other file must be byte equal in the two prefixes, or packaging stops.
+- The zip contains `addons/**` without build receipts and internal manifests (`xmake-install-receipt.json`, `xmake-shared-receipt.json`, `friflo-provenance.json`, `*composed-profile.json`) and without symbol files (`.pdb`, `.debug`, `.dbg`, `.snupkg`), except the PDBs beside the Windows debug DLLs. It adds `LICENSES/LGPL-3.0.txt` and `LICENSES/GPL-3.0.txt` from `packaging/licenses/` and a generated `THIRD-PARTY-NOTICES.md`.
+- Packaging stops with an error if a prefix's number of native addon libraries differs from `--expect-natives`, if a native is not a build of its prefix's mode, if a bundled third-party managed assembly has no license file in the prefix or no package in the feed, if a Friflo assembly does not match its `friflo-provenance.json`, or if a pinned license text has changed. The K4os.Compression.LZ4 license text is installed by the GDE build (`gde-litenet/licenses/`) and must be present in the prefix.
 - Members are sorted and carry a fixed timestamp and mode, so the same inputs give the same zip. An existing `--out` file is never overwritten. On success the script prints a JSON summary with the zip's sha256, entry count and native libraries.
 
 The texts under `packaging/licenses/` are checked by sha256 and marked `-text`; replace them only with the exact upstream files and update the hashes in `package_addons.py` in the same change. Run the checks with `python -B -m unittest test_package_addons` in this directory.

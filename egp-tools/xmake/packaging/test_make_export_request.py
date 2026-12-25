@@ -58,7 +58,7 @@ class MakeExportRequest(unittest.TestCase):
         self.assertEqual(lines[-1], f"EXPORT REQUEST {self.root / 'request.json'} sha256 {hashlib.sha256(data).hexdigest()}")
         request = json.loads(data)
         self.assertEqual(request["source"]["root"], "a" * 40)
-        self.assertEqual(request["addon_mode"], "release")
+        self.assertNotIn("addon_mode", request)
         code, lines = self.run_main(["check", "--request", str(self.root / "request.json")])
         self.assertEqual((code, lines[-1]), (0, "EXPORT REQUEST CHECK: OK"))
         self.files["addons/gde_box2d/plugin.cfg"].write_bytes(b"changed")
@@ -78,20 +78,20 @@ class MakeExportRequest(unittest.TestCase):
         self.assertFalse((self.root / "request.json").exists())
 
     def test_addon_zip_and_manifest_are_bound_and_windows_needs_the_console(self):
-        for name in ("zips/EGP-0.1.0-addons-linux-x86_64-release.zip", "zips/EGP-0.1.0-addons-linux-x86_64-release.zip.manifest.json"):
+        for name in ("zips/EGP-0.1.0-addons-linux-x86_64.zip", "zips/EGP-0.1.0-addons-linux-x86_64.zip.manifest.json"):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(name.encode())
             self.files[name] = path
         everything = ["bin/godot", "tpl/linux_debug.x86_64", "tpl/linux_release.x86_64",
                       "addons/gde_box2d/bin/linux/libgde-box2d.so", "feed/GodotSharp.4.8.0-rc.nupkg",
-                      "zips/EGP-0.1.0-addons-linux-x86_64-release.zip"]
+                      "zips/EGP-0.1.0-addons-linux-x86_64.zip"]
         receipt = self.receipt("full.receipt.txt", everything)
-        zip_args = ["--addon-zip", str(self.files["zips/EGP-0.1.0-addons-linux-x86_64-release.zip"])]
+        zip_args = ["--addon-zip", str(self.files["zips/EGP-0.1.0-addons-linux-x86_64.zip"])]
         code, lines = self.run_main(self.write_args([receipt]) + zip_args)
         self.assertEqual(code, 1)
-        self.assertIn("addon zip manifest: EGP-0.1.0-addons-linux-x86_64-release.zip.manifest.json sha256", "\n".join(lines))
-        receipt = self.receipt("full2.receipt.txt", everything + ["zips/EGP-0.1.0-addons-linux-x86_64-release.zip.manifest.json"])
+        self.assertIn("addon zip manifest: EGP-0.1.0-addons-linux-x86_64.zip.manifest.json sha256", "\n".join(lines))
+        receipt = self.receipt("full2.receipt.txt", everything + ["zips/EGP-0.1.0-addons-linux-x86_64.zip.manifest.json"])
         code, lines = self.run_main(self.write_args([receipt]) + zip_args)
         self.assertEqual(code, 0, lines)
         request = json.loads((self.root / "request.json").read_text(encoding="utf-8"))

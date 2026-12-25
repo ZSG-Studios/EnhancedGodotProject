@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 import zipfile
@@ -15,6 +16,9 @@ SCRATCH = ROOT / ".egp-data/tests/xmake-packaging"
 NUSPEC = ('<?xml version="1.0" encoding="utf-8"?>\n<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata>'
           '<id>{id}</id><version>{version}</version><license type="expression">{license}</license>'
           '<copyright>Copyright {id} authors</copyright><projectUrl>https://example.invalid/{id}</projectUrl></metadata></package>')
+LIBRARY = '[configuration]\n\n[libraries]\nlinux.{mode}.x86_64 = "res://addons/gde_box2d/bin/linux/libgde-box2d.linux.template_{mode}.x86_64.so"\n'
+GENERATED = '[typeof(Box2DThing)] = "Box2DThing",\n'
+PROVENANCE = "gde_friflo_ecs/managed/friflo-provenance.json"
 
 
 class PackageAddonsChecks(unittest.TestCase):
@@ -27,7 +31,10 @@ class PackageAddonsChecks(unittest.TestCase):
         self.feed.mkdir()
         friflo = b"fixture:Friflo.Json.Burst.dll"
         files = {
-            "gde_box2d/bin/gde_box2d.gdextension": b"[configuration]\n",
+            "gde_box2d/bin/gde_box2d.gdextension": LIBRARY.format(mode="release").encode(),
+            "gde_shared/csharp/GdeGenerated.cs": GENERATED.encode(),
+            "gde_friflo_ecs/managed/Friflo.Engine.ECS.dll": b"fixture:ecs-release",
+            "gde_friflo_ecs/managed/Friflo.Engine.ECS.LICENSE.txt": b"MIT\n",
             "gde_box2d/bin/linux/libgde-box2d.linux.template_release.x86_64.so": b"fixture:native-box2d",
             "gde_box2d/bin/linux/libgde-box2d.linux.template_release.x86_64.so.debug": b"fixture:symbols",
             "gde_box2d/bin/linux/libgde-box2d.linux.template_release.x86_64.dbg": b"fixture:symbols",
@@ -45,7 +52,8 @@ class PackageAddonsChecks(unittest.TestCase):
             "gde_friflo_ecs/managed/Friflo.Json.Burst.dll": friflo,
             "gde_friflo_ecs/managed/NOTICE.txt": b"Friflo.Json notice\n",
             "gde_friflo_ecs/managed/friflo-provenance.json": json.dumps({
-                "assemblies": [{"file": "Friflo.Json.Burst.dll", "sha256": hashlib.sha256(friflo).hexdigest()}],
+                "assemblies": [{"file": "Friflo.Json.Burst.dll", "sha256": hashlib.sha256(friflo).hexdigest()},
+                               {"file": "Friflo.Engine.ECS.dll", "sha256": hashlib.sha256(b"fixture:ecs-release").hexdigest()}],
                 "runtimePackages": [{"idAndVersion": "Friflo.Json.Burst/1.0.4", "nugetSha512": "sha512-fixture"}],
                 "revision": "0123456789abcdef0123456789abcdef01234567", "upstream": "https://example.invalid/friflo.git",
                 "sourceReceipt": str(self.root / "build/friflo-qualified-input.json")}).encode(),
@@ -62,10 +70,34 @@ class PackageAddonsChecks(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def run_package(self, expect=2, **overrides):
+    def debug_prefix(self, platform="linux"):
+        """The debug install prefix that matches the release one as it is now."""
+        target = Path(tempfile.mkdtemp(dir=self.root)) / "project"
+        shutil.copytree(self.prefix, target)
+        addons = target / "addons"
+        for p in sorted(addons.rglob("*.template_release.*")):
+            p.rename(p.with_name(p.name.replace("template_release", "template_debug")))
+        for name, data in (("gde_box2d/bin/gde_box2d.gdextension", LIBRARY.format(mode="debug").replace("linux", platform)),
+                           ("gde_shared/csharp/GdeGenerated.cs", GENERATED + '[typeof(DebugView)] = "DebugView",\n'),
+                           ("gde_litenet/managed/GodotLiteNet.dll", "fixture:GodotLiteNet.dll debug"),
+                           ("gde_friflo_ecs/managed/Friflo.Engine.ECS.dll", "fixture:ecs-debug")):
+            if (addons / name).is_file():
+                (addons / name).write_bytes(data.encode())
+        if (addons / PROVENANCE).is_file():
+            provenance = json.loads((addons / PROVENANCE).read_text(encoding="utf-8"))
+            provenance["assemblies"][1]["sha256"] = hashlib.sha256(b"fixture:ecs-debug").hexdigest()
+            (addons / PROVENANCE).write_text(json.dumps(provenance), encoding="utf-8")
+        return target
+
+    def run_package(self, expect=2, mutate=None, **overrides):
         self.count += 1
         out = self.root / f"out-{self.count}.zip"
-        args = {"prefix": self.prefix, "feed": self.feed, "platform": "linux", "mode": "release", "expect_natives": expect, "out": out}
+        platform = overrides.get("platform", "linux")
+        debug = self.debug_prefix(platform)
+        if mutate:
+            mutate(debug / "addons")
+        args = {"prefix_release": self.prefix, "prefix_debug": debug, "feed": self.feed, "platform": platform,
+                "expect_natives": expect, "out": out}
         args.update(overrides)
         return package(**args), out
 
@@ -79,15 +111,26 @@ class PackageAddonsChecks(unittest.TestCase):
         self.assertEqual(set(names), {
             "LICENSES/GPL-3.0.txt", "LICENSES/LGPL-3.0.txt", "THIRD-PARTY-NOTICES.md",
             "addons/gde_box2d/bin/gde_box2d.gdextension", "addons/gde_box2d/bin/linux/libgde-box2d.linux.template_release.x86_64.so",
-            "addons/gde_box2d/licenses/box2d-LICENSE", "addons/gde_shared/csharp/GdeObject.cs",
+            "addons/gde_box2d/bin/linux/libgde-box2d.linux.template_debug.x86_64.so",
+            "addons/gde_box2d/licenses/box2d-LICENSE", "addons/gde_shared/csharp/GdeObject.cs", "addons/gde_shared/csharp/GdeGenerated.cs",
             "addons/gde_litenet/bin/linux/libgde-litenet.linux.template_release.x86_64.so",
-            "addons/gde_litenet/managed/GodotLiteNet.dll", "addons/gde_litenet/managed/LiteNetLib.dll",
-            "addons/gde_litenet/licenses/LiteNetLib.txt",
+            "addons/gde_litenet/bin/linux/libgde-litenet.linux.template_debug.x86_64.so",
+            "addons/gde_litenet/managed/GodotLiteNet.dll", "addons/gde_litenet/managed/debug/GodotLiteNet.dll",
+            "addons/gde_litenet/managed/LiteNetLib.dll", "addons/gde_litenet/licenses/LiteNetLib.txt",
+            "addons/gde_friflo_ecs/managed/Friflo.Engine.ECS.dll", "addons/gde_friflo_ecs/managed/debug/Friflo.Engine.ECS.dll",
+            "addons/gde_friflo_ecs/managed/Friflo.Engine.ECS.LICENSE.txt",
             "addons/gde_friflo_ecs/managed/Friflo.Json.Burst.dll", "addons/gde_friflo_ecs/managed/NOTICE.txt"})
+        self.assertEqual(content["addons/gde_litenet/managed/GodotLiteNet.dll"], b"fixture:GodotLiteNet.dll")
+        self.assertEqual(content["addons/gde_litenet/managed/debug/GodotLiteNet.dll"], b"fixture:GodotLiteNet.dll debug")
+        self.assertEqual(content["addons/gde_friflo_ecs/managed/debug/Friflo.Engine.ECS.dll"], b"fixture:ecs-debug")
+        self.assertIn(b"DebugView", content["addons/gde_shared/csharp/GdeGenerated.cs"])
+        descriptor = content["addons/gde_box2d/bin/gde_box2d.gdextension"].decode()
+        self.assertEqual(descriptor, "[configuration]\n\n[libraries]\n"
+                         + LIBRARY.format(mode="debug").splitlines()[-1] + "\n" + LIBRARY.format(mode="release").splitlines()[-1] + "\n")
         self.assertEqual(summary["entries"], len(names))
-        self.assertEqual(len(summary["dropped"]), 8)
+        self.assertEqual(len(summary["dropped"]), 16)
         self.assertEqual(summary["sha256"], hashlib.sha256(out.read_bytes()).hexdigest())
-        self.assertEqual(len(summary["natives"]), 2)
+        self.assertEqual(len(summary["natives"]), 4)
         for name, (_, digest) in package_addons.GNU.items():
             self.assertEqual(hashlib.sha256(content[name]).hexdigest(), digest)
         notices = content["THIRD-PARTY-NOTICES.md"].decode()
@@ -95,40 +138,66 @@ class PackageAddonsChecks(unittest.TestCase):
         self.assertIn("| Friflo.Json.Burst.dll | Friflo.Json.Burst | 1.0.4 | LGPL-3.0-only |", notices)
         self.assertIn(package_addons.FRIFLO_APPROVAL, notices)
         self.assertIn("- addons/gde_box2d/licenses/box2d-LICENSE", notices)
-        self.assertIn("(EGP-0.1.0-addons-linux-x86_64-release)", notices)
+        self.assertIn("(EGP-0.1.0-addons-linux-x86_64)", notices)
         # The notices name the package by its release asset name, which says x86_64 on Windows too.
-        self.assertEqual(package_addons.asset_name("0.1.0", "linux", "release"), "EGP-0.1.0-addons-linux-x86_64-release.zip")
-        self.assertEqual(package_addons.asset_name("0.1.0", "windows", "debug"), "EGP-0.1.0-addons-windows-x86_64-debug.zip")
+        self.assertEqual(package_addons.asset_name("0.1.0", "linux"), "EGP-0.1.0-addons-linux-x86_64.zip")
+        self.assertEqual(package_addons.asset_name("0.1.0", "windows"), "EGP-0.1.0-addons-windows-x86_64.zip")
         # Neither the archive nor the summary may name the build location.
         self.assertNotIn(str(self.root).encode(), out.read_bytes() + b"".join(content.values()))
         self.assertNotIn(str(self.root), json.dumps(summary))
 
-    def test_windows_debug_keeps_the_pdb_beside_each_native_dll_only(self):
-        for name in ("gde_box2d/bin/windows/gde-box2d.windows.template_debug.x86_64.dll", "gde_box2d/bin/windows/gde-box2d.windows.template_debug.x86_64.pdb",
-                     "gde_litenet/bin/windows/gde-litenet.windows.template_debug.x86_64.dll", "gde_litenet/bin/windows/gde-litenet.windows.template_debug.x86_64.pdb"):
+    def test_windows_keeps_the_pdb_beside_each_debug_dll_only(self):
+        for name in ("gde_box2d/bin/windows/gde-box2d.windows.template_release.x86_64.dll",
+                     "gde_box2d/bin/windows/gde-box2d.windows.template_release.x86_64.pdb",
+                     "gde_litenet/bin/windows/gde-litenet.windows.template_release.x86_64.dll",
+                     "gde_litenet/bin/windows/gde-litenet.windows.template_release.x86_64.pdb"):
             p = self.prefix / "addons" / name
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(b"fixture:" + name.encode())
-        summary, out = self.run_package(platform="windows", mode="debug")
+        for p in list((self.prefix / "addons").rglob("*.so*")) + list((self.prefix / "addons").rglob("*.dbg")):
+            p.unlink(missing_ok=True)
+        (self.prefix / "addons/gde_box2d/bin/gde_box2d.gdextension").write_bytes(LIBRARY.format(mode="release").replace("linux", "windows").encode())
+        summary, out = self.run_package(platform="windows")
         with zipfile.ZipFile(out) as z:
             names = set(z.namelist())
         self.assertEqual(summary["symbols"], ["gde-box2d.windows.template_debug.x86_64.pdb", "gde-litenet.windows.template_debug.x86_64.pdb"])
         self.assertIn("addons/gde_box2d/bin/windows/gde-box2d.windows.template_debug.x86_64.pdb", names)
+        self.assertNotIn("addons/gde_box2d/bin/windows/gde-box2d.windows.template_release.x86_64.pdb", names)
         self.assertNotIn("addons/gde_litenet/managed/GodotLiteNet.pdb", names)
-        self.assertIn("addons/gde_litenet/managed/GodotLiteNet.pdb", summary["dropped"])
-        for name in ("gde_box2d/bin/windows/gde-box2d.windows.template_debug.x86_64.dll", "gde_litenet/bin/windows/gde-litenet.windows.template_debug.x86_64.dll"):
-            (self.prefix / "addons" / name).rename(self.prefix / "addons" / name.replace("debug", "release"))
-        summary, out = self.run_package(platform="windows", mode="release")
-        self.assertEqual(summary["symbols"], [])
-        self.assertIn("addons/gde_box2d/bin/windows/gde-box2d.windows.template_debug.x86_64.pdb", summary["dropped"])
+        self.assertIn("release:addons/gde_litenet/managed/GodotLiteNet.pdb", summary["dropped"])
 
-    def test_native_count_is_asserted(self):
-        with self.assertRaisesRegex(PackagingError, "native count 2 != expected 3"):
+    def test_native_count_is_asserted_for_each_prefix(self):
+        with self.assertRaisesRegex(PackagingError, "release native count 2 != expected 3"):
             self.run_package(expect=3)
-        with self.assertRaisesRegex(PackagingError, "native count 0 != expected 2"):
+        with self.assertRaisesRegex(PackagingError, "release native count 0 != expected 2"):
             self.run_package(platform="windows")
-        with self.assertRaisesRegex(PackagingError, "not debug builds"):
-            self.run_package(mode="debug")
+        with self.assertRaisesRegex(PackagingError, "debug native count 1 != expected 2"):
+            self.run_package(mutate=lambda a: next(a.rglob("libgde-box2d*.so")).unlink())
+        with self.assertRaisesRegex(PackagingError, "natives of the debug prefix are not debug builds"):
+            self.run_package(prefix_debug=self.prefix)
+        self.assertEqual(list(self.root.glob("*.zip")), [])
+
+    def test_prefixes_may_differ_only_where_the_modes_do(self):
+        cases = [
+            ("differs between the release and the debug prefix",
+             lambda a: (a / "gde_shared/csharp/GdeObject.cs").write_bytes(b"// other\n")),
+            ("is in the debug prefix only", lambda a: (a / "gde_shared/csharp/Extra.cs").write_bytes(b"x")),
+            ("is the same in both prefixes",
+             lambda a: (a / "gde_litenet/managed/GodotLiteNet.dll").write_bytes(b"fixture:GodotLiteNet.dll")),
+            ("lacks wrappers of the release one",
+             lambda a: (a / "gde_shared/csharp/GdeGenerated.cs").write_bytes(b'[typeof(Other)] = "Other",\n')),
+            ("no wrapper entry found in the debug", lambda a: (a / "gde_shared/csharp/GdeGenerated.cs").write_bytes(b"// none\n")),
+            ("needs exactly the line linux.debug.x86_64",
+             lambda a: (a / "gde_box2d/bin/gde_box2d.gdextension").write_bytes(b"[configuration]\n\n[libraries]\n")),
+            ("outside its \\[libraries\\] lines",
+             lambda a: (a / "gde_box2d/bin/gde_box2d.gdextension").write_bytes(
+                 LIBRARY.format(mode="debug").replace("[configuration]", "[configuration]\nreloadable = true").encode())),
+            ("does not match the debug Friflo provenance",
+             lambda a: (a / "gde_friflo_ecs/managed/Friflo.Engine.ECS.dll").write_bytes(b"replaced")),
+        ]
+        for message, mutate in cases:
+            with self.subTest(message), self.assertRaisesRegex(PackagingError, message):
+                self.run_package(mutate=mutate)
         self.assertEqual(list(self.root.glob("*.zip")), [])
 
     def test_missing_license_fails(self):
@@ -164,7 +233,7 @@ class PackageAddonsChecks(unittest.TestCase):
         self.assertEqual(a.read_bytes(), b.read_bytes())
         self.assertEqual(first["sha256"], second["sha256"])
         with self.assertRaisesRegex(PackagingError, "refusing to overwrite"):
-            package(self.prefix, self.feed, "linux", "release", 2, a)
+            package(self.prefix, self.debug_prefix(), self.feed, "linux", 2, a)
 
     def test_manifest_beside_the_zip_lists_every_file(self):
         summary, out = self.run_package()
@@ -173,19 +242,20 @@ class PackageAddonsChecks(unittest.TestCase):
         raw = listing.read_bytes()
         self.assertNotIn(b"\r", raw)
         data = json.loads(raw)
-        self.assertEqual((data["schema"], data["zip"], data["platform"], data["mode"]), (1, out.name, "linux", "release"))
+        self.assertEqual((data["schema"], data["zip"], data["platform"]), (2, out.name, "linux"))
         with zipfile.ZipFile(out) as z:
             want = [{"path": n, "size": len(z.read(n)), "sha256": hashlib.sha256(z.read(n)).hexdigest()} for n in z.namelist()]
         self.assertEqual(data["files"], want)
         self.assertNotIn(listing.name, [f["path"] for f in data["files"]])
         out.unlink()
         with self.assertRaisesRegex(PackagingError, "refusing to overwrite"):
-            package(self.prefix, self.feed, "linux", "release", 2, out)
+            package(self.prefix, self.debug_prefix(), self.feed, "linux", 2, out)
         self.assertFalse(out.exists())
 
     def test_command_line(self):
         out = self.root / "cli.zip"
-        argv = ["--prefix", str(self.prefix), "--feed", str(self.feed), "--platform", "linux", "--mode", "release", "--out", str(out)]
+        argv = ["--prefix-release", str(self.prefix), "--prefix-debug", str(self.debug_prefix()), "--feed", str(self.feed),
+                "--platform", "linux", "--out", str(out)]
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             self.assertEqual(package_addons.main(argv + ["--expect-natives", "2"]), 0)

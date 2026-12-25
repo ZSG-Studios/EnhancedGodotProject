@@ -17,8 +17,7 @@ RULE = "=" * 78
 LGPL = "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"
 GPL = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
 OWNER = "Distributed as separate, replaceable assemblies; approved for public distribution by the EGP project owner on 2026-12-09."
-ZIPS = ["EGP-0.1.0-addons-windows-x86_64-release.zip", "EGP-0.1.0-addons-windows-x86_64-debug.zip",
-        "EGP-0.1.0-addons-linux-x86_64-release.zip", "EGP-0.1.0-addons-linux-x86_64-debug.zip"]
+ZIPS = ["EGP-0.1.0-addons-windows-x86_64.zip", "EGP-0.1.0-addons-linux-x86_64.zip"]
 K4OS = "ef5a021fc2ae3658f4ad8d2526c87fb2cf394285f47abfb784cf73a27ffd9522"
 # Testing only (dry_run.py): a seventh argument names a JSON file {"LGPL": sha256, "GPL": sha256, "K4OS": sha256}
 # that replaces the three pins, so made-up license files can be used. The output then says so in its first line.
@@ -84,7 +83,7 @@ for digest, (pin, blob) in sorted(fetched.items(), key=lambda item: fetched_from
     parts.append(section(f"Upstream license file: {pin['repository']} {pin['path']} at {pin['commit']} "
                          f"(for {', '.join(fetched_from[digest])}; sha256 {digest})", text(blob)))
 
-# Addon notices: both platforms carry the same set; the Windows release zip is read first.
+# Addon notices: both platforms carry the same set; the Windows zip is read first.
 # License texts are compared with CRLF folded to LF and nothing else changed (no trimming, no case
 # folding): the Windows build installs some of them with CRLF, the Linux build with LF
 # (Coordinator ruling 2026-12-10). `members` holds the folded bytes by their sha256, `raw` the
@@ -149,7 +148,7 @@ for needle in ("https://github.com/friflo/Friflo.Json.Fliox", "https://www.nuget
                "LICENSES/LGPL-3.0.txt", "LICENSES/GPL-3.0.txt"):
     if needle not in body:
         sys.exit(f"addon notices do not name the LGPL source or license text: {needle}")
-body = re.sub(r"^# Third-party notices\n+EGP 0\.1\.0 addons \([^)]*\)\.", "The addon packages (Windows and Linux, debug and release).", body)
+body = re.sub(r"^# Third-party notices\n+EGP 0\.1\.0 addons \([^)]*\)\.", "The addon packages (Windows and Linux, each with debug and release builds).", body)
 for needle in ("Friflo.Engine.ECS", "Friflo.Json.Burst", "Friflo.Json.Fliox.Annotation", "K4os.Compression.LZ4", "LiteNetLib", "LiteEntitySystem", OWNER):
     if needle not in body:
         sys.exit(f"addon notices lack {needle}")
