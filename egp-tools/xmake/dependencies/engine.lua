@@ -43,7 +43,8 @@ function source_groups(source_root, plat, arch, mode, opt)
     table.insert(freetype, "src/sfnt/sfnt.c")
     local ftdefs = {"FT2_BUILD_LIBRARY", "FT_CONFIG_OPTION_USE_PNG", "FT_CONFIG_OPTION_SYSTEM_ZLIB",
         "FT_CONFIG_OPTION_USE_HARFBUZZ", "FT_CONFIG_OPTION_USE_BROTLI"}
-    if mode == "debug" then table.insert(ftdefs,"FT_CONFIG_OPTION_ERROR_STRINGS") end
+    -- Upstream modules/freetype/SCsub: with debug features (editor, template_debug), whatever the build mode.
+    if opt.debug_features then table.insert(ftdefs,"FT_CONFIG_OPTION_ERROR_STRINGS") end
     add("freetype", freetype, tp("freetype"), {tp("freetype/include"), tp("libpng"), tp("zlib"),
         tp("harfbuzz/src"),tp("brotli/include")}, ftdefs)
     local suffix = {"U_STATIC_IMPLEMENTATION", "U_HAVE_LIB_SUFFIX=1", "U_LIB_SUFFIX_C_NAME=_godot"}

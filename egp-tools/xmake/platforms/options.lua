@@ -148,8 +148,10 @@ rule("egp.pathmap")
         if target:is_plat("windows") and target:name() == "egp-engine" then
             local config = import("core.project.config")
             local pdb = (config.get("egp_engine_tests") and "godot-tests" or "godot") .. ".pdb"
+            -- Upstream folds identical code only in release templates; editor and debug template keep it apart.
+            local icf = config.get("egp_engine_target") == "template_release" and "/OPT:ICF" or "/OPT:NOICF"
             target:add("ldflags", "/DEBUG:FULL", "/PDB:" .. path.join(target:targetdir(), pdb),
-                       "/INCREMENTAL:NO", "/OPT:REF", "/OPT:ICF", {tools = "link", force = true})
+                       "/INCREMENTAL:NO", "/OPT:REF", icf, {tools = "link", force = true})
         end
     end)
 rule_end()

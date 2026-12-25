@@ -59,7 +59,7 @@ function source_groups(source_root, plat, arch, mode, opt)
         names[group.name] = true
         if group.name == "astcenc" then
             if not editor then define(group, "ASTCENC_DECOMPRESS_ONLY") end
-            if editor or mode == "debug" then group.optimize = plat == "windows" and "fast" or item.optimize_debug end
+            if editor or mode == "debug" then group.optimize = plat == "windows" and "fastest" or item.optimize_debug end
         elseif group.name == "basis-universal" then
             if not editor then
                 group.files = {}
