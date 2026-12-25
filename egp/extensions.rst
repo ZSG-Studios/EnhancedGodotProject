@@ -92,28 +92,25 @@ folder in EGP-GDE has a README that documents it.
 Installing the addon packages
 -----------------------------
 
-#. **Pick one package.** Take the package for your platform. Use the **debug**
-   package with the editor and for debug exports. Use the **release** package
-   only for a release export. No editor can load the release package, not even the
-   release build of the editor: it reports
-   ``No GDExtension library found for current OS and architecture`` for every
-   extension. Do not extract both packages into one project: they use the same
-   file names.
+#. **Take the package for your platform.** There is one, and it holds the debug
+   and the release build. The editor and both exports pick the right one.
 #. **Extract it into the project root**, the folder that holds
    ``project.godot``, so that the package's ``addons`` folder becomes
    ``<project>/addons``.
-#. **Reference the managed extensions from the project's** ``.csproj``. Friflo
-   ECS and LiteNet come as assemblies:
+#. **C# references.** Friflo ECS and LiteNet come as assemblies, and the EGP C#
+   SDK references them by itself when their folders are in ``addons``. Only a
+   project that uses the Friflo-LiteNet bridge adds a line to its ``.csproj``:
 
    .. code-block:: xml
 
-      <Import Project="addons/gde_litenet/GodotLiteNet.References.props" />
-      <Import Project="addons/gde_friflo_ecs/FrifloEcs.References.props" />
+      <ItemGroup>
+        <Reference Include="FrifloLiteNet" HintPath="addons/gde_friflo_ln_compat/managed/FrifloLiteNet.dll" />
+      </ItemGroup>
 
-   A project that uses the Friflo-LiteNet bridge also references
-   ``addons/gde_friflo_ln_compat/managed/FrifloLiteNet.dll``. The other
-   extensions and the BoxLN bridge come as C# source under
-   ``addons/gde_*/csharp`` and compile with the project.
+   ``Debug`` and ``ExportDebug`` builds get the debug builds of these
+   assemblies, ``ExportRelease`` builds the release ones. The other extensions
+   and the BoxLN bridge come as C# source under ``addons/gde_*/csharp`` and
+   compile with the project.
 #. **Import once.** Open the project in the EGP editor and wait for the import
    to finish, or run the editor with ``--headless --import``. The native
    libraries load only after this first import. Then build the C# solution and
@@ -134,15 +131,14 @@ Installing the addon packages
 If it does not work, the first sign is usually one of these:
 
 * An error in the editor's output that names a ``.gdextension`` file. Either
-  the import has not run yet, or the package does not match the editor: the
-  release package in the editor, or the package of the other platform.
+  the import has not run yet, or the package is for the other platform.
 
-  .. VERIFY-R8: confirmed on Linux for the release package in the editor. Still
-     to confirm: the text on Windows, and the text when the import has not run.
+  .. VERIFY-R8: still to confirm: the text on Windows, and the text when the
+     import has not run.
 
 * C# build errors saying a type or namespace does not exist (for example
-  ``Friflo``, ``LiteNetLib``, ``Gde``). The ``.props`` imports are missing, or
-  the build ran before the package was extracted.
+  ``Friflo``, ``LiteNetLib``, ``Gde``). The addon folders are not in
+  ``addons``, or the build ran before the package was extracted.
 * The build error "Missing installed Friflo ECS dependency": the
   ``addons/gde_friflo_ecs/managed`` folder is incomplete.
 * A warning about the dummy physics server while the game runs: the Box2D or
@@ -190,9 +186,8 @@ What must match
   the editor, for the same platform. The extensions declare
   ``compatibility_minimum = "4.8"`` and are built against the API of the
   matching EGP editor.
-* **Debug and release.** A package holds one build of each native library. The
-  debug package is for the editor and debug exports, the release package for
-  release exports.
+* **Debug and release.** A package holds both builds of each native library.
+  A game made with the release export ships only the release libraries.
 * **.NET.** The managed assemblies (Friflo ECS, LiteNet, the Friflo-LiteNet
   bridge) and all C# sources target ``net11.0``. Build with .NET SDK 11.0.101
   or a later 11.0.1xx release;
