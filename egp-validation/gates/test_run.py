@@ -27,6 +27,11 @@ COUNTED_SAMPLES = {
                                    "vulkan-core/logs/errors.txt": [RECREATE] * 3 + [STOP],
                                    "vulkan-window-lifecycle/logs/runtime.log": ([RECREATE] * 3 + [STOP]) * 3,
                                    "vulkan-window-lifecycle/logs/errors.txt": ([RECREATE] * 3 + [STOP]) * 3},
+    "R6-quality": {"quality/secondary-physical-evidence/probe.log": ["ERROR: genuine physical failure",
+                                                                    "ERROR: genuine unexpected fixture diagnostic",
+                                                                    "SCRIPT ERROR: genuine unexpected fixture diagnostic"] * 3,
+                   "quality/physics-2d/run/logs/run.log": ["ERROR: space_step cannot run inside a step or a physics callback.",
+                                                           "ERROR: Damaged Jolt Physics 2D snapshot: its checksum does not match."] * 3},
 }
 
 
