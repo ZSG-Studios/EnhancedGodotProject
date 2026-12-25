@@ -10,8 +10,8 @@
   </PropertyGroup>
   <ItemGroup>
     <CompilerVisibleProperty Include="GodotProjectDir" />
-    <PackageReference Include="Godot.SourceGenerators" Version="4.8.0-rc" PrivateAssets="all" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <PackageReference Include="GodotSharp" Version="4.8.0-rc" />
+    <PackageReference Include="Godot.SourceGenerators" Version="4.9.0-dev" PrivateAssets="all" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="GodotSharp" Version="4.9.0-dev" />
   </ItemGroup>
   <Import Project="$(FrifloEcsAddonPath)/FrifloEcs.References.props" Condition="Exists('$(FrifloEcsAddonPath)/FrifloEcs.References.props')" />
   <Import Project="$(LiteNetAddonPath)/GodotLiteNet.References.props" Condition="Exists('$(LiteNetAddonPath)/GodotLiteNet.References.props')" />
