@@ -22,7 +22,7 @@ build-templates.{sh,cmd} (text receipts: "source: root <c> engine <c> gde <c>", 
 2. Copy both --stage directories into one directory and both --meta directories side by side, then:
 
    stage_build.py combine --meta <linux meta> --meta <windows meta> --stage <combined stage>
-       --templates-version 4.8.rc.mono --out-meta <dir>
+       --templates-version 4.9.dev.mono --out-meta <dir>
 
    Checks that both platforms were built from the same source commits, re-checks every asset hash,
    writes EGP-0.1.0-export-templates.tpz into --stage and provenance.json into --out-meta.
@@ -490,7 +490,7 @@ def main():
     p = sub.add_parser("combine")
     p.add_argument("--meta", action="append", required=True)
     p.add_argument("--stage", required=True)
-    p.add_argument("--templates-version", required=True, help="text of templates/version.txt, e.g. 4.8.rc.mono")
+    p.add_argument("--templates-version", required=True, help="text of templates/version.txt, e.g. 4.9.dev.mono")
     p.add_argument("--out-meta", required=True)
     p.set_defaults(run=combine_step)
     p = sub.add_parser("seal")

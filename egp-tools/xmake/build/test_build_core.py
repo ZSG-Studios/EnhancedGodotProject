@@ -1,5 +1,6 @@
 """Tests for the parts of the build driver that need no build: python -B egp-tools/xmake/build/test_build_core.py"""
 import json
+import subprocess
 import sys
 import tempfile
 import types
@@ -334,6 +335,54 @@ class SummaryTests(unittest.TestCase):
             with self.assertRaises(KeyboardInterrupt):
                 core.run_stage(build, "release", summary)
             self.assertTrue(summary.read_text().splitlines()[-1].startswith("STAGE RELEASE INTERRUPTED"))
+
+
+class VersionCheckTests(unittest.TestCase):
+    MARKER = b"hostfxr_initialize_for_runtime_config"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.tmp = Path(folder.name)
+        self.engine = self.tmp / "src" / "egp-engine"
+        self.engine.mkdir(parents=True)
+        (self.engine / "version.py").write_text('name = "Enhanced Godot Project"\n', encoding="utf-8")
+        self.build = core.Build(settings(self.tmp), FakePlatform(0))
+
+    def commit(self):
+        def git(*args):
+            command = ["git", "-C", str(self.engine), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                       "-c", "commit.gpgsign=false", *args]
+            return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+        git("init", "-q")
+        git("add", "version.py")
+        git("commit", "-q", "-m", "a")
+        return git("rev-parse", "HEAD")
+
+    def binary(self, data):
+        path = self.tmp / "godot"
+        path.write_bytes(data)
+        return path
+
+    def test_only_the_name_and_the_source_commit_pass(self):
+        head = self.commit()
+        csharp = self.binary(b"x" + self.MARKER + b"y")
+        good = f"Enhanced Godot Project {head[:9]}"
+        self.assertTrue(self.build.version_ok(good, csharp))
+        for wrong in ("", "Enhanced Godot Project ", "Enhanced Godot Project 000000000", good[:-1],
+                      f"Enhanced Godot Project {head}", "4.9.dev.mono.custom_build"):
+            self.assertFalse(self.build.version_ok(wrong, csharp), wrong)
+
+    def test_a_source_without_a_commit_passes_nothing(self):
+        self.assertIsNone(self.build.expected_version())
+        self.assertFalse(self.build.version_ok("Enhanced Godot Project ", self.binary(self.MARKER)))
+
+    def test_a_build_without_csharp_fails(self):
+        head = self.commit()
+        self.assertFalse(self.build.version_ok(f"Enhanced Godot Project {head[:9]}", self.binary(b"no host")))
+
+    def test_the_csharp_marker_is_found_across_read_blocks(self):
+        self.assertTrue(core.Build.csharp_build(self.binary(bytes((1 << 20) - 5) + self.MARKER)))
 
 
 class WarningTests(unittest.TestCase):

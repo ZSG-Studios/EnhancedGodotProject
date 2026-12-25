@@ -8,7 +8,7 @@
         --templates-receipt linux=R --templates-receipt windows=R \
         --bundle-receipt linux=JSON --bundle-receipt windows=JSON \
         --cold-feed linux=DIR --cold-feed windows=DIR \
-        --templates-version 4.8.rc.mono --private-patterns FILE
+        --templates-version 4.9.dev.mono --private-patterns FILE
 
 T is the folder of the staging scripts, by default this one (egp-tools/xmake/release); SRC the source tree
 of the build; OUT a new folder (it must not exist). FILE holds the private names no asset may carry

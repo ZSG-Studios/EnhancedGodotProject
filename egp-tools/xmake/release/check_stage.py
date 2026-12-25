@@ -149,8 +149,8 @@ def check_templates(stage):
     common(TEMPLATES, names)
     if names != TEMPLATE_MEMBERS:
         bad(f"{TEMPLATES}: members {names} differ from the plan's {TEMPLATE_MEMBERS}")
-    if not re.fullmatch(r"4\.8(\.\d+)?\.[a-z0-9]+\.mono", version):
-        bad(f"{TEMPLATES}: version.txt is '{version}', expected the form 4.8.<status>.mono")
+    if not re.fullmatch(r"4\.9(\.\d+)?\.[a-z0-9]+\.mono", version):
+        bad(f"{TEMPLATES}: version.txt is '{version}', expected the form 4.9.<status>.mono")
     if empty:
         bad(f"{TEMPLATES}: empty members {empty}")
     return version

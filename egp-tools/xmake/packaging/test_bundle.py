@@ -24,7 +24,7 @@ class BundleChecks(unittest.TestCase):
         self.managed.mkdir()
         names = [f"sdk/GodotSharp/Api/{mode}/{name}.dll"
                  for mode in ("Debug", "Release") for name in ("GodotSharp", "GodotSharpEditor", "GodotPlugins")]
-        names += [f"sdk/GodotSharp/Tools/nupkgs/{name}.4.8.0-rc.nupkg"
+        names += [f"sdk/GodotSharp/Tools/nupkgs/{name}.4.9.0-dev.nupkg"
                   for name in ("GodotSharp", "GodotSharpEditor", "Godot.NET.Sdk", "Godot.SourceGenerators")]
         names += [f"sdk/GodotSharp/Api/{mode}/GodotPlugins.runtimeconfig.json" for mode in ("Debug", "Release")]
         self.rows = []
@@ -36,7 +36,7 @@ class BundleChecks(unittest.TestCase):
             else:
                 p.write_bytes(("unit-fixture:" + name).encode())
             self.rows.append({"path": name, "sha256": sha(p)})
-        self.receipt = {"dotnet_contract": {"framework": "net11.0", "sdk_baseline": "11.0.101", "runtime_baseline": "11.0.1"}, "version": "4.8.0-rc", "editor_sha256": sha(self.editor),
+        self.receipt = {"dotnet_contract": {"framework": "net11.0", "sdk_baseline": "11.0.101", "runtime_baseline": "11.0.1"}, "version": "4.9.0-dev", "editor_sha256": sha(self.editor),
                         "native_xmake_provenance": True, "artifacts": self.rows}
         self.write_receipt()
     def tearDown(self):

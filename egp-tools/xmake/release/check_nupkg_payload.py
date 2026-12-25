@@ -19,7 +19,7 @@ For each shipped package:
    and not compared. Any other member that is missing, extra or different fails the package.
 
 --shipped names one package: a .nupkg file, or archive!member for a package inside a .zip, .tpz,
-.tar.xz or .tar.gz (for example EGP-0.1.0-sdk-nuget-linux-x86_64.zip!GodotSharp.4.8.0.nupkg).
+.tar.xz or .tar.gz (for example EGP-0.1.0-sdk-nuget-linux-x86_64.zip!GodotSharp.4.9.0.nupkg).
 --all-in takes every member of an archive whose name ends in .nupkg. A shipped package with no cold
 package of the same name in --cold-feed fails.
 

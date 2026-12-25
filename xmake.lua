@@ -1,6 +1,6 @@
 -- EGP first-party build entrypoint. Component graphs live with their owners.
 set_project("EnhancedGodotProject")
-set_version("4.8.0-rc")
+set_version("4.9.0-dev")
 set_xmakever("3.0.0")
 set_allowedplats("linux", "windows")
 set_allowedmodes("debug", "release")

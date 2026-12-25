@@ -86,6 +86,9 @@ class Build:
             # Build helpers written in Python must not leave __pycache__ folders in the checkout.
             "PYTHONDONTWRITEBYTECODE": "1",
         })
+        if self.s.git:
+            # The engine generator reads the commit with the driver's own Git.
+            env["EGP_GIT"] = str(self.s.git)
         env = self.p.process_env(env)
         return self.p.compiler_env(env, self.s)
 
@@ -233,10 +236,30 @@ class Build:
                     return None
         return None
 
-    def expected_version_prefix(self):
-        text = (self.src / "egp-engine" / "version.py").read_text(encoding="utf-8")
-        major, minor = (re.search(rf"^{key}\s*=\s*(\d+)", text, re.M).group(1) for key in ("major", "minor"))
-        return f"{major}.{minor}."
+    def expected_version(self):
+        """What --version must print: the engine's name and the 9 character commit of its source. None when
+        either cannot be read, so that no editor passes."""
+        engine = self.src / "egp-engine"
+        name = re.search(r'^name\s*=\s*"([^"]+)"', (engine / "version.py").read_text(encoding="utf-8"), re.M)
+        head = subprocess.run([self.s.git, "-c", f"safe.directory={engine.resolve().as_posix()}", "-C", str(engine),
+                               "rev-parse", "HEAD"], capture_output=True, encoding="utf-8", errors="replace",
+                              stdin=subprocess.DEVNULL)
+        commit = head.stdout.strip()
+        if not name or head.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40,64}", commit):
+            return None
+        return f"{name.group(1)} {commit[:9]}"
+
+    @staticmethod
+    def csharp_build(binary):
+        """Whether the C# module is linked into the binary: only that module looks up this .NET host function."""
+        marker = b"hostfxr_initialize_for_runtime_config"
+        tail = b""
+        with Path(binary).open("rb") as handle:
+            while block := handle.read(1 << 20):
+                if marker in tail + block:
+                    return True
+                tail = block[-len(marker):]
+        return False
 
     def editor_version(self, binary, env):
         if not Path(binary).is_file():
@@ -249,8 +272,8 @@ class Build:
             return ""
         return (out.strip().splitlines() or [""])[-1].strip()
 
-    def version_ok(self, version):
-        return version.startswith(self.expected_version_prefix()) and "mono" in version
+    def version_ok(self, version, binary):
+        return bool(version) and version == self.expected_version() and self.csharp_build(binary)
 
     # ---- receipts --------------------------------------------------------------------------------------
 
@@ -379,7 +402,8 @@ class Build:
         self.need(receipt, "native", codes == [0, 0], f"configure and build exit codes {codes}")
         self.need(receipt, "native", native.is_file())
         version = self.editor_version(native, env)
-        self.need(receipt, "native-version", self.version_ok(version), f"version output: {version!r}")
+        self.need(receipt, "native-version", self.version_ok(version, native),
+                  f"version output: {version!r}, expected {self.expected_version()!r} from a C# build")
         receipt.add(f"native version: {version}")
         receipt.ok("native")
 
@@ -540,7 +564,7 @@ class Build:
             receipt.note(f"== exit {code} {target} {receipts.utc_clock()}")
             binary = self.p.editor_files(self.engine_bin(out, mode, "engine-" + target.replace("_", "-")))[0]
             version = self.editor_version(binary, env)
-            good = code == 0 and self.version_ok(version)
+            good = code == 0 and self.version_ok(version, binary)
             bad = bad or not good
             receipt.add(f"{target}: {'ok' if good else 'FAILED'}  xmake exit {code}  version '{version}'  {receipts.utc_clock()}")
             if binary.is_file():

@@ -237,7 +237,7 @@ def self_test():
         for index, name in enumerate(sorted(EDITORS)):
             assets[name] = dict(editor_sha256=f"{index}1" * 32, native_editor_sha256=f"{index}2" * 32, source=dict(side))
         for index, name in enumerate(sorted(SDKS)):
-            assets[name] = dict(members={"GodotSharp.4.8.0.nupkg": f"{index}3" * 32}, source=dict(side))
+            assets[name] = dict(members={"GodotSharp.4.9.0.nupkg": f"{index}3" * 32}, source=dict(side))
         assets[TEMPLATES] = dict(members={"linux_release.x86_64": dict(sha256="04" * 32, in_receipt=True),
                                           "windows_release_x86_64.exe": dict(sha256="14" * 32, in_receipt=True),
                                           "windows_release_x86_64_console.exe": dict(sha256="24" * 32, in_receipt=False)},
@@ -280,10 +280,10 @@ def self_test():
     # The addon rebuild put the bundle's copy of an SDK package into the feed: the cold receipt lists other bytes.
     no_linux_sdk = [h for h in everything if h != "03" * 32]
     linux_bundle = parse_bundle_receipt("linux bundle-receipt.json", json.dumps(dict(
-        editor_sha256="01" * 32, artifacts=[dict(path="bin/GodotSharp/Tools/nupkgs/GodotSharp.4.8.0.nupkg", sha256="03" * 32),
+        editor_sha256="01" * 32, artifacts=[dict(path="bin/GodotSharp/Tools/nupkgs/GodotSharp.4.9.0.nupkg", sha256="03" * 32),
                                             dict(path="bin/godot", sha256="01" * 32)])))
     other_bundle = dict(linux_bundle, editor="77" * 32)
-    wrong_bytes = dict(linux_bundle, packages={"GodotSharp.4.8.0.nupkg": "66" * 32})
+    wrong_bytes = dict(linux_bundle, packages={"GodotSharp.4.9.0.nupkg": "66" * 32})
     cases.append(("an SDK package that is in the cold bundle receipt, not in the cold receipt", table(engine_root=later), expected,
                   [receipt("cold", root, no_linux_sdk)], 0, [linux_bundle]))
     cases.append(("the same, without the bundle receipt", table(engine_root=later), expected,

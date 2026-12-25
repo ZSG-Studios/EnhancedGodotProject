@@ -74,7 +74,7 @@ class ReleaseStageTests(unittest.TestCase):
             (self.tools / (stub + ".py")).write_text(STUB, encoding="utf-8")
         for data in ("editor-tooling-licenses.json", "upstream-licenses.json"):
             (self.tools / data).write_text("{}")
-        self.args = ["--tools", str(self.tools), "--src", str(self.base / "src"), "--templates-version", "4.8.rc.mono",
+        self.args = ["--tools", str(self.tools), "--src", str(self.base / "src"), "--templates-version", "4.9.dev.mono",
                      "--private-patterns", str(self.base / "private.txt")]
         (self.base / "private.txt").write_text("# none\n")
         for platform, assets in PLATFORM_ASSETS.items():

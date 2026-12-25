@@ -31,7 +31,7 @@ class ExportGame(unittest.TestCase):
                            "addons/gde_box2d/bin/linux/libgde-box2d.so": b"native", "addons/gde_box2d/bin/linux/libgde-box2d.debug.so": b"dnative",
                            "addons/gde_box2d/bin/windows/gde-box2d.dll": b"wnative",
                            "addons/gde_box2d/box2d.gdextension": GDEXTENSION.encode(), "addons/gde_box2d/LICENSE.md": b"MIT",
-                           "feed/GodotSharp.4.8.0-rc.nupkg": b"nupkg", "packs/runtime.nupkg": b"pack", "sdk/dotnet": b"dotnet",
+                           "feed/GodotSharp.4.9.0-dev.nupkg": b"nupkg", "packs/runtime.nupkg": b"pack", "sdk/dotnet": b"dotnet",
                            "project/project.godot": b'config_version=5\n\n[dotnet]\n\nproject/assembly_name="Game"\n',
                            "project/Game.csproj": b"<Project/>", "project/main.tscn": b"scene"}.items():
             path = self.root / name
@@ -39,7 +39,7 @@ class ExportGame(unittest.TestCase):
             path.write_bytes(data)
             self.files[name] = path
         bound = ["bin/godot", "tpl/debug", "tpl/release", "tpl/console.exe", "addons/gde_box2d/bin/linux/libgde-box2d.so",
-                 "addons/gde_box2d/bin/linux/libgde-box2d.debug.so", "addons/gde_box2d/bin/windows/gde-box2d.dll", "feed/GodotSharp.4.8.0-rc.nupkg"]
+                 "addons/gde_box2d/bin/linux/libgde-box2d.debug.so", "addons/gde_box2d/bin/windows/gde-box2d.dll", "feed/GodotSharp.4.9.0-dev.nupkg"]
         lines = ["EGP full build receipt\n", SOURCE, "result: OK\n"]
         lines += [f"{hashlib.sha256(self.files[n].read_bytes()).hexdigest()}  /work/out/x/{n}\n" for n in bound]
         self.receipt = self.root / "full.receipt.txt"

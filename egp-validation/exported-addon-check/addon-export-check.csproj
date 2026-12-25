@@ -1,6 +1,6 @@
 <!-- Exported-game addon check. See README.md. Modelled on egp-project/egp-project.csproj
      and egp-validation/project-overlay/tests/ValidationOnly.targets (the two optional defines). -->
-<Project Sdk="Godot.NET.Sdk/4.8.0-rc">
+<Project Sdk="Godot.NET.Sdk/4.9.0-dev">
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>

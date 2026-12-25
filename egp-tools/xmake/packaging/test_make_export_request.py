@@ -18,7 +18,7 @@ class MakeExportRequest(unittest.TestCase):
         self.files = {}
         for name, data in {"bin/godot": b"editor", "tpl/linux_debug.x86_64": b"tdebug", "tpl/linux_release.x86_64": b"trelease",
                            "addons/gde_box2d/bin/linux/libgde-box2d.so": b"native", "addons/gde_box2d/plugin.cfg": b"cfg",
-                           "feed/GodotSharp.4.8.0-rc.nupkg": b"nupkg", "packs/runtime.nupkg": b"pack",
+                           "feed/GodotSharp.4.9.0-dev.nupkg": b"nupkg", "packs/runtime.nupkg": b"pack",
                            "project/project.godot": b"[application]\n", "sdk/dotnet": b"dotnet"}.items():
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -51,7 +51,7 @@ class MakeExportRequest(unittest.TestCase):
 
     def test_bound_inputs_write_a_request_that_checks_ok(self):
         everything = ["bin/godot", "tpl/linux_debug.x86_64", "tpl/linux_release.x86_64",
-                      "addons/gde_box2d/bin/linux/libgde-box2d.so", "feed/GodotSharp.4.8.0-rc.nupkg"]
+                      "addons/gde_box2d/bin/linux/libgde-box2d.so", "feed/GodotSharp.4.9.0-dev.nupkg"]
         code, lines = self.run_main(self.write_args([self.receipt("full.receipt.txt", everything)]))
         self.assertEqual(code, 0, lines)
         data = (self.root / "request.json").read_bytes()
@@ -74,7 +74,7 @@ class MakeExportRequest(unittest.TestCase):
         text = "\n".join(lines)
         self.assertIn("different sources", text)
         self.assertIn("addons: gde_box2d/bin/linux/libgde-box2d.so", text)
-        self.assertIn("feed: GodotSharp.4.8.0-rc.nupkg", text)
+        self.assertIn("feed: GodotSharp.4.9.0-dev.nupkg", text)
         self.assertFalse((self.root / "request.json").exists())
 
     def test_addon_zip_and_manifest_are_bound_and_windows_needs_the_console(self):
@@ -84,7 +84,7 @@ class MakeExportRequest(unittest.TestCase):
             path.write_bytes(name.encode())
             self.files[name] = path
         everything = ["bin/godot", "tpl/linux_debug.x86_64", "tpl/linux_release.x86_64",
-                      "addons/gde_box2d/bin/linux/libgde-box2d.so", "feed/GodotSharp.4.8.0-rc.nupkg",
+                      "addons/gde_box2d/bin/linux/libgde-box2d.so", "feed/GodotSharp.4.9.0-dev.nupkg",
                       "zips/EGP-0.1.0-addons-linux-x86_64.zip"]
         receipt = self.receipt("full.receipt.txt", everything)
         zip_args = ["--addon-zip", str(self.files["zips/EGP-0.1.0-addons-linux-x86_64.zip"])]
@@ -104,7 +104,7 @@ class MakeExportRequest(unittest.TestCase):
 
     def test_a_failed_receipt_is_refused(self):
         everything = ["bin/godot", "tpl/linux_debug.x86_64", "tpl/linux_release.x86_64",
-                      "addons/gde_box2d/bin/linux/libgde-box2d.so", "feed/GodotSharp.4.8.0-rc.nupkg"]
+                      "addons/gde_box2d/bin/linux/libgde-box2d.so", "feed/GodotSharp.4.9.0-dev.nupkg"]
         code, lines = self.run_main(self.write_args([self.receipt("full.receipt.txt", everything, result="FAILED")]))
         self.assertEqual(code, 1)
         self.assertTrue(any("has result FAILED" in line for line in lines))

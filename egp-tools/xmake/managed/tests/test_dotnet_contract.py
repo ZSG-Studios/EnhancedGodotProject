@@ -100,7 +100,7 @@ class BundleAdmissionTests(unittest.TestCase):
         editor.write_bytes(b'frozen-editor-fixture')
         feed = editor.parent / 'GodotSharp/Tools/nupkgs'
         feed.mkdir(parents=True)
-        version = '4.8.0-dev'
+        version = '4.9.0-dev'
         rows = []
         for name in ('Godot.NET.Sdk', 'Godot.SourceGenerators', 'GodotSharp', 'GodotSharpEditor'):
             package = feed / f'{name}.{version}.nupkg'
