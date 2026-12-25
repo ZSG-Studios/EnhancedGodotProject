@@ -1,6 +1,8 @@
 // Transport seam of the boxln shim. The core types never touch a socket; this adapter puts their
 // byte payloads on LiteNetLib connections. LiteEntitySystem can be layered on top later without
 // changing the tick, rollback or input code.
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Net;
@@ -13,13 +15,13 @@ namespace Gde.BoxLN
     public interface IBoxLNTransport
     {
         /// <summary>Raised for every shim payload received from a peer.</summary>
-        event Action<byte[], int, int> Received;
+        event Action<byte[], int, int>? Received;
 
         /// <summary>Raised when a peer connects. The id is the transport's connection id.</summary>
-        event Action<int> PeerConnected;
+        event Action<int>? PeerConnected;
 
         /// <summary>Raised when a peer disconnects.</summary>
-        event Action<int> PeerDisconnected;
+        event Action<int>? PeerDisconnected;
 
         /// <summary>Sends a payload to one peer, or to every peer when id is negative.</summary>
         void Send(byte[] payload, int connectionId = -1);
@@ -40,13 +42,13 @@ namespace Gde.BoxLN
         private int _nextConnectionId = 1;
 
         /// <inheritdoc />
-        public event Action<byte[], int, int> Received;
+        public event Action<byte[], int, int>? Received;
 
         /// <inheritdoc />
-        public event Action<int> PeerConnected;
+        public event Action<int>? PeerConnected;
 
         /// <inheritdoc />
-        public event Action<int> PeerDisconnected;
+        public event Action<int>? PeerDisconnected;
 
         /// <summary>True while hosting or connected.</summary>
         public bool IsRunning => _net.IsRunning;
@@ -87,7 +89,7 @@ namespace Gde.BoxLN
             {
                 _net.SendToAll(payload, DeliveryMethod.ReliableOrdered);
             }
-            else if (_peers.TryGetValue(connectionId, out NetPeer peer))
+            else if (_peers.TryGetValue(connectionId, out NetPeer? peer))
             {
                 peer.Send(payload, DeliveryMethod.ReliableOrdered);
             }
@@ -132,7 +134,7 @@ namespace Gde.BoxLN
         {
             // The segment is the payload of this one message inside the datagram's buffer.
             ArraySegment<byte> payload = reader.GetRemainingBytesSegment();
-            Received?.Invoke(payload.Array, payload.Offset, payload.Count);
+            Received?.Invoke(payload.Array ?? Array.Empty<byte>(), payload.Offset, payload.Count);
         }
 
         void INetEventListener.OnNetworkReceiveUnconnected(IPEndPoint remoteEndPoint, NetPacketReader reader, UnconnectedMessageType messageType)

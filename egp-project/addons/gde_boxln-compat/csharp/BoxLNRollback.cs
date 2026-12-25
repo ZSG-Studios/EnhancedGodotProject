@@ -1,4 +1,6 @@
 // Client-side rollback over the Box2D snapshot API, plus the input history that drives resimulation.
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -14,7 +16,7 @@ namespace Gde.BoxLN
         private readonly Box2DRollbackApi _server;
         private readonly Rid _space;
         private readonly uint[] _ticks;
-        private readonly byte[][] _images;
+        private readonly byte[]?[] _images;
         private readonly int _capacity;
         private readonly int _mask;
 
@@ -120,7 +122,8 @@ namespace Gde.BoxLN
             {
                 return false;
             }
-            return _server.SpaceRestore(_space, _images[index]);
+            byte[] image = _images[index] ?? throw new InvalidOperationException($"The rollback slot for tick {tick} holds no image.");
+            return _server.SpaceRestore(_space, image);
         }
 
         /// <summary>
