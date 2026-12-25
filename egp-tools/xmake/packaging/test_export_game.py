@@ -173,5 +173,13 @@ class ExportGame(unittest.TestCase):
         self.assertFalse((self.root / "work").exists())
 
 
+class ProjectSettingsTests(unittest.TestCase):
+    def test_assembly_name_beside_multiline_values(self):
+        settings = ('config_version=5\n\n[dotnet]\n\nproject/assembly_name="Game"\n\n[input]\n\n'
+                    'jump={\n"deadzone": 0.2,\n"events": [Object(InputEventKey,"keycode":32)\n]\n}\n')
+        self.assertEqual(export_game.assembly_name(settings), "Game")
+        self.assertEqual(export_game.assembly_name(settings.replace("[dotnet]", "[other]")), "")
+
+
 if __name__ == "__main__":
     unittest.main()

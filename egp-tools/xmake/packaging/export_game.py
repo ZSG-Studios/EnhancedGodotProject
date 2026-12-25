@@ -113,16 +113,22 @@ def inputs_unchanged(request_path, request_digest, when):
         raise ExportError(f"inputs changed {when}: " + "; ".join(lines[:6]))
 
 
+def assembly_name(settings):
+    """[dotnet] project/assembly_name of project.godot, or "". Not an ini file: values such as the input map run over
+    several lines, which configparser refuses, so only the one line is read."""
+    section = re.search(r"^\[dotnet\]\s*$(.*?)(?=^\[|\Z)", settings, re.M | re.S)
+    found = section and re.search(r'^project/assembly_name\s*=\s*"([^"]*)"', section.group(1), re.M)
+    return found.group(1) if found else ""
+
+
 def game_files(request):
     """Names, the project's .csproj and the game assembly, all read from the request."""
     project_files = {row["path"] for row in request["project"]["files"]}
     projects = sorted(p for p in project_files if "/" not in p and p.endswith(".csproj"))
     if len(projects) != 1:
         raise ExportError(f"the project needs exactly one .csproj at its root; found {projects or 'none'}")
-    settings = configparser.ConfigParser(interpolation=None, strict=False)
-    # project.godot opens with keys before any section (config_version=5).
-    settings.read_string("[top]\n" + (Path(request["project"]["root"]) / "project.godot").read_text(encoding="utf-8", errors="replace"))
-    assembly = settings.get("dotnet", "project/assembly_name", fallback="").strip().strip('"') or projects[0][:-len(".csproj")]
+    assembly = assembly_name((Path(request["project"]["root"]) / "project.godot").read_text(encoding="utf-8", errors="replace"))
+    assembly = assembly or projects[0][:-len(".csproj")]
     suffix = ".exe" if request["platform"] == "windows" else ".x86_64"
     name = request["executable"]
     return {"csproj": projects[0], "assembly": assembly, "executable": name + suffix, "pck": name + ".pck",
