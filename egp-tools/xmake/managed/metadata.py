@@ -84,6 +84,18 @@ def record(p, data):
     write(p, json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
+def remove_other_versions(directory, version):
+    """Deletes this build's own packages of any other version. The build folder is reused, so after a version change the
+    old packages would otherwise be delivered beside the new ones."""
+    for path in sorted(Path(directory).glob("*nupkg")):
+        for name in PACKAGES:
+            rest = path.name.removeprefix(name + ".")
+            if rest != path.name and rest[:1].isdigit() and rest not in (f"{version}.nupkg", f"{version}.snupkg"):
+                path.unlink()
+                print(f"Removed the package of another version: {path.name}")
+                break
+
+
 def copy(src, dst):
     write(dst, Path(src).read_bytes())
     Path(dst).chmod(Path(src).stat().st_mode & 0o777)
@@ -488,6 +500,8 @@ def collect_sdk(a):
         p = a.out / "packages/Release" / f"{name}.{version}.nupkg"
         if not p.is_file():
             raise RuntimeError(f"Missing SDK package: {p}")
+    for directory in ("packages/Debug", "packages/Release", "feed", "sdk/GodotSharp/Tools/nupkgs"):
+        remove_other_versions(a.out / directory, version)
     for p in sorted((a.out / "packages/Release").glob("*nupkg")):
         copy(p, a.out / "feed" / p.name)
         copy(p, a.out / "sdk/GodotSharp/Tools/nupkgs" / p.name)
