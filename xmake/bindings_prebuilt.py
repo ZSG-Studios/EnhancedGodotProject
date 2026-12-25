@@ -75,8 +75,8 @@ def validate(manifest, expected_sha256, *, mode, platform, arch, precision, pref
         raise ValueError("Explicit API conflicts with prebuilt core API")
     api_document = _json(core_api["path"])
     header = api_document.get("header", {})
-    if (header.get("version_major"), header.get("version_minor")) != (4, 8) or not isinstance(api_document.get("classes"), list) or any(c.get("api_type") == "extension" for c in api_document["classes"]):
-        raise ValueError("Expected matching engine-only EGP4.8 API")
+    if (header.get("version_major"), header.get("version_minor")) != (4, 9) or not isinstance(api_document.get("classes"), list) or any(c.get("api_type") == "extension" for c in api_document["classes"]):
+        raise ValueError("Expected matching engine-only EGP4.9 API")
     api_receipt = _file(document["editor_api_receipt"])
     proof = _json(api_receipt["path"])
     if type(proof.get("exit")) is not int or proof["exit"] != 0 or proof.get("editor_sha256") != selected_editor["sha256"] or proof.get("api_sha256") != core_api["sha256"]:

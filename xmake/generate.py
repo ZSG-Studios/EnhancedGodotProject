@@ -70,8 +70,8 @@ def engine_api(root, editor, api, data=None):
         if not api.is_file():
             raise ValueError(f"Engine API missing: {api}")
         header = json.loads(api.read_text())["header"]
-        if (header.get("version_major"), header.get("version_minor")) != (4, 8):
-            raise ValueError(f"Expected matching EGP 4.8 engine-only API, got {header}")
+        if (header.get("version_major"), header.get("version_minor")) != (4, 9):
+            raise ValueError(f"Expected matching EGP 4.9 engine-only API, got {header}")
         return api
     if not editor or not Path(editor).is_file():
         raise ValueError("Supply --egp_editor=<matching EGP editor> or --egp_api=<engine-only dump>; otherwise build egp-engine first")

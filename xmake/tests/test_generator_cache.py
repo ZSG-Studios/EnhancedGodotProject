@@ -32,7 +32,7 @@ class GeneratorCacheTests(unittest.TestCase):
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text('{}')
         self.api = self.root / 'api.json'
-        self.api.write_text(json.dumps({'header': {'version_major': 4, 'version_minor': 8},
+        self.api.write_text(json.dumps({'header': {'version_major': 4, 'version_minor': 9},
                                         'classes': [{'name': 'Node'}]}))
         self.profile = self.root / 'profile.json'
         self.profile.write_text(json.dumps({'enabled_classes': ['Node']}))

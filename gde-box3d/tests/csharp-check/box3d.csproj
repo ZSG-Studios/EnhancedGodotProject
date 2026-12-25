@@ -1,4 +1,4 @@
-<Project Sdk="Godot.NET.Sdk/4.8.0-rc">
+<Project Sdk="Godot.NET.Sdk/4.9.0-dev">
   <!-- Scratch build: the Box3D C# wrappers compiled with the real Godot SDK. Not part of the extension. -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>

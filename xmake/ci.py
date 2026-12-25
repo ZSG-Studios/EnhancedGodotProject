@@ -28,8 +28,8 @@ def main():
     if len(a.api_sha256) != 64 or sha(api) != a.api_sha256:
         raise ValueError('Engine API SHA256 does not match the supplied qualification input')
     header = json.loads(api.read_text())['header']
-    if (header.get('version_major'), header.get('version_minor')) != (4, 8):
-        raise ValueError('This EGP fork requires its matching 4.8 API; older upstream test profiles are unsupported')
+    if (header.get('version_major'), header.get('version_minor')) != (4, 9):
+        raise ValueError('This EGP fork requires its matching 4.9 API; older upstream test profiles are unsupported')
     if not a.run_id or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in a.run_id):
         raise ValueError('run-id must be a single safe output component')
     authored = root / 'egp-gde/godot-cpp'

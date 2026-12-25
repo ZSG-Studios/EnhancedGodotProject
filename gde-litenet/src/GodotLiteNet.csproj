@@ -18,8 +18,8 @@
 
 
   <ItemGroup>
-    <PackageReference Include="GodotSharp" Version="4.8.0-rc" />
-    <PackageReference Include="Godot.SourceGenerators" Version="4.8.0-rc" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="GodotSharp" Version="4.9.0-dev" />
+    <PackageReference Include="Godot.SourceGenerators" Version="4.9.0-dev" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>

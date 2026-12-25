@@ -23,7 +23,7 @@ class PrebuiltTests(unittest.TestCase):
         self.editor.parent.mkdir()
         self.editor.write_bytes(b"qualified-editor")
         self.api = self.root / "core-api.json"
-        self.core = {"header": {"version_major": 4, "version_minor": 8}, "classes": []}
+        self.core = {"header": {"version_major": 4, "version_minor": 9}, "classes": []}
         self.api.write_text(json.dumps(self.core))
         self.api_receipt = self.root / "api-receipt.json"
         self.api_receipt.write_text(json.dumps({"exit": 0, "editor_sha256": projection.digest(self.editor), "api_sha256": projection.digest(self.api)}))
