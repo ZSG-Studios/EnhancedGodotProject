@@ -1,4 +1,7 @@
 <Project>
+  <PropertyGroup>
+    <GdeLiteNetReferencesImported>true</GdeLiteNetReferencesImported>
+  </PropertyGroup>
   <ItemGroup>
     <Reference Include="GodotLiteNet" HintPath="$(MSBuildThisFileDirectory)managed/GodotLiteNet.dll" Private="true" />
     <Reference Include="LiteNetLib" HintPath="$(MSBuildThisFileDirectory)managed/LiteNetLib.dll" Private="true" />

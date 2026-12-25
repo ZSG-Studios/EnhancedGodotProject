@@ -1,5 +1,6 @@
 <Project>
   <PropertyGroup>
+    <GdeFrifloEcsReferencesImported>true</GdeFrifloEcsReferencesImported>
     <FrifloEcsIncludeAdapter Condition="'$(FrifloEcsIncludeAdapter)' == ''">true</FrifloEcsIncludeAdapter>
     <_FrifloEcsManagedDir>$(MSBuildThisFileDirectory)managed/</_FrifloEcsManagedDir>
   </PropertyGroup>

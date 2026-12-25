@@ -6,7 +6,7 @@ Godot 4.8 .NET integration for LiteNetLib UDP and LiteEntitySystem. The module b
 
 From the configured workspace build `xmake build -j32 egp-addon-litenet` and `xmake build -j32 egp-managed-addon-gde-litenet`. Both consume the shared isolated install prefix. Select debug or release explicitly; no live game installation is automatic. The native library and `gde_litenet.gdextension` are under `bin/`. The managed runtime includes `GodotLiteNet.dll`, LiteNetLib 2.1.5, LiteEntitySystem 1.3.0, RefMagic, and K4os.Compression.LZ4. The C# analyzer is under `analyzers/`. The managed build uses the workspace Godot 4.8.0-rc packages.
 
-Import the installed reference file from the game's C# project. It supplies all managed references and the LiteEntitySystem analyzer. Remove separate package references to LiteNetLib and LiteEntitySystem when switching to the installed assemblies.
+The EGP C# SDK imports the installed reference file by itself; a project needs no line for it. With another SDK, import it from the C# project. It supplies all managed references and the LiteEntitySystem analyzer. Remove separate package references to LiteNetLib and LiteEntitySystem when switching to the installed assemblies.
 
 ```xml
 <Import Project="addons/gde_litenet/GodotLiteNet.References.props" />
