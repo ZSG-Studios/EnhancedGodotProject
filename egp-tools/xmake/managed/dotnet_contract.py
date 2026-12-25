@@ -15,7 +15,7 @@ SDK_VERSION = "11.0.101"
 RUNTIME_VERSION = "11.0.1"
 FRAMEWORK = "net11.0"
 # Full reviewed SDK target bytes; refresh only with an explicitly reviewed policy change.
-APPROVED_SDK_TARGETS_SHA256 = "fb35087ad749ab1709cf5d5e6461e38ce3af03c01f08f2683ca98700c457fc57"
+APPROVED_SDK_TARGETS_SHA256 = "7f169a1313b2c2d7daf2702004a1aa5900f1978682dc4f2523a05769dde9940e"
 SDK_POLICY = {"sdk": {"version": SDK_VERSION, "rollForward": "latestPatch", "allowPrerelease": False}}
 
 

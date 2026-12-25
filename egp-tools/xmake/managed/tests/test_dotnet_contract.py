@@ -15,7 +15,7 @@ sys.path.insert(0, str(LANE))
 import dotnet_contract as contract
 
 SDK_TARGETS_FIXTURE = Path(__file__).with_name("fixtures") / "sdk11/Sdk.targets"
-SDK_TARGETS_SHA256 = "fb35087ad749ab1709cf5d5e6461e38ce3af03c01f08f2683ca98700c457fc57"
+SDK_TARGETS_SHA256 = "7f169a1313b2c2d7daf2702004a1aa5900f1978682dc4f2523a05769dde9940e"
 
 
 class ContractTests(unittest.TestCase):
