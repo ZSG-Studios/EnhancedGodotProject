@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -114,7 +115,8 @@ class BundleChecks(unittest.TestCase):
         first = self.bundle()
         executable = Path(first["editor"])
         self.assertEqual(sha(executable), sha(self.editor))
-        self.assertTrue(executable.stat().st_mode & 0o111)
+        if os.name != "nt":  # Windows file modes have no execute bit, so chmod above cannot set one
+            self.assertTrue(executable.stat().st_mode & 0o111)
         timestamp = executable.stat().st_mtime_ns
         self.assertEqual(self.bundle(), first)
         self.assertEqual(executable.stat().st_mtime_ns, timestamp)
