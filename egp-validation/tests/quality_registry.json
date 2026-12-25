@@ -113,6 +113,7 @@
       ],
       "inputs": [
         "egp-tools/xmake/dependencies/test_adapter_python.lua",
+        "egp-engine/xmake/warnings.lua",
         "egp-tools/xmake/dependencies/adapter.lua"
       ],
       "requirements": {

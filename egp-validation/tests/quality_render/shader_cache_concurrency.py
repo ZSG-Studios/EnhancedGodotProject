@@ -38,6 +38,7 @@ def method(source, name):
 
 HARNESS = r'''
 #include <atomic>
+#include <bitset>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
@@ -138,7 +139,7 @@ int main(int argc,char **argv) {
     while(ready.load()!=4) std::this_thread::yield();go.store(true);
     shader._compile_version_end(&v,0);
     unsigned active_rejections=reject&~disabled&15;
-    unsigned expected_compiles=__builtin_popcount(active_rejections);
+    unsigned expected_compiles=static_cast<unsigned>(std::bitset<32>(active_rejections).count());
     bool valid=!(active_rejections&compile_fail);
     unsigned expected_saves=valid&&active_rejections?1:0;
     unsigned compiles=0;for(unsigned i=0;i<4;++i) compiles+=shader.compile_counts[i];

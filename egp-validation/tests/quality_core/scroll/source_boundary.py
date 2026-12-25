@@ -13,6 +13,7 @@ STUBS = r'''
 #include <memory>
 #define ERR_FAIL_COND(c) if(c) return
 #define SNAME(s) s
+typedef float real_t; // The engine's default (single precision) build; the extracted methods cast to it.
 struct Vector2 {
  double x=0,y=0; Vector2()=default; Vector2(double a,double b):x(a),y(b){}
  Vector2 operator-()const{return {-x,-y};}

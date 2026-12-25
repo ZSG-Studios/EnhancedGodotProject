@@ -248,6 +248,10 @@ needed only by vendor test projects and rows with `platforms` only there;
 `egp_managed_offline=y` the generated NuGet.Config lists only the generated
 feed and the package-cache directories, never nuget.org.
 
+`build-runtime-project.ps1` takes either Windows editor, the console starter or
+the program beside it, and builds with the program. With
+`EGP_MANAGED_PACKAGE_SOURCE` set it also restores offline from that folder.
+
 ## Windows editor import restriction
 
 `egp-project-import` is blocked by default on a Windows target or Windows host,

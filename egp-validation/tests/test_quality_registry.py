@@ -17,6 +17,34 @@ import host_identity
 OPTIONS = None
 
 
+def ensure_ctrl_break():
+    """Windows delivers Ctrl+Break through a console that sender and receiver share. A build container or a
+    service can start this run without a usable one, so try it on a throwaway child and, if that fails,
+    replace the console before the controller starts and inherits it."""
+    def deliver():
+        child = subprocess.Popen([sys.executable, '-c', "import time; print('up', flush=True); time.sleep(30)"],
+                                 stdout=subprocess.PIPE, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+        try:
+            child.stdout.readline()
+            child.send_signal(signal.CTRL_BREAK_EVENT)
+            child.wait(timeout=10)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+            child.stdout.close()
+
+    try:
+        deliver()
+    except (OSError, subprocess.TimeoutExpired):
+        import ctypes
+        kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel32.FreeConsole()
+        if not kernel32.AllocConsole():
+            raise OSError(ctypes.get_last_error(), 'No console to deliver Ctrl+Break through')
+        deliver()
+
+
 class RegistryContracts(unittest.TestCase):
     def setUp(self):
         if OPTIONS is None:
@@ -258,6 +286,7 @@ if a.mode=='fail':sys.exit(23)
         command=[sys.executable,'-B',str(OPTIONS.executor),'--source-root',str(self.root),
                  '--registry',str(self.registry),'--output',str(self.output),'--select','probe','--host',str(self.host)]
         log=self.root/'interruption.log'
+        if os.name=='nt':ensure_ctrl_break()
         with log.open('w') as stream:
             # A child inherits an ignored SIGINT (a shell starts background jobs that way), and Python then never
             # raises KeyboardInterrupt. Give the controller default SIGINT handling, as an operator's shell would.

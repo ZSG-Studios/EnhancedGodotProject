@@ -21,6 +21,16 @@ $platform = if ([Environment]::OSVersion.Platform -eq 'Win32NT') { 'windows' } e
 $arch = if ($platform -eq "windows") { "x64" } else { "x86_64" }
 $managed = Join-Path $root ".egp-data/build/xmake/$platform/$arch/debug/managed"
 $EditorPath = & (Join-Path $PSScriptRoot 'resolve-runtime-editor.ps1') -EditorPath $EditorPath -Workspace $root
+# The build copies the editor program by itself and imports with it, so a Windows console starter is no use to it:
+# it looks for the program beside itself. The caller keeps the starter, because PowerShell's redirection does not
+# wait for the program (a window program).
+$program = $EditorPath
+if ($platform -eq 'windows' -and $EditorPath -match '[._ ]console\.exe$') {
+    $program = $EditorPath -replace '[._ ]console\.exe$', '.exe'
+    if (!(Test-Path -LiteralPath $program -PathType Leaf)) {
+        throw "$EditorPath is a console starter and there is no editor beside it: $program"
+    }
+}
 if (!$Xmake) { $Xmake = $env:EGP_XMAKE_EXECUTABLE }
 if (!$Xmake) {
     $command = Get-Command xmake -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -81,10 +91,14 @@ try {
     }
     $started = [DateTime]::UtcNow
     $configure = @('f','-P',$root,'-p',$platform,'-a',$arch,'-m','debug','-y',
-        "--egp_project=$inputPath", "--egp_editor=$EditorPath", '--egp_rebuild=y',
+        "--egp_project=$inputPath", "--egp_editor=$program", '--egp_rebuild=y',
         ('--egp_no_restore=' + $(if ($NoRestore) { 'y' } else { 'n' })),
         ('--egp_managed_import_scheduled_runner=' + $(if ($ScheduledImport) { 'y' } else { 'n' })))
-    [ordered]@{ configure=@($Xmake)+$configure; build=@($Xmake,'build','-P',$root,'-j1','egp-project-import'); input=$inputPath; editor=$EditorPath } |
+    # Where the hash-locked package cache is named, restore from it only, as the build does: never a download.
+    if ($env:EGP_MANAGED_PACKAGE_SOURCE) {
+        $configure += @('--egp_managed_offline=y', "--egp_managed_package_source=$env:EGP_MANAGED_PACKAGE_SOURCE")
+    }
+    [ordered]@{ configure=@($Xmake)+$configure; build=@($Xmake,'build','-P',$root,'-j1','egp-project-import'); input=$inputPath; editor=$program } |
         ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $run 'commands.json') -Encoding utf8
     New-Item -ItemType File -Path (Join-Path $run 'configure.log'),(Join-Path $run 'build.log') -Force | Out-Null
     & $Xmake @configure 2>&1 | Tee-Object -FilePath (Join-Path $run 'configure.log') | Out-Host
@@ -128,7 +142,7 @@ try {
         ![string]::Equals((Split-Path -Parent $projectFile),$runtime,$comparison) -or
         [string]::Equals((Split-Path -Parent $inputPath),$runtime,$comparison) -or
         $receipt.imported_state -ne 'prepared' -or !$receipt.assemblies.Count -or
-        $receipt.import_editor_sha256 -ine (Get-FileHash -LiteralPath $EditorPath -Algorithm SHA256).Hash) {
+        $receipt.import_editor_sha256 -ine (Get-FileHash -LiteralPath $program -Algorithm SHA256).Hash) {
         throw 'Consumer receipt does not prove this input and matching editor were built/imported into an isolated runtime project.'
     }
     foreach ($assembly in $receipt.assemblies) {

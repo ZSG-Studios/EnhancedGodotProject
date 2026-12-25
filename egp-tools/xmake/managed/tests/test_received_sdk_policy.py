@@ -31,7 +31,8 @@ class ReceivedPolicyTests(unittest.TestCase):
         scratch = Path(os.environ['EGP_DOTNET11_TEST_ROOT'])
         scratch.mkdir(parents=True, exist_ok=True)
         # Keep logs, received archive and extracted target after terminal result.
-        self.root = Path(tempfile.mkdtemp(prefix='received-policy-',dir=scratch))
+        # A short name: the SDK feed below adds about 190 characters and Windows stops at 260.
+        self.root = Path(tempfile.mkdtemp(prefix='rp-',dir=scratch))
         self.dotnet = Path(os.environ['EGP_DOTNET11_POLICY_DOTNET'])
         self.assertTrue(self.dotnet.is_absolute() and self.dotnet.is_file())
         module,args,_ = self.make_bundle()
@@ -104,7 +105,7 @@ class ReceivedPolicyTests(unittest.TestCase):
 
     def test_received_archive_rejects_framework_runtime_and_rollforward_overrides(self):
         controls = ({'TargetFramework':'net10.0'}, {'TargetFrameworks':'net11.0'},
-                    {'RuntimeFrameworkVersion':'10.0.15'}, {'RuntimeFrameworkVersion':'11.0.1'},
+                    {'RuntimeFrameworkVersion':'10.0.15'}, {'RuntimeFrameworkVersion':'11.0.2'},
                     {'RollForward':'LatestMajor'}, {'TargetLatestRuntimePatch':'true'},
                     {'RuntimeFrameworkName':'Microsoft.AspNetCore.App'})
         for properties in controls:
