@@ -3,7 +3,9 @@ param(
     [Parameter(Mandatory)][string]$ProjectPath,
     [string]$EditorPath,
     [string]$Xmake,
-    [switch]$NoRestore
+    [switch]$NoRestore,
+    # Windows blocks the editor import unless a runner that was scheduled for it says so (managed/README.md).
+    [switch]$ScheduledImport
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
@@ -80,7 +82,8 @@ try {
     $started = [DateTime]::UtcNow
     $configure = @('f','-P',$root,'-p',$platform,'-a',$arch,'-m','debug','-y',
         "--egp_project=$inputPath", "--egp_editor=$EditorPath", '--egp_rebuild=y',
-        ('--egp_no_restore=' + $(if ($NoRestore) { 'y' } else { 'n' })))
+        ('--egp_no_restore=' + $(if ($NoRestore) { 'y' } else { 'n' })),
+        ('--egp_managed_import_scheduled_runner=' + $(if ($ScheduledImport) { 'y' } else { 'n' })))
     [ordered]@{ configure=@($Xmake)+$configure; build=@($Xmake,'build','-P',$root,'-j1','egp-project-import'); input=$inputPath; editor=$EditorPath } |
         ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $run 'commands.json') -Encoding utf8
     New-Item -ItemType File -Path (Join-Path $run 'configure.log'),(Join-Path $run 'build.log') -Force | Out-Null

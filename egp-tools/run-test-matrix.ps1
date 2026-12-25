@@ -16,6 +16,7 @@ param(
   [string]$EditorPath,
   [string]$CandidateManifestPath,
   [string]$Xmake,
+  [switch]$ScheduledImport,
   [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$')][string]$RuntimeNamespace
 )
 
@@ -207,6 +208,7 @@ if (!$SkipBuild -and !$PackagedRuntime) {
   try {
     $buildOptions = @{}
     if ($RuntimeNamespace) { $buildOptions.RuntimeNamespace = $RuntimeNamespace }
+    if ($ScheduledImport) { $buildOptions.ScheduledImport = $true }
     $runtimeBuild = & (Join-Path $PSScriptRoot 'xmake/docs/build-runtime-project.ps1') -ProjectPath $project -EditorPath $EditorPath -Xmake $Xmake -NoRestore:$NoRestore @buildOptions
     $project = $runtimeBuild.RuntimeProject
     $engine = $runtimeBuild.Editor

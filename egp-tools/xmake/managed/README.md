@@ -256,7 +256,10 @@ dummy renderer do not suppress editor TCP debugger or .NET IDE listeners.
 `egp-project` remains the compile-only consumer check. Editor imports require a
 separate coordinator-scheduled runner and explicit configuration with
 `--egp_managed_import_scheduled_runner=y`; ordinary laptop profiles must leave
-this false. The opt-in acknowledges listener-capable editor startup, not a
+this false. `build-runtime-project.ps1`, `run-readiness.ps1` and
+`run-test-matrix.ps1` pass it only with `-ScheduledImport`, which the scheduled
+runner of the gates sets inside its Windows build container and nowhere else.
+The opt-in acknowledges listener-capable editor startup, not a
 socket-free mode. Never enable it as a routine workaround on the user's laptop.
 Existing Linux import evidence remains limited to the recorded build/import
 results; it does not establish socket-free editor startup. No change to frozen
