@@ -206,7 +206,7 @@
           "sha256": "d95a24e056f5ed796cb0aa49f3f68bbcf3d13e2ddb0ab3d8c3d591a9157ee4ce"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-n-bits-unused.patch` (EGP: MSVC warning set, see the commit)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-n-bits-unused.patch` (EGP: MSVC C4100 in `dec/bit_reader.h` `BrotliFillBitWindow`: `n_bits` only selects a faster path through `BROTLI_IS_CONSTANT`, which MSVC folds away, so it is marked with brotli's own `BROTLI_UNUSED` under the coordinator's brotli ruling (TRACKER X253: `BROTLI_UNUSED` or `(void)` where another configuration uses the parameter or the function is public, otherwise drop the parameter). The commit message (2ca2e023e) cites the C23 vendor ruling instead, which does not cover brotli, see the commit)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -297,8 +297,8 @@
       "id": "engine-doctest",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/doctest",
-      "source_sha256": "222e4c0ee6044304cf018a7ba911e548410431e34ad9e7d35398cc0d31c5c447",
-      "file_count": 2,
+      "source_sha256": "6e4f257be243ef78606db886902ee64cea96f54cb5b668b2544c105c75feabaa",
+      "file_count": 3,
       "declared_upstream": [
         "https://github.com/onqtam/doctest"
       ],
@@ -307,8 +307,13 @@
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
-      "patches": [],
-      "patch_notes": "",
+      "patches": [
+        {
+          "path": "egp-engine/thirdparty/doctest/patches/0001-remove-warning-silencers.patch",
+          "sha256": "9e58190df167612cc1401770a61eb0999604403564aea21bfb01a3340b69cb65"
+        }
+      ],
+      "patch_notes": "Patches:\n\n- `0001-remove-warning-silencers.patch` (EGP: removes doctest's whole warning-suppression layer: the MSVC, GCC and clang push/pop/suppress macros, the public and private suppression sets and the comparison-warning blocks, so `DOCTEST_CONFIG_NO_COMPARISON_WARNING_SUPPRESSION` no longer does anything. doctest's own code is fixed instead: standard headers replace the forward declarations in `namespace std`, `String`'s buffer is value-initialised, size_t lengths are kept or cast where the value fits, `_isatty`/`_fileno` on Windows, `[[maybe_unused]]` for parameters other configurations use, and no void casts. The user-facing comparison templates are unchanged, so mixed-sign or int/bool checks in tests now warn at the test line, see the commit)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -615,8 +620,8 @@
       "id": "engine-graphite",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/graphite",
-      "source_sha256": "986bd676d7feabdf3d5bae0b37217b60c6de935d6c135cf1668816ee341619c6",
-      "file_count": 82,
+      "source_sha256": "6f6c960c85e6bdaf01ab6c6e707736f8b610a168e05dc6cfabe22d55af743e68",
+      "file_count": 83,
       "declared_upstream": [
         "https://github.com/silnrsi/graphite"
       ],
@@ -644,7 +649,7 @@
         },
         {
           "path": "egp-engine/thirdparty/graphite/patches/0005-msvc-warning-set.patch",
-          "sha256": "19bc0dedf2120178b4d8af6ded829af106c7896159f0352b059916dbe899bd99"
+          "sha256": "f6608ec8d3f21989608aba6d81e72a09ef4c24635a2de4573653a84558f4fbe7"
         },
         {
           "path": "egp-engine/thirdparty/graphite/patches/0006-saturating-stores.patch",
@@ -665,9 +670,13 @@
         {
           "path": "egp-engine/thirdparty/graphite/patches/0010-remove-warning-silencers.patch",
           "sha256": "1cfbb486c7be4602735e82e4df3214eb796ed5acea184f934c0a4075d23706ef"
+        },
+        {
+          "path": "egp-engine/thirdparty/graphite/patches/0011-find-class-index-in-range.patch",
+          "sha256": "d535ee5326564ad5c622560a076d5aacd1a06e62a60f22d62a9799822c7faeaa"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-warning-set-fixes.patch` (EGP: GCC warning set; `Vector<T>` relocates non-trivially-copyable elements by move-construction instead of `realloc`/`memmove`, and `SlotJustify` is copied field by field)\n- `0002-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0003-pass-bits-32.patch` (EGP: bug fix, see the commit)\n- `0004-feature-index-16.patch` (EGP: bug fix, see the commit)\n- `0005-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0006-saturating-stores.patch` (EGP: bug fix, see the commit)\n- `0007-feature-value-width.patch` (EGP: bug fix, see the commit)\n- `0008-maybe-unused-cleanup.patch` (EGP: maybe_unused cleanup, see the commit)\n- `0009-unsigned-slot-attributes.patch` (EGP: bug fix, see the commit)\n- `0010-remove-warning-silencers.patch` (EGP: removes the MSVC C4800/C4355 (off by default at /W4) and GCC `-Wunused-parameter` pragmas, which hid nothing, see the commit)\n",
+      "patch_notes": "Patches:\n\n- `0001-warning-set-fixes.patch` (EGP: GCC warning set; `Vector<T>` relocates non-trivially-copyable elements by move-construction instead of `realloc`/`memmove`, and `SlotJustify` is copied field by field)\n- `0002-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0003-pass-bits-32.patch` (EGP: bug fix: a font's glyph attribute aPassBits sets bit i to let pass i (i < 32) be skipped, and `Silf::runGraphite` skips the pass when bit i of `Segment::passBits()` is set (unless it is a collision pass). The segment kept those bits in a uint8 and merged the high 16-bit half as zero, so passes 8-31 were never skipped; the bits are now uint32 and both halves merge as one value. The commit message (155f88419) states the skip rule the wrong way round; the code and this row are right, see the commit)\n- `0004-feature-index-16.patch` (EGP: bug fix, see the commit)\n- `0005-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit; its `Silf::findClassIndex` hunk, which ed28256c6 committed with it, is recorded separately as 0011)\n- `0006-saturating-stores.patch` (EGP: bug fix, see the commit)\n- `0007-feature-value-width.patch` (EGP: bug fix, see the commit)\n- `0008-maybe-unused-cleanup.patch` (EGP: maybe_unused cleanup, see the commit)\n- `0009-unsigned-slot-attributes.patch` (EGP: bug fix, see the commit)\n- `0010-remove-warning-silencers.patch` (EGP: removes the MSVC C4800/C4355 (off by default at /W4) and GCC `-Wunused-parameter` pragmas, which hid nothing, see the commit)\n- `0011-find-class-index-in-range.patch` (EGP: bug fix, committed inside ed28256c6: `Silf::findClassIndex` returns a uint16, but a linear class longer than 65535 entries could match at an index that wrapped; the search now stops at index 65534, so a found index always fits and 0xFFFF (the value -1 had) means not found)\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -699,8 +708,8 @@
       "id": "engine-harfbuzz",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/harfbuzz",
-      "source_sha256": "18f7514e50130b643710c4ba1a3d7f2b94466075836e61ae3295585c3ea1d8e0",
-      "file_count": 432,
+      "source_sha256": "434d6e63b27e1da5d2147a11ea1e5a47aa8988569467a012e36ad703006367be",
+      "file_count": 434,
       "declared_upstream": [
         "https://github.com/harfbuzz/harfbuzz"
       ],
@@ -781,9 +790,17 @@
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0018-unused-parameter-as-warning.patch",
           "sha256": "9008d57c264c8bec5772ad4b5ec01c3bccae388a1c4549acd8a9ccdf511de4e1"
+        },
+        {
+          "path": "egp-engine/thirdparty/harfbuzz/patches/0019-hb-unused-only-where-conditional.patch",
+          "sha256": "0844503ad8d990bc2e5babbd876776cf384403ceb32223ea0ba38d447f584783"
+        },
+        {
+          "path": "egp-engine/thirdparty/harfbuzz/patches/0020-gcc-warning-set.patch",
+          "sha256": "7670da432e77c8c4c2b22682ad1f80113ffb406d15a2b1b1d893ed22704b1d6c"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-warning-set-fixes.patch` (EGP: GCC warning set, see the commit)\n- `0002-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0003-truncation-ot-tables.patch` (EGP: real bugs found by MSVC /W4, see the commit)\n- `0004-truncation-ot-graph.patch` (EGP: real bugs found by MSVC /W4, see the commit)\n- `0005-truncation-cff-aat-api.patch` (EGP: real bugs found by MSVC /W4, see the commit)\n- `0006-msvc-warning-set.patch` (EGP: MSVC /W4 warning set, see the commit)\n- `0007-arabic-fallback-orphan-components.patch` (EGP: real bug found in review, see the commit)\n- `0008-kerx-unattached-mark-offsets.patch` (EGP: real bug found in review, see the commit)\n- `0009-glyph-array-byte-size.patch` (EGP: real bug found in review, see the commit)\n- `0010-saturate-float-positions.patch` (EGP: real bug found in review, see the commit)\n- `0011-math-connector-overlap-unsigned.patch` (EGP: real bug found in review, see the commit)\n- `0012-instancing-16-bit-overflow.patch` (EGP: real bug found in review, see the commit)\n- `0013-graph-split-limit-before-change.patch` (EGP: bug found in review, see the commit)\n- `0014-check-assign-class-targets.patch` (EGP: MSVC /W4 warning set follow-up, build fix, see the commit)\n- `0015-check-assign-copy-only-wrappers.patch` (EGP: MSVC /W4 warning set follow-up, build fix, see the commit)\n- `0016-remove-warning-silencers.patch` (EGP: removes every MSVC `#pragma warning(disable)` and GCC `diagnostic ignored` line (`hb.hh` 4068, -Wpragmas, the TODO and \"ignored intentionally\" lists, -Wmaybe-uninitialized and -Wuninitialized; -Wcast-align in `hb-algs.hh`, `hb-bit-set.hh`, `hb-machinery.hh` and `hb-mutex.hh`; 4200 and 4800; -Wunused-macros; the ICU, CoreText, kbts and Uniscribe blocks). The upstream error and warning lists stay, with the names GCC does not know for C++ moved under `__clang__`; Uniscribe casts `GetProcAddress` results through `void (*) ()`, see the commit)\n- `0017-hb-unused-standard-attribute.patch` (EGP: `HB_UNUSED` is the standard `[[maybe_unused]]` for every compiler instead of MSVC's `__pragma(warning(suppress: 4100 4101 4189))`, which silenced the whole next statement, see the commit)\n- `0018-unused-parameter-as-warning.patch` (EGP: `-Wunused-parameter` is reported as a warning, not an error, under hb.hh's `error \"-Wunused\"`, so an unused parameter no longer stops the GCC build, see the commit)\n",
+      "patch_notes": "Patches:\n\n- `0001-warning-set-fixes.patch` (EGP: GCC warning set, see the commit)\n- `0002-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0003-truncation-ot-tables.patch` (EGP: real bugs found by MSVC /W4, see the commit)\n- `0004-truncation-ot-graph.patch` (EGP: real bugs found by MSVC /W4, see the commit)\n- `0005-truncation-cff-aat-api.patch` (EGP: real bugs found by MSVC /W4, see the commit)\n- `0006-msvc-warning-set.patch` (EGP: MSVC /W4 warning set, see the commit)\n- `0007-arabic-fallback-orphan-components.patch` (EGP: real bug found in review, see the commit)\n- `0008-kerx-unattached-mark-offsets.patch` (EGP: real bug found in review, see the commit)\n- `0009-glyph-array-byte-size.patch` (EGP: real bug found in review, see the commit)\n- `0010-saturate-float-positions.patch` (EGP: real bug found in review, see the commit)\n- `0011-math-connector-overlap-unsigned.patch` (EGP: real bug found in review, see the commit)\n- `0012-instancing-16-bit-overflow.patch` (EGP: real bug found in review, see the commit)\n- `0013-graph-split-limit-before-change.patch` (EGP: bug found in review, see the commit)\n- `0014-check-assign-class-targets.patch` (EGP: MSVC /W4 warning set follow-up, build fix, see the commit)\n- `0015-check-assign-copy-only-wrappers.patch` (EGP: MSVC /W4 warning set follow-up, build fix, see the commit)\n- `0016-remove-warning-silencers.patch` (EGP: removes every MSVC `#pragma warning(disable)` and GCC `diagnostic ignored` line (`hb.hh` 4068, -Wpragmas, the TODO and \"ignored intentionally\" lists, -Wmaybe-uninitialized and -Wuninitialized; -Wcast-align in `hb-algs.hh`, `hb-bit-set.hh`, `hb-machinery.hh` and `hb-mutex.hh`; 4200 and 4800; -Wunused-macros; the ICU, CoreText, kbts and Uniscribe blocks). The upstream error and warning lists stay, with the names GCC does not know for C++ moved under `__clang__`; Uniscribe casts `GetProcAddress` results through `void (*) ()`, see the commit)\n- `0017-hb-unused-standard-attribute.patch` (EGP: `HB_UNUSED` is the standard `[[maybe_unused]]` for every compiler instead of MSVC's `__pragma(warning(suppress: 4100 4101 4189))`, which silenced the whole next statement, see the commit)\n- `0018-unused-parameter-as-warning.patch` (EGP: `-Wunused-parameter` is reported as a warning, not an error, under hb.hh's `error \"-Wunused\"`, so an unused parameter no longer stops the GCC build, see the commit)\n- `0019-hb-unused-only-where-conditional.patch` (EGP: parameters no configuration uses are unnamed; `HB_UNUSED` stays only on names some configuration leaves unused and stands at the front of a declaration or right after its name, see the commit)\n- `0020-gcc-warning-set.patch` (EGP: fixes the GCC warnings the removed ignore lists hid: shadowing parameters renamed, a missing initializer, `>>` in template argument lists, unused parameters, and `-Wmissing-prototypes` moved under `__clang__`, see the commit)\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -845,7 +862,7 @@
           "sha256": "28c1fa4ddcb4b549fe7181fea37e43f144c7439a9c64b29b8d95209c4b2165c2"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-ustr-literals.patch` ([GH-124792](https://github.com/godotengine/godot/pull/124792))\n- `0002-tuple-include.patch` ([GH-124792](https://github.com/godotengine/godot/pull/124792))\n- `0003-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0004-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0005-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0006-utext-length-limit.patch` (EGP: bug fix, see the commit)\n- `0007-remove-warning-silencers.patch` (EGP: removes the never-called `uprv_UnicodeStringDummy` and its GCC `-Wunused-function` pragma, see the commit)\n- `0008-memcpy-null-check-without-pragma.patch` (EGP: removes the clang/GCC `-Waddress` `_Pragma` silencers from `uprv_memcpy` and `uprv_memmove` in `cmemory.h`: the debug NULL asserts go through `uprv_isNonNull(const void *)`, so an array argument converts to a pointer first and there is no always-true address comparison, see the commit)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-ustr-literals.patch` ([GH-124792](https://github.com/godotengine/godot/pull/124792))\n- `0002-tuple-include.patch` ([GH-124792](https://github.com/godotengine/godot/pull/124792))\n- `0003-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0004-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0005-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0006-utext-length-limit.patch` (EGP: bug fix: `RuleBasedBreakIterator` keeps break positions in int32_t, so `setText(UText*)` and `refreshInputText(UText*)` reject text longer than INT32_MAX with U_INDEX_OUTOFBOUNDS_ERROR instead of letting the positions overflow. Cost: both now call `utext_nativeLength` when the text is set, which for a UText whose length is not yet known (such as NUL-terminated UTF-8) scans the whole text once; accepted to rule out the int32 overflow, see the commit)\n- `0007-remove-warning-silencers.patch` (EGP: removes the never-called `uprv_UnicodeStringDummy` and its GCC `-Wunused-function` pragma, see the commit)\n- `0008-memcpy-null-check-without-pragma.patch` (EGP: removes the clang/GCC `-Waddress` `_Pragma` silencers from `uprv_memcpy` and `uprv_memmove` in `cmemory.h`: the debug NULL asserts go through `uprv_isNonNull(const void *)`, so an array argument converts to a pointer first and there is no always-true address comparison, see the commit)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -1300,7 +1317,7 @@
           "sha256": "7caf07fc7419c3fd4baeb831682bb9ec36558a28ba58050440fb3a214c83a328"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-fix-msvc-light.patch` ([GH-124014](https://github.com/godotengine/godot/pull/124014))\n- `0002-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0003-ssl-set-cid-enable-check.patch` (EGP: bug fix, see the commit)\n- `0004-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0005-remove-warning-silencers.patch` (EGP: removes the C4146, `-Wredundant-decls` and `-Wvla` pragmas (`mbedtls_ct_bool` negates as `0 - x`) and both `_CRT_SECURE_NO_DEPRECATE` defines; under MSVC files open through `mbedtls_fopen` (`_fsopen` with `_SH_DENYNO`, as `fopen` does) and `mbedtls_setbuf` uses `setvbuf`, and `x509write_crt.c` copies the length-checked times with `memcpy`, see the commit)\n- `0006-gcm-assume-and-msvc-maybe-unused.patch` (EGP: removes the GCC `-Wstringop-overflow=0` pragmas in `gcm.c` in favour of `MBEDTLS_ASSUME(use_len <= 16)`, as `cmac.c` already does, and the MSVC `MBEDTLS_MAYBE_UNUSED` `__pragma(warning(suppress:4189))`, which applied only to `static inline` functions and file-scope tables, where MSVC raises no C4189 or C4505, see the commit)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-fix-msvc-light.patch` ([GH-124014](https://github.com/godotengine/godot/pull/124014))\n- `0002-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0003-ssl-set-cid-enable-check.patch` (EGP: bug fix, see the commit)\n- `0004-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0005-remove-warning-silencers.patch` (EGP: removes the C4146, `-Wredundant-decls` and `-Wvla` pragmas (`mbedtls_ct_bool` negates as `0 - x`) and both `_CRT_SECURE_NO_DEPRECATE` defines; under MSVC files open through `mbedtls_fopen` (`_fsopen` with `_SH_DENYNO`, as `fopen` does) and `mbedtls_setbuf` uses `setvbuf`, and `x509write_crt.c` copies the length-checked times with `memcpy`, see the commit)\n- `0006-gcm-assume-and-msvc-maybe-unused.patch` (EGP: removes the GCC `-Wstringop-overflow=0` pragmas in `gcm.c` in favour of `MBEDTLS_ASSUME(use_len <= 16)`, as `cmac.c` already does, and the MSVC `MBEDTLS_MAYBE_UNUSED` `__pragma(warning(suppress:4189))`, which can only act on C4189 (an unused local variable), while the macro marks file-scope tables and variables, `static inline` functions in `ecp.c` and three `static` functions in `aes.c`, none of which C4189 covers; if MSVC reports C4505 for one of those `aes.c` functions in a configuration that leaves it unused, the old pragma never hid that either, see the commit)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -1359,8 +1376,8 @@
       "id": "engine-misc",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/misc",
-      "source_sha256": "4404860516c29fb14b3b71cacf0109e1c431883c5665295815b76d8a92ed583e",
-      "file_count": 33,
+      "source_sha256": "54bfc06dcb18f41fe09c834e4476997cf0bc03d65f70c83e4eeef343f882c139",
+      "file_count": 32,
       "declared_upstream": [],
       "declared_version": [],
       "backend": "embedded-source",
@@ -1384,7 +1401,7 @@
         },
         {
           "path": "egp-engine/thirdparty/misc/patches/FastNoiseLite-0002-wrapping-prime-steps.patch",
-          "sha256": "bcc54d003163b522c08df658270f7c6bdf9327a18aed25aa0f171d1c1752b8b1"
+          "sha256": "f9d8342c41c28056ad753d8aeb71c415b79c0c83bc7e24febabb122e28c6cd93"
         },
         {
           "path": "egp-engine/thirdparty/misc/patches/ok_color-0001-godot-changes.patch",
@@ -1403,10 +1420,6 @@
           "sha256": "81826d5467ca2cae4d237954b2f6a64f74232d452488bd2020e3404eed30baac"
         },
         {
-          "path": "egp-engine/thirdparty/misc/patches/r128-0001-uint32-overflow.patch",
-          "sha256": "078a9eec14d8952c938b91d47dcd4940d8f1062af2ff4ea4b1a0b0a17ff59270"
-        },
-        {
           "path": "egp-engine/thirdparty/misc/patches/smaz-0001-write-string-warning.patch",
           "sha256": "d0878eb4d475f8a26e35b7a3f8dc6153a42c7533d72b67acb6a9995b3d3b6d8c"
         },
@@ -1415,7 +1428,7 @@
           "sha256": "1a53071e4c58dcc68e6923624171786456fa156bec1b18a097d8d2be8df7f863"
         }
       ],
-      "patch_notes": "Patches:\n    - `FastNoiseLite-0001-namespace-warnings.patch` ([GH-88526](https://github.com/godotengine/godot/pull/88526))\n    - `FastNoiseLite-0002-wrapping-prime-steps.patch` (EGP: removes 0001's GCC `-Waggressive-loop-optimizations` pragma and fixes its cause: the 2D and 3D cellular code formed and stepped its `int` primed coordinates with signed overflow, which is undefined behaviour; the start values now go through `PrimeMul` and the loop steps through `PrimeAdd`, unsigned arithmetic converted back, with the same two's-complement results)\n- `ok_color.h`\n  * Upstream: https://github.com/bottosson/bottosson.github.io/blob/master/misc/ok_color.h\n  * Version: git (7561fbab5c8b982020ed212aebb0b8620c44b228, 2025)\n  * License: MIT\n  * Patches:\n    - `ok_color-0001-godot-changes.patch` ([GH-59786](https://github.com/godotengine/godot/pull/59786), [GH-77036](https://github.com/godotengine/godot/pull/77036))\n    - `ok_color-0002-srgb_to_okhsl_precision.patch` ([GH-104112](https://github.com/godotengine/godot/pull/104112))\n- `ok_color_shader.h`\n  * https://www.shadertoy.com/view/7sK3D1\n  * Version: 2021-09-13\n  * License: MIT\n- `pcg.{cpp,h}`\n  * Upstream: https://www.pcg-random.org/download.html (minimal C implementation)\n    and https://github.com/imneme/pcg-c-basic\n  * Version: git (bc39cd76ac3d541e618606bcc6e1e5ba5e5e6aa3, 2014)\n  * License: Apache 2.0\n  * Modifications: `pcg32_random_r` from the minimal C implementation, `pcg32_srandom_r`\n    and `pcg32_boundedrand_r` from `pcg_basic.c`, Godot-specific header guard and includes.\n- `polypartition.{cpp,h}`\n  * Upstream: https://github.com/ivanfratric/polypartition\n  * Version: git (7bdffb428b2b19ad1c43aa44c714dcc104177e84, 2021)\n  * License: MIT\n  * Patches:\n    - `polypartition-0001-godot-types.patch` (2185c018f)\n    - `polypartition-0002-shadow-warning.patch` ([GH-66808](https://github.com/godotengine/godot/pull/66808))\n- `qoa.{c,h}`\n  * Upstream: https://github.com/phoboslab/qoa\n  * Version: git (1bf9bc04673df55dc554021b768006836f69d53a, 2026)\n  * License: MIT\n  * Modifications: Added implementation through `qoa.c`.\n- `r128.{c,h}`\n  * Upstream: https://github.com/fahickman/r128\n  * Version: 1.6.2 (69ba68f1ea666c9136cf56e0105b0cbbe9cd1534, 2026)\n  * License: Public Domain or Unlicense\n  * Modifications: Added implementation through `r128.c`.\n  * Patches:\n    - `r128-0001-uint32-overflow.patch` ([GH-125958](https://github.com/godotengine/godot/pull/125958))\n- `smaz.{c,h}`\n  * Upstream: https://github.com/antirez/smaz\n  * Version: git (2f625846a775501fb69456567409a8b12f10ea25, 2012)\n  * License: BSD-3-Clause\n  * Modifications: License included in header.\n  * Patches:\n    - `smaz-0001-write-string-warning.patch` ([GH-8572](https://github.com/godotengine/godot/pull/8572))\n    - `smaz-0002-decompress-input-bounds.patch` ([GH-124701](https://github.com/godotengine/godot/pull/124701))\n- `smolv.{cpp,h}`\n  * Upstream: https://github.com/aras-p/smol-v\n  * Version: git (9dd54c379ac29fa148cb1b829bb939ba7381d8f4, 2024)\n  * License: Public Domain or MIT\n- `stb_rect_pack.h`\n  * Upstream: https://github.com/nothings/stb\n  * Version: 1.01 (d14d46f6b44456eb88beac58cba833a4135d4c89, 2026)\n  * License: Public Domain or Unlicense or MIT\n- `yuv2rgb.h`\n  * Upstream: http://wss.co.uk/pinknoise/yuv2rgb/ (`yuv2rgb003.zip`)\n  * Version: 003 (2011)\n  * License: BSD\n  * Modifications: Table from `yuv2rgb16tab.c` and C implementations from\n    `yuv4*rgb8888c.c` combined in a single header, with byte-wise pixel stores.\n\nPatches:\n\n- `0001-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0002-warning-set.patch` (EGP: GCC warning set: const string tables, fall-through marks, shadowing; see the commit)\n- `0003-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n",
+      "patch_notes": "Patches:\n    - `FastNoiseLite-0001-namespace-warnings.patch` ([GH-88526](https://github.com/godotengine/godot/pull/88526))\n    - `FastNoiseLite-0002-wrapping-prime-steps.patch` (EGP: removes 0001's GCC `-Waggressive-loop-optimizations` pragma and fixes its cause: FastNoiseLite's hashing overflows `int` by design, which is undefined behaviour for signed arithmetic. Every such step now goes through `WrapAdd`, `WrapSub`, `WrapMul` and `WrapShl`, which compute in `unsigned int` and convert back: the hash multiplies and shift, the coordinate priming and prime offsets in every noise type and the domain warp, and the fractal seed steps. The engine is C++17, where that conversion is implementation-defined; GCC and MSVC define it as modulo 2^32, so the noise is unchanged)\n- `ok_color.h`\n  * Upstream: https://github.com/bottosson/bottosson.github.io/blob/master/misc/ok_color.h\n  * Version: git (7561fbab5c8b982020ed212aebb0b8620c44b228, 2025)\n  * License: MIT\n  * Patches:\n    - `ok_color-0001-godot-changes.patch` ([GH-59786](https://github.com/godotengine/godot/pull/59786), [GH-77036](https://github.com/godotengine/godot/pull/77036))\n    - `ok_color-0002-srgb_to_okhsl_precision.patch` ([GH-104112](https://github.com/godotengine/godot/pull/104112))\n- `ok_color_shader.h`\n  * https://www.shadertoy.com/view/7sK3D1\n  * Version: 2021-09-13\n  * License: MIT\n- `pcg.{cpp,h}`\n  * Upstream: https://www.pcg-random.org/download.html (minimal C implementation)\n    and https://github.com/imneme/pcg-c-basic\n  * Version: git (bc39cd76ac3d541e618606bcc6e1e5ba5e5e6aa3, 2014)\n  * License: Apache 2.0\n  * Modifications: `pcg32_random_r` from the minimal C implementation, `pcg32_srandom_r`\n    and `pcg32_boundedrand_r` from `pcg_basic.c`, Godot-specific header guard and includes.\n- `polypartition.{cpp,h}`\n  * Upstream: https://github.com/ivanfratric/polypartition\n  * Version: git (7bdffb428b2b19ad1c43aa44c714dcc104177e84, 2021)\n  * License: MIT\n  * Patches:\n    - `polypartition-0001-godot-types.patch` (2185c018f)\n    - `polypartition-0002-shadow-warning.patch` ([GH-66808](https://github.com/godotengine/godot/pull/66808))\n- `qoa.{c,h}`\n  * Upstream: https://github.com/phoboslab/qoa\n  * Version: git (1bf9bc04673df55dc554021b768006836f69d53a, 2026)\n  * License: MIT\n  * Modifications: Added implementation through `qoa.c`.\n- `r128.{c,h}`\n  * Upstream: https://github.com/fahickman/r128\n  * Version: 1.6.3 (ce167b04a5935846181f7f4fc31a961561b18a79, 2026)\n  * License: Public Domain or Unlicense\n  * Modifications: Added implementation through `r128.c`.\n- `smaz.{c,h}`\n  * Upstream: https://github.com/antirez/smaz\n  * Version: git (2f625846a775501fb69456567409a8b12f10ea25, 2012)\n  * License: BSD-3-Clause\n  * Modifications: License included in header.\n  * Patches:\n    - `smaz-0001-write-string-warning.patch` ([GH-8572](https://github.com/godotengine/godot/pull/8572))\n    - `smaz-0002-decompress-input-bounds.patch` ([GH-124701](https://github.com/godotengine/godot/pull/124701))\n- `smolv.{cpp,h}`\n  * Upstream: https://github.com/aras-p/smol-v\n  * Version: git (9dd54c379ac29fa148cb1b829bb939ba7381d8f4, 2024)\n  * License: Public Domain or MIT\n- `stb_rect_pack.h`\n  * Upstream: https://github.com/nothings/stb\n  * Version: 1.01 (d14d46f6b44456eb88beac58cba833a4135d4c89, 2026)\n  * License: Public Domain or Unlicense or MIT\n- `yuv2rgb.h`\n  * Upstream: http://wss.co.uk/pinknoise/yuv2rgb/ (`yuv2rgb003.zip`)\n  * Version: 003 (2011)\n  * License: BSD\n  * Modifications: Table from `yuv2rgb16tab.c` and C implementations from\n    `yuv4*rgb8888c.c` combined in a single header, with byte-wise pixel stores.\n\nPatches:\n\n- `0001-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0002-warning-set.patch` (EGP: GCC warning set: const string tables, fall-through marks, shadowing; see the commit)\n- `0003-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -1463,13 +1476,13 @@
       "id": "engine-openxr",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/openxr",
-      "source_sha256": "25ca7473d9ffa954e9b9713d12840e04407fa31f02631f6c62ce7a63ea00d4c6",
-      "file_count": 67,
+      "source_sha256": "4d4d15d253d8f68b0852846a20f1e5f685619decb8f4c6bf5e4b8d87220c3c96",
+      "file_count": 66,
       "declared_upstream": [
         "https://github.com/KhronosGroup/OpenXR-SDK"
       ],
       "declared_version": [
-        "1.1.63 (f2448a8797c85814aa892efc1ab8707900fbcc78, 2026)"
+        "1.1.65 (24a1f2b92d212501a2b1b8d30ffd53abf55fcfa8, 2026)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -1480,7 +1493,7 @@
         },
         {
           "path": "egp-engine/thirdparty/openxr/patches/0002-remove-warning-silencers.patch",
-          "sha256": "7f545306acda66773ac4a057eb911e77e3e0bf7f7f3c8d5f6eb582a4c973d0c2"
+          "sha256": "d8d0fee74b7c09d36101472414d30fdecacd27be5f2259536850be86b85768fc"
         }
       ],
       "patch_notes": "Patches:\n\n- `0001-remove-try-catch.patch` ([GH-123123](https://github.com/godotengine/godot/pull/123123))\n- `0002-remove-warning-silencers.patch` (EGP: removes the warning pragmas in the bundled jsoncpp (C4251/C4275 cannot fire in the static build; C4996 and C4702 had nothing to hide) and the loader's `_CRT_SECURE_NO_WARNINGS` defines; `strncpy` becomes a zero-padding copy helper with the same bytes, and `sscanf` uses `sscanf_s` under MSVC, see the commit)\n\n",
@@ -1794,7 +1807,7 @@
       "id": "engine-tinyexr",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/tinyexr",
-      "source_sha256": "d94b1f152d66e0bf66bf7556be41009a8333f3a87dd87cf96413861ce1bb8fe4",
+      "source_sha256": "dca772b039164e131270dd710de897b6070e023a535f630c78312ca3a832f22f",
       "file_count": 11,
       "declared_upstream": [
         "https://github.com/syoyo/tinyexr"
@@ -1827,7 +1840,7 @@
         },
         {
           "path": "egp-engine/thirdparty/tinyexr/patches/0006-remove-warning-silencers.patch",
-          "sha256": "8e25e92c5c9a96479461a7189fea854c95168db3785fdc9a6e15741856d5bf9d"
+          "sha256": "abfdf02ffe7ac8e7d32e9896540ee0431f82ae4acf9411f4b3c671fc164b2eb6"
         }
       ],
       "patch_notes": "Patches:\n\n- `0001-external-zlib.patch` ([GH-55115](https://github.com/godotengine/godot/pull/55115))\n- `0002-fix-multipart-header-stale-size.patch` ([GH-124638](https://github.com/godotengine/godot/pull/124638))\n- `0003-unused-functions-and-parameters.patch` (EGP: GCC warning set; removes the uncalled `EXRChannelInfo` overloads of `CompressPxr24`/`CompressB44` and `AddIntAttribute`)\n- `0004-save-error-returns-zero.patch` (EGP: bug fix, see the commit)\n- `0005-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0006-remove-warning-silencers.patch` (EGP: removes upstream's MSVC `#pragma warning(disable : 4204 4244 4267 4996)` block around the RLE, ZIP and PIZ code and the GCC `-Wunused-function` pragma around `cpy4`; fixes for what they hid are added here as the Linux and Windows builds report them)\n\n",
@@ -1838,7 +1851,7 @@
       "id": "engine-ufbx",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/ufbx",
-      "source_sha256": "a5c893494ef0a19bbc6bc5ca3978ff8a8d00749ef08130e6b9805d8bc1a59091",
+      "source_sha256": "94f4b43ff8c62c15bc93829393845ddeff458232fcfa230069618dace5e6854d",
       "file_count": 5,
       "declared_upstream": [
         "https://github.com/ufbx/ufbx"
@@ -1855,7 +1868,7 @@
         },
         {
           "path": "egp-engine/thirdparty/ufbx/patches/0002-cpp-named-members.patch",
-          "sha256": "6c6b3f80a1875a5c82adf13c63b51056b875d6231b2c9a81e265afe642bfb48e"
+          "sha256": "414e36e4510d3f3a963fe37068c45a4ed6aaccd6b3bdce13605bfbd4a9edb817"
         }
       ],
       "patch_notes": "Patches:\n\n- `0001-remove-warning-silencers.patch` (EGP: removes the MSVC `#pragma warning(disable)` and GCC `diagnostic ignored` blocks at the top of `ufbx.c` and `ufbx.h`, and their pops, keeping the clang-only blocks. Fixes for what they hid are added here as the Linux and Windows builds report them)\n- `0002-cpp-named-members.patch` (EGP: in C++, declares the types that C builds from a union with a nameless struct (`ufbx_vec2/3/4`, `ufbx_quat`, `ufbx_matrix`, `ufbx_edge`, the material map and feature tables, and `ufbx_scene`'s element lists) with plain named members instead, which standard C++ allows (MSVC C4201), with `static_assert`s that each layout equals the C array alias that `ufbx.c` fills. The 42 element types (`ufbx_node`, `ufbx_mesh` and the rest), whose header is a union of `ufbx_element element` and a nameless struct of its leading fields, declare only `ufbx_element element` in C++, reached as `element.name` and so on; the layout is the same. C keeps the unions, standard since C11. With this patch `ufbx.c` builds only as C, not as C++ (upstream allows both; EGP builds it as C17), and C++ users such as `modules/fbx` use the named members)\n\n",
@@ -1866,8 +1879,8 @@
       "id": "engine-vhacd",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/vhacd",
-      "source_sha256": "4bee5f79c190b5425d9f4e581c09d1c056a818033c15d5ed18b944615d1565f3",
-      "file_count": 42,
+      "source_sha256": "5b54471643bf9897b7779de1743b4428561d128a429530616c5516ecef32d780",
+      "file_count": 44,
       "declared_upstream": [
         "https://github.com/kmammou/v-hacd"
       ],
@@ -1912,6 +1925,14 @@
         {
           "path": "egp-engine/thirdparty/vhacd/patches/0009-remove-warning-silencers.patch",
           "sha256": "6b6d9f7e51673f6017ccc075d8460ec7dca4f6b2e21e605e00b5db474546c829"
+        },
+        {
+          "path": "egp-engine/thirdparty/vhacd/patches/0010-bound-off-header-read.patch",
+          "sha256": "19c3cede19fdb5f43be9f1da7241280d9377fb5823a45ab79e0c7d36c1f7ea80"
+        },
+        {
+          "path": "egp-engine/thirdparty/vhacd/patches/0011-msvc-warnings-from-build.patch",
+          "sha256": "f9ee41e858ff533a71cbee5d37cb333bf738f7885a5f781b24b10ea5e40c369b"
         }
       ],
       "patch_notes": "Patches:\n\n- `0001-bullet-namespace.patch` ([GH-27929](https://github.com/godotengine/godot/pull/27929))\n- `0002-fpermissive-fix.patch` ([GH-27929](https://github.com/godotengine/godot/pull/27929))\n- `0003-fix-musl-build.patch` ([GH-34250](https://github.com/godotengine/godot/pull/34250))\n- `0004-fix-msvc-arm-build.patch` ([GH-34331](https://github.com/godotengine/godot/pull/34331))\n- `0005-gcc13-include-fix.patch` ([GH-61310](https://github.com/godotengine/godot/pull/61310), [GH-77949](https://github.com/godotengine/godot/pull/77949))\n- `0006-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0007-warning-set.patch` (EGP: GCC warning set; also makes `VHACD_VERIFY` run its call when `NDEBUG` is defined, so the cancel mutex is really initialised and locked; see the commit)\n- `0008-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0009-remove-warning-silencers.patch` (EGP: removes upstream's MSVC `#pragma warning(disable)` lines and `_CRT_SECURE_NO_WARNINGS` defines, and fixes what they hid: an assignment in `MakeConeFace`'s condition, `fopen` in `saveAsObj` (`fopen_s` under MSVC) and an unbounded `sprintf` into the 256-byte log buffer (`snprintf`))\n\n",
