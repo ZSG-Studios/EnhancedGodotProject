@@ -21,7 +21,7 @@ MODES = ('collect', 'nocollect', 'dispose', 'latenative')
 MEASURING_MODES = ('latethread',)
 FILES = ('project.godot', 'main.tscn', 'QuitCrashCheck.cs', 'QuitCrashCheck.csproj')
 # Installed as in a real EGP project, so physics is live (Box2D and Box3D at DEFAULT) during every quit.
-ADDONS = ('gde_box2d', 'gde_box3d')
+ADDONS = ('gde_box2d', 'gde_box3d', 'gde_shared')  # gde_shared: the base class of the addons' C#
 BAD = r'FATAL|rc_owner|Program crashed|handle_crash|Unhandled exception|Disposable not registered'
 DECIDING = BAD + r'|ERROR|EGP_QUIT_CHECK_READY|\.NET location|Framework:'
 LEAK = 'Leaked unsafe reference'

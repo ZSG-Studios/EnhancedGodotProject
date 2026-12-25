@@ -16,7 +16,7 @@ import editor_check
 
 FILES = ('project.godot', 'main.tscn', 'Hello.cs', 'FirstProject.csproj')
 # A user's first EGP project with the Box physics addons added; physics stays at DEFAULT.
-ADDONS = ('gde_box2d', 'gde_box3d')
+ADDONS = ('gde_box2d', 'gde_box3d', 'gde_shared')  # gde_shared: the base class of the addons' C#
 SENTINEL = 'EGP_NEW_PROJECT_OK=True'
 BAD = r'ERROR|FATAL|Unhandled exception'
 DECIDING = BAD + r'|EGP_NEW_PROJECT_OK|\.NET location|Framework:'

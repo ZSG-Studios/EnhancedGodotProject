@@ -2,3 +2,5 @@
 # Keep those files LF on every platform so the pins match on a Windows checkout too.
 /vulkan-core/* text eol=lf
 /vulkan-window-lifecycle/* text eol=lf
+# A patch with CRLF line ends does not apply to the LF sources it changes (signal-recovery wiring).
+*.patch text eol=lf

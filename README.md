@@ -40,7 +40,7 @@ EGP 0.1.0 is the first tagged release. It is based on Godot 4.8 (`master`, after
 4. Install the export templates from **Editor → Manage Export Templates → Install from File**, selecting the `.tpz`.
 5. If a C# project cannot restore `Godot.NET.Sdk`, extract the `EGP-0.1.0-sdk-nuget` zip for your platform and add it as a local NuGet source:
    `dotnet nuget add source /path/to/egp-sdk-nuget --name egp-0.1`
-6. To use the EGP addons, extract the addon zip for your platform into your project root (it adds `addons/`). The one zip holds the debug and release builds; the editor and both exports pick the right one. The C# bindings are prebuilt; regenerating them requires a source build. To use only some addons, or to build them yourself, see [Build and validation pipeline](#build-and-validation-pipeline).
+6. To use the EGP addons, extract the addon zip for your platform into your project root (it adds `addons/`). The one zip holds the debug and release builds; the editor and both exports pick the right one. The C# bindings are prebuilt; regenerating them requires a source build. To use only some addons, keep `addons/gde_shared` beside them (the C# wrappers build on it). To build the addons yourself, see [Build and validation pipeline](#build-and-validation-pipeline).
 
 Release notes list fixes, validation results and known limits for each release.
 
