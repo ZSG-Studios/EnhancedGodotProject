@@ -731,15 +731,16 @@ class Build:
         addon_zip = work / "addons" / f"EGP-{self.s.release_version}-addons-{self.p.NAME}-x86_64.zip"
         receipt.step("package-addons")
         # package_addons.py wants one flat folder of packages; the build keeps the restored third-party
-        # packages in NuGet cache layout, so they are collected here. The release build's copy of a name wins.
+        # packages in NuGet cache layout, so they are collected here. The release build's copy of a name wins,
+        # and a freshly built package wins over a cached one.
         flat = work / "feed"
         flat.mkdir()
         prefixes = {}
         for mode in ("release", "debug"):
             managed = self.managed(self.roots[mode], mode)
             prefixes[mode] = managed / "install" / "project"
-            for package in [*sorted((managed / "managed" / "consumer-packages").rglob("*.nupkg")),
-                            *sorted((managed / "managed" / "feed").glob("*.nupkg"))]:
+            for package in [*sorted((managed / "managed" / "feed").glob("*.nupkg")),
+                            *sorted((managed / "managed" / "consumer-packages").rglob("*.nupkg"))]:
                 if not (flat / package.name).exists():
                     shutil.copy2(package, flat / package.name)
         self.spawn(env)

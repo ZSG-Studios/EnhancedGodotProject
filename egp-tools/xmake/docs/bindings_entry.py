@@ -16,10 +16,11 @@ def prepare(args):
     if data.name != '.egp-data' or not data.is_relative_to(root / '.egp-data'):
         raise ValueError('Generated data root must be .egp-data within workspace .egp-data')
     plat = 'windows' if sys.platform == 'win32' else 'linux' if sys.platform == 'linux' else None
+    arch = 'x64' if plat == 'windows' else 'x86_64'  # Visual Studio is only found under the name x64
     if not plat:
         raise ValueError('Bindings entrypoint supports Linux/Windows only')
     requested = Path(args.output).resolve() if args.output else None
-    prefix = Path(args.prefix).resolve() if args.prefix else requested.parents[3] if requested and len(requested.parents) >= 4 else data/'build/xmake'/plat/'x86_64'/args.mode/'install/project'
+    prefix = Path(args.prefix).resolve() if args.prefix else requested.parents[3] if requested and len(requested.parents) >= 4 else data/'build/xmake'/plat/arch/args.mode/'install/project'
     output = (prefix / 'addons/gde_shared/csharp/GdeGenerated.cs').resolve()
     if not prefix.is_relative_to(data) or not output.is_relative_to(data) or (requested and requested != output) or (requested and not requested.is_relative_to(data)):
         raise ValueError('Only generated <prefix>/addons/gde_shared/csharp/GdeGenerated.cs is supported; live project writes are prohibited')
@@ -33,7 +34,7 @@ def prepare(args):
         editor = Path(args.editor).resolve()
         if not editor.is_file():raise ValueError('Explicit matching packaged editor is missing')
         settings['egp_editor'] = str(editor)
-    configure = [str(tool),'f','-P',str(root),'-p',plat,'-a','x86_64','-m',args.mode,'-y',*[f'--{key}={value}' for key,value in settings.items()]]
+    configure = [str(tool),'f','-P',str(root),'-p',plat,'-a',arch,'-m',args.mode,'-y',*[f'--{key}={value}' for key,value in settings.items()]]
     commands = [configure,[str(tool),'build','-P',str(root),'-j2','egp-addon-bindings']]
     receipt = {'schema':1,'workspace':str(root),'data_root':str(data),'prefix':str(prefix),'output':str(output),'commands':commands,'state':'PLAN_ONLY','live_writes':False,'runtime_import':False}
     return root,data,output,commands,receipt
