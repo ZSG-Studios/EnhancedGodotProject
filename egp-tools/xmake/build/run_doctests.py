@@ -108,7 +108,7 @@ class Console(threading.Thread):
     def run(self):
         tail = b""
         while True:
-            chunk = self.stream.read(65536)
+            chunk = self.stream.read1(65536)  # read() would wait for 64 KB: every line would count for the last case
             if not chunk:
                 break
             room = self.cap - self.total
