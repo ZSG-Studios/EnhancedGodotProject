@@ -98,6 +98,18 @@ class RunGates(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertRegex(out, r"R7-wrapper-probe .*\*\*PASS\*\* .*0 ERROR/WARNING/Debug Report/leak lines")
 
+    def test_quit_check_summary_passes_only_with_no_leaked_reference_lines(self):
+        # The wording of quit-crash-check/run.py's last line, against the runner's real leak and zero patterns.
+        source = (pathlib.Path(__file__).parents[1] / "quit-crash-check" / "run.py").read_text(encoding="utf-8")
+        self.assertEqual(source.count("reference lines leaked: %d'"), 2)
+        for leaks, expected in ((0, 0), (1, 1), (10, 1)):
+            with self.subTest(leaks=leaks):
+                line = "QUIT_CRASH_CHECK PASS (80 runs + import, modes collect, reference lines leaked: %d)" % leaks
+                code, out = self.start("R7-wrapper-probe", {"R7-wrapper-probe": self.plant(line)})
+                self.assertEqual(code, expected, out)
+                if expected:
+                    self.assertRegex(out, r"R7-wrapper-probe .*\*\*FAIL\*\* .*1 LEAK line\(s\) in its logs")
+
     def test_launch_without_scan_roots_fails(self):
         entry = {"scratch": str(self.root / "scratch"), "pretest": say("pre"), "posttest": say("post"),
                  "gates": {"R7-wrapper-probe": {"command": say("1 of 1 passed"), "count": r"(\d+) of (\d+) passed"}}}

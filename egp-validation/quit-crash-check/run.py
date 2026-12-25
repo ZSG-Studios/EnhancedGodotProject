@@ -80,8 +80,8 @@ def body(args):
         else:
             check.say('PASS  %s %d/%d' % (mode, args.repeats, args.repeats))
     if failures:
-        return check.finish(False, '%d failures, leaked-reference lines %d' % (failures, leaks))
-    return check.finish(True, '%d runs + import, modes %s, leaked-reference lines %d' % (args.repeats * len(args.modes), ','.join(args.modes), leaks))
+        return check.finish(False, '%d failures, reference lines leaked: %d' % (failures, leaks))
+    return check.finish(True, '%d runs + import, modes %s, reference lines leaked: %d' % (args.repeats * len(args.modes), ','.join(args.modes), leaks))
 
 
 if __name__ == '__main__':
