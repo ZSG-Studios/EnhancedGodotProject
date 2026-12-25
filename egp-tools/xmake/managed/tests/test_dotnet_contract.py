@@ -125,7 +125,7 @@ class BundleAdmissionTests(unittest.TestCase):
         spec=importlib.util.spec_from_file_location('bundle_admission_metadata',LANE/'metadata.py')
         module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
         out=self.root/'.egp-data/managed';out.mkdir(parents=True)
-        args=types.SimpleNamespace(root=self.root,data_root=self.root/'.egp-data',out=out,bundle_receipt=receipt,editor=editor)
+        args=types.SimpleNamespace(root=self.root,data_root=self.root/'.egp-data',out=out,bundle_receipt=receipt,editor=editor,offline=False,package_source=None)
         return module,args,receipt
 
     def test_consistent_net10_bundle_rejected_before_feed(self):
