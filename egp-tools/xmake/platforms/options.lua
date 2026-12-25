@@ -121,7 +121,9 @@ rule("egp.pathmap")
         end
         if target:is_plat("windows") then
             target:add("ldflags", "/PDBALTPATH:%_PDB%", {tools = "link", force = true})
-            target:add("shflags", "/PDBALTPATH:%_PDB%", {tools = "link", force = true})
+            -- The editor loads a copy of an addon library and writes the name of its symbol copy ("<name>_999.pdb")
+            -- over this path, so it needs room for four more characters.
+            target:add("shflags", "/PDBALTPATH:.\\.\\%_PDB%", {tools = "link", force = true})
         end
     end)
     -- The engine is set_symbols("none") and sets its targetdir in on_load: link a

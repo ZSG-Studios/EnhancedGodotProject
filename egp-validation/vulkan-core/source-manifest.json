@@ -3,10 +3,10 @@
   "files": {
     "README.md": "cf7d8700b11c3209eb0d330c2ba2d7d54c3d5c7a28f15aa7679adf0e4452f5f8",
     "VulkanCoreSmoke.cs": "d57026ccaa44016f31f63b0cbd3419e2a0c7fdb9031c3ad030535a39ef0cd436",
-    "VulkanCoreSmoke.csproj": "7f16319900db94ccfa945039606994d83678079f1342a199e0e1e35a4b96634c",
+    "VulkanCoreSmoke.csproj": "7831813d202f67cb6b1ea330191bce640b3cfe3104cd15fb4e199918ea7fa777",
     "compute.glsl": "9c8ab62c99c68a15d331e73064c8828fa22614cffa462527523022d45f3eb7d1",
     "main.tscn": "8f3bec40ac8d2577c26e59812b40c6db700a2aa4fc79089ba7e7795ed099a4db",
-    "project.godot": "64fa2e47b2a5e18377cd7bba6ca0013c3663f10537b9b1bb56a4b1f69e696e79",
+    "project.godot": "f11c70f2d89a10971f9da35be2472b9479d47b885867688948f3ada7ec6d2168",
     "validate.py": "a5e8dc642208234b8d44dca2cb20fc93f327cac31c3ff8efe7664289b31d52f5"
   },
   "apiReference": "egp-project/extension_api.json",

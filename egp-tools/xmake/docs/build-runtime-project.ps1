@@ -15,7 +15,9 @@ if (Test-Path -LiteralPath $inputPath -PathType Container) {
 }
 if ([IO.Path]::GetExtension($inputPath) -ne '.csproj') { throw 'Expected a managed consumer project.' }
 $platform = if ([Environment]::OSVersion.Platform -eq 'Win32NT') { 'windows' } else { 'linux' }
-$managed = Join-Path $root ".egp-data/build/xmake/$platform/x86_64/debug/managed"
+# Visual Studio is only found under the name x64; the folders of a build carry the same name.
+$arch = if ($platform -eq "windows") { "x64" } else { "x86_64" }
+$managed = Join-Path $root ".egp-data/build/xmake/$platform/$arch/debug/managed"
 $EditorPath = & (Join-Path $PSScriptRoot 'resolve-runtime-editor.ps1') -EditorPath $EditorPath -Workspace $root
 if (!$Xmake) { $Xmake = $env:EGP_XMAKE_EXECUTABLE }
 if (!$Xmake) {
@@ -76,7 +78,7 @@ try {
         }
     }
     $started = [DateTime]::UtcNow
-    $configure = @('f','-P',$root,'-p',$platform,'-a','x86_64','-m','debug','-y',
+    $configure = @('f','-P',$root,'-p',$platform,'-a',$arch,'-m','debug','-y',
         "--egp_project=$inputPath", "--egp_editor=$EditorPath", '--egp_rebuild=y',
         ('--egp_no_restore=' + $(if ($NoRestore) { 'y' } else { 'n' })))
     [ordered]@{ configure=@($Xmake)+$configure; build=@($Xmake,'build','-P',$root,'-j1','egp-project-import'); input=$inputPath; editor=$EditorPath } |

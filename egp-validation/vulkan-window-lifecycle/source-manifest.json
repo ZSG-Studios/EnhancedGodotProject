@@ -3,9 +3,9 @@
   "files": {
     "README.md": "7544af4352cbd972ab69ac1952020444d714c6edfa52e13911379b06d91504a3",
     "VulkanWindowLifecycle.cs": "6844217416ab8f77a42e47c79c17cc39778bfaa2522027f0390ea7d5005b4370",
-    "VulkanWindowLifecycle.csproj": "1a305611ea2e791fa91e82b7fbb12a72cc8442675c55d003dc82fffc126df065",
+    "VulkanWindowLifecycle.csproj": "b990d5a8e814cc26f13209a264b1a9d7057f0bb282eaff35a602811c53366d0d",
     "main.tscn": "ef8080213c3d0cdd7c334068aa9947528843f2bb97b8b0c840850e81a2a385e2",
-    "project.godot": "c6f80b832e57d129bd242f95803ab340962b2cc08907a4cb7edb4c1b5a7fac84",
+    "project.godot": "a98160847a80dfce39849da7726483b6457197f606656f52b291e3fb8613b5b4",
     "test_oracle.py": "c274fd98edba78587566c83bffb61364f2e7d8ac7e8007ad765c936b1a275c9c",
     "validate.py": "107ddfa102e239433bca14c0033d18450498783f8d2fa87b1357499b78fc41ed"
   },
