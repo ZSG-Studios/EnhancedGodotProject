@@ -21,6 +21,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 ORDER = {"FAIL": 0, "NOT RUN": 1, "PASS": 2}
@@ -175,6 +176,22 @@ def scan_logs(roots, since, skip_files=(), expected=(), exclude=None, platform=N
     return found, len(seen)
 
 
+def log_clock(folder):
+    """The time now on the clock that stamps files under `folder`: later than every earlier write, not later than any following one.
+    time.time() runs ahead of that clock (Linux stamps files with a clock that moves once per kernel tick), so a log written
+    just after time.time() can carry an older time and would be skipped. Waits for the file clock to move once."""
+    stamp = pathlib.Path(folder) / "since.stamp"   # not a LOG_SUFFIXES name: the scan never reads it
+    stamp.write_bytes(b"x")
+    first = stamp.stat().st_mtime
+    for _ in range(5000):
+        time.sleep(0.001)
+        stamp.write_bytes(b"x")
+        now = stamp.stat().st_mtime
+        if now > first:
+            return now
+    raise SystemExit(f"{stamp}: the file time does not move; the gate logs cannot be told apart from older files")
+
+
 def judge(gate, spec, exit_code, text, expected):
     """One pass rule for every gate: exit 0, no ERROR line, and the reported count equal to the expected one."""
     reasons = []
@@ -305,8 +322,7 @@ def command_run(args):
         expected, each = expected_for(gate, spec.get("host_kind", "editor"), args.platform)
         gate_values = dict(values, gate=gate_id, expected="" if expected is None else str(expected))
         log = run_dir / f"{gate_id}-{args.mode}.out"
-        import time
-        since = time.time()   # file systems here keep sub-second times; earlier gates' last writes stay out
+        since = log_clock(run_dir)   # this gate's logs are the files written from here on; earlier gates' last writes are older
         code = run_logged(fill(spec["command"], gate_values), log, cwd, spec.get("timeout", entry.get("timeout", 3600)))
         text = log.read_text(encoding="utf-8", errors="replace")
         result, count, reason = judge(gate, spec, code, text, expected)
