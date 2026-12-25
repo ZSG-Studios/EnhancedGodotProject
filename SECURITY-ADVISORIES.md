@@ -31,11 +31,11 @@ Do not open project files, PCK or ZIP archives, or mods from sources you do not 
 
 ## Addon and managed dependencies
 
-The tables above cover libraries vendored in the engine. The addon libraries and the NuGet packages that ship in the editor and addon bundles were checked separately against the [OSV database](https://osv.dev) on 2026-12-09. No advisory matched any of them.
+The tables above cover libraries vendored in the engine. The addon libraries and the NuGet packages that ship in the editor and addon bundles were checked separately against the [OSV database](https://osv.dev) on 2026-12-09. No advisory matched any of them. The updated source commits of Box2D, Box3D, Opus, Glaze and LimboAI were checked the same way on 2026-12-24, and no advisory matched them.
 
 | Checked by | Dependencies |
 | --- | --- |
 | NuGet package and version | LiteNetLib 2.1.5, LiteEntitySystem 1.3.0, K4os.Compression.LZ4 1.3.8, Friflo.Json.Fliox 1.0.4, Friflo.Json.Burst 1.0.4, Friflo.Json.Fliox.Annotation 1.0.4, Newtonsoft.Json 13.0.1, NuGet.Frameworks 6.12.1, Microsoft.CodeAnalysis.CSharp 4.11.0, Microsoft.CodeAnalysis.Common 4.11.0, Microsoft.Build.Locator 1.6.10, Microsoft.VisualStudio.SolutionPersistence 1.0.52, JetBrains.Rider.PathLocator 1.0.12, JetBrains.RdFramework 2024.3.0, JetBrains.Lifetimes 2024.3.0, System.Security.Cryptography.Pkcs 9.0.21, System.Runtime.CompilerServices.Unsafe 6.1.0 |
-| Pinned source commit | Box2D `a394b5b6`, Box3D `c49bcc63`, Opus `20d68ddd`, Glaze `bc55f19d`, FastNoise2 `c35d6041`, FastSIMD `f7e9ce6f`, LimboAI `267f061c`, LiteNetLib `aa6d03e5`, LiteEntitySystem `81d047aa`, Friflo.Engine.ECS `3929d8ea` |
+| Pinned source commit | Box2D `1b7aa840`, Box3D `804557eb`, Opus `02ba31e1`, Glaze `ee58258b`, FastNoise2 `c35d6041`, FastSIMD `f7e9ce6f`, LimboAI `fb3ff803`, LiteNetLib `aa6d03e5`, LiteEntitySystem `81d047aa`, Friflo.Engine.ECS `3929d8ea` |
 
 Limits of this check: a lookup by commit finds only advisories that record affected commits, so an advisory published against a release number alone would not match a pinned commit. No source was reviewed for these libraries. The .NET runtime is installed by the user and is outside this file; keep it on the latest 11.0 patch.

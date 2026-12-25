@@ -36,13 +36,13 @@ Genuine third-party libraries retain their own build files and exact pins behind
 
 The tested managed runtime uses NuGet LiteNetLib **2.1.5**, whose recorded source is `aa6d03e548b8d23308905431be6f2273a5c0f363`, also the recovered published GDE gitlink. Retain that tested package/pin and matching notices. The preserved local reference checkout `f5a2ed752597b45e16e4afc575a98d331dfbbe2f` is seventeen commits ahead and was not used to build that accepted NuGet runtime. No reset or dependency upgrade is implied.
 
-Opus retains exact upstream pin `20d68ddd27e124a046f77b27c9cc7b97e9605044`. Its qualified input policy distinguishes the preserved working-byte tree, canonical Git blob tree and upstream-attribute checkout representation. EOL-only qualification does not authorize arbitrary whitespace/content changes, extra files or pin upgrades.
+Opus is pinned to exact upstream commit `02ba31e11009478dfde4a0604f2e56a8cefd7548`. Its qualified input policy distinguishes the preserved working-byte tree, canonical Git blob tree and upstream-attribute checkout representation. EOL-only qualification does not authorize arbitrary whitespace/content changes, extra files or pin upgrades.
 
 The same exact-pin, complete-raw-tree policy also enumerates preserved working
-bytes and canonical Git-blob representations for Box2D `a394b5b698e40bdd3e14f005018deb44d7630f6c`,
-Box3D `c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3` and
-FastNoise2 `c35d6041ce7efc05bc84e26d762f6a38d2dcc71e`. Original pins and
-canonical hashes remain unchanged. Qualification accepts only the listed complete
+bytes and canonical Git-blob representations for Box2D `1b7aa84014e40caeb90cd80523d08f1473a2ebbc`,
+Box3D `804557eb957ae77454c33f09b34a23bd4ffb0708` and
+FastNoise2 `c35d6041ce7efc05bc84e26d762f6a38d2dcc71e`. A reviewed pin update
+records new hashes, computed the same way from the new commit. Qualification accepts only the listed complete
 raw identities; it does not normalize arbitrary input text.
 
 ## Jolt Physics
