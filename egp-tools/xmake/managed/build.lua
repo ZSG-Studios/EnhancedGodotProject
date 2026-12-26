@@ -82,7 +82,7 @@ local function build(c, phase, project, configuration, more)
                   "-c", configuration, "-p:UseSharedCompilation=false", "-p:NuGetAudit=false",
                   "-p:RestoreConfigFile=" .. path.join(c.out, "NuGet.Config")}
     if config.get("egp_no_restore") then table.insert(args, "--no-restore") end
-    if config.get("egp_rebuild") then table.insert(args, "--no-incremental") end
+    if config.get("egp_rebuild") or phase == "litenet-transport" then table.insert(args, "--no-incremental") end
     table.join2(args, more or {})
     if config.get("egp_managed_friflo_input") == "qualified-export" and
        (phase == "friflo-adapter" or phase == "friflo-upstream-rebuild" or phase == "assembly-inspector") then
@@ -287,6 +287,15 @@ function addon(target, module)
             local dest = path.join(c.out, "addon-build", module)
             local args = {"--artifacts-path", path.join(c.out, "addon-intermediates", module), "-o", dest}
             if module == "litenet" then
+                -- One deterministic transport for both prefixes. The published package predates the socket fix.
+                local transport = path.join(c.out, "addon-source", "litenet-transport")
+                local runtime = path.join(c.out, "addon-build", "litenet-transport")
+                build(c, "litenet-transport", path.join(transport, "LiteNetLib", "LiteNetLib.csproj"),
+                    "Release", {"-p:TargetFrameworks=net11.0", "-p:GeneratePackageOnBuild=false",
+                        "-p:DebugType=none", "-p:Deterministic=true", "-p:PathMap=" .. transport .. "=/litenetlib",
+                        "-p:EnableSourceControlManagerQueries=false",
+                        "--artifacts-path", path.join(c.out, "addon-intermediates", "litenet-transport"), "-o", runtime})
+                table.insert(args, "-p:LiteNetLibAssembly=" .. path.join(runtime, "LiteNetLib.dll"))
                 build(c, module, path.join(src, "GodotLiteNet.csproj"), configuration, args)
                 -- install-addon takes LiteEntitySystem.dll from this build of the patched pinned sources,
                 -- not the package's. It is always the release build, as the package's is, and carries no

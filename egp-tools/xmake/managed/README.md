@@ -237,6 +237,13 @@ and third-party package transport manifests are separate. The local Linux
 qualification supplement identifies its exact .NET SDK version; a different
 remote SDK must supply its own matching compiler-toolchain package inputs.
 
+The LiteNet target reads LiteNetLib 2.1.6 directly from the pinned Git blobs
+at `9a9308eb9c5ad7bbc23bb4f7d55948236b0393e6`. Both modes use a Release
+net11.0 build. The adapter checks its copied DLL against this build before
+installation. The prefix carries `managed/litenetlib-provenance.json` for
+packaging. LiteNetLib 2.0.1 remains a locked input for LiteEntitySystem
+compilation and dependency resolution only.
+
 `package_cache.py` keeps the host package cache that offline builds read.
 `fill --cache DIR --from DIR...` copies locked packages already on the host after
 checking their SHA256; it never downloads. `check --cache DIR` prints one PASS or

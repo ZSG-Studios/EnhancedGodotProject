@@ -122,18 +122,7 @@
    "id": "LiteNetLib",
    "version": "2.0.1",
    "sha256": "62e4edce362a6f1a7d37ab5f55c9db4fd627868ef34face831e207280246a8b5",
-   "bytes": 149646,
-   "scope": "tests"
-  },
-  {
-   "id": "LiteNetLib",
-   "version": "2.1.5",
-   "sha256": "889ec9ee4ce65319cf65996b5215b32632283d1eefa3d675fd37a524fc2ff97c",
-   "bytes": 182754,
-   "source": {
-    "repository": "egp-gde/gde-litenet",
-    "path": "LiteNetLib"
-   }
+   "bytes": 149646
   },
   {
    "id": "Microsoft.ApplicationInsights",

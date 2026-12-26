@@ -1096,6 +1096,46 @@ def collect_tests(a):
     print(f"Source-generator tests: {totals['passed']}/{totals['total']} passed")
 
 
+LITENET_REV = "9a9308eb9c5ad7bbc23bb4f7d55948236b0393e6"
+
+
+def prepare_transport(a, gde):
+    """Use committed bytes on both hosts, independent of checkout filters and ignored files."""
+    vendor = gde / "gde-litenet/LiteNetLib"
+    link = subprocess.check_output(["git", "-C", str(gde), "ls-tree", "HEAD", "gde-litenet/LiteNetLib"],
+                                   text=True).split()
+    git = ["git", "-C", str(vendor), "--no-replace-objects"]
+    head = subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip()
+    if link != ["160000", "commit", LITENET_REV, "gde-litenet/LiteNetLib"] or head != LITENET_REV:
+        raise RuntimeError(f"LiteNetLib requires gitlink and checkout {LITENET_REV}, got {link} and {head}")
+    if subprocess.check_output(git + ["status", "--porcelain", "--untracked-files=all"]):
+        raise RuntimeError("LiteNetLib checkout has local changes")
+    dest = a.out / "addon-source/litenet-transport"
+    if dest.exists():
+        shutil.rmtree(dest)
+    listing = subprocess.check_output(git + ["ls-tree", "-rz", LITENET_REV, "--",
+                                             "LiteNetLib", "LICENSE.txt", "README.md", "LNL.png"])
+    blobs = {}
+    for entry in listing.rstrip(b"\0").split(b"\0"):
+        meta, name = entry.split(b"\t", 1)
+        mode, kind, oid = meta.split()
+        rel = Path(name.decode())
+        if mode != b"100644" or kind != b"blob" or rel.drive or rel.is_absolute() or ".." in rel.parts:
+            raise RuntimeError(f"Unexpected LiteNetLib input {entry!r}")
+        blobs[rel] = oid
+    raw = io.BytesIO(subprocess.check_output(git + ["cat-file", "--batch"], input=b"\n".join(blobs.values()) + b"\n"))
+    for rel, oid in blobs.items():
+        actual, kind, size = raw.readline().split()
+        data = raw.read(int(size))
+        if actual != oid or kind != b"blob" or len(data) != int(size) or raw.read(1) != b"\n":
+            raise RuntimeError(f"Invalid LiteNetLib blob {rel}")
+        write(dest / rel, data)
+    project = ET.parse(dest / "LiteNetLib/LiteNetLib.csproj")
+    if project.findtext(".//PackageVersion") != "2.1.6" or project.findtext(".//AssemblyVersion") != "2.1.6":
+        raise RuntimeError("Unexpected LiteNetLib version")
+    record(a.out / "litenet-transport-source.json", {"revision": head, "files": tree_rows(dest)})
+
+
 # The LiteEntitySystem commit that EGP's patches and the addon's notice are written for.
 LITEENTITY_REV = "81d047aaa7c379983564cec9d07d435b54fb282b"
 
@@ -1182,6 +1222,7 @@ def prepare_addon(a):
         snapshot(gde / "gde-friflo-ecs/managed", dst / "adapter")
     elif a.module == "litenet":
         snapshot(gde / "gde-litenet/src", dst)
+        prepare_transport(a, gde)
         litenet_patch(a, gde)
     elif a.module == "friflo-ln-compat":
         snapshot(gde / "gde-friflo-ln-compat/src", dst)
@@ -1192,14 +1233,26 @@ def install_addon(a):
     addon = prefix / ("gde_" + a.module.replace("-", "_"))
     built = a.out / "addon-build" / a.module
     if a.module == "litenet":
-        for name in ("GodotLiteNet", "LiteNetLib", "LiteEntitySystem", "RefMagic", "K4os.Compression.LZ4"):
+        transport = a.out / "addon-build/litenet-transport/LiteNetLib.dll"
+        inputs = a.out / "addon-source/litenet-transport"
+        receipt = json.loads((a.out / "litenet-transport-source.json").read_text(encoding="utf-8"))
+        if receipt != {"revision": LITENET_REV, "files": tree_rows(inputs)}:
+            raise RuntimeError("LiteNetLib build inputs changed after source preparation")
+        digest = sha(transport)
+        if sha(built / "LiteNetLib.dll") != digest:
+            raise RuntimeError("GodotLiteNet resolved a different LiteNetLib than the pinned source build")
+        copy(transport, addon / "managed/LiteNetLib.dll")
+        copy(inputs / "LICENSE.txt", addon / "licenses/LiteNetLib.txt")
+        record(addon / "managed/litenetlib-provenance.json",
+               {"revision": LITENET_REV, "sha256": digest, "license_sha256": sha(inputs / "LICENSE.txt")})
+        for name in ("GodotLiteNet", "LiteEntitySystem", "RefMagic", "K4os.Compression.LZ4"):
             # The package's LiteEntitySystem.dll lies in "built" too and must never be the one installed.
             source = a.out / "addon-build/litenet-entity-system" if name == "LiteEntitySystem" else built
             copy(source / (name + ".dll"), addon / "managed" / (name + ".dll"))
         copy(a.root / "egp-gde/gde-litenet/upstream-patches/NOTICE-EGP.txt", addon / "licenses/LiteEntitySystem.EGP-changes.txt")
         copy(built / "analyzers/LiteEntitySystemAnalyzer.dll", addon / "analyzers/LiteEntitySystemAnalyzer.dll")
         copy(a.root / "egp-gde/gde-litenet/packaging/GodotLiteNet.References.props", addon / "GodotLiteNet.References.props")
-        for src, dest in (("LiteNetLib/LICENSE.txt", "LiteNetLib.txt"), ("LiteEntitySystem/LICENSE", "LiteEntitySystem.txt"),
+        for src, dest in (("LiteEntitySystem/LICENSE", "LiteEntitySystem.txt"),
                           ("LiteEntitySystem/NOTICE", "LiteEntitySystem.NOTICE.txt")):
             copy(a.root / "egp-gde/gde-litenet" / src, addon / "licenses" / dest)
     elif a.module == "friflo-ecs":

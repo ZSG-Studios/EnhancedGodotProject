@@ -96,7 +96,7 @@ class PackageCache(unittest.TestCase):
 
 
 
-PIN = "aa6d03e548b8d23308905431be6f2273a5c0f363"
+PIN = "81d047aaa7c379983564cec9d07d435b54fb282b"
 
 
 class Fetch(unittest.TestCase):
@@ -179,17 +179,17 @@ class SourcePins(unittest.TestCase):
         self.cache.mkdir()
         git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
         subprocess.run(git + ["init", "-q"], cwd=repo, check=True)
-        subprocess.run(git + ["update-index", "--add", "--cacheinfo", f"160000,{PIN},LiteNetLib"], cwd=repo, check=True)
+        subprocess.run(git + ["update-index", "--add", "--cacheinfo", f"160000,{PIN},LiteEntitySystem"], cwd=repo, check=True)
         subprocess.run(git + ["commit", "-q", "-m", "pin"], cwd=repo, check=True)
         self.zipfile = zipfile
 
     def lock_with(self, commit):
-        package = self.cache / "litenetlib.2.1.5.nupkg"
-        repository = f'<repository type="git" url="https://example.invalid/LiteNetLib" commit="{commit}" />' if commit else ""
+        package = self.cache / "liteentitysystem.1.3.0.nupkg"
+        repository = f'<repository type="git" url="https://example.invalid/LiteEntitySystem" commit="{commit}" />' if commit else ""
         with self.zipfile.ZipFile(package, "w") as archive:
-            archive.writestr("LiteNetLib.nuspec", f"<package><metadata><id>LiteNetLib</id>{repository}</metadata></package>")
-        row = {"id": "LiteNetLib", "version": "2.1.5", "sha256": package_cache.sha256(package), "bytes": package.stat().st_size,
-               "source": {"repository": "egp-gde/gde-litenet", "path": "LiteNetLib"}}
+            archive.writestr("LiteEntitySystem.nuspec", f"<package><metadata><id>LiteEntitySystem</id>{repository}</metadata></package>")
+        row = {"id": "LiteEntitySystem", "version": "1.3.0", "sha256": package_cache.sha256(package), "bytes": package.stat().st_size,
+               "source": {"repository": "egp-gde/gde-litenet", "path": "LiteEntitySystem"}}
         lock = Path(self.tmp.name) / "lock.json"
         lock.write_text(json.dumps({"schema": 1, "origin": "https://example.invalid/flat", "packages": [row]}))
         patcher = mock.patch.object(package_cache, "LOCK", lock)

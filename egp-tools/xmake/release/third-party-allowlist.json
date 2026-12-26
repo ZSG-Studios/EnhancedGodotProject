@@ -1,7 +1,6 @@
 {
   "note": "Third-party files by sha256: upstream files shipped unmodified, or built by EGP where the source field says so. Their own authors' public CI paths are allowed; EGP host patterns still fail. Unmodified files are verified byte-equal to the nuget.org-signed packages.",
   "files": {
-    "26441dfc73d3ea16bec0dfbc694d7121c13dfb71d1aefcba97dc7243509e5535": {"name": "LiteNetLib.dll", "source": "nuget.org litenetlib 2.1.5 (sha256 889ec9ee4ce65319cf65996b5215b32632283d1eefa3d675fd37a524fc2ff97c) lib/net8.0/LiteNetLib.dll"},
     "92bd73bd6e5b0745c29d44b51eeee145be6abe5577412e4e8391b08c25eb946d": {"name": "LiteEntitySystem.dll", "source": "built by EGP from egp-gde/gde-litenet/LiteEntitySystem (1.3.0, commit 81d047aaa7c379983564cec9d07d435b54fb282b, Apache-2.0) with egp-gde/gde-litenet/upstream-patches; not the nuget.org file"},
     "3dccfa1233d87c281ea9ebc540938846f3b7e8eb61671b0af05c114b8a6da667": {"name": "LiteEntitySystemAnalyzer.dll", "source": "nuget.org liteentitysystem 1.3.0 (sha256 d488857961ca3395a752456591483a2ae0015951fa98158cbb74a769bc442f43) analyzers/dotnet/cs/LiteEntitySystemAnalyzer.dll"}
   },

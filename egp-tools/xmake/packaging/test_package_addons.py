@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 import package_addons
 from package_addons import PackagingError, package
@@ -29,6 +30,10 @@ class PackageAddonsChecks(unittest.TestCase):
         self.prefix = self.root / "install/project"
         self.feed = self.root / "feed"
         self.feed.mkdir()
+        license_hash = hashlib.sha256(b"LiteNetLib license text\n").hexdigest()
+        license_pin = patch.object(package_addons, "LITENET_LICENSE_SHA", license_hash)
+        license_pin.start()
+        self.addCleanup(license_pin.stop)
         friflo = b"fixture:Friflo.Json.Burst.dll"
         files = {
             "gde_fastnoise2/bin/gde_fastnoise2.gdextension": LIBRARY.format(mode="release").encode(),
@@ -46,6 +51,9 @@ class PackageAddonsChecks(unittest.TestCase):
             "gde_litenet/bin/linux/libgde-litenet.linux.template_release.x86_64.so": b"fixture:native-litenet",
             "gde_litenet/managed/GodotLiteNet.dll": b"fixture:GodotLiteNet.dll",
             "gde_litenet/managed/GodotLiteNet.pdb": b"fixture:symbols",
+            "gde_litenet/managed/litenetlib-provenance.json": json.dumps({
+                "revision": package_addons.LITENET_REV, "license_sha256": license_hash,
+                "sha256": hashlib.sha256(b"fixture:LiteNetLib.dll").hexdigest()}).encode(),
             "gde_litenet/managed/LiteNetLib.dll": b"fixture:LiteNetLib.dll",
             "gde_litenet/managed/LiteNetLib.snupkg": b"fixture:symbols",
             "gde_litenet/licenses/LiteNetLib.txt": b"LiteNetLib license text\n",
@@ -62,9 +70,9 @@ class PackageAddonsChecks(unittest.TestCase):
             p = self.prefix / "addons" / name
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(data)
-        with zipfile.ZipFile(self.feed / "litenetlib.2.1.5.nupkg", "w") as z:
-            z.writestr("LiteNetLib.nuspec", NUSPEC.format(id="LiteNetLib", version="2.1.5", license="MIT"))
-            z.writestr("lib/net8.0/LiteNetLib.dll", b"fixture:LiteNetLib.dll")
+        with zipfile.ZipFile(self.feed / "litenetlib.2.0.1.nupkg", "w") as z:
+            z.writestr("LiteNetLib.nuspec", NUSPEC.format(id="LiteNetLib", version="2.0.1", license="MIT"))
+            z.writestr("lib/net8.0/LiteNetLib.dll", b"restore-only")
         self.count = 0
 
     def tearDown(self):
@@ -128,14 +136,15 @@ class PackageAddonsChecks(unittest.TestCase):
         self.assertEqual(descriptor, "[configuration]\n\n[libraries]\n"
                          + LIBRARY.format(mode="debug").splitlines()[-1] + "\n" + LIBRARY.format(mode="release").splitlines()[-1] + "\n")
         self.assertEqual(summary["entries"], len(names))
-        self.assertEqual(len(summary["dropped"]), 16)
+        self.assertEqual(len(summary["dropped"]), 18)
         self.assertEqual(summary["sha256"], hashlib.sha256(out.read_bytes()).hexdigest())
         self.assertEqual(len(summary["natives"]), 4)
         for name, (_, digest) in package_addons.GNU.items():
             self.assertEqual(hashlib.sha256(content[name]).hexdigest(), digest)
         notices = content["THIRD-PARTY-NOTICES.md"].decode()
-        self.assertIn("| LiteNetLib.dll | LiteNetLib | 2.1.5 | MIT | Copyright LiteNetLib authors | addons/gde_litenet/licenses/LiteNetLib.txt |", notices)
+        self.assertIn("| LiteNetLib.dll | LiteNetLib | 2.1.6 | MIT | Copyright (c) 2025 Ruslan Pyrch | addons/gde_litenet/licenses/LiteNetLib.txt |", notices)
         self.assertIn("| Friflo.Json.Burst.dll | Friflo.Json.Burst | 1.0.4 | LGPL-3.0-only |", notices)
+        self.assertIn(package_addons.LITENET_REV, notices)
         self.assertIn(package_addons.FRIFLO_APPROVAL, notices)
         self.assertIn("- addons/gde_fastnoise2/licenses/FastNoise2-LICENSE.txt", notices)
         self.assertIn("(EGP-0.1.0-addons-linux-x86_64)", notices)
@@ -211,8 +220,15 @@ class PackageAddonsChecks(unittest.TestCase):
         with self.assertRaisesRegex(PackagingError, "no license file in the prefix for Friflo.Json.Burst.dll"):
             self.run_package()
         (self.prefix / "addons/gde_friflo_ecs/managed/NOTICE.txt").write_bytes(b"Friflo.Json notice\n")
-        (self.feed / "litenetlib.2.1.5.nupkg").unlink()
-        with self.assertRaisesRegex(PackagingError, "no package in the managed feed contains LiteNetLib.dll"):
+        (self.prefix / "addons/gde_litenet/managed/Other.dll").write_bytes(b"unaccounted")
+        with self.assertRaisesRegex(PackagingError, "no package in the managed feed contains Other.dll"):
+            self.run_package()
+
+    def test_transport_requires_both_source_receipts_and_matching_bytes(self):
+        with self.assertRaisesRegex(PackagingError, "LiteNetLib source provenance"):
+            self.run_package(mutate=lambda addons: (addons / "gde_litenet/managed/litenetlib-provenance.json").unlink())
+        (self.prefix / "addons/gde_litenet/managed/LiteNetLib.dll").write_bytes(b"restore-only")
+        with self.assertRaisesRegex(PackagingError, "LiteNetLib source provenance"):
             self.run_package()
 
     def test_license_check_requires_gnu_texts_and_notices(self):

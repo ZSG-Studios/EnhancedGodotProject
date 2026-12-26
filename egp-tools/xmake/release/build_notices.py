@@ -147,7 +147,7 @@ for needle in ("https://github.com/friflo/Friflo.Json.Fliox", "https://www.nuget
     if needle not in body:
         sys.exit(f"addon notices do not name the LGPL source or license text: {needle}")
 body = re.sub(r"^# Third-party notices\n+EGP 0\.1\.0 addons \([^)]*\)\.", "The addon packages (Windows and Linux, each with debug and release builds).", body)
-for needle in ("Friflo.Engine.ECS", "Friflo.Json.Burst", "Friflo.Json.Fliox.Annotation", "K4os.Compression.LZ4", "LiteNetLib", "LiteEntitySystem", OWNER):
+for needle in ("Friflo.Engine.ECS", "Friflo.Json.Burst", "Friflo.Json.Fliox.Annotation", "K4os.Compression.LZ4", "LiteNetLib", "9a9308eb9c5ad7bbc23bb4f7d55948236b0393e6", "LiteEntitySystem", OWNER):
     if needle not in body:
         sys.exit(f"addon notices lack {needle}")
 parts.append(section("EGP addon packages - third-party components", body))

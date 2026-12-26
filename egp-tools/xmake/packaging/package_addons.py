@@ -34,7 +34,7 @@ import zipfile
 import zlib
 
 HERE = Path(__file__).resolve().parent
-DROP_NAMES = ("xmake-install-receipt.json", "xmake-shared-receipt.json", "friflo-provenance.json")
+DROP_NAMES = ("xmake-install-receipt.json", "xmake-shared-receipt.json", "friflo-provenance.json", "litenetlib-provenance.json")
 DROP_SUFFIXES = ("composed-profile.json", ".pdb", ".debug", ".dbg", ".snupkg")
 ARCH = {"linux": "x86_64", "windows": "x64"}
 NATIVE_SUFFIX = {"linux": ".so", "windows": ".dll"}
@@ -52,6 +52,10 @@ GNU = {"LICENSES/LGPL-3.0.txt": ("LGPL-3.0.txt", "e3a994d82e644b03a792a930f57400
 K4OS = {"file": "K4os.Compression.LZ4-LICENSE.txt", "version": "1.3.8", "commit": "f5a25b7d72e2e41550fe20662597169ff11c3b60",
         "repository": "https://github.com/MiloszKrajewski/K4os.Compression.LZ4",
         "sha256": "ef5a021fc2ae3658f4ad8d2526c87fb2cf394285f47abfb784cf73a27ffd9522"}
+LITENET_REV = "9a9308eb9c5ad7bbc23bb4f7d55948236b0393e6"
+LITENET_PROVENANCE = "addons/gde_litenet/managed/litenetlib-provenance.json"
+LITENET_LICENSE = "addons/gde_litenet/licenses/LiteNetLib.txt"
+LITENET_LICENSE_SHA = "b42a741bb8d524839a3d30c5e917352fe8b18930f3297466545affdf4c46bc76"
 FRIFLO_PROVENANCE = "addons/gde_friflo_ecs/managed/friflo-provenance.json"
 FRIFLO_ECS_LICENSE = "Friflo.Engine.ECS.LICENSE.txt"
 FRIFLO_JSON_NOTICE = "gde_friflo_ecs/managed/NOTICE.txt"
@@ -220,7 +224,11 @@ def assembly_rows(members, names, feed, provenance):
     for assembly, path in third_party(members):
         if "/managed/debug/" in path:
             continue  # the debug build of an assembly that has its row already
-        if assembly.startswith("Friflo."):
+        if assembly == "LiteNetLib.dll":
+            row = {"assembly": assembly, "package": "LiteNetLib", "version": "2.1.6", "license": "MIT",
+                   "copyright": "Copyright (c) 2025 Ruslan Pyrch", "revision": LITENET_REV,
+                   "license_files": [LITENET_LICENSE]}
+        elif assembly.startswith("Friflo."):
             if provenance is None:
                 raise PackagingError(f"{assembly} ships but the prefix has no {FRIFLO_PROVENANCE}")
             recorded = {a["file"]: a["sha256"] for a in provenance["assemblies"]}
@@ -278,7 +286,7 @@ def notices(version, label, rows, names, provenance):
           "The C# libraries that differ between the build modes ship twice, the release build in managed/ and the debug build in "
           "managed/debug/, under the same licenses.", "",
           "## Managed assemblies", "",
-          "| Assembly | Package (NuGet) | Version | License | Copyright | License file(s) |", "|---|---|---|---|---|---|"]
+          "| Assembly | Component | Version | License | Copyright | License file(s) |", "|---|---|---|---|---|---|"]
     md += ["| %s | %s | %s | %s | %s | %s |" % (r["assembly"], cell(r["package"]), cell(r["version"]), cell(r["license"]),
                                                 cell(r["copyright"]), "<br>".join(r["license_files"])) for r in rows]
     md.append("")
@@ -286,6 +294,8 @@ def notices(version, label, rows, names, provenance):
     if "K4os.Compression.LZ4" in packages:
         md.append(f"K4os.Compression.LZ4 license text: upstream LICENSE at tag {K4OS['version']} (commit {K4OS['commit']}), "
                   f"{K4OS['repository']}, sha256 {K4OS['sha256']}.")
+    if "LiteNetLib" in packages:
+        md.append(f"LiteNetLib.dll is built from https://github.com/RevenantX/LiteNetLib at {LITENET_REV}.")
     if "LiteEntitySystem" in packages:
         md.append("RefMagic.dll and LiteEntitySystemAnalyzer.dll ship in the LiteEntitySystem package and are covered by its Apache-2.0 license.")
         md.append("LiteEntitySystem.dll is built from the package's version of the source with changes by EGP; see "
@@ -365,6 +375,24 @@ def manifest(zip_name, platform, members):
     return (json.dumps(listing, indent=1) + "\n").encode("utf-8")
 
 
+def check_transport(prefix, files):
+    dll = "addons/gde_litenet/managed/LiteNetLib.dll"
+    if any(base(name).lower() == "litenetlib.dll" and name != dll for name in files):
+        raise PackagingError("unexpected LiteNetLib.dll location")
+    if dll not in files:
+        if "addons/gde_litenet/managed/GodotLiteNet.dll" in files:
+            raise PackagingError("GodotLiteNet requires LiteNetLib.dll")
+        return
+    if LITENET_LICENSE not in files:
+        raise PackagingError("no license file in the prefix for LiteNetLib.dll")
+    if sha(files[LITENET_LICENSE]) != LITENET_LICENSE_SHA:
+        raise PackagingError("LiteNetLib license differs from the pinned source")
+    receipt = prefix / LITENET_PROVENANCE
+    expected = {"revision": LITENET_REV, "sha256": sha(files[dll]), "license_sha256": LITENET_LICENSE_SHA}
+    if not receipt.is_file() or receipt.is_symlink() or json.loads(receipt.read_text(encoding="utf-8")) != expected:
+        raise PackagingError("missing or mismatched LiteNetLib source provenance")
+
+
 def read_provenance(prefix):
     path = prefix / FRIFLO_PROVENANCE
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
@@ -396,6 +424,7 @@ def package(prefix_release, prefix_debug, feed, platform, expect_natives, out, v
     collected, dropped = {}, []
     for mode, prefix in prefixes.items():
         collected[mode], gone = collect(prefix, platform, mode)
+        check_transport(prefix, collected[mode])
         dropped += [f"{mode}:{name}" for name in gone]
         native = natives(collected[mode], platform)
         if len(native) != expect_natives:
