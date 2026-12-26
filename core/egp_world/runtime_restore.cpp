@@ -62,6 +62,15 @@ std::unique_ptr<RestoredRuntime> RestoredRuntime::create(TypeRegistry &registry,
 void RestoredRuntime::fail() {
 	pool.reset();
 	physics.reset();
+	behavior.reset();
+}
+
+bool RestoredRuntime::attach_behavior(std::unique_ptr<BehaviorBatch> batch) {
+	if (!batch || !running() || behavior || dispatch != DispatchState::Ready || timer->begun() != timer->completed()) {
+		return false;
+	}
+	behavior = std::move(batch);
+	return true;
 }
 
 bool RestoredRuntime::attach_physics(std::unique_ptr<PhysicsParticipant> participant) {
@@ -114,6 +123,10 @@ bool RestoredRuntime::advance(FixedStep::Count elapsed) {
 				tags->prune_stale();
 			}
 			if (physics && !physics->commit(scene.world(), tick)) {
+				fail();
+				return false;
+			}
+			if (behavior && !behavior->tick()) {
 				fail();
 				return false;
 			}

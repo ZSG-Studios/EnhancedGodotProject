@@ -4,6 +4,7 @@
 #include "physics_participant.h"
 #include "runtime_tag_policy.h"
 #include "tick_schedule.h"
+#include "world_runtime.h"
 
 #include <cstddef>
 #include <memory>
@@ -49,6 +50,11 @@ public:
 	[[nodiscard]] bool advance(FixedStep::Count elapsed);
 
 private:
+	friend class RestoredSequence;
+	// The installer binds the entire batch to this restored World and clock.
+	// Ownership transfers even on refusal. Never reenter during dispatch.
+	[[nodiscard]] bool attach_behavior(std::unique_ptr<BehaviorBatch> batch);
+
 	explicit RestoredRuntime(TypeRegistry &registry) :
 			scene(registry) {}
 
@@ -56,11 +62,12 @@ private:
 	enum class DispatchState { Ready, Binding, Started };
 	DispatchState dispatch = DispatchState::Ready;
 
-	// Reverse destruction joins workers before releasing physics, while
+	// Reverse destruction joins workers before releasing physics and behavior, while
 	// the scene, clock and job dependencies are still alive.
 	std::unique_ptr<FixedStep> timer;
 	mutable CheckpointScene scene; // CheckpointScene only provides non-const accessors.
 	std::unique_ptr<SystemGraph> graph;
+	std::unique_ptr<BehaviorBatch> behavior;
 	std::unique_ptr<PhysicsParticipant> physics;
 	std::unique_ptr<Scheduler> pool;
 };
