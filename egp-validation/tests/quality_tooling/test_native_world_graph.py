@@ -58,7 +58,15 @@ LATER = (
     ("observers", "observers",
      CHANGE_STREAM + " read_frame system_graph world_runtime lifecycle",
      "read_frame component_validation change_stream"),
+    ("component_features", "component_features",
+     "sparse_tags type_registry step_timeline timers fixed_step component_store component_buffer field_migration",
+     "sparse_tag timeline component_buffer field_migration"),
+    ("component_switches", "component_switches",
+     CHANGE_STREAM + " structural_batch lifecycle system_graph world_runtime documents cell_lifecycle level_transition read_frame",
+     "switch_publication switch_store switch_frame switch_stream"),
 )
+LATER_ARCHIVE_TARGETS = {"observers", "component_features", "component_switches"}
+EXTRA_HEADERS = {"component_features": ("documents.h",), "component_switches": ("component_state.h",)}
 LUA_ENTRY = r'path\.join\((world|root),\s*"([^"]+)"\)'
 LUA_TARGET = r'^target\("([^"]+)"\)\s*\n(.*?)^target_end\(\)'
 CPP_INCLUDE = r'^\s*#\s*include\s*"([^"]+)"'
@@ -221,16 +229,18 @@ class NativeWorldGraphTests(unittest.TestCase):
         driver_path = (WORLD if suffix == "dedicated" else FIXTURES) / f"{driver}.cpp"
         implementations = [WORLD / f"{unit}.cpp" for unit in units.split()]
         self.assertRegex(body, r'\bset_kind\("binary"\)')
-        if suffix in {"mutations", "observers"}:
+        if suffix == "mutations" or suffix in LATER_ARCHIVE_TARGETS:
             self.assertEqual(re.findall(r"\bset_default\s*\(\s*(\w+)\s*\)", body), ["false"],
                              f"{target_name(suffix)} must stay non-default")
         files = self.entries(body, "add_files", [*implementations, driver_path])
         declared = [path.with_suffix(".h") for path in implementations]
+        declared.extend(WORLD / header for header in EXTRA_HEADERS.get(suffix, ()))
         self.entries(body, "add_headerfiles", declared)
         dependencies = re.findall(r'\badd_deps\s*\(\s*"([^"]+)"\s*\)', body)
         self.assertEqual(len(dependencies), len(re.findall(r"\badd_deps\s*\(", body)),
                          "expected literal standalone archive dependency")
         self.assertEqual(dependencies, ["egp-world"] if inherited else [])
+        self.assertFalse(set(files).intersection(inherited), "archive sources must not be compiled twice")
         headers = self.headers([*files, *inherited])
         self.assertTrue(set(declared) <= headers)
         for implementation in [*implementations, *inherited]:
@@ -260,7 +270,9 @@ class NativeWorldGraphTests(unittest.TestCase):
         for row in LATER:
             name = target_name(row[0])
             with self.subTest(target=name):
-                inherited = [WORLD / f"{unit}.cpp" for unit in BASE.split()] if row[0] == "observers" else []
+                inherited = ()
+                if row[0] in LATER_ARCHIVE_TARGETS:
+                    inherited = tuple(WORLD / f"{unit}.cpp" for unit in BASE.split())
                 self.binary(row, self.targets(row[0], [name])[name], inherited)
                 if graph(row[0]) not in included:
                     print(f"{name}: source closure checked, pending standalone root include", flush=True)

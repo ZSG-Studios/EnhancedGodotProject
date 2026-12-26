@@ -106,6 +106,29 @@ class WorldDriverContractTests(unittest.TestCase):
             with self.subTest(driver=driver):
                 self.assert_aggregate(driver, graph.source(graph.FIXTURES / f"{driver}.cpp"))
 
+    def test_component_feature_and_switch_headers_match_the_driver(self):
+        feature_drivers = {
+            "component_features": ("sparse_tag", "timeline", "component_buffer", "field_migration"),
+            "component_switches": ("switch_publication", "switch_store", "switch_frame", "switch_stream"),
+        }
+        graph_check = graph.NativeWorldGraphTests()
+        for driver, suites in feature_drivers.items():
+            with self.subTest(driver=driver):
+                self.assertEqual(SUITES[driver], suites, "required suite order")
+                graph_check.driver(graph.FIXTURES / f"{driver}.cpp", " ".join(suites))
+                for suite in suites:
+                    header = graph.FIXTURES / f"{suite}_cases.h"
+                    entries = re.findall(
+                        rf"(?m)^inline bool run_{suite}_cases\(\)\s*\{{",
+                        graph.cpp(header),
+                    )
+                    self.assertEqual(len(entries), 1, f"unique no-argument bool entry in {header}")
+                source = graph.source(graph.FIXTURES / f"{driver}.cpp")
+                include = f'#include "{suites[-1]}_cases.h"'
+                self.assertIn(include, source)
+                with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
+                    self.assert_aggregate(driver, source.replace(include, f"// {include}", 1))
+
     def test_headless_driver_returns_failure_for_any_check(self):
         checks = [
             f"!{name}()" for name in graph.HEADLESS_CHECKS
@@ -132,6 +155,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("transition", '{ "reservation", ::run_reservation_cases },'),
             ("mutations", 'const bool structural_passed = run_suite("structural", ::run_structural_cases);'),
             ("observers", 'const bool read_frame_passed = run_suite("read_frame", ::run_read_frame_cases);'),
+            ("component_features", 'const bool timeline_passed = run_suite("timeline", ::run_timeline_cases);'),
+            ("component_switches", 'const bool switch_store_passed = run_suite("switch_store", ::run_switch_store_cases);'),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")
             self.assertIn(entry, original)
@@ -171,6 +196,9 @@ class WorldDriverContractTests(unittest.TestCase):
             ("mutations", "change_stream_passed && scene_operation_passed", "scene_operation_passed"),
             ("observers", "return false;", "return true;"),
             ("observers", "native_world_observers: ", "native_world_mutations: "),
+            ("component_features", "component_buffer_passed && field_migration_passed", "component_buffer_passed"),
+            ("component_switches", "return false;", "return true;"),
+            ("component_switches", "native_world_component_switches: ", "native_world_component_features: "),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")
             self.assertIn(before, original)

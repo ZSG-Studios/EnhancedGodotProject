@@ -448,6 +448,25 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("read_frame", "component_validation", "change_stream"),
             ("world", "scheduler"),
         ),
+        "component_features": (
+            (
+                "sparse_tags", "type_registry", "step_timeline", "timers", "fixed_step",
+                "component_store", "component_buffer", "field_migration",
+            ),
+            ("sparse_tag", "timeline", "component_buffer", "field_migration"),
+            ("world", "scheduler"),
+        ),
+        "component_switches": (
+            (
+                "component_store", "type_registry", "component_snapshot", "checkpoint",
+                "structural_batch", "fixed_step", "lifecycle", "system_graph", "world_runtime",
+                "documents", "cell_lifecycle", "level_transition", "read_frame", "query",
+                "change_set", "state_delta", "change_stream",
+            ),
+            ("switch_publication", "switch_store", "switch_frame", "switch_stream"),
+            ("world", "scheduler"),
+        ),
+
     }
     ENTRY = r'path\.join\((world|root),\s*"([^"\r\n]+\.cpp)"\)'
 
@@ -456,6 +475,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def graph(self, suffix):
         return self.read(f"egp-tools/xmake/native_world_{suffix}.lua")
+
+
+    def graph_target(self, suffix):
+        return self.target(self.graph(suffix), f"egp-world-{suffix.replace('_', '-')}")
 
     def target(self, graph, name):
         bodies = re.findall(
@@ -510,7 +533,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     def test_new_targets_exact_compile_paths(self):
         for suffix in self.CONTRACTS:
             with self.subTest(target=suffix):
-                self.assert_sources(suffix, self.target(self.graph(suffix), f"egp-world-{suffix}"))
+                self.assert_sources(suffix, self.graph_target(suffix))
 
     def test_new_targets_exact_ordered_pass_markers(self):
         for suffix, (_, suites, _) in self.CONTRACTS.items():
@@ -528,7 +551,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def test_new_targets_reject_missing_duplicate_or_relocated_sources(self):
         for suffix, (units, _, _) in self.CONTRACTS.items():
-            body = self.target(self.graph(suffix), f"egp-world-{suffix}")
+            body = self.graph_target(suffix)
             entry = f'path.join(world, "{units[0]}.cpp"),'
             self.assertEqual(body.count(entry), 1)
             for replacement in ("", f"{entry}\n{entry}", f'path.join(root, "{units[0]}.cpp"),'):
@@ -548,6 +571,60 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ):
                 with self.subTest(target=suffix, defect=label), self.assertRaises(AssertionError):
                     self.assert_markers(suffix, changed)
+
+
+    def assert_compile_settings(self, body, *, binary):
+        declarations = {
+            "set_default": ["false"],
+            "set_languages": ['"cxx23"'],
+            "set_exceptions": ['"cxx"'],
+            "add_cxxflags": [
+                '"-pthread"',
+                '"/Zc:preprocessor", "/permissive-", "/utf-8", {tools = "cl"}',
+            ],
+            "set_runtimes": ['is_mode("debug") and "MDd" or "MD"'],
+            "add_ldflags": ['"-pthread"'] if binary else [],
+        }
+        for name, expected in declarations.items():
+            actual = re.findall(rf"^\s*{name}\(([^\n]*)\)\s*$", body, re.MULTILINE)
+            self.assertEqual(actual, expected, name)
+
+    def test_component_targets_and_archive_compile_settings(self):
+        archive_graph = self.read("egp-tools/xmake/native_world.lua")
+        archive = self.target(archive_graph, "egp-world")
+        self.assertRegex(archive, r"(?m)^\s*world_target\(\)$")
+        helper = re.search(r"(?ms)^local function world_target\(\)\n(.*?)^end$", archive_graph)
+        self.assertIsNotNone(helper)
+        self.assert_compile_settings(helper[1] + archive, binary=False)
+        for suffix in ("component_features", "component_switches"):
+            with self.subTest(target=suffix):
+                self.assert_compile_settings(self.graph_target(suffix), binary=True)
+
+    def test_component_targets_reject_missing_or_conflicting_flags(self):
+        for suffix in ("component_features", "component_switches"):
+            body = self.graph_target(suffix)
+            for old, replacement in (
+                ('set_languages("cxx23")', 'set_languages("cxx20")'),
+                ('set_exceptions("cxx")', ''),
+                ('add_cxxflags("-pthread")', 'add_cxxflags("-pthread", "-fno-exceptions")'),
+                ('add_ldflags("-pthread")', ''),
+                ('set_runtimes(is_mode("debug") and "MDd" or "MD")', 'set_runtimes("MT")'),
+            ):
+                with self.subTest(target=suffix, setting=old), self.assertRaises(AssertionError):
+                    self.assert_compile_settings(body.replace(old, replacement, 1), binary=True)
+
+    def test_component_drivers_require_all_fixture_wrappers(self):
+        for suffix in ("component_features", "component_switches"):
+            _, suites, _ = self.CONTRACTS[suffix]
+            driver = self.read(f"{self.FIXTURES}{suffix}.cpp")
+            headers = re.findall(r'(?m)^#include "([a-z_]+_cases\.h)"$', driver)
+            self.assertEqual(headers, [f"{suite}_cases.h" for suite in suites])
+            for suite, header in zip(suites, headers, strict=True):
+                with self.subTest(target=suffix, fixture=header):
+                    fixture = self.read(self.FIXTURES + header)
+                    wrappers = re.findall(r"(?m)^inline bool (run_[a-z_]+_cases)\(\)\s*\{", fixture)
+                    self.assertEqual(wrappers, [f"run_{suite}_cases"])
+
 
 if __name__ == "__main__":
     unittest.main()
