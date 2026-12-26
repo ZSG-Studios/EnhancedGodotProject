@@ -21,4 +21,4 @@ The existing `network-contracts` and `network-impairment` cases cover live UDP p
 - Exercise `LiteEntitySessionNode.StartServer` and `StartClient` over real UDP, including `SendPacket`, `SendPacketToServer`, `CustomPacketReceived`, player lifecycle callbacks, and teardown with a connected peer.
 - Cover the standalone `LiteNetLibTransport` behind `IBoxLNTransport` if there are consumers of that adapter. It has a separate implementation from `BoxLNSession`.
 - Confirm the intended `BoxLNSession.Host(maxPlayers: ...)` contract. The current declaration accepts the parameter, and the connection callback does not use it to cap admissions.
-- Check immediate `StartDirectLocal` restart one frame earlier than the normal reclamation assertion. Installed LiteEntitySystem emits an entity-removal warning if the old client is reset after destruction becomes visible and before the replica is removed from storage.
+- Check immediate `StartDirectLocal` restart one frame earlier than the normal reclamation assertion.

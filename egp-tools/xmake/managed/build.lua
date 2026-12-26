@@ -288,6 +288,16 @@ function addon(target, module)
             local args = {"--artifacts-path", path.join(c.out, "addon-intermediates", module), "-o", dest}
             if module == "litenet" then
                 build(c, module, path.join(src, "GodotLiteNet.csproj"), configuration, args)
+                -- install-addon takes LiteEntitySystem.dll from this build of the patched pinned sources,
+                -- not the package's. It is always the release build, as the package's is, and carries no
+                -- paths: the one addon zip needs the same bytes from the debug and the release prefix.
+                local vendor = path.join(c.out, "addon-source", "litenet-entity-system")
+                build(c, "litenet-entity-system",
+                    path.join(vendor, "LiteEntitySystem", "LiteEntitySystem.csproj"),
+                    "Release", {"-p:TargetFrameworks=net11.0", "-p:GeneratePackageOnBuild=false", "-p:DebugType=none",
+                        "-p:PathMap=" .. vendor .. "=/litenet", "-p:EnableSourceControlManagerQueries=false",
+                        "--artifacts-path", path.join(c.out, "addon-intermediates", "litenet-entity-system"),
+                        "-o", path.join(c.out, "addon-build", "litenet-entity-system")})
             elseif module == "friflo-ecs" then
                 local publish = {"publish", path.join(src, "upstream-patched/src/ECS/Friflo.Engine.ECS.csproj"), "-m:" .. tostring(c.jobs), "-c", configuration,
                     "-f", "net11.0", "-p:TargetFrameworks=net11.0", "-p:ContinuousIntegrationBuild=true",

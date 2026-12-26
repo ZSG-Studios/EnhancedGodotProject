@@ -137,6 +137,7 @@
     "addons/gde_litenet/bin/<plat>/<native:litenet:release>",
     "addons/gde_litenet/bin/gde_litenet.gdextension",
     "addons/gde_litenet/licenses/K4os.Compression.LZ4-LICENSE.txt",
+    "addons/gde_litenet/licenses/LiteEntitySystem.EGP-changes.txt",
     "addons/gde_litenet/licenses/LiteEntitySystem.NOTICE.txt",
     "addons/gde_litenet/licenses/LiteEntitySystem.txt",
     "addons/gde_litenet/licenses/LiteNetLib.txt",

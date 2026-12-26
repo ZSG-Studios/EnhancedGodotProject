@@ -1096,6 +1096,62 @@ def collect_tests(a):
     print(f"Source-generator tests: {totals['passed']}/{totals['total']} passed")
 
 
+# The LiteEntitySystem commit that EGP's patches and the addon's notice are written for.
+LITEENTITY_REV = "81d047aaa7c379983564cec9d07d435b54fb282b"
+
+
+def litenet_patch(a, gde):
+    """A fresh copy of the pinned LiteEntitySystem sources with EGP's patches; the submodule stays as pinned.
+
+    The addon takes the analyzer and the dependencies from the published package, but
+    LiteEntitySystem.dll only from the build of this copy (install_addon). Every way of losing the
+    patches on the road stops the build.
+    """
+    module = gde / "gde-litenet"
+    vendor = module / "LiteEntitySystem/LiteEntitySystem"
+    patches = sorted((module / "upstream-patches").glob("*.patch"))
+    if not patches:
+        raise RuntimeError(f"No LiteEntitySystem patches in {module / 'upstream-patches'}; the addon must not ship without them")
+    if not (vendor / "LiteEntitySystem.csproj").is_file():
+        raise RuntimeError(f"No LiteEntitySystem sources in {vendor}; check out the submodule")
+    packaged = re.findall(r'<PackageReference Include="LiteEntitySystem" Version="([^"]+)"',
+                          (module / "src/GodotLiteNet.csproj").read_text(encoding="utf-8-sig"))
+    pinned = re.findall(r"<Version>([^<]+)</Version>", (vendor / "LiteEntitySystem.csproj").read_text(encoding="utf-8-sig"))
+    if len(packaged) != 1 or packaged != pinned:
+        raise RuntimeError(f"LiteEntitySystem package {packaged} and pinned sources {pinned} differ: the patched "
+                           "build would replace the package's library with another version. Move both together.")
+    # The version text says nothing about a moved or edited submodule: check the commit and the files.
+    checkout = ["git", "-C", str(module / "LiteEntitySystem")]
+    head = subprocess.check_output(checkout + ["rev-parse", "HEAD"], text=True).strip()
+    edited = subprocess.check_output(checkout + ["status", "--porcelain", "--", "LiteEntitySystem"], text=True).strip()
+    if head != LITEENTITY_REV or edited:
+        raise RuntimeError(f"LiteEntitySystem must be the unchanged pinned commit {LITEENTITY_REV}; found {head}"
+                           f"{' with local changes: ' + edited[:300] if edited else ''}")
+    patched = a.out / "addon-source" / "litenet-entity-system"
+    if patched.exists():
+        shutil.rmtree(patched)
+    shutil.copytree(vendor, patched / "LiteEntitySystem", ignore=shutil.ignore_patterns("bin", "obj"))
+    # A Windows checkout has CRLF files (core.autocrlf), the patches are LF. LF on every host also gives every
+    # host the same source.
+    for path in patched.rglob("*"):
+        if path.suffix in (".cs", ".csproj"):
+            path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
+    # As for Friflo: the ceiling keeps git apply from finding the integration checkout around the copy,
+    # where it would skip the patch and report success.
+    env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(patched.parent))
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        env.pop(name, None)
+    for patch in patches:
+        before = tree_rows(patched)
+        process = subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--whitespace=nowarn", str(patch)],
+                                 cwd=patched, env=env, capture_output=True, text=True)
+        if process.returncode or tree_rows(patched) == before:
+            raise RuntimeError(f"EGP's LiteEntitySystem patch {patch.name} did not apply to the pinned sources. The "
+                               "library was probably updated: port the patch or show with "
+                               "gde-litenet/tests/entity-removal that upstream has fixed it. "
+                               f"git apply: {process.stderr.strip() or 'no file changed'}")
+
+
 def prepare_addon(a):
     gde = a.root / "egp-gde"
     firstparty = {"litenet": "gde-litenet/src/GodotLiteNet.csproj", "friflo-ecs": "gde-friflo-ecs/managed/GodotFrifloEcs.csproj", "friflo-ln-compat": "gde-friflo-ln-compat/src/FrifloLiteNet.csproj"}
@@ -1126,6 +1182,7 @@ def prepare_addon(a):
         snapshot(gde / "gde-friflo-ecs/managed", dst / "adapter")
     elif a.module == "litenet":
         snapshot(gde / "gde-litenet/src", dst)
+        litenet_patch(a, gde)
     elif a.module == "friflo-ln-compat":
         snapshot(gde / "gde-friflo-ln-compat/src", dst)
 
@@ -1136,7 +1193,10 @@ def install_addon(a):
     built = a.out / "addon-build" / a.module
     if a.module == "litenet":
         for name in ("GodotLiteNet", "LiteNetLib", "LiteEntitySystem", "RefMagic", "K4os.Compression.LZ4"):
-            copy(built / (name + ".dll"), addon / "managed" / (name + ".dll"))
+            # The package's LiteEntitySystem.dll lies in "built" too and must never be the one installed.
+            source = a.out / "addon-build/litenet-entity-system" if name == "LiteEntitySystem" else built
+            copy(source / (name + ".dll"), addon / "managed" / (name + ".dll"))
+        copy(a.root / "egp-gde/gde-litenet/upstream-patches/NOTICE-EGP.txt", addon / "licenses/LiteEntitySystem.EGP-changes.txt")
         copy(built / "analyzers/LiteEntitySystemAnalyzer.dll", addon / "analyzers/LiteEntitySystemAnalyzer.dll")
         copy(a.root / "egp-gde/gde-litenet/packaging/GodotLiteNet.References.props", addon / "GodotLiteNet.References.props")
         for src, dest in (("LiteNetLib/LICENSE.txt", "LiteNetLib.txt"), ("LiteEntitySystem/LICENSE", "LiteEntitySystem.txt"),

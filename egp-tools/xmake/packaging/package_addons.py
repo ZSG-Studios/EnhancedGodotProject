@@ -288,6 +288,8 @@ def notices(version, label, rows, names, provenance):
                   f"{K4OS['repository']}, sha256 {K4OS['sha256']}.")
     if "LiteEntitySystem" in packages:
         md.append("RefMagic.dll and LiteEntitySystemAnalyzer.dll ship in the LiteEntitySystem package and are covered by its Apache-2.0 license.")
+        md.append("LiteEntitySystem.dll is built from the package's version of the source with changes by EGP; see "
+                  "addons/gde_litenet/licenses/LiteEntitySystem.EGP-changes.txt.")
     md.append("")
     if any(r["assembly"].startswith("Friflo.") for r in rows):
         upstream = provenance["upstream"]
