@@ -45,6 +45,9 @@ public:
 	CellLifecycle *cells();
 	std::optional<WorldCheckpoint> capture() const;
 
+	// Borrow at a completed barrier only. Settle any staged replacement first.
+	const FixedStep *action_clock() const { return !pending && at_boundary() ? &clock : nullptr; }
+
 private:
 	friend class documents::AuthoringPublisher;
 	[[nodiscard]] Ticket prepare_for(const documents::AuthoringPublisher *owner, const documents::Draft &draft,
