@@ -1,14 +1,15 @@
 /*
- * Obstacle2d.h
+ * Obstacle.h
  * RVO2 Library
  *
- * Copyright 2008 University of North Carolina at Chapel Hill
+ * SPDX-FileCopyrightText: 2008 University of North Carolina at Chapel Hill
+ * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
  *
- *     http://www.apache.org/licenses/LICENSE-2.0
+ *     https://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -27,46 +28,54 @@
  * Chapel Hill, N.C. 27599-3175
  * United States of America
  *
- * <http://gamma.cs.unc.edu/RVO2/>
+ * <https://gamma.cs.unc.edu/RVO2/>
  */
 
-#ifndef RVO2D_OBSTACLE_H_
-#define RVO2D_OBSTACLE_H_
+// Modified for EGP navigation and simultaneous 2D and 3D use.
+
+#ifndef RVO_OBSTACLE_H_
+#define RVO_OBSTACLE_H_
 
 /**
- * \file       Obstacle2d.h
- * \brief      Contains the Obstacle class.
+ * @file  Obstacle2d.h
+ * @brief Declares the Obstacle2D class.
  */
+
+#include <cstddef>
+#include <cstdint>
 
 #include "Definitions.h"
 
 namespace RVO2D {
-	/**
-	 * \brief      Defines static obstacles in the simulation.
-	 */
-	class Obstacle2D {
-	public:
-		/**
-		 * \brief      Constructs a static obstacle instance.
-		 */
-		Obstacle2D();
+/**
+ * @brief Defines static obstacles in the simulation.
+ */
+class Obstacle2D {
+ public:
+  /**
+   * @brief Constructs a static obstacle instance.
+   */
+  Obstacle2D();
 
-		bool isConvex_;
-		Obstacle2D *nextObstacle_;
-		Vector2 point_;
-		Obstacle2D *prevObstacle_;
-		Vector2 unitDir_;
+  /**
+   * @brief Destroys this static obstacle instance.
+   */
+  ~Obstacle2D();
 
-		float height_ = 1.0;
-		float elevation_ = 0.0;
-		uint32_t avoidance_layers_ = 1;
+  Vector2 unitDir_;
+  Vector2 point_;
+  Obstacle2D *nextObstacle_;
+  Obstacle2D *prevObstacle_;
+  float elevation_ = 0.0F;
+  float height_ = 1.0F;
+  std::uint32_t avoidance_layers_ = 1U;
+  std::size_t id_;
+  bool isConvex_;
 
-		size_t id_;
+  friend class Agent2D;
+  friend class KdTree2D;
+  friend class RVOSimulator2D;
+};
+} /* namespace RVO2D */
 
-		friend class Agent2D;
-		friend class KdTree2D;
-		friend class RVOSimulator2D;
-	};
-}
-
-#endif /* RVO2D_OBSTACLE_H_ */
+#endif /* RVO_OBSTACLE_H_ */

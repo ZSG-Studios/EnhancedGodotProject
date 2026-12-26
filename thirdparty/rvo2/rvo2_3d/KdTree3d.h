@@ -2,7 +2,8 @@
  * KdTree.h
  * RVO2-3D Library
  *
- * Copyright 2008 University of North Carolina at Chapel Hill
+ * SPDX-FileCopyrightText: 2008 University of North Carolina at Chapel Hill
+ * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -29,12 +30,16 @@
  *
  * <https://gamma.cs.unc.edu/RVO2/>
  */
-/**
- * \file    KdTree.h
- * \brief   Contains the KdTree class.
- */
+
+// Modified for EGP navigation and simultaneous 2D and 3D use.
+
 #ifndef RVO3D_KD_TREE_H_
 #define RVO3D_KD_TREE_H_
+
+/**
+ * @file  KdTree3d.h
+ * @brief Contains the KdTree3D class.
+ */
 
 #include <cstddef>
 #include <vector>
@@ -42,79 +47,118 @@
 #include "Vector3.h"
 
 namespace RVO3D {
-	class Agent3D;
-	class RVOSimulator3D;
+class Agent3D;
+class RVOSimulator3D;
 
-	/**
-	 * \brief   Defines <i>k</i>d-trees for agents in the simulation.
-	 */
-	class KdTree3D {
-	public:
-		/**
-		 * \brief   Defines an agent <i>k</i>d-tree node.
-		 */
-		class AgentTreeNode3D {
-		public:
-			/**
-			 * \brief   The beginning node number.
-			 */
-			size_t begin;
+/**
+ * @brief Defines a k-D tree for agents in the simulation.
+ */
+class KdTree3D {
+ public:
+  /**
+   * @brief Defines an agent k-D tree node.
+   */
+  class AgentTreeNode {
+   public:
+    /**
+     * @brief Constructs an agent k-D tree node.
+     */
+    AgentTreeNode();
 
-			/**
-			 * \brief   The ending node number.
-			 */
-			size_t end;
+    /**
+     * @brief The beginning node number.
+     */
+    std::size_t begin;
 
-			/**
-			 * \brief   The left node number.
-			 */
-			size_t left;
+    /**
+     * @brief The ending node number.
+     */
+    std::size_t end;
 
-			/**
-			 * \brief   The right node number.
-			 */
-			size_t right;
+    /**
+     * @brief The left node number.
+     */
+    std::size_t left;
 
-			/**
-			 * \brief   The maximum coordinates.
-			 */
-			Vector3 maxCoord;
+    /**
+     * @brief The right node number.
+     */
+    std::size_t right;
 
-			/**
-			 * \brief   The minimum coordinates.
-			 */
-			Vector3 minCoord;
-		};
+    /**
+     * @brief The maximum coordinates.
+     */
+    Vector3 maxCoord;
 
-		/**
-		 * \brief   Constructs a <i>k</i>d-tree instance.
-		 * \param   sim  The simulator instance.
-		 */
-		explicit KdTree3D(RVOSimulator3D *sim);
+    /**
+     * @brief The minimum coordinates.
+     */
+    Vector3 minCoord;
+  };
+  using AgentTreeNode3D = AgentTreeNode;
 
-		/**
-		 * \brief   Builds an agent <i>k</i>d-tree.
-		 */
-		void buildAgentTree(std::vector<Agent3D *> agents);
+  /**
+   * @brief     Constructs a k-D tree instance.
+   * @param[in] sim The simulator instance.
+   */
+  explicit KdTree3D(RVOSimulator3D *sim);
 
-		void buildAgentTreeRecursive(size_t begin, size_t end, size_t node);
+  /**
+   * @brief Destroys this k-D tree instance.
+   */
+  ~KdTree3D();
 
-		/**
-		 * \brief   Computes the agent neighbors of the specified agent.
-		 * \param   agent    A pointer to the agent for which agent neighbors are to be computed.
-		 * \param   rangeSq  The squared range around the agent.
-		 */
-		void computeAgentNeighbors(Agent3D *agent, float rangeSq) const;
+  /**
+   * @brief Builds an agent k-D tree.
+   */
+  void buildAgentTree(std::vector<Agent3D *> agents);
 
-		void queryAgentTreeRecursive(Agent3D *agent, float &rangeSq, size_t node) const;
+  /**
+   * @brief     Recursive function to build a k-D tree.
+   * @param[in] begin The beginning k-D tree node.
+   * @param[in] end   The ending k-D tree node.
+   * @param[in] node  The current k-D tree node.
+   */
+  void buildAgentTreeRecursive(std::size_t begin, std::size_t end,
+                               std::size_t node);
 
-		std::vector<Agent3D *> agents_;
-		std::vector<AgentTreeNode3D> agentTree_;
-		RVOSimulator3D *sim_;
+  /**
+   * @brief     Computes the agent neighbors of the specified agent.
+   * @param[in] agent   A pointer to the agent for which agent neighbors are to
+   *                    be computed.
+   * @param[in] rangeSq The squared range around the agent.
+   */
+  void computeAgentNeighbors(Agent3D *agent, float rangeSq) const;
 
-		friend class Agent3D;
-		friend class RVOSimulator3D;
-	};
-}
+  /**
+   * @brief         Recursive function to compute the neighbors of the specified
+   *                agent.
+   * @param[in]     agent   A pointer to the agent for which neighbors are to be
+   *                        computed.
+   * @param[in,out] rangeSq The squared range around the agent.
+   * @param[in]     node    The current k-D tree node.
+   */
+
+  void queryAgentTreeRecursive(Agent3D *agent,
+                               float &rangeSq, /* NOLINT(runtime/references) */
+                               std::size_t node) const;
+
+ private:
+  /* Not implemented. */
+  KdTree3D(const KdTree3D &other);
+
+  /* Not implemented. */
+  KdTree3D &operator=(const KdTree3D &other);
+
+ public:
+
+  std::vector<Agent3D *> agents_;
+  std::vector<AgentTreeNode> agentTree_;
+  RVOSimulator3D *sim_;
+
+  friend class Agent3D;
+  friend class RVOSimulator3D;
+};
+} /* namespace RVO3D */
 
 #endif /* RVO3D_KD_TREE_H_ */

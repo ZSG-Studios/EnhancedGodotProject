@@ -1,14 +1,15 @@
 /*
- * KdTree2d.cpp
+ * KdTree.cc
  * RVO2 Library
  *
- * Copyright 2008 University of North Carolina at Chapel Hill
+ * SPDX-FileCopyrightText: 2008 University of North Carolina at Chapel Hill
+ * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
  *
- *     http://www.apache.org/licenses/LICENSE-2.0
+ *     https://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -27,331 +28,407 @@
  * Chapel Hill, N.C. 27599-3175
  * United States of America
  *
- * <http://gamma.cs.unc.edu/RVO2/>
+ * <https://gamma.cs.unc.edu/RVO2/>
+ */
+
+// Modified for EGP navigation and simultaneous 2D and 3D use.
+
+/**
+ * @file  KdTree2d.cpp
+ * @brief Defines the KdTree2D class.
  */
 
 #include "KdTree2d.h"
 
+#include <algorithm>
+#include <utility>
+
 #include "Agent2d.h"
-#include "RVOSimulator2d.h"
 #include "Obstacle2d.h"
+#include "RVOSimulator2d.h"
+#include "Vector2.h"
 
 namespace RVO2D {
-	KdTree2D::KdTree2D(RVOSimulator2D *sim) : obstacleTree_(NULL), sim_(sim) { }
+namespace {
+/**
+ * @relates KdTree2D
+ * @brief   The maximum k-D tree node leaf size.
+ */
+const std::size_t RVO_MAX_LEAF_SIZE = 10U;
+} /* namespace */
 
-	KdTree2D::~KdTree2D()
-	{
-		deleteObstacleTree(obstacleTree_);
-	}
+KdTree2D::AgentTreeNode::AgentTreeNode()
+    : begin(0U),
+      end(0U),
+      left(0U),
+      right(0U),
+      maxX(0.0F),
+      maxY(0.0F),
+      minX(0.0F),
+      minY(0.0F) {}
 
-	void KdTree2D::buildAgentTree(std::vector<Agent2D *> agents)
-	{
-		agents_.swap(agents);
+KdTree2D::ObstacleTreeNode::ObstacleTreeNode()
+    : obstacle(NULL), left(NULL), right(NULL) {}
 
-		if (!agents_.empty()) {
-			agentTree_.resize(2 * agents_.size() - 1);
-			buildAgentTreeRecursive(0, agents_.size(), 0);
-		}
-	}
+KdTree2D::ObstacleTreeNode::~ObstacleTreeNode() {}
 
-	void KdTree2D::buildAgentTreeRecursive(size_t begin, size_t end, size_t node)
-	{
-		agentTree_[node].begin = begin;
-		agentTree_[node].end = end;
-		agentTree_[node].minX = agentTree_[node].maxX = agents_[begin]->position_.x();
-		agentTree_[node].minY = agentTree_[node].maxY = agents_[begin]->position_.y();
+KdTree2D::KdTree2D(RVOSimulator2D *simulator)
+    : obstacleTree_(NULL), sim_(simulator) {}
 
-		for (size_t i = begin + 1; i < end; ++i) {
-			agentTree_[node].maxX = std::max(agentTree_[node].maxX, agents_[i]->position_.x());
-			agentTree_[node].minX = std::min(agentTree_[node].minX, agents_[i]->position_.x());
-			agentTree_[node].maxY = std::max(agentTree_[node].maxY, agents_[i]->position_.y());
-			agentTree_[node].minY = std::min(agentTree_[node].minY, agents_[i]->position_.y());
-		}
+KdTree2D::~KdTree2D() { deleteObstacleTree(obstacleTree_); }
 
-		if (end - begin > MAX_LEAF_SIZE) {
-			/* No leaf node. */
-			const bool isVertical = (agentTree_[node].maxX - agentTree_[node].minX > agentTree_[node].maxY - agentTree_[node].minY);
-			const float splitValue = (isVertical ? 0.5f * (agentTree_[node].maxX + agentTree_[node].minX) : 0.5f * (agentTree_[node].maxY + agentTree_[node].minY));
-
-			size_t left = begin;
-			size_t right = end;
-
-			while (left < right) {
-				while (left < right && (isVertical ? agents_[left]->position_.x() : agents_[left]->position_.y()) < splitValue) {
-					++left;
-				}
-
-				while (right > left && (isVertical ? agents_[right - 1]->position_.x() : agents_[right - 1]->position_.y()) >= splitValue) {
-					--right;
-				}
-
-				if (left < right) {
-					std::swap(agents_[left], agents_[right - 1]);
-					++left;
-					--right;
-				}
-			}
-
-			if (left == begin) {
-				++left;
-				++right;
-			}
-
-			agentTree_[node].left = node + 1;
-			agentTree_[node].right = node + 2 * (left - begin);
-
-			buildAgentTreeRecursive(begin, left, agentTree_[node].left);
-			buildAgentTreeRecursive(left, end, agentTree_[node].right);
-		}
-	}
-
-	void KdTree2D::buildObstacleTree(std::vector<Obstacle2D *> obstacles)
-	{
-		deleteObstacleTree(obstacleTree_);
-
-		obstacleTree_ = buildObstacleTreeRecursive(obstacles);
-	}
-
-
-	KdTree2D::ObstacleTreeNode *KdTree2D::buildObstacleTreeRecursive(const std::vector<Obstacle2D *> &obstacles)
-	{
-		if (obstacles.empty()) {
-			return NULL;
-		}
-		else {
-			ObstacleTreeNode *const node = new ObstacleTreeNode;
-
-			size_t optimalSplit = 0;
-			size_t minLeft = obstacles.size();
-			size_t minRight = obstacles.size();
-
-			for (size_t i = 0; i < obstacles.size(); ++i) {
-				size_t leftSize = 0;
-				size_t rightSize = 0;
-
-				const Obstacle2D *const obstacleI1 = obstacles[i];
-				const Obstacle2D *const obstacleI2 = obstacleI1->nextObstacle_;
-
-				/* Compute optimal split node. */
-				for (size_t j = 0; j < obstacles.size(); ++j) {
-					if (i == j) {
-						continue;
-					}
-
-					const Obstacle2D *const obstacleJ1 = obstacles[j];
-					const Obstacle2D *const obstacleJ2 = obstacleJ1->nextObstacle_;
-
-					const float j1LeftOfI = leftOf(obstacleI1->point_, obstacleI2->point_, obstacleJ1->point_);
-					const float j2LeftOfI = leftOf(obstacleI1->point_, obstacleI2->point_, obstacleJ2->point_);
-
-					if (j1LeftOfI >= -RVO_EPSILON && j2LeftOfI >= -RVO_EPSILON) {
-						++leftSize;
-					}
-					else if (j1LeftOfI <= RVO_EPSILON && j2LeftOfI <= RVO_EPSILON) {
-						++rightSize;
-					}
-					else {
-						++leftSize;
-						++rightSize;
-					}
-
-					if (std::make_pair(std::max(leftSize, rightSize), std::min(leftSize, rightSize)) >= std::make_pair(std::max(minLeft, minRight), std::min(minLeft, minRight))) {
-						break;
-					}
-				}
-
-				if (std::make_pair(std::max(leftSize, rightSize), std::min(leftSize, rightSize)) < std::make_pair(std::max(minLeft, minRight), std::min(minLeft, minRight))) {
-					minLeft = leftSize;
-					minRight = rightSize;
-					optimalSplit = i;
-				}
-			}
-
-			/* Build split node. */
-			std::vector<Obstacle2D *> leftObstacles(minLeft);
-			std::vector<Obstacle2D *> rightObstacles(minRight);
-
-			size_t leftCounter = 0;
-			size_t rightCounter = 0;
-			const size_t i = optimalSplit;
-
-			const Obstacle2D *const obstacleI1 = obstacles[i];
-			const Obstacle2D *const obstacleI2 = obstacleI1->nextObstacle_;
-
-			for (size_t j = 0; j < obstacles.size(); ++j) {
-				if (i == j) {
-					continue;
-				}
-
-				Obstacle2D *const obstacleJ1 = obstacles[j];
-				Obstacle2D *const obstacleJ2 = obstacleJ1->nextObstacle_;
-
-				const float j1LeftOfI = leftOf(obstacleI1->point_, obstacleI2->point_, obstacleJ1->point_);
-				const float j2LeftOfI = leftOf(obstacleI1->point_, obstacleI2->point_, obstacleJ2->point_);
-
-				if (j1LeftOfI >= -RVO_EPSILON && j2LeftOfI >= -RVO_EPSILON) {
-					leftObstacles[leftCounter++] = obstacles[j];
-				}
-				else if (j1LeftOfI <= RVO_EPSILON && j2LeftOfI <= RVO_EPSILON) {
-					rightObstacles[rightCounter++] = obstacles[j];
-				}
-				else {
-					/* Split obstacle j. */
-					const float t = det(obstacleI2->point_ - obstacleI1->point_, obstacleJ1->point_ - obstacleI1->point_) / det(obstacleI2->point_ - obstacleI1->point_, obstacleJ1->point_ - obstacleJ2->point_);
-
-					const Vector2 splitpoint = obstacleJ1->point_ + t * (obstacleJ2->point_ - obstacleJ1->point_);
-
-					Obstacle2D *const newObstacle = new Obstacle2D();
-					newObstacle->point_ = splitpoint;
-					newObstacle->prevObstacle_ = obstacleJ1;
-					newObstacle->nextObstacle_ = obstacleJ2;
-					newObstacle->isConvex_ = true;
-					newObstacle->unitDir_ = obstacleJ1->unitDir_;
-
-					newObstacle->id_ = sim_->obstacles_.size();
-
-					sim_->obstacles_.push_back(newObstacle);
-
-					obstacleJ1->nextObstacle_ = newObstacle;
-					obstacleJ2->prevObstacle_ = newObstacle;
-
-					if (j1LeftOfI > 0.0f) {
-						leftObstacles[leftCounter++] = obstacleJ1;
-						rightObstacles[rightCounter++] = newObstacle;
-					}
-					else {
-						rightObstacles[rightCounter++] = obstacleJ1;
-						leftObstacles[leftCounter++] = newObstacle;
-					}
-				}
-			}
-
-			node->obstacle = obstacleI1;
-			node->left = buildObstacleTreeRecursive(leftObstacles);
-			node->right = buildObstacleTreeRecursive(rightObstacles);
-			return node;
-		}
-	}
-
-	void KdTree2D::computeAgentNeighbors(Agent2D *agent, float &rangeSq) const
-	{
-		queryAgentTreeRecursive(agent, rangeSq, 0);
-	}
-
-	void KdTree2D::computeObstacleNeighbors(Agent2D *agent, float rangeSq) const
-	{
-		queryObstacleTreeRecursive(agent, rangeSq, obstacleTree_);
-	}
-
-	void KdTree2D::deleteObstacleTree(ObstacleTreeNode *node)
-	{
-		if (node != NULL) {
-			deleteObstacleTree(node->left);
-			deleteObstacleTree(node->right);
-			delete node;
-		}
-	}
-
-	void KdTree2D::queryAgentTreeRecursive(Agent2D *agent, float &rangeSq, size_t node) const
-	{
-		if (agentTree_[node].end - agentTree_[node].begin <= MAX_LEAF_SIZE) {
-			for (size_t i = agentTree_[node].begin; i < agentTree_[node].end; ++i) {
-				agent->insertAgentNeighbor(agents_[i], rangeSq);
-			}
-		}
-		else {
-			const float distSqLeft = sqr(std::max(0.0f, agentTree_[agentTree_[node].left].minX - agent->position_.x())) + sqr(std::max(0.0f, agent->position_.x() - agentTree_[agentTree_[node].left].maxX)) + sqr(std::max(0.0f, agentTree_[agentTree_[node].left].minY - agent->position_.y())) + sqr(std::max(0.0f, agent->position_.y() - agentTree_[agentTree_[node].left].maxY));
-
-			const float distSqRight = sqr(std::max(0.0f, agentTree_[agentTree_[node].right].minX - agent->position_.x())) + sqr(std::max(0.0f, agent->position_.x() - agentTree_[agentTree_[node].right].maxX)) + sqr(std::max(0.0f, agentTree_[agentTree_[node].right].minY - agent->position_.y())) + sqr(std::max(0.0f, agent->position_.y() - agentTree_[agentTree_[node].right].maxY));
-
-			if (distSqLeft < distSqRight) {
-				if (distSqLeft < rangeSq) {
-					queryAgentTreeRecursive(agent, rangeSq, agentTree_[node].left);
-
-					if (distSqRight < rangeSq) {
-						queryAgentTreeRecursive(agent, rangeSq, agentTree_[node].right);
-					}
-				}
-			}
-			else {
-				if (distSqRight < rangeSq) {
-					queryAgentTreeRecursive(agent, rangeSq, agentTree_[node].right);
-
-					if (distSqLeft < rangeSq) {
-						queryAgentTreeRecursive(agent, rangeSq, agentTree_[node].left);
-					}
-				}
-			}
-
-		}
-	}
-
-	void KdTree2D::queryObstacleTreeRecursive(Agent2D *agent, float rangeSq, const ObstacleTreeNode *node) const
-	{
-		if (node == NULL) {
-			return;
-		}
-		else {
-			const Obstacle2D *const obstacle1 = node->obstacle;
-			const Obstacle2D *const obstacle2 = obstacle1->nextObstacle_;
-
-			const float agentLeftOfLine = leftOf(obstacle1->point_, obstacle2->point_, agent->position_);
-
-			queryObstacleTreeRecursive(agent, rangeSq, (agentLeftOfLine >= 0.0f ? node->left : node->right));
-
-			const float distSqLine = sqr(agentLeftOfLine) / absSq(obstacle2->point_ - obstacle1->point_);
-
-			if (distSqLine < rangeSq) {
-				if (agentLeftOfLine < 0.0f) {
-					/*
-					 * Try obstacle at this node only if agent is on right side of
-					 * obstacle (and can see obstacle).
-					 */
-					agent->insertObstacleNeighbor(node->obstacle, rangeSq);
-				}
-
-				/* Try other side of line. */
-				queryObstacleTreeRecursive(agent, rangeSq, (agentLeftOfLine >= 0.0f ? node->right : node->left));
-
-			}
-		}
-	}
-
-	bool KdTree2D::queryVisibility(const Vector2 &q1, const Vector2 &q2, float radius) const
-	{
-		return queryVisibilityRecursive(q1, q2, radius, obstacleTree_);
-	}
-
-	bool KdTree2D::queryVisibilityRecursive(const Vector2 &q1, const Vector2 &q2, float radius, const ObstacleTreeNode *node) const
-	{
-		if (node == NULL) {
-			return true;
-		}
-		else {
-			const Obstacle2D *const obstacle1 = node->obstacle;
-			const Obstacle2D *const obstacle2 = obstacle1->nextObstacle_;
-
-			const float q1LeftOfI = leftOf(obstacle1->point_, obstacle2->point_, q1);
-			const float q2LeftOfI = leftOf(obstacle1->point_, obstacle2->point_, q2);
-			const float invLengthI = 1.0f / absSq(obstacle2->point_ - obstacle1->point_);
-
-			if (q1LeftOfI >= 0.0f && q2LeftOfI >= 0.0f) {
-				return queryVisibilityRecursive(q1, q2, radius, node->left) && ((sqr(q1LeftOfI) * invLengthI >= sqr(radius) && sqr(q2LeftOfI) * invLengthI >= sqr(radius)) || queryVisibilityRecursive(q1, q2, radius, node->right));
-			}
-			else if (q1LeftOfI <= 0.0f && q2LeftOfI <= 0.0f) {
-				return queryVisibilityRecursive(q1, q2, radius, node->right) && ((sqr(q1LeftOfI) * invLengthI >= sqr(radius) && sqr(q2LeftOfI) * invLengthI >= sqr(radius)) || queryVisibilityRecursive(q1, q2, radius, node->left));
-			}
-			else if (q1LeftOfI >= 0.0f && q2LeftOfI <= 0.0f) {
-				/* One can see through obstacle from left to right. */
-				return queryVisibilityRecursive(q1, q2, radius, node->left) && queryVisibilityRecursive(q1, q2, radius, node->right);
-			}
-			else {
-				const float point1LeftOfQ = leftOf(q1, q2, obstacle1->point_);
-				const float point2LeftOfQ = leftOf(q1, q2, obstacle2->point_);
-				const float invLengthQ = 1.0f / absSq(q2 - q1);
-
-				return (point1LeftOfQ * point2LeftOfQ >= 0.0f && sqr(point1LeftOfQ) * invLengthQ > sqr(radius) && sqr(point2LeftOfQ) * invLengthQ > sqr(radius) && queryVisibilityRecursive(q1, q2, radius, node->left) && queryVisibilityRecursive(q1, q2, radius, node->right));
-			}
-		}
-	}
+void KdTree2D::buildAgentTree(std::vector<Agent2D *> agents) {
+  // Navigation owns the agents and may replace the list without changing its size.
+  agents_.swap(agents);
+  if (!agents_.empty()) {
+    agentTree_.resize(2U * agents_.size() - 1U);
+    buildAgentTreeRecursive(0U, agents_.size(), 0U);
+  }
 }
+
+void KdTree2D::buildAgentTreeRecursive(std::size_t begin, std::size_t end,
+                                     std::size_t node) {
+  agentTree_[node].begin = begin;
+  agentTree_[node].end = end;
+  agentTree_[node].minX = agentTree_[node].maxX = agents_[begin]->position_.x();
+  agentTree_[node].minY = agentTree_[node].maxY = agents_[begin]->position_.y();
+
+  for (std::size_t i = begin + 1U; i < end; ++i) {
+    agentTree_[node].maxX =
+        std::max(agentTree_[node].maxX, agents_[i]->position_.x());
+    agentTree_[node].minX =
+        std::min(agentTree_[node].minX, agents_[i]->position_.x());
+    agentTree_[node].maxY =
+        std::max(agentTree_[node].maxY, agents_[i]->position_.y());
+    agentTree_[node].minY =
+        std::min(agentTree_[node].minY, agents_[i]->position_.y());
+  }
+
+  if (end - begin > RVO_MAX_LEAF_SIZE) {
+    /* No leaf node. */
+    const bool isVertical = agentTree_[node].maxX - agentTree_[node].minX >
+                            agentTree_[node].maxY - agentTree_[node].minY;
+    const float splitValue =
+        0.5F * (isVertical ? agentTree_[node].maxX + agentTree_[node].minX
+                           : agentTree_[node].maxY + agentTree_[node].minY);
+
+    std::size_t left = begin;
+    std::size_t right = end;
+
+    while (left < right) {
+      while (left < right &&
+             (isVertical ? agents_[left]->position_.x()
+                         : agents_[left]->position_.y()) < splitValue) {
+        ++left;
+      }
+
+      while (right > left &&
+             (isVertical ? agents_[right - 1U]->position_.x()
+                         : agents_[right - 1U]->position_.y()) >= splitValue) {
+        --right;
+      }
+
+      if (left < right) {
+        std::swap(agents_[left], agents_[right - 1U]);
+        ++left;
+        --right;
+      }
+    }
+
+    if (left == begin) {
+      ++left;
+    }
+
+    agentTree_[node].left = node + 1U;
+    agentTree_[node].right = node + 2U * (left - begin);
+
+    buildAgentTreeRecursive(begin, left, agentTree_[node].left);
+    buildAgentTreeRecursive(left, end, agentTree_[node].right);
+  }
+}
+
+void KdTree2D::buildObstacleTree(std::vector<Obstacle2D *> obstacles) {
+  deleteObstacleTree(obstacleTree_);
+
+  obstacleTree_ = buildObstacleTreeRecursive(obstacles);
+}
+
+KdTree2D::ObstacleTreeNode *KdTree2D::buildObstacleTreeRecursive(
+    const std::vector<Obstacle2D *> &obstacles) {
+  if (!obstacles.empty()) {
+    ObstacleTreeNode *const node = new ObstacleTreeNode();
+
+    std::size_t optimalSplit = 0U;
+    std::size_t minLeft = obstacles.size();
+    std::size_t minRight = obstacles.size();
+
+    for (std::size_t i = 0U; i < obstacles.size(); ++i) {
+      std::size_t leftSize = 0U;
+      std::size_t rightSize = 0U;
+
+      const Obstacle2D *const obstacleI1 = obstacles[i];
+      const Obstacle2D *const obstacleI2 = obstacleI1->nextObstacle_;
+
+      /* Compute optimal split node. */
+      for (std::size_t j = 0U; j < obstacles.size(); ++j) {
+        if (i != j) {
+          const Obstacle2D *const obstacleJ1 = obstacles[j];
+          const Obstacle2D *const obstacleJ2 = obstacleJ1->nextObstacle_;
+
+          const float j1LeftOfI = leftOf(obstacleI1->point_, obstacleI2->point_,
+                                         obstacleJ1->point_);
+          const float j2LeftOfI = leftOf(obstacleI1->point_, obstacleI2->point_,
+                                         obstacleJ2->point_);
+
+          if (j1LeftOfI >= -RVO_EPSILON && j2LeftOfI >= -RVO_EPSILON) {
+            ++leftSize;
+          } else if (j1LeftOfI <= RVO_EPSILON && j2LeftOfI <= RVO_EPSILON) {
+            ++rightSize;
+          } else {
+            ++leftSize;
+            ++rightSize;
+          }
+
+          if (std::make_pair(std::max(leftSize, rightSize),
+                             std::min(leftSize, rightSize)) >=
+              std::make_pair(std::max(minLeft, minRight),
+                             std::min(minLeft, minRight))) {
+            break;
+          }
+        }
+      }
+
+      if (std::make_pair(std::max(leftSize, rightSize),
+                         std::min(leftSize, rightSize)) <
+          std::make_pair(std::max(minLeft, minRight),
+                         std::min(minLeft, minRight))) {
+        minLeft = leftSize;
+        minRight = rightSize;
+        optimalSplit = i;
+      }
+    }
+
+    /* Build split node. */
+    std::vector<Obstacle2D *> leftObstacles(minLeft);
+    std::vector<Obstacle2D *> rightObstacles(minRight);
+
+    std::size_t leftCounter = 0U;
+    std::size_t rightCounter = 0U;
+    const std::size_t i = optimalSplit;
+
+    const Obstacle2D *const obstacleI1 = obstacles[i];
+    const Obstacle2D *const obstacleI2 = obstacleI1->nextObstacle_;
+
+    for (std::size_t j = 0U; j < obstacles.size(); ++j) {
+      if (i != j) {
+        Obstacle2D *const obstacleJ1 = obstacles[j];
+        Obstacle2D *const obstacleJ2 = obstacleJ1->nextObstacle_;
+
+        const float j1LeftOfI =
+            leftOf(obstacleI1->point_, obstacleI2->point_, obstacleJ1->point_);
+        const float j2LeftOfI =
+            leftOf(obstacleI1->point_, obstacleI2->point_, obstacleJ2->point_);
+
+        if (j1LeftOfI >= -RVO_EPSILON && j2LeftOfI >= -RVO_EPSILON) {
+          leftObstacles[leftCounter++] = obstacles[j];
+        } else if (j1LeftOfI <= RVO_EPSILON && j2LeftOfI <= RVO_EPSILON) {
+          rightObstacles[rightCounter++] = obstacles[j];
+        } else {
+          /* Split obstacle j. */
+          const float t = det(obstacleI2->point_ - obstacleI1->point_,
+                              obstacleJ1->point_ - obstacleI1->point_) /
+                          det(obstacleI2->point_ - obstacleI1->point_,
+                              obstacleJ1->point_ - obstacleJ2->point_);
+
+          const Vector2 splitPoint =
+              obstacleJ1->point_ +
+              t * (obstacleJ2->point_ - obstacleJ1->point_);
+
+          Obstacle2D *const newObstacle = new Obstacle2D();
+          newObstacle->unitDir_ = obstacleJ1->unitDir_;
+          newObstacle->point_ = splitPoint;
+          newObstacle->nextObstacle_ = obstacleJ2;
+          newObstacle->prevObstacle_ = obstacleJ1;
+          newObstacle->id_ = sim_->obstacles_.size();
+          newObstacle->isConvex_ = true;
+          newObstacle->height_ = obstacleJ1->height_;
+          newObstacle->elevation_ = obstacleJ1->elevation_;
+          newObstacle->avoidance_layers_ = obstacleJ2->avoidance_layers_;
+          sim_->obstacles_.push_back(newObstacle);
+
+          obstacleJ1->nextObstacle_ = newObstacle;
+          obstacleJ2->prevObstacle_ = newObstacle;
+
+          if (j1LeftOfI > 0.0F) {
+            leftObstacles[leftCounter++] = obstacleJ1;
+            rightObstacles[rightCounter++] = newObstacle;
+          } else {
+            rightObstacles[rightCounter++] = obstacleJ1;
+            leftObstacles[leftCounter++] = newObstacle;
+          }
+        }
+      }
+    }
+
+    node->obstacle = obstacleI1;
+    node->left = buildObstacleTreeRecursive(leftObstacles);
+    node->right = buildObstacleTreeRecursive(rightObstacles);
+
+    return node;
+  }
+
+  return NULL;
+}
+
+void KdTree2D::computeAgentNeighbors(Agent2D *agent, float &rangeSq) const {
+  if (!agents_.empty()) {
+    queryAgentTreeRecursive(agent, rangeSq, 0U);
+  }
+}
+
+void KdTree2D::computeObstacleNeighbors(Agent2D *agent, float rangeSq) const {
+  queryObstacleTreeRecursive(agent, rangeSq, obstacleTree_);
+}
+
+void KdTree2D::deleteObstacleTree(ObstacleTreeNode *node) {
+  if (node != NULL) {
+    deleteObstacleTree(node->left);
+    deleteObstacleTree(node->right);
+    delete node;
+  }
+}
+
+void KdTree2D::queryAgentTreeRecursive(Agent2D *agent, float &rangeSq,
+                                     std::size_t node) const {
+  if (agentTree_[node].end - agentTree_[node].begin <= RVO_MAX_LEAF_SIZE) {
+    for (std::size_t i = agentTree_[node].begin; i < agentTree_[node].end;
+         ++i) {
+      agent->insertAgentNeighbor(agents_[i], rangeSq);
+    }
+  } else {
+    const float distLeftMinX = std::max(
+        0.0F, agentTree_[agentTree_[node].left].minX - agent->position_.x());
+    const float distLeftMaxX = std::max(
+        0.0F, agent->position_.x() - agentTree_[agentTree_[node].left].maxX);
+    const float distLeftMinY = std::max(
+        0.0F, agentTree_[agentTree_[node].left].minY - agent->position_.y());
+    const float distLeftMaxY = std::max(
+        0.0F, agent->position_.y() - agentTree_[agentTree_[node].left].maxY);
+
+    const float distSqLeft =
+        distLeftMinX * distLeftMinX + distLeftMaxX * distLeftMaxX +
+        distLeftMinY * distLeftMinY + distLeftMaxY * distLeftMaxY;
+
+    const float distRightMinX = std::max(
+        0.0F, agentTree_[agentTree_[node].right].minX - agent->position_.x());
+    const float distRightMaxX = std::max(
+        0.0F, agent->position_.x() - agentTree_[agentTree_[node].right].maxX);
+    const float distRightMinY = std::max(
+        0.0F, agentTree_[agentTree_[node].right].minY - agent->position_.y());
+    const float distRightMaxY = std::max(
+        0.0F, agent->position_.y() - agentTree_[agentTree_[node].right].maxY);
+
+    const float distSqRight =
+        distRightMinX * distRightMinX + distRightMaxX * distRightMaxX +
+        distRightMinY * distRightMinY + distRightMaxY * distRightMaxY;
+
+    if (distSqLeft < distSqRight) {
+      if (distSqLeft < rangeSq) {
+        queryAgentTreeRecursive(agent, rangeSq, agentTree_[node].left);
+
+        if (distSqRight < rangeSq) {
+          queryAgentTreeRecursive(agent, rangeSq, agentTree_[node].right);
+        }
+      }
+    } else if (distSqRight < rangeSq) {
+      queryAgentTreeRecursive(agent, rangeSq, agentTree_[node].right);
+
+      if (distSqLeft < rangeSq) {
+        queryAgentTreeRecursive(agent, rangeSq, agentTree_[node].left);
+      }
+    }
+  }
+}
+
+void KdTree2D::queryObstacleTreeRecursive(Agent2D *agent, float rangeSq,
+                                        const ObstacleTreeNode *node) {
+  if (node != NULL) {
+    const Obstacle2D *const obstacle1 = node->obstacle;
+    const Obstacle2D *const obstacle2 = obstacle1->nextObstacle_;
+
+    const float agentLeftOfLine =
+        leftOf(obstacle1->point_, obstacle2->point_, agent->position_);
+
+    queryObstacleTreeRecursive(
+        agent, rangeSq, agentLeftOfLine >= 0.0F ? node->left : node->right);
+
+    const float distSqLine = agentLeftOfLine * agentLeftOfLine /
+                             absSq(obstacle2->point_ - obstacle1->point_);
+
+    if (distSqLine < rangeSq) {
+      if (agentLeftOfLine < 0.0F) {
+        /* Try obstacle at this node only if agent is on right side of obstacle
+         * and can see obstacle. */
+        agent->insertObstacleNeighbor(node->obstacle, rangeSq);
+      }
+
+      /* Try other side of line. */
+      queryObstacleTreeRecursive(
+          agent, rangeSq, agentLeftOfLine >= 0.0F ? node->right : node->left);
+    }
+  }
+}
+
+bool KdTree2D::queryVisibility(const Vector2 &vector1, const Vector2 &vector2,
+                             float radius) const {
+  return queryVisibilityRecursive(vector1, vector2, radius, obstacleTree_);
+}
+
+bool KdTree2D::queryVisibilityRecursive(const Vector2 &vector1,
+                                      const Vector2 &vector2, float radius,
+                                      const ObstacleTreeNode *node) {
+  if (node != NULL) {
+    const Obstacle2D *const obstacle1 = node->obstacle;
+    const Obstacle2D *const obstacle2 = obstacle1->nextObstacle_;
+
+    const float q1LeftOfI =
+        leftOf(obstacle1->point_, obstacle2->point_, vector1);
+    const float q2LeftOfI =
+        leftOf(obstacle1->point_, obstacle2->point_, vector2);
+    const float invLengthI =
+        1.0F / absSq(obstacle2->point_ - obstacle1->point_);
+
+    if (q1LeftOfI >= 0.0F && q2LeftOfI >= 0.0F) {
+      return queryVisibilityRecursive(vector1, vector2, radius, node->left) &&
+             ((q1LeftOfI * q1LeftOfI * invLengthI >= radius * radius &&
+               q2LeftOfI * q2LeftOfI * invLengthI >= radius * radius) ||
+              queryVisibilityRecursive(vector1, vector2, radius, node->right));
+    }
+
+    if (q1LeftOfI <= 0.0F && q2LeftOfI <= 0.0F) {
+      return queryVisibilityRecursive(vector1, vector2, radius, node->right) &&
+             ((q1LeftOfI * q1LeftOfI * invLengthI >= radius * radius &&
+               q2LeftOfI * q2LeftOfI * invLengthI >= radius * radius) ||
+              queryVisibilityRecursive(vector1, vector2, radius, node->left));
+    }
+
+    if (q1LeftOfI >= 0.0F && q2LeftOfI <= 0.0F) {
+      /* One can see through obstacle from left to right. */
+      return queryVisibilityRecursive(vector1, vector2, radius, node->left) &&
+             queryVisibilityRecursive(vector1, vector2, radius, node->right);
+    }
+
+    const float point1LeftOfQ = leftOf(vector1, vector2, obstacle1->point_);
+    const float point2LeftOfQ = leftOf(vector1, vector2, obstacle2->point_);
+    const float invLengthQ = 1.0F / absSq(vector2 - vector1);
+
+    return point1LeftOfQ * point2LeftOfQ >= 0.0F &&
+           point1LeftOfQ * point1LeftOfQ * invLengthQ > radius * radius &&
+           point2LeftOfQ * point2LeftOfQ * invLengthQ > radius * radius &&
+           queryVisibilityRecursive(vector1, vector2, radius, node->left) &&
+           queryVisibilityRecursive(vector1, vector2, radius, node->right);
+  }
+
+  return true;
+}
+} /* namespace RVO2D */

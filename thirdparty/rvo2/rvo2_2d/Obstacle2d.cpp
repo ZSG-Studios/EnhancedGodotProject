@@ -1,14 +1,15 @@
 /*
- * Obstacle2d.cpp
+ * Obstacle.cc
  * RVO2 Library
  *
- * Copyright 2008 University of North Carolina at Chapel Hill
+ * SPDX-FileCopyrightText: 2008 University of North Carolina at Chapel Hill
+ * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
  *
- *     http://www.apache.org/licenses/LICENSE-2.0
+ *     https://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -27,12 +28,21 @@
  * Chapel Hill, N.C. 27599-3175
  * United States of America
  *
- * <http://gamma.cs.unc.edu/RVO2/>
+ * <https://gamma.cs.unc.edu/RVO2/>
+ */
+
+// Modified for EGP navigation and simultaneous 2D and 3D use.
+
+/**
+ * @file  Obstacle2d.cpp
+ * @brief Defines the Obstacle2D class.
  */
 
 #include "Obstacle2d.h"
-#include "RVOSimulator2d.h"
 
 namespace RVO2D {
-	Obstacle2D::Obstacle2D() : isConvex_(false), nextObstacle_(NULL), prevObstacle_(NULL), id_(0) { }
-}
+Obstacle2D::Obstacle2D()
+    : nextObstacle_(NULL), prevObstacle_(NULL), id_(0U), isConvex_(false) {}
+
+Obstacle2D::~Obstacle2D() {}
+} /* namespace RVO2D */
