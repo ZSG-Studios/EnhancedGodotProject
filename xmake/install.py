@@ -42,7 +42,7 @@ def main():
     if not shared_path.is_file() or hashlib.sha256(shared_path.read_bytes()).hexdigest() != shared_hash:
         raise ValueError("Shared GdeObject.cs missing/stale; build prerequisite egp-gde-shared first")
     folder = root / "egp-gde" / ("gde-" + args.module)
-    name = args.module.replace("-", "_") if args.module != "boxln-compat" else args.module
+    name = args.module.replace("-", "_") if args.module != "joltln-compat" else args.module
     addon = prefix / "addons" / ("gde_" + name)
     addon.mkdir(parents=True, exist_ok=True)
     if args.library:
@@ -93,7 +93,7 @@ def main():
             raise ValueError("Vendor payload must remain isolated under .egp-data")
         if (vendor / "licenses").is_dir():
             shutil.copytree(vendor / "licenses", addon / "licenses", dirs_exist_ok=True)
-    vendors = {"box2d": ("box2d", "LICENSE"), "box3d": ("box3d", "LICENSE"), "opus": ("opus", "COPYING"), "limboai": ("limboai", "LICENSE.md"), "glaze": ("glaze", "LICENSE"), "fastnoise2": ("FastNoise2", "LICENSE")}
+    vendors = {"opus": ("opus", "COPYING"), "limboai": ("limboai", "LICENSE.md"), "glaze": ("glaze", "LICENSE"), "fastnoise2": ("FastNoise2", "LICENSE")}
     if args.module in vendors:
         vendor, license_name = vendors[args.module]
         source = folder / vendor / license_name

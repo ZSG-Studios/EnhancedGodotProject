@@ -13,4 +13,4 @@ Per the "research and save working examples first" rule.
 ## Godot side
 
 - No shipped AAA Godot integration of Glaze exists to compare against. The Variant bridge follows the Godot API shape of `JSON` (`stringify` / `parse_string` / `validate`) so it is a drop-in alternative; that mapping is this project's own, verified by compilation only (no editor binary exists yet).
-- godot-cpp binding conventions: `godot-cpp/test/src/register_types.cpp`, `egp-gde/gde-box3d/CMakeLists.txt`.
+- godot-cpp binding conventions: `godot-cpp/test/src/register_types.cpp`, `egp-gde/xmake/addons.lua`.

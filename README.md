@@ -10,7 +10,7 @@ EGP-GDE holds the first-party addons of [EnhancedGodotProject](https://github.co
 
 | Profile | Addons |
 | --- | --- |
-| Required base (`egp-base`) | Box2D and Box3D physics servers, LimboAI, Opus, LiteNet (LiteNetLib/LiteEntitySystem), Friflo ECS, the Friflo-LiteNet bridge, BoxLN rollback |
+| Required base (`egp-base`) | LimboAI, Opus, LiteNet (LiteNetLib/LiteEntitySystem), Friflo ECS, the Friflo-LiteNet bridge, JoltLN rollback |
 | Optional (`egp-addons-all`) | Glaze (JSON/JSONB/BEVE), FastNoise2 |
 
 C# wrappers for the installed addon set are generated into `Gde.Generated`. The addons' own C# classes build on `addons/gde_shared`, so copy that folder with any addon you take on its own. Native addons use the pinned EGP-CPP bindings generated from the matching engine API. Prebuilt addon packages are 0.1 release assets: one zip per platform (Windows x64 and Linux x86_64), with the debug and release builds of the eight native addons, their C# wrappers and licenses. The [release quick start](https://github.com/ZSG-Studios/EnhancedGodotProject/blob/main/README.md#release-01-quick-start) lists them. The targets below build the same addons from source.
@@ -29,7 +29,7 @@ xmake build -j32 egp-addon-bindings
 
 On Windows use the same targets from the x64 compiler/SDK environment with `-p windows -a x64`. Linux and Windows require their own qualification; macOS is unsupported. Without an explicit editor/API override, generators depend on the matching `egp-editor` bundle. An override is an engineering input; verify its exact native/API/SDK provenance. Never point migration output at a live game or DWP payload.
 
-`egp-base-native` builds six required native addons and stages BoxLN source. `egp-base` adds the three managed libraries, retaining pristine Friflo and package checks. `egp-addons-all` includes Glaze and FastNoise2 and fails on unsupported/missing prerequisites. Build individual `egp-addon-<name>` targets for modular selection. No dependency acquisition or upgrades occur implicitly.
+`egp-base-native` builds four required native addons and stages JoltLN source. `egp-base` adds the three managed libraries, retaining pristine Friflo and package checks. `egp-addons-all` includes Glaze and FastNoise2 and fails on unsupported/missing prerequisites. Build individual `egp-addon-<name>` targets for modular selection. No dependency acquisition or upgrades occur implicitly.
 
 Visible editor/game runs select `--rendering-method forward_plus --rendering-driver vulkan` on both supported platforms. Windows builds and CPU/import/network checks run on the assigned build server; a GPU-only host consumes qualified artifacts. Use `--headless --rendering-method dummy --rendering-driver dummy` for isolated CPU fixtures.
 
@@ -83,7 +83,7 @@ gde-<name>/
 | Output | Default destination |
 |---|---|
 | Native libraries/objects/generated API/docs | `.egp-data/build/xmake/<plat>/<arch>/<mode>/gde/` |
-| Installed native/managed/BoxLN/bindings payload | `.egp-data/build/xmake/<plat>/<arch>/<mode>/install/project/addons/` |
+| Installed native/managed/JoltLN/bindings payload | `.egp-data/build/xmake/<plat>/<arch>/<mode>/install/project/addons/` |
 | Editor-hash keyed engine-only API cache | `.egp-data/cache/godot-api/<editor-sha256>/` |
 
 `egp_generated_root` relocates all GDE callback output and `egp_install_prefix` overrides the isolated installation project. Shared `GdeObject.cs` has one producer, `egp-gde-shared`. Preserve runtime `.gdextension` manifests, authored build profiles, fixture data, managed csproj/props/targets/analyzers and licenses. These product interfaces are not obsolete build graphs.
@@ -98,12 +98,10 @@ gde-<name>/
 | `gde-fastnoise2` | FastNoise2 | C++ GDExtension |
 | `gde-opus` | libopus | C++ GDExtension |
 | `gde-limboai` | LimboAI at commit `fb3ff803` | C++ GDExtension |
-| `gde-box2d` | Box2D v3.3.0 (godot-box2d) | C++ GDExtension, 2D physics server, with snapshot and restore for rollback |
-| `gde-box3d` | Box3D (on a godot-box2d base) | C++ GDExtension, 3D physics server, with the Box3D-native API behind `Box3DNative` |
 | `gde-litenet` | LiteNetLib and LiteEntitySystem | Native extension and managed assemblies |
 | `gde-friflo-ecs` | Friflo.Engine.ECS | Native Godot host and managed assemblies |
 | `gde-friflo-ln-compat` | Friflo ECS entity replication over LiteNet | Managed bridge |
-| `gde-boxln-compat` | Box2D and Box3D prediction and rollback over LiteEntitySystem | C# sources |
+| `gde-joltln-compat` | Prediction and rollback for the engine’s Jolt 2D and 3D servers over LiteEntitySystem | C# sources installed in `addons/gde_joltln-compat` |
 
 
 ## Validation

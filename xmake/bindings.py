@@ -99,8 +99,7 @@ def main():
                     receipt.write_text(json.dumps(saved, indent=2))
                     raise RuntimeError("Collected core API differs from pinned prebuilt editor/API")
             present = {c["name"] for c in api["classes"] if c.get("api_type") == "extension"}
-            sentinels = {"gde_box2d": "Box2DPhysicsServer2D", "gde_box3d": "Box3DPhysicsServer3D",
-                         "gde_litenet": "LiteNetTransportBridge", "gde_friflo_ecs": "FrifloEcsHost",
+            sentinels = {"gde_litenet": "LiteNetTransportBridge", "gde_friflo_ecs": "FrifloEcsHost",
                          "gde_limboai": "BTPlayer", "gde_opus": "OpusCodec", "gde_glaze": "GlazeJSON"}
             expected = {sentinels[p.parent.parent.name] for p in manifests if p.parent.parent.name in sentinels}
             missing = sorted(expected - present)

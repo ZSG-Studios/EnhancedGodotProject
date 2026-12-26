@@ -9,8 +9,8 @@ includes("gde-*/xmake.lua")
 target("egp-base-native")
     set_kind("phony")
     set_default(false)
-    add_deps("egp-addon-box2d", "egp-addon-box3d", "egp-addon-litenet",
-             "egp-addon-friflo-ecs", "egp-addon-boxln-compat", "egp-addon-limboai", "egp-addon-opus")
+    add_deps("egp-addon-litenet", "egp-addon-friflo-ecs", "egp-addon-joltln-compat",
+             "egp-addon-limboai", "egp-addon-opus")
 target_end()
 
 target("egp-base")

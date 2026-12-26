@@ -38,7 +38,7 @@ The native methods are `is_bound`, `create_server(port, max_clients=32, connecti
 
 ## C# entity sessions
 
-`LiteEntitySessionNode` remains the C# session API for LiteEntitySystem over UDP or `DirectConnection`. `GodotLiteNetBootstrap` registers Godot value types and forwards library logging. Code that already uses LiteNetLib directly, such as BoxLN, can keep its API calls when it switches to the installed assemblies.
+`LiteEntitySessionNode` remains the C# session API for LiteEntitySystem over UDP or `DirectConnection`. `GodotLiteNetBootstrap` registers Godot value types and forwards library logging. Code that already uses LiteNetLib directly, such as JoltLN, can keep its API calls when it switches to the installed assemblies.
 
 ## Verify
 

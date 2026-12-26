@@ -23,6 +23,6 @@ FastNoise2 uses its upstream pinned fetch.
 - `FastNoise2/README.md`: compiler note recommending `clang-cl` on Windows because MSVC miscompiles FastNoise2 SIMD kernels, and mapping of `SuperSimplex (OpenSimplex2S)`
 
 ## Godot GDExtension References (paths from the root of this repository)
-- `gde-box3d/build_profile.json`, `gde-box3d/src/register_types.{h,cpp}`
+- `gde-fastnoise2/build_profile.json`, `gde-fastnoise2/src/register_types.{h,cpp}`
 - `godot-cpp/test/src/register_types.cpp`
 - `godot-cpp/build_profile.py`

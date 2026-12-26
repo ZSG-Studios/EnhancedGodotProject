@@ -13,9 +13,8 @@ In the assigned Linux workspace on the build host, use `xmake f -p linux -a x86_
 Targets:
 
 - `egp-cpp-generate`, `egp-cpp`: content-tracked API/profile/interface generators and direct native EGP-CPP static compilation.
-- `egp-addon-<module>`: box2d, box3d, opus, limboai, litenet, friflo-ecs, boxln-compat, friflo-ln-compat, glaze, fastnoise2. BoxLN stages authored C# sources; Friflo-LiteNet depends on the managed lane.
-- `egp-box3d-snapshot`: EGP-owned bridge C source, compiled directly by xmake against the private pinned Box3D headers.
-- `egp-base-native`: required native libraries and BoxLN source staging.
+- `egp-addon-<module>`: opus, limboai, litenet, friflo-ecs, joltln-compat, friflo-ln-compat, glaze, fastnoise2. JoltLN stages authored C# sources; Friflo-LiteNet depends on the managed lane.
+- `egp-base-native`: required native libraries and JoltLN source staging.
 - `egp-base`: required native plus managed packaging. It must fail if any managed provenance or dependency prerequisite is unmet.
 - `egp-addons-all`: base plus all optional addon targets. Unsupported platform/missing exact inputs must fail; this is not a best-effort aggregate.
 - `egp-addon-bindings`: depends on base native addons, dumps the selected installed addon set in a scratch copy and builds/runs the C# wrapper generator with outputs beneath `.egp-data`. This target does not modify the live production project.

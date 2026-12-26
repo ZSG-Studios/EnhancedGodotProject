@@ -16,5 +16,5 @@ Per the "research and save working examples first" workflow.
 ## Godot / godot-cpp conventions
 
 - `godot-cpp/test/src/register_types.cpp` and `godot-cpp/test/src/my_test.{h,cpp}`: `GDREGISTER_CLASS`, `ClassDB::bind_static_method`, `BIND_ENUM_CONSTANT`, `VARIANT_ENUM_CAST`.
-- `egp-gde/cmake/gde.cmake` and `egp-gde/gde-box3d/CMakeLists.txt` + `build_profile.json`: GDExtension build integration and trimmed API build profile.
+- `egp-gde/xmake/addons.lua`, `egp-gde/gde-opus/xmake.lua` and `egp-gde/gde-opus/build_profile.json`: GDExtension build integration and trimmed API build profile.
 - Godot 4.8 API check (`godot-cpp/gdextension/extension_api-4-8.json`): confirmed `PackedInt16Array` does not exist in Godot 4.8, so `OpusEncoderStream::encode_int16` is omitted while `encode_float` uses `PackedFloat32Array` and `tests/test_opus.cpp` exercises both `opus_encode_float` and `opus_encode` (int16).

@@ -117,8 +117,7 @@ function egp_gde_addon(module, vendor, language)
     local folder = path.join(root, "egp-gde/gde-" .. module)
     local generated = path.join(data_root, "build/xmake/$(plat)/$(arch)/$(mode)/gde/generated")
     local addon = module:gsub("-", "_")
-    -- BoxLN's installed historical name contains a hyphen; retain its contract.
-    if module == "boxln-compat" then addon = module end
+    if module == "joltln-compat" then addon = module end
     target("egp-addon-" .. module)
         set_kind("shared")
         set_default(false)
