@@ -158,6 +158,10 @@ public partial class TestJoltLN : Node2D
 
         _client.Connected += () =>
         {
+            // Keep a few inputs in flight on loopback so a divergent acknowledgement exercises replay.
+            _client.Client!.PreferredBufferTimeLowest = 0.075f;
+            _client.Client.PreferredBufferTimeHighest = 0.125f;
+
             // The host sends the pawn; the owning client predicts it, so it needs a real body to simulate,
             // starting where the host says the pawn is.
             _client.Client!.GetEntities<TestPawn>().SubscribeToConstructed(pawn =>
