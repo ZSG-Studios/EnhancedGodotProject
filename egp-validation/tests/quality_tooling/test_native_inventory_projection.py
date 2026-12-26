@@ -78,4 +78,3 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual([o.origin for o in result.inventory.outputs],['platform','system'])
         self.assertFalse(result.handoff.admitted)
 if __name__=='__main__':unittest.main()
-

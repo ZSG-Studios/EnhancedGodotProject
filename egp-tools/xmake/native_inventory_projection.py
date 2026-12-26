@@ -120,4 +120,3 @@ def convert(profile, inventory, headers, receipts, repositories, expected, host_
                              tuple(inventory['missing_generated']),issues,tuple(headers['groups_without_headers']),inventory['compression_inventory_missing'])
     handoff=adapter.adapt(result,repositories,expected,host_files)
     return Conversion(profile,result,handoff,_freeze(headers))
-
