@@ -882,7 +882,7 @@
         "dec/huffman.c",
         "dec/prefix.c",
         "dec/state.c",
-        "dec/static_init.c"
+        "dec/dec_static_init.c"
       ],
       "review_source": "core/SCsub",
       "line": 40,
