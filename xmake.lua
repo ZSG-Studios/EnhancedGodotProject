@@ -14,6 +14,7 @@ set_targetdir("$(builddir)/$(plat)/$(arch)/$(mode)/bin")
 
 if os.getenv("EGP_NATIVE_WORLD_ONLY") == "1" then
     includes("egp-tools/xmake/native_world.lua")
+    includes("egp-tools/xmake/native_world_extended.lua")
     return
 end
 
