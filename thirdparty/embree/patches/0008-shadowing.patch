@@ -1,5 +1,5 @@
 diff --git a/thirdparty/embree/common/algorithms/parallel_filter.h b/thirdparty/embree/common/algorithms/parallel_filter.h
-index 090ef164c..a67cc05f5 100644
+index 090ef164c2c4db7e4622efd99afaa83f9c860d06..a67cc05f5775396d6767f33483ade9a1e999033a 100644
 --- a/thirdparty/embree/common/algorithms/parallel_filter.h
 +++ b/thirdparty/embree/common/algorithms/parallel_filter.h
 @@ -78,8 +78,8 @@ namespace embree
@@ -14,7 +14,7 @@ index 090ef164c..a67cc05f5 100644
            assert(isrc >= begin && isrc < end);
            data[dst++] = data[isrc];
 diff --git a/thirdparty/embree/common/algorithms/parallel_for_for.h b/thirdparty/embree/common/algorithms/parallel_for_for.h
-index 7838ef11b..0cabb2ff4 100644
+index 7838ef11b38cede2f9698cd51fb967c1dd8f38b9..0cabb2ff4b67c3062808f80b9023423bd9f601ad 100644
 --- a/thirdparty/embree/common/algorithms/parallel_for_for.h
 +++ b/thirdparty/embree/common/algorithms/parallel_for_for.h
 @@ -41,22 +41,22 @@ namespace embree
@@ -55,7 +55,7 @@ index 7838ef11b..0cabb2ff4 100644
  	k+=M-j;
        }
 diff --git a/thirdparty/embree/common/algorithms/parallel_partition.h b/thirdparty/embree/common/algorithms/parallel_partition.h
-index 6d6071792..e069344d9 100644
+index 6d6071792ec601990c22521331b94cdecb9084a7..e069344d9b35766dd7bc10c7c2f80249e504b484 100644
 --- a/thirdparty/embree/common/algorithms/parallel_partition.h
 +++ b/thirdparty/embree/common/algorithms/parallel_partition.h
 @@ -73,16 +73,16 @@ namespace embree
@@ -84,7 +84,7 @@ index 6d6071792..e069344d9 100644
      __forceinline const range<ssize_t>* findStartRange(size_t& index, const range<ssize_t>* const r, [[maybe_unused]] const size_t numRanges)
      {
 diff --git a/thirdparty/embree/common/algorithms/parallel_sort.h b/thirdparty/embree/common/algorithms/parallel_sort.h
-index 8674e9183..2f2ac5ea3 100644
+index 8674e91830301afcb293f0d8546e5b4cc105ee7e..2f2ac5ea35380683cb9c805e636f2bb518bee410 100644
 --- a/thirdparty/embree/common/algorithms/parallel_sort.h
 +++ b/thirdparty/embree/common/algorithms/parallel_sort.h
 @@ -269,8 +269,8 @@ namespace embree
@@ -158,7 +158,7 @@ index 8674e9183..2f2ac5ea3 100644
      
      void tbbRadixSort(const size_t numTasks)
 diff --git a/thirdparty/embree/common/lexers/stream.h b/thirdparty/embree/common/lexers/stream.h
-index 9ad72af4e..b446037a9 100644
+index 9ad72af4e6db246c61b64c9f12a0db8d3455342a..b446037a9d813cfe6bce6c21e5a1d0297c7bacac 100644
 --- a/thirdparty/embree/common/lexers/stream.h
 +++ b/thirdparty/embree/common/lexers/stream.h
 @@ -20,8 +20,8 @@ namespace embree
@@ -210,7 +210,7 @@ index 9ad72af4e..b446037a9 100644
        }
        for (ssize_t k=1; k<argc; k++) args.push_back(argv[k]);
 diff --git a/thirdparty/embree/common/lexers/streamfilters.h b/thirdparty/embree/common/lexers/streamfilters.h
-index 3592b77b0..cff911c78 100644
+index 3592b77b03c6120afdf4ecc543f79a189cf58de4..cff911c785f13f914d0654a52498c88c541277f3 100644
 --- a/thirdparty/embree/common/lexers/streamfilters.h
 +++ b/thirdparty/embree/common/lexers/streamfilters.h
 @@ -11,10 +11,10 @@ namespace embree
@@ -229,7 +229,7 @@ index 3592b77b0..cff911c78 100644
      ParseLocation location() { return cin->loc(); }
  
 diff --git a/thirdparty/embree/common/lexers/stringstream.cpp b/thirdparty/embree/common/lexers/stringstream.cpp
-index 9779fc74c..c6bb6269d 100644
+index 9779fc74c781d753cb6f500090dc25ba715cf500..c6bb6269d8b56a6d7f77e174b12efe4ba550ad8d 100644
 --- a/thirdparty/embree/common/lexers/stringstream.cpp
 +++ b/thirdparty/embree/common/lexers/stringstream.cpp
 @@ -14,8 +14,8 @@ namespace embree
@@ -244,7 +244,7 @@ index 9779fc74c..c6bb6269d 100644
      createCharMap(isSepMap,seps);
      createCharMap(isValidCharMap,stringChars);
 diff --git a/thirdparty/embree/common/lexers/tokenstream.cpp b/thirdparty/embree/common/lexers/tokenstream.cpp
-index fe9de641d..d61c66f48 100644
+index fe9de641dbc618e3eb709df40e5e3ba185201d5e..d61c66f488cf325f97b5b2415c52d37178e6f992 100644
 --- a/thirdparty/embree/common/lexers/tokenstream.cpp
 +++ b/thirdparty/embree/common/lexers/tokenstream.cpp
 @@ -20,13 +20,13 @@ namespace embree
@@ -267,7 +267,7 @@ index fe9de641d..d61c66f48 100644
      createCharMap(isStringCharMap,stringChars);
    }
 diff --git a/thirdparty/embree/common/lexers/tokenstream.h b/thirdparty/embree/common/lexers/tokenstream.h
-index 6e49dd0b3..feabd47fd 100644
+index 6e49dd0b39dc1db8e84a56721ad316883160c5eb..feabd47fda22a434825dc49756b85825838bc1e7 100644
 --- a/thirdparty/embree/common/lexers/tokenstream.h
 +++ b/thirdparty/embree/common/lexers/tokenstream.h
 @@ -16,11 +16,11 @@ namespace embree
@@ -288,7 +288,7 @@ index 6e49dd0b3..feabd47fd 100644
      static Token Eof()                { return Token(); }
      static Token Sym(std::string str) { return Token(str,TY_SYMBOL); }
 diff --git a/thirdparty/embree/common/math/affinespace.h b/thirdparty/embree/common/math/affinespace.h
-index f3e540463..8adfb538b 100644
+index f3e54046391bab8e49951410c9a264ac80bbb6c5..8adfb538be79da1b5511607ab0095fb1c5807183 100644
 --- a/thirdparty/embree/common/math/affinespace.h
 +++ b/thirdparty/embree/common/math/affinespace.h
 @@ -33,8 +33,8 @@ namespace embree
@@ -303,7 +303,7 @@ index f3e540463..8adfb538b 100644
        template<typename L1> __forceinline AffineSpaceT( const AffineSpaceT<L1>& s ) : l(s.l), p(s.p) {}
  
 diff --git a/thirdparty/embree/common/math/bbox.h b/thirdparty/embree/common/math/bbox.h
-index 651b29a8f..514f31482 100644
+index 217777e2ec4164cd5ba2772cd8e52b8331cde650..161460cd751d3ee604a046ad46f7ae481c490ddc 100644
 --- a/thirdparty/embree/common/math/bbox.h
 +++ b/thirdparty/embree/common/math/bbox.h
 @@ -30,7 +30,7 @@ namespace embree
@@ -316,7 +316,7 @@ index 651b29a8f..514f31482 100644
      ////////////////////////////////////////////////////////////////////////////////
      /// Extending Bounds
 diff --git a/thirdparty/embree/common/math/interval.h b/thirdparty/embree/common/math/interval.h
-index 310add212..a85bcac65 100644
+index 310add21292a4f89018f6c4c878a64736db330c2..a85bcac6516c96045243f5a0e41c2401544dc73f 100644
 --- a/thirdparty/embree/common/math/interval.h
 +++ b/thirdparty/embree/common/math/interval.h
 @@ -19,7 +19,7 @@ namespace embree
@@ -329,7 +329,7 @@ index 310add212..a85bcac65 100644
            
        /*! tests if box is empty */
 diff --git a/thirdparty/embree/common/math/lbbox.h b/thirdparty/embree/common/math/lbbox.h
-index 761919978..9c4dc738f 100644
+index 76191997806ebac9ddb979cc45ba9c0dc9335430..9c4dc738fa30a4200d8fbafcc05948442e7caea9 100644
 --- a/thirdparty/embree/common/math/lbbox.h
 +++ b/thirdparty/embree/common/math/lbbox.h
 @@ -37,8 +37,8 @@ namespace embree
@@ -396,7 +396,7 @@ index 761919978..9c4dc738f 100644
    public:
  
 diff --git a/thirdparty/embree/common/math/linearspace2.h b/thirdparty/embree/common/math/linearspace2.h
-index e58f61ea6..75d574483 100644
+index e58f61ea6bc4d38c796b79cd5a36fa68b5bff535..75d574483fd409ed68e5a1a25ae1e35783ed94fc 100644
 --- a/thirdparty/embree/common/math/linearspace2.h
 +++ b/thirdparty/embree/common/math/linearspace2.h
 @@ -25,8 +25,8 @@ namespace embree
@@ -411,7 +411,7 @@ index e58f61ea6..75d574483 100644
      /*! matrix construction from row mayor data */
      __forceinline LinearSpace2(const Scalar& m00, const Scalar& m01, 
 diff --git a/thirdparty/embree/common/math/linearspace3.h b/thirdparty/embree/common/math/linearspace3.h
-index f6d2318fa..ef4ac302d 100644
+index f6d2318fa0b2f44a1337e428d7ec932344973200..ef4ac302ddc892703b2cf8ce240922ecc464f48a 100644
 --- a/thirdparty/embree/common/math/linearspace3.h
 +++ b/thirdparty/embree/common/math/linearspace3.h
 @@ -26,8 +26,8 @@ namespace embree
@@ -426,7 +426,7 @@ index f6d2318fa..ef4ac302d 100644
      /*! construction from quaternion */
      __forceinline LinearSpace3( const QuaternionT<Scalar>& q )
 diff --git a/thirdparty/embree/common/math/obbox.h b/thirdparty/embree/common/math/obbox.h
-index 2fe8bbf07..522ada50f 100644
+index 2fe8bbf0718a174c647f29904ece440694f0fc5c..522ada50fb415e01ae5a283aaba314a8d830aa50 100644
 --- a/thirdparty/embree/common/math/obbox.h
 +++ b/thirdparty/embree/common/math/obbox.h
 @@ -19,11 +19,11 @@ namespace embree
@@ -446,7 +446,7 @@ index 2fe8bbf07..522ada50f 100644
      friend embree_ostream operator<<(embree_ostream cout, const OBBox& p) {
        return cout << "{ space = " << p.space << ", bounds = " << p.bounds << "}";
 diff --git a/thirdparty/embree/common/math/quaternion.h b/thirdparty/embree/common/math/quaternion.h
-index 78efccda7..11653d6f0 100644
+index 78efccda72ea756609eb2045952da1755b2fc072..11653d6f038ef4ceea3b7aa4d4840dcd4c7debca 100644
 --- a/thirdparty/embree/common/math/quaternion.h
 +++ b/thirdparty/embree/common/math/quaternion.h
 @@ -27,11 +27,11 @@ namespace embree
@@ -465,7 +465,7 @@ index 78efccda7..11653d6f0 100644
      __inline QuaternionT( const Vec3<T>& vx, const Vec3<T>& vy, const Vec3<T>& vz );
      __inline QuaternionT( const T& yaw, const T& pitch, const T& roll );
 diff --git a/thirdparty/embree/common/math/vec2.h b/thirdparty/embree/common/math/vec2.h
-index 4e641ec24..462a5024c 100644
+index 7d80d4d6208a9d0667ef7ac8f60c421037bc6bb7..133c7e21d0d07ba1e63012a149216ce26e61d280 100644
 --- a/thirdparty/embree/common/math/vec2.h
 +++ b/thirdparty/embree/common/math/vec2.h
 @@ -31,7 +31,7 @@ namespace embree
@@ -478,7 +478,7 @@ index 4e641ec24..462a5024c 100644
      __forceinline Vec2( const Vec2& other ) { x = other.x; y = other.y; }
      Vec2( const Vec2fa& other );
 diff --git a/thirdparty/embree/common/math/vec2fa.h b/thirdparty/embree/common/math/vec2fa.h
-index d57e549e6..a8f18a5a8 100644
+index 3f66b31c7a1497354a378907847a79a301f1d818..234f8ace13d650c57dc3398a91446538a3e00ce6 100644
 --- a/thirdparty/embree/common/math/vec2fa.h
 +++ b/thirdparty/embree/common/math/vec2fa.h
 @@ -43,7 +43,7 @@ namespace embree
@@ -488,10 +488,10 @@ index d57e549e6..a8f18a5a8 100644
 -    __forceinline          Vec2fa( const float x, const float y) : m128(_mm_set_ps(y, y, y, x)) {}
 +    __forceinline          Vec2fa( const float x_, const float y_) : m128(_mm_set_ps(y_, y_, y_, x_)) {}
  
+ #if !defined(_M_ARM64) || defined(__clang__)
      __forceinline explicit Vec2fa( const __m128i a ) : m128(_mm_cvtepi32_ps(a)) {}
- 
 diff --git a/thirdparty/embree/common/math/vec3.h b/thirdparty/embree/common/math/vec3.h
-index d5e78befe..52aa74a84 100644
+index 488686ac175c5ea2b5b75ee0ecae51d5adedb73a..50efb2e6d3d519096f31d98e957e4ca61303d559 100644
 --- a/thirdparty/embree/common/math/vec3.h
 +++ b/thirdparty/embree/common/math/vec3.h
 @@ -34,7 +34,7 @@ namespace embree
@@ -504,7 +504,7 @@ index d5e78befe..52aa74a84 100644
      __forceinline Vec3( const Vec3& other ) { x = other.x; y = other.y; z = other.z; }
      __forceinline Vec3( const Vec3fa& other );
 diff --git a/thirdparty/embree/common/math/vec3fa.h b/thirdparty/embree/common/math/vec3fa.h
-index 967e75da7..498a4424b 100644
+index 5fd177850a7f23e3bbd8e1c86bb6827f918fee8c..b259edbae2a011bbc41c008ddc2bacfc33e50fa2 100644
 --- a/thirdparty/embree/common/math/vec3fa.h
 +++ b/thirdparty/embree/common/math/vec3fa.h
 @@ -43,7 +43,7 @@ namespace embree
@@ -514,9 +514,9 @@ index 967e75da7..498a4424b 100644
 -    __forceinline          Vec3fa( const float x, const float y, const float z) : m128(_mm_set_ps(0, z, y, x)) {}
 +    __forceinline          Vec3fa( const float x_, const float y_, const float z_) : m128(_mm_set_ps(0, z_, y_, x_)) {}
  
+ #if !defined(_M_ARM64) || defined(__clang__)
      __forceinline explicit Vec3fa( const __m128i a ) : m128(_mm_cvtepi32_ps(a)) {}
- 
-@@ -437,7 +437,7 @@ namespace embree
+@@ -455,7 +455,7 @@ namespace embree
      ////////////////////////////////////////////////////////////////////////////////
  
      __forceinline Vec3fx( ) {}
@@ -525,7 +525,7 @@ index 967e75da7..498a4424b 100644
  
      __forceinline explicit Vec3fx(const Vec3fa& v) : m128(v.m128) {}
      __forceinline operator Vec3fa () const { return Vec3fa(m128); }
-@@ -448,8 +448,8 @@ namespace embree
+@@ -466,8 +466,8 @@ namespace embree
      __forceinline Vec3fx            ( const Vec3fx& other ) { m128 = other.m128; }
      __forceinline Vec3fx& operator =( const Vec3fx& other ) { m128 = other.m128; return *this; }
  
@@ -536,7 +536,7 @@ index 967e75da7..498a4424b 100644
  
      __forceinline Vec3fx( const Vec3fa& other, const int      a1) { m128 = other.m128; a = a1; }
      __forceinline Vec3fx( const Vec3fa& other, const unsigned a1) { m128 = other.m128; u = a1; }
-@@ -465,7 +465,7 @@ namespace embree
+@@ -485,7 +485,7 @@ namespace embree
      }
      //__forceinline Vec3fx( const float x, const float y, const float z, const int      a) : x(x), y(y), z(z), a(a) {} // not working properly!
      //__forceinline Vec3fx( const float x, const float y, const float z, const unsigned a) : x(x), y(y), z(z), u(a) {} // not working properly!
@@ -546,7 +546,7 @@ index 967e75da7..498a4424b 100644
      //__forceinline explicit Vec3fx( const __m128i a ) : m128(_mm_cvtepi32_ps(a)) {}
  
 diff --git a/thirdparty/embree/common/math/vec3ia.h b/thirdparty/embree/common/math/vec3ia.h
-index 1472fe913..3d83edd6e 100644
+index 2f53660f590811801c7a0ef433893a8ec7e66a06..459d78e4c805f13c91fbb1773839eb59431e77a0 100644
 --- a/thirdparty/embree/common/math/vec3ia.h
 +++ b/thirdparty/embree/common/math/vec3ia.h
 @@ -40,7 +40,7 @@ namespace embree
@@ -555,11 +555,11 @@ index 1472fe913..3d83edd6e 100644
      __forceinline explicit Vec3ia( const int a ) : m128(_mm_set1_epi32(a)) {}
 -    __forceinline          Vec3ia( const int x, const int y, const int z) : m128(_mm_set_epi32(z, z, y, x)) {}
 +    __forceinline          Vec3ia( const int x_, const int y_, const int z_) : m128(_mm_set_epi32(z_, z_, y_, x_)) {}
+ #if !defined(_M_ARM64) || defined(__clang__)
      __forceinline explicit Vec3ia( const __m128 a ) : m128(_mm_cvtps_epi32(a)) {}
- 
-     __forceinline operator const __m128i&() const { return m128; }
+ #endif
 diff --git a/thirdparty/embree/common/math/vec4.h b/thirdparty/embree/common/math/vec4.h
-index 564785925..cf0a96014 100644
+index c007745ec24024b8247a89ae2591908ba16d4122..b81419cc7a561cf383b7e273c43d41cf10270272 100644
 --- a/thirdparty/embree/common/math/vec4.h
 +++ b/thirdparty/embree/common/math/vec4.h
 @@ -30,8 +30,8 @@ namespace embree
@@ -574,7 +574,7 @@ index 564785925..cf0a96014 100644
      __forceinline Vec4( const Vec4& other ) { x = other.x; y = other.y; z = other.z; w = other.w; }
      __forceinline Vec4( const Vec3fx& other );
 diff --git a/thirdparty/embree/common/sys/array.h b/thirdparty/embree/common/sys/array.h
-index e96939b63..d2c8df012 100644
+index e96939b63d150130f0263dc257a0ebbdc0c5b254..d2c8df012859877dba03de066e5bc83f999e9ef3 100644
 --- a/thirdparty/embree/common/sys/array.h
 +++ b/thirdparty/embree/common/sys/array.h
 @@ -117,13 +117,13 @@ namespace embree
@@ -596,7 +596,7 @@ index e96939b63..d2c8df012 100644
  
      __forceinline ~StackArray () {
 diff --git a/thirdparty/embree/common/sys/barrier.cpp b/thirdparty/embree/common/sys/barrier.cpp
-index 0c0e39d92..3cbeffab0 100644
+index db5b009a64ec56f0c503478e9d394899757d9cde..c30b29a6abdf391747df5e44f981ed7844ff100e 100644
 --- a/thirdparty/embree/common/sys/barrier.cpp
 +++ b/thirdparty/embree/common/sys/barrier.cpp
 @@ -269,10 +269,10 @@ namespace embree
@@ -613,7 +613,7 @@ index 0c0e39d92..3cbeffab0 100644
  
        /* destroy threads */
 diff --git a/thirdparty/embree/common/sys/estring.h b/thirdparty/embree/common/sys/estring.h
-index 63051ad3c..38002ed48 100644
+index 63051ad3c377c4888d4ead762a1b2c531a762cf0..38002ed483e779e8b7ef251cd9357825f827f33d 100644
 --- a/thirdparty/embree/common/sys/estring.h
 +++ b/thirdparty/embree/common/sys/estring.h
 @@ -13,8 +13,8 @@ namespace embree
@@ -628,7 +628,7 @@ index 63051ad3c..38002ed48 100644
  
      ~IOStreamStateRestorer() {
 diff --git a/thirdparty/embree/common/sys/mutex.h b/thirdparty/embree/common/sys/mutex.h
-index 0f7345cf4..e497307c9 100644
+index 0f7345cf45476c88376c2942deb296191b5fe83a..e497307c94d9cfb5c90b06907e00a902f787c4d6 100644
 --- a/thirdparty/embree/common/sys/mutex.h
 +++ b/thirdparty/embree/common/sys/mutex.h
 @@ -92,8 +92,8 @@ namespace embree
@@ -643,10 +643,10 @@ index 0f7345cf4..e497307c9 100644
      __forceinline void lock() { assert(!locked); locked = true; mutex.lock(); }
      __forceinline bool isLocked() const { return locked; }
 diff --git a/thirdparty/embree/common/sys/platform.h b/thirdparty/embree/common/sys/platform.h
-index 1e5b02550..7b627b4ce 100644
+index 8cb62479ca22bb4fe77081d9a89723534b6cbea1..8438da24e980311982b1072310caf48b3e989a82 100644
 --- a/thirdparty/embree/common/sys/platform.h
 +++ b/thirdparty/embree/common/sys/platform.h
-@@ -591,7 +591,7 @@ namespace embree
+@@ -595,7 +595,7 @@ namespace embree
    template<typename Closure>
      struct OnScopeExitHelper
    {
@@ -656,7 +656,7 @@ index 1e5b02550..7b627b4ce 100644
      void deactivate() { active = false; }
      bool active;
 diff --git a/thirdparty/embree/common/sys/regression.h b/thirdparty/embree/common/sys/regression.h
-index bb0bb9400..d51a92076 100644
+index bb0bb940062ecc363e49b43a573ac0f640d925a1..d51a92076d82f887cba1b35930c42b1f41995346 100644
 --- a/thirdparty/embree/common/sys/regression.h
 +++ b/thirdparty/embree/common/sys/regression.h
 @@ -12,7 +12,7 @@ namespace embree
@@ -669,7 +669,7 @@ index bb0bb9400..d51a92076 100644
      std::string name;
    };
 diff --git a/thirdparty/embree/common/sys/thread.cpp b/thirdparty/embree/common/sys/thread.cpp
-index 8b072067e..f2fa7ac98 100644
+index 39c5bd4ec2e8d3a1b2cec688ebb1db6c0d050bf6..0b77add17f5fb7aaf4e05c74011099f38939411a 100644
 --- a/thirdparty/embree/common/sys/thread.cpp
 +++ b/thirdparty/embree/common/sys/thread.cpp
 @@ -355,8 +355,8 @@ namespace embree
@@ -684,7 +684,7 @@ index 8b072067e..f2fa7ac98 100644
      thread_func f;
      void* arg;
 diff --git a/thirdparty/embree/common/sys/vector.h b/thirdparty/embree/common/sys/vector.h
-index a8138de83..06053c341 100644
+index a8138de832149338f2b1714aa29d194ee68ff16c..06053c341266f2f9908608b370f5188799cbc48e 100644
 --- a/thirdparty/embree/common/sys/vector.h
 +++ b/thirdparty/embree/common/sys/vector.h
 @@ -26,11 +26,11 @@ namespace embree
@@ -704,10 +704,10 @@ index a8138de83..06053c341 100644
        __forceinline vector_t(void* data, size_t bytes)
          : size_active(0), size_alloced(bytes/sizeof(T)), items((T*)data) {}
 diff --git a/thirdparty/embree/common/tasking/taskschedulerinternal.cpp b/thirdparty/embree/common/tasking/taskschedulerinternal.cpp
-index e89ae04f8..8458c6cab 100644
+index d3929ea2fe35fb5e35d2c40c31418ff6d8a84ce0..172b2af64b37c3e83bbcf6aec2cae97dab7f251a 100644
 --- a/thirdparty/embree/common/tasking/taskschedulerinternal.cpp
 +++ b/thirdparty/embree/common/tasking/taskschedulerinternal.cpp
-@@ -137,8 +137,8 @@ namespace embree
+@@ -135,8 +135,8 @@ namespace embree
      pool->thread_loop(threadIndex);
    }
  
@@ -719,10 +719,10 @@ index e89ae04f8..8458c6cab 100644
    dll_export void TaskScheduler::ThreadPool::startThreads()
    {
 diff --git a/thirdparty/embree/common/tasking/taskschedulerinternal.h b/thirdparty/embree/common/tasking/taskschedulerinternal.h
-index 99e47608d..d8be77c75 100644
+index d25c8e9b8f8a3ac0b0f5d95b5152e9f7a48c7d72..18a0ca565fe0246aea0599b2a53c8f8917881f64 100644
 --- a/thirdparty/embree/common/tasking/taskschedulerinternal.h
 +++ b/thirdparty/embree/common/tasking/taskschedulerinternal.h
-@@ -51,7 +51,7 @@ namespace embree
+@@ -46,7 +46,7 @@ namespace embree
      struct ClosureTaskFunction : public TaskFunction
      {
        Closure closure;
@@ -731,7 +731,7 @@ index 99e47608d..d8be77c75 100644
        void execute() { closure(); };
      };
  
-@@ -84,16 +84,16 @@ namespace embree
+@@ -79,16 +79,16 @@ namespace embree
  	: state(DONE) {}
  
        /*! construction of new task */
@@ -753,7 +753,7 @@ index 99e47608d..d8be77c75 100644
        {
  	switch_state(DONE,INITIALIZED);
        }
-@@ -177,8 +177,8 @@ namespace embree
+@@ -172,8 +172,8 @@ namespace embree
      {
        ALIGNED_STRUCT_(64);
  
@@ -765,24 +765,10 @@ index 99e47608d..d8be77c75 100644
        __forceinline size_t threadCount() {
            return scheduler->threadCounter;
 diff --git a/thirdparty/embree/kernels/builders/bvh_builder_morton.h b/thirdparty/embree/kernels/builders/bvh_builder_morton.h
-index 87d478681..2d525bb3b 100644
+index 318001837a9a957c788b1bc8fed14d2da6a424e7..a9319dcea5ade20bbe7a57c1f83a318f3555cab7 100644
 --- a/thirdparty/embree/kernels/builders/bvh_builder_morton.h
 +++ b/thirdparty/embree/kernels/builders/bvh_builder_morton.h
-@@ -35,10 +35,10 @@ namespace embree
-           minLeafSize = min(minLeafSize,maxLeafSize);
-         }
- 
--        Settings (size_t branchingFactor, size_t maxDepth, size_t minLeafSize, size_t maxLeafSize, size_t singleThreadThreshold)
--        : branchingFactor(branchingFactor), maxDepth(maxDepth), minLeafSize(minLeafSize), maxLeafSize(maxLeafSize), singleThreadThreshold(singleThreadThreshold)
-+        Settings (size_t branchingFactor_, size_t maxDepth_, size_t minLeafSize_, size_t maxLeafSize_, size_t singleThreadThreshold_)
-+        : branchingFactor(branchingFactor_), maxDepth(maxDepth_), minLeafSize(minLeafSize_), maxLeafSize(maxLeafSize_), singleThreadThreshold(singleThreadThreshold_)
-         {
--          minLeafSize = min(minLeafSize,maxLeafSize);
-+          minLeafSize_ = min(minLeafSize_,maxLeafSize_);
-         }
- 
-       public:
-@@ -128,8 +128,8 @@ namespace embree
+@@ -135,8 +135,8 @@ namespace embree
        /*! before AVX2 is it better to use the SSE version of bitInterleave */
        struct MortonCodeGenerator
        {
@@ -793,7 +779,7 @@ index 87d478681..2d525bb3b 100644
  
          __forceinline ~MortonCodeGenerator()
          {
-@@ -188,21 +188,21 @@ namespace embree
+@@ -195,21 +195,21 @@ namespace embree
  
        public:
  
@@ -824,10 +810,10 @@ index 87d478681..2d525bb3b 100644
 +          createLeaf(createLeaf_),
 +          calculateBounds(calculateBounds_),
 +          progressMonitor(progressMonitor_),
-           morton(nullptr) {}
- 
-         ReductionTy createLargeLeaf(size_t depth, const range<unsigned>& current, Allocator alloc)
-@@ -319,9 +319,9 @@ namespace embree
+           morton(nullptr)
+         {
+           if (branchingFactor > MAX_BRANCHING_FACTOR)
+@@ -330,9 +330,9 @@ namespace embree
            if (unlikely(bitpos == 32))
            {
              recreateMortonCodes(current);
@@ -841,7 +827,7 @@ index 87d478681..2d525bb3b 100644
              /* if the morton code is still the same, goto fall back split */
              if (unlikely(bitpos == 32)) {
 diff --git a/thirdparty/embree/kernels/builders/bvh_builder_msmblur.h b/thirdparty/embree/kernels/builders/bvh_builder_msmblur.h
-index d4e3388db..8dbba0a9d 100644
+index d4e3388db55b72787a5a5e85d0aaab1b6637b4c4..8dbba0a9dc5e00c8fd2075ff25dfcfd3599a4d40 100644
 --- a/thirdparty/embree/kernels/builders/bvh_builder_msmblur.h
 +++ b/thirdparty/embree/kernels/builders/bvh_builder_msmblur.h
 @@ -20,8 +20,8 @@ namespace embree
@@ -969,7 +955,7 @@ index d4e3388db..8dbba0a9d 100644
  
              /* detect time_ranges that have shrunken */
 diff --git a/thirdparty/embree/kernels/builders/bvh_builder_sah.h b/thirdparty/embree/kernels/builders/bvh_builder_sah.h
-index 034e067d1..8477032e2 100644
+index 034e067d1a7cc5642cd2a83543b1d3b005bae050..8477032e2fae60088d6187416df9401a1168d34b 100644
 --- a/thirdparty/embree/kernels/builders/bvh_builder_sah.h
 +++ b/thirdparty/embree/kernels/builders/bvh_builder_sah.h
 @@ -47,9 +47,9 @@ namespace embree
@@ -1086,7 +1072,7 @@ index 034e067d1..8477032e2 100644
  
  
 diff --git a/thirdparty/embree/kernels/builders/heuristic_binning.h b/thirdparty/embree/kernels/builders/heuristic_binning.h
-index d66726d09..2e7b14707 100644
+index d66726d09bc52754ae53dc88457a4efaee57c519..2e7b147078c904b296cd4ae6ab0aa06599543255 100644
 --- a/thirdparty/embree/kernels/builders/heuristic_binning.h
 +++ b/thirdparty/embree/kernels/builders/heuristic_binning.h
 @@ -127,12 +127,12 @@ namespace embree
@@ -1154,7 +1140,7 @@ index d66726d09..2e7b14707 100644
      }
    }
 diff --git a/thirdparty/embree/kernels/builders/heuristic_binning_array_aligned.h b/thirdparty/embree/kernels/builders/heuristic_binning_array_aligned.h
-index 51dda9b49..0c2c648b9 100644
+index 51dda9b49dba1e503452021522f01b5207bb4fdd..0c2c648b9f1f3e6b8d551b4acbf8f13157fc6a1e 100644
 --- a/thirdparty/embree/kernels/builders/heuristic_binning_array_aligned.h
 +++ b/thirdparty/embree/kernels/builders/heuristic_binning_array_aligned.h
 @@ -89,8 +89,8 @@ namespace embree
@@ -1169,7 +1155,7 @@ index 51dda9b49..0c2c648b9 100644
          /*! finds the best split */
          __noinline const Split find(const PrimInfoRange& pinfo, const size_t logBlockSize)
 diff --git a/thirdparty/embree/kernels/builders/heuristic_openmerge_array.h b/thirdparty/embree/kernels/builders/heuristic_openmerge_array.h
-index cd81b4462..4602b1f57 100644
+index cd81b44621259938a88ec0f16abff778856012e7..4602b1f5759eedaa04cb673c9235337174b4f89f 100644
 --- a/thirdparty/embree/kernels/builders/heuristic_openmerge_array.h
 +++ b/thirdparty/embree/kernels/builders/heuristic_openmerge_array.h
 @@ -44,10 +44,10 @@ namespace embree
@@ -1221,7 +1207,7 @@ index cd81b4462..4602b1f57 100644
            auto reduction = [&] (const Binner& b0, const Binner& b1) -> Binner { 
              Binner r = b0; r.merge(b1,_mapping.size()); return r; 
 diff --git a/thirdparty/embree/kernels/builders/heuristic_spatial.h b/thirdparty/embree/kernels/builders/heuristic_spatial.h
-index 25abf025a..de26f35aa 100644
+index 25abf025aed6cd9676e1eed1b8b75b2ddd240768..de26f35aa1775e7e8131ce1ae4f7121f2b68f5e8 100644
 --- a/thirdparty/embree/kernels/builders/heuristic_spatial.h
 +++ b/thirdparty/embree/kernels/builders/heuristic_spatial.h
 @@ -85,12 +85,12 @@ namespace embree
@@ -1242,7 +1228,7 @@ index 25abf025a..de26f35aa 100644
          /*! tests if this split is valid */
          __forceinline bool valid() const { return dim != -1; }
 diff --git a/thirdparty/embree/kernels/builders/heuristic_spatial_array.h b/thirdparty/embree/kernels/builders/heuristic_spatial_array.h
-index 036ea4b93..61621da5f 100644
+index 036ea4b93954f08dc9975d34cad3d5cee569f99e..61621da5f719e541a8d7e941ac6df517989ae0e9 100644
 --- a/thirdparty/embree/kernels/builders/heuristic_spatial_array.h
 +++ b/thirdparty/embree/kernels/builders/heuristic_spatial_array.h
 @@ -68,14 +68,14 @@ namespace embree
@@ -1298,7 +1284,7 @@ index 036ea4b93..61621da5f 100644
            /* todo: best spatial split not exceeding the extended range does not provide any benefit ?*/
            return binner.best(mapping,logBlockSize); //,set.ext_size());
 diff --git a/thirdparty/embree/kernels/builders/heuristic_timesplit_array.h b/thirdparty/embree/kernels/builders/heuristic_timesplit_array.h
-index fe97862eb..60f823c07 100644
+index fe97862eb6dd0345e04d2c7d50e324be8a3d2f9c..60f823c07c8de0dcdebf4598d7a5b4df258eb905 100644
 --- a/thirdparty/embree/kernels/builders/heuristic_timesplit_array.h
 +++ b/thirdparty/embree/kernels/builders/heuristic_timesplit_array.h
 @@ -24,8 +24,8 @@ namespace embree
@@ -1313,7 +1299,7 @@ index fe97862eb..60f823c07 100644
          struct TemporalBinInfo
          {
 diff --git a/thirdparty/embree/kernels/builders/priminfo.h b/thirdparty/embree/kernels/builders/priminfo.h
-index 52f035e86..c56767b24 100644
+index 52f035e869d1a0ee174d3fd7116677e9a6d37207..c56767b24526c6235856a599eb065b1a84ee4cda 100644
 --- a/thirdparty/embree/kernels/builders/priminfo.h
 +++ b/thirdparty/embree/kernels/builders/priminfo.h
 @@ -27,8 +27,8 @@ namespace embree
@@ -1339,7 +1325,7 @@ index 52f035e86..c56767b24 100644
        template<typename PrimRef> 
          __forceinline void add_primref(const PrimRef& prim) 
 diff --git a/thirdparty/embree/kernels/builders/priminfo_mb.h b/thirdparty/embree/kernels/builders/priminfo_mb.h
-index 4005f04da..05bfbd3a2 100644
+index 4005f04da9744243ac2785955c14f5c1172f0d57..05bfbd3a27141649b6f2defd09d7fb1a8f074e87 100644
 --- a/thirdparty/embree/kernels/builders/priminfo_mb.h
 +++ b/thirdparty/embree/kernels/builders/priminfo_mb.h
 @@ -119,18 +119,18 @@ namespace embree
@@ -1368,7 +1354,7 @@ index 4005f04da..05bfbd3a2 100644
          time_range = intersect(time_range,time_range_in);
        }
 diff --git a/thirdparty/embree/kernels/builders/primref.h b/thirdparty/embree/kernels/builders/primref.h
-index cf349c4a0..9217cf63d 100644
+index cf349c4a0ceda19892011716f8d5ab2e2976938f..9217cf63d6cf46d363c8bbfddc1391276d23dcac 100644
 --- a/thirdparty/embree/kernels/builders/primref.h
 +++ b/thirdparty/embree/kernels/builders/primref.h
 @@ -130,7 +130,7 @@ namespace embree
@@ -1381,7 +1367,7 @@ index cf349c4a0..9217cf63d 100644
      __forceinline size_t x() const { return (size_t)sx & 0x7fff; }
      __forceinline size_t y() const { return (size_t)sy & 0x7fff; }
 diff --git a/thirdparty/embree/kernels/builders/primref_mb.h b/thirdparty/embree/kernels/builders/primref_mb.h
-index 2c4bef8b8..47544a60d 100644
+index 2c4bef8b8bc549c106b0412da42ce94cf327be9d..47544a60d9c9100f58c611dde3abaec6c780f853 100644
 --- a/thirdparty/embree/kernels/builders/primref_mb.h
 +++ b/thirdparty/embree/kernels/builders/primref_mb.h
 @@ -18,8 +18,8 @@ namespace embree
@@ -1418,7 +1404,7 @@ index 2c4bef8b8..47544a60d 100644
        assert(activeTimeSegments > 0);
  #if defined(__64BIT__)
 diff --git a/thirdparty/embree/kernels/builders/splitter.h b/thirdparty/embree/kernels/builders/splitter.h
-index 84039d462..8ffff7d50 100644
+index 84039d46229a1cbad1004508d883ea7bc79cdef4..8ffff7d5007ff3e865f9f8476f9d10a16ba7109b 100644
 --- a/thirdparty/embree/kernels/builders/splitter.h
 +++ b/thirdparty/embree/kernels/builders/splitter.h
 @@ -150,8 +150,8 @@ namespace embree
@@ -1455,7 +1441,7 @@ index 84039d462..8ffff7d50 100644
        __forceinline DummySplitter operator() (const PrimRef& prim) const {
          return DummySplitter(scene,prim);
 diff --git a/thirdparty/embree/kernels/bvh/bvh.cpp b/thirdparty/embree/kernels/bvh/bvh.cpp
-index f6cf62646..97378f87c 100644
+index 2797771e922fd2dfe72c3bf046690466e2d71671..454bf368d8d6a27b1618f2face4f56ae08ade843 100644
 --- a/thirdparty/embree/kernels/bvh/bvh.cpp
 +++ b/thirdparty/embree/kernels/bvh/bvh.cpp
 @@ -7,10 +7,10 @@
@@ -1516,7 +1502,7 @@ index f6cf62646..97378f87c 100644
  
        if (device->verbosity(3))
 diff --git a/thirdparty/embree/kernels/bvh/bvh.h b/thirdparty/embree/kernels/bvh/bvh.h
-index e0ffb86af..3d620dd68 100644
+index e0ffb86af9f3aa39dd2ff450dbb025fc85726713..3d620dd6876a1734ff3fa9800b75a38c657c1fe6 100644
 --- a/thirdparty/embree/kernels/bvh/bvh.h
 +++ b/thirdparty/embree/kernels/bvh/bvh.h
 @@ -116,7 +116,7 @@ namespace embree
@@ -1529,7 +1515,7 @@ index e0ffb86af..3d620dd68 100644
          return bvh->alloc._threadLocal()->malloc(&bvh->alloc,bytes); 
        }
 diff --git a/thirdparty/embree/kernels/bvh/bvh_builder.cpp b/thirdparty/embree/kernels/bvh/bvh_builder.cpp
-index 161d01bb5..9812cf248 100644
+index 161d01bb5cc2a3878abe04571b6d2e1358dafb6f..9812cf248919f029d6a9ceb738e0c7a566861927 100644
 --- a/thirdparty/embree/kernels/bvh/bvh_builder.cpp
 +++ b/thirdparty/embree/kernels/bvh/bvh_builder.cpp
 @@ -10,8 +10,8 @@ namespace embree
@@ -1566,7 +1552,7 @@ index 161d01bb5..9812cf248 100644
  
        settings.branchingFactor = N;
 diff --git a/thirdparty/embree/kernels/bvh/bvh_builder.h b/thirdparty/embree/kernels/bvh/bvh_builder.h
-index e35d052a6..ad5e71549 100644
+index e35d052a622c592cc18d65195fbe7330fb932aac..ad5e71549a07aa465b5546325865b9b642cb1925 100644
 --- a/thirdparty/embree/kernels/bvh/bvh_builder.h
 +++ b/thirdparty/embree/kernels/bvh/bvh_builder.h
 @@ -29,8 +29,8 @@ namespace embree
@@ -1603,7 +1589,7 @@ index e35d052a6..ad5e71549 100644
            NodeRecordMB createLeaf (const PrimRef* prims, const range<size_t>& set, const Allocator& alloc) {
              return createLeafFunc(prims,set,alloc);
 diff --git a/thirdparty/embree/kernels/bvh/bvh_builder_morton.cpp b/thirdparty/embree/kernels/bvh/bvh_builder_morton.cpp
-index d7da49b31..c7cb5d907 100644
+index 87c3270c25bb267cb5b68c30958044f24ddfc495..9e41f1d4f264055b6c6a22bada0f5a17c829d28c 100644
 --- a/thirdparty/embree/kernels/bvh/bvh_builder_morton.cpp
 +++ b/thirdparty/embree/kernels/bvh/bvh_builder_morton.cpp
 @@ -38,7 +38,7 @@ namespace embree
@@ -1824,7 +1810,7 @@ index d7da49b31..c7cb5d907 100644
        /* build function */
        void build() 
 diff --git a/thirdparty/embree/kernels/bvh/bvh_builder_sah.cpp b/thirdparty/embree/kernels/bvh/bvh_builder_sah.cpp
-index 935764f05..008632976 100644
+index 935764f05987f4112b443fadaea00493011645e0..0086329767a20889438b11604e8457ceec5d7284 100644
 --- a/thirdparty/embree/kernels/bvh/bvh_builder_sah.cpp
 +++ b/thirdparty/embree/kernels/bvh/bvh_builder_sah.cpp
 @@ -35,7 +35,7 @@ namespace embree
@@ -1907,7 +1893,7 @@ index 935764f05..008632976 100644
        void build()
        {
 diff --git a/thirdparty/embree/kernels/bvh/bvh_builder_sah_mb.cpp b/thirdparty/embree/kernels/bvh/bvh_builder_sah_mb.cpp
-index 82a4d1c85..6a839e855 100644
+index 82a4d1c85d6f5dc13dfd2f1074138e2cb11da8c8..6a839e855b47d83a2ee7d72ae236a3512869fc50 100644
 --- a/thirdparty/embree/kernels/bvh/bvh_builder_sah_mb.cpp
 +++ b/thirdparty/embree/kernels/bvh/bvh_builder_sah_mb.cpp
 @@ -70,7 +70,7 @@ namespace embree
@@ -2080,7 +2066,7 @@ index 82a4d1c85..6a839e855 100644
          
          assert(pinfoMB.size() == numPrimitives);
 diff --git a/thirdparty/embree/kernels/bvh/bvh_builder_sah_spatial.cpp b/thirdparty/embree/kernels/bvh/bvh_builder_sah_spatial.cpp
-index 5d663ef28..0af86927b 100644
+index 5d663ef28def5d42b48a67d8470d9d7d3b6ca2d0..0af86927b516d86ed46befda1b5d9ecd41368341 100644
 --- a/thirdparty/embree/kernels/bvh/bvh_builder_sah_spatial.cpp
 +++ b/thirdparty/embree/kernels/bvh/bvh_builder_sah_spatial.cpp
 @@ -31,7 +31,7 @@ namespace embree
@@ -2111,7 +2097,7 @@ index 5d663ef28..0af86927b 100644
  
        // FIXME: shrink bvh->alloc in destructor here and in other builders too
 diff --git a/thirdparty/embree/kernels/bvh/bvh_builder_twolevel.cpp b/thirdparty/embree/kernels/bvh/bvh_builder_twolevel.cpp
-index f5c12f189..29070a8c7 100644
+index f5c12f189e3d1ed3e5b1277bf52814e50a8a3ed4..29070a8c77a223a41d35c5c8adcb94601e83da95 100644
 --- a/thirdparty/embree/kernels/bvh/bvh_builder_twolevel.cpp
 +++ b/thirdparty/embree/kernels/bvh/bvh_builder_twolevel.cpp
 @@ -19,8 +19,8 @@ namespace embree
@@ -2158,7 +2144,7 @@ index f5c12f189..29070a8c7 100644
                [&] (size_t) { bvh->scene->progressMonitor(0); },
                refs.data(),extSize,pinfo,settings);
 diff --git a/thirdparty/embree/kernels/bvh/bvh_builder_twolevel.h b/thirdparty/embree/kernels/bvh/bvh_builder_twolevel.h
-index 97ae41a87..071f0ee70 100644
+index 97ae41a87d8e4de6d47a88a129f2ff428f1c431a..071f0ee70e5329b3496590abf6af610f52c7c903 100644
 --- a/thirdparty/embree/kernels/bvh/bvh_builder_twolevel.h
 +++ b/thirdparty/embree/kernels/bvh/bvh_builder_twolevel.h
 @@ -41,21 +41,21 @@ namespace embree
@@ -2212,7 +2198,7 @@ index 97ae41a87..071f0ee70 100644
          }
          assert(n > 1);
 diff --git a/thirdparty/embree/kernels/bvh/bvh_collider.cpp b/thirdparty/embree/kernels/bvh/bvh_collider.cpp
-index a22d70182..975d81669 100644
+index a22d701827df4a2de4d785bb6d19b596d81102bd..975d81669f33ca82ba9c5efa69f057a6383ee7a3 100644
 --- a/thirdparty/embree/kernels/bvh/bvh_collider.cpp
 +++ b/thirdparty/embree/kernels/bvh/bvh_collider.cpp
 @@ -27,8 +27,8 @@ namespace embree
@@ -2236,7 +2222,7 @@ index a22d70182..975d81669 100644
        }
      
 diff --git a/thirdparty/embree/kernels/bvh/bvh_collider.h b/thirdparty/embree/kernels/bvh/bvh_collider.h
-index 3c42f211c..b322cbb4b 100644
+index 3c42f211c15a670a67a4f61ec1779ef05d0bed91..b322cbb4b9fcaf1e4bcf674490bf826c745d3dee 100644
 --- a/thirdparty/embree/kernels/bvh/bvh_collider.h
 +++ b/thirdparty/embree/kernels/bvh/bvh_collider.h
 @@ -22,9 +22,9 @@ namespace embree
@@ -2264,7 +2250,7 @@ index 3c42f211c..b322cbb4b 100644
      public:
        virtual void processLeaf(NodeRef leaf0, NodeRef leaf1) = 0;
 diff --git a/thirdparty/embree/kernels/bvh/bvh_node_aabb.h b/thirdparty/embree/kernels/bvh/bvh_node_aabb.h
-index 9f1ce046e..a3f460bd0 100644
+index 9f1ce046ece46ebea9fa0fa50a4232317ed08519..a3f460bd007187138bb4162e2346e6a18df88e6b 100644
 --- a/thirdparty/embree/kernels/bvh/bvh_node_aabb.h
 +++ b/thirdparty/embree/kernels/bvh/bvh_node_aabb.h
 @@ -62,8 +62,8 @@ namespace embree
@@ -2279,7 +2265,7 @@ index 9f1ce046e..a3f460bd0 100644
        template<typename BuildRecord>
        __forceinline NodeRef operator() (const BuildRecord& precord, [[maybe_unused]] const BuildRecord* crecords, NodeRef ref, NodeRef* children, const size_t num) const
 diff --git a/thirdparty/embree/kernels/bvh/bvh_node_aabb_mb.h b/thirdparty/embree/kernels/bvh/bvh_node_aabb_mb.h
-index bbee970be..fc6862bd7 100644
+index bbee970bea05578cb641d77cfb5e14298229beda..fc6862bd714d252c45111a9e821c80779439e818 100644
 --- a/thirdparty/embree/kernels/bvh/bvh_node_aabb_mb.h
 +++ b/thirdparty/embree/kernels/bvh/bvh_node_aabb_mb.h
 @@ -53,7 +53,7 @@ namespace embree
@@ -2292,7 +2278,7 @@ index bbee970be..fc6862bd7 100644
        template<typename BuildRecord>
        __forceinline NodeRecordMB operator() ([[maybe_unused]] const BuildRecord& precord, [[maybe_unused]] const BuildRecord* crecords, NodeRef ref, NodeRecordMB* children, const size_t num) const
 diff --git a/thirdparty/embree/kernels/bvh/bvh_node_ref.h b/thirdparty/embree/kernels/bvh/bvh_node_ref.h
-index 6f6da758d..a4043872c 100644
+index 6f6da758deb5fbee6eee63214a25f0342eaa9671..a4043872c6e0375a88c9fad1b0a1fb36613be784 100644
 --- a/thirdparty/embree/kernels/bvh/bvh_node_ref.h
 +++ b/thirdparty/embree/kernels/bvh/bvh_node_ref.h
 @@ -18,8 +18,8 @@ namespace embree
@@ -2334,7 +2320,7 @@ index 6f6da758d..a4043872c 100644
      /*! Cast to size_t */
      __forceinline operator size_t() const { return ptr; }
 diff --git a/thirdparty/embree/kernels/bvh/bvh_refit.cpp b/thirdparty/embree/kernels/bvh/bvh_refit.cpp
-index ba6b5080e..9610b4788 100644
+index ba6b5080e8c37211800ed8e3536be0a3c8c8ba10..9610b4788bcc51946ec9ea37f36ef9e2a15316cc 100644
 --- a/thirdparty/embree/kernels/bvh/bvh_refit.cpp
 +++ b/thirdparty/embree/kernels/bvh/bvh_refit.cpp
 @@ -30,8 +30,8 @@ namespace embree
@@ -2360,7 +2346,7 @@ index ba6b5080e..9610b4788 100644
      template<int N, typename Mesh, typename Primitive>
      void BVHNRefitT<N,Mesh,Primitive>::clear()
 diff --git a/thirdparty/embree/kernels/bvh/bvh_statistics.cpp b/thirdparty/embree/kernels/bvh/bvh_statistics.cpp
-index f3b93e592..96d01c28a 100644
+index 6a50a7c58b537102ae53519a644c120e5900bc69..307375b4c28906982709ff028fe632b369420d50 100644
 --- a/thirdparty/embree/kernels/bvh/bvh_statistics.cpp
 +++ b/thirdparty/embree/kernels/bvh/bvh_statistics.cpp
 @@ -7,10 +7,10 @@
@@ -2456,7 +2442,7 @@ index f3b93e592..96d01c28a 100644
        s.statQuantizedNodes.numNodes++;
        s.statQuantizedNodes.nodeSAH += dt*A;
 diff --git a/thirdparty/embree/kernels/bvh/bvh_statistics.h b/thirdparty/embree/kernels/bvh/bvh_statistics.h
-index 95a7603a4..303014387 100644
+index 95a7603a4f2da9c66487e46ed252f75fcd4d0238..3030143879175640b6d3819423c04a627a1387cd 100644
 --- a/thirdparty/embree/kernels/bvh/bvh_statistics.h
 +++ b/thirdparty/embree/kernels/bvh/bvh_statistics.h
 @@ -26,12 +26,12 @@ namespace embree
@@ -2551,7 +2537,7 @@ index 95a7603a4..303014387 100644
        double sah(BVH* bvh) const 
        {
 diff --git a/thirdparty/embree/kernels/common/accel.h b/thirdparty/embree/kernels/common/accel.h
-index 5761b1f99..e527280ce 100644
+index 756d96b3aa5c13bee5caba1a072376abf5c52d5c..f816dfa6d2039dbb207b1b0dbaa3b91dd99ee9eb 100644
 --- a/thirdparty/embree/kernels/common/accel.h
 +++ b/thirdparty/embree/kernels/common/accel.h
 @@ -20,8 +20,8 @@ namespace embree
@@ -2643,7 +2629,7 @@ index 5761b1f99..e527280ce 100644
      /*! Virtual destructor */
      virtual ~Accel() {}
 diff --git a/thirdparty/embree/kernels/common/accelinstance.h b/thirdparty/embree/kernels/common/accelinstance.h
-index c63ef998b..c95fdef3c 100644
+index c63ef998bd278ed407e4261eff0f59d46c0734b9..c95fdef3c53878b34d8588b6dfd77762154cd67d 100644
 --- a/thirdparty/embree/kernels/common/accelinstance.h
 +++ b/thirdparty/embree/kernels/common/accelinstance.h
 @@ -11,8 +11,8 @@ namespace embree
@@ -2658,7 +2644,7 @@ index c63ef998b..c95fdef3c 100644
      void immutable () {
        builder.reset(nullptr);
 diff --git a/thirdparty/embree/kernels/common/accelset.cpp b/thirdparty/embree/kernels/common/accelset.cpp
-index 8c18f3177..14d9b65ba 100644
+index 8c18f31776a7887ddef5888b4b38fb6fa7cf705d..14d9b65baa9f5df9345daeb792ef03a0ea0363aa 100644
 --- a/thirdparty/embree/kernels/common/accelset.cpp
 +++ b/thirdparty/embree/kernels/common/accelset.cpp
 @@ -6,12 +6,12 @@
@@ -2679,7 +2665,7 @@ index 8c18f3177..14d9b65ba 100644
 +    : intersect(intersect_), occluded(occluded_), name(name_) {}
  }
 diff --git a/thirdparty/embree/kernels/common/accelset.h b/thirdparty/embree/kernels/common/accelset.h
-index f78830e39..fd2a893fe 100644
+index f78830e397cb694a6d344c67354c38efcce5003a..fd2a893fe2a97ad6bdf89f2762e8dbb90664eb22 100644
 --- a/thirdparty/embree/kernels/common/accelset.h
 +++ b/thirdparty/embree/kernels/common/accelset.h
 @@ -123,9 +123,9 @@ namespace embree
@@ -2804,7 +2790,7 @@ index f78830e39..fd2a893fe 100644
          args.context = context->user;
          args.ray = (RTCRayN*)&ray;
 diff --git a/thirdparty/embree/kernels/common/alloc.h b/thirdparty/embree/kernels/common/alloc.h
-index b29ab3342..952e6a27f 100644
+index b29ab33423ee8ec6af29cd570c71e8d47aaeafd3..952e6a27fe444f1438945cf717ada3549d913524 100644
 --- a/thirdparty/embree/kernels/common/alloc.h
 +++ b/thirdparty/embree/kernels/common/alloc.h
 @@ -37,8 +37,8 @@ namespace embree
@@ -3024,7 +3010,7 @@ index b29ab3342..952e6a27f 100644
          }
          return bytes;
 diff --git a/thirdparty/embree/kernels/common/buffer.h b/thirdparty/embree/kernels/common/buffer.h
-index 2753ef928..33ad8efaa 100644
+index 0f53a12eed8c3b35709b2f4d9668084eec35fa9f..f53089c4887c96b0091f8401fac2f412fa9527eb 100644
 --- a/thirdparty/embree/kernels/common/buffer.h
 +++ b/thirdparty/embree/kernels/common/buffer.h
 @@ -18,16 +18,16 @@ namespace embree
@@ -3092,7 +3078,7 @@ index 2753ef928..33ad8efaa 100644
            dptr = alloc(dptr_in, dshared, EmbreeMemoryType::USM_DEVICE);
          }
 diff --git a/thirdparty/embree/kernels/common/builder.h b/thirdparty/embree/kernels/common/builder.h
-index 73f10dceb..93f6a92fe 100644
+index 73f10dcebcd9ab6750cd90bdbe0b7fa5b56949fa..93f6a92fe184ed76750c75f6d4e2eb0372a049b1 100644
 --- a/thirdparty/embree/kernels/common/builder.h
 +++ b/thirdparty/embree/kernels/common/builder.h
 @@ -36,7 +36,7 @@ namespace embree
@@ -3105,7 +3091,7 @@ index 73f10dceb..93f6a92fe 100644
    private:
      const Closure closure;
 diff --git a/thirdparty/embree/kernels/common/context.h b/thirdparty/embree/kernels/common/context.h
-index 936d03e54..113455208 100644
+index 936d03e54d8cd3ea92c89846b0b38a2b65e25641..11345520837aee296804641b7b86f786f4bd5586 100644
 --- a/thirdparty/embree/kernels/common/context.h
 +++ b/thirdparty/embree/kernels/common/context.h
 @@ -15,11 +15,11 @@ namespace embree
@@ -3165,10 +3151,10 @@ index 936d03e54..113455208 100644
        update();
      }
 diff --git a/thirdparty/embree/kernels/common/device.cpp b/thirdparty/embree/kernels/common/device.cpp
-index 497525287..2b5dfc608 100644
+index 643b4039588c8111773f98f007fad5f1c6d31e34..77a94746bb3b13f9d09434314070a7215dcf511c 100644
 --- a/thirdparty/embree/kernels/common/device.cpp
 +++ b/thirdparty/embree/kernels/common/device.cpp
-@@ -368,13 +368,13 @@ namespace embree
+@@ -373,13 +373,13 @@ namespace embree
  #endif
    }
  
@@ -3186,7 +3172,7 @@ index 497525287..2b5dfc608 100644
      /* create task scheduler */
      size_t maxNumThreads = getMaxNumThreads();
 diff --git a/thirdparty/embree/kernels/common/device.h b/thirdparty/embree/kernels/common/device.h
-index 05822fafc..e9215b183 100644
+index 1638271b5d5b6de0547bf2e5fa82b1a78f6410fb..9a2ad11a99e612263c6ed07e57cb81c1caf31c5e 100644
 --- a/thirdparty/embree/kernels/common/device.h
 +++ b/thirdparty/embree/kernels/common/device.h
 @@ -33,8 +33,8 @@ namespace embree
@@ -3201,7 +3187,7 @@ index 05822fafc..e9215b183 100644
        __forceinline pointer allocate( size_type n ) {
          assert(device);
 diff --git a/thirdparty/embree/kernels/common/geometry.cpp b/thirdparty/embree/kernels/common/geometry.cpp
-index b2a604fd4..98ac64187 100644
+index b2a604fd4535aa2f24536d41c8492b0baa2faf15..98ac64187df713062bf83dc51573361b801e9da7 100644
 --- a/thirdparty/embree/kernels/common/geometry.cpp
 +++ b/thirdparty/embree/kernels/common/geometry.cpp
 @@ -42,11 +42,11 @@ namespace embree
@@ -3230,7 +3216,7 @@ index b2a604fd4..98ac64187 100644
  
    Geometry::~Geometry()
 diff --git a/thirdparty/embree/kernels/common/geometry.h b/thirdparty/embree/kernels/common/geometry.h
-index e94e20ab8..3f5a6fa2b 100644
+index e94e20ab8a0259d2c21ed936443e76aae5d661ac..3f5a6fa2bd2306ff098f76b5de01cae42db3f670 100644
 --- a/thirdparty/embree/kernels/common/geometry.h
 +++ b/thirdparty/embree/kernels/common/geometry.h
 @@ -457,7 +457,7 @@ namespace embree
@@ -3286,7 +3272,7 @@ index e94e20ab8..3f5a6fa2b 100644
      }
      
 diff --git a/thirdparty/embree/kernels/common/hit.h b/thirdparty/embree/kernels/common/hit.h
-index cbaeb9b73..33f543b6c 100644
+index cbaeb9b73ab3669da97b8a78fa6115992163181e..33f543b6c1ecf28f03de0ac10ad7220382fa2f61 100644
 --- a/thirdparty/embree/kernels/common/hit.h
 +++ b/thirdparty/embree/kernels/common/hit.h
 @@ -17,8 +17,8 @@ namespace embree
@@ -3334,7 +3320,7 @@ index cbaeb9b73..33f543b6c 100644
      /* Returns the size of the hit */
      static __forceinline size_t size() { return 1; }
 diff --git a/thirdparty/embree/kernels/common/point_query.h b/thirdparty/embree/kernels/common/point_query.h
-index e92e22ae3..69df81670 100644
+index e92e22ae36e134adae46756b95fd6ebbda69bae9..69df81670f0a4f5ee1889180b0e7fe19fb24e670 100644
 --- a/thirdparty/embree/kernels/common/point_query.h
 +++ b/thirdparty/embree/kernels/common/point_query.h
 @@ -16,8 +16,8 @@ namespace embree
@@ -3360,7 +3346,7 @@ index e92e22ae3..69df81670 100644
      /* Calculates if this is a valid ray that does not cause issues during traversal */
      __forceinline bool valid() const {
 diff --git a/thirdparty/embree/kernels/common/profile.h b/thirdparty/embree/kernels/common/profile.h
-index 5ef7f6ec0..78afa1c77 100644
+index 5ef7f6ec0f01af4607cee1650897a1c5f161f113..78afa1c77bcd45c08bea0daf2576c4bc3c536da9 100644
 --- a/thirdparty/embree/kernels/common/profile.h
 +++ b/thirdparty/embree/kernels/common/profile.h
 @@ -14,13 +14,13 @@ namespace embree
@@ -3415,7 +3401,7 @@ index 5ef7f6ec0..78afa1c77 100644
      }
  
 diff --git a/thirdparty/embree/kernels/common/ray.h b/thirdparty/embree/kernels/common/ray.h
-index a7b3bf33d..bdcf11031 100644
+index 78a3dc9888f8948a7c2d2af80b245a33bf9cf5df..f80869afe43aec863ebd06653f4c9b28cd8c38a4 100644
 --- a/thirdparty/embree/kernels/common/ray.h
 +++ b/thirdparty/embree/kernels/common/ray.h
 @@ -19,10 +19,10 @@ namespace embree
@@ -3482,10 +3468,10 @@ index a7b3bf33d..bdcf11031 100644
      /* ray data access functions */
      __forceinline float* org_x(size_t offset = 0) { return (float*)&ptr[0*4*N+offset]; }  // x coordinate of ray origin
 diff --git a/thirdparty/embree/kernels/common/rtcore.cpp b/thirdparty/embree/kernels/common/rtcore.cpp
-index 9e4d7e65f..d0ed792d9 100644
+index 499b629b7f9c780ab605318f01b7c104d94afa41..167c633f13234e4475c17ea2ef230c4b88fb60d7 100644
 --- a/thirdparty/embree/kernels/common/rtcore.cpp
 +++ b/thirdparty/embree/kernels/common/rtcore.cpp
-@@ -611,9 +611,9 @@ RTC_NAMESPACE_BEGIN;
+@@ -588,9 +588,9 @@ RTC_NAMESPACE_BEGIN;
      PointQuery query1; 
      for (size_t i=0; i<16; i++) {
        if (!valid[i]) continue;
@@ -3499,7 +3485,7 @@ index 9e4d7e65f..d0ed792d9 100644
      return changed;
      RTC_CATCH_END2_FALSE(scene);
 diff --git a/thirdparty/embree/kernels/common/rtcore_builder.cpp b/thirdparty/embree/kernels/common/rtcore_builder.cpp
-index c59fc51c2..82d51759b 100644
+index e8341bc4c21f2606481fd19edcac634a81b0a160..fe8938e992378c023bce7aab9d9940e85bc8d758 100644
 --- a/thirdparty/embree/kernels/common/rtcore_builder.cpp
 +++ b/thirdparty/embree/kernels/common/rtcore_builder.cpp
 @@ -18,10 +18,10 @@ namespace embree
@@ -3550,7 +3536,7 @@ index c59fc51c2..82d51759b 100644
          
          /* returns the splitter */
 diff --git a/thirdparty/embree/kernels/common/scene.cpp b/thirdparty/embree/kernels/common/scene.cpp
-index 3bfcebd29..5d7d6c43b 100644
+index 3bfcebd2986457aea0c24a971600f6468c70f67c..5d7d6c43b30bd43cf972f6eebf2a064fe9d31de6 100644
 --- a/thirdparty/embree/kernels/common/scene.cpp
 +++ b/thirdparty/embree/kernels/common/scene.cpp
 @@ -40,8 +40,8 @@ namespace embree
@@ -3594,7 +3580,7 @@ index 3bfcebd29..5d7d6c43b 100644
  
    Scene::~Scene() noexcept
 diff --git a/thirdparty/embree/kernels/common/scene.h b/thirdparty/embree/kernels/common/scene.h
-index 9ac1dd5ee..9b9bebddc 100644
+index 9ac1dd5eebd1ccb2f30db22dc81edcd86b261eb0..9b9bebddc0ef0930e9a4c45eb2c4bed29b07b17b 100644
 --- a/thirdparty/embree/kernels/common/scene.h
 +++ b/thirdparty/embree/kernels/common/scene.h
 @@ -44,8 +44,8 @@ namespace embree
@@ -3631,7 +3617,7 @@ index 9ac1dd5ee..9b9bebddc 100644
      private:
        Scene* scene;
 diff --git a/thirdparty/embree/kernels/common/scene_curves.h b/thirdparty/embree/kernels/common/scene_curves.h
-index 6c46f38f1..1d34bbd92 100644
+index b5f916cc5a7fec713a30fe7514f6d8a81234be86..d8f7f856db645a6c2cff2c7ec3749f7cb05e6e2a 100644
 --- a/thirdparty/embree/kernels/common/scene_curves.h
 +++ b/thirdparty/embree/kernels/common/scene_curves.h
 @@ -422,8 +422,8 @@ namespace embree
@@ -3645,7 +3631,7 @@ index 6c46f38f1..1d34bbd92 100644
      
      __forceinline const Curve3ff getCurveScaledRadius(size_t i, size_t itime = 0) const 
      {
-@@ -585,8 +585,8 @@ namespace embree
+@@ -589,8 +589,8 @@ namespace embree
      typedef Curve<Vec3ff> HermiteCurve3ff;
      typedef Curve<Vec3fa> HermiteCurve3fa;
      
@@ -3657,10 +3643,10 @@ index 6c46f38f1..1d34bbd92 100644
      __forceinline const HermiteCurve3ff getCurveScaledRadius(size_t i, size_t itime = 0) const 
      {
 diff --git a/thirdparty/embree/kernels/common/scene_grid_mesh.h b/thirdparty/embree/kernels/common/scene_grid_mesh.h
-index 4c75d84f5..eb56db28b 100644
+index 0f0423e73308f815de4c2e3923466af7a046eaf0..12afa5d309f35b2474dc8bb4ffc524a3cfaa8830 100644
 --- a/thirdparty/embree/kernels/common/scene_grid_mesh.h
 +++ b/thirdparty/embree/kernels/common/scene_grid_mesh.h
-@@ -122,12 +122,12 @@ namespace embree
+@@ -127,12 +127,12 @@ namespace embree
          const vfloat<N> Q0 = select(left,p0,p2);
          const vfloat<N> Q1 = select(left,p1,p3);
          const vfloat<N> Q2 = select(left,p3,p1);
@@ -3677,7 +3663,7 @@ index 4c75d84f5..eb56db28b 100644
          }
          if (dPdu) { 
            assert(dPdu); mem<vfloat<N>>::storeu(valid,dPdu+i,select(left,Q1-Q0,Q0-Q1)*rcp_grid_width);
-@@ -378,15 +378,15 @@ namespace embree
+@@ -387,15 +387,15 @@ namespace embree
    {
      struct GridMeshISA : public GridMesh
      {
@@ -3698,7 +3684,7 @@ index 4c75d84f5..eb56db28b 100644
  
  #if defined(EMBREE_SYCL_SUPPORT)
 diff --git a/thirdparty/embree/kernels/common/scene_instance.h b/thirdparty/embree/kernels/common/scene_instance.h
-index 7e94fd4c4..12be0199b 100644
+index 7e94fd4c440e9a24e4b4b10ae1e3d38f691d08d7..12be0199bb5243d8277658acbcbca39964fb47f0 100644
 --- a/thirdparty/embree/kernels/common/scene_instance.h
 +++ b/thirdparty/embree/kernels/common/scene_instance.h
 @@ -185,9 +185,9 @@ namespace embree
@@ -3760,7 +3746,7 @@ index 7e94fd4c4..12be0199b 100644
          
          const BBox3fa bounds = linearBounds(0, t0t1).bounds();
 diff --git a/thirdparty/embree/kernels/common/scene_instance_array.h b/thirdparty/embree/kernels/common/scene_instance_array.h
-index f3caa06e8..62b05b959 100644
+index f3caa06e87ad2e7dc0370e3ec099a16b8da0b2ac..62b05b9590ef8b13f6f3e1be08b5edd774fbcb48 100644
 --- a/thirdparty/embree/kernels/common/scene_instance_array.h
 +++ b/thirdparty/embree/kernels/common/scene_instance_array.h
 @@ -220,9 +220,9 @@ namespace embree
@@ -3819,10 +3805,10 @@ index f3caa06e8..62b05b959 100644
  
          for (size_t j = r.begin(); j < r.end(); j++) {
 diff --git a/thirdparty/embree/kernels/common/scene_line_segments.h b/thirdparty/embree/kernels/common/scene_line_segments.h
-index 065d68c2c..cfa5fee8f 100644
+index f896628077943e215b2c93d718cb9958361dd438..2f303b90c107356bb1b78bf3638ff6191f251766 100644
 --- a/thirdparty/embree/kernels/common/scene_line_segments.h
 +++ b/thirdparty/embree/kernels/common/scene_line_segments.h
-@@ -479,10 +479,10 @@ namespace embree
+@@ -483,10 +483,10 @@ namespace embree
      }
      
      /*! calculates the linear bounds of the i'th primitive for the specified time range */
@@ -3836,7 +3822,7 @@ index 065d68c2c..cfa5fee8f 100644
        return true;
      }
  
-@@ -507,8 +507,8 @@ namespace embree
+@@ -511,8 +511,8 @@ namespace embree
    {
      struct LineSegmentsISA : public LineSegments
      {
@@ -3847,7 +3833,7 @@ index 065d68c2c..cfa5fee8f 100644
  
        LinearSpace3fa computeAlignedSpace(const size_t primID) const
        {
-@@ -517,12 +517,12 @@ namespace embree
+@@ -521,12 +521,12 @@ namespace embree
          else return LinearSpace3fa(one);
        }
  
@@ -3862,7 +3848,7 @@ index 065d68c2c..cfa5fee8f 100644
          if (tbounds.size() == 0) return frame(axisz);
          
          const size_t itime = (tbounds.begin()+tbounds.end())/2;
-@@ -576,10 +576,10 @@ namespace embree
+@@ -580,10 +580,10 @@ namespace embree
          return pinfo;
        }
  
@@ -3875,7 +3861,7 @@ index 065d68c2c..cfa5fee8f 100644
          if (t0t1.empty()) return pinfo;
          
          for (size_t j = r.begin(); j < r.end(); j++) {
-@@ -618,16 +618,16 @@ namespace embree
+@@ -622,16 +622,16 @@ namespace embree
          return bounds(ofs,scale,r_scale0,space,i,itime);
        }
  
@@ -3899,7 +3885,7 @@ index 065d68c2c..cfa5fee8f 100644
      };
    }
 diff --git a/thirdparty/embree/kernels/common/scene_points.h b/thirdparty/embree/kernels/common/scene_points.h
-index bee2b7e5e..0f86df476 100644
+index bee2b7e5ea0b5fed40008e30185ee82a9f2926d7..0f86df4766bd59633ac68b99de18128b21efbe6e 100644
 --- a/thirdparty/embree/kernels/common/scene_points.h
 +++ b/thirdparty/embree/kernels/common/scene_points.h
 @@ -233,10 +233,10 @@ namespace embree
@@ -3958,10 +3944,10 @@ index bee2b7e5e..0f86df476 100644
      };
    }  // namespace isa
 diff --git a/thirdparty/embree/kernels/common/scene_quad_mesh.h b/thirdparty/embree/kernels/common/scene_quad_mesh.h
-index 646b08c1a..e3582f8fc 100644
+index 60ea067f2f15b290e387bcc44958deb0723e4785..d21e18e43945d05f9868752d1ecc41f106d1128f 100644
 --- a/thirdparty/embree/kernels/common/scene_quad_mesh.h
 +++ b/thirdparty/embree/kernels/common/scene_quad_mesh.h
-@@ -307,11 +307,11 @@ namespace embree
+@@ -311,11 +311,11 @@ namespace embree
    {
      struct QuadMeshISA : public QuadMesh
      {
@@ -3977,7 +3963,7 @@ index 646b08c1a..e3582f8fc 100644
        }
  
        PrimInfo createPrimRefArray(PrimRef* prims, const range<size_t>& r, size_t k, unsigned int geomID) const
-@@ -342,10 +342,10 @@ namespace embree
+@@ -346,10 +346,10 @@ namespace embree
          return pinfo;
        }
  
@@ -3991,7 +3977,7 @@ index 646b08c1a..e3582f8fc 100644
                  
          for (size_t j = r.begin(); j < r.end(); j++) {
 diff --git a/thirdparty/embree/kernels/common/scene_subdiv_mesh.h b/thirdparty/embree/kernels/common/scene_subdiv_mesh.h
-index 49bb8e769..20b76ae56 100644
+index d99988f4da3ec0b1f31ccb7f241844dc70257868..35c2468123a4ba3a7e2381308c2fb3d7366039a4 100644
 --- a/thirdparty/embree/kernels/common/scene_subdiv_mesh.h
 +++ b/thirdparty/embree/kernels/common/scene_subdiv_mesh.h
 @@ -31,8 +31,8 @@ namespace embree
@@ -4005,7 +3991,7 @@ index 49bb8e769..20b76ae56 100644
        
        __forceinline operator uint64_t() const { 
  	return key; 
-@@ -317,8 +317,8 @@ namespace embree
+@@ -319,8 +319,8 @@ namespace embree
    {
      struct SubdivMeshISA : public SubdivMesh
      {
@@ -4017,7 +4003,7 @@ index 49bb8e769..20b76ae56 100644
        void interpolate(const RTCInterpolateArguments* const args);
        void interpolateN(const RTCInterpolateNArguments* const args);
 diff --git a/thirdparty/embree/kernels/common/scene_triangle_mesh.cpp b/thirdparty/embree/kernels/common/scene_triangle_mesh.cpp
-index 8b6e7dce0..cb182c6ab 100644
+index 8b6e7dce0545d60b80b99b9145c11074e55470f1..cb182c6abe2c066f016d1d2054c729f115965358 100644
 --- a/thirdparty/embree/kernels/common/scene_triangle_mesh.cpp
 +++ b/thirdparty/embree/kernels/common/scene_triangle_mesh.cpp
 @@ -8,22 +8,22 @@ namespace embree
@@ -4051,10 +4037,10 @@ index 8b6e7dce0..cb182c6ab 100644
  
    void TriangleMesh::setVertexAttributeCount (unsigned int N)
 diff --git a/thirdparty/embree/kernels/common/scene_triangle_mesh.h b/thirdparty/embree/kernels/common/scene_triangle_mesh.h
-index 3f014d85a..d0960cafb 100644
+index 533a41921ceb6b345048db8a7691914218aba2bb..40fef80ad27e82049074c8cf3957672f92785fb8 100644
 --- a/thirdparty/embree/kernels/common/scene_triangle_mesh.h
 +++ b/thirdparty/embree/kernels/common/scene_triangle_mesh.h
-@@ -282,12 +282,12 @@ namespace embree
+@@ -286,12 +286,12 @@ namespace embree
    {
      struct TriangleMeshISA : public TriangleMesh
      {
@@ -4071,7 +4057,7 @@ index 3f014d85a..d0960cafb 100644
        }
  
        PrimInfo createPrimRefArray(PrimRef* prims, const range<size_t>& r, size_t k, unsigned int geomID) const
-@@ -318,10 +318,10 @@ namespace embree
+@@ -322,10 +322,10 @@ namespace embree
          return pinfo;
        }
  
@@ -4085,7 +4071,7 @@ index 3f014d85a..d0960cafb 100644
          
          for (size_t j = r.begin(); j < r.end(); j++) {
 diff --git a/thirdparty/embree/kernels/common/scene_user_geometry.h b/thirdparty/embree/kernels/common/scene_user_geometry.h
-index de0cf5b06..60942bc76 100644
+index de0cf5b06e7ce821ad31a5d8f654ebb08d4b2b1c..60942bc76fe301a538f311645e2c4958e0afec5f 100644
 --- a/thirdparty/embree/kernels/common/scene_user_geometry.h
 +++ b/thirdparty/embree/kernels/common/scene_user_geometry.h
 @@ -31,8 +31,8 @@ namespace embree
@@ -4113,7 +4099,7 @@ index de0cf5b06..60942bc76 100644
          
          for (size_t j = r.begin(); j < r.end(); j++) {
 diff --git a/thirdparty/embree/kernels/common/stack_item.h b/thirdparty/embree/kernels/common/stack_item.h
-index c31c64e86..0bcfb39b6 100644
+index c31c64e862a2cd487a546ae1815eacaa642cd139..0bcfb39b6c500384a43c11a2c3f99212a5a33295 100644
 --- a/thirdparty/embree/kernels/common/stack_item.h
 +++ b/thirdparty/embree/kernels/common/stack_item.h
 @@ -16,7 +16,7 @@ namespace embree
@@ -4126,7 +4112,7 @@ index c31c64e86..0bcfb39b6 100644
      /*! use SSE instructions to swap stack items */
      __forceinline static void xchg(StackItemT& a, StackItemT& b) 
 diff --git a/thirdparty/embree/kernels/common/state.h b/thirdparty/embree/kernels/common/state.h
-index 2617a783c..b1fd6a256 100644
+index c66073117fec6daf62a47c04a96385d7d091a377..c8657c984194179ecbc771b238461ece4375f932 100644
 --- a/thirdparty/embree/kernels/common/state.h
 +++ b/thirdparty/embree/kernels/common/state.h
 @@ -11,8 +11,8 @@ namespace embree
@@ -4141,7 +4127,7 @@ index 2617a783c..b1fd6a256 100644
      RTCError error;
      std::string msg;
 diff --git a/thirdparty/embree/kernels/common/vector.h b/thirdparty/embree/kernels/common/vector.h
-index 4b08275f3..c21afa019 100644
+index 4b08275f3bb1e6ce4a8df60530924bdefcee3cb0..c21afa0195cfd3044cb9b17af6243ce0b666559f 100644
 --- a/thirdparty/embree/kernels/common/vector.h
 +++ b/thirdparty/embree/kernels/common/vector.h
 @@ -22,8 +22,8 @@ namespace embree
@@ -4156,7 +4142,7 @@ index 4b08275f3..c21afa019 100644
        __forceinline pointer allocate( size_type n ) 
        {
 diff --git a/thirdparty/embree/kernels/geometry/coneline_intersector.h b/thirdparty/embree/kernels/geometry/coneline_intersector.h
-index 696ea41eb..2deecbedf 100644
+index 696ea41ebc4af2c38499de8f6c731dc8b8580b57..2deecbedf8003d5a0d4a95c0510c0955e4e22f41 100644
 --- a/thirdparty/embree/kernels/geometry/coneline_intersector.h
 +++ b/thirdparty/embree/kernels/geometry/coneline_intersector.h
 @@ -152,7 +152,7 @@ namespace embree
@@ -4178,7 +4164,7 @@ index 696ea41eb..2deecbedf 100644
          };
          
 diff --git a/thirdparty/embree/kernels/geometry/curveNi.h b/thirdparty/embree/kernels/geometry/curveNi.h
-index 6366a6fb9..743c19a9e 100644
+index 6366a6fb9c138eb8ea7713f7a22e75834a7864a9..743c19a9e637ebc0393fb73813a517f942ef96d7 100644
 --- a/thirdparty/embree/kernels/geometry/curveNi.h
 +++ b/thirdparty/embree/kernels/geometry/curveNi.h
 @@ -74,31 +74,31 @@ namespace embree
@@ -4333,7 +4319,7 @@ index 6366a6fb9..743c19a9e 100644
  
    template<int M>
 diff --git a/thirdparty/embree/kernels/geometry/curveNi_mb.h b/thirdparty/embree/kernels/geometry/curveNi_mb.h
-index 5d972b43a..28825f822 100644
+index 5d972b43a0cb110ac4444970d683988e5ec9f432..28825f82221db917564e14a564cd8f9f8277a123 100644
 --- a/thirdparty/embree/kernels/geometry/curveNi_mb.h
 +++ b/thirdparty/embree/kernels/geometry/curveNi_mb.h
 @@ -77,44 +77,44 @@ namespace embree
@@ -4553,7 +4539,7 @@ index 5d972b43a..28825f822 100644
  
    template<int M>
 diff --git a/thirdparty/embree/kernels/geometry/curveNv.h b/thirdparty/embree/kernels/geometry/curveNv.h
-index e41a38170..db47b7791 100644
+index e41a381706dd7bcc6608b21b2e62ab54bf0d77af..db47b7791351b508923f6cd06791f63cd19b72eb 100644
 --- a/thirdparty/embree/kernels/geometry/curveNv.h
 +++ b/thirdparty/embree/kernels/geometry/curveNv.h
 @@ -44,20 +44,20 @@ namespace embree
@@ -4595,7 +4581,7 @@ index e41a38170..db47b7791 100644
  
    template<int M>
 diff --git a/thirdparty/embree/kernels/geometry/curve_intersector_distance.h b/thirdparty/embree/kernels/geometry/curve_intersector_distance.h
-index 80e176028..3d6e3baac 100644
+index 078f2703b686a860b020c06cee08c4e5f5b89f8a..8ad8195e4557cfd7fa7b345b047d7a50dbfd61e1 100644
 --- a/thirdparty/embree/kernels/geometry/curve_intersector_distance.h
 +++ b/thirdparty/embree/kernels/geometry/curve_intersector_distance.h
 @@ -15,9 +15,9 @@ namespace embree
@@ -4639,8 +4625,8 @@ index 80e176028..3d6e3baac 100644
        
        __forceinline void finalize() 
        {
-@@ -137,29 +137,29 @@ namespace embree
-           for (int i=W; i<N; i+=W)
+@@ -148,29 +148,29 @@ namespace embree
+           for (; i<N; i+=W)
            {
              /* evaluate the bezier curve */
 -            vboolx valid = vintx(i)+vintx(step) < vintx(N);
@@ -4688,7 +4674,7 @@ index 80e176028..3d6e3baac 100644
            }
          }
 diff --git a/thirdparty/embree/kernels/geometry/curve_intersector_oriented.h b/thirdparty/embree/kernels/geometry/curve_intersector_oriented.h
-index cdab06ea5..8ad223fce 100644
+index cdab06ea5e40c630fa472c95f7fa695b0b9e7c68..8ad223fced1f7a1cd7e509d84ea61683b8fc1594 100644
 --- a/thirdparty/embree/kernels/geometry/curve_intersector_oriented.h
 +++ b/thirdparty/embree/kernels/geometry/curve_intersector_oriented.h
 @@ -25,10 +25,10 @@ namespace embree
@@ -4706,7 +4692,7 @@ index cdab06ea5..8ad223fce 100644
            const BBox2fa b2 = curve2d.bounds();
            eps = 8.0f*float(ulp)*reduce_max(max(abs(b2.lower),abs(b2.upper)));
 diff --git a/thirdparty/embree/kernels/geometry/curve_intersector_ribbon.h b/thirdparty/embree/kernels/geometry/curve_intersector_ribbon.h
-index 423fd5b08..481e484f6 100644
+index 423fd5b08d7a5878a3cebc239edc20c9298ad903..481e484f68c8782050cea3d50fb488c7bd29522a 100644
 --- a/thirdparty/embree/kernels/geometry/curve_intersector_ribbon.h
 +++ b/thirdparty/embree/kernels/geometry/curve_intersector_ribbon.h
 @@ -19,9 +19,9 @@ namespace embree
@@ -4736,7 +4722,7 @@ index 423fd5b08..481e484f6 100644
        __forceinline Vec2vf<M> uv() const { return Vec2vf<M>(vu,vv); }
        __forceinline vfloat<M> t () const { return vt; }
 diff --git a/thirdparty/embree/kernels/geometry/curve_intersector_sweep.h b/thirdparty/embree/kernels/geometry/curve_intersector_sweep.h
-index 558182255..2cb1b7e85 100644
+index c5ed5b6236e839646f18664b822aa3b775988b33..110079919d4f14bc002d0e5bc3984f2f53e74887 100644
 --- a/thirdparty/embree/kernels/geometry/curve_intersector_sweep.h
 +++ b/thirdparty/embree/kernels/geometry/curve_intersector_sweep.h
 @@ -26,11 +26,11 @@ namespace embree
@@ -4755,7 +4741,7 @@ index 558182255..2cb1b7e85 100644
        
        __forceinline void finalize() {}
        
-@@ -124,9 +124,9 @@ namespace embree
+@@ -130,9 +130,9 @@ namespace embree
            t+=dt;
            if (!(ray.tnear() <= t && t <= ray.tfar)) return false; // rejects NaNs
            if (!(u >= 0.0f && u <= 1.0f)) return false; // rejects NaNs
@@ -4769,7 +4755,7 @@ index 558182255..2cb1b7e85 100644
            return epilog(hit);
          }
 diff --git a/thirdparty/embree/kernels/geometry/cylinder.h b/thirdparty/embree/kernels/geometry/cylinder.h
-index dab02989c..e0e66383b 100644
+index dab02989ceb9553098e31c4b4380c1703f84366d..e0e66383b1c46bd109f33131c1626221833a780a 100644
 --- a/thirdparty/embree/kernels/geometry/cylinder.h
 +++ b/thirdparty/embree/kernels/geometry/cylinder.h
 @@ -15,11 +15,11 @@ namespace embree
@@ -4805,7 +4791,7 @@ index dab02989c..e0e66383b 100644
       
        __forceinline vbool<N> intersect(const Vec3fa& org, const Vec3fa& dir, 
 diff --git a/thirdparty/embree/kernels/geometry/grid_soa.h b/thirdparty/embree/kernels/geometry/grid_soa.h
-index bea1cb827..337e54f34 100644
+index ac10d450d4d78ac99a27294538f31c200cfc297f..ead8f6a6f2dca91cfeb0dfe28577e18b81ae0f8d 100644
 --- a/thirdparty/embree/kernels/geometry/grid_soa.h
 +++ b/thirdparty/embree/kernels/geometry/grid_soa.h
 @@ -129,8 +129,8 @@ namespace embree
@@ -4820,7 +4806,7 @@ index bea1cb827..337e54f34 100644
          __forceinline void operator() (vfloat& u, vfloat& v, [[maybe_unused]] Vec3<vfloat>& Ng) const {
            const Vec3<vfloat> tri_v012_uv = Loader::gather(grid_uv,line_offset,lines);	
 diff --git a/thirdparty/embree/kernels/geometry/grid_soa_intersector_packet.h b/thirdparty/embree/kernels/geometry/grid_soa_intersector_packet.h
-index 5e5a24b7d..a6106e61d 100644
+index 5e5a24b7dd1e4d734e36bc5574d56fde6d2ad250..a6106e61d0e01b5eb024ac6f20a1bba14da7243d 100644
 --- a/thirdparty/embree/kernels/geometry/grid_soa_intersector_packet.h
 +++ b/thirdparty/embree/kernels/geometry/grid_soa_intersector_packet.h
 @@ -17,8 +17,8 @@ namespace embree
@@ -4846,7 +4832,7 @@ index 5e5a24b7d..a6106e61d 100644
        __forceinline void operator() (vfloat<K>& u, vfloat<K>& v, Vec3vf<K>& Ng) const {
          const vfloat<K> uv00(grid_uv[ofs00]);
 diff --git a/thirdparty/embree/kernels/geometry/instance.h b/thirdparty/embree/kernels/geometry/instance.h
-index e2844db9d..ab05f250c 100644
+index e2844db9d15ce7baa6769d71a888e576f735f071..ab05f250c615eff4cf767451e0420839afd5b801 100644
 --- a/thirdparty/embree/kernels/geometry/instance.h
 +++ b/thirdparty/embree/kernels/geometry/instance.h
 @@ -32,8 +32,8 @@ namespace embree
@@ -4905,7 +4891,7 @@ index e2844db9d..ab05f250c 100644
  
    public:
 diff --git a/thirdparty/embree/kernels/geometry/intersector_epilog.h b/thirdparty/embree/kernels/geometry/intersector_epilog.h
-index 2576498bc..48f707ae7 100644
+index 2576498bceaa5af37c7155fb210e6dcd9ddc3a59..48f707ae7ab15e7b8a00f2b042dda75f522be6d3 100644
 --- a/thirdparty/embree/kernels/geometry/intersector_epilog.h
 +++ b/thirdparty/embree/kernels/geometry/intersector_epilog.h
 @@ -25,11 +25,11 @@ namespace embree
@@ -5189,7 +5175,7 @@ index 2576498bc..48f707ae7 100644
        template<typename Hit>
        __forceinline bool operator() (const vbool<M>& valid_i, Hit& hit) const
 diff --git a/thirdparty/embree/kernels/geometry/linei.h b/thirdparty/embree/kernels/geometry/linei.h
-index 3305025fc..c739e4df6 100644
+index d87f54451ee587cf6de7cce416104f804cd137ba..5072df7a7093753d13041ce6802e380436e7b799 100644
 --- a/thirdparty/embree/kernels/geometry/linei.h
 +++ b/thirdparty/embree/kernels/geometry/linei.h
 @@ -40,8 +40,8 @@ namespace embree
@@ -5244,7 +5230,7 @@ index 3305025fc..c739e4df6 100644
  
       template<typename BVH, typename Allocator>
 diff --git a/thirdparty/embree/kernels/geometry/plane.h b/thirdparty/embree/kernels/geometry/plane.h
-index e447122ea..97dbd6aff 100644
+index e447122eabbbea277047b1e29588415aea1d33f1..97dbd6aff98ad3f23e0dbef27ce428e2b2d827f6 100644
 --- a/thirdparty/embree/kernels/geometry/plane.h
 +++ b/thirdparty/embree/kernels/geometry/plane.h
 @@ -14,8 +14,8 @@ namespace embree
@@ -5270,7 +5256,7 @@ index e447122ea..97dbd6aff 100644
          __forceinline BBox<vfloat<M>> intersect(const Vec3fa& ray_org, const Vec3fa& ray_dir) const
          {
 diff --git a/thirdparty/embree/kernels/geometry/pointi.h b/thirdparty/embree/kernels/geometry/pointi.h
-index aba8ec4ab..5ffc782ed 100644
+index aba8ec4ab3b686c5aa8bbc405b9c2905bf4d4823..5ffc782edcba9e685edba7ca7b74a4cc7b719997 100644
 --- a/thirdparty/embree/kernels/geometry/pointi.h
 +++ b/thirdparty/embree/kernels/geometry/pointi.h
 @@ -47,11 +47,11 @@ namespace embree
@@ -5315,7 +5301,7 @@ index aba8ec4ab..5ffc782ed 100644
  
      template<typename BVH, typename Allocator>
 diff --git a/thirdparty/embree/kernels/geometry/quad_intersector_moeller.h b/thirdparty/embree/kernels/geometry/quad_intersector_moeller.h
-index 2c574e4e4..a540f523a 100644
+index 2c574e4e473b03f77cc4709fab6695b6d39f4690..a540f523a2e6950bfd8804c62b29085178d971e6 100644
 --- a/thirdparty/embree/kernels/geometry/quad_intersector_moeller.h
 +++ b/thirdparty/embree/kernels/geometry/quad_intersector_moeller.h
 @@ -15,14 +15,14 @@ namespace embree
@@ -5361,7 +5347,7 @@ index 2c574e4e4..a540f523a 100644
        __forceinline std::tuple<vfloat<K>,vfloat<K>,vfloat<K>,Vec3vf<K>> operator() () const
        {
 diff --git a/thirdparty/embree/kernels/geometry/quad_intersector_pluecker.h b/thirdparty/embree/kernels/geometry/quad_intersector_pluecker.h
-index 69d688108..361c1fdfa 100644
+index 69d6881080a90f466d9ec873a2db5631242e2714..361c1fdfac7577f9f68786054cdd75077a019890 100644
 --- a/thirdparty/embree/kernels/geometry/quad_intersector_pluecker.h
 +++ b/thirdparty/embree/kernels/geometry/quad_intersector_pluecker.h
 @@ -21,14 +21,14 @@ namespace embree
@@ -5406,7 +5392,7 @@ index 69d688108..361c1fdfa 100644
        __forceinline std::tuple<vfloat<K>,vfloat<K>,vfloat<K>,Vec3vf<K>> operator() () const
        {
 diff --git a/thirdparty/embree/kernels/geometry/quadi.h b/thirdparty/embree/kernels/geometry/quadi.h
-index d3aad7940..0b4cad295 100644
+index d3aad794012558c46b693a917d477ac7d534be5d..0b4cad295057bb4d560657d8c7eaf7e319bd09d0 100644
 --- a/thirdparty/embree/kernels/geometry/quadi.h
 +++ b/thirdparty/embree/kernels/geometry/quadi.h
 @@ -43,10 +43,10 @@ namespace embree
@@ -5485,7 +5471,7 @@ index d3aad7940..0b4cad295 100644
      }
  
 diff --git a/thirdparty/embree/kernels/geometry/quadv.h b/thirdparty/embree/kernels/geometry/quadv.h
-index 514e519b0..265eaeb12 100644
+index 514e519b0c4c191feeab71f086537f4f1a2a1687..265eaeb12d34f095b29e2740c86a2686d9541a48 100644
 --- a/thirdparty/embree/kernels/geometry/quadv.h
 +++ b/thirdparty/embree/kernels/geometry/quadv.h
 @@ -35,8 +35,8 @@ namespace embree
@@ -5553,7 +5539,7 @@ index 514e519b0..265eaeb12 100644
      }
     
 diff --git a/thirdparty/embree/kernels/geometry/roundline_intersector.h b/thirdparty/embree/kernels/geometry/roundline_intersector.h
-index a83dd72a7..2378ee3b7 100644
+index a83dd72a7fbd000f0258e3c3116e1069a59e0c34..2378ee3b7ed24e6898845f62cdcb82683f180e3d 100644
 --- a/thirdparty/embree/kernels/geometry/roundline_intersector.h
 +++ b/thirdparty/embree/kernels/geometry/roundline_intersector.h
 @@ -238,8 +238,8 @@ namespace embree
@@ -5586,7 +5572,7 @@ index a83dd72a7..2378ee3b7 100644
          };
          
 diff --git a/thirdparty/embree/kernels/geometry/subgrid.h b/thirdparty/embree/kernels/geometry/subgrid.h
-index a0dd24c49..1ac0ac96e 100644
+index a0dd24c49226c800c7e5ec0f6ace784d64df1052..1ac0ac96e39a0bbe392d50bd60dac15e30216454 100644
 --- a/thirdparty/embree/kernels/geometry/subgrid.h
 +++ b/thirdparty/embree/kernels/geometry/subgrid.h
 @@ -304,8 +304,8 @@ namespace embree
@@ -5601,7 +5587,7 @@ index a0dd24c49..1ac0ac96e 100644
        };
        
 diff --git a/thirdparty/embree/kernels/geometry/triangle.h b/thirdparty/embree/kernels/geometry/triangle.h
-index 24b758ae4..8b2c22c2b 100644
+index a40debddd3697ec8fdee0a11c99204ee7a68f384..411716a11086af3324443d757430b0b3e53ff318 100644
 --- a/thirdparty/embree/kernels/geometry/triangle.h
 +++ b/thirdparty/embree/kernels/geometry/triangle.h
 @@ -37,8 +37,8 @@ namespace embree
@@ -5662,7 +5648,7 @@ index 24b758ae4..8b2c22c2b 100644
      }
  
 diff --git a/thirdparty/embree/kernels/geometry/triangle_intersector_moeller.h b/thirdparty/embree/kernels/geometry/triangle_intersector_moeller.h
-index 004a3ea1f..7a0f89741 100644
+index 004a3ea1f279b8e5cd2699048c62c8cd259266d7..7a0f89741ef779cac23afbc50cea3d86b02fa41c 100644
 --- a/thirdparty/embree/kernels/geometry/triangle_intersector_moeller.h
 +++ b/thirdparty/embree/kernels/geometry/triangle_intersector_moeller.h
 @@ -21,10 +21,10 @@ namespace embree
@@ -5693,7 +5679,7 @@ index 004a3ea1f..7a0f89741 100644
        __forceinline std::tuple<vfloat<K>,vfloat<K>,vfloat<K>,Vec3vf<K>> operator() () const
        {
 diff --git a/thirdparty/embree/kernels/geometry/triangle_intersector_pluecker.h b/thirdparty/embree/kernels/geometry/triangle_intersector_pluecker.h
-index 1c7ebf7b6..e72485792 100644
+index 1c7ebf7b6e1ace1ef0c2c91e85c3b496cd39ac41..e724857924df321b2ef12f7994edc3e283efd0b4 100644
 --- a/thirdparty/embree/kernels/geometry/triangle_intersector_pluecker.h
 +++ b/thirdparty/embree/kernels/geometry/triangle_intersector_pluecker.h
 @@ -22,10 +22,10 @@ namespace embree
@@ -5725,7 +5711,7 @@ index 1c7ebf7b6..e72485792 100644
        __forceinline std::tuple<vfloat<K>,vfloat<K>,vfloat<K>,Vec3vf<K>> operator() () const
        {
 diff --git a/thirdparty/embree/kernels/geometry/triangle_intersector_woop.h b/thirdparty/embree/kernels/geometry/triangle_intersector_woop.h
-index 03d23adc3..dcb991b3d 100644
+index 03d23adc3d684a48294af4c0e1f6920d52c141ad..dcb991b3d3e294f26fc39c372b19bd680e49d450 100644
 --- a/thirdparty/embree/kernels/geometry/triangle_intersector_woop.h
 +++ b/thirdparty/embree/kernels/geometry/triangle_intersector_woop.h
 @@ -17,13 +17,13 @@ namespace embree
@@ -5749,7 +5735,7 @@ index 03d23adc3..dcb991b3d 100644
        __forceinline void finalize() 
        {
 diff --git a/thirdparty/embree/kernels/geometry/trianglei.h b/thirdparty/embree/kernels/geometry/trianglei.h
-index aa6077c89..ba8bc4369 100644
+index aa6077c899886951e43e080bf55b5e43791fb7ac..ba8bc436999f108739d49d4bf98093d6ad3ae4a7 100644
 --- a/thirdparty/embree/kernels/geometry/trianglei.h
 +++ b/thirdparty/embree/kernels/geometry/trianglei.h
 @@ -42,10 +42,10 @@ namespace embree
@@ -5813,7 +5799,7 @@ index aa6077c89..ba8bc4369 100644
      }
  
 diff --git a/thirdparty/embree/kernels/geometry/trianglev.h b/thirdparty/embree/kernels/geometry/trianglev.h
-index cd94756b9..c469f94f0 100644
+index cd94756b9e81f17b7bd287703a3318307a58377f..c469f94f0ae0f7ea1503c5ce1a1d359155b4e18e 100644
 --- a/thirdparty/embree/kernels/geometry/trianglev.h
 +++ b/thirdparty/embree/kernels/geometry/trianglev.h
 @@ -35,8 +35,8 @@ namespace embree
@@ -5878,7 +5864,7 @@ index cd94756b9..c469f94f0 100644
      }
     
 diff --git a/thirdparty/embree/kernels/geometry/trianglev_mb.h b/thirdparty/embree/kernels/geometry/trianglev_mb.h
-index c15313f20..c52c2678b 100644
+index c15313f209c51b8fd2ce15a6e1489180c6119572..c52c2678b9f3b036fa57108dc22f273816749ec9 100644
 --- a/thirdparty/embree/kernels/geometry/trianglev_mb.h
 +++ b/thirdparty/embree/kernels/geometry/trianglev_mb.h
 @@ -42,8 +42,8 @@ namespace embree
@@ -5893,7 +5879,7 @@ index c15313f20..c52c2678b 100644
      /* Returns a mask that tells which triangles are valid */
      __forceinline vbool<M> valid() const { return geomIDs != vuint<M>(-1); }
 diff --git a/thirdparty/embree/kernels/subdiv/bezier_curve.h b/thirdparty/embree/kernels/subdiv/bezier_curve.h
-index 5e3b5c83b..a5d5d05ab 100644
+index 5e3b5c83b36249ebba287fda4be132b0683bbe16..a5d5d05abb482efa4243b0b56bfd9b75391ccc0f 100644
 --- a/thirdparty/embree/kernels/subdiv/bezier_curve.h
 +++ b/thirdparty/embree/kernels/subdiv/bezier_curve.h
 @@ -89,8 +89,8 @@ namespace embree
@@ -5971,7 +5957,7 @@ index 5e3b5c83b..a5d5d05ab 100644
            const Vec3fa lower(reduce_min(pl.x),reduce_min(pl.y),reduce_min(pl.z));
            const Vec3fa upper(reduce_max(pu.x),reduce_max(pu.y),reduce_max(pu.z));
 diff --git a/thirdparty/embree/kernels/subdiv/bilinear_patch.h b/thirdparty/embree/kernels/subdiv/bilinear_patch.h
-index af074adab..358d82f42 100644
+index af074adabdff99d598bf7c68dd63b254d46a6254..358d82f421744504a50b1ec70148f294bc662016 100644
 --- a/thirdparty/embree/kernels/subdiv/bilinear_patch.h
 +++ b/thirdparty/embree/kernels/subdiv/bilinear_patch.h
 @@ -83,21 +83,21 @@ namespace embree
@@ -6004,7 +5990,7 @@ index af074adab..358d82f42 100644
        }
  
 diff --git a/thirdparty/embree/kernels/subdiv/bspline_curve.h b/thirdparty/embree/kernels/subdiv/bspline_curve.h
-index 5d25ebb8e..6fc9a846a 100644
+index 5d25ebb8e41c9459f0ebbd785b9b76a1751e2680..6fc9a846ab51dbf982b857aa196ffaa616a42e6d 100644
 --- a/thirdparty/embree/kernels/subdiv/bspline_curve.h
 +++ b/thirdparty/embree/kernels/subdiv/bspline_curve.h
 @@ -80,8 +80,8 @@ namespace embree
@@ -6060,7 +6046,7 @@ index 5d25ebb8e..6fc9a846a 100644
            const Vec3fa lower(reduce_min(pl.x),reduce_min(pl.y),reduce_min(pl.z));
            const Vec3fa upper(reduce_max(pu.x),reduce_max(pu.y),reduce_max(pu.z));
 diff --git a/thirdparty/embree/kernels/subdiv/bspline_patch.h b/thirdparty/embree/kernels/subdiv/bspline_patch.h
-index 07b7cbf88..ca20b054d 100644
+index 07b7cbf88534303489e51172c724e3c9c87af2ad..ca20b054daa6b475e7d9f3a331010f2882c6cb2f 100644
 --- a/thirdparty/embree/kernels/subdiv/bspline_patch.h
 +++ b/thirdparty/embree/kernels/subdiv/bspline_patch.h
 @@ -357,21 +357,21 @@ namespace embree
@@ -6093,7 +6079,7 @@ index 07b7cbf88..ca20b054d 100644
        }
  
 diff --git a/thirdparty/embree/kernels/subdiv/catmullclark_ring.h b/thirdparty/embree/kernels/subdiv/catmullclark_ring.h
-index eab91d9ee..ff5e5c84a 100644
+index eab91d9ee6cf5cf11e5c6908c7c2c72b31df66ee..ff5e5c84a56814b194cc3793b33f0d9e94ddcce3 100644
 --- a/thirdparty/embree/kernels/subdiv/catmullclark_ring.h
 +++ b/thirdparty/embree/kernels/subdiv/catmullclark_ring.h
 @@ -174,13 +174,13 @@ namespace embree
@@ -6136,7 +6122,7 @@ index eab91d9ee..ff5e5c84a 100644
            /*! mark first border edge and store dummy vertex for face between the two border edges */
            border_face = f;
 diff --git a/thirdparty/embree/kernels/subdiv/catmullrom_curve.h b/thirdparty/embree/kernels/subdiv/catmullrom_curve.h
-index c42435b9d..a28871886 100644
+index c42435b9d7790163f3c3cce9c303232a3e361e46..a288718865f4614c19f3c25878fd2e6a8d5d004f 100644
 --- a/thirdparty/embree/kernels/subdiv/catmullrom_curve.h
 +++ b/thirdparty/embree/kernels/subdiv/catmullrom_curve.h
 @@ -88,8 +88,8 @@ namespace embree
@@ -6192,7 +6178,7 @@ index c42435b9d..a28871886 100644
            const Vec3fa lower(reduce_min(pl.x),reduce_min(pl.y),reduce_min(pl.z));
            const Vec3fa upper(reduce_max(pu.x),reduce_max(pu.y),reduce_max(pu.z));
 diff --git a/thirdparty/embree/kernels/subdiv/feature_adaptive_eval_grid.h b/thirdparty/embree/kernels/subdiv/feature_adaptive_eval_grid.h
-index 8a956d89c..8ec6630ae 100644
+index 8a956d89c99c150a6dab736968849346229db759..8ec6630ae5831ca813a4d2070de32195cb09268a 100644
 --- a/thirdparty/embree/kernels/subdiv/feature_adaptive_eval_grid.h
 +++ b/thirdparty/embree/kernels/subdiv/feature_adaptive_eval_grid.h
 @@ -42,23 +42,23 @@ namespace embree
@@ -6282,7 +6268,7 @@ index 8a956d89c..8ec6630ae 100644
                  });
              }
 diff --git a/thirdparty/embree/kernels/subdiv/gregory_patch.h b/thirdparty/embree/kernels/subdiv/gregory_patch.h
-index 9026d5c40..0ac613d93 100644
+index 9026d5c4072dabecd143cd7d497d468e68993996..0ac613d9399551aad3e1e8d8ab96ad1a862fd82a 100644
 --- a/thirdparty/embree/kernels/subdiv/gregory_patch.h
 +++ b/thirdparty/embree/kernels/subdiv/gregory_patch.h
 @@ -562,22 +562,22 @@ namespace embree
@@ -6316,7 +6302,7 @@ index 9026d5c40..0ac613d93 100644
      }
  
 diff --git a/thirdparty/embree/kernels/subdiv/gridrange.h b/thirdparty/embree/kernels/subdiv/gridrange.h
-index 4f2b90d7b..6b7f1fc56 100644
+index 4f2b90d7bdfbff5c40a524c9ff17691237706297..6b7f1fc560ecf081c9a7b96141721430e55d6079 100644
 --- a/thirdparty/embree/kernels/subdiv/gridrange.h
 +++ b/thirdparty/embree/kernels/subdiv/gridrange.h
 @@ -16,8 +16,8 @@ namespace embree
@@ -6331,7 +6317,7 @@ index 4f2b90d7b..6b7f1fc56 100644
      __forceinline unsigned int width() const {
        return u_end-u_start+1;
 diff --git a/thirdparty/embree/kernels/subdiv/half_edge.h b/thirdparty/embree/kernels/subdiv/half_edge.h
-index baf019cd7..fd0d27780 100644
+index 823a7bf3b0cb0a72f5f9c2f82b01137d06886bf5..cd83e4c0d65b91fe76e961e914c78bbaa9be858b 100644
 --- a/thirdparty/embree/kernels/subdiv/half_edge.h
 +++ b/thirdparty/embree/kernels/subdiv/half_edge.h
 @@ -31,8 +31,8 @@ namespace embree
@@ -6345,19 +6331,19 @@ index baf019cd7..fd0d27780 100644
  
        /*! create an 64 bit identifier that is unique for the not oriented edge */
        __forceinline operator uint64_t() const       
-@@ -313,8 +313,8 @@ namespace embree
-       if (!isvalid(v)) return false;
+@@ -320,8 +320,8 @@ namespace embree
        size_t n = 1;
        for (const HalfEdge* p = next(); p!=this; p=p->next(), n++) {
--        const Vec3fa v = vertices[p->getStartVertexIndex()];
--        if (!isvalid(v)) return false;
-+        const Vec3fa v_ = vertices[p->getStartVertexIndex()];
-+        if (!isvalid(v_)) return false;
+         if (vertices) {
+-          const Vec3fa v = vertices->operator[](p->getStartVertexIndex());
+-          if (!isvalid(v)) return false;
++          const Vec3fa v_ = vertices->operator[](p->getStartVertexIndex());
++          if (!isvalid(v_)) return false;
+         }
        }
-       N += n-2;
-       return n >= 3 && n <= MAX_PATCH_VALENCE;
+       if (n < 2) return false;
 diff --git a/thirdparty/embree/kernels/subdiv/linear_bezier_patch.h b/thirdparty/embree/kernels/subdiv/linear_bezier_patch.h
-index a43d5ffc8..6977a776f 100644
+index de7e713eeb44ddaee11fb792a0a67646cd043aac..df40d06d6cacd558315a0176bb45f1972e13294a 100644
 --- a/thirdparty/embree/kernels/subdiv/linear_bezier_patch.h
 +++ b/thirdparty/embree/kernels/subdiv/linear_bezier_patch.h
 @@ -24,8 +24,8 @@ namespace embree
@@ -6405,7 +6391,7 @@ index a43d5ffc8..6977a776f 100644
        __forceinline TensorLinearCubicBezierSurface(const CubicBezierCurve<Vec2fa>& L, const CubicBezierCurve<Vec2fa>& R)
          : LR(shuffle<0,1,0,1>(vfloat4(L.v0),vfloat4(R.v0)),shuffle<0,1,0,1>(vfloat4(L.v1),vfloat4(R.v1)),shuffle<0,1,0,1>(vfloat4(L.v2),vfloat4(R.v2)),shuffle<0,1,0,1>(vfloat4(L.v3),vfloat4(R.v3))) {}
 diff --git a/thirdparty/embree/kernels/subdiv/patch.h b/thirdparty/embree/kernels/subdiv/patch.h
-index c4340ea9b..989d45ee6 100644
+index c4340ea9b6c996de84c0cd31b49f267ee7663b0c..989d45ee6b7295d113be8448c4b12c7f159593a4 100644
 --- a/thirdparty/embree/kernels/subdiv/patch.h
 +++ b/thirdparty/embree/kernels/subdiv/patch.h
 @@ -113,8 +113,8 @@ namespace embree
@@ -6464,7 +6450,7 @@ index c4340ea9b..989d45ee6 100644
        
        unsigned N;
 diff --git a/thirdparty/embree/kernels/subdiv/patch_eval_grid.h b/thirdparty/embree/kernels/subdiv/patch_eval_grid.h
-index 3e1b433fd..ac41f992c 100644
+index 3e1b433fd053a56b1325c1679dbbe68120d72de1..ac41f992c9043375acfb18cd3bb43539d935abc9 100644
 --- a/thirdparty/embree/kernels/subdiv/patch_eval_grid.h
 +++ b/thirdparty/embree/kernels/subdiv/patch_eval_grid.h
 @@ -40,19 +40,19 @@ namespace embree
@@ -6536,7 +6522,7 @@ index 3e1b433fd..ac41f992c 100644
                                  2.0f*subPatchID + (0.5f+Vec2f(1.0f,0.0f)),
                                  2.0f*subPatchID + (0.5f+Vec2f(1.0f,1.0f)),
 diff --git a/thirdparty/embree/kernels/subdiv/tessellation_cache.h b/thirdparty/embree/kernels/subdiv/tessellation_cache.h
-index 99edf49be..680b39ff9 100644
+index 99edf49be42137a68b681afe97e8bb7fbdd40beb..680b39ff944f0598da22c7b1d7d2d76801ef7572 100644
 --- a/thirdparty/embree/kernels/subdiv/tessellation_cache.h
 +++ b/thirdparty/embree/kernels/subdiv/tessellation_cache.h
 @@ -49,8 +49,8 @@ namespace embree

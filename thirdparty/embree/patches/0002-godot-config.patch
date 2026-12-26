@@ -1,5 +1,5 @@
 diff --git a/thirdparty/embree/include/embree4/rtcore_config.h b/thirdparty/embree/include/embree4/rtcore_config.h
-index eba966989e..91cf129dc6 100644
+index 2b140d8fd2110e73c17c3d6cf93efe4290611d5b..70814130aca5ce306494922b4cd38a51cb323b09 100644
 --- a/thirdparty/embree/include/embree4/rtcore_config.h
 +++ b/thirdparty/embree/include/embree4/rtcore_config.h
 @@ -4,7 +4,7 @@
@@ -12,8 +12,8 @@ index eba966989e..91cf129dc6 100644
  
  #define RTC_VERSION_MAJOR 4
 @@ -13,28 +13,28 @@
- #define RTC_VERSION 40400
- #define RTC_VERSION_STRING "4.4.0"
+ #define RTC_VERSION 40500
+ #define RTC_VERSION_STRING "4.5.0"
  
 -#define RTC_MAX_INSTANCE_LEVEL_COUNT @EMBREE_MAX_INSTANCE_LEVEL_COUNT@
 +#define RTC_MAX_INSTANCE_LEVEL_COUNT 1
@@ -50,7 +50,7 @@ index eba966989e..91cf129dc6 100644
  #  define RTC_API_EXTERN_CPP
  #  undef EMBREE_API_NAMESPACE
 diff --git a/thirdparty/embree/kernels/config.h b/thirdparty/embree/kernels/config.h
-index 1669c4af72..5979b543c9 100644
+index 1669c4af72a8a536bd5232b2e976d5a2f1f4f42e..5979b543c9e67c7bd010f1aed83d87bf154b4c17 100644
 --- a/thirdparty/embree/kernels/config.h
 +++ b/thirdparty/embree/kernels/config.h
 @@ -3,27 +3,27 @@

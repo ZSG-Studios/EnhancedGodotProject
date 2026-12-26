@@ -1,0 +1,33 @@
+diff --git a/thirdparty/embree/common/math/vec3fa_sycl.h b/thirdparty/embree/common/math/vec3fa_sycl.h
+index 642a63052a2bbced0a9982be2a217c0c64d182e2..e1877bcb661c60e6159bf8e972d8310cb4e0603d 100644
+--- a/thirdparty/embree/common/math/vec3fa_sycl.h
++++ b/thirdparty/embree/common/math/vec3fa_sycl.h
+@@ -622,4 +622,4 @@ namespace sycl {
+   template<> struct is_device_copyable<embree::Vec3fa> : std::true_type {};
+   template<> struct is_device_copyable<const embree::Vec3fa> : std::true_type {};
+ }
+-#endif
+\ No newline at end of file
++#endif
+diff --git a/thirdparty/embree/common/tasking/taskschedulertbb.h b/thirdparty/embree/common/tasking/taskschedulertbb.h
+index e1f647eb067be18f37a000ca1a4d7d8cd9078658..0db221b41da3614142004ca0118995caa056a192 100644
+--- a/thirdparty/embree/common/tasking/taskschedulertbb.h
++++ b/thirdparty/embree/common/tasking/taskschedulertbb.h
+@@ -86,4 +86,4 @@ namespace embree
+ 
+ #if defined(__INTEL_LLVM_COMPILER)
+ #pragma clang diagnostic pop
+-#endif
+\ No newline at end of file
++#endif
+diff --git a/thirdparty/embree/kernels/common/scene_verify.cpp b/thirdparty/embree/kernels/common/scene_verify.cpp
+index 1db7844f4fe976f6c8cc59f001945a20b301ab58..beeb5d686f4b922df8e6a8fc79b1c4c1a60e3d76 100644
+--- a/thirdparty/embree/kernels/common/scene_verify.cpp
++++ b/thirdparty/embree/kernels/common/scene_verify.cpp
+@@ -21,4 +21,4 @@ void Scene::checkIfModifiedAndSet ()
+   }
+ }
+ 
+-}
+\ No newline at end of file
++}
