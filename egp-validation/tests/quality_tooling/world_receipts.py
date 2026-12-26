@@ -7,6 +7,7 @@ observed metadata and binds the exact normalized bytes to a trusted identity.
 from hashlib import sha256
 
 from n0_comparison import REPOSITORIES, json_object, valid_digest
+from world_receipt_contracts import EXACT_CONTRACT_VERSION, REVIEWED_CONTRACTS
 
 
 PROFILE = "linux-x86_64-debug"
@@ -178,14 +179,29 @@ def failure(reason):
     return {"status": "incomplete", "differences": [reason]}
 
 
-def compare_target(target, revisions, receipt_bytes, identity, *, reuse_revisions=None):
+def compare_target(target, revisions, receipt_bytes, identity, *,
+                   reuse_revisions=None, contract_version=None):
     """Check one target. A historical tuple requires prior closure review.
 
     Call for each required target and require fresh for each exact-tuple proof.
-    Reuse approval applies only to this target and this profile.
+    Reuse approval applies only to this target and this profile in the legacy route.
+    An explicit version requires a reviewed contract and a fresh exact tuple.
     """
-    if not isinstance(target, str) or target not in SOURCES or not valid_revisions(revisions):
+    if not isinstance(target, str) or not valid_revisions(revisions):
         return failure("invalid_expectation")
+    contract = None
+    if contract_version is None:
+        if target not in SOURCES:
+            return failure("invalid_expectation")
+    else:
+        if type(contract_version) is not int or contract_version != EXACT_CONTRACT_VERSION:
+            return failure("unknown_contract_version")
+        if reuse_revisions is not None:
+            return failure("historical_reuse_unsupported")
+        commit_tuple = (revisions["root"], revisions["engine"], revisions["gde"])
+        contract = REVIEWED_CONTRACTS.get((target, PROFILE, commit_tuple))
+        if contract is None:
+            return failure("source_pin_unreviewed")
     if not isinstance(receipt_bytes, bytes):
         return failure("receipt_missing_or_invalid")
     if not isinstance(identity, dict) or not valid_revisions(identity.get("revisions")):
@@ -211,16 +227,17 @@ def compare_target(target, revisions, receipt_bytes, identity, *, reuse_revision
         return failure("execution_state_mismatch")
 
     differences = []
-    if target in SOURCE_PINS and observed_revisions != SOURCE_PINS[target]:
+    if contract is None and target in SOURCE_PINS and observed_revisions != SOURCE_PINS[target]:
         differences.append("source_pin_unreviewed")
     if receipt.get("native_world_only") != "1":
         differences.append("standalone_selector_mismatch")
     exits = receipt.get("exits")
     if not isinstance(exits, dict) or any(not zero(exits.get(stage)) for stage in STAGES):
         differences.append("missing_or_failed_stage")
-    if receipt.get("stdout_lines") != OUTPUT[target]:
+    expected_stdout = OUTPUT[target] if contract is None else list(contract.stdout_lines)
+    if receipt.get("stdout_lines") != expected_stdout:
         differences.append("stdout_mismatch")
-    if target in EXPLICIT_STDERR and receipt.get("stderr_lines") != []:
+    if (contract is not None or target in EXPLICIT_STDERR) and receipt.get("stderr_lines") != []:
         differences.append("stderr_missing_or_nonempty")
     if not valid_digest(receipt.get("artifact_sha256"), 64):
         differences.append("artifact_digest_missing_or_invalid")
@@ -228,7 +245,8 @@ def compare_target(target, revisions, receipt_bytes, identity, *, reuse_revision
         differences.append("missing_or_nonzero_diagnostics")
 
     compiles = receipt.get("compile_flags")
-    if not isinstance(compiles, dict) or compiles.keys() != set(SOURCES[target]):
+    expected_sources = set(SOURCES[target]) if contract is None else contract.compile_sources
+    if not isinstance(compiles, dict) or compiles.keys() != expected_sources:
         differences.append("compile_sources_mismatch")
     elif any(
         not contains_flags(flags, COMPILE_FLAGS) or "-fno-exceptions" in flags
@@ -240,10 +258,12 @@ def compare_target(target, revisions, receipt_bytes, identity, *, reuse_revision
         differences.append("link_flags_mismatch")
 
     imports = receipt.get("imports")
-    required_imports = IMPORTS - {"libm.so.6"} if target in OPTIONAL_LIBM else IMPORTS
+    allowed_imports = IMPORTS if contract is None else contract.imports
+    required_imports = (IMPORTS - {"libm.so.6"}
+                        if contract is None and target in OPTIONAL_LIBM else allowed_imports)
     if (
         not contains_flags(imports, required_imports)
-        or not set(imports) <= IMPORTS
+        or not set(imports) <= allowed_imports
         or len(imports) != len(set(imports))
     ):
         differences.append("imports_mismatch")
