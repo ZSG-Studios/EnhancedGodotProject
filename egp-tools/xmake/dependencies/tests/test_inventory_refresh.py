@@ -44,7 +44,24 @@ class RefreshTests(unittest.TestCase):
         output = root / 'egp-tools/xmake/dependencies/inventory.json'
         output.parent.mkdir(parents=True)
         output.write_text(json.dumps({'libraries': [row]}))
-        return output, row, {library: {'source': path, 'backend': 'cmake'}}
+        recipes = {
+            'fastnoise2': {
+                'source': PINS['fastnoise2'][0],
+                'backend': 'cmake',
+                'requires': [{
+                    'name': 'FastSIMD',
+                    'revision': '1' * 40,
+                    'source': 'fixture-cache/fastsimd',
+                    'provenance': 'fixture-cache/fastsimd.json',
+                    'url': 'https://example.invalid/FastSIMD.git',
+                    'archive_sha256': '2' * 64,
+                    'source_tree_sha256': '3' * 64,
+                }],
+            },
+        }
+        if library != 'fastnoise2':
+            recipes[library] = {'source': path, 'backend': 'cmake'}
+        return output, row, recipes
 
     def refresh(self, root, recipes, revision=None):
         location = root / 'egp-tools/xmake/dependencies/inventory.py'
@@ -64,6 +81,30 @@ class RefreshTests(unittest.TestCase):
                 self.assertEqual(actual['revision'], row['revision'])
                 self.assertEqual(actual['revision_origin'], 'reviewed-registry; Git metadata unavailable')
                 self.assertEqual(actual['source_qualification'], row['source_qualification'])
+
+    def test_reports_fastsimd_pin_with_and_without_cached_source(self):
+        for cached in (False, True):
+            with self.subTest(cached=cached), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                _, _, recipes = self.fixture(root)
+                if cached:
+                    (root / 'fixture-cache/fastsimd').mkdir(parents=True)
+                    (root / 'fixture-cache/fastsimd.json').write_text('{}')
+
+                result = self.refresh(root, recipes)
+
+                self.assertEqual([r['id'] for r in result['libraries']], ['opus'])
+                self.assertEqual(result['external_pinned_inputs'], [{
+                    'id': 'fastsimd',
+                    'revision': '1' * 40,
+                    'present': cached,
+                    'source': 'fixture-cache/fastsimd',
+                    'archive_url': 'https://example.invalid/FastSIMD/archive/' + '1' * 40 + '.tar.gz',
+                    'archive_sha256': '2' * 64,
+                    'source_tree_sha256': '3' * 64,
+                    'qualification_receipt': 'fixture-cache/fastsimd.json' if cached else None,
+                    'pin_source': 'egp-tools/xmake/dependencies/recipes/optional.py',
+                }])
 
     def test_rejects_unreviewed_source_bytes(self):
         with tempfile.TemporaryDirectory() as temporary:
