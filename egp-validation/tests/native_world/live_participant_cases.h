@@ -189,8 +189,9 @@ inline bool exercise(Mode mode) {
 		}
 	}
 	const auto refuse = [&] {
-		return !runtime.attach_physics(std::make_unique<Probe>(refused, runtime, mode)) &&
-				!refused.binds && refused.destroyed == 1 && !trace.destroyed;
+		// The by-value candidate may be destroyed at the end of the call's full-expression.
+		const bool accepted = runtime.attach_physics(std::make_unique<Probe>(refused, runtime, mode));
+		return !accepted && !refused.binds && !refused.commits && refused.destroyed == 1 && !trace.destroyed;
 	};
 	if (mode != Mode::absent && !refuse()) {
 		return false;
@@ -226,7 +227,8 @@ inline bool exercise(Mode mode) {
 	}
 	runtime.stop();
 	return mode == Mode::attached ? closed(3, 3) :
-			!runtime.running() && !capture_runtime_checkpoint(runtime) && trace.worker.expired() && !trace.destroyed;
+			!runtime.running() && !capture_runtime_checkpoint(runtime) && trace.worker.expired() &&
+					!trace.binds && !trace.commits && !trace.destroyed;
 }
 
 } // namespace egp::native_world_test::live_participant_cases
