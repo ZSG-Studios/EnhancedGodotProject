@@ -62,9 +62,9 @@ static int solveCubicNormed(double x[3], double a, double b, double c) {
 
 int solveCubic(double x[3], double a, double b, double c, double d) {
     if (a != 0) {
-        double bn = b/a;
-        if (fabs(bn) < 1e6) // Above this ratio, the numerical error gets larger than if we treated a as zero
-            return solveCubicNormed(x, bn, c/a, d/a);
+        double bn = b/a, cn = c/a;
+        if (fabs(bn) < 1e6 && fabs(cn) < 1e12) // Above this ratio, the numerical error gets larger than if we treated a as zero
+            return solveCubicNormed(x, bn, cn, d/a);
     }
     return solveQuadratic(x, b, c, d);
 }

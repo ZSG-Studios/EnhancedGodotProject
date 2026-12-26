@@ -30,6 +30,7 @@ public:
     };
 
     static double overlap(const Scanline &a, const Scanline &b, double xFrom, double xTo, FillRule fillRule);
+    static double overlap(const Scanline &a, const Scanline &b, double xFrom, double xTo, FillRule aFillRule, FillRule bFillRule);
 
     Scanline();
     /// Populates the intersection list.

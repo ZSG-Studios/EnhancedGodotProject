@@ -58,23 +58,17 @@ int Contour::winding() const {
     if (edges.empty())
         return 0;
     double total = 0;
-    if (edges.size() == 1) {
-        Point2 a = edges[0]->point(0), b = edges[0]->point(1/3.), c = edges[0]->point(2/3.);
-        total += shoelace(a, b);
-        total += shoelace(b, c);
-        total += shoelace(c, a);
-    } else if (edges.size() == 2) {
-        Point2 a = edges[0]->point(0), b = edges[0]->point(.5), c = edges[1]->point(0), d = edges[1]->point(.5);
-        total += shoelace(a, b);
-        total += shoelace(b, c);
-        total += shoelace(c, d);
-        total += shoelace(d, a);
-    } else {
-        Point2 prev = edges.back()->point(0);
-        for (std::vector<EdgeHolder>::const_iterator edge = edges.begin(); edge != edges.end(); ++edge) {
-            Point2 cur = (*edge)->point(0);
-            total += shoelace(prev, cur);
-            prev = cur;
+    for (std::vector<EdgeHolder>::const_iterator edge = edges.begin(); edge != edges.end(); ++edge) {
+        const Point2 *p = (*edge)->controlPoints();
+        total += shoelace((*edge)->point(0), (*edge)->point(1));
+        // Add area between curve and its chord
+        switch ((*edge)->type()) {
+            case (int) QuadraticSegment::EDGE_TYPE:
+                total -= 2/3.*crossProduct(p[1]-p[0], p[2]-p[0]);
+                break;
+            case (int) CubicSegment::EDGE_TYPE:
+                total -= .3*(crossProduct(p[1]-p[0], p[2]-p[0])+crossProduct(p[1]-p[0]+2*(p[2]-p[0]), p[3]-p[0]));
+                break;
         }
     }
     return sign(total);

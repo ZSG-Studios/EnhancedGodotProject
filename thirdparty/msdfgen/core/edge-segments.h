@@ -33,7 +33,7 @@ public:
     virtual Point2 point(double param) const = 0;
     /// Returns the direction the edge has at the point specified by the parameter.
     virtual Vector2 direction(double param) const = 0;
-    /// Returns the change of direction (second derivative) at the point specified by the parameter.
+    /// Returns the change of direction (proportional to the second derivative) at the point specified by the parameter.
     virtual Vector2 directionChange(double param) const = 0;
     /// Returns the minimum signed distance between origin and the edge.
     virtual SignedDistance signedDistance(Point2 origin, double &param) const = 0;

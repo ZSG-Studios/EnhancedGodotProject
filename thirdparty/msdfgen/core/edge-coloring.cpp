@@ -17,7 +17,7 @@ namespace msdfgen {
  * It is guaranteed that the output will be balanced in that the total for positions 0 through n-1 will be zero.
  */
 static int symmetricalTrichotomy(int position, int n) {
-    return int(3+2.875*position/(n-1)-1.4375+.5)-3;
+    return (3*position+1)/n-1;
 }
 
 static bool isCorner(const Vector2 &aDir, const Vector2 &bDir, double crossThreshold) {
@@ -327,7 +327,7 @@ static void colorSecondDegreeGraph(int *coloring, const int *const *edgeMatrix, 
 static int vertexPossibleColors(const int *coloring, const int *edgeVector, int vertexCount) {
     int usedColors = 0;
     for (int i = 0; i < vertexCount; ++i)
-        if (edgeVector[i])
+        if (edgeVector[i] && coloring[i] >= 0)
             usedColors |= 1<<coloring[i];
     return 7&~usedColors;
 }
@@ -419,37 +419,26 @@ void edgeColoringByDistance(Shape &shape, double angleThreshold, unsigned long l
             // "Teardrop" case
             else if (corners.size() == 1) {
                 int corner = corners[0];
-                if (contour->edges.size() >= 3) {
-                    int m = (int) contour->edges.size();
-                    for (int i = 0; i < m; ++i) {
-                        if (i == m/2)
-                            splineStarts.push_back((int) edgeSegments.size());
-                        if (symmetricalTrichotomy(i, m))
-                            edgeSegments.push_back(&*contour->edges[(corner+i)%m]);
-                        else
-                            contour->edges[(corner+i)%m]->color = WHITE;
-                    }
-                } else if (contour->edges.size() >= 1) {
+                if (contour->edges.size() < 3) {
                     // Less than three edge segments for three colors => edges must be split
                     EdgeSegment *parts[7] = { };
                     contour->edges[0]->splitInThirds(parts[0+3*corner], parts[1+3*corner], parts[2+3*corner]);
-                    if (contour->edges.size() >= 2) {
+                    if (contour->edges.size() >= 2)
                         contour->edges[1]->splitInThirds(parts[3-3*corner], parts[4-3*corner], parts[5-3*corner]);
-                        edgeSegments.push_back(parts[0]);
-                        edgeSegments.push_back(parts[1]);
-                        parts[2]->color = parts[3]->color = WHITE;
-                        splineStarts.push_back((int) edgeSegments.size());
-                        edgeSegments.push_back(parts[4]);
-                        edgeSegments.push_back(parts[5]);
-                    } else {
-                        edgeSegments.push_back(parts[0]);
-                        parts[1]->color = WHITE;
-                        splineStarts.push_back((int) edgeSegments.size());
-                        edgeSegments.push_back(parts[2]);
-                    }
                     contour->edges.clear();
                     for (int i = 0; parts[i]; ++i)
                         contour->edges.push_back(EdgeHolder(parts[i]));
+                    corner = 0;
+                }
+                // The contour's edges must not be modified past this point because edgeSegments points to them
+                int m = (int) contour->edges.size();
+                for (int i = 0; i < m; ++i) {
+                    if (i == m/2)
+                        splineStarts.push_back((int) edgeSegments.size());
+                    if (symmetricalTrichotomy(i, m))
+                        edgeSegments.push_back(&*contour->edges[(corner+i)%m]);
+                    else
+                        contour->edges[(corner+i)%m]->color = WHITE;
                 }
             }
             // Multiple corners

@@ -560,8 +560,6 @@
       /* copy the _unscaled_ advance width */
       metrics->horiAdvance =
         FIXED_TO_INT( decoder.builder.advance.x );
-      cidglyph->linearHoriAdvance =
-        FIXED_TO_INT( decoder.builder.advance.x );
       cidglyph->internal->glyph_transformed = 0;
 
       /* make up vertical ones */
@@ -581,15 +579,12 @@
                                           font_matrix.yy );
       }
 
+      cidglyph->linearHoriAdvance = metrics->horiAdvance;
+
       if ( font_offset.x || font_offset.y )
-      {
         FT_Outline_Translate( &cidglyph->outline,
                               font_offset.x,
                               font_offset.y );
-
-        metrics->horiAdvance += font_offset.x;
-        metrics->vertAdvance += font_offset.y;
-      }
 
       if ( ( load_flags & FT_LOAD_NO_SCALE ) == 0 || scaled )
       {

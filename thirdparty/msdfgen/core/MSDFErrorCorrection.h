@@ -5,6 +5,8 @@
 #include "Shape.h"
 #include "BitmapRef.hpp"
 
+#undef ERROR // defined by Windows headers
+
 namespace msdfgen {
 
 /// Performs error correction on a computed MSDF to eliminate interpolation artifacts. This is a low-level class, you may want to use the API in msdf-error-correction.h instead.

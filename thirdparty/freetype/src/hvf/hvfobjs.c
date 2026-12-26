@@ -23,6 +23,10 @@
 #include <freetype/tttags.h>
 #include <freetype/ftmm.h>
 
+#ifdef TT_CONFIG_OPTION_GX_VAR_SUPPORT
+#include <freetype/internal/services/svmm.h>
+#endif
+
 #include "hvfobjs.h"
 #include "hvferror.h"
 
@@ -56,7 +60,9 @@
     /* Use the stream from TT_Face root. */
     stream = FT_FACE_STREAM( face );
 
-    /* Load required 'hvgl' table using memory mapping. */
+    /* Load required 'hvgl' table.  For memory-based streams, */
+    /* `FT_FRAME_EXTRACT` points into the font data without   */
+    /* copying it.                                            */
     error = tt_face->goto_table( tt_face, TTAG_hvgl,
                                  stream, &face->hvgl_size );
     if ( error )
@@ -65,18 +71,17 @@
       return error;
     }
 
-    /* Memory-map the 'hvgl' table data instead of copying it. */
     if ( FT_FRAME_EXTRACT( face->hvgl_size, face->hvgl_data ) )
     {
       face->hvgl_size = 0;
       FT_TRACE2(( "hvf_load_tables: failed to extract 'hvgl' table\n" ));
-      return FT_THROW( Invalid_Table );
+      return error;
     }
 
-    FT_TRACE2(( "hvf_load_tables: memory-mapped 'hvgl' table (%lu bytes)\n",
+    FT_TRACE2(( "hvf_load_tables: loaded 'hvgl' table (%lu bytes)\n",
                 face->hvgl_size ));
 
-    /* Load optional 'hvpm' table using memory mapping. */
+    /* Load optional 'hvpm' table. */
     error = tt_face->goto_table( tt_face, TTAG_hvpm,
                                  stream, &face->hvpm_size );
     if ( error )
@@ -87,19 +92,16 @@
     }
     else
     {
-      /* Memory-map the 'hvpm' table data instead of copying it. */
       if ( FT_FRAME_EXTRACT( face->hvpm_size, face->hvpm_data ) )
       {
         face->hvpm_data = NULL;
         face->hvpm_size = 0;
         FT_TRACE2(( "hvf_load_tables: failed to extract 'hvpm' table\n" ));
+        return error;
       }
-#ifdef FT_DEBUG_LEVEL_TRACE
-      else
-        FT_TRACE2(( "hvf_load_tables:"
-                    " memory-mapped 'hvpm' table (%lu bytes)\n",
-                    face->hvpm_size ));
-#endif
+
+      FT_TRACE2(( "hvf_load_tables: loaded 'hvpm' table (%lu bytes)\n",
+                  face->hvpm_size ));
     }
 
     return FT_Err_Ok;
@@ -199,15 +201,18 @@
 
     if ( mm_var && mm_var->num_axis > 0 )
     {
+      HVFAxisValue*  coords;
+
+
       face->num_axes = mm_var->num_axis;
       
       /* Allocate storage for HVF axis coordinates. */
-      if ( FT_QNEW_ARRAY( *(HVFAxisValue**)&face->axis_coords,
-                           face->num_axes ) )
+      if ( FT_QNEW_ARRAY( coords, face->num_axes ) )
       {
         face->num_axes = 0;
         goto Cleanup;
       }
+      face->axis_coords = coords;
 
       /* Initialize coordinates using the shared refresh function. */
       error = hvf_refresh_axis_coordinates( face );
@@ -387,6 +392,17 @@
       goto Exit;
     }
 
+    /* Require a memory-based stream; with a read-based stream,  */
+    /* `FT_FRAME_EXTRACT` would copy the entire 'hvgl' table for */
+    /* every face.                                               */
+    if ( stream->read )
+    {
+      FT_TRACE1(( "hvf_face_init:"
+                  " HVF fonts require a memory-based stream\n" ));
+      error = FT_THROW( Unknown_File_Format );
+      goto Exit;
+    }
+
     /* Mark face as scalable. */
     face->face_flags |= FT_FACE_FLAG_SCALABLE;
 
@@ -414,6 +430,19 @@
     error = hvf_init_axis_coordinates( (HVF_Face)face );
     if ( error )
       goto Exit;
+
+    /* Apply the named instance selected by the face index, if any. */
+    {
+      FT_UInt  instance_index = (FT_UInt)typeface_index >> 16;
+
+
+      if ( instance_index && FT_HAS_MULTIPLE_MASTERS( face ) )
+      {
+        error = FT_Set_Named_Instance( face, instance_index );
+        if ( error )
+          goto Exit;
+      }
+    }
 
     FT_TRACE2(( "hvf_face_init: HVF face initialized successfully\n" ));
 
@@ -484,6 +513,13 @@
     /* Clean up SFNT (this will clean up the TT_Face base class). */
     if ( sfnt )
       sfnt->done_face( tt_face );
+
+#ifdef TT_CONFIG_OPTION_GX_VAR_SUPPORT
+    /* Release `face->blend`, allocated by the TrueType MM service; */
+    /* `sfnt_done_face` does not free it.                            */
+    if ( tt_face->mm )
+      ( (FT_Service_MultiMasters)tt_face->mm )->done_blend( face );
+#endif
   }
 
 #else /* !FT_CONFIG_OPTION_HVF */

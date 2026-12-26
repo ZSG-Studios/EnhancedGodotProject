@@ -16,14 +16,14 @@ void rasterize(BitmapSection<float, 1> output, const Shape &shape, const Project
     }
 }
 
-void distanceSignCorrection(BitmapSection<float, 1> sdf, const Shape &shape, const Projection &projection, float sdfZeroValue, FillRule fillRule) {
+static void distanceSignCorrectionInner(BitmapSection<float, 1> sdf, const Shape &shape, const Projection &projection, float sdfZeroValue, bool inverted, FillRule fillRule) {
     sdf.reorient(shape.getYAxisOrientation());
     float doubleSdfZeroValue = sdfZeroValue+sdfZeroValue;
     Scanline scanline;
     for (int y = 0; y < sdf.height; ++y) {
         shape.scanline(scanline, projection.unprojectY(y+.5));
         for (int x = 0; x < sdf.width; ++x) {
-            bool fill = scanline.filled(projection.unprojectX(x+.5), fillRule);
+            bool fill = scanline.filled(projection.unprojectX(x+.5), fillRule) != inverted;
             float &sd = *sdf(x, y);
             if ((sd > sdfZeroValue) != fill)
                 sd = doubleSdfZeroValue-sd;
@@ -32,7 +32,7 @@ void distanceSignCorrection(BitmapSection<float, 1> sdf, const Shape &shape, con
 }
 
 template <int N>
-static void multiDistanceSignCorrection(BitmapSection<float, N> sdf, const Shape &shape, const Projection &projection, float sdfZeroValue, FillRule fillRule) {
+static void distanceSignCorrectionInner(BitmapSection<float, N> sdf, const Shape &shape, const Projection &projection, float sdfZeroValue, bool inverted, FillRule fillRule) {
     int w = sdf.width, h = sdf.height;
     if (!(w && h))
         return;
@@ -40,13 +40,13 @@ static void multiDistanceSignCorrection(BitmapSection<float, N> sdf, const Shape
     float doubleSdfZeroValue = sdfZeroValue+sdfZeroValue;
     Scanline scanline;
     bool ambiguous = false;
-    std::vector<char> matchMap;
+    std::vector<signed char> matchMap;
     matchMap.resize(w*h);
-    char *match = &matchMap[0];
+    signed char *match = &matchMap[0];
     for (int y = 0; y < h; ++y) {
         shape.scanline(scanline, projection.unprojectY(y+.5));
         for (int x = 0; x < w; ++x) {
-            bool fill = scanline.filled(projection.unprojectX(x+.5), fillRule);
+            bool fill = scanline.filled(projection.unprojectX(x+.5), fillRule) != inverted;
             float *msd = sdf(x, y);
             float sd = median(msd[0], msd[1], msd[2]);
             if (sd == sdfZeroValue)
@@ -87,18 +87,34 @@ static void multiDistanceSignCorrection(BitmapSection<float, N> sdf, const Shape
     }
 }
 
-void distanceSignCorrection(BitmapSection<float, 3> sdf, const Shape &shape, const Projection &projection, float sdfZeroValue, FillRule fillRule) {
-    multiDistanceSignCorrection(sdf, shape, projection, sdfZeroValue, fillRule);
+void distanceSignCorrection(BitmapSection<float, 1> sdf, const Shape &shape, const SDFTransformation &transformation, FillRule fillRule) {
+    distanceSignCorrectionInner(sdf, shape, transformation, float(transformation.distanceMapping(0)), transformation.distanceMapping(DistanceMapping::Delta(1)) < 0, fillRule);
 }
 
-void distanceSignCorrection(BitmapSection<float, 4> sdf, const Shape &shape, const Projection &projection, float sdfZeroValue, FillRule fillRule) {
-    multiDistanceSignCorrection(sdf, shape, projection, sdfZeroValue, fillRule);
+void distanceSignCorrection(BitmapSection<float, 3> sdf, const Shape &shape, const SDFTransformation &transformation, FillRule fillRule) {
+    distanceSignCorrectionInner(sdf, shape, transformation, float(transformation.distanceMapping(0)), transformation.distanceMapping(DistanceMapping::Delta(1)) < 0, fillRule);
+}
+
+void distanceSignCorrection(BitmapSection<float, 4> sdf, const Shape &shape, const SDFTransformation &transformation, FillRule fillRule) {
+    distanceSignCorrectionInner(sdf, shape, transformation, float(transformation.distanceMapping(0)), transformation.distanceMapping(DistanceMapping::Delta(1)) < 0, fillRule);
 }
 
 // Legacy API
 
 void rasterize(const BitmapSection<float, 1> &output, const Shape &shape, const Vector2 &scale, const Vector2 &translate, FillRule fillRule) {
     rasterize(output, shape, Projection(scale, translate), fillRule);
+}
+
+void distanceSignCorrection(BitmapSection<float, 1> sdf, const Shape &shape, const Projection &projection, float sdfZeroValue, FillRule fillRule) {
+    distanceSignCorrectionInner(sdf, shape, projection, sdfZeroValue, false, fillRule);
+}
+
+void distanceSignCorrection(BitmapSection<float, 3> sdf, const Shape &shape, const Projection &projection, float sdfZeroValue, FillRule fillRule) {
+    distanceSignCorrectionInner(sdf, shape, projection, sdfZeroValue, false, fillRule);
+}
+
+void distanceSignCorrection(BitmapSection<float, 4> sdf, const Shape &shape, const Projection &projection, float sdfZeroValue, FillRule fillRule) {
+    distanceSignCorrectionInner(sdf, shape, projection, sdfZeroValue, false, fillRule);
 }
 
 void distanceSignCorrection(BitmapSection<float, 1> sdf, const Shape &shape, const Projection &projection, FillRule fillRule) {

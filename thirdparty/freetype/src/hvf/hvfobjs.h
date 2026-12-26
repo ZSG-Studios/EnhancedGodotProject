@@ -92,7 +92,12 @@ FT_BEGIN_HEADER
   /* BEWARE: Only use this as `if ( HVS_IS_AVAILABLE ) ...`   */
   /*         Any deviation from this form (also including     */
   /*         negation) causes `clang` to emit a warning.      */
-#define HVF_IS_AVAILABLE  __builtin_available( macOS 15.4, iOS 18.4, * )
+#define HVF_IS_AVAILABLE  __builtin_available( macOS 15.4,   \
+                                               iOS 18.4,     \
+                                               tvOS 18.4,    \
+                                               watchOS 11.4, \
+                                               visionOS 2.4, \
+                                               * )
 
 #else
 
@@ -115,6 +120,7 @@ FT_BEGIN_HEADER
     FT_GlyphLoader  loader;     /* Standard FreeType loader.            */
     FT_Outline*     outline;    /* Points to `loader->current.outline`. */
     FT_Bool         path_begun; /* Path state tracking.                 */
+    FT_Error        error;      /* First glyph loader error.            */
 
     /* Pre-calculated scaling factors for efficient coordinate conversion. */
     HVFXYCoord  x_scale_fixed; /* x_scale * 65536.0 (or just 65536.0) */

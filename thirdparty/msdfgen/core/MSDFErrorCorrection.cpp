@@ -25,11 +25,12 @@ MSDFGEN_PUBLIC const double ErrorCorrectionConfig::defaultMinImproveRatio = 1.11
 /// The base artifact classifier recognizes artifacts based on the contents of the SDF alone.
 class BaseArtifactClassifier {
 public:
-    inline BaseArtifactClassifier(double span_, bool protectedFlag_) : span(span_), protectedFlag(protectedFlag_) { }
+    float sdfZeroValue;
+    inline BaseArtifactClassifier(double span_, bool protectedFlag_, float sdfZeroValue_) : sdfZeroValue(sdfZeroValue_), span(span_), protectedFlag(protectedFlag_) { }
     /// Evaluates if the median value xm interpolated at xt in the range between am at at and bm at bt indicates an artifact.
     inline int rangeTest(double at, double bt, double xt, float am, float bm, float xm) const {
         // For protected texels, only consider inversion artifacts (interpolated median has different sign than boundaries). For the rest, it is sufficient that the interpolated median is outside its boundaries.
-        if ((am > .5f && bm > .5f && xm <= .5f) || (am < .5f && bm < .5f && xm >= .5f) || (!protectedFlag && median(am, bm, xm) != xm)) {
+        if ((am > sdfZeroValue && bm > sdfZeroValue && xm <= sdfZeroValue) || (am < sdfZeroValue && bm < sdfZeroValue && xm >= sdfZeroValue) || (!protectedFlag && median(am, bm, xm) != xm)) {
             double axSpan = (xt-at)*span, bxSpan = (bt-xt)*span;
             // Check if the interpolated median's value is in the expected range based on its distance (span) from boundaries a, b.
             if (!(xm >= am-axSpan && xm <= am+axSpan && xm >= bm-bxSpan && xm <= bm+bxSpan))
@@ -53,7 +54,7 @@ class ShapeDistanceChecker {
 public:
     class ArtifactClassifier : public BaseArtifactClassifier {
     public:
-        inline ArtifactClassifier(ShapeDistanceChecker *parent_, const Vector2 &direction_, double span_) : BaseArtifactClassifier(span_, parent_->protectedFlag), parent(parent_), direction(direction_) { }
+        inline ArtifactClassifier(ShapeDistanceChecker *parent_, const Vector2 &direction_, double span_) : BaseArtifactClassifier(span_, parent_->protectedFlag, parent_->sdfZeroValue), parent(parent_), direction(direction_) { }
         /// Returns true if the combined results of the tests performed on the median value m interpolated at t indicate an artifact.
         inline bool evaluate(double t, float, int flags) const {
             if (flags&CLASSIFIER_FLAG_CANDIDATE) {
@@ -89,6 +90,7 @@ public:
     bool protectedFlag;
     inline ShapeDistanceChecker(const BitmapConstSection<float, N> &sdf_, const Shape &shape, const Projection &projection, DistanceMapping distanceMapping_, double minImproveRatio_) : distanceFinder(shape), sdf(sdf_), distanceMapping(distanceMapping_), minImproveRatio(minImproveRatio_) {
         texelSize = projection.unprojectVector(Vector2(1));
+        sdfZeroValue = float(distanceMapping(0));
     }
     inline ArtifactClassifier classifier(const Vector2 &direction, double span) {
         return ArtifactClassifier(this, direction, span);
@@ -98,6 +100,7 @@ private:
     BitmapConstSection<float, N> sdf;
     DistanceMapping distanceMapping;
     Vector2 texelSize;
+    float sdfZeroValue;
     double minImproveRatio;
 };
 
@@ -151,9 +154,9 @@ void MSDFErrorCorrection::protectCorners(const Shape &shape) {
 }
 
 /// Determines if the channel contributes to an edge between the two texels a, b.
-static bool edgeBetweenTexelsChannel(const float *a, const float *b, int channel) {
-    // Find interpolation ratio t (0 < t < 1) where an edge is expected (mix(a[channel], b[channel], t) == 0.5).
-    double t = (a[channel]-.5)/(a[channel]-b[channel]);
+static bool edgeBetweenTexelsChannel(const float *a, const float *b, int channel, float sdfZeroValue) {
+    // Find interpolation ratio t (0 < t < 1) where an edge is expected (mix(a[channel], b[channel], t) == sdfZeroValue).
+    double t = ((double) a[channel]-sdfZeroValue)/(a[channel]-b[channel]);
     if (t > 0 && t < 1) {
         // Interpolate channel values at t.
         float c[3] = {
@@ -168,11 +171,11 @@ static bool edgeBetweenTexelsChannel(const float *a, const float *b, int channel
 }
 
 /// Returns a bit mask of which channels contribute to an edge between the two texels a, b.
-static int edgeBetweenTexels(const float *a, const float *b) {
+static int edgeBetweenTexels(const float *a, const float *b, float sdfZeroValue) {
     return (
-        RED*edgeBetweenTexelsChannel(a, b, 0)+
-        GREEN*edgeBetweenTexelsChannel(a, b, 1)+
-        BLUE*edgeBetweenTexelsChannel(a, b, 2)
+        RED*edgeBetweenTexelsChannel(a, b, 0, sdfZeroValue)+
+        GREEN*edgeBetweenTexelsChannel(a, b, 1, sdfZeroValue)+
+        BLUE*edgeBetweenTexelsChannel(a, b, 2, sdfZeroValue)
     );
 }
 
@@ -188,6 +191,7 @@ static void protectExtremeChannels(byte *stencil, const float *msd, float m, int
 
 template <int N>
 void MSDFErrorCorrection::protectEdges(const BitmapConstSection<float, N> &sdf) {
+    float sdfZeroValue = float(transformation.distanceMapping(0));
     float radius;
     stencil.reorient(sdf.yOrientation);
     // Horizontal texel pairs
@@ -198,8 +202,8 @@ void MSDFErrorCorrection::protectEdges(const BitmapConstSection<float, N> &sdf) 
         for (int x = 0; x < sdf.width-1; ++x) {
             float lm = median(left[0], left[1], left[2]);
             float rm = median(right[0], right[1], right[2]);
-            if (fabsf(lm-.5f)+fabsf(rm-.5f) < radius) {
-                int mask = edgeBetweenTexels(left, right);
+            if (fabsf(lm-sdfZeroValue)+fabsf(rm-sdfZeroValue) < radius) {
+                int mask = edgeBetweenTexels(left, right, sdfZeroValue);
                 protectExtremeChannels(stencil(x, y), left, lm, mask);
                 protectExtremeChannels(stencil(x+1, y), right, rm, mask);
             }
@@ -214,8 +218,8 @@ void MSDFErrorCorrection::protectEdges(const BitmapConstSection<float, N> &sdf) 
         for (int x = 0; x < sdf.width; ++x) {
             float bm = median(bottom[0], bottom[1], bottom[2]);
             float tm = median(top[0], top[1], top[2]);
-            if (fabsf(bm-.5f)+fabsf(tm-.5f) < radius) {
-                int mask = edgeBetweenTexels(bottom, top);
+            if (fabsf(bm-sdfZeroValue)+fabsf(tm-sdfZeroValue) < radius) {
+                int mask = edgeBetweenTexels(bottom, top, sdfZeroValue);
                 protectExtremeChannels(stencil(x, y), bottom, bm, mask);
                 protectExtremeChannels(stencil(x, y+1), top, tm, mask);
             }
@@ -234,13 +238,13 @@ void MSDFErrorCorrection::protectEdges(const BitmapConstSection<float, N> &sdf) 
             float mrb = median(rb[0], rb[1], rb[2]);
             float mlt = median(lt[0], lt[1], lt[2]);
             float mrt = median(rt[0], rt[1], rt[2]);
-            if (fabsf(mlb-.5f)+fabsf(mrt-.5f) < radius) {
-                int mask = edgeBetweenTexels(lb, rt);
+            if (fabsf(mlb-sdfZeroValue)+fabsf(mrt-sdfZeroValue) < radius) {
+                int mask = edgeBetweenTexels(lb, rt, sdfZeroValue);
                 protectExtremeChannels(stencil(x, y), lb, mlb, mask);
                 protectExtremeChannels(stencil(x+1, y+1), rt, mrt, mask);
             }
-            if (fabsf(mrb-.5f)+fabsf(mlt-.5f) < radius) {
-                int mask = edgeBetweenTexels(rb, lt);
+            if (fabsf(mrb-sdfZeroValue)+fabsf(mlt-sdfZeroValue) < radius) {
+                int mask = edgeBetweenTexels(rb, lt, sdfZeroValue);
                 protectExtremeChannels(stencil(x+1, y), rb, mrb, mask);
                 protectExtremeChannels(stencil(x, y+1), lt, mlt, mask);
             }
@@ -332,7 +336,7 @@ static bool hasLinearArtifact(const ArtifactClassifier &artifactClassifier, floa
     float bm = median(b[0], b[1], b[2]);
     return (
         // Out of the pair, only report artifacts for the texel further from the edge to minimize side effects.
-        fabsf(am-.5f) >= fabsf(bm-.5f) && (
+        fabsf(am-artifactClassifier.sdfZeroValue) >= fabsf(bm-artifactClassifier.sdfZeroValue) && (
             // Check points where each pair of color channels meets.
             hasLinearArtifactInner(artifactClassifier, am, bm, a, b, a[1]-a[0], b[1]-b[0]) ||
             hasLinearArtifactInner(artifactClassifier, am, bm, a, b, a[2]-a[1], b[2]-b[1]) ||
@@ -346,7 +350,7 @@ template <class ArtifactClassifier>
 static bool hasDiagonalArtifact(const ArtifactClassifier &artifactClassifier, float am, const float *a, const float *b, const float *c, const float *d) {
     float dm = median(d[0], d[1], d[2]);
     // Out of the pair, only report artifacts for the texel further from the edge to minimize side effects.
-    if (fabsf(am-.5f) >= fabsf(dm-.5f)) {
+    if (fabsf(am-artifactClassifier.sdfZeroValue) >= fabsf(dm-artifactClassifier.sdfZeroValue)) {
         float abc[3] = {
             a[0]-b[0]-c[0],
             a[1]-b[1]-c[1],
@@ -382,6 +386,7 @@ static bool hasDiagonalArtifact(const ArtifactClassifier &artifactClassifier, fl
 
 template <int N>
 void MSDFErrorCorrection::findErrors(const BitmapConstSection<float, N> &sdf) {
+    float sdfZeroValue = float(transformation.distanceMapping(0));
     stencil.reorient(sdf.yOrientation);
     // Compute the expected deltas between values of horizontally, vertically, and diagonally adjacent texels.
     double hSpan = minDeviationRatio*transformation.unprojectVector(Vector2(transformation.distanceMapping(DistanceMapping::Delta(1)), 0)).length();
@@ -396,14 +401,14 @@ void MSDFErrorCorrection::findErrors(const BitmapConstSection<float, N> &sdf) {
             const float *l = NULL, *b = NULL, *r = NULL, *t = NULL;
             // Mark current texel c with the error flag if an artifact occurs when it's interpolated with any of its 8 neighbors.
             *stencil(x, y) |= (byte) (ERROR*(
-                (x > 0 && ((l = sdf(x-1, y)), hasLinearArtifact(BaseArtifactClassifier(hSpan, protectedFlag), cm, c, l))) ||
-                (y > 0 && ((b = sdf(x, y-1)), hasLinearArtifact(BaseArtifactClassifier(vSpan, protectedFlag), cm, c, b))) ||
-                (x < sdf.width-1 && ((r = sdf(x+1, y)), hasLinearArtifact(BaseArtifactClassifier(hSpan, protectedFlag), cm, c, r))) ||
-                (y < sdf.height-1 && ((t = sdf(x, y+1)), hasLinearArtifact(BaseArtifactClassifier(vSpan, protectedFlag), cm, c, t))) ||
-                (x > 0 && y > 0 && hasDiagonalArtifact(BaseArtifactClassifier(dSpan, protectedFlag), cm, c, l, b, sdf(x-1, y-1))) ||
-                (x < sdf.width-1 && y > 0 && hasDiagonalArtifact(BaseArtifactClassifier(dSpan, protectedFlag), cm, c, r, b, sdf(x+1, y-1))) ||
-                (x > 0 && y < sdf.height-1 && hasDiagonalArtifact(BaseArtifactClassifier(dSpan, protectedFlag), cm, c, l, t, sdf(x-1, y+1))) ||
-                (x < sdf.width-1 && y < sdf.height-1 && hasDiagonalArtifact(BaseArtifactClassifier(dSpan, protectedFlag), cm, c, r, t, sdf(x+1, y+1)))
+                (x > 0 && ((l = sdf(x-1, y)), hasLinearArtifact(BaseArtifactClassifier(hSpan, protectedFlag, sdfZeroValue), cm, c, l))) ||
+                (y > 0 && ((b = sdf(x, y-1)), hasLinearArtifact(BaseArtifactClassifier(vSpan, protectedFlag, sdfZeroValue), cm, c, b))) ||
+                (x < sdf.width-1 && ((r = sdf(x+1, y)), hasLinearArtifact(BaseArtifactClassifier(hSpan, protectedFlag, sdfZeroValue), cm, c, r))) ||
+                (y < sdf.height-1 && ((t = sdf(x, y+1)), hasLinearArtifact(BaseArtifactClassifier(vSpan, protectedFlag, sdfZeroValue), cm, c, t))) ||
+                (x > 0 && y > 0 && hasDiagonalArtifact(BaseArtifactClassifier(dSpan, protectedFlag, sdfZeroValue), cm, c, l, b, sdf(x-1, y-1))) ||
+                (x < sdf.width-1 && y > 0 && hasDiagonalArtifact(BaseArtifactClassifier(dSpan, protectedFlag, sdfZeroValue), cm, c, r, b, sdf(x+1, y-1))) ||
+                (x > 0 && y < sdf.height-1 && hasDiagonalArtifact(BaseArtifactClassifier(dSpan, protectedFlag, sdfZeroValue), cm, c, l, t, sdf(x-1, y+1))) ||
+                (x < sdf.width-1 && y < sdf.height-1 && hasDiagonalArtifact(BaseArtifactClassifier(dSpan, protectedFlag, sdfZeroValue), cm, c, r, t, sdf(x+1, y+1)))
             ));
         }
     }

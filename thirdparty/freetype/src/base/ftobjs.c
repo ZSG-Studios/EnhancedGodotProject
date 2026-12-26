@@ -779,17 +779,22 @@
 
     internal->transform_flags = 0;
 
-    if ( !matrix || !FT_Matrix_Check( matrix ) )
+    if ( !matrix )
     {
       internal->transform_matrix.xx = 0x10000L;
       internal->transform_matrix.xy = 0;
       internal->transform_matrix.yx = 0;
       internal->transform_matrix.yy = 0x10000L;
-
-      matrix = &internal->transform_matrix;
     }
     else
-      internal->transform_matrix = *matrix;
+    {
+      internal->transform_matrix.xx = (FT_Int32)matrix->xx;
+      internal->transform_matrix.xy = (FT_Int32)matrix->xy;
+      internal->transform_matrix.yx = (FT_Int32)matrix->yx;
+      internal->transform_matrix.yy = (FT_Int32)matrix->yy;
+    }
+
+    matrix = &internal->transform_matrix;
 
     /* set transform_flags bit flag 0 if `matrix' isn't the identity */
     if ( ( matrix->xy | matrix->yx ) ||
@@ -801,11 +806,14 @@
     {
       internal->transform_delta.x = 0;
       internal->transform_delta.y = 0;
-
-      delta = &internal->transform_delta;
     }
     else
-      internal->transform_delta = *delta;
+    {
+      internal->transform_delta.x = (FT_Int32)delta->x;
+      internal->transform_delta.y = (FT_Int32)delta->y;
+    }
+
+    delta = &internal->transform_delta;
 
     /* set transform_flags bit flag 1 if `delta' isn't the null vector */
     if ( delta->x | delta->y )
@@ -1420,8 +1428,9 @@
 
     cur = first + face->num_charmaps;  /* points after the last one */
 
-    for ( ; --cur >= first; )
+    do
     {
+      cur--;
       if ( cur[0]->encoding == FT_ENCODING_UNICODE )
       {
         /* XXX If some new encodings to represent UCS-4 are added, */
@@ -1438,14 +1447,15 @@
           return FT_Err_Ok;
         }
       }
-    }
+    } while ( cur > first );
 
     /* We do not have any UCS-4 charmap.                */
     /* Do the loop again and search for UCS-2 charmaps. */
     cur = first + face->num_charmaps;
 
-    for ( ; --cur >= first; )
+    do
     {
+      cur--;
       if ( cur[0]->encoding == FT_ENCODING_UNICODE )
       {
         FT_Long  format = FT_Get_CMap_Format( cur[0] );
@@ -1457,7 +1467,7 @@
           return FT_Err_Ok;
         }
       }
-    }
+    } while ( cur > first );
 
     return FT_THROW( Invalid_CharMap_Handle );
   }
@@ -2825,8 +2835,6 @@
       internal->transform_delta.x = 0;
       internal->transform_delta.y = 0;
 
-      internal->refcount = 1;
-
       internal->no_stem_darkening = -1;
     }
 
@@ -2937,6 +2945,10 @@
     if ( !face )
       return FT_THROW( Invalid_Face_Handle );
 
+    /* do not let the reference count wrap around */
+    if ( face->internal->refcount == FT_UINT_MAX )
+      return FT_THROW( Too_Many_References );
+
     face->internal->refcount++;
 
     return FT_Err_Ok;
@@ -2957,9 +2969,11 @@
     error = FT_ERR( Invalid_Face_Handle );
     if ( face && face->driver )
     {
-      face->internal->refcount--;
       if ( face->internal->refcount > 0 )
+      {
+        face->internal->refcount--;
         error = FT_Err_Ok;
+      }
       else
       {
         driver = face->driver;
@@ -5476,6 +5490,10 @@
     if ( !library )
       return FT_THROW( Invalid_Library_Handle );
 
+    /* do not let the reference count wrap around */
+    if ( library->refcount == FT_UINT_MAX )
+      return FT_THROW( Too_Many_References );
+
     library->refcount++;
 
     return FT_Err_Ok;
@@ -5511,8 +5529,6 @@
     library->version_major = FREETYPE_MAJOR;
     library->version_minor = FREETYPE_MINOR;
     library->version_patch = FREETYPE_PATCH;
-
-    library->refcount = 1;
 
     /* That's ok now */
     *alibrary = library;
@@ -5563,9 +5579,11 @@
     if ( !library )
       return FT_THROW( Invalid_Library_Handle );
 
-    library->refcount--;
     if ( library->refcount > 0 )
+    {
+      library->refcount--;
       goto Exit;
+    }
 
     memory = library->memory;
 

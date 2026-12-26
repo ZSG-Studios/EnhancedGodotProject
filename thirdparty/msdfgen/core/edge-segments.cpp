@@ -1,6 +1,7 @@
 
 #include "edge-segments.h"
 
+#include <cfloat>
 #include "arithmetics.hpp"
 #include "equation-solver.h"
 
@@ -18,7 +19,7 @@ EdgeSegment *EdgeSegment::create(Point2 p0, Point2 p1, Point2 p2, EdgeColor edge
 
 EdgeSegment *EdgeSegment::create(Point2 p0, Point2 p1, Point2 p2, Point2 p3, EdgeColor edgeColor) {
     Vector2 p12 = p2-p1;
-    if (!crossProduct(p1-p0, p12) && !crossProduct(p12, p3-p2))
+    if (!crossProduct(p1-p0, p12) && !crossProduct(p12, p3-p2) && (p12 || !crossProduct(p1-p0, p3-p2)))
         return new LinearSegment(p0, p3, edgeColor);
     if ((p12 = 1.5*p1-.5*p0) == 1.5*p2-.5*p3)
         return new QuadraticSegment(p0, p12, p3, edgeColor);
@@ -163,6 +164,16 @@ double QuadraticSegment::length() const {
     double abLen = sqrt(abab);
     double brLen = sqrt(brbr);
     double crs = crossProduct(ab, br);
+    if (fabs(crs) <= 4*sqrt(DBL_EPSILON)*abLen*brLen) { // (nearly) collinear
+        if (!brbr)
+            return 2*abLen;
+        double abProj = abbr/brLen;
+        if (abProj < 0 && abProj+brLen > 0)
+            return (abProj*abProj+(abProj+brLen)*(abProj+brLen))/brLen;
+        return fabs(abProj+abProj+brLen);
+    }
+    if (brLen <= sqrt(DBL_EPSILON)*abLen)
+        return (p[2]-p[0]).length();
     double h = sqrt(abab+abbr+abbr+brbr);
     return (
         brLen*((abbr+brbr)*h-abbr*abLen)+
@@ -340,64 +351,60 @@ int QuadraticSegment::scanlineIntersections(double x[3], int dy[3], double y) co
     return total;
 }
 
+static double evaluateCubic(double t, double a, double b, double c, double d) {
+    return t*(t*(t*a+b)+c)+d;
+}
+
 int CubicSegment::scanlineIntersections(double x[3], int dy[3], double y) const {
     int total = 0;
-    int nextDY = y > p[0].y ? 1 : -1;
-    x[total] = p[0].x;
-    if (p[0].y == y) {
-        if (p[0].y < p[1].y || (p[0].y == p[1].y && (p[0].y < p[2].y || (p[0].y == p[2].y && p[0].y < p[3].y))))
-            dy[total++] = 1;
-        else
-            nextDY = 1;
-    }
-    {
-        Vector2 ab = p[1]-p[0];
-        Vector2 br = p[2]-p[1]-ab;
-        Vector2 as = (p[3]-p[2])-(p[2]-p[1])-br;
-        double t[3];
-        int solutions = solveCubic(t, as.y, 3*br.y, 3*ab.y, p[0].y-y);
-        // Sort solutions
-        double tmp;
-        if (solutions >= 2) {
+    int nextDY = y >= p[0].y ? 1 : -1;
+    Vector2 ab = p[1]-p[0];
+    Vector2 br = p[2]-p[1]-ab;
+    Vector2 as = (p[3]-p[2])-(p[2]-p[1])-br;
+    double t[3];
+    // If the start point lies on the scanline, 0 is one of the roots and the rest are the roots of a quadratic equation
+    int solutions = p[0].y == y ? solveQuadratic(t, as.y, 3*br.y, 3*ab.y) : solveCubic(t, as.y, 3*br.y, 3*ab.y, p[0].y-y);
+    // Sort solutions
+    double tmp;
+    if (solutions >= 2) {
+        if (t[0] > t[1])
+            tmp = t[0], t[0] = t[1], t[1] = tmp;
+        if (solutions >= 3 && t[1] > t[2]) {
+            tmp = t[1], t[1] = t[2], t[2] = tmp;
             if (t[0] > t[1])
                 tmp = t[0], t[0] = t[1], t[1] = tmp;
-            if (solutions >= 3 && t[1] > t[2]) {
-                tmp = t[1], t[1] = t[2], t[2] = tmp;
-                if (t[0] > t[1])
-                    tmp = t[0], t[0] = t[1], t[1] = tmp;
-            }
-        }
-        for (int i = 0; i < solutions && total < 3; ++i) {
-            if (t[i] >= 0 && t[i] <= 1) {
-                x[total] = p[0].x+3*t[i]*ab.x+3*t[i]*t[i]*br.x+t[i]*t[i]*t[i]*as.x;
-                if (nextDY*(ab.y+2*t[i]*br.y+t[i]*t[i]*as.y) >= 0) {
-                    dy[total++] = nextDY;
-                    nextDY = -nextDY;
-                }
-            }
         }
     }
-    if (p[3].y == y) {
-        if (nextDY > 0 && total > 0) {
-            --total;
-            nextDY = -1;
+    // Between each two consecutive roots, the curve lies on one side of the scanline - an intersection occurs where the side changes
+    double prevT = 0, prevX = p[0].x;
+    for (int i = 0; prevT < 1; ++i) {
+        double curT = i < solutions ? t[i] : 1;
+        if (curT <= prevT)
+            continue;
+        if (curT > 1)
+            curT = 1;
+        // Add up two samples in case one of them hits a double root undetected by the solver
+        double side = (
+            evaluateCubic(mix(prevT, curT, 1/3.), as.y, 3*br.y, 3*ab.y, p[0].y-y)+
+            evaluateCubic(mix(prevT, curT, 2/3.), as.y, 3*br.y, 3*ab.y, p[0].y-y)
+        );
+        if ((side > 0) == (nextDY > 0)) {
+            if (total < 3) {
+                x[total] = prevX;
+                dy[total++] = nextDY;
+            } else // only due to numerical error - cancels out with the previous one
+                --total;
+            nextDY = -nextDY;
         }
-        if ((p[3].y < p[2].y || (p[3].y == p[2].y && (p[3].y < p[1].y || (p[3].y == p[1].y && p[3].y < p[0].y)))) && total < 3) {
+        prevT = curT;
+        prevX = p[0].x+3*curT*ab.x+3*curT*curT*br.x+curT*curT*curT*as.x;
+    }
+    if ((p[3].y > y) == (nextDY > 0)) {
+        if (total < 3) {
             x[total] = p[3].x;
-            if (nextDY < 0) {
-                dy[total++] = -1;
-                nextDY = 1;
-            }
-        }
-    }
-    if (nextDY != (y >= p[3].y ? 1 : -1)) {
-        if (total > 0)
-            --total;
-        else {
-            if (fabs(p[3].y-y) < fabs(p[0].y-y))
-                x[total] = p[3].x;
             dy[total++] = nextDY;
-        }
+        } else
+            --total;
     }
     return total;
 }
@@ -476,7 +483,8 @@ void LinearSegment::moveStartPoint(Point2 to) {
 void QuadraticSegment::moveStartPoint(Point2 to) {
     Vector2 origSDir = p[0]-p[1];
     Point2 origP1 = p[1];
-    p[1] += crossProduct(p[0]-p[1], to-p[0])/crossProduct(p[0]-p[1], p[2]-p[1])*(p[2]-p[1]);
+    if (double det = crossProduct(origSDir, p[2]-p[1]))
+        p[1] += crossProduct(origSDir, to-p[0])/det*(p[2]-p[1]);
     p[0] = to;
     if (dotProduct(origSDir, p[0]-p[1]) < 0)
         p[1] = origP1;
@@ -494,7 +502,8 @@ void LinearSegment::moveEndPoint(Point2 to) {
 void QuadraticSegment::moveEndPoint(Point2 to) {
     Vector2 origEDir = p[2]-p[1];
     Point2 origP1 = p[1];
-    p[1] += crossProduct(p[2]-p[1], to-p[2])/crossProduct(p[2]-p[1], p[0]-p[1])*(p[0]-p[1]);
+    if (double det = crossProduct(origEDir, p[0]-p[1]))
+        p[1] += crossProduct(origEDir, to-p[2])/det*(p[0]-p[1]);
     p[2] = to;
     if (dotProduct(origEDir, p[2]-p[1]) < 0)
         p[1] = origP1;

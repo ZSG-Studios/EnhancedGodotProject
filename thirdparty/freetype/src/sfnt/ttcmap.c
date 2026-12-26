@@ -768,8 +768,7 @@
            cmap->cur_start == 0xFFFFU        &&
            cmap->cur_end   == 0xFFFFU        )
       {
-        TT_Face   face  = (TT_Face)FT_CMAP_FACE( cmap );
-        FT_Byte*  limit = face->cmap_table + face->cmap_size;
+        FT_Byte*  limit = cmap->cmap.limit;
 
 
         if ( offset && p + offset + 2 > limit )
@@ -802,7 +801,7 @@
   tt_cmap4_next( TT_CMap4  cmap )
   {
     TT_Face   face  = (TT_Face)FT_CMAP_FACE( cmap );
-    FT_Byte*  limit = face->cmap_table + face->cmap_size;
+    FT_Byte*  limit = cmap->cmap.limit;
 
     FT_UInt  charcode;
 
@@ -1107,7 +1106,7 @@
                             FT_Bool     next )
   {
     TT_Face   face  = (TT_Face)FT_CMAP_FACE( cmap );
-    FT_Byte*  limit = face->cmap_table + face->cmap_size;
+    FT_Byte*  limit = cmap->limit;
 
 
     FT_UInt    num_segs2, start, end, offset;
@@ -1236,7 +1235,7 @@
                             FT_Bool     next )
   {
     TT_Face   face  = (TT_Face)FT_CMAP_FACE( cmap );
-    FT_Byte*  limit = face->cmap_table + face->cmap_size;
+    FT_Byte*  limit = cmap->limit;
 
     FT_UInt   num_segs2, start, end, offset;
     FT_Int    delta;
@@ -3911,6 +3910,7 @@
   tt_face_add_dmap( TT_Face        face,
                     FT_CMap_Class  clazz,
                     FT_Pointer     init_data,
+                    FT_Byte*       limit,
                     FT_CharMap     charmap,
                     FT_Int         flags )
   {
@@ -3924,6 +3924,7 @@
     if ( error )
       return error;
 
+    ((TT_CMap)cmap)->limit = limit;
     ((TT_CMap)cmap)->flags = flags;
 
     if ( FT_QRENEW_ARRAY( face->dmap_charmaps, count, count + 1 ) )
@@ -3963,9 +3964,9 @@
       return NULL;
 
     cur = first + face->num_dmap_charmaps;
-    for ( ; --cur >= first; )
+    do
     {
-      FT_CMap  cmap = cur[0];
+      FT_CMap  cmap = (--cur)[0];
 
 
       if ( !cmap                                         ||
@@ -3981,19 +3982,19 @@
              cmap->charmap.encoding_id == TT_APPLE_ID_FULL_UNICODE   &&
              ( (TT_CMap_Class)cmap->clazz )->format == 13            ) )
         return cmap;
-    }
+    } while ( cur > first );
 
     cur = first + face->num_dmap_charmaps;
-    for ( ; --cur >= first; )
+    do
     {
-      FT_CMap  cmap = cur[0];
+      FT_CMap  cmap = (--cur)[0];
 
 
       if ( cmap                                          &&
            !tt_cmap_is_variation( cmap )                 &&
            cmap->charmap.encoding == FT_ENCODING_UNICODE )
         return cmap;
-    }
+    } while ( cur > first );
 
     return NULL;
   }
@@ -4013,9 +4014,11 @@
     if ( tt_cmap_is_variation( FT_CMAP( charmap ) ) )
     {
       cur = first + face->num_dmap_charmaps;
-      for ( ; --cur >= first; )
-        if ( cur[0] && tt_cmap_is_variation( cur[0] ) )
+      do
+      {
+        if ( (--cur)[0] && tt_cmap_is_variation( cur[0] ) )
           return cur[0];
+      } while ( cur > first );
 
       return NULL;
     }
@@ -4024,9 +4027,9 @@
       return tt_face_find_unicode_dmap( face );
 
     cur = first + face->num_dmap_charmaps;
-    for ( ; --cur >= first; )
+    do
     {
-      FT_CMap  cmap = cur[0];
+      FT_CMap  cmap = (--cur)[0];
 
 
       if ( cmap                                              &&
@@ -4034,19 +4037,19 @@
            cmap->charmap.platform_id == charmap->platform_id &&
            cmap->charmap.encoding_id == charmap->encoding_id )
         return cmap;
-    }
+    } while ( cur > first );
 
     cur = first + face->num_dmap_charmaps;
-    for ( ; --cur >= first; )
+    do
     {
-      FT_CMap  cmap = cur[0];
+      FT_CMap  cmap = (--cur)[0];
 
 
       if ( cmap                                        &&
            !tt_cmap_is_variation( cmap )               &&
            cmap->charmap.encoding == charmap->encoding )
         return cmap;
-    }
+    } while ( cur > first );
 
     return NULL;
   }
@@ -4429,7 +4432,7 @@
 
               if ( is_dmap )
                 new_error = tt_face_add_dmap( face, (FT_CMap_Class)clazz,
-                                              cmap, &charmap,
+                                              cmap, limit, &charmap,
                                               (FT_Int)error );
               else
                 new_error = FT_CMap_New( (FT_CMap_Class)clazz,
@@ -4437,8 +4440,9 @@
 
               if ( !new_error && !is_dmap )
               {
-                /* it is simpler to directly set `flags' than adding */
-                /* a parameter to FT_CMap_New                        */
+                /* it is simpler to directly set `flags' and `limit' */
+                /* than adding parameters to FT_CMap_New             */
+                ((TT_CMap)ttcmap)->limit = limit;
                 ((TT_CMap)ttcmap)->flags = (FT_Int)error;
               }
 

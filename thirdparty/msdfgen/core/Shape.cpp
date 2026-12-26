@@ -9,6 +9,16 @@
 
 namespace msdfgen {
 
+struct ContourScanlineIntersection {
+    double x;
+    int direction;
+    int contourIndex;
+
+    inline static int compare(const void *a, const void *b) {
+        return sign(reinterpret_cast<const ContourScanlineIntersection *>(a)->x-reinterpret_cast<const ContourScanlineIntersection *>(b)->x);
+    }
+};
+
 Shape::Shape() : inverseYAxis(false) { }
 
 void Shape::addContour(const Contour &contour) {
@@ -29,6 +39,8 @@ Contour &Shape::addContour() {
 bool Shape::validate() const {
     for (std::vector<Contour>::const_iterator contour = contours.begin(); contour != contours.end(); ++contour) {
         if (!contour->edges.empty()) {
+            if (!contour->edges.back())
+                return false;
             Point2 corner = contour->edges.back()->point(1);
             for (std::vector<EdgeHolder>::const_iterator edge = contour->edges.begin(); edge != contour->edges.end(); ++edge) {
                 if (!*edge)
@@ -39,6 +51,14 @@ bool Shape::validate() const {
             }
         }
     }
+    return true;
+}
+
+static bool isZeroLength(const EdgeSegment *edge) {
+    const Point2 *p = edge->controlPoints();
+    for (int i = 1; i <= edge->type(); ++i)
+        if (p[i] != p[0])
+            return false;
     return true;
 }
 
@@ -64,6 +84,10 @@ static void deconvergeEdge(EdgeHolder &edgeHolder, int param, Vector2 vector) {
 
 void Shape::normalize() {
     for (std::vector<Contour>::iterator contour = contours.begin(); contour != contours.end(); ++contour) {
+        // Remove zero-length edge segments
+        for (int i = (int) contour->edges.size(); i--;)
+            if (isZeroLength(contour->edges[i]))
+                contour->edges.erase(contour->edges.begin()+i);
         if (contour->edges.size() == 1) {
             EdgeSegment *parts[3] = { };
             contour->edges[0]->splitInThirds(parts[0], parts[1], parts[2]);
@@ -142,19 +166,9 @@ int Shape::edgeCount() const {
 }
 
 void Shape::orientContours() {
-    struct Intersection {
-        double x;
-        int direction;
-        int contourIndex;
-
-        static int compare(const void *a, const void *b) {
-            return sign(reinterpret_cast<const Intersection *>(a)->x-reinterpret_cast<const Intersection *>(b)->x);
-        }
-    };
-
     const double ratio = .5*(sqrt(5)-1); // an irrational number to minimize chance of intersecting a corner or other point of interest
     std::vector<int> orientations(contours.size());
-    std::vector<Intersection> intersections;
+    std::vector<ContourScanlineIntersection> intersections;
     for (int i = 0; i < (int) contours.size(); ++i) {
         if (!orientations[i] && !contours[i].edges.empty()) {
             // Find an Y that crosses the contour
@@ -172,13 +186,13 @@ void Shape::orientContours() {
                 for (std::vector<EdgeHolder>::const_iterator edge = contours[j].edges.begin(); edge != contours[j].edges.end(); ++edge) {
                     int n = (*edge)->scanlineIntersections(x, dy, y);
                     for (int k = 0; k < n; ++k) {
-                        Intersection intersection = { x[k], dy[k], j };
+                        ContourScanlineIntersection intersection = { x[k], dy[k], j };
                         intersections.push_back(intersection);
                     }
                 }
             }
             if (!intersections.empty()) {
-                qsort(&intersections[0], intersections.size(), sizeof(Intersection), &Intersection::compare);
+                qsort(&intersections[0], intersections.size(), sizeof(ContourScanlineIntersection), &ContourScanlineIntersection::compare);
                 // Disqualify multiple intersections
                 for (int j = 1; j < (int) intersections.size(); ++j)
                     if (intersections[j].x == intersections[j-1].x)

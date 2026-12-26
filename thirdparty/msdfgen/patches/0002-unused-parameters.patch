@@ -1,8 +1,8 @@
 diff --git a/thirdparty/msdfgen/core/MSDFErrorCorrection.cpp b/thirdparty/msdfgen/core/MSDFErrorCorrection.cpp
-index 940db3d49..ca3846ca2 100644
+index 256c6cf..712e7b6 100644
 --- a/thirdparty/msdfgen/core/MSDFErrorCorrection.cpp
 +++ b/thirdparty/msdfgen/core/MSDFErrorCorrection.cpp
-@@ -39,7 +39,7 @@ public:
+@@ -40,7 +40,7 @@ public:
          return 0;
      }
      /// Returns true if the combined results of the tests performed on the median value m interpolated at t indicate an artifact.
@@ -11,9 +11,9 @@ index 940db3d49..ca3846ca2 100644
          return (flags&2) != 0;
      }
  private:
-@@ -55,7 +55,7 @@ public:
+@@ -56,7 +56,7 @@ public:
      public:
-         inline ArtifactClassifier(ShapeDistanceChecker *parent, const Vector2 &direction, double span) : BaseArtifactClassifier(span, parent->protectedFlag), parent(parent), direction(direction) { }
+         inline ArtifactClassifier(ShapeDistanceChecker *parent, const Vector2 &direction, double span) : BaseArtifactClassifier(span, parent->protectedFlag, parent->sdfZeroValue), parent(parent), direction(direction) { }
          /// Returns true if the combined results of the tests performed on the median value m interpolated at t indicate an artifact.
 -        inline bool evaluate(double t, float m, int flags) const {
 +        inline bool evaluate(double t, float, int flags) const {
@@ -21,10 +21,10 @@ index 940db3d49..ca3846ca2 100644
                  // Skip expensive distance evaluation if the point has already been classified as an artifact by the base classifier.
                  if (flags&CLASSIFIER_FLAG_ARTIFACT)
 diff --git a/thirdparty/msdfgen/core/edge-segments.cpp b/thirdparty/msdfgen/core/edge-segments.cpp
-index 582c6f8b4..34900101a 100644
+index 9425918..19b6ef3 100644
 --- a/thirdparty/msdfgen/core/edge-segments.cpp
 +++ b/thirdparty/msdfgen/core/edge-segments.cpp
-@@ -118,7 +118,7 @@ Point2 CubicSegment::point(double param) const {
+@@ -119,7 +119,7 @@ Point2 CubicSegment::point(double param) const {
      return mix(mix(mix(p[0], p[1], param), p12, param), mix(p12, mix(p[2], p[3], param), param), param);
  }
  
@@ -33,7 +33,7 @@ index 582c6f8b4..34900101a 100644
      return p[1]-p[0];
  }
  
-@@ -138,11 +138,11 @@ Vector2 CubicSegment::direction(double param) const {
+@@ -139,11 +139,11 @@ Vector2 CubicSegment::direction(double param) const {
      return tangent;
  }
  
@@ -48,7 +48,7 @@ index 582c6f8b4..34900101a 100644
  }
  
 diff --git a/thirdparty/msdfgen/core/edge-selectors.cpp b/thirdparty/msdfgen/core/edge-selectors.cpp
-index f3559ea35..14913be53 100644
+index f3559ea..14913be 100644
 --- a/thirdparty/msdfgen/core/edge-selectors.cpp
 +++ b/thirdparty/msdfgen/core/edge-selectors.cpp
 @@ -16,7 +16,7 @@ void TrueDistanceSelector::reset(const Point2 &p) {

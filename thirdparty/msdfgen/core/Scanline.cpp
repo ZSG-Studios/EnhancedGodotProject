@@ -25,6 +25,10 @@ bool interpretFillRule(int intersections, FillRule fillRule) {
 }
 
 double Scanline::overlap(const Scanline &a, const Scanline &b, double xFrom, double xTo, FillRule fillRule) {
+    return overlap(a, b, xFrom, xTo, fillRule, fillRule);
+}
+
+double Scanline::overlap(const Scanline &a, const Scanline &b, double xFrom, double xTo, FillRule aFillRule, FillRule bFillRule) {
     double total = 0;
     bool aInside = false, bInside = false;
     int ai = 0, bi = 0;
@@ -33,11 +37,11 @@ double Scanline::overlap(const Scanline &a, const Scanline &b, double xFrom, dou
     while (ax < xFrom || bx < xFrom) {
         double xNext = min(ax, bx);
         if (ax == xNext && ai < (int) a.intersections.size()) {
-            aInside = interpretFillRule(a.intersections[ai].direction, fillRule);
+            aInside = interpretFillRule(a.intersections[ai].direction, aFillRule);
             ax = ++ai < (int) a.intersections.size() ? a.intersections[ai].x : xTo;
         }
         if (bx == xNext && bi < (int) b.intersections.size()) {
-            bInside = interpretFillRule(b.intersections[bi].direction, fillRule);
+            bInside = interpretFillRule(b.intersections[bi].direction, bFillRule);
             bx = ++bi < (int) b.intersections.size() ? b.intersections[bi].x : xTo;
         }
     }
@@ -47,11 +51,11 @@ double Scanline::overlap(const Scanline &a, const Scanline &b, double xFrom, dou
         if (aInside == bInside)
             total += xNext-x;
         if (ax == xNext && ai < (int) a.intersections.size()) {
-            aInside = interpretFillRule(a.intersections[ai].direction, fillRule);
+            aInside = interpretFillRule(a.intersections[ai].direction, aFillRule);
             ax = ++ai < (int) a.intersections.size() ? a.intersections[ai].x : xTo;
         }
         if (bx == xNext && bi < (int) b.intersections.size()) {
-            bInside = interpretFillRule(b.intersections[bi].direction, fillRule);
+            bInside = interpretFillRule(b.intersections[bi].direction, bFillRule);
             bx = ++bi < (int) b.intersections.size() ? b.intersections[bi].x : xTo;
         }
         x = xNext;

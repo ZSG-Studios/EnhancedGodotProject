@@ -9,6 +9,10 @@
 
 #include <cstddef>
 
+#if defined(__BIG_ENDIAN__) || (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+#define MSDFGEN_BIG_ENDIAN
+#endif
+
 namespace msdfgen {
 
 typedef unsigned char byte;

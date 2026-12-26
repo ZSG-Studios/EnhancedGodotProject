@@ -12,7 +12,7 @@ void EdgeHolder::swap(EdgeHolder &a, EdgeHolder &b) {
 EdgeHolder::EdgeHolder(const EdgeHolder &orig) : edgeSegment(orig.edgeSegment ? orig.edgeSegment->clone() : NULL) { }
 
 #ifdef MSDFGEN_USE_CPP11
-EdgeHolder::EdgeHolder(EdgeHolder &&orig) : edgeSegment(orig.edgeSegment) {
+EdgeHolder::EdgeHolder(EdgeHolder &&orig) noexcept : edgeSegment(orig.edgeSegment) {
     orig.edgeSegment = NULL;
 }
 #endif
@@ -30,7 +30,7 @@ EdgeHolder &EdgeHolder::operator=(const EdgeHolder &orig) {
 }
 
 #ifdef MSDFGEN_USE_CPP11
-EdgeHolder &EdgeHolder::operator=(EdgeHolder &&orig) {
+EdgeHolder &EdgeHolder::operator=(EdgeHolder &&orig) noexcept {
     if (this != &orig) {
         delete edgeSegment;
         edgeSegment = orig.edgeSegment;

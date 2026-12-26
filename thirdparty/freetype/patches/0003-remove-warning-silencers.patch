@@ -1,5 +1,5 @@
 diff --git a/thirdparty/freetype/include/freetype/config/ftheader.h b/thirdparty/freetype/include/freetype/config/ftheader.h
-index 24a9161e2..bdd065da2 100644
+index 24a9161..bdd065d 100644
 --- a/thirdparty/freetype/include/freetype/config/ftheader.h
 +++ b/thirdparty/freetype/include/freetype/config/ftheader.h
 @@ -816,20 +816,6 @@
@@ -24,7 +24,7 @@ index 24a9161e2..bdd065da2 100644
  
  
 diff --git a/thirdparty/freetype/src/autofit/ft-hb.c b/thirdparty/freetype/src/autofit/ft-hb.c
-index ed438da6a..05d78596d 100644
+index 7c42afa..cef0e53 100644
 --- a/thirdparty/freetype/src/autofit/ft-hb.c
 +++ b/thirdparty/freetype/src/autofit/ft-hb.c
 @@ -51,17 +51,6 @@
@@ -45,10 +45,10 @@ index ed438da6a..05d78596d 100644
  #endif /* !_WIN32 */
  
  
-@@ -80,8 +69,13 @@
-             (ft_ ## name ## _func_t)GetProcAddress( lib, #name )
- #else
-     void  *lib;
+@@ -85,8 +74,17 @@
+     Dl_info  symbol_info;
+     FT_Bool  reassessed = FALSE;
+ #  endif
 -#  define DLSYM( lib, name ) \
 -            (ft_ ## name ## _func_t)dlsym( lib, #name )
 +  /* ISO C has no conversion from `void*' to a function pointer; POSIX */
@@ -58,10 +58,43 @@ index ed438da6a..05d78596d 100644
 +            ( (union { void*                  p; \
 +                       ft_ ## name ## _func_t f; \
 +                     }){ dlsym( lib, #name ) } ).f
++#  define DLSYM_ADDRESS( name, value )         \
++            ( (union { void*                  p; \
++                       ft_ ## name ## _func_t f; \
++                     }){ .f = (value) } ).p
  #endif
  
  
-@@ -171,12 +165,6 @@
+@@ -112,7 +110,9 @@
+     version_atleast = DLSYM( lib, hb_version_atleast );
+ 
+     if ( version_atleast                              &&
+-         ( !dladdr( (void*)version_atleast, &info ) ||
++         ( !dladdr( DLSYM_ADDRESS( hb_version_atleast,
++                                 version_atleast ),
++                  &info )                             ||
+            !info.dli_fname                          ) )
+       goto Fail;
+ #  else
+@@ -150,7 +150,8 @@
+             do                                                        \
+             {                                                         \
+               if ( lib == RTLD_DEFAULT                             && \
+-                   ( !dladdr( (void*)funcs->name, &symbol_info ) ||   \
++                   ( !dladdr( DLSYM_ADDRESS( name, funcs->name ),  \
++                             &symbol_info )                 ||   \
+                      !symbol_info.dli_fname                      ) )  \
+                 goto Fail;                                            \
+                                                                       \
+@@ -194,6 +195,7 @@
+ #endif
+ 
+ #undef DLSYM
++#undef DLSYM_ADDRESS
+ 
+     af_module->hb_funcs = funcs;
+     return;
+@@ -224,12 +226,6 @@
      return globals->module->hb_funcs != NULL;
    }
  
@@ -75,7 +108,7 @@ index ed438da6a..05d78596d 100644
  
    FT_LOCAL_DEF( FT_Bool )
 diff --git a/thirdparty/freetype/src/base/ftobjs.c b/thirdparty/freetype/src/base/ftobjs.c
-index acefdf46f..860dff04f 100644
+index e10ead7..461273d 100644
 --- a/thirdparty/freetype/src/base/ftobjs.c
 +++ b/thirdparty/freetype/src/base/ftobjs.c
 @@ -57,15 +57,6 @@
@@ -106,7 +139,7 @@ index acefdf46f..860dff04f 100644
    /* (in file `ftimage.h`).                                           */
  
 diff --git a/thirdparty/freetype/src/gzip/ftgzip.c b/thirdparty/freetype/src/gzip/ftgzip.c
-index 4a5ec8729..293972bcf 100644
+index 4a5ec87..293972b 100644
 --- a/thirdparty/freetype/src/gzip/ftgzip.c
 +++ b/thirdparty/freetype/src/gzip/ftgzip.c
 @@ -78,24 +78,6 @@
@@ -150,7 +183,7 @@ index 4a5ec8729..293972bcf 100644
  
  
 diff --git a/thirdparty/freetype/src/sdf/ftsdf.c b/thirdparty/freetype/src/sdf/ftsdf.c
-index d9d43fcc4..441e71be0 100644
+index d9d43fc..441e71b 100644
 --- a/thirdparty/freetype/src/sdf/ftsdf.c
 +++ b/thirdparty/freetype/src/sdf/ftsdf.c
 @@ -3071,10 +3071,11 @@

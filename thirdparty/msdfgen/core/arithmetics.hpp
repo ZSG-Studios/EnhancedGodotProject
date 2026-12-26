@@ -54,7 +54,7 @@ inline int sign(T n) {
     return (T(0) < n)-(n < T(0));
 }
 
-/// Returns 1 for non-negative values and -1 for negative values.
+/// Returns 1 for positive values and -1 for zero or negative values.
 template <typename T>
 inline int nonZeroSign(T n) {
     return 2*(n > T(0))-1;
