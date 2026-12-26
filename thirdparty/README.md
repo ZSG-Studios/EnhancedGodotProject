@@ -72,13 +72,14 @@ Files extracted from upstream source:
 ## basis_universal
 
 - Upstream: https://github.com/BinomialLLC/basis_universal
-- Version: git (b1110111d4a93c7dd7de93ce3d9ed8fcdfd114f2, 2025)
+- Version: 2.50 (c0a6c16fdc2bc1e0c8478d5834fec88af3550e6a, master)
 - License: Apache 2.0
 
 Files extracted from upstream source:
 
-- `encoder/` and `transcoder/` folders, with the following files removed from `encoder`:
-  `3rdparty/{qoi.h,tinydds.h,tinyexr.cpp,tinyexr.h}` and (EGP) `jpgd.cpp`, `jpgd.h`
+- The stripped `encoder/` and `transcoder/` subsets. Omit bundled Wuffs,
+  JPEG, QOI, TinyDDS, TinyEXR, and astcenc copies. Build against EGP zstd
+  and TinyEXR. Templates build the shared transcoder only.
 - `LICENSE`
 
 Patches:
@@ -88,13 +89,15 @@ Patches:
 - `0003-remove-tinydds-qoi.patch` ([GH-97582](https://github.com/godotengine/godot/pull/97582))
 - `0004-clang-warning-exclude.patch` ([GH-111346](https://github.com/godotengine/godot/pull/111346))
 - `0005-unused-typedef.patch` ([GH-111445](https://github.com/godotengine/godot/pull/111445))
-- `0006-explicit-includes.patch` ([GH-111767](https://github.com/godotengine/godot/pull/111767))
 - `0007-unused-value.patch` ([GH-125561](https://github.com/godotengine/godot/pull/125561))
 - `0008-unused-parameters.patch` (EGP: GCC warning set, see the commit)
 - `0009-warning-set.patch` (EGP: GCC warning set, see the commit)
 - `0010-remove-warning-silencers.patch` (EGP: removes the C4127, C4204, C4505, C4530 and GCC fallthrough/unused-function/class-memaccess silencers and fixes their causes: constant conditions use `if constexpr` or `#if BASISU_SUPPORT_SSE`, `[[fallthrough]]`, assert-only helpers under `#ifndef NDEBUG`; also a behaviour fix: `vec::set(v0, v1, v2, v3)` cleared from element 5 instead of 4, leaving a stale element 4 in vectors of five or more; see the commit)
 - `0011-remove-jpgd.patch` (EGP: removes the jpgd JPEG decoder (`encoder/jpgd.cpp`, `jpgd.h`) and basisu's `load_jpg`; EGP never reads source images through basisu's loaders, so `load_image` and `load_image_hdr` now return false for JPEG input like any other unsupported format. Removing it also removes jpgd's setjmp/longjmp error handling and its C4611 pragma, see the commit)
 - `0012-named-color-channels.patch` (EGP: removes the `#pragma warning(disable : 4201)` from `basisu.h` and names the three nameless r/g/b/a structs (`color32`, `color_rgba`, `color_rgba_i16`) `ch`, so accesses read `.ch.r`; layout unchanged, with size static_asserts, see the commit)
+- `0013-maintain-stripped-loader-profile.patch` (EGP: retains the stripped loader profile with external dependencies)
+- `0014-exr-adapter-contract.patch` (EGP: preserves Basis file limits before decoding,
+  checks the TinyEXR adapter status and size bounds, and passes typed save planes)
 
 
 ## brotli
@@ -485,7 +488,7 @@ Patches:
 ## icu4c
 
 - Upstream: https://github.com/unicode-org/icu
-- Version: 79.1 (ddc6b66926bfac6036144ca9902992a0d6d50af9, 2026)
+- Version: 80.0.1 (37111b824325da8a7d0500c7073372d2d65c0334, main)
 - License: Unicode
 
 Files extracted from upstream source:
@@ -496,19 +499,24 @@ Files extracted from upstream source:
 - `uspoof.h` from the `i18n/unicode` folder
 - `LICENSE`
 
-Files generated from upstream source:
+Generate `icudt_godot.dat` from the full source and data in the same pinned
+archive. The development snapshot does not need a separate data archive.
+Use the eight additive filters in `godot_data.json` in strict JSON form if
+Python has no Hjson reader.
 
-- The `icudt_godot.dat` built with the provided `godot_data.json` config file (see
-  https://github.com/unicode-org/icu/blob/master/docs/userguide/icu_data/buildtool.md
-  for instructions).
+1. In a separate native Linux build directory, run the pinned source
+   `icu4c/source/runConfigureICU Linux/gcc` and `make` to build the tools.
+2. Reconfigure the same directory with `ICU_DATA_FILTER_FILE` set to the
+   absolute filter path and add `--with-data-packaging=common`. Move the
+   bootstrap `data/out` aside.
+3. With `LD_LIBRARY_PATH="$PWD/lib:$PWD/stubdata"`, run `make -C data` and
+   inspect `data/out/icudt80l.dat` with the matching `bin/icupkg --list`.
+   Copy the little-endian package to `thirdparty/icu4c/icudt_godot.dat`.
 
-1. Download and extract both `icu4c-{version}-src.tgz` and `icu4c-{version}-data.zip`
-  (replace `data` subfolder from the main source archive)
-2. Build ICU with default options: `./runConfigureICU {PLATFORM} && make`
-3. Reconfigure ICU with custom data config:
-   `ICU_DATA_FILTER_FILE={GODOT_SOURCE}/thirdparty/icu4c/godot_data.json ./runConfigureICU {PLATFORM} --with-data-packaging=common`
-4. Delete `data/out` folder and rebuild data: `cd data && rm -rf ./out && make`
-5. Copy `source/data/out/icudt{ICU_VERSION}l.dat` to the `{GODOT_SOURCE}/thirdparty/icu4c/icudt_godot.dat`
+The committed package has 60 entries, 4,400,336 bytes, and SHA-256
+`4f0f0c028c641f5bf08b40c0413d902aa0f52efd62d9548cd9a79b31dc52665a`.
+ICU 80 embeds core Unicode properties in the common library. Its data
+filter reports `uprops` as unknown when using the existing filter.
 
 Patches:
 
@@ -574,17 +582,24 @@ Patches:
 ## libktx
 
 - Upstream: https://github.com/KhronosGroup/KTX-Software
-- Version: 4.4.2 (4d6fc70eaf62ad0558e63e8d97eb9766118327a6, 2025)
+- Version: git after 4.4.2 (186a0b4a3a02f4c3606344f83c4e246033799a63, main)
 - License: Apache 2.0
 
 Files extracted from upstream source:
 
 - `LICENSE.md`
-- `include/` minus `.clang-format`
+- `lib/include/{ktx.h,ktxvulkan.h}` staged in `include/`. Keep the
+  copy of `external/dfdutils/KHR/khr_df.h` in `include/KHR/`.
 - `external/dfdutils/LICENSE.adoc` as `LICENSE.dfdutils.adoc`
 - `external/dfdutils/LICENSES/Apache-2.0.txt`
 - `external/dfdutils/{KHR/,dfd.h,colourspaces.c,createdfd.c,interpretdfd.c,printdfd.c,queries.c,dfd2vk.inl,vk2dfd.*}`
-- `lib/{basis_sgd.h,formatsize.h,gl_format.h,ktxint.h,uthash.h,vk_format.h,vkformat_enum.h,checkheader.c,swap.c,hashlist.c,vkformat_check*.c,vkformat_typesize.c,basis_transcode.cpp,miniz_wrapper.cpp,filestream.*,memstream.*,texture*}`
+- The following `lib/src/` files staged directly in `lib/`:
+  `basis_sgd.h`, `basis_transcode.cpp`, `checkheader.c`, `filestream.*`,
+  `formatsize.h`, `gl_format.h`, `hashlist.c`, `ktxint.h`, `memstream.*`,
+  `miniz_wrapper.cpp`, `swap.c`, `texture*`, `uthash.h`, `vk_format.h`,
+  `vkformat_check*.c`, `vkformat_enum.h`, and `vkformat_typesize.c`.
+  Keep the external Basis Universal 2.50 integration. Omit bundled Basis
+  and the optional ETC decoder.
 - `other_include/KHR/`
 - `utils/unused.h`
 
@@ -592,9 +607,9 @@ Patches:
 
 - `0001-external-basisu.patch` ([GH-76572](https://github.com/godotengine/godot/pull/76572))
 - `0002-disable-astc-block-ext.patch` ([GH-76572](https://github.com/godotengine/godot/pull/76572))
-- `0003-basisu-1.60.patch` ([GH-103968](https://github.com/godotengine/godot/pull/103968))
 - `0004-printdfd-identical-branches.patch` (EGP: GCC warning set, see the commit)
 - `0005-remove-warning-silencers.patch` (EGP: removes the GCC fallthrough/-Wextra pragmas (uthash `HASH_JEN` marks its fall-throughs with `UTHASH_FALLTHROUGH`) and the `_CRT_SECURE_NO_WARNINGS` defines; KTX1 orientation parsing uses `sscanf_s` under MSVC, see the commit)
+- `0006-vendored-source-layout.patch` (EGP: adjusts the dfdutils include for the retained flat source layout)
 
 
 ## libogg
@@ -697,11 +712,14 @@ Patches:
 
 ## linuxbsd_headers
 
-See `linuxbsd_headers/README.md` for the remaining header subsets. Refreshed
-headers use these revisions:
+The following table records the current pins for the refreshed header
+subsets. See `linuxbsd_headers/README.md` for the remaining subsets.
 
 | Subset | Version | Upstream revision |
 | --- | --- | --- |
+| ALSA | 1.2.17pre1 | `8b5f6c1a6c36646c4efd749c7a4f5103e7f669af` |
+| PulseAudio | v17.0-139-g5ec2a | `5ec2aec56abe49d114238f45d20ef1cebcf9b75c` |
+| speech-dispatcher | 0.12.0 | `019abfa67049a40656f44396eedcc51fced56f4b` |
 | D-Bus | 1.16.99-alpha | `02ed952ed07d1264a94fc4e4a6e7d6186b51ab8b` |
 | fontconfig | 2.19.0 project, 2.18.3 header | `e29313a189b7f87ce49c37ef4b64182abdb8b161` |
 | libudev (systemd) | Git snapshot | `edac1094f1fda563ca173a78371957876b708c35` |
@@ -720,6 +738,15 @@ The refreshed subset adds `X11/Xresource.h` for Xutil and
 generated header and retains the Ubuntu AppArmor error constant. Xcursor
 uses the version from upstream `configure.ac`. Fontconfig uses the cache
 constants from upstream Meson metadata.
+
+For ALSA, preserve `global.h`, `alisp.h`, and `sound/` from the 1.1.3
+snapshot `7e86c8c56fba6fd8cdb57ee97aaa731c351a8892` for the loader ABI.
+The new subset adds UMP headers and regenerates `asoundlib.h` and
+`version.h` from upstream release inputs. Keep
+`0002-freebsd-sys-endian.patch`; the musl include fix is upstream.
+Generate PulseAudio `version.h` for 17.0.0, API 12, protocol 35, and
+speech-dispatcher `libspeechd_version.h` from its configure version.
+Keep the libdecor 0.2.5 and Wayland client header 1.21.0 pins.
 
 
 ## manifold
@@ -741,8 +768,14 @@ and `CMakeLists.txt`, along with the EGP warning and input-validation fixes.
 ## mbedtls
 
 - Upstream: https://github.com/Mbed-TLS/mbedtls
-- Version: 4.1.2 (8808d31cdffb1a2c82645a531a96a0f26dd3e8c3, 2026)
+- Version: 4.1.2 maintenance snapshot (1ecd682e5f6f10fa12edd9d8c076d181c3b3f4c9, mbedtls-4.1)
 - License: Apache 2.0
+
+Matching inputs from the upstream Git links:
+
+- TF-PSA-Crypto: `e4b190bb89eaba02483da3b2865197263d38662a`
+- Mbed TLS framework: `f186224369e079d1934fa3d1e7ee1c97feed5c5a`
+- TF-PSA-Crypto nested framework: `ced31491c5ec907a6be533512f19dc1779230ac1`
 
 Update instructions:
 
@@ -752,7 +785,7 @@ Update instructions:
   - `tf-psa-crypto/scripts/generate_config_checks.py`
   - `tf-psa-crypto/scripts/generate_driver_wrappers.py`
 
-File extracted from upstream release tarball:
+Files extracted from the prepared upstream source tree:
 
 - Relevant headers and library files via the script in `thirdparty/mbedtls/extract_mbedtls_sources.py`
 - `LICENSE` (edited to keep only the Apache 2.0 variant)
@@ -1104,45 +1137,45 @@ Patches:
 ## thorvg
 
 - Upstream: https://github.com/thorvg/thorvg
-- Version: 1.1.3 (589bc4120f2097fb1b135e552c2ef39f6581612b, 2026)
+- Version: 1.2.0 development snapshot (50714efbd91e8f9e973adb4468537ca3c616495b, main)
 - License: MIT
 
 Files extracted from upstream source:
 
-- See `thorvg/update-thorvg.sh` for extraction instructions.
-  Set the version number and run the script.
+- See `thorvg/update-thorvg.sh` for the pinned extraction of CPU/common
+  code and the raw, SVG, and external PNG, JPEG, and WebP modules.
+  Keep ThorVG allocator overrides disabled in the EGP build.
 
 Patches:
 
-- `0001-let-delete-be-delete.patch` ([GH-116024](https://github.com/godotengine/godot/pull/116024))
-- `0002-unused-parameters.patch` (EGP: GCC warning set, see the commit)
-- `0003-warning-set.patch` (EGP: GCC warning set: shadowing renames, `_OPENMP`-guarded OpenMP pragmas, full `TexmapCtx` initialiser; see the commit)
-- `0004-svg-opacity-clamp.patch` (EGP: bug fix, see the commit)
-- `0005-fill-stop-count.patch` (EGP: bug fix, see the commit)
-- `0006-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)
+- `0001-egp-integration.patch` (EGP: rebases warning fixes,
+  OpenMP guards, opacity bounds, gradient counts, and external loaders)
 
 
 ## tinyexr
 
 - Upstream: https://github.com/syoyo/tinyexr
-- Version: 3.2.0 (6f470c9ab24bf3992bc512ce07e8ecb00d9bf105, 2026)
+- Version: 3.5.0 (973cb2caf1a19353790a744abbe1e87377d7cca4, release)
 - License: BSD-3-Clause
 
 Files extracted from upstream source:
 
-- `exr_reader.hh`
-- `streamreader.hh`
-- `tinyexr.{cc,h}`
-- `LICENSE`
+- The hosted C subset from `include/`, `src/`, and `deps/math/`. The
+  `tinyexr` group in `egp-tools/xmake/dependencies/engine-lists.json` records the exact units. Optional
+  C11 worker pools, GPU adapters, libdeflate linkage, and JPEG XL stay disabled.
+- Upstream `LICENSE` and `NOTICE`, plus the license texts in `licenses/`
+  for the retained LLVM Safe C header, libdeflate-derived code, and
+  spectral-compress-derived code.
+
+Keep the EGP-owned `egp_exr.h` and `tinyexr.{cc,h}` adapter for Basis Universal.
+Build the hosted C sources as C17 and the adapter as C++17. Link the
+engine zlib and zstd and set `EXR_USE_EGP_ZLIB`.
 
 Patches:
 
-- `0001-external-zlib.patch` ([GH-55115](https://github.com/godotengine/godot/pull/55115))
-- `0002-fix-multipart-header-stale-size.patch` ([GH-124638](https://github.com/godotengine/godot/pull/124638))
-- `0003-unused-functions-and-parameters.patch` (EGP: GCC warning set; removes the uncalled `EXRChannelInfo` overloads of `CompressPxr24`/`CompressB44` and `AddIntAttribute`)
-- `0004-save-error-returns-zero.patch` (EGP: bug fix, see the commit)
-- `0005-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)
-- `0006-remove-warning-silencers.patch` (EGP: removes upstream's MSVC `#pragma warning(disable : 4204 4244 4267 4996)` block around the RLE, ZIP and PIZ code and the GCC `-Wunused-function` pragma around `cpy4`; fixes for what they hid are added here as the Linux and Windows builds report them)
+- `0001-external-zlib.patch` (EGP: use the engine zlib)
+- `0002-msvc-thread-counter.patch` (EGP: MSVC compatibility for the thread counter)
+- `0003-windows-utf8-file-paths.patch` (EGP: preserve UTF-8 file paths on Windows)
 
 
 ## ufbx

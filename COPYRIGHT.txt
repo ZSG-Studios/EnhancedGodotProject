@@ -232,7 +232,7 @@ License: Apache-2.0
 
 Files: thirdparty/basis_universal/*
 Comment: Basis Universal
-Copyright: 2019-2025, Binomial LLC.
+Copyright: 2019-2026, Binomial LLC.
 License: Apache-2.0
 
 Files: thirdparty/brotli/*
@@ -384,7 +384,7 @@ License: BSD-3-clause and IJG
 Files: thirdparty/libktx/*
 Comment: KTX
 Copyright: 2013-2020, Mark Callow
- 2010-2020 The Khronos Group, Inc.
+ 2010-2026 The Khronos Group, Inc.
 License: Apache-2.0
 
 Files: thirdparty/libogg/*
@@ -584,10 +584,38 @@ Copyright: 2020-2026, The ThorVG Project
 License: Expat
 
 Files: thirdparty/tinyexr/*
-Comment: TinyEXR
-Copyright: 2014-2021, Syoyo Fujita
+Comment: TinyEXR. See thirdparty/tinyexr/NOTICE for the full upstream attribution.
+Copyright: 2014-2026, Syoyo Fujita and TinyEXR authors
  2002, Industrial Light & Magic, a division of Lucas Digital Ltd. LLC
 License: BSD-3-clause
+
+Files: thirdparty/tinyexr/src/exr_fpnge.c
+ thirdparty/tinyexr/src/exr_simd_x86.c
+Comment: Contains code adapted from fpnge.
+Copyright: 2021, Google LLC
+License: Apache-2.0
+
+Files: thirdparty/tinyexr/src/exr_deflate.c
+ thirdparty/tinyexr/src/exr_inflate_fast.h
+Comment: Contains techniques derived from libdeflate. See
+ thirdparty/tinyexr/licenses/libdeflate-MIT.txt. exr_deflate.c also contains
+ fpng-derived code under the Unlicense. See thirdparty/tinyexr/NOTICE.
+Copyright: 2016, Eric Biggers
+ 2024, Google LLC
+ 2021, Richard Geldreich, Jr.
+License: Expat and Unlicense
+
+Files: thirdparty/tinyexr/src/exr_spectral_fourier.c
+Comment: Contains code adapted from spectral-compress. Full text in
+ thirdparty/tinyexr/licenses/spectral-compress-BSD-3-Clause.txt.
+Copyright: 2022-2023, Alban Fichet
+License: BSD-3-clause
+
+Files: thirdparty/tinyexr/src/safec.h
+Comment: LLVM Safe C annotations. Full text and exception in
+ thirdparty/tinyexr/licenses/LLVM-APACHE-2.0.txt.
+Copyright: The LLVM Project
+License: Apache-2.0 with LLVM-exception
 
 Files: thirdparty/ufbx/*
 Comment: ufbx
