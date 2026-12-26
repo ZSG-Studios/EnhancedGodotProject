@@ -122,7 +122,7 @@
       "id": "engine-basis_universal",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/basis_universal",
-      "source_sha256": "f71f4d8e0ed8416ad1b260af7b7197d45d13f5bf36e253168ea31a5868f67e8e",
+      "source_sha256": "10113a3ef6c0c42885d422221623eb059844e10be191183604143cf09c39f28e",
       "file_count": 106,
       "declared_upstream": [
         "https://github.com/BinomialLLC/basis_universal"
@@ -159,7 +159,7 @@
         },
         {
           "path": "egp-engine/thirdparty/basis_universal/patches/0008-unused-parameters.patch",
-          "sha256": "731f30d93de4b68cc478255e556dfc64b7b400d1c3c305b6f6203da4ea1aedbe"
+          "sha256": "27ccdf92f0c74bd434648bff9346fa7667e994905285db88b04935a6e00ca934"
         },
         {
           "path": "egp-engine/thirdparty/basis_universal/patches/0009-warning-set.patch",
