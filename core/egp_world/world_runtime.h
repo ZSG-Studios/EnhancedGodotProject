@@ -14,6 +14,15 @@
 namespace egp {
 
 class PhysicsParticipant;
+class Standalone;
+
+// Bound to the runtime's World and clock before the first advance. Called
+// once per open tick on the coordinator. False terminates the session.
+class BehaviorBatch {
+public:
+	virtual ~BehaviorBatch() = default;
+	virtual bool tick() = 0;
+};
 
 struct RuntimeComponent {
 	StableId owner;
@@ -59,6 +68,9 @@ public:
 	const FixedStep *clock() const { return running() ? timer.get() : nullptr; }
 
 private:
+	friend class Standalone;
+	[[nodiscard]] bool attach_behavior(std::unique_ptr<BehaviorBatch> batch);
+
 	bool initialize_schema();
 	bool initialize_world();
 	bool initialize_components();
@@ -77,6 +89,7 @@ private:
 	enum class DispatchState { Ready, Callback, StopRequested, Started };
 	DispatchState dispatch = DispatchState::Ready;
 	std::unique_ptr<PhysicsParticipant> physics;
+	std::unique_ptr<BehaviorBatch> behavior;
 	std::unique_ptr<Scheduler> pool;
 	// Destroy first so shutdown callbacks can still access every provider.
 	Lifecycle services;

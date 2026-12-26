@@ -1,5 +1,6 @@
 #pragma once
 
+#include "behavior_player.h"
 #include "cooked_scene.h"
 #include "documents.h"
 #include "physics_participant.h"
@@ -9,12 +10,19 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <type_traits>
+#include <utility>
 
 namespace egp {
 
 // Resolve handles in the actual started scene. Do not retain this view or
 // reenter the coordinator. Dependencies of the result must outlive shutdown.
 using PhysicsFactory = std::function<std::unique_ptr<PhysicsParticipant>(const World &)>;
+
+struct BehaviorObservation {
+	Handle actor;
+	FixedStep::Count last_tick;
+};
 
 struct StandaloneOutcome {
 	FixedStep::Count scheduled;
@@ -34,6 +42,15 @@ public:
 	[[nodiscard]] bool start(const documents::Draft &draft, const documents::Key &root, RuntimeConfig config);
 	// The closed product supplies the full launch snapshot. Leave config.scene empty.
 	[[nodiscard]] bool start_cooked(const documents::CookedScene &product, RuntimeConfig config);
+	// Require all declared players. Delay both symbol references until an
+	// opt-in call instantiates this entry, even with optimization disabled.
+	template <typename Player = BehaviorPlayer>
+		requires std::is_same_v<Player, BehaviorPlayer>
+	[[nodiscard]] bool start_cooked_with_players(const documents::CookedScene &product, RuntimeConfig config) {
+		return start_cooked(product, std::move(config), { &Player::bind, &Player::tick });
+	}
+	[[nodiscard]] std::optional<BehaviorObservation> player(StableId id) const;
+
 	// Borrow only between calls. The product describes launch state, while role()
 	// additionally requires that the assigned entity is still alive.
 	[[nodiscard]] const documents::CookedScene::Data *cooked_scene() const;
@@ -54,6 +71,17 @@ public:
 	const World *world() const { return runtime.world(); }
 
 private:
+	struct PlayerOps {
+		std::unique_ptr<BehaviorPlayer> (*bind)(const World &, const FixedStep &, const documents::CookedScene &,
+				Handle, const documents::Key &);
+		BehaviorTick (BehaviorPlayer::*step)();
+	};
+	struct Players;
+	[[nodiscard]] bool start_cooked(const documents::CookedScene &product, RuntimeConfig config, PlayerOps ops);
+	[[nodiscard]] bool attach_players(const documents::CookedScene &product, PlayerOps ops);
+
+	// The runtime-owned batch clears this observer before services unwind.
+	const Players *players = nullptr;
 	std::optional<documents::CookedScene> cooked;
 	WorldRuntime runtime;
 };

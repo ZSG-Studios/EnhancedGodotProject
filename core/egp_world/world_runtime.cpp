@@ -17,6 +17,7 @@ WorldRuntime::WorldRuntime() :
 				{ "scheduler", { "clock" }, [this] { return initialize_scheduler(); }, [this] {
 					pool.reset();
 					physics.reset();
+					behavior.reset();
 				} },
 		}) {}
 
@@ -151,6 +152,14 @@ bool WorldRuntime::attach_physics(std::unique_ptr<PhysicsParticipant> participan
 	return false;
 }
 
+bool WorldRuntime::attach_behavior(std::unique_ptr<BehaviorBatch> batch) {
+	if (!batch || !running() || behavior || dispatch != DispatchState::Ready || timer->begun() != timer->completed()) {
+		return false;
+	}
+	behavior = std::move(batch);
+	return true;
+}
+
 bool WorldRuntime::advance(FixedStep::Count elapsed) {
 	if (!running() || (dispatch != DispatchState::Ready && dispatch != DispatchState::Started)) {
 		return false;
@@ -175,6 +184,14 @@ bool WorldRuntime::advance(FixedStep::Count elapsed) {
 			if (physics) {
 				dispatch = DispatchState::Callback;
 				if (!physics->commit(*scene, tick) || dispatch == DispatchState::StopRequested) {
+					services.stop();
+					return false;
+				}
+				dispatch = DispatchState::Started;
+			}
+			if (behavior) {
+				dispatch = DispatchState::Callback;
+				if (!behavior->tick() || dispatch == DispatchState::StopRequested) {
 					services.stop();
 					return false;
 				}

@@ -1,6 +1,7 @@
 #include "standalone.h"
 
 #include <algorithm>
+#include <map>
 #include <utility>
 
 namespace egp {
@@ -27,7 +28,77 @@ bool Standalone::start(const documents::Draft &draft, const documents::Key &root
 	return runtime.start(std::move(config));
 }
 
-bool Standalone::start_cooked(const documents::CookedScene &product, RuntimeConfig config) {
+struct Standalone::Players final : BehaviorBatch {
+	explicit Players(const Players *&view, PlayerOps callbacks) :
+			observer(view), ops(callbacks) {}
+	~Players() override { observer = nullptr; }
+
+	bool tick() override {
+		for (auto it = owners.begin(); it != owners.end();) {
+			switch (std::invoke(ops.step, *it->second)) {
+				case BehaviorTick::Rejected:
+					return false;
+				case BehaviorTick::Retired:
+					it = owners.erase(it);
+					break;
+				case BehaviorTick::Succeeded:
+					++it;
+					break;
+			}
+		}
+		return true;
+	}
+
+	const Players *&observer;
+	PlayerOps ops;
+	std::map<StableId, std::unique_ptr<BehaviorPlayer>> owners;
+};
+
+bool Standalone::attach_players(const documents::CookedScene &product, PlayerOps ops) {
+	const auto *live = runtime.world();
+	const auto *clock = runtime.clock();
+	if (!live || !clock || !ops.bind || !ops.step) {
+		return false;
+	}
+	std::map<StableId, const documents::CookedNode *> ordered;
+	for (const auto &node : product.get()->nodes) {
+		if (node.binding.role == documents::SceneNodeRole::behavior_player &&
+				!ordered.emplace(node.id, &node).second) {
+			return false;
+		}
+	}
+	if (ordered.empty()) {
+		return false;
+	}
+
+	auto batch = std::make_unique<Players>(players, ops);
+	for (const auto &[id, node] : ordered) {
+		auto owner = ops.bind(*live, *clock, product, live->find(id), node->binding.key);
+		if (!owner) {
+			return false;
+		}
+		batch->owners.emplace(id, std::move(owner));
+	}
+	const auto *view = batch.get();
+	if (!runtime.attach_behavior(std::move(batch))) {
+		return false;
+	}
+	players = view;
+	return true;
+}
+
+std::optional<BehaviorObservation> Standalone::player(StableId id) const {
+	if (!running() || !players) {
+		return std::nullopt;
+	}
+	const auto it = players->owners.find(id);
+	if (it == players->owners.end() || it->second->retired()) {
+		return std::nullopt;
+	}
+	return BehaviorObservation{ it->second->actor(), it->second->last_tick() };
+}
+
+bool Standalone::start_cooked(const documents::CookedScene &product, RuntimeConfig config, PlayerOps ops) {
 	if (running() || !config.scene.empty() || !product.get()) {
 		return false;
 	}
@@ -65,8 +136,28 @@ bool Standalone::start_cooked(const documents::CookedScene &product, RuntimeConf
 			return false;
 		}
 	}
+	if (ops.bind) {
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+		try {
+#endif
+			if (!attach_players(candidate, ops)) {
+				stop();
+				return false;
+			}
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+		} catch (...) {
+			// The local batch has unwound before its borrowed providers.
+			stop();
+			return false;
+		}
+#endif
+	}
 	cooked.emplace(std::move(candidate));
 	return true;
+}
+
+bool Standalone::start_cooked(const documents::CookedScene &product, RuntimeConfig config) {
+	return start_cooked(product, std::move(config), {});
 }
 
 const documents::CookedScene::Data *Standalone::cooked_scene() const {
