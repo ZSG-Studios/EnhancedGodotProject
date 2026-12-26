@@ -18,10 +18,10 @@ mean the predecessor product passed.
   `GdeObject.cs` once, without a duplicate installed copy.
 - `ui_data/GlazeBomCases.cs` checks actual Godot Variant string/key conversion
   in JSON, JSONB and BEVE, with empty/plain/interior-character controls.
-- `box2d/Box2DCases.cs` and `box2d_contract_probe.cpp` check the real server free
-  path, actual shape filter methods and bounded force-callback step re-entry.
-  The native probe is test-only: compile it into the private frozen fixture
-  extension, never a release library. Select Box2D in the fixture project.
+- `jolt/JoltCases.cs` checks actual Jolt manual stepping, deferred 2D callback
+  cleanup, and 3D state capture, restore and deterministic replay.
+- `rollback/RollbackCases.cs` exercises production JoltLN exact-tick rollback
+  with native Jolt snapshots and real 2D bodies.
 
 SDK/native addon compilation, managed compilation and headless behavior are
 separate results. The lane repair report records

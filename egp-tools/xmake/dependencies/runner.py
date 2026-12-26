@@ -16,11 +16,11 @@ import re
 sys.dont_write_bytecode = True
 from provenance import source_receipt, cache_input, verify_dependency, qualify_source
 from acquire import materialize
-from recipes import audio, optional, physics
+from recipes import audio, optional
 
 
 def recipes():
-    return {**physics.recipes(), **audio.recipes(), **optional.recipes()}
+    return {**audio.recipes(), **optional.recipes()}
 
 
 def tool(name):
@@ -280,16 +280,10 @@ def execute(args):
     if args.plat == 'windows' and recipe.get('msvc_static_runtime_option'):
         # Opus otherwise overrides CMAKE_MSVC_RUNTIME_LIBRARY with its DLL default.
         options[recipe['msvc_static_runtime_option']] = 'OFF' if 'DLL' in args.runtime else 'ON'
-    if recipe.get('precision_option'):
-        options[recipe['precision_option']] = 'ON' if args.precision == 'double' else 'OFF'
-    if recipe.get('simd_option'):
-        options[recipe['simd_option']] = 'ON' if args.disable_simd else 'OFF'
     for item in args.define:
         key, sep, value = item.partition('=')
         if not sep or key not in recipe.get('allowed_options', []):
             raise ValueError(f'unsupported vendor option {item}; allowed: {recipe.get("allowed_options", [])}')
-        if args.mode == 'debug' and key.endswith('_VALIDATE') and value.upper() not in ('ON','TRUE','1'):
-            raise ValueError('Debug physics validation must remain enabled; fix the fixture instead of disabling validation')
         options[key] = value
     dependency_inputs={}
     dependency_receipts=[]
@@ -380,15 +374,11 @@ def execute(args):
     build = base/'build'
     snapshot = base/'source'
     if args.plan:
-        physics_name = args.library in ('box2d','box3d')
         print(json.dumps({'prefix':str(prefix),'receipt':str(base/'receipt.json'),'data_root':str(data_root),
             'source_dir':str(snapshot),
             'source_sha256':observed['sha256'], 'source_qualification':qualification,
             'backend':recipe['backend'],
-            'compiler_contract':{'c':args.cc,'cxx':args.cxx,'windows_required':recipe.get('windows_compiler')},
-            'private_includedirs':[str(source/'src')] if physics_name else [],
-            'private_defines':[args.library.upper()+'_VALIDATE'] if physics_name and options.get(args.library.upper()+'_VALIDATE','ON').upper() in ('ON','TRUE','1') else [],
-            'private_cflags':['-ffp-contract=off'] if physics_name and args.plat=='linux' else []}))
+            'compiler_contract':{'c':args.cc,'cxx':args.cxx,'windows_required':recipe.get('windows_compiler')}}))
         return
     base.mkdir(parents=True,exist_ok=True)
     lock_path = base/'build.lock'

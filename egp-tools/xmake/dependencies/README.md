@@ -16,8 +16,8 @@ on_load(function (target)
     local adapter = import("adapter", {rootdir = recipe_root})
     local opt = {root = workspace, plat = target:plat(), arch = target:arch(),
                  mode = "debug", precision = "single", jobs = 1}
-    adapter.attach(target, "box2d", opt)
-    target:add("deps", "egp-vendor-box2d")
+    adapter.attach(target, "opus", opt)
+    target:add("deps", "egp-vendor-opus")
 end)
 ```
 
@@ -26,21 +26,13 @@ Explicit custom ABI options require a matching build callback; changing only
 Options include `root`, `data_root`, `plat`, `arch` (`x64` normalizes to `x86_64`), `mode`,
 `precision`, `disable_simd`, `runtime`, `cc`, `cxx`, `cflags`, `cxxflags`, `jobs`,
 `defines`, and explicit backend executables. Defaults are static, PIC, float,
-native SIMD and one job. Windows uses nondebug `MultiThreaded` CRT. Debug
-physics validation cannot be disabled through the adapter.
-
-`attach_private` additionally exposes physics private `src` includes, validation
-defines and matching C floating-point flags for EGP-owned snapshot bridges.
-Compile `box3d_live_snapshot.c` in a first-party xmake object/static target. Do
-not inject that EGP source into vendor CMake. No disposable Box3D patch is
-present in this checkout; the bridge is the actual current integration seam.
+native SIMD and one job. Windows uses nondebug `MultiThreaded` CRT.
 
 ## Backends and inputs
 
 | ID | Boundary | Requirement |
 | --- | --- | --- |
-| box2d, box3d | Copied vendor CMake/Ninja | Existing hash-matched source, CMake, Ninja, native compiler |
-| opus | Copied vendor CMake/Ninja | Same; DRED/OSCE/Deep PLC remain off |
+| opus | Copied vendor CMake/Ninja | Existing hash-matched source, CMake, Ninja, native compiler; DRED/OSCE/Deep PLC remain off |
 | glaze | Copied headers | Hash-matched source |
 | fastnoise2 | Copied vendor CMake/Ninja | Exact FastSIMD revision, extracted by the build from its pinned archive; offline CPM |
 

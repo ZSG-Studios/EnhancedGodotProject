@@ -1,5 +1,5 @@
 using Friflo.Engine.ECS;
-using Gde.BoxLN;
+using Gde.JoltLN;
 using Godot;
 
 public struct ReadinessMotion2D : IComponent
@@ -31,16 +31,17 @@ public partial class TestEcsPhysics : Node
 
     public override void _Ready()
     {
-        Check("Box2D is active", Engine.HasSingleton("Box2DPhysicsServer2D"));
-        Check("Box3D is active", Engine.HasSingleton("Box3DPhysicsServer3D"));
+        SetPhysicsProcess(false);
+        Check("Jolt 2D is active", Engine.HasSingleton("JoltPhysicsServer2D"));
+        Check("Jolt 3D is active", Engine.HasSingleton("JoltPhysicsServer3D"));
         if (_failures > 0)
         {
             Finish();
             return;
         }
 
-        BoxLNEcsSimulationChecks.Run2D(Check);
-        BoxLNEcsSimulationChecks.Run3D(Check);
+        JoltLNEcsSimulationChecks.Run2D(Check);
+        JoltLNEcsSimulationChecks.Run3D(Check);
 
         var wall2D = new StaticBody2D { Position = new Vector2(60, 0) };
         wall2D.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = new Vector2(10, 100) } });
@@ -58,6 +59,7 @@ public partial class TestEcsPhysics : Node
 
         _entity2D = _store.CreateEntity(new ReadinessMotion2D { Velocity = new Vector2(120, 0) });
         _entity3D = _store.CreateEntity(new ReadinessMotion3D { Velocity = new Vector3(6, 0, 0) });
+        SetPhysicsProcess(true);
     }
 
     public override void _PhysicsProcess(double delta)
@@ -76,9 +78,9 @@ public partial class TestEcsPhysics : Node
         {
             _contactX2D = motion2D.Position.X;
             _contactX3D = motion3D.Position.X;
-            Check("Box2D collision stopped ECS-driven motion at the wall",
+            Check("Jolt 2D collision stopped ECS-driven motion at the wall",
                 motion2D.HitWall && _contactX2D is >= 43 and <= 45);
-            Check("Box3D collision stopped ECS-driven motion at the wall",
+            Check("Jolt 3D collision stopped ECS-driven motion at the wall",
                 motion3D.HitWall && _contactX3D is >= 2.4f and <= 2.5f);
             motion2D.Velocity = new Vector2(-120, 0);
             motion3D.Velocity = new Vector3(-6, 0, 0);
@@ -86,9 +88,9 @@ public partial class TestEcsPhysics : Node
         else if (_tick == 55)
         {
             float elapsed = 15 * (float)delta;
-            Check("Box2D moved away and wrote the new position into ECS",
+            Check("Jolt 2D moved away and wrote the new position into ECS",
                 Mathf.Abs(motion2D.Position.X - (_contactX2D - 120 * elapsed)) < 0.1f);
-            Check("Box3D moved away and wrote the new position into ECS",
+            Check("Jolt 3D moved away and wrote the new position into ECS",
                 Mathf.Abs(motion3D.Position.X - (_contactX3D - 6 * elapsed)) < 0.01f);
             Finish();
         }

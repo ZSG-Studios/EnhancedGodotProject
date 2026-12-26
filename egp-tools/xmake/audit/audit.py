@@ -17,8 +17,7 @@ import subprocess
 import sys
 
 VENDORS = (
-    'egp-engine/thirdparty', 'egp-gde/gde-box2d/box2d',
-    'egp-gde/gde-box3d/box3d', 'egp-gde/gde-fastnoise2/FastNoise2',
+    'egp-engine/thirdparty', 'egp-gde/gde-fastnoise2/FastNoise2',
     'egp-gde/gde-friflo-ecs/Friflo.Engine.ECS', 'egp-gde/gde-glaze/glaze',
     'egp-gde/gde-limboai/limboai', 'egp-gde/gde-litenet/LiteNetLib',
     'egp-gde/gde-litenet/LiteEntitySystem', 'egp-gde/gde-opus/opus',

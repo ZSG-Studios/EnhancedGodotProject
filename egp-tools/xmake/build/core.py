@@ -9,7 +9,7 @@ Stages
                               optional addons (Glaze, FastNoise2), bindings
     release-addons, debug-addons
                               addon pass on a finished cold build: reuse check, addons again, licence check,
-                              Box3D integration test, feed aligned to the bundled packages
+                              feed aligned to the bundled packages
     templates                 the two export templates
     tests                     the engine test binary (debug)
     package                   one platform's addon zips and staged archives
@@ -34,14 +34,11 @@ import receipts
 from receipts import Receipt, StepFailed
 
 ORDER = ["release", "release-addons", "templates", "debug", "debug-addons", "tests"]
-NATIVE_ADDONS = ["box2d", "box3d", "fastnoise2", "friflo_ecs", "glaze", "limboai", "litenet", "opus"]
+NATIVE_ADDONS = ["fastnoise2", "friflo_ecs", "glaze", "limboai", "litenet", "opus"]
 # Memory one compile or link job may need, in GB; the job count is min(processors, memory / this).
 GB_PER_JOB = {"release": 2.0, "debug": 2.5}
 # The native test programs of egp-tools/xmake/validation/xmake.lua. They are not default targets.
-NATIVE_TESTS = ["egp-test-box3d-integration", "egp-test-box3d-native",
-                *("egp-test-box2d-" + name for name in ("body", "cast", "dynamictree", "joints", "shape",
-                                                         "simulation_regression", "world")),
-                "egp-test-opus"]
+NATIVE_TESTS = ["egp-test-opus"]
 HEADLESS = ["--headless", "--rendering-method", "dummy", "--rendering-driver", "dummy", "--audio-driver", "Dummy"]
 
 
@@ -361,6 +358,8 @@ class Build:
         self.need(receipt, "base", (addons / "gde_friflo_ecs" / "FrifloEcs.References.props").is_file()
                   and (addons / "gde_litenet" / "GodotLiteNet.References.props").is_file()
                   and (addons / "gde_friflo_ln_compat" / "managed" / "FrifloLiteNet.dll").is_file())
+        joltln = addons / "gde_joltln-compat" / "csharp" / "JoltLNSession.cs"
+        self.need(receipt, "base", joltln.is_file(), f"missing {joltln}")
         receipt.ok("base")
 
         receipt.step("optional")
@@ -514,19 +513,6 @@ class Build:
             license_file = addons / f"gde_{addon}" / "licenses" / "godot-cpp-LICENSE.md"
             self.need(receipt, "godot-cpp-license", license_file.is_file(), f"missing {license_file}")
         receipt.ok("godot-cpp-license")
-
-        receipt.step("box3d-test")
-        self.need(receipt, "box3d-test-build", self.xmake_build(receipt, env, count, "egp-test-box3d-integration") == 0)
-        result = Path(str(receipt.path).replace(f"full-{mode}-", f"box3d-integration-{mode}-").replace(".receipt.txt", ".txt"))
-        with result.open("wb") as handle:
-            self.spawn(env)
-            code = subprocess.run([self.tool(env)("xmake"), "run", "egp-test-box3d-integration"], cwd=str(self.src),
-                                  env=env, stdout=handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL).returncode
-        summary = ([line for line in result.read_text(encoding="utf-8", errors="replace").splitlines()
-                    if line.startswith("Summary:")] or [""])[-1]
-        receipt.add(f"box3d integration test: exit {code}  {summary}  ({result})")
-        self.need(receipt, "box3d-test", code == 0 and " 0 failed" in summary)
-        receipt.ok("box3d-test")
 
         receipt.step("align-feed")
         feed, bundled = managed / "managed" / "feed", bundle.parent / "GodotSharp" / "Tools" / "nupkgs"

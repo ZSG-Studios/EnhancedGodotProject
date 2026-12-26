@@ -1,9 +1,9 @@
-using Godot;
-using Gde;
-using Gde.BoxLN;
-using System;
+#nullable enable
 
-// In-engine check of the Box2D snapshot path. Phase 1 lets the engine step normally for 60 physics
+using Gde.JoltLN;
+using Godot;
+
+// In-engine check of the Jolt Physics 2D snapshot path. Phase 1 lets the engine step normally for 60 physics
 // frames, records where the body ends up, restores the snapshot taken at the start, and lets the
 // engine run the same 60 frames again. Phase 2 restores once more and resimulates manually through
 // the shim, which must land on the same place. Phase 3 checks that a restore is refused, leaving the
@@ -11,25 +11,25 @@ using System;
 public partial class TestRollback : Node2D
 {
     private const int RunFrames = 60;
-    private const float Step = 1f / 60f;
+    private static float Step => 1f / Engine.PhysicsTicksPerSecond;
     private Rid _space, _body, _ground, _groundShape, _shape;
     private Rid _spawn, _spawnShape, _extraShape, _otherSpace;
-    private Box2DRollbackApi _api;
-    private byte[] _image0, _imageNow;
+    private JoltLNRollbackApi? _api;
+    private byte[] _image0 = [], _imageNow = [];
     private Vector2 _start, _afterFirst, _spawnAt = new(400, -80);
-    private BoxLNRollback2D _ring;
+    private JoltLNRollback2D _ring = null!;
     private int _phase, _frames, _fails;
-    private GodotObject _server;
+    private GodotObject _server = null!;
 
     public override void _Ready()
     {
-        _server = Engine.GetSingleton("PhysicsServer2D");
-        _api = Box2DRollbackApi.GetInstance();
+        _api = JoltLNRollbackApi.GetInstance();
         if (_api == null || !_api.IsAvailable)
         {
-            Fail("rollback API not available (2D physics engine is not Box2D)");
+            Fail("rollback API not available (Jolt Physics 2D must run on the main thread)");
             return;
         }
+        _server = Engine.GetSingleton("JoltPhysicsServer2D");
         _space = GetWorld2D().Space;
 
         _ground = PhysicsServer2D.BodyCreate();
@@ -49,7 +49,7 @@ public partial class TestRollback : Node2D
         PhysicsServer2D.BodySetState(_body, PhysicsServer2D.BodyState.Transform, new Transform2D(0, _start));
         _server.Call("body_set_user_data", _body, "the test body");
 
-        _ring = new BoxLNRollback2D(_api, _space, 8);
+        _ring = new JoltLNRollback2D(_api, _space, 8);
     }
 
     public override void _PhysicsProcess(double delta)
@@ -117,7 +117,7 @@ public partial class TestRollback : Node2D
                 (_spawn, _spawnShape) = MakeBody(_spawnAt);
                 Check("restore is refused after a body was spawned", !_api.SpaceRestore(_space, _imageNow));
                 Check("the refused restore left the body where it was", Pos().DistanceTo(before) < 1e-6f);
-                Check("the spawned body is still there", PhysicsServer2D.BodyGetDirectState(_spawn).Transform.Origin.DistanceTo(_spawnAt) < 1e-6f);
+                Check("the spawned body is still there", Pos(_spawn).DistanceTo(_spawnAt) < 1e-6f);
                 _extraShape = PhysicsServer2D.RectangleShapeCreate();
                 PhysicsServer2D.ShapeSetData(_extraShape, new Vector2(5, 5));
                 PhysicsServer2D.BodyAddShape(_body, _extraShape);
@@ -139,7 +139,7 @@ public partial class TestRollback : Node2D
                 Check("restore works again once the space holds the same objects", _api.SpaceRestore(_space, _imageNow));
                 _otherSpace = PhysicsServer2D.SpaceCreate();
                 Check("restore into another space is refused", !_api.SpaceRestore(_otherSpace, _imageNow));
-                Check("restore of bytes that are not a snapshot is refused", !_api.SpaceRestore(_space, new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }));
+                Check("restore of bytes that are not a snapshot is refused", RejectsMalformedImage(_api));
                 Vector2 beforeRebuild = Pos();
                 PhysicsServer2D.BodySetShapeTransform(_body, 0, new Transform2D(0, new Vector2(30, 0)));
                 Check("rebuilding an existing shape with the same RID refuses the stale image", !_api.SpaceRestore(_space, _imageNow));
@@ -164,8 +164,25 @@ public partial class TestRollback : Node2D
         return (body, shape);
     }
 
-    private Vector2 Pos() => PhysicsServer2D.BodyGetDirectState(_body).Transform.Origin;
-    private Vector2 Vel() => PhysicsServer2D.BodyGetDirectState(_body).LinearVelocity;
+    private Vector2 Pos() => Pos(_body);
+
+    private static Vector2 Pos(Rid body) => PhysicsServer2D.BodyGetState(body, PhysicsServer2D.BodyState.Transform).AsTransform2D().Origin;
+    private Vector2 Vel() => PhysicsServer2D.BodyGetState(_body, PhysicsServer2D.BodyState.LinearVelocity).AsVector2();
+
+    private bool RejectsMalformedImage(JoltLNRollbackApi api)
+    {
+        // The engine reports malformed bytes as an error. Silence only this deliberate call.
+        bool printErrors = Engine.PrintErrorMessages;
+        try
+        {
+            Engine.PrintErrorMessages = false;
+            return !api.SpaceRestore(_space, [1, 2, 3, 4, 5, 6, 7, 8]);
+        }
+        finally
+        {
+            Engine.PrintErrorMessages = printErrors;
+        }
+    }
 
     private void Cleanup()
     {

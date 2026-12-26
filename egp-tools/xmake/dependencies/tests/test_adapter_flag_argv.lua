@@ -21,7 +21,7 @@ function main(adapter_source, output)
                 arch=platform=="windows" and "x64" or "x86_64", mode="debug",
                 precision="single", jobs=32, xmake="/pinned/xmake"}
             for key, value in pairs(item.opt) do opt[key]=value end
-            local argv = adapter.arguments("box2d", opt)
+            local argv = adapter.arguments("opus", opt)
             table.insert(argv, "--plan")
             table.insert(rows, {id=item.id, platform=platform, options=item.opt,
                 reject=item.reject or false, argv=argv})

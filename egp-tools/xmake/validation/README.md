@@ -10,9 +10,9 @@ All targets are explicit and keep generated data under `.egp-data`. The root's d
 
 ## Native and generator consumers
 
-For a native change, build only its target, for example `xmake build egp-test-box2d-body`, then run `xmake run -w /absolute/path/to/owned/scratch egp-test-box2d-body` using an existing, writable scratch directory. The aggregate is for a frozen candidate or a regression across fixtures.
+For a native change, build only its target, for example `xmake build egp-test-opus`, then run `xmake run -w /absolute/path/to/owned/scratch egp-test-opus` using an existing, writable scratch directory. The aggregate is for a frozen candidate or a regression across fixtures.
 
-`xmake build egp-native-tests` compiles and executes the twelve socket-free native fixtures. `xmake build egp-validation` also checks all eight readiness registrations and all nineteen scenario-matrix source scenes. Real game, GPU, network and packaged scenario execution has separate gates.
+`xmake build egp-native-tests` compiles and executes the three socket-free native fixtures (Opus, Glaze, and Glaze formats). `xmake build egp-validation` also checks all eight readiness registrations and the scenario-matrix source scenes. Real game, GPU, network and packaged scenario execution has separate gates.
 
 `validate.py` reports each of its parts (catalog, bindings, runtime) as PASS, FAIL or NOT RUN with the reason, and passes only when every part named by `--require` ran and passed; a required part that did not run fails the result by name. Called directly, it requires all three. The xmake targets name their own scope: `egp-validation` builds require the catalog, plus bindings when `--egp_validation_bindings` is configured; its runtime run requires catalog and runtime (plus bindings when configured); `egp-validation-bindings` requires catalog and bindings. The scenario-matrix cases are run by gate R6-matrix, not by `validate.py`.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Shared steps for the small headless C# project checks (quit-crash-check, new-project-check,
-box-default-physics).
+jolt-default-physics).
 
 One copy for Linux and Windows. A check copies its project into a new output folder, builds it
 offline against the editor bundle's packages, and starts the editor headless with the dummy
@@ -37,7 +37,7 @@ def arguments(description, repeats, extra=None):
     parser.add_argument('--output', type=Path, required=True, help='new folder for the project copy, logs and summary')
     parser.add_argument('--host', type=Path, required=True, help='host.json of this build home')
     parser.add_argument('--repeats', type=int, default=repeats)
-    parser.add_argument('--addon-prefix', type=Path, help='built addon prefix whose addons/ folder holds gde_box2d, gde_box3d, ...')
+    parser.add_argument('--addon-prefix', type=Path, help='built prefix containing the addons required by the fixture')
     if extra:
         extra(parser)
     return parser.parse_args()

@@ -702,7 +702,7 @@ public partial class Physics2DFixture : Node
         _ = flipped;
     }
 
-    // ---- P11 Shape order (port of box2d-shape-order) ----
+    // ---- P11 Public attached-shape order ----
 
     private async Task ShapeOrderCase(Node2D world)
     {

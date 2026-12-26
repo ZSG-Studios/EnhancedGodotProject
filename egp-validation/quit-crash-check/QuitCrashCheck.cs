@@ -18,6 +18,13 @@ public partial class QuitCrashCheck : Node
 
     public override void _Ready()
     {
+        if (!Engine.HasSingleton("JoltPhysicsServer2D") || !Engine.HasSingleton("JoltPhysicsServer3D"))
+        {
+            GD.PrintErr("Jolt Physics must be active in both dimensions for the quit check.");
+            GetTree().Quit(1);
+            return;
+        }
+
         string mode = "collect";
         foreach (string arg in OS.GetCmdlineUserArgs())
         {

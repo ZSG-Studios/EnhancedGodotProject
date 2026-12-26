@@ -744,6 +744,65 @@
       "env": {}
     },
     {
+      "id": "addons-jolt-rollback-runtime",
+      "owner": "EGP-AUDIT-ADDONS",
+      "kind": "product-runtime-gate",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-validation/tests/quality_addons/runner/run.py",
+        "run",
+        "--source",
+        "{source}",
+        "--prefix",
+        "{artifact:addon-prefix}",
+        "--gde-object",
+        "{source}/egp-gde/csharp/GdeObject.cs",
+        "--editor",
+        "{artifact:editor}",
+        "--dotnet",
+        "{dotnet}",
+        "--feed",
+        "{artifact:sdk-feed}",
+        "--output",
+        "{output}/runtime",
+        "--cases",
+        "jolt,rollback",
+        "--host",
+        "{host}"
+      ],
+      "inputs": [
+        "egp-validation/tests/host_identity.py",
+        "egp-validation/tests/quality_addons/runner/run.py",
+        "egp-validation/tests/quality_addons/runner/QualityAddonsRunner.cs",
+        "egp-gde/csharp/GdeObject.cs",
+        "egp-validation/tests/quality_addons/runner/QualityAddons.csproj",
+        "egp-validation/tests/quality_addons/runner/project.godot",
+        "egp-validation/tests/quality_addons/runner/QualityAddons.tscn",
+        "egp-validation/tests/quality_addons/jolt/JoltCases.cs",
+        "egp-validation/tests/quality_addons/rollback/RollbackCases.cs"
+      ],
+      "requirements": {
+        "tools": [
+          "python",
+          "dotnet"
+        ],
+        "artifacts": [
+          "addon-prefix",
+          "editor",
+          "sdk-feed"
+        ]
+      },
+      "env": {},
+      "notes": [
+        "The quality addons runner enforces 11 managed Jolt checks and 35 JoltLN exact-tick rollback checks against matching native artifacts and addon sources."
+      ]
+    },
+    {
       "id": "build-generator-cli-ownership",
       "owner": "EGP-AUDIT-BUILD",
       "kind": "source-check",
@@ -846,7 +905,7 @@
       },
       "env": {},
       "notes": [
-        "FIXLIST W5: header-only glaze and FastNoise2 get no link directory; Box2D, Box3D and Opus link by name from <prefix>/lib in debug and release. Without xmake it fails (errors, exit 5), never skips."
+        "FIXLIST W5: header-only glaze and FastNoise2 get no link directory; Opus links by name from <prefix>/lib in debug and release. Without xmake it fails (errors, exit 5), never skips."
       ]
     },
     {
@@ -1062,7 +1121,7 @@
       "env": {}
     },
     {
-      "id": "box-default-physics",
+      "id": "jolt-default-physics",
       "owner": "EGP-Core",
       "kind": "product-runtime-gate",
       "platforms": [
@@ -1073,29 +1132,27 @@
         "{python}",
         "-I",
         "-B",
-        "{source}/egp-validation/box-default-physics/run.py",
+        "{source}/egp-validation/jolt-default-physics/run.py",
         "--editor",
         "{artifact:editor}",
         "--feed",
         "{artifact:sdk-feed}",
         "--dotnet",
         "{dotnet}",
-        "--addon-prefix",
-        "{artifact:addon-prefix}",
         "--output",
         "{output}/run",
         "--host",
         "{host}"
       ],
       "inputs": [
-        "egp-validation/box-default-physics/run.py",
+        "egp-validation/jolt-default-physics/run.py",
         "egp-validation/tests/editor_check.py",
         "egp-validation/tests/host_identity.py",
         "egp-validation/tests/process_group.py",
-        "egp-validation/box-default-physics/project.godot",
-        "egp-validation/box-default-physics/main.tscn",
-        "egp-validation/box-default-physics/BoxDefaultPhysics.cs",
-        "egp-validation/box-default-physics/BoxDefaultPhysics.csproj"
+        "egp-validation/jolt-default-physics/project.godot",
+        "egp-validation/jolt-default-physics/main.tscn",
+        "egp-validation/jolt-default-physics/JoltDefaultPhysics.cs",
+        "egp-validation/jolt-default-physics/JoltDefaultPhysics.csproj"
       ],
       "requirements": {
         "tools": [
@@ -1103,14 +1160,13 @@
           "dotnet"
         ],
         "artifacts": [
-          "addon-prefix",
           "editor",
           "sdk-feed"
         ]
       },
       "env": {},
       "notes": [
-        "A project at DEFAULT physics with the Box2D and Box3D addons installed must still run on the built-in Jolt Physics servers (PLAN-B P12): JoltPhysicsServer2D and JoltPhysicsServer3D singletons, a body holds its shape, 0 \"Falling back to dummy PhysicsServer\" lines in every start including the first."
+        "An unconfigured project must start with the built-in Jolt Physics servers in both dimensions. Both singletons must be live, real bodies must hold their shapes, and no start may fall back to a dummy server."
       ]
     },
     {

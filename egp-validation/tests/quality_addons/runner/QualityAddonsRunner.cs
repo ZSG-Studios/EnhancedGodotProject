@@ -19,7 +19,8 @@ public partial class QualityAddonsRunner : Node
         var allowed = new Dictionary<string, string> {
             ["ownership"] = "QualityAddons.OwnershipCases",
             ["glaze"] = "EGP.Tests.QualityAddons.GlazeBomCases",
-            ["box2d"] = "QualityAddons.Box2DCases"
+            ["jolt"] = "QualityAddons.JoltCases",
+            ["rollback"] = "QualityAddons.RollbackCases"
         };
         void Check(string name, bool passed)
         {

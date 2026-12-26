@@ -89,11 +89,9 @@ end
 -- What a consumer links by name from a vendor prefix. Only libraries linked by name get the prefix's
 -- lib directory: glaze is header-only and FastNoise2 links its receipt's full paths, so neither gets a
 -- link directory that may not exist.
-function link_plan(name, mode, prefix)
-    local library = ({box2d = "box2d", box3d = "box3d", opus = "opus"})[name]
-    if not library then return {linkdirs = {}, links = {}} end
-    if (mode or "debug") == "debug" and (name == "box2d" or name == "box3d") then library = library .. "d" end
-    return {linkdirs = {path.join(prefix, "lib")}, links = {library}}
+function link_plan(name, _mode, prefix)
+    if name ~= "opus" then return {linkdirs = {}, links = {}} end
+    return {linkdirs = {path.join(prefix, "lib")}, links = {"opus"}}
 end
 
 function attach(target, name, opt)
@@ -103,13 +101,6 @@ function attach(target, name, opt)
     local linking = link_plan(name, opt.mode, layout.prefix)
     for _, dir in ipairs(linking.linkdirs) do target:add("linkdirs", dir, {public = true}) end
     for _, library in ipairs(linking.links) do target:add("links", library, {public = true}) end
-    local library = linking.links[1]
-    if opt.precision == "double" and (name == "box2d" or name == "box3d") then
-        target:add("defines", name:upper() .. "_DOUBLE_PRECISION", {public = true})
-    end
-    if opt.disable_simd and (name == "box2d" or name == "box3d") then
-        target:add("defines", name:upper() .. "_DISABLE_SIMD", {public = true})
-    end
     if name == "fastnoise2" then target:add("defines", "FASTNOISE_STATIC_LIB", {public = true}) end
     if name == "fastnoise2" and os.isfile(layout.receipt) then
         import("core.base.json")
@@ -121,14 +112,6 @@ function attach(target, name, opt)
         end
         target:add("defines",receipt.consumer_defines or {},{public=true})
     end
-    if opt.plat == "linux" and library then target:add("syslinks", "m", {public = true}) end
-    return layout
-end
-
-function attach_private(target, name, opt)
-    local layout = attach(target, name, opt)
-    target:add("includedirs", layout.private_includedirs)
-    target:add("defines", layout.private_defines)
-    if #layout.private_cflags > 0 then target:add("cflags", layout.private_cflags, {force=true}) end
+    if opt.plat == "linux" and name == "opus" then target:add("syslinks", "m", {public = true}) end
     return layout
 end

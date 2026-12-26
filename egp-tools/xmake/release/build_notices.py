@@ -116,12 +116,10 @@ def pinned(inner, want):
 for inner, want in (("LICENSES/LGPL-3.0.txt", LGPL), ("LICENSES/GPL-3.0.txt", GPL)):
     if not pinned(inner, want):
         sys.exit(f"{inner}: sha256 is not the pinned gnu.org text")
-# Completeness (added on the Windows PC, 2026-12-09): each of the eight addons must bring the license
+# Completeness (added on the Windows PC, 2026-12-09): each native addon must bring the license
 # files listed here, the K4os text must be the pinned upstream file, and the LGPL entries must name
 # where the source is. A missing file stops the build of the notices instead of leaving a gap.
 REQUIRED = {
-    "gde_box2d": ["licenses/box2d-LICENSE"],
-    "gde_box3d": ["licenses/box3d-LICENSE"],
     "gde_fastnoise2": ["licenses/FastNoise2-LICENSE.txt", "licenses/FastSIMD-LICENSE.txt"],
     "gde_friflo_ecs": ["managed/Friflo.Engine.ECS.LICENSE.txt", "managed/NOTICE.txt"],
     "gde_glaze": ["licenses/glaze-LICENSE.txt"],

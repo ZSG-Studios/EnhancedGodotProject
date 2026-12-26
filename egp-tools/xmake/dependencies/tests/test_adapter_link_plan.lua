@@ -4,7 +4,7 @@ function main(adapter_source, output)
     local adapter = import(path.basename(adapter_source), {
         rootdir=path.directory(adapter_source), anonymous=true, nocache=true})
     local rows = {}
-    for _, name in ipairs({"box2d", "box3d", "opus", "glaze", "fastnoise2"}) do
+    for _, name in ipairs({"opus", "glaze", "fastnoise2"}) do
         for _, mode in ipairs({"debug", "release"}) do
             local prefix = path.join("/prefix-fixture", name, mode)
             local plan = adapter.link_plan(name, mode, prefix)

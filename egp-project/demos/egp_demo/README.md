@@ -64,8 +64,8 @@ For a server-owned capacity check, the [swarm validation driver](../../../egp-va
 
 | Addon | Use in the run |
 | --- | --- |
-| Box3D and Friflo ECS | Godot moves the rover against the Box3D world. ECS tracks active stations, recovered cores, calibration, and completion. |
-| Box2D | The calibration rig moves a physical puck across a moving gate to a receiver sensor. |
+| Jolt Physics 3D and Friflo ECS | Godot moves the rover against the Jolt world. ECS tracks active stations, recovered cores, calibration, and completion. |
+| Jolt Physics 2D | The calibration rig steps a private Jolt space with a moving gate, a physical puck, and a receiver sensor. |
 | LiteNet | The driver sends controls to the authority and receives mission and rig state. |
 | LimboAI and Opus | A guide follows mission transitions. Feedback cues play after an Opus encode/decode round trip when the streams are available. |
 | FastNoise2 | Terrain sampling varies rover traction. A built-in sampler covers the optional absence. |

@@ -20,8 +20,6 @@ MODES = ('collect', 'nocollect', 'dispose', 'latenative')
 # reports, correctly, as 'Leaked unsafe reference' ERROR lines: the mode measures crashes, not a clean log.
 MEASURING_MODES = ('latethread',)
 FILES = ('project.godot', 'main.tscn', 'QuitCrashCheck.cs', 'QuitCrashCheck.csproj')
-# Installed as in a real EGP project, so physics is live (Box2D and Box3D at DEFAULT) during every quit.
-ADDONS = ('gde_box2d', 'gde_box3d', 'gde_shared')  # gde_shared: the base class of the addons' C#
 BAD = r'FATAL|rc_owner|Program crashed|handle_crash|Unhandled exception|Disposable not registered'
 DECIDING = BAD + r'|ERROR|EGP_QUIT_CHECK_READY|\.NET location|Framework:'
 LEAK = 'Leaked unsafe reference'
@@ -52,7 +50,7 @@ def body(args):
     unknown = [m for m in args.modes if m not in MODES + MEASURING_MODES]
     if unknown or not args.modes or len(set(args.modes)) != len(args.modes):
         raise ValueError('Unknown, repeated or missing mode: ' + ','.join(args.modes))
-    check = editor_check.Check('quit-crash-check', 'QUIT_CRASH_CHECK', args, HERE, FILES, addons=ADDONS)
+    check = editor_check.Check('quit-crash-check', 'QUIT_CRASH_CHECK', args, HERE, FILES)
     code, log = check.dotnet('build', 'build', check.project / 'QuitCrashCheck.csproj', '-c', 'Debug', '-p:UseSharedCompilation=false')
     if code:
         return check.finish(False, 'build; see %s' % check.fail_file('build', 'build exit=%d' % code, log, r'error|rror:', 20))

@@ -58,15 +58,18 @@ Release notes list fixes, validation results and known limits for each release.
 
 ## Features at a glance
 
+The source tree uses Jolt Physics and JoltLN. The 0.1.0 archives above retain their original physics addons. Build the editor, SDK and addons from the same source revision for JoltLN.
+
 - **Engine and editor:** Godot 4.8 Mono with a single shared Vulkan RenderingDevice and Forward+ (including SDFGI), on Windows x64 and Linux x86_64.
 - **Managed runtime:** CLR 11 / .NET 11 (`net11.0`), with GodotSharp, the editor tooling, source generators and the matching SDK NuGet packages.
-- **Required addons:** Box2D (2D physics server, with snapshot/restore for rollback) and Box3D (3D physics server). Also:
+- **Physics:** Select `Jolt Physics` for both 2D and 3D. The engine provides both servers.
+- **Required addons:**
   - LimboAI behaviour trees and state machines
   - Opus audio
   - LiteNetLib/LiteEntitySystem transport and replication
   - Friflo ECS
   - the Friflo-LiteNet replication bridge
-  - BoxLN prediction and rollback
+  - JoltLN prediction and rollback over LiteNet (`joltln-compat`)
 - **Optional addons:**
   - Glaze (JSON, JSONB and BEVE)
   - FastNoise2
@@ -89,7 +92,7 @@ The existing integration separates rendering, simulation, state and transport so
 | --- | --- |
 | Engine and rendering | Godot scene/resource/editor infrastructure and the shared Vulkan RenderingDevice path. Platform code supplies native windows and surfaces. |
 | Managed runtime and tooling | Mono hosting, GodotSharp, editor tooling, SDK packages and source generators. Compiler, analyzer and runtime products keep their own identities. |
-| Physics | Box2D and Box3D integrations provide physics servers and native APIs. BoxLN supplies managed prediction/rollback integration. |
+| Physics | The engine owns 2D and 3D simulation. The managed JoltLN bridge connects prediction and rollback to LiteEntitySystem. |
 | ECS | Friflo ECS and its Godot integration provide managed entity/state facilities. Projects retain explicit simulation and scene-projection responsibilities. |
 | Transport and replication | LiteNetLib/LiteEntitySystem integration and the Friflo-LiteNet bridge connect transport, entity replication and project logic. |
 | Behaviour and audio | LimboAI and Opus are part of the required base addon profile. |

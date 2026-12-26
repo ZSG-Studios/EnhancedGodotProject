@@ -1,23 +1,12 @@
-// Exported-game check of the eight EGP addons. The eight addon rows ran on candidate r1 (Linux and Windows,
-// debug and release: 8 of 8; control 0 of 8). The opt-in loopback case for the two bridges ("-- --loopback")
-// is NOT YET COMPILED OR RUN. See README.md.
-//
-// Exported-game check of the eight EGP addons. Every addon call below is copied from an existing
-// fixture; the comment above each block names the file and lines (paths under
-// egp-validation/project-overlay/tests unless another root is given), so a compile error can be traced.
-// The namespaces follow tests/gameplay_libraries/GameplayLibraries.cs lines 1-7: the generated classes
-// (Gde.Generated) are used for FastNoise2, Glaze and LimboAI, and Gde.* names are written in full where
-// a hand-written wrapper of the same name exists.
-//
-// No socket is opened anywhere, and nothing needs a rendering device: no mesh, material, camera,
-// viewport texture or shader is created, so the game runs with --headless.
+// Headless export check for six addon extensions, built-in Jolt in both dimensions,
+// and both managed bridges. UDP loopback is opt-in.
 #nullable enable
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Friflo.Engine.ECS;
-using Gde.BoxLN;
+using Gde.JoltLN;
 using Gde.Friflo;
 using Gde.FrifloLN;
 using Gde.Generated;
@@ -49,6 +38,7 @@ public partial class ExportedAddonCheck : Node3D
     private string _mode = "debug";
     private string _platform = "linux";
     private int _passed;
+    private int _physicsPassed;
     private int _agentCalls;
 
     public override async void _Ready()
@@ -60,14 +50,14 @@ public partial class ExportedAddonCheck : Node3D
         // Watchdog: a hung row must not hang the gate.
         GetTree().CreateTimer(60).Timeout += () =>
         {
-            GD.Print($"EXPORTED ADDON CHECK: {_passed} of 8 mode={_mode} timeout=60s");
+            GD.Print($"EXPORTED ADDON CHECK: {_passed} of 6 physics {_physicsPassed} of 2 mode={_mode} timeout=60s");
             GetTree().Quit(1);
         };
 
         try
         {
-            await Row("box2d", "Box2DPhysicsServer2D", () => Task.FromResult(Box2D()));
-            await Row("box3d", "Box3DPhysicsServer3D", Box3D);
+            await Row("jolt2d", "JoltPhysicsServer2D", () => Task.FromResult(Jolt2D()), builtIn: true);
+            await Row("jolt3d", "JoltPhysicsServer3D", Jolt3D, builtIn: true);
             await Row("fastnoise2", "FastNoise2Generator", () => Task.FromResult(FastNoise2()));
             await Row("friflo_ecs", "FrifloEcsHost", FrifloEcs);
             await Row("glaze", "GlazeJSON", () => Task.FromResult(Glaze()));
@@ -75,9 +65,9 @@ public partial class ExportedAddonCheck : Node3D
             await Row("litenet", "LiteNetTransportBridge", LiteNet);
             await Row("opus", "OpusCodec", () => Task.FromResult(Opus()));
 
-            // The two bridges. BoxLN is C# source compiled into this game; Friflo-LiteNet is an assembly.
-            // A BoxLN or Friflo-LiteNet session binds UDP, so by default these lines prove presence only.
-            GD.Print($"BRIDGE boxln_compat COMPILED {typeof(BoxLNSession).FullName}");
+            // The two bridges. JoltLN is C# source compiled into this game; Friflo-LiteNet is an assembly.
+            // A JoltLN or Friflo-LiteNet session binds UDP, so by default these lines prove presence only.
+            GD.Print($"BRIDGE joltln-compat COMPILED {typeof(JoltLNSession).FullName}");
             GD.Print($"BRIDGE friflo_ln_compat LOADED {typeof(FrifloNetSession).Assembly.GetName().Version}");
 
             // Opt-in: "-- --loopback" also runs each bridge as a host and a client in this one process,
@@ -86,45 +76,49 @@ public partial class ExportedAddonCheck : Node3D
             int bridges = 0;
             if (loopback)
             {
-                if (await Bridge("boxln_compat", BoxLNLoopback)) bridges++;
+                if (await Bridge("joltln-compat", JoltLNLoopback)) bridges++;
                 if (await Bridge("friflo_ln_compat", FrifloLiteNetLoopback)) bridges++;
             }
 
             string bridgePart = loopback ? $" bridges {bridges} of 2" : "";
-            GD.Print($"EXPORTED ADDON CHECK: {_passed} of 8{bridgePart} mode={_mode}");
-            GetTree().Quit(_passed == 8 && (!loopback || bridges == 2) ? 0 : 1);
+            GD.Print($"EXPORTED ADDON CHECK: {_passed} of 6 physics {_physicsPassed} of 2{bridgePart} mode={_mode}");
+            GetTree().Quit(_passed == 6 && _physicsPassed == 2 && (!loopback || bridges == 2) ? 0 : 1);
         }
         catch (Exception error)
         {
-            GD.Print($"EXPORTED ADDON CHECK: {_passed} of 8 mode={_mode} exception={error.GetType().Name}");
+            GD.Print($"EXPORTED ADDON CHECK: {_passed} of 6 physics {_physicsPassed} of 2 mode={_mode} exception={error.GetType().Name}");
             GD.PrintErr(error.ToString());
             GetTree().Quit(1);
         }
     }
 
-    /// One addon: the load proof, then the behaviour. Prints exactly one ADDON line and never throws.
-    private async Task Row(string name, string className, Func<Task<string>> behaviour)
+    /// Check the backend or extension identity, then report one behavior result.
+    private async Task Row(string name, string className, Func<Task<string>> behaviour, bool builtIn = false)
     {
+        string kind = builtIn ? "PHYSICS" : "ADDON";
         try
         {
-            string? failure = LoadProof(name, className);
+            string? failure = builtIn
+                ? (Engine.HasSingleton(className) ? null : "active server missing " + className)
+                : LoadProof(name, className);
             if (failure != null)
             {
-                GD.Print($"ADDON {name} FAIL {failure}");
+                GD.Print($"{kind} {name} FAIL {failure}");
                 return;
             }
             string value = await behaviour();
             if (value.StartsWith("FAIL ", StringComparison.Ordinal))
             {
-                GD.Print($"ADDON {name} {value}");
+                GD.Print($"{kind} {name} {value}");
                 return;
             }
-            _passed++;
-            GD.Print($"ADDON {name} OK {value}");
+            if (builtIn) _physicsPassed++;
+            else _passed++;
+            GD.Print($"{kind} {name} OK {value}");
         }
         catch (Exception error)
         {
-            GD.Print($"ADDON {name} FAIL exception {error.GetType().Name}: {error.Message}");
+            GD.Print($"{kind} {name} FAIL exception {error.GetType().Name}: {error.Message}");
         }
     }
 
@@ -172,19 +166,15 @@ public partial class ExportedAddonCheck : Node3D
         }
     }
 
-    // ---- BoxLN bridge on loopback: a host and a client session in this process; the client connects and
+    // ---- JoltLN bridge on loopback: a host and a client session in this process; the client connects and
     // receives one entity the host adds.
-    // tests/TestBoxLN.cs lines 106-107 (two sessions from one types function), 149 (Connected), 174-180
-    // (Host(0, loopbackOnly: true), BoundPort, Join("127.0.0.1", port)), 214 (Update each frame), 362-363
-    // (Dispose). With loopbackOnly the host binds 127.0.0.1 and ::1 only, and a client that joins a loopback
-    // address binds loopback only (egp-gde/gde-boxln-compat/csharp/BoxLNSession.cs lines 84-94 and 117-122).
-    private async Task<string> BoxLNLoopback()
+    private async Task<string> JoltLNLoopback()
     {
         static EntityTypesMap Types() =>
             new EntityTypesMap<ProbeId>().Register(ProbeId.Pose, parameters => new PoseProbe(parameters));
 
-        using var server = new BoxLNSession(Types);
-        using var client = new BoxLNSession(Types);
+        using var server = new JoltLNSession(Types);
+        using var client = new JoltLNSession(Types);
         bool connected = false, joined = false;
         client.Connected += () => connected = true;
         server.PlayerJoined += _ => joined = true;
@@ -267,45 +257,49 @@ public partial class ExportedAddonCheck : Node3D
         }
     }
 
-    // ---- Box2D: one raw world, a circle moving at 60 units per second for one second.
-    // tests/box2d_solver/TestBox2DSolver.cs lines 50-60 (World), 63-66 (Advance), 68-78 (Circle), 97 and 100
-    // (BodySetLinearVelocity, BodyGetPosition).
-    private string Box2D()
+    // Exercise the active Jolt server in an isolated space stepped by hand.
+    private static string Jolt2D()
     {
-        using var api = new Gde.Box2DNative();
-        long world = api.WorldCreate();
-        if (!api.WorldIsValid(world)) return Fail("world not created");
+        GodotObject jolt = Engine.GetSingleton("JoltPhysicsServer2D");
+        Rid space = PhysicsServer2D.SpaceCreate();
+        Rid body = PhysicsServer2D.BodyCreate();
+        Rid circle = PhysicsServer2D.CircleShapeCreate();
         try
         {
-            api.WorldSetGravity(world, Vector2.Zero);
-            api.WorldEnableSleeping(world, false);
-            var bodyDef = api.DefaultBodyDef();
-            bodyDef["position"] = Vector2.Zero;
-            bodyDef["type"] = (int)Gde.Box2DNative.BodyType.Dynamic;
-            long body = api.BodyCreate(world, bodyDef);
-            var circle = new Dictionary { ["center"] = Vector2.Zero, ["radius"] = 10f };
-            if (!api.ShapeIsValid(api.ShapeCreateCircle(body, api.DefaultShapeDef(), circle)))
+            PhysicsServer2D.SpaceSetActive(space, false);
+            PhysicsServer2D.AreaSetParam(space, PhysicsServer2D.AreaParameter.Gravity, 0f);
+            PhysicsServer2D.AreaSetParam(space, PhysicsServer2D.AreaParameter.LinearDamp, 0f);
+            PhysicsServer2D.ShapeSetData(circle, 10f);
+            PhysicsServer2D.BodySetMode(body, PhysicsServer2D.BodyMode.Rigid);
+            PhysicsServer2D.BodyAddShape(body, circle, Transform2D.Identity);
+            PhysicsServer2D.BodySetSpace(body, space);
+            PhysicsServer2D.BodySetState(body, PhysicsServer2D.BodyState.CanSleep, false);
+            PhysicsServer2D.BodySetState(body, PhysicsServer2D.BodyState.LinearVelocity, new Vector2(60, 0));
+            if (PhysicsServer2D.BodyGetShapeCount(body) != 1)
                 return Fail("circle not attached");
-            api.BodySetLinearVelocity(body, new Vector2(60, 0));
-            for (int i = 0; i < 60; i++) api.WorldStep(world, Step);
-            Vector2 position = api.BodyGetPosition(body);
-            // Tolerance: 0.01 on x, 0.001 on y.
-            if (Mathf.Abs(position.X - 60f) > 0.01f || Mathf.Abs(position.Y) > 0.001f)
+
+            for (int step = 0; step < 60; step++)
+            {
+                if (!jolt.Call("space_step", space, Step).AsBool())
+                    return Fail($"space_step refused at step {step}");
+            }
+
+            Vector2 position = PhysicsServer2D.BodyGetState(body, PhysicsServer2D.BodyState.Transform).AsTransform2D().Origin;
+            if (!position.IsFinite() || Mathf.Abs(position.X - 60f) > 0.01f || Mathf.Abs(position.Y) > 0.001f)
                 return Fail($"position {position.X:F4},{position.Y:F4} expected 60,0");
             return $"x={position.X:F2}";
         }
-        finally { api.WorldDestroy(world); }
+        finally
+        {
+            PhysicsServer2D.FreeRid(body);
+            PhysicsServer2D.FreeRid(circle);
+            PhysicsServer2D.FreeRid(space);
+        }
     }
 
-    // ---- Box3D: the body rule and the area rule, through ordinary scene nodes and the active server.
-    // Rules: egp-gde/gde-box3d/README.md, "Collision layers and masks". Only engine node classes are used
-    // (StaticBody3D, RigidBody3D, Area3D, CollisionShape3D); no mesh is created.
-    private async Task<string> Box3D()
+    // Exercise Jolt 3D collision and area masks through ordinary scene nodes.
+    private async Task<string> Jolt3D()
     {
-        // tests/TestBox3DLevel.cs line 17 checks the same fact through Box3DPhysics.IsAvailable.
-        if (!Engine.HasSingleton("Box3DPhysicsServer3D"))
-            return Fail("Box3D is not the active 3D physics server");
-
         var nodes = new List<Node>();
         T Add<T>(T body, Shape3D shape, Vector3 position, uint layer, uint mask) where T : CollisionObject3D
         {
@@ -325,11 +319,7 @@ public partial class ExportedAddonCheck : Node3D
             var rests = Add(new RigidBody3D(), new SphereShape3D { Radius = 0.5f }, new Vector3(-3, 2, 0), 2, 1);
             var falls = Add(new RigidBody3D(), new SphereShape3D { Radius = 0.5f }, new Vector3(3, 2, 0), 0, 0);
 
-            // Area rule, well above the floor. The area is on layer 4 with mask 2. Static bodies are valid
-            // visitors: Box3D's sensor pass queries the static, kinematic and dynamic trees alike
-            // (egp-gde/gde-box3d/box3d/src/sensor.c lines 219-224), runs for every enabled sensor on every step
-            // (lines 195-203: only a disabled body or a shape without sensor events is skipped), and the server
-            // turns sensor events on for every shape (src/bodies/box3d_collision_object_3d.cpp line 13).
+            // The area is above the floor and monitors static visitors on layer 2.
             var area = Add(new Area3D { Monitoring = true }, new BoxShape3D { Size = new Vector3(4, 2, 2) },
                 new Vector3(0, 10, 0), 4, 2);
             var inMask = Add(new StaticBody3D(), new SphereShape3D { Radius = 0.25f }, new Vector3(-1, 10, 0), 2, 0);

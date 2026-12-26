@@ -45,7 +45,7 @@ if (!$LogDirectory) { $LogDirectory = Join-Path $root ('.egp-data/logs/loopback-
 $logs = (New-Item -ItemType Directory -Force -Path $LogDirectory).FullName
 $script = @'
 $ErrorActionPreference = 'Stop'
-$checks = @('boxln-2d','boxln-3d','litenet','ecs-litenet')
+$checks = @('joltln-2d','joltln-3d','litenet','ecs-litenet')
 if ($env:EGP_LOOPBACK_FROZEN -eq 'true') {
     $project = Join-Path $env:EGP_LOOPBACK_WORKSPACE 'egp-project'
     & $env:EGP_LOOPBACK_READINESS -Check $checks -ProjectPath $project -SkipBuild
@@ -89,7 +89,7 @@ try {
         status = if ($passed) { 'passed' } else { 'failed' }
         frozenCandidate = $frozen
         candidate = if ($frozen) { $manifest.candidate }
-        checks = @('boxln-2d','boxln-3d','litenet','ecs-litenet')
+        checks = @('joltln-2d','joltln-3d','litenet','ecs-litenet')
         assertions = $assertions
         exitCode = $process.ExitCode
         timedOut = $timedOut

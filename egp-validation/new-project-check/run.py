@@ -15,8 +15,6 @@ sys.path.insert(0, str(HERE.parent / 'tests'))
 import editor_check
 
 FILES = ('project.godot', 'main.tscn', 'Hello.cs', 'FirstProject.csproj')
-# A user's first EGP project with the Box physics addons added; physics stays at DEFAULT.
-ADDONS = ('gde_box2d', 'gde_box3d', 'gde_shared')  # gde_shared: the base class of the addons' C#
 SENTINEL = 'EGP_NEW_PROJECT_OK=True'
 BAD = r'ERROR|FATAL|Unhandled exception'
 DECIDING = BAD + r'|EGP_NEW_PROJECT_OK|\.NET location|Framework:'
@@ -28,7 +26,7 @@ def number(log, word):
 
 
 def body(args):
-    check = editor_check.Check('new-project-check', 'NEW_PROJECT_CHECK', args, HERE, FILES, offline_proxy=True, addons=ADDONS)
+    check = editor_check.Check('new-project-check', 'NEW_PROJECT_CHECK', args, HERE, FILES, offline_proxy=True)
     project = check.project / 'FirstProject.csproj'
     _, version_log = check.dotnet('dotnet-version', '--version', timeout=120)
     code, log = check.dotnet('restore', 'restore', project, '-v', 'normal')

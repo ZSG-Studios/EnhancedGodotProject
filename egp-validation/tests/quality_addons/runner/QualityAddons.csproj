@@ -11,5 +11,6 @@
     <Compile Include="cases/*.cs" />
     <Compile Include="production/GdeObject.cs" />
     <Compile Include="production/wrappers/*.cs" />
+    <Reference Include="addons/gde_litenet/managed/*.dll" />
   </ItemGroup>
 </Project>

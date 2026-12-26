@@ -5,15 +5,6 @@
       "default": false,
       "sockets": false,
       "fixtures": [
-        "egp-test-box2d-body",
-        "egp-test-box2d-cast",
-        "egp-test-box2d-dynamictree",
-        "egp-test-box2d-joints",
-        "egp-test-box2d-shape",
-        "egp-test-box2d-simulation_regression",
-        "egp-test-box2d-world",
-        "egp-test-box3d-integration",
-        "egp-test-box3d-native",
         "egp-test-opus",
         "egp-test-glaze",
         "egp-test-glaze-formats"
@@ -78,16 +69,16 @@
       "success": "^\\[rollback\\] ALL PASSED\\s*$",
       "socket_free": true
     },
-    "boxln-2d": {
-      "path": "tests/test_boxln.tscn",
+    "joltln-2d": {
+      "path": "tests/test_joltln.tscn",
       "frame_cap": 1800,
-      "success": "^\\[boxln\\] ALL PASSED\\s*$",
+      "success": "^\\[joltln\\] ALL PASSED\\s*$",
       "socket_free": false
     },
-    "boxln-3d": {
-      "path": "tests/test_boxln_3d.tscn",
+    "joltln-3d": {
+      "path": "tests/test_joltln_3d.tscn",
       "frame_cap": 1800,
-      "success": "^\\[boxln3d\\] ([1-9]\\d*)/\\1 passed\\s*$",
+      "success": "^\\[joltln3d\\] ([1-9]\\d*)/\\1 passed\\s*$",
       "socket_free": false
     },
     "litenet": {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check a staged EGP 0.1.0 release directory against the release plan. Read-only; stdlib only.
 
-Usage: check_stage.py <stage dir> [--expect-natives 8]
+Usage: check_stage.py <stage dir> [--expect-natives 6]
 
 The stage must hold exactly the eight assets of the plan plus SHA256SUMS. Checks:
 - the file list is exactly the plan's eight names and SHA256SUMS;
@@ -10,12 +10,12 @@ The stage must hold exactly the eight assets of the plan plus SHA256SUMS. Checks
 - each archive opens and holds what the plan says: the editors (editor binary, GodotSharp, the four SDK
   packages, LICENSE.txt and COPYRIGHT.txt at the root; the Windows one also godot.console.exe), the export
   templates (version.txt and six binaries), the SDK zips (the four packages, the same versions as in that
-  platform's editor), the addon zips (eight debug and eight release native libraries, one descriptor per addon
-  naming both, the four C# libraries built per mode in managed/ and managed/debug/, the eight addons, the two
+  platform's editor), the addon zips (six debug and six release native libraries, one descriptor per addon
+  naming both, the four C# libraries built per mode in managed/ and managed/debug/, the six native addons, the two
   bridges and the shared wrapper, THIRD-PARTY-NOTICES.md, LICENSES/LGPL-3.0.txt and GPL-3.0.txt);
 - no symbol file (except the PDBs of the debug DLLs in the Windows addon zip,
   addons/<addon>/bin/windows/*.template_debug.x86_64.pdb),
-  build receipt or removed addon (GPUI, DuckDB) anywhere;
+  build receipt or removed addon (GPUI, DuckDB, Box2D, Box3D, BoxLN) anywhere;
 - the notices file names every component the plan requires.
 
 It does not look for build-host paths (that is stage_assets.py with check_no_host_paths.py) and does
@@ -42,20 +42,20 @@ SYMBOL_ZIP = "EGP-0.1.0-addons-windows-x86_64.zip"
 SHIPPED_PDB = re.compile(r"^addons/[^/]+/bin/windows/[^/]+\.template_debug\.x86_64\.pdb$", re.I)
 RECEIPTS = ("xmake-install-receipt.json", "xmake-shared-receipt.json", "friflo-provenance.json", "composed-profile.json",
             "bundle-receipt.json")
-REMOVED = re.compile(r"gpui|duckdb", re.I)
+REMOVED = re.compile(r"gpui|duckdb|(?:^|/)gde[_-]box(?:2d|3d|ln-compat)(?:/|$)", re.I)
 SDK_IDS = ("Godot.NET.Sdk", "Godot.SourceGenerators", "GodotSharp", "GodotSharpEditor")
 TEMPLATE_MEMBERS = sorted(["templates/version.txt"] + [f"templates/linux_{m}.x86_64" for m in ("debug", "release")]
                           + [f"templates/windows_{m}_x86_64{c}.exe" for m in ("debug", "release") for c in ("", "_console")])
-ADDON_DIRS = ["gde_box2d", "gde_box3d", "gde_boxln-compat", "gde_fastnoise2", "gde_friflo_ecs", "gde_friflo_ln_compat",
-              "gde_glaze", "gde_limboai", "gde_litenet", "gde_opus", "gde_shared", "limboai"]
-NATIVE_ADDONS = ["box2d", "box3d", "fastnoise2", "friflo-ecs", "glaze", "limboai", "litenet", "opus"]
+ADDON_DIRS = ["gde_fastnoise2", "gde_friflo_ecs", "gde_friflo_ln_compat", "gde_glaze", "gde_joltln-compat",
+              "gde_limboai", "gde_litenet", "gde_opus", "gde_shared", "limboai"]
+NATIVE_ADDONS = ["fastnoise2", "friflo-ecs", "glaze", "limboai", "litenet", "opus"]
 NATIVE_SUFFIX = {"linux": ".so", "windows": ".dll"}
 NATIVE_NAME = {"linux": "libgde-{}.linux.template_{}.x86_64.so", "windows": "gde-{}.windows.template_{}.x86_64.dll"}
 MODES = ("debug", "release")
 PER_MODE_DLLS = ["gde_friflo_ecs/managed/Friflo.Engine.ECS.dll", "gde_friflo_ecs/managed/GodotFrifloEcs.dll",
                  "gde_friflo_ln_compat/managed/FrifloLiteNet.dll", "gde_litenet/managed/GodotLiteNet.dll"]
-CPP_LICENSE_DIRS = ["gde_box2d", "gde_box3d", "gde_fastnoise2", "gde_friflo_ecs", "gde_glaze", "gde_limboai", "gde_litenet", "gde_opus"]
-NOTICE_NEEDLES = ["Godot Engine", "AccessKit", "Chromium", "Box2D", "Box3D", "FastNoise2", "FastSIMD", "Glaze", "LimboAI", "Opus",
+CPP_LICENSE_DIRS = ["gde_fastnoise2", "gde_friflo_ecs", "gde_glaze", "gde_limboai", "gde_litenet", "gde_opus"]
+NOTICE_NEEDLES = ["Godot Engine", "AccessKit", "Chromium", "Jolt Physics", "FastNoise2", "FastSIMD", "Glaze", "LimboAI", "Opus",
                   "LiteNetLib", "LiteEntitySystem", "K4os.Compression.LZ4", "Friflo.Engine.ECS", "Friflo.Json.Burst",
                   "Friflo.Json.Fliox", "LGPL-3.0-only", "GNU LESSER GENERAL PUBLIC LICENSE", "GNU GENERAL PUBLIC LICENSE",
                   "approved for public distribution by the EGP project owner", "https://github.com/friflo/Friflo.Json.Fliox",
@@ -180,7 +180,8 @@ def check_addons(stage, platform, expect):
         same = [one for one, two in pairs if one in names and two in names and archive.read(one) == archive.read(two)]
     common(asset, names)
     for wanted in ("THIRD-PARTY-NOTICES.md", "LICENSES/LGPL-3.0.txt", "LICENSES/GPL-3.0.txt",
-                   "addons/gde_shared/csharp/GdeGenerated.cs", "addons/gde_litenet/licenses/K4os.Compression.LZ4-LICENSE.txt",
+                   "addons/gde_shared/csharp/GdeGenerated.cs", "addons/gde_joltln-compat/csharp/JoltLNSession.cs",
+                   "addons/gde_litenet/licenses/K4os.Compression.LZ4-LICENSE.txt",
                    *[name for pair in pairs for name in pair],
                    *[f"addons/{d}/licenses/godot-cpp-LICENSE.md" for d in CPP_LICENSE_DIRS]):
         if wanted not in names:
@@ -224,7 +225,7 @@ def check_addons(stage, platform, expect):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("stage", type=Path)
-    parser.add_argument("--expect-natives", type=int, default=8)
+    parser.add_argument("--expect-natives", type=int, default=len(NATIVE_ADDONS))
     args = parser.parse_args()
     stage = args.stage
     present = sorted(p.name for p in stage.iterdir())

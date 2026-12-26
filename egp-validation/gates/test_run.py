@@ -58,14 +58,16 @@ class RunGates(unittest.TestCase):
 
     def test_pass_needs_exit_zero_count_and_no_error_line(self):
         count = r"(\d+) of (\d+) passed"
+        matrix = json.loads((HERE.parents[1] / "egp-tools/test-matrix.json").read_text(encoding="utf-8"))
+        expected = len(matrix["cases"]) * 3 * 3 * 2  # Modes, seeds and repeats in R6-matrix.
         code, out = self.start("R6-readiness,R7-wrapper-probe,R6-matrix", {
             "R6-readiness": {"command": say("8 of 8 passed"), "count": count},
             "R7-wrapper-probe": {"command": say("ERROR: something\n32 of 32 passed"), "count": count},
-            "R6-matrix": {"command": say("341 of 342 passed"), "count": count}})
+            "R6-matrix": {"command": say(f"{expected - 1} of {expected} passed"), "count": count}})
         self.assertEqual(code, 1)
         self.assertIn("| R6-readiness | " + self.platform + " | debug | t1 " + self.platform + " debug | 8/8 | **PASS** |", out)
         self.assertRegex(out, r"R7-wrapper-probe .*\*\*FAIL\*\* .*1 ERROR line")
-        self.assertRegex(out, r"R6-matrix .*\*\*FAIL\*\* .*count 341, expected 342")
+        self.assertRegex(out, rf"R6-matrix .*\*\*FAIL\*\* .*count {expected - 1}, expected {expected}")
         self.assertIn("GATES NOT OK: 1 passed, 2 not passed", out)
 
     def plant(self, line, name="tool.log", gate="R7-wrapper-probe", samples=None):
@@ -162,12 +164,14 @@ class RunGates(unittest.TestCase):
 
     def test_expected_comes_from_the_data_file(self):
         count = r"(\d+) of (\d+) passed"
+        data = json.loads((HERE.parent / "tests/expected/addon-counts.json").read_text(encoding="utf-8"))
+        addon_rows = sum(row["gate"] == "R7-addon-load" for row in data["rows"])
         code, out = self.start("R9-demo,R7-addon-load", {
             "R9-demo": {"command": say("40 of 40 passed"), "count": count},
-            "R7-addon-load": {"command": say("9 of 9 passed"), "count": count}})
+            "R7-addon-load": {"command": say(f"{addon_rows} of {addon_rows} passed"), "count": count}})
         self.assertEqual(code, 1)
         self.assertRegex(out, r"R9-demo .*\*\*FAIL\*\* .*count 40, expected 43")
-        self.assertRegex(out, r"R7-addon-load .*9/9 \| \*\*PASS\*\*")
+        self.assertRegex(out, rf"R7-addon-load .*{addon_rows}/{addon_rows} \| \*\*PASS\*\*")
 
     def test_failed_posttest_voids_every_row(self):
         code, out = self.start("R6-readiness", {"R6-readiness": {"command": say("8 of 8 passed"), "count": r"(\d+) of (\d+)"}}, posttest=say("changed", 1))
@@ -194,7 +198,9 @@ class RunGates(unittest.TestCase):
         gates = {g["id"]: g for g in run.load_registry()["gates"]}
         self.assertEqual(run.expected_for(gates["R9-demo"])[0], 43)
         self.assertEqual(run.expected_for(gates["R7-quality-addons"])[0], 42)
-        self.assertEqual(run.expected_for(gates["R7-addon-load"])[0], 9)
+        addon_count, addon_checks = run.expected_for(gates["R7-addon-load"])
+        self.assertEqual(addon_count, len(addon_checks))
+        self.assertGreater(sum(addon_checks.values()), addon_count)
         self.assertEqual(run.expected_for(gates["R6-readiness"])[0], 8)
         self.assertEqual(run.expected_for(gates["R6-vulkan-present-recovery"], platform="linux")[0], 2)
         self.assertEqual(run.expected_for(gates["R6-vulkan-present-recovery"], platform="windows")[0], 4)

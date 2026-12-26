@@ -48,8 +48,8 @@ matching qualified bundle editor and press **F5**. Use the bundle receipt's edit
 path; the retired `egp-engine/bin` location is not the xmake product output.
 Launching the game is a separate runtime step, not part of addon staging. For a graphical command-line launch on either platform, explicitly select `--rendering-method forward_plus --rendering-driver vulkan` (see the demo guide). CPU-only checks instead use `--headless --rendering-method dummy --rendering-driver dummy`; these are not GPU qualification.
 
-The required base profile stages Box2D, Box3D, Friflo ECS, LiteNet and the
-compatibility layers, LimboAI, and Opus. Select optional targets explicitly,
+The editor provides Jolt Physics for both 2D and 3D. The required base profile
+stages Friflo ECS, LiteNet, JoltLN compatibility, LimboAI, and Opus. Select optional targets explicitly,
 for example `xmake build -j32 egp-addon-glaze`, only after that module/platform is
 qualified. `egp-addons-all` requires every requested optional target to be
 supported; it is not the default or an all-platform acceptance claim. Activate

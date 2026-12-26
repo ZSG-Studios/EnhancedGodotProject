@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('ecs-physics', 'rollback-2d', 'boxln-2d', 'boxln-3d', 'litenet', 'ecs-litenet', 'limboai', 'opus')]
+  [ValidateSet('ecs-physics', 'rollback-2d', 'joltln-2d', 'joltln-3d', 'litenet', 'ecs-litenet', 'limboai', 'opus')]
   [string[]]$Check,
   [switch]$SkipBuild,
   [switch]$RuntimeOnly,
@@ -23,8 +23,8 @@ $project = & (Join-Path $PSScriptRoot 'resolve-test-project.ps1') -ProjectPath $
 $scenes = [ordered]@{
   'ecs-physics' = @{ Path = 'tests/test_ecs_physics.tscn'; Cap = 600; Success = '^\[ecs-physics\] ([1-9]\d*)/\1 passed\s*$' }
   'rollback-2d' = @{ Path = 'tests/test_rollback.tscn'; Cap = 1200; Success = '^\[rollback\] ALL PASSED\s*$' }
-  'boxln-2d' = @{ Path = 'tests/test_boxln.tscn'; Cap = 1800; Success = '^\[boxln\] ALL PASSED\s*$' }
-  'boxln-3d' = @{ Path = 'tests/test_boxln_3d.tscn'; Cap = 1800; Success = '^\[boxln3d\] ([1-9]\d*)/\1 passed\s*$' }
+  'joltln-2d' = @{ Path = 'tests/test_joltln.tscn'; Cap = 1800; Success = '^\[joltln\] ALL PASSED\s*$' }
+  'joltln-3d' = @{ Path = 'tests/test_joltln_3d.tscn'; Cap = 1800; Success = '^\[joltln3d\] ([1-9]\d*)/\1 passed\s*$' }
   'litenet' = @{ Path = 'tests/test_litenet.tscn'; Cap = 1200; Success = '^\[litenet\] ([1-9]\d*)/\1 passed\s*$' }
   'ecs-litenet' = @{ Path = 'tests/test_ecs_litenet.tscn'; Cap = 1800; Success = '^\[ecs-litenet\] ([1-9]\d*)/\1 passed\s*$' }
   'limboai' = @{ Path = 'tests/test_limboai.tscn'; Cap = 600; Success = '^LimboAI: [1-9]\d* checks passed, exit 0\s*$' }

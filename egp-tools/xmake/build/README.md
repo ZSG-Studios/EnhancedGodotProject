@@ -14,7 +14,7 @@ Options can be kept in a file, one per line, and passed as `@file`.
 | Stage | What it does |
 |---|---|
 | `release`, `debug` | cold build of one mode: native editor, SDK packages, editor bundle, base addons, Glaze and FastNoise2, bindings. Refuses an existing output root. |
-| `release-addons`, `debug-addons` | addon pass on a finished cold build: checks the editor and bundle against the cold receipt, builds the addons again, checks licences, runs the Box3D integration test, aligns the feed with the bundled packages |
+| `release-addons`, `debug-addons` | addon pass on a finished cold build: checks the editor and bundle against the cold receipt, builds the addons again, checks licences, aligns the feed with the bundled packages |
 | `templates` | the debug and release export templates |
 | `tests` | the engine test binary (debug) |
 | `release-native-tests`, `debug-native-tests` | the addons' native test programs, built but not run, on a finished addon pass; not part of `all` |

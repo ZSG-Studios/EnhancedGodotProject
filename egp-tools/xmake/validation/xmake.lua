@@ -40,53 +40,31 @@ option("egp_native_profile")
     set_default("all")
     set_values("all", "glaze")
     set_showmenu(true)
-    set_description("Native fixture selection; all preserves physics/audio regressions")
+    set_description("Native fixture selection; all includes the Opus audio fixture")
 option_end()
 
 if (get_config("egp_native_profile") or "all") == "all" then
-    local definitions = {}
-    for _, name in ipairs({"body", "cast", "dynamictree", "joints", "shape", "simulation_regression", "world"}) do
-        table.insert(definitions, {name = "box2d-" .. name, vendor = "box2d",
-            files = {"egp-gde/gde-box2d/tests/native_" .. name .. "_test.cpp"}})
-    end
-    table.insert(definitions, {name = "box3d-integration", vendor = "box3d",
-        files = {"egp-gde/gde-box3d/tests/box3d_integration_tests.cpp"}})
-    table.insert(definitions, {name = "box3d-native", vendor = "box3d", files = {
-        "egp-gde/gde-box3d/tests/native_api_test.cpp",
-        "egp-gde/gde-box3d/src/native/box3d_native_core.cpp",
-        "egp-gde/gde-box3d/src/native/box3d_native_core_body_shape.cpp",
-        "egp-gde/gde-box3d/src/native/box3d_native_core_joints.cpp",
-        "egp-gde/gde-box3d/src/spaces/box3d_live_snapshot.c"}})
-    table.insert(definitions, {name = "opus", vendor = "opus", files = {"egp-gde/gde-opus/tests/test_opus.cpp"}})
-    for _, definition in ipairs(definitions) do
-        local name = "egp-test-" .. definition.name
-        table.insert(fixture_names, name)
-        target(name)
-            set_kind("binary")
-            set_default(false)
-            set_languages("c17", "cxx17")
-            set_targetdir(validation_dir())
-            set_objectdir(validation_dir(".objs", name))
-            add_deps("egp-vendor-" .. definition.vendor)
-            for _, source in ipairs(definition.files) do add_files(path.join(root, source)) end
-            add_includedirs(path.join(root, "egp-gde/gde-" .. definition.vendor .. "/src"))
-            if definition.vendor == "box3d" then
-                add_includedirs(path.join(root, "egp-gde/gde-box3d/box3d/src"))
-            end
-            if is_plat("linux") then add_syslinks("m", "pthread") end
-            on_load(function (target)
-                local adapter = import("adapter", {rootdir = path.join(root, "egp-tools/xmake/dependencies")})
-                target:data_set("egp.workspace.root", root)
-                local options = adapter.options(target)
-                options.root = root
-                local layout
-                if definition.name == "box3d-native" then
-                    layout = adapter.attach_private(target, definition.vendor, options)
-                else layout = adapter.attach(target, definition.vendor, options) end
-                if definition.vendor == "opus" then target:add("includedirs", path.join(layout.prefix, "include/opus")) end
-            end)
-        target_end()
-    end
+    local name = "egp-test-opus"
+    table.insert(fixture_names, name)
+    target(name)
+        set_kind("binary")
+        set_default(false)
+        set_languages("c17", "cxx17")
+        set_targetdir(validation_dir())
+        set_objectdir(validation_dir(".objs", name))
+        add_deps("egp-vendor-opus")
+        add_files(path.join(root, "egp-gde/gde-opus/tests/test_opus.cpp"))
+        add_includedirs(path.join(root, "egp-gde/gde-opus/src"))
+        if is_plat("linux") then add_syslinks("m", "pthread") end
+        on_load(function (target)
+            local adapter = import("adapter", {rootdir = path.join(root, "egp-tools/xmake/dependencies")})
+            target:data_set("egp.workspace.root", root)
+            local options = adapter.options(target)
+            options.root = root
+            local layout = adapter.attach(target, "opus", options)
+            target:add("includedirs", path.join(layout.prefix, "include/opus"))
+        end)
+    target_end()
 end
 
 target("egp-native-tests")

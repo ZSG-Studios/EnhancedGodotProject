@@ -1,16 +1,16 @@
 #nullable enable
-using Gde;
+using System.Collections.Generic;
 using Godot;
-using Dictionary = Godot.Collections.Dictionary;
 
 namespace Egp.Demo;
 
 public readonly record struct DemoCalibrationState(
     bool Open, bool Ready, bool InFlight, bool Missed, float GateY, float PuckX, float PuckY);
 
-/// <summary>A local Box2D calibration puzzle for the rover's relay receiver.</summary>
+/// <summary>A local Jolt calibration puzzle for the rover's relay receiver.</summary>
 public partial class DemoPhysicsPanel : Node2D
 {
+    private const string JoltServerName = "JoltPhysicsServer2D";
     private const float Width = 316;
     private const float Height = 160;
     private const float TrackY = 94;
@@ -30,13 +30,12 @@ public partial class DemoPhysicsPanel : Node2D
     private static readonly Color Blocker = new("#eba760");
     private static readonly Color Shadow = new("#22323d");
 
-    private Box2DNative? _physics;
-    private long _world;
-    private long _puck;
-    private long _puckShape;
-    private long _gate;
-    private long _gateShape;
-    private long _receiverShape;
+    private readonly List<Rid> _spaceResources = new();
+    private GodotObject? _jolt;
+    private Rid _space;
+    private Rid _puck;
+    private Rid _gate;
+    private bool _receiverEntered;
     private float _cycle;
     private float _pulseElapsed;
     private bool _inFlight;
@@ -51,16 +50,13 @@ public partial class DemoPhysicsPanel : Node2D
 
     public override void _EnterTree()
     {
-        if (_passive || !ClassDB.ClassExists("Box2DNative"))
+        if (_passive || !Engine.HasSingleton(JoltServerName))
             return;
-        var physics = new Box2DNative();
-        _physics = physics;
-        _world = physics.WorldCreate();
-        if (!physics.WorldIsValid(_world) || !BuildTrack(physics))
-        {
-            ReleaseWorld();
-            return;
-        }
+
+        _jolt = Engine.GetSingleton(JoltServerName);
+        _space = PhysicsServer2D.SpaceCreate();
+        PhysicsServer2D.SpaceSetActive(_space, false);
+        BuildTrack();
 
         bool queued = _pulseQueued;
         ResetCalibration();
@@ -73,15 +69,14 @@ public partial class DemoPhysicsPanel : Node2D
     {
         if (_passive || Calibrated || _inFlight)
             return;
-        var physics = _physics;
-        if (physics == null)
+        if (_jolt == null)
         {
             _pulseQueued = true;
             return;
         }
 
-        PlacePuck(physics);
-        physics.BodyApplyLinearImpulseToCenter(_puck, Vector2.Right * (PulseSpeed * physics.BodyGetMass(_puck)));
+        PlacePuck();
+        PhysicsServer2D.BodySetState(_puck, PhysicsServer2D.BodyState.LinearVelocity, Vector2.Right * PulseSpeed);
         _pulseElapsed = 0;
         _missed = false;
         _inFlight = true;
@@ -101,11 +96,13 @@ public partial class DemoPhysicsPanel : Node2D
         _missed = false;
         _puckPosition = Launch;
         _gatePosition = new Vector2(GateX, GateY(0));
-        if (_physics is { } physics)
+        if (_jolt != null)
         {
-            PlacePuck(physics);
-            physics.BodySetTransform(_gate, _gatePosition, 0);
-            physics.BodySetLinearVelocity(_gate, Vector2.Zero);
+            PlacePuck();
+            // The first transform after switching to kinematic places the gate immediately.
+            PhysicsServer2D.BodySetMode(_gate, PhysicsServer2D.BodyMode.Static);
+            PhysicsServer2D.BodySetMode(_gate, PhysicsServer2D.BodyMode.Kinematic);
+            SetBodyPosition(_gate, _gatePosition);
         }
         QueueRedraw();
     }
@@ -144,110 +141,133 @@ public partial class DemoPhysicsPanel : Node2D
 
     public override void _PhysicsProcess(double delta)
     {
-        if (_physics is not { } physics || Calibrated)
+        if (_jolt is not { } jolt || Calibrated)
             return;
 
         float step = (float)delta;
         _cycle = (_cycle + step) % GatePeriod;
-        var nextGate = new Vector2(GateX, GateY(_cycle));
-        physics.BodySetTargetTransform(_gate, new Transform2D(0, nextGate), step);
-        physics.WorldStep(_world, step);
-        _gatePosition = physics.BodyGetPosition(_gate);
-        _puckPosition = physics.BodyGetPosition(_puck);
+        SetBodyPosition(_gate, new Vector2(GateX, GateY(_cycle)));
+        _receiverEntered = false;
+        if (!jolt.Call("space_step", _space, step).AsBool())
+        {
+            ReleaseWorld();
+            _inFlight = false;
+            QueueRedraw();
+            return;
+        }
+
+        _gatePosition = BodyPosition(_gate);
+        _puckPosition = BodyPosition(_puck);
         if (_inFlight)
-            ResolvePulse(physics, step);
+            ResolvePulse(step);
         QueueRedraw();
     }
 
-    private bool BuildTrack(Box2DNative physics)
+    private void BuildTrack()
     {
-        physics.WorldSetGravity(_world, Vector2.Zero);
-        long top = AddRail(physics, new Vector2(156, 64), new Vector2(135, 3));
-        long bottom = AddRail(physics, new Vector2(156, 124), new Vector2(135, 3));
-        long end = AddRail(physics, new Vector2(291, TrackY), new Vector2(3, 30));
+        PhysicsServer2D.AreaSetParam(_space, PhysicsServer2D.AreaParameter.Gravity, 0f);
+        PhysicsServer2D.AreaSetParam(_space, PhysicsServer2D.AreaParameter.LinearDamp, 0f);
+        PhysicsServer2D.AreaSetParam(_space, PhysicsServer2D.AreaParameter.AngularDamp, 0f);
 
-        _gate = AddBody(physics, _gatePosition, Box2DNative.BodyType.Kinematic);
-        var gateDef = physics.DefaultShapeDef();
-        gateDef["enable_contact_events"] = true;
-        _gateShape = physics.ShapeCreatePolygon(_gate, gateDef, physics.MakeBox(GateHalfWidth, GateHalfHeight));
+        AddBody(new Vector2(156, 64), PhysicsServer2D.BodyMode.Static, Rectangle(135, 3));
+        AddBody(new Vector2(156, 124), PhysicsServer2D.BodyMode.Static, Rectangle(135, 3));
+        AddBody(new Vector2(291, TrackY), PhysicsServer2D.BodyMode.Static, Rectangle(3, 30));
+        _gate = AddBody(_gatePosition, PhysicsServer2D.BodyMode.Kinematic, Rectangle(GateHalfWidth, GateHalfHeight));
 
-        long receiverBody = AddBody(physics, Receiver, Box2DNative.BodyType.Static);
-        var receiverDef = physics.DefaultShapeDef();
-        receiverDef["is_sensor"] = true;
-        receiverDef["enable_sensor_events"] = true;
-        _receiverShape = physics.ShapeCreatePolygon(receiverBody, receiverDef, physics.MakeBox(13, 19));
+        Rid receiverShape = Rectangle(13, 19);
+        Rid receiver = PhysicsServer2D.AreaCreate();
+        _spaceResources.Add(receiver);
+        PhysicsServer2D.AreaAddShape(receiver, receiverShape);
+        PhysicsServer2D.AreaSetTransform(receiver, new Transform2D(0, Receiver));
+        PhysicsServer2D.AreaSetCollisionLayer(receiver, 0);
+        PhysicsServer2D.AreaSetCollisionMask(receiver, 1);
+        PhysicsServer2D.AreaSetSpace(receiver, _space);
+        PhysicsServer2D.AreaSetMonitorCallback(receiver, Callable.From<int, Rid, ulong, int, int>(OnReceiverBody));
 
-        _puck = AddBody(physics, Launch, Box2DNative.BodyType.Dynamic);
-        var puckDef = physics.DefaultShapeDef();
-        puckDef["enable_contact_events"] = true;
-        puckDef["enable_sensor_events"] = true;
-        _puckShape = physics.ShapeCreateCircle(_puck, puckDef, new Dictionary { ["radius"] = PuckRadius });
-        return physics.ShapeIsValid(top) && physics.ShapeIsValid(bottom) && physics.ShapeIsValid(end) &&
-            physics.ShapeIsValid(_gateShape) && physics.ShapeIsValid(_receiverShape) && physics.ShapeIsValid(_puckShape);
+        Rid puckShape = PhysicsServer2D.CircleShapeCreate();
+        _spaceResources.Add(puckShape);
+        PhysicsServer2D.ShapeSetData(puckShape, PuckRadius);
+        _puck = AddBody(Launch, PhysicsServer2D.BodyMode.Rigid, puckShape);
+        PhysicsServer2D.BodySetMaxContactsReported(_puck, 8);
     }
 
-    private long AddRail(Box2DNative physics, Vector2 position, Vector2 halves)
+    private Rid Rectangle(float halfWidth, float halfHeight)
     {
-        long body = AddBody(physics, position, Box2DNative.BodyType.Static);
-        return physics.ShapeCreatePolygon(body, physics.DefaultShapeDef(), physics.MakeBox(halves.X, halves.Y));
+        Rid shape = PhysicsServer2D.RectangleShapeCreate();
+        _spaceResources.Add(shape);
+        PhysicsServer2D.ShapeSetData(shape, new Vector2(halfWidth, halfHeight));
+        return shape;
     }
 
-    private long AddBody(Box2DNative physics, Vector2 position, Box2DNative.BodyType type)
+    private Rid AddBody(Vector2 position, PhysicsServer2D.BodyMode mode, Rid shape)
     {
-        var definition = physics.DefaultBodyDef();
-        definition["position"] = position;
-        definition["type"] = (int)type;
-        return physics.BodyCreate(_world, definition);
+        Rid body = PhysicsServer2D.BodyCreate();
+        _spaceResources.Add(body);
+        PhysicsServer2D.BodySetMode(body, mode);
+        PhysicsServer2D.BodyAddShape(body, shape, Transform2D.Identity);
+        SetBodyPosition(body, position);
+        PhysicsServer2D.BodySetSpace(body, _space);
+        return body;
     }
 
-    private void PlacePuck(Box2DNative physics)
+    private static void SetBodyPosition(Rid body, Vector2 position) =>
+        PhysicsServer2D.BodySetState(body, PhysicsServer2D.BodyState.Transform, new Transform2D(0, position));
+
+    private static Vector2 BodyPosition(Rid body) =>
+        PhysicsServer2D.BodyGetState(body, PhysicsServer2D.BodyState.Transform).AsTransform2D().Origin;
+
+    private void OnReceiverBody(int status, Rid body, ulong instanceId, int bodyShape, int areaShape)
     {
-        physics.BodySetTransform(_puck, Launch, 0);
-        physics.BodySetLinearVelocity(_puck, Vector2.Zero);
-        physics.BodySetAngularVelocity(_puck, 0);
+        // Jolt area callbacks report AREA_BODY_ADDED (0) when the puck enters.
+        if (status == 0 && body == _puck)
+            _receiverEntered = true;
+    }
+
+    private void PlacePuck()
+    {
+        SetBodyPosition(_puck, Launch);
+        PhysicsServer2D.BodySetState(_puck, PhysicsServer2D.BodyState.LinearVelocity, Vector2.Zero);
+        PhysicsServer2D.BodySetState(_puck, PhysicsServer2D.BodyState.AngularVelocity, 0f);
         _puckPosition = Launch;
     }
 
-    private void ResolvePulse(Box2DNative physics, float step)
+    private void ResolvePulse(float step)
     {
-        foreach (var item in physics.WorldGetContactEvents(_world)["begin_events"].AsGodotArray())
+        if (PhysicsServer2D.BodyGetDirectState(_puck) is { } state)
         {
-            var contact = item.AsGodotDictionary();
-            long a = contact["shape_id_a"].AsInt64();
-            long b = contact["shape_id_b"].AsInt64();
-            if ((a == _gateShape && b == _puckShape) || (b == _gateShape && a == _puckShape))
+            for (int i = 0; i < state.GetContactCount(); i++)
             {
-                Miss(physics);
-                return;
+                if (state.GetContactCollider(i) == _gate)
+                {
+                    Miss();
+                    return;
+                }
             }
         }
 
-        foreach (var item in physics.WorldGetSensorEvents(_world)["begin_events"].AsGodotArray())
+        if (_receiverEntered)
         {
-            var sensor = item.AsGodotDictionary();
-            if (sensor["sensor_shape_id"].AsInt64() != _receiverShape || sensor["visitor_shape_id"].AsInt64() != _puckShape)
-                continue;
             Calibrated = true;
             _inFlight = false;
-            physics.BodySetLinearVelocity(_puck, Vector2.Zero);
+            PhysicsServer2D.BodySetState(_puck, PhysicsServer2D.BodyState.LinearVelocity, Vector2.Zero);
             return;
         }
 
         _pulseElapsed += step;
         if (_pulseElapsed >= 1.3f)
-            Miss(physics);
+            Miss();
     }
 
-    private void Miss(Box2DNative physics)
+    private void Miss()
     {
         _inFlight = false;
         _missed = true;
-        PlacePuck(physics);
+        PlacePuck();
     }
 
     private static float GateY(float time) => TrackY - GateTravel * Mathf.Cos(time * Mathf.Tau / GatePeriod);
 
-    private bool ReadyForPulse => _passive ? _mirrorReady : _physics != null && !Calibrated && !_inFlight && ClearOnArrival();
+    private bool ReadyForPulse => _passive ? _mirrorReady : _jolt != null && !Calibrated && !_inFlight && ClearOnArrival();
 
     private bool ClearOnArrival()
     {
@@ -285,7 +305,7 @@ public partial class DemoPhysicsPanel : Node2D
 
         Font font = ThemeDB.FallbackFont;
         DrawString(font, new Vector2(16, 31), "RELAY CALIBRATION", fontSize: 15, modulate: Text);
-        string status = !_passive && _physics == null ? "Box2D unavailable"
+        string status = !_passive && _jolt == null ? "Jolt Physics unavailable"
             : Calibrated ? "Receiver calibrated"
             : _inFlight ? "Pulse in transit"
             : ready ? "C  Pulse now"
@@ -298,12 +318,15 @@ public partial class DemoPhysicsPanel : Node2D
 
     private void ReleaseWorld()
     {
-        if (_physics is not { } physics)
+        if (_jolt == null)
             return;
-        if (physics.WorldIsValid(_world))
-            physics.WorldDestroy(_world);
-        physics.Dispose();
-        _physics = null;
-        _world = 0;
+
+        // Free each body or area before its shape, then free the private space.
+        for (int i = _spaceResources.Count - 1; i >= 0; i--)
+            PhysicsServer2D.FreeRid(_spaceResources[i]);
+        _spaceResources.Clear();
+        PhysicsServer2D.FreeRid(_space);
+        _space = default;
+        _jolt = null;
     }
 }

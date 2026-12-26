@@ -7,3 +7,7 @@ config/features=PackedStringArray("4.9", "C#")
 
 [dotnet]
 project/assembly_name="QuitCrashCheck"
+
+[physics]
+2d/physics_engine="Jolt Physics"
+3d/physics_engine="Jolt Physics"

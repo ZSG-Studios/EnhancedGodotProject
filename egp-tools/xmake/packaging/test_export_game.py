@@ -16,9 +16,9 @@ import make_export_request
 
 SOURCE = "source: root " + "a" * 40 + " engine " + "b" * 40 + " gde " + "c" * 40 + "\n"
 GDEXTENSION = ('[configuration]\nentry_symbol="init"\n\n[libraries]\n'
-               'linux.debug.x86_64 = "res://addons/gde_box2d/bin/linux/libgde-box2d.debug.so"\n'
-               'linux.release.x86_64 = "res://addons/gde_box2d/bin/linux/libgde-box2d.so"\n'
-               'windows.release.x86_64 = "res://addons/gde_box2d/bin/windows/gde-box2d.dll"\n')
+               'linux.debug.x86_64 = "res://addons/gde_fastnoise2/bin/linux/libgde-fastnoise2.debug.so"\n'
+               'linux.release.x86_64 = "res://addons/gde_fastnoise2/bin/linux/libgde-fastnoise2.so"\n'
+               'windows.release.x86_64 = "res://addons/gde_fastnoise2/bin/windows/gde-fastnoise2.dll"\n')
 RUNTIMECONFIG = json.dumps({"runtimeOptions": {"tfm": "net11.0", "includedFrameworks": [{"name": "Microsoft.NETCore.App", "version": "11.0.1"}]}})
 
 
@@ -28,9 +28,9 @@ class ExportGame(unittest.TestCase):
         self.root = Path(self.temp.name).resolve()
         self.files = {}
         for name, data in {"bin/godot": b"editor", "tpl/debug": b"tdebug", "tpl/release": b"trelease", "tpl/console.exe": b"console",
-                           "addons/gde_box2d/bin/linux/libgde-box2d.so": b"native", "addons/gde_box2d/bin/linux/libgde-box2d.debug.so": b"dnative",
-                           "addons/gde_box2d/bin/windows/gde-box2d.dll": b"wnative",
-                           "addons/gde_box2d/box2d.gdextension": GDEXTENSION.encode(), "addons/gde_box2d/LICENSE.md": b"MIT",
+                           "addons/gde_fastnoise2/bin/linux/libgde-fastnoise2.so": b"native", "addons/gde_fastnoise2/bin/linux/libgde-fastnoise2.debug.so": b"dnative",
+                           "addons/gde_fastnoise2/bin/windows/gde-fastnoise2.dll": b"wnative",
+                           "addons/gde_fastnoise2/fastnoise2.gdextension": GDEXTENSION.encode(), "addons/gde_fastnoise2/LICENSE.md": b"MIT",
                            "feed/GodotSharp.4.9.0-dev.nupkg": b"nupkg", "packs/runtime.nupkg": b"pack", "sdk/dotnet": b"dotnet",
                            "project/project.godot": b'config_version=5\n\n[dotnet]\n\nproject/assembly_name="Game"\n',
                            "project/Game.csproj": b"<Project/>", "project/main.tscn": b"scene"}.items():
@@ -38,8 +38,8 @@ class ExportGame(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
             self.files[name] = path
-        bound = ["bin/godot", "tpl/debug", "tpl/release", "tpl/console.exe", "addons/gde_box2d/bin/linux/libgde-box2d.so",
-                 "addons/gde_box2d/bin/linux/libgde-box2d.debug.so", "addons/gde_box2d/bin/windows/gde-box2d.dll", "feed/GodotSharp.4.9.0-dev.nupkg"]
+        bound = ["bin/godot", "tpl/debug", "tpl/release", "tpl/console.exe", "addons/gde_fastnoise2/bin/linux/libgde-fastnoise2.so",
+                 "addons/gde_fastnoise2/bin/linux/libgde-fastnoise2.debug.so", "addons/gde_fastnoise2/bin/windows/gde-fastnoise2.dll", "feed/GodotSharp.4.9.0-dev.nupkg"]
         lines = ["EGP full build receipt\n", SOURCE, "result: OK\n"]
         lines += [f"{hashlib.sha256(self.files[n].read_bytes()).hexdigest()}  /work/out/x/{n}\n" for n in bound]
         self.receipt = self.root / "full.receipt.txt"
@@ -75,9 +75,9 @@ class ExportGame(unittest.TestCase):
                 data.mkdir()
                 for name, body in (("GodotSharp.dll", b"gs"), ("Game.dll", b"game"), ("Game.runtimeconfig.json", RUNTIMECONFIG.encode())):
                     (data / name).write_bytes(body)
-                native = {"linux": {"release": "libgde-box2d.so", "debug": "libgde-box2d.debug.so"}, "windows": {"release": "gde-box2d.dll"}}[platform][mode]
+                native = {"linux": {"release": "libgde-fastnoise2.so", "debug": "libgde-fastnoise2.debug.so"}, "windows": {"release": "gde-fastnoise2.dll"}}[platform][mode]
                 folder = "linux" if platform == "linux" else "windows"
-                (exe.parent / native).write_bytes((self.root / "addons/gde_box2d/bin" / folder / native).read_bytes())
+                (exe.parent / native).write_bytes((self.root / "addons/gde_fastnoise2/bin" / folder / native).read_bytes())
             return subprocess.CompletedProcess(args, 0)
         return run
 
@@ -97,8 +97,8 @@ class ExportGame(unittest.TestCase):
         self.assertEqual(receipt["state"], "EXPORTED_RUNTIME_PENDING")
         self.assertEqual(receipt["names"]["executable"], "game.x86_64")
         self.assertEqual(receipt["names"]["pck"], "game.pck")
-        self.assertEqual(sorted(receipt["natives"]), ["gde_box2d/bin/linux/libgde-box2d.so"])
-        self.assertIn("licenses/addons/gde_box2d/LICENSE.md", {f["path"] for f in receipt["files"]})
+        self.assertEqual(sorted(receipt["natives"]), ["gde_fastnoise2/bin/linux/libgde-fastnoise2.so"])
+        self.assertIn("licenses/addons/gde_fastnoise2/LICENSE.md", {f["path"] for f in receipt["files"]})
         self.assertIn("window/size/no_focus=true", (self.root / "work/project/project.godot").read_text())
         self.assertNotIn("no_focus", self.files["project/project.godot"].read_text())
         self.assertEqual([c["stage"] for c in receipt["commands"]], ["dotnet-version", "dotnet-runtimes", "dotnet-build", "import", "export"])
@@ -109,7 +109,7 @@ class ExportGame(unittest.TestCase):
         code, lines = self.execute(self.request(mode="debug"))
         self.assertEqual(code, 0, lines[-3:])
         receipt = json.loads((self.root / "work/package-receipt.json").read_text(encoding="utf-8"))
-        self.assertEqual(sorted(receipt["natives"]), ["gde_box2d/bin/linux/libgde-box2d.debug.so"])
+        self.assertEqual(sorted(receipt["natives"]), ["gde_fastnoise2/bin/linux/libgde-fastnoise2.debug.so"])
 
     def test_an_input_changed_after_the_request_is_refused_before_anything_runs(self):
         request = self.request()

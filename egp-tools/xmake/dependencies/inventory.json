@@ -2126,126 +2126,6 @@
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
     {
-      "id": "box2d",
-      "owner": "vendor",
-      "source": "egp-gde/gde-box2d/box2d",
-      "source_sha256": "1bfc872cf7df038e49f8c07b24043fe8958d0410e0e5297e85dd89b164e47f24",
-      "file_count": 369,
-      "backend": "cmake",
-      "recipe": {
-        "source": "egp-gde/gde-box2d/box2d",
-        "backend": "cmake",
-        "options": {
-          "BOX2D_SAMPLES": "OFF",
-          "BOX2D_BENCHMARKS": "OFF",
-          "BOX2D_DOCS": "OFF",
-          "BOX2D_UNIT_TESTS": "OFF",
-          "BOX2D_BUILD_SHADERS": "OFF",
-          "BOX2D_COMPILE_WARNING_AS_ERROR": "OFF",
-          "BOX2D_PROFILE": "OFF"
-        },
-        "libraries": [
-          "box2d"
-        ],
-        "headers": [
-          "include/box2d/*.h"
-        ],
-        "precision_option": "BOX2D_DOUBLE_PRECISION",
-        "simd_option": "BOX2D_DISABLE_SIMD",
-        "allowed_options": [
-          "BOX2D_VALIDATE"
-        ]
-      },
-      "patches": [],
-      "revision": "1b7aa84014e40caeb90cd80523d08f1473a2ebbc",
-      "error": null,
-      "revision_origin": "observed-git",
-      "source_qualification": {
-        "revision": "1b7aa84014e40caeb90cd80523d08f1473a2ebbc",
-        "kind": "exact-pin-complete-raw-trees-v1",
-        "representations": [
-          {
-            "name": "preserved-working-tree",
-            "sha256": "8ce28a5b36738a3df1b82c4f59568f8f0dc0759987de060d31edc1f487674e4e",
-            "file_count": 369
-          },
-          {
-            "name": "complete-git-blobs",
-            "sha256": "1bfc872cf7df038e49f8c07b24043fe8958d0410e0e5297e85dd89b164e47f24",
-            "file_count": 369
-          }
-        ]
-      },
-      "observed_source_qualification": {
-        "kind": "exact-pin-complete-raw-trees-v1",
-        "revision": "1b7aa84014e40caeb90cd80523d08f1473a2ebbc",
-        "representation": "preserved-working-tree",
-        "source_sha256": "8ce28a5b36738a3df1b82c4f59568f8f0dc0759987de060d31edc1f487674e4e",
-        "file_count": 369
-      },
-      "observed_source_sha256": "8ce28a5b36738a3df1b82c4f59568f8f0dc0759987de060d31edc1f487674e4e"
-    },
-    {
-      "id": "box3d",
-      "owner": "vendor",
-      "source": "egp-gde/gde-box3d/box3d",
-      "source_sha256": "2509c00af1d658315010260ce5dee74de07fe09b62dcbde04db9685174902540",
-      "file_count": 470,
-      "backend": "cmake",
-      "recipe": {
-        "source": "egp-gde/gde-box3d/box3d",
-        "backend": "cmake",
-        "options": {
-          "BOX3D_SAMPLES": "OFF",
-          "BOX3D_BENCHMARKS": "OFF",
-          "BOX3D_DOCS": "OFF",
-          "BOX3D_UNIT_TESTS": "OFF",
-          "BOX3D_BUILD_SHADERS": "OFF",
-          "BOX3D_COMPILE_WARNING_AS_ERROR": "OFF",
-          "BOX3D_PROFILE": "OFF"
-        },
-        "libraries": [
-          "box3d"
-        ],
-        "headers": [
-          "include/box3d/*.h"
-        ],
-        "precision_option": "BOX3D_DOUBLE_PRECISION",
-        "simd_option": "BOX3D_DISABLE_SIMD",
-        "allowed_options": [
-          "BOX3D_VALIDATE"
-        ]
-      },
-      "patches": [],
-      "revision": "804557eb957ae77454c33f09b34a23bd4ffb0708",
-      "error": null,
-      "revision_origin": "observed-git",
-      "source_qualification": {
-        "revision": "804557eb957ae77454c33f09b34a23bd4ffb0708",
-        "kind": "exact-pin-complete-raw-trees-v1",
-        "representations": [
-          {
-            "name": "preserved-working-tree",
-            "sha256": "ea91ba5e198d5ecb15b7251122a073c49b23a30246c9ec58400062ea945d86e3",
-            "file_count": 470
-          },
-          {
-            "name": "complete-git-blobs",
-            "sha256": "2509c00af1d658315010260ce5dee74de07fe09b62dcbde04db9685174902540",
-            "file_count": 470
-          }
-        ]
-      },
-      "observed_source_qualification": {
-        "kind": "exact-pin-complete-raw-trees-v1",
-        "revision": "804557eb957ae77454c33f09b34a23bd4ffb0708",
-        "representation": "preserved-working-tree",
-        "source_sha256": "ea91ba5e198d5ecb15b7251122a073c49b23a30246c9ec58400062ea945d86e3",
-        "file_count": 470
-      },
-      "observed_source_sha256": "ea91ba5e198d5ecb15b7251122a073c49b23a30246c9ec58400062ea945d86e3"
-    },
-    {
       "id": "opus",
       "owner": "vendor",
       "source": "egp-gde/gde-opus/opus",
@@ -2452,12 +2332,6 @@
       "source": "egp-gde/godot-cpp",
       "owner": "EGP-WORKER-2",
       "note": "EGP-CPP is first-party; only include/godot_cpp/thirdparty is vendor"
-    },
-    {
-      "source": "egp-gde/gde-box3d/src/spaces/box3d_live_snapshot.c",
-      "owner": "EGP-WORKER-2",
-      "sha256": "24c4ec29041fdbdb5f6549c7312720450a2fd7206f6029a0490148cdc739bfd0",
-      "note": "Current first-party parent adds live snapshot bridge to Box3D library; compile with same vendor C flags/defines/private src includes. No disposable patch exists in this checkout."
     }
   ],
   "external_pinned_inputs": [

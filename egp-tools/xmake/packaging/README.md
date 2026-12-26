@@ -67,7 +67,7 @@ Run the checks with `python -B -m unittest test_make_export_request test_export_
 
 ```sh
 python egp-tools/xmake/packaging/package_addons.py --prefix-release RELEASE_PROJECT_DIR --prefix-debug DEBUG_PROJECT_DIR \
-    --feed MANAGED_FEED_DIR --platform linux --expect-natives 8 --out EGP-0.1.0-addons-linux-x86_64.zip
+    --feed MANAGED_FEED_DIR --platform linux --expect-natives 6 --out EGP-0.1.0-addons-linux-x86_64.zip
 ```
 
 - Each prefix is an install prefix project directory, the one that contains `addons/`. `--feed` is the managed NuGet feed directory the addons were built from; the notices take package versions, licenses and copyrights from its nuspecs. Nothing is modified.

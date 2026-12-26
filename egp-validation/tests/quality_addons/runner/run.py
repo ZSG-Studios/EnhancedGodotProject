@@ -4,7 +4,6 @@ No xmake/engine/addon producers are invoked. Input prefixes remain read-only.
 Execute this runner through the coordinator-owned server broker request.
 """
 import argparse
-import configparser
 import hashlib
 import json
 import os
@@ -53,24 +52,14 @@ def main():
     parser.add_argument("--host", type=Path, help="host.json of this build home; required for build and run")
     parser.add_argument("--cases", default="ownership,glaze")
     parser.add_argument("--expect-failed-check", action="append", default=[])
-    parser.add_argument("--expect-engine-error", action="append", default=[],
-                        help="One exact expected Box2D runtime diagnostic per occurrence; import stays strict")
-    parser.add_argument("--box2d-library", type=Path)
     args = parser.parse_args()
     for name in ("source", "prefix", "gde_object", "editor", "dotnet", "feed", "output"):
         setattr(args, name, getattr(args, name).resolve())
     selected = args.cases.split(",")
-    if not selected or any(s not in ("ownership", "glaze", "box2d") for s in selected) or len(set(selected)) != len(selected):
-        raise ValueError("Select nonempty distinct ownership/glaze/box2d cases")
-    if "box2d" in selected and (not args.box2d_library or not args.box2d_library.resolve().is_file()):
-        raise ValueError("Box2D requires its frozen instrumented addon --box2d-library")
-    box2d_errors = {
-        'Condition "flushing_queries" is true.',
-        'Condition "p_step <= 0.0f" is true.',
-        'Condition "!Math::is_finite(p_step) || p_step <= 0.0f" is true.',
-    }
-    if args.expect_engine_error and ("box2d" not in selected or any(e not in box2d_errors for e in args.expect_engine_error)):
-        raise ValueError("Only explicit Box2D guard diagnostics may be expected, with one option per occurrence")
+    cases = {"ownership": "ownership/OwnershipCases.cs", "glaze": "ui_data/GlazeBomCases.cs",
+             "jolt": "jolt/JoltCases.cs", "rollback": "rollback/RollbackCases.cs"}
+    if any(s not in cases for s in selected) or len(set(selected)) != len(selected):
+        raise ValueError("Select nonempty distinct ownership/glaze/jolt/rollback cases")
     output = args.output
     # Pass a fresh child of the broker-owned output, whose root already contains
     # resource custody files when this command starts.
@@ -79,8 +68,6 @@ def main():
     if any(output == p or output in p.parents or p in output.parents for p in (args.source, args.prefix)):
         raise ValueError("Output must be separate from frozen source and input prefix")
     runner = args.source / "egp-validation/tests/quality_addons/runner"
-    cases = {"ownership": "ownership/OwnershipCases.cs", "glaze": "ui_data/GlazeBomCases.cs",
-             "box2d": "box2d/Box2DCases.cs"}
     # Validate every predecessor before creating the mutable output.
     required = [args.gde_object, args.editor, args.dotnet, runner / "QualityAddons.csproj",
                 runner / "QualityAddonsRunner.cs", runner / "project.godot", runner / "QualityAddons.tscn"]
@@ -103,18 +90,24 @@ def main():
     shutil.copy2(args.gde_object, project / "production/GdeObject.cs")
     (project / "addons").mkdir()
     (project / "production/wrappers").mkdir()
-    # Ownership exercises engine-native ClassDB/aliases and needs no addon DSO.
-    # Other suites consume only their named immutable production module.
+    modules = {"glaze": ("gde_glaze",), "rollback": ("gde_joltln-compat", "gde_litenet")}
     for suite in selected:
-        if suite == "ownership":
-            continue
-        module = args.prefix / "addons" / ("gde_" + suite)
-        shutil.copytree(module, project / "addons" / module.name)
-        for wrapper in (module / "csharp").glob("*.cs"):
-            shutil.copy2(wrapper, project / "production/wrappers" / wrapper.name)
-    if "box2d" in selected:
+        for name in modules.get(suite, ()):
+            module = args.prefix / "addons" / name
+            shutil.copytree(module, project / "addons" / name)
+            for wrapper in (module / "csharp").glob("*.cs"):
+                shutil.copy2(wrapper, project / "production/wrappers" / wrapper.name)
+    if "rollback" in selected:
+        for relative in (
+            "gde_joltln-compat/csharp/JoltLNRollback.cs",
+            "gde_litenet/managed/LiteEntitySystem.dll",
+            "gde_litenet/managed/LiteNetLib.dll",
+        ):
+            if not (project / "addons" / relative).is_file():
+                raise ValueError(f"Rollback requires the matched JoltLN and LiteNet prefix: {relative}")
+    if {"jolt", "rollback"}.intersection(selected):
         settings = project / "project.godot"
-        settings.write_text(settings.read_text().replace('2d/physics_engine="Dummy"', '2d/physics_engine="Box2D"'))
+        settings.write_text(settings.read_text().replace('/physics_engine="Dummy"', '/physics_engine="Jolt Physics"'))
     manifests = sorted((project / "addons").rglob("*.gdextension"))
     if "glaze" in selected and not any("glaze" in p.name for p in manifests):
         raise ValueError("Glaze case requires real built Glaze extension in selected prefix")
@@ -155,32 +148,6 @@ def main():
     record["environment"] = {k: env[k] for k in ("DOTNET_ROOT", "DOTNET_CLI_HOME", "NUGET_PACKAGES",
         "XDG_RUNTIME_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME") if k in env}
     env["PATH"] = str(args.dotnet.parent) + os.pathsep + env.get("PATH", "")
-    if args.box2d_library:
-        # Use the exact project DSO Godot loads, rather than opening the producer
-        # DSO again and creating a second copy of the extension's static state.
-        module = project / "addons/gde_box2d"
-        platform = "windows" if os.name == "nt" else "linux"
-        candidates = []
-        for manifest in module.rglob("*.gdextension"):
-            descriptor = configparser.ConfigParser(interpolation=None)
-            descriptor.read(manifest)
-            for key, value in descriptor.items("libraries"):
-                features = set(key.split("."))
-                if platform not in features or "release" in features or "double" in features or not features.intersection({"x64", "x86_64"}):
-                    continue
-                resource = value.strip().strip('"')
-                if not resource.startswith("res://"):
-                    raise ValueError("Box2D selected manifest library must use project res:// path")
-                library = (project / resource[6:]).resolve()
-                if not library.is_relative_to(module.resolve()) or not library.is_file():
-                    raise ValueError("Selected Box2D project DSO is absent or escapes its module")
-                candidates.append(library)
-        candidates = sorted(set(candidates))
-        if len(candidates) != 1 or digest(candidates[0]) != digest(args.box2d_library.resolve()):
-            raise ValueError("Exactly one selected Box2D project DSO must match the frozen instrumented producer")
-        env["EGP_QUALITY_BOX2D_LIBRARY"] = str(candidates[0])
-        record["box2d_probe_library"] = {"path": str(candidates[0]), "sha256": digest(candidates[0]),
-                                         "producer": str(args.box2d_library.resolve())}
     # Deterministic C# outputs: MSBuild reads these as properties; no build-host paths in assemblies.
     env.update(Deterministic="true", ContinuousIntegrationBuild="true", PathMap=pathmap(project, "/_/", sys.argv[1:] + [os.getcwd()]))
     commands = [("build", [str(args.dotnet), "build", str(project / "QualityAddons.csproj"), "-m:32", "--nologo",
@@ -209,14 +176,17 @@ def main():
     actual_exit = record["phases"][-1]["exit"]
     if failed != expected or actual_exit != (1 if expected else 0) or not result["checks"]:
         raise RuntimeError("Runtime failed-check set or exit differs from explicit predecessor/successor expectation")
+    for suite, count in {"jolt": 11, "rollback": 35}.items():
+        if suite in selected and sum(row["name"].startswith(suite + "/") for row in result["checks"]) != count:
+            raise RuntimeError(f"{suite} did not record its expected {count} checks")
     if result["runtime"] != "11.0.1":
         raise RuntimeError("Runtime cohort differs from required 11.0.1")
     errors = {phase: [line.split("ERROR:", 1)[1].strip() for line in (output / (phase + ".log")).read_text(errors="replace").splitlines()
                       if "ERROR:" in line] for phase in ("import", "runtime")}
-    record["engine_errors"] = {"observed": errors, "expected_runtime": args.expect_engine_error}
+    record["engine_errors"] = {"observed": errors, "expected_runtime": []}
     receipt.write_text(json.dumps(record, indent=2) + "\n")
-    if errors["import"] or sorted(errors["runtime"]) != sorted(args.expect_engine_error):
-        raise RuntimeError("Engine diagnostics differ from the explicit exact Box2D expectation; preserve evidence")
+    if errors["import"] or errors["runtime"]:
+        raise RuntimeError("Unexpected engine diagnostics; see import.log and runtime.log")
     if any(digest(args.prefix / p) != h for p, h in prefix_inputs.items()):
         raise RuntimeError("Frozen addon prefix changed during run")
     record.update(executed=True, expectation_matched=True, failed_checks=failed, runtime=result)

@@ -29,7 +29,7 @@ public partial class EgpDemo
             EgpTestHarness.RunReplicated(this, SmokeCase, async context =>
             {
                 await DriveLocalSmoke((label, condition) => context.Require(condition, label), false);
-                return "signal-recovery:box3d-contact:three-cores:box2d-calibration:landing-pad";
+                return "signal-recovery:jolt3d-contact:three-cores:jolt2d-calibration:landing-pad";
             });
         }
         else if (args.Contains("--demo-smoke"))
@@ -62,7 +62,8 @@ public partial class EgpDemo
 
     private async Task DriveLocalSmoke(Action<string, bool> check, bool save)
     {
-        check("Box3D is the active Godot server and the Box2D rig is installed", Gde.Box3DPhysics.IsAvailable && ClassDB.ClassExists("Box2DNative"));
+        check("Jolt Physics is active in 2D and 3D",
+            Engine.HasSingleton("JoltPhysicsServer2D") && Engine.HasSingleton("JoltPhysicsServer3D"));
         check("solo smoke is running on the local authority", _link.IsAuthority && _link.BoundPort == 0);
         check("the Friflo world owns all four recovery entities", RecoveryEntitiesAreHosted());
         check("the Friflo host delivers one ordered gameplay tick per physics frame", await ObserveHostedPhysics());
@@ -72,7 +73,7 @@ public partial class EgpDemo
         _scriptedDrive = Vector2.Right;
         bool blocked = await WaitFor(() => _hitBarrier, 105);
         _scriptedDrive = Vector2.Zero;
-        check("rover drive reaches a real Box3D side collision at the pad barrier", blocked && Run.Rover.X is > 1 and < 4.5f);
+        check("rover drive reaches a real Jolt 3D side collision at the pad barrier", blocked && Run.Rover.X is > 1 and < 4.5f);
 
         for (int index = 0; index < RelayCount; index++)
         {
@@ -87,7 +88,7 @@ public partial class EgpDemo
                         UseControl(true);
                     await PhysicsFrame();
                 }
-                check("Box2D pulse collides with the receiver and unlocks recovery", Run.Calibrated && !_diagnosticsOpen);
+                check("Jolt 2D pulse collides with the receiver and unlocks recovery", Run.Calibrated && !_diagnosticsOpen);
                 UseControl(false);
             }
             check($"ECS records the {RelayNames[index]} core transition", Run.Recovered == index + 1 && _relays[index].GetComponent<Relay>().Recovered);
@@ -105,7 +106,7 @@ public partial class EgpDemo
             SaveSmokeRecord(check);
         ReportCompletion("local");
         ResetRun();
-        check("restart rebuilds the hosted ECS objectives and clears the Box2D rig", RecoveryEntitiesAreHosted() && Run.Recovered == 0 &&
+        check("restart rebuilds the hosted ECS objectives and clears the Jolt 2D rig", RecoveryEntitiesAreHosted() && Run.Recovered == 0 &&
             !Run.Complete && !Run.Calibrated && !_diagnostics.Calibrated);
     }
 
@@ -153,7 +154,7 @@ public partial class EgpDemo
                     await PhysicsFrame();
                 }
                 check("client observes the authoritative puck moving through the mirrored lane", sawPulse);
-                check("remote pulses complete the authoritative Box2D rig", Run.Calibrated);
+                check("remote pulses complete the authoritative Jolt 2D rig", Run.Calibrated);
                 UseControl(false);
             }
             check($"client receives authoritative core {index + 1}", await WaitFor(() => Run.Recovered > index, 90));

@@ -10,3 +10,5 @@ project/assembly_name="QualityAddons"
 [physics]
 2d/physics_engine="Dummy"
 3d/physics_engine="Dummy"
+2d/run_on_separate_thread=false
+3d/run_on_separate_thread=false

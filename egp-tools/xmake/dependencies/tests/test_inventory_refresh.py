@@ -22,8 +22,6 @@ inventory = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(inventory)
 
 PINS = {
-    'box2d': ('egp-gde/gde-box2d/box2d', '1b7aa84014e40caeb90cd80523d08f1473a2ebbc'),
-    'box3d': ('egp-gde/gde-box3d/box3d', '804557eb957ae77454c33f09b34a23bd4ffb0708'),
     'opus': ('egp-gde/gde-opus/opus', '02ba31e11009478dfde4a0604f2e56a8cefd7548'),
     'fastnoise2': ('egp-gde/gde-fastnoise2/FastNoise2', 'c35d6041ce7efc05bc84e26d762f6a38d2dcc71e'),
 }
@@ -43,9 +41,6 @@ class RefreshTests(unittest.TestCase):
         readme = root / 'egp-engine/thirdparty/README.md'
         readme.parent.mkdir(parents=True)
         readme.write_text('# empty fixture engine vendor inventory\n')
-        bridge = root / 'egp-gde/gde-box3d/src/spaces/box3d_live_snapshot.c'
-        bridge.parent.mkdir(parents=True)
-        bridge.write_text('/* fixture bridge */\n')
         output = root / 'egp-tools/xmake/dependencies/inventory.json'
         output.parent.mkdir(parents=True)
         output.write_text(json.dumps({'libraries': [row]}))
@@ -59,7 +54,7 @@ class RefreshTests(unittest.TestCase):
             inventory.main()
         return json.loads(location.with_name('inventory.json').read_text())
 
-    def test_preserves_all_four_reviewed_policies_without_git_metadata(self):
+    def test_preserves_all_reviewed_policies_without_git_metadata(self):
         for library in PINS:
             with self.subTest(library=library), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
@@ -124,8 +119,8 @@ class RefreshTests(unittest.TestCase):
             actual = next(r for r in result['libraries'] if r['id'] == 'engine-fixture-vendor')
             self.assertEqual(actual['source'], 'egp-engine/thirdparty/fixture-vendor')
             self.assertEqual(actual['patches'][0]['path'], 'egp-engine/thirdparty/fixture-vendor/local.patch')
-            self.assertEqual(result['first_party_boundaries'][1]['source'],
-                             'egp-gde/gde-box3d/src/spaces/box3d_live_snapshot.c')
+            self.assertEqual([row['source'] for row in result['first_party_boundaries']],
+                             ['egp-gde/godot-cpp'])
             for external in result['external_pinned_inputs']:
                 for key in ('source', 'qualification_receipt', 'cached_archive'):
                     if external.get(key):

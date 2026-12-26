@@ -45,13 +45,13 @@ function main()
                 plat=function() return host end, arch=function() return "x86_64" end}
             local opt=adapter.options(target)
             assert(opt.python == (configured or nil), "configured interpreter must propagate")
-            adapter.plan("box2d",opt)
-            assert(adapter.build("box2d",opt)=="/isolated/install")
+            adapter.plan("opus",opt)
+            assert(adapter.build("opus",opt)=="/isolated/install")
             local expected=configured or (host=="windows" and "python" or "python3")
             assert(#commands==3)
             for _,command in ipairs(commands) do assert(command[1]==expected, "vendor callback chose wrong interpreter") end
             opt.python="/caller/python"
-            adapter.build("box2d",opt)
+            adapter.build("opus",opt)
             assert(commands[4][1]=="/caller/python" and commands[5][1]=="/caller/python")
             local flags = warnings.lists(host)
             for _, command in ipairs(commands) do

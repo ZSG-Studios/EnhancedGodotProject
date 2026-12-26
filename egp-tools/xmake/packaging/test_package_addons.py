@@ -16,8 +16,8 @@ SCRATCH = ROOT / ".egp-data/tests/xmake-packaging"
 NUSPEC = ('<?xml version="1.0" encoding="utf-8"?>\n<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata>'
           '<id>{id}</id><version>{version}</version><license type="expression">{license}</license>'
           '<copyright>Copyright {id} authors</copyright><projectUrl>https://example.invalid/{id}</projectUrl></metadata></package>')
-LIBRARY = '[configuration]\n\n[libraries]\nlinux.{mode}.x86_64 = "res://addons/gde_box2d/bin/linux/libgde-box2d.linux.template_{mode}.x86_64.so"\n'
-GENERATED = '[typeof(Box2DThing)] = "Box2DThing",\n'
+LIBRARY = '[configuration]\n\n[libraries]\nlinux.{mode}.x86_64 = "res://addons/gde_fastnoise2/bin/linux/libgde-fastnoise2.linux.template_{mode}.x86_64.so"\n'
+GENERATED = '[typeof(FastNoise2Thing)] = "FastNoise2Thing",\n'
 PROVENANCE = "gde_friflo_ecs/managed/friflo-provenance.json"
 
 
@@ -31,16 +31,16 @@ class PackageAddonsChecks(unittest.TestCase):
         self.feed.mkdir()
         friflo = b"fixture:Friflo.Json.Burst.dll"
         files = {
-            "gde_box2d/bin/gde_box2d.gdextension": LIBRARY.format(mode="release").encode(),
+            "gde_fastnoise2/bin/gde_fastnoise2.gdextension": LIBRARY.format(mode="release").encode(),
             "gde_shared/csharp/GdeGenerated.cs": GENERATED.encode(),
             "gde_friflo_ecs/managed/Friflo.Engine.ECS.dll": b"fixture:ecs-release",
             "gde_friflo_ecs/managed/Friflo.Engine.ECS.LICENSE.txt": b"MIT\n",
-            "gde_box2d/bin/linux/libgde-box2d.linux.template_release.x86_64.so": b"fixture:native-box2d",
-            "gde_box2d/bin/linux/libgde-box2d.linux.template_release.x86_64.so.debug": b"fixture:symbols",
-            "gde_box2d/bin/linux/libgde-box2d.linux.template_release.x86_64.dbg": b"fixture:symbols",
-            "gde_box2d/licenses/box2d-LICENSE": b"box2d license text\n",
-            "gde_box2d/xmake-install-receipt.json": b"{}",
-            "gde_box2d/box2d-composed-profile.json": b"{}",
+            "gde_fastnoise2/bin/linux/libgde-fastnoise2.linux.template_release.x86_64.so": b"fixture:native-fastnoise2",
+            "gde_fastnoise2/bin/linux/libgde-fastnoise2.linux.template_release.x86_64.so.debug": b"fixture:symbols",
+            "gde_fastnoise2/bin/linux/libgde-fastnoise2.linux.template_release.x86_64.dbg": b"fixture:symbols",
+            "gde_fastnoise2/licenses/FastNoise2-LICENSE.txt": b"fastnoise2 license text\n",
+            "gde_fastnoise2/xmake-install-receipt.json": b"{}",
+            "gde_fastnoise2/fastnoise2-composed-profile.json": b"{}",
             "gde_shared/csharp/GdeObject.cs": b"// shared\n",
             "gde_shared/xmake-shared-receipt.json": b"{}",
             "gde_litenet/bin/linux/libgde-litenet.linux.template_release.x86_64.so": b"fixture:native-litenet",
@@ -77,7 +77,7 @@ class PackageAddonsChecks(unittest.TestCase):
         addons = target / "addons"
         for p in sorted(addons.rglob("*.template_release.*")):
             p.rename(p.with_name(p.name.replace("template_release", "template_debug")))
-        for name, data in (("gde_box2d/bin/gde_box2d.gdextension", LIBRARY.format(mode="debug").replace("linux", platform)),
+        for name, data in (("gde_fastnoise2/bin/gde_fastnoise2.gdextension", LIBRARY.format(mode="debug").replace("linux", platform)),
                            ("gde_shared/csharp/GdeGenerated.cs", GENERATED + '[typeof(DebugView)] = "DebugView",\n'),
                            ("gde_litenet/managed/GodotLiteNet.dll", "fixture:GodotLiteNet.dll debug"),
                            ("gde_friflo_ecs/managed/Friflo.Engine.ECS.dll", "fixture:ecs-debug")):
@@ -110,9 +110,9 @@ class PackageAddonsChecks(unittest.TestCase):
         self.assertEqual(names, sorted(names))
         self.assertEqual(set(names), {
             "LICENSES/GPL-3.0.txt", "LICENSES/LGPL-3.0.txt", "THIRD-PARTY-NOTICES.md",
-            "addons/gde_box2d/bin/gde_box2d.gdextension", "addons/gde_box2d/bin/linux/libgde-box2d.linux.template_release.x86_64.so",
-            "addons/gde_box2d/bin/linux/libgde-box2d.linux.template_debug.x86_64.so",
-            "addons/gde_box2d/licenses/box2d-LICENSE", "addons/gde_shared/csharp/GdeObject.cs", "addons/gde_shared/csharp/GdeGenerated.cs",
+            "addons/gde_fastnoise2/bin/gde_fastnoise2.gdextension", "addons/gde_fastnoise2/bin/linux/libgde-fastnoise2.linux.template_release.x86_64.so",
+            "addons/gde_fastnoise2/bin/linux/libgde-fastnoise2.linux.template_debug.x86_64.so",
+            "addons/gde_fastnoise2/licenses/FastNoise2-LICENSE.txt", "addons/gde_shared/csharp/GdeObject.cs", "addons/gde_shared/csharp/GdeGenerated.cs",
             "addons/gde_litenet/bin/linux/libgde-litenet.linux.template_release.x86_64.so",
             "addons/gde_litenet/bin/linux/libgde-litenet.linux.template_debug.x86_64.so",
             "addons/gde_litenet/managed/GodotLiteNet.dll", "addons/gde_litenet/managed/debug/GodotLiteNet.dll",
@@ -124,7 +124,7 @@ class PackageAddonsChecks(unittest.TestCase):
         self.assertEqual(content["addons/gde_litenet/managed/debug/GodotLiteNet.dll"], b"fixture:GodotLiteNet.dll debug")
         self.assertEqual(content["addons/gde_friflo_ecs/managed/debug/Friflo.Engine.ECS.dll"], b"fixture:ecs-debug")
         self.assertIn(b"DebugView", content["addons/gde_shared/csharp/GdeGenerated.cs"])
-        descriptor = content["addons/gde_box2d/bin/gde_box2d.gdextension"].decode()
+        descriptor = content["addons/gde_fastnoise2/bin/gde_fastnoise2.gdextension"].decode()
         self.assertEqual(descriptor, "[configuration]\n\n[libraries]\n"
                          + LIBRARY.format(mode="debug").splitlines()[-1] + "\n" + LIBRARY.format(mode="release").splitlines()[-1] + "\n")
         self.assertEqual(summary["entries"], len(names))
@@ -137,7 +137,7 @@ class PackageAddonsChecks(unittest.TestCase):
         self.assertIn("| LiteNetLib.dll | LiteNetLib | 2.1.5 | MIT | Copyright LiteNetLib authors | addons/gde_litenet/licenses/LiteNetLib.txt |", notices)
         self.assertIn("| Friflo.Json.Burst.dll | Friflo.Json.Burst | 1.0.4 | LGPL-3.0-only |", notices)
         self.assertIn(package_addons.FRIFLO_APPROVAL, notices)
-        self.assertIn("- addons/gde_box2d/licenses/box2d-LICENSE", notices)
+        self.assertIn("- addons/gde_fastnoise2/licenses/FastNoise2-LICENSE.txt", notices)
         self.assertIn("(EGP-0.1.0-addons-linux-x86_64)", notices)
         # The notices name the package by its release asset name, which says x86_64 on Windows too.
         self.assertEqual(package_addons.asset_name("0.1.0", "linux"), "EGP-0.1.0-addons-linux-x86_64.zip")
@@ -147,8 +147,8 @@ class PackageAddonsChecks(unittest.TestCase):
         self.assertNotIn(str(self.root), json.dumps(summary))
 
     def test_windows_keeps_the_pdb_beside_each_debug_dll_only(self):
-        for name in ("gde_box2d/bin/windows/gde-box2d.windows.template_release.x86_64.dll",
-                     "gde_box2d/bin/windows/gde-box2d.windows.template_release.x86_64.pdb",
+        for name in ("gde_fastnoise2/bin/windows/gde-fastnoise2.windows.template_release.x86_64.dll",
+                     "gde_fastnoise2/bin/windows/gde-fastnoise2.windows.template_release.x86_64.pdb",
                      "gde_litenet/bin/windows/gde-litenet.windows.template_release.x86_64.dll",
                      "gde_litenet/bin/windows/gde-litenet.windows.template_release.x86_64.pdb"):
             p = self.prefix / "addons" / name
@@ -156,13 +156,13 @@ class PackageAddonsChecks(unittest.TestCase):
             p.write_bytes(b"fixture:" + name.encode())
         for p in list((self.prefix / "addons").rglob("*.so*")) + list((self.prefix / "addons").rglob("*.dbg")):
             p.unlink(missing_ok=True)
-        (self.prefix / "addons/gde_box2d/bin/gde_box2d.gdextension").write_bytes(LIBRARY.format(mode="release").replace("linux", "windows").encode())
+        (self.prefix / "addons/gde_fastnoise2/bin/gde_fastnoise2.gdextension").write_bytes(LIBRARY.format(mode="release").replace("linux", "windows").encode())
         summary, out = self.run_package(platform="windows")
         with zipfile.ZipFile(out) as z:
             names = set(z.namelist())
-        self.assertEqual(summary["symbols"], ["gde-box2d.windows.template_debug.x86_64.pdb", "gde-litenet.windows.template_debug.x86_64.pdb"])
-        self.assertIn("addons/gde_box2d/bin/windows/gde-box2d.windows.template_debug.x86_64.pdb", names)
-        self.assertNotIn("addons/gde_box2d/bin/windows/gde-box2d.windows.template_release.x86_64.pdb", names)
+        self.assertEqual(summary["symbols"], ["gde-fastnoise2.windows.template_debug.x86_64.pdb", "gde-litenet.windows.template_debug.x86_64.pdb"])
+        self.assertIn("addons/gde_fastnoise2/bin/windows/gde-fastnoise2.windows.template_debug.x86_64.pdb", names)
+        self.assertNotIn("addons/gde_fastnoise2/bin/windows/gde-fastnoise2.windows.template_release.x86_64.pdb", names)
         self.assertNotIn("addons/gde_litenet/managed/GodotLiteNet.pdb", names)
         self.assertIn("release:addons/gde_litenet/managed/GodotLiteNet.pdb", summary["dropped"])
 
@@ -172,7 +172,7 @@ class PackageAddonsChecks(unittest.TestCase):
         with self.assertRaisesRegex(PackagingError, "release native count 0 != expected 2"):
             self.run_package(platform="windows")
         with self.assertRaisesRegex(PackagingError, "debug native count 1 != expected 2"):
-            self.run_package(mutate=lambda a: next(a.rglob("libgde-box2d*.so")).unlink())
+            self.run_package(mutate=lambda a: next(a.rglob("libgde-fastnoise2*.so")).unlink())
         with self.assertRaisesRegex(PackagingError, "natives of the debug prefix are not debug builds"):
             self.run_package(prefix_debug=self.prefix)
         self.assertEqual(list(self.root.glob("*.zip")), [])
@@ -188,9 +188,9 @@ class PackageAddonsChecks(unittest.TestCase):
              lambda a: (a / "gde_shared/csharp/GdeGenerated.cs").write_bytes(b'[typeof(Other)] = "Other",\n')),
             ("no wrapper entry found in the debug", lambda a: (a / "gde_shared/csharp/GdeGenerated.cs").write_bytes(b"// none\n")),
             ("needs exactly the line linux.debug.x86_64",
-             lambda a: (a / "gde_box2d/bin/gde_box2d.gdextension").write_bytes(b"[configuration]\n\n[libraries]\n")),
+             lambda a: (a / "gde_fastnoise2/bin/gde_fastnoise2.gdextension").write_bytes(b"[configuration]\n\n[libraries]\n")),
             ("outside its \\[libraries\\] lines",
-             lambda a: (a / "gde_box2d/bin/gde_box2d.gdextension").write_bytes(
+             lambda a: (a / "gde_fastnoise2/bin/gde_fastnoise2.gdextension").write_bytes(
                  LIBRARY.format(mode="debug").replace("[configuration]", "[configuration]\nreloadable = true").encode())),
             ("does not match the debug Friflo provenance",
              lambda a: (a / "gde_friflo_ecs/managed/Friflo.Engine.ECS.dll").write_bytes(b"replaced")),

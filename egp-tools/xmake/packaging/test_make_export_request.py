@@ -17,7 +17,7 @@ class MakeExportRequest(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.files = {}
         for name, data in {"bin/godot": b"editor", "tpl/linux_debug.x86_64": b"tdebug", "tpl/linux_release.x86_64": b"trelease",
-                           "addons/gde_box2d/bin/linux/libgde-box2d.so": b"native", "addons/gde_box2d/plugin.cfg": b"cfg",
+                           "addons/gde_fastnoise2/bin/linux/libgde-fastnoise2.so": b"native", "addons/gde_fastnoise2/plugin.cfg": b"cfg",
                            "feed/GodotSharp.4.9.0-dev.nupkg": b"nupkg", "packs/runtime.nupkg": b"pack",
                            "project/project.godot": b"[application]\n", "sdk/dotnet": b"dotnet"}.items():
             path = self.root / name
@@ -51,7 +51,7 @@ class MakeExportRequest(unittest.TestCase):
 
     def test_bound_inputs_write_a_request_that_checks_ok(self):
         everything = ["bin/godot", "tpl/linux_debug.x86_64", "tpl/linux_release.x86_64",
-                      "addons/gde_box2d/bin/linux/libgde-box2d.so", "feed/GodotSharp.4.9.0-dev.nupkg"]
+                      "addons/gde_fastnoise2/bin/linux/libgde-fastnoise2.so", "feed/GodotSharp.4.9.0-dev.nupkg"]
         code, lines = self.run_main(self.write_args([self.receipt("full.receipt.txt", everything)]))
         self.assertEqual(code, 0, lines)
         data = (self.root / "request.json").read_bytes()
@@ -61,10 +61,10 @@ class MakeExportRequest(unittest.TestCase):
         self.assertNotIn("addon_mode", request)
         code, lines = self.run_main(["check", "--request", str(self.root / "request.json")])
         self.assertEqual((code, lines[-1]), (0, "EXPORT REQUEST CHECK: OK"))
-        self.files["addons/gde_box2d/plugin.cfg"].write_bytes(b"changed")
+        self.files["addons/gde_fastnoise2/plugin.cfg"].write_bytes(b"changed")
         code, lines = self.run_main(["check", "--request", str(self.root / "request.json")])
         self.assertEqual(code, 1)
-        self.assertIn("addons: changed gde_box2d/plugin.cfg", lines)
+        self.assertIn("addons: changed gde_fastnoise2/plugin.cfg", lines)
 
     def test_unbound_files_and_mixed_sources_are_refused(self):
         partial = self.receipt("full.receipt.txt", ["bin/godot", "tpl/linux_debug.x86_64", "tpl/linux_release.x86_64"])
@@ -73,7 +73,7 @@ class MakeExportRequest(unittest.TestCase):
         self.assertEqual(code, 1)
         text = "\n".join(lines)
         self.assertIn("different sources", text)
-        self.assertIn("addons: gde_box2d/bin/linux/libgde-box2d.so", text)
+        self.assertIn("addons: gde_fastnoise2/bin/linux/libgde-fastnoise2.so", text)
         self.assertIn("feed: GodotSharp.4.9.0-dev.nupkg", text)
         self.assertFalse((self.root / "request.json").exists())
 
@@ -84,7 +84,7 @@ class MakeExportRequest(unittest.TestCase):
             path.write_bytes(name.encode())
             self.files[name] = path
         everything = ["bin/godot", "tpl/linux_debug.x86_64", "tpl/linux_release.x86_64",
-                      "addons/gde_box2d/bin/linux/libgde-box2d.so", "feed/GodotSharp.4.9.0-dev.nupkg",
+                      "addons/gde_fastnoise2/bin/linux/libgde-fastnoise2.so", "feed/GodotSharp.4.9.0-dev.nupkg",
                       "zips/EGP-0.1.0-addons-linux-x86_64.zip"]
         receipt = self.receipt("full.receipt.txt", everything)
         zip_args = ["--addon-zip", str(self.files["zips/EGP-0.1.0-addons-linux-x86_64.zip"])]
@@ -104,7 +104,7 @@ class MakeExportRequest(unittest.TestCase):
 
     def test_a_failed_receipt_is_refused(self):
         everything = ["bin/godot", "tpl/linux_debug.x86_64", "tpl/linux_release.x86_64",
-                      "addons/gde_box2d/bin/linux/libgde-box2d.so", "feed/GodotSharp.4.9.0-dev.nupkg"]
+                      "addons/gde_fastnoise2/bin/linux/libgde-fastnoise2.so", "feed/GodotSharp.4.9.0-dev.nupkg"]
         code, lines = self.run_main(self.write_args([self.receipt("full.receipt.txt", everything, result="FAILED")]))
         self.assertEqual(code, 1)
         self.assertTrue(any("has result FAILED" in line for line in lines))

@@ -6,7 +6,7 @@ using System.Net;
 using System.Reflection;
 using System.Threading.Tasks;
 using Gde;
-using Gde.BoxLN;
+using Gde.JoltLN;
 using Gde.Tests;
 using Godot;
 using GodotLiteNet;
@@ -68,8 +68,8 @@ public partial class SocketFreeNetworkContracts : Node
         context.Require(context.Role == EgpTestRole.Local, "the socket-free fixture runs in the local role");
         CheckTransportGuards(context);
         CheckCodec(context);
-        CheckBoxLnState(context);
-        CheckBoxLnOwnership(context);
+        CheckJoltLnState(context);
+        CheckJoltLnOwnership(context);
         await CheckDirectSession(context);
     }
 
@@ -155,34 +155,34 @@ public partial class SocketFreeNetworkContracts : Node
             decoded.Pose2D == packet.Pose2D && decoded.Pose3D == packet.Pose3D);
     }
 
-    private static void CheckBoxLnState(EgpTestContext context)
+    private static void CheckJoltLnState(EgpTestContext context)
     {
-        var state = new BoxLNBodyState2D
+        var state = new JoltLNBodyState2D
         {
             NetId = 0xF1234567, PosX = -14, PosY = 8, VelX = 1.5f, VelY = -2, AngVel = 1f,
             Rotation = 4 * Mathf.Pi + 0.25f
         };
-        BoxLNBodyState wire = state.ToWire();
-        context.Check("BoxLN's 2D wire conversion preserves high IDs, axes and unwrapped rotation",
+        JoltLNBodyState wire = state.ToWire();
+        context.Check("JoltLN's 2D wire conversion preserves high IDs, axes and unwrapped rotation",
             wire.NetId == state.NetId && wire.RotZ == state.Rotation && wire.RotW == 1f &&
             wire.AngVelZ == 1f && wire.PosZ == 0 && wire.VelZ == 0 &&
-            BoxLNBodyState2D.FromWire(wire).Equals(state) && Mathf.IsEqualApprox(BoxLNBodyState2D.WrapAngle(wire.RotZ), 0.25f));
+            JoltLNBodyState2D.FromWire(wire).Equals(state) && Mathf.IsEqualApprox(JoltLNBodyState2D.WrapAngle(wire.RotZ), 0.25f));
         state.Rotation = Mathf.Pi - 0.0004f;
-        BoxLNBodyState2D comparison = state;
+        JoltLNBodyState2D comparison = state;
         comparison.Rotation = -Mathf.Pi + 0.0004f;
         context.Check("prediction matches across the angle seam and unwraps to the short arc",
             state.Matches(comparison, 0.04f, 1f) &&
-            Mathf.Abs(BoxLNBodyState2D.UnwrapAngle(state.Rotation, comparison.Rotation) - state.Rotation - 0.0008f) < 0.00001f);
+            Mathf.Abs(JoltLNBodyState2D.UnwrapAngle(state.Rotation, comparison.Rotation) - state.Rotation - 0.0008f) < 0.00001f);
         comparison.AngVel += 0.06f;
         context.Check("angular velocity outside its prediction tolerance requires correction",
             !state.Matches(comparison, 0.04f, 1f));
     }
 
-    private void CheckBoxLnOwnership(EgpTestContext context)
+    private void CheckJoltLnOwnership(EgpTestContext context)
     {
-        using var first = new BoxLNSession(ProbeTypes, tickRate: 47);
-        using var second = new BoxLNSession(ProbeTypes, tickRate: 53);
-        var driver = new BoxLNPhysicsDriver();
+        using var first = new JoltLNSession(ProbeTypes, tickRate: 47);
+        using var second = new JoltLNSession(ProbeTypes, tickRate: 53);
+        var driver = new JoltLNPhysicsDriver();
         AddChild(driver);
         Rid space2D = PhysicsServer2D.SpaceCreate(), space3D = PhysicsServer3D.SpaceCreate();
         Rid body = PhysicsServer2D.BodyCreate(), outside = PhysicsServer2D.BodyCreate();
@@ -201,9 +201,9 @@ public partial class SocketFreeNetworkContracts : Node
             driver.UnregisterBody(15);
             context.Check("unregistering before hosting preserves the caller's native body", PhysicsServer2D.BodyGetSpace(body) == space2D);
 
-            var api = Box2DRollbackApi.GetInstance();
-            context.Require(api != null, "installed Box2D snapshot API is available");
-            var ring = new BoxLNRollback2D(api!, space2D, capacity: 2);
+            var api = JoltLNRollbackApi.GetInstance();
+            context.Require(api != null, "live Jolt 2D snapshot API is available");
+            var ring = new JoltLNRollback2D(api!, space2D, capacity: 2);
             context.Check("empty rollback ring has no tick boundaries or held bytes",
                 !ring.TryGetOldestTick(out _) && !ring.TryGetNewestTick(out _) && ring.BytesHeld == 0);
             ring.Capture(99);
@@ -212,8 +212,30 @@ public partial class SocketFreeNetworkContracts : Node
             context.Check("ring eviction advances the oldest tick and preserves the newest image",
                 ring.Count == 2 && ring.TryGetOldestTick(out uint oldest) && oldest == 100 &&
                 ring.TryGetNewestTick(out uint newest) && newest == 101 && !ring.Restore(99) && ring.Restore(101));
+            int replayedInputs = 0;
+            context.Check("missing history refuses replay without consuming input or advancing the snapshot ring",
+                !ring.Resimulate(99, 103, 1f / 60, _ => replayedInputs++) && replayedInputs == 0 &&
+                ring.Count == 2 && ring.TryGetNewestTick(out uint retained) && retained == 101);
             ring.DropBefore(102);
             context.Check("pruning through the newest tick releases all snapshot storage", ring.Count == 0 && ring.BytesHeld == 0);
+
+            ring.Capture(uint.MaxValue - 1);
+            bool printErrors = Engine.PrintErrorMessages;
+            bool failedStep;
+            try
+            {
+                // This single call deliberately asks the real Jolt server for an invalid step.
+                Engine.PrintErrorMessages = false;
+                failedStep = !ring.Resimulate(uint.MaxValue - 1, uint.MaxValue, 0f, _ => { });
+            }
+            finally
+            {
+                Engine.PrintErrorMessages = printErrors;
+            }
+            context.Check("Jolt's refused step does not publish snapshot history",
+                failedStep && ring.Count == 1 && !ring.HasTick(uint.MaxValue));
+            context.Check("a valid replay reaches the last unsigned tick without wrapping",
+                ring.Resimulate(uint.MaxValue - 1, uint.MaxValue, 1f / 60, _ => { }) && ring.HasTick(uint.MaxValue));
 
             driver.Bind3D(second, space3D);
             context.Check("rebinding restores the old space and keeps the inactive 3D space inactive",

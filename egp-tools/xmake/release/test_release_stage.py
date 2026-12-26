@@ -186,8 +186,8 @@ class ReleaseStageTests(unittest.TestCase):
 class ShippedSymbolTests(unittest.TestCase):
     WINDOWS = "EGP-0.1.0-addons-windows-x86_64.zip"
     LINUX = "EGP-0.1.0-addons-linux-x86_64.zip"
-    PDB = "addons/gde_box2d/bin/windows/gde-box2d.windows.template_debug.x86_64.pdb"
-    RELEASE_PDB = "addons/gde_box2d/bin/windows/gde-box2d.windows.template_release.x86_64.pdb"
+    PDB = "addons/gde_fastnoise2/bin/windows/gde-fastnoise2.windows.template_debug.x86_64.pdb"
+    RELEASE_PDB = "addons/gde_fastnoise2/bin/windows/gde-fastnoise2.windows.template_release.x86_64.pdb"
 
     def stage_assets(self, asset, members, private=None):
         temp = tempfile.TemporaryDirectory(prefix="egp-stage-assets-")
@@ -213,13 +213,13 @@ class ShippedSymbolTests(unittest.TestCase):
 
     def test_other_pdbs_are_refused(self):
         for asset, member in ((self.WINDOWS, self.RELEASE_PDB), (self.LINUX, self.PDB),
-                              (self.WINDOWS, "addons/gde_box2d/csharp/Box2D.pdb")):
+                              (self.WINDOWS, "addons/gde_fastnoise2/csharp/FastNoise2.pdb")):
             process, _ = self.stage_assets(asset, {member: b"made-up symbols"})
             self.assertEqual(process.returncode, 1, member)
             self.assertIn("symbol file", process.stdout)
 
     def test_shipped_pdb_is_still_scanned_for_host_paths(self):
-        process, _ = self.stage_assets(self.WINDOWS, {self.PDB: b"xx C:\\o\\ad\\gde\\box2d.obj xx"})
+        process, _ = self.stage_assets(self.WINDOWS, {self.PDB: b"xx C:\\o\\ad\\gde\\fastnoise2.obj xx"})
         self.assertEqual(process.returncode, 1)
         self.assertIn("private host path", process.stdout)
 
@@ -236,7 +236,7 @@ class ShippedSymbolTests(unittest.TestCase):
         self.assertEqual(module.errors, [])
         module.common(self.LINUX, [self.PDB])
         module.common(self.WINDOWS, [self.RELEASE_PDB])
-        module.common(self.WINDOWS, ["addons/gde_box2d/csharp/Box2D.pdb"])
+        module.common(self.WINDOWS, ["addons/gde_fastnoise2/csharp/FastNoise2.pdb"])
         self.assertEqual(len(module.errors), 3, module.errors)
 
 
@@ -252,7 +252,7 @@ class AddonZipLayoutTests(unittest.TestCase):
 
     def members(self, platform="linux"):
         out = {"THIRD-PARTY-NOTICES.md": b"n", "LICENSES/LGPL-3.0.txt": b"l", "LICENSES/GPL-3.0.txt": b"g",
-               "addons/gde_shared/csharp/GdeGenerated.cs": b"c", "addons/gde_boxln-compat/csharp/BoxLN.cs": b"c",
+               "addons/gde_shared/csharp/GdeGenerated.cs": b"c", "addons/gde_joltln-compat/csharp/JoltLNSession.cs": b"c",
                "addons/limboai/icons/A.svg": b"s", "addons/gde_litenet/licenses/K4os.Compression.LZ4-LICENSE.txt": b"k",
                "addons/gde_litenet/managed/LiteNetLib.dll": b"same in both builds"}
         for directory in self.check.CPP_LICENSE_DIRS:
@@ -279,19 +279,26 @@ class AddonZipLayoutTests(unittest.TestCase):
     def problems(self, members):
         self.write(members)
         self.check.errors.clear()
-        self.check.check_addons(self.base, "linux", 8)
+        self.check.check_addons(self.base, "linux", 6)
         return "\n".join(self.check.errors)
 
     def test_check_stage_takes_the_whole_layout_and_names_each_gap(self):
         good = self.members()
         self.assertEqual(self.problems(good), "")
-        native = "addons/gde_box2d/bin/linux/libgde-box2d.linux.template_{}.x86_64.so"
-        descriptor = "addons/gde_box2d/bin/gde_box2d.gdextension"
+        bridge = "addons/gde_joltln-compat/csharp/JoltLNSession.cs"
+        without_bridge = dict(good)
+        del without_bridge[bridge]
+        self.assertIn(f"{bridge} is missing", self.problems(without_bridge))
+        retired = "addons/gde_boxln-compat/csharp/BoxLNSession.cs"
+        self.assertIn(f"removed addon content {retired}", self.problems({**good, retired: b"old"}))
+
+        native = "addons/gde_fastnoise2/bin/linux/libgde-fastnoise2.linux.template_{}.x86_64.so"
+        descriptor = "addons/gde_fastnoise2/bin/gde_fastnoise2.gdextension"
         without = dict(good)
         del without[native.format("release")]
-        self.assertIn("no release native library for box2d", self.problems(without))
+        self.assertIn("no release native library for fastnoise2", self.problems(without))
         swapped = good[descriptor].decode().replace("template_release", "X").replace("template_debug", "template_release").replace("X", "template_debug")
-        self.assertIn("gde_box2d.gdextension linux.release.x86_64 names", self.problems({**good, descriptor: swapped.encode()}))
+        self.assertIn("gde_fastnoise2.gdextension linux.release.x86_64 names", self.problems({**good, descriptor: swapped.encode()}))
         one_line = good[descriptor].decode().rsplit("linux.release", 1)[0]
         self.assertIn("has 1 library lines, expected 2", self.problems({**good, descriptor: one_line.encode()}))
         missing = dict(good)
@@ -319,22 +326,22 @@ class AddonZipLayoutTests(unittest.TestCase):
     def test_stage_build_binds_each_library_to_the_receipt_of_its_mode(self):
         good = self.members()
         full = self.receipts(good)
-        found = self.build.check_addon_libraries(self.write(good), full, "linux", 8)
-        self.assertEqual(found, dict(libraries_checked=16 + 8 + 1, natives={"debug": 8, "release": 8}))
+        found = self.build.check_addon_libraries(self.write(good), full, "linux", 6)
+        self.assertEqual(found, dict(libraries_checked=12 + 8 + 1, natives={"debug": 6, "release": 6}))
         dll = "addons/gde_litenet/managed/GodotLiteNet.dll"
         debug_dll = dll.replace("/managed/", "/managed/debug/")
         missing = dict(good)
         del missing[debug_dll]
-        native = "addons/gde_box2d/bin/linux/libgde-box2d.linux.template_release.x86_64.so"
+        native = "addons/gde_fastnoise2/bin/linux/libgde-fastnoise2.linux.template_release.x86_64.so"
         short = dict(good)
         del short[native]
         for message, members in (("no managed/debug/ copy", missing),
                                  ("is not what release.receipt.txt recorded", {**good, dll: good[debug_dll]}),
                                  ("is not what debug.receipt.txt recorded", {**good, debug_dll: good[dll]}),
                                  ("is not what release.receipt.txt recorded", {**good, native: b"other"}),
-                                 ("7 release native addon libraries, expected 8", short)):
+                                 ("5 release native addon libraries, expected 6", short)):
             with self.subTest(message), self.assertRaises(SystemExit) as refused:
-                self.build.check_addon_libraries(self.write(members), full, "linux", 8)
+                self.build.check_addon_libraries(self.write(members), full, "linux", 6)
             self.assertIn(message, str(refused.exception))
 
 

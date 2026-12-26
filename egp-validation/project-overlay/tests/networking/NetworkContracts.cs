@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Friflo.Engine.ECS;
 using Friflo.Engine.ECS.Serialize;
-using Gde.BoxLN;
+using Gde.JoltLN;
 using Gde.Tests;
 using Godot;
 using GodotLiteNet;
@@ -41,8 +41,8 @@ public partial class NetworkContracts : Node
         string digest = CheckEcs(context);
         await CheckNativeBridge(context);
         await CheckManagedRelay(context);
-        await CheckBoxLn(context);
-        return "ecs:" + digest + ";native:max-packet;relay:routing;boxln:application-and-state";
+        await CheckJoltLn(context);
+        return "ecs:" + digest + ";native:max-packet;relay:routing;joltln:application-and-state";
     }
 
     private static string CheckEcs(EgpTestContext context)
@@ -265,10 +265,10 @@ public partial class NetworkContracts : Node
             mode == LiteNetTransferMode.Reliable);
     }
 
-    private static async Task CheckBoxLn(EgpTestContext context)
+    private static async Task CheckJoltLn(EgpTestContext context)
     {
-        using var host = new BoxLNSession(ProbeTypes);
-        using var client = new BoxLNSession(ProbeTypes);
+        using var host = new JoltLNSession(ProbeTypes);
+        using var client = new JoltLNSession(ProbeTypes);
         int joins = 0, left = 0, connected = 0, disconnected = 0, hosted = 0;
         NetPeer? peer = null;
         ProbeEntity? replica = null;
@@ -293,44 +293,44 @@ public partial class NetworkContracts : Node
             requestReceived = sender == peer && bytes.AsSpan().SequenceEqual(request);
         context.Require(host.Host(0, loopbackOnly: true) == Error.Ok && host.BoundPort > 0 &&
             client.Join(Address, host.BoundPort) == Error.Ok,
-            "BoxLN establishes a loopback session");
+            "JoltLN establishes a loopback session");
         void Poll() { host.Update(); client.Update(); }
         await NetworkScenarios.Until(context, () => joins == 1 && connected == 1 && peer != null,
-            "BoxLN creates both network managers and exposes the joined peer", Poll);
-        context.Check("BoxLN exposes the correct server and client roles",
+            "JoltLN creates both network managers and exposes the joined peer", Poll);
+        context.Check("JoltLN exposes the correct server and client roles",
             host.IsHosting && client.IsConnected && hosted == 1 && host.TickRate == 60 &&
             host.Manager == host.Server && client.Manager == client.Client && client.BoundPort == 0);
         bool rejected = false;
-        try { host.SendApplicationPacket(new[] { BoxLNSession.HeaderByte }, peer!); }
+        try { host.SendApplicationPacket(new[] { JoltLNSession.HeaderByte }, peer!); }
         catch (ArgumentException) { rejected = true; }
         context.Check("the application API reserves the replication header", rejected);
         host.SendApplicationPacket(response, peer!);
         await NetworkScenarios.Until(context, () => requestReceived && responseReceived,
-            "BoxLN routes fragmented application data both ways independent of entity packets", Poll);
+            "JoltLN routes fragmented application data both ways independent of entity packets", Poll);
         var authority = host.Server!.AddEntity<ProbeEntity>(entity => entity.Value.Value = 41);
         await NetworkScenarios.Until(context, () => replica?.Value.Value == 41,
-            "BoxLN reconstructs the initial synchronized state", Poll);
+            "JoltLN reconstructs the initial synchronized state", Poll);
         const int updates = 8;
         for (int i = 1; i <= updates; i++)
         {
             int expected = 41 + i;
             authority.Value.Value = expected;
             await NetworkScenarios.Until(context, () => replica?.Value.Value == expected,
-                $"BoxLN synchronizes state update {i}", Poll);
+                $"JoltLN synchronizes state update {i}", Poll);
         }
         authority.Destroy();
-        await NetworkScenarios.Until(context, () => replica!.IsDestroyed, "BoxLN replicates destruction", Poll);
+        await NetworkScenarios.Until(context, () => replica!.IsDestroyed, "JoltLN replicates destruction", Poll);
         int port = host.BoundPort;
         client.Close();
-        await NetworkScenarios.Until(context, () => left == 1, "BoxLN reports the departed client", host.Update);
+        await NetworkScenarios.Until(context, () => left == 1, "JoltLN reports the departed client", host.Update);
         context.Check("closing the client releases its local manager", !client.IsConnected && client.Manager == null);
-        context.Require(client.Join(Address, port) == Error.Ok, "BoxLN client reconnects to the same bound host");
-        await NetworkScenarios.Until(context, () => joins == 2 && connected == 2, "BoxLN rejoins with a new session", Poll);
+        context.Require(client.Join(Address, port) == Error.Ok, "JoltLN client reconnects to the same bound host");
+        await NetworkScenarios.Until(context, () => joins == 2 && connected == 2, "JoltLN rejoins with a new session", Poll);
         host.Close();
-        await NetworkScenarios.Until(context, () => disconnected == 1, "BoxLN client observes host shutdown", client.Update);
+        await NetworkScenarios.Until(context, () => disconnected == 1, "JoltLN client observes host shutdown", client.Update);
         context.Check("host and client release their managers and the host clears its port",
             !host.IsHosting && host.BoundPort == 0 && host.Manager == null && !client.IsConnected && client.Manager == null);
-        GD.Print($"[net-metric] boxln application_bytes={request.Length + response.Length} replicated_updates={updates} elapsed_ms={timer.ElapsedMilliseconds}");
+        GD.Print($"[net-metric] joltln application_bytes={request.Length + response.Length} replicated_updates={updates} elapsed_ms={timer.ElapsedMilliseconds}");
     }
 
     internal static bool Throws<TException>(Action action) where TException : Exception

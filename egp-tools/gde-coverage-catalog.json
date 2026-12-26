@@ -2,37 +2,6 @@
   "version": 1,
   "modules": [
     {
-      "id": "box2d",
-      "native": true,
-      "addon": "gde_box2d",
-      "case": "box2d-level",
-      "suite": "matrix",
-      "tier": "base",
-      "runtime_class": "^Box2D",
-      "evidence_cases": [
-        "box2d-solver"
-      ]
-    },
-    {
-      "id": "box3d",
-      "native": true,
-      "addon": "gde_box3d",
-      "case": "box3d-level",
-      "suite": "matrix",
-      "tier": "base",
-      "runtime_class": "^Box3D",
-      "evidence_cases": [
-        "box3d-script-contract"
-      ]
-    },
-    {
-      "id": "boxln-compat",
-      "addon": "gde_boxln-compat",
-      "case": "network-contracts",
-      "suite": "matrix",
-      "tier": "base"
-    },
-    {
       "id": "fastnoise2",
       "native": true,
       "addon": "gde_fastnoise2",
@@ -73,6 +42,13 @@
         "glaze-codec",
         "glaze-query"
       ]
+    },
+    {
+      "id": "joltln-compat",
+      "addon": "gde_joltln-compat",
+      "case": "network-contracts",
+      "suite": "matrix",
+      "tier": "base"
     },
     {
       "id": "limboai",

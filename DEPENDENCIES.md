@@ -1,6 +1,6 @@
 # Dependencies and source identity
 
-This document separates historical source pins and staging observations from the current reviewed source registry and verified local artifacts. [MODULES.md](MODULES.md) records the selected engine, GDE, EGP-CPP, docs and website commits. GitHub Actions are intentionally disabled. Hosted CI is neither required nor claimed.
+This document separates historical source pins and staging observations from the current reviewed source registry and verified local artifacts. [MODULES.md](MODULES.md) explains how to resolve current gitlinks and records earlier selections. GitHub Actions are intentionally disabled. Hosted CI is neither required nor claimed.
 
 ## Historical staging bases
 
@@ -38,14 +38,16 @@ The tested managed runtime uses NuGet LiteNetLib **2.1.5**, whose recorded sourc
 
 Opus is pinned to exact upstream commit `02ba31e11009478dfde4a0604f2e56a8cefd7548`. Its qualified input policy distinguishes the preserved working-byte tree, canonical Git blob tree and upstream-attribute checkout representation. EOL-only qualification does not authorize arbitrary whitespace/content changes, extra files or pin upgrades.
 
-The same exact-pin, complete-raw-tree policy also enumerates preserved working
-bytes and canonical Git-blob representations for Box2D `1b7aa84014e40caeb90cd80523d08f1473a2ebbc`,
-Box3D `804557eb957ae77454c33f09b34a23bd4ffb0708` and
-FastNoise2 `c35d6041ce7efc05bc84e26d762f6a38d2dcc71e`. A reviewed pin update
+The same policy applies to FastNoise2 `c35d6041ce7efc05bc84e26d762f6a38d2dcc71e`.
+Earlier builds also qualified Box2D `1b7aa84014e40caeb90cd80523d08f1473a2ebbc`
+and Box3D `804557eb957ae77454c33f09b34a23bd4ffb0708`. The Jolt build requires
+neither checkout. A reviewed pin update
 records new hashes, computed the same way from the new commit. Qualification accepts only the listed complete
 raw identities; it does not normalize arbitrary input text.
 
 ## Jolt Physics
+
+Both physics servers use the engine vendor tree. The managed `gde-joltln-compat` addon uses the matching engine API and the LiteNet integration. For offline restore, provide the matching GodotSharp and Godot.SourceGenerators packages, LiteNetLib 2.1.5, LiteEntitySystem 1.3.0 and their transitive dependencies in the local feeds.
 
 Jolt Physics is vendored in `egp-engine/thirdparty/jolt_physics` at upstream commit `9ef191427303adda58f500b016ff8f4874e85556` (5.7.0+git), with EGP patches listed in `thirdparty/README.md`. It is built with `JPH_CROSS_PLATFORM_DETERMINISTIC`, `JPH_USE_SSE4_1` and `JPH_USE_SSE4_2`. Scope of that define: the same Jolt source, patches, defines and EGP compiler flags (no FMA, GCC `-ffp-contract=off`, MSVC `/fp:precise`), with the same physics calls made in the same order and with the same inputs, give the same Jolt simulation state on x86-64 Linux and x86-64 Windows. It does not cover different Jolt versions or defines, other architectures, Godot-side code outside Jolt, or the order of query results, listener callbacks and active-body lists. Upstream verifies the mode on AVX2 builds, not on EGP's SSE4.2 build; EGP claims it only after its own Linux-against-Windows state-hash gate passes.
 

@@ -7,18 +7,6 @@
       "optional": false
     },
     {
-      "id": "box2d-level",
-      "scene": "res://tests/box2d_level/test_box2d_level.tscn",
-      "optional": false,
-      "extension": "res://addons/gde_box2d/bin/gde_box2d.gdextension"
-    },
-    {
-      "id": "box3d-level",
-      "scene": "res://tests/test_box3d_level.tscn",
-      "optional": false,
-      "extension": "res://addons/gde_box3d/bin/gde_box3d.gdextension"
-    },
-    {
       "id": "friflo-ecs-host",
       "scene": "res://tests/friflo_ecs/test_friflo_ecs_host.tscn",
       "optional": false,
@@ -83,12 +71,6 @@
       "extension": "res://addons/gde_litenet/bin/gde_litenet.gdextension"
     },
     {
-      "id": "box2d-solver",
-      "scene": "res://tests/box2d_solver/test_box2d_solver.tscn",
-      "optional": false,
-      "extension": "res://addons/gde_box2d/bin/gde_box2d.gdextension"
-    },
-    {
       "id": "limbo-contracts",
       "scene": "res://tests/addon_contracts/test_limbo_contracts.tscn",
       "optional": false,
@@ -101,16 +83,9 @@
       "extension": "res://addons/gde_opus/bin/gde_opus.gdextension"
     },
     {
-      "id": "box3d-script-contract",
-      "scene": "res://tests/box3d_script_contract/test_box3d_script_contract.tscn",
-      "optional": false,
-      "extension": "res://addons/gde_box3d/bin/gde_box3d.gdextension"
-    },
-    {
       "id": "physics-api-boundaries",
       "scene": "res://tests/physics_api_boundaries/test_physics_api_boundaries.tscn",
-      "optional": false,
-      "extension": "res://addons/gde_box3d/bin/gde_box3d.gdextension"
+      "optional": false
     }
   ]
 }

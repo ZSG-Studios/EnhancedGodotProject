@@ -1,6 +1,6 @@
 # Workspace modules
 
-This registry separates the exact current reviewed source commits from historical published pins and staging observations. Root and nested Git trees bind the actual child commits below. GitHub Actions are intentionally disabled; hosted CI is not a publication gate. Local artifact hashes are not Git commit IDs.
+The integration commit records the engine and GDE revisions. Read them with `git ls-tree HEAD egp-engine egp-gde`, then use `git -C egp-gde ls-tree -r <gde-commit>` to identify the nested gitlinks (mode `160000`). Check the actual child checkouts against those pins before building. GitHub Actions are intentionally disabled; hosted CI is not a publication gate. Local artifact hashes are not Git commit IDs.
 
 ## Recovered published integration pins
 
@@ -40,12 +40,11 @@ First-party builds use explicit xmake targets described in [README.md](README.md
 
 [DEPENDENCIES.md](DEPENDENCIES.md) preserves upstream credit, historical staging bases and exact tested package/source relationships. Retain LiteNetLib2.1.5/published `aa6d03e548b8d23308905431be6f2273a5c0f363`; preserve the newer local reference checkout without treating it as the accepted package source. Genuine vendor pins and notices must remain intact.
 
-The BoxLN simulation fixture belongs to the [validation overlay](egp-validation/project-overlay/tests/boxln_support). Use a fresh isolated addon destination to avoid stale installed fixtures. Required root/GDE `.gitmodules`, licenses, reviewed public bootstrap/dependency inputs and attribution must be present in the approved source tree. Bootstrap depends on genuine committed gitlinks.
+GDE installs `gde-joltln-compat` as `addons/gde_joltln-compat` (key `joltln-compat`, namespace `Gde.JoltLN`). The [validation overlay](egp-validation/project-overlay/tests) owns `test_joltln.tscn` and `test_joltln_3d.tscn`. Use a fresh isolated addon destination to avoid stale installed fixtures. Required root/GDE `.gitmodules`, licenses, reviewed public bootstrap/dependency inputs and attribution must be present in the approved source tree. Bootstrap depends on genuine committed gitlinks.
 
-## Current reviewed source registry
+## December 24, 2026 source selection
 
-These exact reviewed child commits identify the selected source publication. The
-historical table above remains unchanged and is not the current build selection.
+These pins record the upstream sync before the JoltLN migration.
 
 | Workspace path | Selected commit |
 | --- | --- |
@@ -56,17 +55,15 @@ historical table above remains unchanged and is not the current build selection.
 | `egp-website` | `08884a14be98a5e01aae093901e64367129af6d8` |
 
 The engine, GDE, EGP-CPP and docs commits are the upstream sync of December 24,
-2026 ([sync record](egp-tools/egp-upstream-sync.md)). Nothing in this selection
-has been compiled or tested yet. The build and gate results described below
-belong to earlier selections.
+2026 ([sync record](egp-tools/egp-upstream-sync.md)). At preparation time this
+selection was untested. The build and gate results below cover earlier selections.
 
-The current engine and CPP selections contain genuine official upstream history through
+The December 24 engine and CPP selections contain genuine official upstream history through
 `1d0a6fe97e8e19781f4915dafa6f745f795ce73e` and
 `7d69bf214ce5f4bd2a75ce9047f606bdd536e679`, respectively, while preserving
-EGP feature removals and xmake orchestration. This advances the current source
-selection; historical migration identities above remain unchanged.
+EGP feature removals and xmake orchestration.
 
-Use these same commit IDs in root/nested gitlinks. The integration revision is
+The integration revision is
 its actual Git commit, obtainable from `git rev-parse HEAD`; it is not embedded as
 a self-referential pin in its own tree. Local artifact receipts establish their
 qualified source/configuration/toolchain and behavior separately from these Git
@@ -95,7 +92,9 @@ addon/root fixtures and tooling, and the validation-matrix defect fixes. These
 sources match the validated final candidate; artifact qualification remains
 recorded by exact-cohort receipts.
 
-3D physics uses the Jolt Physics module (`egp-engine/modules/jolt_physics`), which
-is the default 3D physics server. Jolt is built for cross-platform determinism on
+## Current physics servers
+
+The engine registers `Jolt Physics` for both 2D and 3D in
+`egp-engine/modules/jolt_physics`. Jolt is built for cross-platform determinism on
 x86-64 Linux and Windows; the exact scope of that claim, and what it does not
 cover, is in DEPENDENCIES.md (Jolt Physics) and `egp-engine/thirdparty/README.md`.

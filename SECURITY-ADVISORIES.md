@@ -31,7 +31,9 @@ Do not open project files, PCK or ZIP archives, or mods from sources you do not 
 
 ## Addon and managed dependencies
 
-The tables above cover libraries vendored in the engine. The addon libraries and the NuGet packages that ship in the editor and addon bundles were checked separately against the [OSV database](https://osv.dev) on 2026-12-09. No advisory matched any of them. The updated source commits of Box2D, Box3D, Opus, Glaze and LimboAI were checked the same way on 2026-12-24, and no advisory matched them.
+These dated checks include the former Box2D and Box3D addons. They do not establish advisory coverage for the Jolt Physics and JoltLN migration.
+
+The tables above cover libraries vendored in the engine. The addon libraries and the NuGet packages in the editor and addon bundles at the time were checked separately against the [OSV database](https://osv.dev) on 2026-12-09. No advisory matched any of them. The updated source commits of Box2D, Box3D, Opus, Glaze and LimboAI were checked the same way on 2026-12-24, and no advisory matched them.
 
 | Checked by | Dependencies |
 | --- | --- |

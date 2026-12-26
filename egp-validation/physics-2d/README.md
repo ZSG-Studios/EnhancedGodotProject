@@ -19,7 +19,7 @@ server objects on real physics frames and asserts the outcomes C# game code depe
 | P11 | Shape order: 128 shapes, point-query index, removal shift |
 | T-DET | State hash of a fixed 300-step scene |
 
-P12 (DEFAULT resolves to Jolt) is `box-default-physics`.
+P12 (DEFAULT resolves to Jolt) is `jolt-default-physics`.
 
 ```text
 python -B egp-validation/physics-2d/run.py --editor <editor> --feed <bundle nupkg folder> \

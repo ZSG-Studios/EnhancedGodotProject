@@ -2,105 +2,6 @@
   "version": 1,
   "tests": [
     {
-      "module": "box2d",
-      "target": "egp-test-box2d-body",
-      "source": "egp-gde/gde-box2d/tests/native_body_test.cpp",
-      "platforms": [
-        "linux",
-        "windows"
-      ],
-      "status": "implemented",
-      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
-    },
-    {
-      "module": "box2d",
-      "target": "egp-test-box2d-cast",
-      "source": "egp-gde/gde-box2d/tests/native_cast_test.cpp",
-      "platforms": [
-        "linux",
-        "windows"
-      ],
-      "status": "implemented",
-      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
-    },
-    {
-      "module": "box2d",
-      "target": "egp-test-box2d-dynamictree",
-      "source": "egp-gde/gde-box2d/tests/native_dynamictree_test.cpp",
-      "platforms": [
-        "linux",
-        "windows"
-      ],
-      "status": "implemented",
-      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
-    },
-    {
-      "module": "box2d",
-      "target": "egp-test-box2d-joints",
-      "source": "egp-gde/gde-box2d/tests/native_joints_test.cpp",
-      "platforms": [
-        "linux",
-        "windows"
-      ],
-      "status": "implemented",
-      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
-    },
-    {
-      "module": "box2d",
-      "target": "egp-test-box2d-shape",
-      "source": "egp-gde/gde-box2d/tests/native_shape_test.cpp",
-      "platforms": [
-        "linux",
-        "windows"
-      ],
-      "status": "implemented",
-      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
-    },
-    {
-      "module": "box2d",
-      "target": "egp-test-box2d-simulation_regression",
-      "source": "egp-gde/gde-box2d/tests/native_simulation_regression_test.cpp",
-      "platforms": [
-        "linux",
-        "windows"
-      ],
-      "status": "implemented",
-      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
-    },
-    {
-      "module": "box2d",
-      "target": "egp-test-box2d-world",
-      "source": "egp-gde/gde-box2d/tests/native_world_test.cpp",
-      "platforms": [
-        "linux",
-        "windows"
-      ],
-      "status": "implemented",
-      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
-    },
-    {
-      "module": "box3d",
-      "target": "egp-test-box3d-integration",
-      "source": "egp-gde/gde-box3d/tests/box3d_integration_tests.cpp",
-      "platforms": [
-        "linux",
-        "windows"
-      ],
-      "status": "implemented",
-      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
-    },
-    {
-      "module": "box3d",
-      "target": "egp-test-box3d-native",
-      "source": "egp-gde/gde-box3d/tests/native_api_test.cpp",
-      "platforms": [
-        "linux",
-        "windows"
-      ],
-      "status": "implemented",
-      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
-    },
-    {
       "module": "opus",
       "target": "egp-test-opus",
       "source": "egp-gde/gde-opus/tests/test_opus.cpp",
@@ -109,7 +10,7 @@
         "windows"
       ],
       "status": "implemented",
-      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
+      "acceptance": "Pending on the Jolt migration candidate"
     },
     {
       "module": "glaze",
@@ -120,7 +21,7 @@
         "windows"
       ],
       "status": "implemented",
-      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
+      "acceptance": "Pending on the Jolt migration candidate"
     },
     {
       "module": "glaze",
@@ -131,7 +32,7 @@
         "windows"
       ],
       "status": "implemented",
-      "acceptance": "Linux Debug xmake native aggregate 12/12 passed; Windows pending"
+      "acceptance": "Pending on the Jolt migration candidate"
     },
     {
       "module": "fastnoise2",

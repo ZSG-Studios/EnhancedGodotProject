@@ -3,7 +3,7 @@
 This maintained fixture calls production APIs through the matching Godot .NET SDK,
 engine and selected native addon prefix. It does not scan source text or replace
 Godot APIs with stubs. `run.py` is the explicit suite registration and selects
-`ownership`, `glaze`, or `box2d`. Default CPU selection is ownership/glaze.
+`ownership`, `glaze`, `jolt`, or `rollback`. Default CPU selection is ownership/glaze.
 The sibling case files own assertions; a selected missing case or zero assertions
 fails. Every check and the actual runtime version go into `runtime-result.json`.
 
@@ -49,21 +49,10 @@ and CLR11. The successor omits those options and requires runtime exit0 and all
 checks passing. Unexpected exceptions and missing runtime evidence fail acceptance.
 Keep original failed harness runs with their logs; correct only a new frozen case.
 
-`box2d` requires `--box2d-library <frozen-instrumented-addon>` for the native
-contract export supplied by its sibling fixture. It selects the Box2D physics
-server. The native fixture's owner freezes/builds that instrumentation separately;
-this runner never starts an engine or addon producer.
-
-The Box2D guard controls intentionally emit diagnostics. Supply one
-`--expect-engine-error` per exact occurrence. The only accepted texts are
-`Condition "p_step <= 0.0f" is true.` (predecessor zero step),
-`Condition "!Math::is_finite(p_step) || p_step <= 0.0f" is true.` (successor
-zero step), and `Condition "flushing_queries" is true.` (successor reentry).
-The runner compares the complete runtime ERROR multiset against the explicit
-expectation, including counts, and rejects import errors. These options are
-available only when Box2D is selected. Ownership/Glaze retain strict no-ERROR
-acceptance. Preserve the complete expected diagnostics and source identities;
-do not broaden the allowlist to hide an unrelated failure.
+Select `jolt` for 11 checks through the built-in Jolt servers, including deferred
+2D space cleanup and 3D snapshot replay. Select `rollback` for the 35 exact-tick
+JoltLN checks using the matched JoltLN and LiteNet prefix. Both select Jolt Physics
+in both dimensions. Any engine error in import or runtime fails the run.
 
 The `prepare` action assembles a disposable project without executing compilers or
 Godot. It still requires real declared inputs and never writes the frozen input

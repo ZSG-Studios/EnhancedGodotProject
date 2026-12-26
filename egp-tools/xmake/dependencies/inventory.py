@@ -241,7 +241,6 @@ def main(argv=()):
     for entry in libraries:
         observed={'sha256':entry['source_sha256'], 'files':[None] * entry['file_count']}
         retain_reviewed_identity(entry, observed, reviewed_libraries.get(entry['id']))
-    bridge=root/'egp-gde/gde-box3d/src/spaces/box3d_live_snapshot.c'
     fastsimd_cache=root/'.egp-data/cache/fastsimd/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a'
     fastsimd_proof=root/'.egp-data/cache/fastsimd-provenance/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a.json'
     fastsimd_qualified=json.loads(fastsimd_proof.read_text()) if fastsimd_proof.is_file() else {}
@@ -252,9 +251,7 @@ def main(argv=()):
         'provenance':'Local content receipts; root/GDE Git metadata missing; no revision fabricated.',
         'engine_pin_document':'egp-engine/thirdparty/README.md',
         'libraries':libraries,
-        'first_party_boundaries':[{'source':'egp-gde/godot-cpp','owner':'EGP-WORKER-2','note':'EGP-CPP is first-party; only include/godot_cpp/thirdparty is vendor'},
-            {'source':bridge.relative_to(root).as_posix(),'owner':'EGP-WORKER-2','sha256':hashlib.sha256(bridge.read_bytes()).hexdigest(),
-             'note':'Current first-party parent adds live snapshot bridge to Box3D library; compile with same vendor C flags/defines/private src includes. No disposable patch exists in this checkout.'}],
+        'first_party_boundaries':[{'source':'egp-gde/godot-cpp','owner':'EGP-WORKER-2','note':'EGP-CPP is first-party; only include/godot_cpp/thirdparty is vendor'}],
         'external_pinned_inputs':[{'id':'fastsimd','revision':'f7e9ce6fca475731c0a3c115ec29dcfd36886b2a','present':fastsimd_cache.is_dir(),
              'source':fastsimd_cache.relative_to(root).as_posix(),
              'archive_url':(fastsimd_pin['url'].removesuffix('.git')+'/archive/'+fastsimd_pin['revision']+'.tar.gz') if fastsimd_pin.get('archive_sha256') else fastsimd_qualified.get('url'),

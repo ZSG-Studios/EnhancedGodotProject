@@ -40,7 +40,7 @@ The default target prints workspace help rather than launching all builds.
 | `egp-engine` | Native Mono editor and input-tracked generators | Engine lane |
 | `egp-sdk` | Matching managed API, tools and SDK orchestration | Managed lane |
 | `egp-base` | Required native/managed addons in isolated output | Addon lane |
-| `egp-addon-<module>` | Individual extension, such as `egp-addon-box2d` | Addon lane |
+| `egp-addon-<module>` | Individual extension, such as `egp-addon-litenet` | Addon lane |
 | `egp-native-tests` | Build and execute registered native fixtures | Validation lane |
 | `egp-validation` | Validation inventory; runtime only with explicit inputs | Validation lane |
 | `egp-project` | Build an explicitly selected managed project consumer | Managed lane |

@@ -1,6 +1,6 @@
 @echo off
 rem usage: run-test.bat <scene under egp-project> [frame cap] [skipbuild]
-rem   e.g. run-test.bat tests/test_boxln.tscn 900
+rem   e.g. run-test.bat tests/test_joltln.tscn 900
 rem Builds the C# project and runs the given scene headless. Returns the engine's exit code.
 set "extra="
 set "cap=%~2"

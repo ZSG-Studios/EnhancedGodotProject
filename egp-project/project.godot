@@ -31,8 +31,8 @@ rendering_device/driver="vulkan"
 
 [physics]
 
-2d/physics_engine="Box2D"
-3d/physics_engine="Box3D"
+2d/physics_engine="Jolt Physics"
+3d/physics_engine="Jolt Physics"
 
 [shader_globals]
 

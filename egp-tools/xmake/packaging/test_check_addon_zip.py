@@ -13,15 +13,15 @@ EXPECTED = {
     "schema": 2, "files_per_zip": 7, "natives_per_mode": 1,
     "native_name": {"linux": "libgde-<mod>.linux.template_<mode>.x86_64.so", "windows": "gde-<mod>.windows.template_<mode>.x86_64.dll"},
     "differs_by_platform": ["addons/gde_*/bin/<plat>/<native:*>", "addons/gde_*/bin/gde_*.gdextension"],
-    "files": ["LICENSES/GPL-3.0.txt", "addons/gde_box2d/bin/<plat>/<native:box2d:debug>", "addons/gde_box2d/bin/<plat>/<native:box2d:release>",
-              "addons/gde_box2d/bin/gde_box2d.gdextension", "addons/gde_box2d/licenses/godot-cpp-LICENSE.md",
+    "files": ["LICENSES/GPL-3.0.txt", "addons/gde_fastnoise2/bin/<plat>/<native:fastnoise2:debug>", "addons/gde_fastnoise2/bin/<plat>/<native:fastnoise2:release>",
+              "addons/gde_fastnoise2/bin/gde_fastnoise2.gdextension", "addons/gde_fastnoise2/licenses/godot-cpp-LICENSE.md",
               "addons/gde_shared/csharp/GdeGenerated.cs", "addons/gde_shared/csharp/GdeObject.cs"],
 }
-DESCRIPTOR = "addons/gde_box2d/bin/gde_box2d.gdextension"
+DESCRIPTOR = "addons/gde_fastnoise2/bin/gde_fastnoise2.gdextension"
 
 
 def native(platform, mode):
-    return f"addons/gde_box2d/bin/{platform}/" + EXPECTED["native_name"][platform].replace("<mod>", "box2d").replace("<mode>", mode)
+    return f"addons/gde_fastnoise2/bin/{platform}/" + EXPECTED["native_name"][platform].replace("<mod>", "fastnoise2").replace("<mode>", mode)
 
 
 def descriptor(platform, lines=(("debug", "debug"), ("release", "release"))):
@@ -46,7 +46,7 @@ class CheckAddonZip(unittest.TestCase):
                    native(platform, "release"): (platform + "release").encode(),
                    "addons/gde_shared/csharp/GdeGenerated.cs": b"// generated\n",
                    "addons/gde_shared/csharp/GdeObject.cs": b"class GdeObject {}\n",
-                   DESCRIPTOR: descriptor(platform), "addons/gde_box2d/licenses/godot-cpp-LICENSE.md": b"MIT\n"}
+                   DESCRIPTOR: descriptor(platform), "addons/gde_fastnoise2/licenses/godot-cpp-LICENSE.md": b"MIT\n"}
         members.update(changed or {})
         for name in removed:
             del members[name]
@@ -98,7 +98,7 @@ class CheckAddonZip(unittest.TestCase):
 
     def test_each_line_must_name_the_library_of_its_mode(self):
         swapped = descriptor("linux", [("debug", "release"), ("release", "debug")])
-        self.descriptor_case("linux.release.x86_64 names res://addons/gde_box2d/bin/linux/libgde-box2d.linux.template_debug",
+        self.descriptor_case("linux.release.x86_64 names res://addons/gde_fastnoise2/bin/linux/libgde-fastnoise2.linux.template_debug",
                              {DESCRIPTOR: swapped})
 
     def test_both_libraries_must_be_there_and_be_two_builds(self):
@@ -151,8 +151,8 @@ class CheckAddonZip(unittest.TestCase):
         data[0x220:0x220 + len(record)] = record
         return bytes(data)
 
-    def symbols_case(self, named="gde-box2d.windows.template_debug.x86_64.pdb", linux_extra=None):
-        pdb = "addons/gde_box2d/bin/windows/gde-box2d.windows.template_debug.x86_64.pdb"
+    def symbols_case(self, named="gde-fastnoise2.windows.template_debug.x86_64.pdb", linux_extra=None):
+        pdb = "addons/gde_fastnoise2/bin/windows/gde-fastnoise2.windows.template_debug.x86_64.pdb"
         self.expected.write_text(json.dumps(dict(EXPECTED, symbols={"only_in": ["windows"], "must_match_codeview": True, "files": [pdb]})),
                                  encoding="utf-8")
         zips = [self.make("linux", changed=linux_extra),
@@ -162,21 +162,21 @@ class CheckAddonZip(unittest.TestCase):
     def test_symbols_ship_only_in_the_windows_zip_and_match_codeview(self):
         code, lines = self.symbols_case()
         self.assertEqual((code, lines[-1]), (0, "ADDON ZIP CHECK: 7 of 7"), lines)
-        self.assertIn("     d windows gde-box2d.windows.template_debug.x86_64.dll codeview gde-box2d.windows.template_debug.x86_64.pdb OK", lines)
+        self.assertIn("     d windows gde-fastnoise2.windows.template_debug.x86_64.dll codeview gde-fastnoise2.windows.template_debug.x86_64.pdb OK", lines)
         self.assertTrue(any(line.startswith("ok   b addons-windows.zip: 8 paths, 8 expected (windows, 7 + 1 symbol files)") for line in lines))
 
     def test_a_dll_naming_another_pdb_fails_d(self):
         code, lines = self.symbols_case(named="other.pdb")
         self.assertEqual(code, 1)
         self.assertTrue(any(line.startswith("FAIL d addons-windows.zip") for line in lines))
-        self.assertIn("     d windows gde-box2d.windows.template_debug.x86_64.dll codeview other.pdb FAIL, listed "
-                      "gde-box2d.windows.template_debug.x86_64.pdb", lines)
+        self.assertIn("     d windows gde-fastnoise2.windows.template_debug.x86_64.dll codeview other.pdb FAIL, listed "
+                      "gde-fastnoise2.windows.template_debug.x86_64.pdb", lines)
 
     def test_a_symbol_file_in_the_linux_zip_is_named(self):
-        code, lines = self.symbols_case(linux_extra={"addons/gde_box2d/bin/linux/x.debug": b"sym"})
+        code, lines = self.symbols_case(linux_extra={"addons/gde_fastnoise2/bin/linux/x.debug": b"sym"})
         self.assertEqual(code, 1)
-        self.assertTrue(any(line.strip() == "extra: addons/gde_box2d/bin/linux/x.debug (symbol file; symbols ship only in the windows zip)" for line in lines))
-        self.assertTrue(any(line.strip() == "dropped: addons/gde_box2d/bin/linux/x.debug must not ship (symbol file)" for line in lines))
+        self.assertTrue(any(line.strip() == "extra: addons/gde_fastnoise2/bin/linux/x.debug (symbol file; symbols ship only in the windows zip)" for line in lines))
+        self.assertTrue(any(line.strip() == "dropped: addons/gde_fastnoise2/bin/linux/x.debug must not ship (symbol file)" for line in lines))
         self.assertEqual(check_addon_zip.codeview_pdb(b"MZ" + bytes(100))[0], None)
 
 

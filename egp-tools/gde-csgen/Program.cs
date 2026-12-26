@@ -1,7 +1,7 @@
 // Generates typed C# wrappers for every GDExtension class in a Godot extension_api.json dump.
 //
 // Godot only generates C# for its own engine classes. Classes registered by GDExtensions (LimboAI,
-// Box2D, Glaze, ...) have no static C# API, so C# has to call them dynamically by string. This tool
+// Glaze, Opus, ...) have no static C# API, so C# has to call them dynamically by string. This tool
 // reads the API dump the editor writes with `--dump-extension-api` and emits one file of wrappers
 // that make the same dynamic calls, but with real names, parameter types and return types.
 //

@@ -19,8 +19,8 @@ import subprocess
 SCENARIOS = {
     'ecs-physics': ('test_ecs_physics.tscn', 600, r'^\[ecs-physics\] ([1-9]\d*)/\1 passed\s*$', True),
     'rollback-2d': ('test_rollback.tscn', 1200, r'^\[rollback\] ALL PASSED\s*$', True),
-    'boxln-2d': ('test_boxln.tscn', 1800, r'^\[boxln\] ALL PASSED\s*$', False),
-    'boxln-3d': ('test_boxln_3d.tscn', 1800, r'^\[boxln3d\] ([1-9]\d*)/\1 passed\s*$', False),
+    'joltln-2d': ('test_joltln.tscn', 1800, r'^\[joltln\] ALL PASSED\s*$', False),
+    'joltln-3d': ('test_joltln_3d.tscn', 1800, r'^\[joltln3d\] ([1-9]\d*)/\1 passed\s*$', False),
     'litenet': ('test_litenet.tscn', 1200, r'^\[litenet\] ([1-9]\d*)/\1 passed\s*$', False),
     'ecs-litenet': ('test_ecs_litenet.tscn', 1800, r'^\[ecs-litenet\] ([1-9]\d*)/\1 passed\s*$', False),
     'limboai': ('test_limboai.tscn', 600, r'^LimboAI: [1-9]\d* checks passed, exit 0\s*$', True),

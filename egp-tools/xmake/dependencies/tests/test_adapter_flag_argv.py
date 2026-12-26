@@ -76,7 +76,7 @@ class AdapterFlagArgvTests(unittest.TestCase):
         self.assertEqual(code, 0, stderr)
         self.assertEqual(len(captured), 1)
         namespace = captured[0]
-        self.assertEqual(namespace['library'], 'box2d')
+        self.assertEqual(namespace['library'], 'opus')
         self.assertEqual(namespace['plat'], row['platform'])
         self.assertEqual(namespace['arch'], 'x86_64')
         self.assertEqual(namespace['root'], '/parser-fixture')

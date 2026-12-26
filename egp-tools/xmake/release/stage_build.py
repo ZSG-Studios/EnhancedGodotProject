@@ -478,7 +478,7 @@ def main():
     p.add_argument("--full-receipt", action="append", metavar="MODE=PATH")
     p.add_argument("--templates-receipt", type=Path, required=True)
     p.add_argument("--addon-zip", type=Path, required=True, help="this platform's addon zip from package_addons.py")
-    p.add_argument("--expect-natives", type=int, default=8)
+    p.add_argument("--expect-natives", type=int, default=6)
     p.add_argument("--map", action="append", metavar="RECEIPT_PREFIX=LOCAL_PREFIX",
                    help="where files named in the receipts are now, e.g. C:/o/ar=/work/win/ar (repeatable)")
     p.add_argument("--stage", required=True)

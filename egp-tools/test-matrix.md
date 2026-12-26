@@ -8,7 +8,7 @@ EGP coordinator. `-List` only reads the registry.
 
 ~~~powershell
 .\egp-tools\run-test-matrix.ps1 -ProjectPath $validationProject
-.\egp-tools\run-test-matrix.ps1 -ProjectPath $validationProject -Case box2d-level,box3d-level -Mode listen,dedicated -Seed 1729 -Repeat 3
+.\egp-tools\run-test-matrix.ps1 -ProjectPath $validationProject -Case physics-api-boundaries,network-impairment -Mode listen,dedicated -Seed 1729 -Repeat 3
 .\egp-tools\run-test-matrix.ps1 -List
 ~~~
 
@@ -21,6 +21,8 @@ EGP coordinator. `-List` only reads the registry.
 The runner takes the UDP port from the server after a successful loopback bind. It retries transient Windows file locks within the case deadline and rejects invalid readiness data. It launches only its own processes and checks that a networked case's port can be rebound after cleanup. Automated runs use headless processes. Opening a scene normally runs its Local fixture and leaves the scene open.
 
 Run `res://tests/index/test_level_index.tscn` as the current scene in the staged project's EGP editor to open the development launcher. It reads the same workspace manifest, opens the selected scene, and disables rows for unavailable optional addons. The launcher leaves the configured game entry point in place.
+
+The matrix includes `physics-api-boundaries` for Jolt 2D and 3D and JoltLN state contracts. The JoltLN loopback rollback scenes run under readiness checks `joltln-2d` and `joltln-3d`.
 
 ## Scenario registration
 

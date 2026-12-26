@@ -1,5 +1,6 @@
 using Godot;
 using Gde;
+using Gde.JoltLN;
 using System;
 using System.Collections.Generic;
 
@@ -18,7 +19,7 @@ public partial class GdeBindingsCheck : Node
         CheckGlaze();
         CheckFastNoise2();
         CheckOpus();
-        CheckBoxPhysics();
+        CheckJoltPhysics();
         GD.Print($"GdeBindingsCheck: {(_failures == 0 ? "PASSED" : "FAILED")} ({_failures} failure(s))");
         GetTree().Quit(_failures == 0 ? 0 : 1);
     }
@@ -151,51 +152,51 @@ public partial class GdeBindingsCheck : Node
         Check("OpusCodec.ErrorString", OpusCodec.ErrorString(0) == "success", OpusCodec.ErrorString(0));
     }
 
-    private void CheckBoxPhysics()
+    private void CheckJoltPhysics()
     {
-        // Box3D native API: library info, a world with a body, id round trips, the dynamic tree
-        using (var box3d = new Box3DNative())
-        {
-            Check("Box3DNative.GetVersion", box3d.GetVersion().ContainsKey("major"));
-            long world = box3d.CreateWorld(box3d.DefaultWorldDef());
-            Check("Box3DNative.CreateWorld", world != 0 && box3d.WorldIsValid(world));
-            long body = box3d.CreateBody(world, box3d.DefaultBodyDef());
-            Check("Box3DNative.CreateBody", body != 0 && box3d.BodyIsValid(body));
-            box3d.BodySetName(body, "probe");
-            Check("Box3DNative.BodySetName / BodyGetName", box3d.BodyGetName(body) == "probe");
-            Check("Box3DNative.WorldIdFromRid on a dead RID", box3d.WorldIdFromRid(new Rid()) == 0);
-            box3d.DestroyBody(body);
-            Check("Box3DNative.DestroyBody", !box3d.BodyIsValid(body));
-            box3d.DestroyWorld(world);
-            Check("Box3DNative.DestroyWorld", !box3d.WorldIsValid(world));
-        }
+        var api2D = JoltLNRollbackApi.GetInstance();
+        var api3D = JoltLNRollbackApi.GetInstance(is3D: true);
+        Check("Jolt 2D rollback binding is available", api2D?.IsAvailable == true);
+        Check("Jolt 3D rollback binding is available", api3D?.IsAvailable == true);
+        if (api2D == null || api3D == null)
+            return;
 
-        using (var tree = new Box3DDynamicTree())
+        var jolt2D = Engine.GetSingleton("JoltPhysicsServer2D");
+        var jolt3D = Engine.GetSingleton("JoltPhysicsServer3D");
+        Rid space2D = PhysicsServer2D.SpaceCreate();
+        Rid body2D = PhysicsServer2D.BodyCreate();
+        Rid space3D = PhysicsServer3D.SpaceCreate();
+        Rid body3D = PhysicsServer3D.BodyCreate();
+        using var shape2D = new RectangleShape2D { Size = new Vector2(2, 2) };
+        using var shape3D = new SphereShape3D { Radius = 0.5f };
+        try
         {
-            Check("Box3DDynamicTree.Create", tree.Create(16) && tree.IsValid);
-            int proxy = tree.CreateProxy(new Aabb(new Vector3(-1, -1, -1), new Vector3(1, 1, 1)), 1, 100);
-            Godot.Collections.Dictionary query = tree.Query(new Aabb(new Vector3(-2, -2, -2), new Vector3(2, 2, 2)), ~0L, false, 8);
-            Check("Box3DDynamicTree.Query finds the proxy", query["hits"].AsGodotArray<Godot.Collections.Dictionary>().Count == 1);
-            tree.Destroy();
-        }
+            PhysicsServer2D.BodyAddShape(body2D, shape2D.GetRid());
+            PhysicsServer3D.BodyAddShape(body3D, shape3D.GetRid());
+            PhysicsServer2D.BodySetSpace(body2D, space2D);
+            PhysicsServer3D.BodySetSpace(body3D, space3D);
+            jolt2D.Call("body_set_user_data", body2D, "2D probe");
+            jolt3D.Call("body_set_user_data", body3D, "3D probe");
+            Check("Jolt 2D body space and user data round-trip",
+                PhysicsServer2D.BodyGetSpace(body2D) == space2D &&
+                jolt2D.Call("body_get_user_data", body2D).AsString() == "2D probe");
+            Check("Jolt 3D body space and user data round-trip",
+                PhysicsServer3D.BodyGetSpace(body3D) == space3D &&
+                jolt3D.Call("body_get_user_data", body3D).AsString() == "3D probe");
 
-        using (var replay = new Box3DReplayPlayer())
-        {
-            Check("Box3DReplayPlayer rejects empty data", !replay.Create(Array.Empty<byte>()) && !replay.IsValid);
+            byte[] image2D = api2D.SpaceSnapshot(space2D);
+            byte[] image3D = api3D.SpaceSnapshot(space3D);
+            Check("Jolt 2D snapshot marshals and restores",
+                image2D.Length > 0 && api2D.SpaceRestore(space2D, image2D));
+            Check("Jolt 3D snapshot marshals and restores",
+                image3D.Length > 0 && api3D.SpaceRestore(space3D, image3D));
         }
-
-        // Box2D native API: library info and a world with a body
-        using (var box2d = new Box2DNative())
+        finally
         {
-            Check("Box2DNative.GetVersion", box2d.GetVersion().ContainsKey("major"));
-            long world = box2d.WorldCreate(box2d.DefaultWorldDef());
-            Check("Box2DNative.WorldCreate", world != 0 && box2d.WorldIsValid(world));
-            long body = box2d.BodyCreate(world, box2d.DefaultBodyDef());
-            Check("Box2DNative.BodyCreate", body != 0 && box2d.BodyIsValid(body));
-            box2d.BodySetName(body, "probe");
-            Check("Box2DNative.BodySetName / BodyGetName", box2d.BodyGetName(body) == "probe");
-            box2d.BodyDestroy(body);
-            box2d.WorldDestroy(world);
+            PhysicsServer2D.FreeRid(body2D);
+            PhysicsServer2D.FreeRid(space2D);
+            PhysicsServer3D.FreeRid(body3D);
+            PhysicsServer3D.FreeRid(space3D);
         }
     }
 }
