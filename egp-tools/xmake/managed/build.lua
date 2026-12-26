@@ -193,7 +193,7 @@ function project(target)
         local sdk_receipt = config.get("egp_managed_bundle_receipt")
         if sdk_receipt then
             local bundled = json.decode(metadata(c, "prepare-bundled-sdk",
-                {"--bundle-receipt", path.absolute(sdk_receipt, workspace), "--editor", runtime_editor}, true))
+                table.join({"--bundle-receipt", path.absolute(sdk_receipt, workspace), "--editor", runtime_editor}, package_args()), true))
             c.out = bundled.out
         end
         target:data_set("egp.managed.consumer_out", c.out)
