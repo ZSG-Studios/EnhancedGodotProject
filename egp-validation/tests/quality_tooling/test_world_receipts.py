@@ -503,16 +503,17 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("fixtures", "authoring_image_conflict_cases.h"),
     )
     EDITOR_COOK_UNITS = (
-        "standalone", "world_runtime", "lifecycle", "type_registry", "component_store",
+        "standalone", "behavior_player", "world_runtime", "lifecycle", "type_registry", "component_store",
         "tag_snapshot", "sparse_tags", "system_graph", "fixed_step", "scheduler",
     )
     EDITOR_COOK_EXTRA_HEADERS = (
-        "component_state", "cooked_scene", "editor_cook_selection", "scene_export_entry",
+        "component_state", "cooked_scene", "editor_cook_selection", "scene_export_entry", "scene_player_launch",
         "physics_participant", "runtime_tag_policy",
     )
     EDITOR_COOK_FIXTURES = (
         "editor_cook_cases", "editor_reversed_cases", "editor_cook_fixture",
-        "cooked_scene_cases", "scene_export_entry_cases",
+        "cooked_scene_cases", "scene_export_entry_cases", "export_launch_cases",
+        "authored_player_cases", "play_restart_cases",
     )
     TRANSITION_HEADERS = (
         *(("world", f"{name}.h") for name in (
@@ -629,7 +630,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             tuple(source.removesuffix(".cpp") for source in EXPECTED["egp-world-editor-input"][0]
                   if source != "editor_input.cpp") + EDITOR_COOK_UNITS,
             ("editor_session", "manipulation", "viewport_controller", "frame_delivery", "multi_edit",
-             "scene_role_play", "editor_cook", "export_entry"),
+             "scene_role_play", "editor_cook", "export_entry", "export_launch", "authored_player", "play_restart"),
             (),
         ),
         "mutations": (
@@ -888,8 +889,6 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 *(("world", f"{name}.h") for name in (*units, *self.EDITOR_COOK_EXTRA_HEADERS)),
                 *(("root", f"{self.FIXTURES}{name}.h") for name in self.EDITOR_COOK_FIXTURES),
             ]
-            position = expected_headers.index(("world", "standalone.h")) + 1
-            expected_headers.insert(position, ("world", "behavior_player.h"))
             self.assertEqual(declared_headers, expected_headers)
             for group, header in declared_headers:
                 relative = self.WORLD + header if group == "world" else header
@@ -1191,7 +1190,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertEqual(body.count(declaration), 1)
             with self.subTest(target=target), self.assertRaises(AssertionError):
                 self.assert_sources(target, body.replace(declaration, "", 1))
-            if target != "session":
+            if target in {"dedicated", "dedicated_lifecycle"}:
                 self.assertNotIn("behavior_player.cpp", body)
 
     def test_session_requires_inspector_provider(self):
@@ -1731,6 +1730,15 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("editor_input",
              'run_suite("export_entry", ::run_scene_export_entry_cases)',
              " && export_entry_passed"),
+            ("editor_input",
+             'run_suite("export_launch", ::run_export_launch_cases)',
+             " && export_launch_passed"),
+            ("editor_input",
+             'run_suite("authored_player", ::run_authored_player_cases)',
+             " && authored_player_passed"),
+            ("editor_input",
+             'run_suite("play_restart", ::run_play_restart_cases)',
+             " && play_restart_passed"),
             ("transition",
              '{ "cell_recovery", ::run_cell_recovery_cases },',
              " && passed"),
@@ -1757,12 +1765,14 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
              " && passed"),
         ):
             driver = self.read(self.driver(target))
-            for fragment in (entry, required_result):
-                self.assertEqual(driver.count(fragment), 1)
+            self.assertEqual(driver.count(entry), 1)
+            operand = re.escape(required_result.strip()).replace(r"\ ", r"\s+")
+            ignored, count = re.subn(rf"\s*{operand}\b", "", driver)
+            self.assertEqual(count, 1, required_result)
             for defect, changed in (
                 ("missing", driver.replace(entry, "", 1)),
                 ("duplicate", driver.replace(entry, f"{entry}\n{entry}", 1)),
-                ("ignored", driver.replace(required_result, "", 1)),
+                ("ignored", ignored),
             ):
                 with self.subTest(target=target, defect=defect), self.assertRaises(AssertionError):
                     self.assert_markers(target, changed)
@@ -1772,6 +1782,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         for entry in (
             *(f'path.join(world, "{unit}.cpp")' for unit in self.EDITOR_COOK_UNITS),
             'path.join(world, "scene_export_entry.h")',
+            'path.join(world, "scene_player_launch.h")',
             *(f'path.join(root, "{self.FIXTURES}{name}.h")' for name in self.EDITOR_COOK_FIXTURES),
         ):
             self.assertEqual(body.count(entry), 1)
@@ -1807,6 +1818,25 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ):
             with self.subTest(defect=defect), self.assertRaises(AssertionError):
                 self.assert_markers("editor_input", changed)
+
+    def test_editor_input_rejects_swapping_or_dropping_final_cases(self):
+        driver = self.read(self.driver("editor_input"))
+        authored = 'run_suite("authored_player", ::run_authored_player_cases)'
+        restart = 'run_suite("play_restart", ::run_play_restart_cases)'
+        self.assertEqual(driver.count(authored), 1)
+        self.assertEqual(driver.count(restart), 1)
+        swapped = driver.replace(authored, "AUTHORED_SUITE", 1).replace(restart, authored, 1)
+        with self.assertRaises(AssertionError):
+            self.assert_markers("editor_input", swapped.replace("AUTHORED_SUITE", restart, 1))
+        shortened = driver
+        for suite in ("play_restart", "authored_player", "export_launch"):
+            binding = f'const bool {suite}_passed = run_suite("{suite}", ::run_{suite}_cases);'
+            operand = f" && {suite}_passed"
+            for old in (binding, operand):
+                self.assertEqual(shortened.count(old), 1)
+                shortened = shortened.replace(old, "", 1)
+            with self.subTest(removed_through=suite), self.assertRaises(AssertionError):
+                self.assert_markers("editor_input", shortened)
 
     def test_editor_cook_and_export_require_nested_checks(self):
         for name, includes, pattern, call in (

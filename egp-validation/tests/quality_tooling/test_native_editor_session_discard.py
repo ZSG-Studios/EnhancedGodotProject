@@ -12,11 +12,14 @@ TARGET = "egp-world-editor-input"
 DRIVER = graph.FIXTURES / "editor_input.cpp"
 SESSION = graph.FIXTURES / "editor_session_cases.h"
 DISCARD = graph.FIXTURES / "authoring_session_discard_cases.h"
-SUITES = "editor_session manipulation viewport_controller frame_delivery multi_edit scene_role_play editor_cook export_entry"
+SUITES = (
+    "editor_session manipulation viewport_controller frame_delivery multi_edit scene_role_play "
+    "editor_cook export_entry export_launch authored_player play_restart"
+)
 ENGINE_STEMS = (
     "world documents document_history field_migration document_migration play_session inspector hierarchy "
     "manipulation query change_set transform presentation viewport_selection viewport_controller editor_session "
-    "multi_edit standalone world_runtime lifecycle type_registry component_store tag_snapshot sparse_tags "
+    "multi_edit standalone behavior_player world_runtime lifecycle type_registry component_store tag_snapshot sparse_tags "
     "system_graph fixed_step scheduler"
 ).split()
 MIGRATIONS = ("field_migration", "document_migration")
@@ -37,15 +40,18 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
         headers = [path.with_suffix(".h") for path in units]
         headers.extend(graph.WORLD / name for name in (
             "component_state.h", "cooked_scene.h", "editor_cook_selection.h", "scene_export_entry.h",
-            "physics_participant.h", "runtime_tag_policy.h", "behavior_player.h",
+            "scene_player_launch.h", "physics_participant.h", "runtime_tag_policy.h",
         ))
         headers.extend(graph.FIXTURES / name for name in (
-            "editor_cook_cases.h", "editor_cook_fixture.h", "cooked_scene_cases.h",
-            "editor_reversed_cases.h", "scene_export_entry_cases.h",
+            "editor_cook_cases.h", "editor_reversed_cases.h", "editor_cook_fixture.h",
+            "cooked_scene_cases.h", "scene_export_entry_cases.h", "export_launch_cases.h",
+            "authored_player_cases.h", "play_restart_cases.h",
         ))
-        self.assertNotRegex(body, r"\badd_deps\s*\(")
-        self.graph.entries(body, "add_headerfiles", headers)
-        return self.graph.entries(body, "add_files", [*units, DRIVER])
+        self.assertNotRegex(body, r"\b(?:add_deps|add_links|add_syslinks|add_packages|includes|import)\s*\(")
+        sources = [*units, DRIVER]
+        self.assertEqual(self.graph.entries(body, "add_files", sources), sources)
+        self.assertEqual(self.graph.entries(body, "add_headerfiles", headers), headers)
+        return sources, headers
 
     def assert_session_wrapper(self, source):
         self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M).count(DISCARD.name), 1)
@@ -60,23 +66,20 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
         self.assertNotEqual(match["session"], match["discard"])
 
     def test_exact_direct_inputs_reach_discard_migration_and_role_play_headers(self):
-        files = self.assert_graph_inputs(self.target_body())
-        self.assertEqual(len(files), 28)
-        headers = self.graph.headers(files)
-        required = {graph.FIXTURES / name for name in (
-            "editor_session_cases.h", "authoring_session_discard_cases.h", "authoring_image_conflict_cases.h",
-            "authoring_snapshot_cases.h", "document_migration_cases.h",
-            "authoring_image_cases.h", "scene_role_play_cases.h", "scene_role_record_cases.h",
-            "editor_cook_cases.h", "editor_cook_fixture.h", "cooked_scene_cases.h",
-            "editor_reversed_cases.h", "scene_export_entry_cases.h",
+        files, declared = self.assert_graph_inputs(self.target_body())
+        self.assertEqual((len(files), len(declared)), (29, 43))
+        transitive = {graph.WORLD / name for name in (
+            "authoring_image.h", "authoring_record.h", "scene_operations.h",
         )}
-        required.update(graph.WORLD / name for name in ("authoring_image.h", "field_migration.h",
-                                                        "document_migration.h", "authoring_record.h"))
-        self.assertEqual(required - headers, set())
-        self.assertIn(graph.WORLD / "editor_cook_selection.h", headers)
-        self.assertIn(graph.WORLD / "scene_export_entry.h", headers)
-        self.assertIn(graph.WORLD / "behavior_player.h", headers)
-        self.assertEqual(len(headers), 54)
+        transitive.update(graph.FIXTURES / name for name in (
+            "authoring_image_cases.h", "authoring_image_conflict_cases.h", "authoring_session_discard_cases.h",
+            "authoring_snapshot_cases.h", "document_migration_cases.h", "editor_session_cases.h",
+            "frame_delivery_cases.h", "manipulation_cases.h", "multi_edit_cases.h", "scene_role_play_cases.h",
+            "scene_role_record_cases.h", "viewport_controller_cases.h",
+        ))
+        reachable = self.graph.headers(files)
+        self.assertEqual(len(reachable), 58)
+        self.assertEqual(reachable, set(declared) | transitive)
         conflict = graph.cpp(graph.FIXTURES / "authoring_image_conflict_cases.h")
         migration = graph.cpp(graph.WORLD / "document_migration.cpp")
         self.assertIn("apply_document_migration(", conflict)
@@ -84,8 +87,10 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
 
     def test_cook_provider_and_api_declaration_are_required(self):
         body = self.target_body()
-        for name in ("standalone.cpp", "behavior_player.h", "editor_cook_selection.h", "scene_export_entry.h",
-                     "editor_reversed_cases.h", "scene_export_entry_cases.h"):
+        for name in ("standalone.cpp", "behavior_player.cpp", "behavior_player.h", "editor_cook_selection.h",
+                     "scene_export_entry.h", "scene_player_launch.h", "editor_reversed_cases.h",
+                     "scene_export_entry_cases.h", "export_launch_cases.h", "authored_player_cases.h",
+                     "play_restart_cases.h"):
             with self.subTest(name=name):
                 base = "root" if name.endswith("_cases.h") else "world"
                 path = (graph.FIXTURES / name).as_posix() if base == "root" else name
@@ -132,9 +137,34 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
                 (f"{call}\n\t{export}", f"{export}\n\t{call}"),
                 (export, ""),
                 (export, export.replace("= run_suite", "= editor_cook_passed && run_suite")),
-                (" && export_entry_passed", ""),
+                ("&&\n\t\t\texport_entry_passed", ""),
             ):
                 with self.subTest(replacement=after):
+                    self.assertEqual(source.count(before), 1)
+                    with self.assertRaises(AssertionError):
+                        contract.assert_aggregate("editor_input", source.replace(before, after, 1))
+
+    def test_launch_and_restart_are_independent_and_mandatory(self):
+        source = graph.source(DRIVER)
+        labels = SUITES.split()[-3:]
+        calls = [f'const bool {name}_passed = run_suite("{name}", ::run_{name}_cases);' for name in labels]
+        entry = 'const bool export_entry_passed = run_suite("export_entry", ::run_scene_export_entry_cases);'
+        replacements = [
+            (f"{first}\n\t{second}", f"{second}\n\t{first}")
+            for first, second in zip([entry, *calls], calls)
+        ]
+        for label, call in zip(labels, calls, strict=True):
+            replacements.extend((
+                (call, ""),
+                (call, f"{call}\n\t{call}"),
+                (call, call.replace("= run_suite", "= export_entry_passed && run_suite")),
+                (f" && {label}_passed", ""),
+            ))
+        contract = contracts.WorldDriverContractTests()
+        with patch.dict(contracts.SUITES, editor_input=tuple(SUITES.split())):
+            contract.assert_aggregate("editor_input", source)
+            for before, after in replacements:
+                with self.subTest(before=before, after=after):
                     self.assertEqual(source.count(before), 1)
                     with self.assertRaises(AssertionError):
                         contract.assert_aggregate("editor_input", source.replace(before, after, 1))

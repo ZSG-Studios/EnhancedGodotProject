@@ -42,8 +42,12 @@ class SceneExportEntryCaseTests(unittest.TestCase):
 
     def test_a_and_b_use_distinct_issued_products_after_real_edit(self):
         def verify(source):
+            self.assertEqual(body(source, "struct SavedEdit"), compact("""
+                AuthoringImage image;
+                std::size_t field_limit = 0;
+            """))
             require_order(
-                body(source, "inline std::optional<SceneExportEntry> export_edit()"),
+                body(source, "inline std::optional<SceneExportEntry> export_edit(SavedEdit *saved = nullptr)"),
                 """const auto before = request(editor->history());
                 const auto a = pick_and_export_entry(*editor, first, fixture::actor_ray(fixture::pose_a), before);
                 const auto actor = fixture::selected_actor(*editor, fixture::pose_a);
@@ -65,8 +69,13 @@ class SceneExportEntryCaseTests(unittest.TestCase):
                     b->get()->draft_revision != frame->draft_revision ||
                     !fixture::matches_product(b->get()->product, fixture::pose_b) ||
                     !a->matches(a->get()->product, roles) || b->matches(a->get()->product, roles) ||
-                    a->matches(b->get()->product, roles) || !check_variants(editor->history(), *b)) { return {}; }
-                return *b;""",
+                    a->matches(b->get()->product, roles) || !check_variants(editor->history(), *b)) { return {}; }""",
+                """if (saved) {
+                    auto image = encode_authoring(editor->history());
+                    if (!image || image->revision != b->get()->draft_revision) { return {}; }
+                    *saved = { std::move(*image), editor->history().retained_field_limit() };
+                }""",
+                "return *b;",
             )
 
         self.check_mutations(
@@ -84,6 +93,14 @@ class SceneExportEntryCaseTests(unittest.TestCase):
             ("|| a->matches(b->get()->product, roles)", ""),
             ("!check_variants(editor->history(), *b)", "false"),
             ("return *b;", "return *a;"),
+            ("AuthoringImage image;", "const AuthoringImage &image;"),
+            ("SavedEdit *saved = nullptr", "SavedEdit *saved"),
+            ("if (saved) {", "if (true) {"),
+            ("auto image = encode_authoring(editor->history());", "auto image = std::optional<AuthoringImage>{};"),
+            ("|| image->revision != b->get()->draft_revision", ""),
+            ("image->revision != b->get()->draft_revision", "image->revision != a->get()->draft_revision"),
+            ("*saved = { std::move(*image), editor->history().retained_field_limit() };", ""),
+            ("std::move(*image), editor->history().retained_field_limit()", "std::move(*image), 0"),
         )
 
     def test_equal_recook_and_changed_task_order_are_independent_refusals(self):
@@ -210,15 +227,17 @@ class SceneExportEntryCaseTests(unittest.TestCase):
         def verify_driver(source):
             self.assertIn(compact('#include "scene_export_entry_cases.h"'), source)
             main = body(source, "int main()")
-            self.assertEqual(main.count("run_suite("), 8)
-            require_order(
-                main,
-                'const bool editor_cook_passed = run_suite("editor_cook", ::run_editor_cook_cases);',
-                'const bool export_entry_passed = run_suite("export_entry", ::run_scene_export_entry_cases);',
-                """return editor_session_passed && manipulation_passed && viewport_controller_passed &&
-                   frame_delivery_passed && multi_edit_passed && scene_role_play_passed &&
-                   editor_cook_passed && export_entry_passed ? EXIT_SUCCESS : EXIT_FAILURE;""",
-            )
+            call = compact('const bool export_entry_passed = run_suite("export_entry", ::run_scene_export_entry_cases);')
+            self.assertEqual(main.count(call), 1)
+            before, after = main.split(call)
+            self.assertEqual(before.count("run_suite("), 7)
+            self.assertTrue(before.endswith(compact(
+                'const bool editor_cook_passed = run_suite("editor_cook", ::run_editor_cook_cases);'
+            )))
+            required_results = compact("""return editor_session_passed && manipulation_passed &&
+                viewport_controller_passed && frame_delivery_passed && multi_edit_passed &&
+                scene_role_play_passed && editor_cook_passed && export_entry_passed""")
+            self.assertRegex(after, re.escape(required_results) + r"(?:&&\w+)*\?EXIT_SUCCESS:EXIT_FAILURE;$")
 
         self.check_mutations(
             NATIVE / "editor_input.cpp", verify_driver,
@@ -228,6 +247,10 @@ class SceneExportEntryCaseTests(unittest.TestCase):
             ('= run_suite("export_entry", ::run_scene_export_entry_cases)',
              '= editor_cook_passed && run_suite("export_entry", ::run_scene_export_entry_cases)'),
             ("&& export_entry_passed", ""),
+            ("&& export_entry_passed", "|| export_entry_passed"),
+            ('const bool export_entry_passed = run_suite("export_entry", ::run_scene_export_entry_cases);',
+             'run_suite("extra", ::run_editor_cook_cases); '
+             'const bool export_entry_passed = run_suite("export_entry", ::run_scene_export_entry_cases);'),
         )
 
 

@@ -98,7 +98,12 @@ inline bool check_variants(const History &history, const SceneExportEntry &entry
 			empty->matches(empty->get()->product, roles);
 }
 
-inline std::optional<SceneExportEntry> export_edit() {
+struct SavedEdit {
+	AuthoringImage image;
+	std::size_t field_limit = 0;
+};
+
+inline std::optional<SceneExportEntry> export_edit(SavedEdit *saved = nullptr) {
 	auto editor = fixture::make_editor();
 	if (!editor) {
 		return {};
@@ -136,6 +141,13 @@ inline std::optional<SceneExportEntry> export_edit() {
 			!a->matches(a->get()->product, roles) || b->matches(a->get()->product, roles) ||
 			a->matches(b->get()->product, roles) || !check_variants(editor->history(), *b)) {
 		return {};
+	}
+	if (saved) {
+		auto image = encode_authoring(editor->history());
+		if (!image || image->revision != b->get()->draft_revision) {
+			return {};
+		}
+		*saved = { std::move(*image), editor->history().retained_field_limit() };
 	}
 	return *b;
 }

@@ -29,6 +29,7 @@ target("egp-world-editor-input")
         path.join(world, "editor_session.cpp"),
         path.join(world, "multi_edit.cpp"),
         path.join(world, "standalone.cpp"),
+        path.join(world, "behavior_player.cpp"),
         path.join(world, "world_runtime.cpp"),
         path.join(world, "lifecycle.cpp"),
         path.join(world, "type_registry.cpp"),
@@ -72,13 +73,17 @@ target("egp-world-editor-input")
         path.join(world, "cooked_scene.h"),
         path.join(world, "editor_cook_selection.h"),
         path.join(world, "scene_export_entry.h"),
+        path.join(world, "scene_player_launch.h"),
         path.join(world, "physics_participant.h"),
         path.join(world, "runtime_tag_policy.h"),
         path.join(root, "egp-validation/tests/native_world/editor_cook_cases.h"),
         path.join(root, "egp-validation/tests/native_world/editor_reversed_cases.h"),
         path.join(root, "egp-validation/tests/native_world/editor_cook_fixture.h"),
         path.join(root, "egp-validation/tests/native_world/cooked_scene_cases.h"),
-        path.join(root, "egp-validation/tests/native_world/scene_export_entry_cases.h"))
+        path.join(root, "egp-validation/tests/native_world/scene_export_entry_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/export_launch_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/authored_player_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/play_restart_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

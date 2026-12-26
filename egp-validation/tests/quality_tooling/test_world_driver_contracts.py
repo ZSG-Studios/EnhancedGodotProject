@@ -16,7 +16,7 @@ SUITES.setdefault("continuity", ("survival", "level", "restore_clock", "hierarch
 # Require the editor-input additions while the xmake inventory is updated independently.
 SUITES["editor_input"] = (
     "editor_session", "manipulation", "viewport_controller", "frame_delivery", "multi_edit", "scene_role_play",
-    "editor_cook", "export_entry",
+    "editor_cook", "export_entry", "export_launch", "authored_player", "play_restart",
 )
 CASE_STEMS = {"export_entry": "scene_export_entry"}
 TRANSITION_SUITES = (
@@ -1303,6 +1303,9 @@ class WorldDriverContractTests(unittest.TestCase):
             ("editor_input", "multi_edit", "scene_role_play"),
             ("editor_input", "scene_role_play", "editor_cook"),
             ("editor_input", "editor_cook", "export_entry"),
+            ("editor_input", "export_entry", "export_launch"),
+            ("editor_input", "export_launch", "authored_player"),
+            ("editor_input", "authored_player", "play_restart"),
             ("transition", "restored_transfer", "cell_recovery"),
         ):
             with self.subTest(driver=driver):
@@ -1321,13 +1324,23 @@ class WorldDriverContractTests(unittest.TestCase):
                 if driver == "transition":
                     first, second = (f'{{ "{suite}", ::run_{suite}_cases }},' for suite in (previous, added))
                 else:
-                    first = f'run_suite("{previous}", ::run_{previous}_cases)'
+                    previous_stem = CASE_STEMS.get(previous, previous)
+                    first = f'run_suite("{previous}", ::run_{previous_stem}_cases)'
                     second = f'run_suite("{added}", ::run_{stem}_cases)'
                 self.assertEqual(code.count(first), 1)
                 self.assertEqual(code.count(second), 1)
                 swapped = code.replace(first, "PREVIOUS_SUITE", 1).replace(second, first, 1)
                 with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
                     self.assert_aggregate(driver, swapped.replace("PREVIOUS_SUITE", second, 1))
+
+                if driver == "editor_input":
+                    masked, count = re.subn(rf"&&\s+{added}_passed\b", "", code)
+                    self.assertEqual(count, 1)
+                    with self.assertRaisesRegex(AssertionError, "main control flow"):
+                        self.assert_aggregate(driver, masked)
+                    skipped = code.replace(second, f"{previous}_passed && {second}", 1)
+                    with self.assertRaisesRegex(AssertionError, "main control flow"):
+                        self.assert_aggregate(driver, skipped)
 
     def test_editor_cook_wrapper_propagates_its_fixture_failure(self):
         fixture = graph.cpp(graph.FIXTURES / "editor_cook_cases.h")
@@ -1360,6 +1373,39 @@ class WorldDriverContractTests(unittest.TestCase):
             }
             return true;
         """)
+
+    def test_editor_launch_player_and_restart_wrappers_propagate_failure(self):
+        for name, expected in (
+            ("export_launch", r"""
+                if (!egp::native_world_test::export_launch_cases::run()) {
+                    std::cerr << "native_world export launch: reopened Play or retained entry mismatch\n";
+                    return false;
+                }
+                return true;
+            """),
+            ("authored_player", r"""
+                if (!egp::native_world_test::authored_player_cases::run()) {
+                    std::cerr << "native_world authored player: issued pick or independent session mismatch\n";
+                    return false;
+                }
+                return true;
+            """),
+            ("play_restart", "return egp::native_world_test::play_restart_cases::stale_cancel_preserves_edited_restart();"),
+        ):
+            with self.subTest(suite=name):
+                fixture = graph.cpp(graph.FIXTURES / f"{name}_cases.h")
+                wrapper = f"run_{name}_cases"
+                self.assert_body(fixture, wrapper, expected)
+                functions = graph.NativeWorldGraphTests()
+                actual = functions.function(fixture, wrapper)
+                if name == "play_restart":
+                    altered = actual.replace("return egp::", "return !egp::", 1)
+                else:
+                    self.assertEqual(actual.count("return false;"), 1)
+                    altered = actual.replace("return false;", "return true;", 1)
+                self.assertEqual(fixture.count(actual), 1)
+                with self.assertRaisesRegex(AssertionError, f"{wrapper} control flow"):
+                    self.assert_body(fixture.replace(actual, altered, 1), wrapper, expected)
 
     def test_editor_cook_requires_reversed_order_refusal_inside_its_result(self):
         fixture = graph.cpp(graph.FIXTURES / "editor_cook_cases.h")
@@ -1456,6 +1502,9 @@ class WorldDriverContractTests(unittest.TestCase):
             ("editor_input", 'const bool scene_role_play_passed = run_suite("scene_role_play", ::run_scene_role_play_cases);'),
             ("editor_input", 'const bool editor_cook_passed = run_suite("editor_cook", ::run_editor_cook_cases);'),
             ("editor_input", 'const bool export_entry_passed = run_suite("export_entry", ::run_scene_export_entry_cases);'),
+            ("editor_input", 'const bool export_launch_passed = run_suite("export_launch", ::run_export_launch_cases);'),
+            ("editor_input", 'const bool authored_player_passed = run_suite("authored_player", ::run_authored_player_cases);'),
+            ("editor_input", 'const bool play_restart_passed = run_suite("play_restart", ::run_play_restart_cases);'),
             ("transition", '{ "reservation", ::run_reservation_cases },'),
             ("transition", '{ "restored_transfer", ::run_restored_transfer_cases },'),
             ("transition", '{ "cell_recovery", ::run_cell_recovery_cases },'),
@@ -1547,7 +1596,7 @@ class WorldDriverContractTests(unittest.TestCase):
             ("editor_input", "frame_delivery_passed && multi_edit_passed", "frame_delivery_passed"),
             ("editor_input", " && scene_role_play_passed", ""),
             ("editor_input", " && editor_cook_passed", ""),
-            ("editor_input", " && export_entry_passed", ""),
+            ("editor_input", "export_entry_passed && export_launch_passed", "export_launch_passed"),
             (
                 "editor_input", '= run_suite("export_entry", ::run_scene_export_entry_cases);',
                 '= editor_cook_passed && run_suite("export_entry", ::run_scene_export_entry_cases);',

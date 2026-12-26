@@ -59,8 +59,10 @@ LATER = (
      "world documents document_history field_migration document_migration play_session inspector hierarchy "
      "manipulation query change_set transform "
      "presentation viewport_selection viewport_controller editor_session multi_edit "
-     "standalone world_runtime lifecycle type_registry component_store tag_snapshot sparse_tags system_graph fixed_step scheduler",
-     "editor_session manipulation viewport_controller frame_delivery multi_edit scene_role_play editor_cook export_entry"),
+     "standalone behavior_player world_runtime lifecycle type_registry component_store tag_snapshot sparse_tags "
+     "system_graph fixed_step scheduler",
+     "editor_session manipulation viewport_controller frame_delivery multi_edit scene_role_play editor_cook export_entry "
+     "export_launch authored_player play_restart"),
     ("mutations", "mutations",
      CHANGE_STREAM + " world documents document_history inspector structural_batch timers scene_operations",
      "structural timer change_stream scene_operation scene_role_deletion"),
@@ -138,10 +140,12 @@ EXTRA_HEADERS = {
     "runtime": (FIXTURES / "live_participant_cases.h",),
     "editor_input": (
         WORLD / "component_state.h", WORLD / "cooked_scene.h", WORLD / "editor_cook_selection.h",
-        WORLD / "scene_export_entry.h", WORLD / "physics_participant.h", WORLD / "runtime_tag_policy.h",
+        WORLD / "scene_export_entry.h", WORLD / "scene_player_launch.h",
+        WORLD / "physics_participant.h", WORLD / "runtime_tag_policy.h",
         FIXTURES / "editor_cook_cases.h", FIXTURES / "editor_reversed_cases.h",
         FIXTURES / "editor_cook_fixture.h", FIXTURES / "cooked_scene_cases.h",
-        FIXTURES / "scene_export_entry_cases.h",
+        FIXTURES / "scene_export_entry_cases.h", FIXTURES / "export_launch_cases.h",
+        FIXTURES / "authored_player_cases.h", FIXTURES / "play_restart_cases.h",
     ),
     "continuity": (WORLD / "cell_resume.h",),
     "transition": (WORLD / "cell_resume.h", FIXTURES / "restored_transfer_cases.h",
@@ -507,7 +511,7 @@ class NativeWorldGraphTests(unittest.TestCase):
         if suffix == "runtime":
             self.assertEqual(files, expected_files, "incorrect Runtime source order")
         declared = [path.with_suffix(".h") for path in implementations]
-        behavior_metadata_targets = {"dedicated", "dedicated_lifecycle", "editor_input"}
+        behavior_metadata_targets = {"dedicated", "dedicated_lifecycle"}
         if suffix in behavior_metadata_targets:
             after_standalone = declared.index(WORLD / "standalone.h") + 1
             declared.insert(after_standalone, WORLD / "behavior_player.h")
@@ -673,6 +677,9 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("editor_input", "editor_cook_fixture.h"),
             ("editor_input", "editor_reversed_cases.h"),
             ("editor_input", "scene_export_entry_cases.h"),
+            ("editor_input", "export_launch_cases.h"),
+            ("editor_input", "authored_player_cases.h"),
+            ("editor_input", "play_restart_cases.h"),
             ("transition", "cell_resume_cases.h"),
             ("transition", "cell_move_owner_cases.h"),
             ("transition", "cell_save_proposal_cases.h"),

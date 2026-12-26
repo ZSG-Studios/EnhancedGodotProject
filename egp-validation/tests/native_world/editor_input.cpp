@@ -6,6 +6,9 @@
 #include "scene_role_play_cases.h"
 #include "editor_cook_cases.h"
 #include "scene_export_entry_cases.h"
+#include "export_launch_cases.h"
+#include "authored_player_cases.h"
+#include "play_restart_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -34,9 +37,13 @@ int main() {
 	const bool scene_role_play_passed = run_suite("scene_role_play", ::run_scene_role_play_cases);
 	const bool editor_cook_passed = run_suite("editor_cook", ::run_editor_cook_cases);
 	const bool export_entry_passed = run_suite("export_entry", ::run_scene_export_entry_cases);
+	const bool export_launch_passed = run_suite("export_launch", ::run_export_launch_cases);
+	const bool authored_player_passed = run_suite("authored_player", ::run_authored_player_cases);
+	const bool play_restart_passed = run_suite("play_restart", ::run_play_restart_cases);
 
 	return editor_session_passed && manipulation_passed && viewport_controller_passed &&
-			frame_delivery_passed && multi_edit_passed && scene_role_play_passed && editor_cook_passed && export_entry_passed
+			frame_delivery_passed && multi_edit_passed && scene_role_play_passed && editor_cook_passed &&
+			export_entry_passed && export_launch_passed && authored_player_passed && play_restart_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }
