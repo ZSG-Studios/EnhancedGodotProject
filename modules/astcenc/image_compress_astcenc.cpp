@@ -130,7 +130,7 @@ void _compress_astc(Image *r_img, Image::UsedChannels p_channels, Image::Compres
 	// Context allocation.
 	astcenc_context *context;
 	const unsigned int thread_count = 1; // Godot compresses multiple images each on a thread, which is more efficient for large amount of images imported.
-	status = astcenc_context_alloc(&config, thread_count, &context);
+	status = astcenc_context_alloc(&config, thread_count, &context, nullptr);
 	ERR_FAIL_COND_MSG(status != ASTCENC_SUCCESS,
 			vformat("astcenc: Context allocation failed: %s.", astcenc_get_error_string(status)));
 
@@ -152,7 +152,7 @@ void _compress_astc(Image *r_img, Image::UsedChannels p_channels, Image::Compres
 		}
 
 		// Compress image.
-		astcenc_image image;
+		astcenc_image image = {};
 		image.dim_x = src_mip_w;
 		image.dim_y = src_mip_h;
 		image.dim_z = 1;
@@ -253,7 +253,7 @@ void _decompress_astc(Image *r_img) {
 	astcenc_context *context = nullptr;
 	const unsigned int thread_count = 1;
 
-	status = astcenc_context_alloc(&config, thread_count, &context);
+	status = astcenc_context_alloc(&config, thread_count, &context, nullptr);
 	ERR_FAIL_COND_MSG(status != ASTCENC_SUCCESS,
 			vformat("astcenc: Context allocation failed: %s.", astcenc_get_error_string(status)));
 
@@ -287,7 +287,7 @@ void _decompress_astc(Image *r_img) {
 		const int64_t dst_ofs = Image::get_image_mipmap_offset_and_dimensions(width, height, target_format, i, dst_mip_w, dst_mip_h);
 		uint8_t *dest_mip_write = &dest_write[dst_ofs];
 
-		astcenc_image image;
+		astcenc_image image = {};
 		image.dim_x = dst_mip_w;
 		image.dim_y = dst_mip_h;
 		image.dim_z = 1;
