@@ -2,6 +2,8 @@
 
 from hashlib import sha256
 import json
+from pathlib import Path
+import re
 import unittest
 
 from world_receipts import compare_target
@@ -420,6 +422,132 @@ class WorldReceiptsTest(unittest.TestCase):
                 result = compare_target(receipt["target"], NEW, observed_raw, observed_identity)
                 self.assertIn(reason, result["differences"])
 
+
+
+class NewWorldReceiptSourceTest(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parents[3]
+    WORLD = "egp-engine/core/egp_world/"
+    FIXTURES = "egp-validation/tests/native_world/"
+    CONTRACTS = {
+        "mutations": (
+            (
+                "world", "fixed_step", "query", "change_set", "documents",
+                "document_history", "inspector", "structural_batch", "timers",
+                "change_stream", "state_delta", "checkpoint", "component_snapshot",
+                "component_store", "type_registry", "scene_operations",
+            ),
+            ("structural", "timer", "change_stream", "scene_operation"),
+            (),
+        ),
+        "observers": (
+            (
+                "read_frame", "component_store", "type_registry", "fixed_step",
+                "checkpoint", "component_snapshot", "system_graph", "world_runtime",
+                "lifecycle", "change_stream", "state_delta", "change_set", "query",
+            ),
+            ("read_frame", "component_validation", "change_stream"),
+            ("world", "scheduler"),
+        ),
+    }
+    ENTRY = r'path\.join\((world|root),\s*"([^"\r\n]+\.cpp)"\)'
+
+    def read(self, relative):
+        return (self.ROOT / relative).read_text(encoding="utf-8")
+
+    def graph(self, suffix):
+        return self.read(f"egp-tools/xmake/native_world_{suffix}.lua")
+
+    def target(self, graph, name):
+        bodies = re.findall(
+            rf'^target\("{re.escape(name)}"\)\s*\n(.*?)^target_end\(\)',
+            graph,
+            re.MULTILINE | re.DOTALL,
+        )
+        self.assertEqual(len(bodies), 1, name)
+        return bodies[0]
+
+    def compiled_paths(self, body):
+        # Match actual add_files calls. Existence guards can repeat these paths.
+        lists = re.findall(
+            rf'^\s*add_files\(\s*({self.ENTRY}(?:\s*,\s*{self.ENTRY})*\s*,?)\s*\)',
+            body,
+            re.MULTILINE,
+        )
+        self.assertEqual(len(lists), len(re.findall(r"^\s*add_files\(", body, re.MULTILINE)))
+        self.assertTrue(lists)
+        return [
+            (self.WORLD if base == "world" else "") + relative
+            for entries, *_ in lists
+            for base, relative in re.findall(self.ENTRY, entries)
+        ]
+
+    def assert_sources(self, suffix, body):
+        units, _, inherited = self.CONTRACTS[suffix]
+        self.assertEqual(
+            re.findall(r'^\s*add_deps\("([^"]+)"\)', body, re.MULTILINE),
+            ["egp-world"] if inherited else [],
+        )
+        sources = self.compiled_paths(body)
+        expected = [f"{self.WORLD}{unit}.cpp" for unit in units]
+        expected.append(f"{self.FIXTURES}{suffix}.cpp")
+        if inherited:
+            archive = self.target(self.read("egp-tools/xmake/native_world.lua"), "egp-world")
+            sources.extend(self.compiled_paths(archive))
+            expected.extend(f"{self.WORLD}{unit}.cpp" for unit in inherited)
+        self.assertCountEqual(sources, expected)
+        for source in sources:
+            self.assertTrue((self.ROOT / source).is_file(), source)
+
+    def assert_markers(self, suffix, driver):
+        _, suites, _ = self.CONTRACTS[suffix]
+        prefixes = re.findall(r'std::cout\s*<<\s*"([^"]+)"\s*<<\s*name\s*<<\s*": "', driver)
+        self.assertEqual(prefixes, [f"native_world_{suffix}: "])
+        self.assertIn('passed ? "PASS" : "FAIL"', driver)
+        actual = re.findall(r'\brun_suite\("([^"]+)",\s*::run_([a-z_]+)_cases\)', driver)
+        self.assertEqual(actual, [(suite, suite) for suite in suites])
+        return [f"{prefixes[0]}{label}: PASS" for label, _ in actual]
+
+    def test_new_targets_exact_compile_paths(self):
+        for suffix in self.CONTRACTS:
+            with self.subTest(target=suffix):
+                self.assert_sources(suffix, self.target(self.graph(suffix), f"egp-world-{suffix}"))
+
+    def test_new_targets_exact_ordered_pass_markers(self):
+        for suffix, (_, suites, _) in self.CONTRACTS.items():
+            with self.subTest(target=suffix):
+                driver = self.read(f"{self.FIXTURES}{suffix}.cpp")
+                self.assertEqual(
+                    self.assert_markers(suffix, driver),
+                    [f"native_world_{suffix}: {suite}: PASS" for suite in suites],
+                )
+
+    def test_compile_paths_ignore_load_guards(self):
+        body = self.target(self.graph("mutations"), "egp-world-mutations")
+        guard = 'on_load(function ()\n    assert(os.isfile(path.join(world, "world.cpp")))\nend)\n'
+        self.assert_sources("mutations", body + guard)
+
+    def test_new_targets_reject_missing_duplicate_or_relocated_sources(self):
+        for suffix, (units, _, _) in self.CONTRACTS.items():
+            body = self.target(self.graph(suffix), f"egp-world-{suffix}")
+            entry = f'path.join(world, "{units[0]}.cpp"),'
+            self.assertEqual(body.count(entry), 1)
+            for replacement in ("", f"{entry}\n{entry}", f'path.join(root, "{units[0]}.cpp"),'):
+                with self.subTest(target=suffix, replacement=replacement), self.assertRaises(AssertionError):
+                    self.assert_sources(suffix, body.replace(entry, replacement, 1))
+
+    def test_new_targets_reject_missing_duplicate_or_reordered_markers(self):
+        for suffix, (_, suites, _) in self.CONTRACTS.items():
+            driver = self.read(f"{self.FIXTURES}{suffix}.cpp")
+            first = f'run_suite("{suites[0]}", ::run_{suites[0]}_cases)'
+            second = f'run_suite("{suites[1]}", ::run_{suites[1]}_cases)'
+            reordered = driver.replace(first, "FIRST_SUITE", 1).replace(second, first, 1).replace("FIRST_SUITE", second, 1)
+            for label, changed in (
+                ("missing", driver.replace(first, "", 1)),
+                ("duplicate", driver.replace(first, f"{first};\n{first}", 1)),
+                ("reordered", reordered),
+            ):
+                with self.subTest(target=suffix, defect=label), self.assertRaises(AssertionError):
+                    self.assert_markers(suffix, changed)
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,6 +15,9 @@ SUITES = {
 SUITES.setdefault("continuity", ("survival", "level", "restore_clock", "hierarchy", "viewport"))
 # Require the editor-input additions while the xmake inventory is updated independently.
 SUITES["editor_input"] = ("editor_session", "manipulation", "viewport_controller", "frame_delivery", "multi_edit")
+# Verify both new drivers before their graphs are integrated.
+SUITES["mutations"] = ("structural", "timer", "change_stream", "scene_operation")
+SUITES["observers"] = ("read_frame", "component_validation", "change_stream")
 TABLE_DRIVERS = {"systems", "authoring", "continuity", "transition"}
 
 
@@ -43,6 +46,12 @@ class WorldDriverContractTests(unittest.TestCase):
             for name, call, item, function in re.findall(graph.SUITE_CALL, code)
         ]
         self.assertEqual(found, [(name, f"run_{name}_cases") for name in suites], "mandatory suite entries")
+        includes = re.findall(graph.CPP_INCLUDE, code, re.M)
+        self.assertCountEqual(
+            [path for path in includes if path.endswith("_cases.h")],
+            [f"{name}_cases.h" for name in suites],
+            "mandatory suite headers",
+        )
         prefix = f'"native_world_{driver}: "'
         if driver in TABLE_DRIVERS:
             table = re.search(r"constexpr Suite suites\[\]\s*=\s*\{(.*?)\};", code, re.S)
@@ -121,6 +130,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("editor_input", 'const bool frame_delivery_passed = run_suite("frame_delivery", ::run_frame_delivery_cases);'),
             ("editor_input", 'const bool multi_edit_passed = run_suite("multi_edit", ::run_multi_edit_cases);'),
             ("transition", '{ "reservation", ::run_reservation_cases },'),
+            ("mutations", 'const bool structural_passed = run_suite("structural", ::run_structural_cases);'),
+            ("observers", 'const bool read_frame_passed = run_suite("read_frame", ::run_read_frame_cases);'),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")
             self.assertIn(entry, original)
@@ -135,6 +146,18 @@ class WorldDriverContractTests(unittest.TestCase):
                     with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
                         self.assert_aggregate(driver, original.replace(entry, change, 1))
 
+    def test_mutations_and_observers_require_suite_headers(self):
+        for driver, header in (
+            ("mutations", "scene_operation_cases.h"),
+            ("observers", "component_validation_cases.h"),
+        ):
+            original = graph.source(graph.FIXTURES / f"{driver}.cpp")
+            include = f'#include "{header}"'
+            self.assertIn(include, original)
+            with self.subTest(driver=driver):
+                with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
+                    self.assert_aggregate(driver, original.replace(include, f"// {include}", 1))
+
     def test_false_exception_and_skip_controls_fail(self):
         for driver, before, after in (
             ("session", "return false;", "return true;"),
@@ -145,6 +168,9 @@ class WorldDriverContractTests(unittest.TestCase):
             ("transition", "all_passed = all_passed && passed;", "all_passed = passed;"),
             ("editor_input", "frame_delivery_passed && multi_edit_passed", "frame_delivery_passed"),
             ("editor_input", "std::cerr <<", "std::cout <<"),
+            ("mutations", "change_stream_passed && scene_operation_passed", "scene_operation_passed"),
+            ("observers", "return false;", "return true;"),
+            ("observers", "native_world_observers: ", "native_world_mutations: "),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")
             self.assertIn(before, original)

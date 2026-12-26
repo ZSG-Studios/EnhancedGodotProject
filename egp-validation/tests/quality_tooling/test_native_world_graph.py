@@ -23,6 +23,7 @@ BASE = "world scheduler"
 EXTENDED = BASE + " type_registry query lifecycle"
 SYSTEMS = EXTENDED + " component_store change_set documents transform fixed_step system_graph"
 RUNTIME = SYSTEMS + " world_runtime component_snapshot document_history presentation"
+CHANGE_STREAM = "fixed_step query change_set change_stream state_delta checkpoint component_snapshot component_store type_registry"
 
 # The required targets have already been wired into the standalone root.
 # Each row names the graph suffix, driver, engine implementation stems and ordered suites.
@@ -51,6 +52,12 @@ LATER = (
      "world documents document_history play_session inspector hierarchy manipulation query change_set transform "
      "presentation viewport_selection viewport_controller editor_session multi_edit",
      "editor_session manipulation viewport_controller frame_delivery multi_edit"),
+    ("mutations", "mutations",
+     CHANGE_STREAM + " world documents document_history inspector structural_batch timers scene_operations",
+     "structural timer change_stream scene_operation"),
+    ("observers", "observers",
+     CHANGE_STREAM + " read_frame system_graph world_runtime lifecycle",
+     "read_frame component_validation change_stream"),
 )
 LUA_ENTRY = r'path\.join\((world|root),\s*"([^"]+)"\)'
 LUA_TARGET = r'^target\("([^"]+)"\)\s*\n(.*?)^target_end\(\)'
@@ -214,11 +221,16 @@ class NativeWorldGraphTests(unittest.TestCase):
         driver_path = (WORLD if suffix == "dedicated" else FIXTURES) / f"{driver}.cpp"
         implementations = [WORLD / f"{unit}.cpp" for unit in units.split()]
         self.assertRegex(body, r'\bset_kind\("binary"\)')
+        if suffix in {"mutations", "observers"}:
+            self.assertEqual(re.findall(r"\bset_default\s*\(\s*(\w+)\s*\)", body), ["false"],
+                             f"{target_name(suffix)} must stay non-default")
         files = self.entries(body, "add_files", [*implementations, driver_path])
         declared = [path.with_suffix(".h") for path in implementations]
         self.entries(body, "add_headerfiles", declared)
-        self.assertEqual(re.findall(r'\badd_deps\("([^"]+)"\)', body),
-                         ["egp-world"] if inherited else [])
+        dependencies = re.findall(r'\badd_deps\s*\(\s*"([^"]+)"\s*\)', body)
+        self.assertEqual(len(dependencies), len(re.findall(r"\badd_deps\s*\(", body)),
+                         "expected literal standalone archive dependency")
+        self.assertEqual(dependencies, ["egp-world"] if inherited else [])
         headers = self.headers([*files, *inherited])
         self.assertTrue(set(declared) <= headers)
         for implementation in [*implementations, *inherited]:
@@ -248,7 +260,8 @@ class NativeWorldGraphTests(unittest.TestCase):
         for row in LATER:
             name = target_name(row[0])
             with self.subTest(target=name):
-                self.binary(row, self.targets(row[0], [name])[name])
+                inherited = [WORLD / f"{unit}.cpp" for unit in BASE.split()] if row[0] == "observers" else []
+                self.binary(row, self.targets(row[0], [name])[name], inherited)
                 if graph(row[0]) not in included:
                     print(f"{name}: source closure checked, pending standalone root include", flush=True)
 
