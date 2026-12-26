@@ -36,6 +36,9 @@
 #include "servers/rendering/renderer_rd/renderer_compositor_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/material_storage.h"
 
+#if defined(TESTS_ENABLED) && defined(EGP_VALIDATE_FORWARD_SHADOW_LABELS)
+#include <string_view>
+#endif
 using namespace RendererSceneRenderImplementation;
 
 void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
@@ -275,7 +278,41 @@ Pair<ShaderRD *, RID> SceneShaderForwardClustered::ShaderData::get_native_shader
 	}
 }
 
+#if defined(TESTS_ENABLED) && defined(EGP_VALIDATE_FORWARD_SHADOW_LABELS)
+// Only the isolated generator may stamp this capability on the shader class.
+// Stock generated headers have no such member and keep the original table.
+template <typename T>
+static constexpr auto has_receiver_label_source(int) -> decltype(T::EGP_RECEIVER_LABEL_ABI == 1 && std::string_view(T::EGP_RECEIVER_LABEL_SHA256).size() == 64) {
+	return T::EGP_RECEIVER_LABEL_ABI == 1 &&
+			std::string_view(T::EGP_RECEIVER_LABEL_SHA256) == "c669840b98409eda8eea229e004cf09a8bba5ce6dbd97df9755cfdd2e1e142c7";
+}
+
+template <typename T>
+static constexpr bool has_receiver_label_source(...) {
+	return false;
+}
+
+static constexpr bool receiver_label_source = has_receiver_label_source<SceneForwardClusteredShaderRD>(0);
+
+bool SceneShaderForwardClustered::ShaderData::receiver_label_available() {
+	const auto *owner = SceneShaderForwardClustered::singleton;
+	return receiver_label_source && owner && owner->shader.get_variant_count() == VERTEX_INPUT_MASKS_SIZE &&
+			owner->shader.is_variant_enabled(RECEIVER_LABEL_VERSION);
+}
+#endif
 uint16_t SceneShaderForwardClustered::ShaderData::_get_shader_version(PipelineVersion p_pipeline_version, uint32_t p_color_pass_flags, bool p_ubershader) const {
+#if defined(TESTS_ENABLED) && defined(EGP_VALIDATE_FORWARD_SHADOW_LABELS)
+	if (p_color_pass_flags >= PIPELINE_COLOR_PASS_FLAG_COMBINATIONS) {
+		if (p_color_pass_flags != PIPELINE_COLOR_PASS_FLAG_RECEIVER_LABEL ||
+				p_pipeline_version != PIPELINE_VERSION_COLOR_PASS || p_ubershader || !receiver_label_available()) {
+			return INVALID_SHADER_VERSION;
+		}
+		return RECEIVER_LABEL_VERSION;
+	}
+	if (static_cast<uint32_t>(p_pipeline_version) >= PIPELINE_VERSION_MAX) {
+		return INVALID_SHADER_VERSION;
+	}
+#endif
 	uint32_t ubershader_base = p_ubershader ? ShaderVersion::SHADER_VERSION_COLOR_PASS : 0;
 	switch (p_pipeline_version) {
 		case PIPELINE_VERSION_DEPTH_PASS:
@@ -329,6 +366,18 @@ uint16_t SceneShaderForwardClustered::ShaderData::_get_shader_version(PipelineVe
 }
 
 void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pipeline_key) {
+#if defined(TESTS_ENABLED) && defined(EGP_VALIDATE_FORWARD_SHADOW_LABELS)
+	const bool receiver_label = p_pipeline_key.color_pass_flags == PIPELINE_COLOR_PASS_FLAG_RECEIVER_LABEL;
+	ERR_FAIL_COND(_get_shader_version(p_pipeline_key.version, p_pipeline_key.color_pass_flags, p_pipeline_key.ubershader) == INVALID_SHADER_VERSION);
+	if (receiver_label) {
+		const ShaderSpecialization &spec = p_pipeline_key.shader_specialization;
+		ERR_FAIL_COND(p_pipeline_key.primitive_type != RSE::PRIMITIVE_TRIANGLES || p_pipeline_key.wireframe || wireframe ||
+				uses_point_size || uses_particle_trails || uses_alpha_pass() || uses_alpha_clip || uses_alpha_antialiasing ||
+				uses_depth_prepass_alpha || uses_discard || stencil_enabled || depth_test != DEPTH_TEST_ENABLED ||
+				depth_draw != DEPTH_DRAW_OPAQUE || spec.bits_0.use_forward_gi || spec.bits_1.multimesh ||
+				spec.bits_1.use_lightmap_specular || spec.bits_1.material_feedback);
+	}
+#endif
 #if PRINT_PIPELINE_COMPILATION_KEYS
 	print_line(
 			"HASH:", p_pipeline_key.hash(),
@@ -405,7 +454,12 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 		depth_stencil_state.back_op = op;
 	}
 
+#if defined(TESTS_ENABLED) && defined(EGP_VALIDATE_FORWARD_SHADOW_LABELS)
+	// Deferred compilation uses only the specialized key, never live pass state.
+	const bool depth_pre_pass_enabled = !receiver_label && SceneShaderForwardClustered::singleton->depth_prepass_enabled;
+#else
 	const bool depth_pre_pass_enabled = SceneShaderForwardClustered::singleton->depth_prepass_enabled;
+#endif
 
 	RD::RenderPrimitive primitive_rd_table[RSE::PRIMITIVE_MAX] = {
 		RD::RENDER_PRIMITIVE_POINTS,
@@ -499,6 +553,13 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 	sc.type = RD::PIPELINE_SPECIALIZATION_CONSTANT_TYPE_BOOL;
 	specialization_constants.push_back(sc);
 
+#if defined(TESTS_ENABLED) && defined(EGP_VALIDATE_FORWARD_SHADOW_LABELS)
+	if (receiver_label) {
+		ERR_FAIL_COND(multisample_state.sample_count != RD::TEXTURE_SAMPLES_1 ||
+				!depth_stencil_state.enable_depth_test || !depth_stencil_state.enable_depth_write ||
+				depth_stencil_state.depth_compare_operator != RD::COMPARE_OP_GREATER_OR_EQUAL);
+	}
+#endif
 	RID shader_rid = get_shader_variant(p_pipeline_key.version, p_pipeline_key.color_pass_flags, p_pipeline_key.ubershader);
 	ERR_FAIL_COND(shader_rid.is_null());
 
@@ -519,6 +580,10 @@ RD::PolygonCullMode SceneShaderForwardClustered::ShaderData::get_cull_mode_from_
 }
 
 RID SceneShaderForwardClustered::ShaderData::_get_shader_variant(uint16_t p_shader_version) const {
+#if defined(TESTS_ENABLED) && defined(EGP_VALIDATE_FORWARD_SHADOW_LABELS)
+	ERR_FAIL_COND_V(p_shader_version >= VERTEX_INPUT_MASKS_SIZE ||
+			(p_shader_version == RECEIVER_LABEL_VERSION && !receiver_label_available()), RID());
+#endif
 	if (version.is_valid()) {
 		ERR_FAIL_NULL_V(SceneShaderForwardClustered::singleton, RID());
 		return SceneShaderForwardClustered::singleton->shader.version_get_shader(version, p_shader_version);
@@ -540,6 +605,9 @@ RID SceneShaderForwardClustered::ShaderData::get_shader_variant(PipelineVersion 
 uint64_t SceneShaderForwardClustered::ShaderData::get_vertex_input_mask(PipelineVersion p_pipeline_version, uint32_t p_color_pass_flags, bool p_ubershader) {
 	// Vertex input masks require knowledge of the shader. Since querying the shader can be expensive due to high contention and the necessary mutex, we cache the result instead.
 	uint16_t shader_version = _get_shader_version(p_pipeline_version, p_color_pass_flags, p_ubershader);
+#if defined(TESTS_ENABLED) && defined(EGP_VALIDATE_FORWARD_SHADOW_LABELS)
+	ERR_FAIL_COND_V(shader_version >= VERTEX_INPUT_MASKS_SIZE, 0);
+#endif
 	uint64_t input_mask = vertex_input_masks[shader_version].load(std::memory_order_relaxed);
 	if (input_mask == 0) {
 		RID shader_rid = _get_shader_variant(shader_version);
@@ -691,6 +759,12 @@ void SceneShaderForwardClustered::init(const String p_defines) {
 			shader_versions.push_back(ShaderRD::VariantDefine(group, version, false));
 		}
 
+#if defined(TESTS_ENABLED) && defined(EGP_VALIDATE_FORWARD_SHADOW_LABELS)
+		if constexpr (receiver_label_source) {
+			ERR_FAIL_COND(shader_versions.size() != ShaderData::RECEIVER_LABEL_VERSION);
+			shader_versions.push_back(ShaderRD::VariantDefine(SHADER_GROUP_BASE, "\n#define EGP_SHADOW_RECEIVER_LABEL\n", false));
+		}
+#endif
 		Vector<uint64_t> dynamic_buffers;
 		dynamic_buffers.push_back(ShaderRD::DynamicBuffer::encode(RenderForwardClustered::RENDER_PASS_UNIFORM_SET, 2));
 		shader.initialize(shader_versions, p_defines, Vector<RD::PipelineImmutableSampler>(), dynamic_buffers);
