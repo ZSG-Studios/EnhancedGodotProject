@@ -22,6 +22,16 @@ static_assert(!finite_vector({ std::numeric_limits<double>::quiet_NaN(), 0.0, 0.
 static_assert(!finite_vector({ 0.0, std::numeric_limits<double>::infinity(), 0.0 }));
 static_assert(!finite_vector({ 0.0, 0.0, -std::numeric_limits<double>::infinity() }));
 
+// Match the full handle even if an unpruned row has the same stable ID.
+auto live_entry(auto &entries, const World &world, Handle owner, TypeId type) {
+	const StableId id = world.id(owner);
+	if (!id) {
+		return entries.end();
+	}
+	const auto it = entries.find({ type, id });
+	return it != entries.end() && it->second.owner == owner ? it : entries.end();
+}
+
 } // namespace
 
 ComponentStore::ComponentStore(World &source, TypeRegistry &types) :
@@ -42,6 +52,10 @@ bool ComponentStore::accepts(TypeId type, const ComponentValue &value) const {
 }
 
 bool ComponentStore::insert(Handle owner, TypeId type, ComponentValue value) {
+	return insert(owner, type, std::move(value), ComponentSwitch{});
+}
+
+bool ComponentStore::insert(Handle owner, TypeId type, ComponentValue value, ComponentSwitch activation) {
 	if (!accepts(type, value)) {
 		return false;
 	}
@@ -50,36 +64,44 @@ bool ComponentStore::insert(Handle owner, TypeId type, ComponentValue value) {
 	if (!id) {
 		return false;
 	}
-	auto [it, added] = entries.try_emplace(std::make_pair(type, id), Entry{ owner, value });
+	auto [it, added] = entries.try_emplace(std::make_pair(type, id), Entry{ owner, value, activation });
 	if (!added) {
 		if (it->second.owner == owner) {
 			return false;
 		}
 		// Restore can recreate a stable ID under a fresh epoch before pruning.
-		it->second = Entry{ owner, value };
+		it->second = Entry{ owner, value, activation };
 	}
 	return true;
 }
 
 std::optional<ComponentValue> ComponentStore::find(Handle owner, TypeId type) const {
-	const StableId id = world.id(owner);
-	if (!id) {
-		return std::nullopt;
-	}
-	const auto it = entries.find({ type, id });
-	if (it == entries.end() || it->second.owner != owner) {
+	const auto it = live_entry(entries, world, owner, type);
+	if (it == entries.end()) {
 		return std::nullopt;
 	}
 	return it->second.value;
 }
 
-bool ComponentStore::remove(Handle owner, TypeId type) {
-	const StableId id = world.id(owner);
-	if (!id) {
-		return false;
+std::optional<ComponentSwitch> ComponentStore::activation(Handle owner, TypeId type) const {
+	const auto it = live_entry(entries, world, owner, type);
+	if (it == entries.end()) {
+		return std::nullopt;
 	}
-	const auto it = entries.find({ type, id });
-	if (it == entries.end() || it->second.owner != owner) {
+	return it->second.activation;
+}
+
+SwitchResult ComponentStore::set_enabled(Handle owner, TypeId type, bool enabled) {
+	const auto it = live_entry(entries, world, owner, type);
+	if (it == entries.end()) {
+		return SwitchResult::Rejected;
+	}
+	return it->second.activation.set_enabled(enabled) ? SwitchResult::Changed : SwitchResult::Unchanged;
+}
+
+bool ComponentStore::remove(Handle owner, TypeId type) {
+	const auto it = live_entry(entries, world, owner, type);
+	if (it == entries.end()) {
 		return false;
 	}
 	entries.erase(it);
@@ -91,7 +113,7 @@ std::vector<ComponentRow> ComponentStore::snapshot(TypeId type) const {
 	for (auto it = entries.lower_bound({ type, 0 }); it != entries.end() && it->first.first == type; ++it) {
 		const Entry &entry = it->second;
 		if (world.alive(entry.owner)) {
-			rows.push_back({ it->first.second, entry.owner, entry.value });
+			rows.push_back({ it->first.second, entry.owner, entry.value, entry.activation });
 		}
 	}
 	return rows;

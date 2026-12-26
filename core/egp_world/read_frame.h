@@ -23,7 +23,9 @@ struct ReadOwner {
 };
 
 // Owned historical view. Capture between ticks with the scene's frozen schema.
-// Pointers into a frame remain valid while the frame is retained.
+// Only enabled rows are visible. A declared type with no enabled rows keeps
+// its descriptor and yields an empty query. Later toggles do not change this
+// frame or invalidate pointers into it while the frame is retained.
 class ReadFrame {
 public:
 	using Ptr = std::shared_ptr<const ReadFrame>;

@@ -93,7 +93,7 @@ BatchResult StructuralCommit::commit(World &world, ComponentStore &store,
 			return { BatchStatus::ComponentRejected, {} };
 		}
 		const auto key = std::make_pair(seed.type, owner->id);
-		if (!staged.try_emplace(key, ComponentStore::Entry{ {}, seed.value }).second) {
+		if (!staged.try_emplace(key, ComponentStore::Entry{ {}, seed.value, seed.activation }).second) {
 			return { BatchStatus::ComponentRejected, {} };
 		}
 	}

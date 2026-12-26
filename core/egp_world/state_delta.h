@@ -2,6 +2,7 @@
 
 #include "change_set.h"
 #include "checkpoint.h"
+#include "component_state.h"
 
 namespace egp {
 
@@ -10,6 +11,12 @@ struct ComponentChange {
 	StableId owner;
 	std::optional<ComponentValue> before;
 	std::optional<ComponentValue> after;
+	// Optional values determine membership. Absent sides use the default
+	// switch, while disabled components retain their value.
+	ComponentSwitch before_activation{};
+	ComponentSwitch after_activation{};
+
+	bool operator==(const ComponentChange &) const = default;
 };
 
 struct StateDelta {

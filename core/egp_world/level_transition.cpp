@@ -50,7 +50,7 @@ LevelTransition::Ticket LevelTransition::prepare(const documents::Draft &draft,
 			return 0;
 		}
 		for (const auto &row : column.rows) {
-			if (!scene.components().insert(scene.world().find(row.owner), type->id, row.value)) {
+			if (!scene.components().insert(scene.world().find(row.owner), type->id, row.value, row.activation)) {
 				return 0;
 			}
 		}

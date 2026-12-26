@@ -42,7 +42,8 @@ ReadFrame::Ptr ReadFrame::collect(const World &world, const ComponentStore &stor
 		records = world.snapshot();
 	}
 	for (auto &[type, column] : frame->columns) {
-		if (type == parent_type_id || type == local_position_type_id) {
+		const bool built_in = type == parent_type_id || type == local_position_type_id;
+		if (built_in) {
 			column.rows.reserve(records.size());
 			for (const Record &record : records) {
 				const ComponentValue value = type == parent_type_id ? ComponentValue{ record.parent } : ComponentValue{ record.local };
@@ -64,6 +65,11 @@ ReadFrame::Ptr ReadFrame::collect(const World &world, const ComponentStore &stor
 				return nullptr;
 			}
 			previous = row.id;
+		}
+		if (!built_in) {
+			// Validate the complete snapshot before projecting enabled rows.
+			// Keep the declaration even when every row is disabled.
+			std::erase_if(column.rows, [](const ComponentRow &row) { return !row.activation.enabled(); });
 		}
 	}
 	return frame;

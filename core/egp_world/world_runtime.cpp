@@ -52,7 +52,7 @@ bool WorldRuntime::initialize_world() {
 bool WorldRuntime::initialize_components() {
 	auto candidate = std::make_unique<ComponentStore>(*scene, *schema);
 	for (const auto &row : pending->components) {
-		if (!candidate->insert(scene->find(row.owner), row.type, row.value)) {
+		if (!candidate->insert(scene->find(row.owner), row.type, row.value, row.activation)) {
 			return false;
 		}
 	}

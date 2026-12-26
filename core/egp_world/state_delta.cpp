@@ -23,14 +23,14 @@ StateDelta diff_checkpoints(const WorldCheckpoint &before, std::uint64_t before_
 		const auto *now = j < after.components.size() ? &after.components[j] : nullptr;
 		if (!now || (old && old->type.id < now->type.id)) {
 			for (const auto &row : old->rows) {
-				result.components.push_back({ old->type, row.owner, row.value, std::nullopt });
+				result.components.push_back({ old->type, row.owner, row.value, std::nullopt, row.activation, {} });
 			}
 			++i;
 			continue;
 		}
 		if (!old || now->type.id < old->type.id) {
 			for (const auto &row : now->rows) {
-				result.components.push_back({ now->type, row.owner, std::nullopt, row.value });
+				result.components.push_back({ now->type, row.owner, std::nullopt, row.value, {}, row.activation });
 			}
 			++j;
 			continue;
@@ -43,14 +43,15 @@ StateDelta diff_checkpoints(const WorldCheckpoint &before, std::uint64_t before_
 			const auto *left = a < old->rows.size() ? &old->rows[a] : nullptr;
 			const auto *right = b < now->rows.size() ? &now->rows[b] : nullptr;
 			if (!right || (left && left->owner < right->owner)) {
-				result.components.push_back({ old->type, left->owner, left->value, std::nullopt });
+				result.components.push_back({ old->type, left->owner, left->value, std::nullopt, left->activation, {} });
 				++a;
 			} else if (!left || right->owner < left->owner) {
-				result.components.push_back({ now->type, right->owner, std::nullopt, right->value });
+				result.components.push_back({ now->type, right->owner, std::nullopt, right->value, {}, right->activation });
 				++b;
 			} else {
-				if (result.records.reset() || left->value != right->value) {
-					result.components.push_back({ now->type, right->owner, left->value, right->value });
+				if (result.records.reset() || left->value != right->value || left->activation != right->activation) {
+					result.components.push_back({ now->type, right->owner, left->value, right->value,
+							left->activation, right->activation });
 				}
 				++a;
 				++b;

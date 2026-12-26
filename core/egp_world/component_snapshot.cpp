@@ -22,7 +22,7 @@ std::optional<ComponentSnapshot> ComponentState::capture() const {
 		ComponentColumn column{ type, {} };
 		column.rows.reserve(rows.size());
 		for (const ComponentRow &row : rows) {
-			column.rows.push_back({ row.id, row.value });
+			column.rows.push_back({ row.id, row.value, row.activation });
 		}
 		result.push_back(std::move(column));
 	}
@@ -44,7 +44,7 @@ bool ComponentState::restore(const ComponentSnapshot &snapshot) {
 		}
 		for (const ComponentRecord &row : column.rows) {
 			// The store rejects missing handles, built-ins, wrong kinds and duplicates.
-			if (!staged->insert(world.find(row.owner), id, row.value)) {
+			if (!staged->insert(world.find(row.owner), id, row.value, row.activation)) {
 				return false;
 			}
 		}

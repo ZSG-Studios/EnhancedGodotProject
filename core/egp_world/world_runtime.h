@@ -15,6 +15,7 @@ struct RuntimeComponent {
 	StableId owner;
 	TypeId type;
 	ComponentValue value;
+	ComponentSwitch activation{};
 };
 
 struct RuntimeConfig {

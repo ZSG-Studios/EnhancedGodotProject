@@ -83,7 +83,7 @@ std::optional<WorldCheckpoint> capture_runtime_checkpoint(const WorldRuntime &ru
 		ComponentColumn column{ type, {} };
 		column.rows.reserve(rows.size());
 		for (const auto &row : rows) {
-			column.rows.push_back({ row.id, row.value });
+			column.rows.push_back({ row.id, row.value, row.activation });
 		}
 		result.components.push_back(std::move(column));
 	}

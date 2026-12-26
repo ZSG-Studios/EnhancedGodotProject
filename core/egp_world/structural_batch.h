@@ -49,6 +49,7 @@ struct SpawnSeed {
 	TemporaryId owner;
 	TypeId type;
 	ComponentValue value;
+	ComponentSwitch activation{};
 };
 
 // Keep the component validation dependency out of entity-only targets.

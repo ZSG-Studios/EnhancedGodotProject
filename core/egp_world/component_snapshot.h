@@ -11,6 +11,7 @@ namespace egp {
 struct ComponentRecord {
 	StableId owner;
 	ComponentValue value;
+	ComponentSwitch activation{};
 
 	bool operator==(const ComponentRecord &) const = default;
 };
