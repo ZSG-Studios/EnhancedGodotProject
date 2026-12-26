@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import unittest
 
+from test_native_scene_roles_driver import NativeSceneRolesDriverTests
 from world_receipts import compare_target
 
 
@@ -148,6 +149,10 @@ EXPECTED = {
             "native_world_transition: reservation: PASS",
         ],
     ),
+    "egp-world-scene-roles": (
+        ("world.cpp", "scheduler.cpp", "documents.cpp", "scene_roles.cpp"),
+        ["native_world_scene_roles: scene_role: PASS"],
+    ),
     "egp-world-record": (
         (
             "world.cpp", "scheduler.cpp", "documents.cpp", "document_history.cpp",
@@ -196,6 +201,7 @@ LATER_PINS = {
     },
     "egp-world-editor-input": None,
     "egp-world-record": None,
+    "egp-world-scene-roles": None,
 }
 
 RUNTIME_TARGETS = ("egp-world-runtime", "egp-world-session", "egp-world-dedicated")
@@ -378,6 +384,18 @@ class WorldReceiptsTest(unittest.TestCase):
                     self.assertEqual(["source_pin_unreviewed"], verdict["differences"])
                     verdict = compare_target(target, NEW, *bind(receipt, pin), reuse_revisions=pin)
                     self.assertEqual("historical_reuse", verdict["status"])
+
+    def test_scene_roles_requires_exact_units_without_admitting_a_pin(self):
+        receipt = fixture("egp-world-scene-roles")
+        self.assertEqual(["source_pin_unreviewed"], self.compare(receipt)["differences"])
+        for source in tuple(receipt["compile_flags"]):
+            with self.subTest(source=source):
+                flags = receipt["compile_flags"].copy()
+                del flags[source]
+                self.assertEqual(
+                    ["source_pin_unreviewed", "compile_sources_mismatch"],
+                    self.compare({**receipt, "compile_flags": flags})["differences"],
+                )
 
     def test_record_requires_writer_and_archive_units_without_admitting_a_pin(self):
         receipt = fixture("egp-world-record")
@@ -661,6 +679,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("authoring_record", "authoring_json_writer"),
             ("world", "scheduler"),
         ),
+        "scene_roles": (("documents",), ("scene_role",), ("world", "scheduler")),
     }
     ENTRY = r'path\.join\((world|root|fixtures),\s*"([^"\r\n]+\.cpp)"\)'
 
@@ -711,7 +730,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def assert_sources(self, suffix, body):
         units, _, inherited = self.CONTRACTS[suffix]
-        if suffix in {"dedicated_lifecycle", "roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record"}:
+        if suffix in {"dedicated_lifecycle", "roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record", "scene_roles"}:
             self.assertIn(
                 f'local fixtures = path.join(root, "{self.FIXTURES.rstrip("/")}")',
                 self.graph(suffix),
@@ -730,7 +749,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         expected.append(self.driver(suffix))
         if suffix == "authoring_storage":
             expected.append(f"{self.FIXTURES}storage_workloads.cpp")
-        if suffix in {"references", "discard", "record"}:
+        if suffix in {"references", "discard", "record", "scene_roles"}:
             self.assertCountEqual(sources, expected)
         if suffix == "discard":
             headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
@@ -776,6 +795,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         self.assertIn("for (const auto hash : reference)", header)
 
     def assert_markers(self, suffix, driver):
+        if suffix == "scene_roles":
+            NativeSceneRolesDriverTests().assert_driver(driver)
+            return ["native_world_scene_roles: scene_role: PASS"]
+
         if suffix == "parity":
             calls = re.findall(r"::run_([a-z_]+)_cases\(\)", driver)
             self.assertEqual(calls, ["scheduler_parity"])
@@ -880,6 +903,26 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             for replacement in ("", f"{entry}\n{entry}", f'path.join(root, "{units[0]}.cpp"),'):
                 with self.subTest(target=suffix, replacement=replacement), self.assertRaises(AssertionError):
                     self.assert_sources(suffix, body.replace(entry, replacement, 1))
+
+    def test_scene_roles_rejects_single_case_and_archive_omissions(self):
+        body = self.graph_target("scene_roles")
+        dependency = 'add_deps("egp-world")'
+        self.assertEqual(body.count(dependency), 1)
+        with self.assertRaises(AssertionError):
+            self.assert_sources("scene_roles", body.replace(dependency, "", 1))
+
+        driver = self.read(self.driver("scene_roles"))
+        marker = r'std::cout << "native_world_scene_roles: scene_role: PASS\n";'
+        call = "if (!::run_scene_role_cases()) {"
+        for original, replacement in (
+            (call, "if (false) {"),
+            (marker, ""),
+            (marker, f"{marker}\n{marker}"),
+            (marker, marker.replace(": scene_role:", ": scene_roles:")),
+        ):
+            self.assertEqual(driver.count(original), 1)
+            with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
+                self.assert_markers("scene_roles", driver.replace(original, replacement, 1))
 
     def test_record_rejects_missing_graph_inputs_and_wrong_driver_output(self):
         body = self.graph_target("record")
@@ -1000,8 +1043,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     def test_new_targets_reject_missing_duplicate_or_reordered_markers(self):
         for suffix, (_, suites, _) in self.CONTRACTS.items():
             driver = self.read(self.driver(suffix))
-            if suffix in {"parity", "dedicated"}:
-                continue  # These emit numeric output and use separate source controls.
+            if suffix in {"parity", "dedicated", "scene_roles"}:
+                continue  # Numeric and single-case drivers have separate source controls.
             if suffix == "dedicated_lifecycle":
                 runtime = r'std::cout << "native_world_dedicated_lifecycle: runtime: PASS\n";'
                 bootstrap = r'std::cout << "native_world_dedicated_lifecycle: bootstrap: PASS\n";'
@@ -1103,13 +1146,13 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         self.assertIsNotNone(helper)
         self.assert_compile_settings(helper[1] + archive, binary=False)
         for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
-                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record", "runtime", "dedicated"):
+                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record", "scene_roles", "runtime", "dedicated"):
             with self.subTest(target=suffix):
                 self.assert_compile_settings(self.graph_target(suffix), binary=True, windows_lambda=suffix == "record")
 
     def test_archive_targets_reject_missing_or_conflicting_flags(self):
         for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
-                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record", "runtime", "dedicated"):
+                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record", "scene_roles", "runtime", "dedicated"):
             body = self.graph_target(suffix)
             for old, replacement in (
                 ('set_languages("cxx23")', 'set_languages("cxx20")'),
@@ -1125,7 +1168,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def test_archive_drivers_require_all_fixture_wrappers(self):
         for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
-                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record"):
+                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record", "scene_roles"):
             _, suites, _ = self.CONTRACTS[suffix]
             if suffix == "dedicated_lifecycle":
                 suites = ("dedicated_runtime", "dedicated_bootstrap", "dedicated_tag_success")

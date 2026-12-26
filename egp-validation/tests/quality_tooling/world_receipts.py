@@ -42,6 +42,7 @@ SOURCE_PINS = {
     },
     "egp-world-editor-input": None,
     "egp-world-record": None,
+    "egp-world-scene-roles": None,
 }
 EXPLICIT_STDERR = {"egp-world-runtime", "egp-world-session", "egp-world-dedicated", *SOURCE_PINS}
 OPTIONAL_LIBM = {"egp-world-dedicated", "egp-world-authoring", "egp-world-transition"}
@@ -73,6 +74,7 @@ SOURCES = {
         "documents.cpp", "cell_lifecycle.cpp", "level_transition.cpp", "checkpoint.cpp",
         "component_snapshot.cpp", "runtime_restore.cpp", "transition.cpp",
     ),
+    "egp-world-scene-roles": (*BASE, "documents.cpp", "scene_roles.cpp"),
     "egp-world-record": (
         *BASE, "documents.cpp", "document_history.cpp", "field_migration.cpp",
         "document_migration.cpp", "scene_operations.cpp", "inspector.cpp",
@@ -155,6 +157,7 @@ OUTPUT = {
         f"native_world_transition: {suite}: PASS"
         for suite in ('level_handoff', 'clock_handoff', 'shutdown', 'reservation')
     ],
+    "egp-world-scene-roles": ["native_world_scene_roles: scene_role: PASS"],
     "egp-world-record": [
         "native_world_record: authoring_record: PASS",
         "native_world_record: authoring_json_writer: PASS",

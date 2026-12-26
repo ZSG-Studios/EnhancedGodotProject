@@ -47,6 +47,7 @@ if os.getenv("EGP_NATIVE_WORLD_ONLY") == "1" then
     includes("egp-tools/xmake/native_world_references.lua")
     includes("egp-tools/xmake/native_world_discard.lua")
     includes("egp-tools/xmake/native_world_record.lua")
+    includes("egp-tools/xmake/native_world_scene_roles.lua")
     return
 end
 

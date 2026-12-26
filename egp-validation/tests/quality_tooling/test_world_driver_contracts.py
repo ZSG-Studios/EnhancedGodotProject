@@ -3,6 +3,7 @@
 import re
 import unittest
 
+import test_native_scene_roles_driver as scene_roles
 import test_native_world_graph as graph
 
 
@@ -58,6 +59,11 @@ class WorldDriverContractTests(unittest.TestCase):
         self.assertEqual(tokens(actual), tokens(expected), f"{name} control flow")
 
     def assert_aggregate(self, driver, code):
+        if driver == "scene_roles":
+            self.assertEqual(SUITES[driver], ("scene_role",))
+            scene_roles.NativeSceneRolesDriverTests().assert_driver(code)
+            return
+
         code = without_comments(code)
         suites = SUITES[driver]
         self.assertNotRegex(code, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
@@ -132,6 +138,28 @@ class WorldDriverContractTests(unittest.TestCase):
         for driver in SUITES:
             with self.subTest(driver=driver):
                 self.assert_aggregate(driver, graph.source(graph.FIXTURES / f"{driver}.cpp"))
+
+    def test_scene_roles_requires_the_single_case_after_record(self):
+        targets = tuple(SUITES)
+        self.assertIn("authoring_record", targets)
+        record = targets.index("authoring_record")
+        self.assertEqual(targets[record:record + 2], ("authoring_record", "scene_roles"))
+        driver = graph.source(graph.FIXTURES / "scene_roles.cpp")
+        self.assert_aggregate("scene_roles", driver)
+        fixture = graph.source(graph.FIXTURES / "scene_role_cases.h")
+        checker = scene_roles.NativeSceneRolesDriverTests()
+        checker.assert_wrapper(fixture)
+        for before, after in (
+            (scene_roles.INCLUDE, ""),
+            (scene_roles.CALL, "if (false) {"),
+            (scene_roles.CALL, f"::run_scene_role_cases();\\n{scene_roles.CALL}"),
+            (scene_roles.PASS, scene_roles.PASS.replace(": scene_role:", ": scene_roles:")),
+            ("return EXIT_FAILURE;", "return EXIT_SUCCESS;"),
+        ):
+            with self.subTest(altered=before, replacement=after):
+                self.assertIn(before, driver)
+                with self.assertRaises(AssertionError):
+                    self.assert_aggregate("scene_roles", driver.replace(before, after, 1))
 
     def test_editor_input_requires_discard_inside_the_existing_session_result(self):
         driver = graph.source(graph.FIXTURES / "editor_input.cpp")

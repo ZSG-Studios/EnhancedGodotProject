@@ -11,6 +11,12 @@ WORLD = ROOT / "egp-engine/core/egp_world"
 FIXTURES = ROOT / "egp-validation/tests/native_world"
 GLAZE = "egp-gde/gde-glaze/glaze/include"
 RECORD_FRAGMENT = "egp-tools/xmake/native_world_record.lua"
+SCENE_ROLES_FRAGMENT = "egp-tools/xmake/native_world_scene_roles.lua"
+RECORD_TAIL = (
+    'includes("egp-tools/xmake/native_world_discard.lua")',
+    f'includes("{RECORD_FRAGMENT}")',
+)
+SCENE_ROLES_INCLUDE = f'includes("{SCENE_ROLES_FRAGMENT}")'
 TARGET = 'target("egp-world-record")'
 PROVIDERS = (
     "documents", "document_history", "field_migration", "document_migration",
@@ -117,23 +123,57 @@ class NativeRecordGraphTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "escaping must be explicitly enabled"):
                     self.check_writer_escape_option(implementation.replace(setting, replacement, 1))
 
-    def test_ordinary_graph_does_not_expose_record_proof(self):
-        root = lua_code(read(ROOT / "xmake.lua"))
+    def check_root_registration(self, text):
+        root = lua_code(text)
         world_gate = 'if os.getenv("EGP_NATIVE_WORLD_ONLY") == "1" then'
         # The profiles-only branch contains a nested exclusivity check first.
         _, _, world_branch = root.partition("\n" + world_gate + "\n")
         world, end, ordinary = world_branch.partition("\n    return\nend")
         self.assertTrue(end and ordinary)
-        self.assertEqual(root.count(RECORD_FRAGMENT), world.count(RECORD_FRAGMENT))
-        if RECORD_FRAGMENT in world:
-            self.assertEqual(world.count(RECORD_FRAGMENT), 1)
-            self.assertTrue(world.rstrip().endswith(f'includes("{RECORD_FRAGMENT}")'))
+        for fragment in (RECORD_FRAGMENT, SCENE_ROLES_FRAGMENT):
+            count = world.count(fragment)
+            self.assertEqual(root.count(fragment), count, f"{fragment} must stay inside World-only")
+            self.assertLessEqual(count, 1, f"duplicate World-only registration of {fragment}")
+        if RECORD_FRAGMENT in world or SCENE_ROLES_FRAGMENT in world:
+            expected_tail = RECORD_TAIL
+            if SCENE_ROLES_FRAGMENT in world:
+                expected_tail += (SCENE_ROLES_INCLUDE,)
+            lines = tuple(line.strip() for line in world.splitlines() if line.strip())
+            self.assertEqual(lines[-len(expected_tail):], expected_tail, "incorrect World-only record tail")
         self.assertNotIn(GLAZE, root)
+
+    def test_ordinary_graph_does_not_expose_record_proof(self):
+        self.check_root_registration(read(ROOT / "xmake.lua"))
         for name in ("graph.lua", "native_product_sources.lua"):
             product = lua_code(read(ROOT / "egp-engine/xmake" / name))
             self.assertIn('not relative:find("^core/egp_world/")' if name == "graph.lua"
                           else 'not rel:find("^core/egp_world/")', product)
             self.assertNotRegex(product, r"egp-world-record|native_world_record\.lua|gde-glaze/glaze/include")
+
+    def test_only_scene_roles_can_follow_the_world_record(self):
+        root = read(ROOT / "xmake.lua")
+        discard, record = (f"    {entry}" for entry in RECORD_TAIL)
+        scene_roles = f"    {SCENE_ROLES_INCLUDE}"
+        record_only_tail = f"{discard}\n{record}\n    return"
+        staged_tail = f"{discard}\n{record}\n{scene_roles}\n    return"
+        record_only = root.replace(staged_tail, record_only_tail, 1)
+        self.assertEqual(record_only.count(record_only_tail), 1)
+        self.check_root_registration(record_only)
+        self.check_root_registration(record_only.replace(record_only_tail, staged_tail, 1))
+
+        for tail, diagnostic in (
+            (f"{discard}\n{scene_roles}\n{record}\n    return", "incorrect World-only record tail"),
+            (f"{discard}\n{scene_roles}\n    return", "incorrect World-only record tail"),
+            (f'{discard}\n{record}\n    includes("other.lua")\n    return', "incorrect World-only record tail"),
+            (f"{discard}\n{record}\n{scene_roles}\n{scene_roles}\n    return", "duplicate World-only"),
+            (f"{discard}\n{record}\n{record}\n    return", "duplicate World-only"),
+        ):
+            with self.subTest(tail=tail), self.assertRaisesRegex(AssertionError, diagnostic):
+                self.check_root_registration(record_only.replace(record_only_tail, tail, 1))
+
+        for include in (record, scene_roles):
+            with self.subTest(outside=include.strip()), self.assertRaisesRegex(AssertionError, "inside World-only"):
+                self.check_root_registration(record_only + f"\n{include}\n")
 
     def test_incomplete_or_cross_target_fragments_are_rejected(self):
         graph = read(GRAPH)

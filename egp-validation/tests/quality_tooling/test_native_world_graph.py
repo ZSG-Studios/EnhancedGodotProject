@@ -4,6 +4,8 @@ from pathlib import Path
 import re
 import unittest
 
+import test_native_scene_roles_driver as scene_roles_driver
+
 
 ROOT = Path(__file__).resolve().parents[3]
 GRAPHS = Path("egp-tools/xmake")
@@ -97,10 +99,11 @@ LATER = (
     ("record", "authoring_record",
      "documents document_history field_migration document_migration scene_operations inspector authoring_json_writer",
      "authoring_record authoring_json_writer"),
+    ("scene_roles", "scene_roles", "documents", "scene_role"),
 )
 LATER_ARCHIVE_TARGETS = {
     "observers", "component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
-    "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record",
+    "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record", "scene_roles",
 }
 TAG_CHECKPOINT_TARGETS = {
     "session", "continuity", "transition", "mutations", "observers", "component_switches", "roundtrip", "tags",
@@ -166,6 +169,8 @@ EXTRA_HEADERS = {
         FIXTURES / "authoring_image_cases.h", FIXTURES / "authoring_snapshot_cases.h",
         FIXTURES / "document_migration_cases.h",
     ),
+    "scene_roles": (WORLD / "field_migration.h", FIXTURES / "scene_role_cases.h",
+                    FIXTURES / "scene_role_observation.h"),
 }
 LUA_ROOTS = {"world": WORLD, "root": Path(), "fixtures": FIXTURES}
 LUA_ENTRY = r'path\.join\((world|root|fixtures),\s*"([^"]+)"\)'
@@ -234,7 +239,8 @@ class NativeWorldGraphTests(unittest.TestCase):
         if graph("roundtrip") in included:
             self.assertLess(included.index(graph("")), included.index(graph("roundtrip")))
         planned_tail = [graph(name) for name in (
-            "roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record",
+            "roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard",
+            "record", "scene_roles",
         )]
         self.assertEqual(included[-len(planned_tail):], planned_tail, "incorrect standalone World tail")
         self.assertEqual(len(included), len(ACTIVE + LATER), "missing standalone World graph")
@@ -342,6 +348,11 @@ class NativeWorldGraphTests(unittest.TestCase):
                 """)
             expected.append("return EXIT_SUCCESS;")
             self.assertEqual(" ".join(main.split()), " ".join(" ".join(expected).split()))
+        elif path.stem == "scene_roles":
+            self.assertEqual(suites, "scene_role")
+            checker = scene_roles_driver.NativeSceneRolesDriverTests()
+            checker.assert_driver(source(path))
+            checker.assert_wrapper(source(FIXTURES / "scene_role_cases.h"))
         elif suites:
             found = [(name or item, call or function)
                      for name, call, item, function in re.findall(SUITE_CALL, code)]
@@ -386,7 +397,9 @@ class NativeWorldGraphTests(unittest.TestCase):
         stems = units.split()
         if suffix in TAG_CHECKPOINT_TARGETS:
             stems.extend(TAG_CHECKPOINT_UNITS)
-        if suffix in TAG_CHECKPOINT_TARGETS or suffix in {"prefab", "parity", "authoring_edits", "discard", "record"}:
+        if suffix in TAG_CHECKPOINT_TARGETS or suffix in {
+            "prefab", "parity", "authoring_edits", "discard", "record", "scene_roles",
+        }:
             self.assertNotRegex(lua(graph(suffix)),
                                 r"(?i)jolt|\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires|includes|import)\s*\(")
         implementations = [WORLD / f"{unit}.cpp" for unit in stems]
@@ -410,6 +423,10 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.assertEqual(includes, ["engine", 'path.join(root, "egp-gde/gde-glaze/glaze/include")'],
                              "expected a target-private Glaze include")
             self.assertEqual(len(re.findall(r"\badd_includedirs\s*\(", lua(graph(suffix)))), len(includes))
+        if suffix == "scene_roles":
+            includes = re.findall(r"(?m)^\s*add_includedirs\((.*)\)\s*$", body)
+            self.assertEqual(includes, ["engine"], "expected only the engine include root")
+            self.assertEqual(len(re.findall(r"\badd_includedirs\s*\(", lua(graph(suffix)))), len(includes))
         if suffix == "references":
             self.assertEqual(
                 [path for path in declared_files if path.is_relative_to(FIXTURES)],
@@ -424,7 +441,7 @@ class NativeWorldGraphTests(unittest.TestCase):
         headers = self.headers([*files, *inherited])
         self.assertTrue(set(declared) <= headers)
         if suffix in {"roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits",
-                      "references", "discard", "record"}:
+                      "references", "discard", "record", "scene_roles"}:
             self.assertEqual(headers, set(declared) | {unit.with_suffix(".h") for unit in inherited})
         for implementation in [*implementations, *inherited]:
             self.assertIn(implementation.with_suffix(".h"), headers)
