@@ -136,7 +136,7 @@ bool World::spawn_batch(const Snapshot &records) {
 	return current_epoch != 0 && generation_limit != 0 && append(state, records, &journal);
 }
 
-bool World::append(Storage &target, const Snapshot &records, std::vector<Event> *events_out) {
+bool World::append(Storage &target, const Snapshot &records, std::vector<Event> *events_out, bool reloading) {
 	const auto reused = std::min(records.size(), target.available.size());
 	const auto added = records.size() - reused;
 	if (added > UINT32_MAX - target.slots.size()) {
@@ -146,8 +146,8 @@ bool World::append(Storage &target, const Snapshot &records, std::vector<Event> 
 	// Stage nodes independently so a failed edge or allocation cannot expose a partial batch.
 	std::map<StableId, Entity> pending;
 	for (const Record &record : records) {
-		if (!record.id || !finite_position(record.local) || target.entities.count(record.id) ||
-				target.retired_ids.count(record.id)) {
+		const bool retired = target.retired_ids.count(record.id) != 0;
+		if (!record.id || !finite_position(record.local) || target.entities.count(record.id) || retired != reloading) {
 			return false;
 		}
 		auto inserted = pending.try_emplace(record.id);
@@ -207,6 +207,9 @@ bool World::append(Storage &target, const Snapshot &records, std::vector<Event> 
 		} else {
 			entity.slot = target.available.back();
 			target.available.pop_back();
+		}
+		if (reloading) {
+			target.retired_ids.erase(key);
 		}
 		target.slots[entity.slot].id = key;
 		if (events_out) {
@@ -282,25 +285,84 @@ bool World::destroy(Handle h) {
 	if (!entity || !entity->children.empty()) {
 		return false;
 	}
-	Slot &slot = state.slots[h.slot];
-	const bool reusable = slot.generation < generation_limit;
-	if ((reusable && !reserve_more(state.available, 1)) || !reserve_more(journal, 1)) {
+	const Slot &slot = state.slots[h.slot];
+	if ((slot.generation < generation_limit && !reserve_more(state.available, 1)) || !reserve_more(journal, 1)) {
 		return false;
 	}
-	const StableId key = slot.id;
-	const StableId former_parent = entity->parent;
-	state.retired_ids.insert(key);
+	state.retired_ids.insert(slot.id);
+	release_leaf(slot.id);
+	return true;
+}
+
+bool World::unload_cell(const Snapshot &records) {
+	if (records.empty()) {
+		return false;
+	}
+
+	// Stage the retirement nodes before changing any live slot. Current links
+	// can differ from the draft, so validate both directions on the live forest.
+	std::set<StableId> retiring;
+	for (const Record &record : records) {
+		if (!state.entities.count(record.id) || !retiring.insert(record.id).second) {
+			return false;
+		}
+	}
+
+	std::vector<StableId> order;
+	order.reserve(retiring.size());
+	std::size_t reusable = 0;
+	for (StableId key : retiring) {
+		const Entity &entity = state.entities.at(key);
+		if (!entity.parent) {
+			order.push_back(key);
+		} else if (!retiring.count(entity.parent)) {
+			return false;
+		}
+		if (state.slots[entity.slot].generation < generation_limit) {
+			++reusable;
+		}
+	}
+	for (std::size_t i = 0; i < order.size(); ++i) {
+		for (StableId child : state.entities.at(order[i]).children) {
+			if (!retiring.count(child)) {
+				return false;
+			}
+			order.push_back(child);
+		}
+	}
+	if (order.size() != retiring.size() || !reserve_more(state.available, reusable) ||
+			!reserve_more(journal, order.size())) {
+		return false;
+	}
+
+	// Transfer preallocated nodes, then release children before parents.
+	state.retired_ids.merge(retiring);
+	for (auto it = order.rbegin(); it != order.rend(); ++it) {
+		release_leaf(*it);
+	}
+	return true;
+}
+
+bool World::reload_cell(const Snapshot &records) {
+	return current_epoch != 0 && generation_limit != 0 && append(state, records, &journal, true);
+}
+
+// The caller has reserved both vectors and recorded retirement.
+void World::release_leaf(StableId key) {
+	const Entity &entity = state.entities.at(key);
+	const auto index = entity.slot;
+	const StableId former_parent = entity.parent;
 	if (former_parent) {
 		state.entities.at(former_parent).children.erase(key);
 	}
 	state.entities.erase(key);
+	Slot &slot = state.slots[index];
 	slot.id = 0;
-	if (reusable) {
+	if (slot.generation < generation_limit) {
 		++slot.generation;
-		state.available.push_back(h.slot);
+		state.available.push_back(index);
 	}
 	journal.push_back({ EventKind::Destroyed, key, former_parent });
-	return true;
 }
 
 Snapshot World::snapshot() const {
@@ -312,8 +374,26 @@ Snapshot World::snapshot() const {
 	return result;
 }
 
+std::vector<StableId> World::retired_ids() const {
+	return { state.retired_ids.begin(), state.retired_ids.end() };
+}
+
 bool World::restore(const Snapshot &records) {
+	return restore_checkpoint(records, {});
+}
+
+bool World::restore_checkpoint(const Snapshot &records, const std::vector<StableId> &reservations) {
 	Storage replacement;
+	// Validate canonical order before inserting. append rejects a live ID
+	// overlapping the staged reservations before anything reaches this World.
+	StableId previous = 0;
+	for (StableId id : reservations) {
+		if (id <= previous) {
+			return false;
+		}
+		replacement.retired_ids.emplace_hint(replacement.retired_ids.end(), id);
+		previous = id;
+	}
 	if ((!generation_limit && !records.empty()) || !append(replacement, records, nullptr) ||
 			!reserve_more(journal, 1)) {
 		return false;

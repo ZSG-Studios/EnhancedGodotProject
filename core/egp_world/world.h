@@ -83,7 +83,11 @@ public:
 	bool destroy(Handle h); // Detach or remove children first.
 
 	Snapshot snapshot() const;
+	// A bare snapshot starts a fresh epoch without prior ID reservations.
 	bool restore(const Snapshot &records);
+	// Checkpoints also carry destroyed and unloaded IDs in strictly ascending order.
+	std::vector<StableId> retired_ids() const;
+	bool restore_checkpoint(const Snapshot &records, const std::vector<StableId> &retired_ids);
 	std::uint64_t state_hash() const;
 	const std::vector<Event> &events() const { return journal; }
 
@@ -108,7 +112,12 @@ private:
 		std::set<StableId> retired_ids;
 	};
 
-	static bool append(Storage &target, const Snapshot &records, std::vector<Event> *events);
+	// Only the controller holding the pinned group may reclaim unloaded IDs.
+	friend class CellLifecycle;
+	bool unload_cell(const Snapshot &records);
+	bool reload_cell(const Snapshot &records);
+	void release_leaf(StableId key);
+	static bool append(Storage &target, const Snapshot &records, std::vector<Event> *events, bool reloading = false);
 	const Entity *lookup(Handle h) const;
 
 	std::uint64_t current_epoch;

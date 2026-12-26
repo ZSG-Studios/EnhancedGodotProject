@@ -42,7 +42,7 @@ std::optional<WorldCheckpoint> CheckpointScene::capture(std::uint64_t completed_
 	if (!active->world.epoch() || !columns || !valid_values(*columns)) {
 		return std::nullopt;
 	}
-	return WorldCheckpoint{ completed_tick, active->world.snapshot(), std::move(*columns) };
+	return WorldCheckpoint{ completed_tick, active->world.snapshot(), std::move(*columns), active->world.retired_ids() };
 }
 
 bool CheckpointScene::restore(const WorldCheckpoint &saved, std::uint64_t expected_tick) {
@@ -53,7 +53,8 @@ bool CheckpointScene::restore(const WorldCheckpoint &saved, std::uint64_t expect
 	// ComponentState binds its store to a specific World address. Restore into
 	// that final address first, then resolve every owner in the new epoch.
 	auto replacement = std::make_unique<State>(registry, generation_limit);
-	if (!replacement->world.restore(saved.records) || !replacement->components.restore(saved.components)) {
+	if (!replacement->world.restore_checkpoint(saved.records, saved.retired_ids) ||
+			!replacement->components.restore(saved.components)) {
 		return false;
 	}
 	replacement->tick = saved.tick;
@@ -73,7 +74,7 @@ std::optional<WorldCheckpoint> capture_runtime_checkpoint(const WorldRuntime &ru
 
 	// WorldRuntime owns a plain store. Read its live rows in the same schema
 	// order as ComponentState::capture without constructing another live store.
-	WorldCheckpoint result{ clock->completed(), world->snapshot(), {} };
+	WorldCheckpoint result{ clock->completed(), world->snapshot(), {}, world->retired_ids() };
 	for (const auto &type : registry->view()) {
 		const auto rows = store->snapshot(type.id);
 		if (rows.empty()) {

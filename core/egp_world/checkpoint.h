@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace egp {
 
@@ -14,6 +15,8 @@ struct WorldCheckpoint {
 	std::uint64_t tick = 0;
 	Snapshot records;
 	ComponentSnapshot components;
+	// Reserved stable IDs only. Cell ownership and reload tickets are separate.
+	std::vector<StableId> retired_ids{};
 
 	bool operator==(const WorldCheckpoint &) const = default;
 };
