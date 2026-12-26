@@ -28,6 +28,7 @@ SUITES["transition"] = TRANSITION_SUITES
 SESSION_SUITES = (
     "standalone", "tick", "checkpoint", "frame", "play", "standalone_physics", "cooked_scene", "cooked_start",
     "cooked_generic", "prefab_play_cook",
+    "signal_start",
 )
 SUITES["session"] = SESSION_SUITES
 # Verify both new drivers before their graphs are integrated.
@@ -51,6 +52,7 @@ SUITES["references"] = (
     "prefab_reselection", "authoring_ancestry", "authoring_publication",
     "resume_publication", "edited_resume",
     "replacement_sibling", "persistent_transfer", "player_travel", "transition_owner",
+    "player_binding",
 )
 RECORD_SUITES = (
     "authoring_record", "authoring_json_writer", "scene_export",
@@ -63,6 +65,7 @@ REFERENCE_LOCALS = (
     "reference", "selection", "availability", "reselection", "ancestry", "publication",
     "resume_publication", "edited_resume",
     "replacement_sibling", "persistent_transfer", "player_travel", "transition_owner",
+    "player_binding",
 )
 REFERENCE_PUBLICATION_WRAPPER = """
     const bool publication_passed = egp::native_world_test::authoring_publication_cases::publication_provenance();
@@ -385,6 +388,22 @@ class WorldDriverContractTests(unittest.TestCase):
             self.assert_body(
                 prefab.replace(delegate, "return true;", 1), "run_prefab_play_cook_cases", delegate,
             )
+
+    def test_session_signal_start_wrapper_propagates_its_fixture_failure(self):
+        fixture = graph.cpp(graph.FIXTURES / "signal_start_cases.h")
+        wrapper = "run_signal_start_cases"
+        expected = r"""
+            if (!egp::native_world_test::signal_start_cases::run()) {
+                std::cerr << "native_world signal start: authored product or live startup state differs\n";
+                return false;
+            }
+            return true;
+        """
+        self.assert_body(fixture, wrapper, expected)
+        predicate = "!egp::native_world_test::signal_start_cases::run()"
+        self.assertEqual(fixture.count(predicate), 1)
+        with self.assertRaisesRegex(AssertionError, "run_signal_start_cases control flow"):
+            self.assert_body(fixture.replace(predicate, "false", 1), wrapper, expected)
 
     def test_runtime_participant_suites_are_last_and_required(self):
         for driver, previous, participant in (
@@ -916,6 +935,7 @@ class WorldDriverContractTests(unittest.TestCase):
                 return true;
             """),
             ("transition_owner", "return egp::native_world_test::transition_owner_cases::exclusive_completion();"),
+            ("player_binding", "return egp::native_world_test::player_binding_cases::local_player_handoff();"),
         ):
             with self.subTest(suite=name):
                 fixture = graph.cpp(graph.FIXTURES / f"{name}_cases.h")
@@ -926,6 +946,30 @@ class WorldDriverContractTests(unittest.TestCase):
                 prefix = fixture.split(signature, 1)[0]
                 with self.assertRaises(AssertionError):
                     self.assert_body(prefix + signature + " { return true; }", wrapper, expected)
+
+    def test_player_binding_checks_peer_refusal_before_owner_publication(self):
+        fixture = graph.cpp(graph.FIXTURES / "player_binding_cases.h")
+        required = (
+            "!peer->cancel(ticket) && !peer->publish(ticket) && !peer->resolve(ticket) && peer_on_donor() && hidden(ticket)",
+            "travel->publish(ticket) && actor_matches(ticket, true)",
+            "!peer->resolve(ticket) && !peer->resolve(donor->ticket)",
+        )
+
+        def require_owner_checks(source):
+            body = graph.NativeWorldGraphTests().function(source, "local_player_handoff")
+            normalized = " ".join(tokens(body))
+            positions = []
+            for proof in required:
+                expected = " ".join(tokens(proof))
+                self.assertIn(expected, normalized)
+                positions.append(normalized.index(expected))
+            self.assertEqual(positions, sorted(positions))
+
+        require_owner_checks(fixture)
+        for proof in ("!peer->cancel(ticket)", "!peer->publish(ticket)", required[1]):
+            self.assertEqual(fixture.count(proof), 1)
+            with self.subTest(muted=proof), self.assertRaises(AssertionError):
+                require_owner_checks(fixture.replace(proof, "true", 1))
 
     def assert_dedicated_lifecycle(self, code):
         code = without_comments(code)
@@ -1286,6 +1330,7 @@ class WorldDriverContractTests(unittest.TestCase):
             ("references", 'const bool persistent_transfer_passed = run_suite("persistent_transfer", ::run_persistent_transfer_cases);'),
             ("references", 'const bool player_travel_passed = run_suite("player_travel", ::run_player_travel_cases);'),
             ("references", 'const bool transition_owner_passed = run_suite("transition_owner", ::run_transition_owner_cases);'),
+            ("references", 'const bool player_binding_passed = run_suite("player_binding", ::run_player_binding_cases);'),
             ("mutations", 'const bool structural_passed = run_suite("structural", ::run_structural_cases);'),
             ("mutations", 'const bool scene_role_deletion_passed = run_suite("scene_role_deletion", ::run_scene_role_deletion_cases);'),
             ("observers", 'const bool read_frame_passed = run_suite("read_frame", ::run_read_frame_cases);'),
@@ -1306,6 +1351,7 @@ class WorldDriverContractTests(unittest.TestCase):
             ("session", 'const bool cooked_start_passed = run_suite("cooked_start", ::run_cooked_start_cases);'),
             ("session", 'const bool cooked_generic_passed = run_suite("cooked_generic", ::run_cooked_generic_cases);'),
             ("session", 'const bool prefab_play_cook_passed = run_suite("prefab_play_cook", ::run_prefab_play_cook_cases);'),
+            ("session", 'const bool signal_start_passed = run_suite("signal_start", ::run_signal_start_cases);'),
             ("prefab", 'const bool definition_passed = run_suite("prefab_definition", ::run_prefab_definition_cases);'),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")

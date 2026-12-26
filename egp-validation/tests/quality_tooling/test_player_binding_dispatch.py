@@ -1,0 +1,135 @@
+"""Source controls for the independent player-binding result in References."""
+
+import re
+import unittest
+
+import test_native_world_graph as graph
+import test_world_driver_contracts as contracts
+
+
+SUITES = (
+    "authoring_reference", "authoring_selection", "authoring_availability",
+    "prefab_reselection", "authoring_ancestry", "authoring_publication",
+    "resume_publication", "edited_resume", "replacement_sibling", "persistent_transfer",
+    "player_travel", "transition_owner", "player_binding",
+)
+DRIVER = graph.FIXTURES / "references.cpp"
+FIXTURE = graph.FIXTURES / "player_binding_cases.h"
+MANIFEST = "egp-tools/xmake/native_world_references.lua"
+
+
+class PlayerBindingDispatchTest(unittest.TestCase):
+    def assert_function(self, source, name, expected):
+        body = graph.NativeWorldGraphTests().function(source, name)
+        self.assertEqual(contracts.tokens(body), contracts.tokens(expected))
+
+    def assert_driver(self, source):
+        source = contracts.without_comments(source)
+        self.assertNotRegex(source, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
+        self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M),
+                         [f"{suite}_cases.h" for suite in SUITES])
+        self.assertEqual(re.findall(r"::run_(\w+)_cases\b", source), list(SUITES))
+        bindings = re.findall(
+            r'const bool (\w+) = run_suite\("(\w+)", ::run_(\w+)_cases\);', source
+        )
+        self.assertEqual([(label, wrapper) for _, label, wrapper in bindings],
+                         [(suite, suite) for suite in SUITES])
+        self.assertEqual(len({local for local, _, _ in bindings}), len(SUITES))
+        calls = " ".join(
+            f'const bool {local} = run_suite("{label}", ::run_{wrapper}_cases);'
+            for local, label, wrapper in bindings
+        )
+        outcome = " && ".join(local for local, _, _ in bindings)
+        self.assert_function(source, "main", f"{calls} return {outcome} ? EXIT_SUCCESS : EXIT_FAILURE;")
+        self.assert_function(source, "run_suite", r"""
+            try {
+                const bool passed = run_cases();
+                std::cout << "native_world_references: " << name << ": " << (passed ? "PASS" : "FAIL") << '\n';
+                return passed;
+            } catch (...) {
+                std::cout << "native_world_references: " << name << ": FAIL (unexpected exception)\n";
+                return false;
+            }
+        """)
+
+    def assert_fixture(self, source):
+        source = contracts.without_comments(source)
+        includes = re.findall(graph.CPP_INCLUDE, source, re.M)
+        self.assertEqual(includes.count("core/egp_world/player_travel.h"), 1)
+        self.assertEqual(includes.count("player_travel_cases.h"), 1)
+        self.assert_function(source, "run_player_binding_cases",
+                             "return egp::native_world_test::player_binding_cases::local_player_handoff();")
+
+    def assert_manifest(self, source):
+        target = re.search(r'(?ms)^target\("egp-world-references"\)\n(.*?)^target_end\(\)', source)
+        self.assertIsNotNone(target)
+        body = target[1]
+        units = re.search(r"(?ms)^\s*add_files\((.*?)^\s*add_headerfiles\(", body)
+        headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
+        self.assertIsNotNone(units)
+        self.assertIsNotNone(headers)
+        files = re.findall(r'path\.join\((\w+), "([^"]+)"\)', units[1])
+        declarations = re.findall(r'path\.join\((\w+), "([^"]+)"\)', headers[1])
+        self.assertEqual(len(files), 22)
+        self.assertEqual(len(set(files)), 22)
+        self.assertEqual(files[-3:], [
+            ("world", "persistent_transfer.cpp"), ("world", "player_travel.cpp"),
+            ("fixtures", "references.cpp"),
+        ])
+        for item, previous in (
+            (("world", "player_travel.h"), ("world", "persistent_transfer.h")),
+            (("fixtures", "player_binding_cases.h"), ("fixtures", "transition_owner_cases.h")),
+        ):
+            self.assertEqual(declarations.count(item), 1)
+            self.assertEqual(declarations.count(previous), 1)
+            self.assertEqual(declarations.index(item), declarations.index(previous) + 1)
+        self.assertEqual(re.findall(r'(?m)^\s*add_deps\("([^"]+)"\)', body), ["egp-world"])
+        for path in (
+            graph.ENGINE / "core/egp_world/player_travel.cpp",
+            graph.ENGINE / "core/egp_world/player_travel.h",
+            FIXTURE,
+        ):
+            self.assertTrue((graph.ROOT / path).is_file(), path)
+
+    def test_live_thirteenth_dispatch_and_dependencies(self):
+        self.assert_driver(graph.source(DRIVER))
+        self.assert_fixture(graph.source(FIXTURE))
+        self.assert_manifest(graph.source(MANIFEST))
+
+    def test_rejects_omitted_or_misbound_dispatch_and_bad_exit(self):
+        driver = graph.source(DRIVER)
+        binding = 'const bool player_binding_passed = run_suite("player_binding", ::run_player_binding_cases);'
+        previous = 'const bool transition_owner_passed = run_suite("transition_owner", ::run_transition_owner_cases);'
+        for old, replacement in (
+            ('#include "player_binding_cases.h"', ""),
+            (binding, ""),
+            (binding, binding.replace("::run_player_binding_cases", "::run_player_travel_cases")),
+            (f"{previous}\n\t{binding}", f"{binding}\n\t{previous}"),
+            (" && player_binding_passed", ""),
+            (": EXIT_FAILURE;", ": EXIT_SUCCESS;"),
+            ("return passed;", "return true;"),
+            ("return false;", "return true;"),
+        ):
+            self.assertEqual(driver.count(old), 1)
+            with self.subTest(mutation=old), self.assertRaises(AssertionError):
+                self.assert_driver(driver.replace(old, replacement, 1))
+
+    def test_rejects_omitted_fixture_helper_or_manifest_dependencies(self):
+        fixture = graph.source(FIXTURE)
+        helper = "return egp::native_world_test::player_binding_cases::local_player_handoff();"
+        self.assertEqual(fixture.count(helper), 1)
+        with self.assertRaises(AssertionError):
+            self.assert_fixture(fixture.replace(helper, "return true;", 1))
+        manifest = graph.source(MANIFEST)
+        for declaration in (
+            'path.join(world, "player_travel.cpp"),',
+            'path.join(world, "player_travel.h"),',
+            'path.join(fixtures, "player_binding_cases.h"),',
+        ):
+            self.assertEqual(manifest.count(declaration), 1)
+            with self.subTest(omitted=declaration), self.assertRaises(AssertionError):
+                self.assert_manifest(manifest.replace(declaration, "", 1))
+
+
+if __name__ == "__main__":
+    unittest.main()

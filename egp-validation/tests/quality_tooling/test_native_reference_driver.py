@@ -20,6 +20,7 @@ CASES = {
     "persistent_transfer": ("selected_root_replacement",),
     "player_travel": ("player_role_follows_explicit_mapping",),
     "transition_owner": ("exclusive_completion",),
+    "player_binding": ("local_player_handoff",),
 }
 
 
@@ -69,6 +70,7 @@ class NativeReferenceDriverTests(unittest.TestCase):
             self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M).count("authoring_epoch_cases.h"), 1)
         elif suite in {
             "resume_publication", "edited_resume", "replacement_sibling", "persistent_transfer", "transition_owner",
+            "player_binding",
         }:
             self.assert_body(source, wrapper, f"return {namespace}::{CASES[suite][0]}();")
         elif suite == "player_travel":
@@ -88,10 +90,18 @@ class NativeReferenceDriverTests(unittest.TestCase):
                 self.assertIn("!transfer.publish(ticket)", case_body)
                 self.assertIn("!live_actor(*arrival, true)", case_body)
                 self.assertIn("return false;", case_body)
+            elif suite == "player_binding":
+                body = " ".join(contracts.tokens(case_body))
+                for proof in (
+                    "!peer->cancel(ticket) && !peer->publish(ticket) && !peer->resolve(ticket)",
+                    "travel->publish(ticket) && actor_matches(ticket, true)",
+                    "!peer->resolve(ticket) && !peer->resolve(donor->ticket)",
+                ):
+                    self.assertIn(" ".join(contracts.tokens(proof)), body)
             else:
                 self.assertRegex(case_body, r"\bcheck\s*\(", "fixture case must retain an assertion")
 
-    def test_driver_requires_all_twelve_results_in_order(self):
+    def test_driver_requires_all_thirteen_results_in_order(self):
         self.assert_driver(graph.source(graph.FIXTURES / "references.cpp"))
 
     def test_driver_rejects_stale_order_and_exception_success(self):
@@ -149,6 +159,7 @@ class NativeReferenceDriverTests(unittest.TestCase):
             ("replacement_sibling", "persistent_transfer"),
             ("persistent_transfer", "player_travel"),
             ("player_travel", "transition_owner"),
+            ("transition_owner", "player_binding"),
         ):
             calls = re.compile(
                 rf'(?m)^([ \t]*const bool \w+ = run_suite\("{previous}", ::run_{previous}_cases\);\n)'

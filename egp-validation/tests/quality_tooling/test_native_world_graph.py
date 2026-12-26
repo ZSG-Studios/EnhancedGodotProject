@@ -39,7 +39,7 @@ ACTIVE = (
      "runtime history component_snapshot presentation live_participant"),
     ("session", "session", RUNTIME + " checkpoint standalone tick_schedule play_session inspector",
      "standalone tick checkpoint frame play standalone_physics cooked_scene cooked_start "
-     "cooked_generic prefab_play_cook"),
+     "cooked_generic prefab_play_cook signal_start"),
     ("dedicated", "dedicated_main",
      "standalone documents world_runtime world scheduler fixed_step lifecycle system_graph type_registry component_store",
      ""),
@@ -97,10 +97,10 @@ LATER = (
     ("references", "references",
      "documents document_history scene_operations inspector prefab_edits prefab_inspector authoring_reference "
      "authoring_availability authoring_selection authoring_publication cell_lifecycle level_transition fixed_step type_registry "
-     "component_store component_snapshot checkpoint persistent_transfer",
+     "component_store component_snapshot checkpoint persistent_transfer player_travel",
      "authoring_reference authoring_selection authoring_availability prefab_reselection "
      "authoring_ancestry authoring_publication resume_publication edited_resume replacement_sibling persistent_transfer "
-     "player_travel transition_owner"),
+     "player_travel transition_owner player_binding"),
     ("discard", "authoring_discard", "documents document_history field_migration document_migration inspector",
      "authoring_discard authoring_discard_rejection authoring_discard_panel authoring_budget "
      "scene_role_history scene_role_migration"),
@@ -130,7 +130,8 @@ EXTRA_HEADERS = {
         FIXTURES / "authoring_snapshot_cases.h", FIXTURES / "cooked_scene_cases.h",
         FIXTURES / "cooked_start_cases.h", FIXTURES / "document_migration_cases.h",
         FIXTURES / "scene_role_record_cases.h", FIXTURES / "cooked_generic_cases.h",
-        FIXTURES / "prefab_play_cook_cases.h",
+        FIXTURES / "prefab_play_cook_cases.h", FIXTURES / "signal_scene_fixture.h",
+        FIXTURES / "signal_start_cases.h",
     ),
     "runtime": (FIXTURES / "live_participant_cases.h",),
     "editor_input": (
@@ -197,6 +198,7 @@ EXTRA_HEADERS = {
         FIXTURES / "persistent_transfer_fixture.h", FIXTURES / "persistent_transfer_cases.h",
         FIXTURES / "persistent_link_cases.h", FIXTURES / "transfer_abandon_cases.h",
         FIXTURES / "player_travel_cases.h", FIXTURES / "transition_owner_cases.h",
+        FIXTURES / "player_binding_cases.h",
         FIXTURES / "authoring_epoch_cases.h",
         FIXTURES / "prefab_inspector_cases.h", FIXTURES / "prefab_definition_cases.h",
         FIXTURES / "scene_role_record_cases.h", FIXTURES / "authoring_image_cases.h",
@@ -636,6 +638,8 @@ class NativeWorldGraphTests(unittest.TestCase):
     def test_updated_graphs_reject_missing_or_extra_fixture_headers(self):
         fixtures = (
             ("session", "standalone_physics_cases.h"),
+            ("session", "signal_scene_fixture.h"),
+            ("session", "signal_start_cases.h"),
             ("editor_input", "editor_cook_cases.h"),
             ("editor_input", "editor_cook_fixture.h"),
             ("editor_input", "editor_reversed_cases.h"),
@@ -656,6 +660,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("references", "transfer_abandon_cases.h"),
             ("references", "player_travel_cases.h"),
             ("references", "transition_owner_cases.h"),
+            ("references", "player_binding_cases.h"),
             ("discard", "scene_role_migration_cases.h"),
             ("record", "scene_role_observation.h"),
         )

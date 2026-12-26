@@ -556,13 +556,14 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("fixtures", "authoring_snapshot_cases.h"),
         ("fixtures", "document_migration_cases.h"),
     )
+    SESSION_SIGNAL_HEADERS = ("signal_scene_fixture.h", "signal_start_cases.h")
     REFERENCES_HEADERS = (
         *(("world", f"{name}.h") for name in (
             "documents", "document_history", "scene_operations", "inspector", "prefab_edits",
             "prefab_inspector", "authoring_reference", "authoring_availability", "authoring_selection",
             "authoring_publication", "cell_lifecycle", "level_transition", "cell_resume", "fixed_step",
             "type_registry", "component_store", "component_snapshot", "sparse_tags", "tag_snapshot",
-            "checkpoint", "persistent_transfer", "field_migration", "component_state", "world_runtime",
+            "checkpoint", "persistent_transfer", "player_travel", "field_migration", "component_state", "world_runtime",
             "runtime_tag_policy", "lifecycle", "system_graph", "authoring_image", "authoring_record",
             "document_migration",
         )),
@@ -572,6 +573,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             "authoring_publication_cases", "resume_publication_cases", "edited_resume_cases",
             "replacement_sibling_cases", "persistent_transfer_fixture", "persistent_transfer_cases",
             "persistent_link_cases", "transfer_abandon_cases", "player_travel_cases", "transition_owner_cases",
+            "player_binding_cases",
             "authoring_epoch_cases", "prefab_inspector_cases",
             "prefab_definition_cases", "scene_role_record_cases", "authoring_image_cases",
             "authoring_snapshot_cases", "document_migration_cases",
@@ -600,7 +602,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             tuple(source.removesuffix(".cpp") for source in EXPECTED["egp-world-session"][0]
                   if source != "session.cpp") + ("inspector",),
             ("standalone", "tick", "checkpoint", "frame", "play", "standalone_physics",
-             "cooked_scene", "cooked_start", "cooked_generic", "prefab_play_cook"),
+             "cooked_scene", "cooked_start", "cooked_generic", "prefab_play_cook", "signal_start"),
             (),
         ),
         "continuity": (
@@ -729,13 +731,13 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "documents", "document_history", "scene_operations", "inspector", "prefab_edits",
                 "prefab_inspector", "authoring_reference", "authoring_availability", "authoring_selection",
                 "authoring_publication", "cell_lifecycle", "level_transition", "fixed_step", "type_registry", "component_store",
-                "component_snapshot", "sparse_tags", "tag_snapshot", "checkpoint", "persistent_transfer",
+                "component_snapshot", "sparse_tags", "tag_snapshot", "checkpoint", "persistent_transfer", "player_travel",
             ),
             (
                 "authoring_reference", "authoring_selection", "authoring_availability",
                 "prefab_reselection", "authoring_ancestry", "authoring_publication",
                 "resume_publication", "edited_resume", "replacement_sibling", "persistent_transfer",
-                "player_travel", "transition_owner",
+                "player_travel", "transition_owner", "player_binding",
             ),
             ("world", "scheduler"),
         ),
@@ -840,6 +842,17 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             for group, header in self.DISCARD_HEADERS:
                 directory = self.WORLD if group == "world" else self.FIXTURES
                 self.assertTrue((self.ROOT / directory / header).is_file(), header)
+        if suffix == "session":
+            headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
+            self.assertIsNotNone(headers)
+            declared_headers = re.findall(r'path\.join\((world|root), "([^"]+\.h)"\)', headers[1])
+            self.assertEqual(len(declared_headers), 39)
+            self.assertEqual(len(set(declared_headers)), len(declared_headers))
+            self.assertEqual(declared_headers[-2:], [
+                ("root", self.FIXTURES + header) for header in self.SESSION_SIGNAL_HEADERS
+            ])
+            for header in self.SESSION_SIGNAL_HEADERS:
+                self.assertTrue((self.ROOT / self.FIXTURES / header).is_file(), header)
         if suffix == "references":
             self.assertEqual(sources, expected)
             headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
@@ -1084,6 +1097,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("session", "cooked_start"),
             ("session", "cooked_generic"),
             ("session", "prefab_play_cook"),
+            ("session", "signal_start"),
             ("record", "scene_export"),
         ):
             driver = self.read(self.driver(target))
@@ -1110,7 +1124,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.assert_markers("session", swapped)
 
-        for count in (5, 6, 8, 9):
+        for count in (5, 6, 8, 9, 10):
             truncated = driver
             for suite in suites[count:]:
                 truncated = re.sub(
@@ -1130,6 +1144,20 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         })
         self.assertEqual(compare_target(target, NEW, raw, identity, reuse_revisions=OLD)["status"],
                          "historical_reuse")
+
+    def test_session_requires_signal_declarations_without_new_provider(self):
+        body = self.graph_target("session")
+        for header in self.SESSION_SIGNAL_HEADERS:
+            entry = f'path.join(root, "{self.FIXTURES}{header}")'
+            self.assertEqual(body.count(entry), 1)
+            with self.subTest(header=header), self.assertRaises(AssertionError):
+                self.assert_sources("session", body.replace(entry, "", 1))
+        with self.assertRaises(AssertionError):
+            self.assert_sources("session", body.replace(
+                'path.join(world, "inspector.cpp"),',
+                'path.join(world, "inspector.cpp"), path.join(world, "player_travel.cpp"),',
+                1,
+            ))
 
     def test_session_requires_inspector_provider(self):
         body = self.graph_target("session")
@@ -1300,6 +1328,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             'path.join(world, "authoring_selection.cpp"),',
             'path.join(world, "authoring_publication.cpp"),',
             'path.join(world, "persistent_transfer.cpp"),',
+            'path.join(world, "player_travel.cpp"),',
             *(f'path.join({group}, "{header}")' for group, header in self.REFERENCES_HEADERS),
             'add_deps("egp-world")',
         ):
@@ -1311,6 +1340,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         driver = self.read(self.driver("references"))
         stale = driver
         for suite, binding in (
+            ("player_binding", "player_binding_passed"),
             ("player_travel", "player_travel_passed"),
             ("transition_owner", "transition_owner_passed"),
             ("replacement_sibling", "replacement_sibling_passed"),
@@ -1329,7 +1359,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             for entry in (call, operand):
                 with self.subTest(entry=entry), self.assertRaises(AssertionError):
                     self.assert_markers("references", driver.replace(entry, "", 1))
-            if suite in {"transition_owner", "persistent_transfer", "edited_resume", "authoring_publication"}:
+            if suite in {"player_binding", "transition_owner", "persistent_transfer",
+                         "edited_resume", "authoring_publication"}:
                 with self.subTest(removed_through=suite), self.assertRaises(AssertionError):
                     self.assert_markers("references", stale)
 
@@ -1738,6 +1769,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("references", ("resume_publication", "edited_resume")),
             ("references", ("replacement_sibling", "persistent_transfer")),
             ("references", ("player_travel", "transition_owner")),
+            ("references", ("transition_owner", "player_binding")),
         ):
             driver = self.read(self.driver(target))
             if target in self.TABLE_DRIVERS:

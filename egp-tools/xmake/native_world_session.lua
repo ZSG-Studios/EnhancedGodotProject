@@ -71,7 +71,9 @@ target("egp-world-session")
         path.join(root, "egp-validation/tests/native_world/document_migration_cases.h"),
         path.join(root, "egp-validation/tests/native_world/scene_role_record_cases.h"),
         path.join(root, "egp-validation/tests/native_world/cooked_generic_cases.h"),
-        path.join(root, "egp-validation/tests/native_world/prefab_play_cook_cases.h"))
+        path.join(root, "egp-validation/tests/native_world/prefab_play_cook_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/signal_scene_fixture.h"),
+        path.join(root, "egp-validation/tests/native_world/signal_start_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")
