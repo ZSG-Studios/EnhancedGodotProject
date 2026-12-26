@@ -5,6 +5,7 @@ import re
 import unittest
 
 import test_native_scene_roles_driver as scene_roles_driver
+from test_native_jolt_selector import BRANCH, START, routes
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -223,7 +224,11 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.assertNotIn(graph(suffix).as_posix(), outside)
         product = root.index('"egp-engine/xmake.lua"')
         self.assertLess(route.end(), product)
-        before_world = root[:route.start()]
+        routes(root)
+        before_targetdir, after_targetdir = root[:route.start()].split(START, 1)
+        leading = after_targetdir.lstrip()
+        self.assertTrue(leading.startswith(BRANCH), "expected the exclusive leading Jolt selector")
+        before_world = before_targetdir + START + "\n" + leading.removeprefix(BRANCH)
         profile_route = (
             'if os.getenv("EGP_NATIVE_PROFILES_ONLY") == "1" then '
             'if os.getenv("EGP_NATIVE_WORLD_ONLY") == "1" then '

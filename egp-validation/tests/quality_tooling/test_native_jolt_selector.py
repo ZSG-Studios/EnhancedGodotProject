@@ -1,0 +1,168 @@
+"""Offline routing checks. Model the proposed include without loading xmake."""
+
+from itertools import product
+from pathlib import Path
+import re
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[3]
+JOLT = "EGP_NATIVE_JOLT_SMOKE_ONLY"
+WORLD = "EGP_NATIVE_WORLD_ONLY"
+PROFILES = "EGP_NATIVE_PROFILES_ONLY"
+HEAVY = "EGP_ALLOW_HEAVY_JOLT_BUILD"
+SMOKE = "egp-tools/xmake/native_jolt_smoke.lua"
+BRANCH = f'''if os.getenv("{JOLT}") == "1" then
+    includes("{SMOKE}")
+    return
+end'''
+START = 'set_targetdir("$(builddir)/$(plat)/$(arch)/$(mode)/bin")'
+END = 'add_rules("egp.pathmap")'
+
+WORLD_SUFFIXES = (
+    "extended", "systems", "runtime", "session", "dedicated", "authoring", "continuity",
+    "transition", "editor_input", "mutations", "observers", "component_features", "component_switches",
+    "authoring_storage", "dedicated_lifecycle", "roundtrip", "tags", "prefab", "parity", "runtime_tags",
+    "authoring_edits", "references", "discard", "record", "scene_roles",
+)
+WORLD_INCLUDES = ("egp-tools/xmake/native_world.lua",) + tuple(
+    f"egp-tools/xmake/native_world_{suffix}.lua" for suffix in WORLD_SUFFIXES
+)
+WORLD_TARGETS = ("egp-world", "egp-world-headless") + tuple(
+    f"egp-world-{suffix.replace('_', '-')}" for suffix in WORLD_SUFFIXES
+)
+
+
+def source(relative):
+    return re.sub(r"--[^\n]*", "", (ROOT / relative).read_text(encoding="utf-8"))
+
+
+def routes(root):
+    """Accept either today's unregistered root or the exact future top-level branch."""
+    before, body = root.split(START)
+    body, after = body.split(END)
+    body = body.strip()
+    legacy = body.removeprefix(BRANCH).strip()
+    for token in (JOLT, HEAVY, "native_jolt_smoke", "egp-jolt-smoke"):
+        if token in before + legacy + after:
+            raise ValueError("unexpected smoke selector outside its exclusive branch")
+    return legacy, BRANCH + "\n" + legacy
+
+
+def select(body, fragment, env):
+    """Interpret only the literal routing statements up to the product boundary."""
+    active = [True]
+    includes = []
+    for line in map(str.strip, body.splitlines()):
+        if not line:
+            continue
+        condition = re.fullmatch(r'if os\.getenv\("(\w+)"\) == "1" then', line)
+        include = re.fullmatch(r'includes\("([^"]+)"\)', line)
+        if condition:
+            active.append(active[-1] and env.get(condition[1]) == "1")
+        elif line == "end":
+            active.pop()
+        elif not active[-1]:
+            continue
+        elif line == "return":
+            return tuple(includes)
+        elif line == 'raise("Select one isolated graph")':
+            return ("conflict", *includes)
+        elif include:
+            if include[1] == SMOKE:
+                # Check the real fragment guard before modeling its target declaration.
+                guard = fragment.split("local root =", 1)[0].strip()
+                if guard != f'''if os.getenv("{JOLT}") ~= "1" then return end
+if os.getenv("{WORLD}") == "1" or os.getenv("{PROFILES}") == "1" then
+    raise("Jolt smoke requires a separate standalone graph")
+end''':
+                    raise ValueError("unexpected smoke guard")
+                if env.get(JOLT) != "1":
+                    continue
+                if env.get(WORLD) == "1" or env.get(PROFILES) == "1":
+                    return ("conflict", *includes)
+            includes.append(include[1])
+        else:
+            raise ValueError(f"unknown selector statement: {line}")
+    return ("product", *includes)
+
+
+class NativeJoltSelectorTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.root = source("xmake.lua")
+        cls.fragment = source(SMOKE)
+        cls.legacy, cls.proposed = routes(cls.root)
+
+    def assert_world_targets(self, body):
+        includes = select(body, self.fragment, {WORLD: "1"})
+        self.assertEqual(includes, WORLD_INCLUDES, "ordinary World include order")
+        declarations = tuple(
+            name for path in includes for name in re.findall(r'(?m)^target\("([^"]+)"\)', source(path))
+        )
+        self.assertEqual(declarations, WORLD_TARGETS, "ordinary World target order")
+        self.assertEqual(len(declarations), 27)
+
+    def test_all_eight_routes(self):
+        profiles = ("egp-tools/xmake/native_profiles.lua", "egp-tools/xmake/native_product_plan.lua")
+        self.assert_world_targets(self.proposed)
+        expected = {
+            "000": ("product",), "001": profiles, "010": WORLD_INCLUDES, "011": ("conflict",),
+            "100": (SMOKE,), "101": ("conflict",), "110": ("conflict",), "111": ("conflict",),
+        }
+        for bits in product("01", repeat=3):
+            for heavy in (None, "1"):
+                with self.subTest(jolt_world_profiles=bits, heavy=heavy):
+                    env = dict(zip((JOLT, WORLD, PROFILES), bits))
+                    env[HEAVY] = heavy
+                    result = select(self.proposed, self.fragment, env)
+                    self.assertEqual(result, expected["".join(bits)])
+                    if bits[0] == "0":
+                        self.assertEqual(result, select(self.legacy, self.fragment, env))
+
+    def test_reject_ordinary_world_tail_mutations(self):
+        discard, record, scene_roles = (f'includes("{path}")' for path in WORLD_INCLUDES[-3:])
+        for before in (discard, record, scene_roles):
+            self.assertEqual(self.proposed.count(before), 1)
+            for after in ("", f"{before}\n    {before}"):
+                with self.subTest(before=before, after=after):
+                    with self.assertRaisesRegex(AssertionError, "ordinary World include order"):
+                        self.assert_world_targets(self.proposed.replace(before, after, 1))
+
+        for left, right in ((discard, record), (record, scene_roles)):
+            with self.subTest(swapped=(left, right)):
+                swapped = self.proposed.replace(left, "LEFT_INCLUDE", 1).replace(right, left, 1)
+                swapped = swapped.replace("LEFT_INCLUDE", right, 1)
+                with self.assertRaisesRegex(AssertionError, "ordinary World include order"):
+                    self.assert_world_targets(swapped)
+
+        profiles = 'includes("egp-tools/xmake/native_product_plan.lua")'
+        self.assertEqual(self.proposed.count(profiles), 1)
+        moved = self.proposed.replace(record, "", 1).replace(profiles, f"{profiles}\n    {record}", 1)
+        with self.assertRaisesRegex(AssertionError, "ordinary World include order"):
+            self.assert_world_targets(moved)
+        self.assertEqual(
+            select(moved, self.fragment, {PROFILES: "1"}),
+            ("egp-tools/xmake/native_profiles.lua", "egp-tools/xmake/native_product_plan.lua", WORLD_INCLUDES[-2]),
+        )
+
+    def test_only_literal_opt_in(self):
+        for value in (None, "", "true", "01", " 1"):
+            self.assertEqual(select(self.proposed, self.fragment, {JOLT: value, HEAVY: "1"}), ("product",))
+        self.assertEqual(re.findall(r'set_default\((.*?)\)', self.fragment), ["false"])
+        self.assertRegex(self.fragment, r'before_build\(function \(\)\s*assert\(os.getenv\("' + HEAVY + r'"\) == "1",')
+
+    def test_reject_route_mutations(self):
+        base = self.root.replace(BRANCH, "")
+        for bad in (BRANCH * 2, BRANCH.replace("return", ""), BRANCH.replace("==", "~="),
+                    BRANCH.replace("return", 'includes("other.lua")\n    return')):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                routes(base.replace(START, START + "\n" + bad))
+        with self.assertRaises(ValueError):
+            routes(base.replace(END, BRANCH + "\n" + END))
+        with self.assertRaisesRegex(ValueError, "smoke guard"):
+            select(self.proposed, self.fragment.replace(" or ", " and ", 1), {JOLT: "1", WORLD: "1"})
+
+
+if __name__ == "__main__":
+    unittest.main()

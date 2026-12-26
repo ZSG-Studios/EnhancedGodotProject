@@ -12,6 +12,11 @@ set_objectdir("$(builddir)/$(plat)/$(arch)/$(mode)/.objs/$(target)")
 set_dependir("$(builddir)/$(plat)/$(arch)/$(mode)/.deps/$(target)")
 set_targetdir("$(builddir)/$(plat)/$(arch)/$(mode)/bin")
 
+if os.getenv("EGP_NATIVE_JOLT_SMOKE_ONLY") == "1" then
+    includes("egp-tools/xmake/native_jolt_smoke.lua")
+    return
+end
+
 if os.getenv("EGP_NATIVE_PROFILES_ONLY") == "1" then
     if os.getenv("EGP_NATIVE_WORLD_ONLY") == "1" then
         raise("Select one isolated graph")
