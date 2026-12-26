@@ -1,0 +1,8 @@
+# Keep the pinned managed shadow cohort bytes identical across checkouts.
+/forward_shadow.tscn text eol=lf
+/forward_shadow_probe.tscn text eol=lf
+/ForwardShadowProbe.cs text eol=lf
+/ForwardShadowPhases.cs text eol=lf
+/ForwardShadowDepth.cs text eol=lf
+/ForwardShadowPair.cs text eol=lf
+/ForwardShadowHarness.cs text eol=lf

@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "kind": "forward-shadow-managed-source-cohort",
+  "inputs": [
+    {
+      "source": "egp-validation/vulkan-core/VulkanCoreSmoke.csproj",
+      "stagePath": "VulkanCoreSmoke.csproj",
+      "role": "sdk-project-base",
+      "sha256": "7831813d202f67cb6b1ea330191bce640b3cfe3104cd15fb4e199918ea7fa777"
+    },
+    {
+      "source": "egp-validation/vulkan-core/project.godot",
+      "stagePath": "project.godot",
+      "role": "project-settings-base",
+      "sha256": "f11c70f2d89a10971f9da35be2472b9479d47b885867688948f3ada7ec6d2168"
+    },
+    {
+      "source": "egp-validation/tests/rendering/forward_shadow.tscn",
+      "stagePath": "forward_shadow.tscn",
+      "role": "fixture-scene",
+      "sha256": "b8afcc65ee10cb5652fae75a7b63aa5750e472a37178eb697b3b6446fd5ca144"
+    },
+    {
+      "source": "egp-validation/tests/rendering/forward_shadow_probe.tscn",
+      "stagePath": "shadow/forward_shadow_probe.tscn",
+      "role": "diagnostic-entry-scene",
+      "sha256": "96439aabf1cf0dabca69cb76cfd076cdb2de6e6acda2e05abbda3415b5bc78dd"
+    },
+    {
+      "source": "egp-validation/tests/rendering/ForwardShadowProbe.cs",
+      "stagePath": "shadow/ForwardShadowProbe.cs",
+      "role": "managed-source",
+      "sha256": "0ec71268899a3ae05b53597d4d640155c76bca836f4ca2884d5d23259499eb46"
+    },
+    {
+      "source": "egp-validation/tests/rendering/ForwardShadowPhases.cs",
+      "stagePath": "shadow/ForwardShadowPhases.cs",
+      "role": "managed-source",
+      "sha256": "a64e1062d763b0af3e9741d10d41859426283549ac8152699c74d0e7bb0e394f"
+    },
+    {
+      "source": "egp-validation/tests/rendering/ForwardShadowDepth.cs",
+      "stagePath": "shadow/ForwardShadowDepth.cs",
+      "role": "managed-source",
+      "sha256": "9d81d4edaa1038ad44ab6f5cfdb6b00d21e0c68456abfc8ffb7b6d7eafa57f99"
+    },
+    {
+      "source": "egp-validation/tests/rendering/ForwardShadowPair.cs",
+      "stagePath": "shadow/ForwardShadowPair.cs",
+      "role": "managed-source",
+      "sha256": "2dce3f4548b087a871cb84235b9b216feb8f6429dfbf3e94397d352ef38f3d98"
+    },
+    {
+      "source": "egp-validation/tests/rendering/ForwardShadowHarness.cs",
+      "stagePath": "shadow/ForwardShadowHarness.cs",
+      "role": "managed-source",
+      "sha256": "37fdfff71dbfd4e92b0fac84e98fa1c2a6ee8d2c2bde1ea48246280348dd9835"
+    }
+  ],
+  "managed": {
+    "stageProject": "VulkanCoreSmoke.csproj",
+    "sdk": "Godot.NET.Sdk/4.9.0-dev",
+    "targetFramework": "net11.0",
+    "runtimeFrameworkVersion": "11.0.1",
+    "rollForward": "LatestPatch",
+    "assemblyName": "VulkanCoreSmoke",
+    "enableDefaultCompileItems": false,
+    "compile": [
+      "shadow/ForwardShadowProbe.cs",
+      "shadow/ForwardShadowPhases.cs",
+      "shadow/ForwardShadowDepth.cs",
+      "shadow/ForwardShadowPair.cs",
+      "shadow/ForwardShadowHarness.cs"
+    ]
+  },
+  "sceneSelection": {
+    "stageSettings": "project.godot",
+    "setting": "application/run/main_scene",
+    "stageValue": "res://shadow/forward_shadow_probe.tscn",
+    "authoredBaseValue": "res://main.tscn"
+  },
+  "resourceRoutes": {
+    "entryScene": "res://shadow/forward_shadow_probe.tscn",
+    "entryScript": "res://shadow/ForwardShadowProbe.cs",
+    "fixture": "res://forward_shadow.tscn"
+  },
+  "diagnostic": {
+    "cohortStatus": "source-only",
+    "acceptance": "blocked",
+    "completionMarker": "FORWARD_SHADOW_DIAGNOSTIC_COMPLETE acceptance=blocked",
+    "completionExitCode": 2,
+    "failureMarker": "FORWARD_SHADOW_DIAGNOSTIC_FAILED",
+    "failureExitCode": 1,
+    "missingEvidence": [
+      "DepthWriteGeneration",
+      "FinalColorWriteGeneration",
+      "ReceiverMask",
+      "ColorEncoding"
+    ]
+  }
+}
