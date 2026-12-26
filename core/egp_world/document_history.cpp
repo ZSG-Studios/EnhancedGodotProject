@@ -195,6 +195,10 @@ bool apply(Draft &draft, const Property &op) {
 	return draft.apply({ draft.revision(), op.target, op.before, op.after }).has_value();
 }
 
+bool apply(Draft &draft, const DefinitionLocal &op) {
+	return draft.apply_definition(op);
+}
+
 bool apply(Draft &draft, const Rename &op) {
 	return draft.rename(op.pin, op.object, op.label);
 }

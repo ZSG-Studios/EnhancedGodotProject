@@ -445,35 +445,77 @@ std::optional<Edit> Draft::apply(const Edit &edit) {
 	return inverse;
 }
 
+bool Draft::apply_definition(const DefinitionLocal &edit) {
+	const Target &target = edit.target;
+	if (!ready_for_activation() || target.key.path.empty() || target.component != Component::transform ||
+			target.field != Field::local || target.element || id(target.key) != edit.source ||
+			explicit_value(target) != edit.after || edit.before == edit.after) {
+		return false;
+	}
+
+	// Resolve the actual placement chain. Object IDs alone are definition-local.
+	auto next = data;
+	std::map<Doc, Definition *> definitions;
+	for (Definition &definition : next.scene.definitions) {
+		definitions.emplace(definition.pin.doc, &definition);
+	}
+	Definition *definition = definitions.at(next.scene.entry.doc);
+	for (Placement placement : target.key.path) {
+		const auto &places = definition->placements;
+		const auto found = std::find_if(places.begin(), places.end(), [placement](const Place &place) {
+			return place.id == placement;
+		});
+		if (found == places.end()) {
+			return false;
+		}
+		definition = definitions.at(found->source.doc);
+	}
+	if (definition->pin.doc != edit.pin.doc || definition->pin.revision != edit.pin.revision) {
+		return false;
+	}
+	for (Node &node : definition->nodes) {
+		if (node.id == target.key.object) {
+			// A root's translation positions the instance. Never promote it.
+			if (!node.parent || node.local != edit.before) {
+				return false;
+			}
+			node.local = edit.after;
+			return commit_definition_change(std::move(next), edit.pin.doc);
+		}
+	}
+	return false;
+}
+
 bool Draft::rename(Pin pin, Object object, std::string label) {
 	if (!valid) {
 		return false;
 	}
 	auto next = data;
-	std::map<Doc, std::vector<Doc>> dependents;
-	bool changed = false;
 	for (Definition &def : next.scene.definitions) {
 		if (def.pin.doc == pin.doc && def.pin.revision == pin.revision) {
 			for (Node &node : def.nodes) {
 				if (node.id == object && node.label != label) {
 					node.label = std::move(label);
-					changed = true;
-					break;
+					return commit_definition_change(std::move(next), pin.doc);
 				}
 			}
 		}
+	}
+	return false;
+}
+
+bool Draft::commit_definition_change(Checkpoint next, Doc changed) {
+	std::map<Doc, std::vector<Doc>> dependents;
+	for (const Definition &def : next.scene.definitions) {
 		for (const Place &place : def.placements) {
 			dependents[place.source.doc].push_back(def.pin.doc);
 		}
 	}
-	if (!changed) {
-		return false;
-	}
 
 	// A changed dependency pin changes its containing definition. Advance each
 	// ancestor once, even when several placements share the same prefab.
-	std::set<Doc> affected{ pin.doc };
-	std::vector<Doc> pending{ pin.doc };
+	std::set<Doc> affected{ changed };
+	std::vector<Doc> pending{ changed };
 	while (!pending.empty()) {
 		const Doc child = pending.back();
 		pending.pop_back();
@@ -483,11 +525,14 @@ bool Draft::rename(Pin pin, Object object, std::string label) {
 			}
 		}
 	}
+	// Validate all pins before incrementing even the first incoming reference.
+	for (const Definition &def : next.scene.definitions) {
+		if (affected.count(def.pin.doc) && def.pin.revision == UINT64_MAX) {
+			return false;
+		}
+	}
 	for (Definition &def : next.scene.definitions) {
 		if (affected.count(def.pin.doc)) {
-			if (def.pin.revision == UINT64_MAX) {
-				return false;
-			}
 			++def.pin.revision;
 		}
 		for (Place &place : def.placements) {

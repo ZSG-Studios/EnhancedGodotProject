@@ -69,6 +69,15 @@ struct Target {
 	}
 };
 
+// Promote one explicitly overridden local to its reusable definition.
+struct DefinitionLocal {
+	StableId source;
+	Target target;
+	Pin pin;
+	Vec3 before;
+	Vec3 after;
+};
+
 struct Edit {
 	std::uint64_t revision;
 	Target target;
@@ -122,6 +131,7 @@ class Draft {
 	Draft(Checkpoint saved, bool require_complete);
 	bool expand(bool require_complete = false);
 	bool commit(Checkpoint next);
+	bool commit_definition_change(Checkpoint next, Doc changed);
 
 public:
 	// Reserve a disjoint range for each additional scene instance in the same World.
@@ -146,6 +156,7 @@ public:
 
 	// Missing targets remain editable conflicts. Clear the explicit value to resolve.
 	std::optional<Edit> apply(const Edit &edit);
+	bool apply_definition(const DefinitionLocal &edit);
 	bool rename(Pin pin, Object object, std::string label);
 	bool move(const Key &root, Cell expected, Cell destination);
 	std::optional<Checkpoint> save() const;

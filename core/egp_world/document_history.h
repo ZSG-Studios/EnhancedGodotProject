@@ -38,7 +38,7 @@ struct Reparent {
 	Preserve mode;
 };
 
-using Operation = std::variant<Property, Rename, MoveRoot, Reparent>;
+using Operation = std::variant<Property, Rename, MoveRoot, Reparent, DefinitionLocal>;
 
 // Editor-only history. Each entry owns a complete accepted authoring state.
 // Use History::revision() for every expected argument. It advances once per
