@@ -1,0 +1,249 @@
+"""Portable controls for the opt-in Standalone native player producer."""
+
+from pathlib import Path
+import unittest
+
+from test_forward_shadow_writes import body, compact, require_order
+
+
+WORLD = Path(__file__).resolve().parents[3] / "egp-engine" / "core" / "egp_world"
+STANDALONE = WORLD / "standalone.cpp"
+HEADER = WORLD / "standalone.h"
+RUNTIME = WORLD / "world_runtime.cpp"
+RUNTIME_HEADER = WORLD / "world_runtime.h"
+COOKED_START = "bool Standalone::start_cooked(const documents::CookedScene &product, RuntimeConfig config"
+OPT_IN = "bool start_cooked_with_players(const documents::CookedScene &product, RuntimeConfig config)"
+
+
+class StandalonePlayerTests(unittest.TestCase):
+    def check_mutations(self, path, verify, *mutations):
+        source = compact(path.read_text(encoding="utf-8"))
+        verify(source)
+        for original, replacement in mutations:
+            with self.subTest(file=path.name, mutation=original, replacement=replacement):
+                needle = compact(original)
+                self.assertEqual(source.count(needle), 1)
+                changed = source.replace(needle, compact(replacement), 1)
+                self.assertNotEqual(changed, source)
+                with self.assertRaises(AssertionError):
+                    verify(changed)
+
+    def test_cooked_launch_validates_every_binding_before_publication(self):
+        def verify(source):
+            require_order(
+                body(source, COOKED_START + ", PlayerOps ops)"),
+                "if (running() || !config.scene.empty() || !product.get()) { return false; }",
+                """auto candidate = product; const auto &data = *candidate.get();
+                bool found_root = false;
+                for (const auto &node : data.nodes) {
+                    const auto row = std::lower_bound(data.scene.begin(), data.scene.end(), node.id,
+                            [](const Record &record, StableId id) { return record.id < id; });
+                    if (row == data.scene.end() || row->id != node.id || node.member.owner != data.instance ||
+                        node.member.placed_root != data.root) { return false; }
+                    if (node.binding.role == documents::SceneNodeRole::scene_root) {
+                        if (found_root || node.id != data.root || row->parent) { return false; }
+                        found_root = true;
+                    }
+                }
+                if (!found_root) { return false; }""",
+                "config.scene = data.scene; if (!runtime.start(std::move(config))) { return false; }",
+                """const World *live = runtime.world();
+                for (const auto &node : data.nodes) {
+                    if (!live || !live->alive(live->find(node.id))) { stop(); return false; }
+                }""",
+                "if (ops.bind) {",
+                "if (!attach_players(candidate, ops)) { stop(); return false; }",
+                "} catch (...) { stop(); return false; }",
+                "cooked.emplace(std::move(candidate)); return true;",
+            )
+
+        self.check_mutations(
+            STANDALONE, verify,
+            ("running() || !config.scene.empty() || !product.get()", "running() || !product.get()"),
+            ("|| node.member.owner != data.instance", ""),
+            ("|| node.member.placed_root != data.root", ""),
+            ("|| row->parent", ""),
+            ("if (!found_root) { return false; }", ""),
+            ("!live || !live->alive(live->find(node.id))", "!live"),
+            ("if (ops.bind) {", "if (true) {"),
+            ("if (!attach_players(candidate, ops)) { stop(); return false; }",
+             "if (!attach_players(candidate, ops)) { return false; }"),
+            ("} catch (...) { stop(); return false; }", "} catch (...) { return false; }"),
+            ("cooked.emplace(std::move(candidate)); return true;", "return true;"),
+        )
+
+    def test_players_have_independent_owners_and_attachment_is_atomic(self):
+        def verify(source):
+            require_order(
+                body(source, "bool Standalone::attach_players("),
+                """const auto *live = runtime.world(); const auto *clock = runtime.clock();
+                if (!live || !clock || !ops.bind || !ops.step) { return false; }""",
+                """std::map<StableId, const documents::CookedNode *> ordered;
+                for (const auto &node : product.get()->nodes) {
+                    if (node.binding.role == documents::SceneNodeRole::behavior_player &&
+                        !ordered.emplace(node.id, &node).second) { return false; }
+                }
+                if (ordered.empty()) { return false; }""",
+                """auto batch = std::make_unique<Players>(players, ops);
+                for (const auto &[id, node] : ordered) {
+                    auto owner = ops.bind(*live, *clock, product, live->find(id), node->binding.key);
+                    if (!owner) { return false; }
+                    batch->owners.emplace(id, std::move(owner));
+                }
+                const auto *view = batch.get();
+                if (!runtime.attach_behavior(std::move(batch))) { return false; }
+                players = view; return true;""",
+            )
+            batch = body(source, "struct Standalone::Players final : BehaviorBatch")
+            self.assertIn(compact("std::map<StableId, std::unique_ptr<BehaviorPlayer>> owners;"), batch)
+            require_order(
+                body(batch, "bool tick() override"),
+                """for (auto it = owners.begin(); it != owners.end();) {
+                    switch (std::invoke(ops.step, *it->second)) {
+                        case BehaviorTick::Rejected: return false;
+                        case BehaviorTick::Retired: it = owners.erase(it); break;
+                        case BehaviorTick::Succeeded: ++it; break;
+                    }
+                }
+                return true;""",
+            )
+
+        self.check_mutations(
+            STANDALONE, verify,
+            ("|| !ops.step", ""),
+            ("!ordered.emplace(node.id, &node).second", "(ordered.emplace(node.id, &node), false)"),
+            ("if (ordered.empty()) { return false; }", ""),
+            ("live->find(id), node->binding.key", "live->find(product.get()->root), node->binding.key"),
+            ("live->find(id), node->binding.key", "live->find(id), {}"),
+            ("if (!owner) { return false; }", "if (!owner) { continue; }"),
+            ("batch->owners.emplace(id, std::move(owner));", "batch->owners.clear(); batch->owners.emplace(id, std::move(owner));"),
+            ("if (!runtime.attach_behavior(std::move(batch))) { return false; } players = view;",
+             "players = view; if (!runtime.attach_behavior(std::move(batch))) { return false; }"),
+            ("case BehaviorTick::Rejected: return false;", "case BehaviorTick::Rejected: return true;"),
+            ("it = owners.erase(it);", "++it;"),
+        )
+
+        def verify_runtime(source):
+            self.assertEqual(body(source, "bool WorldRuntime::attach_behavior("), compact("""
+                if (!batch || !running() || behavior || dispatch != DispatchState::Ready ||
+                    timer->begun() != timer->completed()) { return false; }
+                behavior = std::move(batch); return true;
+            """))
+
+        self.check_mutations(
+            RUNTIME, verify_runtime,
+            ("|| behavior || dispatch != DispatchState::Ready", "|| dispatch != DispatchState::Ready"),
+            ("dispatch != DispatchState::Ready || timer->begun() != timer->completed()) { return false; } behavior = std::move(batch);", "dispatch != DispatchState::Ready) { return false; } behavior = std::move(batch);"),
+        )
+
+    def test_metadata_route_never_names_concrete_player_functions(self):
+        def verify_header(source):
+            declaration = "template <typename Player = BehaviorPlayer> requires std::is_same_v<Player, BehaviorPlayer>"
+            self.assertIn(compact(declaration + " [[nodiscard]] " + OPT_IN), source)
+            opt_in = body(source, OPT_IN)
+            self.assertEqual(opt_in, compact(
+                "return start_cooked(product, std::move(config), { &Player::bind, &Player::tick });"))
+            self.assertNotRegex(source, r"BehaviorPlayer::(?:bind|tick)\b")
+            outside_opt_in = source.replace(opt_in, "", 1)
+            self.assertNotRegex(outside_opt_in, r"Player::(?:bind|tick)\b")
+
+        self.check_mutations(
+            HEADER, verify_header,
+            ("{ &Player::bind, &Player::tick }", "{}"),
+            ("{ &Player::bind, &Player::tick }", "{ &BehaviorPlayer::bind, &BehaviorPlayer::tick }"),
+            ("requires std::is_same_v<Player, BehaviorPlayer>", ""),
+            ("return runtime.advance(elapsed);", "auto step = &BehaviorPlayer::tick; return runtime.advance(elapsed);"),
+            ("void stop() noexcept { runtime.stop(); }",
+             "void stop() noexcept { auto bind = &BehaviorPlayer::bind; runtime.stop(); }"),
+        )
+
+        def verify_standalone(source):
+            self.assertEqual(body(source, COOKED_START + ")"), compact(
+                "return start_cooked(product, std::move(config), {});"))
+            self.assertNotIn("BehaviorPlayer::", source)
+            self.assertNotIn("->tick()", source)
+            self.assertNotIn('behavior_player.cpp', source)
+
+        self.check_mutations(
+            STANDALONE, verify_standalone,
+            ("return start_cooked(product, std::move(config), {});",
+             "return start_cooked_with_players(product, std::move(config));"),
+            ("std::invoke(ops.step, *it->second)", "it->second->tick()"),
+            ("ops.bind(*live, *clock, product,", "BehaviorPlayer::bind(*live, *clock, product,"),
+        )
+
+        for path in (RUNTIME, RUNTIME_HEADER):
+            with self.subTest(path=path.name):
+                self.assertNotIn("BehaviorPlayer", compact(path.read_text(encoding="utf-8")))
+
+    def test_observer_clears_before_services_and_dispatch_uses_runtime_clock(self):
+        def verify_header(source):
+            require_order(body(source, "class Standalone"), "const Players *players = nullptr;",
+                          "std::optional<documents::CookedScene> cooked;", "WorldRuntime runtime;")
+            self.assertEqual(body(source, "bool advance(FixedStep::Count elapsed)"), "returnruntime.advance(elapsed);")
+            self.assertEqual(body(source, "void stop() noexcept"), "runtime.stop();")
+            self.assertNotRegex(source, r"\bFixedStep\w*\{|make_unique<FixedStep>|newFixedStep")
+
+        self.check_mutations(
+            HEADER, verify_header,
+            ("const Players *players = nullptr; std::optional<documents::CookedScene> cooked; WorldRuntime runtime;",
+             "WorldRuntime runtime; const Players *players = nullptr; std::optional<documents::CookedScene> cooked;"),
+            ("return runtime.advance(elapsed);", "return extra_clock.advance(elapsed);"),
+        )
+
+        def verify_observer(source):
+            self.assertNotRegex(source, r"make_unique<FixedStep>|newFixedStep|FixedStep\w+\(")
+            self.assertEqual(body(source, "~Players() override"), "observer=nullptr;")
+            self.assertEqual(body(source, "std::optional<BehaviorObservation> Standalone::player("), compact("""
+                if (!running() || !players) { return std::nullopt; }
+                const auto it = players->owners.find(id);
+                if (it == players->owners.end() || it->second->retired()) { return std::nullopt; }
+                return BehaviorObservation{ it->second->actor(), it->second->last_tick() };
+            """))
+
+        self.check_mutations(
+            STANDALONE, verify_observer,
+            ("~Players() override { observer = nullptr; }", "~Players() override {}"),
+            ("!running() || !players", "!players"),
+            ("|| it->second->retired()", ""),
+            ("it->second->last_tick()", "runtime.clock()->scheduled()"),
+            ("const auto *clock = runtime.clock();", "const auto clock = std::make_unique<FixedStep>(10, 1);"),
+        )
+
+        def verify_runtime(source):
+            self.assertEqual(source.count("std::make_unique<FixedStep>"), 1)
+            require_order(
+                source,
+                '{"world", {"schema"}, [this] { return initialize_world(); }, [this] { scene.reset(); }}',
+                '{"clock", {"graph"}, [this] { return initialize_clock(); }, [this] { timer.reset(); }}',
+                '{"scheduler", {"clock"}, [this] { return initialize_scheduler(); }, [this] { pool.reset(); physics.reset(); behavior.reset(); }}',
+            )
+            advance = body(source, "bool WorldRuntime::advance(")
+            self.assertEqual(advance.count("behavior->tick()"), 1)
+            require_order(
+                advance,
+                "if (!timer->advance(elapsed)) { return false; }",
+                "while (const auto tick = timer->begin_tick()) {",
+                "if (!graph->run(*scene, *pool)) { stop(); return false; }",
+                "store->prune_stale();",
+                "if (!physics->commit(*scene, tick) || dispatch == DispatchState::StopRequested)",
+                """if (behavior) {
+                    dispatch = DispatchState::Callback;
+                    if (!behavior->tick() || dispatch == DispatchState::StopRequested) { services.stop(); return false; }
+                    dispatch = DispatchState::Started;
+                }
+                if (!timer->complete_tick(tick)) { stop(); return false; }""",
+            )
+
+        self.check_mutations(
+            RUNTIME, verify_runtime,
+            ("pool.reset(); physics.reset(); behavior.reset();", "pool.reset(); physics.reset();"),
+            ('{ "scheduler", { "clock" }', '{ "scheduler", { "graph" }'),
+            ("while (const auto tick = timer->begin_tick())", "while (const auto tick = behavior_clock->begin_tick())"),
+            ("!behavior->tick() || dispatch == DispatchState::StopRequested", "!behavior->tick()"),
+            ("if (behavior) {", "if (behavior) { behavior->tick();"),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

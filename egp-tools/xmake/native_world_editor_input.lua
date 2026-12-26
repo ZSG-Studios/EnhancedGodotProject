@@ -58,6 +58,7 @@ target("egp-world-editor-input")
         path.join(world, "editor_session.h"),
         path.join(world, "multi_edit.h"),
         path.join(world, "standalone.h"),
+        path.join(world, "behavior_player.h"),
         path.join(world, "world_runtime.h"),
         path.join(world, "lifecycle.h"),
         path.join(world, "type_registry.h"),

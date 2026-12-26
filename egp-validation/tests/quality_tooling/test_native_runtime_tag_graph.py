@@ -11,7 +11,7 @@ FIXTURES = world_graph.FIXTURES
 POLICY = WORLD / "runtime_tag_policy.h"
 NEW_RUNTIME_TARGETS = {"runtime": 19, "dedicated": 13, "dedicated_lifecycle": 13}
 CHECKPOINT_TARGETS = {
-    "session": 23, "continuity": 26, "transition": 19, "mutations": 19,
+    "session": 24, "continuity": 26, "transition": 19, "mutations": 19,
     "observers": 16, "component_switches": 20, "roundtrip": 17, "tags": 11,
 }
 
@@ -35,6 +35,8 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         expected = [WORLD / f"{unit}.cpp" for unit in stems]
         headers = [unit.with_suffix(".h") for unit in expected]
         headers.extend(world_graph.EXTRA_HEADERS.get(suffix, ()))
+        if suffix in {"dedicated", "dedicated_lifecycle"}:
+            headers.append(WORLD / "behavior_player.h")
         if suffix in world_graph.PARTICIPANT_TARGETS:
             headers.append(WORLD / "physics_participant.h")
         declares_policy = 'path.join(world, "runtime_tag_policy.h")' in body

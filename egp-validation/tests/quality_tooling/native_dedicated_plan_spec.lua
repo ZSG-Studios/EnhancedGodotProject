@@ -38,7 +38,8 @@ table.insert(headers, world .. "field_migration.h")
 table.insert(headers, world .. "cooked_scene.h")
 table.insert(headers, world .. "document_history.h")
 table.insert(headers, world .. "physics_participant.h")
-assert(#sources == 13 and #headers == 19)
+table.insert(headers, world .. "behavior_player.h")
+assert(#sources == 13 and #headers == 20)
 for _, list in ipairs({sources, headers}) do
     for _, relative in ipairs(list) do
         local file = engine .. "/" .. relative
@@ -48,6 +49,7 @@ for _, list in ipairs({sources, headers}) do
 end
 
 assert(not expected_inputs[engine .. "/" .. world .. "document_history.cpp"])
+assert(not expected_inputs[engine .. "/" .. world .. "behavior_player.cpp"])
 
 local absent, expected_missing = {}, {}
 local function omit(relative)
@@ -63,7 +65,7 @@ elseif case == "stale_eleven_units" then
     -- The legacy projection has 11 source/header pairs plus component_state.h.
     for _, file in ipairs({"tag_snapshot.cpp", "tag_snapshot.h", "sparse_tags.cpp", "sparse_tags.h",
             "runtime_tag_policy.h", "field_migration.h", "cooked_scene.h", "document_history.h",
-            "physics_participant.h"}) do
+            "physics_participant.h", "behavior_player.h"}) do
         omit(world .. file)
     end
 end
@@ -200,9 +202,10 @@ else
 end
 
 -- Reuse the virtual release on each platform. Each missing header alone must
--- block the plan and report only its own path, with both other headers present.
+-- block the plan and report only its own path, with the other headers present.
 if case == "release" then
-    for _, name in ipairs({"cooked_scene.h", "document_history.h", "physics_participant.h"}) do
+    for _, name in ipairs({"cooked_scene.h", "document_history.h", "physics_participant.h",
+            "behavior_player.h"}) do
         probes, absent, expected_missing, inventory_calls = {}, {}, {}, 0
         omit(world .. name)
         local missing = plan.describe({original = engine}, selection, options)

@@ -37,7 +37,7 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
         headers = [path.with_suffix(".h") for path in units]
         headers.extend(graph.WORLD / name for name in (
             "component_state.h", "cooked_scene.h", "editor_cook_selection.h", "scene_export_entry.h",
-            "physics_participant.h", "runtime_tag_policy.h",
+            "physics_participant.h", "runtime_tag_policy.h", "behavior_player.h",
         ))
         headers.extend(graph.FIXTURES / name for name in (
             "editor_cook_cases.h", "editor_cook_fixture.h", "cooked_scene_cases.h",
@@ -75,7 +75,8 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
         self.assertEqual(required - headers, set())
         self.assertIn(graph.WORLD / "editor_cook_selection.h", headers)
         self.assertIn(graph.WORLD / "scene_export_entry.h", headers)
-        self.assertEqual(len(headers), 53)
+        self.assertIn(graph.WORLD / "behavior_player.h", headers)
+        self.assertEqual(len(headers), 54)
         conflict = graph.cpp(graph.FIXTURES / "authoring_image_conflict_cases.h")
         migration = graph.cpp(graph.WORLD / "document_migration.cpp")
         self.assertIn("apply_document_migration(", conflict)
@@ -83,7 +84,7 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
 
     def test_cook_provider_and_api_declaration_are_required(self):
         body = self.target_body()
-        for name in ("standalone.cpp", "editor_cook_selection.h", "scene_export_entry.h",
+        for name in ("standalone.cpp", "behavior_player.h", "editor_cook_selection.h", "scene_export_entry.h",
                      "editor_reversed_cases.h", "scene_export_entry_cases.h"):
             with self.subTest(name=name):
                 base = "root" if name.endswith("_cases.h") else "world"

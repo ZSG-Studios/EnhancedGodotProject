@@ -26,6 +26,7 @@ target("egp-world-dedicated")
         path.join(world, "component_store.cpp"))
     add_headerfiles(
         path.join(world, "standalone.h"),
+        path.join(world, "behavior_player.h"),
         path.join(world, "cooked_scene.h"),
         path.join(world, "document_history.h"),
         path.join(world, "documents.h"),

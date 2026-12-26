@@ -30,6 +30,7 @@ target("egp-world-dedicated-lifecycle")
         path.join(world, "dedicated_runtime.h"),
         path.join(world, "dedicated_bootstrap.h"),
         path.join(world, "standalone.h"),
+        path.join(world, "behavior_player.h"),
         path.join(world, "cooked_scene.h"),
         path.join(world, "document_history.h"),
         path.join(world, "documents.h"),

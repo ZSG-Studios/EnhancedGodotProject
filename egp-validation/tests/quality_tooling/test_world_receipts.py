@@ -487,7 +487,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     # Checkpoint ownership adds two direct units. The World archive stays unchanged.
     TAG_UNITS = ("tag_snapshot", "sparse_tags")
     TAG_CLOSURES = {
-        "session": (23, 23),
+        "session": (24, 24),
         "continuity": (26, 26),
         "transition": (19, 19),
         "mutations": (19, 19),
@@ -556,7 +556,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("fixtures", "authoring_snapshot_cases.h"),
         ("fixtures", "document_migration_cases.h"),
     )
-    SESSION_SIGNAL_HEADERS = ("signal_scene_fixture.h", "signal_start_cases.h")
+    SESSION_PLAYER_HEADERS = (
+        "signal_scene_fixture.h", "signal_start_cases.h", "behavior_player_cases.h",
+        "behavior_recovery_cases.h", "standalone_player_cases.h", "standalone_player_failure_cases.h",
+    )
     REFERENCES_HEADERS = (
         *(("world", f"{name}.h") for name in (
             "documents", "document_history", "scene_operations", "inspector", "prefab_edits",
@@ -600,9 +603,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ),
         "session": (
             tuple(source.removesuffix(".cpp") for source in EXPECTED["egp-world-session"][0]
-                  if source != "session.cpp") + ("inspector",),
+                  if source != "session.cpp") + ("inspector", "behavior_player"),
             ("standalone", "tick", "checkpoint", "frame", "play", "standalone_physics",
-             "cooked_scene", "cooked_start", "cooked_generic", "prefab_play_cook", "signal_start"),
+             "cooked_scene", "cooked_start", "cooked_generic", "prefab_play_cook", "signal_start",
+             "behavior_player", "standalone_player"),
             (),
         ),
         "continuity": (
@@ -846,12 +850,15 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
             self.assertIsNotNone(headers)
             declared_headers = re.findall(r'path\.join\((world|root), "([^"]+\.h)"\)', headers[1])
-            self.assertEqual(len(declared_headers), 39)
+            self.assertEqual(len(declared_headers), 44)
             self.assertEqual(len(set(declared_headers)), len(declared_headers))
-            self.assertEqual(declared_headers[-2:], [
-                ("root", self.FIXTURES + header) for header in self.SESSION_SIGNAL_HEADERS
+            self.assertEqual(sources[-3:], [
+                self.WORLD + "inspector.cpp", self.WORLD + "behavior_player.cpp", self.driver(suffix),
             ])
-            for header in self.SESSION_SIGNAL_HEADERS:
+            self.assertEqual(declared_headers[-len(self.SESSION_PLAYER_HEADERS):], [
+                ("root", self.FIXTURES + header) for header in self.SESSION_PLAYER_HEADERS
+            ])
+            for header in self.SESSION_PLAYER_HEADERS:
                 self.assertTrue((self.ROOT / self.FIXTURES / header).is_file(), header)
         if suffix == "references":
             self.assertEqual(sources, expected)
@@ -878,10 +885,19 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 *(("world", f"{name}.h") for name in (*units, *self.EDITOR_COOK_EXTRA_HEADERS)),
                 *(("root", f"{self.FIXTURES}{name}.h") for name in self.EDITOR_COOK_FIXTURES),
             ]
+            position = expected_headers.index(("world", "standalone.h")) + 1
+            expected_headers.insert(position, ("world", "behavior_player.h"))
             self.assertEqual(declared_headers, expected_headers)
             for group, header in declared_headers:
                 relative = self.WORLD + header if group == "world" else header
                 self.assertTrue((self.ROOT / relative).is_file(), relative)
+        if suffix in {"session", "dedicated", "dedicated_lifecycle"}:
+            headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
+            self.assertIsNotNone(headers)
+            behavior = 'path.join(world, "behavior_player.h")'
+            self.assertEqual(headers[1].count(behavior), 1)
+            self.assertRegex(headers[1], r'path\.join\(world, "standalone\.h"\),\s*' + re.escape(behavior))
+            self.assertTrue((self.ROOT / self.WORLD / "behavior_player.h").is_file())
         if suffix == "transition":
             headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
             self.assertIsNotNone(headers)
@@ -1098,6 +1114,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("session", "cooked_generic"),
             ("session", "prefab_play_cook"),
             ("session", "signal_start"),
+            ("session", "behavior_player"),
+            ("session", "standalone_player"),
             ("record", "scene_export"),
         ):
             driver = self.read(self.driver(target))
@@ -1124,7 +1142,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.assert_markers("session", swapped)
 
-        for count in (5, 6, 8, 9, 10):
+        for count in (5, 6, 8, 9, 10, 11, 12):
             truncated = driver
             for suite in suites[count:]:
                 truncated = re.sub(
@@ -1145,9 +1163,13 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         self.assertEqual(compare_target(target, NEW, raw, identity, reuse_revisions=OLD)["status"],
                          "historical_reuse")
 
-    def test_session_requires_signal_declarations_without_new_provider(self):
+    def test_session_requires_signal_and_player_declarations(self):
         body = self.graph_target("session")
-        for header in self.SESSION_SIGNAL_HEADERS:
+        provider = 'path.join(world, "behavior_player.cpp"),'
+        self.assertEqual(body.count(provider), 1)
+        with self.assertRaises(AssertionError):
+            self.assert_sources("session", body.replace(provider, "", 1))
+        for header in self.SESSION_PLAYER_HEADERS:
             entry = f'path.join(root, "{self.FIXTURES}{header}")'
             self.assertEqual(body.count(entry), 1)
             with self.subTest(header=header), self.assertRaises(AssertionError):
@@ -1158,6 +1180,16 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 'path.join(world, "inspector.cpp"), path.join(world, "player_travel.cpp"),',
                 1,
             ))
+
+    def test_standalone_targets_require_behavior_header(self):
+        for target in ("session", "editor_input", "dedicated", "dedicated_lifecycle"):
+            body = self.graph_target(target)
+            declaration = 'path.join(world, "behavior_player.h"),'
+            self.assertEqual(body.count(declaration), 1)
+            with self.subTest(target=target), self.assertRaises(AssertionError):
+                self.assert_sources(target, body.replace(declaration, "", 1))
+            if target != "session":
+                self.assertNotIn("behavior_player.cpp", body)
 
     def test_session_requires_inspector_provider(self):
         body = self.graph_target("session")

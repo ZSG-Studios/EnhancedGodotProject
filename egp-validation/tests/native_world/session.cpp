@@ -9,6 +9,8 @@
 #include "cooked_generic_cases.h"
 #include "prefab_play_cook_cases.h"
 #include "signal_start_cases.h"
+#include "behavior_player_cases.h"
+#include "standalone_player_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -40,10 +42,13 @@ int main() {
 	const bool cooked_generic_passed = run_suite("cooked_generic", ::run_cooked_generic_cases);
 	const bool prefab_play_cook_passed = run_suite("prefab_play_cook", ::run_prefab_play_cook_cases);
 	const bool signal_start_passed = run_suite("signal_start", ::run_signal_start_cases);
+	const bool behavior_player_passed = run_suite("behavior_player", ::run_behavior_player_cases);
+	const bool standalone_player_passed = run_suite("standalone_player", ::run_standalone_player_cases);
 
 	return standalone_passed && tick_passed && checkpoint_passed && frame_passed && play_passed && standalone_physics_passed
 			&& cooked_scene_passed && cooked_start_passed
 			&& cooked_generic_passed && prefab_play_cook_passed && signal_start_passed
+			&& behavior_player_passed && standalone_player_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

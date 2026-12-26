@@ -28,7 +28,7 @@ SUITES["transition"] = TRANSITION_SUITES
 SESSION_SUITES = (
     "standalone", "tick", "checkpoint", "frame", "play", "standalone_physics", "cooked_scene", "cooked_start",
     "cooked_generic", "prefab_play_cook",
-    "signal_start",
+    "signal_start", "behavior_player", "standalone_player",
 )
 SUITES["session"] = SESSION_SUITES
 # Verify both new drivers before their graphs are integrated.
@@ -404,6 +404,65 @@ class WorldDriverContractTests(unittest.TestCase):
         self.assertEqual(fixture.count(predicate), 1)
         with self.assertRaisesRegex(AssertionError, "run_signal_start_cases control flow"):
             self.assert_body(fixture.replace(predicate, "false", 1), wrapper, expected)
+
+    def test_session_players_require_recovery_and_failure_wrappers(self):
+        wrappers = (
+            ("behavior_player", "behavior_recovery", """
+                const bool actors = egp::native_world_test::behavior_player_cases::independent_empty_sequences();
+                const bool recovery = ::run_behavior_recovery_cases();
+                return actors && recovery;
+            """, (
+                ("recovery = ::run_behavior_recovery_cases();", "recovery = actors && ::run_behavior_recovery_cases();"),
+                ("recovery = ::run_behavior_recovery_cases();", "recovery = true;"),
+                ("return actors && recovery;", "return actors;"),
+            ), """
+                namespace cases = egp::native_world_test::behavior_recovery_cases;
+                const bool missed = cases::missed_completion();
+                const bool recovery = cases::refusal_and_fresh_session();
+                return missed && recovery;
+            """, (
+                ("recovery = cases::refusal_and_fresh_session();", "recovery = missed && cases::refusal_and_fresh_session();"),
+                ("return missed && recovery;", "return recovery;"),
+            )),
+            ("standalone_player", "standalone_player_failure", """
+                namespace cases = egp::native_world_test::standalone_player_cases;
+                egp::Snapshot serial, parallel;
+                const bool one = cases::trace(1, serial);
+                const bool two = cases::trace(2, parallel);
+                const bool modes = cases::startup_modes();
+                const bool failures = ::run_standalone_player_failure_cases();
+                return one && two && modes && failures && serial == parallel;
+            """, (
+                ("failures = ::run_standalone_player_failure_cases();", "failures = modes && ::run_standalone_player_failure_cases();"),
+                ("failures = ::run_standalone_player_failure_cases();", "failures = true;"),
+                ("modes && failures && serial == parallel", "modes && serial == parallel"),
+            ), """
+                namespace cases = egp::native_world_test::standalone_player_failure_cases;
+                const bool partial = cases::unsupported_second_player();
+                const bool graph = cases::graph_failure_after_tick();
+                return partial && graph;
+            """, (
+                ("graph = cases::graph_failure_after_tick();", "graph = partial && cases::graph_failure_after_tick();"),
+                ("return partial && graph;", "return partial;"),
+            )),
+        )
+        for suite, nested, expected, mutations, nested_expected, nested_mutations in wrappers:
+            with self.subTest(suite=suite):
+                fixture = graph.cpp(graph.FIXTURES / f"{suite}_cases.h")
+                include = f"{nested}_cases.h"
+                self.assertEqual(re.findall(graph.CPP_INCLUDE, fixture, re.M).count(include), 1)
+                for name, code, expected_body, alterations in (
+                    (suite, fixture, expected, mutations),
+                    (nested, graph.cpp(graph.FIXTURES / include), nested_expected, nested_mutations),
+                ):
+                    wrapper = f"run_{name}_cases"
+                    self.assertEqual(len(re.findall(rf"(?m)^inline bool {wrapper}\(\)\s*\{{", code)), 1)
+                    self.assert_body(code, wrapper, expected_body)
+                    for old, new in alterations:
+                        with self.subTest(wrapper=wrapper, altered=old):
+                            self.assertEqual(code.count(old), 1)
+                            with self.assertRaisesRegex(AssertionError, f"{wrapper} control flow"):
+                                self.assert_body(code.replace(old, new, 1), wrapper, expected_body)
 
     def test_runtime_participant_suites_are_last_and_required(self):
         for driver, previous, participant in (
@@ -1352,6 +1411,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("session", 'const bool cooked_generic_passed = run_suite("cooked_generic", ::run_cooked_generic_cases);'),
             ("session", 'const bool prefab_play_cook_passed = run_suite("prefab_play_cook", ::run_prefab_play_cook_cases);'),
             ("session", 'const bool signal_start_passed = run_suite("signal_start", ::run_signal_start_cases);'),
+            ("session", 'const bool behavior_player_passed = run_suite("behavior_player", ::run_behavior_player_cases);'),
+            ("session", 'const bool standalone_player_passed = run_suite("standalone_player", ::run_standalone_player_cases);'),
             ("prefab", 'const bool definition_passed = run_suite("prefab_definition", ::run_prefab_definition_cases);'),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")

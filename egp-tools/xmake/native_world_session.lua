@@ -33,6 +33,7 @@ target("egp-world-session")
         path.join(world, "tick_schedule.cpp"),
         path.join(world, "play_session.cpp"),
         path.join(world, "inspector.cpp"),
+        path.join(world, "behavior_player.cpp"),
         path.join(root, "egp-validation/tests/native_world/session.cpp"))
     add_headerfiles(
         path.join(world, "world.h"),
@@ -56,6 +57,7 @@ target("egp-world-session")
         path.join(world, "tag_snapshot.h"),
         path.join(world, "sparse_tags.h"),
         path.join(world, "standalone.h"),
+        path.join(world, "behavior_player.h"),
         path.join(world, "tick_schedule.h"),
         path.join(world, "play_session.h"),
         path.join(world, "inspector.h"),
@@ -73,7 +75,11 @@ target("egp-world-session")
         path.join(root, "egp-validation/tests/native_world/cooked_generic_cases.h"),
         path.join(root, "egp-validation/tests/native_world/prefab_play_cook_cases.h"),
         path.join(root, "egp-validation/tests/native_world/signal_scene_fixture.h"),
-        path.join(root, "egp-validation/tests/native_world/signal_start_cases.h"))
+        path.join(root, "egp-validation/tests/native_world/signal_start_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/behavior_player_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/behavior_recovery_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/standalone_player_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/standalone_player_failure_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

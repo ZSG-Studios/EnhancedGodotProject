@@ -37,9 +37,9 @@ ACTIVE = (
     ("systems", "systems", SYSTEMS, "component delta document fixed_step system transform commit storage ordering"),
     ("runtime", "runtime", RUNTIME_START + " checkpoint" + RUNTIME_END,
      "runtime history component_snapshot presentation live_participant"),
-    ("session", "session", RUNTIME + " checkpoint standalone tick_schedule play_session inspector",
+    ("session", "session", RUNTIME + " checkpoint standalone tick_schedule play_session inspector behavior_player",
      "standalone tick checkpoint frame play standalone_physics cooked_scene cooked_start "
-     "cooked_generic prefab_play_cook signal_start"),
+     "cooked_generic prefab_play_cook signal_start behavior_player standalone_player"),
     ("dedicated", "dedicated_main",
      "standalone documents world_runtime world scheduler fixed_step lifecycle system_graph type_registry component_store",
      ""),
@@ -131,7 +131,9 @@ EXTRA_HEADERS = {
         FIXTURES / "cooked_start_cases.h", FIXTURES / "document_migration_cases.h",
         FIXTURES / "scene_role_record_cases.h", FIXTURES / "cooked_generic_cases.h",
         FIXTURES / "prefab_play_cook_cases.h", FIXTURES / "signal_scene_fixture.h",
-        FIXTURES / "signal_start_cases.h",
+        FIXTURES / "signal_start_cases.h", FIXTURES / "behavior_player_cases.h",
+        FIXTURES / "behavior_recovery_cases.h", FIXTURES / "standalone_player_cases.h",
+        FIXTURES / "standalone_player_failure_cases.h",
     ),
     "runtime": (FIXTURES / "live_participant_cases.h",),
     "editor_input": (
@@ -503,12 +505,20 @@ class NativeWorldGraphTests(unittest.TestCase):
         if suffix == "runtime":
             self.assertEqual(files, expected_files, "incorrect Runtime source order")
         declared = [path.with_suffix(".h") for path in implementations]
+        behavior_metadata_targets = {"dedicated", "dedicated_lifecycle", "editor_input"}
+        if suffix in behavior_metadata_targets:
+            after_standalone = declared.index(WORLD / "standalone.h") + 1
+            declared.insert(after_standalone, WORLD / "behavior_player.h")
         declared.extend(EXTRA_HEADERS.get(suffix, ()))
         if suffix in TAG_CHECKPOINT_TARGETS:
             declared.append(WORLD / "runtime_tag_policy.h")
         if suffix in PARTICIPANT_TARGETS:
             declared.append(WORLD / "physics_participant.h")
         declared_files = self.entries(body, "add_headerfiles", declared)
+        if suffix in behavior_metadata_targets or suffix == "session":
+            after_standalone = declared_files.index(WORLD / "standalone.h") + 1
+            self.assertEqual(declared_files[after_standalone:after_standalone + 1],
+                             [WORLD / "behavior_player.h"])
         if suffix in PARTICIPANT_TARGETS:
             runtime_header = declared_files.index(WORLD / "world_runtime.h")
             self.assertEqual(declared_files[runtime_header + 1:runtime_header + 2], [WORLD / "physics_participant.h"],
@@ -526,6 +536,8 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.assertEqual(files, expected_files, "incorrect Editor Input source order")
             self.assertEqual(declared_files, declared, "incorrect Editor Input header order")
         if suffix == "session":
+            after_inspector = files.index(WORLD / "inspector.cpp") + 1
+            self.assertEqual(files[after_inspector:after_inspector + 1], [WORLD / "behavior_player.cpp"])
             appended = list(EXTRA_HEADERS[suffix])
             self.assertEqual(declared_files[-len(appended):], appended, "incorrect Session fixture header order")
         if suffix in {"editor_input", "scene_roles", "session"}:
@@ -640,6 +652,10 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("session", "standalone_physics_cases.h"),
             ("session", "signal_scene_fixture.h"),
             ("session", "signal_start_cases.h"),
+            ("session", "behavior_player_cases.h"),
+            ("session", "behavior_recovery_cases.h"),
+            ("session", "standalone_player_cases.h"),
+            ("session", "standalone_player_failure_cases.h"),
             ("editor_input", "editor_cook_cases.h"),
             ("editor_input", "editor_cook_fixture.h"),
             ("editor_input", "editor_reversed_cases.h"),
