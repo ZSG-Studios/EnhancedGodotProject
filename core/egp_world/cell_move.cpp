@@ -95,6 +95,23 @@ bool CellMovePublication::unchanged() const {
 			resident->fully_resident() && scene.capture(clock.completed()) == *active->checkpoint;
 }
 
+CellMovePublication::Image CellMovePublication::staged_for_save(CellMoveTicket ticket, const CellSaveIdentity &writer,
+		const CellMoveRequest &request, CellMoveReceipt &prospective) const {
+	if (!pending || pending->ticket != ticket || writer != active->identity || request.identity != writer) {
+		return {};
+	}
+	const auto &image = *pending->successor;
+	const World &current_world = resident->world;
+	const auto *current_tags = scene.tags();
+	if (image.predecessor != active || image.move != request || ticket.epoch != current_world.epoch() ||
+			pending->event_count != current_world.events().size() ||
+			pending->tag_revision != (current_tags ? current_tags->revision() : 0) || !unchanged()) {
+		return {};
+	}
+	prospective = { image.move->operation, image.number, image.tail, image.checkpoint->tick };
+	return pending->successor;
+}
+
 std::optional<CellMoveReceipt> CellMovePublication::receipt(const CellMoveRequest &request) const {
 	if (!active->move || *active->move != request) {
 		return {};

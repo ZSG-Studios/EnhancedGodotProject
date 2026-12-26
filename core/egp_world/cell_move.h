@@ -70,6 +70,12 @@ public:
 			const CellSaveIdentity &current_writer, bool destination_ready);
 
 private:
+	friend class CellSaveProposal;
+
+	// Never expose a prepared Image to recover() before publication.
+	[[nodiscard]] Image staged_for_save(CellMoveTicket ticket, const CellSaveIdentity &writer,
+			const CellMoveRequest &request, CellMoveReceipt &prospective) const;
+
 	CellMovePublication(TypeRegistry &registry, const FixedStep &clock, Image image);
 	bool unchanged() const;
 
