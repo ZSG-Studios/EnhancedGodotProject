@@ -5157,6 +5157,8 @@ RID RenderingDevice::render_pipeline_create(RID p_shader, FramebufferFormatID p_
 		1,
 	};
 	pipeline.validation.primitive_minimum = primitive_minimum[p_render_primitive];
+#elif defined(TESTS_ENABLED) && defined(EGP_VALIDATE_FORWARD_SHADOW_LABELS)
+	pipeline.validation = { p_framebuffer_format, p_for_render_pass };
 #endif
 
 	// Create ID to associate with this pipeline.
@@ -5179,6 +5181,57 @@ bool RenderingDevice::render_pipeline_is_valid(RID p_pipeline) {
 
 	return render_pipeline_owner.owns(p_pipeline);
 }
+
+#if defined(TESTS_ENABLED) && defined(EGP_VALIDATE_FORWARD_SHADOW_LABELS)
+std::optional<RenderingDevice::ShadowPipelineFacts> RenderingDevice::shadow_pipeline_get_facts(RID p_pipeline) {
+	_THREAD_SAFE_METHOD_
+
+	// Follow the successful creation's own links, never caller-supplied shader or format IDs.
+	const RenderPipeline *pipeline = render_pipeline_owner.get_or_null(p_pipeline);
+	if (!pipeline || !pipeline->driver_id) {
+		return std::nullopt;
+	}
+	const Shader *shader = shader_owner.get_or_null(pipeline->shader);
+	if (!shader || !shader->driver_id || shader->driver_id != pipeline->shader_driver_id ||
+			shader->pipeline_type != PIPELINE_TYPE_RASTERIZATION ||
+			!pipeline->stage_bits.has_flag(RDD::PIPELINE_STAGE_FRAGMENT_SHADER_BIT) || !shader->stages_vector.has(SHADER_STAGE_FRAGMENT)) {
+		return std::nullopt;
+	}
+
+	const FramebufferFormatID format = pipeline->validation.framebuffer_format;
+	const uint32_t pass_index = pipeline->validation.render_pass;
+	const FramebufferFormat *resolved = framebuffer_formats.getptr(format);
+	if (!resolved || !resolved->E || resolved->E->get() != format || !resolved->render_pass) {
+		return std::nullopt;
+	}
+	const FramebufferFormatKey &key = resolved->E->key();
+	if (pass_index >= uint32_t(key.passes.size()) || key.attachments.is_empty() || !key.view_count || key.view_count != resolved->view_count) {
+		return std::nullopt;
+	}
+	const FramebufferPass &pass = key.passes[pass_index];
+	if (pass.color_attachments.is_empty() || pass.depth_attachment < 0 || pass.depth_attachment >= key.attachments.size() ||
+			key.attachments[pass.depth_attachment].usage_flags == AttachmentFormat::UNUSED_ATTACHMENT) {
+		return std::nullopt;
+	}
+	bool has_color = false;
+	for (int32_t index : pass.color_attachments) {
+		if (index == ATTACHMENT_UNUSED) {
+			continue;
+		}
+		if (index < 0 || index >= key.attachments.size() || key.attachments[index].usage_flags == AttachmentFormat::UNUSED_ATTACHMENT) {
+			return std::nullopt;
+		}
+		has_color = true;
+	}
+	if (!has_color) {
+		return std::nullopt;
+	}
+
+	// Preserve the entire resolved layout, including unused slots and resolve indices.
+	return ShadowPipelineFacts{ p_pipeline, pipeline->shader, static_cast<const ShaderReflection &>(*shader),
+		format, pass_index, key.view_count, key.vrs_attachment, key.passes, key.attachments };
+}
+#endif
 
 RID RenderingDevice::compute_pipeline_create(RID p_shader, const Vector<PipelineSpecializationConstant> &p_specialization_constants) {
 	Shader *shader;
