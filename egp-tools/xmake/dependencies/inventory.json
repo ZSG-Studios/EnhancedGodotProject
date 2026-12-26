@@ -712,7 +712,7 @@
       "id": "engine-harfbuzz",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/harfbuzz",
-      "source_sha256": "e7ed9c5b98d1713526a45cad34db50ed8cd375bfb5be7ce51001080e555104ea",
+      "source_sha256": "2be9d3491537337eb4e2804e454c8d482cc063030b3ff128786db02595767e7c",
       "file_count": 435,
       "declared_upstream": [
         "https://github.com/harfbuzz/harfbuzz"
@@ -745,7 +745,7 @@
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0006-msvc-warning-set.patch",
-          "sha256": "67acfe83a8bfebb905a24745cf1806bb40f4866e60190dd93a94b958e577e769"
+          "sha256": "91fa39289e4d6aa11d67ed51187689aea50de776a43a0ef9939a87b05a7e36cd"
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0008-kerx-unattached-mark-offsets.patch",
@@ -1701,8 +1701,8 @@
       "id": "engine-tinyexr",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/tinyexr",
-      "source_sha256": "a5b265a5d513a8de9a55509ce7931258779865d38f62d9c692d71f4f536d1586",
-      "file_count": 132,
+      "source_sha256": "31cc9a172d2a91fc4de192b35f90461350ea2fc39c0b419931cb1cece6c8593d",
+      "file_count": 133,
       "declared_upstream": [
         "https://github.com/syoyo/tinyexr"
       ],
@@ -1727,9 +1727,13 @@
         {
           "path": "egp-engine/thirdparty/tinyexr/patches/0004-msvc-safec-pointer-move.patch",
           "sha256": "a6a44dc18464417bce9d2f967b8a94e3349f842539246b505a8b201c6414bb79"
+        },
+        {
+          "path": "egp-engine/thirdparty/tinyexr/patches/0005-remove-unused-piz-release-wrapper.patch",
+          "sha256": "f5bc8a5ce155c33f298873a19586c5e164f9b9ad420b1a95b93d95e69103846f"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-external-zlib.patch` (EGP: use the engine zlib)\n- `0002-msvc-thread-counter.patch` (EGP: MSVC compatibility for the thread counter)\n- `0003-windows-utf8-file-paths.patch` (EGP: preserve UTF-8 file paths on Windows)\n- `0004-msvc-safec-pointer-move.patch` (EGP: preserve Safe C fallback ownership transfer with MSVC)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-external-zlib.patch` (EGP: use the engine zlib)\n- `0002-msvc-thread-counter.patch` (EGP: MSVC compatibility for the thread counter)\n- `0003-windows-utf8-file-paths.patch` (EGP: preserve UTF-8 file paths on Windows)\n- `0004-msvc-safec-pointer-move.patch` (EGP: preserve Safe C fallback ownership transfer with MSVC)\n- `0005-remove-unused-piz-release-wrapper.patch` (EGP: remove an unused wrapper that requires C23 attribute syntax)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
