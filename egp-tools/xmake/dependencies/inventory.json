@@ -122,8 +122,8 @@
       "id": "engine-basis_universal",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/basis_universal",
-      "source_sha256": "fe68f1df5eeba302abee9dedb8c6551b3adef49ae0f0c686d6e91d5b1882effa",
-      "file_count": 105,
+      "source_sha256": "f71f4d8e0ed8416ad1b260af7b7197d45d13f5bf36e253168ea31a5868f67e8e",
+      "file_count": 106,
       "declared_upstream": [
         "https://github.com/BinomialLLC/basis_universal"
       ],
@@ -184,9 +184,13 @@
         {
           "path": "egp-engine/thirdparty/basis_universal/patches/0014-exr-adapter-contract.patch",
           "sha256": "ea028ca2a13308febaca06688554c7cdd3d669cef1f21b56e0fe7411db22565f"
+        },
+        {
+          "path": "egp-engine/thirdparty/basis_universal/patches/0015-omit-unused-tinydds-format-names.patch",
+          "sha256": "a86231f02ef3544d9ad894f10adc69918fc56c4270d105f98d76eb3e687269fb"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-external-zstd-pr344.patch` ([GH-73441](https://github.com/godotengine/godot/pull/73441))\n- `0002-external-tinyexr.patch` ([GH-97582](https://github.com/godotengine/godot/pull/97582))\n- `0003-remove-tinydds-qoi.patch` ([GH-97582](https://github.com/godotengine/godot/pull/97582))\n- `0004-clang-warning-exclude.patch` ([GH-111346](https://github.com/godotengine/godot/pull/111346))\n- `0005-unused-typedef.patch` ([GH-111445](https://github.com/godotengine/godot/pull/111445))\n- `0007-unused-value.patch` ([GH-125561](https://github.com/godotengine/godot/pull/125561))\n- `0008-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0009-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0010-remove-warning-silencers.patch` (EGP: removes the C4127, C4204, C4505, C4530 and GCC fallthrough/unused-function/class-memaccess silencers and fixes their causes: constant conditions use `if constexpr` or `#if BASISU_SUPPORT_SSE`, `[[fallthrough]]`, assert-only helpers under `#ifndef NDEBUG`; also a behaviour fix: `vec::set(v0, v1, v2, v3)` cleared from element 5 instead of 4, leaving a stale element 4 in vectors of five or more; see the commit)\n- `0011-remove-jpgd.patch` (EGP: removes the jpgd JPEG decoder (`encoder/jpgd.cpp`, `jpgd.h`) and basisu's `load_jpg`; EGP never reads source images through basisu's loaders, so `load_image` and `load_image_hdr` now return false for JPEG input like any other unsupported format. Removing it also removes jpgd's setjmp/longjmp error handling and its C4611 pragma, see the commit)\n- `0012-named-color-channels.patch` (EGP: removes the `#pragma warning(disable : 4201)` from `basisu.h` and names the three nameless r/g/b/a structs (`color32`, `color_rgba`, `color_rgba_i16`) `ch`, so accesses read `.ch.r`; layout unchanged, with size static_asserts, see the commit)\n- `0013-maintain-stripped-loader-profile.patch` (EGP: retains the stripped loader profile with external dependencies)\n- `0014-exr-adapter-contract.patch` (EGP: preserves Basis file limits before decoding,\n  checks the TinyEXR adapter status and size bounds, and passes typed save planes)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-external-zstd-pr344.patch` ([GH-73441](https://github.com/godotengine/godot/pull/73441))\n- `0002-external-tinyexr.patch` ([GH-97582](https://github.com/godotengine/godot/pull/97582))\n- `0003-remove-tinydds-qoi.patch` ([GH-97582](https://github.com/godotengine/godot/pull/97582))\n- `0004-clang-warning-exclude.patch` ([GH-111346](https://github.com/godotengine/godot/pull/111346))\n- `0005-unused-typedef.patch` ([GH-111445](https://github.com/godotengine/godot/pull/111445))\n- `0007-unused-value.patch` ([GH-125561](https://github.com/godotengine/godot/pull/125561))\n- `0008-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0009-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0010-remove-warning-silencers.patch` (EGP: removes the C4127, C4204, C4505, C4530 and GCC fallthrough/unused-function/class-memaccess silencers and fixes their causes: constant conditions use `if constexpr` or `#if BASISU_SUPPORT_SSE`, `[[fallthrough]]`, assert-only helpers under `#ifndef NDEBUG`; also a behaviour fix: `vec::set(v0, v1, v2, v3)` cleared from element 5 instead of 4, leaving a stale element 4 in vectors of five or more; see the commit)\n- `0011-remove-jpgd.patch` (EGP: removes the jpgd JPEG decoder (`encoder/jpgd.cpp`, `jpgd.h`) and basisu's `load_jpg`; EGP never reads source images through basisu's loaders, so `load_image` and `load_image_hdr` now return false for JPEG input like any other unsupported format. Removing it also removes jpgd's setjmp/longjmp error handling and its C4611 pragma, see the commit)\n- `0012-named-color-channels.patch` (EGP: removes the `#pragma warning(disable : 4201)` from `basisu.h` and names the three nameless r/g/b/a structs (`color32`, `color_rgba`, `color_rgba_i16`) `ch`, so accesses read `.ch.r`; layout unchanged, with size static_asserts, see the commit)\n- `0013-maintain-stripped-loader-profile.patch` (EGP: retains the stripped loader profile with external dependencies)\n- `0014-exr-adapter-contract.patch` (EGP: preserves Basis file limits before decoding,\n  checks the TinyEXR adapter status and size bounds, and passes typed save planes)\n- `0015-omit-unused-tinydds-format-names.patch` (EGP: remove the unused CLI formatter for stripped TinyDDS format names)\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -556,8 +560,8 @@
       "id": "engine-glslang",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/glslang",
-      "source_sha256": "5af6872d9e5b56111bab0234406769bf1543e8b7541da38eb1d7fab1db136bd0",
-      "file_count": 113,
+      "source_sha256": "293d1431c319511e04b27f11f41ece00fc825a37f5648e767d742fd576e619ed",
+      "file_count": 114,
       "declared_upstream": [
         "https://github.com/KhronosGroup/glslang"
       ],
@@ -606,9 +610,13 @@
         {
           "path": "egp-engine/thirdparty/glslang/patches/0011-bison-initialized-yylval.patch",
           "sha256": "bf7bd14f50e020785715b4bc541f03c171255708a166b68678ebfa9f9de7a2c9"
+        },
+        {
+          "path": "egp-engine/thirdparty/glslang/patches/0012-physical-storage-access-chain-type.patch",
+          "sha256": "cacc4718aea4e1ab5f955d857ee45875a9ab38a839657f1138a3898cf6eeb86f"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-apple-disable-absolute-paths.patch` ([GH-92010](https://github.com/godotengine/godot/pull/92010))\n- `0002-apple-m1-msaa-fix.patch` ([GH-116225](https://github.com/godotengine/godot/pull/116225))\n- `0003-preprocessor-token-name-memcpy.patch` ([GH-123319](https://github.com/godotengine/godot/pull/123319))\n- `0004-warning-set-shadowing.patch` (EGP: GCC warning set, see the commit)\n- `0005-implicit-array-size-bound.patch` (EGP: bug fix, see the commit)\n- `0007-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0008-tolower-unsigned-char.patch` (EGP: MSVC warning set, see the commit)\n- `0009-remove-warning-silencers.patch` (EGP: removes the obsolete or off-by-default C4786/C4514 pragmas and the preprocessor sources' `_CRT_SECURE_NO_WARNINGS` defines, which hid no deprecated calls, see the commit)\n- `0010-remove-c4201-pragma.patch` (EGP: removes the `#pragma warning(disable : 4201)` in `Include/Common.h`, which had no push/pop; glslang has no anonymous structs, only anonymous unions, which are standard C++, so no code changes, see the commit)\n- `0011-bison-initialized-yylval.patch` (EGP: removes the bison skeleton's GCC `_Pragma` silencers in `glslang_tab.cpp` (`-Wuninitialized`, `-Wmaybe-uninitialized`, `-Wuseless-cast`): `yylval` always starts from the zeroed `yyval_default`, which non-GCC compilers already did, so there is no uninitialized read to hide, see the commit)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-apple-disable-absolute-paths.patch` ([GH-92010](https://github.com/godotengine/godot/pull/92010))\n- `0002-apple-m1-msaa-fix.patch` ([GH-116225](https://github.com/godotengine/godot/pull/116225))\n- `0003-preprocessor-token-name-memcpy.patch` ([GH-123319](https://github.com/godotengine/godot/pull/123319))\n- `0004-warning-set-shadowing.patch` (EGP: GCC warning set, see the commit)\n- `0005-implicit-array-size-bound.patch` (EGP: bug fix, see the commit)\n- `0007-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0008-tolower-unsigned-char.patch` (EGP: MSVC warning set, see the commit)\n- `0009-remove-warning-silencers.patch` (EGP: removes the obsolete or off-by-default C4786/C4514 pragmas and the preprocessor sources' `_CRT_SECURE_NO_WARNINGS` defines, which hid no deprecated calls, see the commit)\n- `0010-remove-c4201-pragma.patch` (EGP: removes the `#pragma warning(disable : 4201)` in `Include/Common.h`, which had no push/pop; glslang has no anonymous structs, only anonymous unions, which are standard C++, so no code changes, see the commit)\n- `0011-bison-initialized-yylval.patch` (EGP: removes the bison skeleton's GCC `_Pragma` silencers in `glslang_tab.cpp` (`-Wuninitialized`, `-Wmaybe-uninitialized`, `-Wuseless-cast`): `yylval` always starts from the zeroed `yyval_default`, which non-GCC compilers already did, so there is no uninitialized read to hide, see the commit)\n- `0012-physical-storage-access-chain-type.patch` (EGP: read the result type from the SPIR-V access-chain instruction)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -704,7 +712,7 @@
       "id": "engine-harfbuzz",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/harfbuzz",
-      "source_sha256": "f4cea954ca7f0b66ef546b73e000f8e3d1e482295a61453568401d754efc62f0",
+      "source_sha256": "e7ed9c5b98d1713526a45cad34db50ed8cd375bfb5be7ce51001080e555104ea",
       "file_count": 435,
       "declared_upstream": [
         "https://github.com/harfbuzz/harfbuzz"
@@ -765,7 +773,7 @@
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0015-check-assign-copy-only-wrappers.patch",
-          "sha256": "0d643f30a4f3364950dcd5f0fcf6bd0e195695fb07bc1ca012a56aada4a606ac"
+          "sha256": "086e3137e96d950f8d3c07405c5d4b4c33754f71467889d7eecb32286c50c9fc"
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0016-remove-warning-silencers.patch",
@@ -880,7 +888,7 @@
       "id": "engine-libjpeg-turbo",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/libjpeg-turbo",
-      "source_sha256": "a9ebe9d1ab29037f008b64bc5a56681aea379590ee98e0776fba792d81342e5f",
+      "source_sha256": "9619f6362eb4c66d8b56986959a83017dacb7baa0f99a1cda7f2482e82b96716",
       "file_count": 101,
       "declared_upstream": [
         "https://github.com/libjpeg-turbo/libjpeg-turbo"
@@ -897,7 +905,7 @@
         },
         {
           "path": "egp-engine/thirdparty/libjpeg-turbo/patches/0002-disable-16bitlossless.patch",
-          "sha256": "264a9bfcb7985f7c71c552631205131f8895e0d8836dd29a921a4286bd698ac1"
+          "sha256": "ee8203c8a668e34e971e3b7269cded4e04d2eb1921f89b13b6187ab0f5c3ebb7"
         },
         {
           "path": "egp-engine/thirdparty/libjpeg-turbo/patches/0003-remove-bmp-ppm-support.patch",
@@ -1693,8 +1701,8 @@
       "id": "engine-tinyexr",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/tinyexr",
-      "source_sha256": "50c2da086f8fed5b8505ddb73b85ab14f35850aa45fd8222fa57d8fed6c1c3c4",
-      "file_count": 131,
+      "source_sha256": "a5b265a5d513a8de9a55509ce7931258779865d38f62d9c692d71f4f536d1586",
+      "file_count": 132,
       "declared_upstream": [
         "https://github.com/syoyo/tinyexr"
       ],
@@ -1715,9 +1723,13 @@
         {
           "path": "egp-engine/thirdparty/tinyexr/patches/0003-windows-utf8-file-paths.patch",
           "sha256": "b7c4484ae0ccd164077c51ffd4e106ba425824df67aee6f6704731751b91416a"
+        },
+        {
+          "path": "egp-engine/thirdparty/tinyexr/patches/0004-msvc-safec-pointer-move.patch",
+          "sha256": "a6a44dc18464417bce9d2f967b8a94e3349f842539246b505a8b201c6414bb79"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-external-zlib.patch` (EGP: use the engine zlib)\n- `0002-msvc-thread-counter.patch` (EGP: MSVC compatibility for the thread counter)\n- `0003-windows-utf8-file-paths.patch` (EGP: preserve UTF-8 file paths on Windows)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-external-zlib.patch` (EGP: use the engine zlib)\n- `0002-msvc-thread-counter.patch` (EGP: MSVC compatibility for the thread counter)\n- `0003-windows-utf8-file-paths.patch` (EGP: preserve UTF-8 file paths on Windows)\n- `0004-msvc-safec-pointer-move.patch` (EGP: preserve Safe C fallback ownership transfer with MSVC)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
