@@ -223,12 +223,28 @@ def main():
             if compiled.returncode:
                 break
             for case, reject, disabled, failure in cases:
-                run = subprocess.run([str(binary), str(reject), str(disabled), str(failure)], capture_output=True, text=True, timeout=20, env={**os.environ, 'TSAN_OPTIONS': 'halt_on_error=1:exitcode=66'})
-                log = run.stdout + run.stderr
+                # TSan can fail before main when ASLR places a mapping in its shadow region.
+                # Never retry a race, a test failure, or an unfamiliar runtime diagnostic.
+                retries = 0
+                while True:
+                    run = subprocess.run([str(binary), str(reject), str(disabled), str(failure)],
+                                         capture_output=True, text=True, timeout=20,
+                                         env={**os.environ, 'TSAN_OPTIONS': 'halt_on_error=1:exitcode=66'})
+                    log = run.stdout + run.stderr
+                    if not (tsan and retries < 7 and run.returncode == 66 and not run.stdout
+                            and run.stderr.splitlines() == [
+                                'FATAL: ThreadSanitizer: encountered an incompatible memory layout but was unable to disable ASLR (perhaps sandboxing is enabled?).',
+                                'FATAL: Please rerun with lower ASLR entropy, ASLR disabled, and/or sandboxing disabled.',
+                            ]):
+                        break
+                    retries += 1
+                    (output / f'{label}-{case}-layout-{retries}.log').write_text(log)
                 (output / (label + '-' + case + '.log')).write_text(log)
                 expected_race = label == 'tsan' and args.expect_race
                 passed = (run.returncode == 66 and 'WARNING: ThreadSanitizer: data race' in log and '_load_variant_from_cache' in log) if expected_race else run.returncode == 0
                 result['checks'].append({'label': label + '-' + case, 'exit': run.returncode, 'expected_race': expected_race, 'pass': passed})
+                if retries:
+                    result['checks'][-1]['layout_retries'] = retries
         expected = expected_checks(args.part)
         ran = {c['label'] for c in result['checks']}
         result['not_run'] = [label for label in expected if label not in ran]
