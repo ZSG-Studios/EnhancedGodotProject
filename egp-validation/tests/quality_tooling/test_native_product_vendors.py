@@ -27,7 +27,7 @@ def lua_literal(value):
 
 
 def emit():
-    for name in ("graph", "native_service_profiles", "vendor", "native_product_vendors"):
+    for name in ("graph", "native_service_profiles", "vendor", "native_product_sources", "native_product_vendors"):
         source = (ENGINE_XMAKE / f"{name}.lua").read_text(encoding="utf-8")
         print(f"local {name}_source = {lua_literal(source)}")
     profiles = json.loads((ENGINE_XMAKE / "target_profiles.json").read_text(encoding="utf-8"))
@@ -35,6 +35,8 @@ def emit():
     jolt = next(group for group in recipes["groups"] if group["name"] == "jolt-physics")
     print(f"local profiles = {lua_literal(profiles)}")
     print(f"local jolt_input = {lua_literal({k: jolt[k] for k in ('defines', 'exports')})}")
+    etcpak = next(group for group in recipes["groups"] if group["name"] == "etcpak")
+    print(f"local etcpak_input = {lua_literal(etcpak)}")
     print(FIXTURE)
 
 
@@ -110,6 +112,7 @@ imports.paths = {remap=function(file, from, to)
     assert(file:sub(1, #from + 1) == from .. "/", file)
     return to .. file:sub(#from + 1)
 end}
+imports.native_product_sources = load_module(native_product_sources_source, "native_product_sources.lua")
 imports.graph = load_module(graph_source, "graph.lua")
 imports.native_service_profiles = load_module(native_service_profiles_source, "native_service_profiles.lua")
 imports.native_module_graph = {describe=function(original, name, mode, plat)
@@ -121,8 +124,20 @@ end}
 local base = {
     "misc", "brotli", "pcre2", "clipper2", "zlib", "zstd", "libpng", "sdl", "qoa",
     "spirv-reflect", "fsr2", "volk", "vulkan-allocator", "re-spirv", "openxr",
-    "glslang", "jolt-physics", "jpeg-common", "jpeg-8", "jpeg-12", "bcdec",
+    "glslang", "jolt-physics", "jpeg-common", "jpeg-8", "jpeg-12", "bcdec", "etcpak",
 }
+local function rooted(root, files)
+    local result = {}
+    for i, file in ipairs(files) do result[i] = string_path(root, file) end
+    return result
+end
+
+local function ordered(actual, expected)
+    assert(#actual == #expected, "unexpected list length: " .. table.concat(actual, ", "))
+    for i, value in ipairs(expected) do assert(actual[i] == value, "expected " .. value .. " at " .. i) end
+end
+
+local compression = "ETCPAK_COMPRESS_ENABLED"
 local last_recipes, cases = {}, 0
 imports.engine = {source_groups=function(source, plat, arch, mode, opt)
     assert(source == current.layout.original and plat == current.selection.platform)
@@ -142,6 +157,17 @@ imports.engine = {source_groups=function(source, plat, arch, mode, opt)
             group.defines = plat == "linux"
                 and {"VK_NO_PROTOTYPES", "VK_USE_PLATFORM_XLIB_KHR", "VK_USE_PLATFORM_WAYLAND_KHR"}
                 or {"VK_NO_PROTOTYPES", "VK_USE_PLATFORM_WIN32_KHR"}
+        elseif name == "etcpak" then
+            -- vendor.groups caches the editor/default recipe before the native override.
+            local exports = etcpak_input.exports
+            group.files = rooted(source, etcpak_input.files)
+            group.includedirs = rooted(source, etcpak_input.includedirs)
+            group.defines = copy(etcpak_input.defines)
+            group.exports.includedirs = rooted(source, exports.includedirs)
+            group.exports.defines = copy(exports.defines)
+            if opt.editor then
+                for _, flag in ipairs(exports.defines_editor) do table.insert(group.exports.defines, flag) end
+            end
         elseif name == "jolt-physics" then
             group.defines = copy(jolt_input.defines)
             group.exports.defines = copy(jolt_input.exports.defines)
@@ -174,7 +200,7 @@ local function fixture(profile_name, mode, plat, mutate)
     layout.generated = layout.source
     local service = {name=name, enabled=false, product_enabled=false, mono=false, gde=false, engine_tests=false,
         tools=profile.tools, debug_features=profile.debug_features, required_vendor_groups={"openxr", "zlib", "zlib"}}
-    local modules = {"bcdec", "glslang", "jolt_physics", "jpg"}
+    local modules = {"bcdec", "etcpak", "glslang", "jolt_physics", "jpg"}
     if profile.tools then modules[#modules + 1] = "cvtt" end
     local selection = {name=name, platform=plat, mode=mode, enabled=false, product_enabled=false,
         module_inputs_ready=true, modules=copy(modules), service_profile=service}
@@ -227,6 +253,47 @@ for _, item in ipairs({{"editor", "debug", "linux"}, {"template_debug", "debug",
         assert(has(result.groups.volk.defines, "VK_USE_PLATFORM_WIN32_KHR"))
     end
 end
+local function check_etcpak(profile, mode, plat, dirty)
+    local f = fixture(profile, mode, plat, function(_, recipes)
+        if dirty then
+            recipes.etcpak.exports.defines = {"KEEP_Z", compression .. "=0", "KEEP_A", compression, compression}
+        end
+    end)
+    local editor = profile == "editor"
+    local cached = vendor.groups(f.layout, plat, "x86_64", mode).etcpak
+    local original = dirty and {"KEEP_Z", compression .. "=0", "KEEP_A", compression, compression}
+        or (editor and {compression} or {})
+    local function check(opt, enabled)
+        local selection = copy(f.selection)
+        selection.etcpak_export_templates = opt
+        local result = adapter.describe(f.layout, selection, f.platform)
+        local group = result.groups.etcpak
+        assert(has(result.objects, "etcpak") and #group.files == 5)
+        ordered(group.files, rooted(f.layout.source, etcpak_input.files))
+        ordered(group.includedirs, rooted(f.layout.source, etcpak_input.includedirs))
+        ordered(group.exports.includedirs, rooted(f.layout.source, etcpak_input.exports.includedirs))
+        ordered(group.defines, {})
+        local expected = dirty and {"KEEP_Z", "KEEP_A"} or {}
+        if enabled then table.insert(expected, compression) end
+        ordered(group.exports.defines, expected)
+        assert(group ~= cached and group.exports ~= cached.exports and group.exports.defines ~= cached.exports.defines)
+        ordered(cached.exports.defines, original)
+    end
+    check(nil, editor)
+    check(true, true)
+    check(false, editor)
+    check(nil, editor)
+end
+
+for _, plat in ipairs({"linux", "windows"}) do
+    for _, dirty in ipairs({false, true}) do
+        check_etcpak("editor", "debug", plat, dirty)
+        check_etcpak("editor", "release", plat, dirty)
+        check_etcpak("template_debug", "debug", plat, dirty)
+        check_etcpak("template_release", "release", plat, dirty)
+    end
+end
+
 local dedicated = adapter.dedicated("linux", "x86_64", "release")
 assert(dedicated.product_enabled == false and dedicated.full_vendor_closure_known == false)
 assert(#dedicated.objects == 0 and next(dedicated.groups) == nil and #dedicated.unavailable > 0)
@@ -286,6 +353,11 @@ reject(function()
         table.insert(recipes["jolt-physics"].defines, "JPH_DEBUG_RENDERER")
     end))
 end, "jolt-physics compiles with")
+reject(function()
+    local f = fixture("template_debug", "debug", "linux")
+    f.selection.etcpak_export_templates = "true"
+    describe(f)
+end, "etcpak_export_templates must be boolean")
 reject(function() adapter.dedicated("linux", "x86_64", "debug") end,
     "Dedicated vendor requirements changed")
 print("native product vendor adapter: PASS (3 graphical profiles, 1 dedicated case, " .. negatives .. " negative cases)")

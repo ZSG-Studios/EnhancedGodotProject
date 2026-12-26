@@ -63,6 +63,14 @@ local function check_plan(plan, selection, graph, engine, spec, generated)
         units[key] = unit
         local options = graph.file_options(rel, spec.compile_root, plat)
         if rel == "platform/windows/cpu_feature_validation.c" then options.cxflags = {"/arch:SSE2"} end
+        if rel:match("^modules/etcpak/") and selection.name ~= "native_editor"
+            and selection.etcpak_export_templates ~= true then
+            local defines = {}
+            for _, flag in ipairs(options.defines) do
+                if flag ~= "ETCPAK_COMPRESS_ENABLED" then table.insert(defines, flag) end
+            end
+            options.defines = defines
+        end
         same_options(unit.options, options)
         assert(not rel:match("^core/egp_world/") and not ("/" .. rel):find("/tests/", 1, true))
         if not plan.tools then
@@ -71,6 +79,8 @@ local function check_plan(plan, selection, graph, engine, spec, generated)
     end
 
     assert(units["main/main.cpp"].origin == "firstparty")
+    assert(units["modules/etcpak/register_types.cpp"].origin == "firstparty")
+    assert(units["modules/etcpak/image_decompress_etcpak.cpp"].origin == "firstparty")
     assert(units["modules/register_module_types.gen.cpp"].generated)
     assert(table.contains(units["core/string/regex.cpp"].options.defines, "PCRE2_STATIC"))
     local jolt = units["modules/jolt_physics/register_types.cpp"].options.defines
@@ -98,7 +108,7 @@ function main(workspace)
     local old_graphics = config.get("egp_graphics")
     local compile_root = path.join(workspace, ".egp-data/native-product-source-probe/authored")
     local generated = path.join(workspace, ".egp-data/native-product-source-probe/generated")
-    local count, duplicates = 0, 0
+    local count, overrides, duplicates = 0, 0, 0
     local failure
     try {function()
         config.set("egp_engine_tests", false)
@@ -116,6 +126,13 @@ function main(workspace)
                         {workspace = workspace, input_root = engine, graphics = "vulkan", wayland = wayland})
                     check_plan(source_plan.describe(engine, selection, spec, generated), selection, graph, engine, spec, generated)
                     count = count + 1
+                    if profile[1] ~= "editor" then
+                        local opted_in = table.copy(selection)
+                        opted_in.etcpak_export_templates = true
+                        check_plan(source_plan.describe(engine, opted_in, spec, generated),
+                                   opted_in, graph, engine, spec, generated)
+                        overrides = overrides + 1
+                    end
                     if wayland then
                         assert(#spec.generated_sources > 0)
                         local first = spec.generated_sources[1]
@@ -136,6 +153,6 @@ function main(workspace)
     config.set("egp_engine_tests", old_tests)
     config.set("egp_graphics", old_graphics)
     if failure then raise("%s", tostring(failure)) end
-    assert(count == 12 and duplicates == 4)
-    print("native product source plan: 12 profile/platform cases and 4 duplicate controls passed")
+    assert(count == 12 and overrides == 6 and duplicates == 4)
+    print("native product source plan: 12 defaults, 6 template ETCpak opt-ins and 4 duplicate controls passed")
 end

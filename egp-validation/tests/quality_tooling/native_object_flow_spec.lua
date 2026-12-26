@@ -90,6 +90,11 @@ for _, key in ipairs(names) do
     recipes[key] = {name=key, files={file}, includedirs={}, defines=bits and {"BITS_IN_JSAMPLE=" .. bits} or {},
         cxflags=windows and {"/d2archSSE42"} or {"-msse4.2", "-mpopcnt"}}
 end
+local zstd_assembly = join(mirror, "thirdparty/zstd/decompress/huf_decompress_amd64.S")
+if not windows then
+    table.insert(recipes.zstd.files, zstd_assembly)
+    present[zstd_assembly] = true
+end
 recipes.bcdec = {name="bcdec", files={}, headeronly=true, headers={"/fixture/bcdec.h"}, exports={defines={"FIXTURE_HEADER"}}}
 present["/fixture/bcdec.h"] = true
 cache.vendor = {validate = function() return recipes end}
@@ -171,6 +176,7 @@ end
 -- Translate only the recorded target/file settings into synthetic driver switches.
 local function project(t, kind, options)
     if kind=="rc" then return {} end
+    if kind=="as" then return {"-c", "-m64"} end
     local flags = {"-c", (windows or t.sets.optimize[1]=="faster") and "-O2" or "-O3"}
     local standards = {c17="/std:c17", clatest="/std:clatest", cxx17="/std:c++17",
         gnuxx17="-std=gnu++17", gnuxx20="-std=gnu++20", cxx20="/std:c++20"}
@@ -198,9 +204,20 @@ for i, callback in ipairs(callbacks) do
     for index, file in ipairs(target.files) do
         local options = assert(target.configs[relative(file,"/fixture")])
         assert(options.always_added)
-        local kind = file:match("%.rc$") and "rc" or (file:match("%.cpp$") and "cxx" or "cc")
+        local kind
+        if file == zstd_assembly then
+            assert(not windows and owner == "egp-native-vendor-zstd" and index == #target.files)
+            kind = "as"
+        else
+            kind = file:match("%.rc$") and "rc" or (file:match("%.cpp$") and "cxx" or "cc")
+        end
         if not by_kind[kind] then
             by_kind[kind]={sourcekind=kind, sourcefiles={}, objectfiles={}, flags={}}
+            if kind == "as" then
+                by_kind[kind].driver = "gcc"
+                by_kind[kind].arch = arch
+                by_kind[kind].language = "assembler-with-cpp"
+            end
             table.insert(batches,by_kind[kind])
         end
         local batch = by_kind[kind]
@@ -240,6 +257,9 @@ if expected then
 else
     assert(checked,err)
     assert(receipt.core_configuration_id==id and receipt.targets==#names)
-    assert(receipt.resources==(windows and 1 or 0) and receipt.compiled+receipt.resources==#sources+#names-1)
+    local assembly_count = windows and 0 or 1
+    local resource_count = windows and 1 or 0
+    assert(receipt.resources == resource_count)
+    assert(receipt.compiled == #sources + #names - 1 + assembly_count - resource_count)
     assert(receipt.product_enabled==false and receipt.startup_verified==false and receipt.link_verified==false)
 end

@@ -110,6 +110,11 @@ function get_config(key)
     return options[key]
 end
 function print() printed = printed + 1 end
+table.copy = function(t)
+    local result = {}
+    for key, value in pairs(t) do result[key] = value end
+    return result
+end
 table.keys = function(t)
     local keys = {}
     for key in pairs(t) do keys[#keys + 1] = key end

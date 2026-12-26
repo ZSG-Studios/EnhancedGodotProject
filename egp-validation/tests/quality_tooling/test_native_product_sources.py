@@ -45,6 +45,11 @@ function os.isfile(filename)
     file:close()
     return true
 end
+function table.copy(source)
+    local result = {}
+    for key, value in pairs(source) do result[key] = value end
+    return result
+end
 function table.join(left, right)
     local result = {}
     for _, list in ipairs({left, right}) do
@@ -69,6 +74,22 @@ imports.graph.native_firstparty = function() return firstparty end
 local describe = load_module("native_product_sources", {import = import}).describe
 local compile_root, generated = fixture.engine .. "/logical-source", fixture.engine .. "/logical-generated"
 
+local function check_etcpak(plan, compress)
+    local count = 0
+    for _, unit in ipairs(plan.units) do
+        if unit.relative:match("^modules/etcpak/") then
+            count = count + 1
+            assert(unit.origin == "firstparty")
+            local options = unit.options
+            assert(#options.includedirs == 1 and options.includedirs[1] == compile_root .. "/thirdparty/etcpak")
+            assert(#options.defines == (compress and 1 or 0))
+            if compress then assert(options.defines[1] == "ETCPAK_COMPRESS_ENABLED") end
+        end
+    end
+    assert(count == 3, "ETCpak registration, decompression and guarded compression units must remain")
+end
+
+local overrides = 0
 for _, case in ipairs(fixture.cases) do
     profile_name, expected_selection, firstparty = case.profile, case.selection, case.firstparty
     local spec = {arch = "x86_64", graphics = "vulkan", input_root = fixture.engine,
@@ -97,6 +118,16 @@ for _, case in ipairs(fixture.cases) do
         end
     end
     assert(#plan.units == i)
+    check_etcpak(plan, profile_name == "editor")
+    if profile_name ~= "editor" then
+        local selection = table.copy(expected_selection)
+        selection.etcpak_export_templates = true
+        check_etcpak(describe(fixture.engine, selection, spec, generated), true)
+        selection.etcpak_export_templates = false
+        check_etcpak(describe(fixture.engine, selection, spec, generated), false)
+        check_etcpak(plan, false)
+        overrides = overrides + 2
+    end
 
     -- Change the generation selection independently of the adapter receipt.
     local stale = {}
@@ -110,7 +141,8 @@ for _, case in ipairs(fixture.cases) do
         assert(not ok and tostring(err):find("Repeated native translation unit", 1, true))
     end
 end
-print("direct product sources: 12 reduced plans, 12 stale selections, 4 duplicate protocols")
+assert(overrides == 12)
+print("direct product sources: 12 defaults, 12 explicit ETCpak selections, 12 stale selections, 4 duplicate protocols")
 """
 
 
@@ -125,7 +157,12 @@ def direct_program():
     ):
         tools = profiles[profile]["tools"]
         for platform, wayland in (("windows", False), ("linux", False), ("linux", True)):
-            modules = ["modules/jolt_physics/register_types.cpp"]
+            modules = [
+                "modules/etcpak/image_compress_etcpak.cpp",
+                "modules/etcpak/image_decompress_etcpak.cpp",
+                "modules/etcpak/register_types.cpp",
+                "modules/jolt_physics/register_types.cpp",
+            ]
             firstparty = [
                 "main/main.cpp", "core/string/regex.cpp", *modules,
                 "modules/register_module_types.gen.cpp", "platform/register_platform_apis.gen.cpp",
@@ -152,7 +189,7 @@ def direct_program():
                 profile=profile, firstparty=firstparty, platform=desktop, protocols=protocols,
                 selection=dict(
                     name=f"native_{profile}", platform=platform, mode=mode, module_inputs_ready=True,
-                    enabled=False, product_enabled=False, modules=["jolt_physics"], sources=modules,
+                    enabled=False, product_enabled=False, modules=["etcpak", "jolt_physics"], sources=modules,
                     service_profile=dict(tools=tools, debug_features=profiles[profile]["debug_features"]),
                 ),
             ))
@@ -187,6 +224,9 @@ class NativeProductSourceTests(unittest.TestCase):
         for name in (
             "main/main.cpp",
             "core/string/regex.cpp",
+            "modules/etcpak/image_compress_etcpak.cpp",
+            "modules/etcpak/image_decompress_etcpak.cpp",
+            "modules/etcpak/register_types.cpp",
             "modules/jolt_physics/register_types.cpp",
             "platform/linuxbsd/godot_linuxbsd.cpp",
             "platform/windows/godot_windows.cpp",
@@ -196,6 +236,19 @@ class NativeProductSourceTests(unittest.TestCase):
         ):
             with self.subTest(path=name):
                 self.assertTrue((ENGINE / name).is_file())
+
+    def test_etcpak_decoder_callbacks_follow_the_encoder_guard(self):
+        source = (ENGINE / "modules/etcpak/register_types.cpp").read_text(encoding="utf-8")
+        initialize = source.split("void initialize_etcpak_module", 1)[1].split(
+            "void uninitialize_etcpak_module", 1
+        )[0]
+        encoder, decoder = initialize.split("#ifdef ETCPAK_COMPRESS_ENABLED", 1)[1].split("#endif", 1)
+        self.assertIn("Image::_image_compress_etc1_func = _compress_etc1;", encoder)
+        for version in (1, 2):
+            callback = f"Image::_image_decompress_etc{version} = _decompress_etc;"
+            self.assertIn(callback, decoder)
+            self.assertNotIn(callback, encoder)
+        self.assertNotIn("#if", decoder)
 
     def test_lua_spec_covers_all_comparison_modes(self):
         # The portable Python phase checks the spec's fixture matrix. The Lua
