@@ -2104,13 +2104,13 @@ hb_buffer_add_utf (hb_buffer_t  *buffer,
       next = utf_t::next (next, end, &u, replacement);
       *out = {};
       out->codepoint = u;
-      out->cluster = static_cast<unsigned int> (old_next - text;
+      out->cluster = static_cast<unsigned int> (old_next - text); /* <= text_length */
       out++;
     } while (next < limit);
     buffer->len = out - buffer->info;
     if (unlikely (buffer->have_positions))
       hb_memset (buffer->pos + start, 0,
-		 (buffer->len - start) * sizeof (buffer->pos[0]))); /* <= text_length */
+		 (buffer->len - start) * sizeof (buffer->pos[0]));
   }
 
   /* Add post-context */

@@ -30,12 +30,6 @@
 
 #include "exr_piz_trust.h"
 
-/* Safe C does not infer the empty aggregate after the individual field moves. */
-
-[[maybe_unused]] static void piz_huffman_release(const exr_allocator *a, PizHuffman *_Empties h) {
-    piz_trust_huffman_release(a, h);
-}
-
 static void piz_workspace_release(const exr_allocator *a, PizHufWorkspace *_Empties w) {
     piz_trust_workspace_release(a, w);
 }

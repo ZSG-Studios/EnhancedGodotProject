@@ -1178,6 +1178,7 @@ Patches:
 - `0002-msvc-thread-counter.patch` (EGP: MSVC compatibility for the thread counter)
 - `0003-windows-utf8-file-paths.patch` (EGP: preserve UTF-8 file paths on Windows)
 - `0004-msvc-safec-pointer-move.patch` (EGP: preserve Safe C fallback ownership transfer with MSVC)
+- `0005-remove-unused-piz-release-wrapper.patch` (EGP: remove an unused wrapper that requires C23 attribute syntax)
 
 
 ## ufbx
