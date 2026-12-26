@@ -13,8 +13,9 @@ MIGRATION = world_graph.WORLD / "field_migration.h"
 DRIVER = world_graph.FIXTURES / "scene_roles.cpp"
 CASES = world_graph.FIXTURES / "scene_role_cases.h"
 OBSERVATION = world_graph.FIXTURES / "scene_role_observation.h"
+MEMBERSHIP = world_graph.FIXTURES / "scene_role_membership_cases.h"
 DIRECT = (DOCUMENTS, DRIVER)
-DECLARED = (DOCUMENTS.with_suffix(".h"), MIGRATION, CASES, OBSERVATION)
+DECLARED = (DOCUMENTS.with_suffix(".h"), MIGRATION, CASES, OBSERVATION, MEMBERSHIP)
 ARCHIVE = tuple(world_graph.WORLD / f"{name}.cpp" for name in ("world", "scheduler"))
 ARCHIVE_HEADERS = tuple(path.with_suffix(".h") for path in ARCHIVE)
 EXTERNAL_LINK = r"\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires|includes|import)\s*\("
@@ -38,9 +39,8 @@ class NativeSceneRolesGraphTests(unittest.TestCase):
         self.assertEqual(tuple(declared), DECLARED, "declared header order")
         self.assertEqual(tuple(inherited), ARCHIVE, "archive source order")
         self.assertTrue(set(direct).isdisjoint(inherited))
-        self.assertEqual(self.graph.headers(direct + inherited), set(declared) | set(ARCHIVE_HEADERS))
 
-    def test_exact_direct_and_archive_closure(self):
+    def test_exact_direct_and_archive_declarations(self):
         self.assertIn('set_kind("binary")', self.body)
         self.assertIn('set_kind("static")', self.archive)
         self.assertNotRegex(world_graph.lua(FRAGMENT), EXTERNAL_LINK)
@@ -48,6 +48,9 @@ class NativeSceneRolesGraphTests(unittest.TestCase):
         self.assertNotRegex(archive_setup, EXTERNAL_LINK)
         self.assertNotRegex(archive_setup, r"\badd_deps\s*\(")
         self.assert_graph(self.body, self.archive)
+
+    def test_exact_quoted_header_closure(self):
+        self.assertEqual(self.graph.headers(DIRECT + ARCHIVE), set(DECLARED) | set(ARCHIVE_HEADERS))
 
     def test_migration_header_supplies_value_types_without_a_link_unit(self):
         self.assertIn("field_migration.h", re.findall(world_graph.CPP_INCLUDE, world_graph.cpp(DOCUMENTS), re.M))
@@ -63,11 +66,19 @@ class NativeSceneRolesGraphTests(unittest.TestCase):
         documents = 'path.join(world, "documents.cpp")'
         driver = 'path.join(fixtures, "scene_roles.cpp")'
         migration = 'path.join(world, "field_migration.h")'
+        observation = 'path.join(fixtures, "scene_role_observation.h")'
+        membership = 'path.join(fixtures, "scene_role_membership_cases.h")'
         world = 'path.join(world, "world.cpp")'
         scheduler = 'path.join(world, "scheduler.cpp")'
         cases = (
             (self.body.replace(documents + ",", "", 1), self.archive, "documents.cpp"),
             (self.body.replace(migration + ",", "", 1), self.archive, "field_migration.h"),
+            (re.sub(rf",\s*{re.escape(membership)}", "", self.body, count=1),
+             self.archive, "scene_role_membership_cases.h"),
+            (self.body.replace(membership, f"{membership}, {membership}", 1),
+             self.archive, "add_headerfiles contains duplicate paths"),
+            (self.body.replace(observation, "SWAP", 1).replace(membership, observation, 1)
+             .replace("SWAP", membership, 1), self.archive, "declared header order"),
             (self.body.replace(documents, "SWAP", 1).replace(driver, documents, 1).replace("SWAP", driver, 1),
              self.archive, "direct source order"),
             (self.body, self.archive.replace(world, "SWAP", 1).replace(scheduler, world, 1).replace("SWAP", scheduler, 1),
@@ -85,7 +96,9 @@ class NativeSceneRolesGraphTests(unittest.TestCase):
 
     def test_fragment_stays_inactive_outside_standalone_selector(self):
         self.assertEqual(re.findall(r"\bset_default\s*\(([^)]*)\)", world_graph.lua(FRAGMENT)), ["false"])
-        root = world_graph.lua(Path("xmake.lua"))
+        self.assert_registration(world_graph.lua(Path("xmake.lua")))
+
+    def assert_registration(self, root):
         selector = re.search(
             r'^if os\.getenv\("EGP_NATIVE_WORLD_ONLY"\) == "1" then\n(.*?)^[ \t]*return[ \t]*\nend\b',
             root, re.M | re.S,
@@ -94,9 +107,23 @@ class NativeSceneRolesGraphTests(unittest.TestCase):
         self.assertLess(selector.end(), root.index('"egp-engine/xmake.lua"'))
         fragment = FRAGMENT.as_posix()
         self.assertNotIn(fragment, root[:selector.start()] + root[selector.end():])
-        if fragment in root:
-            include = f'includes("{fragment}")'
-            self.assertEqual(root.count(fragment), 1)
-            self.assertIn(include, selector[1])
-            self.assertLess(selector[1].index('includes("egp-tools/xmake/native_world.lua")'),
-                            selector[1].index(include))
+        include = f'includes("{fragment}")'
+        self.assertEqual(root.count(fragment), 1, "expected exactly one scene-role registration")
+        self.assertIn(include, selector[1], "scene-role registration must be in the standalone selector")
+        self.assertLess(selector[1].index('includes("egp-tools/xmake/native_world.lua")'),
+                        selector[1].index(include), "archive must be registered before the scene-role target")
+
+    def test_omitted_duplicate_or_reordered_registration_is_rejected(self):
+        root = world_graph.lua(Path("xmake.lua"))
+        include = f'includes("{FRAGMENT.as_posix()}")'
+        archive = 'includes("egp-tools/xmake/native_world.lua")'
+        for changed, error in (
+            (root.replace(include, "", 1), "exactly one scene-role registration"),
+            (root.replace(include, f"{include}\n    {include}", 1), "exactly one scene-role registration"),
+            (root.replace(include, "", 1).replace(archive, f"{include}\n    {archive}", 1),
+             "archive must be registered before"),
+        ):
+            with self.subTest(error=error):
+                self.assertNotEqual(changed, root)
+                with self.assertRaisesRegex(AssertionError, error):
+                    self.assert_registration(changed)

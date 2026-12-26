@@ -23,11 +23,13 @@ PROVIDERS = (
     "scene_operations", "inspector", "authoring_json_writer",
 )
 SOURCES = tuple(("world", f"{name}.cpp") for name in PROVIDERS) + (("fixtures", "authoring_record.cpp"),)
+ARCHIVE_SOURCES = (("world", "world.cpp"), ("world", "scheduler.cpp"))
 SCENE_EXPORT_HEADERS = ("scene_export_cases.h", "scene_role_cases.h", "scene_role_observation.h")
+SCENE_ROLE_HEADERS = ("scene_role_record_cases.h", "scene_role_versions_cases.h", "scene_role_writer_cases.h")
 HEADERS = tuple(("world", f"{name}.h") for name in (*PROVIDERS, "authoring_image", "authoring_record")) + tuple(
     ("fixtures", name) for name in (
         "authoring_record_cases.h", "authoring_json_writer_cases.h", "authoring_image_cases.h",
-        "authoring_snapshot_cases.h", "document_migration_cases.h", *SCENE_EXPORT_HEADERS,
+        "authoring_snapshot_cases.h", "document_migration_cases.h", *SCENE_EXPORT_HEADERS, *SCENE_ROLE_HEADERS,
     )
 )
 JOIN = r'path\.join\(\s*(\w+),\s*"([^"]+)"\s*\)'
@@ -81,8 +83,25 @@ class NativeRecordGraphTests(unittest.TestCase):
         self.check_graph(read(GRAPH))
         archive = lua_code(read(ROOT / "egp-tools/xmake/native_world.lua"))
         archive_body = archive.split('target("egp-world")', 1)[1].split("target_end()", 1)[0]
-        self.check_entries(archive_body, "add_files", (("world", "world.cpp"), ("world", "scheduler.cpp")))
+        self.check_entries(archive_body, "add_files", ARCHIVE_SOURCES)
         self.assertNotIn(GLAZE, archive)
+
+        roots = {"world": WORLD, "fixtures": FIXTURES}
+        sources = {roots[group] / name for group, name in SOURCES + ARCHIVE_SOURCES}
+        headers = {roots[group] / name for group, name in HEADERS}
+        headers.update((WORLD / name).with_suffix(".h") for _, name in ARCHIVE_SOURCES)
+        seen = set(sources)
+        pending = list(sources)
+        while pending:
+            path = pending.pop()
+            for name in re.findall(r'(?m)^\s*#include\s*"([^"]+)"', read(path)):
+                candidates = (path.parent / name, ROOT / "egp-engine" / name)
+                header = next((candidate.resolve() for candidate in candidates if candidate.is_file()), None)
+                self.assertIn(header, headers, f"unexpected project include {name} in {path.name}")
+                if header not in seen:
+                    seen.add(header)
+                    pending.append(header)
+        self.assertEqual(seen - sources, headers, "Record reachable project headers")
 
     def check_writer_escape_option(self, implementation):
         self.assertRegex(
@@ -176,10 +195,10 @@ class NativeRecordGraphTests(unittest.TestCase):
             with self.subTest(outside=include.strip()), self.assertRaisesRegex(AssertionError, "inside World-only"):
                 self.check_root_registration(record_only + f"\n{include}\n")
 
-    def test_scene_export_header_omissions_duplicates_and_reordering_are_rejected(self):
+    def test_scene_export_and_role_header_declaration_mutations_are_rejected(self):
         graph = read(GRAPH)
         # Mutate literal entries without depending on which entry closes add_headerfiles.
-        paths = tuple(f'path.join(fixtures, "{name}")' for name in SCENE_EXPORT_HEADERS)
+        paths = tuple(f'path.join(fixtures, "{name}")' for name in SCENE_EXPORT_HEADERS + SCENE_ROLE_HEADERS)
         for path in paths:
             self.assertEqual(graph.count(path), 1)
             without, count = re.subn(re.escape(path) + r",|,\s*" + re.escape(path), "", graph)

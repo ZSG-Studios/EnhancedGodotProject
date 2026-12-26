@@ -3,7 +3,6 @@
 import re
 import unittest
 
-import test_native_scene_roles_driver as scene_roles
 import test_native_world_graph as graph
 
 
@@ -17,7 +16,7 @@ SUITES.setdefault("continuity", ("survival", "level", "restore_clock", "hierarch
 # Require the editor-input additions while the xmake inventory is updated independently.
 SUITES["editor_input"] = ("editor_session", "manipulation", "viewport_controller", "frame_delivery", "multi_edit")
 # Verify both new drivers before their graphs are integrated.
-SUITES["mutations"] = ("structural", "timer", "change_stream", "scene_operation")
+SUITES["mutations"] = ("structural", "timer", "change_stream", "scene_operation", "scene_role_deletion")
 SUITES["observers"] = ("read_frame", "component_validation", "change_stream")
 SUITES["authoring_storage"] = ("storage_workload", "document_migration")
 SUITES["tags"] = ("tag_snapshot", "tag_lifetime", "tag_checkpoint", "tag_delta")
@@ -30,11 +29,19 @@ SUITES["runtime_tags"] = (
 SUITES["authoring_edits"] = ("history_branch", "prefab_inspector")
 SUITES["authoring_discard"] = (
     "authoring_discard", "authoring_discard_rejection", "authoring_discard_panel", "authoring_budget",
+    "scene_role_history", "scene_role_migration",
 )
 SUITES["references"] = (
     "authoring_reference", "authoring_selection", "authoring_availability",
     "prefab_reselection", "authoring_ancestry", "authoring_publication",
 )
+RECORD_SUITES = (
+    "authoring_record", "authoring_json_writer", "scene_export",
+    "scene_role_record", "scene_role_versions", "scene_role_writer",
+)
+SCENE_ROLE_SUITES = ("scene_role", "scene_role_membership")
+SUITES["authoring_record"] = RECORD_SUITES
+SUITES["scene_roles"] = SCENE_ROLE_SUITES
 REFERENCE_LOCALS = ("reference", "selection", "availability", "reselection", "ancestry", "publication")
 REFERENCE_PUBLICATION_WRAPPER = """
     const bool publication_passed = egp::native_world_test::authoring_publication_cases::publication_provenance();
@@ -61,11 +68,6 @@ class WorldDriverContractTests(unittest.TestCase):
         self.assertEqual(tokens(actual), tokens(expected), f"{name} control flow")
 
     def assert_aggregate(self, driver, code):
-        if driver == "scene_roles":
-            self.assertEqual(SUITES[driver], ("scene_role",))
-            scene_roles.NativeSceneRolesDriverTests().assert_driver(code)
-            return
-
         code = without_comments(code)
         suites = SUITES[driver]
         self.assertNotRegex(code, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
@@ -122,7 +124,7 @@ class WorldDriverContractTests(unittest.TestCase):
             self.assert_body(code, "main", f"{calls} return {outcome} ? {success} : {failure};")
             result_stream, exception_stream = (
                 ("(passed ? std::cout : std::cerr)", "std::cerr")
-                if driver == "editor_input"
+                if driver in {"editor_input", "scene_roles"}
                 else ("std::cout", "std::cout")
             )
             self.assert_body(code, "run_suite", f"""
@@ -141,7 +143,7 @@ class WorldDriverContractTests(unittest.TestCase):
             with self.subTest(driver=driver):
                 self.assert_aggregate(driver, graph.source(graph.FIXTURES / f"{driver}.cpp"))
 
-    def test_scene_roles_requires_the_single_case_after_record(self):
+    def test_scene_roles_requires_both_cases_after_record(self):
         targets = tuple(SUITES)
         self.assertIn("authoring_record", targets)
         record = targets.index("authoring_record")
@@ -149,19 +151,72 @@ class WorldDriverContractTests(unittest.TestCase):
         driver = graph.source(graph.FIXTURES / "scene_roles.cpp")
         self.assert_aggregate("scene_roles", driver)
         fixture = graph.source(graph.FIXTURES / "scene_role_cases.h")
-        checker = scene_roles.NativeSceneRolesDriverTests()
-        checker.assert_wrapper(fixture)
+        self.assertEqual(tokens(fixture).count("run_scene_role_cases"), 1)
+        self.assert_body(fixture, "run_scene_role_cases", """
+            return egp::native_world_test::scene_role_cases::run();
+        """)
         for before, after in (
-            (scene_roles.INCLUDE, ""),
-            (scene_roles.CALL, "if (false) {"),
-            (scene_roles.CALL, f"::run_scene_role_cases();\\n{scene_roles.CALL}"),
-            (scene_roles.PASS, scene_roles.PASS.replace(": scene_role:", ": scene_roles:")),
-            ("return EXIT_FAILURE;", "return EXIT_SUCCESS;"),
+            ('"native_world_scene_roles: "', '"native_world_scene_role: "'),
+            (r'": FAIL (unexpected exception)\n"', r'": PASS\n"'),
+            ("(passed ? std::cout : std::cerr)", "std::cout"),
+            ("std::cerr <<", "std::cout <<"),
+            ("return false;", "return true;"),
+            (": EXIT_FAILURE;", ": EXIT_SUCCESS;"),
         ):
             with self.subTest(altered=before, replacement=after):
                 self.assertIn(before, driver)
-                with self.assertRaises(AssertionError):
+                with self.assertRaisesRegex(AssertionError, "control flow"):
                     self.assert_aggregate("scene_roles", driver.replace(before, after, 1))
+
+    def test_role_additions_require_real_wrappers_and_independent_results(self):
+        for driver, suites, first_added in (
+            ("scene_roles", SCENE_ROLE_SUITES, 1),
+            ("authoring_record", RECORD_SUITES, 3),
+        ):
+            code = graph.source(graph.FIXTURES / f"{driver}.cpp")
+            self.assert_aggregate(driver, code)
+            self.assertEqual(re.findall(graph.CPP_INCLUDE, code, re.M), [f"{name}_cases.h" for name in suites])
+            for previous, suite in zip(suites[first_added - 1:-1], suites[first_added:], strict=True):
+                with self.subTest(driver=driver, suite=suite):
+                    header = f"{suite}_cases.h"
+                    wrapper = f"run_{suite}_cases"
+                    fixture = graph.cpp(graph.FIXTURES / header)
+                    declaration = rf"(?m)^inline bool {wrapper}\(\)\s*\{{"
+                    self.assertEqual(len(re.findall(declaration, fixture)), 1)
+                    delegate = f"egp::native_world_test::{suite}_cases::run()"
+                    expected = f"return {delegate};"
+                    if suite == "scene_role_record":
+                        expected = rf"""
+                            if (!{delegate}) {{
+                                std::cerr << "native_world scene role record: persisted membership or links differ\n";
+                                return false;
+                            }}
+                            return true;
+                        """
+                    self.assert_body(fixture, wrapper, expected)
+
+                    entry = f'const bool {suite}_passed = run_suite("{suite}", ::{wrapper});'
+                    preceding = f'const bool {previous}_passed = run_suite("{previous}", ::run_{previous}_cases);'
+                    self.assertIn(entry, code)
+                    self.assertIn(preceding, code)
+                    reordered = code.replace(preceding, "PRECEDING_ROLE_SUITE", 1).replace(entry, preceding, 1)
+                    reordered = reordered.replace("PRECEDING_ROLE_SUITE", entry, 1)
+                    for altered in (reordered, code.replace(entry, "", 1),
+                                    code.replace(entry, f"{entry}\n{entry}", 1)):
+                        with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                            self.assert_aggregate(driver, altered)
+                    skipped = code.replace(entry, f"if (false) {{ {entry} }}", 1)
+                    with self.assertRaisesRegex(AssertionError, "main control flow"):
+                        self.assert_aggregate(driver, skipped)
+
+                    ignored, count = re.subn(rf"&&\s*{suite}_passed\b", "", code)
+                    self.assertEqual(count, 1)
+                    with self.assertRaisesRegex(AssertionError, "main control flow"):
+                        self.assert_aggregate(driver, ignored)
+
+                    include = f'#include "{header}"'
+                    with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
+                        self.assert_aggregate(driver, code.replace(include, f"// {include}", 1))
 
     def test_editor_input_requires_discard_inside_the_existing_session_result(self):
         driver = graph.source(graph.FIXTURES / "editor_input.cpp")
@@ -197,7 +252,7 @@ class WorldDriverContractTests(unittest.TestCase):
     def test_authoring_record_rejects_reordered_calls_and_wrong_markers(self):
         driver = graph.source(graph.FIXTURES / "authoring_record.cpp")
         self.assert_aggregate("authoring_record", driver)
-        suites = ("authoring_record", "authoring_json_writer", "scene_export")
+        suites = RECORD_SUITES
         self.assertEqual(SUITES["authoring_record"], suites)
         self.assertEqual(
             re.findall(graph.CPP_INCLUDE, driver, re.M),
@@ -228,19 +283,19 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "control flow"):
                     self.assert_aggregate("authoring_record", driver.replace(before, after, limit))
 
-    def test_session_and_record_final_suites_are_required_in_order(self):
-        for driver, suites in (
-            ("session", ("standalone", "tick", "checkpoint", "frame", "play", "standalone_physics")),
-            ("authoring_record", ("authoring_record", "authoring_json_writer", "scene_export")),
+    def test_session_physics_and_record_scene_export_are_required_in_order(self):
+        for driver, suites, required in (
+            ("session", ("standalone", "tick", "checkpoint", "frame", "play", "standalone_physics"),
+             "standalone_physics"),
+            ("authoring_record", RECORD_SUITES, "scene_export"),
         ):
             with self.subTest(driver=driver):
                 self.assertEqual(SUITES[driver], suites)
                 code = graph.source(graph.FIXTURES / f"{driver}.cpp")
                 self.assert_aggregate(driver, code)
                 self.assertEqual(re.findall(graph.CPP_INCLUDE, code, re.M), [f"{suite}_cases.h" for suite in suites])
-                last = suites[-1]
-                header = f"{last}_cases.h"
-                wrapper = f"run_{last}_cases"
+                header = f"{required}_cases.h"
+                wrapper = f"run_{required}_cases"
                 fixture = graph.cpp(graph.FIXTURES / header)
                 self.assertEqual(re.findall(r"(?m)^inline bool (run_\w+_cases)\(\)\s*\{", fixture), [wrapper])
                 graph.NativeWorldGraphTests().function(fixture, wrapper)
@@ -587,12 +642,28 @@ class WorldDriverContractTests(unittest.TestCase):
         suites = SUITES["authoring_discard"]
         driver = graph.cpp(graph.FIXTURES / "authoring_discard.cpp")
         self.assertEqual(re.findall(graph.CPP_INCLUDE, driver, re.M), [f"{suite}_cases.h" for suite in suites])
-        for suite, entry in zip(suites, ("run", "run", "run", "cumulative_budget"), strict=True):
+        for suite, entry in zip(suites[:-2], ("run", "run", "run", "cumulative_budget"), strict=True):
             with self.subTest(suite=suite):
                 fixture = graph.cpp(graph.FIXTURES / f"{suite}_cases.h")
                 wrapper = f"run_{suite}_cases"
                 self.assertEqual(re.findall(r"(?m)^inline bool (run_\w+_cases)\(\)\s*\{", fixture), [wrapper])
                 self.assert_body(fixture, wrapper, f"return egp::native_world_test::{suite}_cases::{entry}();")
+
+        for suite, diagnostic in (
+            ("scene_role_history", "scene role history: v2 edit, rejection or branch mismatch"),
+            ("scene_role_migration", "scene role migration: mixed reparent rejection or publication mismatch"),
+        ):
+            with self.subTest(suite=suite):
+                fixture = graph.cpp(graph.FIXTURES / f"{suite}_cases.h")
+                wrapper = f"run_{suite}_cases"
+                self.assertEqual(re.findall(r"(?m)^inline bool (run_\w+_cases)\(\)\s*\{", fixture), [wrapper])
+                self.assert_body(fixture, wrapper, rf"""
+                    if (!egp::native_world_test::{suite}_cases::run()) {{
+                        std::cerr << "native_world {diagnostic}\n";
+                        return false;
+                    }}
+                    return true;
+                """)
 
         refusal = graph.cpp(graph.FIXTURES / "authoring_discard_rejection_cases.h")
         body = " ".join(tokens(graph.NativeWorldGraphTests().function(refusal, "run")))
@@ -624,10 +695,30 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "control flow"):
                     self.assert_aggregate("authoring_discard", altered)
 
-        panel, budget = (f'run_suite("{suite}", ::run_{suite}_cases)' for suite in suites[-2:])
-        reordered = driver.replace(panel, "PANEL_CALL", 1).replace(budget, panel, 1).replace("PANEL_CALL", budget, 1)
-        with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
-            self.assert_aggregate("authoring_discard", reordered)
+        for left, right in zip(suites[:-1], suites[1:], strict=True):
+            first, second = (f'run_suite("{suite}", ::run_{suite}_cases)' for suite in (left, right))
+            reordered = driver.replace(first, "FIRST_DISCARD_CALL", 1).replace(second, first, 1)
+            reordered = reordered.replace("FIRST_DISCARD_CALL", second, 1)
+            with self.subTest(swapped=(left, right)):
+                with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                    self.assert_aggregate("authoring_discard", reordered)
+
+        fifth = 'run_suite("scene_role_history", ::run_scene_role_history_cases)'
+        sixth = 'run_suite("scene_role_migration", ::run_scene_role_migration_cases)'
+        for before, after in (
+            (fifth, f"authoring_budget_passed && {fifth}"),
+            (sixth, f"scene_role_history_passed && {sixth}"),
+            (": EXIT_FAILURE;", ": EXIT_SUCCESS;"),
+        ):
+            self.assertIn(before, driver)
+            with self.subTest(altered=before):
+                with self.assertRaisesRegex(AssertionError, "main control flow"):
+                    self.assert_aggregate("authoring_discard", driver.replace(before, after, 1))
+
+        include = '#include "scene_role_migration_cases.h"'
+        self.assertEqual(driver.count(include), 1)
+        with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
+            self.assert_aggregate("authoring_discard", driver.replace(include, "", 1))
 
     def test_references_publication_requires_both_nested_results(self):
         self.assert_aggregate("references", graph.source(graph.FIXTURES / "references.cpp"))
@@ -859,6 +950,7 @@ class WorldDriverContractTests(unittest.TestCase):
             ("transition", '{ "reservation", ::run_reservation_cases },'),
             ("transition", '{ "restored_transfer", ::run_restored_transfer_cases },'),
             ("mutations", 'const bool structural_passed = run_suite("structural", ::run_structural_cases);'),
+            ("mutations", 'const bool scene_role_deletion_passed = run_suite("scene_role_deletion", ::run_scene_role_deletion_cases);'),
             ("observers", 'const bool read_frame_passed = run_suite("read_frame", ::run_read_frame_cases);'),
             ("component_features", 'const bool timeline_passed = run_suite("timeline", ::run_timeline_cases);'),
             ("component_switches", 'const bool switch_store_passed = run_suite("switch_store", ::run_switch_store_cases);'),
@@ -891,6 +983,7 @@ class WorldDriverContractTests(unittest.TestCase):
     def test_mutations_and_observers_require_suite_headers(self):
         for driver, header in (
             ("mutations", "scene_operation_cases.h"),
+            ("mutations", "scene_role_deletion_cases.h"),
             ("observers", "component_validation_cases.h"),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")
@@ -913,6 +1006,13 @@ class WorldDriverContractTests(unittest.TestCase):
             ("editor_input", "frame_delivery_passed && multi_edit_passed", "frame_delivery_passed"),
             ("editor_input", "std::cerr <<", "std::cout <<"),
             ("mutations", "change_stream_passed && scene_operation_passed", "scene_operation_passed"),
+            ("mutations", " && scene_role_deletion_passed", ""),
+            (
+                "mutations",
+                '= run_suite("scene_role_deletion", ::run_scene_role_deletion_cases);',
+                '= scene_operation_passed && run_suite("scene_role_deletion", ::run_scene_role_deletion_cases);',
+            ),
+            ("mutations", "native_world_mutations: ", "native_world_scene_roles: "),
             ("observers", "return false;", "return true;"),
             ("observers", "native_world_observers: ", "native_world_mutations: "),
             ("component_features", "component_buffer_passed && field_migration_passed", "component_buffer_passed"),

@@ -19,7 +19,8 @@ target("egp-world-scene-roles")
         path.join(world, "documents.h"),
         path.join(world, "field_migration.h"),
         path.join(fixtures, "scene_role_cases.h"),
-        path.join(fixtures, "scene_role_observation.h"))
+        path.join(fixtures, "scene_role_observation.h"),
+        path.join(fixtures, "scene_role_membership_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

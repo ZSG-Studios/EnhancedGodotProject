@@ -2,6 +2,7 @@
 #include "timer_cases.h"
 #include "change_stream_cases.h"
 #include "scene_operation_cases.h"
+#include "scene_role_deletion_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -26,8 +27,9 @@ int main() {
 	const bool timer_passed = run_suite("timer", ::run_timer_cases);
 	const bool change_stream_passed = run_suite("change_stream", ::run_change_stream_cases);
 	const bool scene_operation_passed = run_suite("scene_operation", ::run_scene_operation_cases);
+	const bool scene_role_deletion_passed = run_suite("scene_role_deletion", ::run_scene_role_deletion_cases);
 
-	return structural_passed && timer_passed && change_stream_passed && scene_operation_passed
+	return structural_passed && timer_passed && change_stream_passed && scene_operation_passed && scene_role_deletion_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

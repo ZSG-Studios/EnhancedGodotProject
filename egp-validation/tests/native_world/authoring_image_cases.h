@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <iostream>
 #include <memory>
+#include <utility>
 
 namespace egp::native_world_test::authoring_image_cases {
 
@@ -67,8 +68,40 @@ inline bool same_pin(Pin a, Pin b) {
 	return a.doc == b.doc && a.revision == b.revision;
 }
 
+inline bool same_roles(const SceneRoles &a, const SceneRoles &b) {
+	if (a.nodes.size() != b.nodes.size() || a.trees.size() != b.trees.size() ||
+			a.sequences.size() != b.sequences.size()) {
+		return false;
+	}
+	for (std::size_t i = 0; i < a.nodes.size(); ++i) {
+		const auto &x = a.nodes[i];
+		const auto &y = b.nodes[i];
+		if (x.key < y.key || y.key < x.key || x.identity != y.identity ||
+				x.role != y.role || x.behavior_tree != y.behavior_tree) {
+			return false;
+		}
+	}
+	for (std::size_t i = 0; i < a.trees.size(); ++i) {
+		const auto &x = a.trees[i];
+		const auto &y = b.trees[i];
+		if (x.identity != y.identity || x.root_task != y.root_task ||
+				x.child_ids != y.child_ids || x.override_names != y.override_names) {
+			return false;
+		}
+	}
+	for (std::size_t i = 0; i < a.sequences.size(); ++i) {
+		const auto &x = a.sequences[i];
+		const auto &y = b.sequences[i];
+		if (x.identity != y.identity || x.child_ids != y.child_ids || x.override_names != y.override_names) {
+			return false;
+		}
+	}
+	return true;
+}
+
 inline bool same_scene(const Scene &a, const Scene &b) {
-	if (!same_pin(a.entry, b.entry) || a.instance != b.instance || a.definitions.size() != b.definitions.size()) {
+	if (!same_pin(a.entry, b.entry) || a.instance != b.instance || a.definitions.size() != b.definitions.size() ||
+			a.roles.has_value() != b.roles.has_value() || (a.roles && !same_roles(*a.roles, *b.roles))) {
 		return false;
 	}
 	for (std::size_t i = 0; i < a.definitions.size(); ++i) {
@@ -171,11 +204,64 @@ inline std::optional<AuthoringImage> capture_value_only() {
 	return first;
 }
 
+inline bool role_values(const AuthoringImage &plain) {
+	auto input = plain;
+	input.scene.roles.emplace();
+	if (plain.scene.roles || same_scene(plain.scene, input.scene)) {
+		return false;
+	}
+	input.version = 2;
+	auto &roles = *input.scene.roles;
+	roles.nodes = {
+		{ { fixture::instance, { fixture::left }, fixture::object }, "root", SceneNodeRole::scene_root, {} },
+		{ fixture::selected, "player", SceneNodeRole::behavior_player, SceneTreeId{ "tree" } },
+	};
+	roles.trees = { { { "tree" }, { "start" }, { "a", "b" }, { "speed", "weight" } } };
+	roles.sequences = {
+		{ { "start" }, { "b", "a" }, { "delay", "duration" } },
+		{ { "a" }, {}, {} },
+		{ { "b" }, {}, {} },
+	};
+	const auto expected = input;
+	const auto differs = [&](auto mutate) {
+		auto copy = input;
+		mutate(*copy.scene.roles);
+		return !same_image(input, copy) && same_image(input, expected);
+	};
+	// Mutate one value at a time. These are equality probes, not candidate drafts.
+	if (!differs([](SceneRoles &r) { std::swap(r.nodes[0], r.nodes[1]); }) ||
+			!differs([](SceneRoles &r) { r.nodes[1].key = fixture::sibling; }) ||
+			!differs([](SceneRoles &r) { r.nodes[1].identity.clear(); }) ||
+			!differs([](SceneRoles &r) { r.nodes[1].role = SceneNodeRole::unknown; }) ||
+			!differs([](SceneRoles &r) { r.nodes[1].behavior_tree.reset(); }) ||
+			!differs([](SceneRoles &r) { r.nodes[1].behavior_tree->value.clear(); }) ||
+			!differs([](SceneRoles &r) { r.trees[0].identity.value.clear(); }) ||
+			!differs([](SceneRoles &r) { r.trees[0].root_task.value = "b"; }) ||
+			!differs([](SceneRoles &r) { r.trees[0].child_ids = { "b", "a" }; }) ||
+			!differs([](SceneRoles &r) { r.trees[0].override_names = { "weight", "speed" }; }) ||
+			!differs([](SceneRoles &r) { std::swap(r.sequences[1], r.sequences[2]); }) ||
+			!differs([](SceneRoles &r) { r.sequences[0].child_ids = { "a", "b" }; }) ||
+			!differs([](SceneRoles &r) { r.sequences[1].override_names.emplace_back(); })) {
+		return false;
+	}
+
+	// Reopen the same sparse bindings. Changes to the input must not reach
+	// the new History, and its projected values must survive its destruction.
+	auto history = decode_authoring(input);
+	input.scene.roles.reset();
+	if (!history || !same_scene(history->current().scene(), expected.scene)) {
+		return false;
+	}
+	const auto saved = encode_authoring(*history);
+	history.reset();
+	return saved && same_image(*saved, expected) && !plain.scene.roles;
+}
+
 inline bool run() {
 	// All Drafts, Histories, candidates and any internally created opaque
 	// checkpoints used to encode the source have gone out of scope.
 	const auto image = capture_value_only();
-	if (!image) {
+	if (!image || !check(role_values(*image), "compare ordered role values and retain independent v2 ownership")) {
 		return false;
 	}
 	const auto reopened = decode_authoring(*image);

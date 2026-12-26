@@ -11,17 +11,25 @@ import test_native_world_graph as world_graph
 TARGET = "egp-world-discard"
 FRAGMENT = world_graph.graph("discard")
 DRIVER = world_graph.FIXTURES / "authoring_discard.cpp"
-SUITES = ("authoring_discard", "authoring_discard_rejection", "authoring_discard_panel", "authoring_budget")
+SUITES = (
+    "authoring_discard",
+    "authoring_discard_rejection",
+    "authoring_discard_panel",
+    "authoring_budget",
+    "scene_role_history",
+    "scene_role_migration",
+)
 FIXTURE_HEADERS = tuple(f"{suite}_cases.h" for suite in SUITES)
 SOURCES = [
     world_graph.WORLD / f"{name}.cpp"
     for name in ("documents", "document_history", "field_migration", "document_migration", "inspector")
 ] + [DRIVER]
 HEADERS = [unit.with_suffix(".h") for unit in SOURCES[:-1]] + [
-    world_graph.WORLD / name for name in ("scene_operations.h", "authoring_image.h")
+    world_graph.WORLD / name for name in ("scene_operations.h", "authoring_image.h", "authoring_record.h")
 ] + [
     world_graph.FIXTURES / name
-    for name in (*FIXTURE_HEADERS, "authoring_image_conflict_cases.h",
+    for name in (*FIXTURE_HEADERS, "scene_role_record_cases.h", "authoring_image_cases.h",
+                 "authoring_image_conflict_cases.h",
                  "authoring_snapshot_cases.h", "document_migration_cases.h")
 ]
 ARCHIVE = [world_graph.WORLD / name for name in ("world.cpp", "scheduler.cpp")]
@@ -40,7 +48,8 @@ class NativeDiscardGraphTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r"\badd_deps\s*\(", body)), 1)
         self.assertNotRegex(body, r"\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires)\s*\(")
         direct = self.graph.entries(body, "add_files", SOURCES)
-        self.graph.entries(body, "add_headerfiles", HEADERS)
+        declared = self.graph.entries(body, "add_headerfiles", HEADERS)
+        self.assertEqual(declared, HEADERS, "discard header declaration order")
         base = self.graph.targets("", ["egp-world", "egp-world-headless"])["egp-world"]
         self.assertRegex(base, r'\bset_kind\("static"\)')
         archive = self.graph.entries(base, "add_files", ARCHIVE)
@@ -83,13 +92,30 @@ class NativeDiscardGraphTests(unittest.TestCase):
             with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
                 self.assert_fragment_contract(body.replace(provider, replacement, 1))
 
-    def test_driver_has_four_ordered_suites(self):
+    def test_role_headers_are_required_in_order(self):
+        body = self.graph.targets("discard", [TARGET])[TARGET]
+        role_headers = ("authoring_record.h", "scene_role_history_cases.h", "scene_role_migration_cases.h",
+                        "scene_role_record_cases.h", "authoring_image_cases.h")
+        for name in role_headers:
+            base = "world" if name == "authoring_record.h" else "fixtures"
+            entry = f'path.join({base}, "{name}")'
+            self.assertEqual(body.count(entry), 1)
+            with self.subTest(header=name), self.assertRaisesRegex(AssertionError, "add_headerfiles"):
+                self.assert_fragment_contract(body.replace(f"        {entry},\n", "", 1))
+
+        first = '"scene_role_history_cases.h"'
+        second = '"scene_role_migration_cases.h"'
+        swapped = body.replace(first, '"swap.h"', 1).replace(second, first, 1).replace('"swap.h"', second, 1)
+        with self.assertRaisesRegex(AssertionError, "header declaration order"):
+            self.assert_fragment_contract(swapped)
+
+    def test_driver_has_six_ordered_suites(self):
         code = world_graph.cpp(DRIVER)
         self.assert_driver_contract(code)
         lines = [line for line in code.splitlines(keepends=True) if "= run_suite(" in line]
         self.assertEqual(len(lines), len(SUITES))
         final_pair = "".join(lines[-2:])
-        for replacement in (lines[-2], "".join(reversed(lines[-2:]))):
+        for replacement in (lines[-2], lines[-1], "".join(reversed(lines[-2:]))):
             with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
                 self.assert_driver_contract(code.replace(final_pair, replacement, 1))
 

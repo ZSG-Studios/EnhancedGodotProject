@@ -4,7 +4,6 @@ from pathlib import Path
 import re
 import unittest
 
-import test_native_scene_roles_driver as scene_roles_driver
 from test_native_jolt_selector import BRANCH, START, routes
 
 
@@ -61,7 +60,7 @@ LATER = (
      "editor_session manipulation viewport_controller frame_delivery multi_edit"),
     ("mutations", "mutations",
      CHANGE_STREAM + " world documents document_history inspector structural_batch timers scene_operations",
-     "structural timer change_stream scene_operation"),
+     "structural timer change_stream scene_operation scene_role_deletion"),
     ("observers", "observers",
      CHANGE_STREAM + " read_frame system_graph world_runtime lifecycle",
      "read_frame component_validation change_stream"),
@@ -99,11 +98,12 @@ LATER = (
      "authoring_reference authoring_selection authoring_availability prefab_reselection "
      "authoring_ancestry authoring_publication"),
     ("discard", "authoring_discard", "documents document_history field_migration document_migration inspector",
-     "authoring_discard authoring_discard_rejection authoring_discard_panel authoring_budget"),
+     "authoring_discard authoring_discard_rejection authoring_discard_panel authoring_budget "
+     "scene_role_history scene_role_migration"),
     ("record", "authoring_record",
      "documents document_history field_migration document_migration scene_operations inspector authoring_json_writer",
-     "authoring_record authoring_json_writer scene_export"),
-    ("scene_roles", "scene_roles", "documents", "scene_role"),
+     "authoring_record authoring_json_writer scene_export scene_role_record scene_role_versions scene_role_writer"),
+    ("scene_roles", "scene_roles", "documents", "scene_role scene_role_membership"),
 )
 LATER_ARCHIVE_TARGETS = {
     "observers", "component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
@@ -168,9 +168,12 @@ EXTRA_HEADERS = {
         FIXTURES / "prefab_definition_cases.h",
     ),
     "discard": (
-        WORLD / "scene_operations.h", WORLD / "authoring_image.h",
+        WORLD / "scene_operations.h", WORLD / "authoring_image.h", WORLD / "authoring_record.h",
         FIXTURES / "authoring_discard_cases.h", FIXTURES / "authoring_discard_rejection_cases.h",
         FIXTURES / "authoring_discard_panel_cases.h", FIXTURES / "authoring_budget_cases.h",
+        FIXTURES / "scene_role_history_cases.h", FIXTURES / "scene_role_migration_cases.h",
+        FIXTURES / "scene_role_record_cases.h",
+        FIXTURES / "authoring_image_cases.h",
         FIXTURES / "authoring_image_conflict_cases.h", FIXTURES / "authoring_snapshot_cases.h",
         FIXTURES / "document_migration_cases.h",
     ),
@@ -180,9 +183,11 @@ EXTRA_HEADERS = {
         FIXTURES / "authoring_image_cases.h", FIXTURES / "authoring_snapshot_cases.h",
         FIXTURES / "document_migration_cases.h", FIXTURES / "scene_export_cases.h",
         FIXTURES / "scene_role_cases.h", FIXTURES / "scene_role_observation.h",
+        FIXTURES / "scene_role_record_cases.h", FIXTURES / "scene_role_versions_cases.h",
+        FIXTURES / "scene_role_writer_cases.h",
     ),
     "scene_roles": (WORLD / "field_migration.h", FIXTURES / "scene_role_cases.h",
-                    FIXTURES / "scene_role_observation.h"),
+                    FIXTURES / "scene_role_observation.h", FIXTURES / "scene_role_membership_cases.h"),
 }
 LUA_ROOTS = {"world": WORLD, "root": Path(), "fixtures": FIXTURES}
 LUA_ENTRY = r'path\.join\((world|root|fixtures),\s*"([^"]+)"\)'
@@ -368,11 +373,6 @@ class NativeWorldGraphTests(unittest.TestCase):
             outcome = " && ".join(f"{name.removeprefix('dedicated_')}_passed" for name in names)
             expected.append(f"return {outcome} ? EXIT_SUCCESS : EXIT_FAILURE;")
             self.assertEqual(" ".join(main.split()), " ".join(" ".join(expected).split()))
-        elif path.stem == "scene_roles":
-            self.assertEqual(suites, "scene_role")
-            checker = scene_roles_driver.NativeSceneRolesDriverTests()
-            checker.assert_driver(source(path))
-            checker.assert_wrapper(source(FIXTURES / "scene_role_cases.h"))
         elif suites:
             found = [(name or item, call or function)
                      for name, call, item, function in re.findall(SUITE_CALL, code)]
@@ -397,8 +397,11 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.assertRegex(main, rf"return\s+{outcome}\s*[?]\s*(?:0|EXIT_SUCCESS)"
                                    r"\s*:\s*(?:1|EXIT_FAILURE);")
             local = re.findall(CPP_INCLUDE, code, re.M)
-            self.assertCountEqual([name for name in local if name.endswith("_cases.h")],
-                                  [f"{name}_cases.h" for name in suites.split()])
+            expected_headers = [f"{name}_cases.h" for name in suites.split()]
+            if path.stem in {"authoring_discard", "authoring_record", "mutations", "scene_roles"}:
+                self.assertEqual(local, expected_headers, "incorrect ordered driver headers")
+            else:
+                self.assertCountEqual([name for name in local if name.endswith("_cases.h")], expected_headers)
             for name, function in found:
                 self.function(cpp(FIXTURES / f"{name}_cases.h"), function)
         else:
@@ -455,6 +458,7 @@ class NativeWorldGraphTests(unittest.TestCase):
                              "expected a target-private Glaze include")
             self.assertEqual(len(re.findall(r"\badd_includedirs\s*\(", lua(graph(suffix)))), len(includes))
         if suffix == "scene_roles":
+            self.assertEqual(declared_files, declared, "incorrect scene roles header order")
             includes = re.findall(r"(?m)^\s*add_includedirs\((.*)\)\s*$", body)
             self.assertEqual(includes, ["engine"], "expected only the engine include root")
             self.assertEqual(len(re.findall(r"\badd_includedirs\s*\(", lua(graph(suffix)))), len(includes))
@@ -471,6 +475,9 @@ class NativeWorldGraphTests(unittest.TestCase):
         self.assertFalse(set(files).intersection(inherited), "archive sources must not be compiled twice")
         headers = self.headers([*files, *inherited])
         self.assertTrue(set(declared) <= headers)
+        if suffix == "mutations":
+            deletion_headers = {FIXTURES / "scene_role_deletion_cases.h", FIXTURES / "scene_role_membership_cases.h"}
+            self.assertFalse(deletion_headers - headers, "missing Mutations role-deletion fixture closure")
         if suffix == "runtime":
             self.assertEqual(headers, set(declared) | {
                 WORLD / "component_state.h", WORLD / "field_migration.h", WORLD / "scene_operations.h",
@@ -524,6 +531,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             "session": "standalone_physics_cases.h",
             "dedicated_lifecycle": "dedicated_physics_cases.h",
             "runtime_tags": "participant_debt_cases.h",
+            "discard": "scene_role_migration_cases.h",
             "record": "scene_role_observation.h",
         }
         for row in ACTIVE + LATER:

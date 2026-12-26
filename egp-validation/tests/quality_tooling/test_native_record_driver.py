@@ -6,7 +6,14 @@ import unittest
 
 
 FIXTURES = Path(__file__).resolve().parents[1] / "native_world"
-SUITES = ("authoring_record", "authoring_json_writer", "scene_export")
+SUITES = (
+    "authoring_record",
+    "authoring_json_writer",
+    "scene_export",
+    "scene_role_record",
+    "scene_role_versions",
+    "scene_role_writer",
+)
 HEADERS = tuple(f"{suite}_cases.h" for suite in SUITES)
 CALLS = tuple(
     f'const bool {suite}_passed = run_suite("{suite}", ::run_{suite}_cases);'

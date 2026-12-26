@@ -11,11 +11,14 @@ import unittest
 HERE = Path(__file__).resolve()
 FIXTURES = HERE.parents[1] / "native_world"
 INSPECTOR = HERE.parents[3] / "egp-engine/core/egp_world/inspector.cpp"
+GRAPH = HERE.parents[3] / "egp-tools/xmake/native_world_discard.lua"
 SUITES = (
     "authoring_discard",
     "authoring_discard_rejection",
     "authoring_discard_panel",
     "authoring_budget",
+    "scene_role_history",
+    "scene_role_migration",
 )
 
 FOREIGN_REFUSAL = "!panel.discard_conflict(external, *foreign_missing)"
@@ -58,10 +61,10 @@ class NativeDiscardDriverTests(unittest.TestCase):
             f'constbool{suite}_passed=run_suite("{suite}",::run_{suite}_cases);'
             for suite in SUITES
         )
-        self.assertEqual(main.partition("return")[0], calls, "four independent ordered calls")
+        self.assertEqual(main.partition("return")[0], calls, "five independent ordered calls")
         results = "&&".join(f"{suite}_passed" for suite in SUITES)
         self.assertEqual(main.partition("return")[2], f"{results}?EXIT_SUCCESS:EXIT_FAILURE;",
-                         "all four results must determine exit status")
+                         "all five results must determine exit status")
 
     def assert_result_wrapper(self, source):
         wrapper = body(source, r"bool run_suite\(const char \*name, bool \(\*run_cases\)\(\)\)")
@@ -135,7 +138,7 @@ class NativeDiscardDriverTests(unittest.TestCase):
         self.assertEqual(source.count(token), 1, f"mutation must pick one occurrence of {token}")
         return source.replace(token, replacement, 1)
 
-    def test_four_suites_once_and_results_propagate(self):
+    def test_six_suites_once_and_results_propagate(self):
         self.assert_driver_calls(self.driver)
         self.assert_result_wrapper(self.driver)
         for suite in SUITES:
@@ -153,6 +156,24 @@ class NativeDiscardDriverTests(unittest.TestCase):
                 changed = self.mutate(self.driver, f"{suite}_passed &&" if suite != SUITES[-1]
                                       else f"{suite}_passed ?", "true &&" if suite != SUITES[-1] else "true ?")
                 with self.assertRaisesRegex(AssertionError, "determine exit status"):
+                    self.assert_driver_calls(changed)
+
+    def test_migration_is_declared_and_its_result_cannot_be_hidden(self):
+        graph = GRAPH.read_text(encoding="utf-8")
+        history_header = 'path.join(fixtures, "scene_role_history_cases.h")'
+        migration_header = 'path.join(fixtures, "scene_role_migration_cases.h")'
+        self.assertEqual(graph.count(migration_header), 1)
+        self.assertRegex(graph, re.escape(history_header) + r",\s*" + re.escape(migration_header))
+
+        self.assert_driver_calls(self.driver)
+        migration = 'run_suite("scene_role_migration", ::run_scene_role_migration_cases)'
+        for replacement in (
+            f"scene_role_history_passed && {migration}",
+            f"({migration}, true)",
+        ):
+            with self.subTest(replacement=replacement):
+                changed = self.mutate(self.driver, migration, replacement)
+                with self.assertRaisesRegex(AssertionError, "independent ordered calls"):
                     self.assert_driver_calls(changed)
 
     def test_wrapper_rejects_lost_failure_and_false_success_marker(self):

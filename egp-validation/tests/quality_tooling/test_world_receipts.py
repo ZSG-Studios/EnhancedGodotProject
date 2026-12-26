@@ -6,7 +6,6 @@ from pathlib import Path
 import re
 import unittest
 
-from test_native_scene_roles_driver import NativeSceneRolesDriverTests
 from world_receipts import compare_target
 
 
@@ -511,10 +510,15 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("world", "inspector.h"),
         ("world", "scene_operations.h"),
         ("world", "authoring_image.h"),
+        ("world", "authoring_record.h"),
         ("fixtures", "authoring_discard_cases.h"),
         ("fixtures", "authoring_discard_rejection_cases.h"),
         ("fixtures", "authoring_discard_panel_cases.h"),
         ("fixtures", "authoring_budget_cases.h"),
+        ("fixtures", "scene_role_history_cases.h"),
+        ("fixtures", "scene_role_migration_cases.h"),
+        ("fixtures", "scene_role_record_cases.h"),
+        ("fixtures", "authoring_image_cases.h"),
         ("fixtures", "authoring_image_conflict_cases.h"),
         ("fixtures", "authoring_snapshot_cases.h"),
         ("fixtures", "document_migration_cases.h"),
@@ -564,7 +568,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "change_stream", "state_delta", "checkpoint", "component_snapshot",
                 "component_store", "type_registry", "scene_operations",
             ),
-            ("structural", "timer", "change_stream", "scene_operation"),
+            ("structural", "timer", "change_stream", "scene_operation", "scene_role_deletion"),
             (),
         ),
         "observers": (
@@ -672,7 +676,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ),
         "discard": (
             ("documents", "document_history", "field_migration", "document_migration", "inspector"),
-            ("authoring_discard", "authoring_discard_rejection", "authoring_discard_panel", "authoring_budget"),
+            (
+                "authoring_discard", "authoring_discard_rejection", "authoring_discard_panel",
+                "authoring_budget", "scene_role_history", "scene_role_migration",
+            ),
             ("world", "scheduler"),
         ),
         "record": (
@@ -680,10 +687,13 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "documents", "document_history", "field_migration", "document_migration",
                 "scene_operations", "inspector", "authoring_json_writer",
             ),
-            ("authoring_record", "authoring_json_writer", "scene_export"),
+            (
+                "authoring_record", "authoring_json_writer", "scene_export",
+                "scene_role_record", "scene_role_versions", "scene_role_writer",
+            ),
             ("world", "scheduler"),
         ),
-        "scene_roles": (("documents",), ("scene_role",), ("world", "scheduler")),
+        "scene_roles": (("documents",), ("scene_role", "scene_role_membership"), ("world", "scheduler")),
     }
     ENTRY = r'path\.join\((world|root|fixtures),\s*"([^"\r\n]+\.cpp)"\)'
 
@@ -799,10 +809,6 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         self.assertIn("for (const auto hash : reference)", header)
 
     def assert_markers(self, suffix, driver):
-        if suffix == "scene_roles":
-            NativeSceneRolesDriverTests().assert_driver(driver)
-            return ["native_world_scene_roles: scene_role: PASS"]
-
         if suffix == "parity":
             calls = re.findall(r"::run_([a-z_]+)_cases\(\)", driver)
             self.assertEqual(calls, ["scheduler_parity"])
@@ -876,15 +882,18 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
 
         _, suites, _ = self.CONTRACTS[suffix]
-        prefixes = re.findall(r'std::cout\s*<<\s*"([^"]+)"\s*<<\s*name\s*<<\s*": "', driver)
+        stream = r"\(passed\s*\?\s*std::cout\s*:\s*std::cerr\)" if suffix == "scene_roles" else r"std::cout"
+        prefixes = re.findall(rf'{stream}\s*<<\s*"([^"]+)"\s*<<\s*name\s*<<\s*": "', driver)
         self.assertEqual(prefixes, [self.marker_prefix(suffix)])
-        if suffix == "record":
-            self.assertIn('std::cout << "native_world_record: " << name << ": FAIL (unexpected exception)', driver)
+        if suffix in {"record", "scene_roles"}:
+            error_stream = "std::cerr" if suffix == "scene_roles" else "std::cout"
+            self.assertIn(f'{error_stream} << "{self.marker_prefix(suffix)}" << name << ": FAIL (unexpected exception)',
+                          driver)
             self.assertRegex(driver, r'catch \(\.\.\.\)\s*\{[^}]+return false;')
         self.assertIn('passed ? "PASS" : "FAIL"', driver)
         actual = re.findall(r'\brun_suite\("([^"]+)",\s*::run_([a-z_]+)_cases\)', driver)
         self.assertEqual(actual, [(suite, suite) for suite in suites])
-        if suffix in {"references", "discard", "record", "runtime_tags", "runtime", "session"}:
+        if suffix in {"references", "discard", "record", "runtime_tags", "runtime", "session", "scene_roles", "mutations"}:
             bindings = re.findall(r'const bool (\w+) = run_suite\(', driver)
             self.assertEqual(len(set(bindings)), len(suites))
             condition = re.findall(r'return\s+([\w\s&]+)\s*\?\s*EXIT_SUCCESS\s*:\s*EXIT_FAILURE;', driver)
@@ -994,7 +1003,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             with self.subTest(defect=defect), self.assertRaises(AssertionError):
                 self.assert_markers("runtime_tags", changed)
 
-    def test_scene_roles_rejects_single_case_and_archive_omissions(self):
+    def test_scene_roles_rejects_archive_omission_and_bad_failure_stream(self):
         body = self.graph_target("scene_roles")
         dependency = 'add_deps("egp-world")'
         self.assertEqual(body.count(dependency), 1)
@@ -1002,17 +1011,30 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assert_sources("scene_roles", body.replace(dependency, "", 1))
 
         driver = self.read(self.driver("scene_roles"))
-        marker = r'std::cout << "native_world_scene_roles: scene_role: PASS\n";'
-        call = "if (!::run_scene_role_cases()) {"
         for original, replacement in (
-            (call, "if (false) {"),
-            (marker, ""),
-            (marker, f"{marker}\n{marker}"),
-            (marker, marker.replace(": scene_role:", ": scene_roles:")),
+            ("(passed ? std::cout : std::cerr)", "std::cout"),
+            ('std::cerr << "native_world_scene_roles: "', 'std::cout << "native_world_scene_roles: "'),
+            ("return false;", "return true;"),
         ):
             self.assertEqual(driver.count(original), 1)
             with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
                 self.assert_markers("scene_roles", driver.replace(original, replacement, 1))
+
+    def test_role_suites_reject_missing_duplicate_or_ignored_results(self):
+        for target, suites in (
+            ("scene_roles", ("scene_role_membership",)),
+            ("record", ("scene_role_record", "scene_role_versions", "scene_role_writer")),
+        ):
+            driver = self.read(self.driver(target))
+            for suite in suites:
+                call = f'run_suite("{suite}", ::run_{suite}_cases)'
+                binding = f"const bool {suite}_passed = {call};"
+                operand = re.findall(rf"\s*&&\s*{suite}_passed\b", driver)
+                self.assertEqual(len(operand), 1)
+                for old, replacement in ((binding, ""), (binding, f"{binding} {call};"), (operand[0], "")):
+                    self.assertEqual(driver.count(old), 1)
+                    with self.subTest(target=target, suite=suite, replacement=replacement), self.assertRaises(AssertionError):
+                        self.assert_markers(target, driver.replace(old, replacement, 1))
 
     def test_record_rejects_missing_graph_inputs_and_wrong_driver_output(self):
         body = self.graph_target("record")
@@ -1058,6 +1080,33 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertEqual(driver.count(call), 1)
             with self.subTest(suite=suite), self.assertRaises(AssertionError):
                 self.assert_markers("discard", driver.replace(call, "", 1))
+
+    def test_final_role_mutation_and_migration_calls_and_results_are_required(self):
+        for target, suite in (("mutations", "scene_role_deletion"), ("discard", "scene_role_migration")):
+            driver = self.read(self.driver(target))
+            call = f'run_suite("{suite}", ::run_{suite}_cases)'
+            binding = f"const bool {suite}_passed = {call};"
+            operand = re.findall(rf"\s*&&\s*{suite}_passed\b", driver)
+            self.assertEqual(len(operand), 1)
+            for original, replacement in (
+                (binding, ""),
+                (call, f"{call}; {call}"),
+                (binding, binding.replace("= run_suite", "= false && run_suite", 1)),
+                (operand[0], ""),
+            ):
+                self.assertEqual(driver.count(original), 1)
+                with self.subTest(target=target, replacement=replacement), self.assertRaises(AssertionError):
+                    self.assert_markers(target, driver.replace(original, replacement, 1))
+
+    def test_discard_requires_role_history_result(self):
+        driver = self.read(self.driver("discard"))
+        call = 'run_suite("scene_role_history", ::run_scene_role_history_cases)'
+        operand = re.findall(r"\s*&&\s*scene_role_history_passed\b", driver)
+        self.assertEqual(len(operand), 1)
+        self.assertEqual(driver.count(call), 1)
+        for original, replacement in ((call, f"{call}; {call}"), (operand[0], "")):
+            with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
+                self.assert_markers("discard", driver.replace(original, replacement, 1))
 
     def test_references_requires_authoring_units_and_archive_dependency(self):
         body = self.graph_target("references")
@@ -1133,8 +1182,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     def test_new_targets_reject_missing_duplicate_or_reordered_markers(self):
         for suffix, (_, suites, _) in self.CONTRACTS.items():
             driver = self.read(self.driver(suffix))
-            if suffix in {"parity", "dedicated", "scene_roles"}:
-                continue  # Numeric and single-case drivers have separate source controls.
+            if suffix in {"parity", "dedicated"}:
+                continue  # Numeric drivers have separate source controls.
             if suffix == "dedicated_lifecycle":
                 runtime = r'std::cout << "native_world_dedicated_lifecycle: runtime: PASS\n";'
                 bootstrap = r'std::cout << "native_world_dedicated_lifecycle: bootstrap: PASS\n";'
@@ -1264,7 +1313,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     def test_archive_drivers_require_all_fixture_wrappers(self):
         for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
                        "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard",
-                       "record", "scene_roles", "session"):
+                       "record", "scene_roles", "session", "mutations"):
             _, suites, _ = self.CONTRACTS[suffix]
             if suffix == "dedicated_lifecycle":
                 suites = ("dedicated_runtime", "dedicated_bootstrap", "dedicated_tag_success", "dedicated_physics")
