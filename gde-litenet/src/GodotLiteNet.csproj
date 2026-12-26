@@ -23,9 +23,15 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="LiteNetLib" Version="2.1.6" />
+    <!-- LiteEntitySystem requires the old package at restore only. Never bind to its DLL. -->
+    <PackageReference Include="LiteNetLib" Version="[2.0.1]" ExcludeAssets="all" PrivateAssets="all" />
+    <Reference Include="LiteNetLib" HintPath="$(LiteNetLibAssembly)" Private="true" />
     <PackageReference Include="LiteEntitySystem" Version="1.3.0" GeneratePathProperty="true" />
   </ItemGroup>
+
+  <Target Name="RequireSourceTransport" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(LiteNetLibAssembly)')" Text="Build the pinned transport with xmake or provide LiteNetLibAssembly." />
+  </Target>
 
   <Target Name="CopyLiteEntityAnalyzer" AfterTargets="Build">
     <Copy SourceFiles="$(PkgLiteEntitySystem)/analyzers/dotnet/cs/LiteEntitySystemAnalyzer.dll"

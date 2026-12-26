@@ -4,7 +4,7 @@ Godot 4.8 .NET integration for LiteNetLib UDP and LiteEntitySystem. The module b
 
 ## Build and install
 
-From the configured workspace build `xmake build -j32 egp-addon-litenet` and `xmake build -j32 egp-managed-addon-gde-litenet`. Both consume the shared isolated install prefix. Select debug or release explicitly; no live game installation is automatic. The native library and `gde_litenet.gdextension` are under `bin/`. The managed runtime includes `GodotLiteNet.dll`, LiteNetLib 2.1.5, LiteEntitySystem 1.3.0, RefMagic, and K4os.Compression.LZ4. The C# analyzer is under `analyzers/`. The managed build uses the workspace Godot 4.8.0-rc packages.
+From the configured workspace build `xmake build -j32 egp-addon-litenet` and `xmake build -j32 egp-managed-addon-gde-litenet`. Both consume the shared isolated install prefix. Select debug or release explicitly; no live game installation is automatic. The native library and `gde_litenet.gdextension` are under `bin/`. The managed runtime includes `GodotLiteNet.dll`, LiteNetLib 2.1.6 built from upstream commit `9a9308eb9c5ad7bbc23bb4f7d55948236b0393e6`, LiteEntitySystem 1.3.0, RefMagic, and K4os.Compression.LZ4. The C# analyzer is under `analyzers/`. The managed build uses the workspace Godot 4.8.0-rc packages.
 
 The EGP C# SDK imports the installed reference file by itself; a project needs no line for it. With another SDK, import it from the C# project. It supplies all managed references and the LiteEntitySystem analyzer. Remove separate package references to LiteNetLib and LiteEntitySystem when switching to the installed assemblies.
 
@@ -14,7 +14,7 @@ The EGP C# SDK imports the installed reference file by itself; a project needs n
 
 Register `res://addons/gde_litenet/bin/gde_litenet.gdextension` with the project. Godot discovers it during an editor import. Headless runs that skip import need that path in the extension list.
 
-The standalone `src/GodotLiteNet.csproj` remains available as a project reference for C# projects that use the managed API directly. Managed library builds and the default NuGet package cache are under `.egp-data/build/managed/gde-litenet`. The xmake managed lane stages runtime dependencies into the shared isolated install project. The standalone Godot fixture uses its own `.godot` runtime directory. The local upstream checkouts remain available for development and reference.
+For direct references to `src/GodotLiteNet.csproj`, set `LiteNetLibAssembly` to the absolute path of the xmake-built transport DLL. LiteEntitySystem still requires LiteNetLib 2.0.1 for restore and its own compilation. The adapter excludes those package assets and ships only the source-built transport. Managed library builds and the default NuGet package cache are under `.egp-data/build/managed/gde-litenet`. The xmake managed lane stages runtime dependencies into the shared isolated install project. The standalone Godot fixture uses its own `.godot` runtime directory. The local upstream checkouts remain available for development and reference.
 
 ### The patched LiteEntitySystem
 
