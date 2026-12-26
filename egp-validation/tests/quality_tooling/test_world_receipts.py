@@ -510,15 +510,25 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         "component_state", "cooked_scene", "editor_cook_selection", "physics_participant", "runtime_tag_policy",
     )
     EDITOR_COOK_FIXTURES = ("editor_cook_cases", "editor_cook_fixture", "cooked_scene_cases")
-    TRANSITION_MOVE_HEADERS = (
-        ('world', "cell_move.h"),
-        ('world', "cell_resume.h"),
-        ('root', "egp-validation/tests/native_world/cell_move_cases.h"),
-        ('root', "egp-validation/tests/native_world/cell_resume_cases.h"),
-        ('world', "cell_move_owner.h"),
-        ('world', "cell_save_proposal.h"),
-        ('root', "egp-validation/tests/native_world/cell_move_owner_cases.h"),
-        ('root', "egp-validation/tests/native_world/cell_save_proposal_cases.h"),
+    TRANSITION_HEADERS = (
+        *(("world", f"{name}.h") for name in (
+            "world", "scheduler", "fixed_step", "system_graph", "tick_schedule", "world_runtime",
+            "physics_participant", "lifecycle", "type_registry", "component_store", "documents",
+            "cell_lifecycle", "level_transition", "cell_resume", "checkpoint", "runtime_tag_policy",
+            "tag_snapshot", "sparse_tags", "component_snapshot", "runtime_restore",
+        )),
+        ("root", "egp-validation/tests/native_world/restored_transfer_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_recovery_cases.h"),
+        ("world", "cell_move.h"),
+        ("root", "egp-validation/tests/native_world/cell_move_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_resume_cases.h"),
+        ("world", "cell_move_owner.h"),
+        ("world", "cell_save_proposal.h"),
+        ("root", "egp-validation/tests/native_world/cell_move_owner_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_save_proposal_cases.h"),
+        ("root", "egp-validation/tests/native_world/proposal_lifetime_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_move_successor_cases.h"),
     )
     DISCARD_HEADERS = (
         ("world", "documents.h"),
@@ -542,20 +552,24 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("fixtures", "document_migration_cases.h"),
     )
     REFERENCES_HEADERS = (
-        ('world', "authoring_publication.h"),
-        ('world', "cell_resume.h"),
-        ('world', "authoring_image.h"),
-        ('world', "authoring_record.h"),
-        ('world', "document_migration.h"),
-        ('fixtures', "authoring_ancestry_cases.h"),
-        ('fixtures', "authoring_publication_cases.h"),
-        ('fixtures', "resume_publication_cases.h"),
-        ('fixtures', "edited_resume_cases.h"),
-        ('fixtures', "authoring_epoch_cases.h"),
-        ('fixtures', "scene_role_record_cases.h"),
-        ('fixtures', "authoring_image_cases.h"),
-        ('fixtures', "authoring_snapshot_cases.h"),
-        ('fixtures', "document_migration_cases.h"),
+        *(("world", f"{name}.h") for name in (
+            "documents", "document_history", "scene_operations", "inspector", "prefab_edits",
+            "prefab_inspector", "authoring_reference", "authoring_availability", "authoring_selection",
+            "authoring_publication", "cell_lifecycle", "level_transition", "cell_resume", "fixed_step",
+            "type_registry", "component_store", "component_snapshot", "sparse_tags", "tag_snapshot",
+            "checkpoint", "persistent_transfer", "field_migration", "component_state", "world_runtime",
+            "runtime_tag_policy", "lifecycle", "system_graph", "authoring_image", "authoring_record",
+            "document_migration",
+        )),
+        *(("fixtures", f"{name}.h") for name in (
+            "authoring_reference_cases", "authoring_selection_cases", "authoring_availability_cases",
+            "cell_cases", "prefab_reselection_cases", "authoring_ancestry_cases",
+            "authoring_publication_cases", "resume_publication_cases", "edited_resume_cases",
+            "replacement_sibling_cases", "persistent_transfer_fixture", "persistent_transfer_cases",
+            "persistent_link_cases", "authoring_epoch_cases", "prefab_inspector_cases",
+            "prefab_definition_cases", "scene_role_record_cases", "authoring_image_cases",
+            "authoring_snapshot_cases", "document_migration_cases",
+        )),
     )
     CONTRACTS = {
         "runtime": (
@@ -593,7 +607,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             tuple(source.removesuffix(".cpp") for source in EXPECTED["egp-world-transition"][0]
                   if source != "transition.cpp") + ("cell_move",),
             ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer",
-             "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal"),
+             "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
+             "proposal_lifetime", "cell_move_successor"),
             (),
         ),
         "editor_input": (
@@ -708,12 +723,12 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "documents", "document_history", "scene_operations", "inspector", "prefab_edits",
                 "prefab_inspector", "authoring_reference", "authoring_availability", "authoring_selection",
                 "authoring_publication", "cell_lifecycle", "level_transition", "fixed_step", "type_registry", "component_store",
-                "component_snapshot", "sparse_tags", "tag_snapshot", "checkpoint",
+                "component_snapshot", "sparse_tags", "tag_snapshot", "checkpoint", "persistent_transfer",
             ),
             (
                 "authoring_reference", "authoring_selection", "authoring_availability",
                 "prefab_reselection", "authoring_ancestry", "authoring_publication",
-                "resume_publication", "edited_resume",
+                "resume_publication", "edited_resume", "replacement_sibling", "persistent_transfer",
             ),
             ("world", "scheduler"),
         ),
@@ -818,11 +833,19 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             for group, header in self.DISCARD_HEADERS:
                 directory = self.WORLD if group == "world" else self.FIXTURES
                 self.assertTrue((self.ROOT / directory / header).is_file(), header)
-        if suffix in {"references", "roundtrip"}:
-            required_headers = self.REFERENCES_HEADERS if suffix == "references" else self.ROUNDTRIP_IMAGE_HEADERS
+        if suffix == "references":
+            self.assertEqual(sources, expected)
             headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
             self.assertIsNotNone(headers)
-            for group, header in required_headers:
+            declared_headers = re.findall(r'path\.join\((world|fixtures), "([^"]+\.h)"\)', headers[1])
+            self.assertEqual(declared_headers, list(self.REFERENCES_HEADERS))
+            for group, header in declared_headers:
+                directory = self.WORLD if group == "world" else self.FIXTURES
+                self.assertTrue((self.ROOT / directory / header).is_file(), header)
+        if suffix == "roundtrip":
+            headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
+            self.assertIsNotNone(headers)
+            for group, header in self.ROUNDTRIP_IMAGE_HEADERS:
                 self.assertEqual(headers[1].count(f'path.join({group}, "{header}")'), 1)
                 directory = self.WORLD if group == "world" else self.FIXTURES
                 self.assertTrue((self.ROOT / directory / header).is_file(), header)
@@ -842,8 +865,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         if suffix == "transition":
             headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
             self.assertIsNotNone(headers)
-            for group, header in self.TRANSITION_MOVE_HEADERS:
-                self.assertEqual(headers[1].count(f'path.join({group}, "{header}")'), 1)
+            declared_headers = re.findall(r'path\.join\((world|root), "([^"]+\.h)"\)', headers[1])
+            self.assertEqual(declared_headers, list(self.TRANSITION_HEADERS))
+            for group, header in self.TRANSITION_HEADERS:
                 relative = self.WORLD + header if group == "world" else header
                 self.assertTrue((self.ROOT / relative).is_file(), relative)
         if inherited:
@@ -1267,6 +1291,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             'path.join(world, "authoring_availability.cpp"),',
             'path.join(world, "authoring_selection.cpp"),',
             'path.join(world, "authoring_publication.cpp"),',
+            'path.join(world, "persistent_transfer.cpp"),',
             *(f'path.join({group}, "{header}")' for group, header in self.REFERENCES_HEADERS),
             'add_deps("egp-world")',
         ):
@@ -1278,6 +1303,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         driver = self.read(self.driver("references"))
         stale = driver
         for suite, binding in (
+            ("replacement_sibling", "replacement_sibling_passed"),
+            ("persistent_transfer", "persistent_transfer_passed"),
             ("resume_publication", "resume_publication_passed"),
             ("edited_resume", "edited_resume_passed"),
             ("authoring_ancestry", "ancestry_passed"),
@@ -1292,9 +1319,39 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             for entry in (call, operand):
                 with self.subTest(entry=entry), self.assertRaises(AssertionError):
                     self.assert_markers("references", driver.replace(entry, "", 1))
-            if suite in {"edited_resume", "authoring_publication"}:
+            if suite in {"persistent_transfer", "edited_resume", "authoring_publication"}:
                 with self.subTest(removed_through=suite), self.assertRaises(AssertionError):
                     self.assert_markers("references", stale)
+
+    def assert_references_persistent_link(self, fixture):
+        self.assertEqual(fixture.count('#include "persistent_link_cases.h"'), 1)
+        self.assertEqual(fixture.count("::run_persistent_link_cases()"), 1)
+        self.assertRegex(
+            fixture,
+            r'if \(!check\(::run_persistent_link_cases\(\), "required link boundary"\)\) \{\s*return false;\s*\}',
+        )
+        self.assertRegex(
+            fixture,
+            r'inline bool run_persistent_transfer_cases\(\) \{\s*return '
+            r'egp::native_world_test::persistent_transfer_cases::selected_root_replacement\(\);\s*\}',
+        )
+
+    def test_references_requires_nested_persistent_link_result(self):
+        fixture = self.read(f"{self.FIXTURES}persistent_transfer_cases.h")
+        link_fixture = self.read(f"{self.FIXTURES}persistent_link_cases.h")
+        self.assertEqual(re.findall(r"(?m)^inline bool (run_[a-z_]+_cases)\(\)\s*\{", link_fixture),
+                         ["run_persistent_link_cases"])
+        self.assert_references_persistent_link(fixture)
+        for old, replacement in (
+            ('#include "persistent_link_cases.h"', ""),
+            ("::run_persistent_link_cases()", "true"),
+            ('if (!check(::run_persistent_link_cases()', 'if (check(::run_persistent_link_cases()'),
+            ("return egp::native_world_test::persistent_transfer_cases::selected_root_replacement();",
+             "return true;"),
+        ):
+            self.assertEqual(fixture.count(old), 1)
+            with self.subTest(removed=old), self.assertRaises(AssertionError):
+                self.assert_references_persistent_link(fixture.replace(old, replacement, 1))
 
     def test_tags_and_prefab_reject_unrelated_target_inputs(self):
         for suffix, unrelated in (("tags", "observers"), ("prefab", "authoring_storage")):
@@ -1540,7 +1597,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ):
             with self.assertRaises(AssertionError):
                 self.assert_sources("transition", changed)
-        for group, header in self.TRANSITION_MOVE_HEADERS:
+        for group, header in self.TRANSITION_HEADERS:
             entry = f'path.join({group}, "{header}")'
             self.assertEqual(body.count(entry), 1)
             with self.subTest(header=header), self.assertRaises(AssertionError):
@@ -1568,6 +1625,12 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
              " && passed"),
             ("transition",
              '{ "cell_save_proposal", ::run_cell_save_proposal_cases },',
+             " && passed"),
+            ("transition",
+             '{ "proposal_lifetime", ::run_proposal_lifetime_cases },',
+             " && passed"),
+            ("transition",
+             '{ "cell_move_successor", ::run_cell_move_successor_cases },',
              " && passed"),
         ):
             driver = self.read(self.driver(target))
@@ -1610,7 +1673,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     def test_ownership_and_publication_reject_reordered_or_mismatched_calls(self):
         for target, suites in (
             ("transition", ("cell_move_owner", "cell_save_proposal")),
+            ("transition", ("proposal_lifetime", "cell_move_successor")),
             ("references", ("resume_publication", "edited_resume")),
+            ("references", ("replacement_sibling", "persistent_transfer")),
         ):
             driver = self.read(self.driver(target))
             if target in self.TABLE_DRIVERS:

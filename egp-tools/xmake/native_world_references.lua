@@ -32,6 +32,7 @@ target("egp-world-references")
         path.join(world, "sparse_tags.cpp"),
         path.join(world, "tag_snapshot.cpp"),
         path.join(world, "checkpoint.cpp"),
+        path.join(world, "persistent_transfer.cpp"),
         path.join(fixtures, "references.cpp"))
     add_headerfiles(
         path.join(world, "documents.h"),
@@ -54,6 +55,7 @@ target("egp-world-references")
         path.join(world, "sparse_tags.h"),
         path.join(world, "tag_snapshot.h"),
         path.join(world, "checkpoint.h"),
+        path.join(world, "persistent_transfer.h"),
         path.join(world, "field_migration.h"),
         path.join(world, "component_state.h"),
         path.join(world, "world_runtime.h"),
@@ -72,6 +74,10 @@ target("egp-world-references")
         path.join(fixtures, "authoring_publication_cases.h"),
         path.join(fixtures, "resume_publication_cases.h"),
         path.join(fixtures, "edited_resume_cases.h"),
+        path.join(fixtures, "replacement_sibling_cases.h"),
+        path.join(fixtures, "persistent_transfer_fixture.h"),
+        path.join(fixtures, "persistent_transfer_cases.h"),
+        path.join(fixtures, "persistent_link_cases.h"),
         path.join(fixtures, "authoring_epoch_cases.h"),
         path.join(fixtures, "prefab_inspector_cases.h"),
         path.join(fixtures, "prefab_definition_cases.h"),

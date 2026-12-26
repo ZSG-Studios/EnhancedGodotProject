@@ -87,19 +87,20 @@ class CellSaveProposalTests(unittest.TestCase):
                 const auto &image = *pending->successor;
                 const World &current_world = resident->world;
                 const auto *current_tags = scene.tags();
-                if (image.predecessor != active || image.move != request || ticket.epoch != current_world.epoch() ||
+                if (!pending->based_on(active) || image.move != request || ticket.epoch != current_world.epoch() ||
                     pending->event_count != current_world.events().size() ||
                     pending->tag_revision != (current_tags ? current_tags->revision() : 0) || !unchanged()) {
                     return {};
                 }
-                prospective = { image.move->operation, image.number, image.tail, image.checkpoint->tick };
+                prospective = image.outcome();
                 return pending->successor;
             """))
-            require_order(body(source, "std::optional<CellMoveTicket> CellMovePublication::prepare("),
+            require_order(body(source, "std::optional<CellMoveTicket> CellMovePublication::stage("),
                           "auto successor = std::make_shared<const Generation>(Generation{ active->identity, active->number + 1,",
-                          "active->tail + 1, std::move(moved), active->checkpoint, active->active_cells, active->types, active, request }",
+                          "active->tail + 1, std::move(moved), active->checkpoint, active->active_cells, active->types, "
+                          "active->move ? active->original_pin : active, request, std::move(prior) }",
                           "const CellMoveTicket ticket{ world().epoch(), next };",
-                          "pending = std::make_unique<Pending>(Pending{ ticket, std::move(successor), std::move(candidate),",
+                          "pending = std::make_unique<Pending>(Pending{ ticket, active, std::move(successor), std::move(candidate),",
                           "++next; return ticket;")
 
         self.assert_mutations(
@@ -107,12 +108,13 @@ class CellSaveProposalTests(unittest.TestCase):
             ("pending->ticket != ticket || writer != active->identity", "writer != active->identity"),
             ("writer != active->identity || request.identity != writer", "request.identity != writer"),
             ("|| request.identity != writer", ""),
-            ("image.predecessor != active ||", ""),
+            ("!pending->based_on(active) ||", ""),
+            ("Pending{ ticket, active,", "Pending{ ticket, active->original_pin,"),
             ("image.move != request ||", ""),
             ("ticket.epoch != current_world.epoch() ||", ""),
             ("pending->event_count != current_world.events().size() ||", ""),
             ("pending->tag_revision != (current_tags ? current_tags->revision() : 0) ||", ""),
-            ("prospective = { image.move->operation, image.number, image.tail, image.checkpoint->tick };",
+            ("prospective = image.outcome();",
              "prospective = { request.operation, active->number, active->tail, active->checkpoint->tick };"),
             ("return pending->successor;", "return active;"),
             ("std::make_shared<const Generation>(Generation{ active->identity, active->number + 1,",
@@ -147,11 +149,15 @@ class CellSaveProposalTests(unittest.TestCase):
             public, separator, private = publication.partition("private:")
             self.assertTrue(separator)
             self.assertNotIn("staged_for_save(", public)
+            self.assertNotIn("prepare_successor(", public)
+            self.assertNotIn("stage(", public)
             self.assertNotIn("public:", private)
-            require_order(private, "friend class CellSaveProposal;", "[[nodiscard]] Image " + HOOK + ";")
+            require_order(private, "friend class CellSaveProposal;", "friend class CellMoveSave;",
+                          "prepare_successor(", "stage(", "[[nodiscard]] Image " + HOOK + ";")
 
         self.assert_mutations(
             PUBLICATION, check_publication,
+            ("prepare_successor(", "renamed_successor("),
             ("private:\n\tfriend class CellSaveProposal;", "public:\n\tfriend class CellSaveProposal;"),
         )
 

@@ -8,6 +8,8 @@
 #include "cell_resume_cases.h"
 #include "cell_move_owner_cases.h"
 #include "cell_save_proposal_cases.h"
+#include "proposal_lifetime_cases.h"
+#include "cell_move_successor_cases.h"
 
 #include <iostream>
 
@@ -29,6 +31,8 @@ constexpr Suite suites[] = {
 	{ "cell_resume", ::run_cell_resume_cases },
 	{ "cell_move_owner", ::run_cell_move_owner_cases },
 	{ "cell_save_proposal", ::run_cell_save_proposal_cases },
+	{ "proposal_lifetime", ::run_proposal_lifetime_cases },
+	{ "cell_move_successor", ::run_cell_move_successor_cases },
 };
 
 } // namespace

@@ -118,9 +118,20 @@ class ResumeControllerSourceTests(unittest.TestCase):
             require_order(body(source, "CellMovePublication::recover("),
                           "result->resident.reset(new CellLifecycle(result->world(), image->draft, "
                           "image->checkpoint->records, image->active_cells));")
-            require_order(body(source, "CellMovePublication::prepare("),
-                          "new CellLifecycle(world(), moved, active->checkpoint->records, active->active_cells)",
-                          "pending = std::make_unique<Pending>(")
+            self.assertEqual(body(source, "CellMovePublication::prepare("), compact(
+                "if (active->move) { return {}; } return stage(request, destination_ready);"))
+            self.assertEqual(body(source, "CellMovePublication::prepare_successor("), compact(
+                "if (!active->move || active->prior || request.operation == active->move->operation) { return {}; } "
+                "return stage(request, destination_ready);"))
+            require_order(body(source, "CellMovePublication::stage("),
+                          "if (!destination_ready ||",
+                          "auto moved = draft();",
+                          "auto candidate = std::unique_ptr<CellLifecycle>(new CellLifecycle(world(), moved, "
+                          "active->checkpoint->records, active->active_cells));",
+                          "if (!candidate->valid()) { return {}; }",
+                          "const auto after = candidate->member(id);",
+                          "pending = std::make_unique<Pending>(Pending{ ticket, active, std::move(successor), "
+                          "std::move(candidate),")
             require_order(body(source, "CellMovePublication::publish("),
                           "if (!pending || pending->ticket != ticket) { return {}; }",
                           "auto staged = std::move(pending);", "!unchanged()) { return {}; }",
@@ -136,6 +147,15 @@ class ResumeControllerSourceTests(unittest.TestCase):
             ("!group.live || group.pending || group.unloaded", "!group.live || group.unloaded"),
             ("result->world(), image->draft, image->checkpoint->records, image->active_cells",
              "result->world(), image->draft"),
+            ("if (active->move) { return {}; } return stage(request, destination_ready);",
+             "if (active->move) { return {}; } return stage(request, true);"),
+            ("request.operation == active->move->operation) { return {}; } return stage(request, destination_ready);",
+             "request.operation == active->move->operation) { return {}; } return prepare(request, destination_ready);"),
+            ("new CellLifecycle(world(), moved, active->checkpoint->records, active->active_cells)",
+             "new CellLifecycle(world(), moved)"),
+            ("if (!candidate->valid()) { return {}; }", ""),
+            ("Pending{ ticket, active, std::move(successor), std::move(candidate),",
+             "Pending{ ticket, active, std::move(successor), {},"),
             ("if (!pending || pending->ticket != ticket) { return {}; }", "if (!pending) { return {}; }"),
             ("resident->adopt(*staged->cells); active.swap(staged->successor);",
              "active.swap(staged->successor); resident->adopt(*staged->cells);"),

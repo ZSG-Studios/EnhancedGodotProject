@@ -93,6 +93,20 @@ class CellMoveOwnerFixtureTests(unittest.TestCase):
             ("rejects_branches(*save, parent, latest, other)", "bool(other)"),
         )
 
+    def test_attached_checks_live_placement_at_requested_destination(self):
+        def verify(source):
+            self.assertEqual(
+                body(source, "inline bool attached("),
+                compact("return save.world() && save.cells() && placement(*save.world(), *save.cells(), destination);"),
+            )
+
+        self.check_mutations(
+            verify,
+            (" && placement(*save.world(), *save.cells(), destination)", ""),
+            ("placement(*save.world(), *save.cells(), destination)",
+             "placement(*save.world(), *save.cells(), east)"),
+        )
+
     def test_commit_recovery_preserves_history_and_refuses_replay(self):
         def verify(source):
             require_order(body(source, "inline bool placement("),

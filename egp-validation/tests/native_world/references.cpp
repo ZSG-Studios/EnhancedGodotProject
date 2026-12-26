@@ -6,6 +6,8 @@
 #include "authoring_publication_cases.h"
 #include "resume_publication_cases.h"
 #include "edited_resume_cases.h"
+#include "replacement_sibling_cases.h"
+#include "persistent_transfer_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -34,9 +36,12 @@ int main() {
 	const bool publication_passed = run_suite("authoring_publication", ::run_authoring_publication_cases);
 	const bool resume_publication_passed = run_suite("resume_publication", ::run_resume_publication_cases);
 	const bool edited_resume_passed = run_suite("edited_resume", ::run_edited_resume_cases);
+	const bool replacement_sibling_passed = run_suite("replacement_sibling", ::run_replacement_sibling_cases);
+	const bool persistent_transfer_passed = run_suite("persistent_transfer", ::run_persistent_transfer_cases);
 
 	return reference_passed && selection_passed && availability_passed && reselection_passed
 			&& ancestry_passed && publication_passed && resume_publication_passed && edited_resume_passed
+			&& replacement_sibling_passed && persistent_transfer_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

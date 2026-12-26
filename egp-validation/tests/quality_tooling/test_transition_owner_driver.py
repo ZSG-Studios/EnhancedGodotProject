@@ -1,4 +1,4 @@
-"""Offline contract for the independent Transition owner and proposal results."""
+"""Offline contract for the independent Transition results."""
 
 import unittest
 from unittest.mock import patch
@@ -10,6 +10,7 @@ import test_world_driver_contracts as contracts
 SUITES = (
     "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer",
     "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
+    "proposal_lifetime", "cell_move_successor",
 )
 OWNER_ENTRY = '{ "cell_move_owner", ::run_cell_move_owner_cases },'
 RESUME_ENTRY = '{ "cell_resume", ::run_cell_resume_cases },'
@@ -59,8 +60,28 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ('#include "cell_save_proposal_cases.h"', ""),
         ))
 
-    def test_owner_and_proposal_run_after_failure_and_can_fail_the_driver(self):
-        for suite in ("cell_move_owner", "cell_save_proposal"):
+    def test_lifetime_and_successor_are_the_eleventh_and_twelfth_entries(self):
+        def entry(label, suite):
+            return f'{{ "{label}", ::run_{suite}_cases }},'
+
+        for previous, suite in (
+            ("cell_save_proposal", "proposal_lifetime"),
+            ("proposal_lifetime", "cell_move_successor"),
+        ):
+            with self.subTest(suite=suite):
+                before, current = entry(previous, previous), entry(suite, suite)
+                adjacent = f"{before}\n\t{current}"
+                swapped_labels = f"{entry(suite, previous)}\n\t{entry(previous, suite)}"
+                self.reject_edits(self.driver, self.assert_driver, (
+                    (current, ""),
+                    (current, current + "\n\t" + current),
+                    (adjacent, f"{current}\n\t{before}"),
+                    (adjacent, swapped_labels),
+                    (f'#include "{suite}_cases.h"', ""),
+                ))
+
+    def test_every_suite_runs_after_failure_and_can_fail_the_driver(self):
+        for suite in SUITES:
             wrapper = f"::run_{suite}_cases"
             with self.subTest(suite=suite):
                 self.reject_edits(self.driver, self.assert_driver, (
@@ -78,8 +99,13 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ("return all_passed ? 0 : 1;", "return 0;"),
         ))
 
-    def test_owner_and_proposal_wrappers_return_their_fixture_results(self):
-        for suite, implementation in (("cell_move_owner", "exercise"), ("cell_save_proposal", "run")):
+    def test_owner_and_latest_wrappers_return_their_fixture_results(self):
+        for suite, implementation in (
+            ("cell_move_owner", "exercise"),
+            ("cell_save_proposal", "run"),
+            ("proposal_lifetime", "detached_proposal_lifetime"),
+            ("cell_move_successor", "run"),
+        ):
             with self.subTest(suite=suite):
                 source = graph.cpp(graph.FIXTURES / f"{suite}_cases.h")
                 call = f"egp::native_world_test::{suite}_cases::{implementation}();"

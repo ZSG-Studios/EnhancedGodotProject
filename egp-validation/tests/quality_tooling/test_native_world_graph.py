@@ -52,7 +52,7 @@ ACTIVE = (
      BASE + " fixed_step system_graph tick_schedule world_runtime lifecycle type_registry component_store documents "
      "cell_lifecycle level_transition checkpoint component_snapshot runtime_restore cell_move",
      "level_handoff clock_handoff shutdown reservation restored_transfer cell_recovery cell_move cell_resume "
-     "cell_move_owner cell_save_proposal"),
+     "cell_move_owner cell_save_proposal proposal_lifetime cell_move_successor"),
 )
 LATER = (
     ("editor_input", "editor_input",
@@ -97,9 +97,9 @@ LATER = (
     ("references", "references",
      "documents document_history scene_operations inspector prefab_edits prefab_inspector authoring_reference "
      "authoring_availability authoring_selection authoring_publication cell_lifecycle level_transition fixed_step type_registry "
-     "component_store component_snapshot checkpoint",
+     "component_store component_snapshot checkpoint persistent_transfer",
      "authoring_reference authoring_selection authoring_availability prefab_reselection "
-     "authoring_ancestry authoring_publication resume_publication edited_resume"),
+     "authoring_ancestry authoring_publication resume_publication edited_resume replacement_sibling persistent_transfer"),
     ("discard", "authoring_discard", "documents document_history field_migration document_migration inspector",
      "authoring_discard authoring_discard_rejection authoring_discard_panel authoring_budget "
      "scene_role_history scene_role_migration"),
@@ -142,7 +142,8 @@ EXTRA_HEADERS = {
                    FIXTURES / "cell_cases.h", FIXTURES / "cell_recovery_cases.h",
                    FIXTURES / "cell_move_cases.h", FIXTURES / "cell_resume_cases.h",
                    WORLD / "cell_move_owner.h", WORLD / "cell_save_proposal.h",
-                   FIXTURES / "cell_move_owner_cases.h", FIXTURES / "cell_save_proposal_cases.h"),
+                   FIXTURES / "cell_move_owner_cases.h", FIXTURES / "cell_save_proposal_cases.h",
+                   FIXTURES / "proposal_lifetime_cases.h", FIXTURES / "cell_move_successor_cases.h"),
     "dedicated": (WORLD / "cooked_scene.h", WORLD / "document_history.h"),
     "component_features": (WORLD / "documents.h",),
     "component_switches": (WORLD / "component_state.h", WORLD / "cell_resume.h"),
@@ -188,7 +189,9 @@ EXTRA_HEADERS = {
         FIXTURES / "authoring_availability_cases.h", FIXTURES / "cell_cases.h",
         FIXTURES / "prefab_reselection_cases.h", FIXTURES / "authoring_ancestry_cases.h",
         FIXTURES / "authoring_publication_cases.h", FIXTURES / "resume_publication_cases.h",
-        FIXTURES / "edited_resume_cases.h", FIXTURES / "authoring_epoch_cases.h",
+        FIXTURES / "edited_resume_cases.h", FIXTURES / "replacement_sibling_cases.h",
+        FIXTURES / "persistent_transfer_fixture.h", FIXTURES / "persistent_transfer_cases.h",
+        FIXTURES / "persistent_link_cases.h", FIXTURES / "authoring_epoch_cases.h",
         FIXTURES / "prefab_inspector_cases.h", FIXTURES / "prefab_definition_cases.h",
         FIXTURES / "scene_role_record_cases.h", FIXTURES / "authoring_image_cases.h",
         FIXTURES / "authoring_snapshot_cases.h", FIXTURES / "document_migration_cases.h",
@@ -571,6 +574,22 @@ class NativeWorldGraphTests(unittest.TestCase):
                 name = target_name(row[0])
                 self.binary(row, self.targets(row[0], [name])[name])
 
+    def test_references_requires_link_boundary_inside_persistent_transfer(self):
+        transfer = cpp(FIXTURES / "persistent_transfer_cases.h")
+        self.assertEqual(re.findall(CPP_INCLUDE, transfer, re.M).count("persistent_link_cases.h"), 1)
+        case = self.function(transfer, "selected_root_replacement")
+        self.assertEqual(len(re.findall(r"\brun_persistent_link_cases\s*\(", case)), 1)
+        self.assertRegex(
+            case,
+            r'if\s*\(\s*!\s*check\(\s*::run_persistent_link_cases\(\)\s*,\s*"[^"]*"\s*\)\s*\)'
+            r"\s*\{\s*return false;\s*\}",
+        )
+        wrapper = self.function(transfer, "run_persistent_transfer_cases")
+        self.assertRegex(
+            wrapper,
+            r"^\s*return egp::native_world_test::persistent_transfer_cases::selected_root_replacement\(\);\s*$",
+        )
+
     def test_runtime_rejects_checkpoint_source_reordering(self):
         row = next(row for row in ACTIVE if row[0] == "runtime")
         name = target_name(row[0])
@@ -591,10 +610,15 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("transition", "cell_resume_cases.h"),
             ("transition", "cell_move_owner_cases.h"),
             ("transition", "cell_save_proposal_cases.h"),
+            ("transition", "proposal_lifetime_cases.h"),
+            ("transition", "cell_move_successor_cases.h"),
             ("dedicated_lifecycle", "dedicated_physics_cases.h"),
             ("runtime_tags", "participant_debt_cases.h"),
             ("references", "resume_publication_cases.h"),
             ("references", "edited_resume_cases.h"),
+            ("references", "replacement_sibling_cases.h"),
+            ("references", "persistent_transfer_cases.h"),
+            ("references", "persistent_link_cases.h"),
             ("discard", "scene_role_migration_cases.h"),
             ("record", "scene_role_observation.h"),
         )

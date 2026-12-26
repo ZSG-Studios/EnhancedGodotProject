@@ -37,60 +37,109 @@ class CellMoveSourceTests(unittest.TestCase):
                 "tail == other.tail && draft_revision == other.draft_revision && entry_revision == other.entry_revision && "
                 "!(root < other.root) && !(other.root < root) && owner == other.owner && "
                 "source == other.source && destination == other.destination;"))
-            self.assertEqual(body(source, "CellMovePublication::receipt("), compact(
-                "if (!active->move || *active->move != request) { return {}; } "
-                "return CellMoveReceipt{ request.operation, active->number, active->tail, active->checkpoint->tick };"))
-            require_order(body(source, "CellMovePublication::prepare("),
-                          "if (!destination_ready || active->move || request.identity != active->identity || !request.operation || "
+            self.assertEqual(body(source, "CellMovePublication::prepare("), compact(
+                "if (active->move) { return {}; } return stage(request, destination_ready);"))
+            self.assertEqual(body(source, "CellMovePublication::prepare_successor("), compact(
+                "if (!active->move || active->prior || request.operation == active->move->operation) { return {}; } "
+                "return stage(request, destination_ready);"))
+            require_order(body(source, "CellMovePublication::stage("),
+                          "if (!destination_ready || request.identity != active->identity || !request.operation || "
                           "request.parent != active->number || request.tail != active->tail || "
                           "request.draft_revision != draft().revision() || request.entry_revision != draft().scene().entry.revision || "
                           "!request.owner || draft().id(request.root) != request.owner || !draft().member(request.owner) || "
                           "!cells().active(request.source) || !cells().active(request.destination) || !unchanged()) { return {}; }",
-                          "if (pending) { if (pending->successor->move == request && "
+                          "if (pending) { if (pending->based_on(active) && pending->successor->move == request && "
                           "pending->event_count == world().events().size() && "
                           "pending->tag_revision == (tags() ? tags()->revision() : 0)) { return pending->ticket; } return {}; }",
                           "auto moved = draft();",
                           "const CellMoveTicket ticket{ world().epoch(), next };",
-                          "pending = std::make_unique<Pending>(Pending{ ticket, std::move(successor), std::move(candidate), "
+                          "pending = std::make_unique<Pending>(Pending{ ticket, active, std::move(successor), std::move(candidate), "
                           "world().events().size(), tags() ? tags()->revision() : 0 });",
                           "++next; return ticket;")
-            self.assertNotIn("active.swap(", body(source, "CellMovePublication::prepare("))
+            self.assertNotIn("active.swap(", body(source, "CellMovePublication::stage("))
 
         self.control(self.move, verify, ("destination == other.destination", "true"),
                      ("identity == other.identity", "identity.save == other.identity.save"),
                      ("!(root < other.root) && !(other.root < root)", "!(root < other.root)"),
                      ("request.parent != active->number", "false"),
-                     ("*active->move != request", "active->move->operation != request.operation"),
-                     ("return CellMoveReceipt{ request.operation, active->number, active->tail, active->checkpoint->tick };",
-                      "return CellMoveReceipt{ request.operation, request.parent, request.tail, active->checkpoint->tick };"),
+                     ("if (active->move) { return {}; }", "if (active->prior) { return {}; }"),
+                     ("!active->move || active->prior ||", "!active->move ||"),
+                     ("request.operation == active->move->operation", "false"),
+                     ("if (pending->based_on(active) &&", "if ("),
+                     ("Pending{ ticket, active,", "Pending{ ticket, active->original_pin,"),
                      ("pending->successor->move == request", "pending->successor->move.has_value()"),
                      ("pending->event_count == world().events().size()", "true"),
                      ("pending->tag_revision == (tags() ? tags()->revision() : 0)", "true"),
                      ("++next; return ticket;", "active.swap(pending->successor); ++next; return ticket;"))
 
+    def test_two_exact_receipts_are_observations_only(self):
+        def verify(source):
+            self.assertEqual(body(source, "struct RetainedMove"), compact(
+                "CellMoveRequest request; CellMoveReceipt receipt;"))
+            self.assertEqual(body(source, "CellMoveReceipt outcome() const"), compact(
+                "return { move->operation, number, tail, checkpoint->tick };"))
+            self.assertEqual(body(source, "CellMovePublication::receipt("), compact(
+                "if (active->move == request) { return active->outcome(); } "
+                "if (active->prior && active->prior->request == request) { return active->prior->receipt; } return {};"))
+
+        self.control(self.move, verify,
+                     ("CellMoveRequest request; CellMoveReceipt receipt;", "Image parent; CellMoveReceipt receipt;"),
+                     ("move->operation, number, tail,", "move->operation, number - 1, tail,"),
+                     ("active->move == request", "active->move && active->move->operation == request.operation"),
+                     ("active->prior->request == request", "active->prior->request.operation == request.operation"),
+                     ("return active->prior->receipt;", "return active->outcome();"))
+
+        def verify_slot(source):
+            self.assertEqual(body(source, "bool current() const"), compact(
+                "return live && same_image(selected, live->published());"))
+            self.assertEqual(body(source, "receipt(const CellMoveRequest &request, const CellSaveIdentity &writer) const"),
+                             compact("if (writer != scope || request.identity != scope || !current()) { return {}; } "
+                                     "return live->receipt(request);"))
+            self.assertEqual(body(source, "prepare_successor(const Image &expected_selected,"), compact(
+                "if (next.identity != scope || !current() || !same_image(expected_selected, selected)) { return {}; } "
+                "return live->prepare_successor(next, destination_ready);"))
+
+        self.control(compact((ENGINE / "cell_move_owner.h").read_text(encoding="utf-8")), verify_slot,
+                     ("writer != scope || request.identity != scope || !current()", "request.identity != scope || !current()"),
+                     ("return live->receipt(request);", "live->prepare(request, true); return live->receipt(request);"),
+                     ("same_image(selected, live->published())", "true"),
+                     ("same_image(expected_selected, selected)", "expected_selected == selected"))
+
     def test_publish_requires_pending_ticket_and_exact_predecessor_then_adopts(self):
         def verify(source):
-            prepare = body(source, "CellMovePublication::prepare(")
-            require_order(prepare,
+            require_order(body(source, "struct CellMovePublication::Pending"),
+                          "Image parent;", "Image successor;")
+            require_order(body(source, "struct CellMovePublication::Generation"),
+                          "Image original_pin;", "std::optional<RetainedMove> prior;")
+            self.assertEqual(body(source, "bool based_on(const Image &image) const noexcept"), compact(
+                "return parent == image && !parent.owner_before(image) && !image.owner_before(parent);"))
+            require_order(body(source, "CellMovePublication::stage("),
                           "auto moved = draft();",
+                          "std::optional<Generation::RetainedMove> prior; if (active->move) { "
+                          "prior.emplace(Generation::RetainedMove{ *active->move, active->outcome() }); }",
                           "auto successor = std::make_shared<const Generation>(Generation{ active->identity, active->number + 1, "
-                          "active->tail + 1, std::move(moved), active->checkpoint, active->active_cells, active->types, active, request });")
+                          "active->tail + 1, std::move(moved), active->checkpoint, active->active_cells, active->types, "
+                          "active->move ? active->original_pin : active, request, std::move(prior) });")
             self.assertEqual(body(source, "CellMovePublication::publish("), compact(
                 "if (!pending || pending->ticket != ticket) { return {}; } auto staged = std::move(pending); "
-                "if (!destination_ready || current_writer != active->identity || staged->successor->predecessor != active || "
+                "if (!destination_ready || current_writer != active->identity || !staged->based_on(active) || "
                 "ticket.epoch != world().epoch() || staged->event_count != world().events().size() || "
                 "staged->tag_revision != (tags() ? tags()->revision() : 0) || !unchanged()) { return {}; } "
-                "const auto &image = *staged->successor; const CellMoveReceipt result{ image.move->operation, image.number, "
-                "image.tail, image.checkpoint->tick }; resident->adopt(*staged->cells); active.swap(staged->successor); return result;"))
+                "const auto &image = *staged->successor; const CellMoveReceipt result = image.outcome(); "
+                "resident->adopt(*staged->cells); active.swap(staged->successor); return result;"))
             self.assertEqual(body(source, "CellLifecycle::adopt("), compact(
                 "groups.swap(candidate.groups); membership.swap(candidate.membership); resume_origin = false;"))
 
         self.control(self.move + self.lifecycle, verify,
                      ("active->tail + 1, std::move(moved)", "active->tail, std::move(moved)"),
-                     ("active->types, active, request", "active->types, {}, request"),
+                     ("Image parent;", "const Image &parent;"),
+                     ("Image original_pin;", "std::weak_ptr<const Generation> original_pin;"),
+                     ("active->move ? active->original_pin : active", "active"),
+                     ("*active->move, active->outcome()", "request, active->outcome()"),
+                     ("parent == image && !parent.owner_before(image) && !image.owner_before(parent)", "parent == image"),
                      ("if (!pending || pending->ticket != ticket) { return {}; }", "if (!pending) { return {}; }"),
                      ("current_writer != active->identity", "current_writer.save != active->identity.save"),
-                     ("staged->successor->predecessor != active", "false"),
+                     ("!staged->based_on(active)", "false"),
                      ("ticket.epoch != world().epoch()", "false"),
                      ("resident->adopt(*staged->cells);", "resident = std::move(staged->cells);"))
 

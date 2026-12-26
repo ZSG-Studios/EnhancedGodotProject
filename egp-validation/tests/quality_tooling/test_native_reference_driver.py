@@ -16,6 +16,8 @@ CASES = {
     "authoring_publication": ("publication_provenance",),
     "resume_publication": ("resumed_epoch_provenance",),
     "edited_resume": ("edited_dormant_generation",),
+    "replacement_sibling": ("same_id_sibling_replacement",),
+    "persistent_transfer": ("selected_root_replacement",),
 }
 
 
@@ -63,7 +65,7 @@ class NativeReferenceDriverTests(unittest.TestCase):
         if suite == "authoring_publication":
             self.assert_body(source, wrapper, contracts.REFERENCE_PUBLICATION_WRAPPER)
             self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M).count("authoring_epoch_cases.h"), 1)
-        elif suite in {"resume_publication", "edited_resume"}:
+        elif suite in {"resume_publication", "edited_resume", "replacement_sibling", "persistent_transfer"}:
             self.assert_body(source, wrapper, f"return {namespace}::{CASES[suite][0]}();")
         else:
             body = graph.NativeWorldGraphTests().function(source, wrapper)
@@ -73,7 +75,7 @@ class NativeReferenceDriverTests(unittest.TestCase):
             case_body = graph.NativeWorldGraphTests().function(source, case)
             self.assertRegex(case_body, r"\bcheck\s*\(", "fixture case must retain an assertion")
 
-    def test_driver_requires_all_eight_results_in_order(self):
+    def test_driver_requires_all_ten_results_in_order(self):
         self.assert_driver(graph.source(graph.FIXTURES / "references.cpp"))
 
     def test_driver_rejects_stale_order_and_exception_success(self):
@@ -121,12 +123,14 @@ class NativeReferenceDriverTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.assert_driver(swapped)
 
-    def test_resume_dispatches_and_results_are_required_in_order(self):
+    def test_appended_dispatches_and_results_are_required_in_order(self):
         source = graph.source(graph.FIXTURES / "references.cpp")
         self.assert_driver(source)
         for previous, suite in (
             ("authoring_publication", "resume_publication"),
             ("resume_publication", "edited_resume"),
+            ("edited_resume", "replacement_sibling"),
+            ("replacement_sibling", "persistent_transfer"),
         ):
             calls = re.compile(
                 rf'(?m)^([ \t]*const bool \w+ = run_suite\("{previous}", ::run_{previous}_cases\);\n)'
