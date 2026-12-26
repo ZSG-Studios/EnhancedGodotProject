@@ -406,6 +406,16 @@ void JoltBody2D::set_transform(const Transform2D &p_transform) {
 
 	Transform2D body_linear;
 	const Transform2D transform = _decompose(godot_transform, body_linear, vformat("An invalid transform was passed to physics body '%s'.", to_string()));
+	if (is_kinematic() && !Math::is_zero_approx(godot_transform.determinant())) {
+		// Rotation already carries the entire direction of X. Inverting the rounded angle can leave a
+		// nonzero X.y, adding a RotatedTranslated shape to a centered follower and changing its rollback
+		// topology. Project Y onto the original axes to keep skew and signed scale without an angle round trip.
+		const Vector2 &x = godot_transform.columns[0];
+		const Vector2 &y = godot_transform.columns[1];
+		const real_t length = x.length();
+		const Vector2 axis = x / length;
+		body_linear = Transform2D(Vector2(length, 0), Vector2(axis.dot(y), axis.cross(y)), Vector2());
+	}
 	_set_transform_linear(body_linear);
 
 	JPH::RVec3 position;

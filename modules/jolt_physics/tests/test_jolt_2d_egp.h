@@ -270,6 +270,53 @@ TEST_CASE("[Modules][JoltPhysics2D] T-EGP1d A restore reads bodies before areas 
 	CHECK(jolt->space_get_state_hash(scope.space) == hash_after_first_run);
 }
 
+TEST_CASE("[Modules][JoltPhysics2D] T-EGP1e A rotating kinematic follower restores an earlier tick") {
+	ServerScope scope;
+	REQUIRE_OR_RETURN(scope.server != nullptr, "The Jolt Physics 2D server is not registered.");
+	JoltPhysicsServer2D *jolt = jolt_server();
+	REQUIRE_OR_RETURN(jolt != nullptr, "No Jolt Physics 2D server exists.");
+
+	const RID shape = scope.rectangle(Vector2(10, 5));
+	const RID body = scope.add_body(PS2DE::BODY_MODE_KINEMATIC, Transform2D(), shape);
+	scope.step();
+	const PackedByteArray snapshot = jolt->space_snapshot(scope.space);
+	REQUIRE_OR_RETURN(!snapshot.is_empty(), "The snapshot was not taken.");
+	const uint64_t initial_hash = jolt->space_get_state_hash(scope.space);
+
+	// Like the follower, feed the simulated scale and skew back into each target.
+	for (int tick = 1; tick <= 48; ++tick) {
+		PhysicsDirectBodyState2D *state = scope.server->body_get_direct_state(body);
+		REQUIRE_OR_RETURN(state != nullptr, "The follower has no direct state.");
+		const Transform2D current = state->get_transform();
+		const Transform2D target(real_t(tick) * real_t(0.2), current.get_scale(), current.get_skew(), Vector2(tick, 0));
+		scope.server->body_set_state(body, PS2DE::BODY_STATE_TRANSFORM, target);
+		scope.step();
+		CHECK(scope.get_transform(body).is_equal_approx(target));
+
+		if (tick == 1 || tick % 8 == 0) {
+			const PackedByteArray later = jolt->space_snapshot(scope.space);
+			REQUIRE_OR_RETURN(jolt->space_restore(scope.space, snapshot), "Rotation changed the follower topology.");
+			CHECK(jolt->space_get_state_hash(scope.space) == initial_hash);
+			REQUIRE_OR_RETURN(jolt->space_restore(scope.space, later), "The later tick was refused.");
+		}
+	}
+
+	SUBCASE("A local shape edit still prevents restore") {
+		scope.server->body_set_shape_transform(body, 0, Transform2D(real_t(0.2), Vector2(3, 0)));
+		scope.step();
+		const uint64_t edited_hash = jolt->space_get_state_hash(scope.space);
+		CHECK_FALSE(jolt->space_restore(scope.space, snapshot));
+		CHECK(jolt->space_get_state_hash(scope.space) == edited_hash);
+	}
+
+	SUBCASE("Intentional scale, reflection and skew survive a rotation") {
+		const Transform2D target(real_t(0.7), Size2(2, -3), real_t(0.15), Vector2(50, 0));
+		scope.server->body_set_state(body, PS2DE::BODY_STATE_TRANSFORM, target);
+		scope.step();
+		CHECK(scope.get_transform(body).is_equal_approx(target));
+	}
+}
+
 TEST_CASE("[Modules][JoltPhysics2D] T-EGP2 Restore refuses a snapshot of another topology and leaves the space as it is") {
 	ServerScope scope;
 	REQUIRE_OR_RETURN(scope.server != nullptr, "The Jolt Physics 2D server is not registered.");
