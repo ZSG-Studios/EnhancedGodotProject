@@ -1,0 +1,39 @@
+#include "level_handoff_cases.h"
+#include "clock_handoff_cases.h"
+#include "shutdown_cases.h"
+#include "reservation_cases.h"
+
+#include <iostream>
+
+namespace {
+
+struct Suite {
+	const char *name;
+	bool (*run)();
+};
+
+constexpr Suite suites[] = {
+	{ "level_handoff", ::run_level_handoff_cases },
+	{ "clock_handoff", ::run_clock_handoff_cases },
+	{ "shutdown", ::run_shutdown_cases },
+	{ "reservation", ::run_reservation_cases },
+};
+
+} // namespace
+
+int main() {
+	bool all_passed = true;
+	for (const Suite &suite : suites) {
+		bool passed = false;
+		const char *result;
+		try {
+			passed = suite.run();
+			result = passed ? "PASS" : "FAIL";
+		} catch (...) {
+			result = "FAIL (unexpected exception)";
+		}
+		std::cout << "native_world_transition: " << suite.name << ": " << result << '\n';
+		all_passed = all_passed && passed;
+	}
+	return all_passed ? 0 : 1;
+}
