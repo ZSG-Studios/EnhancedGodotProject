@@ -1,5 +1,7 @@
 #include "world_runtime.h"
 
+#include "physics_participant.h"
+
 #include <utility>
 
 namespace egp {
@@ -12,8 +14,22 @@ WorldRuntime::WorldRuntime() :
 				{ "tags", { "components" }, [this] { return initialize_tags(); }, [this] { tags.reset(); } },
 				{ "graph", { "tags", "schema" }, [this] { return initialize_graph(); }, [this] { graph.reset(); } },
 				{ "clock", { "graph" }, [this] { return initialize_clock(); }, [this] { timer.reset(); } },
-				{ "scheduler", { "clock" }, [this] { return initialize_scheduler(); }, [this] { pool.reset(); } },
+				{ "scheduler", { "clock" }, [this] { return initialize_scheduler(); }, [this] {
+					pool.reset();
+					physics.reset();
+				} },
 		}) {}
+
+WorldRuntime::~WorldRuntime() = default;
+
+void WorldRuntime::stop() noexcept {
+	// Never destroy a participant while its callback is on the stack.
+	if (dispatch == DispatchState::Callback || dispatch == DispatchState::StopRequested) {
+		dispatch = DispatchState::StopRequested;
+		return;
+	}
+	services.stop();
+}
 
 bool WorldRuntime::start(RuntimeConfig config) {
 	if (services.state() != Lifecycle::State::Ready) {
@@ -113,8 +129,34 @@ bool WorldRuntime::initialize_scheduler() {
 	return true;
 }
 
+bool WorldRuntime::attach_physics(std::unique_ptr<PhysicsParticipant> participant) {
+	if (!participant || !running() || physics || dispatch != DispatchState::Ready || timer->begun() != timer->completed()) {
+		return false;
+	}
+	physics = std::move(participant);
+	dispatch = DispatchState::Callback;
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+	try {
+#endif
+		if (physics->bind(*scene, *timer) && dispatch != DispatchState::StopRequested) {
+			dispatch = DispatchState::Ready;
+			return true;
+		}
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+	} catch (...) {
+		// A partially bound participant cannot be retried.
+	}
+#endif
+	services.stop();
+	return false;
+}
+
 bool WorldRuntime::advance(FixedStep::Count elapsed) {
-	if (!running() || !timer->advance(elapsed)) {
+	if (!running() || (dispatch != DispatchState::Ready && dispatch != DispatchState::Started)) {
+		return false;
+	}
+	dispatch = DispatchState::Started;
+	if (!timer->advance(elapsed)) {
 		return false;
 	}
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
@@ -130,6 +172,14 @@ bool WorldRuntime::advance(FixedStep::Count elapsed) {
 			if (tags) {
 				tags->store().prune_stale();
 			}
+			if (physics) {
+				dispatch = DispatchState::Callback;
+				if (!physics->commit(*scene, tick) || dispatch == DispatchState::StopRequested) {
+					services.stop();
+					return false;
+				}
+				dispatch = DispatchState::Started;
+			}
 			if (!timer->complete_tick(tick)) {
 				stop();
 				return false;
@@ -137,7 +187,7 @@ bool WorldRuntime::advance(FixedStep::Count elapsed) {
 		}
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
 	} catch (...) {
-		stop();
+		services.stop();
 		return false;
 	}
 #endif

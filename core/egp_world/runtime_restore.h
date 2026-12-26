@@ -1,6 +1,7 @@
 #pragma once
 
 #include "checkpoint.h"
+#include "physics_participant.h"
 #include "runtime_tag_policy.h"
 #include "tick_schedule.h"
 
@@ -32,6 +33,10 @@ public:
 	RestoredRuntime(const RestoredRuntime &) = delete;
 	RestoredRuntime &operator=(const RestoredRuntime &) = delete;
 
+	// Transfers ownership even on refusal. Install once before the first
+	// advance. A failed bind is terminal, as is a failed tick commit.
+	[[nodiscard]] bool attach_physics(std::unique_ptr<PhysicsParticipant> participant);
+
 	// Between calls only. Failed dispatch is terminal and hides partial state.
 	bool running() const { return pool != nullptr; }
 	const FixedStep &clock() const { return *timer; }
@@ -47,10 +52,16 @@ private:
 	explicit RestoredRuntime(TypeRegistry &registry) :
 			scene(registry) {}
 
-	// Join workers before destroying jobs and their captured dependencies.
+	void fail();
+	enum class DispatchState { Ready, Binding, Started };
+	DispatchState dispatch = DispatchState::Ready;
+
+	// Reverse destruction joins workers before releasing physics, while
+	// the scene, clock and job dependencies are still alive.
 	std::unique_ptr<FixedStep> timer;
 	mutable CheckpointScene scene; // CheckpointScene only provides non-const accessors.
 	std::unique_ptr<SystemGraph> graph;
+	std::unique_ptr<PhysicsParticipant> physics;
 	std::unique_ptr<Scheduler> pool;
 };
 

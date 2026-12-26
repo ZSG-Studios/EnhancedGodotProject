@@ -59,6 +59,33 @@ std::unique_ptr<RestoredRuntime> RestoredRuntime::create(TypeRegistry &registry,
 	return runtime;
 }
 
+void RestoredRuntime::fail() {
+	pool.reset();
+	physics.reset();
+}
+
+bool RestoredRuntime::attach_physics(std::unique_ptr<PhysicsParticipant> participant) {
+	if (!participant || !running() || physics || dispatch != DispatchState::Ready || timer->begun() != timer->completed()) {
+		return false;
+	}
+	dispatch = DispatchState::Binding;
+	physics = std::move(participant);
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+	try {
+#endif
+		if (physics->bind(scene.world(), *timer)) {
+			dispatch = DispatchState::Ready;
+			return true;
+		}
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+	} catch (...) {
+		// A partially bound participant cannot be retried.
+	}
+#endif
+	fail();
+	return false;
+}
+
 std::optional<WorldCheckpoint> RestoredRuntime::capture() const {
 	if (!running() || timer->begun() != timer->completed()) {
 		return std::nullopt;
@@ -67,7 +94,11 @@ std::optional<WorldCheckpoint> RestoredRuntime::capture() const {
 }
 
 bool RestoredRuntime::advance(FixedStep::Count elapsed) {
-	if (!running() || !timer->advance(elapsed)) {
+	if (!running() || dispatch == DispatchState::Binding) {
+		return false;
+	}
+	dispatch = DispatchState::Started;
+	if (!timer->advance(elapsed)) {
 		return false;
 	}
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
@@ -75,21 +106,25 @@ bool RestoredRuntime::advance(FixedStep::Count elapsed) {
 #endif
 		while (const auto tick = timer->begin_tick()) {
 			if (!graph->run(scene.world(), *pool)) {
-				pool.reset();
+				fail();
 				return false;
 			}
 			scene.components().prune_stale();
 			if (auto *tags = scene.tags()) {
 				tags->prune_stale();
 			}
+			if (physics && !physics->commit(scene.world(), tick)) {
+				fail();
+				return false;
+			}
 			if (!timer->complete_tick(tick)) {
-				pool.reset();
+				fail();
 				return false;
 			}
 		}
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
 	} catch (...) {
-		pool.reset();
+		fail();
 		return false;
 	}
 #endif

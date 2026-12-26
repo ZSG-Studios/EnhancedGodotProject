@@ -13,6 +13,8 @@
 
 namespace egp {
 
+class PhysicsParticipant;
+
 struct RuntimeComponent {
 	StableId owner;
 	TypeId type;
@@ -35,14 +37,18 @@ struct RuntimeConfig {
 class WorldRuntime {
 public:
 	WorldRuntime();
+	~WorldRuntime();
 	WorldRuntime(const WorldRuntime &) = delete;
 	WorldRuntime &operator=(const WorldRuntime &) = delete;
 
 	[[nodiscard]] bool start(RuntimeConfig config);
+	// Transfers ownership even on refusal. Attach once after start and before
+	// the first advance. Failed binding or commit closes the runtime.
+	[[nodiscard]] bool attach_physics(std::unique_ptr<PhysicsParticipant> participant);
 	// Invalid elapsed-time accounting rejects the call without dispatch.
 	// A failed dispatch closes the scene because earlier commands can have committed.
 	[[nodiscard]] bool advance(FixedStep::Count elapsed);
-	void stop() noexcept { services.stop(); }
+	void stop() noexcept;
 	bool running() const { return services.state() == Lifecycle::State::Running; }
 
 	// Borrow only between calls. Restore can change epoch during any tick.
@@ -68,6 +74,9 @@ private:
 	std::unique_ptr<TagState> tags;
 	std::unique_ptr<SystemGraph> graph;
 	std::unique_ptr<FixedStep> timer;
+	enum class DispatchState { Ready, Callback, StopRequested, Started };
+	DispatchState dispatch = DispatchState::Ready;
+	std::unique_ptr<PhysicsParticipant> physics;
 	std::unique_ptr<Scheduler> pool;
 	// Destroy first so shutdown callbacks can still access every provider.
 	Lifecycle services;
