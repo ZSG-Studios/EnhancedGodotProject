@@ -103,13 +103,13 @@
       "id": "engine-astcenc",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/astcenc",
-      "source_sha256": "93e54a7c81747265129643d85e4b75c0924ca979df26cbad5b0570671f9c075f",
-      "file_count": 35,
+      "source_sha256": "6ef180dd55cd8cb823df82f71c00deeb8b6084f65060848a77b9490d9117c61e",
+      "file_count": 39,
       "declared_upstream": [
         "https://github.com/ARM-software/astc-encoder"
       ],
       "declared_version": [
-        "5.3.0 (30aabb3f42406df45a910d8496f9bee17eeba9bb, 2025)"
+        "6.0.0 development snapshot (506714d329c53eeb0904fa1cfb41910e184f4a99, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -122,67 +122,71 @@
       "id": "engine-basis_universal",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/basis_universal",
-      "source_sha256": "37c4ba080ac532398b09abca49804dfb2fc08a82db185ef6062a2aed082d832c",
-      "file_count": 82,
+      "source_sha256": "fe68f1df5eeba302abee9dedb8c6551b3adef49ae0f0c686d6e91d5b1882effa",
+      "file_count": 105,
       "declared_upstream": [
         "https://github.com/BinomialLLC/basis_universal"
       ],
       "declared_version": [
-        "git (b1110111d4a93c7dd7de93ce3d9ed8fcdfd114f2, 2025)"
+        "2.50 (c0a6c16fdc2bc1e0c8478d5834fec88af3550e6a, master)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
           "path": "egp-engine/thirdparty/basis_universal/patches/0001-external-zstd-pr344.patch",
-          "sha256": "4da0f64b283a037d90ff9f4770495b234ea3b51bbe97e23a219e79eef3692a9e"
+          "sha256": "52bd9dd163e9951fa0eb114818ca7516f259444fa33752f9c72b3196b911d39d"
         },
         {
           "path": "egp-engine/thirdparty/basis_universal/patches/0002-external-tinyexr.patch",
-          "sha256": "d2d53cc295700926c72aeac7b45e00f6b232ee587b22d80d5d1e18b8c3526193"
+          "sha256": "bf6351e3bbd941dd3b8dc2f2fc54fbda565d1b347c2f1856a564681623065821"
         },
         {
           "path": "egp-engine/thirdparty/basis_universal/patches/0003-remove-tinydds-qoi.patch",
-          "sha256": "3f1a5a4363f4ed51671f0333b975eed5d672cc0d97b9dc2e5a772d680f4a5a44"
+          "sha256": "82bcf591bbda89c8f5c7bf644c647e6a58de0c2109ef534f89364605831ac9ca"
         },
         {
           "path": "egp-engine/thirdparty/basis_universal/patches/0004-clang-warning-exclude.patch",
-          "sha256": "8c0d0d75f883caa938a6bd0c74f259d1ea582f1558ca1eb3681a763afd268ce7"
+          "sha256": "017e4b5d9882a67840fb8bcaed9535af1ad2725fe3d6a59046556aa9ae2144ae"
         },
         {
           "path": "egp-engine/thirdparty/basis_universal/patches/0005-unused-typedef.patch",
-          "sha256": "1cc88af4c738a75abb26c1f35964ec82aca43dd8d88d0c3e3b592a186cb831ad"
-        },
-        {
-          "path": "egp-engine/thirdparty/basis_universal/patches/0006-explicit-includes.patch",
-          "sha256": "0225e9021c6d385adda5ca9089a05ff8f5df794b667f1f2cd2b1c06cb8101a83"
+          "sha256": "5f0caedcffcf037c7a8bedea67ec99faf15c51220cedd61a134fcd98884062da"
         },
         {
           "path": "egp-engine/thirdparty/basis_universal/patches/0007-unused-value.patch",
-          "sha256": "5e1daf6922853e76881572dcacedbafed94821f223fe86789d99109ba7170c6e"
+          "sha256": "c6959868768166ee0b8dc4d545be59f75d89e8e6ab67d74e4bda9e4f4158f31a"
         },
         {
           "path": "egp-engine/thirdparty/basis_universal/patches/0008-unused-parameters.patch",
-          "sha256": "30ab540b2615061b12e116bc1b4b50b0b5ff3edd4535310efb9b971e2b545821"
+          "sha256": "731f30d93de4b68cc478255e556dfc64b7b400d1c3c305b6f6203da4ea1aedbe"
         },
         {
           "path": "egp-engine/thirdparty/basis_universal/patches/0009-warning-set.patch",
-          "sha256": "e85b1b0b98ba637655fb8e818f7fcbff0e3db9d957d396cf3229409ae3044036"
+          "sha256": "65a485c09652e21287eb98d5d68b4bcedd57ecb5d66c42e54f4b965668c51779"
         },
         {
           "path": "egp-engine/thirdparty/basis_universal/patches/0010-remove-warning-silencers.patch",
-          "sha256": "dac1795ebf510d1a1cc7067a3e8daaab7fa9f48896adebcc4f90c88012e517ad"
+          "sha256": "6218e10a452c4b22077c0f72518e127101af9a462d64071ad3bd0c40a1cbc2ad"
         },
         {
           "path": "egp-engine/thirdparty/basis_universal/patches/0011-remove-jpgd.patch",
-          "sha256": "9854c2b3ffec8428d245565ba1a908c331bdd71f747482ca4289530644139c41"
+          "sha256": "7277488b928bc12b37d97e83a14de57624c12af8530bf74fb0f1eaf0b3f112c7"
         },
         {
           "path": "egp-engine/thirdparty/basis_universal/patches/0012-named-color-channels.patch",
-          "sha256": "3a581890c2b5e178c814af6729e0e2a93dc5a6faa404c3cddb47cb8c52f02276"
+          "sha256": "097fdaf674f6f3013c65132794a01bbd024353cc2b102a63bb2f69f9f7219ee8"
+        },
+        {
+          "path": "egp-engine/thirdparty/basis_universal/patches/0013-maintain-stripped-loader-profile.patch",
+          "sha256": "24f08c719878a7c5a6424409515af33cdc3b14037eaf7907a370d8cb302441b7"
+        },
+        {
+          "path": "egp-engine/thirdparty/basis_universal/patches/0014-exr-adapter-contract.patch",
+          "sha256": "ea028ca2a13308febaca06688554c7cdd3d669cef1f21b56e0fe7411db22565f"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-external-zstd-pr344.patch` ([GH-73441](https://github.com/godotengine/godot/pull/73441))\n- `0002-external-tinyexr.patch` ([GH-97582](https://github.com/godotengine/godot/pull/97582))\n- `0003-remove-tinydds-qoi.patch` ([GH-97582](https://github.com/godotengine/godot/pull/97582))\n- `0004-clang-warning-exclude.patch` ([GH-111346](https://github.com/godotengine/godot/pull/111346))\n- `0005-unused-typedef.patch` ([GH-111445](https://github.com/godotengine/godot/pull/111445))\n- `0006-explicit-includes.patch` ([GH-111767](https://github.com/godotengine/godot/pull/111767))\n- `0007-unused-value.patch` ([GH-125561](https://github.com/godotengine/godot/pull/125561))\n- `0008-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0009-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0010-remove-warning-silencers.patch` (EGP: removes the C4127, C4204, C4505, C4530 and GCC fallthrough/unused-function/class-memaccess silencers and fixes their causes: constant conditions use `if constexpr` or `#if BASISU_SUPPORT_SSE`, `[[fallthrough]]`, assert-only helpers under `#ifndef NDEBUG`; also a behaviour fix: `vec::set(v0, v1, v2, v3)` cleared from element 5 instead of 4, leaving a stale element 4 in vectors of five or more; see the commit)\n- `0011-remove-jpgd.patch` (EGP: removes the jpgd JPEG decoder (`encoder/jpgd.cpp`, `jpgd.h`) and basisu's `load_jpg`; EGP never reads source images through basisu's loaders, so `load_image` and `load_image_hdr` now return false for JPEG input like any other unsupported format. Removing it also removes jpgd's setjmp/longjmp error handling and its C4611 pragma, see the commit)\n- `0012-named-color-channels.patch` (EGP: removes the `#pragma warning(disable : 4201)` from `basisu.h` and names the three nameless r/g/b/a structs (`color32`, `color_rgba`, `color_rgba_i16`) `ch`, so accesses read `.ch.r`; layout unchanged, with size static_asserts, see the commit)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-external-zstd-pr344.patch` ([GH-73441](https://github.com/godotengine/godot/pull/73441))\n- `0002-external-tinyexr.patch` ([GH-97582](https://github.com/godotengine/godot/pull/97582))\n- `0003-remove-tinydds-qoi.patch` ([GH-97582](https://github.com/godotengine/godot/pull/97582))\n- `0004-clang-warning-exclude.patch` ([GH-111346](https://github.com/godotengine/godot/pull/111346))\n- `0005-unused-typedef.patch` ([GH-111445](https://github.com/godotengine/godot/pull/111445))\n- `0007-unused-value.patch` ([GH-125561](https://github.com/godotengine/godot/pull/125561))\n- `0008-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0009-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0010-remove-warning-silencers.patch` (EGP: removes the C4127, C4204, C4505, C4530 and GCC fallthrough/unused-function/class-memaccess silencers and fixes their causes: constant conditions use `if constexpr` or `#if BASISU_SUPPORT_SSE`, `[[fallthrough]]`, assert-only helpers under `#ifndef NDEBUG`; also a behaviour fix: `vec::set(v0, v1, v2, v3)` cleared from element 5 instead of 4, leaving a stale element 4 in vectors of five or more; see the commit)\n- `0011-remove-jpgd.patch` (EGP: removes the jpgd JPEG decoder (`encoder/jpgd.cpp`, `jpgd.h`) and basisu's `load_jpg`; EGP never reads source images through basisu's loaders, so `load_image` and `load_image_hdr` now return false for JPEG input like any other unsupported format. Removing it also removes jpgd's setjmp/longjmp error handling and its C4611 pragma, see the commit)\n- `0012-named-color-channels.patch` (EGP: removes the `#pragma warning(disable : 4201)` from `basisu.h` and names the three nameless r/g/b/a structs (`color32`, `color_rgba`, `color_rgba_i16`) `ch`, so accesses read `.ch.r`; layout unchanged, with size static_asserts, see the commit)\n- `0013-maintain-stripped-loader-profile.patch` (EGP: retains the stripped loader profile with external dependencies)\n- `0014-exr-adapter-contract.patch` (EGP: preserves Basis file limits before decoding,\n  checks the TinyEXR adapter status and size bounds, and passes typed save planes)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -233,13 +237,13 @@
       "id": "engine-clipper2",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/clipper2",
-      "source_sha256": "f09793b63ea8e92a866e39d12efdcc2828c5ad846aee97d2c624e7908fff50b5",
+      "source_sha256": "b6c2c98d10b44b9fec9023ddbc46ebadb7eeb800738df69a0595129b908e004f",
       "file_count": 16,
       "declared_upstream": [
         "https://github.com/AngusJohnson/Clipper2"
       ],
       "declared_version": [
-        "2.0.1 (21ebba05db8894f0c7217ad35ea518080f324946, 2025)"
+        "2.0.1 (4be4655694d7e15e76ac6bfe9024fa534eed3428, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -321,13 +325,13 @@
       "id": "engine-dr_libs",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/dr_libs",
-      "source_sha256": "c9aa7ec97a4dcf206bcbd2d091248a40722e151a0bbeb61b3b54ede9725f4b38",
+      "source_sha256": "bf7131acd32baf4a8d44469f0b9fadf3936a511bf1ef2aa2bf4b1be91e60c039",
       "file_count": 5,
       "declared_upstream": [
         "https://github.com/mackron/dr_libs"
       ],
       "declared_version": [
-        "mp3-0.7.4 (aec2dd20667f54acfdb66031217df6d240f56c52, 2026)"
+        "dr_mp3 0.7.5 development snapshot (dfbebc36e7a17a0f9511798c1bd77d96f0e74413, master)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -349,13 +353,13 @@
       "id": "engine-embree",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/embree",
-      "source_sha256": "cb8a5c71267782ba010919b680ec8efcca923c73de9023945b3b6c7c68547316",
+      "source_sha256": "d0195f825275df6d03a8deb58d6ba3959e402118c7b84a33e6817fefac6a6fcc",
       "file_count": 350,
       "declared_upstream": [
-        "https://github.com/embree/embree"
+        "https://github.com/RenderKit/embree"
       ],
       "declared_version": [
-        "4.4.0 (ff9381774dc99fea81a932ad276677aad6a3d4dd, 2025)"
+        "4.5.0 (cee974a7c2b7d281c00165ecfc530f3dde4405e6, master snapshot)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -366,7 +370,7 @@
         },
         {
           "path": "egp-engine/thirdparty/embree/patches/0002-godot-config.patch",
-          "sha256": "64ad2abf434cb3339ba539aefd6248a5447cadbfa171bc36c99c75cb1bbb5f6c"
+          "sha256": "8f5c9dd5c84c138b166fe103d3895f71eae947029f0e6a38a19a5565fb964434"
         },
         {
           "path": "egp-engine/thirdparty/embree/patches/0003-emscripten-nthreads.patch",
@@ -374,23 +378,15 @@
         },
         {
           "path": "egp-engine/thirdparty/embree/patches/0004-mingw-no-cpuidex.patch",
-          "sha256": "fe40fb3b2fe9fdf429b33b4e63ceda0d44e2e05f9834db520cf6c7c55afab327"
-        },
-        {
-          "path": "egp-engine/thirdparty/embree/patches/0005-mingw-llvm-arm64.patch",
-          "sha256": "561ddc37cb864be096435d6eefed13b157f7969e1d9383e968bf4ea1fc5b9d8e"
-        },
-        {
-          "path": "egp-engine/thirdparty/embree/patches/0006-explicit-includes.patch",
-          "sha256": "9a734c83274fc7bc68bdd0e8bb9521cf3f02a48d7fd5de12e5821179594de0f1"
+          "sha256": "e18105dcadfe93c62db5585b564553e028b583b0ae36828ab25a5aba619eaa78"
         },
         {
           "path": "egp-engine/thirdparty/embree/patches/0007-unused-parameters.patch",
-          "sha256": "fb117e3c45d85811a2f4606dfa28e587341ce303022adbb1c6a9296c539d10a8"
+          "sha256": "467f2ce1f482252bd22eb24e703d2bdae7be7978fef41714876fddc7f85b9f54"
         },
         {
           "path": "egp-engine/thirdparty/embree/patches/0008-shadowing.patch",
-          "sha256": "df58c917a0b8e763bf13e8a48ed9f7327d0c87188d693eaed5c35b4cb7d14948"
+          "sha256": "22e9d74d742572f7d7513f6a60fef7f0e26cfd7f0d231e802f614d5e20d39d05"
         },
         {
           "path": "egp-engine/thirdparty/embree/patches/0009-defaulted-copy.patch",
@@ -402,7 +398,7 @@
         },
         {
           "path": "egp-engine/thirdparty/embree/patches/0011-remaining-warnings.patch",
-          "sha256": "987b442b139837ec19c869f2cebba9c864a3977d314690c65e7dc37761c5f1fc"
+          "sha256": "5786fe55cb20b7f974af8abc42c3d0daebd57a16889f965ba8bf6e65ccfe5a6b"
         },
         {
           "path": "egp-engine/thirdparty/embree/patches/0012-empty-scheduler-list.patch",
@@ -410,7 +406,7 @@
         },
         {
           "path": "egp-engine/thirdparty/embree/patches/0013-unused-names.patch",
-          "sha256": "cedb564f7ed50c90a5bee42e54b69f85cf9273bd6aeab5e9ae12496a8c19ec9c"
+          "sha256": "b991d78504eb1881de6748eadb2a42f6808998c89b2b68c676a1bf507a518171"
         },
         {
           "path": "egp-engine/thirdparty/embree/patches/0014-rtcbuildbvh-free-morton-arrays.patch",
@@ -418,7 +414,7 @@
         },
         {
           "path": "egp-engine/thirdparty/embree/patches/0015-msvc-warning-set.patch",
-          "sha256": "a5e91b2de85d4bae0a2be012e5128ba4373f6539e7c92fac7dcad1d67a9e3208"
+          "sha256": "13d7a8166e2cd4f00773b79d16f3c5d948724699db5926011156e327d1546142"
         },
         {
           "path": "egp-engine/thirdparty/embree/patches/0016-trianglemi-id-init.patch",
@@ -435,9 +431,13 @@
         {
           "path": "egp-engine/thirdparty/embree/patches/0019-remove-deprecated-warning-macros.patch",
           "sha256": "fc34c2f26692635abf5f46bec05d4009cf40a7e7877574f5ca6abdc036cfd61d"
+        },
+        {
+          "path": "egp-engine/thirdparty/embree/patches/0020-preserve-final-newlines.patch",
+          "sha256": "9a980e0f265ef866c30dcc4758a6c7061587d22bf0504ab3dd896cee9ae6e3c6"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-disable-exceptions.patch` ([GH-48050](https://github.com/godotengine/godot/pull/48050))\n- `0002-godot-config.patch` ([GH-88783](https://github.com/godotengine/godot/pull/88783))\n- `0003-emscripten-nthreads.patch` ([GH-69799](https://github.com/godotengine/godot/pull/69799))\n- `0004-mingw-no-cpuidex.patch` ([GH-92488](https://github.com/godotengine/godot/pull/92488))\n- `0005-mingw-llvm-arm64.patch` ([GH-93364](https://github.com/godotengine/godot/pull/93364))\n- `0006-explicit-includes.patch` ([GH-111767](https://github.com/godotengine/godot/pull/111767))\n- `0007-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0008-shadowing.patch` (EGP: GCC warning set, see the commit. Its rename of `TriangleMi`'s constructor parameters to `geomIDs_`/`primIDs_` missed the non-`EMBREE_COMPACT_POLYS` initialiser, the one EGP builds, which then initialised the geometry and primitive IDs from themselves; `0016-trianglemi-id-init.patch` fixes it)\n- `0009-defaulted-copy.patch` (EGP: GCC warning set, see the commit)\n- `0010-virtual-destructors.patch` (EGP: GCC warning set, see the commit)\n- `0011-remaining-warnings.patch` (EGP: GCC warning set, see the commit)\n- `0012-empty-scheduler-list.patch` (EGP: GCC warning set, see the commit)\n- `0013-unused-names.patch` (EGP: GCC warning set, see the commit)\n- `0014-rtcbuildbvh-free-morton-arrays.patch` (EGP: bug fix, see the commit)\n- `0015-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0016-trianglemi-id-init.patch` (EGP: bug fix: `TriangleMi` initialises its geometry and primitive IDs from the constructor arguments again, instead of from themselves as `0008-shadowing.patch` left it; found by MSVC C4100)\n- `0017-msvc-w5d.patch` (EGP: MSVC warning set (W5d), see the commit)\n- `0018-remove-warning-silencers.patch` (EGP: removes the warning silencers in `common/sys/platform.h`: MSVC `#pragma warning(disable)` for 4180, 4244, 4258, 4267, 4503 and 4800, the Intel compiler and pre-VS2017 entries, the GCC `diagnostic ignored` lines for -Wattributes, -Wmaybe-uninitialized, -Wmisleading-indentation, -Wparentheses, -Wpragmas and -Wsign-compare, and `_CRT_SECURE_NO_WARNINGS` there and in `bvh_builder_twolevel.cpp`. Fixes for what they hid are added here as the Linux and Windows builds report them. Kept, because EGP's x86-64 GCC and MSVC builds never act on them: the clang-only lines in `platform.h`, the Intel oneAPI (`__INTEL_LLVM_COMPILER`) clang lines in `sysinfo.cpp` and `tasking/taskschedulertbb.h`, the ARM `sse2neon.h` pragmas, the SYCL-only one in `device.cpp`, and the pragma lines upstream already left commented out in `platform.h`. The unused `DISABLE_DEPRECATED_WARNING` and `ENABLE_DEPRECATED_WARNING` macros, which 42fd45ec4's message did not name, are removed by 0019)\n- `0019-remove-deprecated-warning-macros.patch` (EGP: removes the never-used `DISABLE_DEPRECATED_WARNING` and `ENABLE_DEPRECATED_WARNING` macros from `common/sys/platform.h`, which disabled MSVC C4996, GCC/clang `-Wdeprecated-declarations` and ICC 1478, see the commit)\n\nThe `modules/raycast/godot_update_embree.py` script can be used to pull the\nrelevant files from the latest Embree release and apply patches automatically.\n\n",
+      "patch_notes": "Patches:\n\n- `0001-disable-exceptions.patch` ([GH-48050](https://github.com/godotengine/godot/pull/48050))\n- `0002-godot-config.patch` ([GH-88783](https://github.com/godotengine/godot/pull/88783))\n- `0003-emscripten-nthreads.patch` ([GH-69799](https://github.com/godotengine/godot/pull/69799))\n- `0004-mingw-no-cpuidex.patch` ([GH-92488](https://github.com/godotengine/godot/pull/92488))\n- `0007-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0008-shadowing.patch` (EGP: GCC warning set, see the commit. Its rename of `TriangleMi`'s constructor parameters to `geomIDs_`/`primIDs_` missed the non-`EMBREE_COMPACT_POLYS` initialiser, the one EGP builds, which then initialised the geometry and primitive IDs from themselves; `0016-trianglemi-id-init.patch` fixes it)\n- `0009-defaulted-copy.patch` (EGP: GCC warning set, see the commit)\n- `0010-virtual-destructors.patch` (EGP: GCC warning set, see the commit)\n- `0011-remaining-warnings.patch` (EGP: GCC warning set, see the commit)\n- `0012-empty-scheduler-list.patch` (EGP: GCC warning set, see the commit)\n- `0013-unused-names.patch` (EGP: GCC warning set, see the commit)\n- `0014-rtcbuildbvh-free-morton-arrays.patch` (EGP: bug fix, see the commit)\n- `0015-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0016-trianglemi-id-init.patch` (EGP: bug fix: `TriangleMi` initialises its geometry and primitive IDs from the constructor arguments again, instead of from themselves as `0008-shadowing.patch` left it; found by MSVC C4100)\n- `0017-msvc-w5d.patch` (EGP: MSVC warning set (W5d), see the commit)\n- `0018-remove-warning-silencers.patch` (EGP: removes the warning silencers in `common/sys/platform.h`: MSVC `#pragma warning(disable)` for 4180, 4244, 4258, 4267, 4503 and 4800, the Intel compiler and pre-VS2017 entries, the GCC `diagnostic ignored` lines for -Wattributes, -Wmaybe-uninitialized, -Wmisleading-indentation, -Wparentheses, -Wpragmas and -Wsign-compare, and `_CRT_SECURE_NO_WARNINGS` there and in `bvh_builder_twolevel.cpp`. Fixes for what they hid are added here as the Linux and Windows builds report them. Kept, because EGP's x86-64 GCC and MSVC builds never act on them: the clang-only lines in `platform.h`, the Intel oneAPI (`__INTEL_LLVM_COMPILER`) clang lines in `sysinfo.cpp` and `tasking/taskschedulertbb.h`, the ARM `sse2neon.h` pragmas, the SYCL-only one in `device.cpp`, and the pragma lines upstream already left commented out in `platform.h`. The unused `DISABLE_DEPRECATED_WARNING` and `ENABLE_DEPRECATED_WARNING` macros, which 42fd45ec4's message did not name, are removed by 0019)\n- `0019-remove-deprecated-warning-macros.patch` (EGP: removes the never-used `DISABLE_DEPRECATED_WARNING` and `ENABLE_DEPRECATED_WARNING` macros from `common/sys/platform.h`, which disabled MSVC C4996, GCC/clang `-Wdeprecated-declarations` and ICC 1478, see the commit)\n- `0020-preserve-final-newlines.patch` (EGP: preserves final newlines in the retained files)\n\nThe updater at `modules/raycast/godot_update_embree.py` selects the exact\nrevision above and applies the retained patches in order.\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -445,13 +445,13 @@
       "id": "engine-etcpak",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/etcpak",
-      "source_sha256": "e8643f67bcac08b123acb0598113fd62cd6dd50422ab4a2c4b9a52ed1f097d31",
+      "source_sha256": "b47b0d334909b598793354865619ac8012cd857bb1b45fbc81b92a9dede6c5b6",
       "file_count": 19,
       "declared_upstream": [
         "https://github.com/wolfpld/etcpak"
       ],
       "declared_version": [
-        "2.1 (7f15da4739cc5f8562311bdbb800436986d268ca, 2026)"
+        "git after 2.1 (c1339e71a19687ea02536c491ec6fc8493c58e80, master)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -492,13 +492,13 @@
       "id": "engine-freetype",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/freetype",
-      "source_sha256": "486bfe6cbd93233e0c041b140255c4f4159dd75f3e275083dd2c35b3dd75459a",
+      "source_sha256": "b00392dace28caaf0e90a64c487f8d69b478d5ed3c1e7a95738f636d00b9fb2a",
       "file_count": 480,
       "declared_upstream": [
         "https://gitlab.freedesktop.org/freetype/freetype"
       ],
       "declared_version": [
-        "2.15.0 (37515cf56ba3349656049edbed89ffc6f6466f2d, 2026)"
+        "2.15.0 development snapshot (7f8530a61d4619cccd20009ad41bcd578703d71f, master)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -509,18 +509,18 @@
         },
         {
           "path": "egp-engine/thirdparty/freetype/patches/0002-msvc-warning-set.patch",
-          "sha256": "c68277356fd1046fa39bafebee5e6b68b36cd39d1fa165228e269b5776ef4560"
+          "sha256": "100d8482358775ab3694f40125d7db24a3e63f2da324d60bf51d6e1d44886068"
         },
         {
           "path": "egp-engine/thirdparty/freetype/patches/0003-remove-warning-silencers.patch",
-          "sha256": "641d398d51cd613add0717bb0c42bab4f53e449c0ff36d8b9efbfd05b55e7b3e"
+          "sha256": "af75cb03d55f93199f12cda13c078bc2ad08788aeda0e763c574e5ce1368fffd"
         },
         {
           "path": "egp-engine/thirdparty/freetype/patches/0004-explicit-validator-padding.patch",
           "sha256": "93c67599ffb93c55072366bf6361a6b1c89682d3022426ce5d5cce76d2a4c532"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-pcf-duplicate-format-test.patch` (EGP: GCC warning set, see the commit)\n- `0002-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0003-remove-warning-silencers.patch` (EGP: removes the C4127, C4244 and GCC strict-prototypes/fallthrough/redundant-decls/pedantic silencers: the SDF squared-distance switch is an `#if`, and the dynamic-HarfBuzz `dlsym` result is read through a union, see the commit)\n- `0004-explicit-validator-padding.patch` (EGP: removes the C4324 silencers: `FT_ValidatorRec` names its 8 bytes of MSVC x64 tail padding, with compile-time checks that size, alignment and offsets are unchanged on MSVC x64 and GCC x86_64; `gray_TWorker` has no over-aligned member, so its pragma hid nothing, see the commit)\n",
+      "patch_notes": "Patches:\n\n- `0001-pcf-duplicate-format-test.patch` (EGP: GCC warning set, see the commit)\n- `0002-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0003-remove-warning-silencers.patch` (EGP: removes the C4127, C4244 and GCC strict-prototypes/fallthrough/redundant-decls/pedantic silencers: the SDF squared-distance switch is an `#if`, and the dynamic-HarfBuzz provider check uses unions to convert the `dlsym` result to a function pointer and the function pointer back for `dladdr`)\n- `0004-explicit-validator-padding.patch` (EGP: removes the C4324 silencers: `FT_ValidatorRec` names its 8 bytes of MSVC x64 tail padding, with compile-time checks that size, alignment and offsets are unchanged on MSVC x64 and GCC x86_64; `gray_TWorker` has no over-aligned member, so its pragma hid nothing, see the commit)\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -528,13 +528,13 @@
       "id": "engine-gamepadmotionhelpers",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/gamepadmotionhelpers",
-      "source_sha256": "20d7e915d48e33ddec428180b64297542dac22350ce2cefb505e841f00000b03",
+      "source_sha256": "862382d06b7844612606e3360c679ca0ebe8c7ce03877a848f1d737761e3c114",
       "file_count": 4,
       "declared_upstream": [
         "https://github.com/JibbSmart/GamepadMotionHelpers"
       ],
       "declared_version": [
-        "git (39b578aacf34c3a1c584d8f7f194adc776f88055, 2023)"
+        "git (f1a76007ec058122a4bb6f19c816c6c0c7b7f12a, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -556,20 +556,20 @@
       "id": "engine-glslang",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/glslang",
-      "source_sha256": "8219bdd56887c694753ddeca85c467ece48e75aa7638499e59af85fbc67cb004",
+      "source_sha256": "5af6872d9e5b56111bab0234406769bf1543e8b7541da38eb1d7fab1db136bd0",
       "file_count": 113,
       "declared_upstream": [
         "https://github.com/KhronosGroup/glslang"
       ],
       "declared_version": [
-        "vulkan-sdk-1.4.335.0 (b5782e52ee2f7b3e40bb9c80d15b47016e008bc9, 2025)"
+        "16.7.0 development snapshot (9ca251cdc6cc97f1e464eae7f2a5bf152ca0bcb6, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
           "path": "egp-engine/thirdparty/glslang/patches/0001-apple-disable-absolute-paths.patch",
-          "sha256": "949d3b73b589d486a89d48135841acff69de9a6f8ee3b93c56fdebc60bdf028d"
+          "sha256": "2436567349bf26fa2a7a22c7d681b3113437da864b4a9c5647d4918b2c38dece"
         },
         {
           "path": "egp-engine/thirdparty/glslang/patches/0002-apple-m1-msaa-fix.patch",
@@ -581,19 +581,15 @@
         },
         {
           "path": "egp-engine/thirdparty/glslang/patches/0004-warning-set-shadowing.patch",
-          "sha256": "c35d8ff89d3d008cfd3f617b1d11009d6683a7d268b9c1c56d7a47d4a94c3ecf"
+          "sha256": "2e72546a01bb90ac1c9e18ebb64d888f2390ca9823c2d330bf57cdd6b9dbded0"
         },
         {
           "path": "egp-engine/thirdparty/glslang/patches/0005-implicit-array-size-bound.patch",
           "sha256": "9bb71d40396221fc923259fdd421c5899ba54d598d278bd35405c5cdd2eaec8c"
         },
         {
-          "path": "egp-engine/thirdparty/glslang/patches/0006-basic-debug-type-lookup.patch",
-          "sha256": "dd673b71ab7a66f4c154259163af1627cc6b20236beeb8f075b5c55b5e9884c0"
-        },
-        {
           "path": "egp-engine/thirdparty/glslang/patches/0007-msvc-warning-set.patch",
-          "sha256": "9a73ecf55454e24e9d01f400ea1b4c3d69f8f9e8420a9c8598720b70ee0fb8be"
+          "sha256": "dd1d17a2aa25d96a9b11d6febdceae0c16bb518c03197517df8a404c06fec286"
         },
         {
           "path": "egp-engine/thirdparty/glslang/patches/0008-tolower-unsigned-char.patch",
@@ -601,18 +597,18 @@
         },
         {
           "path": "egp-engine/thirdparty/glslang/patches/0009-remove-warning-silencers.patch",
-          "sha256": "e6619a244806d685cdb1c5046eb034ab2932a0dbf4c2fb0017a57966f9451bbb"
+          "sha256": "9c1ca5bd9416f69dc1a6452ba8f5502cf8cbcd5a3bbb067026f25e00bf7f0b4e"
         },
         {
           "path": "egp-engine/thirdparty/glslang/patches/0010-remove-c4201-pragma.patch",
-          "sha256": "1276b7087506f1319fd4261134fa924cada57f3fcbd9e935f700722ca3970712"
+          "sha256": "b5233fd0227ff7887d4e033188f7318788e645b5a77e670a292a792db92281a0"
         },
         {
           "path": "egp-engine/thirdparty/glslang/patches/0011-bison-initialized-yylval.patch",
           "sha256": "bf7bd14f50e020785715b4bc541f03c171255708a166b68678ebfa9f9de7a2c9"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-apple-disable-absolute-paths.patch` ([GH-92010](https://github.com/godotengine/godot/pull/92010))\n- `0002-apple-m1-msaa-fix.patch` ([GH-116225](https://github.com/godotengine/godot/pull/116225))\n- `0003-preprocessor-token-name-memcpy.patch` ([GH-123319](https://github.com/godotengine/godot/pull/123319))\n- `0004-warning-set-shadowing.patch` (EGP: GCC warning set, see the commit)\n- `0005-implicit-array-size-bound.patch` (EGP: bug fix, see the commit)\n- `0006-basic-debug-type-lookup.patch` (EGP: bug fix, see the commit)\n- `0007-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0008-tolower-unsigned-char.patch` (EGP: MSVC warning set, see the commit)\n- `0009-remove-warning-silencers.patch` (EGP: removes the obsolete or off-by-default C4786/C4514 pragmas and the preprocessor sources' `_CRT_SECURE_NO_WARNINGS` defines, which hid no deprecated calls, see the commit)\n- `0010-remove-c4201-pragma.patch` (EGP: removes the `#pragma warning(disable : 4201)` in `Include/Common.h`, which had no push/pop; glslang has no anonymous structs, only anonymous unions, which are standard C++, so no code changes, see the commit)\n- `0011-bison-initialized-yylval.patch` (EGP: removes the bison skeleton's GCC `_Pragma` silencers in `glslang_tab.cpp` (`-Wuninitialized`, `-Wmaybe-uninitialized`, `-Wuseless-cast`): `yylval` always starts from the zeroed `yyval_default`, which non-GCC compilers already did, so there is no uninitialized read to hide, see the commit)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-apple-disable-absolute-paths.patch` ([GH-92010](https://github.com/godotengine/godot/pull/92010))\n- `0002-apple-m1-msaa-fix.patch` ([GH-116225](https://github.com/godotengine/godot/pull/116225))\n- `0003-preprocessor-token-name-memcpy.patch` ([GH-123319](https://github.com/godotengine/godot/pull/123319))\n- `0004-warning-set-shadowing.patch` (EGP: GCC warning set, see the commit)\n- `0005-implicit-array-size-bound.patch` (EGP: bug fix, see the commit)\n- `0007-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0008-tolower-unsigned-char.patch` (EGP: MSVC warning set, see the commit)\n- `0009-remove-warning-silencers.patch` (EGP: removes the obsolete or off-by-default C4786/C4514 pragmas and the preprocessor sources' `_CRT_SECURE_NO_WARNINGS` defines, which hid no deprecated calls, see the commit)\n- `0010-remove-c4201-pragma.patch` (EGP: removes the `#pragma warning(disable : 4201)` in `Include/Common.h`, which had no push/pop; glslang has no anonymous structs, only anonymous unions, which are standard C++, so no code changes, see the commit)\n- `0011-bison-initialized-yylval.patch` (EGP: removes the bison skeleton's GCC `_Pragma` silencers in `glslang_tab.cpp` (`-Wuninitialized`, `-Wmaybe-uninitialized`, `-Wuseless-cast`): `yylval` always starts from the zeroed `yyval_default`, which non-GCC compilers already did, so there is no uninitialized read to hide, see the commit)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -684,10 +680,10 @@
       "id": "engine-grisu2",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/grisu2",
-      "source_sha256": "1c6c8f38fcfeb259fe162e84bdec98d28efb9bb47de2ef647220cc39c90d2c4e",
+      "source_sha256": "e2af8691f3bac5120f56a075bbea784ee4d30a1600db0adc0fb0cff96ab21fda",
       "file_count": 4,
       "declared_upstream": [
-        "https://github.com/simdjson/simdjson/blob/master/src/to_chars.cpp"
+        "https://github.com/simdjson/simdjson/blob/667d0ed3c77f55cbda2082b034168d69898d1f88/src/to_chars.cpp"
       ],
       "declared_version": [
         "git (667d0ed3c77f55cbda2082b034168d69898d1f88, 2025)"
@@ -697,7 +693,7 @@
       "patches": [
         {
           "path": "egp-engine/thirdparty/grisu2/patches/0001-godot-changes.patch",
-          "sha256": "bf6f621cb504f294157ea092410f1c7d8babcb7a534012dda828ada7229fdb0b"
+          "sha256": "43f13be9466f9392f5a6ba0ff5aef4f447c784959116faf3e9dbcb1d6803ae71"
         }
       ],
       "patch_notes": "Patches:\n\n- `0001-godot-changes.patch` ([GH-98750](https://github.com/godotengine/godot/pull/98750))\n\n",
@@ -708,20 +704,20 @@
       "id": "engine-harfbuzz",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/harfbuzz",
-      "source_sha256": "434d6e63b27e1da5d2147a11ea1e5a47aa8988569467a012e36ad703006367be",
-      "file_count": 434,
+      "source_sha256": "f4cea954ca7f0b66ef546b73e000f8e3d1e482295a61453568401d754efc62f0",
+      "file_count": 435,
       "declared_upstream": [
         "https://github.com/harfbuzz/harfbuzz"
       ],
       "declared_version": [
-        "15.0.0 (35f656a1a2bab548ea7f54a6dd3fba2b09680d14, 2026)"
+        "15.2.0 (6cbd05a78cee04c96406203628c89ce052074264, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0001-warning-set-fixes.patch",
-          "sha256": "a9ca4381fc15517e832910f8927cb2384d368c57483e5bb6a9cfe2f1b2a8e944"
+          "sha256": "e6cfd2e4c736b3728dd331cd05fc4cb41c45c622a30f28bf9cef4350f0e5d9fe"
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0002-warning-set.patch",
@@ -729,43 +725,35 @@
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0003-truncation-ot-tables.patch",
-          "sha256": "872054928dac791e1462abb0b51ecf340304d51b77395916003d7218477466b8"
+          "sha256": "c70604f4b5f5c3132b452bf1165405b206036eb064760aaf6728111acc909377"
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0004-truncation-ot-graph.patch",
-          "sha256": "760d8341bd03ea17d81c9027bdcfacc632d9159d4d0996c40d55d5921a1193b2"
+          "sha256": "fcadcfb9775a60f2485fb7b0395cc6125bbd9ce5fe3de9da84c5abcaa568131c"
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0005-truncation-cff-aat-api.patch",
-          "sha256": "098ec018c450912c1f01fb84b989d68183eb131fcbac9daca5c48c246d65b1fb"
+          "sha256": "7ece4e472e7572061211ca7be62fc0f6e485b9b472706f13a7d653dbdc12f5b0"
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0006-msvc-warning-set.patch",
-          "sha256": "b3570a75d7cb00a917ee8f3bfea07bbf8e60e54a4fd8ea6b2f0b92d1868b8b6c"
-        },
-        {
-          "path": "egp-engine/thirdparty/harfbuzz/patches/0007-arabic-fallback-orphan-components.patch",
-          "sha256": "c387bb56c6c460a46cbf072a93263c8de506f35c09e15a4f9d602bedcc75eb71"
+          "sha256": "67acfe83a8bfebb905a24745cf1806bb40f4866e60190dd93a94b958e577e769"
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0008-kerx-unattached-mark-offsets.patch",
-          "sha256": "fe34e86f6b5ed8740b73857d5accecfbf6910fb94a2b28bcd97da8917e243101"
+          "sha256": "f0fb2ac95a100147a74a8b14f32b49aa55b3e95cf4c7d0787b9fe2fffe16bc30"
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0009-glyph-array-byte-size.patch",
           "sha256": "f0c2c708b2b29b63bf887945a4430bc5e47134097134d201466c1e9f6e7909ee"
         },
         {
-          "path": "egp-engine/thirdparty/harfbuzz/patches/0010-saturate-float-positions.patch",
-          "sha256": "4c62ba78611081219b73d01c361ec7e5321061994e889da64aadce32c12447a4"
-        },
-        {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0011-math-connector-overlap-unsigned.patch",
-          "sha256": "145e1021af8da904abb99ab7bd8eeeb149521b4fb9e0d35d51d73c0e1d8935b1"
+          "sha256": "1a10610c0bcccde16f6b5ddcefa0d56632685d14f943a81ca4fd6d083c9be214"
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0012-instancing-16-bit-overflow.patch",
-          "sha256": "c2ec0ae6081d55b04d7bed1056e4072236b7827614ed77853653db5670a0bd08"
+          "sha256": "089ac5537ec547571bf993987d544b8d0e4d1b23d694a241075c48d384bb31c9"
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0013-graph-split-limit-before-change.patch",
@@ -781,7 +769,7 @@
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0016-remove-warning-silencers.patch",
-          "sha256": "e3c4e8e1cc530acb85fc8fe04de4d4e69b362b13ef6b6dcd26979f78239e23bf"
+          "sha256": "9c26349121c06384951c22727d472e1ab5e14e14feffd7df0a8d7ef3617d6cbb"
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0017-hb-unused-standard-attribute.patch",
@@ -789,18 +777,18 @@
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0018-unused-parameter-as-warning.patch",
-          "sha256": "9008d57c264c8bec5772ad4b5ec01c3bccae388a1c4549acd8a9ccdf511de4e1"
+          "sha256": "e2ca0646146725c4003ab3b2a8c4564f3e008e2529ce517319247a4fed492336"
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0019-hb-unused-only-where-conditional.patch",
-          "sha256": "0844503ad8d990bc2e5babbd876776cf384403ceb32223ea0ba38d447f584783"
+          "sha256": "1b29f1b6058930e18bbbb4483f07a15a53302c7383e1233b2866d6a73634def8"
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0020-gcc-warning-set.patch",
-          "sha256": "7670da432e77c8c4c2b22682ad1f80113ffb406d15a2b1b1d893ed22704b1d6c"
+          "sha256": "72f59ecabc6e70a68dcc8841e25ce806838031207bcc71641ebe68047a59bd20"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-warning-set-fixes.patch` (EGP: GCC warning set, see the commit)\n- `0002-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0003-truncation-ot-tables.patch` (EGP: real bugs found by MSVC /W4, see the commit)\n- `0004-truncation-ot-graph.patch` (EGP: real bugs found by MSVC /W4, see the commit)\n- `0005-truncation-cff-aat-api.patch` (EGP: real bugs found by MSVC /W4, see the commit)\n- `0006-msvc-warning-set.patch` (EGP: MSVC /W4 warning set, see the commit)\n- `0007-arabic-fallback-orphan-components.patch` (EGP: real bug found in review, see the commit)\n- `0008-kerx-unattached-mark-offsets.patch` (EGP: real bug found in review, see the commit)\n- `0009-glyph-array-byte-size.patch` (EGP: real bug found in review, see the commit)\n- `0010-saturate-float-positions.patch` (EGP: real bug found in review, see the commit)\n- `0011-math-connector-overlap-unsigned.patch` (EGP: real bug found in review, see the commit)\n- `0012-instancing-16-bit-overflow.patch` (EGP: real bug found in review, see the commit)\n- `0013-graph-split-limit-before-change.patch` (EGP: bug found in review, see the commit)\n- `0014-check-assign-class-targets.patch` (EGP: MSVC /W4 warning set follow-up, build fix, see the commit)\n- `0015-check-assign-copy-only-wrappers.patch` (EGP: MSVC /W4 warning set follow-up, build fix, see the commit)\n- `0016-remove-warning-silencers.patch` (EGP: removes every MSVC `#pragma warning(disable)` and GCC `diagnostic ignored` line (`hb.hh` 4068, -Wpragmas, the TODO and \"ignored intentionally\" lists, -Wmaybe-uninitialized and -Wuninitialized; -Wcast-align in `hb-algs.hh`, `hb-bit-set.hh`, `hb-machinery.hh` and `hb-mutex.hh`; 4200 and 4800; -Wunused-macros; the ICU, CoreText, kbts and Uniscribe blocks). The upstream error and warning lists stay, with the names GCC does not know for C++ moved under `__clang__`; Uniscribe casts `GetProcAddress` results through `void (*) ()`, see the commit)\n- `0017-hb-unused-standard-attribute.patch` (EGP: `HB_UNUSED` is the standard `[[maybe_unused]]` for every compiler instead of MSVC's `__pragma(warning(suppress: 4100 4101 4189))`, which silenced the whole next statement, see the commit)\n- `0018-unused-parameter-as-warning.patch` (EGP: `-Wunused-parameter` is reported as a warning, not an error, under hb.hh's `error \"-Wunused\"`, so an unused parameter no longer stops the GCC build, see the commit)\n- `0019-hb-unused-only-where-conditional.patch` (EGP: parameters no configuration uses are unnamed; `HB_UNUSED` stays only on names some configuration leaves unused and stands at the front of a declaration or right after its name, see the commit)\n- `0020-gcc-warning-set.patch` (EGP: fixes the GCC warnings the removed ignore lists hid: shadowing parameters renamed, a missing initializer, `>>` in template argument lists, unused parameters, and `-Wmissing-prototypes` moved under `__clang__`, see the commit)\n",
+      "patch_notes": "Patches:\n\n- `0001-warning-set-fixes.patch` (EGP: GCC warning set, see the commit)\n- `0002-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0003-truncation-ot-tables.patch` (EGP: real bugs found by MSVC /W4, see the commit)\n- `0004-truncation-ot-graph.patch` (EGP: real bugs found by MSVC /W4, see the commit)\n- `0005-truncation-cff-aat-api.patch` (EGP: real bugs found by MSVC /W4, see the commit)\n- `0006-msvc-warning-set.patch` (EGP: MSVC /W4 warning set, see the commit)\n- `0008-kerx-unattached-mark-offsets.patch` (EGP: checks the direction-aware attachment distance in a wider integer before changing the existing attachment and offsets)\n- `0009-glyph-array-byte-size.patch` (EGP: real bug found in review, see the commit)\n- `0011-math-connector-overlap-unsigned.patch` (EGP: real bug found in review, see the commit)\n- `0012-instancing-16-bit-overflow.patch` (EGP: real bug found in review, see the commit)\n- `0013-graph-split-limit-before-change.patch` (EGP: bug found in review, see the commit)\n- `0014-check-assign-class-targets.patch` (EGP: MSVC /W4 warning set follow-up, build fix, see the commit)\n- `0015-check-assign-copy-only-wrappers.patch` (EGP: MSVC /W4 warning set follow-up, build fix, see the commit)\n- `0016-remove-warning-silencers.patch` (EGP: removes every MSVC `#pragma warning(disable)` and GCC `diagnostic ignored` line (`hb.hh` 4068, -Wpragmas, the TODO and \"ignored intentionally\" lists, -Wmaybe-uninitialized and -Wuninitialized; -Wcast-align in `hb-algs.hh`, `hb-bit-set.hh`, `hb-machinery.hh` and `hb-mutex.hh`; 4200 and 4800; -Wunused-macros; the ICU, CoreText, kbts and Uniscribe blocks). The upstream error and warning lists stay, with the names GCC does not know for C++ moved under `__clang__`; Uniscribe casts `GetProcAddress` results through `void (*) ()`, see the commit)\n- `0017-hb-unused-standard-attribute.patch` (EGP: `HB_UNUSED` is the standard `[[maybe_unused]]` for every compiler instead of MSVC's `__pragma(warning(suppress: 4100 4101 4189))`, which silenced the whole next statement, see the commit)\n- `0018-unused-parameter-as-warning.patch` (EGP: `-Wunused-parameter` is reported as a warning, not an error, under hb.hh's `error \"-Wunused\"`, so an unused parameter no longer stops the GCC build, see the commit)\n- `0019-hb-unused-only-where-conditional.patch` (EGP: parameters no configuration uses are unnamed; `HB_UNUSED` stays only on names some configuration leaves unused and stands at the front of a declaration or right after its name, see the commit)\n- `0020-gcc-warning-set.patch` (EGP: fixes the GCC warnings the removed ignore lists hid: shadowing parameters renamed, a missing initializer, `>>` in template argument lists, unused parameters, and `-Wmissing-prototypes` moved under `__clang__`, see the commit)\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -808,23 +796,13 @@
       "id": "engine-icu4c",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/icu4c",
-      "source_sha256": "070d87ca02502eb5ec0a1c716400f32beacbb56be23875727fdde785c98eeab6",
-      "file_count": 443,
-      "raw_source_sha256": "1df372e5d86cbd08a62d115532468f05821c00a58559740550ac34a81d7c5ebc",
-      "excluded_generated_files": [
-        {
-          "path": "egp-engine/thirdparty/icu4c/icudata.gen.h",
-          "sha256": "fa03908d73d2fb2aa32403753af2145d1227f8268f09a03a24cd7ebfd801fcfd",
-          "kind": "file",
-          "producer": "egp-engine/xmake/generate.py:193",
-          "consumer": "egp-tools/xmake/dependencies/engine.lua:70"
-        }
-      ],
+      "source_sha256": "ba4f894e5d99cb3c85a093767f59ccdec57094f8dd1c32caf6086e885fb6bec6",
+      "file_count": 444,
       "declared_upstream": [
         "https://github.com/unicode-org/icu"
       ],
       "declared_version": [
-        "79.1 (ddc6b66926bfac6036144ca9902992a0d6d50af9, 2026)"
+        "80.0.1 (37111b824325da8a7d0500c7073372d2d65c0334, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -847,7 +825,7 @@
         },
         {
           "path": "egp-engine/thirdparty/icu4c/patches/0005-msvc-warning-set.patch",
-          "sha256": "fbb0866adffcb367491966007122c4c7de7d783f0cdbeef49006a47694747ed6"
+          "sha256": "aaa0c870223acee2d2a9f92e5dba0187e8de682b934862e1dfcc50057db1dd7b"
         },
         {
           "path": "egp-engine/thirdparty/icu4c/patches/0006-utext-length-limit.patch",
@@ -870,20 +848,20 @@
       "id": "engine-jolt_physics",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/jolt_physics",
-      "source_sha256": "c826295cd18ff9e0396b1a869377f968ae20ebd08cfc6b3d872e7a86940351ff",
+      "source_sha256": "b302e3c170cde947eddfd948be06504e6e94dea77952ac4ad19a1470786ade31",
       "file_count": 439,
       "declared_upstream": [
         "https://github.com/jrouwe/JoltPhysics"
       ],
       "declared_version": [
-        "5.7.0+git (9ef191427303adda58f500b016ff8f4874e85556, 2026)"
+        "5.7.0+git (cdd8a157201ff4268b6d7158fcc42004a1b81b3b, master)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
           "path": "egp-engine/thirdparty/jolt_physics/patches/0001-warning-set.patch",
-          "sha256": "347be4b54db0db569d14f070497fc8e9a511f7d44654adc5e3fc9b3828176a75"
+          "sha256": "b0b55b8f5ba3f09a4b16805a7b68dd9e893a34ca29d113fbe1cc1de3e38882be"
         },
         {
           "path": "egp-engine/thirdparty/jolt_physics/patches/0002-validate-contact-cache.patch",
@@ -902,36 +880,36 @@
       "id": "engine-libjpeg-turbo",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/libjpeg-turbo",
-      "source_sha256": "fdea2aa64517b82f7f693f40e0c11c36a40281b00521e2a0457046642f82af45",
-      "file_count": 100,
+      "source_sha256": "a9ebe9d1ab29037f008b64bc5a56681aea379590ee98e0776fba792d81342e5f",
+      "file_count": 101,
       "declared_upstream": [
         "https://github.com/libjpeg-turbo/libjpeg-turbo"
       ],
       "declared_version": [
-        "3.1.3 (af9c1c268520a29adf98cad5138dafe612b3d318, 2025)"
+        "3.2.3 (a09e1684e478f24a7d37b2413e4e4367b0157541, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
           "path": "egp-engine/thirdparty/libjpeg-turbo/patches/0001-cmake-generated-headers.patch",
-          "sha256": "65dd827f7b787b34eb233020074c30f93e361414eb8648b1f338cf8cb1adcba7"
+          "sha256": "159fc093bc854f3cf1b2b51efa42d7b180b34cf3eaea1a27cd6b5893c10c4bbf"
         },
         {
           "path": "egp-engine/thirdparty/libjpeg-turbo/patches/0002-disable-16bitlossless.patch",
-          "sha256": "09abfda65f6fb40efa5c4bd7bd045001fb2261b40512fab3e27875c7d0f940c8"
+          "sha256": "264a9bfcb7985f7c71c552631205131f8895e0d8836dd29a921a4286bd698ac1"
         },
         {
           "path": "egp-engine/thirdparty/libjpeg-turbo/patches/0003-remove-bmp-ppm-support.patch",
-          "sha256": "4ef9055a79796b8bb3d3e8df5cf2211a746e5246fb3a3b84deaa6781cdb8f42a"
+          "sha256": "bd45725e88ad807856647e798d381981644942dedbef88297912db2b569ae70a"
         },
         {
           "path": "egp-engine/thirdparty/libjpeg-turbo/patches/0004-warning-set.patch",
-          "sha256": "240a8cfe895283b14cb9ae9991edbd908c44786996ccbe1f3b1efdf7323bd320"
+          "sha256": "f9a6ca59b97b05c491729bc5c9c3f03a216854b939ec00cba6293494000bfd16"
         },
         {
           "path": "egp-engine/thirdparty/libjpeg-turbo/patches/0005-msvc-warning-set.patch",
-          "sha256": "700b61029bbac7e5b3103ad0f389d83ad74b50921dde98000abf00568944e95d"
+          "sha256": "ab562369d038504b75bd4f1eca69976fb33d043e4eaf2773cc24d023d3daa627"
         },
         {
           "path": "egp-engine/thirdparty/libjpeg-turbo/patches/0006-named-unused-parameters.patch",
@@ -946,28 +924,24 @@
       "id": "engine-libktx",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/libktx",
-      "source_sha256": "4338182422016018d11c1d4b6b2289d4bda8d4f80572e764915019b1daacb927",
+      "source_sha256": "3b916371541a74f20400e7539995fe2fa5996b9c9892a787af0a84a103e98bd4",
       "file_count": 49,
       "declared_upstream": [
         "https://github.com/KhronosGroup/KTX-Software"
       ],
       "declared_version": [
-        "4.4.2 (4d6fc70eaf62ad0558e63e8d97eb9766118327a6, 2025)"
+        "git after 4.4.2 (186a0b4a3a02f4c3606344f83c4e246033799a63, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
           "path": "egp-engine/thirdparty/libktx/patches/0001-external-basisu.patch",
-          "sha256": "78e0b01def8660cd0ac205528e3a211a701b38d402d3f9cdc26bc67275790034"
+          "sha256": "998a393a232d94fef3afa10dc482fc4074750c4d70bee052d91ea55776828d6c"
         },
         {
           "path": "egp-engine/thirdparty/libktx/patches/0002-disable-astc-block-ext.patch",
           "sha256": "d333bde178eba6229baed3ddfb062d0db9c3ae5adeb24b011e526c0117068ec1"
-        },
-        {
-          "path": "egp-engine/thirdparty/libktx/patches/0003-basisu-1.60.patch",
-          "sha256": "d2d1b6ffd325172a8373638f9babcc330bdc4c7f093de43bb6d913ef475cac6e"
         },
         {
           "path": "egp-engine/thirdparty/libktx/patches/0004-printdfd-identical-branches.patch",
@@ -975,10 +949,14 @@
         },
         {
           "path": "egp-engine/thirdparty/libktx/patches/0005-remove-warning-silencers.patch",
-          "sha256": "e6a71b99bc7d63a5d10b7ff5c9603fd51d74ecda7a9abdb267f1a48e3de34bc9"
+          "sha256": "1f2b5cfd76d0b78426060ac3f9a8ae7524e89bfdf93311987ec547446e2a6192"
+        },
+        {
+          "path": "egp-engine/thirdparty/libktx/patches/0006-vendored-source-layout.patch",
+          "sha256": "2f5aadc832e1949e6eba840a45d8ac24c83bfe3d5cae7bd02e1d9329ca079ebf"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-external-basisu.patch` ([GH-76572](https://github.com/godotengine/godot/pull/76572))\n- `0002-disable-astc-block-ext.patch` ([GH-76572](https://github.com/godotengine/godot/pull/76572))\n- `0003-basisu-1.60.patch` ([GH-103968](https://github.com/godotengine/godot/pull/103968))\n- `0004-printdfd-identical-branches.patch` (EGP: GCC warning set, see the commit)\n- `0005-remove-warning-silencers.patch` (EGP: removes the GCC fallthrough/-Wextra pragmas (uthash `HASH_JEN` marks its fall-throughs with `UTHASH_FALLTHROUGH`) and the `_CRT_SECURE_NO_WARNINGS` defines; KTX1 orientation parsing uses `sscanf_s` under MSVC, see the commit)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-external-basisu.patch` ([GH-76572](https://github.com/godotengine/godot/pull/76572))\n- `0002-disable-astc-block-ext.patch` ([GH-76572](https://github.com/godotengine/godot/pull/76572))\n- `0004-printdfd-identical-branches.patch` (EGP: GCC warning set, see the commit)\n- `0005-remove-warning-silencers.patch` (EGP: removes the GCC fallthrough/-Wextra pragmas (uthash `HASH_JEN` marks its fall-throughs with `UTHASH_FALLTHROUGH`) and the `_CRT_SECURE_NO_WARNINGS` defines; KTX1 orientation parsing uses `sscanf_s` under MSVC, see the commit)\n- `0006-vendored-source-layout.patch` (EGP: adjusts the dfdutils include for the retained flat source layout)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -986,13 +964,13 @@
       "id": "engine-libogg",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/libogg",
-      "source_sha256": "7f21083229023e6876efc92ae3113f03fbc1907cb7b3a136a64aee13bc865653",
+      "source_sha256": "b7340d63bb69fa3d3b462de85de2560d8cf6b728b271b2afcec309b29e50b8bd",
       "file_count": 7,
       "declared_upstream": [
         "https://github.com/xiph/ogg"
       ],
       "declared_version": [
-        "1.3.6 (be05b13e98b048f0b5a0f5fa8ce514d56db5f822, 2025)"
+        "1.3.6 development snapshot (06a5e0262cdc28aa4ae6797627a783b5010440f0, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -1005,13 +983,13 @@
       "id": "engine-libpng",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/libpng",
-      "source_sha256": "41602a2b8bee8eba85ab8491f9d5ee3b03c3897bb7e978004e6f751e877f3229",
+      "source_sha256": "08bc15e3d946e7d3f1c60f09554d104c14dcb96190c8b242c73c88978211d0a9",
       "file_count": 34,
       "declared_upstream": [
         "https://github.com/pnggroup/libpng"
       ],
       "declared_version": [
-        "1.6.59 (cd952f49f95bb27154ae77dbb103032d95f6e580, 2026)"
+        "1.6.60.git (ee7100989ae8d66b35ba400ee489d9cfb8d72dc2, master)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -1022,7 +1000,7 @@
         },
         {
           "path": "egp-engine/thirdparty/libpng/patches/0002-msvc-warning-set.patch",
-          "sha256": "d122f527e342095d6b8c6710a970d117a9dd9bc11d00d90bb8d0121ea4ef55a2"
+          "sha256": "c82786276d91170697f3a0981f82af365c01d32c54a7221b1d6737c160a467a9"
         }
       ],
       "patch_notes": "Patches:\n\n- `0001-plte-identical-branches.patch` (EGP: GCC warning set, see the commit)\n- `0002-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n",
@@ -1033,13 +1011,13 @@
       "id": "engine-libtheora",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/libtheora",
-      "source_sha256": "ea0fef535e1d108c25069ba51027cae6713c821c1f083b37afaefa08f6751a28",
+      "source_sha256": "d3315abedcdbcf6aba7ebc38d0838bc440f2c2b59308733b59bc3cf0d96a5b00",
       "file_count": 89,
       "declared_upstream": [
         "https://github.com/xiph/theora"
       ],
       "declared_version": [
-        "1.2.0 (8e4808736e9c181b971306cc3f05df9e61354004, 2025)"
+        "1.2.0 development snapshot (28fd5ec77f0ad0e07a371cef1047828116f6bd8a, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -1085,24 +1063,24 @@
       "id": "engine-libvorbis",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/libvorbis",
-      "source_sha256": "889ef51d07034fd18ea399ac522e8f6da72c220bf8b3986217172cec89264b4e",
+      "source_sha256": "d42a1a1ff599275f71580032f704a562ef3d26a49c96f9c03f9ea1c408656da4",
       "file_count": 77,
       "declared_upstream": [
         "https://github.com/xiph/vorbis"
       ],
       "declared_version": [
-        "1.3.7 (0657aee69dec8508a0011f47f3b69d7538e9d262, 2020)"
+        "1.3.7 development snapshot (1b75110b5a2754ba1931d82dd83cb822b266a21d, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
           "path": "egp-engine/thirdparty/libvorbis/patches/0001-warning-set.patch",
-          "sha256": "fca72b18475bebd57e722e649d9b1f982a347f41ea39a2924a54256067e4f516"
+          "sha256": "d3e59558dddf6ab11205194b851283a5770bfef6ea7a6f0dadcb466c2a332288"
         },
         {
           "path": "egp-engine/thirdparty/libvorbis/patches/0002-warning-set.patch",
-          "sha256": "915f1bf5b02527b1ff6e9c65b9f6c413cc64eb28d3a7d77a06cb5bbddfff45cc"
+          "sha256": "e0348c2e03ae77038995ab4d76f7075f957e96e42c09c67715267060f601d605"
         },
         {
           "path": "egp-engine/thirdparty/libvorbis/patches/0003-granule-trim-int64.patch",
@@ -1118,7 +1096,7 @@
         },
         {
           "path": "egp-engine/thirdparty/libvorbis/patches/0006-msvc-warning-set.patch",
-          "sha256": "3dd63e71d6ae9a0234947f26a4885498b187f616abff5cd382ca05c8e775ce14"
+          "sha256": "843e814015ddb3f811e58174d886aaa0026c7d7f88b901415c1de0f2a1a6ec93"
         }
       ],
       "patch_notes": "Patches:\n\n- `0001-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0002-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0003-granule-trim-int64.patch` (EGP: real bug found by MSVC /W4, see the commit)\n- `0004-fseek-64-bit-on-windows.patch` (EGP: real bug found by MSVC /W4: 64-bit seeks in the stdio callbacks on Windows. Files over 2 GB still do not open through ov_open/ov_fopen there, because the public tell_func returns long. EGP does not use vorbisfile)\n- `0005-refuse-oversized-comment.patch` (EGP: real bug found by MSVC /W4, see the commit)\n- `0006-msvc-warning-set.patch` (EGP: MSVC /W4 warning set, see the commit)\n\n",
@@ -1129,32 +1107,24 @@
       "id": "engine-libwebp",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/libwebp",
-      "source_sha256": "b4f9c091ccf62449e83802042f7c0a13c99c79e8f457f48142560217377ae5df",
+      "source_sha256": "f3385b553ccfdc5184b2637adc16aebc96b15119aeb05e7226591f8ecdcf30d0",
       "file_count": 185,
       "declared_upstream": [
         "https://chromium.googlesource.com/webm/libwebp/"
       ],
       "declared_version": [
-        "1.6.0 (4fa21912338357f89e4fd51cf2368325b59e9bd9, 2025)"
+        "1.6.0 development snapshot, SharpYUV 0.4.2 (7dbad401961690e1803006f638add386ac38e6c4, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
           "path": "egp-engine/thirdparty/libwebp/patches/0001-msvc-node-debug-rename.patch",
-          "sha256": "986d69ec10e9c62c21405945906c192025f048c00115e12ce626d28efba52da1"
+          "sha256": "4afb9fbc9cf6093e0d5074a4de736a623215c354fe4aabca841afa29d23d79f8"
         },
         {
           "path": "egp-engine/thirdparty/libwebp/patches/0002-msvc-arm64-fpstrict.patch",
-          "sha256": "c490ce056553b6d53bd7c813a70a973cac91497d7f7bda9b8a4c3d673c9812e6"
-        },
-        {
-          "path": "egp-engine/thirdparty/libwebp/patches/0003-clang-cl-sse2-sse41-avx2.patch",
-          "sha256": "245dd744f1d02cb2c114199267a071d5a442c6959d812ab043c4ae68e8d6f6bd"
-        },
-        {
-          "path": "egp-engine/thirdparty/libwebp/patches/0004-emscripten-cppdefine.patch",
-          "sha256": "d06ad64d6441927339c2988201fef7b3ed53490b591fbaff58e4eb4c399a63bf"
+          "sha256": "83aba938fcaa45cf414cb40301f40c9e1e07ee2584ca93bf2394cd013d3694dc"
         },
         {
           "path": "egp-engine/thirdparty/libwebp/patches/0005-warning-set.patch",
@@ -1162,10 +1132,10 @@
         },
         {
           "path": "egp-engine/thirdparty/libwebp/patches/0006-msvc-warning-set.patch",
-          "sha256": "320e4a182076908008d85995243ba4a10a1e1254a6143dd65b7f472635347e19"
+          "sha256": "feeac5c9d6edc27ffbd44d22bd2e2468178fcedd20ee7011f3b10f175710a4a1"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-msvc-node-debug-rename.patch` ([GH-75769](https://github.com/godotengine/godot/pull/75769))\n- `0002-msvc-arm64-fpstrict.patch` ([GH-94655](https://github.com/godotengine/godot/pull/94655))\n- `0003-clang-cl-sse2-sse41-avx2.patch` ([GH-92316](https://github.com/godotengine/godot/pull/92316))\n- `0004-emscripten-cppdefine.patch` ([GH-122412](https://github.com/godotengine/godot/pull/122412))\n- `0005-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0006-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-msvc-node-debug-rename.patch` ([GH-75769](https://github.com/godotengine/godot/pull/75769))\n- `0002-msvc-arm64-fpstrict.patch` ([GH-94655](https://github.com/godotengine/godot/pull/94655))\n- `0005-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0006-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -1173,20 +1143,16 @@
       "id": "engine-linuxbsd_headers",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/linuxbsd_headers",
-      "source_sha256": "6d3006bbee5e7a981e70ab9ec3c3c15facd393609f7ada47ad8f0d0d6bd63731",
-      "file_count": 142,
+      "source_sha256": "420a18b6818ed599d2924939fc21fafca97a1608066c02906b2fb67bca5917bc",
+      "file_count": 145,
       "declared_upstream": [],
       "declared_version": [],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
-          "path": "egp-engine/thirdparty/linuxbsd_headers/alsa/patches/0001-musl-standard-poll.patch",
-          "sha256": "03adfd99db5c765558a59ec423d12d900cbb4161c3267ac706aaff8e73546a1e"
-        },
-        {
           "path": "egp-engine/thirdparty/linuxbsd_headers/alsa/patches/0002-freebsd-sys-endian.patch",
-          "sha256": "fed205b3a24237f62319e57d88f8d69d513680734c148d11cb59672f4246cec1"
+          "sha256": "6a5164ec27e46bba41ac382e4c2d873cdb0006e77b5db846de06047997487639"
         }
       ],
       "patch_notes": "",
@@ -1197,83 +1163,23 @@
       "id": "engine-manifold",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/manifold",
-      "source_sha256": "fc81287643a08044c9f1bb62b9691e55ad5ac2e695861568d1442aa807bc7663",
-      "file_count": 64,
+      "source_sha256": "ecf0a652b68cf628154e858d0bf6d3949b501b44ac57f370bec10f14569e2eee",
+      "file_count": 59,
       "declared_upstream": [
         "https://github.com/elalish/manifold"
       ],
       "declared_version": [
-        "3.5.2 (11235e6b8ebea2dbed8aec4285685aafd3d95667, 2026)"
+        "4.1.0-alpha.0 (0f6bf5200da9ead9f194d1dd2042d76df1dded94, master)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
-          "path": "egp-engine/thirdparty/manifold/patches/0001-missing-include.patch",
-          "sha256": "e51cd7061d8390eb7551fb2c475b7cac438fe0c660cf4cb7bf50c74752311af9"
-        },
-        {
-          "path": "egp-engine/thirdparty/manifold/patches/0002-unused-parameters.patch",
-          "sha256": "d0f4bcedc7acc46364f1bfec79daab2f1da132671fce9523da16893b60973573"
-        },
-        {
-          "path": "egp-engine/thirdparty/manifold/patches/0003-warning-set.patch",
-          "sha256": "e586f7a2aa5ff5c0f4d72d05f75b670b7203c66716ee21504d04990d007b838c"
-        },
-        {
-          "path": "egp-engine/thirdparty/manifold/patches/0004-meshgl64-index-width.patch",
-          "sha256": "af4e1d93f0bf613be68d9be25ed5aa623d39bc1a1ddccac0bb1f0d6769c58b61"
-        },
-        {
-          "path": "egp-engine/thirdparty/manifold/patches/0005-msvc-warning-set.patch",
-          "sha256": "462a55094d0172ca9adb8e606a9335da6abfc8c3494184cf6e8edf3f617998e6"
-        },
-        {
-          "path": "egp-engine/thirdparty/manifold/patches/0006-index-range-checks.patch",
-          "sha256": "f5f9a367e3e5adf034705acc269f3de9253ad9ab625f518155980ffc501886fc"
-        },
-        {
-          "path": "egp-engine/thirdparty/manifold/patches/0007-property-buffer-size.patch",
-          "sha256": "5711d590af5da4baae324c68ba8f82bb015e71fe7081f49c195e63b0394dadc5"
-        },
-        {
-          "path": "egp-engine/thirdparty/manifold/patches/0008-compose-total-overflow.patch",
-          "sha256": "4d1658f1ce86fe7e9a4d548d82b298b1ad60119136668622447911abafad0191"
-        },
-        {
-          "path": "egp-engine/thirdparty/manifold/patches/0009-merge-invalid-input.patch",
-          "sha256": "628cf18d32dc07efcfad81a23f094bbca8e3502f3fa0ace14b28c30acec9abf5"
-        },
-        {
-          "path": "egp-engine/thirdparty/manifold/patches/0010-numprop-zero.patch",
-          "sha256": "cc0423b565226b60576f42d667a6e9a0737c25c1343072e1402f40bfab5e9c69"
-        },
-        {
-          "path": "egp-engine/thirdparty/manifold/patches/0011-mesh-id-offset.patch",
-          "sha256": "12945144d5aa9b4e84e9ee0cdd4bbe366d2494a76d667f94757baaeee4f897b8"
-        },
-        {
-          "path": "egp-engine/thirdparty/manifold/patches/0012-c-style-casts.patch",
-          "sha256": "386d13378d24ade70e8866b5386c88fb889fee579b8f19a6e0a3c07d1eb514c2"
-        },
-        {
-          "path": "egp-engine/thirdparty/manifold/patches/0013-mesh-id-transform-key.patch",
-          "sha256": "1e227bec161af2e8e8ffdd6c0ade8da5f31360b343400d49307f1bb868095ac1"
-        },
-        {
-          "path": "egp-engine/thirdparty/manifold/patches/0014-merge-doc-empty-mesh.patch",
-          "sha256": "46677d2fa77d62a797358c735bfb41e27c0024ec36a99fd7d405709dd7afba15"
-        },
-        {
-          "path": "egp-engine/thirdparty/manifold/patches/0015-merge-doc-no-whole-vertex.patch",
-          "sha256": "5917082703850f1c775429da50a5398d563fecdd3b96cba8f021c56122ec206b"
-        },
-        {
-          "path": "egp-engine/thirdparty/manifold/patches/0016-msvc-w5d.patch",
-          "sha256": "218035fba5da9b6f6c9874b28f43fa6544e96631ea745b2568c01770c30096a7"
+          "path": "egp-engine/thirdparty/manifold/patches/0001-egp-manifold.patch",
+          "sha256": "fbbad7a1b1cd6b5da4f09f25ac75f6354a295b3a1b08dd77cd263ec30dbaa83c"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-missing-include.patch` ([GH-120018](https://github.com/godotengine/godot/pull/120018))\n- `0002-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0003-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0004-meshgl64-index-width.patch` (EGP: bug fix, see the commit)\n- `0005-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0006-index-range-checks.patch` (EGP: index and ID range checks, see the commit)\n- `0007-property-buffer-size.patch` (EGP: bug fix, see the commit)\n- `0008-compose-total-overflow.patch` (EGP: bug fix, see the commit)\n- `0009-merge-invalid-input.patch` (EGP: bug fix, see the commit)\n- `0010-numprop-zero.patch` (EGP: bug fix, see the commit)\n- `0011-mesh-id-offset.patch` (EGP: bug fix, see the commit)\n- `0012-c-style-casts.patch` (EGP: C-style casts, see the commit)\n- `0013-mesh-id-transform-key.patch` (EGP: bug fix, see the commit)\n- `0014-merge-doc-empty-mesh.patch` (EGP: Merge documentation, see the commit)\n- `0015-merge-doc-no-whole-vertex.patch` (EGP: Merge documentation, see the commit)\n- `0016-msvc-w5d.patch` (EGP: MSVC warning set (W5d), see the commit)\n\n",
+      "patch_notes": "",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -1281,13 +1187,13 @@
       "id": "engine-mbedtls",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/mbedtls",
-      "source_sha256": "eef230dafde3e9e620d392c90dd2293bea68355f6db329c75dfee8f81cc0eff7",
+      "source_sha256": "e91a36a01eb72781dd65a3a4a1fe1ff3aa7559319f1c704174930f677730e844",
       "file_count": 293,
       "declared_upstream": [
         "https://github.com/Mbed-TLS/mbedtls"
       ],
       "declared_version": [
-        "4.1.2 (8808d31cdffb1a2c82645a531a96a0f26dd3e8c3, 2026)"
+        "4.1.2 maintenance snapshot (1ecd682e5f6f10fa12edd9d8c076d181c3b3f4c9, mbedtls-4.1)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -1325,13 +1231,13 @@
       "id": "engine-meshoptimizer",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/meshoptimizer",
-      "source_sha256": "9bb583da75c35f2459cf5db643bd34d3c887bebd6a6ea47fcb8b530479dfdf10",
+      "source_sha256": "ca8b84ebbfbfc79a1525e86bd109119bbdd8195fce813ba7d78ca4ef94efe140",
       "file_count": 23,
       "declared_upstream": [
         "https://github.com/zeux/meshoptimizer"
       ],
       "declared_version": [
-        "1.3 (9e1f07b159d3cb777f1c67ed31fc11fd117986f4, 2026)"
+        "1.3 (67a14bf4845963b35b67f857234ab3baf62260d9, master)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -1344,13 +1250,13 @@
       "id": "engine-minizip",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/minizip",
-      "source_sha256": "08b57b8d46242494f7a0a3da84f5b31f8c5d30c75baa5b3417dd95aa5cc1ab53",
+      "source_sha256": "2d16fc663a94d238f65048c706a80143544a989aeb498377f6f695563bfc76b0",
       "file_count": 13,
       "declared_upstream": [
         "https://github.com/madler/zlib"
       ],
       "declared_version": [
-        "1.3.2 (da607da739fa6047df13e66a2af6b8bec7c2a498, 2026)"
+        "1.1 (64-bit) from zlib 1.4 (99623ef7097352da7993ba614161fd6a311e046e, master)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -1376,7 +1282,7 @@
       "id": "engine-misc",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/misc",
-      "source_sha256": "54bfc06dcb18f41fe09c834e4476997cf0bc03d65f70c83e4eeef343f882c139",
+      "source_sha256": "8f44e213c0d3c55070667abe711180ec4ed60c2d086a730d427164737cf3b73d",
       "file_count": 32,
       "declared_upstream": [],
       "declared_version": [],
@@ -1385,15 +1291,15 @@
       "patches": [
         {
           "path": "egp-engine/thirdparty/misc/patches/0001-unused-parameters.patch",
-          "sha256": "82c6645d0874af9e29014e2adfff8e80bd12d1c286500a695c75b80b14bb9c7a"
+          "sha256": "148d5de21d6e7d7b8dea3b54bc5592237960595d3398cba9a2cd13a6afa50a79"
         },
         {
           "path": "egp-engine/thirdparty/misc/patches/0002-warning-set.patch",
-          "sha256": "f01ed3d67097ecc4517580905f05de05743df3edc7815ef0886a9575629c53f3"
+          "sha256": "e6cd93d4cbf6f27b3e0ad8fbce1278112fd0568db94edbee61560ea0b3e7b4a9"
         },
         {
           "path": "egp-engine/thirdparty/misc/patches/0003-msvc-warning-set.patch",
-          "sha256": "1f92cd111c79a9a4e2787ba1325ce86ee152155180683c36c1a6e7ac31d56f2d"
+          "sha256": "713a0e787789b79f98fc6b090cbeabfdcaf5a2648f390eead14e4fdaeb618642"
         },
         {
           "path": "egp-engine/thirdparty/misc/patches/FastNoiseLite-0001-namespace-warnings.patch",
@@ -1413,11 +1319,11 @@
         },
         {
           "path": "egp-engine/thirdparty/misc/patches/polypartition-0001-godot-types.patch",
-          "sha256": "d7db889a0dfa0a8953c1dae6a960203bb51b5a1a571f810d41d4e473d96b52c3"
+          "sha256": "1b26d1e634076d7a214659cbbe580daf98586d9313113bbf68efb3f7b33df5db"
         },
         {
           "path": "egp-engine/thirdparty/misc/patches/polypartition-0002-shadow-warning.patch",
-          "sha256": "81826d5467ca2cae4d237954b2f6a64f74232d452488bd2020e3404eed30baac"
+          "sha256": "5e50b5eb6be1341c796b07f9a1de1c1567e141222b75344f9d66d998dfd135c2"
         },
         {
           "path": "egp-engine/thirdparty/misc/patches/smaz-0001-write-string-warning.patch",
@@ -1428,7 +1334,7 @@
           "sha256": "1a53071e4c58dcc68e6923624171786456fa156bec1b18a097d8d2be8df7f863"
         }
       ],
-      "patch_notes": "Patches:\n    - `FastNoiseLite-0001-namespace-warnings.patch` ([GH-88526](https://github.com/godotengine/godot/pull/88526))\n    - `FastNoiseLite-0002-wrapping-prime-steps.patch` (EGP: removes 0001's GCC `-Waggressive-loop-optimizations` pragma and fixes its cause: FastNoiseLite's hashing overflows `int` by design, which is undefined behaviour for signed arithmetic. Every such step now goes through `WrapAdd`, `WrapSub`, `WrapMul` and `WrapShl`, which compute in `unsigned int` and convert back: the hash multiplies and shift, the coordinate priming and prime offsets in every noise type and the domain warp, and the fractal seed steps. The engine is C++17, where that conversion is implementation-defined; GCC and MSVC define it as modulo 2^32, so the noise is unchanged)\n- `ok_color.h`\n  * Upstream: https://github.com/bottosson/bottosson.github.io/blob/master/misc/ok_color.h\n  * Version: git (7561fbab5c8b982020ed212aebb0b8620c44b228, 2025)\n  * License: MIT\n  * Patches:\n    - `ok_color-0001-godot-changes.patch` ([GH-59786](https://github.com/godotengine/godot/pull/59786), [GH-77036](https://github.com/godotengine/godot/pull/77036))\n    - `ok_color-0002-srgb_to_okhsl_precision.patch` ([GH-104112](https://github.com/godotengine/godot/pull/104112))\n- `ok_color_shader.h`\n  * https://www.shadertoy.com/view/7sK3D1\n  * Version: 2021-09-13\n  * License: MIT\n- `pcg.{cpp,h}`\n  * Upstream: https://www.pcg-random.org/download.html (minimal C implementation)\n    and https://github.com/imneme/pcg-c-basic\n  * Version: git (bc39cd76ac3d541e618606bcc6e1e5ba5e5e6aa3, 2014)\n  * License: Apache 2.0\n  * Modifications: `pcg32_random_r` from the minimal C implementation, `pcg32_srandom_r`\n    and `pcg32_boundedrand_r` from `pcg_basic.c`, Godot-specific header guard and includes.\n- `polypartition.{cpp,h}`\n  * Upstream: https://github.com/ivanfratric/polypartition\n  * Version: git (7bdffb428b2b19ad1c43aa44c714dcc104177e84, 2021)\n  * License: MIT\n  * Patches:\n    - `polypartition-0001-godot-types.patch` (2185c018f)\n    - `polypartition-0002-shadow-warning.patch` ([GH-66808](https://github.com/godotengine/godot/pull/66808))\n- `qoa.{c,h}`\n  * Upstream: https://github.com/phoboslab/qoa\n  * Version: git (1bf9bc04673df55dc554021b768006836f69d53a, 2026)\n  * License: MIT\n  * Modifications: Added implementation through `qoa.c`.\n- `r128.{c,h}`\n  * Upstream: https://github.com/fahickman/r128\n  * Version: 1.6.3 (ce167b04a5935846181f7f4fc31a961561b18a79, 2026)\n  * License: Public Domain or Unlicense\n  * Modifications: Added implementation through `r128.c`.\n- `smaz.{c,h}`\n  * Upstream: https://github.com/antirez/smaz\n  * Version: git (2f625846a775501fb69456567409a8b12f10ea25, 2012)\n  * License: BSD-3-Clause\n  * Modifications: License included in header.\n  * Patches:\n    - `smaz-0001-write-string-warning.patch` ([GH-8572](https://github.com/godotengine/godot/pull/8572))\n    - `smaz-0002-decompress-input-bounds.patch` ([GH-124701](https://github.com/godotengine/godot/pull/124701))\n- `smolv.{cpp,h}`\n  * Upstream: https://github.com/aras-p/smol-v\n  * Version: git (9dd54c379ac29fa148cb1b829bb939ba7381d8f4, 2024)\n  * License: Public Domain or MIT\n- `stb_rect_pack.h`\n  * Upstream: https://github.com/nothings/stb\n  * Version: 1.01 (d14d46f6b44456eb88beac58cba833a4135d4c89, 2026)\n  * License: Public Domain or Unlicense or MIT\n- `yuv2rgb.h`\n  * Upstream: http://wss.co.uk/pinknoise/yuv2rgb/ (`yuv2rgb003.zip`)\n  * Version: 003 (2011)\n  * License: BSD\n  * Modifications: Table from `yuv2rgb16tab.c` and C implementations from\n    `yuv4*rgb8888c.c` combined in a single header, with byte-wise pixel stores.\n\nPatches:\n\n- `0001-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0002-warning-set.patch` (EGP: GCC warning set: const string tables, fall-through marks, shadowing; see the commit)\n- `0003-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n",
+      "patch_notes": "Patches:\n    - `FastNoiseLite-0001-namespace-warnings.patch` ([GH-88526](https://github.com/godotengine/godot/pull/88526))\n    - `FastNoiseLite-0002-wrapping-prime-steps.patch` (EGP: removes 0001's GCC `-Waggressive-loop-optimizations` pragma and fixes its cause: FastNoiseLite's hashing overflows `int` by design, which is undefined behaviour for signed arithmetic. Every such step now goes through `WrapAdd`, `WrapSub`, `WrapMul` and `WrapShl`, which compute in `unsigned int` and convert back: the hash multiplies and shift, the coordinate priming and prime offsets in every noise type and the domain warp, and the fractal seed steps. The engine is C++17, where that conversion is implementation-defined; GCC and MSVC define it as modulo 2^32, so the noise is unchanged)\n- `ok_color.h`\n  * Upstream: https://github.com/bottosson/bottosson.github.io/blob/master/misc/ok_color.h\n  * Version: git (7561fbab5c8b982020ed212aebb0b8620c44b228, 2025)\n  * License: MIT\n  * Patches:\n    - `ok_color-0001-godot-changes.patch` ([GH-59786](https://github.com/godotengine/godot/pull/59786), [GH-77036](https://github.com/godotengine/godot/pull/77036))\n    - `ok_color-0002-srgb_to_okhsl_precision.patch` ([GH-104112](https://github.com/godotengine/godot/pull/104112))\n- `ok_color_shader.h`\n  * https://www.shadertoy.com/view/7sK3D1\n  * Version: 2021-09-13\n  * License: MIT\n- `pcg.{cpp,h}`\n  * Upstream: https://www.pcg-random.org/download.html (minimal C implementation)\n    and https://github.com/imneme/pcg-c-basic\n  * Version: git (bc39cd76ac3d541e618606bcc6e1e5ba5e5e6aa3, 2014)\n  * License: Apache 2.0\n  * Modifications: `pcg32_random_r` from the minimal C implementation, `pcg32_srandom_r`\n    and `pcg32_boundedrand_r` from `pcg_basic.c`, Godot-specific header guard and includes.\n- `polypartition.{cpp,h}`\n  * Upstream: https://github.com/ivanfratric/polypartition\n  * Version: git (b000a4a2a72b46e1305fb6e95b080448d7c12049, master)\n  * License: MIT\n  * Patches:\n    - `polypartition-0001-godot-types.patch` (2185c018f, keeps Godot point and container types, the configured square root, and safe copy assignment)\n    - `polypartition-0002-shadow-warning.patch` ([GH-66808](https://github.com/godotengine/godot/pull/66808))\n- `qoa.{c,h}`\n  * Upstream: https://github.com/phoboslab/qoa\n  * Version: git (e01e0657aa2759c920c13515b98aec67c712168a, master)\n  * License: MIT\n  * Modifications: Added implementation through `qoa.c` with `QOA_NO_STDIO`.\n- `r128.{c,h}`\n  * Upstream: https://github.com/fahickman/r128\n  * Version: 1.6.4 (4d01317f4d7bb8dfc08a0acd3379a7c06cffcf54, main)\n  * License: Public Domain or Unlicense\n  * Modifications: Added implementation through `r128.c`.\n- `smaz.{c,h}`\n  * Upstream: https://github.com/antirez/smaz\n  * Version: git (2f625846a775501fb69456567409a8b12f10ea25, 2012)\n  * License: BSD-3-Clause\n  * Modifications: License included in header.\n  * Patches:\n    - `smaz-0001-write-string-warning.patch` ([GH-8572](https://github.com/godotengine/godot/pull/8572))\n    - `smaz-0002-decompress-input-bounds.patch` ([GH-124701](https://github.com/godotengine/godot/pull/124701))\n- `smolv.{cpp,h}`\n  * Upstream: https://github.com/aras-p/smol-v\n  * Version: git (6303e979b59153ee7007fd14e06d3fed8687b64c, main)\n  * License: Public Domain or MIT\n- `stb_rect_pack.h`\n  * Upstream: https://github.com/nothings/stb\n  * Version: 1.02 (21866938dc8288aec83f31bb02e655a0d3847cd7, master)\n  * License: Public Domain or Unlicense or MIT\n- `yuv2rgb.h`\n  * Upstream: http://wss.co.uk/pinknoise/yuv2rgb/ (`yuv2rgb003.zip`)\n  * Version: 003 (2011)\n  * License: BSD\n  * Modifications: Table from `yuv2rgb16tab.c` and C implementations from\n    `yuv4*rgb8888c.c` combined in a single header, with byte-wise pixel stores.\n\nPatches:\n\n- `0001-unused-parameters.patch` (EGP: GCC warning set, including SMOL-V)\n- `0002-warning-set.patch` (EGP: GCC warning set: const string tables, fallthrough annotations, and shadowing)\n- `0003-msvc-warning-set.patch` (EGP: MSVC warning set, including FastLZ alignment-safe loads and copies, bounded casts, and preservation of short literal blocks. The rebased patch also normalizes two QOA whitespace lines.)\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -1436,13 +1342,13 @@
       "id": "engine-msdfgen",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/msdfgen",
-      "source_sha256": "ba8ef99c05c08ddf4cdda275ac3c8ea5d76a5305c20c08645f5251a1d70a19af",
+      "source_sha256": "bafbb5049abdd3bc98cf74f7cee337b6f05db111d34c72fa484bfcfd5d64eaec",
       "file_count": 60,
       "declared_upstream": [
         "https://github.com/Chlumsky/msdfgen"
       ],
       "declared_version": [
-        "1.13 (1874bcf7d9624ccc85b4bc9a85d78116f690f35b, 2025)"
+        "1.13.1 (231498ffac0961fb444197c438363e5364aba200, master)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -1453,11 +1359,11 @@
         },
         {
           "path": "egp-engine/thirdparty/msdfgen/patches/0002-unused-parameters.patch",
-          "sha256": "edc013e3b33eefdc410e5f0d531f86d1bf7e0bf9c4ca45ebff03aef0c864bb21"
+          "sha256": "951cb6775fbddedaffdc354ac83508809aafc140a2a7c37bb888fd27c7ebf36e"
         },
         {
           "path": "egp-engine/thirdparty/msdfgen/patches/0003-warning-set.patch",
-          "sha256": "a97b66a340d30c8cbc91a20caad42a32834905abbb5873f4585fb62e9d60f747"
+          "sha256": "375272b75ac0adffde55f12c5fdec0c93fb0c6238c5c45545cc73c22bcb05e34"
         },
         {
           "path": "egp-engine/thirdparty/msdfgen/patches/0004-msvc-warning-set.patch",
@@ -1482,7 +1388,7 @@
         "https://github.com/KhronosGroup/OpenXR-SDK"
       ],
       "declared_version": [
-        "1.1.65 (24a1f2b92d212501a2b1b8d30ffd53abf55fcfa8, 2026)"
+        "1.1.65 (85a39376e484b31e36e5dc54f956715fd2b10596, main, retained files byte-identical to the prior pin)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -1504,20 +1410,20 @@
       "id": "engine-pcre2",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/pcre2",
-      "source_sha256": "8dba94f43739f66a0990bf3c28909c52a2f8bfd0fc75cbfe03bbb24648be1081",
+      "source_sha256": "2f154b58ddfaf9dff1ecb5e3e1945a5a7889e80d8fa369d1bc16d25872dc1b85",
       "file_count": 80,
       "declared_upstream": [
         "https://github.com/PCRE2Project/pcre2"
       ],
       "declared_version": [
-        "10.49 (6f9d7c1373262c541324a16a358785b33ef116cf, 2026)"
+        "10.51-DEV (4f51bb7a506f8e2c7b89cfe08a8c07c832f5ad50, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
           "path": "egp-engine/thirdparty/pcre2/patches/0001-msvc-warning-set.patch",
-          "sha256": "4c5081b6fb3ecf65b8c58f895e4f5ab02cee06e0cdab034f029f055576a61058"
+          "sha256": "0f7c912e4445358be56638a22e15c111fa4cbef53bab4ddd7506bf01c0cf5f82"
         }
       ],
       "patch_notes": "Patches:\n\n- `0001-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n\n",
@@ -1528,8 +1434,8 @@
       "id": "engine-re-spirv",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/re-spirv",
-      "source_sha256": "45bce09b109cdfbc12ffabb32491454930a601051d81805435c453e048877e08",
-      "file_count": 5,
+      "source_sha256": "e38b9f8c350445fc8eb28bb58d332b5eff8940b96a4777b99da6d8bfd41856f2",
+      "file_count": 6,
       "declared_upstream": [
         "https://github.com/renderbag/re-spirv"
       ],
@@ -1546,9 +1452,13 @@
         {
           "path": "egp-engine/thirdparty/re-spirv/patches/0002-msvc-warning-set.patch",
           "sha256": "a778c4e085f4f96423c646af69a0228b5bd3c21bb5122b6fe443e76322486cd8"
+        },
+        {
+          "path": "egp-engine/thirdparty/re-spirv/patches/0003-source-extension.patch",
+          "sha256": "efa06d50464534c334e4eded6605403e4148c3bc8b074fb4d9cff00a4e097d72"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0002-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-warning-set.patch` (EGP: GCC warning set, see the commit)\n- `0002-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0003-source-extension.patch` handles source extension strings as debug metadata.\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -1556,13 +1466,13 @@
       "id": "engine-recastnavigation",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/recastnavigation",
-      "source_sha256": "2b420b5a0e2580470efed286ad3e0191be1263b46904086bcde3c0fb30d3c2a4",
+      "source_sha256": "c4e2aa068426e3d6116293e243822047554d9995d2de648aac92639f92a229fb",
       "file_count": 15,
       "declared_upstream": [
         "https://github.com/recastnavigation/recastnavigation"
       ],
       "declared_version": [
-        "1.6.0 (6dc1667f580357e8a2154c28b7867bea7e8ad3a7, 2023)"
+        "1.6.0 (9f4ce64458dfae86e1239c525ddc219c4e9e06f1, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -1575,25 +1485,25 @@
       "id": "engine-rvo2",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/rvo2",
-      "source_sha256": "ef7750351e7aa805c3f34ab82773ed4f4ba41a55fafd9c2140efd20a5a3fdf6b",
-      "file_count": 20,
+      "source_sha256": "b73c49fd1f335974a45724b771bf397c5f6cf1c83a9a118c835041dfeb18face",
+      "file_count": 26,
       "declared_upstream": [
         "https://github.com/snape/RVO2",
         "https://github.com/snape/RVO2-3D"
       ],
       "declared_version": [
-        "git (f7c5380235f6c9ac8d19cbf71fc94e2d4758b0a3, 2021)",
-        "git (bfc048670a4e85066e86a1f923d8ea92e3add3b2, 2021)"
+        "2.0.3+git (9f741bbed308086f835abc9c3d44c612798a9962, main)",
+        "1.1.0+git (c824c3ffb3737cda9a3a4b862fec1779ec799911, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
-          "path": "egp-engine/thirdparty/rvo2/patches/0001-agent3d-shadowing.patch",
-          "sha256": "70f01bb6c90071e0efa24ad05e88c525eb46807fffff6eb84ab8fc91375e1b7c"
+          "path": "egp-engine/thirdparty/rvo2/patches/0001-egp-navigation.patch",
+          "sha256": "4a6c3579f2860c5bf95f297de10cccb025dbd8026758dc97c53a91c4be847470"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-agent3d-shadowing.patch` (EGP: GCC warning set, see the commit)\n",
+      "patch_notes": "",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -1601,20 +1511,20 @@
       "id": "engine-sdl",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/sdl",
-      "source_sha256": "52c0e2dcc77c5f556bd6b1a3d239934d19a2ec340755d363ab009c4a87464794",
+      "source_sha256": "b76fecc734ac151d4b745e0c17cd880b6872996450e14c13156484829d5c4ded",
       "file_count": 338,
       "declared_upstream": [
         "https://github.com/libsdl-org/SDL"
       ],
       "declared_version": [
-        "3.4.20 (f00dc919ca35b9756316e86c4777392de442f9b2, 2026)"
+        "3.4.22 (4efb4a0d95e8187a77f2574d197e6843e483c5bf, release-3.4.22)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
           "path": "egp-engine/thirdparty/sdl/patches/0001-remove-unnecessary-subsystems.patch",
-          "sha256": "1105d7c41c2aa711bd32bd87dc3ecf248bfa2d38f6e6482df4cda9679cf938e1"
+          "sha256": "d38f81166f5360f3f4d64403c9668c804c73623ea42b5b93f37cb9aacfa0b3ea"
         },
         {
           "path": "egp-engine/thirdparty/sdl/patches/0002-fix-libudev-dbus.patch",
@@ -1658,7 +1568,7 @@
         },
         {
           "path": "egp-engine/thirdparty/sdl/patches/0012-warning-set-joystick-hidapi.patch",
-          "sha256": "d7705b8c033a67e453455f848d11020022f4b3bb010b8bbf12dae0a4704f0c91"
+          "sha256": "0476e0597a4cb7b8eedba349cab75f1e522c58ddae0cf4a12bed057ecaac5355"
         },
         {
           "path": "egp-engine/thirdparty/sdl/patches/0013-msvc-warning-set.patch",
@@ -1666,7 +1576,7 @@
         },
         {
           "path": "egp-engine/thirdparty/sdl/patches/0014-named-unused-parameters.patch",
-          "sha256": "b4e02aea0eb2181ff708ef113a0d2719353357fd25f5aa37294c1f216266c83b"
+          "sha256": "c52643eb4040ae3ad3bebbf67ea02c2f6944442e741290f3f76c7d3a01415b29"
         },
         {
           "path": "egp-engine/thirdparty/sdl/patches/0015-named-unused-parameters-rest.patch",
@@ -1708,13 +1618,13 @@
       "id": "engine-spirv-headers",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/spirv-headers",
-      "source_sha256": "30e4b6203b5ce3cf0bf1087b5dff3997f2a05c60761e9ecabcb3b651f4a9499f",
+      "source_sha256": "19629547915e802bfc96e130924254a3982b18996cbfb3daf5610ad124aa28b0",
       "file_count": 4,
       "declared_upstream": [
         "https://github.com/KhronosGroup/SPIRV-Headers"
       ],
       "declared_version": [
-        "vulkan-sdk-1.4.335.0 (b824a462d4256d720bebb40e78b9eb8f78bbb305, 2025)"
+        "SPIR-V 1.6, header revision 1 (ce4f29cd5a7b810166292fcf2bb0f7fb9918c60e, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -1727,13 +1637,13 @@
       "id": "engine-spirv-reflect",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/spirv-reflect",
-      "source_sha256": "5b6d647a97d8ffd2f35067a70ca5d755da0cf879390eb66bd617886029e2a8f0",
-      "file_count": 7,
+      "source_sha256": "1b13ddd447b850539db666dcbbec94b2b7a8236c5289f35741d5239fcc9d829d",
+      "file_count": 6,
       "declared_upstream": [
         "https://github.com/KhronosGroup/SPIRV-Reflect"
       ],
       "declared_version": [
-        "vulkan-sdk-1.4.335.0 (ef913b3ab3da1becca3cf46b15a10667c67bebe5, 2025)"
+        "git (add6af02277f4dbe88319e90612cdc1721bf9815, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -1747,15 +1657,11 @@
           "sha256": "bc26b25f4e1577df1113f6976502502eb33aa41cbc25acc33cf06e1d4ff73929"
         },
         {
-          "path": "egp-engine/thirdparty/spirv-reflect/patches/0003-findnode-id-lookup-table.patch",
-          "sha256": "f9dc33a29fe9b54c091a47de75141f9386b128010605238dc44fee092703a70c"
-        },
-        {
           "path": "egp-engine/thirdparty/spirv-reflect/patches/0004-member-count-before-calloc.patch",
           "sha256": "b8aff8f3d68a287fc6dbb3e0719d968650747011bb3a4f6d5d292c5306b47c28"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-zero-size-for-sc-sized-arrays.patch` ([GH-94985](https://github.com/godotengine/godot/pull/94985))\n- `0002-spirv-headers.patch` ([GH-111452](https://github.com/godotengine/godot/pull/111452))\n- `0003-findnode-id-lookup-table.patch` ([GH-121835](https://github.com/godotengine/godot/pull/121835))\n- `0004-member-count-before-calloc.patch` (EGP: GCC warning set, see the commit)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-zero-size-for-sc-sized-arrays.patch` ([GH-94985](https://github.com/godotengine/godot/pull/94985))\n- `0002-spirv-headers.patch` ([GH-111452](https://github.com/godotengine/godot/pull/111452))\n- `0004-member-count-before-calloc.patch` (EGP: GCC warning set, see the commit)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -1763,43 +1669,23 @@
       "id": "engine-thorvg",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/thorvg",
-      "source_sha256": "7c4a4751290950d34659dd1bfbf073f124fec12e0fa519dc4a44a9da98365126",
+      "source_sha256": "8ada94cd1d808df9a845485c6357c0ea0aeef74f92fe7925b4afdfd71dc2dbf1",
       "file_count": 90,
       "declared_upstream": [
         "https://github.com/thorvg/thorvg"
       ],
       "declared_version": [
-        "1.1.3 (589bc4120f2097fb1b135e552c2ef39f6581612b, 2026)"
+        "1.2.0 development snapshot (50714efbd91e8f9e973adb4468537ca3c616495b, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
-          "path": "egp-engine/thirdparty/thorvg/patches/0001-let-delete-be-delete.patch",
-          "sha256": "66bb432971ad300a84abd15f39d4c58640db15c41dd0f704bb44ce0cc5745c78"
-        },
-        {
-          "path": "egp-engine/thirdparty/thorvg/patches/0002-unused-parameters.patch",
-          "sha256": "1fd50700745a175c7977757a353deedc10350b4ed9a5053eed3244012eace0e9"
-        },
-        {
-          "path": "egp-engine/thirdparty/thorvg/patches/0003-warning-set.patch",
-          "sha256": "d5a74d4dd19e6e77c79494f5cd58de2339eaf8f07cecd0e0da17e5f67508cab7"
-        },
-        {
-          "path": "egp-engine/thirdparty/thorvg/patches/0004-svg-opacity-clamp.patch",
-          "sha256": "4ad9b3f1928b91eb43a39c0f3e3b37ff6bd3da80aecf7defaef69cf625f906d3"
-        },
-        {
-          "path": "egp-engine/thirdparty/thorvg/patches/0005-fill-stop-count.patch",
-          "sha256": "7667ec848ada8eb9218a7c1612849fe77d012689726103f522654a769b157fd4"
-        },
-        {
-          "path": "egp-engine/thirdparty/thorvg/patches/0006-msvc-warning-set.patch",
-          "sha256": "3312af92ba89b8e75708c8e3e14a2dc5c462b1a8d033849ddb5393f6d50bcf1c"
+          "path": "egp-engine/thirdparty/thorvg/patches/0001-egp-integration.patch",
+          "sha256": "06aca49f3093395ae06f58eac0b23c4fe45689c0ebf0a8435e78ba517e9347eb"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-let-delete-be-delete.patch` ([GH-116024](https://github.com/godotengine/godot/pull/116024))\n- `0002-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0003-warning-set.patch` (EGP: GCC warning set: shadowing renames, `_OPENMP`-guarded OpenMP pragmas, full `TexmapCtx` initialiser; see the commit)\n- `0004-svg-opacity-clamp.patch` (EGP: bug fix, see the commit)\n- `0005-fill-stop-count.patch` (EGP: bug fix, see the commit)\n- `0006-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-egp-integration.patch` (EGP: rebases warning fixes,\n  OpenMP guards, opacity bounds, gradient counts, and external loaders)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -1807,43 +1693,31 @@
       "id": "engine-tinyexr",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/tinyexr",
-      "source_sha256": "dca772b039164e131270dd710de897b6070e023a535f630c78312ca3a832f22f",
-      "file_count": 11,
+      "source_sha256": "50c2da086f8fed5b8505ddb73b85ab14f35850aa45fd8222fa57d8fed6c1c3c4",
+      "file_count": 131,
       "declared_upstream": [
         "https://github.com/syoyo/tinyexr"
       ],
       "declared_version": [
-        "3.2.0 (6f470c9ab24bf3992bc512ce07e8ecb00d9bf105, 2026)"
+        "3.5.0 (973cb2caf1a19353790a744abbe1e87377d7cca4, release)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
           "path": "egp-engine/thirdparty/tinyexr/patches/0001-external-zlib.patch",
-          "sha256": "737c52cd8330783ea973da93976900284b2dda62b67f2e06f34e92d25203cc55"
+          "sha256": "47deb715085024fc8c5a897685be1d44df0ae6872dd77f9725bf59d9caf331c4"
         },
         {
-          "path": "egp-engine/thirdparty/tinyexr/patches/0002-fix-multipart-header-stale-size.patch",
-          "sha256": "9ad61f525028fb842ee87dc43108affed4b9fad7111ca296050d22e010e48de5"
+          "path": "egp-engine/thirdparty/tinyexr/patches/0002-msvc-thread-counter.patch",
+          "sha256": "12cb80c0f19b5638f557dee1deb2d6653357d9fc97d1fdea6d6d223d9832bfc3"
         },
         {
-          "path": "egp-engine/thirdparty/tinyexr/patches/0003-unused-functions-and-parameters.patch",
-          "sha256": "9a9bcdb465a0ff6d4cc2f294641850e6d5302f42e0116a27b62dd9476aca690c"
-        },
-        {
-          "path": "egp-engine/thirdparty/tinyexr/patches/0004-save-error-returns-zero.patch",
-          "sha256": "919f76b3c80b545da89777eccd5a6745895e5f3d8aba9ef5234743d0107e695f"
-        },
-        {
-          "path": "egp-engine/thirdparty/tinyexr/patches/0005-msvc-warning-set.patch",
-          "sha256": "03297ad390cdd9854a00f05985d446e6843a438a08e4dec9c22be4f9ba3ed69d"
-        },
-        {
-          "path": "egp-engine/thirdparty/tinyexr/patches/0006-remove-warning-silencers.patch",
-          "sha256": "abfdf02ffe7ac8e7d32e9896540ee0431f82ae4acf9411f4b3c671fc164b2eb6"
+          "path": "egp-engine/thirdparty/tinyexr/patches/0003-windows-utf8-file-paths.patch",
+          "sha256": "b7c4484ae0ccd164077c51ffd4e106ba425824df67aee6f6704731751b91416a"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-external-zlib.patch` ([GH-55115](https://github.com/godotengine/godot/pull/55115))\n- `0002-fix-multipart-header-stale-size.patch` ([GH-124638](https://github.com/godotengine/godot/pull/124638))\n- `0003-unused-functions-and-parameters.patch` (EGP: GCC warning set; removes the uncalled `EXRChannelInfo` overloads of `CompressPxr24`/`CompressB44` and `AddIntAttribute`)\n- `0004-save-error-returns-zero.patch` (EGP: bug fix, see the commit)\n- `0005-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0006-remove-warning-silencers.patch` (EGP: removes upstream's MSVC `#pragma warning(disable : 4204 4244 4267 4996)` block around the RLE, ZIP and PIZ code and the GCC `-Wunused-function` pragma around `cpy4`; fixes for what they hid are added here as the Linux and Windows builds report them)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-external-zlib.patch` (EGP: use the engine zlib)\n- `0002-msvc-thread-counter.patch` (EGP: MSVC compatibility for the thread counter)\n- `0003-windows-utf8-file-paths.patch` (EGP: preserve UTF-8 file paths on Windows)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -1851,13 +1725,13 @@
       "id": "engine-ufbx",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/ufbx",
-      "source_sha256": "94f4b43ff8c62c15bc93829393845ddeff458232fcfa230069618dace5e6854d",
+      "source_sha256": "41fb3a373a8d8987991d639a37394e147fa6bbd5cc26a13ced785a6c4fd73150",
       "file_count": 5,
       "declared_upstream": [
         "https://github.com/ufbx/ufbx"
       ],
       "declared_version": [
-        "0.23.1 (26a482ae66871d7de36eb722aa060bce95bce274, 2026)"
+        "0.25.0 (29903ab594e6c569e41ec1bf683aff23a5356116, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -1879,13 +1753,13 @@
       "id": "engine-vhacd",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/vhacd",
-      "source_sha256": "5b54471643bf9897b7779de1743b4428561d128a429530616c5516ecef32d780",
-      "file_count": 44,
+      "source_sha256": "8c0ccbad0b243fb725b70b5c638336e47f7646e1dbdf858670f34b5872b16c6b",
+      "file_count": 47,
       "declared_upstream": [
         "https://github.com/kmammou/v-hacd"
       ],
       "declared_version": [
-        "git (1a49edf29c69039df15286181f2f27e17ceb9aef, 2020)"
+        "4.1 (f900e42361491f525262d4825e758845e4969897, master)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -1933,9 +1807,13 @@
         {
           "path": "egp-engine/thirdparty/vhacd/patches/0011-msvc-warnings-from-build.patch",
           "sha256": "f9ee41e858ff533a71cbee5d37cb333bf738f7885a5f781b24b10ea5e40c369b"
+        },
+        {
+          "path": "egp-engine/thirdparty/vhacd/patches/0012-vhacd4-compatibility.patch",
+          "sha256": "250bfcfd02cfc4cbb9604c7731a001ca4496cc064dfa710a9fb5badc734b09db"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-bullet-namespace.patch` ([GH-27929](https://github.com/godotengine/godot/pull/27929))\n- `0002-fpermissive-fix.patch` ([GH-27929](https://github.com/godotengine/godot/pull/27929))\n- `0003-fix-musl-build.patch` ([GH-34250](https://github.com/godotengine/godot/pull/34250))\n- `0004-fix-msvc-arm-build.patch` ([GH-34331](https://github.com/godotengine/godot/pull/34331))\n- `0005-gcc13-include-fix.patch` ([GH-61310](https://github.com/godotengine/godot/pull/61310), [GH-77949](https://github.com/godotengine/godot/pull/77949))\n- `0006-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0007-warning-set.patch` (EGP: GCC warning set; also makes `VHACD_VERIFY` run its call when `NDEBUG` is defined, so the cancel mutex is really initialised and locked; see the commit)\n- `0008-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0009-remove-warning-silencers.patch` (EGP: removes upstream's MSVC `#pragma warning(disable)` lines and `_CRT_SECURE_NO_WARNINGS` defines, and fixes what they hid: an assignment in `MakeConeFace`'s condition, `fopen` in `saveAsObj` (`fopen_s` under MSVC) and an unbounded `sprintf` into the 256-byte log buffer (`snprintf`))\n\n",
+      "patch_notes": "Patches:\n\n- `0001-bullet-namespace.patch` ([GH-27929](https://github.com/godotengine/godot/pull/27929))\n- `0002-fpermissive-fix.patch` ([GH-27929](https://github.com/godotengine/godot/pull/27929))\n- `0003-fix-musl-build.patch` ([GH-34250](https://github.com/godotengine/godot/pull/34250))\n- `0004-fix-msvc-arm-build.patch` ([GH-34331](https://github.com/godotengine/godot/pull/34331))\n- `0005-gcc13-include-fix.patch` ([GH-61310](https://github.com/godotengine/godot/pull/61310), [GH-77949](https://github.com/godotengine/godot/pull/77949))\n- `0006-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0007-warning-set.patch` (EGP: GCC warning set; also makes `VHACD_VERIFY` run its call when `NDEBUG` is defined, so the cancel mutex is really initialised and locked; see the commit)\n- `0008-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)\n- `0009-remove-warning-silencers.patch` (EGP: removes upstream's MSVC `#pragma warning(disable)` lines and `_CRT_SECURE_NO_WARNINGS` defines, and fixes what they hid: an assignment in `MakeConeFace`'s condition, `fopen` in `saveAsObj` (`fopen_s` under MSVC) and an unbounded `sprintf` into the 256-byte log buffer (`snprintf`))\n- `0010-bound-off-header-read.patch` (EGP: bounds the legacy OFF header read)\n- `0011-msvc-warnings-from-build.patch` (EGP: legacy MSVC warning fixes)\n- `0012-vhacd4-compatibility.patch` (EGP: isolates the 4.1 symbols and preserves\n  legacy concavity scaling, with thread-safe hull IDs and degenerate-input handling)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -1943,23 +1821,23 @@
       "id": "engine-volk",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/volk",
-      "source_sha256": "d359564e1e75caffab00bacb901f6dbfede1bb6c81e45a654299c2151a32730c",
+      "source_sha256": "9e2ca092169814ef243531871a1dc51bd452adbd819ef9f2c4fd780c879275ef",
       "file_count": 4,
       "declared_upstream": [
         "https://github.com/zeux/volk"
       ],
       "declared_version": [
-        "vulkan-sdk-1.4.335.0 (4f3bcee79618a9abe79f4c717c50379197c77512, 2025)"
+        "Vulkan header 372 (d1d31f1adb443dcfcc11123e54e093d9b612fc29, master)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
           "path": "egp-engine/thirdparty/volk/patches/0001-dlsym-without-pedantic-pragma.patch",
-          "sha256": "82012334397f771a88d6e7b6d04529c393a7802ea5ad0e692ea391f02537bf09"
+          "sha256": "990ea9799fd911efb5f34a24db47679d882c607a497dbc7fbc5c89500fd0a9f6"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-dlsym-without-pedantic-pragma.patch` (EGP: removes the GCC `-Wpedantic` `_Pragma` around the Linux `dlsym` load of `vkGetInstanceProcAddr`; the symbol is copied into the function pointer with `memcpy`, so there is no object-to-function pointer cast, see the commit)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-dlsym-without-pedantic-pragma.patch` (EGP: removes the GCC `-Wpedantic` `_Pragma` around `dlsym` in the upstream loaders for Apple platforms, Android, and Linux; the symbol is copied into the function pointer with `memcpy`, so there is no object-to-function pointer cast, see the commit)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
@@ -1967,13 +1845,13 @@
       "id": "engine-vulkan",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/vulkan",
-      "source_sha256": "3b320dbbf485e5088b6b339664a0da07c672b369c896e64fa5752343486f9db1",
-      "file_count": 43,
+      "source_sha256": "622d49c92cba81be0f6558f63762aa005f96c693ad530e64b899df5414f2a77f",
+      "file_count": 44,
       "declared_upstream": [
         "https://github.com/KhronosGroup/Vulkan-Headers"
       ],
       "declared_version": [
-        "vulkan-sdk-1.4.335.0 (2fa203425eb4af9dfc6b03f97ef72b0b5bcb8350, 2025)"
+        "1.4.372 (b32b336a4e540ca06c830c48deee337b6f5bca20, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -1984,7 +1862,7 @@
         },
         {
           "path": "egp-engine/thirdparty/vulkan/patches/0002-VMA-godot-vulkan.patch",
-          "sha256": "992ddd8647634b315c9f3fe883b9c3c9e453e713ed510be14b414dda7c47ac06"
+          "sha256": "49db4aa0c2c34eb0fae2c835257a671d765812572b1490e10700c8c58b1298cd"
         },
         {
           "path": "egp-engine/thirdparty/vulkan/patches/0003-VMA-add-vmaCalculateLazilyAllocatedBytes.patch",
@@ -1992,15 +1870,15 @@
         },
         {
           "path": "egp-engine/thirdparty/vulkan/patches/0004-VMA-ignore-maxMemoryAllocationCount.patch",
-          "sha256": "18b4e4cd251bb156acec3f0d0a49362b1cfbb787f7d191ea6352141b582aaf66"
+          "sha256": "a57c45d62b3397367f4211b4c1de717a9352a7f33bcc4ca1bc4b6d021bbbf572"
         },
         {
           "path": "egp-engine/thirdparty/vulkan/patches/0005-unused-parameters.patch",
-          "sha256": "87f90393b90648610cfc42a340c27e82aefbb90f89fd73c2ffe1116c3ced55c9"
+          "sha256": "00ee3518dff735b71a8ab58d13abae71f688f7b5d90ec048fbacbd18a6aa9731"
         },
         {
           "path": "egp-engine/thirdparty/vulkan/patches/0006-warning-set.patch",
-          "sha256": "7b552769874033c0a6dcb850da29f8f9aa0cf118d2e0efef69a9a3ddf5b0d840"
+          "sha256": "a7f94606dd54d823f6b864e48cddb51a212eeb86fdd010ffff809c44608562b7"
         }
       ],
       "patch_notes": "Patches:\n\n- `0001-VKEnumStringHelper-godot-vulkan.patch` ([GH-97510](https://github.com/godotengine/godot/pull/97510))\n- `0002-VMA-godot-vulkan.patch` ([GH-97510](https://github.com/godotengine/godot/pull/97510))\n- `0003-VMA-add-vmaCalculateLazilyAllocatedBytes.patch` ([GH-99257](https://github.com/godotengine/godot/pull/99257))\n- `0004-VMA-ignore-maxMemoryAllocationCount.patch` ([GH-125146](https://github.com/godotengine/godot/pull/125146))\n- `0005-unused-parameters.patch` (EGP: GCC warning set, see the commit)\n- `0006-warning-set.patch` (EGP: GCC warning set, see the commit)\n\n",
@@ -2011,13 +1889,13 @@
       "id": "engine-wayland",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/wayland",
-      "source_sha256": "5c0518d2a35bbfd54ac1bcc17c91ee5081f3c2cf244277ce6419d81fb0a2f0d2",
+      "source_sha256": "bd0836877fbc18168a63e78d5f0d9534d6e1d9af9a7de02182d4053aec2c2cf1",
       "file_count": 2,
       "declared_upstream": [
         "https://gitlab.freedesktop.org/wayland/wayland"
       ],
       "declared_version": [
-        "1.24.0 (736d12ac67c20c60dc406dc49bb06be878501f86, 2025)"
+        "1.26.90 (f2ecaa61a3a82944ae069de5413104ab7ba2109f, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -2030,13 +1908,13 @@
       "id": "engine-wayland-protocols",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/wayland-protocols",
-      "source_sha256": "ed053c25cb841dd5d1e6fb58d95fd12c5a77e50f4350591ad7f3ac05c0a75036",
+      "source_sha256": "238766bbb2126f79fff2c8cb6faf9b8c3a83f6612c5a6ee7c702f36557afeac9",
       "file_count": 52,
       "declared_upstream": [
         "https://gitlab.freedesktop.org/wayland/wayland-protocols"
       ],
       "declared_version": [
-        "1.47 (88223018d1b578d0d8869866da66d9608e05f928, 2025)"
+        "1.50 (18c75ca1ac8eb1aaa5f9ef0bb0ceaf01bf4fec95, main)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -2073,13 +1951,13 @@
       "id": "engine-zlib",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/zlib",
-      "source_sha256": "368ed54a3c63e6bea0bfdc7ced0487c89eacc901b2ec340c2ecf9cd72622f95e",
+      "source_sha256": "be7bf0a380d16d814bb2f84c7cf539c1709590a9fd4c6e99b315f7269c0cff61",
       "file_count": 24,
       "declared_upstream": [
         "https://github.com/madler/zlib"
       ],
       "declared_version": [
-        "1.3.2 (da607da739fa6047df13e66a2af6b8bec7c2a498, 2026)"
+        "1.4 (99623ef7097352da7993ba614161fd6a311e046e, master)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
@@ -2090,7 +1968,7 @@
         },
         {
           "path": "egp-engine/thirdparty/zlib/patches/0002-remove-warning-silencers.patch",
-          "sha256": "2e2a92223670bb9b25efe3462dd1a500643dfb1eb2598fa8c4a9efcdff0e13eb"
+          "sha256": "ca1a30b0d76eba7a82b5bf3860a7d6bae5f6f98ab0c2ec0a523ba4f165233cb2"
         }
       ],
       "patch_notes": "Patches:\n\n- `0001-undef-configure-macros.patch` (EGP: GCC warning set, see the commit)\n- `0002-remove-warning-silencers.patch` (EGP: removes the MSVC `#pragma warning(disable: 4127)` in `fill_window()` and tests the 16-bit `int` case with `#if UINT_MAX <= 0xffffU` instead of a constant `sizeof` condition; `gzguts.h` no longer defines `_CRT_SECURE_NO_WARNINGS` or `_CRT_NONSTDC_NO_DEPRECATE`, whose CRT calls are only in the gz*.c files EGP does not vendor, see the commit)\n",
@@ -2101,24 +1979,24 @@
       "id": "engine-zstd",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/zstd",
-      "source_sha256": "32e21c89760cacfaf43f010454575b7e9278fbc66133851f7cfba232c750592a",
-      "file_count": 67,
+      "source_sha256": "e9a6924f025261baad809074a1dd15cab0f763f8f82cf59d7c68ed27df5b814a",
+      "file_count": 68,
       "declared_upstream": [
-        "https://github.com/facebook/zstd"
+        "https://github.com/meta/zstd"
       ],
       "declared_version": [
-        "1.5.7 (f8745da6ff1ad1e7bab384bd1f9d742439278e99, 2025)"
+        "1.6.0 header version (9943ea1f2693dc150750b9b90ab728544431091d, dev)"
       ],
       "backend": "embedded-source",
       "integration_owner": "EGP-WORKER-1 engine native graph",
       "patches": [
         {
           "path": "egp-engine/thirdparty/zstd/patches/0001-static-linking-only-guard.patch",
-          "sha256": "befe49badf50b134416458f1b0cd25841ae11b7c58c712313c29347d399bd0fc"
+          "sha256": "285a43d7331ff9442ececaf2d8e117526b59a7afe512670a21ceee5f92ff600d"
         },
         {
           "path": "egp-engine/thirdparty/zstd/patches/0002-remove-warning-silencers.patch",
-          "sha256": "edea5ed3fe6728914fcee15717cc17600b71960d90c34145488c85e057586e2d"
+          "sha256": "6293743b1afddd3195f80b6584e7427dff35ccc9485ed9ea12947f8e8b3ceafd"
         }
       ],
       "patch_notes": "Patches:\n\n- `0001-static-linking-only-guard.patch` (EGP: GCC warning set, see the commit)\n- `0002-remove-warning-silencers.patch` (EGP: removes the MSVC `#pragma warning(disable)` lines for 4100, 4127, 4204, 4214 and 4324 in `compiler.h`, `pool.c`, `xxhash.h`, `huf_compress.c` and `zstdmt_compress.c`; the constant `sizeof` conditions they hid are preprocessor tests now (`UINTPTR_MAX`, `SIZE_MAX`, `PTRDIFF_MAX`, and an `EGP_FSE_CONTAINER_BITS` checked against the bit container by a static assert), with the same branches taken, see the commit)\n\n",
@@ -2243,6 +2121,9 @@
           "include/FastNoise/**/*.h"
         ],
         "windows_compiler": "clang-cl",
+        "patches": [
+          "patches/fastnoise2/0001-no-warning-suppression.patch"
+        ],
         "linux_gnu_cxx_flags": [
           "-fno-gnu-unique"
         ],
@@ -2260,14 +2141,14 @@
         "requires": [
           {
             "name": "FastSIMD",
-            "revision": "f7e9ce6fca475731c0a3c115ec29dcfd36886b2a",
+            "revision": "1059f95cfda54910c252a038eb52466253a740cc",
             "url": "https://github.com/Auburn/FastSIMD.git",
-            "provenance": ".egp-data/cache/fastsimd-provenance/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a.json",
-            "source": ".egp-data/cache/fastsimd/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a",
-            "archive": ".egp-data/cache/fastsimd-archives/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a/FastSIMD.tar.gz",
-            "archive_sha256": "1bd7a8617bc6583baccad45e0e8100a2b2bcbb37e85e9fc8d9dbf226052a0b79",
-            "source_tree_sha256": "1dc84f13adc835ed419b4732be99ab0c4e7160f550801125977d933994180cb7",
-            "file_count": 62,
+            "provenance": ".egp-data/cache/fastsimd-provenance/1059f95cfda54910c252a038eb52466253a740cc.json",
+            "source": ".egp-data/cache/fastsimd/1059f95cfda54910c252a038eb52466253a740cc",
+            "archive": ".egp-data/cache/fastsimd-archives/1059f95cfda54910c252a038eb52466253a740cc/FastSIMD.tar.gz",
+            "archive_sha256": "d78a4dfcda72a1c8d6710f0bb0c712e2c760ccbf5d17e2d12ab640b7689c0cec",
+            "source_tree_sha256": "9b1627488c60ba5406d28aa51e88b202719242b3b31dc004dea6b7dced115436",
+            "file_count": 64,
             "cmake_option": "CPM_FastSIMD_SOURCE"
           }
         ]
@@ -2337,14 +2218,14 @@
   "external_pinned_inputs": [
     {
       "id": "fastsimd",
-      "revision": "f7e9ce6fca475731c0a3c115ec29dcfd36886b2a",
-      "present": true,
-      "source": ".egp-data/cache/fastsimd/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a",
-      "archive_url": "https://github.com/Auburn/FastSIMD/archive/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a.tar.gz",
-      "archive_sha256": "1bd7a8617bc6583baccad45e0e8100a2b2bcbb37e85e9fc8d9dbf226052a0b79",
-      "source_tree_sha256": "1dc84f13adc835ed419b4732be99ab0c4e7160f550801125977d933994180cb7",
-      "qualification_receipt": ".egp-data/cache/fastsimd-provenance/f7e9ce6fca475731c0a3c115ec29dcfd36886b2a.json",
-      "pin_source": "egp-gde/gde-fastnoise2/FastNoise2/src/CMakeLists.txt"
+      "revision": "1059f95cfda54910c252a038eb52466253a740cc",
+      "present": false,
+      "source": ".egp-data/cache/fastsimd/1059f95cfda54910c252a038eb52466253a740cc",
+      "archive_url": "https://github.com/Auburn/FastSIMD/archive/1059f95cfda54910c252a038eb52466253a740cc.tar.gz",
+      "archive_sha256": "d78a4dfcda72a1c8d6710f0bb0c712e2c760ccbf5d17e2d12ab640b7689c0cec",
+      "source_tree_sha256": "9b1627488c60ba5406d28aa51e88b202719242b3b31dc004dea6b7dced115436",
+      "qualification_receipt": null,
+      "pin_source": "egp-tools/xmake/dependencies/recipes/optional.py"
     }
   ]
 }

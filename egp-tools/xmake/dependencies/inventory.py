@@ -5,6 +5,8 @@
     inventory.py --engine-rev REV    refresh only the engine-* rows from egp-engine's Git objects at REV, byte-exact
                                      on any checkout (this PC converts line endings in the working tree); the other
                                      rows and sections are kept as reviewed
+    --refresh-recipes                with --engine-rev, also refresh vendor recipes and FastSIMD metadata without
+                                     rehashing the vendor worktrees
 """
 import argparse
 import hashlib
@@ -123,7 +125,7 @@ def walk_receipt(files):
 
 def engine_rows_at(root, rev, reviewed_libraries):
     """The engine-* rows from egp-engine's Git objects at rev, as main() builds them from the working tree. The
-    one generated file (icudata.gen.h) is not in Git: its reviewed hash is carried into raw_source_sha256."""
+    one generated file (icudata.gen.h) is not in Git. Retain its reviewed hash only for unchanged source bytes."""
     engine = root / 'egp-engine'
     readme = subprocess.run(['git', '-C', str(engine), 'show', rev + ':thirdparty/README.md'],
                             capture_output=True, check=True).stdout.decode()
@@ -144,7 +146,7 @@ def engine_rows_at(root, rev, reviewed_libraries):
         receipt = walk_receipt(files)
         reviewed = reviewed_libraries.get('engine-' + folder, {})
         generated = {}
-        if reviewed.get('excluded_generated_files'):
+        if reviewed.get('source_sha256') == receipt['sha256'] and reviewed.get('excluded_generated_files'):
             extra = {row['path'][len(relative) + 1:]: (row['kind'], row['sha256']) for row in reviewed['excluded_generated_files']}
             generated = {'raw_source_sha256': walk_receipt({**files, **extra})['sha256'],
                          'excluded_generated_files': reviewed['excluded_generated_files']}
@@ -186,10 +188,28 @@ def publish_inventory(output, result):
             temporary.unlink(missing_ok=True)
 
 
+def fastsimd_inventory(root, native_recipes):
+    # Pins committed in the recipe are authoritative; a cache receipt is optional.
+    fastsimd_pin=next(d for d in native_recipes['fastnoise2']['requires'] if d['name']=='FastSIMD')
+    fastsimd_cache=root/fastsimd_pin['source']
+    fastsimd_proof=root/fastsimd_pin['provenance']
+    fastsimd_qualified=json.loads(fastsimd_proof.read_text()) if fastsimd_proof.is_file() else {}
+    return {'id':'fastsimd','revision':fastsimd_pin['revision'],'present':fastsimd_cache.is_dir(),
+             'source':fastsimd_cache.relative_to(root).as_posix(),
+             'archive_url':(fastsimd_pin['url'].removesuffix('.git')+'/archive/'+fastsimd_pin['revision']+'.tar.gz') if fastsimd_pin.get('archive_sha256') else fastsimd_qualified.get('url'),
+             'archive_sha256':fastsimd_pin.get('archive_sha256') or fastsimd_qualified.get('archive_sha256'),
+             'source_tree_sha256':fastsimd_pin.get('source_tree_sha256') or fastsimd_qualified.get('source_tree_sha256'),
+             'qualification_receipt':fastsimd_proof.relative_to(root).as_posix() if fastsimd_proof.is_file() else None,
+             'pin_source':'egp-tools/xmake/dependencies/recipes/optional.py'}
+
+
 def main(argv=()):
     parser=argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--engine-rev')
+    parser.add_argument('--refresh-recipes', action='store_true')
     args=parser.parse_args(list(argv))
+    if args.refresh_recipes and not args.engine_rev:
+        parser.error('--refresh-recipes requires --engine-rev')
     root=Path(__file__).resolve().parents[3]
     output=Path(__file__).parent/'inventory.json'
     reviewed=json.loads(output.read_text())
@@ -200,9 +220,23 @@ def main(argv=()):
         old={row['id']:row for row in reviewed['libraries'] if row['id'].startswith('engine-')}
         new={row['id']:row for row in engine_rows}
         changed=sorted(i for i in new.keys() & old.keys() if new[i]!=old[i])
-        publish_inventory(output, dict(reviewed, libraries=engine_rows+kept))
+        result=dict(reviewed, libraries=engine_rows+kept)
+        if args.refresh_recipes:
+            native_recipes=recipes()
+            for row in kept:
+                recipe=native_recipes.get(row['id'])
+                if recipe is None:
+                    continue
+                if recipe['source'] != row['source']:
+                    raise ValueError('reviewed vendor source path changed: ' + row['id'])
+                row['recipe']=recipe
+                row['backend']=recipe['backend']
+            result['external_pinned_inputs']=[
+                fastsimd_inventory(root, native_recipes) if row['id']=='fastsimd' else row
+                for row in reviewed['external_pinned_inputs']]
+        publish_inventory(output, result)
         print(f"engine rows at {args.engine_rev}: {len(engine_rows)}; changed {len(changed)}, added {sorted(new.keys()-old.keys())}, "
-              f"dropped {sorted(old.keys()-new.keys())}; other rows kept as reviewed -> {output}")
+              f"dropped {sorted(old.keys()-new.keys())}; other source rows kept as reviewed -> {output}")
         return
     readme=(root/'egp-engine/thirdparty/README.md').read_text()
     sections={}
@@ -241,24 +275,13 @@ def main(argv=()):
     for entry in libraries:
         observed={'sha256':entry['source_sha256'], 'files':[None] * entry['file_count']}
         retain_reviewed_identity(entry, observed, reviewed_libraries.get(entry['id']))
-    # Pins committed in the recipe are authoritative; a cache receipt is optional.
-    fastsimd_pin=next(d for d in native_recipes['fastnoise2']['requires'] if d['name']=='FastSIMD')
-    fastsimd_cache=root/fastsimd_pin['source']
-    fastsimd_proof=root/fastsimd_pin['provenance']
-    fastsimd_qualified=json.loads(fastsimd_proof.read_text()) if fastsimd_proof.is_file() else {}
     result={'schema_version':1,'hash_algorithm':'sha256 over sorted file-kind/NUL/relative-path/NUL/file-sha256/newline; excludes .git and explicit per-row excluded_generated_files',
         'network':'disabled during builds; runner.py --fetch-dependencies is the only acquisition command and keeps only recipe-pinned archive bytes',
         'provenance':'Local content receipts; root/GDE Git metadata missing; no revision fabricated.',
         'engine_pin_document':'egp-engine/thirdparty/README.md',
         'libraries':libraries,
         'first_party_boundaries':[{'source':'egp-gde/godot-cpp','owner':'EGP-WORKER-2','note':'EGP-CPP is first-party; only include/godot_cpp/thirdparty is vendor'}],
-        'external_pinned_inputs':[{'id':'fastsimd','revision':fastsimd_pin['revision'],'present':fastsimd_cache.is_dir(),
-             'source':fastsimd_cache.relative_to(root).as_posix(),
-             'archive_url':(fastsimd_pin['url'].removesuffix('.git')+'/archive/'+fastsimd_pin['revision']+'.tar.gz') if fastsimd_pin.get('archive_sha256') else fastsimd_qualified.get('url'),
-             'archive_sha256':fastsimd_pin.get('archive_sha256') or fastsimd_qualified.get('archive_sha256'),
-             'source_tree_sha256':fastsimd_pin.get('source_tree_sha256') or fastsimd_qualified.get('source_tree_sha256'),
-             'qualification_receipt':fastsimd_proof.relative_to(root).as_posix() if fastsimd_proof.is_file() else None,
-             'pin_source':'egp-tools/xmake/dependencies/recipes/optional.py'}]}
+        'external_pinned_inputs':[fastsimd_inventory(root, native_recipes)]}
     publish_inventory(output, result)
     print(f'{len(libraries)} vendor source receipts -> {output}')
 
