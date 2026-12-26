@@ -63,6 +63,7 @@ function firstparty(original, plat)
             local openxr_graphics = relative:match("^modules/openxr/extensions/platform/openxr_(%w+)_extension%.cpp$")
             local driver = "vulkan"
             if not file:find("%.gen%.") and not relative:find("/tests/") and not relative:find("/%.scu/")
+                and not relative:find("^core/egp_world/")
                 and not relative:find("^modules/text_server_adv/icu_data/")
                 and (profile().tools or not relative:find("/editor/"))
                 and (not platform_shader or platform_shader == driver)

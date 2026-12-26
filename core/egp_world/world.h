@@ -1,0 +1,120 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <set>
+#include <vector>
+
+namespace egp {
+
+using StableId = std::uint64_t;
+
+// The first native slice supports translations in metres, with identity rotation and unit scale.
+struct Vec3 {
+	double x = 0;
+	double y = 0;
+	double z = 0;
+
+	bool operator==(const Vec3 &other) const { return x == other.x && y == other.y && z == other.z; }
+	bool operator!=(const Vec3 &other) const { return !(*this == other); }
+};
+
+struct Handle {
+	std::uint64_t epoch = 0;
+	std::uint32_t slot = 0;
+	std::uint32_t generation = 0;
+
+	bool operator==(Handle other) const {
+		return epoch == other.epoch && slot == other.slot && generation == other.generation;
+	}
+	bool operator!=(Handle other) const { return !(*this == other); }
+};
+
+enum class Preserve { Local, World };
+enum class EventKind { Created, Reparented, Destroyed, Restored };
+
+struct Event {
+	EventKind kind;
+	StableId id;
+	StableId parent;
+
+	bool operator==(const Event &other) const {
+		return kind == other.kind && id == other.id && parent == other.parent;
+	}
+	bool operator!=(const Event &other) const { return !(*this == other); }
+};
+
+struct Record {
+	StableId id;
+	StableId parent;
+	Vec3 local;
+
+	bool operator==(const Record &other) const {
+		return id == other.id && parent == other.parent && local == other.local;
+	}
+	bool operator!=(const Record &other) const { return !(*this == other); }
+};
+
+using Snapshot = std::vector<Record>;
+
+// Single writer at structural barriers. Workers read owned snapshots, never mutable slot storage.
+class World {
+public:
+	explicit World(std::uint32_t generation_limit = UINT32_MAX);
+	World(const World &) = delete;
+	World &operator=(const World &) = delete;
+
+	std::uint64_t epoch() const { return current_epoch; }
+	std::size_t size() const { return state.entities.size(); }
+	bool alive(Handle h) const;
+	Handle find(StableId id) const;
+	StableId id(Handle h) const;
+	Handle parent(Handle h) const;
+	std::vector<Handle> children(Handle h) const;
+	std::optional<Vec3> local_position(Handle h) const;
+	std::optional<Vec3> world_position(Handle h) const;
+
+	Handle create(StableId id, Vec3 local = {}, Handle parent = {});
+	// Parents may refer to committed entities or any record in this batch.
+	bool spawn_batch(const Snapshot &records);
+	bool reparent(Handle child, Handle parent, Preserve mode);
+	bool destroy(Handle h); // Detach or remove children first.
+
+	Snapshot snapshot() const;
+	bool restore(const Snapshot &records);
+	std::uint64_t state_hash() const;
+	const std::vector<Event> &events() const { return journal; }
+
+private:
+	struct Slot {
+		StableId id = 0;
+		std::uint32_t generation = 1;
+	};
+
+	struct Entity {
+		std::uint32_t slot = 0;
+		StableId parent = 0;
+		Vec3 local;
+		Vec3 world;
+		std::set<StableId> children;
+	};
+
+	struct Storage {
+		std::vector<Slot> slots;
+		std::vector<std::uint32_t> available;
+		std::map<StableId, Entity> entities;
+		std::set<StableId> retired_ids;
+	};
+
+	static bool append(Storage &target, const Snapshot &records, std::vector<Event> *events);
+	const Entity *lookup(Handle h) const;
+
+	std::uint64_t current_epoch;
+	const std::uint32_t generation_limit;
+	Storage state;
+	std::vector<Event> journal;
+};
+
+} // namespace egp
