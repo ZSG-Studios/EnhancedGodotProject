@@ -24,6 +24,12 @@ option("egp_wayland_action")
     set_default("skip")
     set_values("skip", "generate")
 option_end()
+option("egp_system_action")
+    set_showmenu(true)
+    set_description("Opt-in clean developer system unit; never configured builds")
+    set_default("skip")
+    set_values("skip", "clean-developer")
+option_end()
 option("egp_profile_output")
     set_showmenu(true)
     set_description("Fresh absolute profile output directory below workspace .egp-data")
@@ -58,6 +64,64 @@ else:
     print(json.dumps(receipt, sort_keys=True))
 ]]
 
+-- Separate system stage; only the explicitly requested clean developer path.
+local system_action = [[
+import hashlib, json, sys
+from pathlib import Path
+engine, output = map(Path, sys.argv[1:3])
+sys.path.insert(0, str(engine / "xmake"))
+import generate as executor
+from native_system_inputs import generate as generate_system
+selection = json.loads((output / "selection.json").read_text(encoding="utf-8"))
+record = output / "system-inputs.json"
+expected = "core/script_encryption_key.gen.cpp"
+receipt = dict(schema="egp-native-system-bridge-1", status="incomplete",
+               enabled=False, product_enabled=False, startup_verified=False,
+               outputs=[expected], produced_outputs=[], missing_outputs=[expected], output_sha256={})
+executor.validate_output_root(output)
+executor.validate_output_path(record, output)
+if record.exists():
+    raise FileExistsError("System bridge receipt already exists")
+def publish():
+    record.write_text(json.dumps(receipt, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+publish()
+try:
+    target = output / expected
+    executor.validate_output_path(target, output)
+    if target.exists():
+        raise FileExistsError("System bridge target must be new")
+    stage = output / "system-stage"
+    result = generate_system(engine, stage, selection, script_key_policy="stock-unconfigured",
+                             developer_context="clean-unconfigured-developer")
+    physical = json.loads((stage / "system-generation.json").read_text(encoding="utf-8"))
+    if (result != physical or result.get("status") != "complete"
+            or result.get("policy") != "stock-unconfigured"
+            or any(result.get(key) != selection.get(key) for key in ("name", "mode", "platform"))
+            or any(result.get(flag) is not False for flag in ("enabled", "product_enabled", "startup_verified"))
+            or result.get("outputs") != [expected] or result.get("produced_outputs") != [expected]
+            or set(result.get("output_sha256", {})) != {expected}):
+        raise ValueError("Incomplete system generation receipt")
+    staged = stage / expected
+    executor.validate_output_path(staged, stage)
+    digest = hashlib.sha256(staged.read_bytes()).hexdigest()
+    if digest != result["output_sha256"][expected]:
+        raise ValueError("System staged output hash mismatch")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    executor.validate_output_path(target, output)
+    with target.open("xb") as handle:
+        handle.write(staged.read_bytes())
+    if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+        raise ValueError("System final output hash mismatch")
+    receipt.update(status="complete", produced_outputs=[expected], missing_outputs=[],
+                   output_sha256={expected:digest},
+                   generation_receipt_sha256=hashlib.sha256((stage / "system-generation.json").read_bytes()).hexdigest())
+    publish()
+except BaseException:
+    receipt.update(status="failed", reason="system-bridge-did-not-complete")
+    publish()
+    raise RuntimeError("System bridge failed; see redacted system-inputs.json") from None
+]]
+
 target("egp-native-profiles")
     set_kind("phony")
     set_default(false)
@@ -80,6 +144,11 @@ target("egp-native-profiles")
             assert(name == "native_" .. comparison, "Mismatched comparison profile")
         end
 
+        local system = get_config("egp_system_action") or "skip"
+        assert(system == "skip" or system == "clean-developer", "Unknown system action")
+        assert(system == "skip" or (generate and comparison and comparison ~= "modules_only"),
+            "Clean developer system generation requires an explicit core generate/full profile")
+
         local wayland_action = get_config("egp_wayland_action") or "skip"
         assert(wayland_action == "skip" or wayland_action == "generate", "Unknown Wayland action")
         assert(wayland_action == "skip" or plat == "linux",
@@ -96,6 +165,11 @@ target("egp-native-profiles")
         local status = path.join(output, "status.json")
         local receipt = {schema = 1, name = name, mode = mode, platform = plat, arch = arch,
             enabled = false, product_enabled = false, status = "incomplete", stage = "inputs"}
+        if system == "clean-developer" then
+            receipt.system_status = "not_started"
+            receipt.system_missing_outputs = {"core/script_encryption_key.gen.cpp"}
+            receipt.startup_verified = false
+        end
         -- Record intent before any work. Module-only requests have no core action.
         if action == "plan" and comparison and comparison ~= "modules_only" then receipt.core_action = action end
         if action == "generate" then receipt.core_action = action end
@@ -222,6 +296,26 @@ target("egp-native-profiles")
                     })
                 end
 
+                if system == "clean-developer" then
+                    assert(not problem and core and core.generation_status == "complete",
+                        "System generation requires complete core output")
+                    receipt.stage, receipt.system_status = "system_generation", "incomplete"
+                    json.savefile(status, receipt)
+                    os.iorunv(python, {"-B", "-c", system_action, engine, output})
+                    local system_record = json.loadfile(path.join(output, "system-inputs.json"))
+                    receipt.system_status = system_record.status
+                    assert(system_record.status == "complete" and system_record.enabled == false
+                        and system_record.product_enabled == false and system_record.startup_verified == false,
+                        "System output verification failed")
+                    local expected = "core/script_encryption_key.gen.cpp"
+                    assert(#system_record.produced_outputs == 1 and system_record.produced_outputs[1] == expected
+                        and #system_record.missing_outputs == 0
+                        and hash.sha256(path.join(output, expected)):lower() == system_record.output_sha256[expected],
+                        "System final output verification failed")
+                    receipt.system_output_sha256 = system_record.output_sha256[expected]
+                    receipt.system_missing_outputs = {}
+                end
+
                 receipt.stage = "source_manifest"
                 json.savefile(status, receipt)
                 spec = spec or describe_platform()
@@ -253,6 +347,10 @@ target("egp-native-profiles")
             end
         end, catch { function (errors) failure = errors end } }
         if failure then
+            if receipt.stage == "system_generation" then
+                receipt.system_status = "failed"
+                receipt.system_missing_outputs = {"core/script_encryption_key.gen.cpp"}
+            end
             receipt.status = "failed"
             json.savefile(status, receipt)
             io.writefile(path.join(output, "failure.txt"), "Native profile failed at " .. receipt.stage .. "\n")
