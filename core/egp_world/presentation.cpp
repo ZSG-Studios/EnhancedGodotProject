@@ -43,6 +43,15 @@ Quaternion blend(Quaternion a, Quaternion b, double t) {
 		std::lerp(a.z, b.z, t), std::lerp(a.w, b.w, t) };
 }
 
+bool compose_endpoint(const PresentationInput &input, TransformView &out) {
+	// A basis can mask overflow in the translation-only World hierarchy.
+	// Check every logical pose, including unchanged rows omitted by the delta.
+	if (!compose_transforms(input.records, {}, out)) {
+		return false;
+	}
+	return input.bases.empty() || compose_transforms(input.records, input.bases, out);
+}
+
 bool sample(const PresentationInput &previous, const PresentationInput &current, double alpha, TransformView &out) {
 	std::map<StableId, const Record *> old_records;
 	for (const Record &record : previous.records) {
@@ -99,10 +108,10 @@ std::shared_ptr<const PresentationFrame> extract_presentation(const Presentation
 	}
 
 	TransformView transforms;
-	if (previous && !compose_transforms(previous->records, previous->bases, transforms)) {
+	if (previous && !compose_endpoint(*previous, transforms)) {
 		return nullptr;
 	}
-	if (!compose_transforms(current.records, current.bases, transforms)) {
+	if (!compose_endpoint(current, transforms)) {
 		return nullptr;
 	}
 	if (alpha < 1 && !sample(*previous, current, alpha, transforms)) {
