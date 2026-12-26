@@ -109,6 +109,7 @@ public partial class TestJoltLN : Node2D
     private float _angleTravelled, _lastClientAngle, _maxClientAngle, _minGap = float.MaxValue, _maxGap = float.MinValue;
     private bool _haveLastClientAngle;
     private int _correctionsSeen, _correctedAt;
+    private int _rewindsBeforeTeleport, _rewoundAt;
     private readonly List<Rid> _bodies = new();
     private readonly List<Rid> _shapes = new();
 
@@ -215,6 +216,10 @@ public partial class TestJoltLN : Node2D
             return;
         }
         int frame = _frames + 1;
+        if (frame == TeleportFrame)
+        {
+            _rewindsBeforeTeleport = _clientDriver.Rollbacks;
+        }
         if (frame == ChurnTeleport)
         {
             _fallbackBeforeChurn = _clientDriver.FallbackCorrections;
@@ -305,6 +310,12 @@ public partial class TestJoltLN : Node2D
                 _maxAlignedError = Mathf.Max(_maxAlignedError, error);
             }
         }
+        if (_frames >= TeleportFrame && _frames < ChurnStart && _rewoundAt == 0 &&
+            _clientDriver.Rollbacks > _rewindsBeforeTeleport)
+        {
+            _rewoundAt = _frames;
+        }
+
         if (_clientDriver.Corrections != _correctionsSeen)
         {
             _correctionsSeen = _clientDriver.Corrections;
@@ -356,7 +367,7 @@ public partial class TestJoltLN : Node2D
             PhysicsServer2D.BodyGetSpace(_clientPawnBody) == _clientSpace &&
             PhysicsServer2D.BodyGetSpace(_serverCrate) == _serverSpace &&
             PhysicsServer2D.BodyGetSpace(_clientCrate) == _clientSpace);
-        GD.Print($"[joltln] after the host moved its pawn alone at frame {TeleportFrame}: first correction at frame {_correctedAt}; the client's lead then stayed between {_minGap:0.00} and {_maxGap:0.00} px");
+        GD.Print($"[joltln] after the host moved its pawn alone at frame {TeleportFrame}: first correction at frame {_correctedAt}, first rewind at frame {_rewoundAt}; the client's lead then stayed between {_minGap:0.00} and {_maxGap:0.00} px");
         Check("the client prediction agrees with authority at its own tick",
             TryGetPredictionError(out int _, out float error) && error < 8f && Mathf.Abs(clientPawn.Y - serverPawn.Y) < 2f);
         GD.Print($"[joltln] {_alignedSamples} tick-aligned samples, {_positiveInputLeadSamples} with input lead, max X error {_maxAlignedError:F2} px");
@@ -366,7 +377,8 @@ public partial class TestJoltLN : Node2D
 
         GD.Print($"[joltln] steps: host {_serverDriver.Steps}, client {_clientDriver.Steps}; client rollbacks rewound {_clientDriver.Rollbacks}, confirmed {_clientDriver.ConfirmedRollbacks}, corrections {_clientDriver.Corrections}, unresolved {_clientDriver.UnresolvedRollbacks}");
         Check("both worlds stepped", _serverDriver.Steps > 100 && _clientDriver.Steps > 100);
-        Check("the client restored and replayed a divergent prediction", _clientDriver.Rollbacks > 0);
+        Check("the client restored and replayed the host teleport before topology churn",
+            _rewoundAt >= TeleportFrame && _rewoundAt < TeleportFrame + 60);
         Check("a confirmed prediction is not simulated again", _clientDriver.ConfirmedRollbacks > _clientDriver.Rollbacks);
         Check("a host correction arrives while the client is still changing topology",
             _firstFallbackFrame > ChurnTeleport && _firstFallbackFrame <= ChurnEnd);
