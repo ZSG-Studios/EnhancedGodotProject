@@ -60,12 +60,12 @@ Patches:
 ## astcenc
 
 - Upstream: https://github.com/ARM-software/astc-encoder
-- Version: 5.3.0 (30aabb3f42406df45a910d8496f9bee17eeba9bb, 2025)
+- Version: 6.0.0 development snapshot (506714d329c53eeb0904fa1cfb41910e184f4a99, main)
 - License: Apache 2.0
 
 Files extracted from upstream source:
 
-- `astcenc_*` and `astcenc.h` files from `Source`
+- `astcenc.h` and `astcenc_*.cpp` / `astcenc_*.h` from `Source`. The CLI is excluded.
 - `LICENSE.txt`
 
 
@@ -128,7 +128,7 @@ Files extracted from upstream source:
 ## clipper2
 
 - Upstream: https://github.com/AngusJohnson/Clipper2
-- Version: 2.0.1 (21ebba05db8894f0c7217ad35ea518080f324946, 2025)
+- Version: 2.0.1 (4be4655694d7e15e76ac6bfe9024fa534eed3428, main)
 - License: BSL 1.0
 
 Files extracted from upstream source:
@@ -197,8 +197,8 @@ Patches:
 
 ## embree
 
-- Upstream: https://github.com/embree/embree
-- Version: 4.4.0 (ff9381774dc99fea81a932ad276677aad6a3d4dd, 2025)
+- Upstream: https://github.com/RenderKit/embree
+- Version: 4.5.0 (cee974a7c2b7d281c00165ecfc530f3dde4405e6, master snapshot)
 - License: Apache 2.0
 
 Files extracted from upstream:
@@ -214,8 +214,6 @@ Patches:
 - `0002-godot-config.patch` ([GH-88783](https://github.com/godotengine/godot/pull/88783))
 - `0003-emscripten-nthreads.patch` ([GH-69799](https://github.com/godotengine/godot/pull/69799))
 - `0004-mingw-no-cpuidex.patch` ([GH-92488](https://github.com/godotengine/godot/pull/92488))
-- `0005-mingw-llvm-arm64.patch` ([GH-93364](https://github.com/godotengine/godot/pull/93364))
-- `0006-explicit-includes.patch` ([GH-111767](https://github.com/godotengine/godot/pull/111767))
 - `0007-unused-parameters.patch` (EGP: GCC warning set, see the commit)
 - `0008-shadowing.patch` (EGP: GCC warning set, see the commit. Its rename of `TriangleMi`'s constructor parameters to `geomIDs_`/`primIDs_` missed the non-`EMBREE_COMPACT_POLYS` initialiser, the one EGP builds, which then initialised the geometry and primitive IDs from themselves; `0016-trianglemi-id-init.patch` fixes it)
 - `0009-defaulted-copy.patch` (EGP: GCC warning set, see the commit)
@@ -229,15 +227,17 @@ Patches:
 - `0017-msvc-w5d.patch` (EGP: MSVC warning set (W5d), see the commit)
 - `0018-remove-warning-silencers.patch` (EGP: removes the warning silencers in `common/sys/platform.h`: MSVC `#pragma warning(disable)` for 4180, 4244, 4258, 4267, 4503 and 4800, the Intel compiler and pre-VS2017 entries, the GCC `diagnostic ignored` lines for -Wattributes, -Wmaybe-uninitialized, -Wmisleading-indentation, -Wparentheses, -Wpragmas and -Wsign-compare, and `_CRT_SECURE_NO_WARNINGS` there and in `bvh_builder_twolevel.cpp`. Fixes for what they hid are added here as the Linux and Windows builds report them. Kept, because EGP's x86-64 GCC and MSVC builds never act on them: the clang-only lines in `platform.h`, the Intel oneAPI (`__INTEL_LLVM_COMPILER`) clang lines in `sysinfo.cpp` and `tasking/taskschedulertbb.h`, the ARM `sse2neon.h` pragmas, the SYCL-only one in `device.cpp`, and the pragma lines upstream already left commented out in `platform.h`. The unused `DISABLE_DEPRECATED_WARNING` and `ENABLE_DEPRECATED_WARNING` macros, which 42fd45ec4's message did not name, are removed by 0019)
 - `0019-remove-deprecated-warning-macros.patch` (EGP: removes the never-used `DISABLE_DEPRECATED_WARNING` and `ENABLE_DEPRECATED_WARNING` macros from `common/sys/platform.h`, which disabled MSVC C4996, GCC/clang `-Wdeprecated-declarations` and ICC 1478, see the commit)
+- `0020-preserve-final-newlines.patch` (EGP: preserves final newlines in the retained files)
 
-The `modules/raycast/godot_update_embree.py` script can be used to pull the
-relevant files from the latest Embree release and apply patches automatically.
+Use the exact revision above when extracting this subset. The
+`modules/raycast/godot_update_embree.py` updater still selects 4.4.0 and needs the
+new revision before it can reproduce this snapshot.
 
 
 ## etcpak
 
 - Upstream: https://github.com/wolfpld/etcpak
-- Version: 2.1 (7f15da4739cc5f8562311bdbb800436986d268ca, 2026)
+- Version: git after 2.1 (c1339e71a19687ea02536c491ec6fc8493c58e80, master)
 - License: BSD-3-Clause
 
 Files extracted from upstream source:
@@ -372,11 +372,11 @@ Patches:
 ## glslang
 
 - Upstream: https://github.com/KhronosGroup/glslang
-- Version: vulkan-sdk-1.4.335.0 (b5782e52ee2f7b3e40bb9c80d15b47016e008bc9, 2025)
+- Version: 16.7.0 development snapshot (9ca251cdc6cc97f1e464eae7f2a5bf152ca0bcb6, main)
 - License: glslang
 
-Version should be kept in sync with the one of the used Vulkan SDK (see `vulkan`
-section).
+Keep the selected snapshot compatible with the Vulkan headers and SPIR-V
+headers (see `vulkan`).
 
 Files extracted from upstream source:
 
@@ -385,8 +385,8 @@ Files extracted from upstream source:
   * Remove C interface code: `CInterface/` folders, files matching `"*_c[_\.]*"`
   * Remove `glslang/stub.cpp`
   * Remove `SPIRV/spirv.hpp11` (should use copy from `thirdparty/spirv-headers`)
-- Run `cmake . && make` and copy generated `include/glslang/build_info.h`
-  to `glslang/build_info.h`
+- Generate `glslang/build_info.h` from upstream `build_info.h.tmpl` using the
+  version in `CHANGES.md`, as upstream CMake does.
 - `LICENSE.txt`
 - Unnecessary files like `CMakeLists.txt` or `updateGrammar` removed
 
@@ -397,7 +397,6 @@ Patches:
 - `0003-preprocessor-token-name-memcpy.patch` ([GH-123319](https://github.com/godotengine/godot/pull/123319))
 - `0004-warning-set-shadowing.patch` (EGP: GCC warning set, see the commit)
 - `0005-implicit-array-size-bound.patch` (EGP: bug fix, see the commit)
-- `0006-basic-debug-type-lookup.patch` (EGP: bug fix, see the commit)
 - `0007-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)
 - `0008-tolower-unsigned-char.patch` (EGP: MSVC warning set, see the commit)
 - `0009-remove-warning-silencers.patch` (EGP: removes the obsolete or off-by-default C4786/C4514 pragmas and the preprocessor sources' `_CRT_SECURE_NO_WARNINGS` defines, which hid no deprecated calls, see the commit)
@@ -527,7 +526,7 @@ Patches:
 ## jolt_physics
 
 - Upstream: https://github.com/jrouwe/JoltPhysics
-- Version: 5.7.0+git (9ef191427303adda58f500b016ff8f4874e85556, 2026)
+- Version: 5.7.0+git (cdd8a157201ff4268b6d7158fcc42004a1b81b3b, master)
 - License: MIT
 
 Files extracted from upstream source:
@@ -766,7 +765,7 @@ Patches:
 ## meshoptimizer
 
 - Upstream: https://github.com/zeux/meshoptimizer
-- Version: 1.3 (9e1f07b159d3cb777f1c67ed31fc11fd117986f4, 2026)
+- Version: 1.3 (67a14bf4845963b35b67f857234ab3baf62260d9, master)
 - License: MIT
 
 Files extracted from upstream repository:
@@ -778,7 +777,7 @@ Files extracted from upstream repository:
 ## minizip
 
 - Upstream: https://github.com/madler/zlib
-- Version: 1.3.2 (da607da739fa6047df13e66a2af6b8bec7c2a498, 2026)
+- Version: 1.1 (64-bit) from zlib 1.4 (99623ef7097352da7993ba614161fd6a311e046e, master)
 - License: zlib
 
 Files extracted from the upstream source:
@@ -811,11 +810,11 @@ Collection of single-file libraries used in Godot components.
   * License: MIT
 - `fastlz.{c,h}`
   * Upstream: https://github.com/ariya/FastLZ
-  * Version: 0.5.0 (4f20f54d46f5a6dd4fae4def134933369b7602d2, 2020)
+  * Version: 0.5.0 (b1342dabcf5257ab303743c9332fe75e9147a011, master)
   * License: MIT
 - `FastNoiseLite.h`
   * Upstream: https://github.com/Auburn/FastNoiseLite
-  * Version: 1.1.0 (ee2f4eaeaffeaa599342544b22e62cb2f9cea570, 2023)
+  * Version: 1.1.1 (785f37a9ad76e283586a379675085f2063ae03f7, master)
   * License: MIT
   * Patches:
     - `FastNoiseLite-0001-namespace-warnings.patch` ([GH-88526](https://github.com/godotengine/godot/pull/88526))
@@ -840,19 +839,19 @@ Collection of single-file libraries used in Godot components.
     and `pcg32_boundedrand_r` from `pcg_basic.c`, Godot-specific header guard and includes.
 - `polypartition.{cpp,h}`
   * Upstream: https://github.com/ivanfratric/polypartition
-  * Version: git (7bdffb428b2b19ad1c43aa44c714dcc104177e84, 2021)
+  * Version: git (b000a4a2a72b46e1305fb6e95b080448d7c12049, master)
   * License: MIT
   * Patches:
-    - `polypartition-0001-godot-types.patch` (2185c018f)
+    - `polypartition-0001-godot-types.patch` (2185c018f, keeps Godot point and container types, the configured square root, and safe copy assignment)
     - `polypartition-0002-shadow-warning.patch` ([GH-66808](https://github.com/godotengine/godot/pull/66808))
 - `qoa.{c,h}`
   * Upstream: https://github.com/phoboslab/qoa
-  * Version: git (1bf9bc04673df55dc554021b768006836f69d53a, 2026)
+  * Version: git (e01e0657aa2759c920c13515b98aec67c712168a, master)
   * License: MIT
-  * Modifications: Added implementation through `qoa.c`.
+  * Modifications: Added implementation through `qoa.c` with `QOA_NO_STDIO`.
 - `r128.{c,h}`
   * Upstream: https://github.com/fahickman/r128
-  * Version: 1.6.3 (ce167b04a5935846181f7f4fc31a961561b18a79, 2026)
+  * Version: 1.6.4 (4d01317f4d7bb8dfc08a0acd3379a7c06cffcf54, main)
   * License: Public Domain or Unlicense
   * Modifications: Added implementation through `r128.c`.
 - `smaz.{c,h}`
@@ -865,11 +864,11 @@ Collection of single-file libraries used in Godot components.
     - `smaz-0002-decompress-input-bounds.patch` ([GH-124701](https://github.com/godotengine/godot/pull/124701))
 - `smolv.{cpp,h}`
   * Upstream: https://github.com/aras-p/smol-v
-  * Version: git (9dd54c379ac29fa148cb1b829bb939ba7381d8f4, 2024)
+  * Version: git (6303e979b59153ee7007fd14e06d3fed8687b64c, main)
   * License: Public Domain or MIT
 - `stb_rect_pack.h`
   * Upstream: https://github.com/nothings/stb
-  * Version: 1.01 (d14d46f6b44456eb88beac58cba833a4135d4c89, 2026)
+  * Version: 1.02 (21866938dc8288aec83f31bb02e655a0d3847cd7, master)
   * License: Public Domain or Unlicense or MIT
 - `yuv2rgb.h`
   * Upstream: http://wss.co.uk/pinknoise/yuv2rgb/ (`yuv2rgb003.zip`)
@@ -880,9 +879,9 @@ Collection of single-file libraries used in Godot components.
 
 Patches:
 
-- `0001-unused-parameters.patch` (EGP: GCC warning set, see the commit)
-- `0002-warning-set.patch` (EGP: GCC warning set: const string tables, fall-through marks, shadowing; see the commit)
-- `0003-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)
+- `0001-unused-parameters.patch` (EGP: GCC warning set, including SMOL-V)
+- `0002-warning-set.patch` (EGP: GCC warning set: const string tables, fallthrough annotations, and shadowing)
+- `0003-msvc-warning-set.patch` (EGP: MSVC warning set, including FastLZ alignment-safe loads and copies, bounded casts, and preservation of short literal blocks. The rebased patch also normalizes two QOA whitespace lines.)
 
 ## msdfgen
 
@@ -944,7 +943,7 @@ Patches:
 ## pcre2
 
 - Upstream: https://github.com/PCRE2Project/pcre2
-- Version: 10.49 (6f9d7c1373262c541324a16a358785b33ef116cf, 2026)
+- Version: 10.51-DEV (4f51bb7a506f8e2c7b89cfe08a8c07c832f5ad50, main)
 - License: BSD-3-Clause WITH PCRE2-exception
 
 Files extracted from upstream source:
@@ -954,7 +953,8 @@ Files extracted from upstream source:
 - `src/pcre2_compile_cgroup.c`
 - `src/pcre2_match_next.c`
 - `src/pcre2_{jit_char,jit_match,jit_misc,jit_simd,ucptables}_inc.h`
-- `deps/sljit/sljit_src`
+- `deps/sljit/sljit_src` from the PCRE2 gitlink to https://github.com/zherczeg/sljit
+  at `901c3dc5d3d8c3636d445b8e787d4a2115f981a0`
 - `AUTHORS.md` and `LICENCE.md`
 
 Patches:
@@ -965,7 +965,7 @@ Patches:
 ## recastnavigation
 
 - Upstream: https://github.com/recastnavigation/recastnavigation
-- Version: 1.6.0 (6dc1667f580357e8a2154c28b7867bea7e8ad3a7, 2023)
+- Version: 1.6.0 (9f4ce64458dfae86e1239c525ddc219c4e9e06f1, main)
 - License: zlib
 
 Files extracted from upstream source:
@@ -1068,7 +1068,7 @@ Files extracted from upstream source:
 ## spirv-headers
 
 - Upstream: https://github.com/KhronosGroup/SPIRV-Headers
-- Version: vulkan-sdk-1.4.335.0 (b824a462d4256d720bebb40e78b9eb8f78bbb305, 2025)
+- Version: SPIR-V 1.6, header revision 1 (ce4f29cd5a7b810166292fcf2bb0f7fb9918c60e, main)
 - License: MIT
 
 Files extracted from upstream source:
@@ -1080,11 +1080,10 @@ Files extracted from upstream source:
 ## spirv-reflect
 
 - Upstream: https://github.com/KhronosGroup/SPIRV-Reflect
-- Version: vulkan-sdk-1.4.335.0 (ef913b3ab3da1becca3cf46b15a10667c67bebe5, 2025)
+- Version: git (add6af02277f4dbe88319e90612cdc1721bf9815, main)
 - License: Apache 2.0
 
-Version should be kept in sync with the one of the used Vulkan SDK (see `vulkan`
-section).
+Keep the selected snapshot compatible with the SPIR-V headers (see `vulkan`).
 
 Files extracted from upstream source:
 
@@ -1095,7 +1094,6 @@ Patches:
 
 - `0001-zero-size-for-sc-sized-arrays.patch` ([GH-94985](https://github.com/godotengine/godot/pull/94985))
 - `0002-spirv-headers.patch` ([GH-111452](https://github.com/godotengine/godot/pull/111452))
-- `0003-findnode-id-lookup-table.patch` ([GH-121835](https://github.com/godotengine/godot/pull/121835))
 - `0004-member-count-before-calloc.patch` (EGP: GCC warning set, see the commit)
 
 
@@ -1146,7 +1144,7 @@ Patches:
 ## ufbx
 
 - Upstream: https://github.com/ufbx/ufbx
-- Version: 0.23.1 (26a482ae66871d7de36eb722aa060bce95bce274, 2026)
+- Version: 0.25.0 (29903ab594e6c569e41ec1bf683aff23a5356116, main)
 - License: MIT
 
 Files extracted from upstream source:
@@ -1187,11 +1185,10 @@ Patches:
 ## volk
 
 - Upstream: https://github.com/zeux/volk
-- Version: vulkan-sdk-1.4.335.0 (4f3bcee79618a9abe79f4c717c50379197c77512, 2025)
+- Version: Vulkan header 372 (d1d31f1adb443dcfcc11123e54e093d9b612fc29, master)
 - License: MIT
 
-Version should be kept in sync with the one of the used Vulkan SDK (see `vulkan`
-section).
+Keep `VOLK_HEADER_VERSION` aligned with the selected Vulkan-Headers revision.
 
 Files extracted from upstream source:
 
@@ -1200,23 +1197,19 @@ Files extracted from upstream source:
 
 Patches:
 
-- `0001-dlsym-without-pedantic-pragma.patch` (EGP: removes the GCC `-Wpedantic` `_Pragma` around the Linux `dlsym` load of `vkGetInstanceProcAddr`; the symbol is copied into the function pointer with `memcpy`, so there is no object-to-function pointer cast, see the commit)
+- `0001-dlsym-without-pedantic-pragma.patch` (EGP: removes the GCC `-Wpedantic` `_Pragma` around `dlsym` in the upstream loaders for Apple platforms, Android, and Linux; the symbol is copied into the function pointer with `memcpy`, so there is no object-to-function pointer cast, see the commit)
 
 
 ## vulkan
 
 - Upstream: https://github.com/KhronosGroup/Vulkan-Headers
-- Version: vulkan-sdk-1.4.335.0 (2fa203425eb4af9dfc6b03f97ef72b0b5bcb8350, 2025)
-- License: Apache 2.0
+- Version: 1.4.372 (b32b336a4e540ca06c830c48deee337b6f5bca20, main)
+- License: Apache 2.0 or MIT for Vulkan-Headers
 
-Unless there is a specific reason to package a more recent version, please stick
-to tagged SDK releases. All Vulkan libraries and headers should be kept in sync so:
-
-- Update Vulkan SDK components to the matching tag (see "vulkan")
-- Update volk (see "volk")
-- Update glslang (see "glslang")
-- Update spirv-headers (see "spirv-headers")
-- Update spirv-reflect (see "spirv-reflect")
+For tagged SDK updates, use matching SDK tags. For the recorded branch snapshots,
+Vulkan-Headers, volk, and the enum helper share Vulkan header version 1.4.372.
+The compatible glslang, SPIRV-Headers, and SPIRV-Reflect inputs are pinned in
+their own sections.
 
 Files extracted from upstream source:
 
@@ -1224,11 +1217,12 @@ Files extracted from upstream source:
   EGP uses only the C headers (through volk and VMA)
 - `LICENSE.md`
 
-`vk_enum_string_helper.h` is taken from the matching `Vulkan-Utility-Libraries`
-SDK release: https://github.com/KhronosGroup/Vulkan-Utility-Libraries/blob/main/include/vulkan/vk_enum_string_helper.h
+`vk_enum_string_helper.h` is from https://github.com/KhronosGroup/Vulkan-Utility-Libraries
+1.4.372 (`eae39c3f058eca50fcb69cc7aa53e59c547d82e5`, main), extracted from
+`include/vulkan/` under Apache 2.0.
 
 `vk_mem_alloc.h` is taken from https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator
-Version: 3.3.0 (1d8f600fd424278486eade7ed3e877c99f0846b1, 2025)
+Version: 3.5.0 (0f1a757da579831283413295cc7f3b47eb521c77, master), MIT.
 `vk_mem_alloc.cpp` is a Godot file and should be preserved on updates.
 
 Patches:
@@ -1337,7 +1331,7 @@ Patches:
 ## zlib
 
 - Upstream: https://github.com/madler/zlib
-- Version: 1.3.2 (da607da739fa6047df13e66a2af6b8bec7c2a498, 2026)
+- Version: 1.4 (99623ef7097352da7993ba614161fd6a311e046e, master)
 - License: zlib
 
 Files extracted from upstream source:
@@ -1352,8 +1346,8 @@ Patches:
 
 ## zstd
 
-- Upstream: https://github.com/facebook/zstd
-- Version: 1.5.7 (f8745da6ff1ad1e7bab384bd1f9d742439278e99, 2025)
+- Upstream: https://github.com/meta/zstd
+- Version: 1.6.0 header version (9943ea1f2693dc150750b9b90ab728544431091d, dev)
 - License: BSD-3-Clause
 
 Files extracted from upstream source:

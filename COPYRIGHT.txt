@@ -227,7 +227,7 @@ License: Expat
 
 Files: thirdparty/astcenc/*
 Comment: Arm ASTC Encoder
-Copyright: 2011-2025, Arm Limited
+Copyright: 2011-2026, Arm Limited
 License: Apache-2.0
 
 Files: thirdparty/basis_universal/*
@@ -268,8 +268,13 @@ License: Unlicense or MIT-0
 
 Files: thirdparty/embree/*
 Comment: Embree
-Copyright: 2009-2021 Intel Corporation
+Copyright: 2009-2024 Intel Corporation
 License: Apache-2.0
+
+Files: thirdparty/embree/common/simd/arm/sse2neon.h
+Comment: SSE2NEON
+Copyright: 2015-2026, SSE2NEON Contributors
+License: Expat
 
 Files: thirdparty/etcpak/*
 Comment: etcpak
@@ -319,6 +324,7 @@ License: Expat
 Files: thirdparty/glslang/*
 Comment: glslang
 Copyright: 2015-2020, Google, Inc.
+ 2026, Google LLC
  2014-2020, The Khronos Group Inc
  2002, NVIDIA Corporation.
 License: glslang
@@ -493,7 +499,7 @@ License: Unlicense or Expat
 
 Files: thirdparty/misc/stb_rect_pack.h
 Comment: stb libraries
-Copyright: Sean Barrett
+Copyright: 2017, Sean Barrett
 License: Unlicense or Expat
 
 Files: thirdparty/misc/yuv2rgb.h
@@ -517,6 +523,11 @@ Copyright: 1997-2007, University of Cambridge
  2007-2024, Philip Hazel
  2009-2024, Zoltan Herczeg
 License: BSD-3-clause
+
+Files: thirdparty/pcre2/deps/sljit/sljit_src/*
+Comment: SLJIT
+Copyright: Zoltan Herczeg
+License: BSD-2-clause
 
 Files: thirdparty/re-spirv/*
 Comment: re-spirv
@@ -577,19 +588,26 @@ License: BSD-3-clause
 
 Files: thirdparty/volk/*
 Comment: volk
-Copyright: 2018-2025, Arseny Kapoulkine
+Copyright: 2018-2026, Arseny Kapoulkine
 License: Expat
 
 Files: thirdparty/vulkan/*
 Comment: Vulkan Headers
-Copyright: 2015-2025, The Khronos Group Inc.
- 2015-2025, Valve Corporation
- 2015-2025, LunarG, Inc.
+Copyright: 2014-2026, The Khronos Group Inc.
+ 2015-2023, Valve Corporation
+ 2015-2023, LunarG, Inc.
+License: Apache-2.0 or Expat
+
+Files: thirdparty/vulkan/vk_enum_string_helper.h
+Comment: Vulkan Utility Libraries
+Copyright: 2023-2025, The Khronos Group Inc.
+ 2023-2025, Valve Corporation
+ 2023-2025, LunarG, Inc.
 License: Apache-2.0
 
 Files: thirdparty/vulkan/vk_mem_alloc.h
 Comment: Vulkan Memory Allocator
-Copyright: 2017-2025, Advanced Micro Devices, Inc.
+Copyright: 2017-2026, Advanced Micro Devices, Inc.
 License: Expat
 
 Files: thirdparty/wayland/*
