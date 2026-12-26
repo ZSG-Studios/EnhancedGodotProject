@@ -33,23 +33,51 @@ DedicatedRuntime::~DedicatedRuntime() {
 }
 
 bool DedicatedRuntime::start(const documents::Draft &draft, const documents::Key &root, RuntimeConfig config) {
+	return start_impl(draft, root, std::move(config), nullptr);
+}
+
+bool DedicatedRuntime::start_with_physics(const documents::Draft &draft, const documents::Key &root,
+		RuntimeConfig config, const PhysicsFactory &make) {
+	return start_impl(draft, root, std::move(config), &make);
+}
+
+bool DedicatedRuntime::start_impl(const documents::Draft &draft, const documents::Key &root,
+		RuntimeConfig config, const PhysicsFactory *make) {
 	if (providers.state() != Lifecycle::State::Ready) {
 		return false;
 	}
-	if (requested.load() || !providers.start()) {
+	if (requested.load() || (make && !*make) || !providers.start()) {
 		stop();
 		return false;
 	}
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
 	try {
 #endif
-		if (!requested.load() && session.start(draft, root, std::move(config)) && !requested.load()) {
+		bool ready = false;
+		if (!requested.load()) {
+			if (make) {
+				const PhysicsFactory guarded = [this, make](const World &world) -> std::unique_ptr<PhysicsParticipant> {
+					if (requested.load()) {
+						return nullptr;
+					}
+					auto candidate = (*make)(world);
+					if (requested.load()) {
+						return nullptr;
+					}
+					return candidate;
+				};
+				ready = session.start_with_physics(draft, root, std::move(config), guarded);
+			} else {
+				ready = session.start(draft, root, std::move(config));
+			}
+		}
+		if (ready && !requested.load()) {
 			started = true;
 			return true;
 		}
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
 	} catch (...) {
-		// Draft materialization can fail before WorldRuntime takes ownership.
+		// Draft materialization or factory setup can fail after acquisition.
 	}
 #endif
 	stop();

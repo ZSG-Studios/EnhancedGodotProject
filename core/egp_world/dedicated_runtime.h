@@ -19,6 +19,9 @@ public:
 
 	// Supply the entire scene through draft, leaving config.scene empty.
 	[[nodiscard]] bool start(const documents::Draft &draft, const documents::Key &root, RuntimeConfig config);
+	// Acquire providers first. A cancelled or refused attachment unwinds startup.
+	[[nodiscard]] bool start_with_physics(const documents::Draft &draft, const documents::Key &root,
+			RuntimeConfig config, const PhysicsFactory &make);
 	// True means the batch succeeded, even if a stop arrived during it.
 	[[nodiscard]] bool advance(FixedStep::Count elapsed);
 	void request_stop() noexcept { requested.store(true); }
@@ -31,6 +34,9 @@ public:
 	[[nodiscard]] std::optional<StandaloneOutcome> outcome() const { return session.outcome(); }
 
 private:
+	bool start_impl(const documents::Draft &draft, const documents::Key &root,
+			RuntimeConfig config, const PhysicsFactory *make);
+
 	std::atomic<bool> requested{ false };
 	bool started = false;
 	Lifecycle providers;
