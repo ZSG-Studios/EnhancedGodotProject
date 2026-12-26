@@ -91,10 +91,12 @@ LATER = (
      "component_store component_snapshot checkpoint",
      "authoring_reference authoring_selection authoring_availability prefab_reselection "
      "authoring_ancestry authoring_publication"),
+    ("discard", "authoring_discard", "documents document_history field_migration document_migration inspector",
+     "authoring_discard authoring_discard_rejection authoring_discard_panel authoring_budget"),
 )
 LATER_ARCHIVE_TARGETS = {
     "observers", "component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
-    "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references",
+    "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard",
 }
 TAG_CHECKPOINT_TARGETS = {
     "session", "continuity", "transition", "mutations", "observers", "component_switches", "roundtrip", "tags",
@@ -145,6 +147,13 @@ EXTRA_HEADERS = {
         FIXTURES / "authoring_publication_cases.h", FIXTURES / "authoring_epoch_cases.h",
         FIXTURES / "prefab_inspector_cases.h",
         FIXTURES / "prefab_definition_cases.h",
+    ),
+    "discard": (
+        WORLD / "scene_operations.h", WORLD / "authoring_image.h",
+        FIXTURES / "authoring_discard_cases.h", FIXTURES / "authoring_discard_rejection_cases.h",
+        FIXTURES / "authoring_discard_panel_cases.h", FIXTURES / "authoring_budget_cases.h",
+        FIXTURES / "authoring_image_conflict_cases.h", FIXTURES / "authoring_snapshot_cases.h",
+        FIXTURES / "document_migration_cases.h",
     ),
 }
 LUA_ROOTS = {"world": WORLD, "root": Path(), "fixtures": FIXTURES}
@@ -214,7 +223,7 @@ class NativeWorldGraphTests(unittest.TestCase):
         if graph("roundtrip") in included:
             self.assertLess(included.index(graph("")), included.index(graph("roundtrip")))
         planned_tail = [graph(name) for name in (
-            "roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references",
+            "roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard",
         )]
         self.assertEqual(included[-len(planned_tail):], planned_tail, "incorrect standalone World tail")
         return included
@@ -365,7 +374,7 @@ class NativeWorldGraphTests(unittest.TestCase):
         stems = units.split()
         if suffix in TAG_CHECKPOINT_TARGETS:
             stems.extend(TAG_CHECKPOINT_UNITS)
-        if suffix in TAG_CHECKPOINT_TARGETS or suffix in {"prefab", "parity", "authoring_edits"}:
+        if suffix in TAG_CHECKPOINT_TARGETS or suffix in {"prefab", "parity", "authoring_edits", "discard"}:
             self.assertNotRegex(lua(graph(suffix)),
                                 r"(?i)jolt|\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires|includes|import)\s*\(")
         implementations = [WORLD / f"{unit}.cpp" for unit in stems]
@@ -395,7 +404,8 @@ class NativeWorldGraphTests(unittest.TestCase):
         self.assertFalse(set(files).intersection(inherited), "archive sources must not be compiled twice")
         headers = self.headers([*files, *inherited])
         self.assertTrue(set(declared) <= headers)
-        if suffix in {"roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references"}:
+        if suffix in {"roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits",
+                      "references", "discard"}:
             self.assertEqual(headers, set(declared) | {unit.with_suffix(".h") for unit in inherited})
         for implementation in [*implementations, *inherited]:
             self.assertIn(implementation.with_suffix(".h"), headers)

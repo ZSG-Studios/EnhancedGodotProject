@@ -25,6 +25,9 @@ SUITES["runtime_tags"] = (
     "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
 )
 SUITES["authoring_edits"] = ("history_branch", "prefab_inspector")
+SUITES["authoring_discard"] = (
+    "authoring_discard", "authoring_discard_rejection", "authoring_discard_panel", "authoring_budget",
+)
 SUITES["references"] = (
     "authoring_reference", "authoring_selection", "authoring_availability",
     "prefab_reselection", "authoring_ancestry", "authoring_publication",
@@ -410,6 +413,52 @@ class WorldDriverContractTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
             self.assert_aggregate("roundtrip", reordered)
 
+    def test_authoring_discard_checks_actual_fixture_wrappers(self):
+        suites = SUITES["authoring_discard"]
+        driver = graph.cpp(graph.FIXTURES / "authoring_discard.cpp")
+        self.assertEqual(re.findall(graph.CPP_INCLUDE, driver, re.M), [f"{suite}_cases.h" for suite in suites])
+        for suite, entry in zip(suites, ("run", "run", "run", "cumulative_budget"), strict=True):
+            with self.subTest(suite=suite):
+                fixture = graph.cpp(graph.FIXTURES / f"{suite}_cases.h")
+                wrapper = f"run_{suite}_cases"
+                self.assertEqual(re.findall(r"(?m)^inline bool (run_\w+_cases)\(\)\s*\{", fixture), [wrapper])
+                self.assert_body(fixture, wrapper, f"return egp::native_world_test::{suite}_cases::{entry}();")
+
+        refusal = graph.cpp(graph.FIXTURES / "authoring_discard_rejection_cases.h")
+        body = " ".join(tokens(graph.NativeWorldGraphTests().function(refusal, "run")))
+        for proof in (
+            "!history->commit(history->revision(), { Property{ local, fixture::migrated, Vec3{ 0, 8, 0 } } }) && pending()",
+            'wrong.key.path.back() = Placement{ 31 }; if (!mismatch(wrong, "wrong inner placement with the same instance and outer placement"))',
+        ):
+            self.assertIn(" ".join(tokens(proof)), body)
+
+    def test_authoring_discard_rejects_missing_duplicate_and_reordered_calls(self):
+        driver = graph.source(graph.FIXTURES / "authoring_discard.cpp")
+        self.assert_aggregate("authoring_discard", driver)
+        suites = SUITES["authoring_discard"]
+        for suite in suites:
+            entry = f'const bool {suite}_passed = run_suite("{suite}", ::run_{suite}_cases);'
+            self.assertEqual(driver.count(entry), 1)
+            for change in ("", entry + "\n" + entry):
+                with self.subTest(suite=suite, replacement=change):
+                    with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                        self.assert_aggregate("authoring_discard", driver.replace(entry, change, 1))
+
+            operand = f"{suite}_passed"
+            if suite == suites[0]:
+                altered = driver.replace(f"return {operand} && ", "return ", 1)
+            else:
+                altered = re.sub(rf"\s+&&\s+{operand}\b", "", driver, count=1)
+            with self.subTest(suite=suite, missed="result"):
+                self.assertNotEqual(altered, driver)
+                with self.assertRaisesRegex(AssertionError, "control flow"):
+                    self.assert_aggregate("authoring_discard", altered)
+
+        panel, budget = (f'run_suite("{suite}", ::run_{suite}_cases)' for suite in suites[-2:])
+        reordered = driver.replace(panel, "PANEL_CALL", 1).replace(budget, panel, 1).replace("PANEL_CALL", budget, 1)
+        with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+            self.assert_aggregate("authoring_discard", reordered)
+
     def test_references_publication_requires_both_nested_results(self):
         self.assert_aggregate("references", graph.source(graph.FIXTURES / "references.cpp"))
         publication = graph.cpp(graph.FIXTURES / "authoring_publication_cases.h")
@@ -622,6 +671,7 @@ class WorldDriverContractTests(unittest.TestCase):
     def test_false_exception_and_skip_controls_fail(self):
         for driver, before, after in (
             ("session", "return false;", "return true;"),
+            ("authoring_discard", "return false;", "return true;"),
             ("systems", "bool passed = false;", "bool passed = true;"),
             ("systems", "passed = suite.run();", "if (!all_passed) continue; passed = suite.run();"),
             ("runtime", ": EXIT_FAILURE;", ": EXIT_SUCCESS;"),

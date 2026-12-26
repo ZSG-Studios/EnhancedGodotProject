@@ -1,0 +1,114 @@
+"""Portable source contract for the standalone native discard graph."""
+
+from pathlib import Path
+import re
+import unittest
+from unittest.mock import patch
+
+import test_native_world_graph as world_graph
+
+
+TARGET = "egp-world-discard"
+FRAGMENT = world_graph.graph("discard")
+DRIVER = world_graph.FIXTURES / "authoring_discard.cpp"
+SUITES = ("authoring_discard", "authoring_discard_rejection", "authoring_discard_panel", "authoring_budget")
+FIXTURE_HEADERS = tuple(f"{suite}_cases.h" for suite in SUITES)
+SOURCES = [
+    world_graph.WORLD / f"{name}.cpp"
+    for name in ("documents", "document_history", "field_migration", "document_migration", "inspector")
+] + [DRIVER]
+HEADERS = [unit.with_suffix(".h") for unit in SOURCES[:-1]] + [
+    world_graph.WORLD / name for name in ("scene_operations.h", "authoring_image.h")
+] + [
+    world_graph.FIXTURES / name
+    for name in (*FIXTURE_HEADERS, "authoring_image_conflict_cases.h",
+                 "authoring_snapshot_cases.h", "document_migration_cases.h")
+]
+ARCHIVE = [world_graph.WORLD / name for name in ("world.cpp", "scheduler.cpp")]
+REGISTRATION = r"native_world_discard|egp-world-discard|authoring_discard\.cpp"
+INCLUDE = f'includes("{FRAGMENT.as_posix()}")'
+
+
+class NativeDiscardGraphTests(unittest.TestCase):
+    def setUp(self):
+        self.graph = world_graph.NativeWorldGraphTests()
+
+    def assert_fragment_contract(self, body):
+        self.assertEqual(re.findall(r'\bset_kind\("([^"]+)"\)', body), ["binary"])
+        self.assertEqual(re.findall(r"\bset_default\s*\(\s*(\w+)\s*\)", body), ["false"])
+        self.assertEqual(re.findall(r'\badd_deps\s*\(\s*"([^"]+)"\s*\)', body), ["egp-world"])
+        self.assertEqual(len(re.findall(r"\badd_deps\s*\(", body)), 1)
+        self.assertNotRegex(body, r"\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires)\s*\(")
+        direct = self.graph.entries(body, "add_files", SOURCES)
+        self.graph.entries(body, "add_headerfiles", HEADERS)
+        base = self.graph.targets("", ["egp-world", "egp-world-headless"])["egp-world"]
+        self.assertRegex(base, r'\bset_kind\("static"\)')
+        archive = self.graph.entries(base, "add_files", ARCHIVE)
+        self.assertTrue(set(direct).isdisjoint(archive))
+        self.assertEqual(
+            self.graph.headers(direct + archive),
+            set(HEADERS) | {unit.with_suffix(".h") for unit in archive},
+        )
+
+    def assert_driver_contract(self, code):
+        self.assertEqual(re.findall(world_graph.CPP_INCLUDE, code, re.M), list(FIXTURE_HEADERS))
+        read_cpp = world_graph.cpp
+        with patch.object(world_graph, "cpp", side_effect=lambda path: code if path == DRIVER else read_cpp(path)):
+            self.graph.driver(DRIVER, " ".join(SUITES))
+
+    def assert_root_contract(self, root):
+        selector = re.search(
+            r'^if os\.getenv\("EGP_NATIVE_WORLD_ONLY"\) == "1" then\n'
+            r'(.*?)^[ \t]*return[ \t]*\nend\b',
+            root, re.M | re.S,
+        )
+        self.assertIsNotNone(selector)
+        self.assertLess(selector.end(), root.index('add_rules("egp.pathmap")'))
+        self.assertNotRegex(root[:selector.start()] + root[selector.end():], REGISTRATION)
+        world = selector[1]
+        if re.search(REGISTRATION, world):
+            self.assertEqual(len(re.findall(REGISTRATION, world)), 1)
+            include_line = r'^\s*(includes\("[^"]+"\))\s*$'
+            includes = re.findall(include_line, world, re.M)
+            self.assertEqual(re.sub(include_line, "", world, flags=re.M).strip(), "")
+            self.assertIn(INCLUDE, includes)
+            self.assertLess(includes.index('includes("egp-tools/xmake/native_world.lua")'), includes.index(INCLUDE))
+
+    def test_standalone_graph_and_archive_closure(self):
+        self.assertNotRegex(world_graph.lua(FRAGMENT), r"\b(?:includes|import)\s*\(")
+        body = self.graph.targets("discard", [TARGET])[TARGET]
+        self.assert_fragment_contract(body)
+        provider = 'path.join(world, "inspector.cpp"),'
+        for replacement in ("", provider + '\n        path.join(world, "world.cpp"),'):
+            with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
+                self.assert_fragment_contract(body.replace(provider, replacement, 1))
+
+    def test_driver_has_four_ordered_suites(self):
+        code = world_graph.cpp(DRIVER)
+        self.assert_driver_contract(code)
+        lines = [line for line in code.splitlines(keepends=True) if "= run_suite(" in line]
+        self.assertEqual(len(lines), len(SUITES))
+        final_pair = "".join(lines[-2:])
+        for replacement in (lines[-2], "".join(reversed(lines[-2:]))):
+            with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
+                self.assert_driver_contract(code.replace(final_pair, replacement, 1))
+
+    def test_registration_is_world_only(self):
+        root = world_graph.lua(Path("xmake.lua"))
+        self.assert_root_contract(root)
+        self.graph.test_legacy_source_discovery_excludes_world()
+        for file in (world_graph.ROOT / world_graph.GRAPHS).glob("native_*.lua"):
+            if file.name != FRAGMENT.name:
+                self.assertNotRegex(world_graph.lua(file.relative_to(world_graph.ROOT)), REGISTRATION)
+        base_include = 'includes("egp-tools/xmake/native_world.lua")'
+        if INCLUDE not in root:
+            self.assertEqual(root.count(base_include), 1)
+            self.assert_root_contract(root.replace(base_include, f"{base_include}\n    {INCLUDE}", 1))
+
+        marker = 'add_rules("egp.pathmap")'
+        with self.assertRaises(AssertionError):
+            self.assert_root_contract(root.replace(marker, f"{INCLUDE}\n{marker}", 1))
+
+
+if __name__ == "__main__":
+    unittest.main()

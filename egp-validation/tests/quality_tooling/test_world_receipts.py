@@ -446,6 +446,22 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("fixtures", "authoring_image_cases.h"),
         ("fixtures", "authoring_image_conflict_cases.h"),
     )
+    DISCARD_HEADERS = (
+        ("world", "documents.h"),
+        ("world", "document_history.h"),
+        ("world", "field_migration.h"),
+        ("world", "document_migration.h"),
+        ("world", "inspector.h"),
+        ("world", "scene_operations.h"),
+        ("world", "authoring_image.h"),
+        ("fixtures", "authoring_discard_cases.h"),
+        ("fixtures", "authoring_discard_rejection_cases.h"),
+        ("fixtures", "authoring_discard_panel_cases.h"),
+        ("fixtures", "authoring_budget_cases.h"),
+        ("fixtures", "authoring_image_conflict_cases.h"),
+        ("fixtures", "authoring_snapshot_cases.h"),
+        ("fixtures", "document_migration_cases.h"),
+    )
     REFERENCES_HEADERS = (
         ('world', "authoring_publication.h"),
         ('fixtures', "authoring_ancestry_cases.h"),
@@ -593,6 +609,11 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ),
             ("world", "scheduler"),
         ),
+        "discard": (
+            ("documents", "document_history", "field_migration", "document_migration", "inspector"),
+            ("authoring_discard", "authoring_discard_rejection", "authoring_discard_panel", "authoring_budget"),
+            ("world", "scheduler"),
+        ),
     }
     ENTRY = r'path\.join\((world|root|fixtures),\s*"([^"\r\n]+\.cpp)"\)'
 
@@ -602,7 +623,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     def driver(self, suffix):
         if suffix == "dedicated":
             return f"{self.WORLD}dedicated_main.cpp"
-        return f"{self.FIXTURES}{suffix}.cpp"
+        return f"{self.FIXTURES}{'authoring_discard' if suffix == 'discard' else suffix}.cpp"
 
     def graph(self, suffix):
         return self.read(f"egp-tools/xmake/native_world_{suffix}.lua")
@@ -638,7 +659,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def assert_sources(self, suffix, body):
         units, _, inherited = self.CONTRACTS[suffix]
-        if suffix in {"dedicated_lifecycle", "roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references"}:
+        if suffix in {"dedicated_lifecycle", "roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard"}:
             self.assertIn(
                 f'local fixtures = path.join(root, "{self.FIXTURES.rstrip("/")}")',
                 self.graph(suffix),
@@ -657,8 +678,18 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         expected.append(self.driver(suffix))
         if suffix == "authoring_storage":
             expected.append(f"{self.FIXTURES}storage_workloads.cpp")
-        if suffix == "references":
+        if suffix in {"references", "discard"}:
             self.assertCountEqual(sources, expected)
+        if suffix == "discard":
+            headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
+            self.assertIsNotNone(headers)
+            self.assertCountEqual(
+                re.findall(r'path\.join\((world|fixtures), "([^"]+\.h)"\)', headers[1]),
+                self.DISCARD_HEADERS,
+            )
+            for group, header in self.DISCARD_HEADERS:
+                directory = self.WORLD if group == "world" else self.FIXTURES
+                self.assertTrue((self.ROOT / directory / header).is_file(), header)
         if suffix in {"references", "roundtrip"}:
             required_headers = self.REFERENCES_HEADERS if suffix == "references" else self.ROUNDTRIP_IMAGE_HEADERS
             headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
@@ -756,11 +787,11 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
         _, suites, _ = self.CONTRACTS[suffix]
         prefixes = re.findall(r'std::cout\s*<<\s*"([^"]+)"\s*<<\s*name\s*<<\s*": "', driver)
-        self.assertEqual(prefixes, [f"native_world_{suffix}: "])
+        self.assertEqual(prefixes, [f"native_world_{Path(self.driver(suffix)).stem}: "])
         self.assertIn('passed ? "PASS" : "FAIL"', driver)
         actual = re.findall(r'\brun_suite\("([^"]+)",\s*::run_([a-z_]+)_cases\)', driver)
         self.assertEqual(actual, [(suite, suite) for suite in suites])
-        if suffix == "references":
+        if suffix in {"references", "discard"}:
             bindings = re.findall(r'const bool (\w+) = run_suite\(', driver)
             self.assertEqual(len(set(bindings)), len(suites))
             condition = re.findall(r'return\s+([\w\s&]+)\s*\?\s*EXIT_SUCCESS\s*:\s*EXIT_FAILURE;', driver)
@@ -778,7 +809,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 driver = self.read(self.driver(suffix))
                 self.assertEqual(
                     self.assert_markers(suffix, driver),
-                    [f"native_world_{suffix}: {suite}: PASS" for suite in suites],
+                    [f"native_world_{Path(self.driver(suffix)).stem}: {suite}: PASS" for suite in suites],
                 )
 
     def test_compile_paths_ignore_load_guards(self):
@@ -794,6 +825,24 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             for replacement in ("", f"{entry}\n{entry}", f'path.join(root, "{units[0]}.cpp"),'):
                 with self.subTest(target=suffix, replacement=replacement), self.assertRaises(AssertionError):
                     self.assert_sources(suffix, body.replace(entry, replacement, 1))
+
+    def test_discard_rejects_omitted_graph_inputs_and_suites(self):
+        body = self.graph_target("discard")
+        driver = self.read(self.driver("discard"))
+        for entry in (
+            'add_deps("egp-world")',
+            'path.join(world, "inspector.cpp"),',
+            *(f'path.join({group}, "{header}")' for group, header in self.DISCARD_HEADERS),
+        ):
+            self.assertEqual(body.count(entry), 1)
+            with self.subTest(entry=entry), self.assertRaises(AssertionError):
+                self.assert_sources("discard", body.replace(entry, "", 1))
+
+        for suite in self.CONTRACTS["discard"][1]:
+            call = f'run_suite("{suite}", ::run_{suite}_cases)'
+            self.assertEqual(driver.count(call), 1)
+            with self.subTest(suite=suite), self.assertRaises(AssertionError):
+                self.assert_markers("discard", driver.replace(call, "", 1))
 
     def test_references_requires_authoring_units_and_archive_dependency(self):
         body = self.graph_target("references")
@@ -968,13 +1017,13 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         self.assertIsNotNone(helper)
         self.assert_compile_settings(helper[1] + archive, binary=False)
         for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
-                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "runtime", "dedicated"):
+                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "runtime", "dedicated"):
             with self.subTest(target=suffix):
                 self.assert_compile_settings(self.graph_target(suffix), binary=True)
 
     def test_archive_targets_reject_missing_or_conflicting_flags(self):
         for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
-                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "runtime", "dedicated"):
+                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "runtime", "dedicated"):
             body = self.graph_target(suffix)
             for old, replacement in (
                 ('set_languages("cxx23")', 'set_languages("cxx20")'),
@@ -988,7 +1037,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def test_archive_drivers_require_all_fixture_wrappers(self):
         for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
-                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references"):
+                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard"):
             _, suites, _ = self.CONTRACTS[suffix]
             if suffix == "dedicated_lifecycle":
                 suites = ("dedicated_runtime", "dedicated_bootstrap", "dedicated_tag_success")
