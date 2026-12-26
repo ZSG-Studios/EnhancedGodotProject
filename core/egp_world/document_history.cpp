@@ -251,6 +251,26 @@ bool History::commit(std::uint64_t expected, const std::vector<Operation> &batch
 	return next.carry_fields(current(), 0, 0, field_limit) && append(std::move(next));
 }
 
+bool History::discard_conflict(std::uint64_t expected, const Conflict &conflict, Vec3 before) {
+	if (version != expected || version == UINT64_MAX) {
+		return false;
+	}
+	const auto &conflicts = current().conflicts();
+	const auto match = std::find_if(conflicts.begin(), conflicts.end(), [&](const Conflict &entry) {
+		return entry.reason == conflict.reason && !(entry.target < conflict.target) && !(conflict.target < entry.target);
+	});
+	if (match == conflicts.end()) {
+		return false;
+	}
+
+	// Draft checks the explicit prior value and recomputes the remaining conflicts.
+	Draft next = current();
+	if (!next.apply({ next.revision(), match->target, before, std::nullopt })) {
+		return false;
+	}
+	return append(std::move(next));
+}
+
 bool History::commit_fields(std::uint64_t expected, StableId id, const AuthoredFields &group) {
 	if (expected != version || version == UINT64_MAX || current().id(group.key) != id ||
 			!current().conflicts().empty()) {

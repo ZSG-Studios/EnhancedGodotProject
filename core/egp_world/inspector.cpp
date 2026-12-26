@@ -12,7 +12,7 @@ struct Branch {
 	StableId anchor;
 };
 
-std::optional<Hierarchy> project(const Draft &draft, std::uint64_t revision) {
+std::shared_ptr<const Hierarchy> project(const Draft &draft, std::uint64_t revision) {
 	// save() is the current adapter's validity check. Never walk an invalid
 	// dependency graph. Conflicts remain visible in a valid authoring draft.
 	if (!draft.save()) {
@@ -81,7 +81,7 @@ std::optional<Hierarchy> project(const Draft &draft, std::uint64_t revision) {
 	if (!children.empty()) {
 		return {};
 	}
-	return result;
+	return std::make_shared<const Hierarchy>(std::move(result));
 }
 
 } // namespace
@@ -108,7 +108,21 @@ void Inspector::refresh() {
 
 std::optional<Hierarchy> Inspector::hierarchy() {
 	refresh();
-	return tree;
+	return tree ? std::optional<Hierarchy>(*tree) : std::nullopt;
+}
+
+std::shared_ptr<const Hierarchy> Inspector::conflict_view() {
+	refresh();
+	return tree && !tree->conflicts.empty() ? tree : nullptr;
+}
+
+bool Inspector::discard_conflict(const std::shared_ptr<const Hierarchy> &view, std::size_t index) {
+	if (!view || view != tree || view->revision != history.revision() || index >= view->conflicts.size()) {
+		return false;
+	}
+	const Conflict &conflict = view->conflicts[index];
+	const auto before = history.current().explicit_value(conflict.target);
+	return before && history.discard_conflict(view->revision, conflict, *before);
 }
 
 bool Inspector::select(std::uint64_t expected_revision, StableId id) {

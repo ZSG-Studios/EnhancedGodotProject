@@ -77,6 +77,8 @@ public:
 	std::size_t redo_count() const { return states.size() - depth - 1; }
 
 	bool commit(std::uint64_t expected, const std::vector<Operation> &batch);
+	// Remove only the named unresolved override. Other conflicts remain editable.
+	bool discard_conflict(std::uint64_t expected, const Conflict &conflict, Vec3 before);
 	bool commit_scene(std::uint64_t expected, const SceneCandidate &candidate);
 	// Install the exact staged bindings, including gaps and retained reservations.
 	bool commit_bound_scene(std::uint64_t expected, const SceneCandidate &candidate);

@@ -49,7 +49,7 @@ class Inspector {
 	std::shared_ptr<const Key> selection;
 	StableId selected_id = 0;
 	std::uint64_t cached_revision = 0;
-	std::optional<Hierarchy> tree;
+	std::shared_ptr<const Hierarchy> tree;
 	std::map<StableId, std::size_t> indices;
 
 	void refresh();
@@ -61,6 +61,11 @@ public:
 	Inspector &operator=(const Inspector &) = delete;
 
 	std::optional<Hierarchy> hierarchy();
+	// Choose an index from this Inspector's immutable conflict list. A new
+	// History revision invalidates the view even when undo restores the rows.
+	[[nodiscard]] std::shared_ptr<const Hierarchy> conflict_view();
+	bool discard_conflict(const std::shared_ptr<const Hierarchy> &view, std::size_t index);
+
 	bool select(std::uint64_t expected_revision, StableId id);
 	void clear();
 	std::optional<InspectorView> inspect();
