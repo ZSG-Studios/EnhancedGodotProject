@@ -1,16 +1,7 @@
 diff --git a/thirdparty/basis_universal/encoder/basisu_enc.cpp b/thirdparty/basis_universal/encoder/basisu_enc.cpp
-index 214121e71cfd8409da1043a43864eb3ce4dcadf1..cce4d5e7c0f46fa8eee9c5d96b992158248c071a 100644
+index 214121e71cfd8409da1043a43864eb3ce4dcadf1..21263c03426b3ac7fb10488f61e904623e70d931 100644
 --- a/thirdparty/basis_universal/encoder/basisu_enc.cpp
 +++ b/thirdparty/basis_universal/encoder/basisu_enc.cpp
-@@ -290,7 +290,7 @@ namespace basisu
- 		Sleep(ms);
- 	}
- #else
--	void platform_sleep(uint32_t ms)
-+	void platform_sleep(uint32_t)
- 	{
- 		// TODO
- 		BASISU_NOTE_UNUSED(ms);
 @@ -718,7 +718,7 @@ namespace basisu
  		return false;
  	}

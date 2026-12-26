@@ -289,7 +289,7 @@ namespace basisu
 		Sleep(ms);
 	}
 #else
-	void platform_sleep(uint32_t)
+	void platform_sleep(uint32_t ms)
 	{
 		// TODO
 		BASISU_NOTE_UNUSED(ms);
