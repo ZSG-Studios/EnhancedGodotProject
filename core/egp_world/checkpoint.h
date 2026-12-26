@@ -1,0 +1,56 @@
+#pragma once
+
+#include "component_snapshot.h"
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+
+namespace egp {
+
+class WorldRuntime;
+
+struct WorldCheckpoint {
+	std::uint64_t tick = 0;
+	Snapshot records;
+	ComponentSnapshot components;
+
+	bool operator==(const WorldCheckpoint &) const = default;
+};
+
+// Coordinator only, between completed ticks. The registry must outlive this
+// owner. Reacquire all borrowed references and handles after a successful swap.
+class CheckpointScene {
+public:
+	explicit CheckpointScene(TypeRegistry &registry, std::uint32_t generation_limit = UINT32_MAX);
+	CheckpointScene(const CheckpointScene &) = delete;
+	CheckpointScene &operator=(const CheckpointScene &) = delete;
+
+	World &world() { return active->world; }
+	ComponentStore &components() { return active->components.store(); }
+
+	// The caller supplies the committed tick, including zero for initial state.
+	std::optional<WorldCheckpoint> capture(std::uint64_t completed_tick) const;
+	[[nodiscard]] bool restore(const WorldCheckpoint &saved, std::uint64_t expected_tick);
+	// Historical identity only. This does not advance a clock.
+	std::optional<std::uint64_t> restored_tick() const { return active->tick; }
+
+private:
+	struct State {
+		World world;
+		ComponentState components;
+		std::optional<std::uint64_t> tick;
+
+		State(TypeRegistry &types, std::uint32_t limit) :
+				world(limit), components(world, types) {}
+	};
+
+	TypeRegistry &registry;
+	const std::uint32_t generation_limit;
+	std::unique_ptr<State> active;
+};
+
+// Borrow only between runtime calls. The result owns its records.
+std::optional<WorldCheckpoint> capture_runtime_checkpoint(const WorldRuntime &runtime);
+
+} // namespace egp

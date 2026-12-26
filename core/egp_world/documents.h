@@ -108,6 +108,7 @@ class Draft {
 	std::vector<Conflict> unresolved;
 	bool valid = false;
 
+	bool ready_for_activation() const { return valid && unresolved.empty(); }
 	bool expand();
 	bool commit(Checkpoint next);
 
@@ -128,6 +129,10 @@ public:
 	bool rename(Pin pin, Object object, std::string label);
 	bool move(const Key &root, Cell expected, Cell destination);
 	std::optional<Checkpoint> save() const;
+
+	// Owned stable records for runtime startup. Invalid or conflicted drafts
+	// cannot activate, even when the authoring checkpoint can be saved.
+	[[nodiscard]] std::optional<Snapshot> activation_snapshot() const;
 
 	// Single writer at a structural barrier. Neither path retains World handles.
 	bool spawn(World &world) const;

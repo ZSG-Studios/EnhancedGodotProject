@@ -353,12 +353,19 @@ std::optional<Checkpoint> Draft::save() const {
 	return data;
 }
 
+std::optional<Snapshot> Draft::activation_snapshot() const {
+	if (!ready_for_activation()) {
+		return std::nullopt;
+	}
+	return records;
+}
+
 bool Draft::spawn(World &world) const {
-	return valid && unresolved.empty() && world.spawn_batch(records);
+	return ready_for_activation() && world.spawn_batch(records);
 }
 
 bool Draft::publish(World &world) const {
-	return valid && unresolved.empty() && world.restore(records);
+	return ready_for_activation() && world.restore(records);
 }
 
 } // namespace egp::documents
