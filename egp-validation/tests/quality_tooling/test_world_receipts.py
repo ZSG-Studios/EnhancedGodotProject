@@ -483,6 +483,17 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("runtime", "bootstrap"),
             ("world", "scheduler"),
         ),
+        "roundtrip": (
+            (
+                "documents", "document_history", "field_migration", "document_migration",
+                "scene_operations", "inspector", "physics_pose", "component_store",
+                "type_registry", "checkpoint", "component_snapshot", "fixed_step",
+                "read_frame", "system_graph",
+            ),
+            ("authoring_snapshot", "history_reopen", "physics_pose", "registry_identity"),
+            ("world", "scheduler"),
+        ),
+
     }
     ENTRY = r'path\.join\((world|root|fixtures),\s*"([^"\r\n]+\.cpp)"\)'
 
@@ -523,7 +534,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def assert_sources(self, suffix, body):
         units, _, inherited = self.CONTRACTS[suffix]
-        if suffix == "dedicated_lifecycle":
+        if suffix in {"dedicated_lifecycle", "roundtrip"}:
             self.assertIn(
                 f'local fixtures = path.join(root, "{self.FIXTURES.rstrip("/")}")',
                 self.graph(suffix),
@@ -560,6 +571,28 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                         for event in ((suite, ""), ("", output))]
             self.assertEqual(events, expected)
             return markers
+
+        if suffix == "roundtrip":
+            _, suites, _ = self.CONTRACTS[suffix]
+            table = re.search(r"(?ms)^constexpr Suite suites\[\] = \{\n(.*?)^\};", driver)
+            self.assertIsNotNone(table)
+            entries = re.findall(r'(?m)^\s*\{ "([a-z_]+)", ::run_([a-z_]+)_cases \},\s*$', table[1])
+            self.assertEqual(entries, [(suite, suite) for suite in suites])
+            calls = re.findall(r"(?<![\w:])::run_([a-z_]+)_cases\b", driver)
+            self.assertEqual(calls, list(suites))
+            self.assertEqual(len(re.findall(r"\bsuite\.run\(\)", driver)), 1)
+            self.assertRegex(driver, r"for \(const Suite &suite : suites\)")
+            self.assertIn('result = passed ? "PASS" : "FAIL";', driver)
+            self.assertIn('result = "FAIL (unexpected exception)";', driver)
+            self.assertIn("all_passed = all_passed && passed;", driver)
+            self.assertIn("return all_passed ? 0 : 1;", driver)
+            outputs = re.findall(
+                r'std::cout\s*<<\s*"([^"\n]+)"\s*<<\s*suite\.name\s*<<\s*": "\s*<<\s*result',
+                driver,
+            )
+            self.assertEqual(outputs, ["native_world_roundtrip: "])
+            return [f"{outputs[0]}{label}: PASS" for label, _ in entries]
+
 
         _, suites, _ = self.CONTRACTS[suffix]
         prefixes = re.findall(r'std::cout\s*<<\s*"([^"]+)"\s*<<\s*name\s*<<\s*": "', driver)
@@ -617,8 +650,13 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                         self.assert_markers(suffix, changed)
                 continue
 
-            first = f'run_suite("{suites[0]}", ::run_{suites[0]}_cases)'
-            second = f'run_suite("{suites[1]}", ::run_{suites[1]}_cases)'
+            if suffix == "roundtrip":
+                first, second = (f'{{ "{name}", ::run_{name}_cases }},' for name in suites[:2])
+            else:
+                first = f'run_suite("{suites[0]}", ::run_{suites[0]}_cases)'
+                second = f'run_suite("{suites[1]}", ::run_{suites[1]}_cases)'
+            self.assertEqual(driver.count(first), 1)
+            self.assertEqual(driver.count(second), 1)
             reordered = driver.replace(first, "FIRST_SUITE", 1).replace(second, first, 1).replace("FIRST_SUITE", second, 1)
             for label, changed in (
                 ("missing", driver.replace(first, "", 1)),
@@ -652,12 +690,12 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         helper = re.search(r"(?ms)^local function world_target\(\)\n(.*?)^end$", archive_graph)
         self.assertIsNotNone(helper)
         self.assert_compile_settings(helper[1] + archive, binary=False)
-        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle"):
+        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip"):
             with self.subTest(target=suffix):
                 self.assert_compile_settings(self.graph_target(suffix), binary=True)
 
     def test_archive_targets_reject_missing_or_conflicting_flags(self):
-        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle"):
+        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip"):
             body = self.graph_target(suffix)
             for old, replacement in (
                 ('set_languages("cxx23")', 'set_languages("cxx20")'),
@@ -670,7 +708,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                     self.assert_compile_settings(body.replace(old, replacement, 1), binary=True)
 
     def test_archive_drivers_require_all_fixture_wrappers(self):
-        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle"):
+        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip"):
             _, suites, _ = self.CONTRACTS[suffix]
             if suffix == "dedicated_lifecycle":
                 suites = ("dedicated_runtime", "dedicated_bootstrap")
@@ -684,6 +722,19 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                     fixture = path.read_text(encoding="utf-8")
                     wrappers = re.findall(r"(?m)^inline bool (run_[a-z_]+_cases)\(\)\s*\{", fixture)
                     self.assertEqual(wrappers, [f"run_{suite}_cases"])
+
+
+    def test_roundtrip_rejects_duplicate_dispatch_or_success_on_failure(self):
+        driver = self.read(f"{self.FIXTURES}roundtrip.cpp")
+        for old, changed in (
+            ("passed = suite.run();", "passed = suite.run(); suite.run();"),
+            ("return all_passed ? 0 : 1;", "return 0;"),
+            ('result = "FAIL (unexpected exception)";', 'result = "PASS";'),
+        ):
+            self.assertEqual(driver.count(old), 1)
+            with self.subTest(change=changed), self.assertRaises(AssertionError):
+                self.assert_markers("roundtrip", driver.replace(old, changed, 1))
+
 
 
 if __name__ == "__main__":

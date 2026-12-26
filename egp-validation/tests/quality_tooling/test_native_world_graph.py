@@ -71,9 +71,13 @@ LATER = (
      "dedicated_runtime dedicated_bootstrap standalone documents world_runtime fixed_step lifecycle system_graph "
      "type_registry component_store",
      "dedicated_runtime dedicated_bootstrap"),
+    ("roundtrip", "roundtrip",
+     "documents document_history field_migration document_migration scene_operations inspector physics_pose "
+     "component_store type_registry checkpoint component_snapshot fixed_step read_frame system_graph",
+     "authoring_snapshot history_reopen physics_pose registry_identity"),
 )
 LATER_ARCHIVE_TARGETS = {
-    "observers", "component_features", "component_switches", "authoring_storage", "dedicated_lifecycle",
+    "observers", "component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
 }
 EXTRA_HEADERS = {
     "component_features": (WORLD / "documents.h",),
@@ -82,6 +86,12 @@ EXTRA_HEADERS = {
                           FIXTURES / "storage_workload_cases.h", FIXTURES / "document_migration_cases.h"),
     "dedicated_lifecycle": (WORLD / "field_migration.h", WORLD / "component_state.h",
                             FIXTURES / "dedicated_runtime_cases.h", FIXTURES / "dedicated_bootstrap_cases.h"),
+    "roundtrip": (
+        WORLD / "transform.h", WORLD / "component_state.h", WORLD / "world_runtime.h", WORLD / "lifecycle.h",
+        FIXTURES / "authoring_snapshot_cases.h", FIXTURES / "history_reopen_cases.h",
+        FIXTURES / "physics_pose_cases.h", FIXTURES / "registry_identity_cases.h",
+        FIXTURES / "document_migration_cases.h",
+    ),
 }
 LUA_ROOTS = {"world": WORLD, "root": Path(), "fixtures": FIXTURES}
 LUA_ENTRY = r'path\.join\((world|root|fixtures),\s*"([^"]+)"\)'
@@ -142,6 +152,8 @@ class NativeWorldGraphTests(unittest.TestCase):
             'includes("egp-tools/xmake/native_profiles.lua") return end'
         )
         self.assertNotRegex(" ".join(before_world.split()).replace(profile_route, ""), r"\bincludes\(")
+        if graph("roundtrip") in included:
+            self.assertLess(included.index(graph("")), included.index(graph("roundtrip")))
         return included
 
     def targets(self, suffix, names):
@@ -287,6 +299,10 @@ class NativeWorldGraphTests(unittest.TestCase):
         self.assertFalse(set(files).intersection(inherited), "archive sources must not be compiled twice")
         headers = self.headers([*files, *inherited])
         self.assertTrue(set(declared) <= headers)
+        if suffix == "roundtrip":
+            self.assertEqual(headers, set(declared) | {unit.with_suffix(".h") for unit in inherited})
+            self.assertNotRegex(lua(graph(suffix)),
+                                r"\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires|includes|import)\s*\(")
         for implementation in [*implementations, *inherited]:
             self.assertIn(implementation.with_suffix(".h"), headers)
         self.driver(driver_path, suites)

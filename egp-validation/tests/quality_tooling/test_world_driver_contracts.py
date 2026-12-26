@@ -19,7 +19,7 @@ SUITES["editor_input"] = ("editor_session", "manipulation", "viewport_controller
 SUITES["mutations"] = ("structural", "timer", "change_stream", "scene_operation")
 SUITES["observers"] = ("read_frame", "component_validation", "change_stream")
 SUITES["authoring_storage"] = ("storage_workload", "document_migration")
-TABLE_DRIVERS = {"systems", "authoring", "continuity", "transition"}
+TABLE_DRIVERS = {"systems", "authoring", "continuity", "transition", "roundtrip"}
 
 
 def without_comments(code):
@@ -129,6 +129,72 @@ class WorldDriverContractTests(unittest.TestCase):
                 self.assertIn(include, source)
                 with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
                     self.assert_aggregate(driver, source.replace(include, f"// {include}", 1))
+
+    def assert_roundtrip_header(self, suite, source):
+        code = without_comments(source)
+        wrappers = {
+            "authoring_snapshot": """
+                using namespace egp::native_world_test::authoring_snapshot_cases;
+                const bool retained = retained_roundtrip();
+                const bool unresolved = unresolved_roundtrip();
+                return retained && unresolved;
+            """,
+            "history_reopen": """
+                using namespace egp::native_world_test::history_reopen_cases;
+                return check_allocation_reopen() && check_override_reopen();
+            """,
+            "physics_pose": "return egp::native_world_test::physics_pose_cases::check_publication();",
+            "registry_identity": "return egp::native_world_test::registry_identity_cases::exercise();",
+        }
+        required = {
+            "authoring_snapshot": (
+                "!History::reopen_authoring(*saved, 0)",
+                "apply_document_migration(*fresh, 1, 7, partial, schemas).status == Status::UnsupportedGroup",
+                "retained_state(*again, 1, 3, 0, 0, {})",
+            ),
+            "history_reopen": (
+                "reopened->current().high_water() == 205",
+                "!reopened->commit_bound_scene(1, *foreign)",
+                "reopened->commit_bound_scene(1, *next)",
+            ),
+            "physics_pose": (
+                "replace_physics_frame(world, 2, reversed,",
+                "!replace_physics_frame(world, 3, bindings, frame) && unchanged()",
+                "world.parent(grandchild) == child",
+            ),
+            "registry_identity": (
+                "!run_read_stage(scene, *candidate, clock, scheduler, Phase::Prepare, { reader })",
+                "dispatched == 0 && unchanged()",
+                "run_read_stage(scene, registry, clock, scheduler, Phase::Prepare, { reader })",
+                "dispatched == 1 && observed",
+            ),
+        }
+        self.assert_body(code, f"run_{suite}_cases", wrappers[suite])
+        normalized = " " + " ".join(tokens(code)) + " "
+        for statement in required[suite]:
+            self.assertIn(" " + " ".join(tokens(statement)) + " ", normalized, f"{suite}: required assertion")
+
+    def test_roundtrip_uses_the_actual_fixture_wrappers(self):
+        suites = ("authoring_snapshot", "history_reopen", "physics_pose", "registry_identity")
+        self.assertEqual(SUITES["roundtrip"], suites, "roundtrip suite order")
+        graph.NativeWorldGraphTests().driver(graph.FIXTURES / "roundtrip.cpp", " ".join(suites))
+        for suite in suites:
+            with self.subTest(suite=suite):
+                header = graph.FIXTURES / f"{suite}_cases.h"
+                self.assert_roundtrip_header(suite, graph.source(header))
+
+    def test_roundtrip_rejects_missing_fixture_assertions(self):
+        for suite, statement in (
+            ("authoring_snapshot", "!History::reopen_authoring(*saved, 0)"),
+            ("history_reopen", "!reopened->commit_bound_scene(1, *foreign)"),
+            ("physics_pose", "!replace_physics_frame(world, 3, bindings, frame) && unchanged()"),
+            ("registry_identity", "dispatched == 0 && unchanged()"),
+        ):
+            original = graph.source(graph.FIXTURES / f"{suite}_cases.h")
+            self.assertIn(statement, original)
+            with self.subTest(suite=suite):
+                with self.assertRaisesRegex(AssertionError, "required assertion"):
+                    self.assert_roundtrip_header(suite, original.replace(statement, "true", 1))
 
     def assert_dedicated_lifecycle(self, code):
         code = without_comments(code)
@@ -246,6 +312,7 @@ class WorldDriverContractTests(unittest.TestCase):
             ("component_features", 'const bool timeline_passed = run_suite("timeline", ::run_timeline_cases);'),
             ("component_switches", 'const bool switch_store_passed = run_suite("switch_store", ::run_switch_store_cases);'),
             ("authoring_storage", 'const bool storage_workload_passed = run_suite("storage_workload", ::run_storage_workload_cases);'),
+            ("roundtrip", '{ "registry_identity", ::run_registry_identity_cases },'),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")
             self.assertIn(entry, original)
@@ -290,6 +357,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("component_switches", "native_world_component_switches: ", "native_world_component_features: "),
             ("authoring_storage", "storage_workload_passed && document_migration_passed", "document_migration_passed"),
             ("authoring_storage", "return false;", "return true;"),
+            ("roundtrip", "all_passed = all_passed && passed;", "all_passed = passed;"),
+            ("roundtrip", 'result = "FAIL (unexpected exception)";', 'result = "PASS";'),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")
             self.assertIn(before, original)
