@@ -52,28 +52,7 @@ function platform(plat)
     return plat
 end
 
-function firstparty(original, plat)
-    platform(plat)
-    graphics()
-    local result = {}
-    local function add(pattern)
-        for _, file in ipairs(os.files(path.join(original, pattern))) do
-            local relative = path.relative(file, original):gsub("\\", "/")
-            local platform_shader = relative:match("shader_baker_export_plugin_platform_(%w+)%.cpp$")
-            local openxr_graphics = relative:match("^modules/openxr/extensions/platform/openxr_(%w+)_extension%.cpp$")
-            local driver = "vulkan"
-            if not file:find("%.gen%.") and not relative:find("/tests/") and not relative:find("/%.scu/")
-                and not relative:find("^core/egp_world/")
-                and not relative:find("^modules/text_server_adv/icu_data/")
-                and (profile().tools or not relative:find("/editor/"))
-                and (not platform_shader or platform_shader == driver)
-                and (not openxr_graphics or openxr_graphics == driver) then
-                table.insert(result, relative)
-            end
-        end
-    end
-    table.insert(result, "modules/mbedtls/mbedtls_cpp_compat.c")
-    for _, component in ipairs(profile().tools and {"core", "main", "scene", "servers", "editor"} or {"core", "main", "scene", "servers"}) do add(component .. "/**.cpp") end
+local function legacy_modules(original, plat, result, add)
     for _, name in ipairs(modules(original)) do
         if name == "camera" then
             for _, rel in ipairs(plat == "linux" and {"register_types.cpp", "camera_linux.cpp", "camera_feed_linux.cpp", "buffer_decoder.cpp"} or {"register_types.cpp", "camera_win.cpp"}) do
@@ -82,6 +61,49 @@ function firstparty(original, plat)
         else
             add("modules/" .. name .. "/**.cpp")
         end
+    end
+end
+
+local function authored_source(file, relative, tools)
+    local platform_shader = relative:match("shader_baker_export_plugin_platform_(%w+)%.cpp$")
+    local openxr_graphics = relative:match("^modules/openxr/extensions/platform/openxr_(%w+)_extension%.cpp$")
+    return not file:find("%.gen%.") and not relative:find("/tests/") and not relative:find("/%.scu/")
+        and not relative:find("^core/egp_world/")
+        and not relative:find("^modules/text_server_adv/icu_data/")
+        and (tools or not relative:find("/editor/"))
+        and (not platform_shader or platform_shader == "vulkan")
+        and (not openxr_graphics or openxr_graphics == "vulkan")
+end
+
+local function collect_firstparty(original, plat, tools, selection)
+    platform(plat)
+    graphics()
+    local result = {}
+    local function add(pattern)
+        for _, file in ipairs(os.files(path.join(original, pattern))) do
+            local relative = path.relative(file, original):gsub("\\", "/")
+            if authored_source(file, relative, tools) then
+                table.insert(result, relative)
+            end
+        end
+    end
+    table.insert(result, "modules/mbedtls/mbedtls_cpp_compat.c")
+    for _, component in ipairs(tools and {"core", "main", "scene", "servers", "editor"} or {"core", "main", "scene", "servers"}) do add(component .. "/**.cpp") end
+    if selection then
+        -- The adapter owns module and platform selection. Never rediscover or
+        -- silently filter its list after registration has been generated.
+        local selected, seen = {}, {}
+        for _, name in ipairs(selection.modules) do selected[name] = true end
+        for _, rel in ipairs(selection.sources) do
+            local module = rel:match("^modules/([^/]+)/.+%.cpp$")
+            assert(selected[module] and authored_source(rel, rel, tools),
+                "Unexpected native module source: " .. rel)
+            assert(not seen[rel], "Duplicate native module source: " .. rel)
+            seen[rel] = true
+            table.insert(result, rel)
+        end
+    else
+        legacy_modules(original, plat, result, add)
     end
     -- drivers/accesskit compiles to nothing without ACCESSKIT_ENABLED (egp_accesskit=false).
     local drivers = plat == "linux" and {"unix", "alsa", "alsamidi", "pulseaudio", "vulkan", "sdl", "png", "accesskit"} or {"windows", "wasapi", "winmidi", "vulkan", "sdl", "png", "accesskit"}
@@ -96,9 +118,9 @@ function firstparty(original, plat)
         table.insert(result, "platform/linuxbsd/tts_linux.cpp")
     elseif plat == "windows" then
         table.insert(result, "platform/windows/cpu_feature_validation.c")
-        table.insert(result, profile().tools and "platform/windows/godot_res.rc" or "platform/windows/godot_res_template.rc")
+        table.insert(result, tools and "platform/windows/godot_res.rc" or "platform/windows/godot_res_template.rc")
     end
-    if profile().tools then
+    if tools then
     -- Desktop export contracts remain available in the editor on either host.
     for _, file in ipairs(os.files(path.join(original, "platform/*/export/export.cpp"))) do
         add(path.relative(path.directory(file), original) .. "/*.cpp")
@@ -108,13 +130,34 @@ function firstparty(original, plat)
         add(path.relative(path.directory(file), original) .. "/*.cpp")
     end
     for _, rel in ipairs({"core/version_hash.gen.cpp", "core/script_encryption_key.gen.cpp", "core/input/default_controller_mappings.gen.cpp", "modules/register_module_types.gen.cpp", "platform/register_platform_apis.gen.cpp", "editor/export/register_exporters.gen.cpp", "editor/translations/editor_translations.gen.cpp", "editor/translations/property_translations.gen.cpp", "editor/translations/doc_translations.gen.cpp", "editor/translations/extractable_translations.gen.cpp"}) do table.insert(result, rel) end
-    if not profile().tools then
+    if not tools then
         local runtime={}
         for _,rel in ipairs(result) do if not rel:find("^editor/") then table.insert(runtime,rel) end end
         result=runtime
     end
     table.sort(result)
     return result
+end
+
+function firstparty(original, plat)
+    return collect_firstparty(original, plat, profile().tools)
+end
+
+-- Inspection only. Pass the platform-specific native_module_graph.describe
+-- result already matched by the caller to the generator's selection.
+function native_firstparty(original, plat, selection)
+    local candidate = selection and selection.service_profile
+    assert(candidate and selection.module_inputs_ready and selection.platform == plat
+        and selection.enabled == false and selection.product_enabled == false
+        and candidate.enabled == false and candidate.product_enabled == false
+        and candidate.mono == false and candidate.gde == false and candidate.engine_tests == false
+        and candidate.name == selection.name and #selection.sources > 0,
+        "Expected a disabled native graphical candidate with reviewed module inputs")
+    assert((selection.mode == "debug" or selection.mode == "release")
+        and ((selection.name == "native_editor" and candidate.tools == true)
+            or (selection.name == "native_template_" .. selection.mode and candidate.tools == false)),
+        "Native profile and mode mismatch")
+    return collect_firstparty(original, plat, candidate.tools, selection)
 end
 
 -- Upstream SConstruct: editor and template_debug build at speed_trace (GCC -O2, MSVC /O2), template_release at
