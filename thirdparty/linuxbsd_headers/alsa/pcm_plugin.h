@@ -25,11 +25,12 @@
  *
  *   You should have received a copy of the GNU Lesser General Public
  *   License along with this library; if not, write to the Free Software
- *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307 USA
+ *   Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *
  */
 
 #ifndef __ALSA_PCM_PLUGIN_H
+#define __ALSA_PCM_PLUGIN_H
 
 /**
  * \defgroup PCM_Plugins PCM Plugins
@@ -37,9 +38,6 @@
  * See the \ref pcm_plugins page for more details.
  * \{
  */
-  
-#define SND_PCM_PLUGIN_RATE_MIN 4000	/**< minimal rate for the rate plugin */
-#define SND_PCM_PLUGIN_RATE_MAX 192000	/**< maximal rate for the rate plugin */
 
 /* ROUTE_FLOAT should be set to 0 for machines without FP unit - like iPAQ */
 #ifdef HAVE_SOFT_FLOAT
@@ -80,8 +78,8 @@ int snd_pcm_copy_open(snd_pcm_t **pcmp, const char *name,
 		      snd_pcm_t *slave, int close_slave);
 int _snd_pcm_copy_open(snd_pcm_t **pcmp, const char *name,
 		       snd_config_t *root, snd_config_t *conf,
-                       snd_pcm_stream_t stream, int mode);
-                                              
+		       snd_pcm_stream_t stream, int mode);
+
 /*
  *  Linear conversion plugin
  */
@@ -110,7 +108,7 @@ int snd_pcm_mulaw_open(snd_pcm_t **pcmp, const char *name,
 		       int close_slave);
 int _snd_pcm_mulaw_open(snd_pcm_t **pcmp, const char *name,
 			snd_config_t *root, snd_config_t *conf,
-                        snd_pcm_stream_t stream, int mode);
+			snd_pcm_stream_t stream, int mode);
 
 /*
  *  Linear<->a-Law conversion plugin
@@ -131,6 +129,19 @@ int snd_pcm_adpcm_open(snd_pcm_t **pcmp, const char *name,
 int _snd_pcm_adpcm_open(snd_pcm_t **pcmp, const char *name,
 			snd_config_t *root, snd_config_t *conf,
 			snd_pcm_stream_t stream, int mode);
+
+/*
+ *  IEC958 subframe conversion plugin
+ */
+int snd_pcm_iec958_open(snd_pcm_t **pcmp, const char *name,
+			snd_pcm_format_t sformat, snd_pcm_t *slave,
+			int close_slave,
+			const unsigned char *status_bits,
+			const unsigned char *preamble_vals,
+			int hdmi_mode);
+int _snd_pcm_iec958_open(snd_pcm_t **pcmp, const char *name,
+			 snd_config_t *root, snd_config_t *conf,
+			 snd_pcm_stream_t stream, int mode);
 
 /*
  *  Route plugin for linear formats
@@ -188,13 +199,37 @@ int _snd_pcm_ladspa_open(snd_pcm_t **pcmp, const char *name,
 /*
  *  Jack plugin
  */
+
+/**
+ * \brief Creates a new Jack PCM
+ * \param pcmp Returns created PCM handle
+ * \param name Name of PCM
+ * \param playback_conf Playback configuration
+ * \param capture_conf Capture configuration
+ * \param stream Stream direction
+ * \param mode PCM open mode
+ * \retval zero on success otherwise a negative error code
+ * \warning alsa-lib must be compiled against the JACK library for this plugin to be available
+ */
 int snd_pcm_jack_open(snd_pcm_t **pcmp, const char *name,
 					snd_config_t *playback_conf,
 					snd_config_t *capture_conf,
 		      snd_pcm_stream_t stream, int mode);
+
+/**
+ * \brief Creates a new Jack PCM (internal)
+ * \param pcmp Returns created PCM handle
+ * \param name Name of PCM
+ * \param root Root configuration node
+ * \param conf Configuration for this PCM
+ * \param stream Stream direction
+ * \param mode PCM open mode
+ * \retval zero on success otherwise a negative error code
+ * \warning alsa-lib must be compiled against the JACK library for this plugin to be available
+ */
 int _snd_pcm_jack_open(snd_pcm_t **pcmp, const char *name,
-                       snd_config_t *root, snd_config_t *conf,
-                       snd_pcm_stream_t stream, int mode);
+		       snd_config_t *root, snd_config_t *conf,
+		       snd_pcm_stream_t stream, int mode);
 
 
 /** \} */

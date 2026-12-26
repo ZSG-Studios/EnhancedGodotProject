@@ -14,9 +14,7 @@
  * Lesser General Public License for more details.
  *
  * You should have received a copy of the GNU Lesser General Public License
- * along with this package; see the file COPYING.  If not, write to
- * the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
- * Boston, MA 02110-1301, USA.
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 #ifndef SPEECHD_DEFINES_H
@@ -26,6 +24,7 @@
 #define SPD_SELF "SELF"
 #define SPD_VOLUME "VOLUME"
 #define SPD_PITCH "PITCH"
+#define SPD_PITCH_RANGE "PITCH_RANGE"
 #define SPD_RATE "RATE"
 #define SPD_LANGUAGE "LANGUAGE"
 #define SPD_OUTPUT_MODULE "OUTPUT_MODULE"

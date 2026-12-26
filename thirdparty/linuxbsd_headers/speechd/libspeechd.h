@@ -1,5 +1,5 @@
 /*
- * libspeechd.h - Shared library for easy acces to Speech Dispatcher functions (header)
+ * libspeechd.h - Shared library for easy access to Speech Dispatcher functions (header)
  *
  * Copyright (C) 2001, 2002, 2003, 2004 Brailcom, o.p.s.
  *
@@ -14,9 +14,7 @@
  * Lesser General Public License for more details.
  *
  * You should have received a copy of the GNU Lesser General Public License
- * along with this package; see the file COPYING.  If not, write to
- * the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
- * Boston, MA 02110-1301, USA.
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
  * $Id: libspeechd.h,v 1.29 2008-07-30 09:47:00 hanke Exp $
  */
@@ -44,6 +42,12 @@ extern "C" {
 #define SPD_NO_REPLY 0		/* No reply requested */
 
     /* --------------------- Public data types ------------------------ */
+
+#ifdef __GNUC__
+# define SPD_ATTRIBUTE_FORMAT(type, string, first) __attribute__((format(type, string, first)))
+#else
+# define SPD_ATTRIBUTE_FORMAT(type, string, first)
+#endif
 
 typedef enum {
 	SPD_MODE_SINGLE = 0,
@@ -82,17 +86,15 @@ typedef struct {
 
 	/* PRIVATE */
 	int socket;
-	FILE *stream;
+	void *stream;
 	SPDConnectionMode mode;
+	char *buf;
+	size_t buf_start;
+	size_t buf_used;
 
-	pthread_mutex_t *ssip_mutex;
+	pthread_mutex_t ssip_mutex;
 
-	pthread_t *events_thread;
-	pthread_mutex_t *comm_mutex;
-	pthread_cond_t *cond_reply_ready;
-	pthread_mutex_t *mutex_reply_ready;
-	pthread_cond_t *cond_reply_ack;
-	pthread_mutex_t *mutex_reply_ack;
+	struct SPDConnection_threaddata *td;
 
 	char *reply;
 
@@ -106,15 +108,20 @@ SPDConnection *spd_open(const char *client_name, const char *connection_name,
 			const char *user_name, SPDConnectionMode mode);
 SPDConnection *spd_open2(const char *client_name, const char *connection_name,
 			 const char *user_name, SPDConnectionMode mode,
-			 SPDConnectionAddress * address, int autospawn,
+			 const SPDConnectionAddress * address, int autospawn,
 			 char **error_result);
+
+int spd_fd(SPDConnection * connection);
+
+int spd_get_client_id(SPDConnection * connection);
 
 void spd_close(SPDConnection * connection);
 
 /* Speaking */
 int spd_say(SPDConnection * connection, SPDPriority priority, const char *text);
 int spd_sayf(SPDConnection * connection, SPDPriority priority,
-	     const char *format, ...);
+	     const char *format, ...)
+	     SPD_ATTRIBUTE_FORMAT(printf, 3, 4);
 
 /* Speech flow */
 int spd_stop(SPDConnection * connection);
@@ -178,6 +185,13 @@ int spd_set_voice_pitch_uid(SPDConnection * connection, signed int pitch,
 			    unsigned int uid);
 int spd_get_voice_pitch(SPDConnection * connection);
 
+int spd_set_voice_pitch_range(SPDConnection * connection,
+			      signed int pitch_range);
+int spd_set_voice_pitch_range_all(SPDConnection * connection,
+				  signed int pitch_range);
+int spd_set_voice_pitch_range_uid(SPDConnection * connection,
+				  signed int pitch_range, unsigned int uid);
+
 int spd_set_volume(SPDConnection * connection, signed int volume);
 int spd_set_volume_all(SPDConnection * connection, signed int volume);
 int spd_set_volume_uid(SPDConnection * connection, signed int volume,
@@ -223,16 +237,18 @@ void free_spd_modules(char **);
 char *spd_get_output_module(SPDConnection * connection);
 
 char **spd_list_voices(SPDConnection * connection);
+void free_spd_symbolic_voices(char **voices);
 SPDVoice **spd_list_synthesis_voices(SPDConnection * connection);
+SPDVoice **spd_list_synthesis_voices2(SPDConnection * connection, const char *language, const char *variant);
 void free_spd_voices(SPDVoice ** voices);
 char **spd_execute_command_with_list_reply(SPDConnection * connection,
-					   char *command);
+					   const char *command);
 
 /* Direct SSIP communication */
-int spd_execute_command(SPDConnection * connection, char *command);
-int spd_execute_command_with_reply(SPDConnection * connection, char *command,
+int spd_execute_command(SPDConnection * connection, const char *command);
+int spd_execute_command_with_reply(SPDConnection * connection, const char *command,
 				   char **reply);
-int spd_execute_command_wo_mutex(SPDConnection * connection, char *command);
+int spd_execute_command_wo_mutex(SPDConnection * connection, const char *command);
 char *spd_send_data(SPDConnection * connection, const char *message, int wfr);
 char *spd_send_data_wo_mutex(SPDConnection * connection, const char *message,
 			     int wfr);

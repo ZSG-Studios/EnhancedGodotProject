@@ -14,9 +14,7 @@
  * Lesser General Public License for more details.
  *
  * You should have received a copy of the GNU Lesser General Public License
- * along with this package; see the file COPYING.  If not, write to
- * the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
- * Boston, MA 02110-1301, USA.
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
  * $Id: libspeechd.h,v 1.29 2008-07-30 09:47:00 hanke Exp $
  */
@@ -25,7 +23,7 @@
 #define _LIBSPEECHD_VERSION_H
 
 #define LIBSPEECHD_MAJOR_VERSION 0
-#define LIBSPEECHD_MINOR_VERSION 8
-#define LIBSPEECHD_MICRO_VERSION 8
+#define LIBSPEECHD_MINOR_VERSION 12
+#define LIBSPEECHD_MICRO_VERSION 0
 
 #endif /* ifndef _LIBSPEECHD_VERSION_H */

@@ -15,9 +15,7 @@
  * Lesser General Public License for more details.
  *
  * You should have received a copy of the GNU Lesser General Public License
- * along with this package; see the file COPYING.  If not, write to
- * the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
- * Boston, MA 02110-1301, USA.
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 #ifndef SPEECHD_TYPES_H
@@ -26,7 +24,8 @@
 typedef enum {
 	SPD_PUNCT_ALL = 0,
 	SPD_PUNCT_NONE = 1,
-	SPD_PUNCT_SOME = 2
+	SPD_PUNCT_SOME = 2,
+	SPD_PUNCT_MOST = 3
 } SPDPunctuation;
 
 typedef enum {
@@ -48,12 +47,15 @@ typedef enum {
 	SPD_FEMALE2 = 5,
 	SPD_FEMALE3 = 6,
 	SPD_CHILD_MALE = 7,
-	SPD_CHILD_FEMALE = 8
+	SPD_CHILD_FEMALE = 8,
+	SPD_UNSPECIFIED = -1
 } SPDVoiceType;
 
 typedef struct {
 	char *name;		/* Name of the voice (id) */
-	char *language;		/* 2-letter ISO language code */
+	char *language;		/* 2/3-letter ISO language code,
+				 * possibly followed by 2/3-letter ISO region code,
+				 * e.g. en-US */
 	char *variant;		/* a not-well defined string describing dialect etc. */
 } SPDVoice;
 
@@ -106,6 +108,7 @@ typedef enum {
 typedef struct {
 	signed int rate;
 	signed int pitch;
+	signed int pitch_range;
 	signed int volume;
 
 	SPDPunctuation punctuation_mode;

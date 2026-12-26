@@ -1,16 +1,25 @@
 diff --git a/thirdparty/linuxbsd_headers/alsa/asoundlib.h b/thirdparty/linuxbsd_headers/alsa/asoundlib.h
-index a546194382..598175403c 100644
+index 81fe806..e3fea28 100644
 --- a/thirdparty/linuxbsd_headers/alsa/asoundlib.h
 +++ b/thirdparty/linuxbsd_headers/alsa/asoundlib.h
-@@ -38,7 +38,11 @@
- #include <poll.h>
- #include <errno.h>
+@@ -40,7 +40,20 @@
  #include <stdarg.h>
+ #include <stdint.h>
+ #include <time.h>
 +#ifdef __FreeBSD__
 +#include <sys/endian.h>
++#ifndef __BYTE_ORDER
++#define __BYTE_ORDER BYTE_ORDER
++#endif
++#ifndef __LITTLE_ENDIAN
++#define __LITTLE_ENDIAN LITTLE_ENDIAN
++#endif
++#ifndef __BIG_ENDIAN
++#define __BIG_ENDIAN BIG_ENDIAN
++#endif
 +#else
  #include <endian.h>
 +#endif // __FreeBSD__
- 
+
+ #ifndef DOC_HIDDEN
  #ifndef __GNUC__
- #define __inline__ inline
