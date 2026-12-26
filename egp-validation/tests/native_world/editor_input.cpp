@@ -4,6 +4,7 @@
 #include "frame_delivery_cases.h"
 #include "multi_edit_cases.h"
 #include "scene_role_play_cases.h"
+#include "editor_cook_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -30,9 +31,10 @@ int main() {
 	const bool frame_delivery_passed = run_suite("frame_delivery", ::run_frame_delivery_cases);
 	const bool multi_edit_passed = run_suite("multi_edit", ::run_multi_edit_cases);
 	const bool scene_role_play_passed = run_suite("scene_role_play", ::run_scene_role_play_cases);
+	const bool editor_cook_passed = run_suite("editor_cook", ::run_editor_cook_cases);
 
 	return editor_session_passed && manipulation_passed && viewport_controller_passed &&
-			frame_delivery_passed && multi_edit_passed && scene_role_play_passed
+			frame_delivery_passed && multi_edit_passed && scene_role_play_passed && editor_cook_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

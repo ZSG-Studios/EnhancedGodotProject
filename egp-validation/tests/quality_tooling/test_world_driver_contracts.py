@@ -16,6 +16,7 @@ SUITES.setdefault("continuity", ("survival", "level", "restore_clock", "hierarch
 # Require the editor-input additions while the xmake inventory is updated independently.
 SUITES["editor_input"] = (
     "editor_session", "manipulation", "viewport_controller", "frame_delivery", "multi_edit", "scene_role_play",
+    "editor_cook",
 )
 TRANSITION_SUITES = (
     "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery",
@@ -1040,9 +1041,10 @@ class WorldDriverContractTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "control flow"):
             self.assert_aggregate("transition", ignored)
 
-    def test_play_and_cell_recovery_are_required_after_the_existing_five_suites(self):
+    def test_editor_input_and_cell_recovery_require_their_ordered_tail_suites(self):
         for driver, previous, added in (
             ("editor_input", "multi_edit", "scene_role_play"),
+            ("editor_input", "scene_role_play", "editor_cook"),
             ("transition", "restored_transfer", "cell_recovery"),
         ):
             with self.subTest(driver=driver):
@@ -1066,6 +1068,28 @@ class WorldDriverContractTests(unittest.TestCase):
                 swapped = code.replace(first, "PREVIOUS_SUITE", 1).replace(second, first, 1)
                 with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
                     self.assert_aggregate(driver, swapped.replace("PREVIOUS_SUITE", second, 1))
+
+    def test_editor_cook_wrapper_propagates_its_fixture_failure(self):
+        fixture = graph.cpp(graph.FIXTURES / "editor_cook_cases.h")
+        expected = r"""
+            if (!egp::native_world_test::editor_cook_cases::run()) {
+                std::cerr << "native_world editor cook: frame selection or independent launch mismatch\n";
+                return false;
+            }
+            return true;
+        """
+        wrapper = "run_editor_cook_cases"
+        self.assert_body(fixture, wrapper, expected)
+        signature = f"inline bool {wrapper}()"
+        prefix, body = fixture.split(signature, 1)
+        for before, after in (
+            ("!egp::native_world_test::editor_cook_cases::run()", "false"),
+            ("return false;", "return true;"),
+        ):
+            self.assertEqual(body.count(before), 1)
+            altered = prefix + signature + body.replace(before, after, 1)
+            with self.subTest(altered=before), self.assertRaisesRegex(AssertionError, f"{wrapper} control flow"):
+                self.assert_body(altered, wrapper, expected)
 
     def test_transition_requires_the_ordered_tail_and_every_result(self):
         code = graph.source(graph.FIXTURES / "transition.cpp")
@@ -1103,6 +1127,7 @@ class WorldDriverContractTests(unittest.TestCase):
             ("editor_input", 'const bool frame_delivery_passed = run_suite("frame_delivery", ::run_frame_delivery_cases);'),
             ("editor_input", 'const bool multi_edit_passed = run_suite("multi_edit", ::run_multi_edit_cases);'),
             ("editor_input", 'const bool scene_role_play_passed = run_suite("scene_role_play", ::run_scene_role_play_cases);'),
+            ("editor_input", 'const bool editor_cook_passed = run_suite("editor_cook", ::run_editor_cook_cases);'),
             ("transition", '{ "reservation", ::run_reservation_cases },'),
             ("transition", '{ "restored_transfer", ::run_restored_transfer_cases },'),
             ("transition", '{ "cell_recovery", ::run_cell_recovery_cases },'),
@@ -1179,10 +1204,16 @@ class WorldDriverContractTests(unittest.TestCase):
             ),
             ("editor_input", "frame_delivery_passed && multi_edit_passed", "frame_delivery_passed"),
             ("editor_input", " && scene_role_play_passed", ""),
+            ("editor_input", " && editor_cook_passed", ""),
             (
                 "editor_input", '= run_suite("scene_role_play", ::run_scene_role_play_cases);',
                 '= multi_edit_passed && run_suite("scene_role_play", ::run_scene_role_play_cases);',
             ),
+            (
+                "editor_input", '= run_suite("editor_cook", ::run_editor_cook_cases);',
+                '= scene_role_play_passed && run_suite("editor_cook", ::run_editor_cook_cases);',
+            ),
+            ("editor_input", ": EXIT_FAILURE;", ": EXIT_SUCCESS;"),
             ("editor_input", "std::cerr <<", "std::cout <<"),
             ("mutations", "change_stream_passed && scene_operation_passed", "scene_operation_passed"),
             ("mutations", " && scene_role_deletion_passed", ""),

@@ -58,8 +58,9 @@ LATER = (
     ("editor_input", "editor_input",
      "world documents document_history field_migration document_migration play_session inspector hierarchy "
      "manipulation query change_set transform "
-     "presentation viewport_selection viewport_controller editor_session multi_edit",
-     "editor_session manipulation viewport_controller frame_delivery multi_edit scene_role_play"),
+     "presentation viewport_selection viewport_controller editor_session multi_edit "
+     "standalone world_runtime lifecycle type_registry component_store tag_snapshot sparse_tags system_graph fixed_step scheduler",
+     "editor_session manipulation viewport_controller frame_delivery multi_edit scene_role_play editor_cook"),
     ("mutations", "mutations",
      CHANGE_STREAM + " world documents document_history inspector structural_batch timers scene_operations",
      "structural timer change_stream scene_operation scene_role_deletion"),
@@ -131,6 +132,11 @@ EXTRA_HEADERS = {
         FIXTURES / "prefab_play_cook_cases.h",
     ),
     "runtime": (FIXTURES / "live_participant_cases.h",),
+    "editor_input": (
+        WORLD / "component_state.h", WORLD / "cooked_scene.h", WORLD / "editor_cook_selection.h",
+        WORLD / "physics_participant.h", WORLD / "runtime_tag_policy.h",
+        FIXTURES / "editor_cook_cases.h", FIXTURES / "editor_cook_fixture.h", FIXTURES / "cooked_scene_cases.h",
+    ),
     "continuity": (WORLD / "cell_resume.h",),
     "transition": (WORLD / "cell_resume.h", FIXTURES / "restored_transfer_cases.h",
                    FIXTURES / "cell_cases.h", FIXTURES / "cell_recovery_cases.h",
@@ -466,13 +472,13 @@ class NativeWorldGraphTests(unittest.TestCase):
         elif suffix in TAG_CHECKPOINT_TARGETS:
             stems.extend(TAG_CHECKPOINT_UNITS)
         if suffix in TAG_CHECKPOINT_TARGETS or suffix in {
-            "prefab", "parity", "authoring_edits", "discard", "record", "scene_roles",
+            "editor_input", "prefab", "parity", "authoring_edits", "discard", "record", "scene_roles",
         }:
             self.assertNotRegex(lua(graph(suffix)),
                                 r"(?i)jolt|\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires|includes|import)\s*\(")
         implementations = [WORLD / f"{unit}.cpp" for unit in stems]
         self.assertRegex(body, r'\bset_kind\("binary"\)')
-        if suffix in TAG_CHECKPOINT_TARGETS or suffix in LATER_ARCHIVE_TARGETS:
+        if suffix in TAG_CHECKPOINT_TARGETS or suffix in LATER_ARCHIVE_TARGETS or suffix == "editor_input":
             self.assertEqual(re.findall(r"\bset_default\s*\(\s*(\w+)\s*\)", body), ["false"],
                              f"{target_name(suffix)} must stay non-default")
         expected_files = [*implementations, driver_path]
@@ -501,10 +507,13 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.assertEqual(len(re.findall(r"\badd_includedirs\s*\(", lua(graph(suffix)))), len(includes))
         if suffix == "scene_roles":
             self.assertEqual(declared_files, declared, "incorrect scene roles header order")
+        if suffix == "editor_input":
+            self.assertEqual(files, expected_files, "incorrect Editor Input source order")
+            self.assertEqual(declared_files, declared, "incorrect Editor Input header order")
         if suffix == "session":
             appended = list(EXTRA_HEADERS[suffix])
             self.assertEqual(declared_files[-len(appended):], appended, "incorrect Session fixture header order")
-        if suffix in {"scene_roles", "session"}:
+        if suffix in {"editor_input", "scene_roles", "session"}:
             includes = re.findall(r"(?m)^\s*add_includedirs\((.*)\)\s*$", body)
             self.assertEqual(includes, ["engine"], "expected only the engine include root")
             self.assertEqual(len(re.findall(r"\badd_includedirs\s*\(", lua(graph(suffix)))), len(includes))
@@ -577,6 +586,8 @@ class NativeWorldGraphTests(unittest.TestCase):
     def test_updated_graphs_reject_missing_or_extra_fixture_headers(self):
         fixtures = (
             ("session", "standalone_physics_cases.h"),
+            ("editor_input", "editor_cook_cases.h"),
+            ("editor_input", "editor_cook_fixture.h"),
             ("transition", "cell_resume_cases.h"),
             ("transition", "cell_move_owner_cases.h"),
             ("transition", "cell_save_proposal_cases.h"),

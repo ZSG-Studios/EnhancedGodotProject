@@ -28,6 +28,16 @@ target("egp-world-editor-input")
         path.join(world, "viewport_controller.cpp"),
         path.join(world, "editor_session.cpp"),
         path.join(world, "multi_edit.cpp"),
+        path.join(world, "standalone.cpp"),
+        path.join(world, "world_runtime.cpp"),
+        path.join(world, "lifecycle.cpp"),
+        path.join(world, "type_registry.cpp"),
+        path.join(world, "component_store.cpp"),
+        path.join(world, "tag_snapshot.cpp"),
+        path.join(world, "sparse_tags.cpp"),
+        path.join(world, "system_graph.cpp"),
+        path.join(world, "fixed_step.cpp"),
+        path.join(world, "scheduler.cpp"),
         path.join(root, "egp-validation/tests/native_world/editor_input.cpp"))
     add_headerfiles(
         path.join(world, "world.h"),
@@ -46,7 +56,25 @@ target("egp-world-editor-input")
         path.join(world, "viewport_selection.h"),
         path.join(world, "viewport_controller.h"),
         path.join(world, "editor_session.h"),
-        path.join(world, "multi_edit.h"))
+        path.join(world, "multi_edit.h"),
+        path.join(world, "standalone.h"),
+        path.join(world, "world_runtime.h"),
+        path.join(world, "lifecycle.h"),
+        path.join(world, "type_registry.h"),
+        path.join(world, "component_store.h"),
+        path.join(world, "tag_snapshot.h"),
+        path.join(world, "sparse_tags.h"),
+        path.join(world, "system_graph.h"),
+        path.join(world, "fixed_step.h"),
+        path.join(world, "scheduler.h"),
+        path.join(world, "component_state.h"),
+        path.join(world, "cooked_scene.h"),
+        path.join(world, "editor_cook_selection.h"),
+        path.join(world, "physics_participant.h"),
+        path.join(world, "runtime_tag_policy.h"),
+        path.join(root, "egp-validation/tests/native_world/editor_cook_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/editor_cook_fixture.h"),
+        path.join(root, "egp-validation/tests/native_world/cooked_scene_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")
