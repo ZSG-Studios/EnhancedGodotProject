@@ -1004,7 +1004,8 @@
       ],
       "requirements": {
         "tools": [
-          "python"
+          "python",
+          "git"
         ],
         "artifacts": []
       },
@@ -1577,7 +1578,8 @@
       ],
       "requirements": {
         "tools": [
-          "python"
+          "python",
+          "git"
         ],
         "artifacts": []
       },
@@ -1607,7 +1609,8 @@
       ],
       "requirements": {
         "tools": [
-          "python"
+          "python",
+          "git"
         ],
         "artifacts": []
       },

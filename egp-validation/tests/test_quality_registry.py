@@ -45,6 +45,70 @@ def ensure_ctrl_break():
         deliver()
 
 
+
+class GitBindingContracts(unittest.TestCase):
+    """Inert selected-lookup checks; no tool, host or registry case launch."""
+    def setUp(self):
+        import run_quality_registry
+        from unittest import mock
+        import tempfile
+        self.api = run_quality_registry
+        self.mock = mock
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.base = Path(temporary.name).resolve()
+        self.git = self.base / 'git-fixture'
+        self.git.write_bytes(b'inert executable identity, never launched')
+        self.entry = dict(requirements=dict(tools=['python', 'git']))
+        self.tools = dict(git=str(self.git))
+        self.environment = dict(PATH=str(self.base))
+
+    def test_default_selector_does_not_lookup_or_change_environment(self):
+        original = dict(self.environment)
+        entry = dict(requirements=dict(tools=['python']))
+        with self.mock.patch.object(self.api.shutil, 'which') as lookup:
+            self.assertIsNone(self.api.git_binding(entry, {}, self.environment))
+            lookup.assert_not_called()
+        self.assertEqual(self.environment, original)
+
+    def test_exact_explicit_lookup_is_recorded_without_launch(self):
+        with self.mock.patch.object(self.api.shutil, 'which', return_value=str(self.git)) as lookup:
+            result = self.api.git_binding(self.entry, self.tools, self.environment)
+            self.assertEqual(result['path'], str(self.git))
+            self.assertEqual(result['lookup'], str(self.git))
+            lookup.assert_called_once_with('git', path=str(self.base))
+
+    def test_absent_relative_or_other_lookup_refused(self):
+        for result in (None, 'git', str(self.base / 'different')):
+            with self.subTest(result=result), self.mock.patch.object(self.api.shutil, 'which', return_value=result), self.assertRaises(ValueError):
+                self.api.git_binding(self.entry, self.tools, self.environment)
+        for tool in ({}, dict(git='git')):
+            with self.subTest(tool=tool), self.assertRaises(ValueError):
+                self.api.git_binding(self.entry, tool, self.environment)
+
+    def test_empty_relative_or_implicit_path_refused(self):
+        for path in (None, '', '.', str(self.base) + os.pathsep):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                self.api.git_binding(self.entry, self.tools, dict(PATH=path))
+
+    def test_unused_git_mapping_refused(self):
+        with self.assertRaises(ValueError):
+            self.api.git_selection([dict(requirements=dict(tools=['python']))], self.tools)
+        self.api.git_selection([self.entry], self.tools)
+        self.api.git_selection([dict(requirements=dict(tools=['python']))], {})
+
+    def test_schema_allows_git_and_still_rejects_unknown_tool(self):
+        entry = dict(id='fixture', owner='inert', kind='source-check', platforms=['linux','windows'],
+                     argv=['{python}', '-B', '{source}/fixture.py'], inputs=['fixture.py'],
+                     requirements=dict(tools=['python','git'], artifacts=[]), env={})
+        file = self.base / 'registry.json'
+        file.write_text(json.dumps(dict(schema=1, entries=[entry])))
+        self.assertEqual(self.api.read_registry(file)['entries'][0]['requirements']['tools'], ['python','git'])
+        entry['requirements']['tools'].append('unknown')
+        file.write_text(json.dumps(dict(schema=1, entries=[entry])))
+        with self.assertRaises(ValueError): self.api.read_registry(file)
+
+
 class RegistryContracts(unittest.TestCase):
     def setUp(self):
         if OPTIONS is None:

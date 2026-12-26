@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import signal
+import shutil
 import subprocess
 import sys
 import uuid
@@ -15,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import host_identity
 
 KINDS = {'source-check', 'native-test', 'product-runtime-gate'}
-TOOLS = {'python', 'xmake', 'powershell', 'dotnet', 'cxx'}
+TOOLS = {'python', 'xmake', 'powershell', 'dotnet', 'cxx', 'git'}
 TOKEN = re.compile(r'\{([a-z][a-z0-9_:-]*)\}')
 IDENTIFIER = re.compile(r'[a-z][a-z0-9_-]*\Z')
 
@@ -23,6 +24,26 @@ IDENTIFIER = re.compile(r'[a-z][a-z0-9_-]*\Z')
 def require(value, message):
     if not value:
         raise ValueError(message)
+
+
+def git_selection(selected, tools):
+    require('git' not in tools or any('git' in entry['requirements']['tools'] for entry in selected), 'Unused Git tool mapping')
+
+
+def git_binding(entry, tools, environment):
+    """Bind bare Git lookup without changing PATH or invoking any executable."""
+    if 'git' not in entry['requirements']['tools']:
+        return None
+    declared = tools.get('git')
+    require(isinstance(declared, str) and Path(declared).is_absolute(), 'Missing absolute tool: git')
+    path = environment.get('PATH')
+    require(isinstance(path, str) and bool(path), 'Git requires explicit child PATH')
+    # Never accept empty/relative PATH components that search the working tree.
+    require(all(part and Path(part).is_absolute() for part in path.split(os.pathsep)), 'Git requires absolute PATH components')
+    found = shutil.which('git', path=path)
+    require(found and Path(found).is_absolute(), 'Git absent from declared child PATH')
+    require(Path(found).resolve() == Path(declared).resolve(), 'Git lookup differs from declared tool')
+    return dict(path=str(Path(declared).resolve()), lookup=str(Path(found).resolve()))
 
 
 def digest(path):
@@ -145,6 +166,7 @@ def execute(args):
         require(separator and name in TOOLS, 'Expected --tool NAME=ABSOLUTE_PATH')
         tools[name] = path
     require(set(tools) <= TOOLS, 'Unknown tool mapping')
+    git_selection(selected, tools)
     prepared = []
     tool_receipts = {}
     for entry in selected:
@@ -186,6 +208,14 @@ def execute(args):
         row = dict(id=entry['id'], owner=entry['owner'], kind=entry['kind'], argv=argv, cwd=str(source),
                    output=str(child_output), source_hashes=source_hashes, artifacts=artifacts, state='PLANNED', process_started=False)
         receipt['results'].append(row)
+        environment = {k: v for k, v in os.environ.items() if not k.startswith('EGP_')}
+        temporary = child_output / 'tmp'
+        environment.update(PYTHONDONTWRITEBYTECODE='1', TMPDIR=str(temporary), TEMP=str(temporary), TMP=str(temporary),
+                           XMAKE_CONFIGDIR=str(child_output / 'xmake-config'), XMAKE_GLOBALDIR=str(child_output / 'xmake-global'))
+        environment.update({k: expand(v) for k, v in entry['env'].items()})
+        binding = git_binding(entry, tools, environment)
+        if binding is not None:
+            row['git_binding'] = binding
         def changed_inputs():
             changed = []
             try:
@@ -198,6 +228,8 @@ def execute(args):
                     changed.append(str(Path(__file__)))
                 if inputs_path and digest(inputs_path) != inputs_sha256:
                     changed.append(str(inputs_path))
+                if git_binding(entry, tools, environment) != binding:
+                    changed.append('tool:git-lookup')
                 for tool in entry['requirements']['tools']:
                     if digest(tools[tool]) != tool_receipts[tool]['sha256']:
                         changed.append('tool:' + tool)
@@ -213,12 +245,7 @@ def execute(args):
                 row.update(state='FAIL', changed_inputs=changed, exit=None)
                 save()
                 continue
-            environment = {k: v for k, v in os.environ.items() if not k.startswith('EGP_')}
-            temporary = child_output / 'tmp'
             temporary.mkdir()
-            environment.update(PYTHONDONTWRITEBYTECODE='1', TMPDIR=str(temporary), TEMP=str(temporary), TMP=str(temporary),
-                               XMAKE_CONFIGDIR=str(child_output / 'xmake-config'), XMAKE_GLOBALDIR=str(child_output / 'xmake-global'))
-            environment.update({k: expand(v) for k, v in entry['env'].items()})
             log = child_output / 'process.log'
             row.update(state='WORKING', log=str(log))
             save()
