@@ -23,7 +23,9 @@ target("egp-forward-shadow-writes")
                     path.join(fixtures, "forward_shadow_labels_cases.h"),
                     path.join(fixtures, "forward_shadow_labels.h"),
                     path.join(fixtures, "forward_shadow_transfer_cases.h"),
-                    path.join(fixtures, "forward_shadow_transfer.h"))
+                    path.join(fixtures, "forward_shadow_transfer.h"),
+                    path.join(fixtures, "forward_shadow_frame_cases.h"),
+                    path.join(fixtures, "forward_shadow_frame.h"))
     if is_plat("windows") then
         set_runtimes(is_mode("debug") and "MDd" or "MD")
         add_cxxflags("/Zc:preprocessor", "/permissive-", "/utf-8", {tools = "cl"})

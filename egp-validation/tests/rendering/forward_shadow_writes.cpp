@@ -1,6 +1,7 @@
 #include "forward_shadow_writes_cases.h"
 #include "forward_shadow_labels_cases.h"
 #include "forward_shadow_transfer_cases.h"
+#include "forward_shadow_frame_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -28,5 +29,6 @@ int main() {
 	const bool writes_passed = run_suite("forward_shadow_writes_cpu", ::run_forward_shadow_writes_cases);
 	const bool labels_passed = run_suite("forward_shadow_labels_cpu", ::run_forward_shadow_labels_cases);
 	const bool transfer_passed = run_suite("forward_shadow_transfer_cpu", ::run_forward_shadow_transfer_cases);
-	return writes_passed && labels_passed && transfer_passed ? EXIT_SUCCESS : EXIT_FAILURE;
+	const bool frame_passed = run_suite("forward_shadow_frame_cpu", ::run_forward_shadow_frame_cases);
+	return writes_passed && labels_passed && transfer_passed && frame_passed ? EXIT_SUCCESS : EXIT_FAILURE;
 }

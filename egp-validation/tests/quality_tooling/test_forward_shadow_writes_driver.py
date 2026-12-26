@@ -10,10 +10,16 @@ from test_world_driver_contracts import tokens, without_comments
 FIXTURES = ROOT / "egp-validation/tests/rendering"
 GRAPH = ROOT / "egp-tools/xmake/forward_shadow_writes.lua"
 ENTRY = "forward_shadow_writes.cpp"
-SUITES = ("writes", "labels", "transfer")
+SUITES = ("writes", "labels", "transfer", "frame")
 CASE_HEADERS = tuple(f"forward_shadow_{suite}_cases.h" for suite in SUITES)
 TRACE_HEADERS = tuple(f"forward_shadow_{suite}.h" for suite in SUITES)
 HEADERS = tuple(header for pair in zip(CASE_HEADERS, TRACE_HEADERS) for header in pair)
+TRACE_INCLUDES = {
+    "writes": [],
+    "labels": ["forward_shadow_writes.h"],
+    "transfer": ["forward_shadow_writes.h"],
+    "frame": ["forward_shadow_labels.h", "forward_shadow_transfer.h"],
+}
 TARGET = "egp-forward-shadow-writes"
 
 
@@ -79,8 +85,7 @@ class ForwardShadowWritesDriverTests(unittest.TestCase):
                 trace_source = without_comments((FIXTURES / trace).read_text(encoding="utf-8"))
                 quoted_include = r'(?m)^\s*#\s*include\s*"([^"]+)"'
                 self.assertEqual(re.findall(quoted_include, case_source), [trace])
-                self.assertEqual(re.findall(quoted_include, trace_source),
-                                 [] if suite == "writes" else [TRACE_HEADERS[0]])
+                self.assertEqual(re.findall(quoted_include, trace_source), TRACE_INCLUDES[suite])
                 self.assertEqual(len(re.findall(
                     rf"(?m)^inline bool run_forward_shadow_{suite}_cases\(\)\s*\{{",
                     case_source,
@@ -108,6 +113,10 @@ class ForwardShadowWritesDriverTests(unittest.TestCase):
             ("return false;", "return true;"),
             ('std::cout << marker << ": PASS', 'std::cerr << marker << ": PASS'),
             ("writes_passed && labels_passed && transfer_passed", "writes_passed && labels_passed"),
+            (" && frame_passed", ""),
+            ("::run_forward_shadow_frame_cases", "::run_forward_shadow_transfer_cases"),
+            ("forward_shadow_frame_cpu", "forward_shadow_transfer_cpu"),
+            ('run_suite("forward_shadow_frame_cpu"', 'transfer_passed && run_suite("forward_shadow_frame_cpu"'),
             ("? EXIT_SUCCESS : EXIT_FAILURE", "? EXIT_SUCCESS : EXIT_SUCCESS"),
             ("run_suite(\"forward_shadow_labels_cpu\"", "writes_passed && run_suite(\"forward_shadow_labels_cpu\""),
         ):
@@ -121,11 +130,17 @@ class ForwardShadowWritesDriverTests(unittest.TestCase):
         calls = source.splitlines(keepends=True)
         label = next(index for index, line in enumerate(calls) if "const bool labels_passed" in line)
         transfer = next(index for index, line in enumerate(calls) if "const bool transfer_passed" in line)
-        with self.assertRaises(AssertionError):
-            self.assert_driver("".join(calls[:label] + calls[label + 1:]))
-        calls[label], calls[transfer] = calls[transfer], calls[label]
-        with self.assertRaises(AssertionError):
-            self.assert_driver("".join(calls))
+        frame = next(index for index, line in enumerate(calls) if "const bool frame_passed" in line)
+        for omitted in (label, frame):
+            with self.subTest(omitted=calls[omitted].strip()):
+                with self.assertRaises(AssertionError):
+                    self.assert_driver("".join(calls[:omitted] + calls[omitted + 1:]))
+        for first, second in ((label, transfer), (transfer, frame)):
+            with self.subTest(swapped=(calls[first].strip(), calls[second].strip())):
+                reordered = calls.copy()
+                reordered[first], reordered[second] = reordered[second], reordered[first]
+                with self.assertRaises(AssertionError):
+                    self.assert_driver("".join(reordered))
 
     def test_graph_rejects_default_build_and_new_dependency(self):
         source = lua_source(GRAPH)
@@ -133,7 +148,9 @@ class ForwardShadowWritesDriverTests(unittest.TestCase):
             ("set_default(false)", "set_default(true)"),
             (f'"{ENTRY}"', '"*.cpp"'),
             ('set_kind("binary")', 'set_kind("binary")\n    add_deps("egp-engine")'),
+            (f'"{CASE_HEADERS[-2]}"', f'"{CASE_HEADERS[0]}"'),
             (f'"{CASE_HEADERS[-1]}"', f'"{CASE_HEADERS[0]}"'),
+            (f'path.join(fixtures, "{CASE_HEADERS[-1]}"),', ""),
         ):
             with self.subTest(before=before):
                 self.assertIn(before, source)
