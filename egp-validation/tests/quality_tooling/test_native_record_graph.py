@@ -1,0 +1,153 @@
+"""Source-only checks for the isolated World authoring record proof."""
+
+from pathlib import Path
+import re
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[3]
+GRAPH = ROOT / "egp-tools/xmake/native_world_record.lua"
+WORLD = ROOT / "egp-engine/core/egp_world"
+FIXTURES = ROOT / "egp-validation/tests/native_world"
+GLAZE = "egp-gde/gde-glaze/glaze/include"
+RECORD_FRAGMENT = "egp-tools/xmake/native_world_record.lua"
+TARGET = 'target("egp-world-record")'
+PROVIDERS = (
+    "documents", "document_history", "field_migration", "document_migration",
+    "scene_operations", "inspector", "authoring_json_writer",
+)
+SOURCES = tuple(("world", f"{name}.cpp") for name in PROVIDERS) + (("fixtures", "authoring_record.cpp"),)
+HEADERS = tuple(("world", f"{name}.h") for name in (*PROVIDERS, "authoring_image", "authoring_record")) + tuple(
+    ("fixtures", name) for name in (
+        "authoring_record_cases.h", "authoring_json_writer_cases.h", "authoring_image_cases.h",
+        "authoring_snapshot_cases.h", "document_migration_cases.h",
+    )
+)
+JOIN = r'path\.join\(\s*(\w+),\s*"([^"]+)"\s*\)'
+
+
+def read(path):
+    return path.read_text(encoding="utf-8-sig")
+
+
+def lua_code(text):
+    return re.sub(r"(?m)--[^\n]*", "", text)
+
+
+class NativeRecordGraphTests(unittest.TestCase):
+    def check_entries(self, body, command, expected):
+        entry = r'path\.join\(\s*\w+,\s*"[^"]+"\s*\)'
+        pattern = rf"\b{command}\s*\(\s*({entry}(?:\s*,\s*{entry})*)\s*\)"
+        self.assertEqual(len(re.findall(rf"\b{command}\s*\(", body)), 1, f"{command} declaration count")
+        block = re.search(pattern, body)
+        self.assertIsNotNone(block, f"{command} must contain literal paths")
+        self.assertEqual(tuple(re.findall(JOIN, block[1])), expected, f"{command} order and membership")
+
+    def check_graph(self, text):
+        code = lua_code(text)
+        self.assertEqual(re.findall(r'\btarget\("([^"]+)"\)', code), ["egp-world-record"])
+        before, _, tail = code.partition(TARGET)
+        body, end, after = tail.partition("target_end()")
+        self.assertTrue(end and not after.strip(), "expected one isolated target body")
+        self.assertEqual(before.split(), (
+            'local root = path.absolute(path.join(os.scriptdir(), "../..")) '
+            'local engine = path.join(root, "egp-engine") '
+            'local world = path.join(engine, "core/egp_world") '
+            'local fixtures = path.join(root, "egp-validation/tests/native_world")'
+        ).split(), "only path declarations may precede the target")
+        self.assertEqual(len(re.findall(r"\badd_deps\s*\(", body)), 1, "World archive dependency count")
+        self.assertEqual(re.findall(r"\badd_deps\(([^()]*)\)", body), ['"egp-world"'],
+                         "expected only the World archive dependency")
+        self.assertNotRegex(body, r"\b(?:includes|import|add_links|add_syslinks|add_linkdirs|add_packages|add_requires)\s*\(")
+        for setting in ('set_kind("binary")', "set_default(false)", 'set_group("native/world")',
+                        'set_languages("cxx23")', 'set_exceptions("cxx")'):
+            self.assertIn(setting, body)
+        self.assertEqual(len(re.findall(r"\badd_includedirs\s*\(", body)), 2, "target-private Glaze include count")
+        includes = re.findall(r'(?m)^\s*add_includedirs\((.*)\)\s*$', body)
+        self.assertEqual(includes, ["engine", f'path.join(root, "{GLAZE}")'],
+                         "expected a target-private Glaze include")
+        self.assertIn('"/Zc:lambda"', body)
+        self.check_entries(body, "add_files", SOURCES)
+        self.check_entries(body, "add_headerfiles", HEADERS)
+
+    def test_exact_standalone_record_fragment(self):
+        self.check_graph(read(GRAPH))
+        archive = lua_code(read(ROOT / "egp-tools/xmake/native_world.lua"))
+        archive_body = archive.split('target("egp-world")', 1)[1].split("target_end()", 1)[0]
+        self.check_entries(archive_body, "add_files", (("world", "world.cpp"), ("world", "scheduler.cpp")))
+        self.assertNotIn(GLAZE, archive)
+
+    def check_writer_escape_option(self, implementation):
+        self.assertRegex(
+            implementation,
+            r"(?m)^[ \t]*struct AuthoringJsonOptions\s*:\s*glz::opts\s*\{\s*"
+            r"bool escape_control_characters\s*=\s*true;\s*\};",
+            "Glaze control-character escaping must be explicitly enabled",
+        )
+        self.assertRegex(
+            implementation,
+            r"(?m)^[ \t]*if\s*\(\s*glz::write<AuthoringJsonOptions\{\}>\(record, json\)\s*\)",
+            "the writer must use the explicit Glaze escape options",
+        )
+
+    def test_writer_is_private_and_paired_with_its_typed_api(self):
+        implementation = read(WORLD / "authoring_json_writer.cpp")
+        public_header = read(WORLD / "authoring_json_writer.h")
+        self.assertIn('#include "authoring_json_writer.h"', implementation)
+        self.assertIn('#include "authoring_record.h"', implementation)
+        self.assertEqual(re.findall(r"#include\s*<glaze/([^>]+)>", implementation), ["json/write.hpp"])
+        self.check_writer_escape_option(implementation)
+        signature = r"std::optional<std::string>\s+write_authoring_json\(const documents::AuthoringImage &image\)"
+        self.assertRegex(implementation, signature)
+        self.assertRegex(public_header, signature)
+        self.assertNotRegex(public_header, r"glaze/|glz::")
+        driver = read(FIXTURES / "authoring_record.cpp")
+        self.assertIn('#include "authoring_record_cases.h"', driver)
+        self.assertIn('#include "authoring_json_writer_cases.h"', driver)
+        writer_fixture = read(FIXTURES / "authoring_json_writer_cases.h")
+        self.assertIn('#include "core/egp_world/authoring_json_writer.h"', writer_fixture)
+        self.assertRegex(writer_fixture, r"\bwrite_authoring_json\(")
+
+    def test_dropped_or_disabled_writer_escaping_is_rejected(self):
+        implementation = read(WORLD / "authoring_json_writer.cpp")
+        setting = "bool escape_control_characters = true;"
+        self.assertEqual(implementation.count(setting), 1)
+        for replacement in ("", "bool escape_control_characters = false;"):
+            with self.subTest(replacement=replacement):
+                with self.assertRaisesRegex(AssertionError, "escaping must be explicitly enabled"):
+                    self.check_writer_escape_option(implementation.replace(setting, replacement, 1))
+
+    def test_ordinary_graph_does_not_expose_record_proof(self):
+        root = lua_code(read(ROOT / "xmake.lua"))
+        world_gate = 'if os.getenv("EGP_NATIVE_WORLD_ONLY") == "1" then'
+        # The profiles-only branch contains a nested exclusivity check first.
+        _, _, world_branch = root.partition("\n" + world_gate + "\n")
+        world, end, ordinary = world_branch.partition("\n    return\nend")
+        self.assertTrue(end and ordinary)
+        self.assertEqual(root.count(RECORD_FRAGMENT), world.count(RECORD_FRAGMENT))
+        if RECORD_FRAGMENT in world:
+            self.assertEqual(world.count(RECORD_FRAGMENT), 1)
+            self.assertTrue(world.rstrip().endswith(f'includes("{RECORD_FRAGMENT}")'))
+        self.assertNotIn(GLAZE, root)
+        for name in ("graph.lua", "native_product_sources.lua"):
+            product = lua_code(read(ROOT / "egp-engine/xmake" / name))
+            self.assertIn('not relative:find("^core/egp_world/")' if name == "graph.lua"
+                          else 'not rel:find("^core/egp_world/")', product)
+            self.assertNotRegex(product, r"egp-world-record|native_world_record\.lua|gde-glaze/glaze/include")
+
+    def test_incomplete_or_cross_target_fragments_are_rejected(self):
+        graph = read(GRAPH)
+        dependency = '    add_deps("egp-world")'
+        for original, replacement, diagnostic in (
+            ('        path.join(world, "authoring_json_writer.cpp"),\n', "", "add_files order and membership"),
+            (f'    add_includedirs(path.join(root, "{GLAZE}"))\n', "", "target-private Glaze include"),
+            (dependency, dependency + '\n    add_deps("egp-addon-glaze")', "World archive dependency"),
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                self.assertEqual(graph.count(original), 1)
+                with self.assertRaisesRegex(AssertionError, diagnostic):
+                    self.check_graph(graph.replace(original, replacement, 1))
+
+
+if __name__ == "__main__":
+    unittest.main()

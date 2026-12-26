@@ -72,7 +72,8 @@ class WorldDriverContractTests(unittest.TestCase):
             [f"{name}_cases.h" for name in suites],
             "mandatory suite headers",
         )
-        prefix = f'"native_world_{driver}: "'
+        marker_stem = "record" if driver == "authoring_record" else driver
+        prefix = f'"native_world_{marker_stem}: "'
         if driver in TABLE_DRIVERS:
             table = re.search(r"constexpr Suite suites\[\]\s*=\s*\{(.*?)\};", code, re.S)
             self.assertIsNotNone(table, "mandatory suite table")
@@ -162,6 +163,39 @@ class WorldDriverContractTests(unittest.TestCase):
         self.assertNotEqual(extended, driver)
         with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
             self.assert_aggregate("editor_input", extended)
+
+    def test_authoring_record_rejects_reordered_calls_and_wrong_markers(self):
+        driver = graph.source(graph.FIXTURES / "authoring_record.cpp")
+        self.assert_aggregate("authoring_record", driver)
+        suites = ("authoring_record", "authoring_json_writer")
+        self.assertEqual(SUITES["authoring_record"], suites)
+        self.assertEqual(
+            re.findall(graph.CPP_INCLUDE, driver, re.M),
+            [f"{suite}_cases.h" for suite in suites],
+        )
+        normal = '"native_world_record: "'
+        exception = '"native_world_record: " << name << ": FAIL (unexpected exception)'
+        outcome = "authoring_record_passed && authoring_json_writer_passed"
+        first, second = (f'run_suite("{suite}", ::run_{suite}_cases)' for suite in suites)
+        self.assertLess(driver.index(first), driver.index(second))
+        reordered = driver.replace(first, "FIRST_RECORD_CALL", 1).replace(second, first, 1)
+        reordered = reordered.replace("FIRST_RECORD_CALL", second, 1)
+        with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+            self.assert_aggregate("authoring_record", reordered)
+
+        for before, after in (
+            (normal, '"native_world_authoring_record: "'),
+            (exception, exception.replace("native_world_record", "native_world_authoring_record")),
+            (outcome, "authoring_record_passed"),
+            (outcome, "authoring_json_writer_passed"),
+            (outcome, "authoring_record_passed || authoring_json_writer_passed"),
+            ("return false;", "return true;"),
+        ):
+            self.assertIn(before, driver)
+            with self.subTest(altered=before, replacement=after):
+                limit = -1 if before == normal else 1
+                with self.assertRaisesRegex(AssertionError, "control flow"):
+                    self.assert_aggregate("authoring_record", driver.replace(before, after, limit))
 
     def test_next_aggregate_drivers_bind_real_wrappers(self):
         for driver in ("runtime_tags", "authoring_edits"):
@@ -709,6 +743,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("tags", '{ "tag_delta", ::run_tag_delta_cases },'),
             ("runtime_tags", 'const bool runtime_tag_retirement_passed = run_suite("runtime_tag_retirement", ::run_runtime_tag_retirement_cases);'),
             ("authoring_edits", 'const bool prefab_inspector_passed = run_suite("prefab_inspector", ::run_prefab_inspector_cases);'),
+            ("authoring_record", 'const bool authoring_record_passed = run_suite("authoring_record", ::run_authoring_record_cases);'),
+            ("authoring_record", 'const bool authoring_json_writer_passed = run_suite("authoring_json_writer", ::run_authoring_json_writer_cases);'),
             ("prefab", 'const bool definition_passed = run_suite("prefab_definition", ::run_prefab_definition_cases);'),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")

@@ -1,0 +1,27 @@
+#include "authoring_record_cases.h"
+#include "authoring_json_writer_cases.h"
+
+#include <cstdlib>
+#include <iostream>
+
+namespace {
+
+bool run_suite(const char *name, bool (*run_cases)()) {
+	try {
+		const bool passed = run_cases();
+		std::cout << "native_world_record: " << name << ": " << (passed ? "PASS" : "FAIL") << '\n';
+		return passed;
+	} catch (...) {
+		std::cout << "native_world_record: " << name << ": FAIL (unexpected exception)\n";
+		return false;
+	}
+}
+
+} // namespace
+
+int main() {
+	const bool authoring_record_passed = run_suite("authoring_record", ::run_authoring_record_cases);
+	const bool authoring_json_writer_passed = run_suite("authoring_json_writer", ::run_authoring_json_writer_cases);
+
+	return authoring_record_passed && authoring_json_writer_passed ? EXIT_SUCCESS : EXIT_FAILURE;
+}

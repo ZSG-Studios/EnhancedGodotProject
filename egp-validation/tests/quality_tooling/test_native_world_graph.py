@@ -94,10 +94,13 @@ LATER = (
      "authoring_ancestry authoring_publication"),
     ("discard", "authoring_discard", "documents document_history field_migration document_migration inspector",
      "authoring_discard authoring_discard_rejection authoring_discard_panel authoring_budget"),
+    ("record", "authoring_record",
+     "documents document_history field_migration document_migration scene_operations inspector authoring_json_writer",
+     "authoring_record authoring_json_writer"),
 )
 LATER_ARCHIVE_TARGETS = {
     "observers", "component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
-    "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard",
+    "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record",
 }
 TAG_CHECKPOINT_TARGETS = {
     "session", "continuity", "transition", "mutations", "observers", "component_switches", "roundtrip", "tags",
@@ -155,6 +158,12 @@ EXTRA_HEADERS = {
         FIXTURES / "authoring_discard_cases.h", FIXTURES / "authoring_discard_rejection_cases.h",
         FIXTURES / "authoring_discard_panel_cases.h", FIXTURES / "authoring_budget_cases.h",
         FIXTURES / "authoring_image_conflict_cases.h", FIXTURES / "authoring_snapshot_cases.h",
+        FIXTURES / "document_migration_cases.h",
+    ),
+    "record": (
+        WORLD / "authoring_image.h", WORLD / "authoring_record.h",
+        FIXTURES / "authoring_record_cases.h", FIXTURES / "authoring_json_writer_cases.h",
+        FIXTURES / "authoring_image_cases.h", FIXTURES / "authoring_snapshot_cases.h",
         FIXTURES / "document_migration_cases.h",
     ),
 }
@@ -225,9 +234,10 @@ class NativeWorldGraphTests(unittest.TestCase):
         if graph("roundtrip") in included:
             self.assertLess(included.index(graph("")), included.index(graph("roundtrip")))
         planned_tail = [graph(name) for name in (
-            "roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard",
+            "roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record",
         )]
         self.assertEqual(included[-len(planned_tail):], planned_tail, "incorrect standalone World tail")
+        self.assertEqual(len(included), len(ACTIVE + LATER), "missing standalone World graph")
         return included
 
     def targets(self, suffix, names):
@@ -376,7 +386,7 @@ class NativeWorldGraphTests(unittest.TestCase):
         stems = units.split()
         if suffix in TAG_CHECKPOINT_TARGETS:
             stems.extend(TAG_CHECKPOINT_UNITS)
-        if suffix in TAG_CHECKPOINT_TARGETS or suffix in {"prefab", "parity", "authoring_edits", "discard"}:
+        if suffix in TAG_CHECKPOINT_TARGETS or suffix in {"prefab", "parity", "authoring_edits", "discard", "record"}:
             self.assertNotRegex(lua(graph(suffix)),
                                 r"(?i)jolt|\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires|includes|import)\s*\(")
         implementations = [WORLD / f"{unit}.cpp" for unit in stems]
@@ -393,6 +403,13 @@ class NativeWorldGraphTests(unittest.TestCase):
         if suffix in TAG_CHECKPOINT_TARGETS:
             declared.append(WORLD / "runtime_tag_policy.h")
         declared_files = self.entries(body, "add_headerfiles", declared)
+        if suffix == "record":
+            self.assertEqual(files, expected_files, "incorrect record source order")
+            self.assertEqual(declared_files, declared, "incorrect record header order")
+            includes = re.findall(r"(?m)^\s*add_includedirs\((.*)\)\s*$", body)
+            self.assertEqual(includes, ["engine", 'path.join(root, "egp-gde/gde-glaze/glaze/include")'],
+                             "expected a target-private Glaze include")
+            self.assertEqual(len(re.findall(r"\badd_includedirs\s*\(", lua(graph(suffix)))), len(includes))
         if suffix == "references":
             self.assertEqual(
                 [path for path in declared_files if path.is_relative_to(FIXTURES)],
@@ -407,7 +424,7 @@ class NativeWorldGraphTests(unittest.TestCase):
         headers = self.headers([*files, *inherited])
         self.assertTrue(set(declared) <= headers)
         if suffix in {"roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits",
-                      "references", "discard"}:
+                      "references", "discard", "record"}:
             self.assertEqual(headers, set(declared) | {unit.with_suffix(".h") for unit in inherited})
         for implementation in [*implementations, *inherited]:
             self.assertIn(implementation.with_suffix(".h"), headers)

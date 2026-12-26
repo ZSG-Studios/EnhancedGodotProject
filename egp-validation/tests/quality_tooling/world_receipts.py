@@ -22,8 +22,8 @@ SYSTEMS = (
 )
 RUNTIME = (*SYSTEMS, "world_runtime.cpp", "component_snapshot.cpp", "document_history.cpp", "presentation.cpp")
 SESSION = (*RUNTIME, "checkpoint.cpp", "standalone.cpp", "tick_schedule.cpp", "play_session.cpp")
-# Source-reviewed pins for the later fixture contracts. Editor input still
-# has only a source-level contract until its graph and child are integrated.
+# Source-reviewed pins for the later fixture contracts. None keeps the
+# legacy inventory available for source checks while the tuple is unreviewed.
 SOURCE_PINS = {
     "egp-world-authoring": {
         "root": "71e01eb69eb07941f4f6bbb7fc9e8b85220bdd33",
@@ -41,6 +41,7 @@ SOURCE_PINS = {
         "gde": "e1002b81cb30532a1c82578c95a908f4df1e7415",
     },
     "egp-world-editor-input": None,
+    "egp-world-record": None,
 }
 EXPLICIT_STDERR = {"egp-world-runtime", "egp-world-session", "egp-world-dedicated", *SOURCE_PINS}
 OPTIONAL_LIBM = {"egp-world-dedicated", "egp-world-authoring", "egp-world-transition"}
@@ -71,6 +72,11 @@ SOURCES = {
         "world_runtime.cpp", "lifecycle.cpp", "type_registry.cpp", "component_store.cpp",
         "documents.cpp", "cell_lifecycle.cpp", "level_transition.cpp", "checkpoint.cpp",
         "component_snapshot.cpp", "runtime_restore.cpp", "transition.cpp",
+    ),
+    "egp-world-record": (
+        *BASE, "documents.cpp", "document_history.cpp", "field_migration.cpp",
+        "document_migration.cpp", "scene_operations.cpp", "inspector.cpp",
+        "authoring_json_writer.cpp", "authoring_record.cpp",
     ),
     "egp-world-editor-input": (
         "world.cpp", "documents.cpp", "document_history.cpp", "field_migration.cpp", "document_migration.cpp",
@@ -148,6 +154,10 @@ OUTPUT = {
     "egp-world-transition": [
         f"native_world_transition: {suite}: PASS"
         for suite in ('level_handoff', 'clock_handoff', 'shutdown', 'reservation')
+    ],
+    "egp-world-record": [
+        "native_world_record: authoring_record: PASS",
+        "native_world_record: authoring_json_writer: PASS",
     ],
     "egp-world-editor-input": [
         f"native_world_editor_input: {suite}: PASS"

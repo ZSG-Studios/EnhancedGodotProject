@@ -148,6 +148,17 @@ EXPECTED = {
             "native_world_transition: reservation: PASS",
         ],
     ),
+    "egp-world-record": (
+        (
+            "world.cpp", "scheduler.cpp", "documents.cpp", "document_history.cpp",
+            "field_migration.cpp", "document_migration.cpp", "scene_operations.cpp",
+            "inspector.cpp", "authoring_json_writer.cpp", "authoring_record.cpp",
+        ),
+        [
+            "native_world_record: authoring_record: PASS",
+            "native_world_record: authoring_json_writer: PASS",
+        ],
+    ),
     "egp-world-editor-input": (
         (
             "world.cpp", "documents.cpp", "document_history.cpp", "field_migration.cpp",
@@ -184,6 +195,7 @@ LATER_PINS = {
         "gde": "e1002b81cb30532a1c82578c95a908f4df1e7415",
     },
     "egp-world-editor-input": None,
+    "egp-world-record": None,
 }
 
 RUNTIME_TARGETS = ("egp-world-runtime", "egp-world-session", "egp-world-dedicated")
@@ -366,6 +378,19 @@ class WorldReceiptsTest(unittest.TestCase):
                     self.assertEqual(["source_pin_unreviewed"], verdict["differences"])
                     verdict = compare_target(target, NEW, *bind(receipt, pin), reuse_revisions=pin)
                     self.assertEqual("historical_reuse", verdict["status"])
+
+    def test_record_requires_writer_and_archive_units_without_admitting_a_pin(self):
+        receipt = fixture("egp-world-record")
+        self.assertEqual(["source_pin_unreviewed"], self.compare(receipt)["differences"])
+        for source in ("authoring_json_writer.cpp", "world.cpp", "scheduler.cpp"):
+            with self.subTest(source=source):
+                compile_flags = receipt["compile_flags"].copy()
+                del compile_flags[source]
+                incomplete = {**receipt, "compile_flags": compile_flags}
+                self.assertEqual(
+                    ["source_pin_unreviewed", "compile_sources_mismatch"],
+                    self.compare(incomplete)["differences"],
+                )
 
     def test_editor_input_requires_both_migration_units_without_admitting_a_pin(self):
         receipt = fixture("egp-world-editor-input")
@@ -628,6 +653,14 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("authoring_discard", "authoring_discard_rejection", "authoring_discard_panel", "authoring_budget"),
             ("world", "scheduler"),
         ),
+        "record": (
+            (
+                "documents", "document_history", "field_migration", "document_migration",
+                "scene_operations", "inspector", "authoring_json_writer",
+            ),
+            ("authoring_record", "authoring_json_writer"),
+            ("world", "scheduler"),
+        ),
     }
     ENTRY = r'path\.join\((world|root|fixtures),\s*"([^"\r\n]+\.cpp)"\)'
 
@@ -637,7 +670,12 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     def driver(self, suffix):
         if suffix == "dedicated":
             return f"{self.WORLD}dedicated_main.cpp"
-        return f"{self.FIXTURES}{'authoring_discard' if suffix == 'discard' else suffix}.cpp"
+        stem = {"discard": "authoring_discard", "record": "authoring_record"}.get(suffix, suffix)
+        return f"{self.FIXTURES}{stem}.cpp"
+
+    def marker_prefix(self, suffix):
+        stem = suffix if suffix == "record" else Path(self.driver(suffix)).stem
+        return f"native_world_{stem}: "
 
     def graph(self, suffix):
         return self.read(f"egp-tools/xmake/native_world_{suffix}.lua")
@@ -673,7 +711,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def assert_sources(self, suffix, body):
         units, _, inherited = self.CONTRACTS[suffix]
-        if suffix in {"dedicated_lifecycle", "roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard"}:
+        if suffix in {"dedicated_lifecycle", "roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record"}:
             self.assertIn(
                 f'local fixtures = path.join(root, "{self.FIXTURES.rstrip("/")}")',
                 self.graph(suffix),
@@ -692,7 +730,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         expected.append(self.driver(suffix))
         if suffix == "authoring_storage":
             expected.append(f"{self.FIXTURES}storage_workloads.cpp")
-        if suffix in {"references", "discard"}:
+        if suffix in {"references", "discard", "record"}:
             self.assertCountEqual(sources, expected)
         if suffix == "discard":
             headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
@@ -801,11 +839,14 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
         _, suites, _ = self.CONTRACTS[suffix]
         prefixes = re.findall(r'std::cout\s*<<\s*"([^"]+)"\s*<<\s*name\s*<<\s*": "', driver)
-        self.assertEqual(prefixes, [f"native_world_{Path(self.driver(suffix)).stem}: "])
+        self.assertEqual(prefixes, [self.marker_prefix(suffix)])
+        if suffix == "record":
+            self.assertIn('std::cout << "native_world_record: " << name << ": FAIL (unexpected exception)', driver)
+            self.assertRegex(driver, r'catch \(\.\.\.\)\s*\{[^}]+return false;')
         self.assertIn('passed ? "PASS" : "FAIL"', driver)
         actual = re.findall(r'\brun_suite\("([^"]+)",\s*::run_([a-z_]+)_cases\)', driver)
         self.assertEqual(actual, [(suite, suite) for suite in suites])
-        if suffix in {"references", "discard"}:
+        if suffix in {"references", "discard", "record"}:
             bindings = re.findall(r'const bool (\w+) = run_suite\(', driver)
             self.assertEqual(len(set(bindings)), len(suites))
             condition = re.findall(r'return\s+([\w\s&]+)\s*\?\s*EXIT_SUCCESS\s*:\s*EXIT_FAILURE;', driver)
@@ -823,7 +864,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 driver = self.read(self.driver(suffix))
                 self.assertEqual(
                     self.assert_markers(suffix, driver),
-                    [f"native_world_{Path(self.driver(suffix)).stem}: {suite}: PASS" for suite in suites],
+                    [f"{self.marker_prefix(suffix)}{suite}: PASS" for suite in suites],
                 )
 
     def test_compile_paths_ignore_load_guards(self):
@@ -839,6 +880,33 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             for replacement in ("", f"{entry}\n{entry}", f'path.join(root, "{units[0]}.cpp"),'):
                 with self.subTest(target=suffix, replacement=replacement), self.assertRaises(AssertionError):
                     self.assert_sources(suffix, body.replace(entry, replacement, 1))
+
+    def test_record_rejects_missing_graph_inputs_and_wrong_driver_output(self):
+        body = self.graph_target("record")
+        for entry in ('add_deps("egp-world")', 'path.join(world, "authoring_json_writer.cpp"),'):
+            self.assertEqual(body.count(entry), 1)
+            with self.subTest(entry=entry), self.assertRaises(AssertionError):
+                self.assert_sources("record", body.replace(entry, "", 1))
+
+        lambda_flag = '"/Zc:lambda", '
+        self.assertEqual(body.count(lambda_flag), 1)
+        with self.assertRaises(AssertionError):
+            self.assert_compile_settings(body.replace(lambda_flag, "", 1), binary=True, windows_lambda=True)
+
+        driver = self.read(self.driver("record"))
+        old_prefix = '"native_world_record: "'
+        wrong_prefix = '"native_world_authoring_record: "'
+        self.assertEqual(driver.count(old_prefix), 2)
+        for changed in (
+            driver.replace(old_prefix, wrong_prefix),
+            wrong_prefix.join(driver.rsplit(old_prefix, 1)),
+            driver.replace(" && authoring_json_writer_passed", "", 1),
+            driver.replace("authoring_record_passed && ", "", 1),
+            driver.replace("return false;", "return true;", 1),
+        ):
+            self.assertNotEqual(changed, driver)
+            with self.subTest(driver=changed), self.assertRaises(AssertionError):
+                self.assert_markers("record", changed)
 
     def test_discard_rejects_omitted_graph_inputs_and_suites(self):
         body = self.graph_target("discard")
@@ -1007,14 +1075,18 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 with self.subTest(target=suffix, replacement=replacement), self.assertRaises(AssertionError):
                     self.assert_sources(suffix, body.replace(entry, replacement, 1))
 
-    def assert_compile_settings(self, body, *, binary):
+    def assert_compile_settings(self, body, *, binary, windows_lambda=False):
+        windows_flags = '"/Zc:preprocessor", '
+        if windows_lambda:
+            windows_flags += '"/Zc:lambda", '
+        windows_flags += '"/permissive-", "/utf-8", {tools = "cl"}'
         declarations = {
             "set_default": ["false"],
             "set_languages": ['"cxx23"'],
             "set_exceptions": ['"cxx"'],
             "add_cxxflags": [
                 '"-pthread"',
-                '"/Zc:preprocessor", "/permissive-", "/utf-8", {tools = "cl"}',
+                windows_flags,
             ],
             "set_runtimes": ['is_mode("debug") and "MDd" or "MD"'],
             "add_ldflags": ['"-pthread"'] if binary else [],
@@ -1031,13 +1103,13 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         self.assertIsNotNone(helper)
         self.assert_compile_settings(helper[1] + archive, binary=False)
         for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
-                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "runtime", "dedicated"):
+                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record", "runtime", "dedicated"):
             with self.subTest(target=suffix):
-                self.assert_compile_settings(self.graph_target(suffix), binary=True)
+                self.assert_compile_settings(self.graph_target(suffix), binary=True, windows_lambda=suffix == "record")
 
     def test_archive_targets_reject_missing_or_conflicting_flags(self):
         for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
-                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "runtime", "dedicated"):
+                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record", "runtime", "dedicated"):
             body = self.graph_target(suffix)
             for old, replacement in (
                 ('set_languages("cxx23")', 'set_languages("cxx20")'),
@@ -1047,11 +1119,13 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 ('set_runtimes(is_mode("debug") and "MDd" or "MD")', 'set_runtimes("MT")'),
             ):
                 with self.subTest(target=suffix, setting=old), self.assertRaises(AssertionError):
-                    self.assert_compile_settings(body.replace(old, replacement, 1), binary=True)
+                    self.assert_compile_settings(
+                        body.replace(old, replacement, 1), binary=True, windows_lambda=suffix == "record",
+                    )
 
     def test_archive_drivers_require_all_fixture_wrappers(self):
         for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
-                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard"):
+                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record"):
             _, suites, _ = self.CONTRACTS[suffix]
             if suffix == "dedicated_lifecycle":
                 suites = ("dedicated_runtime", "dedicated_bootstrap", "dedicated_tag_success")
