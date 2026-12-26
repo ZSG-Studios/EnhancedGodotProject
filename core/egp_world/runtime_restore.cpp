@@ -6,20 +6,24 @@ namespace egp {
 
 std::unique_ptr<RestoredRuntime> RestoredRuntime::from_checkpoint(TypeRegistry &registry,
 		const WorldCheckpoint &saved, FixedStep::Count duration, FixedStep::Count max_ticks_per_batch,
-		std::size_t workers, std::vector<TickSystem> systems) {
+		std::size_t workers, std::vector<TickSystem> systems, std::optional<TagPolicy> policy) {
 	auto clock = FixedStep::from_completed(duration, max_ticks_per_batch, saved.tick);
-	return create(registry, saved, clock, workers, std::move(systems));
+	return create(registry, saved, clock, workers, std::move(systems), std::move(policy));
 }
 
 std::unique_ptr<RestoredRuntime> RestoredRuntime::create(TypeRegistry &registry,
 		const WorldCheckpoint &saved, std::unique_ptr<FixedStep> &clock,
-		std::size_t workers, std::vector<TickSystem> systems) {
+		std::size_t workers, std::vector<TickSystem> systems, std::optional<TagPolicy> policy) {
 	if (!registry.frozen() || !clock || !clock->valid() || clock->begun() != clock->completed() ||
-			clock->completed() != saved.tick || !workers || systems.size() > SystemGraph::max_systems) {
+			clock->completed() != saved.tick || !workers || systems.size() > SystemGraph::max_systems ||
+			saved.tags.has_value() != policy.has_value()) {
 		return nullptr;
 	}
 
 	std::unique_ptr<RestoredRuntime> runtime(new RestoredRuntime(registry));
+	if (policy && !runtime->scene.configure_tags(policy->declarations, policy->capacity)) {
+		return nullptr;
+	}
 	if (!runtime->scene.restore(saved, clock->completed())) {
 		return nullptr;
 	}
@@ -75,6 +79,9 @@ bool RestoredRuntime::advance(FixedStep::Count elapsed) {
 				return false;
 			}
 			scene.components().prune_stale();
+			if (auto *tags = scene.tags()) {
+				tags->prune_stale();
+			}
 			if (!timer->complete_tick(tick)) {
 				pool.reset();
 				return false;

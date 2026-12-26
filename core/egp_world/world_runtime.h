@@ -3,7 +3,9 @@
 #include "component_store.h"
 #include "fixed_step.h"
 #include "lifecycle.h"
+#include "runtime_tag_policy.h"
 #include "system_graph.h"
+#include "tag_snapshot.h"
 
 #include <memory>
 #include <optional>
@@ -25,6 +27,7 @@ struct RuntimeConfig {
 	std::vector<TypeDescriptor> types; // Additional to the built-in schema.
 	std::vector<RuntimeComponent> components;
 	std::vector<SystemDeclaration> systems;
+	std::optional<RuntimeTags> tags{}; // Disengaged for scenes without a tag policy.
 };
 
 // One coordinator, one startup attempt. Jobs may use only the supplied
@@ -45,6 +48,7 @@ public:
 	// Borrow only between calls. Restore can change epoch during any tick.
 	const World *world() const { return running() ? scene.get() : nullptr; }
 	const ComponentStore *components() const { return running() ? store.get() : nullptr; }
+	const TagState *tag_state() const { return running() ? tags.get() : nullptr; }
 	const TypeRegistry *registry() const { return running() ? schema.get() : nullptr; }
 	const FixedStep *clock() const { return running() ? timer.get() : nullptr; }
 
@@ -52,6 +56,7 @@ private:
 	bool initialize_schema();
 	bool initialize_world();
 	bool initialize_components();
+	bool initialize_tags();
 	bool initialize_graph();
 	bool initialize_clock();
 	bool initialize_scheduler();
@@ -60,6 +65,7 @@ private:
 	std::unique_ptr<TypeRegistry> schema;
 	std::unique_ptr<World> scene;
 	std::unique_ptr<ComponentStore> store;
+	std::unique_ptr<TagState> tags;
 	std::unique_ptr<SystemGraph> graph;
 	std::unique_ptr<FixedStep> timer;
 	std::unique_ptr<Scheduler> pool;

@@ -9,7 +9,8 @@ WorldRuntime::WorldRuntime() :
 				{ "schema", {}, [this] { return initialize_schema(); }, [this] { schema.reset(); } },
 				{ "world", { "schema" }, [this] { return initialize_world(); }, [this] { scene.reset(); } },
 				{ "components", { "world", "schema" }, [this] { return initialize_components(); }, [this] { store.reset(); } },
-				{ "graph", { "components", "schema" }, [this] { return initialize_graph(); }, [this] { graph.reset(); } },
+				{ "tags", { "components" }, [this] { return initialize_tags(); }, [this] { tags.reset(); } },
+				{ "graph", { "tags", "schema" }, [this] { return initialize_graph(); }, [this] { graph.reset(); } },
 				{ "clock", { "graph" }, [this] { return initialize_clock(); }, [this] { timer.reset(); } },
 				{ "scheduler", { "clock" }, [this] { return initialize_scheduler(); }, [this] { pool.reset(); } },
 		}) {}
@@ -60,6 +61,30 @@ bool WorldRuntime::initialize_components() {
 	return true;
 }
 
+bool WorldRuntime::initialize_tags() {
+	if (!pending->tags) {
+		return true;
+	}
+	const auto &config = *pending->tags;
+	if (config.seeds.size() > config.policy.capacity) {
+		return false;
+	}
+	auto candidate = TagState::create(*scene, *schema, config.policy.declarations, config.policy.capacity);
+	if (!candidate) {
+		return false;
+	}
+	auto &members = candidate->store();
+	for (const auto &seed : config.seeds) {
+		const Handle owner = scene->find(seed.owner);
+		// add() is idempotent for live operations, but each seed must be unique.
+		if (members.contains(owner, seed.tag) || !members.add(owner, seed.tag)) {
+			return false;
+		}
+	}
+	tags = std::move(candidate);
+	return true;
+}
+
 bool WorldRuntime::initialize_graph() {
 	auto candidate = std::make_unique<SystemGraph>(*schema, std::move(pending->systems));
 	if (candidate->status() != GraphStatus::Ready) {
@@ -102,6 +127,9 @@ bool WorldRuntime::advance(FixedStep::Count elapsed) {
 			}
 			// A restored owner can have the same stable ID and a new epoch.
 			store->prune_stale();
+			if (tags) {
+				tags->store().prune_stale();
+			}
 			if (!timer->complete_tick(tick)) {
 				stop();
 				return false;

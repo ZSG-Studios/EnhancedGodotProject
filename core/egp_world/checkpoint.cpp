@@ -97,8 +97,7 @@ std::optional<WorldCheckpoint> capture_runtime_checkpoint(const WorldRuntime &ru
 
 	// WorldRuntime owns a plain store. Read its live rows in the same schema
 	// order as ComponentState::capture without constructing another live store.
-	// This runtime has no tag provider. Preserve the unconfigured state.
-	WorldCheckpoint result{ clock->completed(), world->snapshot(), {}, world->retired_ids(), std::nullopt };
+	WorldCheckpoint result{ clock->completed(), world->snapshot(), {}, world->retired_ids() };
 	for (const auto &type : registry->view()) {
 		const auto rows = store->snapshot(type.id);
 		if (rows.empty()) {
@@ -113,6 +112,10 @@ std::optional<WorldCheckpoint> capture_runtime_checkpoint(const WorldRuntime &ru
 	}
 	if (!valid_values(result.components)) {
 		return std::nullopt;
+	}
+	// A configured policy with no declarations still has a present snapshot.
+	if (const TagState *tags = runtime.tag_state()) {
+		result.tags = tags->capture();
 	}
 	return result;
 }

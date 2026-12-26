@@ -1,6 +1,7 @@
 #pragma once
 
 #include "checkpoint.h"
+#include "runtime_tag_policy.h"
 #include "tick_schedule.h"
 
 #include <cstddef>
@@ -15,16 +16,18 @@ namespace egp {
 // The caller retains the clock on failure. No retained mutable clock aliases.
 class RestoredRuntime {
 public:
+	// Both factories require an explicit policy for configured checkpoints,
+	// including zero columns. Saved data never selects capacity or declarations.
 	// Resume from saved.tick alone with a fresh unpaused clock. The caller
 	// supplies the time base because WorldCheckpoint holds no timing policy.
 	[[nodiscard]] static std::unique_ptr<RestoredRuntime> from_checkpoint(TypeRegistry &registry,
 			const WorldCheckpoint &saved, FixedStep::Count duration, FixedStep::Count max_ticks_per_batch,
-			std::size_t workers, std::vector<TickSystem> systems);
+			std::size_t workers, std::vector<TickSystem> systems, std::optional<TagPolicy> policy = std::nullopt);
 
 	// For a live handoff, preserve the matching clock's full time state.
 	[[nodiscard]] static std::unique_ptr<RestoredRuntime> create(TypeRegistry &registry,
 			const WorldCheckpoint &saved, std::unique_ptr<FixedStep> &clock,
-			std::size_t workers, std::vector<TickSystem> systems);
+			std::size_t workers, std::vector<TickSystem> systems, std::optional<TagPolicy> policy = std::nullopt);
 
 	RestoredRuntime(const RestoredRuntime &) = delete;
 	RestoredRuntime &operator=(const RestoredRuntime &) = delete;
@@ -34,6 +37,7 @@ public:
 	const FixedStep &clock() const { return *timer; }
 	const World *world() const { return running() ? &scene.world() : nullptr; }
 	const ComponentStore *components() const { return running() ? &scene.components() : nullptr; }
+	const SparseTags *tags() const { return running() ? scene.tags() : nullptr; }
 	std::optional<WorldCheckpoint> capture() const;
 	void pause() { timer->pause(); }
 	void resume() { timer->resume(); }
