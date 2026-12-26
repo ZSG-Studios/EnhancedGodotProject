@@ -320,7 +320,7 @@ struct hb_serialize_context_t
    * or a wrapper that only has its copy assignment (OT::Extend, assigned
    * from another Extend). */
   template <typename T1>
-  using assign_converts = hb_bool_constant<!std::is_class<hb_unwrap_type (T1)>::value &&
+  using assign_converts = std::bool_constant<!std::is_class<hb_unwrap_type (T1)>::value &&
 					   std::is_assignable<T1 &, hb_unwrap_type (T1)>::value>;
   template <typename T1, typename T2,
 	    hb_enable_if (assign_converts<T1>::value)>

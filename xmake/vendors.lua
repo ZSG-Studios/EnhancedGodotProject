@@ -31,13 +31,15 @@ for _, name in ipairs(names) do
             target:set("optimize", graph.optimization(target:plat()))
             if group.optimize then target:set("optimize", group.optimize) end
             if target:plat() == "linux" then
-                target:set("languages", "gnuxx17")
+                target:set("languages", name == "astcenc" and "gnuxx20" or "gnuxx17")
                 target:add("cflags", c23[name] and "-std=gnu23" or "-std=gnu17", {force = true})
                 target:add("defines", "LINUXBSD_ENABLED", "UNIX_ENABLED", "_FILE_OFFSET_BITS=64")
                 target:add("cxflags", "-pipe", "-ffp-contract=off", "-msse4.2", "-fPIE", {force = true})
                 target:add("cxxflags", "-fno-exceptions", {force = true})
             elseif target:plat() == "windows" then
                 target:set("runtimes", "MT")
+                if name == "astcenc" then target:set("languages", "c17", "cxx20") end
+                if name == "manifold" then target:add("defines", "MANIFOLD_MSVC") end
                 if c23[name] then target:set("languages", "clatest", "cxx17") end
                 target:add("defines", "WINDOWS_ENABLED", "WIN32", "_WIN64", "NOMINMAX", "_HAS_EXCEPTIONS=0")
                 target:add("cxflags", "/utf-8", "/bigobj", {force = true})

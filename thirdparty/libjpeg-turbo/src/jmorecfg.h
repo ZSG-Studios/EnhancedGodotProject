@@ -264,7 +264,7 @@ typedef int boolean;
 #define D_MULTISCAN_FILES_SUPPORTED /* Multiple-scan JPEG files? */
 #define D_PROGRESSIVE_SUPPORTED     /* Progressive JPEG?  (Requires
                                        D_MULTISCAN_FILES_SUPPORTED) */
-//#define D_LOSSLESS_SUPPORTED        /* Lossless JPEG?  (Requires
+/* Lossless JPEG decoding is disabled in EGP (requires
                                        D_MULTISCAN_FILES_SUPPORTED) */
 #define SAVE_MARKERS_SUPPORTED      /* jpeg_save_markers() needed? */
 #define BLOCK_SMOOTHING_SUPPORTED   /* Block smoothing? (Progressive only) */

@@ -98,7 +98,7 @@ Patches:
 - `0013-maintain-stripped-loader-profile.patch` (EGP: retains the stripped loader profile with external dependencies)
 - `0014-exr-adapter-contract.patch` (EGP: preserves Basis file limits before decoding,
   checks the TinyEXR adapter status and size bounds, and passes typed save planes)
-
+- `0015-omit-unused-tinydds-format-names.patch` (EGP: remove the unused CLI formatter for stripped TinyDDS format names)
 
 ## brotli
 
@@ -404,6 +404,7 @@ Patches:
 - `0009-remove-warning-silencers.patch` (EGP: removes the obsolete or off-by-default C4786/C4514 pragmas and the preprocessor sources' `_CRT_SECURE_NO_WARNINGS` defines, which hid no deprecated calls, see the commit)
 - `0010-remove-c4201-pragma.patch` (EGP: removes the `#pragma warning(disable : 4201)` in `Include/Common.h`, which had no push/pop; glslang has no anonymous structs, only anonymous unions, which are standard C++, so no code changes, see the commit)
 - `0011-bison-initialized-yylval.patch` (EGP: removes the bison skeleton's GCC `_Pragma` silencers in `glslang_tab.cpp` (`-Wuninitialized`, `-Wmaybe-uninitialized`, `-Wuseless-cast`): `yylval` always starts from the zeroed `yyval_default`, which non-GCC compilers already did, so there is no uninitialized read to hide, see the commit)
+- `0012-physical-storage-access-chain-type.patch` (EGP: read the result type from the SPIR-V access-chain instruction)
 
 
 ## graphite
@@ -1176,6 +1177,7 @@ Patches:
 - `0001-external-zlib.patch` (EGP: use the engine zlib)
 - `0002-msvc-thread-counter.patch` (EGP: MSVC compatibility for the thread counter)
 - `0003-windows-utf8-file-paths.patch` (EGP: preserve UTF-8 file paths on Windows)
+- `0004-msvc-safec-pointer-move.patch` (EGP: preserve Safe C fallback ownership transfer with MSVC)
 
 
 ## ufbx
