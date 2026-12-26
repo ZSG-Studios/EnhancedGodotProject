@@ -18,6 +18,8 @@
 
 #include "./types.h"
 
+WEBP_ASSUME_UNSAFE_INDEXABLE_ABI
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -31,11 +33,11 @@ typedef struct WebPData WebPData;
 
 // VP8X Feature Flags.
 typedef enum WebPFeatureFlags {
-  ANIMATION_FLAG  = 0x00000002,
-  XMP_FLAG        = 0x00000004,
-  EXIF_FLAG       = 0x00000008,
-  ALPHA_FLAG      = 0x00000010,
-  ICCP_FLAG       = 0x00000020,
+  ANIMATION_FLAG = 0x00000002,
+  XMP_FLAG = 0x00000004,
+  EXIF_FLAG = 0x00000008,
+  ALPHA_FLAG = 0x00000010,
+  ICCP_FLAG = 0x00000020,
 
   ALL_VALID_FLAGS = 0x0000003e
 } WebPFeatureFlags;
@@ -50,22 +52,22 @@ typedef enum WebPMuxAnimDispose {
 // Blend operation (animation only). Indicates how transparent pixels of the
 // current frame are blended with those of the previous canvas.
 typedef enum WebPMuxAnimBlend {
-  WEBP_MUX_BLEND,              // Blend.
-  WEBP_MUX_NO_BLEND            // Do not blend.
+  WEBP_MUX_BLEND,    // Blend.
+  WEBP_MUX_NO_BLEND  // Do not blend.
 } WebPMuxAnimBlend;
 
 // Data type used to describe 'raw' data, e.g., chunk data
 // (ICC profile, metadata) and WebP compressed image data.
 // 'bytes' memory must be allocated using WebPMalloc() and such.
 struct WebPData {
-  const uint8_t* bytes;
+  const uint8_t* WEBP_COUNTED_BY_OR_NULL(size) bytes;
   size_t size;
 };
 
 // Initializes the contents of the 'webp_data' object with default values.
 static WEBP_INLINE void WebPDataInit(WebPData* webp_data) {
   if (webp_data != NULL) {
-    memset(webp_data, 0, sizeof(*webp_data));
+    WEBP_UNSAFE_MEMSET(webp_data, 0, sizeof(*webp_data));
   }
 }
 
@@ -73,7 +75,7 @@ static WEBP_INLINE void WebPDataInit(WebPData* webp_data) {
 // Does not deallocate the object itself.
 static WEBP_INLINE void WebPDataClear(WebPData* webp_data) {
   if (webp_data != NULL) {
-    WebPFree((void*)webp_data->bytes);
+    WebPFree(WEBP_UNSAFE_FORGE_SINGLE(void*, webp_data->bytes));
     WebPDataInit(webp_data);
   }
 }
@@ -85,16 +87,17 @@ WEBP_NODISCARD static WEBP_INLINE int WebPDataCopy(const WebPData* src,
   if (src == NULL || dst == NULL) return 0;
   WebPDataInit(dst);
   if (src->bytes != NULL && src->size != 0) {
-    dst->bytes = (uint8_t*)WebPMalloc(src->size);
-    if (dst->bytes == NULL) return 0;
-    memcpy((void*)dst->bytes, src->bytes, src->size);
+    uint8_t* const bytes = (uint8_t*)WebPMalloc(src->size);
+    if (bytes == NULL) return 0;
+    WEBP_UNSAFE_MEMCPY(bytes, src->bytes, src->size);
     dst->size = src->size;
+    dst->bytes = WEBP_UNSAFE_FORGE_BIDI_INDEXABLE(uint8_t*, bytes, src->size);
   }
   return 1;
 }
 
 #ifdef __cplusplus
-}    // extern "C"
+}  // extern "C"
 #endif
 
 #endif  // WEBP_WEBP_MUX_TYPES_H_

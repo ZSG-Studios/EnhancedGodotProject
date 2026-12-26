@@ -61,31 +61,31 @@ static void ConvertPopulationCountTableToBitEstimates(
   }
 }
 
-static int CostModelBuild(CostModel* const m, int xsize, int cache_bits,
-                          const VP8LBackwardRefs* const refs) {
+WEBP_NODISCARD static int CostModelBuild(CostModel* const m, int xsize,
+                                         int cache_bits,
+                                         const VP8LBackwardRefs* const refs) {
   int ok = 0;
   VP8LHistogram* const histo = VP8LAllocateHistogram(cache_bits);
   if (histo == NULL) goto Error;
 
   // The following code is similar to VP8LHistogramCreate but converts the
   // distance to plane code.
-  VP8LHistogramInit(histo, cache_bits, /*init_arrays=*/ 1);
+  VP8LHistogramInit(histo, cache_bits, /*init_arrays=*/1);
   VP8LHistogramStoreRefs(refs, VP8LDistanceToPlaneCode, xsize, histo);
 
   ConvertPopulationCountTableToBitEstimates(
       VP8LHistogramNumCodes(histo->palette_code_bits), histo->literal,
       m->literal);
-  ConvertPopulationCountTableToBitEstimates(
-      VALUES_IN_BYTE, histo->red, m->red);
-  ConvertPopulationCountTableToBitEstimates(
-      VALUES_IN_BYTE, histo->blue, m->blue);
-  ConvertPopulationCountTableToBitEstimates(
-      VALUES_IN_BYTE, histo->alpha, m->alpha);
-  ConvertPopulationCountTableToBitEstimates(
-      NUM_DISTANCE_CODES, histo->distance, m->distance);
+  ConvertPopulationCountTableToBitEstimates(VALUES_IN_BYTE, histo->red, m->red);
+  ConvertPopulationCountTableToBitEstimates(VALUES_IN_BYTE, histo->blue,
+                                            m->blue);
+  ConvertPopulationCountTableToBitEstimates(VALUES_IN_BYTE, histo->alpha,
+                                            m->alpha);
+  ConvertPopulationCountTableToBitEstimates(NUM_DISTANCE_CODES, histo->distance,
+                                            m->distance);
   ok = 1;
 
- Error:
+Error:
   VP8LFreeHistogram(histo);
   return ok;
 }
@@ -129,7 +129,7 @@ static WEBP_INLINE void AddSingleLiteralWithCostModel(
     // use_color_cache is true and hashers contains color
     cost_val += DivRound(GetCacheCost(cost_model, ix) * 68, 100);
   } else {
-    if (use_color_cache) VP8LColorCacheInsert(hashers, color);
+    if (use_color_cache) VP8LColorCacheInsert(hashers, &color, &color + 1);
     cost_val += DivRound(GetLiteralCost(cost_model, color) * 82, 100);
   }
   if (cost[idx] > cost_val) {
@@ -164,6 +164,7 @@ struct CostInterval {
   int start;
   int end;
   int index;
+  int is_in_free_list;
   CostInterval* previous;
   CostInterval* next;
 };
@@ -172,7 +173,7 @@ struct CostInterval {
 typedef struct {
   int64_t cost;
   int start;
-  int end;       // Exclusive.
+  int end;  // Exclusive.
 } CostCacheInterval;
 
 // This structure is in charge of managing intervals and costs.
@@ -204,25 +205,19 @@ static void CostIntervalAddToFreeList(CostManager* const manager,
   manager->free_intervals = interval;
 }
 
-static int CostIntervalIsInFreeList(const CostManager* const manager,
-                                    const CostInterval* const interval) {
-  return (interval >= &manager->intervals[0] &&
-          interval <= &manager->intervals[COST_MANAGER_MAX_FREE_LIST - 1]);
-}
-
 static void CostManagerInitFreeList(CostManager* const manager) {
   int i;
   manager->free_intervals = NULL;
   for (i = 0; i < COST_MANAGER_MAX_FREE_LIST; ++i) {
+    manager->intervals[i].is_in_free_list = 1;
     CostIntervalAddToFreeList(manager, &manager->intervals[i]);
   }
 }
 
-static void DeleteIntervalList(CostManager* const manager,
-                               const CostInterval* interval) {
+static void DeleteIntervalList(const CostInterval* interval) {
   while (interval != NULL) {
     const CostInterval* const next = interval->next;
-    if (!CostIntervalIsInFreeList(manager, interval)) {
+    if (!interval->is_in_free_list) {
       WebPSafeFree((void*)interval);
     }  // else: do nothing
     interval = next;
@@ -236,9 +231,9 @@ static void CostManagerClear(CostManager* const manager) {
   WebPSafeFree(manager->cache_intervals);
 
   // Clear the interval lists.
-  DeleteIntervalList(manager, manager->head);
+  DeleteIntervalList(manager->head);
   manager->head = NULL;
-  DeleteIntervalList(manager, manager->recycled_intervals);
+  DeleteIntervalList(manager->recycled_intervals);
   manager->recycled_intervals = NULL;
 
   // Reset pointers, 'count' and 'cache_intervals_size'.
@@ -246,9 +241,10 @@ static void CostManagerClear(CostManager* const manager) {
   CostManagerInitFreeList(manager);
 }
 
-static int CostManagerInit(CostManager* const manager,
-                           uint16_t* const dist_array, int pix_count,
-                           const CostModel* const cost_model) {
+WEBP_NODISCARD static int CostManagerInit(CostManager* const manager,
+                                          uint16_t* const dist_array,
+                                          int pix_count,
+                                          const CostModel* const cost_model) {
   int i;
   const int cost_cache_size = (pix_count > MAX_LENGTH) ? MAX_LENGTH : pix_count;
 
@@ -309,8 +305,7 @@ static int CostManagerInit(CostManager* const manager,
            manager->cache_intervals_size);
   }
 
-  manager->costs =
-      (int64_t*)WebPSafeMalloc(pix_count, sizeof(*manager->costs));
+  manager->costs = (int64_t*)WebPSafeMalloc(pix_count, sizeof(*manager->costs));
   if (manager->costs == NULL) {
     CostManagerClear(manager);
     return 0;
@@ -363,7 +358,7 @@ static WEBP_INLINE void PopInterval(CostManager* const manager,
   if (interval == NULL) return;
 
   ConnectIntervals(manager, interval->previous, interval->next);
-  if (CostIntervalIsInFreeList(manager, interval)) {
+  if (interval->is_in_free_list) {
     CostIntervalAddToFreeList(manager, interval);
   } else {  // recycle regularly malloc'd intervals too
     interval->next = manager->recycled_intervals;
@@ -447,6 +442,7 @@ static WEBP_INLINE void InsertInterval(CostManager* const manager,
       UpdateCostPerInterval(manager, start, end, position, cost);
       return;
     }
+    interval_new->is_in_free_list = 0;
   }
 
   interval_new->cost = cost;
@@ -490,14 +486,14 @@ static WEBP_INLINE void PushInterval(CostManager* const manager,
     return;
   }
 
-  for (i = 0; i < manager->cache_intervals_size &&
-              cost_cache_intervals[i].start < len;
+  for (i = 0;
+       i < manager->cache_intervals_size && cost_cache_intervals[i].start < len;
        ++i) {
     // Define the intersection of the ith interval with the new one.
     int start = position + cost_cache_intervals[i].start;
-    const int end = position + (cost_cache_intervals[i].end > len
-                                 ? len
-                                 : cost_cache_intervals[i].end);
+    const int end =
+        position +
+        (cost_cache_intervals[i].end > len ? len : cost_cache_intervals[i].end);
     const int64_t cost = distance_cost + cost_cache_intervals[i].cost;
 
     for (; interval != NULL && interval->start < end;
@@ -566,7 +562,7 @@ static WEBP_INLINE void PushInterval(CostManager* const manager,
   }
 }
 
-static int BackwardReferencesHashChainDistanceOnly(
+WEBP_NODISCARD static int BackwardReferencesHashChainDistanceOnly(
     int xsize, int ysize, const uint32_t* const argb, int cache_bits,
     const VP8LHashChain* const hash_chain, const VP8LBackwardRefs* const refs,
     uint16_t* const dist_array) {
@@ -681,7 +677,7 @@ static int BackwardReferencesHashChainDistanceOnly(
   }
 
   ok = !refs->error;
- Error:
+Error:
   if (cc_init) VP8LColorCacheClear(&hashers);
   CostManagerClear(cost_manager);
   WebPSafeFree(cost_model);
@@ -692,14 +688,13 @@ static int BackwardReferencesHashChainDistanceOnly(
 // We pack the path at the end of *dist_array and return
 // a pointer to this part of the array. Example:
 // dist_array = [1x2xx3x2] => packed [1x2x1232], chosen_path = [1232]
-static void TraceBackwards(uint16_t* const dist_array,
-                           int dist_array_size,
+static void TraceBackwards(uint16_t* const dist_array, int dist_array_size,
                            uint16_t** const chosen_path,
                            int* const chosen_path_size) {
   uint16_t* path = dist_array + dist_array_size;
-  uint16_t* cur = dist_array + dist_array_size - 1;
-  while (cur >= dist_array) {
-    const uint16_t k = *cur;
+  int cur = dist_array_size - 1;
+  while (cur >= 0) {
+    const uint16_t k = dist_array[cur];
     --path;
     *path = k;
     cur -= k;
@@ -708,7 +703,7 @@ static void TraceBackwards(uint16_t* const dist_array,
   *chosen_path_size = (int)(dist_array + dist_array_size - path);
 }
 
-static int BackwardReferencesHashChainFollowChosenPath(
+WEBP_NODISCARD static int BackwardReferencesHashChainFollowChosenPath(
     const uint32_t* const argb, int cache_bits,
     const uint16_t* const chosen_path, int chosen_path_size,
     const VP8LHashChain* const hash_chain, VP8LBackwardRefs* const refs) {
@@ -728,13 +723,10 @@ static int BackwardReferencesHashChainFollowChosenPath(
   for (ix = 0; ix < chosen_path_size; ++ix) {
     const int len = chosen_path[ix];
     if (len != 1) {
-      int k;
       const int offset = VP8LHashChainFindOffset(hash_chain, i);
       VP8LBackwardRefsCursorAdd(refs, PixOrCopyCreateCopy(offset, len));
       if (use_color_cache) {
-        for (k = 0; k < len; ++k) {
-          VP8LColorCacheInsert(&hashers, argb[i + k]);
-        }
+        VP8LColorCacheInsert(&hashers, &argb[i], &argb[i + len]);
       }
       i += len;
     } else {
@@ -746,7 +738,9 @@ static int BackwardReferencesHashChainFollowChosenPath(
         // push pixel as a color cache index
         v = PixOrCopyCreateCacheIdx(idx);
       } else {
-        if (use_color_cache) VP8LColorCacheInsert(&hashers, argb[i]);
+        if (use_color_cache) {
+          VP8LColorCacheInsert(&hashers, &argb[i], &argb[i] + 1);
+        }
         v = PixOrCopyCreateLiteral(argb[i]);
       }
       VP8LBackwardRefsCursorAdd(refs, v);
@@ -754,13 +748,13 @@ static int BackwardReferencesHashChainFollowChosenPath(
     }
   }
   ok = !refs->error;
- Error:
+Error:
   if (cc_init) VP8LColorCacheClear(&hashers);
   return ok;
 }
 
 // Returns 1 on success.
-extern int VP8LBackwardReferencesTraceBackwards(
+WEBP_NODISCARD extern int VP8LBackwardReferencesTraceBackwards(
     int xsize, int ysize, const uint32_t* const argb, int cache_bits,
     const VP8LHashChain* const hash_chain,
     const VP8LBackwardRefs* const refs_src, VP8LBackwardRefs* const refs_dst);
@@ -790,7 +784,7 @@ int VP8LBackwardReferencesTraceBackwards(int xsize, int ysize,
     goto Error;
   }
   ok = 1;
- Error:
+Error:
   WebPSafeFree(dist_array);
   return ok;
 }

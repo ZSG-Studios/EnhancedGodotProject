@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "src/dec/alphai_dec.h"
 #include "src/dec/common_dec.h"
 #include "src/dec/vp8_dec.h"
 #include "src/dec/vp8i_dec.h"
@@ -24,17 +25,19 @@
 #include "src/utils/thread_utils.h"
 #include "src/utils/utils.h"
 #include "src/webp/decode.h"
+#include "src/webp/format_constants.h"
 #include "src/webp/types.h"
+
+WEBP_ASSUME_UNSAFE_INDEXABLE_ABI
 
 //------------------------------------------------------------------------------
 // Main reconstruction function.
 
 static const uint16_t kScan[16] = {
-  0 +  0 * BPS,  4 +  0 * BPS, 8 +  0 * BPS, 12 +  0 * BPS,
-  0 +  4 * BPS,  4 +  4 * BPS, 8 +  4 * BPS, 12 +  4 * BPS,
-  0 +  8 * BPS,  4 +  8 * BPS, 8 +  8 * BPS, 12 +  8 * BPS,
-  0 + 12 * BPS,  4 + 12 * BPS, 8 + 12 * BPS, 12 + 12 * BPS
-};
+    0 + 0 * BPS,  4 + 0 * BPS,  8 + 0 * BPS,  12 + 0 * BPS,
+    0 + 4 * BPS,  4 + 4 * BPS,  8 + 4 * BPS,  12 + 4 * BPS,
+    0 + 8 * BPS,  4 + 8 * BPS,  8 + 8 * BPS,  12 + 8 * BPS,
+    0 + 12 * BPS, 4 + 12 * BPS, 8 + 12 * BPS, 12 + 12 * BPS};
 
 static int CheckMode(int mb_x, int mb_y, int mode) {
   if (mode == B_DC_PRED) {
@@ -47,8 +50,16 @@ static int CheckMode(int mb_x, int mb_y, int mode) {
   return mode;
 }
 
-static void Copy32b(uint8_t* const dst, const uint8_t* const src) {
+static void Copy32b(uint8_t* const WEBP_COUNTED_BY(4) dst,
+                    const uint8_t* const WEBP_COUNTED_BY(4) src) {
   memcpy(dst, src, 4);
+}
+
+// Returns 'ptr', which points into the cache rows, with the bounds of the
+// whole cache area (dec->cache).
+static WEBP_INLINE uint8_t* WEBP_BIDI_INDEXABLE
+CachePtr(const VP8Decoder* const dec, const uint8_t* const ptr) {
+  return dec->cache + (ptr - dec->cache);
 }
 
 static WEBP_INLINE void DoTransform(uint32_t bits, const int16_t* const src,
@@ -70,9 +81,9 @@ static WEBP_INLINE void DoTransform(uint32_t bits, const int16_t* const src,
 
 static void DoUVTransform(uint32_t bits, const int16_t* const src,
                           uint8_t* const dst) {
-  if (bits & 0xff) {    // any non-zero coeff at all?
-    if (bits & 0xaa) {  // any non-zero AC coefficient?
-      VP8TransformUV(src, dst);   // note we don't use the AC3 variant for U/V
+  if (bits & 0xff) {             // any non-zero coeff at all?
+    if (bits & 0xaa) {           // any non-zero AC coefficient?
+      VP8TransformUV(src, dst);  // note we don't use the AC3 variant for U/V
     } else {
       VP8TransformDCUV(src, dst);
     }
@@ -85,9 +96,9 @@ static void ReconstructRow(const VP8Decoder* const dec,
   int mb_x;
   const int mb_y = ctx->mb_y;
   const int cache_id = ctx->id;
-  uint8_t* const y_dst = dec->yuv_b + Y_OFF;
-  uint8_t* const u_dst = dec->yuv_b + U_OFF;
-  uint8_t* const v_dst = dec->yuv_b + V_OFF;
+  uint8_t* WEBP_BIDI_INDEXABLE const y_dst = dec->yuv_b + Y_OFF;
+  uint8_t* WEBP_BIDI_INDEXABLE const u_dst = dec->yuv_b + U_OFF;
+  uint8_t* WEBP_BIDI_INDEXABLE const v_dst = dec->yuv_b + V_OFF;
 
   // Initialize left-most block.
   for (j = 0; j < 16; ++j) {
@@ -138,11 +149,12 @@ static void ReconstructRow(const VP8Decoder* const dec,
       }
 
       // predict and add residuals
-      if (block->is_i4x4) {   // 4x4
-        uint32_t* const top_right = (uint32_t*)(y_dst - BPS + 16);
+      if (block->is_i4x4) {  // 4x4
+        uint32_t* WEBP_BIDI_INDEXABLE const top_right =
+            (uint32_t*)(y_dst - BPS + 16);
 
         if (mb_y > 0) {
-          if (mb_x >= dec->mb_w - 1) {    // on rightmost border
+          if (mb_x >= dec->mb_w - 1) {  // on rightmost border
             memset(top_right, top_yuv[0].y[15], sizeof(*top_right));
           } else {
             memcpy(top_right, top_yuv[1].y, sizeof(*top_right));
@@ -157,7 +169,7 @@ static void ReconstructRow(const VP8Decoder* const dec,
           VP8PredLuma4[block->imodes[n]](dst);
           DoTransform(bits, coeffs + n * 16, dst);
         }
-      } else {    // 16x16
+      } else {  // 16x16
         const int pred_func = CheckMode(mb_x, mb_y, block->imodes[0]);
         VP8PredLuma16[pred_func](y_dst);
         if (bits != 0) {
@@ -179,17 +191,20 @@ static void ReconstructRow(const VP8Decoder* const dec,
       // stash away top samples for next block
       if (mb_y < dec->mb_h - 1) {
         memcpy(top_yuv[0].y, y_dst + 15 * BPS, 16);
-        memcpy(top_yuv[0].u, u_dst +  7 * BPS,  8);
-        memcpy(top_yuv[0].v, v_dst +  7 * BPS,  8);
+        memcpy(top_yuv[0].u, u_dst + 7 * BPS, 8);
+        memcpy(top_yuv[0].v, v_dst + 7 * BPS, 8);
       }
     }
     // Transfer reconstructed samples from yuv_b cache to final destination.
     {
       const int y_offset = cache_id * 16 * dec->cache_y_stride;
       const int uv_offset = cache_id * 8 * dec->cache_uv_stride;
-      uint8_t* const y_out = dec->cache_y + mb_x * 16 + y_offset;
-      uint8_t* const u_out = dec->cache_u + mb_x * 8 + uv_offset;
-      uint8_t* const v_out = dec->cache_v + mb_x * 8 + uv_offset;
+      uint8_t* WEBP_BIDI_INDEXABLE const y_out =
+          CachePtr(dec, dec->cache_y + mb_x * 16 + y_offset);
+      uint8_t* WEBP_BIDI_INDEXABLE const u_out =
+          CachePtr(dec, dec->cache_u + mb_x * 8 + uv_offset);
+      uint8_t* WEBP_BIDI_INDEXABLE const v_out =
+          CachePtr(dec, dec->cache_v + mb_x * 8 + uv_offset);
       for (j = 0; j < 16; ++j) {
         memcpy(y_out + j * dec->cache_y_stride, y_dst + j * BPS, 16);
       }
@@ -209,7 +224,7 @@ static void ReconstructRow(const VP8Decoder* const dec,
 // Simple filter:  up to 2 luma samples are read and 1 is written.
 // Complex filter: up to 4 luma samples are read and 3 are written. Same for
 //                 U/V, so it's 8 samples total (because of the 2x upsampling).
-static const uint8_t kFilterExtraRows[3] = { 0, 2, 8 };
+static const uint8_t kFilterExtraRows[3] = {0, 2, 8};
 
 static void DoFilter(const VP8Decoder* const dec, int mb_x, int mb_y) {
   const VP8ThreadContext* const ctx = &dec->thread_ctx;
@@ -223,7 +238,7 @@ static void DoFilter(const VP8Decoder* const dec, int mb_x, int mb_y) {
     return;
   }
   assert(limit >= 3);
-  if (dec->filter_type == 1) {   // simple
+  if (dec->filter_type == 1) {  // simple
     if (mb_x > 0) {
       VP8SimpleHFilter16(y_dst, y_bps, limit + 4);
     }
@@ -236,7 +251,7 @@ static void DoFilter(const VP8Decoder* const dec, int mb_x, int mb_y) {
     if (f_info->f_inner) {
       VP8SimpleVFilter16i(y_dst, y_bps, limit);
     }
-  } else {    // complex
+  } else {  // complex
     const int uv_bps = dec->cache_uv_stride;
     uint8_t* const u_dst = dec->cache_u + cache_id * 8 * uv_bps + mb_x * 8;
     uint8_t* const v_dst = dec->cache_v + cache_id * 8 * uv_bps + mb_x * 8;
@@ -332,9 +347,8 @@ static void PrecomputeFilterStrengths(VP8Decoder* const dec) {
 
 #define DITHER_AMP_TAB_SIZE 12
 static const uint8_t kQuantToDitherAmp[DITHER_AMP_TAB_SIZE] = {
-  // roughly, it's dqm->uv_mat[1]
-  8, 7, 6, 4, 4, 2, 2, 2, 1, 1, 1, 1
-};
+    // roughly, it's dqm->uv_mat[1]
+    8, 7, 6, 4, 4, 2, 2, 2, 1, 1, 1, 1};
 
 void VP8InitDithering(const WebPDecoderOptions* const options,
                       VP8Decoder* const dec) {
@@ -360,10 +374,15 @@ void VP8InitDithering(const WebPDecoderOptions* const options,
       }
     }
     // potentially allow alpha dithering
-    dec->alpha_dithering = options->alpha_dithering_strength;
-    if (dec->alpha_dithering > 100) {
-      dec->alpha_dithering = 100;
-    } else if (dec->alpha_dithering < 0) {
+    if (dec->alpha_data != NULL && dec->alpha_data_size > ALPHA_HEADER_LEN &&
+        ((dec->alpha_data[0] >> 4) & 0x03) == ALPHA_PREPROCESSED_LEVELS) {
+      dec->alpha_dithering = options->alpha_dithering_strength;
+      if (dec->alpha_dithering > 100) {
+        dec->alpha_dithering = 100;
+      } else if (dec->alpha_dithering < 0) {
+        dec->alpha_dithering = 0;
+      }
+    } else {
       dec->alpha_dithering = 0;
     }
   }
@@ -407,10 +426,10 @@ static void DitherRow(VP8Decoder* const dec) {
 //  * we must clip the remaining pixels against the cropping area. The VP8Io
 //    struct must have the following fields set correctly before calling put():
 
-#define MACROBLOCK_VPOS(mb_y)  ((mb_y) * 16)    // vertical position of a MB
+#define MACROBLOCK_VPOS(mb_y) ((mb_y) * 16)  // vertical position of a MB
 
 // Finalize and transmit a complete row. Return false in case of user-abort.
-static int FinishRow(void* arg1, void* arg2) {
+WEBP_NODISCARD static int FinishRow(void* arg1, void* arg2) {
   VP8Decoder* const dec = (VP8Decoder*)arg1;
   VP8Io* const io = (VP8Io*)arg2;
   int ok = 1;
@@ -458,7 +477,7 @@ static int FinishRow(void* arg1, void* arg2) {
       y_end -= extra_y_rows;
     }
     if (y_end > io->crop_bottom) {
-      y_end = io->crop_bottom;    // make sure we don't overflow on last row.
+      y_end = io->crop_bottom;  // make sure we don't overflow on last row.
     }
     // If dec->alpha_data is not NULL, we have some alpha plane present.
     io->a = NULL;
@@ -473,11 +492,13 @@ static int FinishRow(void* arg1, void* arg2) {
       const int delta_y = io->crop_top - y_start;
       y_start = io->crop_top;
       assert(!(delta_y & 1));
-      io->y += dec->cache_y_stride * delta_y;
-      io->u += dec->cache_uv_stride * (delta_y >> 1);
-      io->v += dec->cache_uv_stride * (delta_y >> 1);
-      if (io->a != NULL) {
-        io->a += io->width * delta_y;
+      if (y_start < y_end) {
+        io->y += dec->cache_y_stride * delta_y;
+        io->u += dec->cache_uv_stride * (delta_y >> 1);
+        io->v += dec->cache_uv_stride * (delta_y >> 1);
+        if (io->a != NULL) {
+          io->a += (ptrdiff_t)io->width * delta_y;
+        }
       }
     }
     if (y_start < y_end) {
@@ -496,9 +517,12 @@ static int FinishRow(void* arg1, void* arg2) {
   // rotate top samples if needed
   if (cache_id + 1 == dec->num_caches) {
     if (!is_last_row) {
-      memcpy(dec->cache_y - ysize, ydst + 16 * dec->cache_y_stride, ysize);
-      memcpy(dec->cache_u - uvsize, udst + 8 * dec->cache_uv_stride, uvsize);
-      memcpy(dec->cache_v - uvsize, vdst + 8 * dec->cache_uv_stride, uvsize);
+      memcpy(CachePtr(dec, dec->cache_y - ysize),
+             CachePtr(dec, ydst + 16 * dec->cache_y_stride), ysize);
+      memcpy(CachePtr(dec, dec->cache_u - uvsize),
+             CachePtr(dec, udst + 8 * dec->cache_uv_stride), uvsize);
+      memcpy(CachePtr(dec, dec->cache_v - uvsize),
+             CachePtr(dec, vdst + 8 * dec->cache_uv_stride), uvsize);
     }
   }
 
@@ -512,9 +536,9 @@ static int FinishRow(void* arg1, void* arg2) {
 int VP8ProcessRow(VP8Decoder* const dec, VP8Io* const io) {
   int ok = 1;
   VP8ThreadContext* const ctx = &dec->thread_ctx;
-  const int filter_row =
-      (dec->filter_type > 0) &&
-      (dec->mb_y >= dec->tl_mb_y) && (dec->mb_y <= dec->br_mb_y);
+  const int filter_row = (dec->filter_type > 0) &&
+                         (dec->mb_y >= dec->tl_mb_y) &&
+                         (dec->mb_y <= dec->br_mb_y);
   if (dec->mt_method == 0) {
     // ctx->id and ctx->f_info are already set
     ctx->mb_y = dec->mb_y;
@@ -526,7 +550,7 @@ int VP8ProcessRow(VP8Decoder* const dec, VP8Io* const io) {
     // Finish previous job *before* updating context
     ok &= WebPGetWorkerInterface()->Sync(worker);
     assert(worker->status == OK);
-    if (ok) {   // spawn a new deblocking/output job
+    if (ok) {  // spawn a new deblocking/output job
       ctx->io = *io;
       ctx->id = dec->cache_id;
       ctx->mb_y = dec->mb_y;
@@ -539,7 +563,7 @@ int VP8ProcessRow(VP8Decoder* const dec, VP8Io* const io) {
         // perform reconstruction directly in main thread
         ReconstructRow(dec, ctx);
       }
-      if (filter_row) {            // swap filter info
+      if (filter_row) {  // swap filter info
         VP8FInfo* const tmp = ctx->f_info;
         ctx->f_info = dec->f_info;
         dec->f_info = tmp;
@@ -560,8 +584,9 @@ int VP8ProcessRow(VP8Decoder* const dec, VP8Io* const io) {
 VP8StatusCode VP8EnterCritical(VP8Decoder* const dec, VP8Io* const io) {
   // Call setup() first. This may trigger additional decoding features on 'io'.
   // Note: Afterward, we must call teardown() no matter what.
+  // A more precise reason is reported in WebPDecParams::status.
   if (io->setup != NULL && !io->setup(io)) {
-    VP8SetError(dec, VP8_STATUS_USER_ABORT, "Frame setup failed");
+    VP8SetError(dec, VP8_STATUS_INVALID_PARAM, "Frame setup failed");
     return dec->status;
   }
 
@@ -613,6 +638,7 @@ int VP8ExitCritical(VP8Decoder* const dec, VP8Io* const io) {
   int ok = 1;
   if (dec->mt_method > 0) {
     ok = WebPGetWorkerInterface()->Sync(&dec->worker);
+    if (!ok) VP8SetError(dec, VP8_STATUS_USER_ABORT, "Output aborted.");
   }
 
   if (io->teardown != NULL) {
@@ -646,10 +672,10 @@ int VP8ExitCritical(VP8Decoder* const dec, VP8Io* const io) {
 // io->put:         [ 0..15][16..31][ 0..15][...
 
 #define MT_CACHE_LINES 3
-#define ST_CACHE_LINES 1   // 1 cache row only for single-threaded case
+#define ST_CACHE_LINES 1  // 1 cache row only for single-threaded case
 
 // Initialize multi/single-thread worker
-static int InitThreadContext(VP8Decoder* const dec) {
+WEBP_NODISCARD static int InitThreadContext(VP8Decoder* const dec) {
   dec->cache_id = 0;
   if (dec->mt_method > 0) {
     WebPWorker* const worker = &dec->worker;
@@ -669,8 +695,8 @@ static int InitThreadContext(VP8Decoder* const dec) {
 }
 
 int VP8GetThreadMethod(const WebPDecoderOptions* const options,
-                       const WebPHeaderStructure* const headers,
-                       int width, int height) {
+                       const WebPHeaderStructure* const headers, int width,
+                       int height) {
   if (options == NULL || options->use_threads == 0) {
     return 0;
   }
@@ -690,7 +716,8 @@ int VP8GetThreadMethod(const WebPDecoderOptions* const options,
 //------------------------------------------------------------------------------
 // Memory setup
 
-static int AllocateMemory(VP8Decoder* const dec) {
+WEBP_NODISCARD static int AllocateMemory(VP8Decoder* const dec,
+                                         const VP8Io* const io) {
   const int num_caches = dec->num_caches;
   const int mb_w = dec->mb_w;
   // Note: we use 'size_t' when there's no overflow risk, uint64_t otherwise.
@@ -698,25 +725,28 @@ static int AllocateMemory(VP8Decoder* const dec) {
   const size_t top_size = sizeof(VP8TopSamples) * mb_w;
   const size_t mb_info_size = (mb_w + 1) * sizeof(VP8MB);
   const size_t f_info_size =
-      (dec->filter_type > 0) ?
-          mb_w * (dec->mt_method > 0 ? 2 : 1) * sizeof(VP8FInfo)
-        : 0;
+      (dec->filter_type > 0)
+          ? mb_w * (dec->mt_method > 0 ? 2 : 1) * sizeof(VP8FInfo)
+          : 0;
   const size_t yuv_size = YUV_SIZE * sizeof(*dec->yuv_b);
   const size_t mb_data_size =
       (dec->mt_method == 2 ? 2 : 1) * mb_w * sizeof(*dec->mb_data);
-  const size_t cache_height = (16 * num_caches
-                            + kFilterExtraRows[dec->filter_type]) * 3 / 2;
-  const size_t cache_size = top_size * cache_height;
-  // alpha_size is the only one that scales as width x height.
-  const uint64_t alpha_size = (dec->alpha_data != NULL) ?
-      (uint64_t)dec->pic_hdr.width * dec->pic_hdr.height : 0ULL;
-  const uint64_t needed = (uint64_t)intra_pred_mode_size
-                        + top_size + mb_info_size + f_info_size
-                        + yuv_size + mb_data_size
-                        + cache_size + alpha_size + WEBP_ALIGN_CST;
+  const int cache_y_stride = 16 * mb_w;
+  const size_t cache_height =
+      (16 * num_caches + kFilterExtraRows[dec->filter_type]) * 3 / 2;
+  const size_t cache_size = (size_t)cache_y_stride * cache_height;
+  // alpha_size is the only one that may scale with height.
+  const uint64_t alpha_size =
+      (uint64_t)dec->pic_hdr.width * WebPGetAlphaWindowRows(dec, io);
+  const uint64_t needed = (uint64_t)intra_pred_mode_size + top_size +
+                          mb_info_size + f_info_size + yuv_size + mb_data_size +
+                          cache_size + alpha_size + WEBP_ALIGN_CST;
   uint8_t* mem;
 
-  if (!CheckSizeOverflow(needed)) return 0;  // check for overflow
+  if (!CheckSizeOverflow(needed)) {
+    return VP8SetError(dec, VP8_STATUS_OUT_OF_MEMORY,
+                       "frame memory size overflow.");
+  }
   if (needed > dec->mem_size) {
     WebPSafeFree(dec->mem);
     dec->mem_size = 0;
@@ -752,7 +782,9 @@ static int AllocateMemory(VP8Decoder* const dec) {
 
   mem = (uint8_t*)WEBP_ALIGN(mem);
   assert((yuv_size & WEBP_ALIGN_CST) == 0);
-  dec->yuv_b = mem;
+  // 'mem' is an unsafe cursor into dec->mem; yuv_size bytes (plus the
+  // alignment slack) are counted in 'needed' above.
+  dec->yuv_b = WEBP_UNSAFE_FORGE_BIDI_INDEXABLE(uint8_t*, mem, yuv_size);
   mem += yuv_size;
 
   dec->mb_data = (VP8MBData*)mem;
@@ -762,32 +794,43 @@ static int AllocateMemory(VP8Decoder* const dec) {
   }
   mem += mb_data_size;
 
-  dec->cache_y_stride = 16 * mb_w;
+  dec->cache_y_stride = cache_y_stride;
   dec->cache_uv_stride = 8 * mb_w;
   {
     const int extra_rows = kFilterExtraRows[dec->filter_type];
     const int extra_y = extra_rows * dec->cache_y_stride;
     const int extra_uv = (extra_rows / 2) * dec->cache_uv_stride;
+    // 'mem' is an unsafe cursor into dec->mem; cache_size bytes are counted
+    // in 'needed' above.
+    dec->cache_size = cache_size;
+    dec->cache = WEBP_UNSAFE_FORGE_BIDI_INDEXABLE(uint8_t*, mem, cache_size);
     dec->cache_y = mem + extra_y;
-    dec->cache_u = dec->cache_y
-                  + 16 * num_caches * dec->cache_y_stride + extra_uv;
-    dec->cache_v = dec->cache_u
-                  + 8 * num_caches * dec->cache_uv_stride + extra_uv;
+    dec->cache_u =
+        dec->cache_y + 16 * num_caches * dec->cache_y_stride + extra_uv;
+    dec->cache_v =
+        dec->cache_u + 8 * num_caches * dec->cache_uv_stride + extra_uv;
     dec->cache_id = 0;
   }
   mem += cache_size;
 
-  // alpha plane
-  dec->alpha_plane = alpha_size ? mem : NULL;
+  // 'mem' is an unsafe cursor into dec->mem. At least alpha_size bytes are
+  // reserved here ('needed' above), including when the frame buffer is reused.
+  {
+    uint8_t* WEBP_BIDI_INDEXABLE const alpha_plane =
+        alpha_size ? WEBP_UNSAFE_FORGE_BIDI_INDEXABLE(uint8_t*, mem, alpha_size)
+                   : NULL;
+    dec->alpha_plane_size = (size_t)alpha_size;
+    dec->alpha_plane = alpha_plane;
+  }
   mem += alpha_size;
   assert(mem <= (uint8_t*)dec->mem + dec->mem_size);
 
   // note: left/top-info is initialized once for all.
-  memset(dec->mb_info - 1, 0, mb_info_size);
-  VP8InitScanline(dec);   // initialize left too.
+  WEBP_UNSAFE_MEMSET(dec->mb_info - 1, 0, mb_info_size);
+  VP8InitScanline(dec);  // initialize left too.
 
   // initialize top
-  memset(dec->intra_t, B_DC_PRED, intra_pred_mode_size);
+  WEBP_UNSAFE_MEMSET(dec->intra_t, B_DC_PRED, intra_pred_mode_size);
 
   return 1;
 }
@@ -805,7 +848,7 @@ static void InitIo(VP8Decoder* const dec, VP8Io* io) {
 
 int VP8InitFrame(VP8Decoder* const dec, VP8Io* const io) {
   if (!InitThreadContext(dec)) return 0;  // call first. Sets dec->num_caches.
-  if (!AllocateMemory(dec)) return 0;
+  if (!AllocateMemory(dec, io)) return 0;
   InitIo(dec, io);
   VP8DspInit();  // Init critical function pointers and look-up tables.
   return 1;

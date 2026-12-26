@@ -16,22 +16,22 @@
 #include <string.h>
 
 #include "src/dec/common_dec.h"
-#include "src/webp/types.h"
 #include "src/dsp/dsp.h"
 #include "src/enc/cost_enc.h"
 #include "src/enc/vp8i_enc.h"
 #include "src/utils/bit_writer_utils.h"
 #include "src/webp/encode.h"
 #include "src/webp/format_constants.h"  // RIFF constants
+#include "src/webp/types.h"
 
 #define SEGMENT_VISU 0
-#define DEBUG_SEARCH 0    // useful to track search convergence
+#define DEBUG_SEARCH 0  // useful to track search convergence
 
 //------------------------------------------------------------------------------
 // multi-pass convergence
 
-#define HEADER_SIZE_ESTIMATE (RIFF_HEADER_SIZE + CHUNK_HEADER_SIZE +  \
-                              VP8_FRAME_HEADER_SIZE)
+#define HEADER_SIZE_ESTIMATE \
+  (RIFF_HEADER_SIZE + CHUNK_HEADER_SIZE + VP8_FRAME_HEADER_SIZE)
 #define DQ_LIMIT 0.4  // convergence is considered reached if dq < DQ_LIMIT
 // we allow 2k of extra head-room in PARTITION0 limit.
 #define PARTITION0_SIZE_LIMIT ((VP8_MAX_PARTITION0_SIZE - 2048ULL) << 11)
@@ -45,7 +45,7 @@ typedef struct {  // struct for organizing convergence in either size or PSNR
   float dq;
   float q, last_q;
   float qmin, qmax;
-  double value, last_value;   // PSNR or size
+  double value, last_value;  // PSNR or size
   double target;
   int do_size_search;
 } PassStats;
@@ -60,9 +60,9 @@ static int InitPassStats(const VP8Encoder* const enc, PassStats* const s) {
   s->qmin = 1.f * enc->config->qmin;
   s->qmax = 1.f * enc->config->qmax;
   s->q = s->last_q = Clamp(enc->config->quality, s->qmin, s->qmax);
-  s->target = do_size_search ? (double)target_size
-            : (target_PSNR > 0.) ? target_PSNR
-            : 40.;   // default, just in case
+  s->target = do_size_search       ? (double)target_size
+              : (target_PSNR > 0.) ? target_PSNR
+                                   : 40.;  // default, just in case
   s->value = s->last_value = 0.;
   s->do_size_search = do_size_search;
   return do_size_search;
@@ -90,11 +90,11 @@ static float ComputeNextQ(PassStats* const s) {
 //------------------------------------------------------------------------------
 // Tables for level coding
 
-const uint8_t VP8Cat3[] = { 173, 148, 140 };
-const uint8_t VP8Cat4[] = { 176, 155, 140, 135 };
-const uint8_t VP8Cat5[] = { 180, 157, 141, 134, 130 };
-const uint8_t VP8Cat6[] =
-    { 254, 254, 243, 230, 196, 177, 153, 140, 133, 130, 129 };
+const uint8_t VP8Cat3[] = {173, 148, 140};
+const uint8_t VP8Cat4[] = {176, 155, 140, 135};
+const uint8_t VP8Cat5[] = {180, 157, 141, 134, 130};
+const uint8_t VP8Cat6[] = {254, 254, 243, 230, 196, 177,
+                           153, 140, 133, 130, 129};
 
 //------------------------------------------------------------------------------
 // Reset the statistics about: number of skips, token proba, level cost,...
@@ -122,11 +122,11 @@ static int FinalizeSkipProba(VP8Encoder* const enc) {
   int size;
   proba->skip_proba = CalcSkipProba(nb_events, nb_mbs);
   proba->use_skip_proba = (proba->skip_proba < SKIP_PROBA_THRESHOLD);
-  size = 256;   // 'use_skip_proba' bit
+  size = 256;  // 'use_skip_proba' bit
   if (proba->use_skip_proba) {
-    size +=  nb_events * VP8BitCost(1, proba->skip_proba)
-         + (nb_mbs - nb_events) * VP8BitCost(0, proba->skip_proba);
-    size += 8 * 256;   // cost of signaling the 'skip_proba' itself.
+    size += nb_events * VP8BitCost(1, proba->skip_proba) +
+            (nb_mbs - nb_events) * VP8BitCost(0, proba->skip_proba);
+    size += 8 * 256;  // cost of signaling the 'skip_proba' itself.
   }
   return size;
 }
@@ -161,12 +161,11 @@ static int FinalizeTokenProbas(VP8EncProba* const proba) {
           const int total = (stats >> 16) & 0xffff;
           const uint8_t update_proba = VP8CoeffsUpdateProba[t][b][c][p];
           const uint8_t old_p = VP8CoeffsProba0[t][b][c][p];
-          const uint8_t new_p = CalcTokenProba(nb, total);
-          const int old_cost = BranchCost(nb, total, old_p)
-                             + VP8BitCost(0, update_proba);
-          const int new_cost = BranchCost(nb, total, new_p)
-                             + VP8BitCost(1, update_proba)
-                             + 8 * 256;
+          const uint8_t new_p = (uint8_t)CalcTokenProba(nb, total);
+          const int old_cost =
+              BranchCost(nb, total, old_p) + VP8BitCost(0, update_proba);
+          const int new_cost = BranchCost(nb, total, new_p) +
+                               VP8BitCost(1, update_proba) + 8 * 256;
           const int use_new_p = (old_cost > new_cost);
           size += VP8BitCost(use_new_p, update_proba);
           if (use_new_p) {  // only use proba that seem meaningful enough.
@@ -189,8 +188,8 @@ static int FinalizeTokenProbas(VP8EncProba* const proba) {
 
 static uint8_t GetProba(int a, int b) {
   const int total = a + b;
-  return (uint8_t)((total == 0) ? 255     // that's the default probability.
-                   : (255 * a + total / 2) / total);  // rounded proba
+  return (total == 0) ? 255  // that's the default probability.
+                      : (255 * a + total / 2) / total;  // rounded proba
 }
 
 static void ResetSegments(VP8Encoder* const enc) {
@@ -201,7 +200,7 @@ static void ResetSegments(VP8Encoder* const enc) {
 }
 
 static void SetSegmentProbas(VP8Encoder* const enc) {
-  int p[NUM_MB_SEGMENTS] = { 0 };
+  int p[NUM_MB_SEGMENTS] = {0};
   int n;
 
   for (n = 0; n < enc->mb_w * enc->mb_h; ++n) {
@@ -271,25 +270,25 @@ static int PutCoeffs(VP8BitWriter* const bw, int ctx, const VP8Residual* res) {
       } else {
         int mask;
         const uint8_t* tab;
-        if (v < 3 + (8 << 1)) {          // VP8Cat3  (3b)
+        if (v < 3 + (8 << 1)) {  // VP8Cat3  (3b)
           VP8PutBit(bw, 0, p[8]);
           VP8PutBit(bw, 0, p[9]);
           v -= 3 + (8 << 0);
           mask = 1 << 2;
           tab = VP8Cat3;
-        } else if (v < 3 + (8 << 2)) {   // VP8Cat4  (4b)
+        } else if (v < 3 + (8 << 2)) {  // VP8Cat4  (4b)
           VP8PutBit(bw, 0, p[8]);
           VP8PutBit(bw, 1, p[9]);
           v -= 3 + (8 << 1);
           mask = 1 << 3;
           tab = VP8Cat4;
-        } else if (v < 3 + (8 << 3)) {   // VP8Cat5  (5b)
+        } else if (v < 3 + (8 << 3)) {  // VP8Cat5  (5b)
           VP8PutBit(bw, 1, p[8]);
           VP8PutBit(bw, 0, p[10]);
           v -= 3 + (8 << 2);
           mask = 1 << 4;
           tab = VP8Cat5;
-        } else {                         // VP8Cat6 (11b)
+        } else {  // VP8Cat6 (11b)
           VP8PutBit(bw, 1, p[8]);
           VP8PutBit(bw, 1, p[10]);
           v -= 3 + (8 << 3);
@@ -305,7 +304,7 @@ static int PutCoeffs(VP8BitWriter* const bw, int ctx, const VP8Residual* res) {
     }
     VP8PutBitUniform(bw, sign);
     if (n == 16 || !VP8PutBit(bw, n <= res->last, p[0])) {
-      return 1;   // EOB
+      return 1;  // EOB
     }
   }
   return 1;
@@ -337,7 +336,7 @@ static void CodeResiduals(VP8BitWriter* const bw, VP8EncIterator* const it,
   for (y = 0; y < 4; ++y) {
     for (x = 0; x < 4; ++x) {
       const int ctx = it->top_nz[x] + it->left_nz[y];
-      VP8SetResidualCoeffs(rd->y_ac_levels[x + y * 4], &res);
+      VP8SetResidualCoeffs(rd->y_ac_levels + (x + y * 4) * 16, &res);
       it->top_nz[x] = it->left_nz[y] = PutCoeffs(bw, ctx, &res);
     }
   }
@@ -349,7 +348,7 @@ static void CodeResiduals(VP8BitWriter* const bw, VP8EncIterator* const it,
     for (y = 0; y < 2; ++y) {
       for (x = 0; x < 2; ++x) {
         const int ctx = it->top_nz[4 + ch + x] + it->left_nz[4 + ch + y];
-        VP8SetResidualCoeffs(rd->uv_levels[ch * 2 + x + y * 2], &res);
+        VP8SetResidualCoeffs(rd->uv_levels + (ch * 2 + x + y * 2) * 16, &res);
         it->top_nz[4 + ch + x] = it->left_nz[4 + ch + y] =
             PutCoeffs(bw, ctx, &res);
       }
@@ -373,7 +372,7 @@ static void RecordResiduals(VP8EncIterator* const it,
 
   VP8IteratorNzToBytes(it);
 
-  if (it->mb->type == 1) {   // i16x16
+  if (it->mb->type == 1) {  // i16x16
     VP8InitResidual(0, 1, enc, &res);
     VP8SetResidualCoeffs(rd->y_dc_levels, &res);
     it->top_nz[8] = it->left_nz[8] =
@@ -387,7 +386,7 @@ static void RecordResiduals(VP8EncIterator* const it,
   for (y = 0; y < 4; ++y) {
     for (x = 0; x < 4; ++x) {
       const int ctx = it->top_nz[x] + it->left_nz[y];
-      VP8SetResidualCoeffs(rd->y_ac_levels[x + y * 4], &res);
+      VP8SetResidualCoeffs(rd->y_ac_levels + (x + y * 4) * 16, &res);
       it->top_nz[x] = it->left_nz[y] = VP8RecordCoeffs(ctx, &res);
     }
   }
@@ -398,7 +397,7 @@ static void RecordResiduals(VP8EncIterator* const it,
     for (y = 0; y < 2; ++y) {
       for (x = 0; x < 2; ++x) {
         const int ctx = it->top_nz[4 + ch + x] + it->left_nz[4 + ch + y];
-        VP8SetResidualCoeffs(rd->uv_levels[ch * 2 + x + y * 2], &res);
+        VP8SetResidualCoeffs(rd->uv_levels + (ch * 2 + x + y * 2) * 16, &res);
         it->top_nz[4 + ch + x] = it->left_nz[4 + ch + y] =
             VP8RecordCoeffs(ctx, &res);
       }
@@ -413,19 +412,19 @@ static void RecordResiduals(VP8EncIterator* const it,
 
 #if !defined(DISABLE_TOKEN_BUFFER)
 
-static int RecordTokens(VP8EncIterator* const it, const VP8ModeScore* const rd,
-                        VP8TBuffer* const tokens) {
+WEBP_NODISCARD static int RecordTokens(VP8EncIterator* const it,
+                                       const VP8ModeScore* const rd,
+                                       VP8TBuffer* const tokens) {
   int x, y, ch;
   VP8Residual res;
   VP8Encoder* const enc = it->enc;
 
   VP8IteratorNzToBytes(it);
-  if (it->mb->type == 1) {   // i16x16
+  if (it->mb->type == 1) {  // i16x16
     const int ctx = it->top_nz[8] + it->left_nz[8];
     VP8InitResidual(0, 1, enc, &res);
     VP8SetResidualCoeffs(rd->y_dc_levels, &res);
-    it->top_nz[8] = it->left_nz[8] =
-        VP8RecordCoeffTokens(ctx, &res, tokens);
+    it->top_nz[8] = it->left_nz[8] = VP8RecordCoeffTokens(ctx, &res, tokens);
     VP8InitResidual(1, 0, enc, &res);
   } else {
     VP8InitResidual(0, 3, enc, &res);
@@ -435,9 +434,8 @@ static int RecordTokens(VP8EncIterator* const it, const VP8ModeScore* const rd,
   for (y = 0; y < 4; ++y) {
     for (x = 0; x < 4; ++x) {
       const int ctx = it->top_nz[x] + it->left_nz[y];
-      VP8SetResidualCoeffs(rd->y_ac_levels[x + y * 4], &res);
-      it->top_nz[x] = it->left_nz[y] =
-          VP8RecordCoeffTokens(ctx, &res, tokens);
+      VP8SetResidualCoeffs(rd->y_ac_levels + (x + y * 4) * 16, &res);
+      it->top_nz[x] = it->left_nz[y] = VP8RecordCoeffTokens(ctx, &res, tokens);
     }
   }
 
@@ -447,7 +445,7 @@ static int RecordTokens(VP8EncIterator* const it, const VP8ModeScore* const rd,
     for (y = 0; y < 2; ++y) {
       for (x = 0; x < 2; ++x) {
         const int ctx = it->top_nz[4 + ch + x] + it->left_nz[4 + ch + y];
-        VP8SetResidualCoeffs(rd->uv_levels[ch * 2 + x + y * 2], &res);
+        VP8SetResidualCoeffs(rd->uv_levels + (ch * 2 + x + y * 2) * 16, &res);
         it->top_nz[4 + ch + x] = it->left_nz[4 + ch + y] =
             VP8RecordCoeffTokens(ctx, &res, tokens);
       }
@@ -457,7 +455,7 @@ static int RecordTokens(VP8EncIterator* const it, const VP8ModeScore* const rd,
   return !tokens->error;
 }
 
-#endif    // !DISABLE_TOKEN_BUFFER
+#endif  // !DISABLE_TOKEN_BUFFER
 
 //------------------------------------------------------------------------------
 // ExtraInfo map / Debug function
@@ -508,17 +506,32 @@ static void StoreSideInfo(const VP8EncIterator* const it) {
   if (pic->extra_info != NULL) {
     uint8_t* const info = &pic->extra_info[it->x + it->y * enc->mb_w];
     switch (pic->extra_info_type) {
-      case 1: *info = (uint8_t)mb->type; break;
-      case 2: *info = (uint8_t)mb->segment; break;
-      case 3: *info = (uint8_t)enc->dqm[mb->segment].quant; break;
-      case 4: *info = (mb->type == 1) ? it->preds[0] : 0xff; break;
-      case 5: *info = (uint8_t)mb->uv_mode; break;
+      case 1:
+        *info = (uint8_t)(mb->type);
+        break;
+      case 2:
+        *info = (uint8_t)(mb->segment);
+        break;
+      case 3:
+        *info = (uint8_t)(enc->dqm[mb->segment].quant);
+        break;
+      case 4:
+        *info = (mb->type == 1) ? it->preds[0] : 0xff;
+        break;
+      case 5:
+        *info = (uint8_t)(mb->uv_mode);
+        break;
       case 6: {
         const int b = (int)((it->luma_bits + it->uv_bits + 7) >> 3);
-        *info = (uint8_t)((b > 255) ? 255 : b); break;
+        *info = (uint8_t)((b > 255) ? 255 : b);
+        break;
       }
-      case 7: *info = mb->alpha; break;
-      default: *info = 0; break;
+      case 7:
+        *info = mb->alpha;
+        break;
+      default:
+        *info = 0;
+        break;
     }
   }
 #if SEGMENT_VISU  // visualize segments and prediction modes
@@ -536,24 +549,20 @@ static void ResetSideInfo(const VP8EncIterator* const it) {
   }
   ResetSSE(enc);
 }
-#else  // defined(WEBP_DISABLE_STATS)
-static void ResetSSE(VP8Encoder* const enc) {
-  (void)enc;
-}
+#else   // defined(WEBP_DISABLE_STATS)
+static void ResetSSE(VP8Encoder* const enc) { (void)enc; }
 static void StoreSideInfo(const VP8EncIterator* const it) {
   VP8Encoder* const enc = it->enc;
   WebPPicture* const pic = enc->pic;
   if (pic->extra_info != NULL) {
-    if (it->x == 0 && it->y == 0) {   // only do it once, at start
+    if (it->x == 0 && it->y == 0) {  // only do it once, at start
       memset(pic->extra_info, 0,
              enc->mb_w * enc->mb_h * sizeof(*pic->extra_info));
     }
   }
 }
 
-static void ResetSideInfo(const VP8EncIterator* const it) {
-  (void)it;
-}
+static void ResetSideInfo(const VP8EncIterator* const it) { (void)it; }
 #endif  // !defined(WEBP_DISABLE_STATS)
 
 static double GetPSNR(uint64_t mse, uint64_t size) {
@@ -569,19 +578,22 @@ static void SetLoopParams(VP8Encoder* const enc, float q) {
   // Make sure the quality parameter is inside valid bounds
   q = Clamp(q, 0.f, 100.f);
 
-  VP8SetSegmentParams(enc, q);      // setup segment quantizations and filters
-  SetSegmentProbas(enc);            // compute segment probabilities
+  VP8SetSegmentParams(enc, q);  // setup segment quantizations and filters
+  SetSegmentProbas(enc);        // compute segment probabilities
 
   ResetStats(enc);
   ResetSSE(enc);
 }
 
-static uint64_t OneStatPass(VP8Encoder* const enc, VP8RDLevel rd_opt,
-                            int nb_mbs, int percent_delta,
-                            PassStats* const s) {
+// Returns false if user aborted. '*size_p0' is partition #0's estimated size,
+// legitimately 0 with RD_OPT_NONE.
+WEBP_NODISCARD static int OneStatPass(VP8Encoder* const enc, VP8RDLevel rd_opt,
+                                      int nb_mbs, int percent_delta,
+                                      PassStats* const s,
+                                      uint64_t* const size_p0) {
   VP8EncIterator it;
   uint64_t size = 0;
-  uint64_t size_p0 = 0;
+  uint64_t p0 = 0;
   uint64_t distortion = 0;
   const uint64_t pixel_count = (uint64_t)nb_mbs * 384;
 
@@ -596,7 +608,7 @@ static uint64_t OneStatPass(VP8Encoder* const enc, VP8RDLevel rd_opt,
     }
     RecordResiduals(&it, &info);
     size += info.R + info.H;
-    size_p0 += info.H;
+    p0 += info.H;
     distortion += info.D;
     if (percent_delta && !VP8IteratorProgress(&it, percent_delta)) {
       return 0;
@@ -604,19 +616,20 @@ static uint64_t OneStatPass(VP8Encoder* const enc, VP8RDLevel rd_opt,
     VP8IteratorSaveBoundary(&it);
   } while (VP8IteratorNext(&it) && --nb_mbs > 0);
 
-  size_p0 += enc->segment_hdr.size;
+  p0 += enc->segment_hdr.size;
   if (s->do_size_search) {
     size += FinalizeSkipProba(enc);
     size += FinalizeTokenProbas(&enc->proba);
-    size = ((size + size_p0 + 1024) >> 11) + HEADER_SIZE_ESTIMATE;
+    size = ((size + p0 + 1024) >> 11) + HEADER_SIZE_ESTIMATE;
     s->value = (double)size;
   } else {
     s->value = GetPSNR(distortion, pixel_count);
   }
-  return size_p0;
+  *size_p0 = p0;
+  return 1;
 }
 
-static int StatLoop(VP8Encoder* const enc) {
+WEBP_NODISCARD static int StatLoop(VP8Encoder* const enc) {
   const int method = enc->method;
   const int do_search = enc->do_search;
   const int fast_probe = ((method == 0 || method == 3) && !do_search);
@@ -646,17 +659,18 @@ static int StatLoop(VP8Encoder* const enc) {
     const int is_last_pass = (fabs(stats.dq) <= DQ_LIMIT) ||
                              (num_pass_left == 0) ||
                              (enc->max_i4_header_bits == 0);
-    const uint64_t size_p0 =
-        OneStatPass(enc, rd_opt, nb_mbs, percent_per_pass, &stats);
-    if (size_p0 == 0) return 0;
+    uint64_t size_p0;
+    if (!OneStatPass(enc, rd_opt, nb_mbs, percent_per_pass, &stats, &size_p0)) {
+      return 0;
+    }
 #if (DEBUG_SEARCH > 0)
-    printf("#%d value:%.1lf -> %.1lf   q:%.2f -> %.2f\n",
-           num_pass_left, stats.last_value, stats.value, stats.last_q, stats.q);
+    printf("#%d value:%.1lf -> %.1lf   q:%.2f -> %.2f\n", num_pass_left,
+           stats.last_value, stats.value, stats.last_q, stats.q);
 #endif
     if (enc->max_i4_header_bits > 0 && size_p0 > PARTITION0_SIZE_LIMIT) {
       ++num_pass_left;
-      enc->max_i4_header_bits >>= 1;   // strengthen header bit limitation...
-      continue;                        // ...and start over
+      enc->max_i4_header_bits >>= 1;  // strengthen header bit limitation...
+      continue;                       // ...and start over
     }
     if (is_last_pass) {
       break;
@@ -680,9 +694,10 @@ static int StatLoop(VP8Encoder* const enc) {
 // Main loops
 //
 
-static const uint8_t kAverageBytesPerMB[8] = { 50, 24, 16, 9, 7, 5, 3, 2 };
+static const uint8_t kAverageBytesPerMB[8] = {50, 24, 16, 9, 7, 5, 3, 2};
 
-static int PreLoopInitialize(VP8Encoder* const enc) {
+// Uses 'base_quant' -> must be called after VP8SetSegmentParams().
+WEBP_NODISCARD static int InitBitWriters(VP8Encoder* const enc) {
   int p;
   int ok = 1;
   const int average_bytes_per_MB = kAverageBytesPerMB[enc->base_quant >> 4];
@@ -699,9 +714,9 @@ static int PreLoopInitialize(VP8Encoder* const enc) {
   return ok;
 }
 
-static int PostLoopFinalize(VP8EncIterator* const it, int ok) {
+WEBP_NODISCARD static int PostLoopFinalize(VP8EncIterator* const it, int ok) {
   VP8Encoder* const enc = it->enc;
-  if (ok) {      // Finalize the partitions, check for extra errors.
+  if (ok) {  // Finalize the partitions, check for extra errors.
     int p;
     for (p = 0; p < enc->num_parts; ++p) {
       VP8BitWriterFinish(enc->parts + p);
@@ -709,7 +724,7 @@ static int PostLoopFinalize(VP8EncIterator* const it, int ok) {
     }
   }
 
-  if (ok) {      // All good. Finish up.
+  if (ok) {  // All good. Finish up.
 #if !defined(WEBP_DISABLE_STATS)
     if (enc->pic->stats != NULL) {  // finalize byte counters...
       int i, s;
@@ -720,7 +735,7 @@ static int PostLoopFinalize(VP8EncIterator* const it, int ok) {
       }
     }
 #endif
-    VP8AdjustFilterStrength(it);     // ...and store filter stats.
+    VP8AdjustFilterStrength(it);  // ...and store filter stats.
   } else {
     // Something bad happened -> need to do some memory cleanup.
     VP8EncFreeBitWriters(enc);
@@ -743,10 +758,10 @@ static void ResetAfterSkip(VP8EncIterator* const it) {
 
 int VP8EncLoop(VP8Encoder* const enc) {
   VP8EncIterator it;
-  int ok = PreLoopInitialize(enc);
-  if (!ok) return 0;
+  int ok = 1;
 
-  StatLoop(enc);  // stats-collection loop
+  if (!StatLoop(enc)) return 0;  // stats-collection loop
+  if (!InitBitWriters(enc)) return 0;
 
   VP8IteratorInit(enc, &it);
   VP8InitFilter(&it);
@@ -765,7 +780,7 @@ int VP8EncLoop(VP8Encoder* const enc) {
         ok = 0;
         break;
       }
-    } else {   // reset predictors after a skip
+    } else {  // reset predictors after a skip
       ResetAfterSkip(&it);
     }
     StoreSideInfo(&it);
@@ -796,18 +811,16 @@ int VP8EncTokenLoop(VP8Encoder* const enc) {
   const VP8RDLevel rd_opt = enc->rd_opt_level;
   const uint64_t pixel_count = (uint64_t)enc->mb_w * enc->mb_h * 384;
   PassStats stats;
-  int ok;
+  int ok = 1;
 
   InitPassStats(enc, &stats);
-  ok = PreLoopInitialize(enc);
-  if (!ok) return 0;
 
   if (max_count < MIN_COUNT) max_count = MIN_COUNT;
 
   assert(enc->num_parts == 1);
   assert(enc->use_tokens);
   assert(proba->use_skip_proba == 0);
-  assert(rd_opt >= RD_OPT_BASIC);   // otherwise, token-buffer won't be useful
+  assert(rd_opt >= RD_OPT_BASIC);  // otherwise, token-buffer won't be useful
   assert(num_pass_left > 0);
 
   while (ok && num_pass_left-- > 0) {
@@ -856,8 +869,7 @@ int VP8EncTokenLoop(VP8Encoder* const enc) {
     size_p0 += enc->segment_hdr.size;
     if (stats.do_size_search) {
       uint64_t size = FinalizeTokenProbas(&enc->proba);
-      size += VP8EstimateTokenSize(&enc->tokens,
-                                   (const uint8_t*)proba->coeffs);
+      size += VP8EstimateTokenSize(&enc->tokens, (const uint8_t*)proba->coeffs);
       size = (size + size_p0 + 1024) >> 11;  // -> size in bytes
       size += HEADER_SIZE_ESTIMATE;
       stats.value = (double)size;
@@ -866,10 +878,11 @@ int VP8EncTokenLoop(VP8Encoder* const enc) {
     }
 
 #if (DEBUG_SEARCH > 0)
-    printf("#%2d metric:%.1lf -> %.1lf   last_q=%.2lf q=%.2lf dq=%.2lf "
-           " range:[%.1f, %.1f]\n",
-           num_pass_left, stats.last_value, stats.value,
-           stats.last_q, stats.q, stats.dq, stats.qmin, stats.qmax);
+    printf(
+        "#%2d metric:%.1lf -> %.1lf   last_q=%.2lf q=%.2lf dq=%.2lf "
+        " range:[%.1f, %.1f]\n",
+        num_pass_left, stats.last_value, stats.value, stats.last_q, stats.q,
+        stats.dq, stats.qmin, stats.qmax);
 #endif
     if (enc->max_i4_header_bits > 0 && size_p0 > PARTITION0_SIZE_LIMIT) {
       ++num_pass_left;
@@ -877,10 +890,10 @@ int VP8EncTokenLoop(VP8Encoder* const enc) {
       if (is_last_pass) {
         ResetSideInfo(&it);
       }
-      continue;                        // ...and start over
+      continue;  // ...and start over
     }
     if (is_last_pass) {
-      break;   // done
+      break;  // done
     }
     if (do_search) {
       ComputeNextQ(&stats);  // Adjust q
@@ -890,8 +903,9 @@ int VP8EncTokenLoop(VP8Encoder* const enc) {
     if (!stats.do_size_search) {
       FinalizeTokenProbas(&enc->proba);
     }
-    ok = VP8EmitTokens(&enc->tokens, enc->parts + 0,
-                       (const uint8_t*)proba->coeffs, 1);
+    // writer only needed now, when 'base_quant' is final
+    ok = InitBitWriters(enc) && VP8EmitTokens(&enc->tokens, enc->parts + 0,
+                                              (const uint8_t*)proba->coeffs, 1);
   }
   ok = ok && WebPReportProgress(enc->pic, enc->percent + remaining_progress,
                                 &enc->percent);
@@ -902,9 +916,9 @@ int VP8EncTokenLoop(VP8Encoder* const enc) {
 
 int VP8EncTokenLoop(VP8Encoder* const enc) {
   (void)enc;
-  return 0;   // we shouldn't be here.
+  return 0;  // we shouldn't be here.
 }
 
-#endif    // DISABLE_TOKEN_BUFFER
+#endif  // DISABLE_TOKEN_BUFFER
 
 //------------------------------------------------------------------------------

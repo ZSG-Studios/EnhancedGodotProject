@@ -9,23 +9,32 @@
 //
 // Gamma correction utilities.
 
-#include "sharpyuv/sharpyuv_gamma.h"
+#include "./sharpyuv_gamma.h"
 
 #include <assert.h>
 #include <float.h>
 #include <math.h>
+#include <stdint.h>
 
-#include "sharpyuv/sharpyuv.h"
-#include "src/webp/types.h"
+#include "./sharpyuv.h"
+#include "webp/types.h"
+
+WEBP_ASSUME_UNSAFE_INDEXABLE_ABI
 
 // Gamma correction compensates loss of resolution during chroma subsampling.
 // Size of pre-computed table for converting from gamma to linear.
 #define GAMMA_TO_LINEAR_TAB_BITS 10
 #define GAMMA_TO_LINEAR_TAB_SIZE (1 << GAMMA_TO_LINEAR_TAB_BITS)
-static uint32_t kGammaToLinearTabS[GAMMA_TO_LINEAR_TAB_SIZE + 2];
+uint32_t kSharpYuvGammaToLinearTabS[GAMMA_TO_LINEAR_TAB_SIZE + 2];
+#define kGammaToLinearTabS kSharpYuvGammaToLinearTabS
+uint32_t kSharpYuvGammaToLinearTabSrgb[GAMMA_TO_LINEAR_TAB_SIZE + 2];
+#define kGammaToLinearTabSrgb kSharpYuvGammaToLinearTabSrgb
 #define LINEAR_TO_GAMMA_TAB_BITS 9
 #define LINEAR_TO_GAMMA_TAB_SIZE (1 << LINEAR_TO_GAMMA_TAB_BITS)
-static uint32_t kLinearToGammaTabS[LINEAR_TO_GAMMA_TAB_SIZE + 2];
+uint32_t kSharpYuvLinearToGammaTabS[LINEAR_TO_GAMMA_TAB_SIZE + 2];
+#define kLinearToGammaTabS kSharpYuvLinearToGammaTabS
+uint32_t kSharpYuvLinearToGammaTabSrgb[LINEAR_TO_GAMMA_TAB_SIZE + 2];
+#define kLinearToGammaTabSrgb kSharpYuvLinearToGammaTabSrgb
 
 #if defined(_MSC_VER)
 static const double kGammaF = 2.222222222222222;
@@ -42,7 +51,7 @@ void SharpYuvInitGammaTables(void) {
     const double a = 0.09929682680944;
     const double thresh = 0.018053968510807;
     const double final_scale = 1 << GAMMA_TO_LINEAR_BITS;
-    // Precompute gamma to linear table.
+    // Precompute BT.709 gamma to linear table.
     {
       const double norm = 1. / GAMMA_TO_LINEAR_TAB_SIZE;
       const double a_rec = 1. / (1. + a);
@@ -60,7 +69,7 @@ void SharpYuvInitGammaTables(void) {
       kGammaToLinearTabS[GAMMA_TO_LINEAR_TAB_SIZE + 1] =
           kGammaToLinearTabS[GAMMA_TO_LINEAR_TAB_SIZE];
     }
-    // Precompute linear to gamma table.
+    // Precompute BT.709 linear to gamma table.
     {
       const double scale = 1. / LINEAR_TO_GAMMA_TAB_SIZE;
       for (v = 0; v <= LINEAR_TO_GAMMA_TAB_SIZE; ++v) {
@@ -71,12 +80,43 @@ void SharpYuvInitGammaTables(void) {
         } else {
           value = (1. + a) * pow(g, 1. / kGammaF) - a;
         }
-        kLinearToGammaTabS[v] =
-            (uint32_t)(final_scale * value + 0.5);
+        kLinearToGammaTabS[v] = (uint32_t)(final_scale * value + 0.5);
       }
       // to prevent small rounding errors to cause read-overflow:
       kLinearToGammaTabS[LINEAR_TO_GAMMA_TAB_SIZE + 1] =
           kLinearToGammaTabS[LINEAR_TO_GAMMA_TAB_SIZE];
+    }
+    // Precompute sRGB gamma to linear table (IEC 61966-2-1).
+    {
+      const double norm = 1. / GAMMA_TO_LINEAR_TAB_SIZE;
+      for (v = 0; v <= GAMMA_TO_LINEAR_TAB_SIZE; ++v) {
+        const double g = norm * v;
+        double value;
+        if (g <= 0.04045) {
+          value = g / 12.92;
+        } else {
+          value = pow((g + 0.055) / 1.055, 2.4);
+        }
+        kGammaToLinearTabSrgb[v] = (uint32_t)(value * final_scale + .5);
+      }
+      kGammaToLinearTabSrgb[GAMMA_TO_LINEAR_TAB_SIZE + 1] =
+          kGammaToLinearTabSrgb[GAMMA_TO_LINEAR_TAB_SIZE];
+    }
+    // Precompute sRGB linear to gamma table (IEC 61966-2-1).
+    {
+      const double scale = 1. / LINEAR_TO_GAMMA_TAB_SIZE;
+      for (v = 0; v <= LINEAR_TO_GAMMA_TAB_SIZE; ++v) {
+        const double g = scale * v;
+        double value;
+        if (g <= 0.0031308) {
+          value = 12.92 * g;
+        } else {
+          value = 1.055 * pow(g, 1. / 2.4) - 0.055;
+        }
+        kLinearToGammaTabSrgb[v] = (uint32_t)(final_scale * value + 0.5);
+      }
+      kLinearToGammaTabSrgb[LINEAR_TO_GAMMA_TAB_SIZE + 1] =
+          kLinearToGammaTabSrgb[LINEAR_TO_GAMMA_TAB_SIZE];
     }
     kGammaTablesSOk = 1;
   }
@@ -86,9 +126,9 @@ static WEBP_INLINE int Shift(int v, int shift) {
   return (shift >= 0) ? (v << shift) : (v >> -shift);
 }
 
-static WEBP_INLINE uint32_t FixedPointInterpolation(int v, uint32_t* tab,
-                                                    int tab_pos_shift_right,
-                                                    int tab_value_shift) {
+static WEBP_INLINE uint32_t FixedPointInterpolation(
+    int v, const uint32_t* WEBP_COUNTED_BY(tab_size) tab, int tab_size,
+    int tab_pos_shift_right, int tab_value_shift) {
   const uint32_t tab_pos = Shift(v, -tab_pos_shift_right);
   // fractional part, in 'tab_pos_shift' fixed-point precision
   const uint32_t x = v - (tab_pos << tab_pos_shift_right);  // fractional part
@@ -100,22 +140,33 @@ static WEBP_INLINE uint32_t FixedPointInterpolation(int v, uint32_t* tab,
   const int half =
       (tab_pos_shift_right > 0) ? 1 << (tab_pos_shift_right - 1) : 0;
   const uint32_t result = v0 + ((v2 + half) >> tab_pos_shift_right);
+  (void)tab_size;  // only read by -fbounds-safety
   return result;
 }
 
-static uint32_t ToLinearSrgb(uint16_t v, int bit_depth) {
+static uint32_t ToLinear(
+    uint16_t v, int bit_depth,
+    const uint32_t* WEBP_COUNTED_BY(GAMMA_TO_LINEAR_TAB_SIZE + 2) tab) {
   const int shift = GAMMA_TO_LINEAR_TAB_BITS - bit_depth;
-  if (shift > 0) {
-    return kGammaToLinearTabS[v << shift];
+  assert(v <= ((1 << bit_depth) - 1));
+  if (shift >= 0) {
+    // shift == 0 is a direct lookup, no need for interpolation
+    return tab[v << shift];
   }
-  return FixedPointInterpolation(v, kGammaToLinearTabS, -shift, 0);
+  return FixedPointInterpolation(v, tab, GAMMA_TO_LINEAR_TAB_SIZE + 2, -shift,
+                                 0);
 }
 
-static uint16_t FromLinearSrgb(uint32_t value, int bit_depth) {
-  return (uint16_t)FixedPointInterpolation(
-      value, kLinearToGammaTabS,
-      (GAMMA_TO_LINEAR_BITS - LINEAR_TO_GAMMA_TAB_BITS),
-      bit_depth - GAMMA_TO_LINEAR_BITS);
+static uint16_t FromLinear(
+    uint32_t value, int bit_depth,
+    const uint32_t* WEBP_COUNTED_BY(LINEAR_TO_GAMMA_TAB_SIZE + 2) tab) {
+  const uint32_t max = (1 << bit_depth) - 1;
+  uint32_t v;
+  assert(value <= (1 << GAMMA_TO_LINEAR_BITS));
+  v = FixedPointInterpolation(value, tab, LINEAR_TO_GAMMA_TAB_SIZE + 2,
+                              (GAMMA_TO_LINEAR_BITS - LINEAR_TO_GAMMA_TAB_BITS),
+                              bit_depth - GAMMA_TO_LINEAR_BITS);
+  return (v > max) ? (uint16_t)max : (uint16_t)v;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -126,10 +177,11 @@ static uint16_t FromLinearSrgb(uint32_t value, int bit_depth) {
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))
 
 static WEBP_INLINE float Roundf(float x) {
-  if (x < 0)
+  if (x < 0) {
     return (float)ceil((double)(x - 0.5f));
-  else
+  } else {
     return (float)floor((double)(x + 0.5f));
+  }
 }
 
 static WEBP_INLINE float Powf(float base, float exp) {
@@ -137,28 +189,6 @@ static WEBP_INLINE float Powf(float base, float exp) {
 }
 
 static WEBP_INLINE float Log10f(float x) { return (float)log10((double)x); }
-
-static float ToLinear709(float gamma) {
-  if (gamma < 0.f) {
-    return 0.f;
-  } else if (gamma < 4.5f * 0.018053968510807f) {
-    return gamma / 4.5f;
-  } else if (gamma < 1.f) {
-    return Powf((gamma + 0.09929682680944f) / 1.09929682680944f, 1.f / 0.45f);
-  }
-  return 1.f;
-}
-
-static float FromLinear709(float linear) {
-  if (linear < 0.f) {
-    return 0.f;
-  } else if (linear < 0.018053968510807f) {
-    return linear * 4.5f;
-  } else if (linear < 1.f) {
-    return 1.09929682680944f * Powf(linear, 0.45f) - 0.09929682680944f;
-  }
-  return 1.f;
-}
 
 static float ToLinear470M(float gamma) {
   return Powf(CLAMP(gamma, 0.f, 1.f), 2.2f);
@@ -202,7 +232,7 @@ static float ToLinearLog100(float gamma) {
   // The function is non-bijective so choose the middle of [0, 0.01].
   const float mid_interval = 0.01f / 2.f;
   return (gamma <= 0.0f) ? mid_interval
-                          : Powf(10.0f, 2.f * (MIN(gamma, 1.f) - 1.0f));
+                         : Powf(10.0f, 2.f * (MIN(gamma, 1.f) - 1.0f));
 }
 
 static float FromLinearLog100(float linear) {
@@ -213,12 +243,12 @@ static float ToLinearLog100Sqrt10(float gamma) {
   // The function is non-bijective so choose the middle of [0, 0.00316227766f[.
   const float mid_interval = 0.00316227766f / 2.f;
   return (gamma <= 0.0f) ? mid_interval
-                          : Powf(10.0f, 2.5f * (MIN(gamma, 1.f) - 1.0f));
+                         : Powf(10.0f, 2.5f * (MIN(gamma, 1.f) - 1.0f));
 }
 
 static float FromLinearLog100Sqrt10(float linear) {
   return (linear < 0.00316227766f) ? 0.0f
-                                  : 1.0f + Log10f(MIN(linear, 1.f)) / 2.5f;
+                                   : 1.0f + Log10f(MIN(linear, 1.f)) / 2.5f;
 }
 
 static float ToLinearIec61966(float gamma) {
@@ -318,17 +348,17 @@ static float FromLinearHlg(float linear) {
 uint32_t SharpYuvGammaToLinear(uint16_t v, int bit_depth,
                                SharpYuvTransferFunctionType transfer_type) {
   float v_float, linear;
+  if (transfer_type == kSharpYuvTransferFunctionBt709 ||
+      transfer_type == kSharpYuvTransferFunctionBt601 ||
+      transfer_type == kSharpYuvTransferFunctionBt2020_10Bit ||
+      transfer_type == kSharpYuvTransferFunctionBt2020_12Bit) {
+    return ToLinear(v, bit_depth, kGammaToLinearTabS);
+  }
   if (transfer_type == kSharpYuvTransferFunctionSrgb) {
-    return ToLinearSrgb(v, bit_depth);
+    return ToLinear(v, bit_depth, kGammaToLinearTabSrgb);
   }
   v_float = (float)v / ((1 << bit_depth) - 1);
   switch (transfer_type) {
-    case kSharpYuvTransferFunctionBt709:
-    case kSharpYuvTransferFunctionBt601:
-    case kSharpYuvTransferFunctionBt2020_10Bit:
-    case kSharpYuvTransferFunctionBt2020_12Bit:
-      linear = ToLinear709(v_float);
-      break;
     case kSharpYuvTransferFunctionBt470M:
       linear = ToLinear470M(v_float);
       break;
@@ -372,17 +402,17 @@ uint32_t SharpYuvGammaToLinear(uint16_t v, int bit_depth,
 uint16_t SharpYuvLinearToGamma(uint32_t v, int bit_depth,
                                SharpYuvTransferFunctionType transfer_type) {
   float v_float, linear;
+  if (transfer_type == kSharpYuvTransferFunctionBt709 ||
+      transfer_type == kSharpYuvTransferFunctionBt601 ||
+      transfer_type == kSharpYuvTransferFunctionBt2020_10Bit ||
+      transfer_type == kSharpYuvTransferFunctionBt2020_12Bit) {
+    return FromLinear(v, bit_depth, kLinearToGammaTabS);
+  }
   if (transfer_type == kSharpYuvTransferFunctionSrgb) {
-    return FromLinearSrgb(v, bit_depth);
+    return FromLinear(v, bit_depth, kLinearToGammaTabSrgb);
   }
   v_float = (float)v / ((1 << 16) - 1);
   switch (transfer_type) {
-    case kSharpYuvTransferFunctionBt709:
-    case kSharpYuvTransferFunctionBt601:
-    case kSharpYuvTransferFunctionBt2020_10Bit:
-    case kSharpYuvTransferFunctionBt2020_12Bit:
-      linear = FromLinear709(v_float);
-      break;
     case kSharpYuvTransferFunctionBt470M:
       linear = FromLinear470M(v_float);
       break;

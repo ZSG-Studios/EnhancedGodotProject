@@ -1,8 +1,8 @@
 diff --git a/thirdparty/libjpeg-turbo/src/jccoefct.c b/thirdparty/libjpeg-turbo/src/jccoefct.c
-index 4a47b3cbe..f1b589f85 100644
+index 084cb3b..08fbf6e 100644
 --- a/thirdparty/libjpeg-turbo/src/jccoefct.c
 +++ b/thirdparty/libjpeg-turbo/src/jccoefct.c
-@@ -340,7 +340,7 @@ compress_first_pass(j_compress_ptr cinfo, _JSAMPIMAGE input_buf)
+@@ -356,7 +356,7 @@ compress_first_pass(j_compress_ptr cinfo, _JSAMPIMAGE input_buf)
   */
  
  METHODDEF(boolean)
@@ -12,10 +12,10 @@ index 4a47b3cbe..f1b589f85 100644
    my_coef_ptr coef = (my_coef_ptr)cinfo->coef;
    JDIMENSION MCU_col_num;       /* index of current MCU within row */
 diff --git a/thirdparty/libjpeg-turbo/src/jccolor.c b/thirdparty/libjpeg-turbo/src/jccolor.c
-index c19f6ff4e..ff6a0e32b 100644
+index 90e061e..d6e23a3 100644
 --- a/thirdparty/libjpeg-turbo/src/jccolor.c
 +++ b/thirdparty/libjpeg-turbo/src/jccolor.c
-@@ -537,7 +537,7 @@ null_convert(j_compress_ptr cinfo, _JSAMPARRAY input_buf,
+@@ -403,7 +403,7 @@ null_convert(j_compress_ptr cinfo, _JSAMPARRAY input_buf,
   */
  
  METHODDEF(void)
@@ -25,10 +25,10 @@ index c19f6ff4e..ff6a0e32b 100644
    /* no work needed */
  }
 diff --git a/thirdparty/libjpeg-turbo/src/jcmaster.c b/thirdparty/libjpeg-turbo/src/jcmaster.c
-index 1dcd252b3..26741c267 100644
+index ca156fb..e1dd645 100644
 --- a/thirdparty/libjpeg-turbo/src/jcmaster.c
 +++ b/thirdparty/libjpeg-turbo/src/jcmaster.c
-@@ -158,7 +158,7 @@ using_std_huff_tables(j_compress_ptr cinfo)
+@@ -161,7 +161,7 @@ using_std_huff_tables(j_compress_ptr cinfo)
  
  
  LOCAL(void)
@@ -38,10 +38,10 @@ index 1dcd252b3..26741c267 100644
  {
    int ci;
 diff --git a/thirdparty/libjpeg-turbo/src/jcsample.c b/thirdparty/libjpeg-turbo/src/jcsample.c
-index ca3bea131..684d4acdc 100644
+index 7c83ec4..42f6630 100644
 --- a/thirdparty/libjpeg-turbo/src/jcsample.c
 +++ b/thirdparty/libjpeg-turbo/src/jcsample.c
-@@ -84,7 +84,7 @@ typedef my_downsampler *my_downsample_ptr;
+@@ -85,7 +85,7 @@ typedef my_downsampler *my_downsample_ptr;
   */
  
  METHODDEF(void)
@@ -51,10 +51,10 @@ index ca3bea131..684d4acdc 100644
    /* no work for now */
  }
 diff --git a/thirdparty/libjpeg-turbo/src/jctrans.c b/thirdparty/libjpeg-turbo/src/jctrans.c
-index ae52e3989..27d0b6198 100644
+index ec7b704..95b100e 100644
 --- a/thirdparty/libjpeg-turbo/src/jctrans.c
 +++ b/thirdparty/libjpeg-turbo/src/jctrans.c
-@@ -294,7 +294,7 @@ start_pass_coef(j_compress_ptr cinfo, J_BUF_MODE pass_mode)
+@@ -291,7 +291,7 @@ start_pass_coef(j_compress_ptr cinfo, J_BUF_MODE pass_mode)
   */
  
  METHODDEF(boolean)
@@ -64,10 +64,10 @@ index ae52e3989..27d0b6198 100644
    my_coef_ptr coef = (my_coef_ptr)cinfo->coef;
    JDIMENSION MCU_col_num;       /* index of current MCU within row */
 diff --git a/thirdparty/libjpeg-turbo/src/jdapistd.c b/thirdparty/libjpeg-turbo/src/jdapistd.c
-index 813e21268..b3f699a13 100644
+index 6359493..c1d1c97 100644
 --- a/thirdparty/libjpeg-turbo/src/jdapistd.c
 +++ b/thirdparty/libjpeg-turbo/src/jdapistd.c
-@@ -370,16 +370,16 @@ _jpeg_read_scanlines(j_decompress_ptr cinfo, _JSAMPARRAY scanlines,
+@@ -377,16 +377,16 @@ _jpeg_read_scanlines(j_decompress_ptr cinfo, _JSAMPARRAY scanlines,
  
  /* Dummy color convert function used by _jpeg_skip_scanlines() */
  LOCAL(void)
@@ -89,10 +89,10 @@ index 813e21268..b3f699a13 100644
  }
  
 diff --git a/thirdparty/libjpeg-turbo/src/jdatadst-tj.c b/thirdparty/libjpeg-turbo/src/jdatadst-tj.c
-index e4a97d2bc..40372cc67 100644
+index afcf823..ef90e2d 100644
 --- a/thirdparty/libjpeg-turbo/src/jdatadst-tj.c
 +++ b/thirdparty/libjpeg-turbo/src/jdatadst-tj.c
-@@ -53,7 +53,7 @@ typedef my_mem_destination_mgr *my_mem_dest_ptr;
+@@ -56,7 +56,7 @@ typedef my_mem_destination_mgr *my_mem_dest_ptr;
   */
  
  METHODDEF(void)
@@ -102,10 +102,10 @@ index e4a97d2bc..40372cc67 100644
    /* no work necessary here */
  }
 diff --git a/thirdparty/libjpeg-turbo/src/jdatadst.c b/thirdparty/libjpeg-turbo/src/jdatadst.c
-index 529f93b49..775165142 100644
+index 4373763..a94b7e9 100644
 --- a/thirdparty/libjpeg-turbo/src/jdatadst.c
 +++ b/thirdparty/libjpeg-turbo/src/jdatadst.c
-@@ -73,7 +73,7 @@ init_destination(j_compress_ptr cinfo)
+@@ -76,7 +76,7 @@ init_destination(j_compress_ptr cinfo)
  }
  
  METHODDEF(void)
@@ -115,7 +115,7 @@ index 529f93b49..775165142 100644
    /* no work necessary here */
  }
 diff --git a/thirdparty/libjpeg-turbo/src/jdatasrc-tj.c b/thirdparty/libjpeg-turbo/src/jdatasrc-tj.c
-index a5970b53f..de7af29f7 100644
+index a5970b5..de7af29 100644
 --- a/thirdparty/libjpeg-turbo/src/jdatasrc-tj.c
 +++ b/thirdparty/libjpeg-turbo/src/jdatasrc-tj.c
 @@ -33,7 +33,7 @@ void jpeg_mem_src_tj(j_decompress_ptr cinfo, const unsigned char *inbuffer,
@@ -137,7 +137,7 @@ index a5970b53f..de7af29f7 100644
    /* no work necessary here */
  }
 diff --git a/thirdparty/libjpeg-turbo/src/jdatasrc.c b/thirdparty/libjpeg-turbo/src/jdatasrc.c
-index dc135f43a..448cec927 100644
+index dc135f4..448cec9 100644
 --- a/thirdparty/libjpeg-turbo/src/jdatasrc.c
 +++ b/thirdparty/libjpeg-turbo/src/jdatasrc.c
 @@ -57,7 +57,7 @@ init_source(j_decompress_ptr cinfo)
@@ -159,10 +159,10 @@ index dc135f43a..448cec927 100644
    /* no work necessary here */
  }
 diff --git a/thirdparty/libjpeg-turbo/src/jdcoefct.c b/thirdparty/libjpeg-turbo/src/jdcoefct.c
-index 194d5a5cb..816aa9644 100644
+index a63a9ad..9cd1c96 100644
 --- a/thirdparty/libjpeg-turbo/src/jdcoefct.c
 +++ b/thirdparty/libjpeg-turbo/src/jdcoefct.c
-@@ -174,7 +174,7 @@ decompress_onepass(j_decompress_ptr cinfo, _JSAMPIMAGE output_buf)
+@@ -198,7 +198,7 @@ decompress_onepass(j_decompress_ptr cinfo, _JSAMPIMAGE output_buf)
   */
  
  METHODDEF(int)
@@ -172,10 +172,10 @@ index 194d5a5cb..816aa9644 100644
    return JPEG_SUSPENDED;        /* Always indicate nothing was done */
  }
 diff --git a/thirdparty/libjpeg-turbo/src/jdcolor.c b/thirdparty/libjpeg-turbo/src/jdcolor.c
-index aecbd9dcd..90b3c30f4 100644
+index 23964b9..793bca2 100644
 --- a/thirdparty/libjpeg-turbo/src/jdcolor.c
 +++ b/thirdparty/libjpeg-turbo/src/jdcolor.c
-@@ -743,7 +743,7 @@ gray_rgb565D_convert(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
+@@ -610,7 +610,7 @@ gray_rgb565D_convert(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
   */
  
  METHODDEF(void)
@@ -185,10 +185,10 @@ index aecbd9dcd..90b3c30f4 100644
    /* no work needed */
  }
 diff --git a/thirdparty/libjpeg-turbo/src/jdmerge.c b/thirdparty/libjpeg-turbo/src/jdmerge.c
-index 49f2006fc..efd43666c 100644
+index a9c09da..c3664ee 100644
 --- a/thirdparty/libjpeg-turbo/src/jdmerge.c
 +++ b/thirdparty/libjpeg-turbo/src/jdmerge.c
-@@ -221,7 +221,7 @@ start_pass_merged_upsample(j_decompress_ptr cinfo)
+@@ -227,7 +227,7 @@ start_pass_merged_upsample(j_decompress_ptr cinfo)
  METHODDEF(void)
  merged_2v_upsample(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
                     JDIMENSION *in_row_group_ctr,
@@ -197,7 +197,7 @@ index 49f2006fc..efd43666c 100644
                     JDIMENSION *out_row_ctr, JDIMENSION out_rows_avail)
  /* 2:1 vertical sampling case: may need a spare row. */
  {
-@@ -272,8 +272,8 @@ merged_2v_upsample(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
+@@ -286,8 +286,8 @@ merged_2v_upsample(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
  METHODDEF(void)
  merged_1v_upsample(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
                     JDIMENSION *in_row_group_ctr,
@@ -209,7 +209,7 @@ index 49f2006fc..efd43666c 100644
  {
    my_merged_upsample_ptr upsample = (my_merged_upsample_ptr)cinfo->upsample;
 diff --git a/thirdparty/libjpeg-turbo/src/jdphuff.c b/thirdparty/libjpeg-turbo/src/jdphuff.c
-index bf97333a3..60bbc0a48 100644
+index bf97333..60bbc0a 100644
 --- a/thirdparty/libjpeg-turbo/src/jdphuff.c
 +++ b/thirdparty/libjpeg-turbo/src/jdphuff.c
 @@ -200,8 +200,10 @@ start_pass_phuff_decoder(j_decompress_ptr cinfo)
@@ -225,7 +225,7 @@ index bf97333a3..60bbc0a48 100644
  #else
  
 diff --git a/thirdparty/libjpeg-turbo/src/jdpostct.c b/thirdparty/libjpeg-turbo/src/jdpostct.c
-index 9bc6210d1..f84704c4b 100644
+index 669d028..39b37ce 100644
 --- a/thirdparty/libjpeg-turbo/src/jdpostct.c
 +++ b/thirdparty/libjpeg-turbo/src/jdpostct.c
 @@ -175,8 +175,8 @@ post_process_1pass(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
@@ -253,10 +253,10 @@ index 9bc6210d1..f84704c4b 100644
  {
    my_post_ptr post = (my_post_ptr)cinfo->post;
 diff --git a/thirdparty/libjpeg-turbo/src/jdsample.c b/thirdparty/libjpeg-turbo/src/jdsample.c
-index 022471dc3..9ebe589d8 100644
+index 8c8f877..3c4caf4 100644
 --- a/thirdparty/libjpeg-turbo/src/jdsample.c
 +++ b/thirdparty/libjpeg-turbo/src/jdsample.c
-@@ -60,7 +60,7 @@ start_pass_upsample(j_decompress_ptr cinfo)
+@@ -64,7 +64,7 @@ start_pass_upsample(j_decompress_ptr cinfo)
  
  METHODDEF(void)
  sep_upsample(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
@@ -265,7 +265,7 @@ index 022471dc3..9ebe589d8 100644
               _JSAMPARRAY output_buf, JDIMENSION *out_row_ctr,
               JDIMENSION out_rows_avail)
  {
-@@ -126,7 +126,7 @@ sep_upsample(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
+@@ -146,7 +146,7 @@ sep_upsample(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
   */
  
  METHODDEF(void)
@@ -274,7 +274,7 @@ index 022471dc3..9ebe589d8 100644
                    _JSAMPARRAY input_data, _JSAMPARRAY *output_data_ptr)
  {
    *output_data_ptr = input_data;
-@@ -139,8 +139,8 @@ fullsize_upsample(j_decompress_ptr cinfo, jpeg_component_info *compptr,
+@@ -159,8 +159,8 @@ fullsize_upsample(j_decompress_ptr cinfo, jpeg_component_info *compptr,
   */
  
  METHODDEF(void)
@@ -285,7 +285,7 @@ index 022471dc3..9ebe589d8 100644
  {
    *output_data_ptr = NULL;      /* safety check */
  }
-@@ -202,7 +202,7 @@ int_upsample(j_decompress_ptr cinfo, jpeg_component_info *compptr,
+@@ -222,7 +222,7 @@ int_upsample(j_decompress_ptr cinfo, jpeg_component_info *compptr,
   */
  
  METHODDEF(void)
@@ -294,7 +294,7 @@ index 022471dc3..9ebe589d8 100644
                _JSAMPARRAY input_data, _JSAMPARRAY *output_data_ptr)
  {
    _JSAMPARRAY output_data = *output_data_ptr;
-@@ -230,7 +230,7 @@ h2v1_upsample(j_decompress_ptr cinfo, jpeg_component_info *compptr,
+@@ -250,7 +250,7 @@ h2v1_upsample(j_decompress_ptr cinfo, jpeg_component_info *compptr,
   */
  
  METHODDEF(void)
@@ -304,7 +304,7 @@ index 022471dc3..9ebe589d8 100644
  {
    _JSAMPARRAY output_data = *output_data_ptr;
 diff --git a/thirdparty/libjpeg-turbo/src/jmemnobs.c b/thirdparty/libjpeg-turbo/src/jmemnobs.c
-index 692775f5a..2d3cfea12 100644
+index 692775f..2d3cfea 100644
 --- a/thirdparty/libjpeg-turbo/src/jmemnobs.c
 +++ b/thirdparty/libjpeg-turbo/src/jmemnobs.c
 @@ -29,13 +29,13 @@
@@ -376,7 +376,7 @@ index 692775f5a..2d3cfea12 100644
    /* no work */
  }
 diff --git a/thirdparty/libjpeg-turbo/src/jquant1.c b/thirdparty/libjpeg-turbo/src/jquant1.c
-index bd68dcb8c..5b0769553 100644
+index b864371..be5ac46 100644
 --- a/thirdparty/libjpeg-turbo/src/jquant1.c
 +++ b/thirdparty/libjpeg-turbo/src/jquant1.c
 @@ -247,7 +247,7 @@ select_ncolors(j_decompress_ptr cinfo, int Ncolors[])
@@ -416,7 +416,7 @@ index bd68dcb8c..5b0769553 100644
    /* no work in 1-pass case */
  }
 diff --git a/thirdparty/libjpeg-turbo/src/jquant2.c b/thirdparty/libjpeg-turbo/src/jquant2.c
-index 9ba51fa88..7a39400dc 100644
+index 9ba51fa..7a39400 100644
 --- a/thirdparty/libjpeg-turbo/src/jquant2.c
 +++ b/thirdparty/libjpeg-turbo/src/jquant2.c
 @@ -202,7 +202,7 @@ typedef my_cquantizer *my_cquantize_ptr;
@@ -438,10 +438,10 @@ index 9ba51fa88..7a39400dc 100644
    /* no work */
  }
 diff --git a/thirdparty/libjpeg-turbo/src/turbojpeg-mp.c b/thirdparty/libjpeg-turbo/src/turbojpeg-mp.c
-index 21d26536c..2bbb15567 100644
+index 7b5f8aa..972c4c9 100644
 --- a/thirdparty/libjpeg-turbo/src/turbojpeg-mp.c
 +++ b/thirdparty/libjpeg-turbo/src/turbojpeg-mp.c
-@@ -69,13 +69,15 @@
+@@ -75,13 +75,15 @@
  
  /* TurboJPEG 3.0+ */
  DLLEXPORT int GET_NAME(tj3Compress, BITS_IN_JSAMPLE)
@@ -462,7 +462,7 @@ index 21d26536c..2bbb15567 100644
  
    GET_CINSTANCE(handle)
    if ((this->init & COMPRESS) == 0)
-@@ -147,12 +149,14 @@ bailout:
+@@ -155,12 +157,14 @@ bailout:
  /* TurboJPEG 3.0+ */
  DLLEXPORT int GET_NAME(tj3Decompress, BITS_IN_JSAMPLE)
    (tjhandle handle, const unsigned char *jpegBuf, size_t jpegSize,
@@ -481,10 +481,10 @@ index 21d26536c..2bbb15567 100644
    int scaledWidth;
  #endif
 diff --git a/thirdparty/libjpeg-turbo/src/turbojpeg.c b/thirdparty/libjpeg-turbo/src/turbojpeg.c
-index 969174f72..458671317 100644
+index bdd7414..b7e2e18 100644
 --- a/thirdparty/libjpeg-turbo/src/turbojpeg.c
 +++ b/thirdparty/libjpeg-turbo/src/turbojpeg.c
-@@ -205,26 +205,6 @@ static J_COLOR_SPACE pf2cs[TJ_NUMPF] = {
+@@ -234,26 +234,6 @@ static J_COLOR_SPACE pf2cs[TJ_NUMPF] = {
    JCS_EXT_ARGB, JCS_CMYK
  };
  
@@ -511,16 +511,7 @@ index 969174f72..458671317 100644
  #define THROWG(m, rv) { \
    SNPRINTF(errStr, JMSG_LENGTH_MAX, "%s(): %s", FUNCTION_NAME, m); \
    retval = rv;  goto bailout; \
-@@ -1049,7 +1029,7 @@ DLLEXPORT unsigned long tjPlaneSizeYUV(int componentID, int width, int stride,
-                                        int height, int subsamp)
- {
-   size_t retval = tj3YUVPlaneSize(componentID, width, stride, height, subsamp);
--  return (retval == 0) ? -1 : (unsigned long)retval;
-+  return (retval == 0) ? (unsigned long)-1 : (unsigned long)retval;
- }
- 
- 
-@@ -1260,11 +1240,14 @@ DLLEXPORT int tj3CompressFromYUVPlanes8(tjhandle handle,
+@@ -1388,11 +1368,14 @@ DLLEXPORT int tj3CompressFromYUVPlanes8(tjhandle handle,
                                          size_t *jpegSize)
  {
    static const char FUNCTION_NAME[] = "tj3CompressFromYUVPlanes8";
@@ -539,7 +530,7 @@ index 969174f72..458671317 100644
    JSAMPROW *inbuf[MAX_COMPONENTS], *tmpbuf[MAX_COMPONENTS];
  
    GET_CINSTANCE(handle)
-@@ -1503,16 +1486,18 @@ bailout:
+@@ -1630,16 +1613,18 @@ bailout:
  
  /* TurboJPEG 3.0+ */
  DLLEXPORT int tj3EncodeYUVPlanes8(tjhandle handle, const unsigned char *srcBuf,
@@ -561,7 +552,7 @@ index 969174f72..458671317 100644
    JSAMPLE *ptr;
    jpeg_component_info *compptr;
  
-@@ -2055,11 +2040,13 @@ bailout:
+@@ -2242,11 +2227,13 @@ bailout:
  /* TurboJPEG 1.2+ */
  DLLEXPORT int tjDecompress2(tjhandle handle, const unsigned char *jpegBuf,
                              unsigned long jpegSize, unsigned char *dstBuf,
@@ -577,7 +568,7 @@ index 969174f72..458671317 100644
  
    GET_DINSTANCE(handle);
    if ((this->init & DECOMPRESS) == 0)
-@@ -2123,10 +2110,13 @@ DLLEXPORT int tj3DecompressToYUVPlanes8(tjhandle handle,
+@@ -2310,10 +2297,13 @@ DLLEXPORT int tj3DecompressToYUVPlanes8(tjhandle handle,
                                          int *strides)
  {
    static const char FUNCTION_NAME[] = "tj3DecompressToYUVPlanes8";
@@ -586,15 +577,15 @@ index 969174f72..458671317 100644
 +  /* volatile: live across setjmp(), and read again after a longjmp() */
 +  volatile int retval = 0, tmpbufsize = 0, usetmpbuf = 0;
    int pw[MAX_COMPONENTS], ph[MAX_COMPONENTS], iw[MAX_COMPONENTS],
--    tmpbufsize = 0, usetmpbuf = 0, th[MAX_COMPONENTS];
+-    ih[MAX_COMPONENTS], tmpbufsize = 0, usetmpbuf = 0, th[MAX_COMPONENTS];
 -  JSAMPLE *_tmpbuf = NULL, *ptr;
-+    th[MAX_COMPONENTS];
++    ih[MAX_COMPONENTS], th[MAX_COMPONENTS];
 +  JSAMPLE *volatile _tmpbuf = NULL;
 +  JSAMPLE *ptr;
    JSAMPROW *outbuf[MAX_COMPONENTS], *tmpbuf[MAX_COMPONENTS];
    int dctsize;
    struct my_progress_mgr progress;
-@@ -2285,11 +2275,13 @@ bailout:
+@@ -2495,11 +2485,13 @@ bailout:
  DLLEXPORT int tjDecompressToYUVPlanes(tjhandle handle,
                                        const unsigned char *jpegBuf,
                                        unsigned long jpegSize,
@@ -610,7 +601,7 @@ index 969174f72..458671317 100644
  
    GET_DINSTANCE(handle);
    if ((this->init & DECOMPRESS) == 0)
-@@ -2397,10 +2389,13 @@ bailout:
+@@ -2601,10 +2593,13 @@ bailout:
  /* TurboJPEG 1.4+ */
  DLLEXPORT int tjDecompressToYUV2(tjhandle handle, const unsigned char *jpegBuf,
                                   unsigned long jpegSize, unsigned char *dstBuf,
@@ -625,7 +616,7 @@ index 969174f72..458671317 100644
  
    GET_DINSTANCE(handle);
    if ((this->init & DECOMPRESS) == 0)
-@@ -2451,7 +2446,7 @@ DLLEXPORT int tjDecompressToYUV(tjhandle handle, unsigned char *jpegBuf,
+@@ -2652,7 +2647,7 @@ DLLEXPORT int tjDecompressToYUV(tjhandle handle, unsigned char *jpegBuf,
  }
  
  
@@ -634,7 +625,7 @@ index 969174f72..458671317 100644
  {
    int i;
  
-@@ -2492,12 +2487,12 @@ static void setDecodeDefaults(tjinstance *this, int pixelFormat)
+@@ -2693,12 +2688,12 @@ static void setDecodeDefaults(tjinstance *this, int pixelFormat)
  }
  
  
@@ -649,7 +640,7 @@ index 969174f72..458671317 100644
  {
  }
  
-@@ -2505,14 +2500,16 @@ static void my_reset_marker_reader(j_decompress_ptr dinfo)
+@@ -2706,14 +2701,16 @@ static void my_reset_marker_reader(j_decompress_ptr dinfo)
  DLLEXPORT int tj3DecodeYUVPlanes8(tjhandle handle,
                                    const unsigned char * const *srcPlanes,
                                    const int *strides, unsigned char *dstBuf,
@@ -668,24 +659,29 @@ index 969174f72..458671317 100644
 +  int i, row, pw0, ph0, pw[MAX_COMPONENTS], ph[MAX_COMPONENTS];
    JSAMPLE *ptr;
    jpeg_component_info *compptr;
-   int (*old_read_markers) (j_decompress_ptr);
-@@ -2866,10 +2863,12 @@ DLLEXPORT int tj3Transform(tjhandle handle, const unsigned char *jpegBuf,
+   int (*old_read_markers) (j_decompress_ptr) = NULL;
+@@ -3093,14 +3090,16 @@ DLLEXPORT int tj3Transform(tjhandle handle, const unsigned char *jpegBuf,
                             size_t *dstSizes, const tjtransform *t)
  {
    static const char FUNCTION_NAME[] = "tj3Transform";
+-  int retval = 0;
++  volatile int retval = 0;
+ 
+ #if TRANSFORMS_SUPPORTED
+ 
 -  jpeg_transform_info *xinfo = NULL;
 +  /* volatile: live across setjmp(), and read again after a longjmp() */
 +  jpeg_transform_info *volatile xinfo = NULL;
    jvirt_barray_ptr *srccoefs, *dstcoefs;
--  int retval = 0, i, saveMarkers = 0, srcSubsamp;
+-  int i, saveMarkers = 0, srcSubsamp;
 -  boolean alloc = TRUE;
-+  volatile int retval = 0, saveMarkers = 0;
 +  int i, srcSubsamp;
++  volatile int saveMarkers = 0;
 +  volatile boolean alloc = TRUE;
    struct my_progress_mgr progress;
+   unsigned char **tmpDstBufs = NULL;
  
-   GET_INSTANCE(handle);
-@@ -3041,8 +3040,10 @@ DLLEXPORT int tjTransform(tjhandle handle, const unsigned char *jpegBuf,
+@@ -3304,8 +3303,10 @@ DLLEXPORT int tjTransform(tjhandle handle, const unsigned char *jpegBuf,
                            tjtransform *t, int flags)
  {
    static const char FUNCTION_NAME[] = "tjTransform";

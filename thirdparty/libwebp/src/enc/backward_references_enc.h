@@ -30,12 +30,7 @@ extern "C" {
 // -----------------------------------------------------------------------------
 // PixOrCopy
 
-enum Mode {
-  kLiteral,
-  kCacheIdx,
-  kCopy,
-  kNone
-};
+enum Mode { kLiteral, kCacheIdx, kCopy };
 
 typedef struct {
   // mode as uint8_t to make the memory layout to be exactly 8 bytes.
@@ -111,21 +106,17 @@ static WEBP_INLINE uint32_t PixOrCopyDistance(const PixOrCopy* const p) {
 #define HASH_BITS 18
 #define HASH_SIZE (1 << HASH_BITS)
 
-// If you change this, you need MAX_LENGTH_BITS + WINDOW_SIZE_BITS <= 32 as it
-// is used in VP8LHashChain.
-#define MAX_LENGTH_BITS 12
-#define WINDOW_SIZE_BITS 20
-// We want the max value to be attainable and stored in MAX_LENGTH_BITS bits.
-#define MAX_LENGTH ((1 << MAX_LENGTH_BITS) - 1)
-#if MAX_LENGTH_BITS + WINDOW_SIZE_BITS > 32
-#error "MAX_LENGTH_BITS + WINDOW_SIZE_BITS > 32"
+// If you change this, you need MAX_LENGTH_BITS + LZ77_WINDOW_SIZE_BITS <= 32 as
+// it is used in VP8LHashChain.
+#if MAX_LENGTH_BITS + LZ77_WINDOW_SIZE_BITS > 32
+#error "MAX_LENGTH_BITS + LZ77_WINDOW_SIZE_BITS > 32"
 #endif
 
 typedef struct VP8LHashChain VP8LHashChain;
 struct VP8LHashChain {
   // The 20 most significant bits contain the offset at which the best match
   // is found. These 20 bits are the limit defined by GetWindowSizeForHashChain
-  // (through WINDOW_SIZE = 1<<20).
+  // (through LZ77_WINDOW_SIZE = 1<<20).
   // The lower 12 bits contain the length of the match. The 12 bit limit is
   // defined in MaxFindCopyLength with MAX_LENGTH=4096.
   uint32_t* offset_length;
@@ -135,12 +126,13 @@ struct VP8LHashChain {
 };
 
 // Must be called first, to set size.
-int VP8LHashChainInit(VP8LHashChain* const p, int size);
+WEBP_NODISCARD int VP8LHashChainInit(VP8LHashChain* const p, int size);
 // Pre-compute the best matches for argb. pic and percent are for progress.
-int VP8LHashChainFill(VP8LHashChain* const p, int quality,
-                      const uint32_t* const argb, int xsize, int ysize,
-                      int low_effort, const WebPPicture* const pic,
-                      int percent_range, int* const percent);
+WEBP_NODISCARD int VP8LHashChainFill(VP8LHashChain* const p, int quality,
+                                     const uint32_t* const argb, int xsize,
+                                     int ysize, int low_effort,
+                                     const WebPPicture* const pic,
+                                     int percent_range, int* const percent);
 void VP8LHashChainClear(VP8LHashChain* const p);  // release memory
 
 static WEBP_INLINE int VP8LHashChainFindOffset(const VP8LHashChain* const p,
@@ -167,7 +159,7 @@ static WEBP_INLINE void VP8LHashChainFindCopy(const VP8LHashChain* const p,
 // maximum number of reference blocks the image will be segmented into
 #define MAX_REFS_BLOCK_PER_IMAGE 16
 
-typedef struct PixOrCopyBlock PixOrCopyBlock;   // forward declaration
+typedef struct PixOrCopyBlock PixOrCopyBlock;  // forward declaration
 typedef struct VP8LBackwardRefs VP8LBackwardRefs;
 
 // Container for blocks chain
@@ -189,10 +181,10 @@ void VP8LBackwardRefsClear(VP8LBackwardRefs* const refs);
 // Cursor for iterating on references content
 typedef struct {
   // public:
-  PixOrCopy* cur_pos;           // current position
+  PixOrCopy* cur_pos;  // current position
   // private:
-  PixOrCopyBlock* cur_block;    // current block in the refs list
-  const PixOrCopy* last_pos;    // sentinel for switching to next block
+  PixOrCopyBlock* cur_block;  // current block in the refs list
+  const PixOrCopy* last_pos;  // sentinel for switching to next block
 } VP8LRefsCursor;
 
 // Returns a cursor positioned at the beginning of the references list.
@@ -216,7 +208,10 @@ static WEBP_INLINE void VP8LRefsCursorNext(VP8LRefsCursor* const c) {
 enum VP8LLZ77Type {
   kLZ77Standard = 1,
   kLZ77RLE = 2,
-  kLZ77Box = 4
+  kLZ77Box = 4,
+  // With kLZ77None, LZ77 is not even tried. For now, this is only used for
+  // 1-color images.
+  kLZ77None = 8
 };
 
 // Evaluates best possible backward references for specified quality.
@@ -232,7 +227,7 @@ enum VP8LLZ77Type {
 // In both cases, the last element is used as temporary internally.
 // pic and percent are for progress.
 // Returns false in case of error (stored in pic->error_code).
-int VP8LGetBackwardReferences(
+WEBP_NODISCARD int VP8LGetBackwardReferences(
     int width, int height, const uint32_t* const argb, int quality,
     int low_effort, int lz77_types_to_try, int cache_bits_max, int do_no_cache,
     const VP8LHashChain* const hash_chain, VP8LBackwardRefs* const refs,

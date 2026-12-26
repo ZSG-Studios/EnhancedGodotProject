@@ -27,6 +27,8 @@
 #include "src/webp/format_constants.h"
 #include "src/webp/types.h"
 
+WEBP_ASSUME_UNSAFE_INDEXABLE_ABI
+
 // In append mode, buffer allocations increase as multiples of this value.
 // Needs to be a power of 2.
 #define CHUNK_SIZE 4096
@@ -51,11 +53,7 @@ typedef enum {
 } DecState;
 
 // Operating state for the MemBuffer
-typedef enum {
-  MEM_MODE_NONE = 0,
-  MEM_MODE_APPEND,
-  MEM_MODE_MAP
-} MemBufferMode;
+typedef enum { MEM_MODE_NONE = 0, MEM_MODE_APPEND, MEM_MODE_MAP } MemBufferMode;
 
 // storage for partition #0 and partial data (in a rolling fashion)
 typedef struct {
@@ -69,20 +67,47 @@ typedef struct {
   const uint8_t* part0_buf;  // buffer to store partition #0
 } MemBuffer;
 
+// Positions in MemBuffer.buf of the data the VP8 decoder points to, saved
+// before returning to the caller. When the data moves to another buffer, the
+// pointers are rebuilt from these positions: the previous buffer may not exist
+// anymore (see WebPIUpdate()), and a pointer cannot be moved from one buffer to
+// another.
+typedef struct {
+  int has_part[MAX_NUM_PARTITIONS];
+  size_t part_start[MAX_NUM_PARTITIONS];
+  size_t part_end[MAX_NUM_PARTITIONS];
+  int has_br;  // partition #0 in MAP mode
+  size_t br_start;
+  size_t br_end;
+  int has_alpha;
+  size_t alpha_start;
+} InputPositions;
+
 struct WebPIDecoder {
-  DecState state;         // current decoding state
-  WebPDecParams params;   // Params to store output info
-  int is_lossless;        // for down-casting 'dec'.
-  void* dec;              // either a VP8Decoder or a VP8LDecoder instance
+  DecState state;        // current decoding state
+  WebPDecParams params;  // Params to store output info
+  int is_lossless;       // for down-casting 'dec'.
+  void* dec;             // either a VP8Decoder or a VP8LDecoder instance
   VP8Io io;
 
-  MemBuffer mem;          // input memory buffer.
-  WebPDecBuffer output;   // output buffer (when no external one is supplied,
-                          // or if the external one has slow-memory)
-  WebPDecBuffer* final_output;  // Slow-memory output to copy to eventually.
-  size_t chunk_size;      // Compressed VP8/VP8L size extracted from Header.
+  MemBuffer mem;         // input memory buffer.
+  WebPDecBuffer output;  // output buffer (when no external one is supplied,
+                         // if the external one has slow-memory, or as a
+                         // flipped view of external_output when options->flip
+                         // is set)
+  WebPDecBuffer* final_output;     // Slow-memory output to copy to eventually.
+  WebPDecBuffer* external_output;  // Caller's unflipped external output buffer
+                                   // when idec->output holds a flipped view.
+  size_t chunk_size;        // Compressed VP8/VP8L size extracted from Header
+                            // (or CHUNK_SIZE_UNKNOWN for raw bitstreams).
+  size_t chunk_bytes_left;  // Unreceived bytes remaining in the VP8/VP8L chunk
+                            // (0 if chunk_size == CHUNK_SIZE_UNKNOWN).
 
-  int last_mb_y;          // last row reached for intra-mode decoding
+  int last_mb_y;                // last row reached for intra-mode decoding
+  size_t vp8l_header_min_size;  // next size at which to retry VP8L header
+  int output_flipped;  // true if params.output was flipped for decoding
+
+  InputPositions positions;  // see SaveInputPositions()
 };
 
 // MB context to restore in case VP8DecodeMB() fails
@@ -99,6 +124,11 @@ static WEBP_INLINE size_t MemDataSize(const MemBuffer* mem) {
   return (mem->end - mem->start);
 }
 
+static WEBP_INLINE int HasMoreData(const WebPIDecoder* const idec) {
+  return (idec->chunk_size == CHUNK_SIZE_UNKNOWN) ||
+         (idec->chunk_bytes_left > 0);
+}
+
 // Check if we need to preserve the compressed alpha data, as it may not have
 // been decoded yet.
 static int NeedCompressedAlpha(const WebPIDecoder* const idec) {
@@ -112,13 +142,58 @@ static int NeedCompressedAlpha(const WebPIDecoder* const idec) {
   } else {
     const VP8Decoder* const dec = (VP8Decoder*)idec->dec;
     assert(dec != NULL);  // Must be true as idec->state != STATE_WEBP_HEADER.
-    return (dec->alpha_data != NULL) && !dec->is_alpha_decoded;
+    // Check 'is_alpha_decoded' first: once the alpha plane is decoded,
+    // 'alpha_data' is not updated when the input moves to another buffer.
+    return !dec->is_alpha_decoded && (dec->alpha_data != NULL);
   }
 }
 
-static void DoRemap(WebPIDecoder* const idec, ptrdiff_t offset) {
+static void SaveInputPositions(WebPIDecoder* const idec) {
+  InputPositions* const pos = &idec->positions;
+  const MemBuffer* const mem = &idec->mem;
+  WEBP_UNSAFE_MEMSET(pos, 0, sizeof(*pos));
+  if (idec->dec != NULL && !idec->is_lossless && mem->buf != NULL) {
+    const VP8Decoder* const dec = (const VP8Decoder*)idec->dec;
+    uint32_t p;
+    for (p = 0; p <= dec->num_parts_minus_one; ++p) {
+      const VP8BitReader* const br = &dec->parts[p];
+      if (br->buf != NULL) {
+        pos->has_part[p] = 1;
+        pos->part_start[p] = (size_t)(br->buf - mem->buf);
+        pos->part_end[p] = (size_t)(br->buf_end - mem->buf);
+      }
+    }
+    // In APPEND mode, partition #0 is copied into a fixed memory.
+    if (mem->mode == MEM_MODE_MAP && dec->br.buf != NULL) {
+      pos->has_br = 1;
+      pos->br_start = (size_t)(dec->br.buf - mem->buf);
+      pos->br_end = (size_t)(dec->br.buf_end - mem->buf);
+    }
+    if (NeedCompressedAlpha(idec)) {
+      pos->has_alpha = 1;
+      pos->alpha_start = (size_t)(dec->alpha_data - mem->buf);
+    }
+  }
+}
+
+// Sets the read buffer of 'br' to buf[start, end).
+static void RebaseBitReader(VP8BitReader* const br,
+                            const uint8_t* WEBP_BIDI_INDEXABLE const buf,
+                            size_t start, size_t end) {
+  assert(start <= end);
+  VP8BitReaderSetBuffer(br, buf + start, end - start);
+}
+
+// Points the decoders to the current input buffer. If 'rebind' is true, the
+// pointers saved by SaveInputPositions() are rebuilt in the current buffer,
+// which holds the same data without the first 'shift' bytes. The previous
+// buffer is not accessed.
+static void DoRemap(WebPIDecoder* const idec, int rebind, size_t shift) {
   MemBuffer* const mem = &idec->mem;
   const uint8_t* const new_base = mem->buf + mem->start;
+  const InputPositions* const pos = &idec->positions;
+  const uint8_t* WEBP_BIDI_INDEXABLE const bounded_buf =
+      WEBP_UNSAFE_FORGE_BIDI_INDEXABLE(const uint8_t*, mem->buf, mem->buf_size);
   // note: for VP8, setting up idec->io is only really needed at the beginning
   // of the decoding, till partition #0 is complete.
   idec->io.data = new_base;
@@ -128,15 +203,20 @@ static void DoRemap(WebPIDecoder* const idec, ptrdiff_t offset) {
     if (!idec->is_lossless) {
       VP8Decoder* const dec = (VP8Decoder*)idec->dec;
       const uint32_t last_part = dec->num_parts_minus_one;
-      if (offset != 0) {
+      if (rebind) {
         uint32_t p;
         for (p = 0; p <= last_part; ++p) {
-          VP8RemapBitReader(dec->parts + p, offset);
+          if (pos->has_part[p]) {
+            RebaseBitReader(&dec->parts[p], bounded_buf,
+                            pos->part_start[p] - shift,
+                            pos->part_end[p] - shift);
+          }
         }
-        // Remap partition #0 data pointer to new offset, but only in MAP
+        // Remap partition #0 data pointer to the new buffer, but only in MAP
         // mode (in APPEND mode, partition #0 is copied into a fixed memory).
-        if (mem->mode == MEM_MODE_MAP) {
-          VP8RemapBitReader(&dec->br, offset);
+        if (pos->has_br) {
+          RebaseBitReader(&dec->br, bounded_buf, pos->br_start - shift,
+                          pos->br_end - shift);
         }
       }
       {
@@ -146,28 +226,44 @@ static void DoRemap(WebPIDecoder* const idec, ptrdiff_t offset) {
         // parse the partitions). The bitreader is only used meaningfully when
         // there is enough data to begin parsing partition 0.
         if (last_start != NULL) {
-          VP8BitReaderSetBuffer(&dec->parts[last_part], last_start,
-                                mem->buf + mem->end - last_start);
+          const size_t part_size = mem->buf + mem->end - last_start;
+          const uint8_t* WEBP_BIDI_INDEXABLE const bounded_last_start =
+              WEBP_UNSAFE_FORGE_BIDI_INDEXABLE(const uint8_t*, last_start,
+                                               part_size);
+          VP8BitReaderSetBuffer(&dec->parts[last_part], bounded_last_start,
+                                part_size);
         }
       }
-      if (NeedCompressedAlpha(idec)) {
+      // Use the saved state: 'alpha_data' may point to the previous buffer.
+      if (pos->has_alpha) {
         ALPHDecoder* const alph_dec = dec->alph_dec;
-        dec->alpha_data += offset;
+        if (rebind) {
+          dec->alpha_data = bounded_buf + (pos->alpha_start - shift);
+          WEBP_SELF_ASSIGN(dec->alpha_data_size);
+        }
         if (alph_dec != NULL && alph_dec->vp8l_dec != NULL) {
           if (alph_dec->method == ALPHA_LOSSLESS_COMPRESSION) {
             VP8LDecoder* const alph_vp8l_dec = alph_dec->vp8l_dec;
+            size_t data_size;
+            const uint8_t* WEBP_BIDI_INDEXABLE bounded_alpha_data;
+
             assert(dec->alpha_data_size >= ALPHA_HEADER_LEN);
-            VP8LBitReaderSetBuffer(&alph_vp8l_dec->br,
-                                   dec->alpha_data + ALPHA_HEADER_LEN,
-                                   dec->alpha_data_size - ALPHA_HEADER_LEN);
+            data_size = dec->alpha_data_size - ALPHA_HEADER_LEN;
+            bounded_alpha_data = WEBP_UNSAFE_FORGE_BIDI_INDEXABLE(
+                const uint8_t*, dec->alpha_data + ALPHA_HEADER_LEN, data_size);
+            VP8LBitReaderSetBuffer(&alph_vp8l_dec->br, bounded_alpha_data,
+                                   data_size);
           } else {  // alph_dec->method == ALPHA_NO_COMPRESSION
             // Nothing special to do in this case.
           }
         }
       }
-    } else {    // Resize lossless bitreader
+    } else {  // Resize lossless bitreader
       VP8LDecoder* const dec = (VP8LDecoder*)idec->dec;
-      VP8LBitReaderSetBuffer(&dec->br, new_base, MemDataSize(mem));
+      const size_t data_size = MemDataSize(mem);
+      const uint8_t* WEBP_BIDI_INDEXABLE const bounded_new_base =
+          WEBP_UNSAFE_FORGE_BIDI_INDEXABLE(const uint8_t*, new_base, data_size);
+      VP8LBitReaderSetBuffer(&dec->br, bounded_new_base, data_size);
     }
   }
 }
@@ -184,6 +280,8 @@ WEBP_NODISCARD static int AppendToMemBuffer(WebPIDecoder* const idec,
       (mem->buf == NULL) ? NULL : mem->buf + mem->start;
   const uint8_t* const old_base =
       need_compressed_alpha ? dec->alpha_data : old_start;
+  int rebind = 0;
+  size_t shift = 0;  // bytes at the front of the old buffer not copied
   assert(mem->buf != NULL || mem->start == 0);
   assert(mem->mode == MEM_MODE_APPEND);
   if (data_size > MAX_CHUNK_PAYLOAD) {
@@ -191,29 +289,43 @@ WEBP_NODISCARD static int AppendToMemBuffer(WebPIDecoder* const idec,
     // allows for a chunk should be considered a smoke smell.
     return 0;
   }
+  if (idec->state != STATE_WEBP_HEADER &&
+      idec->chunk_size != CHUNK_SIZE_UNKNOWN) {
+    if (data_size > idec->chunk_bytes_left) {
+      data_size = idec->chunk_bytes_left;
+    }
+    idec->chunk_bytes_left -= data_size;
+  }
 
   if (mem->end + data_size > mem->buf_size) {  // Need some free memory
-    const size_t new_mem_start = old_start - old_base;
+    const size_t new_mem_start =
+        need_compressed_alpha ? (size_t)(old_start - old_base) : 0;
     const size_t current_size = MemDataSize(mem) + new_mem_start;
     const uint64_t new_size = (uint64_t)current_size + data_size;
     const uint64_t extra_size = (new_size + CHUNK_SIZE - 1) & ~(CHUNK_SIZE - 1);
     uint8_t* const new_buf =
         (uint8_t*)WebPSafeMalloc(extra_size, sizeof(*new_buf));
     if (new_buf == NULL) return 0;
-    if (old_base != NULL) memcpy(new_buf, old_base, current_size);
+    if (old_base != NULL) {
+      shift = (size_t)(old_base - mem->buf);
+      WEBP_UNSAFE_MEMCPY(new_buf, old_base, current_size);
+    }
     WebPSafeFree(mem->buf);
     mem->buf = new_buf;
     mem->buf_size = (size_t)extra_size;
     mem->start = new_mem_start;
     mem->end = current_size;
+    rebind = 1;
   }
 
   assert(mem->buf != NULL);
-  memcpy(mem->buf + mem->end, data, data_size);
-  mem->end += data_size;
+  if (data_size > 0) {
+    WEBP_UNSAFE_MEMCPY(mem->buf + mem->end, data, data_size);
+    mem->end += data_size;
+  }
   assert(mem->end <= mem->buf_size);
 
-  DoRemap(idec, mem->buf + mem->start - old_start);
+  DoRemap(idec, rebind, shift);
   return 1;
 }
 
@@ -221,26 +333,36 @@ WEBP_NODISCARD static int RemapMemBuffer(WebPIDecoder* const idec,
                                          const uint8_t* const data,
                                          size_t data_size) {
   MemBuffer* const mem = &idec->mem;
-  const uint8_t* const old_buf = mem->buf;
-  const uint8_t* const old_start =
-      (old_buf == NULL) ? NULL : old_buf + mem->start;
-  assert(old_buf != NULL || mem->start == 0);
+  // Do not use the previous 'mem->buf': the caller may have freed it.
+  assert(mem->start <= mem->buf_size);
   assert(mem->mode == MEM_MODE_MAP);
 
   if (data_size < mem->buf_size) return 0;  // can't remap to a shorter buffer!
 
   mem->buf = (uint8_t*)data;
-  mem->end = mem->buf_size = data_size;
+  if (idec->state != STATE_WEBP_HEADER &&
+      idec->chunk_size != CHUNK_SIZE_UNKNOWN) {
+    size_t added = data_size - mem->buf_size;
+    if (added > idec->chunk_bytes_left) {
+      added = idec->chunk_bytes_left;
+    }
+    mem->end += added;
+    idec->chunk_bytes_left -= added;
+  } else {
+    mem->end = data_size;
+  }
+  mem->buf_size = data_size;
 
-  DoRemap(idec, mem->buf + mem->start - old_start);
+  // 'data' holds the same bytes at the same positions as the previous buffer.
+  DoRemap(idec, /*rebind=*/1, /*shift=*/0);
   return 1;
 }
 
 static void InitMemBuffer(MemBuffer* const mem) {
-  mem->mode       = MEM_MODE_NONE;
-  mem->buf        = NULL;
-  mem->buf_size   = 0;
-  mem->part0_buf  = NULL;
+  mem->mode = MEM_MODE_NONE;
+  mem->buf = NULL;
+  mem->buf_size = 0;
+  mem->part0_buf = NULL;
   mem->part0_size = 0;
 }
 
@@ -255,32 +377,104 @@ static void ClearMemBuffer(MemBuffer* const mem) {
 WEBP_NODISCARD static int CheckMemBufferMode(MemBuffer* const mem,
                                              MemBufferMode expected) {
   if (mem->mode == MEM_MODE_NONE) {
-    mem->mode = expected;    // switch to the expected mode
+    mem->mode = expected;  // switch to the expected mode
   } else if (mem->mode != expected) {
-    return 0;         // we mixed the modes => error
+    return 0;  // we mixed the modes => error
   }
-  assert(mem->mode == expected);   // mode is ok
+  assert(mem->mode == expected);  // mode is ok
   return 1;
+}
+
+static VP8StatusCode RestoreFlippedOutput(WebPIDecoder* const idec) {
+  if (idec->output_flipped) {
+    idec->output_flipped = 0;
+    if (idec->external_output != NULL) {
+      idec->params.output = idec->external_output;
+      idec->external_output = NULL;
+      return VP8_STATUS_OK;
+    }
+    return WebPFlipBuffer(idec->params.output);
+  }
+  return VP8_STATUS_OK;
+}
+
+static VP8StatusCode IDecError(WebPIDecoder* const idec, VP8StatusCode error) {
+  if (idec->state == STATE_VP8_DATA) {
+    // Synchronize the thread, clean-up and check for errors.
+    (void)VP8ExitCritical((VP8Decoder*)idec->dec, &idec->io);
+  }
+  (void)RestoreFlippedOutput(idec);
+  idec->state = STATE_ERROR;
+  return error;
+}
+
+// Allocates/validates the output buffer for decoding. When options->flip is
+// set on a caller-provided external WebPDecBuffer (outside the slow-memory
+// path), keep the caller's descriptor unflipped and decode through a flipped
+// view in idec->output so mid-stream pointer, stride, and size replacements
+// are never inverted on restoration.
+static VP8StatusCode AllocateOutputBuffer(WebPIDecoder* const idec) {
+  const VP8Io* const io = &idec->io;
+  const WebPDecParams* const params = &idec->params;
+  WebPDecBuffer* const output = params->output;
+  const int flip = (params->options != NULL && params->options->flip);
+
+  if (flip && idec->final_output == NULL && output != &idec->output &&
+      output->is_external_memory > 0) {
+    WebPDecoderOptions unflipped_options = *params->options;
+    VP8StatusCode status;
+    unflipped_options.flip = 0;
+    status = WebPAllocateDecBuffer(io->width, io->height, &unflipped_options,
+                                   output);
+    if (status != VP8_STATUS_OK) return status;
+    WebPCopyDecBuffer(output, &idec->output);
+    idec->output.is_external_memory = output->is_external_memory;
+    idec->output.private_memory = NULL;
+    status = WebPFlipBuffer(&idec->output);
+    if (status != VP8_STATUS_OK) return status;
+    idec->external_output = output;
+    idec->params.output = &idec->output;
+    idec->output_flipped = 1;
+  } else {
+    const VP8StatusCode status =
+        WebPAllocateDecBuffer(io->width, io->height, params->options, output);
+    if (status != VP8_STATUS_OK) return status;
+    idec->output_flipped = flip;
+  }
+  return VP8_STATUS_OK;
+}
+
+// Re-synchronizes idec->output from a caller-provided external WebPDecBuffer
+// when decoding with options->flip, validating and flipping any replacement
+// plane pointers, strides, or sizes supplied between incremental calls.
+static VP8StatusCode SyncExternalOutput(WebPIDecoder* const idec) {
+  if (idec->external_output != NULL) {
+    WebPDecBuffer updated = idec->output;
+    VP8StatusCode status;
+    updated.u = idec->external_output->u;
+    status = WebPFlipBuffer(&updated);
+    if (status != VP8_STATUS_OK) {
+      return IDecError(idec, status);
+    }
+    idec->output = updated;
+  }
+  return VP8_STATUS_OK;
 }
 
 // To be called last.
 WEBP_NODISCARD static VP8StatusCode FinishDecoding(WebPIDecoder* const idec) {
-  const WebPDecoderOptions* const options = idec->params.options;
   WebPDecBuffer* const output = idec->params.output;
-
-  idec->state = STATE_DONE;
-  if (options != NULL && options->flip) {
-    const VP8StatusCode status = WebPFlipBuffer(output);
-    if (status != VP8_STATUS_OK) return status;
-  }
+  const VP8StatusCode flip_status = RestoreFlippedOutput(idec);
+  if (flip_status != VP8_STATUS_OK) return IDecError(idec, flip_status);
   if (idec->final_output != NULL) {
     const VP8StatusCode status = WebPCopyDecBufferPixels(
         output, idec->final_output);  // do the slow-copy
     WebPFreeDecBuffer(&idec->output);
-    if (status != VP8_STATUS_OK) return status;
+    if (status != VP8_STATUS_OK) return IDecError(idec, status);
     *output = *idec->final_output;
     idec->final_output = NULL;
   }
+  idec->state = STATE_DONE;
   return VP8_STATUS_OK;
 }
 
@@ -303,21 +497,21 @@ static void RestoreContext(const MBContext* context, VP8Decoder* const dec,
 
 //------------------------------------------------------------------------------
 
-static VP8StatusCode IDecError(WebPIDecoder* const idec, VP8StatusCode error) {
-  if (idec->state == STATE_VP8_DATA) {
-    // Synchronize the thread, clean-up and check for errors.
-    (void)VP8ExitCritical((VP8Decoder*)idec->dec, &idec->io);
-  }
-  idec->state = STATE_ERROR;
-  return error;
-}
-
 static void ChangeState(WebPIDecoder* const idec, DecState new_state,
                         size_t consumed_bytes) {
   MemBuffer* const mem = &idec->mem;
   idec->state = new_state;
   mem->start += consumed_bytes;
   assert(mem->start <= mem->end);
+  if (idec->chunk_size != CHUNK_SIZE_UNKNOWN) {
+    const size_t curr_size = MemDataSize(mem);
+    if (curr_size >= idec->chunk_size) {
+      mem->end = mem->start + idec->chunk_size;
+      idec->chunk_bytes_left = 0;
+    } else {
+      idec->chunk_bytes_left = idec->chunk_size - curr_size;
+    }
+  }
   idec->io.data = mem->buf + mem->start;
   idec->io.data_size = MemDataSize(mem);
 }
@@ -330,7 +524,8 @@ static VP8StatusCode DecodeWebPHeaders(WebPIDecoder* const idec) {
   VP8StatusCode status;
   WebPHeaderStructure headers;
 
-  headers.data = data;
+  headers.data =
+      WEBP_UNSAFE_FORGE_BIDI_INDEXABLE(const uint8_t*, data, curr_size);
   headers.data_size = curr_size;
   headers.have_all_data = 0;
   status = WebPParseHeaders(&headers);
@@ -371,10 +566,16 @@ static VP8StatusCode DecodeVP8FrameHeader(WebPIDecoder* const idec) {
 
   if (curr_size < VP8_FRAME_HEADER_SIZE) {
     // Not enough data bytes to extract VP8 Frame Header.
-    return VP8_STATUS_SUSPENDED;
+    return HasMoreData(idec) ? VP8_STATUS_SUSPENDED
+                             : IDecError(idec, VP8_STATUS_BITSTREAM_ERROR);
   }
-  if (!VP8GetInfo(data, curr_size, idec->chunk_size, &width, &height)) {
-    return IDecError(idec, VP8_STATUS_BITSTREAM_ERROR);
+  {
+    const uint8_t* WEBP_BIDI_INDEXABLE const bounded_data =
+        WEBP_UNSAFE_FORGE_BIDI_INDEXABLE(const uint8_t*, data, curr_size);
+    if (!VP8GetInfo(bounded_data, curr_size, idec->chunk_size, &width,
+                    &height)) {
+      return IDecError(idec, VP8_STATUS_BITSTREAM_ERROR);
+    }
   }
 
   bits = data[0] | (data[1] << 8) | (data[2] << 16);
@@ -396,16 +597,18 @@ static VP8StatusCode CopyParts0Data(WebPIDecoder* const idec) {
   assert(mem->part0_buf == NULL);
   // the following is a format limitation, no need for runtime check:
   assert(part_size <= mem->part0_size);
-  if (part_size == 0) {   // can't have zero-size partition #0
-    return VP8_STATUS_BITSTREAM_ERROR;
-  }
   if (mem->mode == MEM_MODE_APPEND) {
-    // We copy and grab ownership of the partition #0 data.
-    uint8_t* const part0_buf = (uint8_t*)WebPSafeMalloc(1ULL, part_size);
+    // We copy and grab ownership of the partition #0 data. Note that
+    // part_size can be 0 when the remaining bits of partition #0 have already
+    // been prefetched into br->value during VP8GetHeaders().
+    uint8_t* WEBP_BIDI_INDEXABLE const part0_buf =
+        (uint8_t*)WebPSafeMalloc(1ULL, (part_size > 0) ? part_size : 1);
     if (part0_buf == NULL) {
       return VP8_STATUS_OUT_OF_MEMORY;
     }
-    memcpy(part0_buf, br->buf, part_size);
+    if (part_size > 0) {
+      WEBP_UNSAFE_MEMCPY(part0_buf, br->buf, part_size);
+    }
     mem->part0_buf = part0_buf;
     VP8BitReaderSetBuffer(br, part0_buf, part_size);
   } else {
@@ -419,32 +622,33 @@ static VP8StatusCode DecodePartition0(WebPIDecoder* const idec) {
   VP8Decoder* const dec = (VP8Decoder*)idec->dec;
   VP8Io* const io = &idec->io;
   const WebPDecParams* const params = &idec->params;
-  WebPDecBuffer* const output = params->output;
 
   // Wait till we have enough data for the whole partition #0
   if (MemDataSize(&idec->mem) < idec->mem.part0_size) {
-    return VP8_STATUS_SUSPENDED;
+    return HasMoreData(idec) ? VP8_STATUS_SUSPENDED
+                             : IDecError(idec, VP8_STATUS_BITSTREAM_ERROR);
   }
 
+  dec->incremental = HasMoreData(idec);
   if (!VP8GetHeaders(dec, io)) {
     const VP8StatusCode status = dec->status;
     if (status == VP8_STATUS_SUSPENDED ||
         status == VP8_STATUS_NOT_ENOUGH_DATA) {
-      // treating NOT_ENOUGH_DATA as SUSPENDED state
-      return VP8_STATUS_SUSPENDED;
+      // treating NOT_ENOUGH_DATA as SUSPENDED state if more data is expected
+      return HasMoreData(idec) ? VP8_STATUS_SUSPENDED
+                               : IDecError(idec, VP8_STATUS_BITSTREAM_ERROR);
     }
     return IDecError(idec, status);
   }
 
   // Allocate/Verify output buffer now
-  dec->status = WebPAllocateDecBuffer(io->width, io->height, params->options,
-                                      output);
+  dec->status = AllocateOutputBuffer(idec);
   if (dec->status != VP8_STATUS_OK) {
     return IDecError(idec, dec->status);
   }
   // This change must be done before calling VP8InitFrame()
-  dec->mt_method = VP8GetThreadMethod(params->options, NULL,
-                                      io->width, io->height);
+  dec->mt_method =
+      VP8GetThreadMethod(params->options, NULL, io->width, io->height);
   VP8InitDithering(params->options, dec);
 
   dec->status = CopyParts0Data(idec);
@@ -454,7 +658,8 @@ static VP8StatusCode DecodePartition0(WebPIDecoder* const idec) {
 
   // Finish setting up the decoding parameters. Will call io->setup().
   if (VP8EnterCritical(dec, io) != VP8_STATUS_OK) {
-    return IDecError(idec, dec->status);
+    return IDecError(
+        idec, (params->status != VP8_STATUS_OK) ? params->status : dec->status);
   }
 
   // Note: past this point, teardown() must always be called
@@ -476,7 +681,9 @@ static VP8StatusCode DecodeRemaining(WebPIDecoder* const idec) {
   if (!dec->ready) {
     return IDecError(idec, VP8_STATUS_BITSTREAM_ERROR);
   }
-  for (; dec->mb_y < dec->mb_h; ++dec->mb_y) {
+  // Like ParseFrame() in vp8_dec.c, stop at the last macroblock row needed by
+  // the crop window: the rows below are never emitted.
+  for (; dec->mb_y < dec->br_mb_y; ++dec->mb_y) {
     if (idec->last_mb_y != dec->mb_y) {
       if (!VP8ParseIntraModeRow(&dec->br, dec)) {
         // note: normally, error shouldn't occur since we already have the whole
@@ -492,9 +699,15 @@ static VP8StatusCode DecodeRemaining(WebPIDecoder* const idec) {
       MBContext context;
       SaveContext(dec, token_br, &context);
       if (!VP8DecodeMB(dec, token_br)) {
-        // We shouldn't fail when MAX_MB data was available
-        if (dec->num_parts_minus_one == 0 &&
-            MemDataSize(&idec->mem) > MAX_MB_SIZE) {
+        // Return an error (instead of suspending) when all bytes of the chunk
+        // have already been received, when a non-last partition (whose full
+        // size is already in memory) runs out, or when more than MAX_MB_SIZE
+        // bytes were available for a single macroblock.
+        if (!HasMoreData(idec) ||
+            (dec->mb_y & dec->num_parts_minus_one) !=
+                dec->num_parts_minus_one ||
+            (dec->num_parts_minus_one == 0 &&
+             MemDataSize(&idec->mem) > MAX_MB_SIZE)) {
           return IDecError(idec, VP8_STATUS_BITSTREAM_ERROR);
         }
         // Synchronize the threads.
@@ -512,17 +725,19 @@ static VP8StatusCode DecodeRemaining(WebPIDecoder* const idec) {
         assert(idec->mem.start <= idec->mem.end);
       }
     }
-    VP8InitScanline(dec);   // Prepare for next scanline
+    VP8InitScanline(dec);  // Prepare for next scanline
 
     // Reconstruct, filter and emit the row.
     if (!VP8ProcessRow(dec, io)) {
-      return IDecError(idec, VP8_STATUS_USER_ABORT);
+      return IDecError(idec, (dec->status != VP8_STATUS_OK)
+                                 ? dec->status
+                                 : VP8_STATUS_USER_ABORT);
     }
   }
   // Synchronize the thread and check for errors.
   if (!VP8ExitCritical(dec, io)) {
     idec->state = STATE_ERROR;  // prevent re-entry in IDecError
-    return IDecError(idec, VP8_STATUS_USER_ABORT);
+    return IDecError(idec, dec->status);
   }
   dec->ready = 0;
   return FinishDecoding(idec);
@@ -539,27 +754,51 @@ static VP8StatusCode ErrorStatusLossless(WebPIDecoder* const idec,
 static VP8StatusCode DecodeVP8LHeader(WebPIDecoder* const idec) {
   VP8Io* const io = &idec->io;
   VP8LDecoder* const dec = (VP8LDecoder*)idec->dec;
-  const WebPDecParams* const params = &idec->params;
-  WebPDecBuffer* const output = params->output;
   size_t curr_size = MemDataSize(&idec->mem);
   assert(idec->is_lossless);
 
   // Wait until there's enough data for decoding header.
-  if (curr_size < (idec->chunk_size >> 3)) {
+  if (idec->chunk_size != CHUNK_SIZE_UNKNOWN &&
+      curr_size < (idec->chunk_size >> 3)) {
+    dec->status = VP8_STATUS_SUSPENDED;
+    return ErrorStatusLossless(idec, dec->status);
+  }
+  // A failed header attempt is retried from scratch, so retrying after every
+  // small append makes the total work quadratic in the header size (a
+  // meta-Huffman header can be most of the file). Wait until the next retry
+  // threshold is reached; no pixel output is possible before the header
+  // completes.
+  if (HasMoreData(idec) && curr_size < idec->vp8l_header_min_size) {
     dec->status = VP8_STATUS_SUSPENDED;
     return ErrorStatusLossless(idec, dec->status);
   }
 
   if (!VP8LDecodeHeader(dec, io)) {
-    if (dec->status == VP8_STATUS_BITSTREAM_ERROR &&
-        curr_size < idec->chunk_size) {
+    if (dec->status == VP8_STATUS_BITSTREAM_ERROR && HasMoreData(idec)) {
+      if (idec->chunk_size != CHUNK_SIZE_UNKNOWN) {
+        // Back off geometrically (1.5x) until the full chunk arrives.
+        const size_t remaining =
+            (idec->chunk_size > curr_size) ? (idec->chunk_size - curr_size) : 0;
+        const size_t growth = (curr_size >> 1) + 1;
+        size_t next_min_size =
+            (growth >= remaining) ? idec->chunk_size : (curr_size + growth);
+        if (dec->min_header_size > next_min_size) {
+          next_min_size = (dec->min_header_size < idec->chunk_size)
+                              ? dec->min_header_size
+                              : idec->chunk_size;
+        }
+        idec->vp8l_header_min_size = next_min_size;
+      } else if (dec->min_header_size > idec->vp8l_header_min_size) {
+        // For raw streams with unknown chunk size, only skip up to a provably
+        // sound lower bound so we never stall waiting for bytes past EOF.
+        idec->vp8l_header_min_size = dec->min_header_size;
+      }
       dec->status = VP8_STATUS_SUSPENDED;
     }
     return ErrorStatusLossless(idec, dec->status);
   }
   // Allocate/verify output buffer now.
-  dec->status = WebPAllocateDecBuffer(io->width, io->height, params->options,
-                                      output);
+  dec->status = AllocateOutputBuffer(idec);
   if (dec->status != VP8_STATUS_OK) {
     return IDecError(idec, dec->status);
   }
@@ -570,11 +809,10 @@ static VP8StatusCode DecodeVP8LHeader(WebPIDecoder* const idec) {
 
 static VP8StatusCode DecodeVP8LData(WebPIDecoder* const idec) {
   VP8LDecoder* const dec = (VP8LDecoder*)idec->dec;
-  const size_t curr_size = MemDataSize(&idec->mem);
   assert(idec->is_lossless);
 
   // Switch to incremental decoding if we don't have all the bytes available.
-  dec->incremental = (curr_size < idec->chunk_size);
+  dec->incremental = HasMoreData(idec);
 
   if (!VP8LDecodeImage(dec)) {
     return ErrorStatusLossless(idec, dec->status);
@@ -584,7 +822,7 @@ static VP8StatusCode DecodeVP8LData(WebPIDecoder* const idec) {
                                                : FinishDecoding(idec);
 }
 
-  // Main decoding loop
+// Main decoding loop
 static VP8StatusCode IDecode(WebPIDecoder* idec) {
   VP8StatusCode status = VP8_STATUS_SUSPENDED;
 
@@ -592,7 +830,11 @@ static VP8StatusCode IDecode(WebPIDecoder* idec) {
     status = DecodeWebPHeaders(idec);
   } else {
     if (idec->dec == NULL) {
-      return VP8_STATUS_SUSPENDED;    // can't continue if we have no decoder.
+      return VP8_STATUS_SUSPENDED;  // can't continue if we have no decoder.
+    }
+    {
+      const VP8StatusCode sync_status = SyncExternalOutput(idec);
+      if (sync_status != VP8_STATUS_OK) return sync_status;
     }
   }
   if (idec->state == STATE_VP8_HEADER) {
@@ -662,8 +904,8 @@ WebPIDecoder* WebPINewDecoder(WebPDecBuffer* output_buffer) {
   return NewDecoder(output_buffer, NULL);
 }
 
-WebPIDecoder* WebPIDecode(const uint8_t* data, size_t data_size,
-                          WebPDecoderConfig* config) {
+WebPIDecoder* WebPIDecode(const uint8_t* WEBP_COUNTED_BY(data_size) data,
+                          size_t data_size, WebPDecoderConfig* config) {
   WebPIDecoder* idec;
   WebPBitstreamFeatures tmp_features;
   WebPBitstreamFeatures* const features =
@@ -704,6 +946,7 @@ void WebPIDelete(WebPIDecoder* idec) {
       VP8LDelete((VP8LDecoder*)idec->dec);
     }
   }
+  (void)RestoreFlippedOutput(idec);
   ClearMemBuffer(&idec->mem);
   WebPFreeDecBuffer(&idec->output);
   WebPSafeFree(idec);
@@ -712,18 +955,21 @@ void WebPIDelete(WebPIDecoder* idec) {
 //------------------------------------------------------------------------------
 // Wrapper toward WebPINewDecoder
 
-WebPIDecoder* WebPINewRGB(WEBP_CSP_MODE csp, uint8_t* output_buffer,
+WebPIDecoder* WebPINewRGB(WEBP_CSP_MODE csp,
+                          uint8_t* WEBP_COUNTED_BY(output_buffer_size)
+                              output_buffer,
                           size_t output_buffer_size, int output_stride) {
   const int is_external_memory = (output_buffer != NULL) ? 1 : 0;
   WebPIDecoder* idec;
 
   if (csp >= MODE_YUV) return NULL;
-  if (is_external_memory == 0) {    // Overwrite parameters to sane values.
+  if (is_external_memory == 0) {  // Overwrite parameters to sane values.
+    output_buffer = NULL;
     output_buffer_size = 0;
     output_stride = 0;
   } else {  // A buffer was passed. Validate the other params.
     if (output_stride == 0 || output_buffer_size == 0) {
-      return NULL;   // invalid parameter.
+      return NULL;  // invalid parameter.
     }
   }
   idec = WebPINewDecoder(NULL);
@@ -736,18 +982,27 @@ WebPIDecoder* WebPINewRGB(WEBP_CSP_MODE csp, uint8_t* output_buffer,
   return idec;
 }
 
-WebPIDecoder* WebPINewYUVA(uint8_t* luma, size_t luma_size, int luma_stride,
-                           uint8_t* u, size_t u_size, int u_stride,
-                           uint8_t* v, size_t v_size, int v_stride,
-                           uint8_t* a, size_t a_size, int a_stride) {
+WebPIDecoder* WebPINewYUVA(uint8_t* WEBP_COUNTED_BY(luma_size) luma,
+                           size_t luma_size, int luma_stride,
+                           uint8_t* WEBP_COUNTED_BY(u_size) u, size_t u_size,
+                           int u_stride, uint8_t* WEBP_COUNTED_BY(v_size) v,
+                           size_t v_size, int v_stride,
+                           uint8_t* WEBP_COUNTED_BY(a_size) a, size_t a_size,
+                           int a_stride) {
   const int is_external_memory = (luma != NULL) ? 1 : 0;
   WebPIDecoder* idec;
   WEBP_CSP_MODE colorspace;
 
-  if (is_external_memory == 0) {    // Overwrite parameters to sane values.
-    luma_size = u_size = v_size = a_size = 0;
+  if (is_external_memory == 0) {  // Overwrite parameters to sane values.
+    luma = NULL;
+    luma_size = 0;
+    u = NULL;
+    u_size = 0;
+    v = NULL;
+    v_size = 0;
+    a = NULL;
+    a_size = 0;
     luma_stride = u_stride = v_stride = a_stride = 0;
-    u = v = a = NULL;
     colorspace = MODE_YUVA;
   } else {  // A luma buffer was passed. Validate the other parameters.
     if (u == NULL || v == NULL) return NULL;
@@ -779,13 +1034,13 @@ WebPIDecoder* WebPINewYUVA(uint8_t* luma, size_t luma_size, int luma_stride,
   return idec;
 }
 
-WebPIDecoder* WebPINewYUV(uint8_t* luma, size_t luma_size, int luma_stride,
-                          uint8_t* u, size_t u_size, int u_stride,
-                          uint8_t* v, size_t v_size, int v_stride) {
-  return WebPINewYUVA(luma, luma_size, luma_stride,
-                      u, u_size, u_stride,
-                      v, v_size, v_stride,
-                      NULL, 0, 0);
+WebPIDecoder* WebPINewYUV(uint8_t* WEBP_COUNTED_BY(luma_size) luma,
+                          size_t luma_size, int luma_stride,
+                          uint8_t* WEBP_COUNTED_BY(u_size) u, size_t u_size,
+                          int u_stride, uint8_t* WEBP_COUNTED_BY(v_size) v,
+                          size_t v_size, int v_stride) {
+  return WebPINewYUVA(luma, luma_size, luma_stride, u, u_size, u_stride, v,
+                      v_size, v_stride, NULL, 0, 0);
 }
 
 //------------------------------------------------------------------------------
@@ -802,7 +1057,8 @@ static VP8StatusCode IDecCheckStatus(const WebPIDecoder* const idec) {
 }
 
 VP8StatusCode WebPIAppend(WebPIDecoder* idec,
-                          const uint8_t* data, size_t data_size) {
+                          const uint8_t* WEBP_COUNTED_BY(data_size) data,
+                          size_t data_size) {
   VP8StatusCode status;
   if (idec == NULL || data == NULL) {
     return VP8_STATUS_INVALID_PARAM;
@@ -819,11 +1075,16 @@ VP8StatusCode WebPIAppend(WebPIDecoder* idec,
   if (!AppendToMemBuffer(idec, data, data_size)) {
     return VP8_STATUS_OUT_OF_MEMORY;
   }
-  return IDecode(idec);
+  status = IDecode(idec);
+  if (status == VP8_STATUS_SUSPENDED) {
+    SaveInputPositions(idec);
+  }
+  return status;
 }
 
 VP8StatusCode WebPIUpdate(WebPIDecoder* idec,
-                          const uint8_t* data, size_t data_size) {
+                          const uint8_t* WEBP_COUNTED_BY(data_size) data,
+                          size_t data_size) {
   VP8StatusCode status;
   if (idec == NULL || data == NULL) {
     return VP8_STATUS_INVALID_PARAM;
@@ -840,27 +1101,32 @@ VP8StatusCode WebPIUpdate(WebPIDecoder* idec,
   if (!RemapMemBuffer(idec, data, data_size)) {
     return VP8_STATUS_INVALID_PARAM;
   }
-  return IDecode(idec);
+  status = IDecode(idec);
+  if (status == VP8_STATUS_SUSPENDED) {
+    SaveInputPositions(idec);
+  }
+  return status;
 }
 
 //------------------------------------------------------------------------------
 
-static const WebPDecBuffer* GetOutputBuffer(const WebPIDecoder* const idec) {
+WEBP_NODISCARD static const WebPDecBuffer* GetOutputBuffer(
+    const WebPIDecoder* const idec) {
   if (idec == NULL || idec->dec == NULL) {
     return NULL;
   }
-  if (idec->state <= STATE_VP8_PARTS0) {
+  if (idec->state <= STATE_VP8_PARTS0 || idec->state == STATE_VP8L_HEADER ||
+      idec->state == STATE_ERROR) {
     return NULL;
   }
   if (idec->final_output != NULL) {
-    return NULL;   // not yet slow-copied
+    return NULL;  // not yet slow-copied
   }
   return idec->params.output;
 }
 
-const WebPDecBuffer* WebPIDecodedArea(const WebPIDecoder* idec,
-                                      int* left, int* top,
-                                      int* width, int* height) {
+const WebPDecBuffer* WebPIDecodedArea(const WebPIDecoder* idec, int* left,
+                                      int* top, int* width, int* height) {
   const WebPDecBuffer* const src = GetOutputBuffer(idec);
   if (left != NULL) *left = 0;
   if (top != NULL) *top = 0;
@@ -913,10 +1179,8 @@ WEBP_NODISCARD uint8_t* WebPIDecGetYUVA(const WebPIDecoder* idec, int* last_y,
   return src->u.YUVA.y;
 }
 
-int WebPISetIOHooks(WebPIDecoder* const idec,
-                    VP8IoPutHook put,
-                    VP8IoSetupHook setup,
-                    VP8IoTeardownHook teardown,
+int WebPISetIOHooks(WebPIDecoder* const idec, VP8IoPutHook put,
+                    VP8IoSetupHook setup, VP8IoTeardownHook teardown,
                     void* user_data) {
   if (idec == NULL || idec->state > STATE_WEBP_HEADER) {
     return 0;

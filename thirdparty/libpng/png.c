@@ -13,7 +13,7 @@
 #include "pngpriv.h"
 
 /* Generate a compiler error if there is an old png.h in the search path. */
-typedef png_libpng_version_1_6_59 Your_png_h_is_not_version_1_6_59;
+typedef png_libpng_version_1_6_60_git Your_png_h_is_not_version_1_6_60_git;
 
 /* Sanity check the chunks definitions - PNG_KNOWN_CHUNKS from pngpriv.h and the
  * corresponding macro definitions.  This causes a compile time failure if
@@ -820,7 +820,7 @@ png_get_copyright(png_const_structrp png_ptr)
    return PNG_STRING_COPYRIGHT
 #else
    return PNG_STRING_NEWLINE \
-      "libpng version 1.6.59" PNG_STRING_NEWLINE \
+      "libpng version 1.6.60.git" PNG_STRING_NEWLINE \
       "Copyright (c) 2018-2026 Cosmin Truta" PNG_STRING_NEWLINE \
       "Copyright (c) 1998-2002,2004,2006-2018 Glenn Randers-Pehrson" \
       PNG_STRING_NEWLINE \
@@ -2836,7 +2836,7 @@ png_muldiv(png_fixed_point_p res, png_fixed_point a, png_int_32 times,
              * required shift is 31.
              */
             int bitshift = 32;
-            png_fixed_point result = 0; /* NOTE: signed */
+            png_uint_32 result = 0; /* NOTE: unsigned, may need 32 bits */
 
             while (--bitshift >= 0)
             {
@@ -2851,26 +2851,42 @@ png_muldiv(png_fixed_point_p res, png_fixed_point a, png_int_32 times,
                if (s32 > d32)
                {
                   if (s00 < d00) --s32; /* carry */
-                  s32 -= d32, s00 -= d00, result += 1<<bitshift;
+                  s32 -= d32, s00 -= d00;
+                  result += (png_uint_32)1 << bitshift;
                }
 
                else
+               {
                   if (s32 == d32 && s00 >= d00)
-                     s32 = 0, s00 -= d00, result += 1<<bitshift;
+                  {
+                     s32 = 0, s00 -= d00;
+                     result += (png_uint_32)1 << bitshift;
+                  }
+               }
             }
 
-            /* Handle the rounding. */
-            if (s00 >= (D >> 1))
+            /* Round to nearest, with ties away from zero, without wrapping
+             * the result to zero.
+             * The remainder s00 is less than D, so (D - s00) cannot wrap.
+             * The test (s00 >= D - s00) is equivalent to (2 * s00 >= D).
+             */
+            if (s00 >= D - s00 && result < 0xffffffffU)
                ++result;
 
-            if (negative != 0)
-               result = -result;
-
             /* Check for overflow. */
-            if ((negative != 0 && result <= 0) ||
-                (negative == 0 && result >= 0))
+            if (result <= 0x7fffffffU)
             {
-               *res = result;
+               *res = (png_fixed_point)result;
+
+               if (negative != 0)
+                  *res = -*res;
+
+               return 1;
+            }
+
+            else if (negative != 0 && result == 0x80000000U)
+            {
+               *res = -0x7fffffff - 1;
                return 1;
             }
          }

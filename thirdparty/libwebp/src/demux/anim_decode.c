@@ -24,6 +24,8 @@
 #include "src/webp/mux_types.h"
 #include "src/webp/types.h"
 
+WEBP_ASSUME_UNSAFE_INDEXABLE_ABI
+
 #define NUM_CHANNELS 4
 
 // Channel extraction from a uint32_t representation of a uint8_t RGBA/BGRA
@@ -41,19 +43,32 @@ static void BlendPixelRowPremult(uint32_t* const src, const uint32_t* const dst,
                                  int num_pixels);
 
 struct WebPAnimDecoder {
-  WebPDemuxer* demux;              // Demuxer created from given WebP bitstream.
-  WebPDecoderConfig config;        // Decoder config.
+  WebPDemuxer* demux;        // Demuxer created from given WebP bitstream.
+  WebPDecoderConfig config;  // Decoder config.
   // Note: we use a pointer to a function blending multiple pixels at a time to
   // allow possible inlining of per-pixel blending function.
-  BlendRowFunc blend_func;         // Pointer to the chose blend row function.
-  WebPAnimInfo info;               // Global info about the animation.
-  uint8_t* curr_frame;             // Current canvas (not disposed).
-  uint8_t* prev_frame_disposed;    // Previous canvas (properly disposed).
-  int prev_frame_timestamp;        // Previous frame timestamp (milliseconds).
-  WebPIterator prev_iter;          // Iterator object for previous frame.
-  int prev_frame_was_keyframe;     // True if previous frame was a keyframe.
-  int next_frame;                  // Index of the next frame to be decoded
-                                   // (starting from 1).
+  BlendRowFunc blend_func;          // Pointer to the chose blend row function.
+  WebPAnimInfo info;                // Global info about the animation.
+  uint8_t* curr_frame;              // Current canvas (not disposed).
+  uint8_t* prev_frame_disposed;     // Saved pixels under current frame rect
+                                    // for alpha blending.
+  size_t prev_frame_disposed_size;  // Byte capacity of prev_frame_disposed.
+  int prev_frame_timestamp;         // Previous frame timestamp (milliseconds).
+  WebPIterator prev_iter;           // Iterator object for previous frame.
+  int prev_frame_was_keyframe;      // True if previous frame was a keyframe.
+  int next_frame;                   // Index of the next frame to be decoded
+                                    // (starting from 1).
+  int dirty_x;                      // Bounding box of modified pixels in
+  int dirty_y;                      // curr_frame.
+  int dirty_width;
+  int dirty_height;
+  int dirty_start_frame;      // First frame contributing to the dirty region
+                              // (0 if curr_frame is clean).
+  int dirty_end_frame;        // Last frame contributing to the dirty region.
+  uint64_t dirty_frame_area;  // Sum of non-DISPOSE_BACKGROUND frame areas in
+                              // [dirty_start_frame, dirty_end_frame].
+  uint64_t dirty_end_dispose_area;  // Area of dirty_end_frame if it uses
+                                    // WEBP_MUX_DISPOSE_BACKGROUND (else 0).
 };
 
 static void DefaultDecoderOptions(WebPAnimDecoderOptions* const dec_options) {
@@ -79,8 +94,8 @@ WEBP_NODISCARD static int ApplyDecoderOptions(
   assert(dec_options != NULL);
 
   mode = dec_options->color_mode;
-  if (mode != MODE_RGBA && mode != MODE_BGRA &&
-      mode != MODE_rgbA && mode != MODE_bgrA) {
+  if (mode != MODE_RGBA && mode != MODE_BGRA && mode != MODE_rgbA &&
+      mode != MODE_bgrA) {
     return 0;
   }
   dec->blend_func = (mode == MODE_RGBA || mode == MODE_BGRA)
@@ -138,14 +153,11 @@ WebPAnimDecoder* WebPAnimDecoderNewInternal(
   dec->curr_frame = (uint8_t*)WebPSafeCalloc(
       dec->info.canvas_width * NUM_CHANNELS, dec->info.canvas_height);
   if (dec->curr_frame == NULL) goto Error;
-  dec->prev_frame_disposed = (uint8_t*)WebPSafeCalloc(
-      dec->info.canvas_width * NUM_CHANNELS, dec->info.canvas_height);
-  if (dec->prev_frame_disposed == NULL) goto Error;
 
   WebPAnimDecoderReset(dec);
   return dec;
 
- Error:
+Error:
   WebPAnimDecoderDelete(dec);
   return NULL;
 }
@@ -162,48 +174,117 @@ static int IsFullFrame(int width, int height, int canvas_width,
   return (width == canvas_width && height == canvas_height);
 }
 
-// Clear the canvas to transparent.
-WEBP_NODISCARD static int ZeroFillCanvas(uint8_t* buf, uint32_t canvas_width,
-                                         uint32_t canvas_height) {
-  const uint64_t size =
-      (uint64_t)canvas_width * canvas_height * NUM_CHANNELS * sizeof(*buf);
-  if (!CheckSizeOverflow(size)) return 0;
-  memset(buf, 0, (size_t)size);
-  return 1;
-}
-
 // Clear given frame rectangle to transparent.
 static void ZeroFillFrameRect(uint8_t* buf, int buf_stride, int x_offset,
                               int y_offset, int width, int height) {
-  int j;
+  const uint32_t x = (uint32_t)x_offset * NUM_CHANNELS;  // 26 bits
+  const uint64_t y = (uint64_t)y_offset * buf_stride;
+  if (width <= 0 || height <= 0) return;
   assert(width * NUM_CHANNELS <= buf_stride);
-  buf += y_offset * buf_stride + x_offset * NUM_CHANNELS;
-  for (j = 0; j < height; ++j) {
-    memset(buf, 0, width * NUM_CHANNELS);
+  buf += y + x;
+  while (1) {
+    WEBP_UNSAFE_MEMSET(buf, 0, width * NUM_CHANNELS);
+    if (--height == 0) break;
     buf += buf_stride;
   }
 }
 
-// Copy width * height pixels from 'src' to 'dst'.
-WEBP_NODISCARD static int CopyCanvas(const uint8_t* src, uint8_t* dst,
-                                     uint32_t width, uint32_t height) {
-  const uint64_t size = (uint64_t)width * height * NUM_CHANNELS;
-  if (!CheckSizeOverflow(size)) return 0;
+// Copy given frame rectangle from 'src' (stride 'src_stride') into packed
+// 'dst'.
+static void CopyFromCanvasRect(const uint8_t* src, int src_stride, uint8_t* dst,
+                               int x_offset, int y_offset, int width,
+                               int height) {
+  const uint32_t x = (uint32_t)x_offset * NUM_CHANNELS;  // 26 bits
+  const uint64_t y = (uint64_t)y_offset * src_stride;
+  const int dst_stride = width * NUM_CHANNELS;
+  if (width <= 0 || height <= 0) return;
+  assert(dst_stride <= src_stride);
   assert(src != NULL && dst != NULL);
-  memcpy(dst, src, (size_t)size);
-  return 1;
+  src += y + x;
+  while (1) {
+    WEBP_UNSAFE_MEMCPY(dst, src, dst_stride);
+    if (--height == 0) break;
+    src += src_stride;
+    dst += dst_stride;
+  }
+}
+
+// Expand the dirty rectangle in 'dec' to include the given rectangle.
+static void MergeDirtyRect(WebPAnimDecoder* const dec, int x_offset,
+                           int y_offset, int width, int height) {
+  if (dec->dirty_width == 0 || dec->dirty_height == 0) {
+    dec->dirty_x = x_offset;
+    dec->dirty_y = y_offset;
+    dec->dirty_width = width;
+    dec->dirty_height = height;
+  } else {
+    const int max_x = dec->dirty_x + dec->dirty_width;
+    const int max_y = dec->dirty_y + dec->dirty_height;
+    const int iter_max_x = x_offset + width;
+    const int iter_max_y = y_offset + height;
+    if (x_offset < dec->dirty_x) dec->dirty_x = x_offset;
+    if (y_offset < dec->dirty_y) dec->dirty_y = y_offset;
+    dec->dirty_width =
+        ((iter_max_x > max_x) ? iter_max_x : max_x) - dec->dirty_x;
+    dec->dirty_height =
+        ((iter_max_y > max_y) ? iter_max_y : max_y) - dec->dirty_y;
+  }
+}
+
+// Clear modified pixels in 'dec->curr_frame' to transparent.
+// Uses the dirty bounding box when it is no more expensive than walking the
+// contributing frames in the demuxer and clearing each remaining dirty
+// rectangle individually, so sparse frames across a large canvas do not trigger
+// a full-canvas clear on reset.
+static void ClearDirtyCanvas(WebPAnimDecoder* const dec) {
+  const uint32_t width = dec->info.canvas_width;
+  const uint64_t bbox_area = (uint64_t)dec->dirty_width * dec->dirty_height;
+  uint64_t num_dirty_frames;
+  if (dec->dirty_start_frame == 0 || bbox_area == 0) return;
+  // WebPDemuxGetFrame / WebPDemuxNextFrame are O(1) via the demuxer's frame
+  // index, so walking [dirty_start_frame, dirty_end_frame] is linear in count.
+  num_dirty_frames =
+      (uint64_t)(dec->dirty_end_frame - dec->dirty_start_frame) + 1;
+  if (dec->dirty_start_frame == dec->dirty_end_frame ||
+      bbox_area <= dec->dirty_frame_area + dec->dirty_end_dispose_area +
+                       num_dirty_frames) {
+    ZeroFillFrameRect(dec->curr_frame, width * NUM_CHANNELS, dec->dirty_x,
+                      dec->dirty_y, dec->dirty_width, dec->dirty_height);
+  } else {
+    WebPIterator dirty_iter;
+    int cleared = 0;
+    if (WebPDemuxGetFrame(dec->demux, dec->dirty_start_frame, &dirty_iter)) {
+      do {
+        if (dirty_iter.frame_num == dec->dirty_end_frame ||
+            dirty_iter.dispose_method != WEBP_MUX_DISPOSE_BACKGROUND) {
+          ZeroFillFrameRect(dec->curr_frame, width * NUM_CHANNELS,
+                            dirty_iter.x_offset, dirty_iter.y_offset,
+                            dirty_iter.width, dirty_iter.height);
+        }
+        if (dirty_iter.frame_num == dec->dirty_end_frame) {
+          cleared = 1;
+          break;
+        }
+      } while (WebPDemuxNextFrame(&dirty_iter));
+      WebPDemuxReleaseIterator(&dirty_iter);
+    }
+    if (!cleared) {
+      ZeroFillFrameRect(dec->curr_frame, width * NUM_CHANNELS, dec->dirty_x,
+                        dec->dirty_y, dec->dirty_width, dec->dirty_height);
+    }
+  }
 }
 
 // Returns true if the current frame is a key-frame.
 static int IsKeyFrame(const WebPIterator* const curr,
                       const WebPIterator* const prev,
-                      int prev_frame_was_key_frame,
-                      int canvas_width, int canvas_height) {
+                      int prev_frame_was_key_frame, int canvas_width,
+                      int canvas_height) {
   if (curr->frame_num == 1) {
     return 1;
   } else if ((!curr->has_alpha || curr->blend_method == WEBP_MUX_NO_BLEND) &&
-             IsFullFrame(curr->width, curr->height,
-                         canvas_width, canvas_height)) {
+             IsFullFrame(curr->width, curr->height, canvas_width,
+                         canvas_height)) {
     return 1;
   } else {
     return (prev->dispose_method == WEBP_MUX_DISPOSE_BACKGROUND) &&
@@ -213,12 +294,11 @@ static int IsKeyFrame(const WebPIterator* const curr,
   }
 }
 
-
 // Blend a single channel of 'src' over 'dst', given their alpha channel values.
 // 'src' and 'dst' are assumed to be NOT pre-multiplied by alpha.
-static uint8_t BlendChannelNonPremult(uint32_t src, uint8_t src_a,
-                                      uint32_t dst, uint8_t dst_a,
-                                      uint32_t scale, int shift) {
+static uint8_t BlendChannelNonPremult(uint32_t src, uint8_t src_a, uint32_t dst,
+                                      uint8_t dst_a, uint32_t scale,
+                                      int shift) {
   const uint8_t src_channel = (src >> shift) & 0xff;
   const uint8_t dst_channel = (dst >> shift) & 0xff;
   const uint32_t blend_unscaled = src_channel * src_a + dst_channel * dst_a;
@@ -328,8 +408,8 @@ static void FindBlendRangeAtRow(const WebPIterator* const src,
   }
 }
 
-int WebPAnimDecoderGetNext(WebPAnimDecoder* dec,
-                           uint8_t** buf_ptr, int* timestamp_ptr) {
+int WebPAnimDecoderGetNext(WebPAnimDecoder* dec, uint8_t** buf_ptr,
+                           int* timestamp_ptr) {
   WebPIterator iter;
   uint32_t width;
   uint32_t height;
@@ -348,19 +428,65 @@ int WebPAnimDecoderGetNext(WebPAnimDecoder* dec,
   if (!WebPDemuxGetFrame(dec->demux, dec->next_frame, &iter)) {
     return 0;
   }
-  timestamp = dec->prev_frame_timestamp + iter.duration;
+  timestamp = (int)((uint32_t)dec->prev_frame_timestamp + iter.duration);
 
   // Initialize.
   is_key_frame = IsKeyFrame(&iter, &dec->prev_iter,
                             dec->prev_frame_was_keyframe, width, height);
   if (is_key_frame) {
-    if (!ZeroFillCanvas(dec->curr_frame, width, height)) {
-      goto Error;
+    const uint64_t frame_area = (uint64_t)iter.width * iter.height;
+    if (!IsFullFrame(iter.width, iter.height, width, height)) {
+      ClearDirtyCanvas(dec);
+    }
+    dec->dirty_x = iter.x_offset;
+    dec->dirty_y = iter.y_offset;
+    dec->dirty_width = iter.width;
+    dec->dirty_height = iter.height;
+    dec->dirty_start_frame = iter.frame_num;
+    dec->dirty_end_frame = iter.frame_num;
+    if (iter.dispose_method == WEBP_MUX_DISPOSE_BACKGROUND) {
+      dec->dirty_frame_area = 0;
+      dec->dirty_end_dispose_area = frame_area;
+    } else {
+      dec->dirty_frame_area = frame_area;
+      dec->dirty_end_dispose_area = 0;
     }
   } else {
-    if (!CopyCanvas(dec->prev_frame_disposed, dec->curr_frame,
-                    width, height)) {
-      goto Error;
+    if (dec->prev_iter.dispose_method == WEBP_MUX_DISPOSE_BACKGROUND) {
+      ZeroFillFrameRect(dec->curr_frame, width * NUM_CHANNELS,
+                        dec->prev_iter.x_offset, dec->prev_iter.y_offset,
+                        dec->prev_iter.width, dec->prev_iter.height);
+    }
+    if (iter.blend_method == WEBP_MUX_BLEND) {
+      const uint64_t needed_size =
+          (uint64_t)iter.width * iter.height * NUM_CHANNELS;
+      if ((size_t)needed_size != needed_size) goto Error;
+      if (needed_size > dec->prev_frame_disposed_size) {
+        WebPSafeFree(dec->prev_frame_disposed);
+        dec->prev_frame_disposed = NULL;
+        dec->prev_frame_disposed_size = 0;
+        dec->prev_frame_disposed =
+            (uint8_t*)WebPSafeMalloc(1ULL, (size_t)needed_size);
+        if (dec->prev_frame_disposed == NULL) goto Error;
+        dec->prev_frame_disposed_size = (size_t)needed_size;
+      }
+      CopyFromCanvasRect(dec->curr_frame, width * NUM_CHANNELS,
+                         dec->prev_frame_disposed, iter.x_offset, iter.y_offset,
+                         iter.width, iter.height);
+    }
+    MergeDirtyRect(dec, iter.x_offset, iter.y_offset, iter.width, iter.height);
+    if (iter.frame_num > dec->dirty_end_frame) {
+      const uint64_t frame_area = (uint64_t)iter.width * iter.height;
+      dec->dirty_end_frame = iter.frame_num;
+      if (iter.dispose_method == WEBP_MUX_DISPOSE_BACKGROUND) {
+        dec->dirty_end_dispose_area = frame_area;
+      } else {
+        const uint64_t canvas_area = (uint64_t)width * height;
+        dec->dirty_end_dispose_area = 0;
+        if (dec->dirty_frame_area < canvas_area) {
+          dec->dirty_frame_area += frame_area;
+        }
+      }
     }
   }
 
@@ -371,7 +497,10 @@ int WebPAnimDecoderGetNext(WebPAnimDecoder* dec,
     const uint32_t stride = width * NUM_CHANNELS;  // at most 25 + 2 bits
     const uint64_t out_offset = (uint64_t)iter.y_offset * stride +
                                 (uint64_t)iter.x_offset * NUM_CHANNELS;  // 53b
-    const uint64_t size = (uint64_t)iter.height * stride;  // at most 25 + 27b
+    const uint64_t size = (iter.height > 0)
+                              ? (uint64_t)(iter.height - 1) * stride +
+                                    (uint64_t)iter.width * NUM_CHANNELS
+                              : 0;
     WebPDecoderConfig* const config = &dec->config;
     WebPRGBABuffer* const buf = &config->output.u.RGBA;
     if ((size_t)size != size) goto Error;
@@ -379,7 +508,9 @@ int WebPAnimDecoderGetNext(WebPAnimDecoder* dec,
     buf->size = (size_t)size;
     buf->rgba = dec->curr_frame + out_offset;
 
-    if (WebPDecode(in, in_size, config) != VP8_STATUS_OK) {
+    if (WebPDecode(
+            WEBP_UNSAFE_FORGE_BIDI_INDEXABLE(const uint8_t*, in, in_size),
+            in_size, config) != VP8_STATUS_OK) {
       goto Error;
     }
   }
@@ -394,10 +525,11 @@ int WebPAnimDecoderGetNext(WebPAnimDecoder* dec,
       int y;
       // Blend transparent pixels with pixels in previous canvas.
       for (y = 0; y < iter.height; ++y) {
-        const size_t offset =
-            (iter.y_offset + y) * width + iter.x_offset;
-        blend_row((uint32_t*)dec->curr_frame + offset,
-                  (uint32_t*)dec->prev_frame_disposed + offset, iter.width);
+        const size_t dst_offset =
+            (size_t)(iter.y_offset + y) * width + iter.x_offset;
+        const size_t src_offset = (size_t)y * iter.width;
+        blend_row((uint32_t*)dec->curr_frame + dst_offset,
+                  (uint32_t*)dec->prev_frame_disposed + src_offset, iter.width);
       }
     } else {
       int y;
@@ -412,14 +544,18 @@ int WebPAnimDecoderGetNext(WebPAnimDecoder* dec,
         FindBlendRangeAtRow(&iter, &dec->prev_iter, canvas_y, &left1, &width1,
                             &left2, &width2);
         if (width1 > 0) {
-          const size_t offset1 = canvas_y * width + left1;
-          blend_row((uint32_t*)dec->curr_frame + offset1,
-                    (uint32_t*)dec->prev_frame_disposed + offset1, width1);
+          const size_t dst_offset1 = (size_t)canvas_y * width + left1;
+          const size_t src_offset1 =
+              (size_t)y * iter.width + (left1 - iter.x_offset);
+          blend_row((uint32_t*)dec->curr_frame + dst_offset1,
+                    (uint32_t*)dec->prev_frame_disposed + src_offset1, width1);
         }
         if (width2 > 0) {
-          const size_t offset2 = canvas_y * width + left2;
-          blend_row((uint32_t*)dec->curr_frame + offset2,
-                    (uint32_t*)dec->prev_frame_disposed + offset2, width2);
+          const size_t dst_offset2 = (size_t)canvas_y * width + left2;
+          const size_t src_offset2 =
+              (size_t)y * iter.width + (left2 - iter.x_offset);
+          blend_row((uint32_t*)dec->curr_frame + dst_offset2,
+                    (uint32_t*)dec->prev_frame_disposed + src_offset2, width2);
         }
       }
     }
@@ -430,14 +566,6 @@ int WebPAnimDecoderGetNext(WebPAnimDecoder* dec,
   WebPDemuxReleaseIterator(&dec->prev_iter);
   dec->prev_iter = iter;
   dec->prev_frame_was_keyframe = is_key_frame;
-  if (!CopyCanvas(dec->curr_frame, dec->prev_frame_disposed, width, height)) {
-    goto Error;
-  }
-  if (dec->prev_iter.dispose_method == WEBP_MUX_DISPOSE_BACKGROUND) {
-    ZeroFillFrameRect(dec->prev_frame_disposed, width * NUM_CHANNELS,
-                      dec->prev_iter.x_offset, dec->prev_iter.y_offset,
-                      dec->prev_iter.width, dec->prev_iter.height);
-  }
   ++dec->next_frame;
 
   // All OK, fill in the values.
@@ -445,7 +573,7 @@ int WebPAnimDecoderGetNext(WebPAnimDecoder* dec,
   *timestamp_ptr = timestamp;
   return 1;
 
- Error:
+Error:
   WebPDemuxReleaseIterator(&iter);
   return 0;
 }
@@ -459,7 +587,7 @@ void WebPAnimDecoderReset(WebPAnimDecoder* dec) {
   if (dec != NULL) {
     dec->prev_frame_timestamp = 0;
     WebPDemuxReleaseIterator(&dec->prev_iter);
-    memset(&dec->prev_iter, 0, sizeof(dec->prev_iter));
+    WEBP_UNSAFE_MEMSET(&dec->prev_iter, 0, sizeof(dec->prev_iter));
     dec->prev_frame_was_keyframe = 0;
     dec->next_frame = 1;
   }

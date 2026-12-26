@@ -26,14 +26,14 @@
 //------------------------------------------------------------------------------
 // Helpful macro.
 
-#define DCHECK(in, out)                                                        \
-  do {                                                                         \
-    assert((in) != NULL);                                                      \
-    assert((out) != NULL);                                                     \
-    assert((in) != (out));                                                     \
-    assert(width > 0);                                                         \
-    assert(height > 0);                                                        \
-    assert(stride >= width);                                                   \
+#define DCHECK(in, out)      \
+  do {                       \
+    assert((in) != NULL);    \
+    assert((out) != NULL);   \
+    assert((in) != (out));   \
+    assert(width > 0);       \
+    assert(height > 0);      \
+    assert(stride >= width); \
   } while (0)
 
 static void PredictLineTop_SSE2(const uint8_t* WEBP_RESTRICT src,
@@ -43,13 +43,13 @@ static void PredictLineTop_SSE2(const uint8_t* WEBP_RESTRICT src,
   const int max_pos = length & ~31;
   assert(length >= 0);
   for (i = 0; i < max_pos; i += 32) {
-    const __m128i A0 = _mm_loadu_si128((const __m128i*)&src[i +  0]);
+    const __m128i A0 = _mm_loadu_si128((const __m128i*)&src[i + 0]);
     const __m128i A1 = _mm_loadu_si128((const __m128i*)&src[i + 16]);
-    const __m128i B0 = _mm_loadu_si128((const __m128i*)&pred[i +  0]);
+    const __m128i B0 = _mm_loadu_si128((const __m128i*)&pred[i + 0]);
     const __m128i B1 = _mm_loadu_si128((const __m128i*)&pred[i + 16]);
     const __m128i C0 = _mm_sub_epi8(A0, B0);
     const __m128i C1 = _mm_sub_epi8(A1, B1);
-    _mm_storeu_si128((__m128i*)&dst[i +  0], C0);
+    _mm_storeu_si128((__m128i*)&dst[i + 0], C0);
     _mm_storeu_si128((__m128i*)&dst[i + 16], C1);
   }
   for (; i < length; ++i) dst[i] = src[i] - pred[i];
@@ -62,13 +62,13 @@ static void PredictLineLeft_SSE2(const uint8_t* WEBP_RESTRICT src,
   const int max_pos = length & ~31;
   assert(length >= 0);
   for (i = 0; i < max_pos; i += 32) {
-    const __m128i A0 = _mm_loadu_si128((const __m128i*)(src + i +  0    ));
-    const __m128i B0 = _mm_loadu_si128((const __m128i*)(src + i +  0 - 1));
-    const __m128i A1 = _mm_loadu_si128((const __m128i*)(src + i + 16    ));
+    const __m128i A0 = _mm_loadu_si128((const __m128i*)(src + i + 0));
+    const __m128i B0 = _mm_loadu_si128((const __m128i*)(src + i + 0 - 1));
+    const __m128i A1 = _mm_loadu_si128((const __m128i*)(src + i + 16));
     const __m128i B1 = _mm_loadu_si128((const __m128i*)(src + i + 16 - 1));
     const __m128i C0 = _mm_sub_epi8(A0, B0);
     const __m128i C1 = _mm_sub_epi8(A1, B1);
-    _mm_storeu_si128((__m128i*)(dst + i +  0), C0);
+    _mm_storeu_si128((__m128i*)(dst + i + 0), C0);
     _mm_storeu_si128((__m128i*)(dst + i + 16), C1);
   }
   for (; i < length; ++i) dst[i] = src[i] - src[i - 1];
@@ -77,9 +77,10 @@ static void PredictLineLeft_SSE2(const uint8_t* WEBP_RESTRICT src,
 //------------------------------------------------------------------------------
 // Horizontal filter.
 
-static WEBP_INLINE void DoHorizontalFilter_SSE2(
-    const uint8_t* WEBP_RESTRICT in, int width, int height, int stride,
-    uint8_t* WEBP_RESTRICT out) {
+static WEBP_INLINE void DoHorizontalFilter_SSE2(const uint8_t* WEBP_RESTRICT in,
+                                                int width, int height,
+                                                int stride,
+                                                uint8_t* WEBP_RESTRICT out) {
   int row;
   DCHECK(in, out);
 
@@ -183,20 +184,20 @@ static WEBP_INLINE void DoGradientFilter_SSE2(const uint8_t* WEBP_RESTRICT in,
 
 //------------------------------------------------------------------------------
 
-static void HorizontalFilter_SSE2(const uint8_t* WEBP_RESTRICT data,
-                                  int width, int height, int stride,
+static void HorizontalFilter_SSE2(const uint8_t* WEBP_RESTRICT data, int width,
+                                  int height, int stride,
                                   uint8_t* WEBP_RESTRICT filtered_data) {
   DoHorizontalFilter_SSE2(data, width, height, stride, filtered_data);
 }
 
-static void VerticalFilter_SSE2(const uint8_t* WEBP_RESTRICT data,
-                                int width, int height, int stride,
+static void VerticalFilter_SSE2(const uint8_t* WEBP_RESTRICT data, int width,
+                                int height, int stride,
                                 uint8_t* WEBP_RESTRICT filtered_data) {
   DoVerticalFilter_SSE2(data, width, height, stride, filtered_data);
 }
 
-static void GradientFilter_SSE2(const uint8_t* WEBP_RESTRICT data,
-                                int width, int height, int stride,
+static void GradientFilter_SSE2(const uint8_t* WEBP_RESTRICT data, int width,
+                                int height, int stride,
                                 uint8_t* WEBP_RESTRICT filtered_data) {
   DoGradientFilter_SSE2(data, width, height, stride, filtered_data);
 }
@@ -211,7 +212,21 @@ static void HorizontalUnfilter_SSE2(const uint8_t* prev, const uint8_t* in,
   out[0] = (uint8_t)(in[0] + (prev == NULL ? 0 : prev[0]));
   if (width <= 1) return;
   last = _mm_set_epi32(0, 0, 0, out[0]);
-  for (i = 1; i + 8 <= width; i += 8) {
+  for (i = 1; i + 16 <= width; i += 16) {
+    const __m128i A0 = _mm_loadu_si128((const __m128i*)(in + i));
+    const __m128i A1 = _mm_add_epi8(A0, last);
+    const __m128i A2 = _mm_slli_si128(A1, 1);
+    const __m128i A3 = _mm_add_epi8(A1, A2);
+    const __m128i A4 = _mm_slli_si128(A3, 2);
+    const __m128i A5 = _mm_add_epi8(A3, A4);
+    const __m128i A6 = _mm_slli_si128(A5, 4);
+    const __m128i A7 = _mm_add_epi8(A5, A6);
+    const __m128i A8 = _mm_slli_si128(A7, 8);
+    const __m128i A9 = _mm_add_epi8(A7, A8);
+    _mm_storeu_si128((__m128i*)(out + i), A9);
+    last = _mm_srli_si128(A9, 15);
+  }
+  if (i + 8 <= width) {
     const __m128i A0 = _mm_loadl_epi64((const __m128i*)(in + i));
     const __m128i A1 = _mm_add_epi8(A0, last);
     const __m128i A2 = _mm_slli_si128(A1, 1);
@@ -221,7 +236,7 @@ static void HorizontalUnfilter_SSE2(const uint8_t* prev, const uint8_t* in,
     const __m128i A6 = _mm_slli_si128(A5, 4);
     const __m128i A7 = _mm_add_epi8(A5, A6);
     _mm_storel_epi64((__m128i*)(out + i), A7);
-    last = _mm_srli_epi64(A7, 56);
+    i += 8;
   }
   for (; i < width; ++i) out[i] = (uint8_t)(in[i] + out[i - 1]);
 }
@@ -235,15 +250,16 @@ static void VerticalUnfilter_SSE2(const uint8_t* prev, const uint8_t* in,
     const int max_pos = width & ~31;
     assert(width >= 0);
     for (i = 0; i < max_pos; i += 32) {
-      const __m128i A0 = _mm_loadu_si128((const __m128i*)&in[i +  0]);
+      const __m128i A0 = _mm_loadu_si128((const __m128i*)&in[i + 0]);
       const __m128i A1 = _mm_loadu_si128((const __m128i*)&in[i + 16]);
-      const __m128i B0 = _mm_loadu_si128((const __m128i*)&prev[i +  0]);
+      const __m128i B0 = _mm_loadu_si128((const __m128i*)&prev[i + 0]);
       const __m128i B1 = _mm_loadu_si128((const __m128i*)&prev[i + 16]);
       const __m128i C0 = _mm_add_epi8(A0, B0);
       const __m128i C1 = _mm_add_epi8(A1, B1);
-      _mm_storeu_si128((__m128i*)&out[i +  0], C0);
+      _mm_storeu_si128((__m128i*)&out[i + 0], C0);
       _mm_storeu_si128((__m128i*)&out[i + 16], C1);
     }
+    WEBP_NO_VECTORIZE
     for (; i < width; ++i) out[i] = (uint8_t)(in[i] + prev[i]);
   }
 }
@@ -255,7 +271,7 @@ static void GradientPredictInverse_SSE2(const uint8_t* const in,
     int i;
     const int max_pos = length & ~7;
     const __m128i zero = _mm_setzero_si128();
-    __m128i A = _mm_set_epi32(0, 0, 0, row[-1]);   // left sample
+    __m128i A = _mm_set_epi32(0, 0, 0, row[-1]);  // left sample
     for (i = 0; i < max_pos; i += 8) {
       const __m128i tmp0 = _mm_loadl_epi64((const __m128i*)&top[i]);
       const __m128i tmp1 = _mm_loadl_epi64((const __m128i*)&top[i - 1]);
@@ -273,11 +289,11 @@ static void GradientPredictInverse_SSE2(const uint8_t* const in,
         A = _mm_and_si128(tmp5, mask_hi);                   // 1-complement clip
         out = _mm_or_si128(out, A);                         // accumulate output
         if (--k == 0) break;
-        A = _mm_slli_si128(A, 1);                        // rotate left sample
-        mask_hi = _mm_slli_si128(mask_hi, 1);            // rotate mask
-        A = _mm_unpacklo_epi8(A, zero);                  // convert 8b->16b
+        A = _mm_slli_si128(A, 1);              // rotate left sample
+        mask_hi = _mm_slli_si128(mask_hi, 1);  // rotate mask
+        A = _mm_unpacklo_epi8(A, zero);        // convert 8b->16b
       }
-      A = _mm_srli_si128(A, 7);       // prepare left sample for next iteration
+      A = _mm_srli_si128(A, 7);  // prepare left sample for next iteration
       _mm_storel_epi64((__m128i*)&row[i], out);
     }
     for (; i < length; ++i) {

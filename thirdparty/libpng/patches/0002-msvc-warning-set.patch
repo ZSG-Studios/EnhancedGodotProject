@@ -1,5 +1,5 @@
 diff --git a/thirdparty/libpng/pngread.c b/thirdparty/libpng/pngread.c
-index 0033089ad..2fb2e15dd 100644
+index d219d13..9ba38c8 100644
 --- a/thirdparty/libpng/pngread.c
 +++ b/thirdparty/libpng/pngread.c
 @@ -1388,7 +1388,16 @@ png_image_begin_read_from_file(png_imagep image, const char *file_name)
@@ -19,17 +19,8 @@ index 0033089ad..2fb2e15dd 100644
        }
  
        else
-@@ -4113,7 +4122,7 @@ png_image_finish_read(png_imagep image, png_const_colorp background,
-             row_stride = (png_int_32)/*SAFE*/png_row_stride;
- 
-          if (row_stride < 0)
--            check = -(png_uint_32)row_stride;
-+            check = 0U - (png_uint_32)row_stride;
- 
-          else
-             check = (png_uint_32)row_stride;
 diff --git a/thirdparty/libpng/pngwrite.c b/thirdparty/libpng/pngwrite.c
-index 2c95eb66c..4f638ac7b 100644
+index 3e29bc2..80acd12 100644
 --- a/thirdparty/libpng/pngwrite.c
 +++ b/thirdparty/libpng/pngwrite.c
 @@ -520,12 +520,21 @@ png_convert_from_struct_tm(png_timep ptime, const struct tm * ttime)
@@ -54,16 +45,7 @@ index 2c95eb66c..4f638ac7b 100644
     {
        /* TODO: add a safe function which takes a png_ptr argument and raises
         * a png_error if the ttime argument is invalid and the call to gmtime
-@@ -2030,7 +2039,7 @@ png_image_write_main(png_voidp argument)
-             display->row_stride = (png_int_32)/*SAFE*/png_row_stride;
- 
-          if (display->row_stride < 0)
--            check = -(png_uint_32)display->row_stride;
-+            check = 0U - (png_uint_32)display->row_stride;
- 
-          else
-             check = (png_uint_32)display->row_stride;
-@@ -2429,7 +2438,16 @@ png_image_write_to_file(png_imagep image, const char *file_name,
+@@ -2430,7 +2439,16 @@ png_image_write_to_file(png_imagep image, const char *file_name,
                 /* The image has already been cleaned up; this is just used to
                  * set the error (because the original write succeeded).
                  */
@@ -80,7 +62,7 @@ index 2c95eb66c..4f638ac7b 100644
              }
  
              else
-@@ -2442,7 +2460,16 @@ png_image_write_to_file(png_imagep image, const char *file_name,
+@@ -2443,7 +2461,16 @@ png_image_write_to_file(png_imagep image, const char *file_name,
           }
  
           else

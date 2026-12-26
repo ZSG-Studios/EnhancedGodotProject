@@ -17,28 +17,29 @@
 #include <string.h>
 
 #include "src/mux/muxi.h"
-#include "src/webp/types.h"
 #include "src/utils/utils.h"
 #include "src/webp/format_constants.h"
 #include "src/webp/mux.h"
 #include "src/webp/mux_types.h"
+#include "src/webp/types.h"
+
+WEBP_ASSUME_UNSAFE_INDEXABLE_ABI
 
 #define UNDEFINED_CHUNK_SIZE ((uint32_t)(-1))
 
 const ChunkInfo kChunks[] = {
-  { MKFOURCC('V', 'P', '8', 'X'),  WEBP_CHUNK_VP8X,    VP8X_CHUNK_SIZE },
-  { MKFOURCC('I', 'C', 'C', 'P'),  WEBP_CHUNK_ICCP,    UNDEFINED_CHUNK_SIZE },
-  { MKFOURCC('A', 'N', 'I', 'M'),  WEBP_CHUNK_ANIM,    ANIM_CHUNK_SIZE },
-  { MKFOURCC('A', 'N', 'M', 'F'),  WEBP_CHUNK_ANMF,    ANMF_CHUNK_SIZE },
-  { MKFOURCC('A', 'L', 'P', 'H'),  WEBP_CHUNK_ALPHA,   UNDEFINED_CHUNK_SIZE },
-  { MKFOURCC('V', 'P', '8', ' '),  WEBP_CHUNK_IMAGE,   UNDEFINED_CHUNK_SIZE },
-  { MKFOURCC('V', 'P', '8', 'L'),  WEBP_CHUNK_IMAGE,   UNDEFINED_CHUNK_SIZE },
-  { MKFOURCC('E', 'X', 'I', 'F'),  WEBP_CHUNK_EXIF,    UNDEFINED_CHUNK_SIZE },
-  { MKFOURCC('X', 'M', 'P', ' '),  WEBP_CHUNK_XMP,     UNDEFINED_CHUNK_SIZE },
-  { NIL_TAG,                       WEBP_CHUNK_UNKNOWN, UNDEFINED_CHUNK_SIZE },
+    {MKFOURCC('V', 'P', '8', 'X'), WEBP_CHUNK_VP8X, VP8X_CHUNK_SIZE},
+    {MKFOURCC('I', 'C', 'C', 'P'), WEBP_CHUNK_ICCP, UNDEFINED_CHUNK_SIZE},
+    {MKFOURCC('A', 'N', 'I', 'M'), WEBP_CHUNK_ANIM, ANIM_CHUNK_SIZE},
+    {MKFOURCC('A', 'N', 'M', 'F'), WEBP_CHUNK_ANMF, ANMF_CHUNK_SIZE},
+    {MKFOURCC('A', 'L', 'P', 'H'), WEBP_CHUNK_ALPHA, UNDEFINED_CHUNK_SIZE},
+    {MKFOURCC('V', 'P', '8', ' '), WEBP_CHUNK_IMAGE, UNDEFINED_CHUNK_SIZE},
+    {MKFOURCC('V', 'P', '8', 'L'), WEBP_CHUNK_IMAGE, UNDEFINED_CHUNK_SIZE},
+    {MKFOURCC('E', 'X', 'I', 'F'), WEBP_CHUNK_EXIF, UNDEFINED_CHUNK_SIZE},
+    {MKFOURCC('X', 'M', 'P', ' '), WEBP_CHUNK_XMP, UNDEFINED_CHUNK_SIZE},
+    {NIL_TAG, WEBP_CHUNK_UNKNOWN, UNDEFINED_CHUNK_SIZE},
 
-  { NIL_TAG,                       WEBP_CHUNK_NIL,     UNDEFINED_CHUNK_SIZE }
-};
+    {NIL_TAG, WEBP_CHUNK_NIL, UNDEFINED_CHUNK_SIZE}};
 
 //------------------------------------------------------------------------------
 
@@ -51,7 +52,7 @@ int WebPGetMuxVersion(void) {
 
 void ChunkInit(WebPChunk* const chunk) {
   assert(chunk);
-  memset(chunk, 0, sizeof(*chunk));
+  WEBP_UNSAFE_MEMSET(chunk, 0, sizeof(*chunk));
   chunk->tag = NIL_TAG;
 }
 
@@ -131,10 +132,10 @@ WebPMuxError ChunkAssignData(WebPChunk* chunk, const WebPData* const data,
   ChunkRelease(chunk);
 
   if (data != NULL) {
-    if (copy_data) {        // Copy data.
+    if (copy_data) {  // Copy data.
       if (!WebPDataCopy(data, &chunk->data)) return WEBP_MUX_MEMORY_ERROR;
-      chunk->owner = 1;     // Chunk is owner of data.
-    } else {                // Don't copy data.
+      chunk->owner = 1;  // Chunk is owner of data.
+    } else {             // Don't copy data.
       chunk->data = *data;
     }
   }
@@ -194,20 +195,23 @@ void ChunkListDelete(WebPChunk** const chunk_list) {
 //------------------------------------------------------------------------------
 // Chunk serialization methods.
 
-static uint8_t* ChunkEmit(const WebPChunk* const chunk, uint8_t* dst) {
+static uint8_t* WEBP_INDEXABLE ChunkEmit(const WebPChunk* const chunk,
+                                         uint8_t* WEBP_INDEXABLE dst) {
   const size_t chunk_size = chunk->data.size;
   assert(chunk);
-  assert(chunk->tag != NIL_TAG);
+  // Do not check chunk->tag != NIL as NIL_TAG could have been read from a file.
   PutLE32(dst + 0, chunk->tag);
   PutLE32(dst + TAG_SIZE, (uint32_t)chunk_size);
   assert(chunk_size == (uint32_t)chunk_size);
-  memcpy(dst + CHUNK_HEADER_SIZE, chunk->data.bytes, chunk_size);
-  if (chunk_size & 1)
-    dst[CHUNK_HEADER_SIZE + chunk_size] = 0;  // Add padding.
+  if (chunk_size > 0) {
+    memcpy(dst + CHUNK_HEADER_SIZE, MuxDataBytes(&chunk->data), chunk_size);
+  }
+  if (chunk_size & 1) dst[CHUNK_HEADER_SIZE + chunk_size] = 0;  // Add padding.
   return dst + ChunkDiskSize(chunk);
 }
 
-uint8_t* ChunkListEmit(const WebPChunk* chunk_list, uint8_t* dst) {
+uint8_t* WEBP_INDEXABLE ChunkListEmit(const WebPChunk* chunk_list,
+                                      uint8_t* WEBP_INDEXABLE dst) {
   while (chunk_list != NULL) {
     dst = ChunkEmit(chunk_list, dst);
     chunk_list = chunk_list->next;
@@ -218,7 +222,7 @@ uint8_t* ChunkListEmit(const WebPChunk* chunk_list, uint8_t* dst) {
 size_t ChunkListDiskSize(const WebPChunk* chunk_list) {
   size_t size = 0;
   while (chunk_list != NULL) {
-    size += ChunkDiskSize(chunk_list);
+    size = MuxAddRiffSize(size, ChunkDiskSize(chunk_list));
     chunk_list = chunk_list->next;
   }
   return size;
@@ -229,7 +233,7 @@ size_t ChunkListDiskSize(const WebPChunk* chunk_list) {
 
 void MuxImageInit(WebPMuxImage* const wpi) {
   assert(wpi);
-  memset(wpi, 0, sizeof(*wpi));
+  WEBP_UNSAFE_MEMSET(wpi, 0, sizeof(*wpi));
 }
 
 WebPMuxImage* MuxImageRelease(WebPMuxImage* const wpi) {
@@ -255,10 +259,14 @@ static WebPChunk** GetChunkListFromId(const WebPMuxImage* const wpi,
                                       WebPChunkId id) {
   assert(wpi != NULL);
   switch (id) {
-    case WEBP_CHUNK_ANMF:  return (WebPChunk**)&wpi->header;
-    case WEBP_CHUNK_ALPHA: return (WebPChunk**)&wpi->alpha;
-    case WEBP_CHUNK_IMAGE: return (WebPChunk**)&wpi->img;
-    default: return NULL;
+    case WEBP_CHUNK_ANMF:
+      return (WebPChunk**)&wpi->header;
+    case WEBP_CHUNK_ALPHA:
+      return (WebPChunk**)&wpi->alpha;
+    case WEBP_CHUNK_IMAGE:
+      return (WebPChunk**)&wpi->img;
+    default:
+      return NULL;
   }
 }
 
@@ -282,8 +290,8 @@ int MuxImageCount(const WebPMuxImage* wpi_list, WebPChunkId id) {
 // Outputs a pointer to 'prev_wpi->next',
 //   where 'prev_wpi' is the pointer to the image at position (nth - 1).
 // Returns true if nth image was found.
-static int SearchImageToGetOrDelete(WebPMuxImage** wpi_list, uint32_t nth,
-                                    WebPMuxImage*** const location) {
+WEBP_NODISCARD static int SearchImageToGetOrDelete(
+    WebPMuxImage** wpi_list, uint32_t nth, WebPMuxImage*** const location) {
   uint32_t count = 0;
   assert(wpi_list);
   *location = wpi_list;
@@ -368,30 +376,41 @@ WebPMuxError MuxImageGetNth(const WebPMuxImage** wpi_list, uint32_t nth,
 // Size of an image.
 size_t MuxImageDiskSize(const WebPMuxImage* const wpi) {
   size_t size = 0;
-  if (wpi->header != NULL) size += ChunkDiskSize(wpi->header);
-  if (wpi->alpha != NULL) size += ChunkDiskSize(wpi->alpha);
-  if (wpi->img != NULL) size += ChunkDiskSize(wpi->img);
-  if (wpi->unknown != NULL) size += ChunkListDiskSize(wpi->unknown);
+  if (wpi == NULL) return 0;
+  if (wpi->header != NULL) {
+    size = MuxAddRiffSize(size, ChunkDiskSize(wpi->header));
+  }
+  if (wpi->alpha != NULL) {
+    size = MuxAddRiffSize(size, ChunkDiskSize(wpi->alpha));
+  }
+  if (wpi->img != NULL) {
+    size = MuxAddRiffSize(size, ChunkDiskSize(wpi->img));
+  }
+  if (wpi->unknown != NULL) {
+    size = MuxAddRiffSize(size, ChunkListDiskSize(wpi->unknown));
+  }
   return size;
 }
 
 // Special case as ANMF chunk encapsulates other image chunks.
-static uint8_t* ChunkEmitSpecial(const WebPChunk* const header,
-                                 size_t total_size, uint8_t* dst) {
+static uint8_t* WEBP_INDEXABLE ChunkEmitSpecial(const WebPChunk* const header,
+                                                size_t total_size,
+                                                uint8_t* WEBP_INDEXABLE dst) {
   const size_t header_size = header->data.size;
   const size_t offset_to_next = total_size - CHUNK_HEADER_SIZE;
   assert(header->tag == kChunks[IDX_ANMF].tag);
   PutLE32(dst + 0, header->tag);
   PutLE32(dst + TAG_SIZE, (uint32_t)offset_to_next);
   assert(header_size == (uint32_t)header_size);
-  memcpy(dst + CHUNK_HEADER_SIZE, header->data.bytes, header_size);
+  memcpy(dst + CHUNK_HEADER_SIZE, MuxDataBytes(&header->data), header_size);
   if (header_size & 1) {
     dst[CHUNK_HEADER_SIZE + header_size] = 0;  // Add padding.
   }
   return dst + ChunkDiskSize(header);
 }
 
-uint8_t* MuxImageEmit(const WebPMuxImage* const wpi, uint8_t* dst) {
+uint8_t* WEBP_INDEXABLE MuxImageEmit(const WebPMuxImage* const wpi,
+                                     uint8_t* WEBP_INDEXABLE dst) {
   // Ordering of chunks to be emitted is strictly as follows:
   // 1. ANMF chunk (if present).
   // 2. ALPH chunk (if present).
@@ -417,7 +436,9 @@ int MuxHasAlpha(const WebPMuxImage* images) {
   return 0;
 }
 
-uint8_t* MuxEmitRiffHeader(uint8_t* const data, size_t size) {
+uint8_t* WEBP_INDEXABLE MuxEmitRiffHeader(uint8_t* const WEBP_COUNTED_BY(size)
+                                              data,
+                                          size_t size) {
   PutLE32(data + 0, MKFOURCC('R', 'I', 'F', 'F'));
   PutLE32(data + TAG_SIZE, (uint32_t)size - CHUNK_HEADER_SIZE);
   assert(size == (uint32_t)size);
@@ -428,12 +449,18 @@ uint8_t* MuxEmitRiffHeader(uint8_t* const data, size_t size) {
 WebPChunk** MuxGetChunkListFromId(const WebPMux* mux, WebPChunkId id) {
   assert(mux != NULL);
   switch (id) {
-    case WEBP_CHUNK_VP8X:    return (WebPChunk**)&mux->vp8x;
-    case WEBP_CHUNK_ICCP:    return (WebPChunk**)&mux->iccp;
-    case WEBP_CHUNK_ANIM:    return (WebPChunk**)&mux->anim;
-    case WEBP_CHUNK_EXIF:    return (WebPChunk**)&mux->exif;
-    case WEBP_CHUNK_XMP:     return (WebPChunk**)&mux->xmp;
-    default:                 return (WebPChunk**)&mux->unknown;
+    case WEBP_CHUNK_VP8X:
+      return (WebPChunk**)&mux->vp8x;
+    case WEBP_CHUNK_ICCP:
+      return (WebPChunk**)&mux->iccp;
+    case WEBP_CHUNK_ANIM:
+      return (WebPChunk**)&mux->anim;
+    case WEBP_CHUNK_EXIF:
+      return (WebPChunk**)&mux->exif;
+    case WEBP_CHUNK_XMP:
+      return (WebPChunk**)&mux->xmp;
+    default:
+      return (WebPChunk**)&mux->unknown;
   }
 }
 
@@ -448,11 +475,9 @@ static int IsNotCompatible(int feature, int num_items) {
 // and feature incompatibility (use NO_FLAG to skip).
 // On success returns WEBP_MUX_OK and stores the chunk count in *num.
 static WebPMuxError ValidateChunk(const WebPMux* const mux, CHUNK_INDEX idx,
-                                  WebPFeatureFlags feature,
-                                  uint32_t vp8x_flags,
+                                  WebPFeatureFlags feature, uint32_t vp8x_flags,
                                   int max, int* num) {
-  const WebPMuxError err =
-      WebPMuxNumChunks(mux, kChunks[idx].id, num);
+  const WebPMuxError err = WebPMuxNumChunks(mux, kChunks[idx].id, num);
   if (err != WEBP_MUX_OK) return err;
   if (max > -1 && *num > max) return WEBP_MUX_INVALID_ARGUMENT;
   if (feature != NO_FLAG && IsNotCompatible(vp8x_flags & feature, *num)) {
@@ -494,6 +519,14 @@ WebPMuxError MuxValidate(const WebPMux* const mux) {
   err = ValidateChunk(mux, IDX_XMP, XMP_FLAG, flags, 1, &num_xmp);
   if (err != WEBP_MUX_OK) return err;
 
+  // Verify either VP8X chunk is present OR there is only one elem in
+  // mux->images.
+  err = ValidateChunk(mux, IDX_VP8X, NO_FLAG, flags, 1, &num_vp8x);
+  if (err != WEBP_MUX_OK) return err;
+  err = ValidateChunk(mux, IDX_VP8, NO_FLAG, flags, -1, &num_images);
+  if (err != WEBP_MUX_OK) return err;
+  if (num_vp8x == 0 && num_images != 1) return WEBP_MUX_INVALID_ARGUMENT;
+
   // Animation: ANIMATION_FLAG, ANIM chunk and ANMF chunk(s) are consistent.
   // At most one ANIM chunk.
   err = ValidateChunk(mux, IDX_ANIM, NO_FLAG, flags, 1, &num_anim);
@@ -503,7 +536,10 @@ WebPMuxError MuxValidate(const WebPMux* const mux) {
 
   {
     const int has_animation = !!(flags & ANIMATION_FLAG);
-    if (has_animation && (num_anim == 0 || num_frames == 0)) {
+    // An ANIM chunk must be present when has_animation is true, and all images
+    // must be contained in ANMF chunks.
+    if (has_animation &&
+        (num_anim == 0 || num_frames == 0 || num_frames != num_images)) {
       return WEBP_MUX_INVALID_ARGUMENT;
     }
     if (!has_animation && (num_anim == 1 || num_frames > 0)) {
@@ -524,14 +560,6 @@ WebPMuxError MuxValidate(const WebPMux* const mux) {
       }
     }
   }
-
-  // Verify either VP8X chunk is present OR there is only one elem in
-  // mux->images.
-  err = ValidateChunk(mux, IDX_VP8X, NO_FLAG, flags, 1, &num_vp8x);
-  if (err != WEBP_MUX_OK) return err;
-  err = ValidateChunk(mux, IDX_VP8, NO_FLAG, flags, -1, &num_images);
-  if (err != WEBP_MUX_OK) return err;
-  if (num_vp8x == 0 && num_images != 1) return WEBP_MUX_INVALID_ARGUMENT;
 
   // ALPHA_FLAG & alpha chunk(s) are consistent.
   // Note: ALPHA_FLAG can be set when there is actually no Alpha data present.

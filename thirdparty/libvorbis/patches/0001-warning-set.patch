@@ -1,19 +1,14 @@
 diff --git a/thirdparty/libvorbis/codebook.c b/thirdparty/libvorbis/codebook.c
-index 7a0c20678..9df4c68d8 100644
+index 2945af8..1675897 100644
 --- a/thirdparty/libvorbis/codebook.c
 +++ b/thirdparty/libvorbis/codebook.c
-@@ -249,7 +249,13 @@ static_codebook *vorbis_staticbook_unpack(oggpack_buffer *opb){
+@@ -257,7 +257,8 @@ int vorbis_decbook_unpack(dec_codebook *c,oggpack_buffer *opb){
        /* quantized values */
-       if(((quantvals*s->q_quant+7)>>3)>opb->storage-oggpack_bytes(opb))
+       if(((quantvals*c->q_quant+7)>>3)>opb->storage-oggpack_bytes(opb))
          goto _eofout;
--      s->quantlist=_ogg_malloc(sizeof(*s->quantlist)*quantvals);
-+      /* quantvals is 0 for a zero-dimension book, a map-type-1 book
-+         with fewer than one entry and a map-type-2 book with no entries.
-+         Allocate one element rather than calling malloc(0), whose result is
-+         implementation-defined: quantlist stays non-NULL (as glibc and
-+         MSVC return for malloc(0)), so vorbis_staticbook_pack still
-+         accepts the book, and the unused element is never read. */
-+      s->quantlist=_ogg_malloc(sizeof(*s->quantlist)*(quantvals>0?quantvals:1));
-       for(i=0;i<quantvals;i++)
-         s->quantlist[i]=oggpack_read(opb,s->q_quant);
- 
+-      c->quantlist=_ogg_malloc(sizeof(*c->quantlist)*quantvals);
++      /* Preserve a non-NULL allocation for a zero-entry quantization list. */
++      c->quantlist=_ogg_malloc(sizeof(*c->quantlist)*(quantvals>0?quantvals:1));
+       if(c->quantlist==NULL)goto _errout;
+       for(i=0;i<quantvals;i++){
+         q=oggpack_read(opb,c->q_quant);

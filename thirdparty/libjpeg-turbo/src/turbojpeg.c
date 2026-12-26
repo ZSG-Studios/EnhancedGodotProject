@@ -1,6 +1,6 @@
 /*
- * Copyright (C)2009-2025 D. R. Commander.  All Rights Reserved.
- * Copyright (C)2021 Alex Richardson.  All Rights Reserved.
+ * Copyright (C) 2009-2026 D. R. Commander
+ * Copyright (C) 2021 Alex Richardson
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -45,7 +45,11 @@
 #include "tjutil.h"
 #include "transupp.h"
 #include "jpegapicomp.h"
+#include "jconfigint.h"
 #include "cdjpeg.h"
+
+#undef tj3Init
+DLLEXPORT tjhandle tj3Init(int initType);
 
 extern void jpeg_mem_dest_tj(j_compress_ptr, unsigned char **, size_t *,
                              boolean);
@@ -67,6 +71,7 @@ struct my_error_mgr {
   jmp_buf *setjmp_buffer;
   void (*emit_message) (j_common_ptr, int);
   boolean warning, stopOnWarning;
+  tjhandle tjHandle;
 };
 typedef struct my_error_mgr *my_error_ptr;
 
@@ -82,13 +87,6 @@ static void my_error_exit(j_common_ptr cinfo)
 
   (*cinfo->err->output_message) (cinfo);
   longjmp(*myerr->setjmp_buffer, 1);
-}
-
-/* Based on output_message() in jerror.c */
-
-static void my_output_message(j_common_ptr cinfo)
-{
-  (*cinfo->err->format_message) (cinfo, errStr);
 }
 
 static void my_emit_message(j_common_ptr cinfo, int msg_level)
@@ -109,11 +107,15 @@ enum { COMPRESS = 1, DECOMPRESS = 2 };
 
 typedef struct _tjinstance {
   struct jpeg_compress_struct cinfo;
+  struct jpeg_destination_mgr **dstMgrs;
+  int nDstMgrs;
   struct jpeg_decompress_struct dinfo;
   struct my_error_mgr jerr;
-  int init;
+  int init, apiVersion, numSamp;
   char errStr[JMSG_LENGTH_MAX];
   boolean isInstanceError;
+  unsigned char *iccBuf, *decompICCBuf;
+  size_t iccSize, decompICCSize, decompMarkerSize, decompCommentSize;
   /* Parameters */
   boolean bottomUp;
   boolean noRealloc;
@@ -142,12 +144,24 @@ typedef struct _tjinstance {
   int maxMemory;
   int maxPixels;
   int saveMarkers;
-  unsigned char *iccBuf, *tempICCBuf;
-  size_t iccSize, tempICCSize;
 } tjinstance;
 
 static tjhandle _tjInitCompress(tjinstance *this);
 static tjhandle _tjInitDecompress(tjinstance *this);
+
+/* Based on output_message() in jerror.c */
+
+static void my_output_message(j_common_ptr cinfo)
+{
+  my_error_ptr myerr = (my_error_ptr)cinfo->err;
+  tjinstance *this = (tjinstance *)myerr->tjHandle;
+
+  if (this) {
+    this->isInstanceError = TRUE;
+    (*cinfo->err->format_message) (cinfo, this->errStr);
+  } else
+    (*cinfo->err->format_message) (cinfo, errStr);
+}
 
 struct my_progress_mgr {
   struct jpeg_progress_mgr pub;
@@ -177,10 +191,16 @@ static void my_progress_monitor(j_common_ptr dinfo)
   }
 }
 
+#if TRANSFORMS_SUPPORTED
+
 static const JXFORM_CODE xformtypes[TJ_NUMXOP] = {
   JXFORM_NONE, JXFORM_FLIP_H, JXFORM_FLIP_V, JXFORM_TRANSPOSE,
   JXFORM_TRANSVERSE, JXFORM_ROT_90, JXFORM_ROT_180, JXFORM_ROT_270
 };
+
+#endif
+
+#ifdef IDCT_SCALING_SUPPORTED
 
 #define NUMSF  16
 static const tjscalingfactor sf[NUMSF] = {
@@ -202,6 +222,15 @@ static const tjscalingfactor sf[NUMSF] = {
   { 1, 8 }
 };
 
+#else
+
+#define NUMSF  1
+static const tjscalingfactor sf[NUMSF] = {
+  { 1, 1 },
+};
+
+#endif
+
 static J_COLOR_SPACE pf2cs[TJ_NUMPF] = {
   JCS_EXT_RGB, JCS_EXT_BGR, JCS_EXT_RGBX, JCS_EXT_BGRX, JCS_EXT_XBGR,
   JCS_EXT_XRGB, JCS_GRAYSCALE, JCS_EXT_RGBA, JCS_EXT_BGRA, JCS_EXT_ABGR,
@@ -219,6 +248,7 @@ static J_COLOR_SPACE pf2cs[TJ_NUMPF] = {
   SNPRINTF(this->errStr, JMSG_LENGTH_MAX, "%s(): %s\n%s", FUNCTION_NAME, m, \
            strerrorBuf); \
   this->isInstanceError = TRUE; \
+  this->jerr.warning = FALSE; \
   SNPRINTF(errStr, JMSG_LENGTH_MAX, "%s(): %s\n%s", FUNCTION_NAME, m, \
            strerrorBuf); \
   retval = -1;  goto bailout; \
@@ -228,6 +258,7 @@ static J_COLOR_SPACE pf2cs[TJ_NUMPF] = {
   SNPRINTF(this->errStr, JMSG_LENGTH_MAX, "%s(): %s\n%s", FUNCTION_NAME, m, \
            strerror(errno)); \
   this->isInstanceError = TRUE; \
+  this->jerr.warning = FALSE; \
   SNPRINTF(errStr, JMSG_LENGTH_MAX, "%s(): %s\n%s", FUNCTION_NAME, m, \
            strerror(errno)); \
   retval = -1;  goto bailout; \
@@ -235,16 +266,38 @@ static J_COLOR_SPACE pf2cs[TJ_NUMPF] = {
 #endif
 #define THROWRV(m, rv) { \
   SNPRINTF(this->errStr, JMSG_LENGTH_MAX, "%s(): %s", FUNCTION_NAME, m); \
-  this->isInstanceError = TRUE;  THROWG(m, rv) \
+  this->isInstanceError = TRUE; \
+  this->jerr.warning = FALSE; \
+  THROWG(m, rv) \
 }
 #define THROW(m)  THROWRV(m, -1)
 #define THROWI(format, val1, val2) { \
   SNPRINTF(this->errStr, JMSG_LENGTH_MAX, "%s(): " format, FUNCTION_NAME, \
            val1, val2); \
   this->isInstanceError = TRUE; \
+  this->jerr.warning = FALSE; \
   SNPRINTF(errStr, JMSG_LENGTH_MAX, "%s(): " format, FUNCTION_NAME, val1, \
            val2); \
   retval = -1;  goto bailout; \
+}
+
+#define CATCH_LIBJPEG(this) { \
+  if (setjmp(*this->jerr.setjmp_buffer)) { \
+    /* If we get here, the JPEG code has signaled an error. */ \
+    retval = -1;  goto bailout; \
+  } \
+}
+
+/* Catch a libjpeg error from the secondary TurboJPEG instance and copy the
+   error message and state to the primary instance.  This is used by
+   the packed-pixel image I/O functions. */
+#define CATCH_LIBJPEG2() { \
+  if (setjmp(*this2->jerr.setjmp_buffer)) { \
+    memcpy(this->errStr, this2->errStr, JMSG_LENGTH_MAX); \
+    this->jerr.warning = this2->jerr.warning; \
+    this->isInstanceError = this2->isInstanceError; \
+    retval = -1;  goto bailout; \
+  } \
 }
 
 #define GET_INSTANCE(handle) \
@@ -294,6 +347,21 @@ static J_COLOR_SPACE pf2cs[TJ_NUMPF] = {
   this->jerr.warning = FALSE; \
   this->isInstanceError = FALSE;
 
+#define CHECK_DESTINATION_MGRS(n) { \
+  if (n != this->nDstMgrs) { \
+    struct jpeg_destination_mgr **newDstMgrs = \
+      (struct jpeg_destination_mgr **) \
+        realloc(this->dstMgrs, n * sizeof(struct jpeg_destination_mgr *)); \
+    if (!newDstMgrs) \
+      THROW("Memory allocation failure"); \
+    this->dstMgrs = newDstMgrs; \
+    if (n > this->nDstMgrs) \
+      memset(&this->dstMgrs[this->nDstMgrs], 0, \
+             (n - this->nDstMgrs) * sizeof(struct jpeg_destination_mgr *)); \
+    this->nDstMgrs = n; \
+  } \
+}
+
 static int getPixelFormat(int pixelSize, int flags)
 {
   if (pixelSize == 1) return TJPF_GRAY;
@@ -315,7 +383,7 @@ static int getPixelFormat(int pixelSize, int flags)
 
 static void setCompDefaults(tjinstance *this, int pixelFormat, boolean yuv)
 {
-  int colorspace = yuv ? -1 : this->colorspace;
+  int colorspace = yuv ? TJCS_DEFAULT : this->colorspace;
 
   this->cinfo.in_color_space = pf2cs[pixelFormat];
   this->cinfo.input_components = tjPixelSize[pixelFormat];
@@ -378,9 +446,10 @@ static void setCompDefaults(tjinstance *this, int pixelFormat, boolean yuv)
 }
 
 
-static int getSubsamp(j_decompress_ptr dinfo)
+static int getSubsamp(tjinstance *this)
 {
   int retval = TJSAMP_UNKNOWN, i, k;
+  j_decompress_ptr dinfo = &this->dinfo;
 
   /* The sampling factors actually have no meaning with grayscale JPEG files,
      and in fact it's possible to generate grayscale JPEGs with sampling
@@ -389,7 +458,7 @@ static int getSubsamp(j_decompress_ptr dinfo)
   if (dinfo->num_components == 1 && dinfo->jpeg_color_space == JCS_GRAYSCALE)
     return TJSAMP_GRAY;
 
-  for (i = 0; i < TJ_NUMSAMP; i++) {
+  for (i = 0; i < this->numSamp; i++) {
     if (i == TJSAMP_GRAY) continue;
 
     if (dinfo->num_components == 3 ||
@@ -462,7 +531,7 @@ static int getSubsamp(j_decompress_ptr dinfo)
 
 static void setDecompParameters(tjinstance *this)
 {
-  this->subsamp = getSubsamp(&this->dinfo);
+  this->subsamp = getSubsamp(this);
   this->jpegWidth = this->dinfo.image_width;
   this->jpegHeight = this->dinfo.image_height;
   this->precision = this->dinfo.data_precision;
@@ -472,7 +541,7 @@ static void setDecompParameters(tjinstance *this)
   case JCS_YCbCr:      this->colorspace = TJCS_YCbCr;  break;
   case JCS_CMYK:       this->colorspace = TJCS_CMYK;  break;
   case JCS_YCCK:       this->colorspace = TJCS_YCCK;  break;
-  default:             this->colorspace = -1;  break;
+  default:             this->colorspace = TJCS_DEFAULT;  break;
   }
   this->progressive = this->dinfo.progressive_mode;
   this->arithmetic = this->dinfo.arith_code;
@@ -517,8 +586,19 @@ static void processFlags(tjhandle handle, int flags, int operation)
 
 /*************************** General API functions ***************************/
 
-/* TurboJPEG 3.0+ */
-DLLEXPORT tjhandle tj3Init(int initType)
+/* In the TurboJPEG v3.2+ API, tj3Init(initType) is a macro defined as
+ * tj3InitVersion(initType, TURBOJPEG_VERSION_NUMBER).  This is a similar trick
+ * to the one that the libjpeg API uses for jpeg_create_*compress().  It allows
+ * us to detect whether the caller was compiled against this version of the
+ * TurboJPEG API or an earlier version.  If it was compiled against an earlier
+ * version, then we disable any features that are API-incompatible with earlier
+ * versions.  (At the moment, that means avoiding the use of TJSAMP_410 and
+ * TJSAMP_24, since the static tjMCUWidth[] and tjMCUHeight[] arrays from
+ * earlier versions did not account for those constants.)
+ */
+
+/* TurboJPEG 3.2+ */
+DLLEXPORT tjhandle tj3InitVersion(int initType, int apiVersion)
 {
   static const char FUNCTION_NAME[] = "tj3Init";
   tjinstance *this = NULL;
@@ -526,7 +606,8 @@ DLLEXPORT tjhandle tj3Init(int initType)
   unsigned char *jmp_area;
   size_t jmp_pad;
 
-  if (initType < 0 || initType >= TJ_NUMINIT)
+  if (initType < 0 || initType >= TJ_NUMINIT || apiVersion < 1000000 ||
+      apiVersion > 999999999)
     THROWG("Invalid argument", NULL);
 
   /* EGP: one allocation holds the instance and, after it, its jmp_buf, so
@@ -549,12 +630,15 @@ DLLEXPORT tjhandle tj3Init(int initType)
   this->jpegWidth = -1;
   this->jpegHeight = -1;
   this->precision = 8;
-  this->colorspace = -1;
+  this->colorspace = TJCS_DEFAULT;
   this->losslessPSV = 1;
   this->xDensity = 1;
   this->yDensity = 1;
   this->scalingFactor = TJUNSCALED;
   this->saveMarkers = 2;
+
+  this->apiVersion = apiVersion;
+  this->numSamp = apiVersion >= 3002000 ? TJ_NUMSAMP : 7;
 
   switch (initType) {
   case TJINIT_COMPRESS:  return _tjInitCompress(this);
@@ -568,6 +652,12 @@ DLLEXPORT tjhandle tj3Init(int initType)
 
 bailout:
   return retval;
+}
+
+/* TurboJPEG 3.0+ */
+DLLEXPORT tjhandle tj3Init(int initType)
+{
+  return tj3InitVersion(initType, 3001000);
 }
 
 
@@ -584,11 +674,17 @@ DLLEXPORT void tj3Destroy(tjhandle handle)
   this->jerr.warning = FALSE;
   this->isInstanceError = FALSE;
 
-  if (setjmp(*this->jerr.setjmp_buffer)) return;
+  /* NOTE: jpeg_destroy_*() can never throw a libjpeg error in libjpeg-turbo's
+     implementation, so this is a belt-and-suspenders measure. */
+  if (setjmp(*this->jerr.setjmp_buffer)) goto destroy_decompress;
   if (this->init & COMPRESS) jpeg_destroy_compress(cinfo);
+destroy_decompress:
+  if (setjmp(*this->jerr.setjmp_buffer)) goto bailout;
   if (this->init & DECOMPRESS) jpeg_destroy_decompress(dinfo);
+bailout:
+  free(this->dstMgrs);
   free(this->iccBuf);
-  free(this->tempICCBuf);
+  free(this->decompICCBuf);
   free(this);
 }
 
@@ -614,10 +710,9 @@ DLLEXPORT char *tj3GetErrorStr(tjhandle handle)
 {
   tjinstance *this = (tjinstance *)handle;
 
-  if (this && this->isInstanceError) {
-    this->isInstanceError = FALSE;
+  if (this && this->isInstanceError)
     return this->errStr;
-  } else
+  else
     return errStr;
 }
 
@@ -688,7 +783,7 @@ DLLEXPORT int tj3Set(tjhandle handle, int param, int value)
     SET_PARAM(quality, 1, 100);
     break;
   case TJPARAM_SUBSAMP:
-    SET_PARAM(subsamp, 0, TJ_NUMSAMP - 1);
+    SET_PARAM(subsamp, 0, this->numSamp - 1);
     break;
   case TJPARAM_JPEGWIDTH:
     if (!(this->init & DECOMPRESS))
@@ -706,7 +801,7 @@ DLLEXPORT int tj3Set(tjhandle handle, int param, int value)
   case TJPARAM_COLORSPACE:
     if (!(this->init & COMPRESS))
       THROW("TJPARAM_COLORSPACE is read-only in decompression instances.");
-    SET_PARAM(colorspace, 0, TJ_NUMCS - 1);
+    SET_PARAM(colorspace, TJCS_DEFAULT, TJ_NUMCS - 1);
     break;
   case TJPARAM_FASTUPSAMPLE:
     if (!(this->init & DECOMPRESS))
@@ -785,8 +880,6 @@ DLLEXPORT int tj3Set(tjhandle handle, int param, int value)
     SET_PARAM(maxPixels, 0, -1);
     break;
   case TJPARAM_SAVEMARKERS:
-    if (!(this->init & DECOMPRESS))
-      THROW("TJPARAM_SAVEMARKERS is not applicable to compression instances.");
     SET_PARAM(saveMarkers, 0, 4);
     break;
   default:
@@ -914,9 +1007,10 @@ DLLEXPORT size_t tj3JPEGBufSize(int width, int height, int jpegSubsamp)
   mcuw = tjMCUWidth[jpegSubsamp];
   mcuh = tjMCUHeight[jpegSubsamp];
   chromasf = jpegSubsamp == TJSAMP_GRAY ? 0 : 4 * 64 / (mcuw * mcuh);
-  retval = PAD(width, mcuw) * PAD(height, mcuh) * (2ULL + chromasf) + 2048ULL;
-#if ULLONG_MAX > ULONG_MAX
-  if (retval > (unsigned long long)((unsigned long)-1))
+  retval = (unsigned long long)PAD(width, mcuw) * PAD(height, mcuh) *
+           (2ULL + chromasf) + 2048ULL;
+#if SIZEOF_SIZE_T != 8
+  if (retval > (unsigned long long)((size_t)-1))
     THROWG("Image is too large", 0);
 #endif
 
@@ -928,12 +1022,16 @@ bailout:
 DLLEXPORT unsigned long tjBufSize(int width, int height, int jpegSubsamp)
 {
   static const char FUNCTION_NAME[] = "tjBufSize";
-  size_t retval;
+  unsigned long long retval;
 
   if (jpegSubsamp < 0)
     THROWG("Invalid argument", 0);
 
   retval = tj3JPEGBufSize(width, height, jpegSubsamp);
+#if ULLONG_MAX > ULONG_MAX
+  if (retval > (unsigned long long)((unsigned long)-1))
+    THROWG("Image is too large", 0);
+#endif
 
 bailout:
   return (retval == 0) ? (unsigned long)-1 : (unsigned long)retval;
@@ -951,7 +1049,8 @@ DLLEXPORT unsigned long TJBUFSIZE(int width, int height)
   /* This allows for rare corner cases in which a JPEG image can actually be
      larger than the uncompressed input (we wouldn't mention it if it hadn't
      happened before.) */
-  retval = PAD(width, 16) * PAD(height, 16) * 6ULL + 2048ULL;
+  retval = (unsigned long long)PAD(width, 16) * PAD(height, 16) * 6ULL +
+           2048ULL;
 #if ULLONG_MAX > ULONG_MAX
   if (retval > (unsigned long long)((unsigned long)-1))
     THROWG("Image is too large", (unsigned long)-1);
@@ -973,16 +1072,17 @@ DLLEXPORT size_t tj3YUVBufSize(int width, int align, int height, int subsamp)
     THROWG("Invalid argument", 0);
 
   nc = (subsamp == TJSAMP_GRAY ? 1 : 3);
+
   for (i = 0; i < nc; i++) {
     int pw = tj3YUVPlaneWidth(i, width, subsamp);
-    int stride = PAD(pw, align);
+    unsigned long long stride = PAD((unsigned long long)pw, align);
     int ph = tj3YUVPlaneHeight(i, height, subsamp);
 
     if (pw == 0 || ph == 0) return 0;
-    else retval += (unsigned long long)stride * ph;
+    else retval += stride * ph;
   }
-#if ULLONG_MAX > ULONG_MAX
-  if (retval > (unsigned long long)((unsigned long)-1))
+#if SIZEOF_SIZE_T != 8
+  if (retval > (unsigned long long)((size_t)-1))
     THROWG("Image is too large", 0);
 #endif
 
@@ -994,7 +1094,15 @@ bailout:
 DLLEXPORT unsigned long tjBufSizeYUV2(int width, int align, int height,
                                       int subsamp)
 {
-  size_t retval = tj3YUVBufSize(width, align, height, subsamp);
+  unsigned long long retval = tj3YUVBufSize(width, align, height, subsamp);
+#if ULLONG_MAX > ULONG_MAX
+  static const char FUNCTION_NAME[] = "tjBufSizeYUV2";
+
+  if (retval > (unsigned long long)((unsigned long)-1))
+    THROWG("Image is too large", 0);
+
+bailout:
+#endif
   return (retval == 0) ? (unsigned long)-1 : (unsigned long)retval;
 }
 
@@ -1030,8 +1138,8 @@ DLLEXPORT size_t tj3YUVPlaneSize(int componentID, int width, int stride,
   else stride = abs(stride);
 
   retval = (unsigned long long)stride * (ph - 1) + pw;
-#if ULLONG_MAX > ULONG_MAX
-  if (retval > (unsigned long long)((unsigned long)-1))
+#if SIZEOF_SIZE_T != 8
+  if (retval > (unsigned long long)((size_t)-1))
     THROWG("Image is too large", 0);
 #endif
 
@@ -1043,7 +1151,16 @@ bailout:
 DLLEXPORT unsigned long tjPlaneSizeYUV(int componentID, int width, int stride,
                                        int height, int subsamp)
 {
-  size_t retval = tj3YUVPlaneSize(componentID, width, stride, height, subsamp);
+  unsigned long long retval =
+    tj3YUVPlaneSize(componentID, width, stride, height, subsamp);
+#if ULLONG_MAX > ULONG_MAX
+  static const char FUNCTION_NAME[] = "tjPlaneSizeYUV";
+
+  if (retval > (unsigned long long)((unsigned long)-1))
+    THROWG("Image is too large", 0);
+
+bailout:
+#endif
   return (retval == 0) ? (unsigned long)-1 : (unsigned long)retval;
 }
 
@@ -1120,9 +1237,11 @@ DLLEXPORT int tjPlaneHeight(int componentID, int height, int subsamp)
 
 static tjhandle _tjInitCompress(tjinstance *this)
 {
+  static const char FUNCTION_NAME[] = "tj3Init";
   static unsigned char buffer[1];
   unsigned char *buf = buffer;
   size_t size = 1;
+  tjhandle retval = (tjhandle)this;
 
   /* This is also straight out of example.c */
   this->cinfo.err = jpeg_std_error(&this->jerr.pub);
@@ -1133,19 +1252,28 @@ static tjhandle _tjInitCompress(tjinstance *this)
   this->jerr.pub.addon_message_table = turbojpeg_message_table;
   this->jerr.pub.first_addon_message = JMSG_FIRSTADDONCODE;
   this->jerr.pub.last_addon_message = JMSG_LASTADDONCODE;
+  this->jerr.tjHandle = (tjhandle)this;
 
   if (setjmp(*this->jerr.setjmp_buffer)) {
     /* If we get here, the JPEG code has signaled an error. */
     free(this);
-    return NULL;
+    retval = NULL;  goto bailout;
   }
 
   jpeg_create_compress(&this->cinfo);
   /* Make an initial call so it will create the destination manager */
   jpeg_mem_dest_tj(&this->cinfo, &buf, &size, 0);
+  this->dstMgrs = (struct jpeg_destination_mgr **)
+    malloc(sizeof(struct jpeg_destination_mgr *));
+  if (!this->dstMgrs)
+    THROWG("Memory allocation failure", NULL);
+  this->dstMgrs[0] = this->cinfo.dest;
+  this->nDstMgrs = 1;
 
   this->init |= COMPRESS;
-  return (tjhandle)this;
+
+bailout:
+  return retval;
 }
 
 /* TurboJPEG 1.0+ */
@@ -1204,7 +1332,7 @@ DLLEXPORT int tjCompress2(tjhandle handle, const unsigned char *srcBuf,
 
   GET_TJINSTANCE(handle, -1);
 
-  if (jpegSize == NULL || jpegSubsamp < 0 || jpegSubsamp >= TJ_NUMSAMP ||
+  if (jpegSize == NULL || jpegSubsamp < 0 || jpegSubsamp >= this->numSamp ||
       jpegQual < 0 || jpegQual > 100)
     THROW("Invalid argument");
 
@@ -1285,17 +1413,17 @@ DLLEXPORT int tj3CompressFromYUVPlanes8(tjhandle handle,
   if (this->subsamp == TJSAMP_UNKNOWN)
     THROW("TJPARAM_SUBSAMP must be specified");
 
-  if (setjmp(*this->jerr.setjmp_buffer)) {
-    /* If we get here, the JPEG code has signaled an error. */
-    retval = -1;  goto bailout;
-  }
+  CATCH_LIBJPEG(this);
 
   cinfo->image_width = width;
   cinfo->image_height = height;
   cinfo->data_precision = 8;
 
   if (this->noRealloc) alloc = FALSE;
+  CHECK_DESTINATION_MGRS(1);
+  cinfo->dest = this->dstMgrs[0];
   jpeg_mem_dest_tj(cinfo, jpegBuf, jpegSize, alloc);
+  this->dstMgrs[0] = cinfo->dest;
   setCompDefaults(this, TJPF_RGB, TRUE);
   cinfo->raw_data_in = TRUE;
 
@@ -1310,6 +1438,8 @@ DLLEXPORT int tj3CompressFromYUVPlanes8(tjhandle handle,
     ih = compptr->height_in_blocks * DCTSIZE;
     pw[i] = PAD(cinfo->image_width, cinfo->max_h_samp_factor) *
             compptr->h_samp_factor / cinfo->max_h_samp_factor;
+    if (strides && strides[i] != 0 && strides[i] < pw[i])
+      THROW("Invalid argument");
     ph[i] = PAD(cinfo->image_height, cinfo->max_v_samp_factor) *
             compptr->v_samp_factor / cinfo->max_v_samp_factor;
     if (iw[i] != pw[i] || ih != ph[i]) usetmpbuf = 1;
@@ -1337,10 +1467,7 @@ DLLEXPORT int tj3CompressFromYUVPlanes8(tjhandle handle,
     }
   }
 
-  if (setjmp(*this->jerr.setjmp_buffer)) {
-    /* If we get here, the JPEG code has signaled an error. */
-    retval = -1;  goto bailout;
-  }
+  CATCH_LIBJPEG(this);
 
   for (row = 0; row < (int)cinfo->image_height;
        row += cinfo->max_v_samp_factor * DCTSIZE) {
@@ -1400,7 +1527,7 @@ DLLEXPORT int tjCompressFromYUVPlanes(tjhandle handle,
 
   GET_TJINSTANCE(handle, -1);
 
-  if (subsamp < 0 || subsamp >= TJ_NUMSAMP || jpegSize == NULL ||
+  if (subsamp < 0 || subsamp >= this->numSamp || jpegSize == NULL ||
       jpegQual < 0 || jpegQual > 100)
     THROW("Invalid argument");
 
@@ -1442,7 +1569,7 @@ DLLEXPORT int tj3CompressFromYUV8(tjhandle handle,
   pw0 = tj3YUVPlaneWidth(0, width, this->subsamp);
   ph0 = tj3YUVPlaneHeight(0, height, this->subsamp);
   srcPlanes[0] = srcBuf;
-  strides[0] = PAD(pw0, align);
+  strides[0] = (int)PAD((unsigned long long)pw0, align);
   if (this->subsamp == TJSAMP_GRAY) {
     strides[1] = strides[2] = 0;
     srcPlanes[1] = srcPlanes[2] = NULL;
@@ -1450,7 +1577,7 @@ DLLEXPORT int tj3CompressFromYUV8(tjhandle handle,
     int pw1 = tjPlaneWidth(1, width, this->subsamp);
     int ph1 = tjPlaneHeight(1, height, this->subsamp);
 
-    strides[1] = strides[2] = PAD(pw1, align);
+    strides[1] = strides[2] = (int)PAD((unsigned long long)pw1, align);
     if ((unsigned long long)strides[0] * (unsigned long long)ph0 >
         (unsigned long long)INT_MAX ||
         (unsigned long long)strides[1] * (unsigned long long)ph1 >
@@ -1480,7 +1607,7 @@ DLLEXPORT int tjCompressFromYUV(tjhandle handle, const unsigned char *srcBuf,
 
   GET_TJINSTANCE(handle, -1);
 
-  if (subsamp < 0 || subsamp >= TJ_NUMSAMP)
+  if (subsamp < 0 || subsamp >= this->numSamp)
     THROW("Invalid argument");
 
   this->quality = jpegQual;
@@ -1539,11 +1666,10 @@ DLLEXPORT int tj3EncodeYUVPlanes8(tjhandle handle, const unsigned char *srcBuf,
     THROW("Cannot generate YUV images from packed-pixel CMYK images");
 
   if (pitch == 0) pitch = width * tjPixelSize[pixelFormat];
+  else if (pitch < width * tjPixelSize[pixelFormat])
+    THROW("Invalid argument");
 
-  if (setjmp(*this->jerr.setjmp_buffer)) {
-    /* If we get here, the JPEG code has signaled an error. */
-    retval = -1;  goto bailout;
-  }
+  CATCH_LIBJPEG(this);
 
   cinfo->image_width = width;
   cinfo->image_height = height;
@@ -1613,6 +1739,8 @@ DLLEXPORT int tj3EncodeYUVPlanes8(tjhandle handle, const unsigned char *srcBuf,
         &_tmpbuf2_aligned[PAD(compptr->width_in_blocks * DCTSIZE, 32) * row];
     }
     pw[i] = pw0 * compptr->h_samp_factor / cinfo->max_h_samp_factor;
+    if (strides && strides[i] != 0 && strides[i] < pw[i])
+      THROW("Invalid argument");
     ph[i] = ph0 * compptr->v_samp_factor / cinfo->max_v_samp_factor;
     outbuf[i] = (JSAMPROW *)malloc(sizeof(JSAMPROW) * ph[i]);
     if (!outbuf[i])
@@ -1624,10 +1752,7 @@ DLLEXPORT int tj3EncodeYUVPlanes8(tjhandle handle, const unsigned char *srcBuf,
     }
   }
 
-  if (setjmp(*this->jerr.setjmp_buffer)) {
-    /* If we get here, the JPEG code has signaled an error. */
-    retval = -1;  goto bailout;
-  }
+  CATCH_LIBJPEG(this);
 
   for (row = 0; row < ph0; row += cinfo->max_v_samp_factor) {
     (*cinfo->cconvert->color_convert) (cinfo, &row_pointer[row], tmpbuf, 0,
@@ -1667,7 +1792,7 @@ DLLEXPORT int tjEncodeYUVPlanes(tjhandle handle, const unsigned char *srcBuf,
 
   GET_TJINSTANCE(handle, -1);
 
-  if (subsamp < 0 || subsamp >= TJ_NUMSAMP)
+  if (subsamp < 0 || subsamp >= this->numSamp)
     THROW("Invalid argument");
 
   this->subsamp = subsamp;
@@ -1702,7 +1827,7 @@ DLLEXPORT int tj3EncodeYUV8(tjhandle handle, const unsigned char *srcBuf,
   pw0 = tj3YUVPlaneWidth(0, width, this->subsamp);
   ph0 = tj3YUVPlaneHeight(0, height, this->subsamp);
   dstPlanes[0] = dstBuf;
-  strides[0] = PAD(pw0, align);
+  strides[0] = (int)PAD((unsigned long long)pw0, align);
   if (this->subsamp == TJSAMP_GRAY) {
     strides[1] = strides[2] = 0;
     dstPlanes[1] = dstPlanes[2] = NULL;
@@ -1710,7 +1835,7 @@ DLLEXPORT int tj3EncodeYUV8(tjhandle handle, const unsigned char *srcBuf,
     int pw1 = tj3YUVPlaneWidth(1, width, this->subsamp);
     int ph1 = tj3YUVPlaneHeight(1, height, this->subsamp);
 
-    strides[1] = strides[2] = PAD(pw1, align);
+    strides[1] = strides[2] = (int)PAD((unsigned long long)pw1, align);
     if ((unsigned long long)strides[0] * (unsigned long long)ph0 >
         (unsigned long long)INT_MAX ||
         (unsigned long long)strides[1] * (unsigned long long)ph1 >
@@ -1738,7 +1863,7 @@ DLLEXPORT int tjEncodeYUV3(tjhandle handle, const unsigned char *srcBuf,
 
   GET_TJINSTANCE(handle, -1);
 
-  if (subsamp < 0 || subsamp >= TJ_NUMSAMP)
+  if (subsamp < 0 || subsamp >= this->numSamp)
     THROW("Invalid argument");
 
   this->subsamp = subsamp;
@@ -1786,6 +1911,7 @@ static tjhandle _tjInitDecompress(tjinstance *this)
   this->jerr.pub.addon_message_table = turbojpeg_message_table;
   this->jerr.pub.first_addon_message = JMSG_FIRSTADDONCODE;
   this->jerr.pub.last_addon_message = JMSG_LASTADDONCODE;
+  this->jerr.tjHandle = (tjhandle)this;
 
   if (setjmp(*this->jerr.setjmp_buffer)) {
     /* If we get here, the JPEG code has signaled an error. */
@@ -1817,6 +1943,7 @@ DLLEXPORT int tj3DecompressHeader(tjhandle handle,
   int retval = 0;
   unsigned char *iccPtr = NULL;
   unsigned int iccLen = 0;
+  jpeg_saved_marker_ptr marker;
 
   GET_DINSTANCE(handle);
   if ((this->init & DECOMPRESS) == 0)
@@ -1825,19 +1952,19 @@ DLLEXPORT int tj3DecompressHeader(tjhandle handle,
   if (jpegBuf == NULL || jpegSize <= 0)
     THROW("Invalid argument");
 
-  if (setjmp(*this->jerr.setjmp_buffer)) {
-    /* If we get here, the JPEG code has signaled an error. */
-    return -1;
-  }
+  CATCH_LIBJPEG(this);
 
   jpeg_mem_src_tj(dinfo, jpegBuf, jpegSize);
 
-  /* Extract ICC profile if TJPARAM_SAVEMARKERS is 2 or 4.  (We could
-     eventually reuse this mechanism to save other markers, if needed.)
-     Because ICC profiles can be large, we extract them by default but allow
-     the user to override that behavior. */
-  if (this->saveMarkers == 2 || this->saveMarkers == 4)
-    jpeg_save_markers(dinfo, JPEG_APP0 + 2, 0xFFFF);
+  /* Extract ICC profile if TJPARAM_SAVEMARKERS is 2 or 4 and the instance is
+     initialized for decompression, and extract all extra markers (including
+     comments, JFIF thumbnails, Exif data, and ICC profile data) if
+     TJPARAM_SAVEMARKERS is not 0 and the instance is initialized for lossless
+     transformation.  Because these markers can be large, we extract them by
+     default but allow the user to override that behavior. */
+  if (this->saveMarkers == 2 || this->saveMarkers == 4 ||
+      (this->init & COMPRESS) != 0)
+    jcopy_markers_setup(dinfo, (JCOPY_OPTION)this->saveMarkers);
   /* jpeg_read_header() calls jpeg_abort() and returns JPEG_HEADER_TABLES_ONLY
      if the datastream is a tables-only datastream.  Since we aren't using a
      suspending data source, the only other value it can return is
@@ -1847,22 +1974,76 @@ DLLEXPORT int tj3DecompressHeader(tjhandle handle,
 
   setDecompParameters(this);
 
-  if (this->saveMarkers == 2 || this->saveMarkers == 4) {
+  free(this->decompICCBuf);
+  this->decompICCBuf = NULL;
+  this->decompICCSize = 0;
+  if (this->saveMarkers == 2 || this->saveMarkers == 4 ||
+      (this->init & COMPRESS) != 0) {
     if (jpeg_read_icc_profile(dinfo, &iccPtr, &iccLen)) {
-      free(this->tempICCBuf);
-      this->tempICCBuf = iccPtr;
-      this->tempICCSize = (size_t)iccLen;
+      if (this->saveMarkers == 2 || this->saveMarkers == 4)
+        this->decompICCBuf = iccPtr;
+      else
+        free(iccPtr);
+      this->decompICCSize = (size_t)iccLen;
+    }
+  }
+
+  /* Determine the size of all non-ICC extra markers */
+  if ((this->init & COMPRESS) != 0) {
+    this->decompMarkerSize = 0;
+    for (marker = dinfo->marker_list; marker != NULL; marker = marker->next) {
+      if (marker->marker != JPEG_APP0 + 2 && marker->marker != JPEG_APP0 &&
+          marker->marker != JPEG_APP0 + 14 && marker->marker != JPEG_COM)
+        this->decompMarkerSize += marker->data_length + 4;
+    }
+  }
+
+  if ((this->init & COMPRESS) != 0) {
+    this->decompCommentSize = 0;
+    for (marker = dinfo->marker_list; marker != NULL; marker = marker->next) {
+      if (marker->marker == JPEG_COM)
+        this->decompCommentSize += marker->data_length + 4;
     }
   }
 
   jpeg_abort_decompress(dinfo);
 
-  if (this->colorspace < 0)
+  if (this->colorspace == TJCS_DEFAULT)
     THROW("Could not determine colorspace of JPEG image");
   if (this->jpegWidth < 1 || this->jpegHeight < 1)
     THROW("Invalid data returned in header");
 
 bailout:
+/* Our decompression fuzzers intentionally ignore the return value of
+   tj3DecompressHeader() in order to improve test coverage.  Since most fuzzer
+   test cases are malformed in some way, aborting the fuzzer if
+   tj3DecompressHeader() throws an error would prevent most test cases from
+   touching the decompressor code.  However, if tj3DecompressHeader() called
+   jpeg_abort_decompress() when a fatal libjpeg error was thrown, then the
+   global state would be reset to DSTATE_START, jpeg_read_header() in
+   tj3Decompress*() would re-read the same data that triggered the libjpeg
+   error, and tj3Decompress*() would throw a fatal error.  That would also
+   prevent most test cases from touching the decompressor code.  As an example,
+   if the fuzzer inserts junk header data that the marker processor detects as
+   an unknown marker, then jpeg_read_header() will throw a fatal error, but it
+   may still be possible to decompress the rest of the image.
+
+   If we're not fuzz testing, then it is desirable to call
+   jpeg_abort_decompress() here if a fatal error occurred.  Otherwise, if a
+   misbehaved application ignores the error and calls tj3DecompressHeader()
+   again with a valid image, then the libjpeg input controller would not have
+   been reset, and jpeg_read_header() would not actually read the valid image's
+   header.  In that case, the JPEG width and height fields might still reflect
+   the dimensions reported in the malformed image's header, which might cause
+   the misbehaved application to allocate too small of a buffer to hold the
+   decompressed valid image.  To be clear, any application that continues to
+   use a TurboJPEG instance after a fatal error occurs is abusing the API, so
+   this API hardening measure should not be interpreted in any way as support
+   for or endorsement of that behavior. */
+#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
+  if (retval == -1 && dinfo->global_state > DSTATE_START)
+    jpeg_abort_decompress(dinfo);
+#endif
   if (this->jerr.warning) retval = -1;
   return retval;
 }
@@ -1927,25 +2108,31 @@ DLLEXPORT int tj3GetICCProfile(tjhandle handle, unsigned char **iccBuf,
   int retval = 0;
 
   GET_TJINSTANCE(handle, -1);
-  if ((this->init & DECOMPRESS) == 0)
-    THROW("Instance has not been initialized for decompression");
 
   if (iccSize == NULL)
     THROW("Invalid argument");
 
-  if (!this->tempICCBuf || !this->tempICCSize) {
-    if (iccBuf) *iccBuf = NULL;
-    *iccSize = 0;
-    this->jerr.warning = TRUE;
-    THROW("No ICC profile data has been extracted");
-  }
-
-  *iccSize = this->tempICCSize;
+  if (this->init & DECOMPRESS) {
+    if (!this->decompICCBuf || !this->decompICCSize) {
+      if (iccBuf) *iccBuf = NULL;
+      *iccSize = 0;
+      this->jerr.warning = TRUE;
+      THROW("No ICC profile data has been extracted");
+    }
+    *iccSize = this->decompICCSize;
+  } else
+    *iccSize = this->iccSize;
   if (iccBuf == NULL)
     return 0;
-  *iccBuf = this->tempICCBuf;
-  this->tempICCBuf = NULL;
-  this->tempICCSize = 0;
+  if (*iccSize) {
+    if ((*iccBuf = (unsigned char *)malloc(*iccSize)) == NULL)
+      THROW("Memory allocation failure");
+    if (this->init & DECOMPRESS)
+      memcpy(*iccBuf, this->decompICCBuf, *iccSize);
+    else
+      memcpy(*iccBuf, this->iccBuf, *iccSize);
+  } else
+    *iccBuf = NULL;
 
 bailout:
   return retval;
@@ -2070,10 +2257,7 @@ DLLEXPORT int tjDecompress2(tjhandle handle, const unsigned char *jpegBuf,
   if (jpegBuf == NULL || jpegSize <= 0 || width < 0 || height < 0)
     THROW("Invalid argument");
 
-  if (setjmp(*this->jerr.setjmp_buffer)) {
-    /* If we get here, the JPEG code has signaled an error. */
-    retval = -1;  goto bailout;
-  }
+  CATCH_LIBJPEG(this);
 
   jpeg_mem_src_tj(dinfo, jpegBuf, jpegSize);
   jpeg_read_header(dinfo, TRUE);
@@ -2088,6 +2272,9 @@ DLLEXPORT int tjDecompress2(tjhandle handle, const unsigned char *jpegBuf,
   }
   if (i >= NUMSF)
     THROW("Could not scale down to desired image dimensions");
+  if (dinfo->master->lossless && ((JDIMENSION)scaledw != dinfo->image_width ||
+                                  (JDIMENSION)scaledh != dinfo->image_height))
+    THROW("Cannot use decompression scaling with lossless JPEG images");
 
   processFlags(handle, flags, DECOMPRESS);
 
@@ -2129,7 +2316,7 @@ DLLEXPORT int tj3DecompressToYUVPlanes8(tjhandle handle,
   /* volatile: live across setjmp(), and read again after a longjmp() */
   volatile int retval = 0, tmpbufsize = 0, usetmpbuf = 0;
   int pw[MAX_COMPONENTS], ph[MAX_COMPONENTS], iw[MAX_COMPONENTS],
-    th[MAX_COMPONENTS];
+    ih[MAX_COMPONENTS], th[MAX_COMPONENTS];
   JSAMPLE *volatile _tmpbuf = NULL;
   JSAMPLE *ptr;
   JSAMPROW *outbuf[MAX_COMPONENTS], *tmpbuf[MAX_COMPONENTS];
@@ -2158,10 +2345,7 @@ DLLEXPORT int tj3DecompressToYUVPlanes8(tjhandle handle,
 
   dinfo->mem->max_memory_to_use = (long)this->maxMemory * 1048576L;
 
-  if (setjmp(*this->jerr.setjmp_buffer)) {
-    /* If we get here, the JPEG code has signaled an error. */
-    retval = -1;  goto bailout;
-  }
+  CATCH_LIBJPEG(this);
 
   if (dinfo->global_state <= DSTATE_INHEADER) {
     jpeg_mem_src_tj(dinfo, jpegBuf, jpegSize);
@@ -2189,13 +2373,14 @@ DLLEXPORT int tj3DecompressToYUVPlanes8(tjhandle handle,
 
   for (i = 0; i < dinfo->num_components; i++) {
     jpeg_component_info *compptr = &dinfo->comp_info[i];
-    int ih;
 
     iw[i] = compptr->width_in_blocks * dctsize;
-    ih = compptr->height_in_blocks * dctsize;
+    ih[i] = compptr->height_in_blocks * dctsize;
     pw[i] = tj3YUVPlaneWidth(i, dinfo->output_width, this->subsamp);
+    if (strides && strides[i] != 0 && strides[i] < pw[i])
+      THROW("Invalid argument");
     ph[i] = tj3YUVPlaneHeight(i, dinfo->output_height, this->subsamp);
-    if (iw[i] != pw[i] || ih != ph[i]) usetmpbuf = 1;
+    if (iw[i] != pw[i] || ih[i] != ph[i]) usetmpbuf = 1;
     th[i] = compptr->v_samp_factor * dctsize;
     tmpbufsize += iw[i] * th[i];
     if ((outbuf[i] = (JSAMPROW *)malloc(sizeof(JSAMPROW) * ph[i])) == NULL)
@@ -2220,13 +2405,18 @@ DLLEXPORT int tj3DecompressToYUVPlanes8(tjhandle handle,
     }
   }
 
-  if (setjmp(*this->jerr.setjmp_buffer)) {
-    /* If we get here, the JPEG code has signaled an error. */
-    retval = -1;  goto bailout;
-  }
+  CATCH_LIBJPEG(this);
 
   dinfo->do_fancy_upsampling = !this->fastUpsample;
-  dinfo->dct_method = this->fastDCT ? JDCT_FASTEST : JDCT_ISLOW;
+  /* Referring to the comment below, this function will never use the "fast"
+     IDCT algorithm with decompression scaling, so if the scaling factor is not
+     1/1, we need to explicitly set dinfo->dct_method = JDCT_ISLOW so that the
+     "slow" IDCT tables will be assigned to all components.  Otherwise, when
+     libjpeg tries to be clever, it will assign the "fast" IDCT tables to the
+     chrominance components, and those tables don't work properly with the
+     scaled IDCT algorithms. */
+  dinfo->dct_method =
+    (dctsize == DCTSIZE && this->fastDCT) ? JDCT_FASTEST : JDCT_ISLOW;
   dinfo->raw_data_out = TRUE;
 
   dinfo->mem->max_memory_to_use = (long)this->maxMemory * 1048576L;
@@ -2240,21 +2430,22 @@ DLLEXPORT int tj3DecompressToYUVPlanes8(tjhandle handle,
     for (i = 0; i < dinfo->num_components; i++) {
       jpeg_component_info *compptr = &dinfo->comp_info[i];
 
-      if (this->subsamp == TJSAMP_420) {
-        /* When 4:2:0 subsampling is used with IDCT scaling, libjpeg will try
-           to be clever and use the IDCT to perform upsampling on the U and V
-           planes.  For instance, if the output image is to be scaled by 1/2
-           relative to the JPEG image, then the scaling factor and upsampling
-           effectively cancel each other, so a normal 8x8 IDCT can be used.
-           However, this is not desirable when using the decompress-to-YUV
-           functionality in TurboJPEG, since we want to output the U and V
-           planes in their subsampled form.  Thus, we have to override some
-           internal libjpeg parameters to force it to use the "scaled" IDCT
-           functions on the U and V planes. */
+      if (this->subsamp == TJSAMP_420 || this->subsamp == TJSAMP_410 ||
+          this->subsamp == TJSAMP_24) {
+        /* When 4:2:0, 4:1:0, or 2:4 subsampling is used with IDCT scaling,
+           libjpeg will try to be clever and use the IDCT to perform upsampling
+           on the U and V planes.  For instance, if the output image is to be
+           scaled by 1/2 relative to the JPEG image, then the scaling factor
+           and upsampling effectively cancel each other, so a normal 8x8 IDCT
+           can be used. However, this is not desirable when using the
+           decompress-to-YUV functionality in TurboJPEG, since we want to
+           output the U and V planes in their subsampled form.  Thus, we have
+           to override some internal libjpeg parameters to force it to use the
+           "scaled" IDCT functions on the U and V planes. */
         compptr->_DCT_scaled_size = dctsize;
         compptr->MCU_sample_width = tjMCUWidth[this->subsamp] *
           this->scalingFactor.num / this->scalingFactor.denom *
-          compptr->v_samp_factor / dinfo->max_v_samp_factor;
+          compptr->h_samp_factor / dinfo->max_h_samp_factor;
         dinfo->idct->inverse_DCT[i] = dinfo->idct->inverse_DCT[0];
       }
       crow[i] = row * compptr->v_samp_factor / dinfo->max_v_samp_factor;
@@ -2267,9 +2458,28 @@ DLLEXPORT int tj3DecompressToYUVPlanes8(tjhandle handle,
       int j;
 
       for (i = 0; i < dinfo->num_components; i++) {
-        for (j = 0; j < MIN(th[i], ph[i] - crow[i]); j++) {
-          memcpy(outbuf[i][crow[i] + j], tmpbuf[i][j], pw[i]);
+        /* With very narrow or short JPEG images, certain scaling factor and
+           sampling factor combinations may cause the "external" luminance
+           plane width/height (which is padded to the nearest multiple of the
+           horizontal/vertical sampling factor, per digital video format
+           conventions) to exceed the "internal" luminance plane width/height
+           (which is padded to the nearest multiple of the scaled DCT block
+           size.)  In such cases, we copy only the components initialized by
+           jpeg_read_raw_data() and set each unused/uninitialized component (in
+           the padding) to the value of the nearest initialized component.  (It
+           would also be correct to leave those components uninitialized, since
+           their values are undefined.) */
+        int rows_to_copy = MIN(th[i], MIN(ph[i], ih[i]) - crow[i]);
+        int output_rows = MIN(th[i], ph[i] - crow[i]);
+
+        for (j = 0; j < rows_to_copy; j++) {
+          memcpy(outbuf[i][crow[i] + j], tmpbuf[i][j], MIN(pw[i], iw[i]));
+          if (pw[i] > iw[i])
+            memset(&outbuf[i][crow[i] + j][iw[i]], tmpbuf[i][j][iw[i] - 1],
+                   pw[i] - iw[i]);
         }
+        for (j = rows_to_copy; j < output_rows; j++)
+          memcpy(outbuf[i][crow[i] + j], outbuf[i][rows_to_copy - 1], pw[i]);
       }
     }
   }
@@ -2305,10 +2515,7 @@ DLLEXPORT int tjDecompressToYUVPlanes(tjhandle handle,
   if (jpegBuf == NULL || jpegSize <= 0 || width < 0 || height < 0)
     THROW("Invalid argument");
 
-  if (setjmp(*this->jerr.setjmp_buffer)) {
-    /* If we get here, the JPEG code has signaled an error. */
-    retval = -1;  goto bailout;
-  }
+  CATCH_LIBJPEG(this);
 
   jpeg_mem_src_tj(dinfo, jpegBuf, jpegSize);
   jpeg_read_header(dinfo, TRUE);
@@ -2355,10 +2562,7 @@ DLLEXPORT int tj3DecompressToYUV8(tjhandle handle,
       !IS_POW2(align))
     THROW("Invalid argument");
 
-  if (setjmp(*this->jerr.setjmp_buffer)) {
-    /* If we get here, the JPEG code has signaled an error. */
-    retval = -1;  goto bailout;
-  }
+  CATCH_LIBJPEG(this);
 
   if (dinfo->global_state <= DSTATE_INHEADER) {
     jpeg_mem_src_tj(dinfo, jpegBuf, jpegSize);
@@ -2419,10 +2623,7 @@ DLLEXPORT int tjDecompressToYUV2(tjhandle handle, const unsigned char *jpegBuf,
   if (jpegBuf == NULL || jpegSize <= 0 || width < 0 || height < 0)
     THROW("Invalid argument");
 
-  if (setjmp(*this->jerr.setjmp_buffer)) {
-    /* If we get here, the JPEG code has signaled an error. */
-    retval = -1;  goto bailout;
-  }
+  CATCH_LIBJPEG(this);
 
   jpeg_mem_src_tj(dinfo, jpegBuf, jpegSize);
   jpeg_read_header(dinfo, TRUE);
@@ -2527,8 +2728,8 @@ DLLEXPORT int tj3DecodeYUVPlanes8(tjhandle handle,
   int i, row, pw0, ph0, pw[MAX_COMPONENTS], ph[MAX_COMPONENTS];
   JSAMPLE *ptr;
   jpeg_component_info *compptr;
-  int (*old_read_markers) (j_decompress_ptr);
-  void (*old_reset_marker_reader) (j_decompress_ptr);
+  int (*old_read_markers) (j_decompress_ptr) = NULL;
+  void (*old_reset_marker_reader) (j_decompress_ptr) = NULL;
 
   GET_DINSTANCE(handle);
 
@@ -2545,17 +2746,14 @@ DLLEXPORT int tj3DecodeYUVPlanes8(tjhandle handle,
   if (this->subsamp != TJSAMP_GRAY && (!srcPlanes[1] || !srcPlanes[2]))
     THROW("Invalid argument");
 
-  if (setjmp(*this->jerr.setjmp_buffer)) {
-    /* If we get here, the JPEG code has signaled an error. */
-    retval = -1;  goto bailout;
-  }
-
   if (this->subsamp == TJSAMP_UNKNOWN)
     THROW("TJPARAM_SUBSAMP must be specified");
   if (pixelFormat == TJPF_CMYK)
     THROW("Cannot decode YUV images into packed-pixel CMYK images.");
 
   if (pitch == 0) pitch = width * tjPixelSize[pixelFormat];
+  else if (pitch < width * tjPixelSize[pixelFormat])
+    THROW("Invalid argument");
   dinfo->image_width = width;
   dinfo->image_height = height;
 
@@ -2567,6 +2765,7 @@ DLLEXPORT int tj3DecodeYUVPlanes8(tjhandle handle,
   dinfo->marker->read_markers = my_read_markers;
   old_reset_marker_reader = dinfo->marker->reset_marker_reader;
   dinfo->marker->reset_marker_reader = my_reset_marker_reader;
+  CATCH_LIBJPEG(this);
   jpeg_read_header(dinfo, TRUE);
   dinfo->marker->read_markers = old_read_markers;
   dinfo->marker->reset_marker_reader = old_reset_marker_reader;
@@ -2612,6 +2811,8 @@ DLLEXPORT int tj3DecodeYUVPlanes8(tjhandle handle,
         &_tmpbuf_aligned[PAD(compptr->width_in_blocks * DCTSIZE, 32) * row];
     }
     pw[i] = pw0 * compptr->h_samp_factor / dinfo->max_h_samp_factor;
+    if (strides && strides[i] != 0 && strides[i] < pw[i])
+      THROW("Invalid argument");
     ph[i] = ph0 * compptr->v_samp_factor / dinfo->max_v_samp_factor;
     inbuf[i] = (JSAMPROW *)malloc(sizeof(JSAMPROW) * ph[i]);
     if (!inbuf[i])
@@ -2623,10 +2824,7 @@ DLLEXPORT int tj3DecodeYUVPlanes8(tjhandle handle,
     }
   }
 
-  if (setjmp(*this->jerr.setjmp_buffer)) {
-    /* If we get here, the JPEG code has signaled an error. */
-    retval = -1;  goto bailout;
-  }
+  CATCH_LIBJPEG(this);
 
   for (row = 0; row < ph0; row += dinfo->max_v_samp_factor) {
     JDIMENSION inrow = 0, outrow = 0;
@@ -2643,6 +2841,10 @@ DLLEXPORT int tj3DecodeYUVPlanes8(tjhandle handle,
   jpeg_abort_decompress(dinfo);
 
 bailout:
+  if (old_read_markers)
+    dinfo->marker->read_markers = old_read_markers;
+  if (old_reset_marker_reader)
+    dinfo->marker->reset_marker_reader = old_reset_marker_reader;
   if (dinfo->global_state > DSTATE_START) jpeg_abort_decompress(dinfo);
   free(row_pointer);
   for (i = 0; i < MAX_COMPONENTS; i++) {
@@ -2666,7 +2868,7 @@ DLLEXPORT int tjDecodeYUVPlanes(tjhandle handle,
 
   GET_TJINSTANCE(handle, -1);
 
-  if (subsamp < 0 || subsamp >= TJ_NUMSAMP)
+  if (subsamp < 0 || subsamp >= this->numSamp)
     THROW("Invalid argument");
 
   this->subsamp = subsamp;
@@ -2701,7 +2903,7 @@ DLLEXPORT int tj3DecodeYUV8(tjhandle handle, const unsigned char *srcBuf,
   pw0 = tj3YUVPlaneWidth(0, width, this->subsamp);
   ph0 = tj3YUVPlaneHeight(0, height, this->subsamp);
   srcPlanes[0] = srcBuf;
-  strides[0] = PAD(pw0, align);
+  strides[0] = (int)PAD((unsigned long long)pw0, align);
   if (this->subsamp == TJSAMP_GRAY) {
     strides[1] = strides[2] = 0;
     srcPlanes[1] = srcPlanes[2] = NULL;
@@ -2709,7 +2911,7 @@ DLLEXPORT int tj3DecodeYUV8(tjhandle handle, const unsigned char *srcBuf,
     int pw1 = tj3YUVPlaneWidth(1, width, this->subsamp);
     int ph1 = tj3YUVPlaneHeight(1, height, this->subsamp);
 
-    strides[1] = strides[2] = PAD(pw1, align);
+    strides[1] = strides[2] = (int)PAD((unsigned long long)pw1, align);
     if ((unsigned long long)strides[0] * (unsigned long long)ph0 >
         (unsigned long long)INT_MAX ||
         (unsigned long long)strides[1] * (unsigned long long)ph1 >
@@ -2737,7 +2939,7 @@ DLLEXPORT int tjDecodeYUV(tjhandle handle, const unsigned char *srcBuf,
 
   GET_TJINSTANCE(handle, -1);
 
-  if (subsamp < 0 || subsamp >= TJ_NUMSAMP)
+  if (subsamp < 0 || subsamp >= this->numSamp)
     THROW("Invalid argument");
 
   this->subsamp = subsamp;
@@ -2775,6 +2977,8 @@ static int getDstSubsamp(int srcSubsamp, const tjtransform *transform)
     else if (dstSubsamp == TJSAMP_440) dstSubsamp = TJSAMP_422;
     else if (dstSubsamp == TJSAMP_411) dstSubsamp = TJSAMP_441;
     else if (dstSubsamp == TJSAMP_441) dstSubsamp = TJSAMP_411;
+    else if (dstSubsamp == TJSAMP_410) dstSubsamp = TJSAMP_24;
+    else if (dstSubsamp == TJSAMP_24) dstSubsamp = TJSAMP_410;
   }
 
   return dstSubsamp;
@@ -2791,7 +2995,7 @@ static int getTransformedSpecs(tjhandle handle, int *width, int *height,
     THROW("Instance has not been initialized for transformation");
 
   if (!width || !height || !subsamp || !transform || *width < 1 ||
-      *height < 1 || *subsamp < TJSAMP_UNKNOWN || *subsamp >= TJ_NUMSAMP)
+      *height < 1 || *subsamp < TJSAMP_UNKNOWN || *subsamp >= this->numSamp)
     THROW("Invalid argument");
 
   dstWidth = *width;  dstHeight = *height;
@@ -2861,16 +3065,39 @@ DLLEXPORT size_t tj3TransformBufSize(tjhandle handle,
   }
 
   retval = tj3JPEGBufSize(dstWidth, dstHeight, dstSubsamp);
+
   if ((this->saveMarkers == 2 || this->saveMarkers == 4) &&
       !(transform->options & TJXOPT_COPYNONE))
-    retval += this->tempICCSize;
+    retval += (this->decompICCSize ?
+               this->decompICCSize +
+               18 * jdiv_round_up(this->decompICCSize, 65519L) : 0);
   else
-    retval += this->iccSize;
+    retval += (this->iccSize ?
+               this->iccSize + 18 * jdiv_round_up(this->iccSize, 65519L) : 0);
+
+  if ((this->saveMarkers == 2 || this->saveMarkers == 3) &&
+      !(transform->options & TJXOPT_COPYNONE))
+    retval += this->decompMarkerSize;
+
+  if (this->saveMarkers >= 1 && this->saveMarkers <= 3 &&
+      !(transform->options & TJXOPT_COPYNONE))
+    retval += this->decompCommentSize;
 
 bailout:
   return retval;
 }
 
+
+#if TRANSFORMS_SUPPORTED
+
+static int compareDstBufs(const void *dstBuf1, const void *dstBuf2)
+{
+  if ((unsigned char *)dstBuf1 < (unsigned char *)dstBuf2) return -1;
+  else if ((unsigned char *)dstBuf1 > (unsigned char *)dstBuf2) return 1;
+  return 0;
+}
+
+#endif
 
 /* TurboJPEG 3.0+ */
 DLLEXPORT int tj3Transform(tjhandle handle, const unsigned char *jpegBuf,
@@ -2878,13 +3105,18 @@ DLLEXPORT int tj3Transform(tjhandle handle, const unsigned char *jpegBuf,
                            size_t *dstSizes, const tjtransform *t)
 {
   static const char FUNCTION_NAME[] = "tj3Transform";
+  volatile int retval = 0;
+
+#if TRANSFORMS_SUPPORTED
+
   /* volatile: live across setjmp(), and read again after a longjmp() */
   jpeg_transform_info *volatile xinfo = NULL;
   jvirt_barray_ptr *srccoefs, *dstcoefs;
-  volatile int retval = 0, saveMarkers = 0;
   int i, srcSubsamp;
+  volatile int saveMarkers = 0;
   volatile boolean alloc = TRUE;
   struct my_progress_mgr progress;
+  unsigned char **tmpDstBufs = NULL;
 
   GET_INSTANCE(handle);
   if ((this->init & COMPRESS) == 0 || (this->init & DECOMPRESS) == 0)
@@ -2909,10 +3141,7 @@ DLLEXPORT int tj3Transform(tjhandle handle, const unsigned char *jpegBuf,
     THROW("Memory allocation failure");
   memset(xinfo, 0, sizeof(jpeg_transform_info) * n);
 
-  if (setjmp(*this->jerr.setjmp_buffer)) {
-    /* If we get here, the JPEG code has signaled an error. */
-    retval = -1;  goto bailout;
-  }
+  CATCH_LIBJPEG(this);
 
   if (dinfo->global_state <= DSTATE_INHEADER)
     jpeg_mem_src_tj(dinfo, jpegBuf, jpegSize);
@@ -2953,7 +3182,7 @@ DLLEXPORT int tj3Transform(tjhandle handle, const unsigned char *jpegBuf,
       (unsigned long long)dinfo->image_width * dinfo->image_height >
       (unsigned long long)this->maxPixels)
     THROW("Image is too large");
-  srcSubsamp = getSubsamp(&this->dinfo);
+  srcSubsamp = getSubsamp(this);
 
   for (i = 0; i < n; i++) {
     if (!jtransform_request_workspace(dinfo, &xinfo[i]))
@@ -2974,10 +3203,31 @@ DLLEXPORT int tj3Transform(tjhandle handle, const unsigned char *jpegBuf,
 
   srccoefs = jpeg_read_coefficients(dinfo);
 
+  if (n > 1) {
+    if ((tmpDstBufs =
+         (unsigned char **)malloc(n * sizeof(unsigned char *))) == NULL)
+      THROW("Memory allocation failure");
+    memset(tmpDstBufs, 0, n * sizeof(unsigned char *));
+    for (i = 0; i < n; i++) {
+      if (!(t[i].options & TJXOPT_NOOUTPUT))
+        tmpDstBufs[i] = dstBufs[i];
+    }
+    qsort(tmpDstBufs, n, sizeof(unsigned char *), compareDstBufs);
+    for (i = 0; i < n - 1; i++) {
+      if (tmpDstBufs[i] && tmpDstBufs[i] == tmpDstBufs[i + 1])
+        THROW("Duplicate destination buffer");
+    }
+    free(tmpDstBufs);  tmpDstBufs = NULL;
+  }
+
   for (i = 0; i < n; i++) {
     if (this->noRealloc) alloc = FALSE;
-    if (!(t[i].options & TJXOPT_NOOUTPUT))
+    if (!(t[i].options & TJXOPT_NOOUTPUT)) {
+      CHECK_DESTINATION_MGRS(n);
+      cinfo->dest = this->dstMgrs[i];
       jpeg_mem_dest_tj(cinfo, &dstBufs[i], &dstSizes[i], alloc);
+      this->dstMgrs[i] = cinfo->dest;
+    }
     jpeg_copy_critical_parameters(dinfo, cinfo);
     dstcoefs = jtransform_adjust_parameters(dinfo, cinfo, srccoefs, &xinfo[i]);
     if (this->optimize || t[i].options & TJXOPT_OPTIMIZE)
@@ -2993,11 +3243,14 @@ DLLEXPORT int tj3Transform(tjhandle handle, const unsigned char *jpegBuf,
     cinfo->restart_interval = this->restartIntervalBlocks;
     cinfo->restart_in_rows = this->restartIntervalRows;
     if (!(t[i].options & TJXOPT_NOOUTPUT)) {
+      JCOPY_OPTION copyOption = t[i].options & TJXOPT_COPYNONE ?
+                                JCOPYOPT_NONE :
+                                (JCOPY_OPTION)this->saveMarkers;
+
       jpeg_write_coefficients(cinfo, dstcoefs);
-      jcopy_markers_execute(dinfo, cinfo, t[i].options & TJXOPT_COPYNONE ?
-                                          JCOPYOPT_NONE :
-                                          (JCOPY_OPTION)this->saveMarkers);
-      if (this->iccBuf != NULL && this->iccSize != 0)
+      jcopy_markers_execute(dinfo, cinfo, copyOption);
+      if (this->iccBuf != NULL && this->iccSize != 0 &&
+          copyOption != JCOPYOPT_ALL && copyOption != JCOPYOPT_ICC)
         jpeg_write_icc_profile(cinfo, this->iccBuf,
                                (unsigned int)this->iccSize);
     } else
@@ -3042,10 +3295,20 @@ bailout:
     if (alloc) (*cinfo->dest->term_destination) (cinfo);
     jpeg_abort_compress(cinfo);
   }
+  free(tmpDstBufs);
   if (dinfo->global_state > DSTATE_START) jpeg_abort_decompress(dinfo);
   free(xinfo);
   if (this->jerr.warning) retval = -1;
   return retval;
+
+#else /* TRANSFORMS_SUPPORTED */
+
+  GET_TJINSTANCE(handle, -1)
+  THROW("Lossless transformations were disabled at build time")
+bailout:
+  return retval;
+
+#endif
 }
 
 /* TurboJPEG 1.2+ */
@@ -3067,17 +3330,14 @@ DLLEXPORT int tjTransform(tjhandle handle, const unsigned char *jpegBuf,
   if (n < 1 || dstSizes == NULL)
     THROW("Invalid argument");
 
-  if (setjmp(*this->jerr.setjmp_buffer)) {
-    /* If we get here, the JPEG code has signaled an error. */
-    retval = -1;  goto bailout;
-  }
+  CATCH_LIBJPEG(this);
 
   processFlags(handle, flags, COMPRESS);
 
   if (this->noRealloc) {
     jpeg_mem_src_tj(dinfo, jpegBuf, jpegSize);
     jpeg_read_header(dinfo, TRUE);
-    srcSubsamp = getSubsamp(dinfo);
+    srcSubsamp = getSubsamp(this);
   }
 
   if ((sizes = (size_t *)malloc(n * sizeof(size_t))) == NULL)

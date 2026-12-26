@@ -1,8 +1,8 @@
 diff --git a/thirdparty/libwebp/src/enc/quant_enc.c b/thirdparty/libwebp/src/enc/quant_enc.c
-index 4b8cb5e9be..440991f86d 100644
+index e0388eb..72722fb 100644
 --- a/thirdparty/libwebp/src/enc/quant_enc.c
 +++ b/thirdparty/libwebp/src/enc/quant_enc.c
-@@ -562,6 +562,9 @@ static void AddScore(VP8ModeScore* WEBP_RESTRICT const dst,
+@@ -532,6 +532,9 @@ static void AddScore(VP8ModeScore* WEBP_RESTRICT const dst,
  //------------------------------------------------------------------------------
  // Performs trellis-optimized quantization.
  
@@ -11,4 +11,4 @@ index 4b8cb5e9be..440991f86d 100644
 +
  // Trellis node
  typedef struct {
-   int8_t prev;            // best previous node
+   int8_t prev;    // best previous node

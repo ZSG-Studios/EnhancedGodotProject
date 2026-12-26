@@ -17,13 +17,13 @@
 #include <string.h>
 
 #include "src/dec/common_dec.h"
-#include "src/webp/types.h"
 #include "src/dsp/dsp.h"
 #include "src/enc/cost_enc.h"
 #include "src/enc/vp8i_enc.h"
 #include "src/enc/vp8li_enc.h"
 #include "src/utils/utils.h"
 #include "src/webp/encode.h"
+#include "src/webp/types.h"
 
 // #define PRINT_MEMORY_INFO
 
@@ -44,7 +44,7 @@ int WebPGetEncoderVersion(void) {
 static void ResetSegmentHeader(VP8Encoder* const enc) {
   VP8EncSegmentHeader* const hdr = &enc->segment_hdr;
   hdr->num_segments = enc->config->segments;
-  hdr->update_map  = (hdr->num_segments > 1);
+  hdr->update_map = (hdr->num_segments > 1);
   hdr->size = 0;
 }
 
@@ -68,7 +68,7 @@ static void ResetBoundaryPredictions(VP8Encoder* const enc) {
   for (i = 0; i < 4 * enc->mb_h; ++i) {
     left[i * enc->preds_w] = B_DC_PRED;
   }
-  enc->nz[-1] = 0;   // constant
+  enc->nz[-1] = 0;  // constant
 }
 
 // Mapping from config->method to coding tools used.
@@ -101,10 +101,10 @@ static void MapConfigToTools(VP8Encoder* const enc) {
   const int method = config->method;
   const int limit = 100 - config->partition_limit;
   enc->method = method;
-  enc->rd_opt_level = (method >= 6) ? RD_OPT_TRELLIS_ALL
-                    : (method >= 5) ? RD_OPT_TRELLIS
-                    : (method >= 3) ? RD_OPT_BASIC
-                    : RD_OPT_NONE;
+  enc->rd_opt_level = (method >= 6)   ? RD_OPT_TRELLIS_ALL
+                      : (method >= 5) ? RD_OPT_TRELLIS
+                      : (method >= 3) ? RD_OPT_BASIC
+                                      : RD_OPT_NONE;
   enc->max_i4_header_bits =
       256 * 16 * 16 *                 // upper bound: up to 16bit per 4x4 block
       (limit * limit) / (100 * 100);  // ... modulated with a quadratic curve.
@@ -121,7 +121,7 @@ static void MapConfigToTools(VP8Encoder* const enc) {
     enc->use_tokens = (enc->rd_opt_level >= RD_OPT_BASIC);  // need rd stats
 #endif
     if (enc->use_tokens) {
-      enc->num_parts = 1;   // doesn't work with multi-partition
+      enc->num_parts = 1;  // doesn't work with multi-partition
     }
   }
 }
@@ -145,8 +145,8 @@ static void MapConfigToTools(VP8Encoder* const enc) {
 //              LFStats: 2048
 // Picture size (yuv): 419328
 
-static VP8Encoder* InitVP8Encoder(const WebPConfig* const config,
-                                  WebPPicture* const picture) {
+WEBP_NODISCARD static VP8Encoder* InitVP8Encoder(const WebPConfig* const config,
+                                                 WebPPicture* const picture) {
   VP8Encoder* enc;
   const int use_filter =
       (config->filter_strength > 0) || (config->autofilter > 0);
@@ -159,47 +159,48 @@ static VP8Encoder* InitVP8Encoder(const WebPConfig* const config,
   const size_t nz_size = (mb_w + 1) * sizeof(*enc->nz) + WEBP_ALIGN_CST;
   const size_t info_size = mb_w * mb_h * sizeof(*enc->mb_info);
   const size_t samples_size =
-      2 * top_stride * sizeof(*enc->y_top)   // top-luma/u/v
-      + WEBP_ALIGN_CST;                      // align all
+      2 * top_stride * sizeof(*enc->y_top)  // top-luma/u/v
+      + WEBP_ALIGN_CST;                     // align all
   const size_t lf_stats_size =
       config->autofilter ? sizeof(*enc->lf_stats) + WEBP_ALIGN_CST : 0;
   const size_t top_derr_size =
-      (config->quality <= ERROR_DIFFUSION_QUALITY || config->pass > 1) ?
-          mb_w * sizeof(*enc->top_derr) : 0;
+      (config->quality <= ERROR_DIFFUSION_QUALITY || config->pass > 1)
+          ? mb_w * sizeof(*enc->top_derr)
+          : 0;
   uint8_t* mem;
-  const uint64_t size = (uint64_t)sizeof(*enc)   // main struct
-                      + WEBP_ALIGN_CST           // cache alignment
-                      + info_size                // modes info
-                      + preds_size               // prediction modes
-                      + samples_size             // top/left samples
-                      + top_derr_size            // top diffusion error
-                      + nz_size                  // coeff context bits
-                      + lf_stats_size;           // autofilter stats
+  const uint64_t size = (uint64_t)sizeof(*enc)  // main struct
+                        + WEBP_ALIGN_CST        // cache alignment
+                        + info_size             // modes info
+                        + preds_size            // prediction modes
+                        + samples_size          // top/left samples
+                        + top_derr_size         // top diffusion error
+                        + nz_size               // coeff context bits
+                        + lf_stats_size;        // autofilter stats
 
 #ifdef PRINT_MEMORY_INFO
   printf("===================================\n");
-  printf("Memory used:\n"
-         "             encoder: %ld\n"
-         "                info: %ld\n"
-         "               preds: %ld\n"
-         "         top samples: %ld\n"
-         "       top diffusion: %ld\n"
-         "            non-zero: %ld\n"
-         "            lf-stats: %ld\n"
-         "               total: %ld\n",
-         sizeof(*enc) + WEBP_ALIGN_CST, info_size,
-         preds_size, samples_size, top_derr_size, nz_size, lf_stats_size, size);
-  printf("Transient object sizes:\n"
-         "      VP8EncIterator: %ld\n"
-         "        VP8ModeScore: %ld\n"
-         "      VP8SegmentInfo: %ld\n"
-         "         VP8EncProba: %ld\n"
-         "             LFStats: %ld\n",
-         sizeof(VP8EncIterator), sizeof(VP8ModeScore),
-         sizeof(VP8SegmentInfo), sizeof(VP8EncProba),
-         sizeof(LFStats));
-  printf("Picture size (yuv): %ld\n",
-         mb_w * mb_h * 384 * sizeof(uint8_t));
+  printf(
+      "Memory used:\n"
+      "             encoder: %ld\n"
+      "                info: %ld\n"
+      "               preds: %ld\n"
+      "         top samples: %ld\n"
+      "       top diffusion: %ld\n"
+      "            non-zero: %ld\n"
+      "            lf-stats: %ld\n"
+      "               total: %ld\n",
+      sizeof(*enc) + WEBP_ALIGN_CST, info_size, preds_size, samples_size,
+      top_derr_size, nz_size, lf_stats_size, size);
+  printf(
+      "Transient object sizes:\n"
+      "      VP8EncIterator: %ld\n"
+      "        VP8ModeScore: %ld\n"
+      "      VP8SegmentInfo: %ld\n"
+      "         VP8EncProba: %ld\n"
+      "             LFStats: %ld\n",
+      sizeof(VP8EncIterator), sizeof(VP8ModeScore), sizeof(VP8SegmentInfo),
+      sizeof(VP8EncProba), sizeof(LFStats));
+  printf("Picture size (yuv): %ld\n", mb_w * mb_h * 384 * sizeof(uint8_t));
   printf("===================================\n");
 #endif
   mem = (uint8_t*)WebPSafeMalloc(size, sizeof(*mem));
@@ -255,7 +256,7 @@ static VP8Encoder* InitVP8Encoder(const WebPConfig* const config,
   return enc;
 }
 
-static int DeleteVP8Encoder(VP8Encoder* enc) {
+WEBP_NODISCARD static int DeleteVP8Encoder(VP8Encoder* enc) {
   int ok = 1;
   if (enc != NULL) {
     ok = VP8EncDeleteAlpha(enc);
@@ -284,7 +285,7 @@ static void FinalizePSNR(const VP8Encoder* const enc) {
 }
 #endif  // !defined(WEBP_DISABLE_STATS)
 
-static void StoreStats(VP8Encoder* const enc) {
+WEBP_NODISCARD static int StoreStats(VP8Encoder* const enc) {
 #if !defined(WEBP_DISABLE_STATS)
   WebPAuxStats* const stats = enc->pic->stats;
   if (stats != NULL) {
@@ -302,9 +303,8 @@ static void StoreStats(VP8Encoder* const enc) {
       stats->block_count[i] = enc->block_count[i];
     }
   }
-#else  // defined(WEBP_DISABLE_STATS)
-  WebPReportProgress(enc->pic, 100, &enc->percent);  // done!
 #endif  // !defined(WEBP_DISABLE_STATS)
+  return WebPReportProgress(enc->pic, 100, &enc->percent);  // done!
 }
 
 int WebPEncodingSetError(const WebPPicture* const pic,
@@ -318,8 +318,8 @@ int WebPEncodingSetError(const WebPPicture* const pic,
   return 0;
 }
 
-int WebPReportProgress(const WebPPicture* const pic,
-                       int percent, int* const percent_store) {
+int WebPReportProgress(const WebPPicture* const pic, int percent,
+                       int* const percent_store) {
   if (percent_store != NULL && percent != *percent_store) {
     *percent_store = percent;
     if (pic->progress_hook && !pic->progress_hook(percent, pic)) {
@@ -333,10 +333,11 @@ int WebPReportProgress(const WebPPicture* const pic,
 
 int WebPEncode(const WebPConfig* config, WebPPicture* pic) {
   int ok = 0;
+  WebPWriterFunction orig_writer;
   if (pic == NULL) return 0;
 
   pic->error_code = VP8_ENC_OK;  // all ok so far
-  if (config == NULL) {  // bad params
+  if (config == NULL) {          // bad params
     return WebPEncodingSetError(pic, VP8_ENC_ERROR_NULL_PARAMETER);
   }
   if (!WebPValidateConfig(config)) {
@@ -345,6 +346,11 @@ int WebPEncode(const WebPConfig* config, WebPPicture* pic) {
   if (!WebPValidatePicture(pic)) return 0;
   if (pic->width > WEBP_MAX_DIMENSION || pic->height > WEBP_MAX_DIMENSION) {
     return WebPEncodingSetError(pic, VP8_ENC_ERROR_BAD_DIMENSION);
+  }
+
+  orig_writer = pic->writer;
+  if (pic->writer == NULL) {
+    pic->writer = WebPDummyWriter;
   }
 
   if (pic->stats != NULL) memset(pic->stats, 0, sizeof(*pic->stats));
@@ -356,7 +362,7 @@ int WebPEncode(const WebPConfig* config, WebPPicture* pic) {
       // Make sure we have YUVA samples.
       if (config->use_sharp_yuv || (config->preprocessing & 4)) {
         if (!WebPPictureSharpARGBToYUVA(pic)) {
-          return 0;
+          goto End;
         }
       } else {
         float dithering = 0.f;
@@ -368,7 +374,7 @@ int WebPEncode(const WebPConfig* config, WebPPicture* pic) {
           dithering = 1.0f + (0.5f - 1.0f) * x2 * x2;
         }
         if (!WebPPictureARGBToYUVADithered(pic, WEBP_YUV420, dithering)) {
-          return 0;
+          goto End;
         }
       }
     }
@@ -378,12 +384,12 @@ int WebPEncode(const WebPConfig* config, WebPPicture* pic) {
     }
 
     enc = InitVP8Encoder(config, pic);
-    if (enc == NULL) return 0;  // pic->error is already set.
+    if (enc == NULL) goto End;  // pic->error is already set.
     // Note: each of the tasks below account for 20% in the progress report.
     ok = VP8EncAnalyze(enc);
 
     // Analysis is done, proceed to actual coding.
-    ok = ok && VP8EncStartAlpha(enc);   // possibly done in parallel
+    ok = ok && VP8EncStartAlpha(enc);  // possibly done in parallel
     if (!enc->use_tokens) {
       ok = ok && VP8EncLoop(enc);
     } else {
@@ -392,15 +398,15 @@ int WebPEncode(const WebPConfig* config, WebPPicture* pic) {
     ok = ok && VP8EncFinishAlpha(enc);
 
     ok = ok && VP8EncWrite(enc);
-    StoreStats(enc);
+    ok = ok && StoreStats(enc);
     if (!ok) {
       VP8EncFreeBitWriters(enc);
     }
     ok &= DeleteVP8Encoder(enc);  // must always be called, even if !ok
   } else {
     // Make sure we have ARGB samples.
-    if (pic->argb == NULL && !WebPPictureYUVAToARGB(pic)) {
-      return 0;
+    if ((!pic->use_argb || pic->argb == NULL) && !WebPPictureYUVAToARGB(pic)) {
+      goto End;
     }
 
     if (!config->exact) {
@@ -410,5 +416,7 @@ int WebPEncode(const WebPConfig* config, WebPPicture* pic) {
     ok = VP8LEncodeImage(config, pic);  // Sets pic->error in case of problem.
   }
 
+End:
+  pic->writer = orig_writer;
   return ok;
 }

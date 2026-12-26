@@ -19,10 +19,13 @@
 
 #include "src/dec/vp8i_dec.h"
 #include "src/dec/vp8li_dec.h"
+#include "src/utils/bounds_safety.h"
 #include "src/webp/format_constants.h"
 #include "src/webp/mux.h"
 #include "src/webp/mux_types.h"
 #include "src/webp/types.h"
+
+WEBP_ASSUME_UNSAFE_INDEXABLE_ABI
 
 #ifdef __cplusplus
 extern "C" {
@@ -35,44 +38,58 @@ extern "C" {
 #define MUX_MIN_VERSION 6
 #define MUX_REV_VERSION 0
 
+// Maximum serialized RIFF extent accepted by the mux reader. The RIFF size
+// field excludes the tag and size prefix. The sentinel also fits in size_t on
+// 32-bit targets.
+#define MAX_RIFF_SIZE ((size_t)MAX_CHUNK_PAYLOAD + CHUNK_HEADER_SIZE)
+
+// Add disk sizes without overflowing size_t. Preserve an out-of-range result
+// through subsequent additions so callers can reject it before allocation.
+static WEBP_INLINE size_t MuxAddRiffSize(size_t size, size_t added_size) {
+  if (size > MAX_RIFF_SIZE || added_size > MAX_RIFF_SIZE - size) {
+    return MAX_RIFF_SIZE + 1;
+  }
+  return size + added_size;
+}
+
 // Chunk object.
 typedef struct WebPChunk WebPChunk;
 struct WebPChunk {
-  uint32_t        tag;
-  int             owner;   // True if *data memory is owned internally.
-                           // VP8X, ANIM, and other internally created chunks
-                           // like ANMF are always owned.
-  WebPData        data;
-  WebPChunk*      next;
+  uint32_t tag;
+  int owner;  // True if *data memory is owned internally.
+              // VP8X, ANIM, and other internally created chunks
+              // like ANMF are always owned.
+  WebPData data;
+  WebPChunk* next;
 };
 
 // MuxImage object. Store a full WebP image (including ANMF chunk, ALPH
 // chunk and VP8/VP8L chunk),
 typedef struct WebPMuxImage WebPMuxImage;
 struct WebPMuxImage {
-  WebPChunk*  header;      // Corresponds to WEBP_CHUNK_ANMF.
-  WebPChunk*  alpha;       // Corresponds to WEBP_CHUNK_ALPHA.
-  WebPChunk*  img;         // Corresponds to WEBP_CHUNK_IMAGE.
-  WebPChunk*  unknown;     // Corresponds to WEBP_CHUNK_UNKNOWN.
-  int         width;
-  int         height;
-  int         has_alpha;   // Through ALPH chunk or as part of VP8L.
-  int         is_partial;  // True if only some of the chunks are filled.
+  WebPChunk* header;   // Corresponds to WEBP_CHUNK_ANMF.
+  WebPChunk* alpha;    // Corresponds to WEBP_CHUNK_ALPHA.
+  WebPChunk* img;      // Corresponds to WEBP_CHUNK_IMAGE.
+  WebPChunk* unknown;  // Corresponds to WEBP_CHUNK_UNKNOWN.
+  int width;
+  int height;
+  int has_alpha;   // Through ALPH chunk or as part of VP8L.
+  int is_partial;  // True if only some of the chunks are filled.
   WebPMuxImage* next;
 };
 
 // Main mux object. Stores data chunks.
 struct WebPMux {
-  WebPMuxImage*   images;
-  WebPChunk*      iccp;
-  WebPChunk*      exif;
-  WebPChunk*      xmp;
-  WebPChunk*      anim;
-  WebPChunk*      vp8x;
+  WebPMuxImage* images;
+  WebPChunk* iccp;
+  WebPChunk* exif;
+  WebPChunk* xmp;
+  WebPChunk* anim;
+  WebPChunk* vp8x;
 
-  WebPChunk*      unknown;
-  int             canvas_width;
-  int             canvas_height;
+  WebPChunk* unknown;
+  int canvas_width;
+  int canvas_height;
 };
 
 // CHUNK_INDEX enum: used for indexing within 'kChunks' (defined below) only.
@@ -98,12 +115,19 @@ typedef enum {
 #define NIL_TAG 0x00000000u  // To signal void chunk.
 
 typedef struct {
-  uint32_t      tag;
-  WebPChunkId   id;
-  uint32_t      size;
+  uint32_t tag;
+  WebPChunkId id;
+  uint32_t size;
 } ChunkInfo;
 
 extern const ChunkInfo kChunks[IDX_LAST_CHUNK];
+
+// Returns 'data->bytes' bounded by 'data->size'.
+static WEBP_INLINE const uint8_t* WEBP_BIDI_INDEXABLE
+MuxDataBytes(const WebPData* const data) {
+  return WEBP_UNSAFE_FORGE_BIDI_INDEXABLE(const uint8_t*, data->bytes,
+                                          data->size);
+}
 
 //------------------------------------------------------------------------------
 // Chunk object management.
@@ -161,11 +185,12 @@ static WEBP_INLINE size_t ChunkDiskSize(const WebPChunk* chunk) {
   return SizeWithPadding(data_size);
 }
 
-// Total size of a list of chunks.
+// Total size of a list of chunks, saturated at MAX_RIFF_SIZE + 1.
 size_t ChunkListDiskSize(const WebPChunk* chunk_list);
 
 // Write out the given list of chunks into 'dst'.
-uint8_t* ChunkListEmit(const WebPChunk* chunk_list, uint8_t* dst);
+uint8_t* WEBP_INDEXABLE ChunkListEmit(const WebPChunk* chunk_list,
+                                      uint8_t* WEBP_INDEXABLE dst);
 
 //------------------------------------------------------------------------------
 // MuxImage object management.
@@ -186,15 +211,17 @@ int MuxImageCount(const WebPMuxImage* wpi_list, WebPChunkId id);
 
 // Update width/height/has_alpha info from chunks within wpi.
 // Also remove ALPH chunk if not needed.
-int MuxImageFinalize(WebPMuxImage* const wpi);
+WEBP_NODISCARD int MuxImageFinalize(WebPMuxImage* const wpi);
 
 // Check if given ID corresponds to an image related chunk.
 static WEBP_INLINE int IsWPI(WebPChunkId id) {
   switch (id) {
     case WEBP_CHUNK_ANMF:
     case WEBP_CHUNK_ALPHA:
-    case WEBP_CHUNK_IMAGE:  return 1;
-    default:        return 0;
+    case WEBP_CHUNK_IMAGE:
+      return 1;
+    default:
+      return 0;
   }
 }
 
@@ -208,20 +235,34 @@ WebPMuxError MuxImageDeleteNth(WebPMuxImage** wpi_list, uint32_t nth);
 WebPMuxError MuxImageGetNth(const WebPMuxImage** wpi_list, uint32_t nth,
                             WebPMuxImage** wpi);
 
-// Total size of the given image.
+// Total size of the given image, saturated at MAX_RIFF_SIZE + 1.
 size_t MuxImageDiskSize(const WebPMuxImage* const wpi);
 
 // Write out the given image into 'dst'.
-uint8_t* MuxImageEmit(const WebPMuxImage* const wpi, uint8_t* dst);
+uint8_t* WEBP_INDEXABLE MuxImageEmit(const WebPMuxImage* const wpi,
+                                     uint8_t* WEBP_INDEXABLE dst);
 
 //------------------------------------------------------------------------------
 // Helper methods for mux.
+
+// Calculate the RIFF extent without allocating or reading chunk payloads.
+// Returns WEBP_MUX_INVALID_ARGUMENT if 'mux' or 'size' is NULL, or
+// WEBP_MUX_BAD_DATA (with *size set to zero) if the extent is too large.
+WebPMuxError MuxGetRiffSize(const WebPMux* mux, size_t* size);
+
+// Calculate the single-image RIFF extent synthesized by WebPMuxGetFrame()
+// without allocating or reading chunk payloads. Returns
+// WEBP_MUX_INVALID_ARGUMENT if 'wpi' or 'size' is NULL, or WEBP_MUX_BAD_DATA
+// (with *size set to zero) if 'wpi' is malformed or the extent is too large.
+WebPMuxError MuxGetSynthesizedSize(const WebPMuxImage* wpi, size_t* size);
 
 // Checks if the given image list contains at least one image with alpha.
 int MuxHasAlpha(const WebPMuxImage* images);
 
 // Write out RIFF header into 'data', given total data size 'size'.
-uint8_t* MuxEmitRiffHeader(uint8_t* const data, size_t size);
+uint8_t* WEBP_INDEXABLE MuxEmitRiffHeader(uint8_t* const WEBP_COUNTED_BY(size)
+                                              data,
+                                          size_t size);
 
 // Returns the list where chunk with given ID is to be inserted in mux.
 WebPChunk** MuxGetChunkListFromId(const WebPMux* mux, WebPChunkId id);
@@ -232,7 +273,7 @@ WebPMuxError MuxValidate(const WebPMux* const mux);
 //------------------------------------------------------------------------------
 
 #ifdef __cplusplus
-}    // extern "C"
+}  // extern "C"
 #endif
 
 #endif  // WEBP_MUX_MUXI_H_

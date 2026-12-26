@@ -18,13 +18,13 @@
 #include <math.h>
 #include <stdlib.h>
 
-#include "src/webp/types.h"
 #include "src/dsp/dsp.h"
 #include "src/enc/vp8i_enc.h"
 #include "src/utils/utils.h"
+#include "src/webp/types.h"
 
-typedef double (*AccumulateFunc)(const uint8_t* src, int src_stride,
-                                 const uint8_t* ref, int ref_stride,
+typedef double (*AccumulateFunc)(const uint8_t* src, ptrdiff_t src_stride,
+                                 const uint8_t* ref, ptrdiff_t ref_stride,
                                  int w, int h);
 
 //------------------------------------------------------------------------------
@@ -35,17 +35,17 @@ typedef double (*AccumulateFunc)(const uint8_t* src, int src_stride,
 
 #define RADIUS 2  // search radius. Shouldn't be too large.
 
-static double AccumulateLSIM(const uint8_t* src, int src_stride,
-                             const uint8_t* ref, int ref_stride,
-                             int w, int h) {
+static double AccumulateLSIM(const uint8_t* src, ptrdiff_t src_stride,
+                             const uint8_t* ref, ptrdiff_t ref_stride, int w,
+                             int h) {
   int x, y;
   double total_sse = 0.;
   for (y = 0; y < h; ++y) {
     const int y_0 = (y - RADIUS < 0) ? 0 : y - RADIUS;
-    const int y_1 = (y + RADIUS + 1 >= h) ? h : y + RADIUS + 1;
+    const int y_1 = (y >= h - RADIUS - 1) ? h : y + RADIUS + 1;
     for (x = 0; x < w; ++x) {
       const int x_0 = (x - RADIUS < 0) ? 0 : x - RADIUS;
-      const int x_1 = (x + RADIUS + 1 >= w) ? w : x + RADIUS + 1;
+      const int x_1 = (x >= w - RADIUS - 1) ? w : x + RADIUS + 1;
       double best_sse = 255. * 255.;
       const double value = (double)ref[y * ref_stride + x];
       int i, j;
@@ -64,24 +64,38 @@ static double AccumulateLSIM(const uint8_t* src, int src_stride,
 }
 #undef RADIUS
 
-static double AccumulateSSE(const uint8_t* src, int src_stride,
-                            const uint8_t* ref, int ref_stride,
-                            int w, int h) {
+static double AccumulateSSERow(const uint8_t* src, const uint8_t* ref, int w) {
+  // VP8AccumulateSSE accumulates into uint32_t and requires len <= 65535.
+  const int kMaxChunk = 65535;
+  double row_sse = 0.;
+  int x = 0;
+  while (x < w) {
+    const int chunk = (w - x > kMaxChunk) ? kMaxChunk : (w - x);
+    row_sse += VP8AccumulateSSE(src + x, ref + x, chunk);
+    x += chunk;
+  }
+  return row_sse;
+}
+
+static double AccumulateSSE(const uint8_t* src, ptrdiff_t src_stride,
+                            const uint8_t* ref, ptrdiff_t ref_stride, int w,
+                            int h) {
   int y;
   double total_sse = 0.;
-  for (y = 0; y < h; ++y) {
-    total_sse += VP8AccumulateSSE(src, ref, w);
+  for (y = 0; y < h - 1; ++y) {
+    total_sse += AccumulateSSERow(src, ref, w);
     src += src_stride;
     ref += ref_stride;
   }
+  total_sse += AccumulateSSERow(src, ref, w);
   return total_sse;
 }
 
 //------------------------------------------------------------------------------
 
-static double AccumulateSSIM(const uint8_t* src, int src_stride,
-                             const uint8_t* ref, int ref_stride,
-                             int w, int h) {
+static double AccumulateSSIM(const uint8_t* src, ptrdiff_t src_stride,
+                             const uint8_t* ref, ptrdiff_t ref_stride, int w,
+                             int h) {
   const int w0 = (w < VP8_SSIM_KERNEL) ? w : VP8_SSIM_KERNEL;
   const int w1 = w - VP8_SSIM_KERNEL - 1;
   const int h0 = (h < VP8_SSIM_KERNEL) ? h : VP8_SSIM_KERNEL;
@@ -98,8 +112,10 @@ static double AccumulateSSIM(const uint8_t* src, int src_stride,
       sum += VP8SSIMGetClipped(src, src_stride, ref, ref_stride, x, y, w, h);
     }
     for (; x < w1; ++x) {
-      const int off1 = x - VP8_SSIM_KERNEL + (y - VP8_SSIM_KERNEL) * src_stride;
-      const int off2 = x - VP8_SSIM_KERNEL + (y - VP8_SSIM_KERNEL) * ref_stride;
+      const ptrdiff_t off1 =
+          (x - VP8_SSIM_KERNEL) + (y - VP8_SSIM_KERNEL) * src_stride;
+      const ptrdiff_t off2 =
+          (x - VP8_SSIM_KERNEL) + (y - VP8_SSIM_KERNEL) * ref_stride;
       sum += VP8SSIMGet(src + off1, src_stride, ref + off2, ref_stride);
     }
     for (; x < w; ++x) {
@@ -131,21 +147,33 @@ static double GetLogSSIM(double v, double size) {
 }
 
 int WebPPlaneDistortion(const uint8_t* src, size_t src_stride,
-                        const uint8_t* ref, size_t ref_stride,
-                        int width, int height, size_t x_step,
-                        int type, float* distortion, float* result) {
+                        const uint8_t* ref, size_t ref_stride, int width,
+                        int height, size_t x_step, int type, float* distortion,
+                        float* result) {
   uint8_t* allocated = NULL;
-  const AccumulateFunc metric = (type == 0) ? AccumulateSSE :
-                                (type == 1) ? AccumulateSSIM :
-                                              AccumulateLSIM;
-  if (src == NULL || ref == NULL ||
-      src_stride < x_step * width || ref_stride < x_step * width ||
-      result == NULL || distortion == NULL) {
+  const AccumulateFunc metric = (type == 0)   ? AccumulateSSE
+                                : (type == 1) ? AccumulateSSIM
+                                              : AccumulateLSIM;
+  if (src == NULL || ref == NULL || width <= 0 || height <= 0 || x_step == 0 ||
+      src_stride / (size_t)width < x_step ||
+      ref_stride / (size_t)width < x_step || result == NULL ||
+      distortion == NULL) {
     return 0;
+  }
+  {
+    const size_t row_bytes = (size_t)width * x_step;
+    if (src_stride > (size_t)WEBP_PTRDIFF_MAX ||
+        ref_stride > (size_t)WEBP_PTRDIFF_MAX ||
+        (size_t)(height - 1) >
+            ((size_t)WEBP_PTRDIFF_MAX - row_bytes) / src_stride ||
+        (size_t)(height - 1) >
+            ((size_t)WEBP_PTRDIFF_MAX - row_bytes) / ref_stride) {
+      return 0;
+    }
   }
 
   VP8SSIMDspInit();
-  if (x_step != 1) {   // extract a packed plane if needed
+  if (x_step != 1) {  // extract a packed plane if needed
     int x, y;
     uint8_t* tmp1;
     uint8_t* tmp2;
@@ -156,14 +184,17 @@ int WebPPlaneDistortion(const uint8_t* src, size_t src_stride,
     tmp2 = tmp1 + (size_t)width * height;
     for (y = 0; y < height; ++y) {
       for (x = 0; x < width; ++x) {
-        tmp1[x + y * width] = src[x * x_step + y * src_stride];
-        tmp2[x + y * width] = ref[x * x_step + y * ref_stride];
+        tmp1[x + (size_t)y * width] = src[x * x_step + y * src_stride];
+        tmp2[x + (size_t)y * width] = ref[x * x_step + y * ref_stride];
       }
     }
     src = tmp1;
+    src_stride = width;
     ref = tmp2;
+    ref_stride = width;
   }
-  *distortion = (float)metric(src, width, ref, width, width, height);
+  *distortion = (float)metric(src, (ptrdiff_t)src_stride, ref,
+                              (ptrdiff_t)ref_stride, width, height);
   WebPSafeFree(allocated);
 
   *result = (type == 1) ? (float)GetLogSSIM(*distortion, (double)width * height)
@@ -172,9 +203,9 @@ int WebPPlaneDistortion(const uint8_t* src, size_t src_stride,
 }
 
 #ifdef WORDS_BIGENDIAN
-#define BLUE_OFFSET 3   // uint32_t 0x000000ff is 0x00,00,00,ff in memory
+#define BLUE_OFFSET 3  // uint32_t 0x000000ff is 0x00,00,00,ff in memory
 #else
-#define BLUE_OFFSET 0   // uint32_t 0x000000ff is 0xff,00,00,00 in memory
+#define BLUE_OFFSET 0  // uint32_t 0x000000ff is 0xff,00,00,00 in memory
 #endif
 
 int WebPPictureDistortion(const WebPPicture* src, const WebPPicture* ref,
@@ -183,9 +214,8 @@ int WebPPictureDistortion(const WebPPicture* src, const WebPPicture* ref,
   int ok = 0;
   WebPPicture p0, p1;
   double total_size = 0., total_distortion = 0.;
-  if (src == NULL || ref == NULL ||
-      src->width != ref->width || src->height != ref->height ||
-      results == NULL) {
+  if (src == NULL || ref == NULL || src->width != ref->width ||
+      src->height != ref->height || results == NULL) {
     return 0;
   }
 
@@ -199,6 +229,7 @@ int WebPPictureDistortion(const WebPPicture* src, const WebPPicture* ref,
   // We always measure distortion in ARGB space.
   if (p0.use_argb == 0 && !WebPPictureYUVAToARGB(&p0)) goto Error;
   if (p1.use_argb == 0 && !WebPPictureYUVAToARGB(&p1)) goto Error;
+  if (p0.argb_stride < w || p1.argb_stride < w) goto Error;
   for (c = 0; c < 4; ++c) {
     float distortion;
     const size_t stride0 = 4 * (size_t)p0.argb_stride;
@@ -206,19 +237,19 @@ int WebPPictureDistortion(const WebPPicture* src, const WebPPicture* ref,
     // results are reported as BGRA
     const int offset = c ^ BLUE_OFFSET;
     if (!WebPPlaneDistortion((const uint8_t*)p0.argb + offset, stride0,
-                             (const uint8_t*)p1.argb + offset, stride1,
-                             w, h, 4, type, &distortion, results + c)) {
+                             (const uint8_t*)p1.argb + offset, stride1, w, h, 4,
+                             type, &distortion, results + c)) {
       goto Error;
     }
     total_distortion += distortion;
-    total_size += w * h;
+    total_size += (double)w * h;
   }
 
   results[4] = (type == 1) ? (float)GetLogSSIM(total_distortion, total_size)
                            : (float)GetPSNR(total_distortion, total_size);
   ok = 1;
 
- Error:
+Error:
   WebPPictureFree(&p0);
   WebPPictureFree(&p1);
   return ok;
@@ -228,9 +259,9 @@ int WebPPictureDistortion(const WebPPicture* src, const WebPPicture* ref,
 
 #else  // defined(WEBP_DISABLE_STATS)
 int WebPPlaneDistortion(const uint8_t* src, size_t src_stride,
-                        const uint8_t* ref, size_t ref_stride,
-                        int width, int height, size_t x_step,
-                        int type, float* distortion, float* result) {
+                        const uint8_t* ref, size_t ref_stride, int width,
+                        int height, size_t x_step, int type, float* distortion,
+                        float* result) {
   (void)src;
   (void)src_stride;
   (void)ref;

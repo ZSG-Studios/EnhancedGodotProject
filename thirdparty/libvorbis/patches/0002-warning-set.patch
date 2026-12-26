@@ -1,8 +1,8 @@
 diff --git a/thirdparty/libvorbis/block.c b/thirdparty/libvorbis/block.c
-index 6a50da084..a3a1bb7a5 100644
+index fb758cd..492a771 100644
 --- a/thirdparty/libvorbis/block.c
 +++ b/thirdparty/libvorbis/block.c
-@@ -252,9 +252,9 @@ static int _vds_shared_init(vorbis_dsp_state *v,vorbis_info *vi,int encp){
+@@ -246,9 +246,9 @@ static int _vds_shared_init(vorbis_dsp_state *v,vorbis_info *vi,int encp){
    v->pcm=_ogg_malloc(vi->channels*sizeof(*v->pcm));
    v->pcmret=_ogg_malloc(vi->channels*sizeof(*v->pcmret));
    {
@@ -15,23 +15,7 @@ index 6a50da084..a3a1bb7a5 100644
    }
  
    /* all 1 (large block) or 0 (small block) */
-@@ -392,9 +392,12 @@ float **vorbis_analysis_buffer(vorbis_dsp_state *v, int vals){
-   private_state *b=v->backend_state;
- 
-   /* free header, header1, header2 */
--  if(b->header)_ogg_free(b->header);b->header=NULL;
--  if(b->header1)_ogg_free(b->header1);b->header1=NULL;
--  if(b->header2)_ogg_free(b->header2);b->header2=NULL;
-+  if(b->header)_ogg_free(b->header);
-+  b->header=NULL;
-+  if(b->header1)_ogg_free(b->header1);
-+  b->header1=NULL;
-+  if(b->header2)_ogg_free(b->header2);
-+  b->header2=NULL;
- 
-   /* Do we have enough storage space for the requested buffer? If not,
-      expand the PCM (and envelope) storage */
-@@ -1025,9 +1028,9 @@ int vorbis_synthesis_lapout(vorbis_dsp_state *v,float ***pcm){
+@@ -1035,9 +1035,9 @@ int vorbis_synthesis_lapout(vorbis_dsp_state *v,float ***pcm){
    }
  
    if(pcm){
@@ -45,7 +29,7 @@ index 6a50da084..a3a1bb7a5 100644
    }
  
 diff --git a/thirdparty/libvorbis/floor1.c b/thirdparty/libvorbis/floor1.c
-index c4fe3ea7e..63a6c8926 100644
+index 00a5a97..8dc17da 100644
 --- a/thirdparty/libvorbis/floor1.c
 +++ b/thirdparty/libvorbis/floor1.c
 @@ -455,7 +455,7 @@ static int accumulate_fit(const float *flr,const float *mdct,
@@ -110,7 +94,7 @@ index c4fe3ea7e..63a6c8926 100644
  
        if(vx>=0 && predicted!=vx){
 diff --git a/thirdparty/libvorbis/lpc.c b/thirdparty/libvorbis/lpc.c
-index 877da47f8..4b67936fb 100644
+index 877da47..4b67936 100644
 --- a/thirdparty/libvorbis/lpc.c
 +++ b/thirdparty/libvorbis/lpc.c
 @@ -58,6 +58,8 @@ Carsten Bormann
@@ -139,7 +123,7 @@ index 877da47f8..4b67936fb 100644
    /* Generate lpc coefficients from autocorr values */
  
 diff --git a/thirdparty/libvorbis/mdct.c b/thirdparty/libvorbis/mdct.c
-index 2a0ff8d01..ddc81c1d2 100644
+index 2a0ff8d..ddc81c1 100644
 --- a/thirdparty/libvorbis/mdct.c
 +++ b/thirdparty/libvorbis/mdct.c
 @@ -75,14 +75,14 @@ void mdct_init(mdct_lookup *lookup,int n){
@@ -243,7 +227,7 @@ index 2a0ff8d01..ddc81c1d2 100644
    }
  }
 diff --git a/thirdparty/libvorbis/psy.c b/thirdparty/libvorbis/psy.c
-index 036b094aa..a74764c11 100644
+index d0901bf..b45fc20 100644
 --- a/thirdparty/libvorbis/psy.c
 +++ b/thirdparty/libvorbis/psy.c
 @@ -235,14 +235,14 @@ static float ***setup_tone_curves(float curveatt_dB[P_BANDS],float binHz,int n,
@@ -265,7 +249,7 @@ index 036b094aa..a74764c11 100644
            }
          }
        }
-@@ -704,12 +704,17 @@ void _vp_noisemask(vorbis_look_psy *p,
+@@ -708,12 +708,17 @@ void _vp_noisemask(vorbis_look_psy *p,
                     float *logmask){
  
    int i,n=p->n;
@@ -285,7 +269,7 @@ index 036b094aa..a74764c11 100644
    bark_noise_hybridmp(n,p->bark,work,logmask,0.,
                        p->vi->noisewindowfixed);
 diff --git a/thirdparty/libvorbis/vorbisfile.c b/thirdparty/libvorbis/vorbisfile.c
-index 9219c2f2d..fa7426fbb 100644
+index 0c20f7d..1fc2dec 100644
 --- a/thirdparty/libvorbis/vorbisfile.c
 +++ b/thirdparty/libvorbis/vorbisfile.c
 @@ -1110,10 +1110,10 @@ long ov_bitrate(OggVorbis_File *vf,int i){
@@ -341,7 +325,7 @@ index 9219c2f2d..fa7426fbb 100644
      return(acc);
    }else{
      return((double)(vf->pcmlengths[i*2+1])/vf->vi[i].rate);
-@@ -1592,14 +1592,14 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
+@@ -1600,14 +1600,14 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
        /* Bisection found our page. seek to it, update pcm offset. Easier case than
           raw_seek, don't keep packets preceding granulepos. */
  
@@ -358,7 +342,7 @@ index 9219c2f2d..fa7426fbb 100644
        if(result<0) goto seek_error;
  
        if(link!=vf->current_link){
-@@ -1615,7 +1615,7 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
+@@ -1623,7 +1623,7 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
        }
  
        ogg_stream_reset_serialno(&vf->os,vf->current_serialno);
@@ -367,7 +351,7 @@ index 9219c2f2d..fa7426fbb 100644
  
        /* pull out all but last packet; the one with granulepos */
        while(1){
-@@ -1631,11 +1631,11 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
+@@ -1639,11 +1639,11 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
               it's either a bug or a broken stream */
            result=best;
            while(result>vf->dataoffsets[link]){
@@ -383,7 +367,7 @@ index 9219c2f2d..fa7426fbb 100644
                return ov_raw_seek(vf,result);
              }
            }
-@@ -1687,8 +1687,8 @@ int ov_pcm_seek(OggVorbis_File *vf,ogg_int64_t pos){
+@@ -1695,8 +1695,8 @@ int ov_pcm_seek(OggVorbis_File *vf,ogg_int64_t pos){
      ogg_packet op;
      ogg_page og;
  
@@ -394,7 +378,7 @@ index 9219c2f2d..fa7426fbb 100644
        thisblock=vorbis_packet_blocksize(vf->vi+vf->current_link,&op);
        if(thisblock<0){
          ogg_stream_packetout(&vf->os,NULL);
-@@ -1721,7 +1721,7 @@ int ov_pcm_seek(OggVorbis_File *vf,ogg_int64_t pos){
+@@ -1729,7 +1729,7 @@ int ov_pcm_seek(OggVorbis_File *vf,ogg_int64_t pos){
        lastblock=thisblock;
  
      }else{
@@ -403,7 +387,7 @@ index 9219c2f2d..fa7426fbb 100644
  
        /* suck in a new page */
        if(_get_next_page(vf,&og,-1)<0)break;
-@@ -1739,8 +1739,8 @@ int ov_pcm_seek(OggVorbis_File *vf,ogg_int64_t pos){
+@@ -1747,8 +1747,8 @@ int ov_pcm_seek(OggVorbis_File *vf,ogg_int64_t pos){
          vf->ready_state=STREAMSET;
          vf->current_serialno=ogg_page_serialno(&og);
          ogg_stream_reset_serialno(&vf->os,serialno);
@@ -414,7 +398,7 @@ index 9219c2f2d..fa7426fbb 100644
          lastblock=0;
        }
  
-@@ -2067,16 +2067,16 @@ long ov_read_filter(OggVorbis_File *vf,char *buffer,int length,
+@@ -2075,16 +2075,16 @@ long ov_read_filter(OggVorbis_File *vf,char *buffer,int length,
            vorbis_fpu_restore(fpu);
  
          }else{

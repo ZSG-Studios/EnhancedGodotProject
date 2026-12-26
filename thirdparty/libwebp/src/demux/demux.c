@@ -19,23 +19,25 @@
 #include <string.h>
 
 #include "src/utils/utils.h"
-#include "src/webp/decode.h"     // WebPGetFeatures
+#include "src/webp/decode.h"  // WebPGetFeatures
 #include "src/webp/demux.h"
 #include "src/webp/format_constants.h"
 #include "src/webp/mux.h"
 #include "src/webp/mux_types.h"
 #include "src/webp/types.h"
 
+WEBP_ASSUME_UNSAFE_INDEXABLE_ABI
+
 #define DMUX_MAJ_VERSION 1
 #define DMUX_MIN_VERSION 6
 #define DMUX_REV_VERSION 0
 
 typedef struct {
-  size_t start;         // start location of the data
-  size_t end;           // end location
-  size_t riff_end;      // riff chunk end location, can be > end.
-  size_t buf_size;      // size of the buffer
-  const uint8_t* buf;
+  size_t start;     // start location of the data
+  size_t end;       // end location
+  size_t riff_end;  // riff chunk end location, can be > end.
+  size_t buf_size;  // size of the buffer
+  const uint8_t* WEBP_COUNTED_BY(buf_size) buf;
 } MemBuffer;
 
 typedef struct {
@@ -51,7 +53,7 @@ typedef struct Frame {
   WebPMuxAnimDispose dispose_method;
   WebPMuxAnimBlend blend_method;
   int frame_num;
-  int complete;   // img_components contains a full image.
+  int complete;                 // img_components contains a full image.
   ChunkData img_components[2];  // 0=VP8{,L} 1=ALPH
   struct Frame* next;
 } Frame;
@@ -72,11 +74,12 @@ struct WebPDemuxer {
   int num_frames;
   Frame* frames;
   Frame** frames_tail;
-  Chunk* chunks;  // non-image chunks
+  Frame** frame_index;  // O(1) lookup by (frame_num - 1) when num_frames > 1.
+  Chunk* chunks;        // non-image chunks
   Chunk** chunks_tail;
 };
 
-typedef enum {
+typedef enum WEBP_NODISCARD {
   PARSE_OK,
   PARSE_NEED_MORE_DATA,
   PARSE_ERROR
@@ -90,14 +93,14 @@ typedef struct ChunkParser {
 
 static ParseStatus ParseSingleImage(WebPDemuxer* const dmux);
 static ParseStatus ParseVP8X(WebPDemuxer* const dmux);
-static int IsValidSimpleFormat(const WebPDemuxer* const dmux);
-static int IsValidExtendedFormat(const WebPDemuxer* const dmux);
+WEBP_NODISCARD static int IsValidSimpleFormat(const WebPDemuxer* const dmux);
+WEBP_NODISCARD static int IsValidExtendedFormat(const WebPDemuxer* const dmux);
 
 static const ChunkParser kMasterChunks[] = {
-  { { 'V', 'P', '8', ' ' }, ParseSingleImage, IsValidSimpleFormat },
-  { { 'V', 'P', '8', 'L' }, ParseSingleImage, IsValidSimpleFormat },
-  { { 'V', 'P', '8', 'X' }, ParseVP8X,        IsValidExtendedFormat },
-  { { '0', '0', '0', '0' }, NULL,             NULL },
+    {{'V', 'P', '8', ' '}, ParseSingleImage, IsValidSimpleFormat},
+    {{'V', 'P', '8', 'L'}, ParseSingleImage, IsValidSimpleFormat},
+    {{'V', 'P', '8', 'X'}, ParseVP8X, IsValidExtendedFormat},
+    {{'0', '0', '0', '0'}, NULL, NULL},
 };
 
 //------------------------------------------------------------------------------
@@ -109,18 +112,24 @@ int WebPGetDemuxVersion(void) {
 // -----------------------------------------------------------------------------
 // MemBuffer
 
-static int RemapMemBuffer(MemBuffer* const mem,
-                          const uint8_t* data, size_t size) {
+WEBP_NODISCARD static int RemapMemBuffer(MemBuffer* const mem,
+                                         const uint8_t* WEBP_COUNTED_BY(size)
+                                             data,
+                                         size_t size) {
   if (size < mem->buf_size) return 0;  // can't remap to a shorter buffer!
 
+  // Assign capacity and pointer together for -fbounds-safety counted_by.
+  mem->buf_size = size;
   mem->buf = data;
-  mem->end = mem->buf_size = size;
+  mem->end = size;
   return 1;
 }
 
-static int InitMemBuffer(MemBuffer* const mem,
-                         const uint8_t* data, size_t size) {
-  memset(mem, 0, sizeof(*mem));
+WEBP_NODISCARD static int InitMemBuffer(MemBuffer* const mem,
+                                        const uint8_t* WEBP_COUNTED_BY(size)
+                                            data,
+                                        size_t size) {
+  WEBP_UNSAFE_MEMSET(mem, 0, sizeof(*mem));
   return RemapMemBuffer(mem, data, size);
 }
 
@@ -130,7 +139,8 @@ static WEBP_INLINE size_t MemDataSize(const MemBuffer* const mem) {
 }
 
 // Return true if 'size' exceeds the end of the RIFF chunk.
-static WEBP_INLINE int SizeIsInvalid(const MemBuffer* const mem, size_t size) {
+WEBP_NODISCARD static WEBP_INLINE int SizeIsInvalid(const MemBuffer* const mem,
+                                                    size_t size) {
   return (size > mem->riff_end - mem->start);
 }
 
@@ -142,7 +152,8 @@ static WEBP_INLINE void Rewind(MemBuffer* const mem, size_t size) {
   mem->start -= size;
 }
 
-static WEBP_INLINE const uint8_t* GetBuffer(MemBuffer* const mem) {
+static WEBP_INLINE const uint8_t* WEBP_INDEXABLE
+GetBuffer(MemBuffer* const mem) {
   return mem->buf + mem->start;
 }
 
@@ -154,21 +165,22 @@ static WEBP_INLINE uint8_t ReadByte(MemBuffer* const mem) {
 }
 
 static WEBP_INLINE int ReadLE16s(MemBuffer* const mem) {
-  const uint8_t* const data = mem->buf + mem->start;
+  // Use GetBuffer() so the view inherits MemBuffer counted_by / INDEXABLE.
+  const uint8_t* WEBP_INDEXABLE const data = GetBuffer(mem);
   const int val = GetLE16(data);
   Skip(mem, 2);
   return val;
 }
 
 static WEBP_INLINE int ReadLE24s(MemBuffer* const mem) {
-  const uint8_t* const data = mem->buf + mem->start;
+  const uint8_t* WEBP_INDEXABLE const data = GetBuffer(mem);
   const int val = GetLE24(data);
   Skip(mem, 3);
   return val;
 }
 
 static WEBP_INLINE uint32_t ReadLE32(MemBuffer* const mem) {
-  const uint8_t* const data = mem->buf + mem->start;
+  const uint8_t* WEBP_INDEXABLE const data = GetBuffer(mem);
   const uint32_t val = GetLE32(data);
   Skip(mem, 4);
   return val;
@@ -185,7 +197,8 @@ static void AddChunk(WebPDemuxer* const dmux, Chunk* const chunk) {
 
 // Add a frame to the end of the list, ensuring the last frame is complete.
 // Returns true on success, false otherwise.
-static int AddFrame(WebPDemuxer* const dmux, Frame* const frame) {
+WEBP_NODISCARD static int AddFrame(WebPDemuxer* const dmux,
+                                   Frame* const frame) {
   const Frame* const last_frame = *dmux->frames_tail;
   if (last_frame != NULL && !last_frame->complete) return 0;
 
@@ -195,8 +208,8 @@ static int AddFrame(WebPDemuxer* const dmux, Frame* const frame) {
   return 1;
 }
 
-static void SetFrameInfo(size_t start_offset, size_t size,
-                         int frame_num, int complete,
+static void SetFrameInfo(size_t start_offset, size_t size, int frame_num,
+                         int complete,
                          const WebPBitstreamFeatures* const features,
                          Frame* const frame) {
   frame->img_components[0].offset = start_offset;
@@ -214,8 +227,8 @@ static ParseStatus StoreFrame(int frame_num, uint32_t min_size,
                               MemBuffer* const mem, Frame* const frame) {
   int alpha_chunks = 0;
   int image_chunks = 0;
-  int done = (MemDataSize(mem) < CHUNK_HEADER_SIZE ||
-              MemDataSize(mem) < min_size);
+  int done =
+      (MemDataSize(mem) < CHUNK_HEADER_SIZE || MemDataSize(mem) < min_size);
   ParseStatus status = PARSE_OK;
 
   if (done) return PARSE_NEED_MORE_DATA;
@@ -232,7 +245,8 @@ static ParseStatus StoreFrame(int frame_num, uint32_t min_size,
 
     payload_size_padded = payload_size + (payload_size & 1);
     payload_available = (payload_size_padded > MemDataSize(mem))
-                      ? MemDataSize(mem) : payload_size_padded;
+                            ? MemDataSize(mem)
+                            : payload_size_padded;
     chunk_size = CHUNK_HEADER_SIZE + payload_available;
     if (SizeIsInvalid(mem, payload_size_padded)) return PARSE_ERROR;
     if (payload_size_padded > MemDataSize(mem)) status = PARSE_NEED_MORE_DATA;
@@ -258,9 +272,8 @@ static ParseStatus StoreFrame(int frame_num, uint32_t min_size,
           // Extract the bitstream features, tolerating failures when the data
           // is incomplete.
           WebPBitstreamFeatures features;
-          const VP8StatusCode vp8_status =
-              WebPGetFeatures(mem->buf + chunk_start_offset, chunk_size,
-                              &features);
+          const VP8StatusCode vp8_status = WebPGetFeatures(
+              mem->buf + chunk_start_offset, chunk_size, &features);
           if (status == PARSE_NEED_MORE_DATA &&
               vp8_status == VP8_STATUS_NOT_ENOUGH_DATA) {
             return PARSE_NEED_MORE_DATA;
@@ -276,7 +289,7 @@ static ParseStatus StoreFrame(int frame_num, uint32_t min_size,
           goto Done;
         }
         break;
- Done:
+      Done:
       default:
         // Restore fourcc/size when moving up one level in parsing.
         Rewind(mem, CHUNK_HEADER_SIZE);
@@ -291,44 +304,77 @@ static ParseStatus StoreFrame(int frame_num, uint32_t min_size,
     }
   } while (!done && status == PARSE_OK);
 
-  return status;
+  return (status == PARSE_OK && image_chunks == 0) ? PARSE_ERROR : status;
 }
 
 // Creates a new Frame if 'actual_size' is within bounds and 'mem' contains
 // enough data ('min_size') to parse the payload.
 // Returns PARSE_OK on success with *frame pointing to the new Frame.
 // Returns PARSE_NEED_MORE_DATA with insufficient data, PARSE_ERROR otherwise.
-static ParseStatus NewFrame(const MemBuffer* const mem,
-                            uint32_t min_size, uint32_t actual_size,
-                            Frame** frame) {
+static ParseStatus NewFrame(const MemBuffer* const mem, uint32_t min_size,
+                            uint32_t actual_size, Frame** frame) {
   if (SizeIsInvalid(mem, min_size)) return PARSE_ERROR;
   if (actual_size < min_size) return PARSE_ERROR;
-  if (MemDataSize(mem) < min_size)  return PARSE_NEED_MORE_DATA;
+  if (MemDataSize(mem) < min_size) return PARSE_NEED_MORE_DATA;
 
   *frame = (Frame*)WebPSafeCalloc(1ULL, sizeof(**frame));
   return (*frame == NULL) ? PARSE_ERROR : PARSE_OK;
 }
 
+// Returns true if 'fourcc' is a known WebP container chunk.
+WEBP_NODISCARD static int IsKnownChunk(uint32_t fourcc) {
+  switch (fourcc) {
+    case MKFOURCC('V', 'P', '8', 'X'):
+    case MKFOURCC('I', 'C', 'C', 'P'):
+    case MKFOURCC('A', 'N', 'I', 'M'):
+    case MKFOURCC('A', 'N', 'M', 'F'):
+    case MKFOURCC('A', 'L', 'P', 'H'):
+    case MKFOURCC('V', 'P', '8', ' '):
+    case MKFOURCC('V', 'P', '8', 'L'):
+    case MKFOURCC('E', 'X', 'I', 'F'):
+    case MKFOURCC('X', 'M', 'P', ' '):
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+// Validate and skip any trailing unknown sub-chunks inside an ANMF payload so
+// they are not reinterpreted as top-level chunks. Per the container spec, only
+// unknown chunks may follow the frame's image sub-chunk inside ANMF.
+static ParseStatus SkipAnmfTrailingChunks(MemBuffer* const mem) {
+  while (mem->start < mem->riff_end) {
+    uint32_t fourcc, payload_size, payload_size_padded;
+    if (MemDataSize(mem) < CHUNK_HEADER_SIZE) return PARSE_ERROR;
+    fourcc = ReadLE32(mem);
+    payload_size = ReadLE32(mem);
+    if (payload_size > MAX_CHUNK_PAYLOAD || IsKnownChunk(fourcc)) {
+      return PARSE_ERROR;
+    }
+    payload_size_padded = payload_size + (payload_size & 1);
+    if (SizeIsInvalid(mem, payload_size_padded)) return PARSE_ERROR;
+    Skip(mem, payload_size_padded);
+  }
+  return PARSE_OK;
+}
+
 // Parse a 'ANMF' chunk and any image bearing chunks that immediately follow.
 // 'frame_chunk_size' is the previously validated, padded chunk size.
-static ParseStatus ParseAnimationFrame(
-    WebPDemuxer* const dmux, uint32_t frame_chunk_size) {
+static ParseStatus ParseAnimationFrame(WebPDemuxer* const dmux,
+                                       uint32_t frame_chunk_size) {
   const int is_animation = !!(dmux->feature_flags & ANIMATION_FLAG);
-  const uint32_t anmf_payload_size = frame_chunk_size - ANMF_CHUNK_SIZE;
   int added_frame = 0;
   int bits;
   MemBuffer* const mem = &dmux->mem;
   Frame* frame;
-  size_t start_offset;
-  ParseStatus status =
-      NewFrame(mem, ANMF_CHUNK_SIZE, frame_chunk_size, &frame);
+  ParseStatus status = NewFrame(mem, ANMF_CHUNK_SIZE, frame_chunk_size, &frame);
   if (status != PARSE_OK) return status;
 
-  frame->x_offset       = 2 * ReadLE24s(mem);
-  frame->y_offset       = 2 * ReadLE24s(mem);
-  frame->width          = 1 + ReadLE24s(mem);
-  frame->height         = 1 + ReadLE24s(mem);
-  frame->duration       = ReadLE24s(mem);
+  frame->x_offset = 2 * ReadLE24s(mem);
+  frame->y_offset = 2 * ReadLE24s(mem);
+  frame->width = 1 + ReadLE24s(mem);
+  frame->height = 1 + ReadLE24s(mem);
+  frame->duration = ReadLE24s(mem);
   bits = ReadByte(mem);
   frame->dispose_method =
       (bits & 1) ? WEBP_MUX_DISPOSE_BACKGROUND : WEBP_MUX_DISPOSE_NONE;
@@ -338,12 +384,33 @@ static ParseStatus ParseAnimationFrame(
     return PARSE_ERROR;
   }
 
-  // Store a frame only if the animation flag is set there is some data for
-  // this frame is available.
-  start_offset = mem->start;
-  status = StoreFrame(dmux->num_frames + 1, anmf_payload_size, mem, frame);
-  if (status != PARSE_ERROR && mem->start - start_offset > anmf_payload_size) {
-    status = PARSE_ERROR;
+  // Store a frame only if the animation flag is set and there is some data for
+  // this frame available.
+  {
+    const uint32_t anmf_payload_size = frame_chunk_size - ANMF_CHUNK_SIZE;
+    if (anmf_payload_size < CHUNK_HEADER_SIZE) {
+      status = PARSE_ERROR;
+    } else if (MemDataSize(mem) < anmf_payload_size) {
+      status = PARSE_NEED_MORE_DATA;
+    } else {
+      MemBuffer anmf_mem;
+      anmf_mem = *mem;
+      anmf_mem.end = mem->start + anmf_payload_size;
+      anmf_mem.riff_end = anmf_mem.end;
+      status =
+          StoreFrame(dmux->num_frames + 1, anmf_payload_size, &anmf_mem, frame);
+      if (status == PARSE_NEED_MORE_DATA) {
+        // The full ANMF payload is already available, so a truncated sub-chunk
+        // inside it is malformed rather than incomplete.
+        status = PARSE_ERROR;
+      } else if (status == PARSE_OK) {
+        status = SkipAnmfTrailingChunks(&anmf_mem);
+      }
+      if (status == PARSE_OK) {
+        assert(anmf_mem.start == anmf_mem.riff_end);
+        Skip(mem, anmf_payload_size);
+      }
+    }
   }
   if (status != PARSE_ERROR && is_animation && frame->frame_num > 0) {
     added_frame = AddFrame(dmux, frame);
@@ -362,8 +429,8 @@ static ParseStatus ParseAnimationFrame(
 // the user to request the payload via a fourcc string. 'size' includes the
 // header and the unpadded payload size.
 // Returns true on success, false otherwise.
-static int StoreChunk(WebPDemuxer* const dmux,
-                      size_t start_offset, uint32_t size) {
+WEBP_NODISCARD static int StoreChunk(WebPDemuxer* const dmux,
+                                     size_t start_offset, uint32_t size) {
   Chunk* const chunk = (Chunk*)WebPSafeCalloc(1ULL, sizeof(*chunk));
   if (chunk == NULL) return 0;
 
@@ -395,6 +462,8 @@ static ParseStatus ReadHeader(MemBuffer* const mem) {
   mem->riff_end = riff_size + CHUNK_HEADER_SIZE;
   if (mem->buf_size > mem->riff_end) {
     mem->buf_size = mem->end = mem->riff_end;
+    // Refresh counted_by relationship after capacity-only update.
+    WEBP_SELF_ASSIGN(mem->buf);
   }
 
   Skip(mem, RIFF_HEADER_SIZE);
@@ -418,7 +487,7 @@ static ParseStatus ParseSingleImage(WebPDemuxer* const dmux) {
   // For the single image case we allow parsing of a partial frame, so no
   // minimum size is imposed here.
   status = StoreFrame(1, 0, &dmux->mem, frame);
-  if (status != PARSE_ERROR) {
+  if (status != PARSE_ERROR && frame->frame_num > 0) {
     const int has_alpha = !!(dmux->feature_flags & ALPHA_FLAG);
     // Clear any alpha when the alpha flag is missing.
     if (!has_alpha && frame->img_components[1].size > 0) {
@@ -512,7 +581,7 @@ static ParseStatus ParseVP8XChunks(WebPDemuxer* const dmux) {
         store_chunk = !!(dmux->feature_flags & XMP_FLAG);
         goto Skip;
       }
- Skip:
+      Skip:
       default: {
         if (chunk_size_padded <= MemDataSize(mem)) {
           if (store_chunk) {
@@ -532,7 +601,7 @@ static ParseStatus ParseVP8XChunks(WebPDemuxer* const dmux) {
 
     if (mem->start == mem->riff_end) {
       break;
-    } else if (MemDataSize(mem) < CHUNK_HEADER_SIZE) {
+    } else if (status == PARSE_OK && MemDataSize(mem) < CHUNK_HEADER_SIZE) {
       status = PARSE_NEED_MORE_DATA;
     }
   } while (status == PARSE_OK);
@@ -557,7 +626,7 @@ static ParseStatus ParseVP8X(WebPDemuxer* const dmux) {
 
   dmux->feature_flags = ReadByte(mem);
   Skip(mem, 3);  // Reserved.
-  dmux->canvas_width  = 1 + ReadLE24s(mem);
+  dmux->canvas_width = 1 + ReadLE24s(mem);
   dmux->canvas_height = 1 + ReadLE24s(mem);
   if (dmux->canvas_width * (uint64_t)dmux->canvas_height >= MAX_IMAGE_AREA) {
     return PARSE_ERROR;  // image final dimension is too large
@@ -574,7 +643,7 @@ static ParseStatus ParseVP8X(WebPDemuxer* const dmux) {
 // -----------------------------------------------------------------------------
 // Format validation
 
-static int IsValidSimpleFormat(const WebPDemuxer* const dmux) {
+WEBP_NODISCARD static int IsValidSimpleFormat(const WebPDemuxer* const dmux) {
   const Frame* const frame = dmux->frames;
   if (dmux->state == WEBP_DEMUX_PARSING_HEADER) return 1;
 
@@ -587,8 +656,9 @@ static int IsValidSimpleFormat(const WebPDemuxer* const dmux) {
 
 // If 'exact' is true, check that the image resolution matches the canvas.
 // If 'exact' is false, check that the x/y offsets do not exceed the canvas.
-static int CheckFrameBounds(const Frame* const frame, int exact,
-                            int canvas_width, int canvas_height) {
+WEBP_NODISCARD static int CheckFrameBounds(const Frame* const frame, int exact,
+                                           int canvas_width,
+                                           int canvas_height) {
   if (exact) {
     if (frame->x_offset != 0 || frame->y_offset != 0) {
       return 0;
@@ -604,7 +674,7 @@ static int CheckFrameBounds(const Frame* const frame, int exact,
   return 1;
 }
 
-static int IsValidExtendedFormat(const WebPDemuxer* const dmux) {
+WEBP_NODISCARD static int IsValidExtendedFormat(const WebPDemuxer* const dmux) {
   const int is_animation = !!(dmux->feature_flags & ANIMATION_FLAG);
   const Frame* f = dmux->frames;
 
@@ -647,8 +717,8 @@ static int IsValidExtendedFormat(const WebPDemuxer* const dmux) {
       }
 
       if (f->width > 0 && f->height > 0 &&
-          !CheckFrameBounds(f, !is_animation,
-                            dmux->canvas_width, dmux->canvas_height)) {
+          !CheckFrameBounds(f, !is_animation, dmux->canvas_width,
+                            dmux->canvas_height)) {
         return 0;
       }
     }
@@ -698,7 +768,7 @@ static ParseStatus CreateRawImageDemuxer(MemBuffer* const mem,
     *demuxer = dmux;
     return PARSE_OK;
 
- Error:
+  Error:
     WebPSafeFree(dmux);
     WebPSafeFree(frame);
     return PARSE_ERROR;
@@ -761,6 +831,23 @@ WebPDemuxer* WebPDemuxInternal(const WebPData* data, int allow_partial,
     WebPDemuxDelete(dmux);
     return NULL;
   }
+  if (dmux->num_frames > 1) {
+    Frame** const frame_index = (Frame**)WebPSafeMalloc(
+        (uint64_t)dmux->num_frames, sizeof(*frame_index));
+    Frame* f;
+    int i = 0;
+    if (frame_index == NULL) {
+      if (state != NULL) *state = WEBP_DEMUX_PARSE_ERROR;
+      WebPDemuxDelete(dmux);
+      return NULL;
+    }
+    for (f = dmux->frames; f != NULL && i < dmux->num_frames; f = f->next) {
+      assert(f->frame_num == i + 1);
+      frame_index[i++] = f;
+    }
+    assert(f == NULL && i == dmux->num_frames);
+    dmux->frame_index = frame_index;
+  }
   return dmux;
 }
 
@@ -779,6 +866,7 @@ void WebPDemuxDelete(WebPDemuxer* dmux) {
     c = c->next;
     WebPSafeFree(cur_chunk);
   }
+  WebPSafeFree(dmux->frame_index);
   WebPSafeFree(dmux);
 }
 
@@ -788,12 +876,18 @@ uint32_t WebPDemuxGetI(const WebPDemuxer* dmux, WebPFormatFeature feature) {
   if (dmux == NULL) return 0;
 
   switch (feature) {
-    case WEBP_FF_FORMAT_FLAGS:     return dmux->feature_flags;
-    case WEBP_FF_CANVAS_WIDTH:     return (uint32_t)dmux->canvas_width;
-    case WEBP_FF_CANVAS_HEIGHT:    return (uint32_t)dmux->canvas_height;
-    case WEBP_FF_LOOP_COUNT:       return (uint32_t)dmux->loop_count;
-    case WEBP_FF_BACKGROUND_COLOR: return dmux->bgcolor;
-    case WEBP_FF_FRAME_COUNT:      return (uint32_t)dmux->num_frames;
+    case WEBP_FF_FORMAT_FLAGS:
+      return dmux->feature_flags;
+    case WEBP_FF_CANVAS_WIDTH:
+      return (uint32_t)dmux->canvas_width;
+    case WEBP_FF_CANVAS_HEIGHT:
+      return (uint32_t)dmux->canvas_height;
+    case WEBP_FF_LOOP_COUNT:
+      return (uint32_t)dmux->loop_count;
+    case WEBP_FF_BACKGROUND_COLOR:
+      return dmux->bgcolor;
+    case WEBP_FF_FRAME_COUNT:
+      return (uint32_t)dmux->num_frames;
   }
   return 0;
 }
@@ -803,15 +897,21 @@ uint32_t WebPDemuxGetI(const WebPDemuxer* dmux, WebPFormatFeature feature) {
 
 static const Frame* GetFrame(const WebPDemuxer* const dmux, int frame_num) {
   const Frame* f;
+  if (dmux->frame_index != NULL && frame_num >= 1 &&
+      frame_num <= dmux->num_frames) {
+    f = dmux->frame_index[frame_num - 1];
+    assert(f->frame_num == frame_num);
+    return f;
+  }
   for (f = dmux->frames; f != NULL; f = f->next) {
     if (frame_num == f->frame_num) break;
   }
   return f;
 }
 
-static const uint8_t* GetFramePayload(const uint8_t* const mem_buf,
-                                      const Frame* const frame,
-                                      size_t* const data_size) {
+static const uint8_t* WEBP_INDEXABLE
+GetFramePayload(const uint8_t* WEBP_INDEXABLE const mem_buf,
+                const Frame* const frame, size_t* const data_size) {
   *data_size = 0;
   if (frame != NULL) {
     const ChunkData* const image = frame->img_components;
@@ -822,11 +922,11 @@ static const uint8_t* GetFramePayload(const uint8_t* const mem_buf,
     // if alpha exists it precedes image, update the size allowing for
     // intervening chunks.
     if (alpha->size > 0) {
-      const size_t inter_size = (image->offset > 0)
-                              ? image->offset - (alpha->offset + alpha->size)
+      const size_t inter_size =
+          (image->offset > 0) ? image->offset - (alpha->offset + alpha->size)
                               : 0;
       start_offset = alpha->offset;
-      *data_size  += alpha->size + inter_size;
+      *data_size += alpha->size + inter_size;
     }
     return mem_buf + start_offset;
   }
@@ -834,32 +934,32 @@ static const uint8_t* GetFramePayload(const uint8_t* const mem_buf,
 }
 
 // Create a whole 'frame' from VP8 (+ alpha) or lossless.
-static int SynthesizeFrame(const WebPDemuxer* const dmux,
-                           const Frame* const frame,
-                           WebPIterator* const iter) {
-  const uint8_t* const mem_buf = dmux->mem.buf;
+WEBP_NODISCARD static int SynthesizeFrame(const WebPDemuxer* const dmux,
+                                          const Frame* const frame,
+                                          WebPIterator* const iter) {
+  const uint8_t* WEBP_INDEXABLE const mem_buf = dmux->mem.buf;
   size_t payload_size = 0;
-  const uint8_t* const payload = GetFramePayload(mem_buf, frame, &payload_size);
+  const uint8_t* WEBP_INDEXABLE const payload =
+      GetFramePayload(mem_buf, frame, &payload_size);
   if (payload == NULL) return 0;
   assert(frame != NULL);
 
-  iter->frame_num      = frame->frame_num;
-  iter->num_frames     = dmux->num_frames;
-  iter->x_offset       = frame->x_offset;
-  iter->y_offset       = frame->y_offset;
-  iter->width          = frame->width;
-  iter->height         = frame->height;
-  iter->has_alpha      = frame->has_alpha;
-  iter->duration       = frame->duration;
+  iter->frame_num = frame->frame_num;
+  iter->num_frames = dmux->num_frames;
+  iter->x_offset = frame->x_offset;
+  iter->y_offset = frame->y_offset;
+  iter->width = frame->width;
+  iter->height = frame->height;
+  iter->has_alpha = frame->has_alpha;
+  iter->duration = frame->duration;
   iter->dispose_method = frame->dispose_method;
-  iter->blend_method   = frame->blend_method;
-  iter->complete       = frame->complete;
-  iter->fragment.bytes = payload;
-  iter->fragment.size  = payload_size;
+  iter->blend_method = frame->blend_method;
+  iter->complete = frame->complete;
+  WebPDataSet(&iter->fragment, payload, payload_size);
   return 1;
 }
 
-static int SetFrame(int frame_num, WebPIterator* const iter) {
+WEBP_NODISCARD static int SetFrame(int frame_num, WebPIterator* const iter) {
   const Frame* frame;
   const WebPDemuxer* const dmux = (WebPDemuxer*)iter->private_;
   if (dmux == NULL || frame_num < 0) return 0;
@@ -875,7 +975,7 @@ static int SetFrame(int frame_num, WebPIterator* const iter) {
 int WebPDemuxGetFrame(const WebPDemuxer* dmux, int frame, WebPIterator* iter) {
   if (iter == NULL) return 0;
 
-  memset(iter, 0, sizeof(*iter));
+  WEBP_UNSAFE_MEMSET(iter, 0, sizeof(*iter));
   iter->private_ = (void*)dmux;
   return SetFrame(frame, iter);
 }
@@ -891,19 +991,17 @@ int WebPDemuxPrevFrame(WebPIterator* iter) {
   return SetFrame(iter->frame_num - 1, iter);
 }
 
-void WebPDemuxReleaseIterator(WebPIterator* iter) {
-  (void)iter;
-}
+void WebPDemuxReleaseIterator(WebPIterator* iter) { (void)iter; }
 
 // -----------------------------------------------------------------------------
 // Chunk iteration
 
 static int ChunkCount(const WebPDemuxer* const dmux, const char fourcc[4]) {
-  const uint8_t* const mem_buf = dmux->mem.buf;
+  const uint8_t* WEBP_INDEXABLE const mem_buf = dmux->mem.buf;
   const Chunk* c;
   int count = 0;
   for (c = dmux->chunks; c != NULL; c = c->next) {
-    const uint8_t* const header = mem_buf + c->data.offset;
+    const uint8_t* WEBP_INDEXABLE const header = mem_buf + c->data.offset;
     if (!memcmp(header, fourcc, TAG_SIZE)) ++count;
   }
   return count;
@@ -911,19 +1009,19 @@ static int ChunkCount(const WebPDemuxer* const dmux, const char fourcc[4]) {
 
 static const Chunk* GetChunk(const WebPDemuxer* const dmux,
                              const char fourcc[4], int chunk_num) {
-  const uint8_t* const mem_buf = dmux->mem.buf;
+  const uint8_t* WEBP_INDEXABLE const mem_buf = dmux->mem.buf;
   const Chunk* c;
   int count = 0;
   for (c = dmux->chunks; c != NULL; c = c->next) {
-    const uint8_t* const header = mem_buf + c->data.offset;
+    const uint8_t* WEBP_INDEXABLE const header = mem_buf + c->data.offset;
     if (!memcmp(header, fourcc, TAG_SIZE)) ++count;
     if (count == chunk_num) break;
   }
   return c;
 }
 
-static int SetChunk(const char fourcc[4], int chunk_num,
-                    WebPChunkIterator* const iter) {
+WEBP_NODISCARD static int SetChunk(const char fourcc[4], int chunk_num,
+                                   WebPChunkIterator* const iter) {
   const WebPDemuxer* const dmux = (WebPDemuxer*)iter->private_;
   int count;
 
@@ -933,45 +1031,49 @@ static int SetChunk(const char fourcc[4], int chunk_num,
   if (chunk_num == 0) chunk_num = count;
 
   if (chunk_num <= count) {
-    const uint8_t* const mem_buf = dmux->mem.buf;
+    const uint8_t* WEBP_INDEXABLE const mem_buf = dmux->mem.buf;
     const Chunk* const chunk = GetChunk(dmux, fourcc, chunk_num);
-    iter->chunk.bytes = mem_buf + chunk->data.offset + CHUNK_HEADER_SIZE;
-    iter->chunk.size  = chunk->data.size - CHUNK_HEADER_SIZE;
-    iter->num_chunks  = count;
-    iter->chunk_num   = chunk_num;
+    WebPDataSet(&iter->chunk, mem_buf + chunk->data.offset + CHUNK_HEADER_SIZE,
+                chunk->data.size - CHUNK_HEADER_SIZE);
+    iter->num_chunks = count;
+    iter->chunk_num = chunk_num;
     return 1;
   }
   return 0;
 }
 
-int WebPDemuxGetChunk(const WebPDemuxer* dmux,
-                      const char fourcc[4], int chunk_num,
-                      WebPChunkIterator* iter) {
+int WebPDemuxGetChunk(const WebPDemuxer* dmux, const char fourcc[4],
+                      int chunk_num, WebPChunkIterator* iter) {
   if (iter == NULL) return 0;
 
-  memset(iter, 0, sizeof(*iter));
+  WEBP_UNSAFE_MEMSET(iter, 0, sizeof(*iter));
   iter->private_ = (void*)dmux;
   return SetChunk(fourcc, chunk_num, iter);
 }
 
 int WebPDemuxNextChunk(WebPChunkIterator* iter) {
-  if (iter != NULL) {
-    const char* const fourcc =
-        (const char*)iter->chunk.bytes - CHUNK_HEADER_SIZE;
-    return SetChunk(fourcc, iter->chunk_num + 1, iter);
+  if (iter != NULL && iter->chunk.bytes != NULL) {
+    // Pass forge inline: assigning to const char* under
+    // WEBP_ASSUME_UNSAFE_INDEXABLE_ABI drops bidi bounds back to
+    // __unsafe_indexable and fails SetChunk(const char fourcc[4]).
+    return SetChunk(
+        WEBP_UNSAFE_FORGE_BIDI_INDEXABLE(
+            const char*, (const char*)iter->chunk.bytes - CHUNK_HEADER_SIZE,
+            TAG_SIZE),
+        iter->chunk_num + 1, iter);
   }
   return 0;
 }
 
 int WebPDemuxPrevChunk(WebPChunkIterator* iter) {
-  if (iter != NULL && iter->chunk_num > 1) {
-    const char* const fourcc =
-        (const char*)iter->chunk.bytes - CHUNK_HEADER_SIZE;
-    return SetChunk(fourcc, iter->chunk_num - 1, iter);
+  if (iter != NULL && iter->chunk.bytes != NULL && iter->chunk_num > 1) {
+    return SetChunk(
+        WEBP_UNSAFE_FORGE_BIDI_INDEXABLE(
+            const char*, (const char*)iter->chunk.bytes - CHUNK_HEADER_SIZE,
+            TAG_SIZE),
+        iter->chunk_num - 1, iter);
   }
   return 0;
 }
 
-void WebPDemuxReleaseChunkIterator(WebPChunkIterator* iter) {
-  (void)iter;
-}
+void WebPDemuxReleaseChunkIterator(WebPChunkIterator* iter) { (void)iter; }

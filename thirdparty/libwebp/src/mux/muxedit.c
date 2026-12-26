@@ -24,13 +24,15 @@
 #include "src/webp/mux_types.h"
 #include "src/webp/types.h"
 
+WEBP_ASSUME_UNSAFE_INDEXABLE_ABI
+
 //------------------------------------------------------------------------------
 // Life of a mux object.
 
 static void MuxInit(WebPMux* const mux) {
   assert(mux != NULL);
-  memset(mux, 0, sizeof(*mux));
-  mux->canvas_width = 0;     // just to be explicit
+  WEBP_UNSAFE_MEMSET(mux, 0, sizeof(*mux));
+  mux->canvas_width = 0;  // just to be explicit
   mux->canvas_height = 0;
 }
 
@@ -72,17 +74,41 @@ void WebPMuxDelete(WebPMux* mux) {
 //------------------------------------------------------------------------------
 // Helper method(s).
 
+static WebPMuxError DeleteChunks(WebPChunk** chunk_list, uint32_t tag) {
+  WebPMuxError err = WEBP_MUX_NOT_FOUND;
+  assert(chunk_list);
+  while (*chunk_list) {
+    WebPChunk* const chunk = *chunk_list;
+    if (chunk->tag == tag) {
+      *chunk_list = ChunkDelete(chunk);
+      err = WEBP_MUX_OK;
+    } else {
+      chunk_list = &chunk->next;
+    }
+  }
+  return err;
+}
+
+static WebPMuxError MuxDeleteAllNamedData(WebPMux* const mux, uint32_t tag) {
+  const WebPChunkId id = ChunkGetIdFromTag(tag);
+  assert(mux != NULL);
+  if (IsWPI(id)) return WEBP_MUX_INVALID_ARGUMENT;
+  return DeleteChunks(MuxGetChunkListFromId(mux, id), tag);
+}
+
 // Handy MACRO, makes MuxSet() very symmetric to MuxGet().
-#define SWITCH_ID_LIST(INDEX, LIST)                                            \
-  do {                                                                         \
-    if (idx == (INDEX)) {                                                      \
-      err = ChunkAssignData(&chunk, data, copy_data, tag);                     \
-      if (err == WEBP_MUX_OK) {                                                \
-        err = ChunkSetHead(&chunk, (LIST));                                    \
-        if (err != WEBP_MUX_OK) ChunkRelease(&chunk);                          \
-      }                                                                        \
-      return err;                                                              \
-    }                                                                          \
+#define SWITCH_ID_LIST(INDEX, LIST)                        \
+  do {                                                     \
+    if (idx == (INDEX)) {                                  \
+      err = ChunkAssignData(&chunk, data, copy_data, tag); \
+      if (err == WEBP_MUX_OK) {                            \
+        WebPChunk** plist = (LIST);                        \
+        (void)DeleteChunks(plist, tag);                    \
+        err = ChunkAppend(&chunk, &plist);                 \
+        if (err != WEBP_MUX_OK) ChunkRelease(&chunk);      \
+      }                                                    \
+      return err;                                          \
+    }                                                      \
   } while (0)
 
 static WebPMuxError MuxSet(WebPMux* const mux, uint32_t tag,
@@ -91,24 +117,24 @@ static WebPMuxError MuxSet(WebPMux* const mux, uint32_t tag,
   WebPMuxError err = WEBP_MUX_NOT_FOUND;
   const CHUNK_INDEX idx = ChunkGetIndexFromTag(tag);
   assert(mux != NULL);
-  assert(!IsWPI(kChunks[idx].id));
+  if (IsWPI(kChunks[idx].id)) return WEBP_MUX_INVALID_ARGUMENT;
 
   ChunkInit(&chunk);
-  SWITCH_ID_LIST(IDX_VP8X,    &mux->vp8x);
-  SWITCH_ID_LIST(IDX_ICCP,    &mux->iccp);
-  SWITCH_ID_LIST(IDX_ANIM,    &mux->anim);
-  SWITCH_ID_LIST(IDX_EXIF,    &mux->exif);
-  SWITCH_ID_LIST(IDX_XMP,     &mux->xmp);
+  SWITCH_ID_LIST(IDX_VP8X, &mux->vp8x);
+  SWITCH_ID_LIST(IDX_ICCP, &mux->iccp);
+  SWITCH_ID_LIST(IDX_ANIM, &mux->anim);
+  SWITCH_ID_LIST(IDX_EXIF, &mux->exif);
+  SWITCH_ID_LIST(IDX_XMP, &mux->xmp);
   SWITCH_ID_LIST(IDX_UNKNOWN, &mux->unknown);
   return err;
 }
 #undef SWITCH_ID_LIST
 
 // Create data for frame given image data, offsets and duration.
-static WebPMuxError CreateFrameData(
-    int width, int height, const WebPMuxFrameInfo* const info,
-    WebPData* const frame) {
-  uint8_t* frame_bytes;
+static WebPMuxError CreateFrameData(int width, int height,
+                                    const WebPMuxFrameInfo* const info,
+                                    WebPData* const frame) {
+  uint8_t* WEBP_BIDI_INDEXABLE frame_bytes;
   const size_t frame_size = kChunks[IDX_ANMF].size;
 
   assert(width > 0 && height > 0 && info->duration >= 0);
@@ -141,7 +167,7 @@ static WebPMuxError GetImageData(const WebPData* const bitstream,
                                  int* const is_lossless) {
   WebPDataInit(alpha);  // Default: no alpha.
   if (bitstream->size < TAG_SIZE ||
-      memcmp(bitstream->bytes, "RIFF", TAG_SIZE)) {
+      memcmp(MuxDataBytes(bitstream), "RIFF", TAG_SIZE)) {
     // It is NOT webp file data. Return input data as is.
     *image = *bitstream;
   } else {
@@ -157,30 +183,8 @@ static WebPMuxError GetImageData(const WebPData* const bitstream,
     }
     WebPMuxDelete(mux);
   }
-  *is_lossless = VP8LCheckSignature(image->bytes, image->size);
+  *is_lossless = VP8LCheckSignature(MuxDataBytes(image), image->size);
   return WEBP_MUX_OK;
-}
-
-static WebPMuxError DeleteChunks(WebPChunk** chunk_list, uint32_t tag) {
-  WebPMuxError err = WEBP_MUX_NOT_FOUND;
-  assert(chunk_list);
-  while (*chunk_list) {
-    WebPChunk* const chunk = *chunk_list;
-    if (chunk->tag == tag) {
-      *chunk_list = ChunkDelete(chunk);
-      err = WEBP_MUX_OK;
-    } else {
-      chunk_list = &chunk->next;
-    }
-  }
-  return err;
-}
-
-static WebPMuxError MuxDeleteAllNamedData(WebPMux* const mux, uint32_t tag) {
-  const WebPChunkId id = ChunkGetIdFromTag(tag);
-  assert(mux != NULL);
-  if (IsWPI(id)) return WEBP_MUX_INVALID_ARGUMENT;
-  return DeleteChunks(MuxGetChunkListFromId(mux, id), tag);
 }
 
 //------------------------------------------------------------------------------
@@ -189,25 +193,20 @@ static WebPMuxError MuxDeleteAllNamedData(WebPMux* const mux, uint32_t tag) {
 WebPMuxError WebPMuxSetChunk(WebPMux* mux, const char fourcc[4],
                              const WebPData* chunk_data, int copy_data) {
   uint32_t tag;
-  WebPMuxError err;
   if (mux == NULL || fourcc == NULL || chunk_data == NULL ||
       chunk_data->bytes == NULL || chunk_data->size > MAX_CHUNK_PAYLOAD) {
     return WEBP_MUX_INVALID_ARGUMENT;
   }
   tag = ChunkGetTagFromFourCC(fourcc);
 
-  // Delete existing chunk(s) with the same 'fourcc'.
-  err = MuxDeleteAllNamedData(mux, tag);
-  if (err != WEBP_MUX_OK && err != WEBP_MUX_NOT_FOUND) return err;
-
-  // Add the given chunk.
+  // Add the given chunk (replacing any existing chunk(s) with the same fourcc).
   return MuxSet(mux, tag, chunk_data, copy_data);
 }
 
 // Creates a chunk from given 'data' and sets it as 1st chunk in 'chunk_list'.
-static WebPMuxError AddDataToChunkList(
-    const WebPData* const data, int copy_data, uint32_t tag,
-    WebPChunk** chunk_list) {
+static WebPMuxError AddDataToChunkList(const WebPData* const data,
+                                       int copy_data, uint32_t tag,
+                                       WebPChunk** chunk_list) {
   WebPChunk chunk;
   WebPMuxError err;
   ChunkInit(&chunk);
@@ -216,15 +215,16 @@ static WebPMuxError AddDataToChunkList(
   err = ChunkSetHead(&chunk, chunk_list);
   if (err != WEBP_MUX_OK) goto Err;
   return WEBP_MUX_OK;
- Err:
+Err:
   ChunkRelease(&chunk);
   return err;
 }
 
 // Extracts image & alpha data from the given bitstream and then sets wpi.alpha
 // and wpi.img appropriately.
-static WebPMuxError SetAlphaAndImageChunks(
-    const WebPData* const bitstream, int copy_data, WebPMuxImage* const wpi) {
+static WebPMuxError SetAlphaAndImageChunks(const WebPData* const bitstream,
+                                           int copy_data,
+                                           WebPMuxImage* const wpi) {
   int is_lossless = 0;
   WebPData image, alpha;
   WebPMuxError err = GetImageData(bitstream, &image, &alpha, &is_lossless);
@@ -251,14 +251,14 @@ WebPMuxError WebPMuxSetImage(WebPMux* mux, const WebPData* bitstream,
     return WEBP_MUX_INVALID_ARGUMENT;
   }
 
+  MuxImageInit(&wpi);
+  err = SetAlphaAndImageChunks(bitstream, copy_data, &wpi);
+  if (err != WEBP_MUX_OK) goto Err;
+
   if (mux->images != NULL) {
     // Only one 'simple image' can be added in mux. So, remove present images.
     DeleteAllImages(&mux->images);
   }
-
-  MuxImageInit(&wpi);
-  err = SetAlphaAndImageChunks(bitstream, copy_data, &wpi);
-  if (err != WEBP_MUX_OK) goto Err;
 
   // Add this WebPMuxImage to mux.
   err = MuxImagePush(&wpi, &mux->images);
@@ -267,7 +267,7 @@ WebPMuxError WebPMuxSetImage(WebPMux* mux, const WebPData* bitstream,
   // All is well.
   return WEBP_MUX_OK;
 
- Err:  // Something bad happened.
+Err:  // Something bad happened.
   MuxImageRelease(&wpi);
   return err;
 }
@@ -288,8 +288,9 @@ WebPMuxError WebPMuxPushFrame(WebPMux* mux, const WebPMuxFrameInfo* info,
 
   if (mux->images != NULL) {
     const WebPMuxImage* const image = mux->images;
-    const WebPChunkId image_id = (image->header != NULL) ?
-        ChunkGetIdFromTag(image->header->tag) : WEBP_CHUNK_IMAGE;
+    const WebPChunkId image_id = (image->header != NULL)
+                                  ? ChunkGetIdFromTag(image->header->tag)
+                                  : WEBP_CHUNK_IMAGE;
     if (image_id != info->id) {
       return WEBP_MUX_INVALID_ARGUMENT;  // Conflicting frame types.
     }
@@ -328,25 +329,20 @@ WebPMuxError WebPMuxPushFrame(WebPMux* mux, const WebPMuxFrameInfo* info,
   // All is well.
   return WEBP_MUX_OK;
 
- Err:  // Something bad happened.
+Err:  // Something bad happened.
   MuxImageRelease(&wpi);
   return err;
 }
 
 WebPMuxError WebPMuxSetAnimationParams(WebPMux* mux,
                                        const WebPMuxAnimParams* params) {
-  WebPMuxError err;
   uint8_t data[ANIM_CHUNK_SIZE];
-  const WebPData anim = { data, ANIM_CHUNK_SIZE };
+  const WebPData anim = {data, ANIM_CHUNK_SIZE};
 
   if (mux == NULL || params == NULL) return WEBP_MUX_INVALID_ARGUMENT;
   if (params->loop_count < 0 || params->loop_count >= MAX_LOOP_COUNT) {
     return WEBP_MUX_INVALID_ARGUMENT;
   }
-
-  // Delete any existing ANIM chunk(s).
-  err = MuxDeleteAllNamedData(mux, kChunks[IDX_ANIM].tag);
-  if (err != WEBP_MUX_OK && err != WEBP_MUX_NOT_FOUND) return err;
 
   // Set the animation parameters.
   PutLE32(data, params->bgcolor);
@@ -354,20 +350,19 @@ WebPMuxError WebPMuxSetAnimationParams(WebPMux* mux,
   return MuxSet(mux, kChunks[IDX_ANIM].tag, &anim, 1);
 }
 
-WebPMuxError WebPMuxSetCanvasSize(WebPMux* mux,
-                                  int width, int height) {
+WebPMuxError WebPMuxSetCanvasSize(WebPMux* mux, int width, int height) {
   WebPMuxError err;
   if (mux == NULL) {
     return WEBP_MUX_INVALID_ARGUMENT;
   }
-  if (width < 0 || height < 0 ||
-      width > MAX_CANVAS_SIZE || height > MAX_CANVAS_SIZE) {
+  if (width < 0 || height < 0 || width > MAX_CANVAS_SIZE ||
+      height > MAX_CANVAS_SIZE) {
     return WEBP_MUX_INVALID_ARGUMENT;
   }
   if (width * (uint64_t)height >= MAX_IMAGE_AREA) {
     return WEBP_MUX_INVALID_ARGUMENT;
   }
-  if ((width * height) == 0 && (width | height) != 0) {
+  if ((width * (uint64_t)height) == 0 && (width | height) != 0) {
     // one of width / height is zero, but not both -> invalid!
     return WEBP_MUX_INVALID_ARGUMENT;
   }
@@ -396,25 +391,26 @@ WebPMuxError WebPMuxDeleteFrame(WebPMux* mux, uint32_t nth) {
 //------------------------------------------------------------------------------
 // Assembly of the WebP RIFF file.
 
-static WebPMuxError GetFrameInfo(
-    const WebPChunk* const frame_chunk,
-    int* const x_offset, int* const y_offset, int* const duration) {
+static WebPMuxError GetFrameInfo(const WebPChunk* const frame_chunk,
+                                 int* const x_offset, int* const y_offset,
+                                 int* const duration) {
   const WebPData* const data = &frame_chunk->data;
+  const uint8_t* WEBP_BIDI_INDEXABLE const bytes = MuxDataBytes(data);
   const size_t expected_data_size = ANMF_CHUNK_SIZE;
-  assert(frame_chunk->tag == kChunks[IDX_ANMF].tag);
   assert(frame_chunk != NULL);
+  assert(frame_chunk->tag == kChunks[IDX_ANMF].tag);
   if (data->size != expected_data_size) return WEBP_MUX_INVALID_ARGUMENT;
 
-  *x_offset = 2 * GetLE24(data->bytes + 0);
-  *y_offset = 2 * GetLE24(data->bytes + 3);
-  *duration = GetLE24(data->bytes + 12);
+  *x_offset = 2 * GetLE24(bytes + 0);
+  *y_offset = 2 * GetLE24(bytes + 3);
+  *duration = GetLE24(bytes + 12);
   return WEBP_MUX_OK;
 }
 
 static WebPMuxError GetImageInfo(const WebPMuxImage* const wpi,
                                  int* const x_offset, int* const y_offset,
-                                 int* const duration,
-                                 int* const width, int* const height) {
+                                 int* const duration, int* const width,
+                                 int* const height) {
   const WebPChunk* const frame_chunk = wpi->header;
   WebPMuxError err;
   assert(wpi != NULL);
@@ -441,20 +437,19 @@ static WebPMuxError GetAdjustedCanvasSize(const WebPMux* const mux,
   assert(wpi != NULL);
   assert(wpi->img != NULL);
 
-  if (wpi->next != NULL) {
+  if (wpi->header != NULL) {
     int max_x = 0, max_y = 0;
-    // if we have a chain of wpi's, header is necessarily set
-    assert(wpi->header != NULL);
     // Aggregate the bounding box for animation frames.
     for (; wpi != NULL; wpi = wpi->next) {
       int x_offset = 0, y_offset = 0, duration = 0, w = 0, h = 0;
-      const WebPMuxError err = GetImageInfo(wpi, &x_offset, &y_offset,
-                                            &duration, &w, &h);
+      const WebPMuxError err =
+          GetImageInfo(wpi, &x_offset, &y_offset, &duration, &w, &h);
       const int max_x_pos = x_offset + w;
       const int max_y_pos = y_offset + h;
       if (err != WEBP_MUX_OK) return err;
-      assert(x_offset < MAX_POSITION_OFFSET);
-      assert(y_offset < MAX_POSITION_OFFSET);
+      if (x_offset >= MAX_POSITION_OFFSET || y_offset >= MAX_POSITION_OFFSET) {
+        return WEBP_MUX_INVALID_ARGUMENT;
+      }
 
       if (max_x_pos > max_x) max_x = max_x_pos;
       if (max_y_pos > max_y) max_y = max_y_pos;
@@ -480,7 +475,7 @@ static WebPMuxError CreateVP8XChunk(WebPMux* const mux) {
   int width = 0;
   int height = 0;
   uint8_t data[VP8X_CHUNK_SIZE];
-  const WebPData vp8x = { data, VP8X_CHUNK_SIZE };
+  const WebPData vp8x = {data, VP8X_CHUNK_SIZE};
   const WebPMuxImage* images = NULL;
 
   assert(mux != NULL);
@@ -521,7 +516,8 @@ static WebPMuxError CreateVP8XChunk(WebPMux* const mux) {
   if (width <= 0 || height <= 0) {
     return WEBP_MUX_INVALID_ARGUMENT;
   }
-  if (width > MAX_CANVAS_SIZE || height > MAX_CANVAS_SIZE) {
+  if (width > MAX_CANVAS_SIZE || height > MAX_CANVAS_SIZE ||
+      (uint64_t)width * height >= MAX_IMAGE_AREA) {
     return WEBP_MUX_INVALID_ARGUMENT;
   }
 
@@ -545,7 +541,7 @@ static WebPMuxError CreateVP8XChunk(WebPMux* const mux) {
     flags |= ALPHA_FLAG;
   }
 
-  PutLE32(data + 0, flags);   // VP8X chunk flags.
+  PutLE32(data + 0, flags);       // VP8X chunk flags.
   PutLE24(data + 4, width - 1);   // canvas width.
   PutLE24(data + 7, height - 1);  // canvas height.
 
@@ -588,18 +584,39 @@ static WebPMuxError MuxCleanup(WebPMux* const mux) {
   return WEBP_MUX_OK;
 }
 
-// Total size of a list of images.
+// Total size of a list of images, saturated at MAX_RIFF_SIZE + 1.
 static size_t ImageListDiskSize(const WebPMuxImage* wpi_list) {
   size_t size = 0;
   while (wpi_list != NULL) {
-    size += MuxImageDiskSize(wpi_list);
+    size = MuxAddRiffSize(size, MuxImageDiskSize(wpi_list));
     wpi_list = wpi_list->next;
   }
   return size;
 }
 
+WebPMuxError MuxGetRiffSize(const WebPMux* mux, size_t* size) {
+  size_t total_size = RIFF_HEADER_SIZE;
+  size_t i;
+  if (size != NULL) *size = 0;
+  if (mux == NULL || size == NULL) return WEBP_MUX_INVALID_ARGUMENT;
+  {
+    const size_t chunk_sizes[] = {
+        ChunkListDiskSize(mux->vp8x),   ChunkListDiskSize(mux->iccp),
+        ChunkListDiskSize(mux->anim),   ImageListDiskSize(mux->images),
+        ChunkListDiskSize(mux->exif),   ChunkListDiskSize(mux->xmp),
+        ChunkListDiskSize(mux->unknown)};
+    for (i = 0; i < sizeof(chunk_sizes) / sizeof(chunk_sizes[0]); ++i) {
+      total_size = MuxAddRiffSize(total_size, chunk_sizes[i]);
+    }
+  }
+  if (total_size > MAX_RIFF_SIZE) return WEBP_MUX_BAD_DATA;
+  *size = total_size;
+  return WEBP_MUX_OK;
+}
+
 // Write out the given list of images into 'dst'.
-static uint8_t* ImageListEmit(const WebPMuxImage* wpi_list, uint8_t* dst) {
+static uint8_t* WEBP_INDEXABLE ImageListEmit(const WebPMuxImage* wpi_list,
+                                             uint8_t* WEBP_INDEXABLE dst) {
   while (wpi_list != NULL) {
     dst = MuxImageEmit(wpi_list, dst);
     wpi_list = wpi_list->next;
@@ -609,15 +626,15 @@ static uint8_t* ImageListEmit(const WebPMuxImage* wpi_list, uint8_t* dst) {
 
 WebPMuxError WebPMuxAssemble(WebPMux* mux, WebPData* assembled_data) {
   size_t size = 0;
-  uint8_t* data = NULL;
-  uint8_t* dst = NULL;
+  uint8_t* WEBP_BIDI_INDEXABLE data = NULL;
+  uint8_t* WEBP_INDEXABLE dst = NULL;
   WebPMuxError err;
 
   if (assembled_data == NULL) {
     return WEBP_MUX_INVALID_ARGUMENT;
   }
   // Clean up returned data, in case something goes wrong.
-  memset(assembled_data, 0, sizeof(*assembled_data));
+  WEBP_UNSAFE_MEMSET(assembled_data, 0, sizeof(*assembled_data));
 
   if (mux == NULL) {
     return WEBP_MUX_INVALID_ARGUMENT;
@@ -629,12 +646,11 @@ WebPMuxError WebPMuxAssemble(WebPMux* mux, WebPData* assembled_data) {
   err = CreateVP8XChunk(mux);
   if (err != WEBP_MUX_OK) return err;
 
-  // Allocate data.
-  size = ChunkListDiskSize(mux->vp8x) + ChunkListDiskSize(mux->iccp)
-       + ChunkListDiskSize(mux->anim) + ImageListDiskSize(mux->images)
-       + ChunkListDiskSize(mux->exif) + ChunkListDiskSize(mux->xmp)
-       + ChunkListDiskSize(mux->unknown) + RIFF_HEADER_SIZE;
+  // Validate every accumulated extent before allocating the output buffer.
+  err = MuxGetRiffSize(mux, &size);
+  if (err != WEBP_MUX_OK) return err;
 
+  // Allocate data.
   data = (uint8_t*)WebPSafeMalloc(1ULL, size);
   if (data == NULL) return WEBP_MUX_MEMORY_ERROR;
 

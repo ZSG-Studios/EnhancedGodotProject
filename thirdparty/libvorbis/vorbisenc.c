@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <float.h>
 
 #include "vorbis/codec.h"
 #include "vorbis/vorbisenc.h"
@@ -254,8 +255,8 @@ static void vorbis_encode_global_psych_setup(vorbis_info *vi,double s,
 static void vorbis_encode_global_stereo(vorbis_info *vi,
                                         const highlevel_encode_setup *const hi,
                                         const adj_stereo *p){
-  float s=(float)(hi->stereo_point_setting);
-  int i,is=(int)(s);
+  double s=hi->stereo_point_setting;
+  int i,is=(int)s;
   double ds=s-is;
   codec_setup_info *ci=vi->codec_setup;
   vorbis_info_psy_global *g=&ci->psy_g_param;
@@ -655,10 +656,11 @@ static const void *get_setup_template(long ch,long srate,
         if(j==mappings)
           *base_setting=j-.001;
         else{
-          float low=(float)(map[j]);
-          float high=(float)(map[j+1]);
+          float low=(float)map[j];
+          float high=(float)map[j+1];
           float del=(float)((req-low)/(high-low));
-          *base_setting=j+del;
+          if(del>1-FLT_EPSILON)del=1-FLT_EPSILON;
+          *base_setting=j+(double)del;
         }
 
         return(setup_list[i]);

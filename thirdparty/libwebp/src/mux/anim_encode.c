@@ -13,6 +13,7 @@
 #include <assert.h>
 #include <limits.h>
 #include <math.h>    // for pow()
+#include <stddef.h>  // for ptrdiff_t, size_t
 #include <stdio.h>
 #include <stdlib.h>  // for abs()
 #include <string.h>
@@ -25,6 +26,8 @@
 #include "src/webp/mux.h"
 #include "src/webp/mux_types.h"
 #include "src/webp/types.h"
+
+WEBP_ASSUME_UNSAFE_INDEXABLE_ABI
 
 #if defined(_MSC_VER) && _MSC_VER < 1900
 #define snprintf _snprintf
@@ -44,70 +47,89 @@ typedef struct {
 // the two will be chosen later.
 typedef struct {
   WebPMuxFrameInfo sub_frame;  // Encoded frame rectangle.
-  WebPMuxFrameInfo key_frame;  // Encoded frame if it is a key-frame.
+  WebPMuxFrameInfo key_frame;  // Encoded frame if it is a keyframe.
   int is_key_frame;            // True if 'key_frame' has been chosen.
 } EncodedFrame;
 
 struct WebPAnimEncoder {
-  const int canvas_width;                  // Canvas width.
-  const int canvas_height;                 // Canvas height.
-  const WebPAnimEncoderOptions options;    // Global encoding options.
+  const int canvas_width;                // Canvas width.
+  const int canvas_height;               // Canvas height.
+  const WebPAnimEncoderOptions options;  // Global encoding options.
 
-  FrameRectangle prev_rect;           // Previous WebP frame rectangle.
-  WebPConfig last_config;             // Cached in case a re-encode is needed.
-  WebPConfig last_config_reversed;    // If 'last_config' uses lossless, then
-                                      // this config uses lossy and vice versa;
-                                      // only valid if 'options.allow_mixed'
-                                      // is true.
+  WebPConfig last_config;           // Cached in case a re-encode is needed.
+  WebPConfig last_config_reversed;  // If 'last_config' uses lossless, then
+                                    // this config uses lossy and vice versa;
+                                    // only valid if 'options.allow_mixed'
+                                    // is true.
 
-  WebPPicture* curr_canvas;           // Only pointer; we don't own memory.
+  WebPPicture* curr_canvas;  // Only pointer; we don't own memory.
 
   // Canvas buffers.
-  WebPPicture curr_canvas_copy;       // Possibly modified current canvas.
-  int curr_canvas_copy_modified;      // True if pixels in 'curr_canvas_copy'
-                                      // differ from those in 'curr_canvas'.
+  WebPPicture curr_canvas_copy;   // Possibly modified current canvas.
+  int curr_canvas_copy_modified;  // True if pixels in 'curr_canvas_copy'
+                                  // differ from those in 'curr_canvas'.
 
-  WebPPicture prev_canvas;            // Previous canvas.
-  WebPPicture prev_canvas_disposed;   // Previous canvas disposed to background.
+  // Previous canvas (original animation).
+  // Also used temporarily to store canvas_carryover_disposed pixel values.
+  WebPPicture prev_canvas;
+  // canvas_carryover contains the previous original input frame's pixels
+  // (prev_canvas) with some parts carried over from even earlier original input
+  // frames, to approximate the current state of the canvas at decoding.
+  // canvas_carryover is  compared to curr_canvas at encoding to see what parts
+  // of the current frame are similar enough to not be explicitly encoded.
+  WebPPicture canvas_carryover;
+
+  // Buffer of the size of a subframe, with one boolean value per pixel.
+  // Used when encoding a subframe to remember the pixels that may change when
+  // decoding that frame (0 means the pixel is explicitly encoded, 1 means
+  // carrying over the pixel value of the previous frame).
+  uint8_t* candidate_carryover_mask;
+  // True if at least one pixel is carried over by the best candidate subframe.
+  int best_candidate_carries_over;
+  // Same as candidate_carryover_mask but for the best candidate subframe.
+  uint8_t* best_candidate_carryover_mask;
 
   // Encoded data.
-  EncodedFrame* encoded_frames;       // Array of encoded frames.
-  size_t size;              // Number of allocated frames.
-  size_t start;             // Frame start index.
-  size_t count;             // Number of valid frames.
-  size_t flush_count;       // If >0, 'flush_count' frames starting from
-                            // 'start' are ready to be added to mux.
+  EncodedFrame* encoded_frames;  // Array of encoded frames.
+  size_t size;                   // Number of allocated frames.
+  size_t start;                  // Frame start index.
+  size_t count;                  // Number of valid frames.
+  size_t flush_count;            // If >0, 'flush_count' frames starting from
+                                 // 'start' are ready to be added to mux.
 
-  // key-frame related.
-  int64_t best_delta;       // min(canvas size - frame size) over the frames.
-                            // Can be negative in certain cases due to
-                            // transparent pixels in a frame.
-  int keyframe;             // Index of selected key-frame relative to 'start'.
-  int count_since_key_frame;      // Frames seen since the last key-frame.
+  // keyframe related.
+  int64_t best_delta;         // min(canvas size - frame size) over the frames.
+                              // Can be negative in certain cases due to
+                              // transparent pixels in a frame.
+  int keyframe;               // Index of selected keyframe relative to 'start'.
+  int count_since_key_frame;  // Frames seen since the last keyframe.
 
-  int first_timestamp;            // Timestamp of the first frame.
-  int prev_timestamp;             // Timestamp of the last added frame.
-  int prev_candidate_undecided;   // True if it's not yet decided if previous
-                                  // frame would be a sub-frame or a key-frame.
+  int first_timestamp;           // Timestamp of the first frame.
+  int prev_timestamp;            // Timestamp of the last added frame.
+  int prev_candidate_undecided;  // True if it's not yet decided if previous
+                                 // frame would be a subframe or a keyframe.
+
+  FrameRectangle prev_rect;  // Previous WebP frame rectangle. Only valid if
+                             // prev_candidate_undecided is true.
 
   // Misc.
-  int is_first_frame;   // True if first frame is yet to be added/being added.
-  int got_null_frame;   // True if WebPAnimEncoderAdd() has already been called
-                        // with a NULL frame.
+  int is_first_frame;  // True if first frame is yet to be added/being added.
+  int got_null_frame;  // True if WebPAnimEncoderAdd() has already been called
+                       // with a NULL frame.
 
   size_t in_frame_count;   // Number of input frames processed so far.
   size_t out_frame_count;  // Number of frames added to mux so far. This may be
                            // different from 'in_frame_count' due to merging.
 
-  WebPMux* mux;         // Muxer to assemble the WebP bitstream.
+  WebPMux* mux;  // Muxer to assemble the WebP bitstream.
   char error_str[ERROR_STR_MAX_LENGTH];  // Error string. Empty if no error.
 };
 
 // -----------------------------------------------------------------------------
 // Life of WebPAnimEncoder object.
 
-#define DELTA_INFINITY      (1ULL << 32)
-#define KEYFRAME_NONE       (-1)
+#define DELTA_INFINITY (1ULL << 32)
+#define KEYFRAME_NONE (-1)
 
 // Reset the counters in the WebPAnimEncoder.
 static void ResetCounters(WebPAnimEncoder* const enc) {
@@ -132,7 +154,7 @@ static void SanitizeEncoderOptions(WebPAnimEncoderOptions* const enc_options) {
     DisableKeyframes(enc_options);
   }
 
-  if (enc_options->kmax == 1) {  // All frames will be key-frames.
+  if (enc_options->kmax == 1) {  // All frames will be keyframes.
     enc_options->kmin = 0;
     enc_options->kmax = 0;
     return;
@@ -161,7 +183,9 @@ static void SanitizeEncoderOptions(WebPAnimEncoderOptions* const enc_options) {
     }
   }
   // Limit the max number of frames that are allocated.
-  if (enc_options->kmax - enc_options->kmin > MAX_CACHED_FRAMES) {
+  // Note: kmax >= 2 here, so 'kmax - MAX_CACHED_FRAMES' cannot overflow (unlike
+  // 'kmax - kmin' for a very negative user-provided kmin).
+  if (enc_options->kmin < enc_options->kmax - MAX_CACHED_FRAMES) {
     enc_options->kmin = enc_options->kmax - MAX_CACHED_FRAMES;
     if (print_warning) {
       fprintf(stderr,
@@ -195,13 +219,13 @@ int WebPAnimEncoderOptionsInitInternal(WebPAnimEncoderOptions* enc_options,
 
 // This value is used to match a later call to WebPReplaceTransparentPixels(),
 // making it a no-op for lossless (see WebPEncode()).
-#define TRANSPARENT_COLOR   0x00000000
+#define TRANSPARENT_COLOR 0x00000000
 
-static void ClearRectangle(WebPPicture* const picture,
-                           int left, int top, int width, int height) {
+static void ClearRectangle(WebPPicture* const picture, int left, int top,
+                           int width, int height) {
   int j;
   for (j = top; j < top + height; ++j) {
-    uint32_t* const dst = picture->argb + j * picture->argb_stride;
+    uint32_t* const dst = picture->argb + (ptrdiff_t)j * picture->argb_stride;
     int i;
     for (i = left; i < left + width; ++i) {
       dst[i] = TRANSPARENT_COLOR;
@@ -212,8 +236,8 @@ static void ClearRectangle(WebPPicture* const picture,
 static void WebPUtilClearPic(WebPPicture* const picture,
                              const FrameRectangle* const rect) {
   if (rect != NULL) {
-    ClearRectangle(picture, rect->x_offset, rect->y_offset,
-                   rect->width, rect->height);
+    ClearRectangle(picture, rect->x_offset, rect->y_offset, rect->width,
+                   rect->height);
   } else {
     ClearRectangle(picture, 0, 0, picture->width, picture->height);
   }
@@ -229,8 +253,8 @@ static void MarkError(WebPAnimEncoder* const enc, const char* str) {
   }
 }
 
-static void MarkError2(WebPAnimEncoder* const enc,
-                       const char* str, int error_code) {
+static void MarkError2(WebPAnimEncoder* const enc, const char* str,
+                       int error_code) {
   if (snprintf(enc->error_str, ERROR_STR_MAX_LENGTH, "%s: %d.", str,
                error_code) < 0) {
     assert(0);  // FIX ME!
@@ -267,7 +291,7 @@ WebPAnimEncoder* WebPAnimEncoderNewInternal(
   // Canvas buffers.
   if (!WebPPictureInit(&enc->curr_canvas_copy) ||
       !WebPPictureInit(&enc->prev_canvas) ||
-      !WebPPictureInit(&enc->prev_canvas_disposed)) {
+      !WebPPictureInit(&enc->canvas_carryover)) {
     goto Err;
   }
   enc->curr_canvas_copy.width = width;
@@ -275,11 +299,19 @@ WebPAnimEncoder* WebPAnimEncoderNewInternal(
   enc->curr_canvas_copy.use_argb = 1;
   if (!WebPPictureAlloc(&enc->curr_canvas_copy) ||
       !WebPPictureCopy(&enc->curr_canvas_copy, &enc->prev_canvas) ||
-      !WebPPictureCopy(&enc->curr_canvas_copy, &enc->prev_canvas_disposed)) {
+      !WebPPictureCopy(&enc->curr_canvas_copy, &enc->canvas_carryover)) {
     goto Err;
   }
-  WebPUtilClearPic(&enc->prev_canvas, NULL);
+  WebPUtilClearPic(&enc->canvas_carryover, NULL);
   enc->curr_canvas_copy_modified = 1;
+
+  // Allocate for the whole canvas so that it can be reused for any subframe.
+  enc->candidate_carryover_mask = (uint8_t*)WebPSafeMalloc(
+      width * (uint64_t)height, sizeof(*enc->candidate_carryover_mask));
+  if (enc->candidate_carryover_mask == NULL) goto Err;
+  enc->best_candidate_carryover_mask = (uint8_t*)WebPSafeMalloc(
+      width * (uint64_t)height, sizeof(*enc->best_candidate_carryover_mask));
+  if (enc->best_candidate_carryover_mask == NULL) goto Err;
 
   // Encoded frames.
   ResetCounters(enc);
@@ -304,7 +336,7 @@ WebPAnimEncoder* WebPAnimEncoderNewInternal(
 
   return enc;  // All OK.
 
- Err:
+Err:
   WebPAnimEncoderDelete(enc);
   return NULL;
 }
@@ -314,7 +346,7 @@ static void FrameRelease(EncodedFrame* const encoded_frame) {
   if (encoded_frame != NULL) {
     WebPDataClear(&encoded_frame->sub_frame.bitstream);
     WebPDataClear(&encoded_frame->key_frame.bitstream);
-    memset(encoded_frame, 0, sizeof(*encoded_frame));
+    WEBP_UNSAFE_MEMSET(encoded_frame, 0, sizeof(*encoded_frame));
   }
 }
 
@@ -322,7 +354,9 @@ void WebPAnimEncoderDelete(WebPAnimEncoder* enc) {
   if (enc != NULL) {
     WebPPictureFree(&enc->curr_canvas_copy);
     WebPPictureFree(&enc->prev_canvas);
-    WebPPictureFree(&enc->prev_canvas_disposed);
+    WebPPictureFree(&enc->canvas_carryover);
+    WebPSafeFree(enc->candidate_carryover_mask);
+    WebPSafeFree(enc->best_candidate_carryover_mask);
     if (enc->encoded_frames != NULL) {
       size_t i;
       for (i = 0; i < enc->size; ++i) {
@@ -414,8 +448,8 @@ static int QualityToMaxDiff(float quality) {
 // Assumes that an initial valid guess of change rectangle 'rect' is passed.
 static void MinimizeChangeRectangle(const WebPPicture* const src,
                                     const WebPPicture* const dst,
-                                    FrameRectangle* const rect,
-                                    int is_lossless, float quality) {
+                                    FrameRectangle* const rect, int is_lossless,
+                                    float quality) {
   int i, j;
   const ComparePixelsFunc compare_pixels =
       is_lossless ? ComparePixelsLossless : ComparePixelsLossy;
@@ -426,13 +460,14 @@ static void MinimizeChangeRectangle(const WebPPicture* const src,
   assert(src->width == dst->width && src->height == dst->height);
   assert(rect->x_offset + rect->width <= dst->width);
   assert(rect->y_offset + rect->height <= dst->height);
+  if (IsEmptyRect(rect)) goto NoChange;
 
   // Left boundary.
   for (i = rect->x_offset; i < rect->x_offset + rect->width; ++i) {
     const uint32_t* const src_argb =
-        &src->argb[rect->y_offset * src->argb_stride + i];
+        &src->argb[(ptrdiff_t)rect->y_offset * src->argb_stride + i];
     const uint32_t* const dst_argb =
-        &dst->argb[rect->y_offset * dst->argb_stride + i];
+        &dst->argb[(ptrdiff_t)rect->y_offset * dst->argb_stride + i];
     if (compare_pixels(src_argb, src->argb_stride, dst_argb, dst->argb_stride,
                        rect->height, max_allowed_diff)) {
       --rect->width;  // Redundant column.
@@ -446,9 +481,9 @@ static void MinimizeChangeRectangle(const WebPPicture* const src,
   // Right boundary.
   for (i = rect->x_offset + rect->width - 1; i >= rect->x_offset; --i) {
     const uint32_t* const src_argb =
-        &src->argb[rect->y_offset * src->argb_stride + i];
+        &src->argb[(ptrdiff_t)rect->y_offset * src->argb_stride + i];
     const uint32_t* const dst_argb =
-        &dst->argb[rect->y_offset * dst->argb_stride + i];
+        &dst->argb[(ptrdiff_t)rect->y_offset * dst->argb_stride + i];
     if (compare_pixels(src_argb, src->argb_stride, dst_argb, dst->argb_stride,
                        rect->height, max_allowed_diff)) {
       --rect->width;  // Redundant column.
@@ -461,9 +496,9 @@ static void MinimizeChangeRectangle(const WebPPicture* const src,
   // Top boundary.
   for (j = rect->y_offset; j < rect->y_offset + rect->height; ++j) {
     const uint32_t* const src_argb =
-        &src->argb[j * src->argb_stride + rect->x_offset];
+        &src->argb[(ptrdiff_t)j * src->argb_stride + rect->x_offset];
     const uint32_t* const dst_argb =
-        &dst->argb[j * dst->argb_stride + rect->x_offset];
+        &dst->argb[(ptrdiff_t)j * dst->argb_stride + rect->x_offset];
     if (compare_pixels(src_argb, 1, dst_argb, 1, rect->width,
                        max_allowed_diff)) {
       --rect->height;  // Redundant row.
@@ -477,9 +512,9 @@ static void MinimizeChangeRectangle(const WebPPicture* const src,
   // Bottom boundary.
   for (j = rect->y_offset + rect->height - 1; j >= rect->y_offset; --j) {
     const uint32_t* const src_argb =
-        &src->argb[j * src->argb_stride + rect->x_offset];
+        &src->argb[(ptrdiff_t)j * src->argb_stride + rect->x_offset];
     const uint32_t* const dst_argb =
-        &dst->argb[j * dst->argb_stride + rect->x_offset];
+        &dst->argb[(ptrdiff_t)j * dst->argb_stride + rect->x_offset];
     if (compare_pixels(src_argb, 1, dst_argb, 1, rect->width,
                        max_allowed_diff)) {
       --rect->height;  // Redundant row.
@@ -490,7 +525,7 @@ static void MinimizeChangeRectangle(const WebPPicture* const src,
   if (rect->height == 0) goto NoChange;
 
   if (IsEmptyRect(rect)) {
- NoChange:
+  NoChange:
     rect->x_offset = 0;
     rect->y_offset = 0;
     rect->width = 0;
@@ -507,18 +542,19 @@ static WEBP_INLINE void SnapToEvenOffsets(FrameRectangle* const rect) {
 }
 
 typedef struct {
-  int should_try;                // Should try this set of parameters.
-  int empty_rect_allowed;        // Frame with empty rectangle can be skipped.
-  FrameRectangle rect_ll;        // Frame rectangle for lossless compression.
-  WebPPicture sub_frame_ll;      // Sub-frame pic for lossless compression.
-  FrameRectangle rect_lossy;     // Frame rectangle for lossy compression.
-                                 // Could be smaller than 'rect_ll' as pixels
-                                 // with small diffs can be ignored.
-  WebPPicture sub_frame_lossy;   // Sub-frame pic for lossless compression.
+  int should_try;               // Should try this set of parameters.
+  int empty_rect_allowed;       // Frame with empty rectangle can be skipped.
+  FrameRectangle rect_ll;       // Frame rectangle for lossless compression.
+  WebPPicture sub_frame_ll;     // subframe pic for lossless compression.
+  FrameRectangle rect_lossy;    // Frame rectangle for lossy compression.
+                                // Could be smaller than 'rect_ll' as pixels
+                                // with small diffs can be ignored.
+  WebPPicture sub_frame_lossy;  // subframe pic for lossy compression.
 } SubFrameParams;
 
-static int SubFrameParamsInit(SubFrameParams* const params,
-                              int should_try, int empty_rect_allowed) {
+WEBP_NODISCARD static int SubFrameParamsInit(SubFrameParams* const params,
+                                             int should_try,
+                                             int empty_rect_allowed) {
   params->should_try = should_try;
   params->empty_rect_allowed = empty_rect_allowed;
   if (!WebPPictureInit(&params->sub_frame_ll) ||
@@ -536,23 +572,23 @@ static void SubFrameParamsFree(SubFrameParams* const params) {
 // Given previous and current canvas, picks the optimal rectangle for the
 // current frame based on 'is_lossless' and other parameters. Assumes that the
 // initial guess 'rect' is valid.
-static int GetSubRect(const WebPPicture* const prev_canvas,
-                      const WebPPicture* const curr_canvas, int is_key_frame,
-                      int is_first_frame, int empty_rect_allowed,
-                      int is_lossless, float quality,
-                      FrameRectangle* const rect,
-                      WebPPicture* const sub_frame) {
+WEBP_NODISCARD static int GetSubRect(const WebPPicture* const prev_canvas,
+                                     const WebPPicture* const curr_canvas,
+                                     int is_key_frame, int is_first_frame,
+                                     int empty_rect_allowed, int is_lossless,
+                                     float quality, FrameRectangle* const rect,
+                                     WebPPicture* const sub_frame) {
   if (!is_key_frame || is_first_frame) {  // Optimize frame rectangle.
     // Note: This behaves as expected for first frame, as 'prev_canvas' is
     // initialized to a fully transparent canvas in the beginning.
-    MinimizeChangeRectangle(prev_canvas, curr_canvas, rect,
-                            is_lossless, quality);
+    MinimizeChangeRectangle(prev_canvas, curr_canvas, rect, is_lossless,
+                            quality);
   }
 
   if (IsEmptyRect(rect)) {
     if (empty_rect_allowed) {  // No need to get 'sub_frame'.
       return 1;
-    } else {                   // Force a 1x1 rectangle.
+    } else {  // Force a 1x1 rectangle.
       rect->width = 1;
       rect->height = 1;
       assert(rect->x_offset == 0);
@@ -567,47 +603,61 @@ static int GetSubRect(const WebPPicture* const prev_canvas,
 
 // Picks optimal frame rectangle for both lossless and lossy compression. The
 // initial guess for frame rectangles will be the full canvas.
-static int GetSubRects(const WebPPicture* const prev_canvas,
-                       const WebPPicture* const curr_canvas, int is_key_frame,
-                       int is_first_frame, float quality,
-                       SubFrameParams* const params) {
+WEBP_NODISCARD static int GetSubRects(const WebPPicture* const prev_canvas,
+                                      const WebPPicture* const curr_canvas,
+                                      int is_key_frame, int is_first_frame,
+                                      float quality,
+                                      SubFrameParams* const params) {
   // Lossless frame rectangle.
   params->rect_ll.x_offset = 0;
   params->rect_ll.y_offset = 0;
   params->rect_ll.width = curr_canvas->width;
   params->rect_ll.height = curr_canvas->height;
   if (!GetSubRect(prev_canvas, curr_canvas, is_key_frame, is_first_frame,
-                  params->empty_rect_allowed, 1, quality,
-                  &params->rect_ll, &params->sub_frame_ll)) {
+                  params->empty_rect_allowed, 1, quality, &params->rect_ll,
+                  &params->sub_frame_ll)) {
     return 0;
   }
   // Lossy frame rectangle.
   params->rect_lossy = params->rect_ll;  // seed with lossless rect.
   return GetSubRect(prev_canvas, curr_canvas, is_key_frame, is_first_frame,
-                    params->empty_rect_allowed, 0, quality,
-                    &params->rect_lossy, &params->sub_frame_lossy);
+                    params->empty_rect_allowed, 0, quality, &params->rect_lossy,
+                    &params->sub_frame_lossy);
 }
 
-static WEBP_INLINE int clip(int v, int min_v, int max_v) {
-  return (v < min_v) ? min_v : (v > max_v) ? max_v : v;
+static WEBP_INLINE int clip(int64_t v, int min_v, int max_v) {
+  return (v < min_v) ? min_v : (v > max_v) ? max_v : (int)v;
 }
 
-int WebPAnimEncoderRefineRect(
-    const WebPPicture* const prev_canvas, const WebPPicture* const curr_canvas,
-    int is_lossless, float quality, int* const x_offset, int* const y_offset,
-    int* const width, int* const height) {
+// Validates that 'picture' has valid dimensions, colorspace, strides, and
+// allocated plane buffers.
+WEBP_NODISCARD static int ValidateAllocatedPicture(
+    const WebPPicture* const picture) {
+  WebPPicture view;
+  if (picture == NULL) return 0;
+  return WebPPictureView(picture, 0, 0, picture->width, picture->height, &view);
+}
+
+int WebPAnimEncoderRefineRect(const WebPPicture* const prev_canvas,
+                              const WebPPicture* const curr_canvas,
+                              int is_lossless, float quality,
+                              int* const x_offset, int* const y_offset,
+                              int* const width, int* const height) {
   FrameRectangle rect;
   int right, left, bottom, top;
-  if (prev_canvas == NULL || curr_canvas == NULL ||
+  if (!ValidateAllocatedPicture(prev_canvas) ||
+      !ValidateAllocatedPicture(curr_canvas) ||
       prev_canvas->width != curr_canvas->width ||
-      prev_canvas->height != curr_canvas->height ||
-      !prev_canvas->use_argb || !curr_canvas->use_argb) {
+      prev_canvas->height != curr_canvas->height || !prev_canvas->use_argb ||
+      !curr_canvas->use_argb || x_offset == NULL || y_offset == NULL ||
+      width == NULL || height == NULL || *width <= 0 || *height <= 0 ||
+      !(quality >= 0.f && quality <= 100.f)) {
     return 0;
   }
-  right = clip(*x_offset + *width, 0, curr_canvas->width);
-  left = clip(*x_offset, 0, curr_canvas->width - 1);
-  bottom = clip(*y_offset + *height, 0, curr_canvas->height);
-  top = clip(*y_offset, 0, curr_canvas->height - 1);
+  right = clip((int64_t)*x_offset + *width, 0, curr_canvas->width);
+  left = clip(*x_offset, 0, curr_canvas->width);
+  bottom = clip((int64_t)*y_offset + *height, 0, curr_canvas->height);
+  top = clip(*y_offset, 0, curr_canvas->height);
   rect.x_offset = left;
   rect.y_offset = top;
   rect.width = clip(right - left, 0, curr_canvas->width - rect.x_offset);
@@ -631,21 +681,21 @@ static void DisposeFrameRectangle(int dispose_method,
   }
 }
 
-static uint32_t RectArea(const FrameRectangle* const rect) {
-  return (uint32_t)rect->width * rect->height;
+static size_t RectArea(const FrameRectangle* const rect) {
+  return (size_t)rect->width * rect->height;
 }
 
-static int IsLosslessBlendingPossible(const WebPPicture* const src,
-                                      const WebPPicture* const dst,
-                                      const FrameRectangle* const rect) {
+WEBP_NODISCARD static int IsLosslessBlendingPossible(
+    const WebPPicture* const src, const WebPPicture* const dst,
+    const FrameRectangle* const rect) {
   int i, j;
   assert(src->width == dst->width && src->height == dst->height);
   assert(rect->x_offset + rect->width <= dst->width);
   assert(rect->y_offset + rect->height <= dst->height);
   for (j = rect->y_offset; j < rect->y_offset + rect->height; ++j) {
     for (i = rect->x_offset; i < rect->x_offset + rect->width; ++i) {
-      const uint32_t src_pixel = src->argb[j * src->argb_stride + i];
-      const uint32_t dst_pixel = dst->argb[j * dst->argb_stride + i];
+      const uint32_t src_pixel = src->argb[(ptrdiff_t)j * src->argb_stride + i];
+      const uint32_t dst_pixel = dst->argb[(ptrdiff_t)j * dst->argb_stride + i];
       const uint32_t dst_alpha = dst_pixel >> 24;
       if (dst_alpha != 0xff && src_pixel != dst_pixel) {
         // In this case, if we use blending, we can't attain the desired
@@ -657,10 +707,9 @@ static int IsLosslessBlendingPossible(const WebPPicture* const src,
   return 1;
 }
 
-static int IsLossyBlendingPossible(const WebPPicture* const src,
-                                   const WebPPicture* const dst,
-                                   const FrameRectangle* const rect,
-                                   float quality) {
+WEBP_NODISCARD static int IsLossyBlendingPossible(
+    const WebPPicture* const src, const WebPPicture* const dst,
+    const FrameRectangle* const rect, float quality) {
   const int max_allowed_diff_lossy = QualityToMaxDiff(quality);
   int i, j;
   assert(src->width == dst->width && src->height == dst->height);
@@ -668,8 +717,8 @@ static int IsLossyBlendingPossible(const WebPPicture* const src,
   assert(rect->y_offset + rect->height <= dst->height);
   for (j = rect->y_offset; j < rect->y_offset + rect->height; ++j) {
     for (i = rect->x_offset; i < rect->x_offset + rect->width; ++i) {
-      const uint32_t src_pixel = src->argb[j * src->argb_stride + i];
-      const uint32_t dst_pixel = dst->argb[j * dst->argb_stride + i];
+      const uint32_t src_pixel = src->argb[(ptrdiff_t)j * src->argb_stride + i];
+      const uint32_t dst_pixel = dst->argb[(ptrdiff_t)j * dst->argb_stride + i];
       const uint32_t dst_alpha = dst_pixel >> 24;
       if (dst_alpha != 0xff &&
           !PixelsAreSimilar(src_pixel, dst_pixel, max_allowed_diff_lossy)) {
@@ -685,22 +734,28 @@ static int IsLossyBlendingPossible(const WebPPicture* const src,
 // For pixels in 'rect', replace those pixels in 'dst' that are same as 'src' by
 // transparent pixels.
 // Returns true if at least one pixel gets modified.
-static int IncreaseTransparency(const WebPPicture* const src,
-                                const FrameRectangle* const rect,
-                                WebPPicture* const dst) {
+// Remember the modified pixel locations as 1s in carryover_mask.
+WEBP_NODISCARD static int IncreaseTransparency(const WebPPicture* const src,
+                                               const FrameRectangle* const rect,
+                                               WebPPicture* const dst,
+                                               uint8_t* const carryover_mask) {
   int i, j;
   int modified = 0;
+  // carryover_mask spans over the rect part of the canvas.
+  uint8_t* carryover_row = carryover_mask;
   assert(src != NULL && dst != NULL && rect != NULL);
   assert(src->width == dst->width && src->height == dst->height);
   for (j = rect->y_offset; j < rect->y_offset + rect->height; ++j) {
-    const uint32_t* const psrc = src->argb + j * src->argb_stride;
-    uint32_t* const pdst = dst->argb + j * dst->argb_stride;
+    const uint32_t* const psrc = src->argb + (ptrdiff_t)j * src->argb_stride;
+    uint32_t* const pdst = dst->argb + (ptrdiff_t)j * dst->argb_stride;
     for (i = rect->x_offset; i < rect->x_offset + rect->width; ++i) {
       if (psrc[i] == pdst[i] && pdst[i] != TRANSPARENT_COLOR) {
         pdst[i] = TRANSPARENT_COLOR;
+        carryover_row[i - rect->x_offset] = 1;
         modified = 1;
       }
     }
+    carryover_row += rect->width;
   }
   return modified;
 }
@@ -711,9 +766,12 @@ static int IncreaseTransparency(const WebPPicture* const src,
 // with uniform average color.
 // Assumes lossy compression is being used.
 // Returns true if at least one pixel gets modified.
-static int FlattenSimilarBlocks(const WebPPicture* const src,
-                                const FrameRectangle* const rect,
-                                WebPPicture* const dst, float quality) {
+// Remember the modified pixel locations as 1s in carryover_mask.
+WEBP_NODISCARD static int FlattenSimilarBlocks(const WebPPicture* const src,
+                                               const FrameRectangle* const rect,
+                                               WebPPicture* const dst,
+                                               float quality,
+                                               uint8_t* const carryover_mask) {
   const int max_allowed_diff_lossy = QualityToMaxDiff(quality);
   int i, j;
   int modified = 0;
@@ -725,20 +783,27 @@ static int FlattenSimilarBlocks(const WebPPicture* const src,
   assert(src != NULL && dst != NULL && rect != NULL);
   assert(src->width == dst->width && src->height == dst->height);
   assert((block_size & (block_size - 1)) == 0);  // must be a power of 2
+  if (y_start >= y_end || x_start >= x_end) return 0;
   // Iterate over each block and count similar pixels.
   for (j = y_start; j < y_end; j += block_size) {
+    // carryover_mask spans over the rect part of the canvas.
+    uint8_t* carryover_mask_block =
+        carryover_mask + (ptrdiff_t)(j - rect->y_offset) * rect->width +
+        (x_start - rect->x_offset);
     for (i = x_start; i < x_end; i += block_size) {
       int cnt = 0;
       int avg_r = 0, avg_g = 0, avg_b = 0;
       int x, y;
-      const uint32_t* const psrc = src->argb + j * src->argb_stride + i;
-      uint32_t* const pdst = dst->argb + j * dst->argb_stride + i;
+      const uint32_t* const psrc =
+          src->argb + (ptrdiff_t)j * src->argb_stride + i;
+      uint32_t* const pdst = dst->argb + (ptrdiff_t)j * dst->argb_stride + i;
       for (y = 0; y < block_size; ++y) {
         for (x = 0; x < block_size; ++x) {
-          const uint32_t src_pixel = psrc[x + y * src->argb_stride];
+          const uint32_t src_pixel = psrc[x + (ptrdiff_t)y * src->argb_stride];
           const int alpha = src_pixel >> 24;
           if (alpha == 0xff &&
-              PixelsAreSimilar(src_pixel, pdst[x + y * dst->argb_stride],
+              PixelsAreSimilar(src_pixel,
+                               pdst[x + (ptrdiff_t)y * dst->argb_stride],
                                max_allowed_diff_lossy)) {
             ++cnt;
             avg_r += (src_pixel >> 16) & 0xff;
@@ -750,24 +815,54 @@ static int FlattenSimilarBlocks(const WebPPicture* const src,
       // If we have a fully similar block, we replace it with an
       // average transparent block. This compresses better in lossy mode.
       if (cnt == block_size * block_size) {
-        const uint32_t color = (0x00          << 24) |
-                               ((avg_r / cnt) << 16) |
-                               ((avg_g / cnt) <<  8) |
-                               ((avg_b / cnt) <<  0);
+        const uint32_t color = (0x00 << 24) | ((avg_r / cnt) << 16) |
+                               ((avg_g / cnt) << 8) | ((avg_b / cnt) << 0);
         for (y = 0; y < block_size; ++y) {
           for (x = 0; x < block_size; ++x) {
-            pdst[x + y * dst->argb_stride] = color;
+            pdst[x + (ptrdiff_t)y * dst->argb_stride] = color;
+            carryover_mask_block[(ptrdiff_t)y * rect->width + x] = 1;
           }
         }
         modified = 1;
       }
+      carryover_mask_block += block_size;
     }
   }
   return modified;
 }
 
-static int EncodeFrame(const WebPConfig* const config, WebPPicture* const pic,
-                       WebPMemoryWriter* const memory) {
+// Replace the semi-transparent pixels of 'dst' in 'rect' by fully transparent
+// ones, keeping their color. Assumes IsLossyBlendingPossible() returned true,
+// so these pixels are similar to the canvas: blending them over it would
+// compound their alpha instead of keeping it.
+// Returns true if at least one pixel gets modified.
+// Remember the modified pixel locations as 1s in carryover_mask.
+WEBP_NODISCARD static int ClearSemiTransparentPixels(
+    const FrameRectangle* const rect, WebPPicture* const dst,
+    uint8_t* const carryover_mask) {
+  int i, j;
+  int modified = 0;
+  // carryover_mask spans over the rect part of the canvas.
+  uint8_t* carryover_row = carryover_mask;
+  assert(dst != NULL && rect != NULL);
+  for (j = rect->y_offset; j < rect->y_offset + rect->height; ++j) {
+    uint32_t* const pdst = dst->argb + (ptrdiff_t)j * dst->argb_stride;
+    for (i = rect->x_offset; i < rect->x_offset + rect->width; ++i) {
+      const uint32_t alpha = pdst[i] >> 24;
+      if (alpha != 0x00 && alpha != 0xff) {
+        pdst[i] &= 0x00ffffffu;
+        carryover_row[i - rect->x_offset] = 1;
+        modified = 1;
+      }
+    }
+    carryover_row += rect->width;
+  }
+  return modified;
+}
+
+WEBP_NODISCARD static int EncodeFrame(const WebPConfig* const config,
+                                      WebPPicture* const pic,
+                                      WebPMemoryWriter* const memory) {
   pic->use_argb = 1;
   pic->writer = WebPMemoryWrite;
   pic->custom_ptr = memory;
@@ -779,10 +874,14 @@ static int EncodeFrame(const WebPConfig* const config, WebPPicture* const pic,
 
 // Struct representing a candidate encoded frame including its metadata.
 typedef struct {
-  WebPMemoryWriter  mem;
-  WebPMuxFrameInfo  info;
-  FrameRectangle    rect;
-  int               evaluate;  // True if this candidate should be evaluated.
+  WebPMemoryWriter mem;  // Encoded bytes.
+  WebPMuxFrameInfo info;
+  FrameRectangle rect;  // Coordinates and dimensions of this candidate.
+  int carries_over;  // True if at least one pixel in rect is carried over from
+                     // the previous frame, meaning at least one pixel was set
+                     // to fully transparent and this frame is blended.
+                     // If this is true, such pixels are marked as 1s in
+                     // WebPAnimEncoder::candidate_carryover_mask.
 } Candidate;
 
 // Generates a candidate encoded frame given a picture and metadata.
@@ -794,7 +893,7 @@ static WebPEncodingError EncodeCandidate(WebPPicture* const sub_frame,
   WebPConfig config = *encoder_config;
   WebPEncodingError error_code = VP8_ENC_OK;
   assert(candidate != NULL);
-  memset(candidate, 0, sizeof(*candidate));
+  WEBP_UNSAFE_MEMSET(candidate, 0, sizeof(*candidate));
 
   // Set frame rect and info.
   candidate->rect = *rect;
@@ -820,10 +919,9 @@ static WebPEncodingError EncodeCandidate(WebPPicture* const sub_frame,
     goto Err;
   }
 
-  candidate->evaluate = 1;
   return error_code;
 
- Err:
+Err:
   WebPMemoryWriterClear(&candidate->mem);
   return error_code;
 }
@@ -845,37 +943,135 @@ enum {
   CANDIDATE_COUNT
 };
 
-#define MIN_COLORS_LOSSY     31  // Don't try lossy below this threshold.
+#define MIN_COLORS_LOSSY 31      // Don't try lossy below this threshold.
 #define MAX_COLORS_LOSSLESS 194  // Don't try lossless above this threshold.
 
-// Generates candidates for a given dispose method given pre-filled sub-frame
+static void GetEncodedData(const WebPMemoryWriter* const memory,
+                           WebPData* const encoded_data) {
+  encoded_data->bytes = memory->mem;
+  encoded_data->size = memory->size;
+}
+
+// Opposite of SetPreviousDisposeMethod().
+static WebPMuxAnimDispose GetPreviousDisposeMethod(WebPAnimEncoder* const enc) {
+  const size_t position = enc->count - 2;
+  EncodedFrame* const prev_enc_frame = GetFrame(enc, position);
+  assert(enc->count >= 2);  // As current and previous frames are in enc.
+  return prev_enc_frame->is_key_frame
+             ? prev_enc_frame->key_frame.dispose_method
+             : prev_enc_frame->sub_frame.dispose_method;
+}
+
+// Sets dispose method of the previous frame to be 'dispose_method'.
+static void SetPreviousDisposeMethod(WebPAnimEncoder* const enc,
+                                     WebPMuxAnimDispose dispose_method) {
+  const size_t position = enc->count - 2;
+  EncodedFrame* const prev_enc_frame = GetFrame(enc, position);
+  assert(enc->count >= 2);  // As current and previous frames are in enc.
+
+  if (enc->prev_candidate_undecided) {
+    assert(dispose_method == WEBP_MUX_DISPOSE_NONE);
+    prev_enc_frame->sub_frame.dispose_method = dispose_method;
+    prev_enc_frame->key_frame.dispose_method = dispose_method;
+  } else {
+    WebPMuxFrameInfo* const prev_info = prev_enc_frame->is_key_frame
+                                            ? &prev_enc_frame->key_frame
+                                            : &prev_enc_frame->sub_frame;
+    prev_info->dispose_method = dispose_method;
+  }
+}
+
+// Pick the candidate encoded frame with smallest size and release other
+// candidates.
+// TODO(later): Perhaps a rough SSIM/PSNR produced by the encoder should
+// also be a criteria, in addition to sizes.
+static void PickBestCandidate(WebPAnimEncoder* const enc,
+                              Candidate* const candidate,
+                              WebPMuxAnimDispose dispose_method,
+                              int is_key_frame,
+                              Candidate** const best_candidate,
+                              EncodedFrame* const encoded_frame) {
+  if (*best_candidate == NULL ||
+      candidate->mem.size < (*best_candidate)->mem.size) {
+    WebPMuxFrameInfo* const dst =
+        is_key_frame ? &encoded_frame->key_frame : &encoded_frame->sub_frame;
+    *dst = candidate->info;
+    GetEncodedData(&candidate->mem, &dst->bitstream);
+    if (!is_key_frame) {
+      // Note: Previous dispose method only matters for non-keyframes.
+      // Also, we don't want to modify previous dispose method that was
+      // selected when a non keyframe was assumed.
+      SetPreviousDisposeMethod(enc, dispose_method);
+
+      enc->best_candidate_carries_over = candidate->carries_over;
+      if (candidate->carries_over) {
+        // Save the best_candidate_carryover_mask to be able to generate the
+        // canvas_carryover of the next frame later in case this candidate stays
+        // the best one.
+        // Note: The canvas_carryover could contain the pixel values with loss
+        //       due to quantization as if they were decoded, to even better
+        //       estimate which areas of the canvas should be explicitly encoded
+        //       at each frame. Setting WebPConfig::show_compressed=1 is a way
+        //       to approximate this. That works poorly: in lossy mode most
+        //       areas of the decoded canvas change because of quantization loss
+        //       in a frame, resulting in the encoder trying to explicitly
+        //       encode most of the following frame because most of the areas
+        //       differ significantly between the previous decoded canvas and
+        //       the current original canvas. This repeats for all frames,
+        //       resulting in a very large encoded file for no visible benefit.
+        //       The canvas carryover approach seems to fix
+        //       https://issues.webmproject.org/42340478 while still staying
+        //       close enough to the old behavior (only looking at the previous
+        //       and current original input frames) to not break everything.
+        // Save candidate_carryover_mask as best_candidate_carryover_mask by
+        // swapping the two buffers.
+        uint8_t* const tmp_carryover_mask = enc->best_candidate_carryover_mask;
+        enc->best_candidate_carryover_mask = enc->candidate_carryover_mask;
+        enc->candidate_carryover_mask = tmp_carryover_mask;
+      }
+    }
+
+    // Release the memory of the previous best candidate if any.
+    if (*best_candidate != NULL) {
+      WebPMemoryWriterClear(&(*best_candidate)->mem);
+    }
+    *best_candidate = candidate;
+  } else {
+    // Release the memory of the current candidate which is not the best one.
+    WebPMemoryWriterClear(&candidate->mem);
+  }
+}
+
+// Generates candidates for a given dispose method given pre-filled subframe
 // 'params'.
 static WebPEncodingError GenerateCandidates(
     WebPAnimEncoder* const enc, Candidate candidates[CANDIDATE_COUNT],
-    WebPMuxAnimDispose dispose_method, int is_lossless, int is_key_frame,
-    SubFrameParams* const params,
-    const WebPConfig* const config_ll, const WebPConfig* const config_lossy) {
+    WebPMuxAnimDispose dispose_method,
+    const WebPPicture* const canvas_carryover_disposed, int is_lossless,
+    int is_key_frame, SubFrameParams* const params,
+    const WebPConfig* const config_ll, const WebPConfig* const config_lossy,
+    Candidate** const best_candidate, EncodedFrame* const encoded_frame) {
   WebPEncodingError error_code = VP8_ENC_OK;
   const int is_dispose_none = (dispose_method == WEBP_MUX_DISPOSE_NONE);
   Candidate* const candidate_ll =
       is_dispose_none ? &candidates[LL_DISP_NONE] : &candidates[LL_DISP_BG];
   Candidate* const candidate_lossy = is_dispose_none
-                                     ? &candidates[LOSSY_DISP_NONE]
-                                     : &candidates[LOSSY_DISP_BG];
+                                         ? &candidates[LOSSY_DISP_NONE]
+                                         : &candidates[LOSSY_DISP_BG];
   WebPPicture* const curr_canvas = &enc->curr_canvas_copy;
-  const WebPPicture* const prev_canvas =
-      is_dispose_none ? &enc->prev_canvas : &enc->prev_canvas_disposed;
+  const WebPPicture* const canvas_carryover =
+      is_dispose_none ? &enc->canvas_carryover : canvas_carryover_disposed;
   int use_blending_ll, use_blending_lossy;
   int evaluate_ll, evaluate_lossy;
 
   CopyCurrentCanvas(enc);
   use_blending_ll =
-      !is_key_frame &&
-      IsLosslessBlendingPossible(prev_canvas, curr_canvas, &params->rect_ll);
+      !is_key_frame && IsLosslessBlendingPossible(canvas_carryover, curr_canvas,
+                                                  &params->rect_ll);
   use_blending_lossy =
       !is_key_frame &&
-      IsLossyBlendingPossible(prev_canvas, curr_canvas, &params->rect_lossy,
-                              config_lossy->quality);
+      IsLossyBlendingPossible(canvas_carryover, curr_canvas,
+                              &params->rect_lossy, config_lossy->quality);
 
   // Pick candidates to be tried.
   if (!enc->options.allow_mixed) {
@@ -894,25 +1090,47 @@ static WebPEncodingError GenerateCandidates(
   if (evaluate_ll) {
     CopyCurrentCanvas(enc);
     if (use_blending_ll) {
+      // Reset the whole carryover mask to "all pixels are explicitly encoded in
+      // this current frame".
+      WEBP_UNSAFE_MEMSET(enc->candidate_carryover_mask, 0,
+                         RectArea(&params->rect_ll));
       enc->curr_canvas_copy_modified =
-          IncreaseTransparency(prev_canvas, &params->rect_ll, curr_canvas);
+          IncreaseTransparency(canvas_carryover, &params->rect_ll, curr_canvas,
+                               enc->candidate_carryover_mask);
     }
     error_code = EncodeCandidate(&params->sub_frame_ll, &params->rect_ll,
                                  config_ll, use_blending_ll, candidate_ll);
     if (error_code != VP8_ENC_OK) return error_code;
+    candidate_ll->carries_over = enc->curr_canvas_copy_modified;
+    // WebPEncode() clears the RGB bits of fully transparent pixels in
+    // lossless mode when exact=0, modifying curr_canvas_copy in-place.
+    enc->curr_canvas_copy_modified = 1;
+    PickBestCandidate(enc, candidate_ll, dispose_method, is_key_frame,
+                      best_candidate, encoded_frame);
   }
   if (evaluate_lossy) {
     CopyCurrentCanvas(enc);
     if (use_blending_lossy) {
-      enc->curr_canvas_copy_modified =
-          FlattenSimilarBlocks(prev_canvas, &params->rect_lossy, curr_canvas,
-                               config_lossy->quality);
+      // Reset the whole carryover mask to "all pixels are explicitly encoded in
+      // this current frame".
+      WEBP_UNSAFE_MEMSET(enc->candidate_carryover_mask, 0,
+                         RectArea(&params->rect_lossy));
+      enc->curr_canvas_copy_modified = FlattenSimilarBlocks(
+          canvas_carryover, &params->rect_lossy, curr_canvas,
+          config_lossy->quality, enc->candidate_carryover_mask);
+      if (ClearSemiTransparentPixels(&params->rect_lossy, curr_canvas,
+                                     enc->candidate_carryover_mask)) {
+        enc->curr_canvas_copy_modified = 1;
+      }
     }
     error_code =
         EncodeCandidate(&params->sub_frame_lossy, &params->rect_lossy,
                         config_lossy, use_blending_lossy, candidate_lossy);
     if (error_code != VP8_ENC_OK) return error_code;
+    candidate_lossy->carries_over = enc->curr_canvas_copy_modified;
     enc->curr_canvas_copy_modified = 1;
+    PickBestCandidate(enc, candidate_lossy, dispose_method, is_key_frame,
+                      best_candidate, encoded_frame);
   }
   return error_code;
 }
@@ -920,32 +1138,10 @@ static WebPEncodingError GenerateCandidates(
 #undef MIN_COLORS_LOSSY
 #undef MAX_COLORS_LOSSLESS
 
-static void GetEncodedData(const WebPMemoryWriter* const memory,
-                           WebPData* const encoded_data) {
-  encoded_data->bytes = memory->mem;
-  encoded_data->size  = memory->size;
-}
+WEBP_NODISCARD static int FlushFrames(WebPAnimEncoder* const enc);
 
-// Sets dispose method of the previous frame to be 'dispose_method'.
-static void SetPreviousDisposeMethod(WebPAnimEncoder* const enc,
-                                     WebPMuxAnimDispose dispose_method) {
-  const size_t position = enc->count - 2;
-  EncodedFrame* const prev_enc_frame = GetFrame(enc, position);
-  assert(enc->count >= 2);  // As current and previous frames are in enc.
-
-  if (enc->prev_candidate_undecided) {
-    assert(dispose_method == WEBP_MUX_DISPOSE_NONE);
-    prev_enc_frame->sub_frame.dispose_method = dispose_method;
-    prev_enc_frame->key_frame.dispose_method = dispose_method;
-  } else {
-    WebPMuxFrameInfo* const prev_info = prev_enc_frame->is_key_frame
-                                        ? &prev_enc_frame->key_frame
-                                        : &prev_enc_frame->sub_frame;
-    prev_info->dispose_method = dispose_method;
-  }
-}
-
-static int IncreasePreviousDuration(WebPAnimEncoder* const enc, int duration) {
+WEBP_NODISCARD static int IncreasePreviousDuration(WebPAnimEncoder* const enc,
+                                                   int duration) {
   const size_t position = enc->count - 1;
   EncodedFrame* const prev_enc_frame = GetFrame(enc, position);
   int new_duration;
@@ -953,7 +1149,7 @@ static int IncreasePreviousDuration(WebPAnimEncoder* const enc, int duration) {
   assert(enc->count >= 1);
   assert(!prev_enc_frame->is_key_frame ||
          prev_enc_frame->sub_frame.duration ==
-         prev_enc_frame->key_frame.duration);
+             prev_enc_frame->key_frame.duration);
   assert(prev_enc_frame->sub_frame.duration ==
          (prev_enc_frame->sub_frame.duration & (MAX_DURATION - 1)));
   assert(duration == (duration & (MAX_DURATION - 1)));
@@ -962,27 +1158,36 @@ static int IncreasePreviousDuration(WebPAnimEncoder* const enc, int duration) {
   if (new_duration >= MAX_DURATION) {  // Special case.
     // Separate out previous frame from earlier merged frames to avoid overflow.
     // We add a 1x1 transparent frame for the previous frame, with blending on.
-    const FrameRectangle rect = { 0, 0, 1, 1 };
+    const FrameRectangle rect = {0, 0, 1, 1};
     const uint8_t lossless_1x1_bytes[] = {
-      0x52, 0x49, 0x46, 0x46, 0x14, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
-      0x56, 0x50, 0x38, 0x4c, 0x08, 0x00, 0x00, 0x00, 0x2f, 0x00, 0x00, 0x00,
-      0x10, 0x88, 0x88, 0x08
-    };
-    const WebPData lossless_1x1 = {
-      lossless_1x1_bytes, sizeof(lossless_1x1_bytes)
-    };
+        0x52, 0x49, 0x46, 0x46, 0x14, 0x00, 0x00, 0x00, 0x57, 0x45,
+        0x42, 0x50, 0x56, 0x50, 0x38, 0x4c, 0x08, 0x00, 0x00, 0x00,
+        0x2f, 0x00, 0x00, 0x00, 0x10, 0x88, 0x88, 0x08};
+    const WebPData lossless_1x1 = {lossless_1x1_bytes,
+                                   sizeof(lossless_1x1_bytes)};
     const uint8_t lossy_1x1_bytes[] = {
-      0x52, 0x49, 0x46, 0x46, 0x40, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
-      0x56, 0x50, 0x38, 0x58, 0x0a, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
-      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x41, 0x4c, 0x50, 0x48, 0x02, 0x00,
-      0x00, 0x00, 0x00, 0x00, 0x56, 0x50, 0x38, 0x20, 0x18, 0x00, 0x00, 0x00,
-      0x30, 0x01, 0x00, 0x9d, 0x01, 0x2a, 0x01, 0x00, 0x01, 0x00, 0x02, 0x00,
-      0x34, 0x25, 0xa4, 0x00, 0x03, 0x70, 0x00, 0xfe, 0xfb, 0xfd, 0x50, 0x00
-    };
-    const WebPData lossy_1x1 = { lossy_1x1_bytes, sizeof(lossy_1x1_bytes) };
+        0x52, 0x49, 0x46, 0x46, 0x40, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+        0x56, 0x50, 0x38, 0x58, 0x0a, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x41, 0x4c, 0x50, 0x48, 0x02, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x56, 0x50, 0x38, 0x20, 0x18, 0x00, 0x00, 0x00,
+        0x30, 0x01, 0x00, 0x9d, 0x01, 0x2a, 0x01, 0x00, 0x01, 0x00, 0x02, 0x00,
+        0x34, 0x25, 0xa4, 0x00, 0x03, 0x70, 0x00, 0xfe, 0xfb, 0xfd, 0x50, 0x00};
+    const WebPData lossy_1x1 = {lossy_1x1_bytes, sizeof(lossy_1x1_bytes)};
     const int can_use_lossless =
         (enc->last_config.lossless || enc->options.allow_mixed);
-    EncodedFrame* const curr_enc_frame = GetFrame(enc, enc->count);
+    EncodedFrame* curr_enc_frame;
+    if (enc->start + enc->count >= enc->size) {
+      if (enc->keyframe != KEYFRAME_NONE) {
+        // Freeze the already chosen keyframe before flushing previous frames.
+        enc->count_since_key_frame = (int)enc->count - 1 - enc->keyframe;
+        enc->best_delta = DELTA_INFINITY;
+        enc->keyframe = KEYFRAME_NONE;
+      }
+      enc->flush_count = enc->count - 1;
+      if (!FlushFrames(enc)) return 0;
+    }
+    assert(enc->start + enc->count < enc->size);
+    curr_enc_frame = GetFrame(enc, enc->count);
     curr_enc_frame->is_key_frame = 0;
     curr_enc_frame->sub_frame.id = WEBP_CHUNK_ANMF;
     curr_enc_frame->sub_frame.x_offset = 0;
@@ -996,10 +1201,16 @@ static int IncreasePreviousDuration(WebPAnimEncoder* const enc, int duration) {
     }
     ++enc->count;
     ++enc->count_since_key_frame;
+    if (enc->keyframe != KEYFRAME_NONE) {
+      // Freeze the already chosen keyframe before flushing all previous frames.
+      enc->count_since_key_frame = (int)enc->count - 1 - enc->keyframe;
+      enc->best_delta = DELTA_INFINITY;
+      enc->keyframe = KEYFRAME_NONE;
+    }
     enc->flush_count = enc->count - 1;
     enc->prev_candidate_undecided = 0;
     enc->prev_rect = rect;
-  } else {                           // Regular case.
+  } else {  // Regular case.
     // Increase duration of the previous frame by 'duration'.
     prev_enc_frame->sub_frame.duration = new_duration;
     prev_enc_frame->key_frame.duration = new_duration;
@@ -1007,50 +1218,50 @@ static int IncreasePreviousDuration(WebPAnimEncoder* const enc, int duration) {
   return 1;
 }
 
-// Pick the candidate encoded frame with smallest size and release other
-// candidates.
-// TODO(later): Perhaps a rough SSIM/PSNR produced by the encoder should
-// also be a criteria, in addition to sizes.
-static void PickBestCandidate(WebPAnimEncoder* const enc,
-                              Candidate* const candidates, int is_key_frame,
-                              EncodedFrame* const encoded_frame) {
-  int i;
-  int best_idx = -1;
-  size_t best_size = ~(size_t)0;
-  for (i = 0; i < CANDIDATE_COUNT; ++i) {
-    if (candidates[i].evaluate) {
-      const size_t candidate_size = candidates[i].mem.size;
-      if (candidate_size < best_size) {
-        best_idx = i;
-        best_size = candidate_size;
+// Copies the pixels that are identical in 'a' and 'b' to 'dst'.
+static void CopyIdenticalPixels(const WebPPicture* const a,
+                                const WebPPicture* const b,
+                                WebPPicture* const dst) {
+  int y, x;
+  const uint32_t* row_a = a->argb;
+  const uint32_t* row_b = b->argb;
+  uint32_t* row_dst = dst->argb;
+  assert(a->width == b->width && a->height == b->height);
+  assert(a->width == dst->width && a->height == dst->height);
+  assert(a->use_argb && b->use_argb && dst->use_argb);
+
+  for (y = 0; y < a->height; ++y) {
+    for (x = 0; x < a->width; ++x) {
+      if (row_a[x] == row_b[x]) {
+        row_dst[x] = row_a[x];
       }
     }
+    row_a += a->argb_stride;
+    row_b += b->argb_stride;
+    row_dst += dst->argb_stride;
   }
-  assert(best_idx != -1);
-  for (i = 0; i < CANDIDATE_COUNT; ++i) {
-    if (candidates[i].evaluate) {
-      if (i == best_idx) {
-        WebPMuxFrameInfo* const dst = is_key_frame
-                                      ? &encoded_frame->key_frame
-                                      : &encoded_frame->sub_frame;
-        *dst = candidates[i].info;
-        GetEncodedData(&candidates[i].mem, &dst->bitstream);
-        if (!is_key_frame) {
-          // Note: Previous dispose method only matters for non-keyframes.
-          // Also, we don't want to modify previous dispose method that was
-          // selected when a non key-frame was assumed.
-          const WebPMuxAnimDispose prev_dispose_method =
-              (best_idx == LL_DISP_NONE || best_idx == LOSSY_DISP_NONE)
-                  ? WEBP_MUX_DISPOSE_NONE
-                  : WEBP_MUX_DISPOSE_BACKGROUND;
-          SetPreviousDisposeMethod(enc, prev_dispose_method);
-        }
-        enc->prev_rect = candidates[i].rect;  // save for next frame.
-      } else {
-        WebPMemoryWriterClear(&candidates[i].mem);
-        candidates[i].evaluate = 0;
+}
+
+// Copies the pixels where 'mask' is 0 from 'src' to 'dst'.
+static void CopyMaskedPixels(const WebPPicture* const src,
+                             const uint8_t* const mask,
+                             WebPPicture* const dst) {
+  int y, x;
+  const uint32_t* row_src = src->argb;
+  const uint8_t* row_mask = mask;
+  uint32_t* row_dst = dst->argb;
+  assert(src->width == dst->width && src->height == dst->height);
+  assert(src->use_argb && dst->use_argb);
+
+  for (y = 0; y < src->height; ++y) {
+    for (x = 0; x < src->width; ++x) {
+      if (row_mask[x] == 0) {
+        row_dst[x] = row_src[x];
       }
     }
+    row_src += src->argb_stride;
+    row_mask += src->width;
+    row_dst += dst->argb_stride;
   }
 }
 
@@ -1061,13 +1272,17 @@ static void PickBestCandidate(WebPAnimEncoder* const enc,
 static WebPEncodingError SetFrame(WebPAnimEncoder* const enc,
                                   const WebPConfig* const config,
                                   int is_key_frame,
+                                  FrameRectangle* const best_candidate_rect,
                                   EncodedFrame* const encoded_frame,
                                   int* const frame_skipped) {
-  int i;
   WebPEncodingError error_code = VP8_ENC_OK;
   const WebPPicture* const curr_canvas = &enc->curr_canvas_copy;
-  const WebPPicture* const prev_canvas = &enc->prev_canvas;
+  const WebPPicture* const canvas_carryover = &enc->canvas_carryover;
+  // canvas_carryover with the area corresponding to the previous frame disposed
+  // to background color.
+  WebPPicture canvas_carryover_disposed;
   Candidate candidates[CANDIDATE_COUNT];
+  Candidate* best_candidate = NULL;
   const int is_lossless = config->lossless;
   const int consider_lossless = is_lossless || enc->options.allow_mixed;
   const int consider_lossy = !is_lossless || enc->options.allow_mixed;
@@ -1083,10 +1298,10 @@ static WebPEncodingError SetFrame(WebPAnimEncoder* const enc,
   // allow empty rectangle in this case.
   const int empty_rect_allowed_bg = 0;
 
-  // If current frame is a key-frame, dispose method of previous frame doesn't
+  // If current frame is a keyframe, dispose method of previous frame doesn't
   // matter, so we don't try dispose to background.
-  // Also, if key-frame insertion is on, and previous frame could be picked as
-  // either a sub-frame or a key-frame, then we can't be sure about what frame
+  // Also, if keyframe insertion is on, and previous frame could be picked as
+  // either a subframe or a keyframe, then we can't be sure about what frame
   // rectangle would be disposed. In that case too, we don't try dispose to
   // background.
   const int dispose_bg_possible =
@@ -1103,6 +1318,9 @@ static WebPEncodingError SetFrame(WebPAnimEncoder* const enc,
   enc->last_config_reversed = config->lossless ? config_lossy : config_ll;
   *frame_skipped = 0;
 
+  if (!WebPPictureInit(&canvas_carryover_disposed)) {
+    return VP8_ENC_ERROR_INVALID_CONFIGURATION;
+  }
   if (!SubFrameParamsInit(&dispose_none_params, 1, empty_rect_allowed_none) ||
       !SubFrameParamsInit(&dispose_bg_params, 0, empty_rect_allowed_bg)) {
     return VP8_ENC_ERROR_INVALID_CONFIGURATION;
@@ -1111,7 +1329,7 @@ static WebPEncodingError SetFrame(WebPAnimEncoder* const enc,
   memset(candidates, 0, sizeof(candidates));
 
   // Change-rectangle assuming previous frame was DISPOSE_NONE.
-  if (!GetSubRects(prev_canvas, curr_canvas, is_key_frame, is_first_frame,
+  if (!GetSubRects(canvas_carryover, curr_canvas, is_key_frame, is_first_frame,
                    config_lossy.quality, &dispose_none_params)) {
     error_code = VP8_ENC_ERROR_INVALID_CONFIGURATION;
     goto Err;
@@ -1128,12 +1346,14 @@ static WebPEncodingError SetFrame(WebPAnimEncoder* const enc,
 
   if (dispose_bg_possible) {
     // Change-rectangle assuming previous frame was DISPOSE_BACKGROUND.
-    WebPPicture* const prev_canvas_disposed = &enc->prev_canvas_disposed;
-    WebPCopyPixels(prev_canvas, prev_canvas_disposed);
+    if (!WebPPictureCopy(canvas_carryover, &canvas_carryover_disposed)) {
+      error_code = VP8_ENC_ERROR_OUT_OF_MEMORY;
+      goto Err;
+    }
     DisposeFrameRectangle(WEBP_MUX_DISPOSE_BACKGROUND, &enc->prev_rect,
-                          prev_canvas_disposed);
+                          &canvas_carryover_disposed);
 
-    if (!GetSubRects(prev_canvas_disposed, curr_canvas, is_key_frame,
+    if (!GetSubRects(&canvas_carryover_disposed, curr_canvas, is_key_frame,
                      is_first_frame, config_lossy.quality,
                      &dispose_bg_params)) {
       error_code = VP8_ENC_ERROR_INVALID_CONFIGURATION;
@@ -1145,9 +1365,8 @@ static WebPEncodingError SetFrame(WebPAnimEncoder* const enc,
     if (enc->options.minimize_size) {  // Try both dispose methods.
       dispose_bg_params.should_try = 1;
       dispose_none_params.should_try = 1;
-    } else if ((is_lossless &&
-                RectArea(&dispose_bg_params.rect_ll) <
-                    RectArea(&dispose_none_params.rect_ll)) ||
+    } else if ((is_lossless && RectArea(&dispose_bg_params.rect_ll) <
+                                   RectArea(&dispose_none_params.rect_ll)) ||
                (!is_lossless &&
                 RectArea(&dispose_bg_params.rect_lossy) <
                     RectArea(&dispose_none_params.rect_lossy))) {
@@ -1157,147 +1376,233 @@ static WebPEncodingError SetFrame(WebPAnimEncoder* const enc,
   }
 
   if (dispose_none_params.should_try) {
-    error_code = GenerateCandidates(
-        enc, candidates, WEBP_MUX_DISPOSE_NONE, is_lossless, is_key_frame,
-        &dispose_none_params, &config_ll, &config_lossy);
+    error_code =
+        GenerateCandidates(enc, candidates, WEBP_MUX_DISPOSE_NONE,
+                           /*canvas_carryover_disposed=*/NULL, is_lossless,
+                           is_key_frame, &dispose_none_params, &config_ll,
+                           &config_lossy, &best_candidate, encoded_frame);
     if (error_code != VP8_ENC_OK) goto Err;
   }
 
   if (dispose_bg_params.should_try) {
     assert(!enc->is_first_frame);
     assert(dispose_bg_possible);
-    error_code = GenerateCandidates(
-        enc, candidates, WEBP_MUX_DISPOSE_BACKGROUND, is_lossless, is_key_frame,
-        &dispose_bg_params, &config_ll, &config_lossy);
+    error_code =
+        GenerateCandidates(enc, candidates, WEBP_MUX_DISPOSE_BACKGROUND,
+                           &canvas_carryover_disposed, is_lossless,
+                           is_key_frame, &dispose_bg_params, &config_ll,
+                           &config_lossy, &best_candidate, encoded_frame);
     if (error_code != VP8_ENC_OK) goto Err;
   }
 
-  PickBestCandidate(enc, candidates, is_key_frame, encoded_frame);
-
+  assert(best_candidate != NULL);
+  *best_candidate_rect = best_candidate->rect;
   goto End;
 
- Err:
-  for (i = 0; i < CANDIDATE_COUNT; ++i) {
-    if (candidates[i].evaluate) {
-      WebPMemoryWriterClear(&candidates[i].mem);
-    }
-  }
-
- End:
+Err:
+End:
+  WebPPictureFree(&canvas_carryover_disposed);
   SubFrameParamsFree(&dispose_none_params);
   SubFrameParamsFree(&dispose_bg_params);
   return error_code;
 }
 
-// Calculate the penalty incurred if we encode given frame as a key frame
-// instead of a sub-frame.
+// Calculate the penalty incurred if we encode given frame as a keyframe
+// instead of a subframe.
 static int64_t KeyFramePenalty(const EncodedFrame* const encoded_frame) {
   return ((int64_t)encoded_frame->key_frame.bitstream.size -
-          encoded_frame->sub_frame.bitstream.size);
+          (int64_t)encoded_frame->sub_frame.bitstream.size);
 }
 
-static int CacheFrame(WebPAnimEncoder* const enc,
-                      const WebPConfig* const config) {
+WEBP_NODISCARD static int CacheFrame(WebPAnimEncoder* const enc,
+                                     const WebPConfig* const config) {
   int ok = 0;
   int frame_skipped = 0;
   WebPEncodingError error_code = VP8_ENC_OK;
   const size_t position = enc->count;
   EncodedFrame* const encoded_frame = GetFrame(enc, position);
+  FrameRectangle best_key_candidate_rect, best_sub_candidate_rect;
+  int candidate_undecided;
+  const WebPConfig orig_last_config = enc->last_config;
+  const WebPConfig orig_last_config_reversed = enc->last_config_reversed;
+  WebPMuxAnimDispose orig_prev_dispose = WEBP_MUX_DISPOSE_NONE;
 
   ++enc->count;
+  if (!enc->is_first_frame) {
+    orig_prev_dispose = GetPreviousDisposeMethod(enc);
+  }
 
-  if (enc->is_first_frame) {  // Add this as a key-frame.
-    error_code = SetFrame(enc, config, 1, encoded_frame, &frame_skipped);
+  if (enc->is_first_frame) {  // Add this as a keyframe.
+    error_code = SetFrame(enc, config, 1, &best_key_candidate_rect,
+                          encoded_frame, &frame_skipped);
     if (error_code != VP8_ENC_OK) goto End;
     assert(frame_skipped == 0);  // First frame can't be skipped, even if empty.
     assert(position == 0 && enc->count == 1);
     encoded_frame->is_key_frame = 1;
     enc->flush_count = 0;
     enc->count_since_key_frame = 0;
-    enc->prev_candidate_undecided = 0;
+    candidate_undecided = 0;
   } else {
     ++enc->count_since_key_frame;
+
+    // When some parts of the current original input frame (curr_canvas) did not
+    // change since the previous original input frame (prev_canvas), consider
+    // the encoder already did its best job at encoding these parts, and there
+    // is no need to explicitly encode these parts again. To avoid that, copy
+    // these pixels from curr_canvas (or prev_canvas) to canvas_carryover so
+    // that they are detected as unchanged in the SetFrame() implementation
+    // below. If all parts are identical, the whole frame may be skipped.
+    // TODO: Only allocate and use canvas_carryover for lossy and near-lossless.
+    CopyIdenticalPixels(&enc->prev_canvas, enc->curr_canvas,
+                        &enc->canvas_carryover);
+
     if (enc->count_since_key_frame <= enc->options.kmin) {
       // Add this as a frame rectangle.
-      error_code = SetFrame(enc, config, 0, encoded_frame, &frame_skipped);
+      error_code = SetFrame(enc, config, 0, &best_sub_candidate_rect,
+                            encoded_frame, &frame_skipped);
       if (error_code != VP8_ENC_OK) goto End;
       if (frame_skipped) goto Skip;
       encoded_frame->is_key_frame = 0;
       enc->flush_count = enc->count - 1;
-      enc->prev_candidate_undecided = 0;
+      candidate_undecided = 0;
     } else {
       int64_t curr_delta;
-      FrameRectangle prev_rect_key, prev_rect_sub;
 
       // Add this as a frame rectangle to enc.
-      error_code = SetFrame(enc, config, 0, encoded_frame, &frame_skipped);
+      // TODO: Only try to encode a subframe when it can be used (for example
+      //       only when enc->count_since_key_frame < enc->options.kmax ||
+      //       enc->best_delta < DELTA_INFINITY).
+      //       frame_skipped should still be tested to keep exact same behavior.
+      error_code = SetFrame(enc, config, 0, &best_sub_candidate_rect,
+                            encoded_frame, &frame_skipped);
       if (error_code != VP8_ENC_OK) goto End;
       if (frame_skipped) goto Skip;
-      prev_rect_sub = enc->prev_rect;
 
-
-      // Add this as a key-frame to enc, too.
-      error_code = SetFrame(enc, config, 1, encoded_frame, &frame_skipped);
+      // Add this as a keyframe to enc, too.
+      error_code = SetFrame(enc, config, 1, &best_key_candidate_rect,
+                            encoded_frame, &frame_skipped);
       if (error_code != VP8_ENC_OK) goto End;
-      assert(frame_skipped == 0);  // Key-frame cannot be an empty rectangle.
-      prev_rect_key = enc->prev_rect;
+      assert(frame_skipped == 0);  // keyframe cannot be an empty rectangle.
 
       // Analyze size difference of the two variants.
       curr_delta = KeyFramePenalty(encoded_frame);
-      if (curr_delta <= enc->best_delta) {  // Pick this as the key-frame.
+      if (curr_delta <= enc->best_delta) {  // Pick this as the keyframe.
         if (enc->keyframe != KEYFRAME_NONE) {
           EncodedFrame* const old_keyframe = GetFrame(enc, enc->keyframe);
           assert(old_keyframe->is_key_frame);
           old_keyframe->is_key_frame = 0;
         }
         encoded_frame->is_key_frame = 1;
-        enc->prev_candidate_undecided = 1;
+        candidate_undecided = 1;
         enc->keyframe = (int)position;
         enc->best_delta = curr_delta;
         enc->flush_count = enc->count - 1;  // We can flush previous frames.
       } else {
         encoded_frame->is_key_frame = 0;
-        enc->prev_candidate_undecided = 0;
+        candidate_undecided = 0;
       }
       // Note: We need '>=' below because when kmin and kmax are both zero,
       // count_since_key_frame will always be > kmax.
       if (enc->count_since_key_frame >= enc->options.kmax) {
-        enc->flush_count = enc->count - 1;
+        // Start a new sequence of kmin subframes, followed by (kmax-kmin)
+        // candidate frames. Exactly one of these candidate frames will end up
+        // as a keyframe in the output encoded animation.
         enc->count_since_key_frame = 0;
-        enc->keyframe = KEYFRAME_NONE;
         enc->best_delta = DELTA_INFINITY;
-      }
-      if (!enc->prev_candidate_undecided) {
-        enc->prev_rect =
-            encoded_frame->is_key_frame ? prev_rect_key : prev_rect_sub;
+        // Freeze the previous candidate, whether it is a keyframe or not.
+        candidate_undecided = 0;
+        enc->keyframe = KEYFRAME_NONE;
+        // Flush all previous frames.
+        enc->flush_count = enc->count - 1;
       }
     }
   }
 
-  // Update previous to previous and previous canvases for next call.
+  if (encoded_frame->is_key_frame) {
+    // A keyframe does not carry any pixels over from previous frames.
+    WebPCopyPixels(enc->curr_canvas, &enc->canvas_carryover);
+  } else {
+    const FrameRectangle* const curr_rect = &best_sub_candidate_rect;
+    WebPPicture curr_canvas_in_curr_rect;
+    WebPPicture canvas_carryover_in_curr_rect;
+
+    // There is no carried over pixel in the disposed rectangle, if any.
+    // Note that this could not have been done earlier because the decision to
+    // dispose a frame is taken when encoding a next frame's candidate.
+    const WebPMuxAnimDispose prev_dispose_method =
+        GetPreviousDisposeMethod(enc);
+    assert(prev_dispose_method == WEBP_MUX_DISPOSE_NONE ||
+           !enc->prev_candidate_undecided);
+    DisposeFrameRectangle(prev_dispose_method, &enc->prev_rect,
+                          &enc->canvas_carryover);
+
+    // The pixels outside the current frame rectangle are not carried over.
+    // Focus on the current frame rectangle.
+    if (!WebPPictureView(enc->curr_canvas, curr_rect->x_offset,
+                         curr_rect->y_offset, curr_rect->width,
+                         curr_rect->height, &curr_canvas_in_curr_rect) ||
+        !WebPPictureView(&enc->canvas_carryover, curr_rect->x_offset,
+                         curr_rect->y_offset, curr_rect->width,
+                         curr_rect->height, &canvas_carryover_in_curr_rect)) {
+      error_code = VP8_ENC_ERROR_INVALID_CONFIGURATION;
+      goto End;
+    }
+
+    if (enc->best_candidate_carries_over) {
+      // Carry over the pixels that were set to fully transparent in the current
+      // frame (meaning they are left untouched in canvas_carryover). Copy the
+      // other pixels (the explicitly encoded ones) from the original input
+      // canvas (curr_canvas) to next frame's canvas_carryover.
+      CopyMaskedPixels(&curr_canvas_in_curr_rect,
+                       enc->best_candidate_carryover_mask,
+                       &canvas_carryover_in_curr_rect);
+    } else {
+      // No pixel is carried over from previous frames, either because the
+      // current subframe is not blended, or because no pixel was set to
+      // TRANSPARENT_COLOR.
+      WebPCopyPixels(&curr_canvas_in_curr_rect, &canvas_carryover_in_curr_rect);
+    }
+  }
+
+  // Save the current frame environment as the previous frame environment for
+  // the next call to this function.
   WebPCopyPixels(enc->curr_canvas, &enc->prev_canvas);
+  enc->prev_candidate_undecided = candidate_undecided;
+  if (candidate_undecided) {
+    // The previous frame rectangle is not known for sure. Do not save it.
+  } else {
+    enc->prev_rect = encoded_frame->is_key_frame ? best_key_candidate_rect
+                                                 : best_sub_candidate_rect;
+  }
+
   enc->is_first_frame = 0;
 
- Skip:
+Skip:
   ok = 1;
   ++enc->in_frame_count;
 
- End:
+End:
   if (!ok || frame_skipped) {
     FrameRelease(encoded_frame);
+    if (!ok) {
+      enc->last_config = orig_last_config;
+      enc->last_config_reversed = orig_last_config_reversed;
+      if (!enc->is_first_frame) {
+        SetPreviousDisposeMethod(enc, orig_prev_dispose);
+      }
+      MarkError2(enc, "ERROR adding frame. WebPEncodingError", error_code);
+    }
     // We reset some counters, as the frame addition failed/was skipped.
     --enc->count;
     if (!enc->is_first_frame) --enc->count_since_key_frame;
-    if (!ok) {
-      MarkError2(enc, "ERROR adding frame. WebPEncodingError", error_code);
-    }
   }
-  enc->curr_canvas->error_code = error_code;   // report error_code
+  enc->curr_canvas->error_code = error_code;  // report error_code
   assert(ok || error_code != VP8_ENC_OK);
   return ok;
 }
 
-static int FlushFrames(WebPAnimEncoder* const enc) {
+WEBP_NODISCARD static int FlushFrames(WebPAnimEncoder* const enc) {
+  int ok = 1;
   while (enc->flush_count > 0) {
     WebPMuxError err;
     EncodedFrame* const curr = GetFrame(enc, 0);
@@ -1307,7 +1612,8 @@ static int FlushFrames(WebPAnimEncoder* const enc) {
     err = WebPMuxPushFrame(enc->mux, info, 1);
     if (err != WEBP_MUX_OK) {
       MarkError2(enc, "ERROR adding frame. WebPMuxError", err);
-      return 0;
+      ok = 0;
+      break;
     }
     if (enc->options.verbose) {
       fprintf(stderr, "INFO: Added frame. offset:%d,%d dispose:%d blend:%d\n",
@@ -1322,16 +1628,21 @@ static int FlushFrames(WebPAnimEncoder* const enc) {
     if (enc->keyframe != KEYFRAME_NONE) --enc->keyframe;
   }
 
-  if (enc->count == 1 && enc->start != 0) {
-    // Move enc->start to index 0.
-    const int enc_start_tmp = (int)enc->start;
-    EncodedFrame temp = enc->encoded_frames[0];
-    enc->encoded_frames[0] = enc->encoded_frames[enc_start_tmp];
-    enc->encoded_frames[enc_start_tmp] = temp;
-    FrameRelease(&enc->encoded_frames[enc_start_tmp]);
+  if (enc->count > 0 && enc->start != 0) {
+    // Move remaining frames starting at enc->start to index 0.
+    size_t i;
+    for (i = 0; i < enc->count; ++i) {
+      const size_t old_idx = enc->start + i;
+      const EncodedFrame temp = enc->encoded_frames[i];
+      enc->encoded_frames[i] = enc->encoded_frames[old_idx];
+      enc->encoded_frames[old_idx] = temp;
+      FrameRelease(&enc->encoded_frames[old_idx]);
+    }
+    enc->start = 0;
+  } else if (enc->count == 0) {
     enc->start = 0;
   }
-  return 1;
+  return ok;
 }
 
 #undef DELTA_INFINITY
@@ -1341,16 +1652,27 @@ int WebPAnimEncoderAdd(WebPAnimEncoder* enc, WebPPicture* frame, int timestamp,
                        const WebPConfig* encoder_config) {
   WebPConfig config;
   int ok;
+  uint32_t prev_frame_duration = 0;
+  int prev_duration = 0;
+  int will_split = 0;
 
   if (enc == NULL) {
     return 0;
   }
   MarkNoError(enc);
 
+  if (!enc->is_first_frame && enc->count == 0) {
+    // WebPAnimEncoderAssemble() flushed all frames, including the previous one.
+    if (frame != NULL) {
+      frame->error_code = VP8_ENC_ERROR_INVALID_CONFIGURATION;
+    }
+    MarkError(enc, "ERROR adding frame: animation already assembled");
+    return 0;
+  }
+
   if (!enc->is_first_frame) {
     // Make sure timestamps are non-decreasing (integer wrap-around is OK).
-    const uint32_t prev_frame_duration =
-        (uint32_t)timestamp - enc->prev_timestamp;
+    prev_frame_duration = (uint32_t)timestamp - enc->prev_timestamp;
     if (prev_frame_duration >= MAX_DURATION) {
       if (frame != NULL) {
         frame->error_code = VP8_ENC_ERROR_INVALID_CONFIGURATION;
@@ -1358,13 +1680,73 @@ int WebPAnimEncoderAdd(WebPAnimEncoder* enc, WebPPicture* frame, int timestamp,
       MarkError(enc, "ERROR adding frame: timestamps must be non-decreasing");
       return 0;
     }
+  }
+
+  if (frame != NULL) {
+    frame->error_code = VP8_ENC_OK;
+    if (frame->width != enc->canvas_width ||
+        frame->height != enc->canvas_height) {
+      frame->error_code = VP8_ENC_ERROR_INVALID_CONFIGURATION;
+      MarkError(enc, "ERROR adding frame: Invalid frame dimensions");
+      return 0;
+    }
+
+    if (!ValidateAllocatedPicture(frame)) {
+      MarkError2(enc, "ERROR adding frame. WebPEncodingError",
+                 frame->error_code);
+      return 0;
+    }
+
+    if (!frame->use_argb) {  // Convert frame from YUV(A) to ARGB.
+      if (enc->options.verbose) {
+        fprintf(stderr,
+                "WARNING: Converting frame from YUV(A) to ARGB format; "
+                "this incurs a small loss.\n");
+      }
+      if (!WebPPictureYUVAToARGB(frame)) {
+        MarkError(enc, "ERROR converting frame from YUV(A) to ARGB");
+        return 0;
+      }
+    }
+
+    if (encoder_config != NULL) {
+      if (!WebPValidateConfig(encoder_config)) {
+        frame->error_code = VP8_ENC_ERROR_INVALID_CONFIGURATION;
+        MarkError(enc, "ERROR adding frame: Invalid WebPConfig");
+        return 0;
+      }
+      config = *encoder_config;
+    } else {
+      if (!WebPConfigInit(&config)) {
+        frame->error_code = VP8_ENC_ERROR_INVALID_CONFIGURATION;
+        MarkError(enc, "Cannot Init config");
+        return 0;
+      }
+      config.lossless = 1;
+    }
+  }
+
+  if (!enc->is_first_frame) {
+    EncodedFrame* const prev_enc_frame = GetFrame(enc, enc->count - 1);
+    prev_duration = prev_enc_frame->sub_frame.duration;
+    will_split = (prev_duration + (int)prev_frame_duration >= MAX_DURATION);
     if (!IncreasePreviousDuration(enc, (int)prev_frame_duration)) {
+      if (frame != NULL) {
+        frame->error_code = VP8_ENC_ERROR_OUT_OF_MEMORY;
+      }
+      if (enc->error_str[0] == '\0') {
+        MarkError(enc, "ERROR adding frame: Out of memory");
+      }
       return 0;
     }
     // IncreasePreviousDuration() may add a frame to avoid exceeding
     // MAX_DURATION which could cause CacheFrame() to over read 'encoded_frames'
     // before the next flush.
-    if (enc->count == enc->size && !FlushFrames(enc)) {
+    if ((enc->flush_count > 0 || enc->count == enc->size) &&
+        !FlushFrames(enc)) {
+      if (frame != NULL) {
+        frame->error_code = VP8_ENC_ERROR_OUT_OF_MEMORY;
+      }
       return 0;
     }
   } else {
@@ -1377,48 +1759,30 @@ int WebPAnimEncoderAdd(WebPAnimEncoder* enc, WebPPicture* frame, int timestamp,
     return 1;
   }
 
-  if (frame->width != enc->canvas_width ||
-      frame->height != enc->canvas_height) {
-    frame->error_code = VP8_ENC_ERROR_INVALID_CONFIGURATION;
-    MarkError(enc, "ERROR adding frame: Invalid frame dimensions");
-    return 0;
-  }
-
-  if (!frame->use_argb) {  // Convert frame from YUV(A) to ARGB.
-    if (enc->options.verbose) {
-      fprintf(stderr, "WARNING: Converting frame from YUV(A) to ARGB format; "
-              "this incurs a small loss.\n");
-    }
-    if (!WebPPictureYUVAToARGB(frame)) {
-      MarkError(enc, "ERROR converting frame from YUV(A) to ARGB");
-      return 0;
-    }
-  }
-
-  if (encoder_config != NULL) {
-    if (!WebPValidateConfig(encoder_config)) {
-      MarkError(enc, "ERROR adding frame: Invalid WebPConfig");
-      return 0;
-    }
-    config = *encoder_config;
-  } else {
-    if (!WebPConfigInit(&config)) {
-      MarkError(enc, "Cannot Init config");
-      return 0;
-    }
-    config.lossless = 1;
-  }
   assert(enc->curr_canvas == NULL);
   enc->curr_canvas = frame;  // Store reference.
   assert(enc->curr_canvas_copy_modified == 1);
   CopyCurrentCanvas(enc);
 
-  ok = CacheFrame(enc, &config) && FlushFrames(enc);
+  {
+    const int cached = CacheFrame(enc, &config);
+    ok = cached && FlushFrames(enc);
+    if (!ok && frame->error_code == VP8_ENC_OK) {
+      frame->error_code = VP8_ENC_ERROR_OUT_OF_MEMORY;
+    }
 
-  enc->curr_canvas = NULL;
-  enc->curr_canvas_copy_modified = 1;
-  if (ok) {
-    enc->prev_timestamp = timestamp;
+    enc->curr_canvas = NULL;
+    enc->curr_canvas_copy.progress_hook = NULL;
+    enc->curr_canvas_copy.user_data = NULL;
+    enc->curr_canvas_copy.use_argb = 1;
+    enc->curr_canvas_copy_modified = 1;
+    if (ok || will_split || cached) {
+      enc->prev_timestamp = timestamp;
+    } else if (!enc->is_first_frame) {
+      EncodedFrame* const prev_enc_frame = GetFrame(enc, enc->count - 1);
+      prev_enc_frame->sub_frame.duration = prev_duration;
+      prev_enc_frame->key_frame.duration = prev_duration;
+    }
   }
   return ok;
 }
@@ -1429,13 +1793,16 @@ int WebPAnimEncoderAdd(WebPAnimEncoder* enc, WebPPicture* frame, int timestamp,
 WEBP_NODISCARD static int DecodeFrameOntoCanvas(
     const WebPMuxFrameInfo* const frame, WebPPicture* const canvas) {
   const WebPData* const image = &frame->bitstream;
+  const uint8_t* WEBP_BIDI_INDEXABLE const bounded_bytes =
+      WEBP_UNSAFE_FORGE_BIDI_INDEXABLE(const uint8_t*, image->bytes,
+                                       image->size);
   WebPPicture sub_image;
   WebPDecoderConfig config;
   if (!WebPInitDecoderConfig(&config)) {
     return 0;
   }
   WebPUtilClearPic(canvas, NULL);
-  if (WebPGetFeatures(image->bytes, image->size, &config.input) !=
+  if (WebPGetFeatures(bounded_bytes, image->size, &config.input) !=
       VP8_STATUS_OK) {
     return 0;
   }
@@ -1444,20 +1811,26 @@ WEBP_NODISCARD static int DecodeFrameOntoCanvas(
     return 0;
   }
   config.output.is_external_memory = 1;
+#ifdef WORDS_BIGENDIAN
+  config.output.colorspace = MODE_ARGB;
+#else
   config.output.colorspace = MODE_BGRA;
+#endif
   config.output.u.RGBA.rgba = (uint8_t*)sub_image.argb;
   config.output.u.RGBA.stride = sub_image.argb_stride * 4;
-  config.output.u.RGBA.size = config.output.u.RGBA.stride * sub_image.height;
+  config.output.u.RGBA.size =
+      (size_t)config.output.u.RGBA.stride * (sub_image.height - 1) +
+      (size_t)sub_image.width * 4;
 
-  if (WebPDecode(image->bytes, image->size, &config) != VP8_STATUS_OK) {
+  if (WebPDecode(bounded_bytes, image->size, &config) != VP8_STATUS_OK) {
     return 0;
   }
   return 1;
 }
 
-static int FrameToFullCanvas(WebPAnimEncoder* const enc,
-                             const WebPMuxFrameInfo* const frame,
-                             WebPData* const full_image) {
+WEBP_NODISCARD static int FrameToFullCanvas(WebPAnimEncoder* const enc,
+                                            const WebPMuxFrameInfo* const frame,
+                                            WebPData* const full_image) {
   WebPPicture* const canvas_buf = &enc->curr_canvas_copy;
   WebPMemoryWriter mem1, mem2;
   WebPMemoryWriterInit(&mem1);
@@ -1465,7 +1838,6 @@ static int FrameToFullCanvas(WebPAnimEncoder* const enc,
 
   if (!DecodeFrameOntoCanvas(frame, canvas_buf)) goto Err;
   if (!EncodeFrame(&enc->last_config, canvas_buf, &mem1)) goto Err;
-  GetEncodedData(&mem1, full_image);
 
   if (enc->options.allow_mixed) {
     if (!EncodeFrame(&enc->last_config_reversed, canvas_buf, &mem2)) goto Err;
@@ -1473,12 +1845,18 @@ static int FrameToFullCanvas(WebPAnimEncoder* const enc,
       GetEncodedData(&mem2, full_image);
       WebPMemoryWriterClear(&mem1);
     } else {
+      GetEncodedData(&mem1, full_image);
       WebPMemoryWriterClear(&mem2);
     }
+  } else {
+    GetEncodedData(&mem1, full_image);
   }
+  canvas_buf->use_argb = 1;
   return 1;
 
- Err:
+Err:
+  canvas_buf->use_argb = 1;
+  WebPDataInit(full_image);
   WebPMemoryWriterClear(&mem1);
   WebPMemoryWriterClear(&mem2);
   return 0;
@@ -1521,7 +1899,7 @@ static WebPMuxError OptimizeSingleFrame(WebPAnimEncoder* const enc,
     WebPDataInit(&webp_data2);
   }
 
- End:
+End:
   WebPDataClear(&frame.bitstream);
   WebPDataClear(&full_image);
   WebPMuxDelete(mux);
@@ -1542,6 +1920,7 @@ int WebPAnimEncoderAssemble(WebPAnimEncoder* enc, WebPData* webp_data) {
     MarkError(enc, "ERROR assembling: NULL input");
     return 0;
   }
+  WebPDataInit(webp_data);
 
   if (enc->in_frame_count == 0) {
     MarkError(enc, "ERROR: No frames to assemble");
@@ -1552,8 +1931,13 @@ int WebPAnimEncoderAssemble(WebPAnimEncoder* enc, WebPData* webp_data) {
     // set duration of the last frame to be avg of durations of previous frames.
     const double delta_time =
         (uint32_t)enc->prev_timestamp - enc->first_timestamp;
-    const int average_duration = (int)(delta_time / (enc->in_frame_count - 1));
+    const double avg = delta_time / (enc->in_frame_count - 1);
+    const int average_duration =
+        (avg >= MAX_DURATION) ? (MAX_DURATION - 1) : (int)avg;
     if (!IncreasePreviousDuration(enc, average_duration)) {
+      if (enc->error_str[0] == '\0') {
+        MarkError(enc, "ERROR assembling: Out of memory");
+      }
       return 0;
     }
   }
@@ -1582,7 +1966,8 @@ int WebPAnimEncoderAssemble(WebPAnimEncoder* enc, WebPData* webp_data) {
   }
   return 1;
 
- Err:
+Err:
+  WebPDataClear(webp_data);
   MarkError2(enc, "ERROR assembling WebP", err);
   return 0;
 }
@@ -1592,21 +1977,22 @@ const char* WebPAnimEncoderGetError(WebPAnimEncoder* enc) {
   return enc->error_str;
 }
 
-WebPMuxError WebPAnimEncoderSetChunk(
-    WebPAnimEncoder* enc, const char fourcc[4], const WebPData* chunk_data,
-    int copy_data) {
+WebPMuxError WebPAnimEncoderSetChunk(WebPAnimEncoder* enc, const char fourcc[4],
+                                     const WebPData* chunk_data,
+                                     int copy_data) {
   if (enc == NULL) return WEBP_MUX_INVALID_ARGUMENT;
   return WebPMuxSetChunk(enc->mux, fourcc, chunk_data, copy_data);
 }
 
-WebPMuxError WebPAnimEncoderGetChunk(
-    const WebPAnimEncoder* enc, const char fourcc[4], WebPData* chunk_data) {
+WebPMuxError WebPAnimEncoderGetChunk(const WebPAnimEncoder* enc,
+                                     const char fourcc[4],
+                                     WebPData* chunk_data) {
   if (enc == NULL) return WEBP_MUX_INVALID_ARGUMENT;
   return WebPMuxGetChunk(enc->mux, fourcc, chunk_data);
 }
 
-WebPMuxError WebPAnimEncoderDeleteChunk(
-    WebPAnimEncoder* enc, const char fourcc[4]) {
+WebPMuxError WebPAnimEncoderDeleteChunk(WebPAnimEncoder* enc,
+                                        const char fourcc[4]) {
   if (enc == NULL) return WEBP_MUX_INVALID_ARGUMENT;
   return WebPMuxDeleteChunk(enc->mux, fourcc);
 }

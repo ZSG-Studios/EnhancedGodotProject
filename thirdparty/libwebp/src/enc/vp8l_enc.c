@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "src/dec/common_dec.h"
 #include "src/dsp/lossless.h"
 #include "src/dsp/lossless_common.h"
 #include "src/enc/backward_references_enc.h"
@@ -31,8 +32,6 @@
 #include "src/webp/format_constants.h"
 #include "src/webp/types.h"
 
-// Maximum number of histogram images (sub-blocks).
-#define MAX_HUFF_IMAGE_SIZE       2600
 #define MAX_HUFFMAN_BITS (MIN_HUFFMAN_BITS + (1 << NUM_HUFFMAN_BITS) - 1)
 // Empirical value for which it becomes too computationally expensive to
 // compute the best predictor image.
@@ -69,7 +68,6 @@ typedef enum {
   kHistoTotal  // Must be last.
 } HistoIx;
 
-
 #define NUM_BUCKETS 256
 
 typedef uint32_t HistogramBuckets[NUM_BUCKETS];
@@ -81,20 +79,19 @@ typedef struct {
   HistogramBuckets category[kHistoTotal];
 } Histograms;
 
-static void AddSingleSubGreen(uint32_t p,
-                              HistogramBuckets r, HistogramBuckets b) {
+static void AddSingleSubGreen(uint32_t p, HistogramBuckets r,
+                              HistogramBuckets b) {
   const int green = (int)p >> 8;  // The upper bits are masked away later.
   ++r[(((int)p >> 16) - green) & 0xff];
-  ++b[(((int)p >>  0) - green) & 0xff];
+  ++b[(((int)p >> 0) - green) & 0xff];
 }
 
-static void AddSingle(uint32_t p,
-                      HistogramBuckets a, HistogramBuckets r,
+static void AddSingle(uint32_t p, HistogramBuckets a, HistogramBuckets r,
                       HistogramBuckets g, HistogramBuckets b) {
   ++a[(p >> 24) & 0xff];
   ++r[(p >> 16) & 0xff];
-  ++g[(p >>  8) & 0xff];
-  ++b[(p >>  0) & 0xff];
+  ++g[(p >> 8) & 0xff];
+  ++b[(p >> 0) & 0xff];
 }
 
 static WEBP_INLINE uint8_t HashPix(uint32_t pix) {
@@ -103,12 +100,18 @@ static WEBP_INLINE uint8_t HashPix(uint32_t pix) {
   return ((((uint64_t)pix + (pix >> 19)) * 0x39c5fba7ull) & 0xffffffffu) >> 24;
 }
 
-static int AnalyzeEntropy(const uint32_t* argb,
-                          int width, int height, int argb_stride,
-                          int use_palette,
-                          int palette_size, int transform_bits,
-                          EntropyIx* const min_entropy_ix,
-                          int* const red_and_blue_always_zero) {
+// Sets *red_and_blue_always_zero to 1 if the red and blue components are always
+// zero in the input image.
+// Sets *red_and_blue_transformed_always_zero to 1 if the red and blue
+// components are always zero after applying the best transform
+// (*min_entropy_ix).
+WEBP_NODISCARD static int AnalyzeEntropy(
+    const uint32_t* argb, int width, int height, int argb_stride,
+    int use_palette, int palette_size, const uint32_t* const palette_sorted,
+    int transform_bits, EntropyIx* const min_entropy_ix,
+    int* const red_and_blue_always_zero,
+    int* const red_and_blue_transformed_always_zero) {
+  int i;
   Histograms* histo;
 
   if (use_palette && palette_size <= 16) {
@@ -116,12 +119,20 @@ static int AnalyzeEntropy(const uint32_t* argb,
     // practice, small palettes are better than any other transform.
     *min_entropy_ix = kPalette;
     *red_and_blue_always_zero = 1;
+    for (i = 0; i < palette_size; ++i) {
+      if ((palette_sorted[i] & 0x00ff00ffu) != 0) {
+        *red_and_blue_always_zero = 0;
+        break;
+      }
+    }
+    *red_and_blue_transformed_always_zero = 1;
     return 1;
   }
 
   histo = (Histograms*)WebPSafeCalloc(1, sizeof(*histo));
-  if (histo != NULL) {
-    int i, x, y;
+  if (histo == NULL) return 0;
+  {
+    int x, y;
     const uint32_t* prev_row = NULL;
     const uint32_t* curr_row = argb;
     uint32_t pix_prev = argb[0];  // Skip the first pixel.
@@ -133,21 +144,15 @@ static int AnalyzeEntropy(const uint32_t* argb,
         if ((pix_diff == 0) || (prev_row != NULL && pix == prev_row[x])) {
           continue;
         }
-        AddSingle(pix,
-                  histo->category[kHistoAlpha],
-                  histo->category[kHistoRed],
-                  histo->category[kHistoGreen],
-                  histo->category[kHistoBlue]);
-        AddSingle(pix_diff,
-                  histo->category[kHistoAlphaPred],
+        AddSingle(pix, histo->category[kHistoAlpha], histo->category[kHistoRed],
+                  histo->category[kHistoGreen], histo->category[kHistoBlue]);
+        AddSingle(pix_diff, histo->category[kHistoAlphaPred],
                   histo->category[kHistoRedPred],
                   histo->category[kHistoGreenPred],
                   histo->category[kHistoBluePred]);
-        AddSingleSubGreen(pix,
-                          histo->category[kHistoRedSubGreen],
+        AddSingleSubGreen(pix, histo->category[kHistoRedSubGreen],
                           histo->category[kHistoBlueSubGreen]);
-        AddSingleSubGreen(pix_diff,
-                          histo->category[kHistoRedPredSubGreen],
+        AddSingleSubGreen(pix_diff, histo->category[kHistoRedPredSubGreen],
                           histo->category[kHistoBluePredSubGreen]);
         {
           // Approximate the palette by the entropy of the multiplicative hash.
@@ -158,96 +163,96 @@ static int AnalyzeEntropy(const uint32_t* argb,
       prev_row = curr_row;
       curr_row += argb_stride;
     }
-    {
-      uint64_t entropy_comp[kHistoTotal];
-      uint64_t entropy[kNumEntropyIx];
-      int k;
-      int last_mode_to_analyze = use_palette ? kPalette : kSpatialSubGreen;
-      int j;
-      // Let's add one zero to the predicted histograms. The zeros are removed
-      // too efficiently by the pix_diff == 0 comparison, at least one of the
-      // zeros is likely to exist.
-      ++histo->category[kHistoRedPredSubGreen][0];
-      ++histo->category[kHistoBluePredSubGreen][0];
-      ++histo->category[kHistoRedPred][0];
-      ++histo->category[kHistoGreenPred][0];
-      ++histo->category[kHistoBluePred][0];
-      ++histo->category[kHistoAlphaPred][0];
+  }
+  {
+    uint64_t entropy_comp[kHistoTotal];
+    uint64_t entropy[kNumEntropyIx];
+    int last_mode_to_analyze = use_palette ? kPalette : kSpatialSubGreen;
+    // Let's add one zero to the predicted histograms. The zeros are removed
+    // too efficiently by the pix_diff == 0 comparison, at least one of the
+    // zeros is likely to exist.
+    ++histo->category[kHistoRedPredSubGreen][0];
+    ++histo->category[kHistoBluePredSubGreen][0];
+    ++histo->category[kHistoRedPred][0];
+    ++histo->category[kHistoGreenPred][0];
+    ++histo->category[kHistoBluePred][0];
+    ++histo->category[kHistoAlphaPred][0];
 
-      for (j = 0; j < kHistoTotal; ++j) {
-        entropy_comp[j] = VP8LBitsEntropy(histo->category[j], NUM_BUCKETS);
-      }
-      entropy[kDirect] = entropy_comp[kHistoAlpha] +
-          entropy_comp[kHistoRed] +
-          entropy_comp[kHistoGreen] +
-          entropy_comp[kHistoBlue];
-      entropy[kSpatial] = entropy_comp[kHistoAlphaPred] +
-          entropy_comp[kHistoRedPred] +
-          entropy_comp[kHistoGreenPred] +
-          entropy_comp[kHistoBluePred];
-      entropy[kSubGreen] = entropy_comp[kHistoAlpha] +
-          entropy_comp[kHistoRedSubGreen] +
-          entropy_comp[kHistoGreen] +
-          entropy_comp[kHistoBlueSubGreen];
-      entropy[kSpatialSubGreen] = entropy_comp[kHistoAlphaPred] +
-          entropy_comp[kHistoRedPredSubGreen] +
-          entropy_comp[kHistoGreenPred] +
-          entropy_comp[kHistoBluePredSubGreen];
-      entropy[kPalette] = entropy_comp[kHistoPalette];
+    for (i = 0; i < kHistoTotal; ++i) {
+      entropy_comp[i] = VP8LBitsEntropy(histo->category[i], NUM_BUCKETS);
+    }
+    entropy[kDirect] = entropy_comp[kHistoAlpha] + entropy_comp[kHistoRed] +
+                       entropy_comp[kHistoGreen] + entropy_comp[kHistoBlue];
+    entropy[kSpatial] =
+        entropy_comp[kHistoAlphaPred] + entropy_comp[kHistoRedPred] +
+        entropy_comp[kHistoGreenPred] + entropy_comp[kHistoBluePred];
+    entropy[kSubGreen] =
+        entropy_comp[kHistoAlpha] + entropy_comp[kHistoRedSubGreen] +
+        entropy_comp[kHistoGreen] + entropy_comp[kHistoBlueSubGreen];
+    entropy[kSpatialSubGreen] =
+        entropy_comp[kHistoAlphaPred] + entropy_comp[kHistoRedPredSubGreen] +
+        entropy_comp[kHistoGreenPred] + entropy_comp[kHistoBluePredSubGreen];
+    entropy[kPalette] = entropy_comp[kHistoPalette];
 
-      // When including transforms, there is an overhead in bits from
-      // storing them. This overhead is small but matters for small images.
-      // For spatial, there are 14 transformations.
-      entropy[kSpatial] += (uint64_t)VP8LSubSampleSize(width, transform_bits) *
-                           VP8LSubSampleSize(height, transform_bits) *
-                           VP8LFastLog2(14);
-      // For color transforms: 24 as only 3 channels are considered in a
-      // ColorTransformElement.
-      entropy[kSpatialSubGreen] +=
-          (uint64_t)VP8LSubSampleSize(width, transform_bits) *
-          VP8LSubSampleSize(height, transform_bits) * VP8LFastLog2(24);
-      // For palettes, add the cost of storing the palette.
-      // We empirically estimate the cost of a compressed entry as 8 bits.
-      // The palette is differential-coded when compressed hence a much
-      // lower cost than sizeof(uint32_t)*8.
-      entropy[kPalette] += (palette_size * 8ull) << LOG_2_PRECISION_BITS;
+    // When including transforms, there is an overhead in bits from
+    // storing them. This overhead is small but matters for small images.
+    // For spatial, there are 14 transformations.
+    entropy[kSpatial] += (uint64_t)VP8LSubSampleSize(width, transform_bits) *
+                         VP8LSubSampleSize(height, transform_bits) *
+                         VP8LFastLog2(14);
+    // For color transforms: 24 as only 3 channels are considered in a
+    // ColorTransformElement.
+    entropy[kSpatialSubGreen] +=
+        (uint64_t)VP8LSubSampleSize(width, transform_bits) *
+        VP8LSubSampleSize(height, transform_bits) * VP8LFastLog2(24);
+    // For palettes, add the cost of storing the palette.
+    // We empirically estimate the cost of a compressed entry as 8 bits.
+    // The palette is differential-coded when compressed hence a much
+    // lower cost than sizeof(uint32_t)*8.
+    entropy[kPalette] += (palette_size * 8ull) << LOG_2_PRECISION_BITS;
 
-      *min_entropy_ix = kDirect;
-      for (k = kDirect + 1; k <= last_mode_to_analyze; ++k) {
-        if (entropy[*min_entropy_ix] > entropy[k]) {
-          *min_entropy_ix = (EntropyIx)k;
-        }
-      }
-      assert((int)*min_entropy_ix <= last_mode_to_analyze);
-      *red_and_blue_always_zero = 1;
-      // Let's check if the histogram of the chosen entropy mode has
-      // non-zero red and blue values. If all are zero, we can later skip
-      // the cross color optimization.
-      {
-        static const uint8_t kHistoPairs[5][2] = {
-          { kHistoRed, kHistoBlue },
-          { kHistoRedPred, kHistoBluePred },
-          { kHistoRedSubGreen, kHistoBlueSubGreen },
-          { kHistoRedPredSubGreen, kHistoBluePredSubGreen },
-          { kHistoRed, kHistoBlue }
-        };
-        const HistogramBuckets* const red_histo =
-            &histo->category[kHistoPairs[*min_entropy_ix][0]];
-        const HistogramBuckets* const blue_histo =
-            &histo->category[kHistoPairs[*min_entropy_ix][1]];
-        for (i = 1; i < NUM_BUCKETS; ++i) {
-          if (((*red_histo)[i] | (*blue_histo)[i]) != 0) {
-            *red_and_blue_always_zero = 0;
-            break;
-          }
-        }
+    *min_entropy_ix = kDirect;
+    for (i = kDirect + 1; i <= last_mode_to_analyze; ++i) {
+      if (entropy[*min_entropy_ix] > entropy[i]) {
+        *min_entropy_ix = (EntropyIx)i;
       }
     }
-    WebPSafeFree(histo);
-    return 1;
-  } else {
-    return 0;
+    assert((int)*min_entropy_ix <= last_mode_to_analyze);
   }
+  // Every skipped pixel above equals an earlier pixel (pix_prev or
+  // prev_row[x]), so argb[0] together with kHistoRed and kHistoBlue cover
+  // all distinct colors in the image.
+  *red_and_blue_always_zero = ((argb[0] & 0x00ff00ffu) == 0);
+  for (i = 1; *red_and_blue_always_zero && i < NUM_BUCKETS; ++i) {
+    if ((histo->category[kHistoRed][i] | histo->category[kHistoBlue][i]) != 0) {
+      *red_and_blue_always_zero = 0;
+      break;
+    }
+  }
+  // Let's check if the histogram of the chosen entropy mode has
+  // non-zero red and blue values. If all are zero, we can later skip
+  // the cross color optimization.
+  {
+    static const uint8_t kHistoPairs[5][2] = {
+        {kHistoRed, kHistoBlue},
+        {kHistoRedPred, kHistoBluePred},
+        {kHistoRedSubGreen, kHistoBlueSubGreen},
+        {kHistoRedPredSubGreen, kHistoBluePredSubGreen},
+        {kHistoRed, kHistoBlue}};
+    const HistogramBuckets* const red_histo =
+        &histo->category[kHistoPairs[*min_entropy_ix][0]];
+    const HistogramBuckets* const blue_histo =
+        &histo->category[kHistoPairs[*min_entropy_ix][1]];
+    *red_and_blue_transformed_always_zero = 1;
+    for (i = 1; i < NUM_BUCKETS; ++i) {
+      if (((*red_histo)[i] | (*blue_histo)[i]) != 0) {
+        *red_and_blue_transformed_always_zero = 0;
+        break;
+      }
+    }
+  }
+  WebPSafeFree(histo);
+  return 1;
 }
 
 // Clamp histogram and transform bits.
@@ -304,10 +309,48 @@ typedef struct {
 // kPaletteAndSpatial.
 #define CRUNCH_CONFIGS_MAX (kNumEntropyIx + 2 * kPaletteSortingNum)
 
-static int EncoderAnalyze(VP8LEncoder* const enc,
-                          CrunchConfig crunch_configs[CRUNCH_CONFIGS_MAX],
-                          int* const crunch_configs_size,
-                          int* const red_and_blue_always_zero) {
+// Palette size above which the spatial-sort trial pays off for itself,
+// regardless of AnalyzeEntropy()'s guess.
+#define MIN_PALETTE_SIZE_FOR_SPATIAL_SORT 225
+
+// Appends one crunch_config per PaletteSorting method compatible with
+// entropy_idx.
+// * MinLA refinements: kPaletteAndSpatial only (they need a predictor).
+// * kModifiedZeng: optional (win is small, <~3% of images). Reserved for -z 9.
+static void AddPaletteSortingConfigs(
+    EntropyIx entropy_idx, int include_modified_zeng,
+    CrunchConfig crunch_configs[CRUNCH_CONFIGS_MAX],
+    int* const crunch_configs_size) {
+  int sorting_method;
+  for (sorting_method = 0; sorting_method < kPaletteSortingNum;
+       ++sorting_method) {
+    const PaletteSorting typed_sorting_method = (PaletteSorting)sorting_method;
+    // TODO(vrabaud) kSortedDefault should be tested. It is omitted for now
+    // for backward compatibility.
+    if (typed_sorting_method == kUnusedPalette ||
+        typed_sorting_method == kSortedDefault) {
+      continue;
+    }
+    if (typed_sorting_method == kModifiedZeng && !include_modified_zeng) {
+      continue;
+    }
+    if ((typed_sorting_method == kMinLAFromZeng ||
+         typed_sorting_method == kMinLAFromDelta) &&
+        entropy_idx != kPaletteAndSpatial) {
+      continue;
+    }
+    assert(*crunch_configs_size < CRUNCH_CONFIGS_MAX);
+    crunch_configs[*crunch_configs_size].entropy_idx = entropy_idx;
+    crunch_configs[*crunch_configs_size].palette_sorting_type =
+        typed_sorting_method;
+    ++*crunch_configs_size;
+  }
+}
+
+WEBP_NODISCARD static int EncoderAnalyze(
+    VP8LEncoder* const enc, CrunchConfig crunch_configs[CRUNCH_CONFIGS_MAX],
+    int* const crunch_configs_size,
+    int* const red_and_blue_transformed_always_zero) {
   const WebPPicture* const pic = enc->pic;
   const int width = pic->width;
   const int height = pic->height;
@@ -329,9 +372,32 @@ static int EncoderAnalyze(VP8LEncoder* const enc,
     enc->palette_size = 0;
   }
 
+  if (use_palette && enc->palette_size == 1) {
+    const uint32_t c = enc->palette_sorted[0];
+    const uint32_t g = (c >> 8) & 0xff;
+    // Encode 1-color images directly as pure literals (kLZ77None): kSubGreen
+    // for gray with G > 1 (zeros out R and B to save 11 bits -> 30 bytes), and
+    // kDirect otherwise (28..32 bytes).
+    if (((c >> 16) & 0xff) == g && (c & 0xff) == g && g > 1) {
+      crunch_configs[0].entropy_idx = kSubGreen;
+      *red_and_blue_transformed_always_zero = 1;
+    } else {
+      crunch_configs[0].entropy_idx = kDirect;
+      *red_and_blue_transformed_always_zero = 0;
+    }
+    crunch_configs[0].palette_sorting_type = kUnusedPalette;
+    crunch_configs[0].sub_configs_size = 1;
+    crunch_configs[0].sub_configs[0].lz77 = kLZ77None;
+    crunch_configs[0].sub_configs[0].do_no_cache = 0;
+    *crunch_configs_size = 1;
+    enc->histo_bits = MAX_HUFFMAN_BITS;
+    enc->predictor_transform_bits = MAX_TRANSFORM_BITS;
+    enc->cross_color_transform_bits = MAX_TRANSFORM_BITS;
+    return 1;
+  }
+
   // Empirical bit sizes.
-  enc->histo_bits = GetHistoBits(method, use_palette,
-                                 pic->width, pic->height);
+  enc->histo_bits = GetHistoBits(method, use_palette, pic->width, pic->height);
   transform_bits = GetTransformBits(method, enc->histo_bits);
   enc->predictor_transform_bits = transform_bits;
   enc->cross_color_transform_bits = transform_bits;
@@ -345,11 +411,13 @@ static int EncoderAnalyze(VP8LEncoder* const enc,
     *crunch_configs_size = 1;
   } else {
     EntropyIx min_entropy_ix;
+    int red_and_blue_always_zero;
     // Try out multiple LZ77 on images with few colors.
     n_lz77s = (enc->palette_size > 0 && enc->palette_size <= 16) ? 2 : 1;
     if (!AnalyzeEntropy(pic->argb, width, height, pic->argb_stride, use_palette,
-                        enc->palette_size, transform_bits, &min_entropy_ix,
-                        red_and_blue_always_zero)) {
+                        enc->palette_size, enc->palette_sorted, transform_bits,
+                        &min_entropy_ix, &red_and_blue_always_zero,
+                        red_and_blue_transformed_always_zero)) {
       return 0;
     }
     if (method == 6 && config->quality == 100) {
@@ -357,27 +425,19 @@ static int EncoderAnalyze(VP8LEncoder* const enc,
       // Go brute force on all transforms.
       *crunch_configs_size = 0;
       for (i = 0; i < kNumEntropyIx; ++i) {
+        // Subtracting green when red and blue are already always 0 only
+        // duplicates the negated green channel into red and blue.
+        if ((i == kSubGreen || i == kSpatialSubGreen) &&
+            red_and_blue_always_zero) {
+          continue;
+        }
         // We can only apply kPalette or kPaletteAndSpatial if we can indeed use
         // a palette.
         if ((i != kPalette && i != kPaletteAndSpatial) || use_palette) {
           assert(*crunch_configs_size < CRUNCH_CONFIGS_MAX);
           if (use_palette && (i == kPalette || i == kPaletteAndSpatial)) {
-            int sorting_method;
-            for (sorting_method = 0; sorting_method < kPaletteSortingNum;
-                 ++sorting_method) {
-              const PaletteSorting typed_sorting_method =
-                  (PaletteSorting)sorting_method;
-              // TODO(vrabaud) kSortedDefault should be tested. It is omitted
-              // for now for backward compatibility.
-              if (typed_sorting_method == kUnusedPalette ||
-                  typed_sorting_method == kSortedDefault) {
-                continue;
-              }
-              crunch_configs[(*crunch_configs_size)].entropy_idx = i;
-              crunch_configs[(*crunch_configs_size)].palette_sorting_type =
-                  typed_sorting_method;
-              ++*crunch_configs_size;
-            }
+            AddPaletteSortingConfigs((EntropyIx)i, /*include_modified_zeng=*/1,
+                                     crunch_configs, crunch_configs_size);
           } else {
             crunch_configs[(*crunch_configs_size)].entropy_idx = i;
             crunch_configs[(*crunch_configs_size)].palette_sorting_type =
@@ -392,14 +452,17 @@ static int EncoderAnalyze(VP8LEncoder* const enc,
       crunch_configs[0].entropy_idx = min_entropy_ix;
       crunch_configs[0].palette_sorting_type =
           use_palette ? kMinimizeDelta : kUnusedPalette;
-      if (config->quality >= 75 && method == 5) {
-        // Test with and without color cache.
-        do_no_cache = 1;
-        // If we have a palette, also check in combination with spatial.
-        if (min_entropy_ix == kPalette) {
-          *crunch_configs_size = 2;
-          crunch_configs[1].entropy_idx = kPaletteAndSpatial;
-          crunch_configs[1].palette_sorting_type = kMinimizeDelta;
+      if (method >= 4 && config->quality >= 50) {
+        if (method == 5) {
+          // Test with and without color cache.
+          do_no_cache = 1;
+        }
+        if (use_palette &&
+            (min_entropy_ix == kPalette ||
+             enc->palette_size >= MIN_PALETTE_SIZE_FOR_SPATIAL_SORT)) {
+          AddPaletteSortingConfigs(kPaletteAndSpatial,
+                                   /*include_modified_zeng=*/0, crunch_configs,
+                                   crunch_configs_size);
         }
       }
     }
@@ -419,7 +482,7 @@ static int EncoderAnalyze(VP8LEncoder* const enc,
   return 1;
 }
 
-static int EncoderInit(VP8LEncoder* const enc) {
+WEBP_NODISCARD static int EncoderInit(VP8LEncoder* const enc) {
   const WebPPicture* const pic = enc->pic;
   const int width = pic->width;
   const int height = pic->height;
@@ -436,7 +499,7 @@ static int EncoderInit(VP8LEncoder* const enc) {
 }
 
 // Returns false in case of memory error.
-static int GetHuffBitLengthsAndCodes(
+WEBP_NODISCARD static int GetHuffBitLengthsAndCodes(
     const VP8LHistogramSet* const histogram_image,
     HuffmanTreeCode* const huffman_codes) {
   int i, k;
@@ -455,8 +518,9 @@ static int GetHuffBitLengthsAndCodes(
     assert(histo != NULL);
     for (k = 0; k < 5; ++k) {
       const int num_symbols =
-          (k == 0) ? VP8LHistogramNumCodes(histo->palette_code_bits) :
-          (k == 4) ? NUM_DISTANCE_CODES : 256;
+          (k == 0)   ? VP8LHistogramNumCodes(histo->palette_code_bits)
+          : (k == 4) ? NUM_DISTANCE_CODES
+                     : 256;
       codes[k].num_symbols = num_symbols;
       total_length_size += num_symbols;
     }
@@ -485,8 +549,8 @@ static int GetHuffBitLengthsAndCodes(
   }
 
   buf_rle = (uint8_t*)WebPSafeMalloc(1ULL, max_num_symbols);
-  huff_tree = (HuffmanTree*)WebPSafeMalloc(3ULL * max_num_symbols,
-                                           sizeof(*huff_tree));
+  huff_tree =
+      (HuffmanTree*)WebPSafeMalloc(3ULL * max_num_symbols, sizeof(*huff_tree));
   if (buf_rle == NULL || huff_tree == NULL) goto End;
 
   // Create Huffman trees.
@@ -500,7 +564,7 @@ static int GetHuffBitLengthsAndCodes(
     VP8LCreateHuffmanTree(histo->distance, 15, buf_rle, huff_tree, codes + 4);
   }
   ok = 1;
- End:
+End:
   WebPSafeFree(huff_tree);
   WebPSafeFree(buf_rle);
   if (!ok) {
@@ -516,8 +580,7 @@ static void StoreHuffmanTreeOfHuffmanTreeToBitMask(
   // This sequence is tuned from that, but more weighted for lower symbol count,
   // and more spiking histograms.
   static const uint8_t kStorageOrder[CODE_LENGTH_CODES] = {
-    17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
-  };
+      17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
   int i;
   // Throw away trailing zeros:
   int codes_to_store = CODE_LENGTH_CODES;
@@ -549,9 +612,8 @@ static void ClearHuffmanTreeIfOnlyOneSymbol(
 }
 
 static void StoreHuffmanTreeToBitMask(
-    VP8LBitWriter* const bw,
-    const HuffmanTreeToken* const tokens, const int num_tokens,
-    const HuffmanTreeCode* const huffman_code) {
+    VP8LBitWriter* const bw, const HuffmanTreeToken* const tokens,
+    const int num_tokens, const HuffmanTreeCode* const huffman_code) {
   int i;
   for (i = 0; i < num_tokens; ++i) {
     const int ix = tokens[i].code;
@@ -576,8 +638,8 @@ static void StoreFullHuffmanCode(VP8LBitWriter* const bw,
                                  HuffmanTree* const huff_tree,
                                  HuffmanTreeToken* const tokens,
                                  const HuffmanTreeCode* const tree) {
-  uint8_t code_length_bitdepth[CODE_LENGTH_CODES] = { 0 };
-  uint16_t code_length_bitdepth_symbols[CODE_LENGTH_CODES] = { 0 };
+  uint8_t code_length_bitdepth[CODE_LENGTH_CODES] = {0};
+  uint16_t code_length_bitdepth_symbols[CODE_LENGTH_CODES] = {0};
   const int max_tokens = tree->num_symbols;
   int num_tokens;
   HuffmanTreeCode huffman_code;
@@ -588,8 +650,8 @@ static void StoreFullHuffmanCode(VP8LBitWriter* const bw,
   VP8LPutBits(bw, 0, 1);
   num_tokens = VP8LCreateCompressedHuffmanTree(tree, tokens, max_tokens);
   {
-    uint32_t histogram[CODE_LENGTH_CODES] = { 0 };
-    uint8_t buf_rle[CODE_LENGTH_CODES] = { 0 };
+    uint32_t histogram[CODE_LENGTH_CODES] = {0};
+    uint8_t buf_rle[CODE_LENGTH_CODES] = {0};
     int i;
     for (i = 0; i < num_tokens; ++i) {
       ++histogram[tokens[i].code];
@@ -609,7 +671,7 @@ static void StoreFullHuffmanCode(VP8LBitWriter* const bw,
     while (i-- > 0) {
       const int ix = tokens[i].code;
       if (ix == 0 || ix == 17 || ix == 18) {
-        --trimmed_length;   // discount trailing zeros
+        --trimmed_length;  // discount trailing zeros
         trailing_zero_bits += code_length_bitdepth[ix];
         if (ix == 17) {
           trailing_zero_bits += 3;
@@ -625,7 +687,7 @@ static void StoreFullHuffmanCode(VP8LBitWriter* const bw,
     VP8LPutBits(bw, write_trimmed_length, 1);
     if (write_trimmed_length) {
       if (trimmed_length == 2) {
-        VP8LPutBits(bw, 0, 3 + 2);     // nbitpairs=1, trimmed_length=2
+        VP8LPutBits(bw, 0, 3 + 2);  // nbitpairs=1, trimmed_length=2
       } else {
         const int nbits = BitsLog2Floor(trimmed_length - 2);
         const int nbitpairs = nbits / 2 + 1;
@@ -646,7 +708,7 @@ static void StoreHuffmanCode(VP8LBitWriter* const bw,
                              const HuffmanTreeCode* const huffman_code) {
   int i;
   int count = 0;
-  int symbols[2] = { 0, 0 };
+  int symbols[2] = {0, 0};
   const int kMaxBits = 8;
   const int kMaxSymbol = 1 << kMaxBits;
 
@@ -658,7 +720,7 @@ static void StoreHuffmanCode(VP8LBitWriter* const bw,
     }
   }
 
-  if (count == 0) {   // emit minimal tree for empty cases
+  if (count == 0) {  // emit minimal tree for empty cases
     // bits: small tree marker: 1, count-1: 0, large 8-bit code: 0, code: 0
     VP8LPutBits(bw, 0x01, 4);
   } else if (count <= 2 && symbols[0] < kMaxSymbol && symbols[1] < kMaxSymbol) {
@@ -680,30 +742,25 @@ static void StoreHuffmanCode(VP8LBitWriter* const bw,
 }
 
 static WEBP_INLINE void WriteHuffmanCode(VP8LBitWriter* const bw,
-                             const HuffmanTreeCode* const code,
-                             int code_index) {
+                                         const HuffmanTreeCode* const code,
+                                         int code_index) {
   const int depth = code->code_lengths[code_index];
   const int symbol = code->codes[code_index];
   VP8LPutBits(bw, symbol, depth);
 }
 
 static WEBP_INLINE void WriteHuffmanCodeWithExtraBits(
-    VP8LBitWriter* const bw,
-    const HuffmanTreeCode* const code,
-    int code_index,
-    int bits,
-    int n_bits) {
+    VP8LBitWriter* const bw, const HuffmanTreeCode* const code, int code_index,
+    int bits, int n_bits) {
   const int depth = code->code_lengths[code_index];
   const int symbol = code->codes[code_index];
   VP8LPutBits(bw, (bits << depth) | symbol, depth + n_bits);
 }
 
-static int StoreImageToBitMask(VP8LBitWriter* const bw, int width,
-                               int histo_bits,
-                               const VP8LBackwardRefs* const refs,
-                               const uint32_t* histogram_symbols,
-                               const HuffmanTreeCode* const huffman_codes,
-                               const WebPPicture* const pic) {
+WEBP_NODISCARD static int StoreImageToBitMask(
+    VP8LBitWriter* const bw, int width, int histo_bits,
+    const VP8LBackwardRefs* const refs, const uint32_t* histogram_symbols,
+    const HuffmanTreeCode* const huffman_codes, const WebPPicture* const pic) {
   const int histo_xsize = histo_bits ? VP8LSubSampleSize(width, histo_bits) : 1;
   const int tile_mask = (histo_bits == 0) ? 0 : -(1 << histo_bits);
   // x and y trace the position in the image.
@@ -726,7 +783,7 @@ static int StoreImageToBitMask(VP8LBitWriter* const bw, int width,
       codes = huffman_codes + 5 * histogram_ix;
     }
     if (PixOrCopyIsLiteral(v)) {
-      static const uint8_t order[] = { 1, 2, 0, 3 };
+      static const uint8_t order[] = {1, 2, 0, 3};
       int k;
       for (k = 0; k < 4; ++k) {
         const int code = PixOrCopyLiteral(v, order[k]);
@@ -766,13 +823,11 @@ static int StoreImageToBitMask(VP8LBitWriter* const bw, int width,
 
 // Special case of EncodeImageInternal() for cache-bits=0, histo_bits=31.
 // pic and percent are for progress.
-static int EncodeImageNoHuffman(VP8LBitWriter* const bw,
-                                const uint32_t* const argb,
-                                VP8LHashChain* const hash_chain,
-                                VP8LBackwardRefs* const refs_array, int width,
-                                int height, int quality, int low_effort,
-                                const WebPPicture* const pic, int percent_range,
-                                int* const percent) {
+WEBP_NODISCARD static int EncodeImageNoHuffman(
+    VP8LBitWriter* const bw, const uint32_t* const argb,
+    VP8LHashChain* const hash_chain, VP8LBackwardRefs* const refs_array,
+    int width, int height, int quality, int low_effort,
+    const WebPPicture* const pic, int percent_range, int* const percent) {
   int i;
   int max_tokens = 0;
   VP8LBackwardRefs* refs;
@@ -850,7 +905,7 @@ static int EncodeImageNoHuffman(VP8LBitWriter* const bw,
     goto Error;
   }
 
- Error:
+Error:
   WebPSafeFree(tokens);
   WebPSafeFree(huff_tree);
   VP8LFreeHistogramSet(histogram_image);
@@ -859,31 +914,30 @@ static int EncodeImageNoHuffman(VP8LBitWriter* const bw,
 }
 
 // pic and percent are for progress.
-static int EncodeImageInternal(
+WEBP_NODISCARD static int EncodeImageInternal(
     VP8LBitWriter* const bw, const uint32_t* const argb,
     VP8LHashChain* const hash_chain, VP8LBackwardRefs refs_array[4], int width,
-    int height, int quality, int low_effort, const CrunchConfig* const config,
+    int height, int quality, int method, const CrunchConfig* const config,
     int* cache_bits, int histogram_bits_in, size_t init_byte_position,
     int* const hdr_size, int* const data_size, const WebPPicture* const pic,
     int percent_range, int* const percent) {
+  const int low_effort = (method == 0);
   const uint32_t histogram_image_xysize =
       VP8LSubSampleSize(width, histogram_bits_in) *
       VP8LSubSampleSize(height, histogram_bits_in);
   int remaining_percent = percent_range;
   int percent_start = *percent;
   VP8LHistogramSet* histogram_image = NULL;
-  VP8LHistogram* tmp_histo = NULL;
   uint32_t i, histogram_image_size = 0;
   size_t bit_array_size = 0;
-  HuffmanTree* const huff_tree = (HuffmanTree*)WebPSafeMalloc(
-      3ULL * CODE_LENGTH_CODES, sizeof(*huff_tree));
+  HuffmanTree* huff_tree = NULL;
   HuffmanTreeToken* tokens = NULL;
   HuffmanTreeCode* huffman_codes = NULL;
-  uint32_t* const histogram_argb = (uint32_t*)WebPSafeMalloc(
-      histogram_image_xysize, sizeof(*histogram_argb));
+  uint32_t* histogram_argb = NULL;
   int sub_configs_idx;
   int cache_bits_init, write_histogram_image;
-  VP8LBitWriter bw_init = *bw, bw_best;
+  const VP8LBitWriterState bw_init = VP8LBitWriterSaveState(bw);
+  VP8LBitWriter bw_best;
   int hdr_size_tmp;
   VP8LHashChain hash_chain_histogram;  // histogram image hash chain
   size_t bw_size_best = ~(size_t)0;
@@ -892,6 +946,35 @@ static int EncodeImageInternal(
   assert(hdr_size != NULL);
   assert(data_size != NULL);
 
+  if (config->sub_configs_size == 1 &&
+      config->sub_configs[0].lz77 == kLZ77None) {
+    // Fast path for 1-color images (all pixels equal argb[0], no LZ77):
+    // emit color_cache=0, histogram_image=0, 4 single-symbol trees (G, R, B,
+    // A), and an empty distance tree, with 0 image data bits.
+    static const int kChannelShifts[4] = {8, 16, 0, 24};
+    const uint32_t c = argb[0];
+    int ch;
+    VP8LPutBits(bw, 0, 1);  // No color cache.
+    VP8LPutBits(bw, 0, 1);  // No histogram image.
+    for (ch = 0; ch < 4; ++ch) {
+      const uint32_t sym = (c >> kChannelShifts[ch]) & 0xff;
+      if (sym <= 1) {
+        VP8LPutBits(bw, 0x01U | (sym << 3), 4);
+      } else {
+        VP8LPutBits(bw, 0x05U | (sym << 3), 11);
+      }
+    }
+    VP8LPutBits(bw, 0x01U, 4);  // Empty distance tree.
+    if (bw->error) {
+      WebPEncodingSetError(pic, VP8_ENC_ERROR_OUT_OF_MEMORY);
+      return 0;
+    }
+    *cache_bits = 0;
+    *hdr_size = (int)(VP8LBitWriterNumBytes(bw) - init_byte_position);
+    *data_size = 0;
+    return WebPReportProgress(pic, percent_start + remaining_percent, percent);
+  }
+
   memset(&hash_chain_histogram, 0, sizeof(hash_chain_histogram));
   if (!VP8LBitWriterInit(&bw_best, 0)) {
     WebPEncodingSetError(pic, VP8_ENC_ERROR_OUT_OF_MEMORY);
@@ -899,6 +982,10 @@ static int EncodeImageInternal(
   }
 
   // Make sure we can allocate the different objects.
+  huff_tree = (HuffmanTree*)WebPSafeMalloc(3ULL * CODE_LENGTH_CODES,
+                                           sizeof(*huff_tree));
+  histogram_argb = (uint32_t*)WebPSafeMalloc(histogram_image_xysize,
+                                             sizeof(*histogram_argb));
   if (huff_tree == NULL || histogram_argb == NULL ||
       !VP8LHashChainInit(&hash_chain_histogram, histogram_image_xysize)) {
     WebPEncodingSetError(pic, VP8_ENC_ERROR_OUT_OF_MEMORY);
@@ -906,8 +993,8 @@ static int EncodeImageInternal(
   }
 
   percent_range = remaining_percent / 5;
-  if (!VP8LHashChainFill(hash_chain, quality, argb, width, height,
-                         low_effort, pic, percent_range, percent)) {
+  if (!VP8LHashChainFill(hash_chain, quality, argb, width, height, low_effort,
+                         pic, percent_range, percent)) {
     goto Error;
   }
   percent_start += percent_range;
@@ -950,20 +1037,12 @@ static int EncodeImageInternal(
       VP8LBitWriterReset(&bw_init, bw);
 
       // Build histogram image and symbols from backward references.
-      histogram_image =
-          VP8LAllocateHistogramSet(histogram_image_xysize, cache_bits_tmp);
-      tmp_histo = VP8LAllocateHistogram(cache_bits_tmp);
-      if (histogram_image == NULL || tmp_histo == NULL) {
-        WebPEncodingSetError(pic, VP8_ENC_ERROR_OUT_OF_MEMORY);
-        goto Error;
-      }
-
       i_percent_range = i_remaining_percent / 3;
       i_remaining_percent -= i_percent_range;
       if (!VP8LGetHistoImageSymbols(
-              width, height, &refs_array[i_cache], quality, low_effort,
-              histogram_bits, cache_bits_tmp, histogram_image, tmp_histo,
-              histogram_argb, pic, i_percent_range, percent)) {
+              width, height, &refs_array[i_cache], quality, method,
+              histogram_bits, cache_bits_tmp, &histogram_image, histogram_argb,
+              pic, i_percent_range, percent)) {
         goto Error;
       }
       // Create Huffman bit lengths and codes for each histogram image.
@@ -971,9 +1050,6 @@ static int EncodeImageInternal(
       bit_array_size = 5 * histogram_image_size;
       huffman_codes = (HuffmanTreeCode*)WebPSafeCalloc(bit_array_size,
                                                        sizeof(*huffman_codes));
-      // Note: some histogram_image entries may point to tmp_histos[], so the
-      // latter need to outlive the following call to
-      // GetHuffBitLengthsAndCodes().
       if (huffman_codes == NULL ||
           !GetHuffBitLengthsAndCodes(histogram_image, huffman_codes)) {
         WebPEncodingSetError(pic, VP8_ENC_ERROR_OUT_OF_MEMORY);
@@ -982,10 +1058,6 @@ static int EncodeImageInternal(
       // Free combined histograms.
       VP8LFreeHistogramSet(histogram_image);
       histogram_image = NULL;
-
-      // Free scratch histograms.
-      VP8LFreeHistogram(tmp_histo);
-      tmp_histo = NULL;
 
       // Color Cache parameters.
       if (cache_bits_tmp > 0) {
@@ -1072,11 +1144,10 @@ static int EncodeImageInternal(
     goto Error;
   }
 
- Error:
+Error:
   WebPSafeFree(tokens);
   WebPSafeFree(huff_tree);
   VP8LFreeHistogramSet(histogram_image);
-  VP8LFreeHistogram(tmp_histo);
   VP8LHashChainClear(&hash_chain_histogram);
   if (huffman_codes != NULL) {
     WebPSafeFree(huffman_codes->codes);
@@ -1097,11 +1168,10 @@ static void ApplySubtractGreen(VP8LEncoder* const enc, int width, int height,
   VP8LSubtractGreenFromBlueAndRed(enc->argb, width * height);
 }
 
-static int ApplyPredictFilter(VP8LEncoder* const enc, int width, int height,
-                              int quality, int low_effort,
-                              int used_subtract_green, VP8LBitWriter* const bw,
-                              int percent_range, int* const percent,
-                              int* const best_bits) {
+WEBP_NODISCARD static int ApplyPredictFilter(
+    VP8LEncoder* const enc, int width, int height, int quality, int low_effort,
+    int used_subtract_green, VP8LBitWriter* const bw, int percent_range,
+    int* const percent, int* const best_bits) {
   const int near_lossless_strength =
       enc->use_palette ? 100 : enc->config->near_lossless;
   const int max_bits = ClampBits(width, height, enc->predictor_transform_bits,
@@ -1130,10 +1200,10 @@ static int ApplyPredictFilter(VP8LEncoder* const enc, int width, int height,
       percent_range - percent_range / 2, percent);
 }
 
-static int ApplyCrossColorFilter(VP8LEncoder* const enc, int width, int height,
-                                 int quality, int low_effort,
-                                 VP8LBitWriter* const bw, int percent_range,
-                                 int* const percent, int* const best_bits) {
+WEBP_NODISCARD static int ApplyCrossColorFilter(
+    VP8LEncoder* const enc, int width, int height, int quality, int low_effort,
+    VP8LBitWriter* const bw, int percent_range, int* const percent,
+    int* const best_bits) {
   const int min_bits = enc->cross_color_transform_bits;
 
   if (!VP8LColorSpaceTransform(width, height, min_bits, quality, enc->argb,
@@ -1154,19 +1224,20 @@ static int ApplyCrossColorFilter(VP8LEncoder* const enc, int width, int height,
 
 // -----------------------------------------------------------------------------
 
-static int WriteRiffHeader(const WebPPicture* const pic, size_t riff_size,
-                           size_t vp8l_size) {
+WEBP_NODISCARD static int WriteRiffHeader(const WebPPicture* const pic,
+                                          size_t riff_size, size_t vp8l_size) {
   uint8_t riff[RIFF_HEADER_SIZE + CHUNK_HEADER_SIZE + VP8L_SIGNATURE_SIZE] = {
-    'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P',
-    'V', 'P', '8', 'L', 0, 0, 0, 0, VP8L_MAGIC_BYTE,
+      'R', 'I', 'F', 'F', 0,   0,   0,
+      0,   'W', 'E', 'B', 'P', 'V', 'P',
+      '8', 'L', 0,   0,   0,   0,   VP8L_MAGIC_BYTE,
   };
   PutLE32(riff + TAG_SIZE, (uint32_t)riff_size);
   PutLE32(riff + RIFF_HEADER_SIZE + TAG_SIZE, (uint32_t)vp8l_size);
   return pic->writer(riff, sizeof(riff), pic);
 }
 
-static int WriteImageSize(const WebPPicture* const pic,
-                          VP8LBitWriter* const bw) {
+WEBP_NODISCARD static int WriteImageSize(const WebPPicture* const pic,
+                                         VP8LBitWriter* const bw) {
   const int width = pic->width - 1;
   const int height = pic->height - 1;
   assert(width < WEBP_MAX_DIMENSION && height < WEBP_MAX_DIMENSION);
@@ -1176,14 +1247,16 @@ static int WriteImageSize(const WebPPicture* const pic,
   return !bw->error;
 }
 
-static int WriteRealAlphaAndVersion(VP8LBitWriter* const bw, int has_alpha) {
+WEBP_NODISCARD static int WriteRealAlphaAndVersion(VP8LBitWriter* const bw,
+                                                   int has_alpha) {
   VP8LPutBits(bw, has_alpha, 1);
   VP8LPutBits(bw, VP8L_VERSION, VP8L_VERSION_BITS);
   return !bw->error;
 }
 
-static int WriteImage(const WebPPicture* const pic, VP8LBitWriter* const bw,
-                      size_t* const coded_size) {
+WEBP_NODISCARD static int WriteImage(const WebPPicture* const pic,
+                                     VP8LBitWriter* const bw,
+                                     size_t* const coded_size) {
   const uint8_t* const webpll_data = VP8LBitWriterFinish(bw);
   const size_t webpll_size = VP8LBitWriterNumBytes(bw);
   const size_t vp8l_size = VP8L_SIGNATURE_SIZE + webpll_size;
@@ -1201,7 +1274,7 @@ static int WriteImage(const WebPPicture* const pic, VP8LBitWriter* const bw,
   }
 
   if (pad) {
-    const uint8_t pad_byte[1] = { 0 };
+    const uint8_t pad_byte[1] = {0};
     if (!pic->writer(pad_byte, 1, pic)) {
       return WebPEncodingSetError(pic, VP8_ENC_ERROR_BAD_WRITE);
     }
@@ -1223,8 +1296,8 @@ static void ClearTransformBuffer(VP8LEncoder* const enc) {
 // Flags influencing the memory allocated:
 //  enc->transform_bits
 //  enc->use_predict, enc->use_cross_color
-static int AllocateTransformBuffer(VP8LEncoder* const enc, int width,
-                                   int height) {
+WEBP_NODISCARD static int AllocateTransformBuffer(VP8LEncoder* const enc,
+                                                  int width, int height) {
   const uint64_t image_size = (uint64_t)width * height;
   // VP8LResidualImage needs room for 2 scanlines of uint32 pixels with an extra
   // pixel in each, plus 2 regular scanlines of bytes.
@@ -1232,7 +1305,7 @@ static int AllocateTransformBuffer(VP8LEncoder* const enc, int width,
   const uint64_t argb_scratch_size =
       enc->use_predict ? (width + 1) * 2 + (width * 2 + sizeof(uint32_t) - 1) /
                                                sizeof(uint32_t)
-                        : 0;
+                       : 0;
   const uint64_t transform_data_size =
       (enc->use_predict || enc->use_cross_color)
           ? (uint64_t)VP8LSubSampleSize(width, MIN_TRANSFORM_BITS) *
@@ -1264,7 +1337,7 @@ static int AllocateTransformBuffer(VP8LEncoder* const enc, int width,
   return 1;
 }
 
-static int MakeInputImageCopy(VP8LEncoder* const enc) {
+WEBP_NODISCARD static int MakeInputImageCopy(VP8LEncoder* const enc) {
   const WebPPicture* const picture = enc->pic;
   const int width = picture->width;
   const int height = picture->height;
@@ -1324,32 +1397,35 @@ static WEBP_INLINE uint32_t ApplyPaletteHash2(uint32_t color) {
 }
 
 // Use 1 pixel cache for ARGB pixels.
-#define APPLY_PALETTE_FOR(COLOR_INDEX) do {         \
-  uint32_t prev_pix = palette[0];                   \
-  uint32_t prev_idx = 0;                            \
-  for (y = 0; y < height; ++y) {                    \
-    for (x = 0; x < width; ++x) {                   \
-      const uint32_t pix = src[x];                  \
-      if (pix != prev_pix) {                        \
-        prev_idx = COLOR_INDEX;                     \
-        prev_pix = pix;                             \
-      }                                             \
-      tmp_row[x] = (uint8_t)prev_idx;               \
-    }                                               \
-    VP8LBundleColorMap(tmp_row, width, xbits, dst); \
-    src += src_stride;                              \
-    dst += dst_stride;                              \
-  }                                                 \
-} while (0)
+#define APPLY_PALETTE_FOR(COLOR_INDEX)                \
+  do {                                                \
+    uint32_t prev_pix = palette[0];                   \
+    uint32_t prev_idx = 0;                            \
+    for (y = 0; y < height; ++y) {                    \
+      for (x = 0; x < width; ++x) {                   \
+        const uint32_t pix = src[x];                  \
+        if (pix != prev_pix) {                        \
+          prev_idx = COLOR_INDEX;                     \
+          prev_pix = pix;                             \
+        }                                             \
+        tmp_row[x] = (uint8_t)prev_idx;                        \
+      }                                               \
+      VP8LBundleColorMap(tmp_row, width, xbits, dst); \
+      src += src_stride;                              \
+      dst += dst_stride;                              \
+    }                                                 \
+  } while (0)
 
 // Remap argb values in src[] to packed palettes entries in dst[]
 // using 'row' as a temporary buffer of size 'width'.
 // We assume that all src[] values have a corresponding entry in the palette.
 // Note: src[] can be the same as dst[]
-static int ApplyPalette(const uint32_t* src, uint32_t src_stride, uint32_t* dst,
-                        uint32_t dst_stride, const uint32_t* palette,
-                        int palette_size, int width, int height, int xbits,
-                        const WebPPicture* const pic) {
+WEBP_NODISCARD static int ApplyPalette(const uint32_t* src, int src_stride,
+                                       uint32_t* dst, int dst_stride,
+                                       const uint32_t* palette,
+                                       int palette_size, int width, int height,
+                                       int xbits,
+                                       const WebPPicture* const pic) {
   // TODO(skal): this tmp buffer is not needed if VP8LBundleColorMap() can be
   // made to work in-place.
   uint8_t* const tmp_row = (uint8_t*)WebPSafeMalloc(width, sizeof(*tmp_row));
@@ -1365,8 +1441,7 @@ static int ApplyPalette(const uint32_t* src, uint32_t src_stride, uint32_t* dst,
     int i, j;
     uint16_t buffer[PALETTE_INV_SIZE];
     uint32_t (*const hash_functions[])(uint32_t) = {
-        ApplyPaletteHash0, ApplyPaletteHash1, ApplyPaletteHash2
-    };
+        ApplyPaletteHash0, ApplyPaletteHash1, ApplyPaletteHash2};
 
     // Try to find a perfect hash function able to go from a color to an index
     // within 1 << PALETTE_INV_SIZE_BITS in order to build a hash map to go
@@ -1410,7 +1485,7 @@ static int ApplyPalette(const uint32_t* src, uint32_t src_stride, uint32_t* dst,
 #undef APPLY_PALETTE_GREEDY_MAX
 
 // Note: Expects "enc->palette" to be set properly.
-static int MapImageFromPalette(VP8LEncoder* const enc) {
+WEBP_NODISCARD static int MapImageFromPalette(VP8LEncoder* const enc) {
   const WebPPicture* const pic = enc->pic;
   const int width = pic->width;
   const int height = pic->height;
@@ -1429,9 +1504,8 @@ static int MapImageFromPalette(VP8LEncoder* const enc) {
   if (!AllocateTransformBuffer(enc, VP8LSubSampleSize(width, xbits), height)) {
     return 0;
   }
-  if (!ApplyPalette(pic->argb, pic->argb_stride, enc->argb,
-                    enc->current_width, palette, palette_size, width, height,
-                    xbits, pic)) {
+  if (!ApplyPalette(pic->argb, pic->argb_stride, enc->argb, enc->current_width,
+                    palette, palette_size, width, height, xbits, pic)) {
     return 0;
   }
   enc->argb_content = kEncoderPalette;
@@ -1439,9 +1513,9 @@ static int MapImageFromPalette(VP8LEncoder* const enc) {
 }
 
 // Save palette[] to bitstream.
-static int EncodePalette(VP8LBitWriter* const bw, int low_effort,
-                         VP8LEncoder* const enc, int percent_range,
-                         int* const percent) {
+WEBP_NODISCARD static int EncodePalette(VP8LBitWriter* const bw, int low_effort,
+                                        VP8LEncoder* const enc,
+                                        int percent_range, int* const percent) {
   int i;
   uint32_t tmp_palette[MAX_PALETTE_SIZE];
   const int palette_size = enc->palette_size;
@@ -1461,16 +1535,16 @@ static int EncodePalette(VP8LBitWriter* const bw, int low_effort,
     tmp_palette[i] = VP8LSubPixels(palette[i], palette[i - 1]);
   }
   tmp_palette[0] = palette[0];
-  return EncodeImageNoHuffman(
-      bw, tmp_palette, &enc->hash_chain, &enc->refs[0], encoded_palette_size,
-      1, /*quality=*/20, low_effort, enc->pic, percent_range, percent);
+  return EncodeImageNoHuffman(bw, tmp_palette, &enc->hash_chain, &enc->refs[0],
+                              encoded_palette_size, 1, /*quality=*/20,
+                              low_effort, enc->pic, percent_range, percent);
 }
 
 // -----------------------------------------------------------------------------
 // VP8LEncoder
 
-static VP8LEncoder* VP8LEncoderNew(const WebPConfig* const config,
-                                   const WebPPicture* const picture) {
+WEBP_NODISCARD static VP8LEncoder* VP8LEncoderNew(
+    const WebPConfig* const config, const WebPPicture* const picture) {
   VP8LEncoder* const enc = (VP8LEncoder*)WebPSafeCalloc(1ULL, sizeof(*enc));
   if (enc == NULL) {
     WebPEncodingSetError(picture, VP8_ENC_ERROR_OUT_OF_MEMORY);
@@ -1505,11 +1579,11 @@ typedef struct {
   VP8LEncoder* enc;
   CrunchConfig crunch_configs[CRUNCH_CONFIGS_MAX];
   int num_crunch_configs;
-  int red_and_blue_always_zero;
+  int red_and_blue_transformed_always_zero;
   WebPAuxStats* stats;
 } StreamEncodeContext;
 
-static int EncodeStreamHook(void* input, void* data2) {
+WEBP_NODISCARD static int EncodeStreamHook(void* input, void* data2) {
   StreamEncodeContext* const params = (StreamEncodeContext*)input;
   const WebPConfig* const config = params->config;
   const WebPPicture* const picture = params->picture;
@@ -1517,7 +1591,8 @@ static int EncodeStreamHook(void* input, void* data2) {
   VP8LEncoder* const enc = params->enc;
   const CrunchConfig* const crunch_configs = params->crunch_configs;
   const int num_crunch_configs = params->num_crunch_configs;
-  const int red_and_blue_always_zero = params->red_and_blue_always_zero;
+  const int red_and_blue_transformed_always_zero =
+      params->red_and_blue_transformed_always_zero;
 #if !defined(WEBP_DISABLE_STATS)
   WebPAuxStats* const stats = params->stats;
 #endif
@@ -1536,7 +1611,10 @@ static int EncodeStreamHook(void* input, void* data2) {
   int data_size = 0;
   int idx;
   size_t best_size = ~(size_t)0;
-  VP8LBitWriter bw_init = *bw, bw_best;
+  const VP8LBitWriterState bw_init = VP8LBitWriterSaveState(bw);
+  VP8LBitWriter bw_best;
+  uint32_t tested_palettes[kPaletteSortingNum][MAX_PALETTE_SIZE];
+  int num_tested_palettes = 0;
   (void)data2;
 
   if (!VP8LBitWriterInit(&bw_best, 0) ||
@@ -1560,7 +1638,8 @@ static int EncodeStreamHook(void* input, void* data2) {
     if (low_effort || enc->use_palette) {
       enc->use_cross_color = 0;
     } else {
-      enc->use_cross_color = red_and_blue_always_zero ? 0 : enc->use_predict;
+      enc->use_cross_color =
+          red_and_blue_transformed_always_zero ? 0 : enc->use_predict;
     }
     // Reset any parameter in the encoder that is set in the previous iteration.
     enc->cache_bits = 0;
@@ -1569,8 +1648,8 @@ static int EncodeStreamHook(void* input, void* data2) {
 
 #if (WEBP_NEAR_LOSSLESS == 1)
     // Apply near-lossless preprocessing.
-    use_near_lossless = (config->near_lossless < 100) && !enc->use_palette &&
-                        !enc->use_predict;
+    use_near_lossless =
+        (config->near_lossless < 100) && !enc->use_palette && !enc->use_predict;
     if (use_near_lossless) {
       if (!AllocateTransformBuffer(enc, width, height)) goto Error;
       if ((enc->argb_content != kEncoderNearLossless) &&
@@ -1588,12 +1667,33 @@ static int EncodeStreamHook(void* input, void* data2) {
 
     // Encode palette
     if (enc->use_palette) {
+      int p, is_duplicate = 0;
+      const size_t palette_bytes = enc->palette_size * sizeof(*enc->palette);
       if (!PaletteSort(crunch_configs[idx].palette_sorting_type, enc->pic,
-                       enc->palette_sorted, enc->palette_size,
-                       enc->palette)) {
+                       enc->palette_sorted, enc->palette_size, enc->palette)) {
         WebPEncodingSetError(enc->pic, VP8_ENC_ERROR_OUT_OF_MEMORY);
         goto Error;
       }
+      if (idx == 0 || crunch_configs[idx].entropy_idx !=
+                          crunch_configs[idx - 1].entropy_idx) {
+        num_tested_palettes = 0;
+      }
+      for (p = 0; p < num_tested_palettes; ++p) {
+        if (memcmp(tested_palettes[p], enc->palette, palette_bytes) == 0) {
+          is_duplicate = 1;
+          break;
+        }
+      }
+      if (is_duplicate) {
+        if (!WebPReportProgress(picture, percent + remaining_percent,
+                                &percent)) {
+          goto Error;
+        }
+        continue;
+      }
+      assert(num_tested_palettes < kPaletteSortingNum);
+      memcpy(tested_palettes[num_tested_palettes], enc->palette, palette_bytes);
+      ++num_tested_palettes;
       percent_range = remaining_percent / 4;
       if (!EncodePalette(bw, low_effort, enc, percent_range, &percent)) {
         goto Error;
@@ -1646,7 +1746,7 @@ static int EncodeStreamHook(void* input, void* data2) {
     // Encode and write the transformed image.
     if (!EncodeImageInternal(
             bw, enc->argb, &enc->hash_chain, enc->refs, enc->current_width,
-            height, quality, low_effort, &crunch_configs[idx],
+            height, quality, config->method, &crunch_configs[idx],
             &enc->cache_bits, enc->histo_bits, byte_position, &hdr_size,
             &data_size, picture, remaining_percent, &percent)) {
       goto Error;
@@ -1681,7 +1781,7 @@ static int EncodeStreamHook(void* input, void* data2) {
   }
   VP8LBitWriterSwap(&bw_best, bw);
 
- Error:
+Error:
   VP8LBitWriterWipeOut(&bw_best);
   // The hook should return false in case of error.
   return (params->picture->error_code == VP8_ENC_OK);
@@ -1695,7 +1795,7 @@ int VP8LEncodeStream(const WebPConfig* const config,
   CrunchConfig crunch_configs[CRUNCH_CONFIGS_MAX];
   int num_crunch_configs_main, num_crunch_configs_side = 0;
   int idx;
-  int red_and_blue_always_zero = 0;
+  int red_and_blue_transformed_always_zero = 0;
   WebPWorker worker_main, worker_side;
   StreamEncodeContext params_main, params_side;
   // The main thread uses picture->stats, the side thread uses stats_side.
@@ -1717,7 +1817,7 @@ int VP8LEncodeStream(const WebPConfig* const config,
 
   // Analyze image (entropy, num_palettes etc)
   if (!EncoderAnalyze(enc_main, crunch_configs, &num_crunch_configs_main,
-                      &red_and_blue_always_zero) ||
+                      &red_and_blue_transformed_always_zero) ||
       !EncoderInit(enc_main)) {
     WebPEncodingSetError(picture, VP8_ENC_ERROR_OUT_OF_MEMORY);
     goto Error;
@@ -1748,7 +1848,8 @@ int VP8LEncodeStream(const WebPConfig* const config,
       StreamEncodeContext* const param =
           (idx == 0) ? &params_main : &params_side;
       param->config = config;
-      param->red_and_blue_always_zero = red_and_blue_always_zero;
+      param->red_and_blue_transformed_always_zero =
+          red_and_blue_transformed_always_zero;
       if (idx == 0) {
         param->picture = picture;
         param->stats = picture->stats;
@@ -1777,13 +1878,11 @@ int VP8LEncodeStream(const WebPConfig* const config,
         }
         // Copy the values that were computed for the main encoder.
         enc_side->histo_bits = enc_main->histo_bits;
-        enc_side->predictor_transform_bits =
-            enc_main->predictor_transform_bits;
+        enc_side->predictor_transform_bits = enc_main->predictor_transform_bits;
         enc_side->cross_color_transform_bits =
             enc_main->cross_color_transform_bits;
         enc_side->palette_size = enc_main->palette_size;
-        memcpy(enc_side->palette, enc_main->palette,
-               sizeof(enc_main->palette));
+        memcpy(enc_side->palette, enc_main->palette, sizeof(enc_main->palette));
         memcpy(enc_side->palette_sorted, enc_main->palette_sorted,
                sizeof(enc_main->palette_sorted));
         param->enc = enc_side;
@@ -1836,7 +1935,7 @@ int VP8LEncodeStream(const WebPConfig* const config,
     }
   }
 
- Error:
+Error:
   VP8LBitWriterWipeOut(&bw_side);
   VP8LEncoderDelete(enc_main);
   VP8LEncoderDelete(enc_side);
@@ -1865,15 +1964,15 @@ int VP8LEncodeImage(const WebPConfig* const config,
   height = picture->height;
   // Initialize BitWriter with size corresponding to 16 bpp to photo images and
   // 8 bpp for graphical images.
-  initial_size = (config->image_hint == WEBP_HINT_GRAPH) ?
-      width * height : width * height * 2;
+  initial_size = (config->image_hint == WEBP_HINT_GRAPH) ? width * height
+                                                         : width * height * 2;
   if (!VP8LBitWriterInit(&bw, initial_size)) {
     WebPEncodingSetError(picture, VP8_ENC_ERROR_OUT_OF_MEMORY);
     goto Error;
   }
 
   if (!WebPReportProgress(picture, 1, &percent)) {
- UserAbort:
+  UserAbort:
     WebPEncodingSetError(picture, VP8_ENC_ERROR_USER_ABORT);
     goto Error;
   }
@@ -1927,7 +2026,7 @@ int VP8LEncodeImage(const WebPConfig* const config,
     memset(picture->extra_info, 0, mb_w * mb_h * sizeof(*picture->extra_info));
   }
 
- Error:
+Error:
   if (bw.error) {
     WebPEncodingSetError(picture, VP8_ENC_ERROR_OUT_OF_MEMORY);
   }

@@ -14,10 +14,9 @@
 #include "src/dsp/dsp.h"
 
 #if defined(WEBP_USE_AVX2)
+#include <assert.h>
 #include <emmintrin.h>
 #include <immintrin.h>
-
-#include <assert.h>
 #include <stddef.h>
 
 #include "src/dsp/cpu.h"
@@ -101,7 +100,7 @@ static void CollectColorBlueTransforms_AVX2(const uint32_t* WEBP_RESTRICT argb,
     int y, i;
     for (y = 0; y < tile_height; ++y) {
       uint8_t values[32];
-      const uint32_t* const src = argb + y * stride;
+      const uint32_t* const src = argb + (ptrdiff_t)y * stride;
       const __m256i A1 = _mm256_loadu_si256((const __m256i*)src);
       const __m256i B1 = _mm256_shuffle_epi8(A1, perm);
       const __m256i C1 = _mm256_mulhi_epi16(B1, mult);
@@ -142,7 +141,7 @@ static void CollectColorRedTransforms_AVX2(const uint32_t* WEBP_RESTRICT argb,
     int y, i;
     for (y = 0; y < tile_height; ++y) {
       uint8_t values[32];
-      const uint32_t* const src = argb + y * stride;
+      const uint32_t* const src = argb + (ptrdiff_t)y * stride;
       const __m256i A1 = _mm256_loadu_si256((const __m256i*)src);
       const __m256i B1 = _mm256_and_si256(A1, mask_g);
       const __m256i C1 = _mm256_madd_epi16(B1, mult);
@@ -329,9 +328,51 @@ static uint64_t CombinedShannonEntropy_AVX2(const uint32_t X[256],
 
 #else
 
-#define DONT_USE_COMBINED_SHANNON_ENTROPY_SSE2_FUNC   // won't be faster
+#define DONT_USE_COMBINED_SHANNON_ENTROPY_SSE2_FUNC  // won't be faster
 
 #endif
+
+//------------------------------------------------------------------------------
+
+static void GetCombinedEntropyUnrefined_AVX2(
+    const uint32_t X[], const uint32_t Y[], int length,
+    VP8LBitEntropy* WEBP_RESTRICT const bit_entropy,
+    uint32_t* WEBP_RESTRICT const zero_bits) {
+  int i;
+  int prev_nz = -1;
+  uint32_t zbits = 0;
+  uint32_t sum = 0;
+  int nonzeros = 0;
+  uint32_t max_val = 0;
+  uint32_t nonzero_code = 0;
+  uint64_t entropy = 0;
+  const __m256i zero = _mm256_setzero_si256();
+
+  for (i = 0; i + 8 <= length; i += 8) {
+    const __m256i x = _mm256_loadu_si256((const __m256i*)&X[i]);
+    const __m256i y = _mm256_loadu_si256((const __m256i*)&Y[i]);
+    // 8-bit mask where bit k is 1 iff (X[i + k] | Y[i + k]) != 0.
+    int mask = _mm256_movemask_ps(_mm256_castsi256_ps(
+                   _mm256_cmpeq_epi32(_mm256_or_si256(x, y), zero))) ^
+               0xff;
+    while (mask != 0) {
+      const int idx = i + BitsCtz((uint32_t)mask);
+      const uint32_t xy = X[idx] + Y[idx];
+      VP8L_VISIT_NONZERO(idx, xy);
+      mask &= mask - 1;
+    }
+  }
+  for (; i < length; ++i) {
+    const uint32_t xy = X[i] + Y[i];
+    if (xy != 0) VP8L_VISIT_NONZERO(i, xy);
+  }
+  bit_entropy->sum = sum;
+  bit_entropy->nonzeros = nonzeros;
+  bit_entropy->max_val = max_val;
+  bit_entropy->nonzero_code = nonzero_code;
+  bit_entropy->entropy = VP8LFastSLog2(sum) - entropy;
+  *zero_bits = zbits;
+}
 
 //------------------------------------------------------------------------------
 
@@ -512,10 +553,10 @@ static void PredictorSub0_AVX2(const uint32_t* in, const uint32_t* upper,
     }                                                                        \
   }
 
-GENERATE_PREDICTOR_1(1, in[i - 1])       // Predictor1: L
-GENERATE_PREDICTOR_1(2, upper[i])        // Predictor2: T
-GENERATE_PREDICTOR_1(3, upper[i + 1])    // Predictor3: TR
-GENERATE_PREDICTOR_1(4, upper[i - 1])    // Predictor4: TL
+GENERATE_PREDICTOR_1(1, in[i - 1])     // Predictor1: L
+GENERATE_PREDICTOR_1(2, upper[i])      // Predictor2: T
+GENERATE_PREDICTOR_1(3, upper[i + 1])  // Predictor3: TR
+GENERATE_PREDICTOR_1(4, upper[i - 1])  // Predictor4: TL
 #undef GENERATE_PREDICTOR_1
 
 // Predictor5: avg2(avg2(L, TR), T)
@@ -557,10 +598,10 @@ static void PredictorSub5_AVX2(const uint32_t* in, const uint32_t* upper,
     }                                                                         \
   }
 
-GENERATE_PREDICTOR_2(6, in[i - 1], upper[i - 1])   // Predictor6: avg(L, TL)
-GENERATE_PREDICTOR_2(7, in[i - 1], upper[i])       // Predictor7: avg(L, T)
-GENERATE_PREDICTOR_2(8, upper[i - 1], upper[i])    // Predictor8: avg(TL, T)
-GENERATE_PREDICTOR_2(9, upper[i], upper[i + 1])    // Predictor9: average(T, TR)
+GENERATE_PREDICTOR_2(6, in[i - 1], upper[i - 1])  // Predictor6: avg(L, TL)
+GENERATE_PREDICTOR_2(7, in[i - 1], upper[i])      // Predictor7: avg(L, T)
+GENERATE_PREDICTOR_2(8, upper[i - 1], upper[i])   // Predictor8: avg(TL, T)
+GENERATE_PREDICTOR_2(9, upper[i], upper[i + 1])   // Predictor9: average(T, TR)
 #undef GENERATE_PREDICTOR_2
 
 // Predictor10: avg(avg(L,TL), avg(T, TR)).
@@ -708,6 +749,7 @@ WEBP_TSAN_IGNORE_FUNCTION void VP8LEncDspInitAVX2(void) {
   VP8LAddVector = AddVector_AVX2;
   VP8LAddVectorEq = AddVectorEq_AVX2;
   VP8LCombinedShannonEntropy = CombinedShannonEntropy_AVX2;
+  VP8LGetCombinedEntropyUnrefined = GetCombinedEntropyUnrefined_AVX2;
   VP8LVectorMismatch = VectorMismatch_AVX2;
   VP8LBundleColorMap = BundleColorMap_AVX2;
 
