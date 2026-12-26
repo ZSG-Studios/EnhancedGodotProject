@@ -5,15 +5,122 @@ observed metadata and binds the exact normalized bytes to a trusted identity.
 """
 
 from hashlib import sha256
+from types import MappingProxyType
 
 from n0_comparison import REPOSITORIES, json_object, valid_digest
-from world_receipt_contracts import EXACT_CONTRACT_VERSION, REVIEWED_CONTRACTS
+from world_receipt_contracts import EXACT_CONTRACT_VERSION, WorldReceiptContract
+from world_receipt_contracts import REVIEWED_CONTRACTS as PRIOR_REVIEWED_CONTRACTS
 
 
 PROFILE = "linux-x86_64-debug"
 STAGES = ("configure", "discovery", "metadata", "build", "run", "imports")
 IMPORTS = {"libstdc++.so.6", "libm.so.6", "libgcc_s.so.1", "libc.so.6"}
 COMPILE_FLAGS = {"-std=c++23", "-fexceptions", "-pthread"}
+
+_COMPACT_WORLD_PIN = (
+    "5630242f38d7153ce6eceb4f0e9994ac9d975a66",
+    "047cee6f67fe80593cbcee40d75b192a3ecc3c26",
+    "e1002b81cb30532a1c82578c95a908f4df1e7415",
+)
+_COMPACT_WORLD_IMPORTS = frozenset({"libc.so.6", "libgcc_s.so.1", "libm.so.6", "libstdc++.so.6"})
+
+# W289 supplies three source and output expectations. T294 separately supplies
+# transition after W289 stopped before configure; it is not a W289 result.
+# Catalog membership alone cannot verify a receipt. The caller must supply trusted
+# normalized bytes and an identity matching the expected tuple and byte digest.
+REVIEWED_CONTRACTS = MappingProxyType({
+    **PRIOR_REVIEWED_CONTRACTS,
+    ("egp-world-record", PROFILE, _COMPACT_WORLD_PIN): WorldReceiptContract(
+        compile_sources=frozenset({
+            "egp-engine/core/egp_world/world.cpp",
+            "egp-engine/core/egp_world/scheduler.cpp",
+            "egp-engine/core/egp_world/documents.cpp",
+            "egp-engine/core/egp_world/document_history.cpp",
+            "egp-engine/core/egp_world/field_migration.cpp",
+            "egp-engine/core/egp_world/document_migration.cpp",
+            "egp-engine/core/egp_world/scene_operations.cpp",
+            "egp-engine/core/egp_world/inspector.cpp",
+            "egp-engine/core/egp_world/authoring_json_writer.cpp",
+            "egp-validation/tests/native_world/authoring_record.cpp",
+        }),
+        stdout_lines=(
+            "native_world_record: authoring_record: PASS",
+            "native_world_record: authoring_json_writer: PASS",
+        ),
+        imports=_COMPACT_WORLD_IMPORTS,
+    ),
+    ("egp-world-editor-input", PROFILE, _COMPACT_WORLD_PIN): WorldReceiptContract(
+        compile_sources=frozenset({
+            "egp-engine/core/egp_world/world.cpp",
+            "egp-engine/core/egp_world/documents.cpp",
+            "egp-engine/core/egp_world/document_history.cpp",
+            "egp-engine/core/egp_world/field_migration.cpp",
+            "egp-engine/core/egp_world/document_migration.cpp",
+            "egp-engine/core/egp_world/play_session.cpp",
+            "egp-engine/core/egp_world/inspector.cpp",
+            "egp-engine/core/egp_world/hierarchy.cpp",
+            "egp-engine/core/egp_world/manipulation.cpp",
+            "egp-engine/core/egp_world/query.cpp",
+            "egp-engine/core/egp_world/change_set.cpp",
+            "egp-engine/core/egp_world/transform.cpp",
+            "egp-engine/core/egp_world/presentation.cpp",
+            "egp-engine/core/egp_world/viewport_selection.cpp",
+            "egp-engine/core/egp_world/viewport_controller.cpp",
+            "egp-engine/core/egp_world/editor_session.cpp",
+            "egp-engine/core/egp_world/multi_edit.cpp",
+            "egp-validation/tests/native_world/editor_input.cpp",
+        }),
+        stdout_lines=(
+            "native_world_editor_input: editor_session: PASS",
+            "native_world_editor_input: manipulation: PASS",
+            "native_world_editor_input: viewport_controller: PASS",
+            "native_world_editor_input: frame_delivery: PASS",
+            "native_world_editor_input: multi_edit: PASS",
+        ),
+        imports=_COMPACT_WORLD_IMPORTS,
+    ),
+    ("egp-world-transition", PROFILE, _COMPACT_WORLD_PIN): WorldReceiptContract(
+        compile_sources=frozenset({
+            "egp-engine/core/egp_world/world.cpp",
+            "egp-engine/core/egp_world/scheduler.cpp",
+            "egp-engine/core/egp_world/fixed_step.cpp",
+            "egp-engine/core/egp_world/system_graph.cpp",
+            "egp-engine/core/egp_world/tick_schedule.cpp",
+            "egp-engine/core/egp_world/world_runtime.cpp",
+            "egp-engine/core/egp_world/lifecycle.cpp",
+            "egp-engine/core/egp_world/type_registry.cpp",
+            "egp-engine/core/egp_world/component_store.cpp",
+            "egp-engine/core/egp_world/documents.cpp",
+            "egp-engine/core/egp_world/cell_lifecycle.cpp",
+            "egp-engine/core/egp_world/level_transition.cpp",
+            "egp-engine/core/egp_world/checkpoint.cpp",
+            "egp-engine/core/egp_world/tag_snapshot.cpp",
+            "egp-engine/core/egp_world/sparse_tags.cpp",
+            "egp-engine/core/egp_world/component_snapshot.cpp",
+            "egp-engine/core/egp_world/runtime_restore.cpp",
+            "egp-validation/tests/native_world/transition.cpp",
+        }),
+        stdout_lines=(
+            "native_world_transition: level_handoff: PASS",
+            "native_world_transition: clock_handoff: PASS",
+            "native_world_transition: shutdown: PASS",
+            "native_world_transition: reservation: PASS",
+            "native_world_transition: restored_transfer: PASS",
+        ),
+        imports=_COMPACT_WORLD_IMPORTS,
+    ),
+    ("egp-world-scene-roles", PROFILE, _COMPACT_WORLD_PIN): WorldReceiptContract(
+        compile_sources=frozenset({
+            "egp-engine/core/egp_world/world.cpp",
+            "egp-engine/core/egp_world/scheduler.cpp",
+            "egp-engine/core/egp_world/documents.cpp",
+            "egp-validation/tests/native_world/scene_roles.cpp",
+        }),
+        stdout_lines=("native_world_scene_roles: scene_role: PASS",),
+        imports=_COMPACT_WORLD_IMPORTS,
+    ),
+})
+
 BASE = ("world.cpp", "scheduler.cpp")
 EXTENDED = (*BASE, "type_registry.cpp", "query.cpp", "lifecycle.cpp")
 SYSTEMS = (
@@ -199,7 +306,8 @@ def compare_target(target, revisions, receipt_bytes, identity, *,
 
     Call for each required target and require fresh for each exact-tuple proof.
     Reuse approval applies only to this target and this profile in the legacy route.
-    An explicit version requires a reviewed contract and a fresh exact tuple.
+    An explicit version selects reviewed expectations for the exact source tuple.
+    It reports a verified receipt only after the supplied identity and evidence checks pass.
     """
     if not isinstance(target, str) or not valid_revisions(revisions):
         return failure("invalid_expectation")
