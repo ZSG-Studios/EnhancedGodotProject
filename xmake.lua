@@ -17,6 +17,8 @@ if os.getenv("EGP_NATIVE_WORLD_ONLY") == "1" then
     includes("egp-tools/xmake/native_world_extended.lua")
     includes("egp-tools/xmake/native_world_systems.lua")
     includes("egp-tools/xmake/native_world_runtime.lua")
+    includes("egp-tools/xmake/native_world_session.lua")
+    includes("egp-tools/xmake/native_world_dedicated.lua")
     return
 end
 

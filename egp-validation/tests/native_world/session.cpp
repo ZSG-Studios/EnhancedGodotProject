@@ -1,0 +1,35 @@
+#include "standalone_cases.h"
+#include "tick_cases.h"
+#include "checkpoint_cases.h"
+#include "frame_cases.h"
+#include "play_cases.h"
+
+#include <cstdlib>
+#include <iostream>
+
+namespace {
+
+bool run_suite(const char *name, bool (*run_cases)()) {
+	try {
+		const bool passed = run_cases();
+		std::cout << "native_world_session: " << name << ": " << (passed ? "PASS" : "FAIL") << '\n';
+		return passed;
+	} catch (...) {
+		std::cout << "native_world_session: " << name << ": FAIL (unexpected exception)\n";
+		return false;
+	}
+}
+
+} // namespace
+
+int main() {
+	const bool standalone_passed = run_suite("standalone", ::run_standalone_cases);
+	const bool tick_passed = run_suite("tick", ::run_tick_cases);
+	const bool checkpoint_passed = run_suite("checkpoint", ::run_checkpoint_cases);
+	const bool frame_passed = run_suite("frame", ::run_frame_cases);
+	const bool play_passed = run_suite("play", ::run_play_cases);
+
+	return standalone_passed && tick_passed && checkpoint_passed && frame_passed && play_passed
+			? EXIT_SUCCESS
+			: EXIT_FAILURE;
+}
