@@ -712,7 +712,7 @@
       "id": "engine-harfbuzz",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/harfbuzz",
-      "source_sha256": "d9125f156dbd0411b21302a9f1bd8827bdadf76fd532350eb2448f3d8a561e6d",
+      "source_sha256": "cd3793c56fbd25b5fe5fa40ee382767b1c36c90b02c7ca8b24f931c6c5359480",
       "file_count": 436,
       "declared_upstream": [
         "https://github.com/harfbuzz/harfbuzz"
@@ -745,7 +745,7 @@
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0006-msvc-warning-set.patch",
-          "sha256": "91fa39289e4d6aa11d67ed51187689aea50de776a43a0ef9939a87b05a7e36cd"
+          "sha256": "477237c2468c1fd59141586ffab658e76d31f2d7901c070deab05d5435d5c50b"
         },
         {
           "path": "egp-engine/thirdparty/harfbuzz/patches/0008-kerx-unattached-mark-offsets.patch",
