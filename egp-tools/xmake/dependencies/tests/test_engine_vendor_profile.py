@@ -34,8 +34,8 @@ function main(workspace, helper_root, engine_root, receipt)
             for _,file in ipairs(groups["basis-universal"].files) do
                 if file:gsub("\\","/"):find("/encoder/",1,true) then encoders=encoders+1 end
             end
-            assert(encoders==(editor and 20 or 0),plat.."/"..profile..": unexpected Basis encoder count "..encoders)
-            assert(#groups["basis-universal"].files==(editor and 21 or 1),"Basis transcoder missing or extra template sources")
+            assert(encoders==(editor and 28 or 0),plat.."/"..profile..": unexpected Basis encoder count "..encoders)
+            assert(#groups["basis-universal"].files==(editor and 29 or 1),"Basis transcoder missing or extra template sources")
             assert(table.contains(groups.astcenc.defines,"ASTCENC_DECOMPRESS_ONLY")==not editor,"ASTC profile mode mismatch")
             assert(table.contains(groups.libktx.defines,"MINIZ_HEADER_FILE_ONLY")==editor,"libktx editor option mismatch")
             assert(not table.contains(groups.libktx.defines,"LIBKTX"),"Vulkan profile fell back to non-Vulkan libktx options")
