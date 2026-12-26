@@ -7,6 +7,18 @@ namespace egp {
 FixedStep::FixedStep(Count duration, Count max_ticks_per_batch) :
 		step(duration), limit(max_ticks_per_batch) {}
 
+std::unique_ptr<FixedStep> FixedStep::from_completed(Count duration, Count max_ticks_per_batch, Count tick) {
+	if (!duration || !max_ticks_per_batch) {
+		return nullptr;
+	}
+	// Tick identity is already in step units. Never form tick * duration.
+	auto clock = std::make_unique<FixedStep>(duration, max_ticks_per_batch);
+	clock->scheduled_count = tick;
+	clock->begun_count = tick;
+	clock->completed_count = tick;
+	return clock;
+}
+
 bool FixedStep::advance(Count elapsed) {
 	if (!valid() || begun_count != completed_count) {
 		return false;

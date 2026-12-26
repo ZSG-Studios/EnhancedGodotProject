@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 
 namespace egp {
 
@@ -13,6 +14,10 @@ public:
 	FixedStep(Count duration, Count max_ticks_per_batch);
 	FixedStep(const FixedStep &) = delete;
 	FixedStep &operator=(const FixedStep &) = delete;
+
+	// New clock at a completed barrier. No debt, fraction, pause or open
+	// batch crosses epochs. The maximum tick is valid but has no successor.
+	[[nodiscard]] static std::unique_ptr<FixedStep> from_completed(Count duration, Count max_ticks_per_batch, Count tick);
 
 	bool valid() const { return step != 0 && limit != 0; }
 	Count duration() const { return step; }

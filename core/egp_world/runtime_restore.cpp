@@ -1,0 +1,92 @@
+#include "runtime_restore.h"
+
+#include <utility>
+
+namespace egp {
+
+std::unique_ptr<RestoredRuntime> RestoredRuntime::from_checkpoint(TypeRegistry &registry,
+		const WorldCheckpoint &saved, FixedStep::Count duration, FixedStep::Count max_ticks_per_batch,
+		std::size_t workers, std::vector<TickSystem> systems) {
+	auto clock = FixedStep::from_completed(duration, max_ticks_per_batch, saved.tick);
+	return create(registry, saved, clock, workers, std::move(systems));
+}
+
+std::unique_ptr<RestoredRuntime> RestoredRuntime::create(TypeRegistry &registry,
+		const WorldCheckpoint &saved, std::unique_ptr<FixedStep> &clock,
+		std::size_t workers, std::vector<TickSystem> systems) {
+	if (!registry.frozen() || !clock || !clock->valid() || clock->begun() != clock->completed() ||
+			clock->completed() != saved.tick || !workers || systems.size() > SystemGraph::max_systems) {
+		return nullptr;
+	}
+
+	std::unique_ptr<RestoredRuntime> runtime(new RestoredRuntime(registry));
+	if (!runtime->scene.restore(saved, clock->completed())) {
+		return nullptr;
+	}
+
+	std::vector<SystemDeclaration> declarations;
+	declarations.reserve(systems.size());
+	const FixedStep *source = clock.get();
+	for (auto &system : systems) {
+		if (!system.produce) {
+			return nullptr;
+		}
+		// begin_tick precedes worker publication. No clock writes occur
+		// until all stages have joined. Moving the owner keeps its address.
+		auto produce = [source, callback = std::move(system.produce)](const Snapshot &view) {
+			return callback(TickInput{ source->begun(), source->duration(), view });
+		};
+		declarations.push_back({
+				{ system.phase, system.producer, std::move(produce) },
+				std::move(system.reads),
+				std::move(system.writes),
+				std::move(system.after),
+		});
+	}
+	runtime->graph = std::make_unique<SystemGraph>(registry, std::move(declarations));
+	if (runtime->graph->status() != GraphStatus::Ready) {
+		return nullptr;
+	}
+	runtime->pool = std::make_unique<Scheduler>(workers);
+	if (runtime->pool->started() != workers || runtime->pool->joined() != 0) {
+		return nullptr;
+	}
+	runtime->timer = std::move(clock);
+	return runtime;
+}
+
+std::optional<WorldCheckpoint> RestoredRuntime::capture() const {
+	if (!running() || timer->begun() != timer->completed()) {
+		return std::nullopt;
+	}
+	return scene.capture(timer->completed());
+}
+
+bool RestoredRuntime::advance(FixedStep::Count elapsed) {
+	if (!running() || !timer->advance(elapsed)) {
+		return false;
+	}
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+	try {
+#endif
+		while (const auto tick = timer->begin_tick()) {
+			if (!graph->run(scene.world(), *pool)) {
+				pool.reset();
+				return false;
+			}
+			scene.components().prune_stale();
+			if (!timer->complete_tick(tick)) {
+				pool.reset();
+				return false;
+			}
+		}
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+	} catch (...) {
+		pool.reset();
+		return false;
+	}
+#endif
+	return true;
+}
+
+} // namespace egp
