@@ -1705,8 +1705,8 @@
       "id": "engine-tinyexr",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/tinyexr",
-      "source_sha256": "c3edcf2c06f7653c7bfeef606b839c535d2b82e9d984580a7cc2b4f666109ea0",
-      "file_count": 134,
+      "source_sha256": "7c9d21179aa348ebda1f626673a7ec5b8f325da1f64cc77193b4f0f3094cb051",
+      "file_count": 135,
       "declared_upstream": [
         "https://github.com/syoyo/tinyexr"
       ],
@@ -1739,9 +1739,13 @@
         {
           "path": "egp-engine/thirdparty/tinyexr/patches/0006-guard-safe-c-link-tokens.patch",
           "sha256": "e2a5079dcc9436c1205fd84ef4c4b02553720b1990b8cc8f67a9677212a043c0"
+        },
+        {
+          "path": "egp-engine/thirdparty/tinyexr/patches/0007-msvc-jph-bit-scans.patch",
+          "sha256": "c9d5f3682ba0d7a6194f5caef155a726fe0713dca46872c918b6b48af93373f9"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-external-zlib.patch` (EGP: use the engine zlib)\n- `0002-msvc-thread-counter.patch` (EGP: MSVC compatibility for the thread counter)\n- `0003-windows-utf8-file-paths.patch` (EGP: preserve UTF-8 file paths on Windows)\n- `0004-msvc-safec-pointer-move.patch` (EGP: preserve Safe C fallback ownership transfer with MSVC)\n- `0005-remove-unused-piz-release-wrapper.patch` (EGP: remove an unused wrapper that requires C23 attribute syntax)\n- `0006-guard-safe-c-link-tokens.patch` (EGP: compile GNU-style Safe C linkage tokens only on compatible compilers)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-external-zlib.patch` (EGP: use the engine zlib)\n- `0002-msvc-thread-counter.patch` (EGP: MSVC compatibility for the thread counter)\n- `0003-windows-utf8-file-paths.patch` (EGP: preserve UTF-8 file paths on Windows)\n- `0004-msvc-safec-pointer-move.patch` (EGP: preserve Safe C fallback ownership transfer with MSVC)\n- `0005-remove-unused-piz-release-wrapper.patch` (EGP: remove an unused wrapper that requires C23 attribute syntax)\n- `0006-guard-safe-c-link-tokens.patch` (EGP: compile GNU-style Safe C linkage tokens only on compatible compilers)\n- `0007-msvc-jph-bit-scans.patch` (EGP: use native MSVC intrinsics for HTJ2K SIMD bit scans)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },

@@ -657,7 +657,7 @@
     }
   ],
   "input_sha256": {
-    "thirdparty/README.md": "cb5c73460cc4936dcf6234cfb5d76d24d4b242dc238edbea98ca21563f29b020",
+    "thirdparty/README.md": "bc3524c88c2c481f63368b607edaf4236dfe2ad90b847bea862acbe5f3512221",
     "thirdparty/accesskit/LICENSE-MIT": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
     "thirdparty/accesskit/LICENSE.chromium": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308",
     "thirdparty/accesskit/include/accesskit.h": "1a99c7a8dac2f5b4fa99ab323d0274ab5a3bbac8bee02220ef941cde4d36af4f",
@@ -5182,6 +5182,7 @@
     "thirdparty/tinyexr/patches/0004-msvc-safec-pointer-move.patch": "a6a44dc18464417bce9d2f967b8a94e3349f842539246b505a8b201c6414bb79",
     "thirdparty/tinyexr/patches/0005-remove-unused-piz-release-wrapper.patch": "f5bc8a5ce155c33f298873a19586c5e164f9b9ad420b1a95b93d95e69103846f",
     "thirdparty/tinyexr/patches/0006-guard-safe-c-link-tokens.patch": "e2a5079dcc9436c1205fd84ef4c4b02553720b1990b8cc8f67a9677212a043c0",
+    "thirdparty/tinyexr/patches/0007-msvc-jph-bit-scans.patch": "c9d5f3682ba0d7a6194f5caef155a726fe0713dca46872c918b6b48af93373f9",
     "thirdparty/tinyexr/src/exr_attr.c": "a9f57fd04d17b8815db35ce041e1200f4f9678169b26dc418e9eee3c12f68577",
     "thirdparty/tinyexr/src/exr_b44.c": "06c92ff76bfb7cbff4b942ce03ad9b9304de91007f91c3883ea076b67b625bc2",
     "thirdparty/tinyexr/src/exr_b44_api.c": "5a328d0f34bbeb705dd56ed126c016a06423efd5242f102d96599d1ebffe589c",
@@ -5232,7 +5233,7 @@
     "thirdparty/tinyexr/src/exr_jph_readers.h": "536c51f761dfd0b228f2b511a47e8e6594de81b0779d24a927c3772d8eaa463b",
     "thirdparty/tinyexr/src/exr_jph_scalar.c": "aba24a77614ad5ff3a33d233fafff2297b7c28a695cfe6a25960ed865a9a2679",
     "thirdparty/tinyexr/src/exr_jph_scalar.h": "6ed5b99171c68c7569ca43e09f677370c1da3d3e8f59ed35db77431f7c927351",
-    "thirdparty/tinyexr/src/exr_jph_simd.c": "978239353f132c5f0f883f862a944fed7d6aad786ef8c1f24b9bfe500aa224ed",
+    "thirdparty/tinyexr/src/exr_jph_simd.c": "56be7814344d7edbc7c563081a8f61d362bacde032e5b4e5680dbafaddf67af5",
     "thirdparty/tinyexr/src/exr_jph_simd_neon.c": "51c802f3278a24e7d7c15585afa331f7a1141aab2b58e6a18366f909b2e2b148",
     "thirdparty/tinyexr/src/exr_jph_table0.inc": "39b59a0d99993f522280ab0961e85bc5cf09dda7dbf9d74840810686527581c4",
     "thirdparty/tinyexr/src/exr_jph_table1.inc": "eb39dd18bea26f9135114e88300094669eda6b362275d2c8203fc9e42cf4bdb8",
