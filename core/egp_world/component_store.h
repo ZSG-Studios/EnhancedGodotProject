@@ -30,7 +30,9 @@ public:
 	ComponentStore(const ComponentStore &) = delete;
 	ComponentStore &operator=(const ComponentStore &) = delete;
 
-	// Insert only after registry freeze. Reject duplicates and kind mismatches.
+	// Check the frozen schema and payload before a prospective owner exists.
+	// Ownership and duplicates are checked separately at insertion.
+	[[nodiscard]] bool accepts(TypeId type, const ComponentValue &value) const;
 	[[nodiscard]] bool insert(Handle owner, TypeId type, ComponentValue value);
 	std::optional<ComponentValue> find(Handle owner, TypeId type) const;
 	[[nodiscard]] bool remove(Handle owner, TypeId type);
@@ -41,6 +43,8 @@ public:
 	std::size_t prune_stale();
 
 private:
+	friend class StructuralCommit;
+
 	struct Entry {
 		Handle owner;
 		ComponentValue value;
