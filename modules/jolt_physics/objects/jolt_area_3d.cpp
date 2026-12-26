@@ -479,7 +479,7 @@ bool JoltArea3D::can_interact_with(const JoltBody3D &p_other) const {
 }
 
 bool JoltArea3D::can_interact_with(const JoltSoftBody3D &p_other) const {
-	return can_monitor(p_other) || (_has_space_override() && (collision_mask & p_other.get_collision_layer()) != 0);
+	return can_monitor(p_other) || ((_has_space_override() || _has_wind()) && (collision_mask & p_other.get_collision_layer()) != 0);
 }
 
 bool JoltArea3D::can_interact_with(const JoltArea3D &p_other) const {

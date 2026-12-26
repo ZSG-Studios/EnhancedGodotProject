@@ -380,7 +380,7 @@ void Area3D::_notification(int p_what) {
 }
 
 void Area3D::set_monitoring(bool p_enable) {
-	ERR_FAIL_COND_MSG(locked, "Function blocked during in/out signal. Use set_deferred(\"monitoring\", true/false).");
+	ERR_FAIL_COND_MSG(locked || (is_inside_tree() && PhysicsServer3D::get_singleton()->is_flushing_queries()), "Function blocked during in/out signal. Use set_deferred(\"monitoring\", true/false).");
 
 	if (p_enable == monitoring) {
 		return;

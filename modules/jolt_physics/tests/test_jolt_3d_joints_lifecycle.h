@@ -835,6 +835,41 @@ TEST_CASE("[Modules][JoltPhysics] T-L3d 3D: a soft body's collision exception is
 	CHECK(count() == 0);
 }
 
+TEST_CASE("[SceneTree][Modules][JoltPhysics] Wind without monitoring moves a soft body") {
+	RenderingServer *rendering = RenderingServer::get_singleton();
+	REQUIRE_OR_RETURN(rendering != nullptr, "The [SceneTree] case has no RenderingServer.");
+	const RID mesh = rendering->mesh_create();
+	// Declared before the scope, so the mesh is freed after the soft body that uses it.
+	TestScopeExit free_mesh([&] { rendering->free_rid(mesh); });
+	{
+		Array arrays;
+		arrays.resize(RSE::ARRAY_MAX);
+		arrays[RSE::ARRAY_VERTEX] = PackedVector3Array({ Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(1, 0, 1), Vector3(0, 0, 1) });
+		arrays[RSE::ARRAY_INDEX] = PackedInt32Array({ 0, 1, 2, 0, 2, 3 });
+		rendering->mesh_add_surface_from_arrays(mesh, RSE::PRIMITIVE_TRIANGLES, arrays);
+	}
+
+	ServerScope scope(PhysicsServer3D::get_singleton());
+	REQUIRE_OR_RETURN(scope.server != nullptr, "The [SceneTree] case has no Physics 3D server.");
+
+	const RID soft = scope.server->soft_body_create();
+	REQUIRE_OR_RETURN(soft.is_valid(), "The soft body was not made.");
+	scope.bodies.push_back(soft); // The scope frees it.
+	scope.server->soft_body_set_mesh(soft, mesh);
+	scope.server->soft_body_set_space(soft, scope.space);
+
+	const RID area = scope.server->area_create();
+	scope.bodies.push_back(area);
+	scope.server->area_add_shape(area, scope.box(Vector3(10, 10, 10)));
+	scope.server->area_set_param(area, PS3DE::AREA_PARAM_WIND_DIRECTION, Vector3(0, 1, 0));
+	scope.server->area_set_space(area, scope.space);
+	scope.step(2);
+	const real_t before = scope.server->soft_body_get_point_global_position(soft, 0).y;
+	scope.server->area_set_param(area, PS3DE::AREA_PARAM_WIND_FORCE_MAGNITUDE, real_t(20));
+	scope.step(10);
+	CHECK(scope.server->soft_body_get_point_global_position(soft, 0).y > before + real_t(0.001));
+}
+
 TEST_CASE("[SceneTree][Modules][JoltPhysics] T-L3e 3D: a soft body in a space wakes with the body it names when its exception changes, and not otherwise") {
 	// T-L3d with the soft body in a space, so its own wake shows: JoltPhysicsServer3D::_wake_exception_pair wakes both
 	// sides when soft_body_add_collision_exception or soft_body_remove_collision_exception changes the exceptions, and

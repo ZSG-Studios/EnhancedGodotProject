@@ -131,7 +131,8 @@ private:
 	bool _has_space_override() const {
 		return gravity_mode != PS3DE::AREA_SPACE_OVERRIDE_DISABLED || linear_damp_mode != PS3DE::AREA_SPACE_OVERRIDE_DISABLED || angular_damp_mode != PS3DE::AREA_SPACE_OVERRIDE_DISABLED;
 	}
-	bool _should_sleep() const { return !is_monitoring() && !_has_space_override(); }
+	bool _has_wind() const { return wind_pressure > CMP_EPSILON; }
+	bool _should_sleep() const { return !is_monitoring() && !_has_space_override() && !_has_wind(); }
 
 	virtual void _add_to_space() override;
 
@@ -224,7 +225,13 @@ public:
 	void set_gravity_vector(const Vector3 &p_vector);
 
 	float get_wind_pressure() const { return wind_pressure; }
-	void set_wind_pressure(float p_wind_pressure) { wind_pressure = p_wind_pressure; }
+	void set_wind_pressure(float p_wind_pressure) {
+		const bool had_wind = _has_wind();
+		wind_pressure = p_wind_pressure;
+		if (had_wind != _has_wind()) {
+			_update_sleeping();
+		}
+	}
 
 	float get_wind_attenuation_factor() const { return wind_attenuation_factor; }
 	void set_wind_attenuation_factor(float p_wind_attenuation_factor) { wind_attenuation_factor = p_wind_attenuation_factor; }
