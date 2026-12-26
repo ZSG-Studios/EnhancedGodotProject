@@ -105,11 +105,42 @@ Draft::Draft(Scene source, StableId first_id) : data(std::move(source)) {
 	}
 }
 
-Draft::Draft(Checkpoint saved) : data(std::move(saved)) {
-	valid = expand();
+Draft::Draft(Checkpoint saved) : Draft(std::move(saved), false) {}
+
+Draft::Draft(Checkpoint saved, bool require_complete) : data(std::move(saved)) {
+	valid = expand(require_complete);
 }
 
-bool Draft::expand() {
+std::optional<Draft> Draft::rehydrate(Scene scene, std::map<Key, StableId> ids,
+		std::map<Target, Vec3> overrides, StableId high_water, std::uint64_t revision) {
+	if (!revision) {
+		return {};
+	}
+	std::set<StableId> used;
+	for (const auto &[key, id] : ids) {
+		if (key.scene != scene.instance || !id || id > high_water || !used.insert(id).second) {
+			return {};
+		}
+	}
+	for (const auto &[target, value] : overrides) {
+		if (!ids.contains(target.key) || !finite_position(value)) {
+			return {};
+		}
+	}
+
+	Checkpoint saved(std::move(scene));
+	saved.revision = revision;
+	saved.ids = std::move(ids);
+	saved.overrides = std::move(overrides);
+	saved.high_water = high_water;
+	Draft result(std::move(saved), true);
+	if (!result.ready_for_activation()) {
+		return {};
+	}
+	return result;
+}
+
+bool Draft::expand(bool require_complete) {
 	const Scene &scene = data.scene;
 	Catalog catalog;
 	if (!index_scene(scene, catalog)) {
@@ -145,9 +176,13 @@ bool Draft::expand() {
 		}
 	}
 
+	// Equal cardinality plus every expanded key excludes stale and foreign bindings.
+	if (require_complete && rows.size() != data.ids.size()) {
+		return false;
+	}
 	for (const auto &entry : rows) {
 		if (!data.ids.count(entry.first)) {
-			if (data.high_water == UINT64_MAX) {
+			if (require_complete || data.high_water == UINT64_MAX) {
 				return false;
 			}
 			data.ids.emplace(entry.first, ++data.high_water);

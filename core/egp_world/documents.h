@@ -109,13 +109,19 @@ class Draft {
 	bool valid = false;
 
 	bool ready_for_activation() const { return valid && unresolved.empty(); }
-	bool expand();
+	Draft(Checkpoint saved, bool require_complete);
+	bool expand(bool require_complete = false);
 	bool commit(Checkpoint next);
 
 public:
 	// Reserve a disjoint range for each additional scene instance in the same World.
 	explicit Draft(Scene source, StableId first_id = 1);
 	explicit Draft(Checkpoint saved);
+
+	// Restore an exact in-memory binding set. Never allocate missing keys.
+	[[nodiscard]] static std::optional<Draft> rehydrate(Scene scene, std::map<Key, StableId> ids,
+			std::map<Target, Vec3> overrides, StableId high_water, std::uint64_t revision = 1);
+	StableId high_water() const { return data.high_water; }
 
 	const Scene &scene() const { return data.scene; }
 	std::uint64_t revision() const { return data.revision; }

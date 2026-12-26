@@ -3,9 +3,13 @@
 #include "documents.h"
 
 #include <list>
+#include <memory>
 #include <variant>
 
 namespace egp::documents {
+
+struct SceneCandidate;
+struct SceneStager;
 
 struct Property {
 	Target target;
@@ -42,6 +46,11 @@ using Operation = std::variant<Property, Rename, MoveRoot, Reparent>;
 // draft only and may reset on reconstruction or rewind on undo. Reacquire
 // current() after each transition, as a new branch discards redo entries.
 class History {
+	friend struct SceneStager;
+	// Candidates can outlive a discarded branch or even the originating History.
+	const std::shared_ptr<const int> identity = std::make_shared<const int>(0);
+	StableId reserved = 0;
+	bool append(Draft next);
 	std::list<Draft> states;
 	std::list<Draft>::iterator cursor;
 	std::size_t depth = 0;
@@ -58,6 +67,9 @@ public:
 	std::size_t redo_count() const { return states.size() - depth - 1; }
 
 	bool commit(std::uint64_t expected, const std::vector<Operation> &batch);
+	bool commit_scene(std::uint64_t expected, const SceneCandidate &candidate);
+	// Install the exact staged bindings, including gaps and retained reservations.
+	bool commit_bound_scene(std::uint64_t expected, const SceneCandidate &candidate);
 	bool undo(std::uint64_t expected);
 	bool redo(std::uint64_t expected);
 };

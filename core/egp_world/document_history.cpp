@@ -1,4 +1,5 @@
 #include "document_history.h"
+#include "scene_operations.h"
 
 #include <algorithm>
 #include <iterator>
@@ -119,58 +120,6 @@ bool revise(Scene &scene, Doc changed) {
 	return true;
 }
 
-// Validate the final hierarchy without evaluating an unoverridden pose.
-// Draft::apply expands after each edit. With zero defaults, applying effective
-// translations parent first makes every unvisited descendant inherit a finite
-// ancestor position, even when the authored defaults would overflow.
-bool rebuild_effective(Draft &draft, Scene scene, const Nodes &nodes) {
-	Scene neutral = scene;
-	for (Definition &def : neutral.definitions) {
-		for (Node &node : def.nodes) {
-			node.local = {};
-		}
-	}
-	Draft staged(std::move(neutral), nodes.begin()->second.id);
-	std::set<Key> applied;
-	for (const auto &[key, node] : nodes) {
-		if (staged.id(key) != node.id) {
-			return false;
-		}
-		std::vector<Key> chain;
-		for (auto next = std::optional<Key>{ key }; next && applied.insert(*next).second; next = nodes.at(*next).parent) {
-			chain.push_back(*next);
-		}
-		for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
-			const auto &row = nodes.at(*it);
-			if (!staged.apply({ staged.revision(), translation(*it), {}, row.value.value_or(row.local) })) {
-				return false;
-			}
-		}
-	}
-
-	// Every local is now explicit. Restore the authored defaults underneath
-	// those values without changing any effective pose. Only this unpublished,
-	// non-const scratch Draft is touched. Re-expand from its checkpoint before
-	// exposing any state. Draft has no bulk scene + override constructor.
-	const_cast<Scene &>(staged.scene()) = std::move(scene);
-	auto saved = staged.save();
-	if (!saved) {
-		return false;
-	}
-	Draft rebuilt(std::move(*saved));
-	for (const auto &[key, node] : nodes) {
-		if (rebuilt.id(key) != node.id || (!node.value &&
-				!rebuilt.apply({ rebuilt.revision(), translation(key), node.local, {} }))) {
-			return false;
-		}
-	}
-	if (!rebuilt.conflicts().empty()) {
-		return false;
-	}
-	draft = std::move(rebuilt);
-	return true;
-}
-
 bool apply(Draft &draft, const Reparent &op) {
 	if (op.before == op.after || (op.mode != Preserve::Local && op.mode != Preserve::World)) {
 		return false;
@@ -216,27 +165,28 @@ bool apply(Draft &draft, const Reparent &op) {
 			}
 		}
 	}
-	for (const Key &key : targets) {
-		auto &parent = nodes.at(key).parent;
-		if (op.after) {
-			parent = Key{ key.scene, key.path, *op.after };
-		} else {
-			parent.reset();
-		}
-	}
-
-	// Prefer sparse replay when defaults and intermediate poses are valid.
-	Draft rebuilt(scene, nodes.begin()->second.id);
-	for (const auto &[key, node] : nodes) {
-		if (rebuilt.id(key) != node.id ||
-				(node.value && !rebuilt.apply({ rebuilt.revision(), translation(key), {}, node.value }))) {
-			return rebuild_effective(draft, std::move(scene), nodes);
-		}
-	}
-	if (!rebuilt.conflicts().empty()) {
+	// Expand the final graph and overrides together. No transient default
+	// pose can overflow and existing noncontiguous IDs remain unchanged.
+	if (draft.revision() == UINT64_MAX) {
 		return false;
 	}
-	draft = std::move(rebuilt);
+	std::map<Key, StableId> bindings;
+	std::map<Target, Vec3> overrides;
+	for (const auto &[key, node] : nodes) {
+		bindings.emplace(key, node.id);
+		if (node.value) {
+			overrides.emplace(translation(key), *node.value);
+		}
+	}
+	// Preserve the previous rebuilt Draft revision (base plus replayed fields).
+	// Only the History revision is monotonic across structural changes.
+	const auto revision = std::uint64_t{ 1 } + overrides.size();
+	auto rebuilt = Draft::rehydrate(std::move(scene), std::move(bindings), std::move(overrides),
+			draft.high_water(), revision);
+	if (!rebuilt) {
+		return false;
+	}
+	draft = std::move(*rebuilt);
 	return true;
 }
 
@@ -254,7 +204,7 @@ bool apply(Draft &draft, const MoveRoot &op) {
 
 } // namespace
 
-History::History(Draft initial) {
+History::History(Draft initial) : reserved(initial.high_water()) {
 	states.push_back(std::move(initial));
 	cursor = states.begin();
 }
@@ -275,6 +225,41 @@ bool History::commit(std::uint64_t expected, const std::vector<Operation> &batch
 		}
 	}
 
+	return append(std::move(next));
+}
+
+bool History::commit_bound_scene(std::uint64_t expected, const SceneCandidate &candidate) {
+	if (version != expected || version == UINT64_MAX || candidate.revision != expected ||
+			candidate.owner.lock() != identity || candidate.high_water < reserved ||
+			current().revision() == UINT64_MAX || !current().conflicts().empty()) {
+		return false;
+	}
+	const Scene &source = current().scene();
+	if (source.instance != candidate.scene.instance || source.entry.doc != candidate.scene.entry.doc ||
+			source.entry.revision == UINT64_MAX || candidate.scene.entry.revision != source.entry.revision + 1) {
+		return false;
+	}
+	// A surviving key keeps its identity. New keys may not claim IDs from
+	// discarded redo states, deleted entities or reserved allocation ranges.
+	for (const auto &[key, id] : candidate.ids) {
+		const auto prior = current().id(key);
+		if (prior ? *prior != id : id <= reserved) {
+			return false;
+		}
+	}
+
+	auto next = Draft::rehydrate(candidate.scene, candidate.ids, candidate.overrides,
+			candidate.high_water, current().revision() + 1);
+	if (!next || next->activation_snapshot() != candidate.records) {
+		return false;
+	}
+	const StableId floor = candidate.high_water;
+	append(std::move(*next));
+	reserved = floor;
+	return true;
+}
+
+bool History::append(Draft next) {
 	// Allocate the new state before discarding any redo states. List insertion
 	// preserves the previous cursor. Only nonthrowing operations follow it.
 	cursor = states.insert(std::next(cursor), std::move(next));
