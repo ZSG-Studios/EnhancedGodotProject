@@ -75,7 +75,8 @@ bool check_owner_metadata(bool shared, bool caster_first) {
 			!refuses([&](auto &p) { p.version_count = shared ? 2 : 1; }) ||
 			!refuses([&](auto &p) { p.draws[1].private_version = shared ? RID::from_uint64(141) : p.draws[0].private_version; }) ||
 			!refuses([&](auto &p) { p.draws[1].private_shader = shared ? RID::from_uint64(142) : p.draws[0].private_shader; }) ||
-			(shared && !refuses([](auto &p) { ++p.draws[1].vertex_mask; }))) {
+			(shared && !refuses([](auto &p) { ++p.draws[1].vertex_mask; })) ||
+			(!shared && !refuses([](auto &p) { p.draws[0].private_version = p.draws[1].stock_version; }))) {
 		return false;
 	}
 

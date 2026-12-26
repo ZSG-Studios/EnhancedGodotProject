@@ -9,6 +9,7 @@ from test_world_driver_contracts import tokens, without_comments
 
 FIXTURES = ROOT / "egp-validation/tests/rendering"
 GRAPH = ROOT / "egp-tools/xmake/forward_shadow_writes.lua"
+METADATA = GRAPH.with_name("forward_shadow_metadata.lua")
 ENTRY = "forward_shadow_writes.cpp"
 SUITES = ("writes", "labels", "transfer", "frame", "coverage", "sample_sites", "prepass", "covered_frame")
 CASE_HEADERS = tuple(f"forward_shadow_{suite}_cases.h" for suite in SUITES)
@@ -102,6 +103,102 @@ class ForwardShadowWritesDriverTests(unittest.TestCase):
                     case_source,
                 )), 1)
 
+    def assert_metadata_graph(self, source):
+        # Only this closed, CPU-only sibling may share the fixture directory.
+        # Compare the full declaration so new hooks or dependencies cannot hide
+        # outside the per-target blocks. Never evaluate the Lua.
+        common = """
+            set_project("egp-shadow-metadata-cpu")
+            set_xmakever("3.0.0")
+            set_allowedplats("linux", "windows")
+            set_allowedmodes("debug", "release")
+            add_rules("mode.debug", "mode.release")
+            local root = path.absolute(path.join(os.scriptdir(), "../.."))
+            local fixtures = path.join(root, "egp-validation/tests/rendering")
+            local engine = path.join(root, "egp-engine")
+            local headers = path.join(engine, "servers/rendering/renderer_rd/forward_clustered")
+            set_config("builddir", path.join(root, ".egp-data/build/forward-shadow-metadata"))
+            set_objectdir("$(builddir)/$(plat)/$(arch)/$(mode)/.objs/$(target)")
+            set_dependir("$(builddir)/$(plat)/$(arch)/$(mode)/.deps/$(target)")
+            set_targetdir("$(builddir)/$(plat)/$(arch)/$(mode)/bin")
+            local function metadata_caller()
+                set_kind("binary")
+                set_default(false)
+                set_languages("cxx20")
+                set_exceptions("cxx")
+                add_defines("TESTS_ENABLED", "EGP_VALIDATE_FORWARD_SHADOW_LABELS")
+                add_includedirs(engine)
+                add_headerfiles(path.join(fixtures, "forward_shadow_material_cases.h"),
+                                path.join(headers, "egp_shadow_validation.h"),
+                                path.join(headers, "egp_shadow_material_inventory.h"))
+                if is_plat("windows") then
+                    add_includedirs(path.join(engine, "platform/windows"))
+                    set_runtimes(is_mode("debug") and "MDd" or "MD")
+                    add_cxxflags("/Zc:preprocessor", "/Zc:__cplusplus", "/permissive-", "/utf-8", {tools = "cl"})
+                elseif is_plat("linux") then
+                    add_includedirs(path.join(engine, "platform/linuxbsd"))
+                end
+                on_load(function (target)
+                    local plat, arch = target:plat(), target:arch()
+                    assert(os.host() == plat and ((plat == "linux" and arch == "x86_64")
+                        or (plat == "windows" and arch == "x64")),
+                        "Shadow metadata fixtures require native Linux x86_64 or Windows x64")
+                end)
+            end
+        """
+        callers = """
+            target("egp-forward-shadow-context")
+                metadata_caller()
+                add_files(path.join(fixtures, "forward_shadow_context_caller.cpp"))
+                add_headerfiles(path.join(fixtures, "forward_shadow_context_cases.h"))
+            target_end()
+            target("egp-forward-shadow-owner-metadata")
+                metadata_caller()
+                add_defines("TOOLS_ENABLED")
+                add_files(path.join(fixtures, "forward_shadow_owner_metadata.cpp"))
+                add_headerfiles(path.join(headers, "egp_shadow_private_proof.h"))
+            target_end()
+        """
+        self.assertEqual(tokens(source), tokens(common + callers))
+
+    def test_metadata_guards_match_the_cpu_callers(self):
+        self.assert_metadata_graph(lua_source(METADATA))
+        headers = ROOT / "egp-engine/servers/rendering/renderer_rd/forward_clustered"
+        dual = "#if defined(TESTS_ENABLED) && defined(EGP_VALIDATE_FORWARD_SHADOW_LABELS)"
+        triple = dual + " && defined(TOOLS_ENABLED)"
+        for path, guard in (
+            (FIXTURES / "forward_shadow_context_caller.cpp", dual),
+            (FIXTURES / "forward_shadow_context_cases.h", dual),
+            (FIXTURES / "forward_shadow_material_cases.h", dual),
+            (headers / "egp_shadow_validation.h", dual),
+            (headers / "egp_shadow_material_inventory.h", dual),
+            (FIXTURES / "forward_shadow_owner_metadata.cpp", triple),
+            (headers / "egp_shadow_private_proof.h", triple),
+        ):
+            with self.subTest(path=path.name):
+                source = without_comments(path.read_text(encoding="utf-8"))
+                self.assertEqual(re.findall(r"(?m)^#if defined.*$", source), [guard])
+                self.assertNotRegex(source, r'#\s*include\s*[<"][^>"]*(?:rendering_device|shader_rd|\.gen\.h)')
+                if guard == dual:
+                    self.assertNotIn("TOOLS_ENABLED", source)
+
+    def test_metadata_rejects_shared_tools_or_extra_inputs(self):
+        source = lua_source(METADATA)
+        for old, new in (
+            ("set_default(false)", "set_default(true)"),
+            ('add_defines("TOOLS_ENABLED")', ""),
+            ('add_includedirs(engine)', 'add_includedirs(engine) add_defines("TOOLS_ENABLED")'),
+            ("forward_shadow_context_caller.cpp", "forward_shadow_owner_metadata.cpp"),
+            ("egp_shadow_private_proof.h", "scene_forward_clustered.glsl.gen.h"),
+            ("set_exceptions(\"cxx\")", 'add_deps("renderer")'),
+            ("add_includedirs(engine)", 'add_includedirs(engine) before_build(generate)'),
+            ("add_includedirs(engine)", 'add_files("rendering_device.cpp")'),
+        ):
+            with self.subTest(change=new):
+                self.assertEqual(source.count(old), 1)
+                with self.assertRaises(AssertionError):
+                    self.assert_metadata_graph(source.replace(old, new))
+
     def test_graph_is_explicit_and_absent_from_other_build_graphs(self):
         self.assert_graph(lua_source(GRAPH))
         graphs = [ROOT / name for name in ("xmake.lua", "egp-engine/xmake.lua", "egp-tools/xmake.lua")]
@@ -111,7 +208,12 @@ class ForwardShadowWritesDriverTests(unittest.TestCase):
             if path == GRAPH or not path.is_file():
                 continue
             with self.subTest(graph=path.relative_to(ROOT)):
-                self.assertNotRegex(lua_source(path), r"forward[-_]shadow[-_]writes|egp-validation/tests/rendering")
+                source = lua_source(path)
+                if path == METADATA:
+                    self.assert_metadata_graph(source)
+                else:
+                    self.assertNotRegex(source, r"forward[-_]shadow[-_](?:writes|metadata|context|owner)|"
+                                                r"egp-shadow-metadata-cpu|egp-validation/tests/rendering")
 
     def test_driver_rejects_wrong_dispatch_marker_and_exit(self):
         source = (FIXTURES / ENTRY).read_text(encoding="utf-8")

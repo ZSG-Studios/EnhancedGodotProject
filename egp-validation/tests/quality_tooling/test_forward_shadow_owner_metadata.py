@@ -51,6 +51,7 @@ def owner(address):
 # Each change must participate in the failure expression, including local 50
 # both as an invalid initial pair and as a changed live observation.
 SLOT = "p.draws[0].local_variant = 50;"
+VERSION_ALIAS = "p.draws[0].private_version = p.draws[1].stock_version;"
 REFUSALS = (
     "p.stock_owner = nullptr;", "p.private_owner = nullptr;", owner("stock"),
     "p.draws[0].private_version = p.draws[1].stock_shader;",
@@ -109,6 +110,8 @@ class OwnerMetadataTests(unittest.TestCase):
         """
         refusals = ["!" + call("refuses", change) for change in REFUSALS]
         refusals.append("(shared && !" + call("refuses", "++p.draws[1].vertex_mask;") + ")")
+        # With distinct compilers the alias alone must invalidate the pair.
+        refusals.append("(!shared && !" + call("refuses", VERSION_ALIAS) + ")")
         proof = """
             ShadowPrivateProof proof(manifest, pair);
             const auto observed = pair;
@@ -135,8 +138,25 @@ class OwnerMetadataTests(unittest.TestCase):
     def test_guarded_metadata(self):
         self.check_source(self.source)
 
+    def test_version_pair_controls(self):
+        refusal = call("refuses", VERSION_ALIAS)
+        self.reject_changes(
+            ("const unsigned version = shared ? 0 : role;", "const unsigned version = 0;"),
+            ("120 + version", "100 + role"),
+            ("!proof.bind(scope, rows, observed)", "false"),
+            ("!proof.recheck(rows, observed)", "false"),
+            (VERSION_ALIAS, "p.draws[0].private_version = p.draws[0].stock_version;"),
+            (VERSION_ALIAS, "p.draws[0].private_version = p.draws[1].stock_shader;"),
+            ("!shared && !" + refusal, "shared && !" + refusal),
+            ("!" + refusal, "false"),
+            ("ShadowPrivateProof attempt(manifest, invalid);", "ShadowPrivateProof attempt(manifest, pair);"),
+            ("return !attempt.bind(scope, rows, invalid);", "return !attempt.bind(scope, rows, observed);"),
+            ("return !attempt.bind(scope, rows, invalid);", "return true;"),
+            ("!" + refusal + ")) {", "!" + refusal + ")) { return true;"),
+        )
+
     def test_rejects_mutations(self):
-        for old, new in (
+        self.reject_changes(
             (GUARD, "#if defined(TESTS_ENABLED)"),
             ("!ShadowPrivateProof::activation_enabled", "true"),
             ("&separate", "&stock"),
@@ -148,7 +168,10 @@ class OwnerMetadataTests(unittest.TestCase):
             ("run_forward_shadow_material_cases()", "true"),
             ("&& passed;", "|| passed;"),
             ("return EXIT_FAILURE;", "return EXIT_SUCCESS;"),
-        ):
+        )
+
+    def reject_changes(self, *changes):
+        for old, new in changes:
             with self.subTest(change=old):
                 self.assertEqual(self.source.count(old), 1)
                 with self.assertRaises(AssertionError):
