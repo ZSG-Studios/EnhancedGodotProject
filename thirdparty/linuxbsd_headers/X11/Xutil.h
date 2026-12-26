@@ -49,8 +49,8 @@ SOFTWARE.
 #ifndef _X11_XUTIL_H_
 #define _X11_XUTIL_H_
 
-/* You must include <X11/Xlib.h> before including this file */
 #include <X11/Xlib.h>
+#include <X11/Xresource.h>
 #include <X11/keysym.h>
 
 /* The Xlib structs are full of implicit padding to properly align members.
@@ -404,11 +404,11 @@ extern int XDestroyRegion(
     Region		/* r */
 );
 
-extern int XEmptyRegion(
+extern Bool XEmptyRegion(
     Region		/* r */
 );
 
-extern int XEqualRegion(
+extern Bool XEqualRegion(
     Region		/* r1 */,
     Region		/* r2 */
 );
