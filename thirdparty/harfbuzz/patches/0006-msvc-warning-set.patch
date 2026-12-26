@@ -3961,15 +3961,7 @@ index eb0b697..52296ee 100644
      }
  
      return_trace (bool (out->ruleSet));
-@@ -6757,7 +6757,6 @@ struct hb_ot_layout_lookup_accelerator_t
-         if (unlikely (!c->buffer->successful)) return false;
-       }
-     }
--    return false;
-   }
- 
-   bool cache_enter (hb_ot_apply_context_t *c) const
-@@ -6800,7 +6799,7 @@ struct GSUBGPOS
+@@ -6800,7 +6800,7 @@ struct GSUBGPOS
    template <typename TLookup>
    using TLookupOffsetList2 = LookupOffsetList<TLookup, typename MediumTypes::HBLUINT>;
  

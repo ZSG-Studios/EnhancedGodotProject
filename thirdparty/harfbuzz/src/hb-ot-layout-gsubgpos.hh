@@ -6757,6 +6757,7 @@ struct hb_ot_layout_lookup_accelerator_t
         if (unlikely (!c->buffer->successful)) return false;
       }
     }
+    return false;
   }
 
   bool cache_enter (hb_ot_apply_context_t *c) const

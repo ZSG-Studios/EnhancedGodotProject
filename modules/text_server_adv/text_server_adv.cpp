@@ -2634,8 +2634,10 @@ Dictionary TextServerAdvanced::_font_get_ot_name_strings(const RID &p_font_rid) 
 		}
 	}
 
+	// Keep the legacy English key when HarfBuzz only reports US English.
+	const bool has_english = names_for_lang.has("en");
 	for (const KeyValue<String, Dictionary> &E : names_for_lang) {
-		out[E.key] = E.value;
+		out[!has_english && E.key == "en-us" ? String("en") : E.key] = E.value;
 	}
 #endif
 	return out;
