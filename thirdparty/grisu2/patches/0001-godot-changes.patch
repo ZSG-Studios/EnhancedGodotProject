@@ -115,4 +115,5 @@ index 3f3423281d..316a727ce0 100644
 -} // namespace simdjson
 -
 -#endif // SIMDJSON_SRC_TO_CHARS_CPP
+\ No newline at end of file
 +} // namespace grisu2
