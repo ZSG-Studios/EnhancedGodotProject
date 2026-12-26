@@ -56,7 +56,8 @@ target("egp-world-session")
         path.join(world, "sparse_tags.h"),
         path.join(world, "standalone.h"),
         path.join(world, "tick_schedule.h"),
-        path.join(world, "play_session.h"))
+        path.join(world, "play_session.h"),
+        path.join(root, "egp-validation/tests/native_world/standalone_physics_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

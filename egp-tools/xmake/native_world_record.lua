@@ -36,7 +36,10 @@ target("egp-world-record")
         path.join(fixtures, "authoring_json_writer_cases.h"),
         path.join(fixtures, "authoring_image_cases.h"),
         path.join(fixtures, "authoring_snapshot_cases.h"),
-        path.join(fixtures, "document_migration_cases.h"))
+        path.join(fixtures, "document_migration_cases.h"),
+        path.join(fixtures, "scene_export_cases.h"),
+        path.join(fixtures, "scene_role_cases.h"),
+        path.join(fixtures, "scene_role_observation.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

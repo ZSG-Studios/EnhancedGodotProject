@@ -3,6 +3,7 @@
 #include "checkpoint_cases.h"
 #include "frame_cases.h"
 #include "play_cases.h"
+#include "standalone_physics_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -28,8 +29,9 @@ int main() {
 	const bool checkpoint_passed = run_suite("checkpoint", ::run_checkpoint_cases);
 	const bool frame_passed = run_suite("frame", ::run_frame_cases);
 	const bool play_passed = run_suite("play", ::run_play_cases);
+	const bool standalone_physics_passed = run_suite("standalone_physics", ::run_standalone_physics_cases);
 
-	return standalone_passed && tick_passed && checkpoint_passed && frame_passed && play_passed
+	return standalone_passed && tick_passed && checkpoint_passed && frame_passed && play_passed && standalone_physics_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

@@ -10,6 +10,7 @@ FIXTURES = ROOT / "egp-validation/tests/native_world"
 GRAPH = ROOT / "egp-tools/xmake/native_world_dedicated_lifecycle.lua"
 PAIR = "dedicated_tag_success_cases.h"
 BOOTSTRAP = "dedicated_bootstrap_cases.h"
+PHYSICS = "dedicated_physics_cases.h"
 SEEDS = "config.tags=RuntimeTags{{{marked},2},{{marked,1},{marked,2}}};"
 
 
@@ -88,18 +89,43 @@ class DedicatedPairTests(unittest.TestCase):
         self.assertIn("&&check_inner_tag_failure();", function(source, "run_dedicated_bootstrap_cases"))
 
     def assert_driver(self, source):
-        self.assertEqual(re.findall(r"::run_dedicated_(\w+)_cases\(\)", compact(source)),
-                         ["runtime", "bootstrap", "tag_success"])
-        self.assertEqual(re.findall(r'(?m)^#include "(dedicated_[^"]+_cases\.h)"', source),
-                         ["dedicated_runtime_cases.h", BOOTSTRAP, PAIR])
-        self.assertRegex(compact(source),
-                         r"if\(!::run_dedicated_bootstrap_cases\(\)\|\|!::run_dedicated_tag_success_cases\(\)\)"
-                         r"\{std::cerr<<[^;]+;returnEXIT_FAILURE;\}"
-                         r"\}catch\(\.\.\.\)\{std::cerr<<[^;]+;returnEXIT_FAILURE;\}"
-                         r'std::cout<<"native_world_dedicated_lifecycle:bootstrap:PASS\\n";returnEXIT_SUCCESS;')
+        self.assertEqual(re.findall(r'(?m)^#include "([^"]+)"', source),
+                         ["dedicated_runtime_cases.h", BOOTSTRAP, PAIR, PHYSICS])
+        outcomes = (
+            ("runtime", "!::run_dedicated_runtime_cases()"),
+            ("bootstrap", "!::run_dedicated_bootstrap_cases() || !::run_dedicated_tag_success_cases()"),
+            ("physics", "!::run_dedicated_physics_cases()"),
+        )
+        blocks = []
+        streams = []
+        for suite, condition in outcomes:
+            marker = f"native_world_dedicated_lifecycle: {suite}"
+            blocks.append(rf"""
+                bool {suite}_passed = false;
+                try {{
+                    if ({condition}) {{
+                        std::cerr << "{marker}: FAIL\n";
+                    }} else {{
+                        std::cout << "{marker}: PASS\n";
+                        {suite}_passed = true;
+                    }}
+                }} catch (...) {{
+                    std::cerr << "{marker}: FAIL (unexpected exception)\n";
+                }}
+            """)
+            streams.extend((
+                ("cerr", rf"{marker}: FAIL\n"),
+                ("cout", rf"{marker}: PASS\n"),
+                ("cerr", rf"{marker}: FAIL (unexpected exception)\n"),
+            ))
+        results = " && ".join(f"{suite}_passed" for suite, _ in outcomes)
+        self.assertEqual(function(source, "main"),
+                         compact("".join(blocks) + f"return {results} ? EXIT_SUCCESS : EXIT_FAILURE;"))
+        self.assertEqual(re.findall(r'std::(cout|cerr)\s*<<\s*"([^"]+)"', source), streams)
 
-    def test_driver_propagates_pair_failure(self):
+    def test_driver_propagates_all_three_outcomes(self):
         self.assert_driver(read(FIXTURES / "dedicated_lifecycle.cpp"))
+        self.assertTrue(function(read(FIXTURES / PHYSICS), "run_dedicated_physics_cases"))
 
     def assert_graph(self, graph):
         source = re.sub(r"(?m)--[^\n]*", "", graph)
@@ -109,7 +135,7 @@ class DedicatedPairTests(unittest.TestCase):
         self.assertEqual(re.findall(r'add_deps\("([^"]+)"\)', body), ["egp-world"])
         for command, suffix, expected in (
             ("add_files", "cpp", ["dedicated_lifecycle.cpp"]),
-            ("add_headerfiles", "h", ["dedicated_runtime_cases.h", PAIR, BOOTSTRAP]),
+            ("add_headerfiles", "h", ["dedicated_runtime_cases.h", PAIR, BOOTSTRAP, PHYSICS]),
         ):
             entries = re.findall(rf"(?ms)^\s*{command}\((.*?)^\s*(?:add_headerfiles\(|if is_plat)", body)
             self.assertEqual(len(entries), 1, command)
@@ -124,6 +150,23 @@ class DedicatedPairTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.assert_graph(graph.replace(f'path.join(fixtures, "{PAIR}"),', ""))
 
+    def test_graph_rejects_missing_duplicate_or_reordered_physics_header(self):
+        graph = read(GRAPH)
+        self.assert_graph(graph)
+        physics = f'path.join(fixtures, "{PHYSICS}")'
+        bootstrap = f'path.join(fixtures, "{BOOTSTRAP}")'
+        self.assertEqual(graph.count(physics), 1)
+        self.assertEqual(graph.count(bootstrap), 1)
+        reordered = graph.replace(bootstrap, "BOOTSTRAP_HEADER", 1).replace(physics, bootstrap, 1)
+        for changed in (
+            re.sub(r",\s*" + re.escape(physics), "", graph, count=1),
+            graph.replace(physics, f"{physics},\n{physics}", 1),
+            reordered.replace("BOOTSTRAP_HEADER", physics, 1),
+        ):
+            self.assertNotEqual(changed, graph)
+            with self.assertRaises(AssertionError):
+                self.assert_graph(changed)
+
     def test_mutations_reject_missing_attempts_bad_teardown_and_ignored_failures(self):
         pair = read(FIXTURES / PAIR)
         driver = read(FIXTURES / "dedicated_lifecycle.cpp")
@@ -133,6 +176,16 @@ class DedicatedPairTests(unittest.TestCase):
             (pair, "stubs(trace), control", "stubs(trace, 2), control", self.assert_pair),
             (driver, " || !::run_dedicated_tag_success_cases()", "", self.assert_driver),
             (driver, " || !::run_dedicated_tag_success_cases()", " && !::run_dedicated_tag_success_cases()", self.assert_driver),
+            (driver, f'#include "{PHYSICS}"', "", self.assert_driver),
+            (driver, "!::run_dedicated_physics_cases()", "false", self.assert_driver),
+            (driver, "::run_dedicated_physics_cases()", "::run_dedicated_runtime_cases()", self.assert_driver),
+            (driver, "bool physics_passed = false;", "bool physics_passed = true;", self.assert_driver),
+            (driver, "physics_passed = true;", "physics_passed = false;", self.assert_driver),
+            (driver, " && physics_passed", "", self.assert_driver),
+            (driver, "native_world_dedicated_lifecycle: physics: PASS",
+             "native_world_dedicated_lifecycle: bootstrap: PASS", self.assert_driver),
+            (driver, "native_world_dedicated_lifecycle: physics: FAIL (unexpected exception)",
+             "native_world_dedicated_lifecycle: physics: PASS", self.assert_driver),
         ):
             with self.subTest(mutation=old, replacement=new):
                 self.assertIn(old, source)

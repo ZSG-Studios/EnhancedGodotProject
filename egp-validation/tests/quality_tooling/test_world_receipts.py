@@ -552,7 +552,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 (),
             )
             for suffix, suites in (
-                ("session", ("standalone", "tick", "checkpoint", "frame", "play")),
+                ("session", ("standalone", "tick", "checkpoint", "frame", "play", "standalone_physics")),
                 ("continuity", ("survival", "level", "restore_clock", "hierarchy", "viewport")),
                 ("transition", ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer")),
             )
@@ -608,7 +608,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "dedicated_runtime", "dedicated_bootstrap", "standalone", "documents", "world_runtime",
                 "tag_snapshot", "sparse_tags", "fixed_step", "lifecycle", "system_graph", "type_registry", "component_store",
             ),
-            ("runtime", "bootstrap"),
+            ("runtime", "bootstrap", "physics"),
             ("world", "scheduler"),
         ),
         "roundtrip": (
@@ -680,7 +680,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "documents", "document_history", "field_migration", "document_migration",
                 "scene_operations", "inspector", "authoring_json_writer",
             ),
-            ("authoring_record", "authoring_json_writer"),
+            ("authoring_record", "authoring_json_writer", "scene_export"),
             ("world", "scheduler"),
         ),
         "scene_roles": (("documents",), ("scene_role",), ("world", "scheduler")),
@@ -827,7 +827,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         if suffix == "dedicated_lifecycle":
             _, suites, _ = self.CONTRACTS[suffix]
             calls = re.findall(r"(?<![\w:])::run_dedicated_([a-z_]+)_cases\(\)", driver)
-            self.assertEqual(calls, ["runtime", "bootstrap", "tag_success"])
+            self.assertEqual(calls, ["runtime", "bootstrap", "tag_success", "physics"])
             events = re.findall(
                 r'(?m)^\s*(?:if\s*\(([^\n]+)\)\s*\{'
                 r'|std::cout\s*<<\s*"([^"\n]+)\\n"\s*;)',
@@ -839,7 +839,18 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 ("", markers[0]),
                 ("!::run_dedicated_bootstrap_cases() || !::run_dedicated_tag_success_cases()", ""),
                 ("", markers[1]),
+                ("!::run_dedicated_physics_cases()", ""),
+                ("", markers[2]),
             ])
+            for suite, marker in zip(suites, markers, strict=True):
+                self.assertEqual(re.findall(rf"\bbool {suite}_passed\s*=\s*(\w+)\s*;", driver), ["false"])
+                passed = re.escape(f'std::cout << "{marker}\\n";')
+                self.assertRegex(driver, rf'else\s*\{{\s*{passed}\s*{suite}_passed = true;\s*\}}')
+                self.assertEqual(len(re.findall(rf"\b{suite}_passed\s*=", driver)), 2)
+            results = " && ".join(f"{suite}_passed" for suite in suites)
+            returns = re.findall(r"\breturn\s+([^;]+);", driver)
+            self.assertEqual([" ".join(value.split()) for value in returns],
+                             [f"{results} ? EXIT_SUCCESS : EXIT_FAILURE"])
             return markers
 
         if suffix in self.TABLE_DRIVERS:
@@ -873,7 +884,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         self.assertIn('passed ? "PASS" : "FAIL"', driver)
         actual = re.findall(r'\brun_suite\("([^"]+)",\s*::run_([a-z_]+)_cases\)', driver)
         self.assertEqual(actual, [(suite, suite) for suite in suites])
-        if suffix in {"references", "discard", "record", "runtime_tags", "runtime"}:
+        if suffix in {"references", "discard", "record", "runtime_tags", "runtime", "session"}:
             bindings = re.findall(r'const bool (\w+) = run_suite\(', driver)
             self.assertEqual(len(set(bindings)), len(suites))
             condition = re.findall(r'return\s+([\w\s&]+)\s*\?\s*EXIT_SUCCESS\s*:\s*EXIT_FAILURE;', driver)
@@ -928,6 +939,46 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ):
             with self.subTest(defect=defect), self.assertRaises(AssertionError):
                 self.assert_markers("runtime", changed)
+
+    def assert_restored_participant_debt(self, fixture):
+        include = '#include "participant_debt_cases.h"'
+        self.assertEqual(fixture.count(include), 1)
+        wrapper = re.findall(r"(?ms)^inline bool run_restored_participant_cases\(\)\s*\{(.*?)^\}", fixture)
+        self.assertEqual(len(wrapper), 1)
+        self.assertRegex(
+            " ".join(wrapper[0].split()),
+            r"^const bool (?P<original>\w+) = "
+            r"egp::native_world_test::restored_participant_cases::run_original_cases\(\); "
+            r"const bool (?P<debt>\w+) = ::run_participant_debt_cases\(\); "
+            r"return (?P=original) && (?P=debt);$",
+        )
+
+    def test_runtime_tags_keeps_debt_under_restored_participant(self):
+        body = self.graph_target("runtime_tags")
+        self.assertEqual(body.count('path.join(fixtures, "participant_debt_cases.h")'), 1)
+        fixture = self.read(f"{self.FIXTURES}restored_participant_cases.h")
+        self.assert_restored_participant_debt(fixture)
+        call = "::run_participant_debt_cases()"
+        for old, replacement in (
+            ('#include "participant_debt_cases.h"', ""),
+            (call, "true"),
+            (call, f"{call}; {call}"),
+            (" && debt_passed", ""),
+        ):
+            self.assertEqual(fixture.count(old), 1)
+            with self.subTest(old=old, replacement=replacement), self.assertRaises(AssertionError):
+                self.assert_restored_participant_debt(fixture.replace(old, replacement, 1))
+
+    def test_session_and_record_require_their_new_final_cases(self):
+        for target, suite in (("session", "standalone_physics"), ("record", "scene_export")):
+            driver = self.read(self.driver(target))
+            call = f'run_suite("{suite}", ::run_{suite}_cases)'
+            binding = f"const bool {suite}_passed = {call};"
+            operand = f" && {suite}_passed"
+            for old, replacement in ((binding, ""), (binding, f"{binding} {call};"), (operand, "")):
+                self.assertEqual(driver.count(old), 1)
+                with self.subTest(target=target, replacement=replacement), self.assertRaises(AssertionError):
+                    self.assert_markers(target, driver.replace(old, replacement, 1))
 
     def test_runtime_tags_requires_final_participant_marker_and_result(self):
         driver = self.read(self.driver("runtime_tags"))
@@ -1087,8 +1138,11 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             if suffix == "dedicated_lifecycle":
                 runtime = r'std::cout << "native_world_dedicated_lifecycle: runtime: PASS\n";'
                 bootstrap = r'std::cout << "native_world_dedicated_lifecycle: bootstrap: PASS\n";'
-                for entry in (runtime, bootstrap, "::run_dedicated_runtime_cases()",
-                              "::run_dedicated_bootstrap_cases()", "::run_dedicated_tag_success_cases()"):
+                physics = r'std::cout << "native_world_dedicated_lifecycle: physics: PASS\n";'
+                for entry in (
+                    runtime, bootstrap, physics, "::run_dedicated_runtime_cases()", "::run_dedicated_bootstrap_cases()",
+                    "::run_dedicated_tag_success_cases()", "::run_dedicated_physics_cases()",
+                ):
                     self.assertEqual(driver.count(entry), 1)
                     before, after = driver.split(entry, 1)
                     for replacement in ("", f"{entry};\n\t{entry}"):
@@ -1100,6 +1154,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 for label, changed in (
                     ("old_single_suite", old_driver),
                     ("reordered", reordered),
+                    ("ignored_physics", driver.replace(" && physics_passed", "", 1)),
+                    ("missing_physics_result", driver.replace("physics_passed = true;", "", 1)),
                     ("missing_bootstrap", driver.replace("!::run_dedicated_bootstrap_cases() || ", "", 1)),
                     ("missing_tag_success", driver.replace(" || !::run_dedicated_tag_success_cases()", "", 1)),
                     ("wrong_operator", driver.replace(" || !::run_dedicated_tag_success_cases()",
@@ -1207,10 +1263,11 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def test_archive_drivers_require_all_fixture_wrappers(self):
         for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
-                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record", "scene_roles"):
+                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard",
+                       "record", "scene_roles", "session"):
             _, suites, _ = self.CONTRACTS[suffix]
             if suffix == "dedicated_lifecycle":
-                suites = ("dedicated_runtime", "dedicated_bootstrap", "dedicated_tag_success")
+                suites = ("dedicated_runtime", "dedicated_bootstrap", "dedicated_tag_success", "dedicated_physics")
             driver = self.read(self.driver(suffix))
             headers = re.findall(r'(?m)^#include "([a-z_]+_cases\.h)"$', driver)
             self.assertEqual(headers, [f"{suite}_cases.h" for suite in suites])
@@ -1220,7 +1277,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                     self.assertTrue(path.is_file(), f"missing fixture: {header}")
                     fixture = path.read_text(encoding="utf-8")
                     wrappers = re.findall(r"(?m)^inline bool (run_[a-z_]+_cases)\(\)\s*\{", fixture)
-                    self.assertEqual(wrappers, [f"run_{suite}_cases"])
+                    expected_wrappers = [f"run_{suite}_cases"]
+                    if suite == "restored_participant":
+                        expected_wrappers.insert(0, "run_original_cases")
+                    self.assertEqual(wrappers, expected_wrappers)
 
 
     def test_roundtrip_requires_both_image_suites_and_headers(self):

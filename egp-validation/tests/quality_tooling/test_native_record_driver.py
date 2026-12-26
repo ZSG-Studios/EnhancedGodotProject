@@ -6,13 +6,15 @@ import unittest
 
 
 FIXTURES = Path(__file__).resolve().parents[1] / "native_world"
-SUITES = ("authoring_record", "authoring_json_writer")
+SUITES = ("authoring_record", "authoring_json_writer", "scene_export")
 HEADERS = tuple(f"{suite}_cases.h" for suite in SUITES)
 CALLS = tuple(
     f'const bool {suite}_passed = run_suite("{suite}", ::run_{suite}_cases);'
     for suite in SUITES
 )
-RESULT = "return authoring_record_passed && authoring_json_writer_passed ? EXIT_SUCCESS : EXIT_FAILURE;"
+OUTCOMES = tuple(f"{suite}_passed" for suite in SUITES)
+RESULT = "return " + " && ".join(OUTCOMES) + " ? EXIT_SUCCESS : EXIT_FAILURE;"
+RESULT_PATTERN = r"return\s+" + r"\s*&&\s*".join(OUTCOMES) + r"\s*\?\s*EXIT_SUCCESS\s*:\s*EXIT_FAILURE;"
 WRAPPER = r"""
     try {
         const bool passed = run_cases();
@@ -56,7 +58,7 @@ class NativeRecordDriverTests(unittest.TestCase):
         self.assertEqual(self.driver.count(old), 1, f"source must have one mutation anchor: {old}")
         return self.driver.replace(old, replacement, 1)
 
-    def test_live_driver_and_both_fixture_definitions(self):
+    def test_live_driver_and_all_fixture_definitions(self):
         self.assert_driver(self.driver)
         for header, suite in zip(HEADERS, SUITES, strict=True):
             with self.subTest(header=header):
@@ -73,30 +75,34 @@ class NativeRecordDriverTests(unittest.TestCase):
                     with self.assertRaises(AssertionError):
                         self.assert_driver(changed)
 
-    def test_wrong_duplicate_or_reordered_calls_are_rejected(self):
-        for index, call in enumerate(CALLS):
-            other = SUITES[1 - index]
-            wrong_wrapper = call.replace(f"::run_{SUITES[index]}_cases", f"::run_{other}_cases")
-            for replacement in ("", wrong_wrapper, f"{call}\n{call}"):
+    def test_wrong_duplicate_skipped_or_reordered_calls_are_rejected(self):
+        for suite, call in zip(SUITES, CALLS, strict=True):
+            wrong_wrappers = (call.replace(f"::run_{suite}_cases", f"::run_{other}_cases")
+                              for other in SUITES if other != suite)
+            skipped = call.replace("= run_suite(", "= false && run_suite(")
+            for replacement in ("", *wrong_wrappers, f"{call}\n{call}", skipped):
                 with self.subTest(call=call, replacement=replacement):
-                    changed = self.mutation(call, replacement)
                     with self.assertRaises(AssertionError):
-                        self.assert_driver(changed)
-        swapped = self.driver.replace(CALLS[0], "RECORD_CALL", 1).replace(CALLS[1], CALLS[0], 1)
-        with self.assertRaises(AssertionError):
-            self.assert_driver(swapped.replace("RECORD_CALL", CALLS[1], 1))
+                        self.assert_driver(self.mutation(call, replacement))
+        for first, second in zip(CALLS, CALLS[1:]):
+            with self.subTest(first=first, second=second):
+                swapped = self.mutation(first, "RECORD_CALL").replace(second, first, 1)
+                with self.assertRaises(AssertionError):
+                    self.assert_driver(swapped.replace("RECORD_CALL", second, 1))
 
-    def test_success_requires_both_suite_results(self):
+    def test_success_requires_every_suite_result(self):
+        result_matches = re.findall(RESULT_PATTERN, self.driver)
+        self.assertEqual(len(result_matches), 1)
         for result in (
-            RESULT.replace("authoring_record_passed", "true"),
-            RESULT.replace("authoring_json_writer_passed", "true"),
+            *(RESULT.replace(outcome, "true") for outcome in OUTCOMES),
             RESULT.replace("&&", "||"),
             "return EXIT_SUCCESS;",
         ):
             with self.subTest(result=result):
-                changed = self.mutation(RESULT, result)
+                changed = self.mutation(result_matches[0], result)
                 with self.assertRaises(AssertionError):
                     self.assert_driver(changed)
+
 
     def test_wrapper_cannot_hide_false_result_or_exception(self):
         for original, replacement in (

@@ -1,5 +1,6 @@
 #include "authoring_record_cases.h"
 #include "authoring_json_writer_cases.h"
+#include "scene_export_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -22,6 +23,7 @@ bool run_suite(const char *name, bool (*run_cases)()) {
 int main() {
 	const bool authoring_record_passed = run_suite("authoring_record", ::run_authoring_record_cases);
 	const bool authoring_json_writer_passed = run_suite("authoring_json_writer", ::run_authoring_json_writer_cases);
+	const bool scene_export_passed = run_suite("scene_export", ::run_scene_export_cases);
 
-	return authoring_record_passed && authoring_json_writer_passed ? EXIT_SUCCESS : EXIT_FAILURE;
+	return authoring_record_passed && authoring_json_writer_passed && scene_export_passed ? EXIT_SUCCESS : EXIT_FAILURE;
 }

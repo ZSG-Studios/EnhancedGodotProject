@@ -23,10 +23,11 @@ PROVIDERS = (
     "scene_operations", "inspector", "authoring_json_writer",
 )
 SOURCES = tuple(("world", f"{name}.cpp") for name in PROVIDERS) + (("fixtures", "authoring_record.cpp"),)
+SCENE_EXPORT_HEADERS = ("scene_export_cases.h", "scene_role_cases.h", "scene_role_observation.h")
 HEADERS = tuple(("world", f"{name}.h") for name in (*PROVIDERS, "authoring_image", "authoring_record")) + tuple(
     ("fixtures", name) for name in (
         "authoring_record_cases.h", "authoring_json_writer_cases.h", "authoring_image_cases.h",
-        "authoring_snapshot_cases.h", "document_migration_cases.h",
+        "authoring_snapshot_cases.h", "document_migration_cases.h", *SCENE_EXPORT_HEADERS,
     )
 )
 JOIN = r'path\.join\(\s*(\w+),\s*"([^"]+)"\s*\)'
@@ -174,6 +175,24 @@ class NativeRecordGraphTests(unittest.TestCase):
         for include in (record, scene_roles):
             with self.subTest(outside=include.strip()), self.assertRaisesRegex(AssertionError, "inside World-only"):
                 self.check_root_registration(record_only + f"\n{include}\n")
+
+    def test_scene_export_header_omissions_duplicates_and_reordering_are_rejected(self):
+        graph = read(GRAPH)
+        # Mutate literal entries without depending on which entry closes add_headerfiles.
+        paths = tuple(f'path.join(fixtures, "{name}")' for name in SCENE_EXPORT_HEADERS)
+        for path in paths:
+            self.assertEqual(graph.count(path), 1)
+            without, count = re.subn(re.escape(path) + r",|,\s*" + re.escape(path), "", graph)
+            self.assertEqual(count, 1)
+            for changed in (without, graph.replace(path, f"{path},\n        {path}", 1)):
+                with self.subTest(path=path), self.assertRaisesRegex(AssertionError, "add_headerfiles order and membership"):
+                    self.check_graph(changed)
+        for first, second in zip(paths, paths[1:]):
+            with self.subTest(first=first, second=second), self.assertRaisesRegex(
+                AssertionError, "add_headerfiles order and membership"
+            ):
+                swapped = graph.replace(first, "RECORD_HEADER", 1).replace(second, first, 1)
+                self.check_graph(swapped.replace("RECORD_HEADER", second, 1))
 
     def test_incomplete_or_cross_target_fragments_are_rejected(self):
         graph = read(GRAPH)

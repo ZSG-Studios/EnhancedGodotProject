@@ -197,7 +197,7 @@ class WorldDriverContractTests(unittest.TestCase):
     def test_authoring_record_rejects_reordered_calls_and_wrong_markers(self):
         driver = graph.source(graph.FIXTURES / "authoring_record.cpp")
         self.assert_aggregate("authoring_record", driver)
-        suites = ("authoring_record", "authoring_json_writer")
+        suites = ("authoring_record", "authoring_json_writer", "scene_export")
         self.assertEqual(SUITES["authoring_record"], suites)
         self.assertEqual(
             re.findall(graph.CPP_INCLUDE, driver, re.M),
@@ -206,7 +206,7 @@ class WorldDriverContractTests(unittest.TestCase):
         normal = '"native_world_record: "'
         exception = '"native_world_record: " << name << ": FAIL (unexpected exception)'
         outcome = "authoring_record_passed && authoring_json_writer_passed"
-        first, second = (f'run_suite("{suite}", ::run_{suite}_cases)' for suite in suites)
+        first, second = (f'run_suite("{suite}", ::run_{suite}_cases)' for suite in suites[:2])
         self.assertLess(driver.index(first), driver.index(second))
         reordered = driver.replace(first, "FIRST_RECORD_CALL", 1).replace(second, first, 1)
         reordered = reordered.replace("FIRST_RECORD_CALL", second, 1)
@@ -219,6 +219,7 @@ class WorldDriverContractTests(unittest.TestCase):
             (outcome, "authoring_record_passed"),
             (outcome, "authoring_json_writer_passed"),
             (outcome, "authoring_record_passed || authoring_json_writer_passed"),
+            (" && scene_export_passed", ""),
             ("return false;", "return true;"),
         ):
             self.assertIn(before, driver)
@@ -226,6 +227,28 @@ class WorldDriverContractTests(unittest.TestCase):
                 limit = -1 if before == normal else 1
                 with self.assertRaisesRegex(AssertionError, "control flow"):
                     self.assert_aggregate("authoring_record", driver.replace(before, after, limit))
+
+    def test_session_and_record_final_suites_are_required_in_order(self):
+        for driver, suites in (
+            ("session", ("standalone", "tick", "checkpoint", "frame", "play", "standalone_physics")),
+            ("authoring_record", ("authoring_record", "authoring_json_writer", "scene_export")),
+        ):
+            with self.subTest(driver=driver):
+                self.assertEqual(SUITES[driver], suites)
+                code = graph.source(graph.FIXTURES / f"{driver}.cpp")
+                self.assert_aggregate(driver, code)
+                self.assertEqual(re.findall(graph.CPP_INCLUDE, code, re.M), [f"{suite}_cases.h" for suite in suites])
+                last = suites[-1]
+                header = f"{last}_cases.h"
+                wrapper = f"run_{last}_cases"
+                fixture = graph.cpp(graph.FIXTURES / header)
+                self.assertEqual(re.findall(r"(?m)^inline bool (run_\w+_cases)\(\)\s*\{", fixture), [wrapper])
+                graph.NativeWorldGraphTests().function(fixture, wrapper)
+                include = f'#include "{header}"'
+                after = code.replace(include, "", 1)
+                self.assertNotEqual(code, after)
+                with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
+                    self.assert_aggregate(driver, after)
 
     def test_runtime_participant_suites_are_last_and_required(self):
         for driver, previous, participant in (
@@ -242,8 +265,15 @@ class WorldDriverContractTests(unittest.TestCase):
 
                 fixture = graph.cpp(graph.FIXTURES / f"{participant}_cases.h")
                 wrapper = f"run_{participant}_cases"
-                self.assertEqual(re.findall(r"(?m)^inline bool (run_\w+_cases)\(\)\s*\{", fixture), [wrapper])
-                graph.NativeWorldGraphTests().function(fixture, wrapper)
+                self.assertEqual(re.findall(rf"(?m)^inline bool ({wrapper})\(\)\s*\{{", fixture), [wrapper])
+                if participant == "restored_participant":
+                    self.assert_body(fixture, wrapper, """
+                        const bool original_passed = egp::native_world_test::restored_participant_cases::run_original_cases();
+                        const bool debt_passed = ::run_participant_debt_cases();
+                        return original_passed && debt_passed;
+                    """)
+                else:
+                    graph.NativeWorldGraphTests().function(fixture, wrapper)
 
                 include = f'#include "{participant}_cases.h"'
                 previous_call, call = (
@@ -275,7 +305,10 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.subTest(driver=driver, suite=suite):
                     header = without_comments(graph.source(graph.FIXTURES / f"{suite}_cases.h"))
                     wrappers = re.findall(r"(?m)^inline bool (run_\w+_cases)\(\)\s*\{", header)
-                    self.assertEqual(wrappers, [f"run_{suite}_cases"])
+                    expected = [f"run_{suite}_cases"]
+                    if suite == "restored_participant":
+                        expected.insert(0, "run_original_cases")
+                    self.assertEqual(wrappers, expected)
 
     def test_next_aggregate_drivers_reject_swapped_and_wrong_invocations(self):
         for driver in ("runtime_tags", "authoring_edits"):
@@ -637,25 +670,32 @@ class WorldDriverContractTests(unittest.TestCase):
         guards = (
             ("runtime", "!::run_dedicated_runtime_cases()"),
             ("bootstrap", "!::run_dedicated_bootstrap_cases() || !::run_dedicated_tag_success_cases()"),
+            ("physics", "!::run_dedicated_physics_cases()"),
         )
         self.assertEqual(
             [name for name in re.findall(graph.CPP_INCLUDE, code, re.M) if name.endswith("_cases.h")],
-            ["dedicated_runtime_cases.h", "dedicated_bootstrap_cases.h", "dedicated_tag_success_cases.h"],
+            [
+                "dedicated_runtime_cases.h", "dedicated_bootstrap_cases.h",
+                "dedicated_tag_success_cases.h", "dedicated_physics_cases.h",
+            ],
             "dedicated lifecycle suite headers",
         )
         blocks = "".join(f"""
+            bool {suite}_passed = false;
             try {{
                 if ({guard}) {{
                     std::cerr << "native_world_dedicated_lifecycle: {suite}: FAIL\\n";
-                    return EXIT_FAILURE;
+                }} else {{
+                    std::cout << "native_world_dedicated_lifecycle: {suite}: PASS\\n";
+                    {suite}_passed = true;
                 }}
             }} catch (...) {{
                 std::cerr << "native_world_dedicated_lifecycle: {suite}: FAIL (unexpected exception)\\n";
-                return EXIT_FAILURE;
             }}
-            std::cout << "native_world_dedicated_lifecycle: {suite}: PASS\\n";
         """ for suite, guard in guards)
-        self.assert_body(code, "main", blocks + "return EXIT_SUCCESS;")
+        self.assert_body(
+            code, "main", blocks + "return runtime_passed && bootstrap_passed && physics_passed ? EXIT_SUCCESS : EXIT_FAILURE;"
+        )
 
     def test_bounded_storage_and_dedicated_lifecycle_fixtures(self):
         graph_check = graph.NativeWorldGraphTests()
@@ -696,6 +736,12 @@ class WorldDriverContractTests(unittest.TestCase):
             r".*?config\.tags->seeds\.pop_back\(\);.*?\baccepted = run_dedicated\([^;]+\);"
             r".*?accepted == DedicatedExit::Clean",
         )
+        physics = graph.cpp(graph.FIXTURES / "dedicated_physics_cases.h")
+        self.assertEqual(
+            re.findall(r"(?m)^inline bool (run_\w+_cases)\(\)\s*\{", physics),
+            ["run_dedicated_physics_cases"],
+        )
+        graph_check.function(physics, "run_dedicated_physics_cases")
         stepped = graph_check.function(header, "check_stepped_session")
         self.assertEqual(
             re.findall(r"\bruntime\.advance\(([^()]*)\)", stepped),
@@ -709,6 +755,8 @@ class WorldDriverContractTests(unittest.TestCase):
         call = "::run_dedicated_runtime_cases()"
         bootstrap = "::run_dedicated_bootstrap_cases()"
         tag_success = "::run_dedicated_tag_success_cases()"
+        physics = "::run_dedicated_physics_cases()"
+        final_exit = "return runtime_passed && bootstrap_passed && physics_passed ? EXIT_SUCCESS : EXIT_FAILURE;"
         bootstrap_guard = f"if (!{bootstrap} || !{tag_success})"
         bootstrap_failure = r'std::cerr << "native_world_dedicated_lifecycle: bootstrap: FAIL\n";'
         runtime_pass = r'std::cout << "native_world_dedicated_lifecycle: runtime: PASS\n";'
@@ -716,8 +764,12 @@ class WorldDriverContractTests(unittest.TestCase):
             (call, "true"),
             (call, f"{call} && {call}"),
             (call, f"/* {call} */ true"),
-            ("return EXIT_FAILURE;", "return EXIT_SUCCESS;"),
-            ("return EXIT_FAILURE;", "(void)0;"),
+            (final_exit, final_exit.replace("EXIT_FAILURE", "EXIT_SUCCESS")),
+            (final_exit, "(void)0;"),
+            (final_exit, final_exit.replace(" && physics_passed", "")),
+            ("bool physics_passed = false;", "bool physics_passed = true;"),
+            (physics, "true"),
+            (physics, f"/* {physics} */ true"),
             ('runtime: FAIL (unexpected exception)', 'runtime: PASS'),
             (bootstrap, "true"),
             (bootstrap, f"{bootstrap} && {bootstrap}"),
@@ -736,12 +788,14 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "control flow"):
                     self.assert_dedicated_lifecycle(original.replace(before, after, 1))
 
-        first = original.index("try {")
-        second = original.index("try {", first + 1)
-        exit_success = original.index("return EXIT_SUCCESS;", second)
-        reversed_suites = original[:first] + original[second:exit_success] + original[first:second] + original[exit_success:]
-        with self.assertRaisesRegex(AssertionError, "control flow"):
-            self.assert_dedicated_lifecycle(reversed_suites)
+        first = original.index("bool runtime_passed")
+        second = original.index("bool bootstrap_passed")
+        third = original.index("bool physics_passed")
+        final = original.index(final_exit)
+        for start, middle, end in ((first, second, third), (second, third, final)):
+            reordered = original[:start] + original[middle:end] + original[start:middle] + original[end:]
+            with self.assertRaisesRegex(AssertionError, "control flow"):
+                self.assert_dedicated_lifecycle(reordered)
 
     def test_headless_driver_returns_failure_for_any_check(self):
         checks = [
@@ -817,6 +871,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("authoring_edits", 'const bool prefab_inspector_passed = run_suite("prefab_inspector", ::run_prefab_inspector_cases);'),
             ("authoring_record", 'const bool authoring_record_passed = run_suite("authoring_record", ::run_authoring_record_cases);'),
             ("authoring_record", 'const bool authoring_json_writer_passed = run_suite("authoring_json_writer", ::run_authoring_json_writer_cases);'),
+            ("authoring_record", 'const bool scene_export_passed = run_suite("scene_export", ::run_scene_export_cases);'),
+            ("session", 'const bool standalone_physics_passed = run_suite("standalone_physics", ::run_standalone_physics_cases);'),
             ("prefab", 'const bool definition_passed = run_suite("prefab_definition", ::run_prefab_definition_cases);'),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")
@@ -847,6 +903,7 @@ class WorldDriverContractTests(unittest.TestCase):
     def test_false_exception_and_skip_controls_fail(self):
         for driver, before, after in (
             ("session", "return false;", "return true;"),
+            ("session", " && standalone_physics_passed", ""),
             ("authoring_discard", "return false;", "return true;"),
             ("systems", "bool passed = false;", "bool passed = true;"),
             ("systems", "passed = suite.run();", "if (!all_passed) continue; passed = suite.run();"),

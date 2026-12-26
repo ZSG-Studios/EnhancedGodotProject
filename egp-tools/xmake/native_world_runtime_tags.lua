@@ -45,7 +45,8 @@ target("egp-world-runtime-tags")
         path.join(fixtures, "runtime_tag_restore_cases.h"),
         path.join(fixtures, "runtime_tag_capture_cases.h"),
         path.join(fixtures, "runtime_tag_retirement_cases.h"),
-        path.join(fixtures, "restored_participant_cases.h"))
+        path.join(fixtures, "restored_participant_cases.h"),
+        path.join(fixtures, "participant_debt_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

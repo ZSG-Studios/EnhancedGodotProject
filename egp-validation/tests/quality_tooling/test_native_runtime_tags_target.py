@@ -24,10 +24,11 @@ RESTORE_UNITS = ("checkpoint", "runtime_restore")
 DIRECT = tuple(WORLD / f"{unit}.cpp" for unit in RUNTIME_UNITS + RESTORE_UNITS) + (DRIVER,)
 ARCHIVE = (WORLD / "world.cpp", WORLD / "scheduler.cpp")
 FIXTURE_HEADERS = tuple(FIXTURES / f"{suite}_cases.h" for suite in SUITES)
+DEBT_HEADER = FIXTURES / "participant_debt_cases.h"
 HEADERS = tuple(WORLD / f"{unit}.h" for unit in (
     *RUNTIME_UNITS, "physics_participant", *RESTORE_UNITS,
     "component_state", "runtime_tag_policy", "tick_schedule",
-)) + FIXTURE_HEADERS
+)) + FIXTURE_HEADERS + (DEBT_HEADER,)
 ARCHIVE_HEADERS = tuple(path.with_suffix(".h") for path in ARCHIVE)
 ENTRY = r'path\.join\((?:world|root|fixtures),\s*"[^"\r\n]+"\)'
 INCLUDE = r'^\s*#\s*include\s*"([^"]+)"'
@@ -138,16 +139,19 @@ class RuntimeTagsTargetTests(unittest.TestCase):
         self.assert_driver(read(DRIVER))
         for suite, header in zip(SUITES, FIXTURE_HEADERS, strict=True):
             with self.subTest(suite=suite):
+                wrappers = [f"run_{suite}_cases"]
+                if suite == "restored_participant":
+                    wrappers.insert(0, "run_original_cases")
                 self.assertEqual(
                     re.findall(r"(?m)^inline bool (run_[a-z_]+_cases)\(\)\s*\{", read(header)),
-                    [f"run_{suite}_cases"],
+                    wrappers,
                 )
 
     def assert_public_participant(self, neutral, restore, fixture):
         self.assertRegex(neutral, r"(?m)^class PhysicsParticipant\s*\{")
         self.assertEqual(re.findall(INCLUDE, restore, re.M).count("physics_participant.h"), 1)
         self.assertNotRegex(restore, r"(?m)^class PhysicsParticipant\s*\{")
-        self.assertEqual(re.findall(INCLUDE, fixture, re.M), ["core/egp_world/runtime_restore.h"])
+        self.assertCountEqual(re.findall(INCLUDE, fixture, re.M), ["core/egp_world/runtime_restore.h", DEBT_HEADER.name])
         self.assertRegex(fixture, r"(?m)^class Observer final\s*:\s*public\s+(?:egp::)?PhysicsParticipant\s*\{")
 
     def test_restored_fixture_derives_from_public_neutral_interface(self):
@@ -186,6 +190,110 @@ class RuntimeTagsTargetTests(unittest.TestCase):
                 self.assertNotEqual(sources, (neutral, restore, fixture))
                 with self.assertRaises(AssertionError):
                     self.assert_public_participant(*sources)
+
+    def assert_nested_debt_result(self, source):
+        source = re.sub(r"//[^\n]*|/\*.*?\*/", "", source, flags=re.S)
+        wrapper = re.search(r"(?ms)^inline bool run_restored_participant_cases\(\)\s*\{(.*?)^\}", source)
+        self.assertIsNotNone(wrapper)
+        self.assertEqual(re.findall(INCLUDE, source, re.M).count(DEBT_HEADER.name), 1)
+        self.assertIsNotNone(re.fullmatch(
+            r"\s*const bool (\w+)\s*=\s*egp::native_world_test::restored_participant_cases::run_original_cases\(\);"
+            r"\s*const bool (\w+)\s*=\s*::run_participant_debt_cases\(\);"
+            r"\s*return\s+\1\s*&&\s*\2\s*;\s*",
+            wrapper[1],
+        ), "both restored and debt cases must execute independently and feed the fifth result")
+        original = re.search(r"(?ms)^inline bool run_original_cases\(\)\s*\{(.*?)^\}", source)
+        self.assertIsNotNone(original)
+        self.assertEqual(re.findall(r"check\(Case::(\w+),", original[1]), [
+            "attached", "absent", "zero_late", "paused_late", "reject_bind", "reject_graph",
+            "throw_bind", "throw_commit", "reject_commit",
+        ])
+
+    def assert_debt_proof(self, source):
+        code = re.sub(r"\s+", "", re.sub(r"//[^\n]*|/\*.*?\*/", "", source, flags=re.S))
+        clock = ("returnclock.duration()==10&&clock.scheduled()==2&&clock.begun()==begun&&"
+                 "clock.completed()==1&&clock.outstanding()==1&&clock.remainder()==7;")
+        ordered = (
+            clock,
+            "trace.saw_retirement=",
+            "tick==2&&clock&&!clock->paused()&&indebted(*clock,2)&&",
+            "trace.jobs==1&&trace.input_valid&&!trace.worker.expired()&&",
+            "world.size()==1&&world.alive(root)&&!world.alive(leaf)&&"
+            "world.retired_ids()==std::vector<StableId>{20};returnfalse;",
+            "++trace.releases;trace.released_after_join=",
+            "trace.worker.expired()&&clock&&indebted(*clock,2)&&scene&&scene->alive(root)&&!scene->alive(leaf);",
+            "std::make_unique<FixedStep>(10,1)",
+            "!clock->advance(27)||clock->begin_tick()!=1",
+            "pool.stop();clock->pause();",
+            "saved=source.capture(clock->completed());",
+            "RestoredRuntime::create(registry,*saved,clock,1,",
+            "thread_localautolifetime=std::make_shared<int>(0);trace.worker=lifetime;",
+            "input.tick==2&&input.delta==10&&input.snapshot==saved->records;"
+            "returnCommands{Destroy{20}};",
+            "&runtime->clock()!=identity||!runtime->world()||runtime->world()->alive(original)",
+            "!runtime->advance(0)||!runtime->clock().paused()||!indebted(runtime->clock(),1)||"
+            "trace.binds!=1||trace.jobs||trace.commits||trace.releases||runtime->capture()!=saved){returnfalse;}",
+            "runtime->resume();if(runtime->advance(0)||!trace.saw_retirement||!trace.released_after_join||"
+            "trace.releases!=1||runtime->running()||runtime->world()||runtime->components()||"
+            "runtime->capture()||!indebted(runtime->clock(),2)){returnfalse;}",
+            "if(runtime->advance(0)||runtime->advance(10)||runtime->capture()||"
+            "!indebted(runtime->clock(),2)){returnfalse;}",
+            "runtime.reset();returntrace.binds==1&&trace.jobs==1&&trace.commits==1&&trace.releases==1;",
+            "inlineboolrun_participant_debt_cases(){"
+            "if(!egp::native_world_test::participant_debt_cases::exercise())",
+            "returnfalse;}returntrue;}",
+        )
+        for token in ordered:
+            _, found, code = code.partition(token)
+            self.assertTrue(found, f"missing or misordered debt guard: {token}")
+
+    def test_graph_declares_the_nested_debt_header_once(self):
+        graph, archive = read(GRAPH), read(BASE_GRAPH)
+        self.assert_graph(graph, archive)
+        entry = 'path.join(fixtures, "participant_debt_cases.h")'
+        self.assertEqual(graph.count(entry), 1)
+        for replacement in ("", f",\n{entry},\n{entry}"):
+            changed = re.sub(r",\s*" + re.escape(entry), replacement, graph, count=1)
+            self.assertNotEqual(changed, graph)
+            with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
+                self.assert_graph(changed, archive)
+
+    def test_debt_is_required_under_the_fifth_result(self):
+        restored = read(FIXTURES / "restored_participant_cases.h")
+        self.assert_nested_debt_result(restored)
+        for before, after in (
+            ('#include "participant_debt_cases.h"', ""),
+            ("run_original_cases();", "run_original_cases() && false;"),
+            ("::run_participant_debt_cases()", "true"),
+            ("::run_participant_debt_cases()", "(::run_participant_debt_cases(), true)"),
+            ("::run_participant_debt_cases()", "original_passed && ::run_participant_debt_cases()"),
+            ("return original_passed && debt_passed;", "return original_passed;"),
+            ('check(Case::reject_commit, "terminal commit refusal")', "true"),
+        ):
+            with self.subTest(after=after):
+                self.assertEqual(restored.count(before), 1)
+                with self.assertRaises(AssertionError):
+                    self.assert_nested_debt_result(restored.replace(before, after, 1))
+
+    def test_debt_rejection_and_guard_omissions_are_detected(self):
+        source = read(DEBT_HEADER)
+        self.assert_debt_proof(source)
+        for before, after in (
+            ("runtime->capture() != saved", "false"),
+            ("return Commands{ Destroy{ 20 } };", "return Commands{};"),
+            ("world.retired_ids() == std::vector<StableId>{ 20 }", "true"),
+            ("return false; // Reject after", "return true; // Reject after"),
+            ("trace.worker.expired() && clock && indebted(*clock, 2)", "clock && indebted(*clock, 2)"),
+            ("!trace.saw_retirement || !trace.released_after_join", "false"),
+            ("runtime->advance(0) || runtime->advance(10)", "runtime->advance(0)"),
+            ("clock.outstanding() == 1 && clock.remainder() == 7", "clock.outstanding() == 1"),
+            ("trace.commits == 1 && trace.releases == 1", "trace.commits == 1"),
+            ("if (!egp::native_world_test::participant_debt_cases::exercise())", "if (false)"),
+        ):
+            with self.subTest(before=before):
+                self.assertEqual(source.count(before), 1)
+                with self.assertRaises(AssertionError):
+                    self.assert_debt_proof(source.replace(before, after, 1))
 
     def test_rejects_duplicate_missing_and_archived_direct_units(self):
         graph, archive = read(GRAPH), read(BASE_GRAPH)

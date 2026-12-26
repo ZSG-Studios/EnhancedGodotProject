@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/egp_world/runtime_restore.h"
+#include "participant_debt_cases.h"
 
 #include <iostream>
 #include <memory>
@@ -158,10 +159,7 @@ inline bool exercise(TypeRegistry &registry, Case mode) {
 			trace.destroyed == 1 && trace.last_begun == 7 && trace.last_completed == 7);
 }
 
-} // namespace egp::native_world_test::restored_participant_cases
-
-inline bool run_restored_participant_cases() {
-	using namespace egp::native_world_test::restored_participant_cases;
+inline bool run_original_cases() {
 	egp::TypeRegistry registry;
 	if (!registry.freeze()) {
 		return false;
@@ -184,4 +182,12 @@ inline bool run_restored_participant_cases() {
 			check(Case::throw_commit, "terminal commit exception") &&
 #endif
 			check(Case::reject_commit, "terminal commit refusal");
+}
+
+} // namespace egp::native_world_test::restored_participant_cases
+
+inline bool run_restored_participant_cases() {
+	const bool original_passed = egp::native_world_test::restored_participant_cases::run_original_cases();
+	const bool debt_passed = ::run_participant_debt_cases();
+	return original_passed && debt_passed;
 }

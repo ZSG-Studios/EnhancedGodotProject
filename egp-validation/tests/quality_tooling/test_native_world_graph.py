@@ -39,7 +39,7 @@ ACTIVE = (
     ("runtime", "runtime", RUNTIME_START + " checkpoint" + RUNTIME_END,
      "runtime history component_snapshot presentation live_participant"),
     ("session", "session", RUNTIME + " checkpoint standalone tick_schedule play_session",
-     "standalone tick checkpoint frame play"),
+     "standalone tick checkpoint frame play standalone_physics"),
     ("dedicated", "dedicated_main",
      "standalone documents world_runtime world scheduler fixed_step lifecycle system_graph type_registry component_store",
      ""),
@@ -77,7 +77,7 @@ LATER = (
     ("dedicated_lifecycle", "dedicated_lifecycle",
      "dedicated_runtime dedicated_bootstrap standalone documents world_runtime fixed_step lifecycle system_graph "
      "type_registry component_store",
-     "dedicated_runtime dedicated_bootstrap"),
+     "dedicated_runtime dedicated_bootstrap dedicated_physics"),
     ("roundtrip", "roundtrip",
      "documents document_history field_migration document_migration scene_operations inspector physics_pose "
      "component_store type_registry checkpoint component_snapshot fixed_step read_frame system_graph",
@@ -102,7 +102,7 @@ LATER = (
      "authoring_discard authoring_discard_rejection authoring_discard_panel authoring_budget"),
     ("record", "authoring_record",
      "documents document_history field_migration document_migration scene_operations inspector authoring_json_writer",
-     "authoring_record authoring_json_writer"),
+     "authoring_record authoring_json_writer scene_export"),
     ("scene_roles", "scene_roles", "documents", "scene_role"),
 )
 LATER_ARCHIVE_TARGETS = {
@@ -119,6 +119,7 @@ PARTICIPANT_TARGETS = {
     "observers", "runtime", "runtime_tags", "session", "transition",
 }
 EXTRA_HEADERS = {
+    "session": (FIXTURES / "standalone_physics_cases.h",),
     "runtime": (FIXTURES / "live_participant_cases.h",),
     "transition": (FIXTURES / "restored_transfer_cases.h",),
     "component_features": (WORLD / "documents.h",),
@@ -127,7 +128,7 @@ EXTRA_HEADERS = {
                           FIXTURES / "storage_workload_cases.h", FIXTURES / "document_migration_cases.h"),
     "dedicated_lifecycle": (WORLD / "field_migration.h", WORLD / "component_state.h",
                             FIXTURES / "dedicated_runtime_cases.h", FIXTURES / "dedicated_bootstrap_cases.h",
-                            FIXTURES / "dedicated_tag_success_cases.h"),
+                            FIXTURES / "dedicated_tag_success_cases.h", FIXTURES / "dedicated_physics_cases.h"),
     "roundtrip": (
         WORLD / "transform.h", WORLD / "component_state.h", WORLD / "world_runtime.h", WORLD / "lifecycle.h",
         FIXTURES / "authoring_snapshot_cases.h", FIXTURES / "history_reopen_cases.h",
@@ -149,7 +150,7 @@ EXTRA_HEADERS = {
         WORLD / "component_state.h", WORLD / "tick_schedule.h",
         FIXTURES / "runtime_tag_start_cases.h", FIXTURES / "runtime_tag_restore_cases.h",
         FIXTURES / "runtime_tag_capture_cases.h", FIXTURES / "runtime_tag_retirement_cases.h",
-        FIXTURES / "restored_participant_cases.h",
+        FIXTURES / "restored_participant_cases.h", FIXTURES / "participant_debt_cases.h",
     ),
     "authoring_edits": (
         WORLD / "field_migration.h", WORLD / "scene_operations.h",
@@ -177,7 +178,8 @@ EXTRA_HEADERS = {
         WORLD / "authoring_image.h", WORLD / "authoring_record.h",
         FIXTURES / "authoring_record_cases.h", FIXTURES / "authoring_json_writer_cases.h",
         FIXTURES / "authoring_image_cases.h", FIXTURES / "authoring_snapshot_cases.h",
-        FIXTURES / "document_migration_cases.h",
+        FIXTURES / "document_migration_cases.h", FIXTURES / "scene_export_cases.h",
+        FIXTURES / "scene_role_cases.h", FIXTURES / "scene_role_observation.h",
     ),
     "scene_roles": (WORLD / "field_migration.h", FIXTURES / "scene_role_cases.h",
                     FIXTURES / "scene_role_observation.h"),
@@ -338,9 +340,11 @@ class NativeWorldGraphTests(unittest.TestCase):
         elif path.stem == "dedicated_lifecycle":
             names = suites.split()
             headers = [f"{name}_cases.h" for name in names]
-            headers.append("dedicated_tag_success_cases.h")
-            self.assertEqual(re.findall(CPP_INCLUDE, code, re.M), headers)
-            self.function(cpp(FIXTURES / headers[-1]), "run_dedicated_tag_success_cases")
+            tag_success = "dedicated_tag_success_cases.h"
+            tag_position = names.index("dedicated_bootstrap") + 1
+            includes = [*headers[:tag_position], tag_success, *headers[tag_position:]]
+            self.assertEqual(re.findall(CPP_INCLUDE, code, re.M), includes)
+            self.function(cpp(FIXTURES / tag_success), "run_dedicated_tag_success_cases")
             expected = []
             for name, header in zip(names, headers):
                 self.function(cpp(FIXTURES / header), f"run_{name}_cases")
@@ -348,19 +352,21 @@ class NativeWorldGraphTests(unittest.TestCase):
                 condition = f"!::run_{name}_cases()"
                 if name == "dedicated_bootstrap":
                     condition += " || !::run_dedicated_tag_success_cases()"
-                expected.append(f"""
+                expected.append(rf"""
+                    bool {label}_passed = false;
                     try {{
                         if ({condition}) {{
-                            std::cerr << "native_world_dedicated_lifecycle: {label}: FAIL\\n";
-                            return EXIT_FAILURE;
+                            std::cerr << "native_world_dedicated_lifecycle: {label}: FAIL\n";
+                        }} else {{
+                            std::cout << "native_world_dedicated_lifecycle: {label}: PASS\n";
+                            {label}_passed = true;
                         }}
                     }} catch (...) {{
-                        std::cerr << "native_world_dedicated_lifecycle: {label}: FAIL (unexpected exception)\\n";
-                        return EXIT_FAILURE;
+                        std::cerr << "native_world_dedicated_lifecycle: {label}: FAIL (unexpected exception)\n";
                     }}
-                    std::cout << "native_world_dedicated_lifecycle: {label}: PASS\\n";
                 """)
-            expected.append("return EXIT_SUCCESS;")
+            outcome = " && ".join(f"{name.removeprefix('dedicated_')}_passed" for name in names)
+            expected.append(f"return {outcome} ? EXIT_SUCCESS : EXIT_FAILURE;")
             self.assertEqual(" ".join(main.split()), " ".join(" ".join(expected).split()))
         elif path.stem == "scene_roles":
             self.assertEqual(suites, "scene_role")
@@ -512,6 +518,35 @@ class NativeWorldGraphTests(unittest.TestCase):
         swapped = body.replace(ordered, f"{checkpoint}\n        {runtime}", 1)
         with self.assertRaisesRegex(AssertionError, "incorrect Runtime source order"):
             self.binary(row, swapped)
+
+    def test_updated_graphs_reject_missing_or_extra_fixture_headers(self):
+        fixtures = {
+            "session": "standalone_physics_cases.h",
+            "dedicated_lifecycle": "dedicated_physics_cases.h",
+            "runtime_tags": "participant_debt_cases.h",
+            "record": "scene_role_observation.h",
+        }
+        for row in ACTIVE + LATER:
+            suffix = row[0]
+            if suffix not in fixtures:
+                continue
+            name = target_name(suffix)
+            body = self.targets(suffix, [name])[name]
+            archive = ()
+            if suffix in LATER_ARCHIVE_TARGETS:
+                archive = tuple(WORLD / f"{unit}.cpp" for unit in BASE.split())
+            header = fixtures[suffix]
+            declaration = (
+                rf',\s*path\.join\((?:root|fixtures), "(?:{FIXTURES.as_posix()}/)?{re.escape(header)}"\)'
+            )
+            omitted, count = re.subn(declaration, "", body)
+            self.assertEqual(count, 1, header)
+            extra_header = f',\n        path.join(root, "{FIXTURES.as_posix()}/negative_cases.h")'
+            extra = re.sub(declaration, lambda match: match[0] + extra_header, body)
+            for mutation, changed in (("omitted", omitted), ("extra", extra)):
+                with self.subTest(target=suffix, mutation=mutation):
+                    with self.assertRaisesRegex(AssertionError, "add_headerfiles"):
+                        self.binary(row, changed, archive)
 
     def test_later_targets_have_source_closure(self):
         included = self.standalone_graphs()
