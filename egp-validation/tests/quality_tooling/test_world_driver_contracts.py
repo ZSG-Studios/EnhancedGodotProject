@@ -29,6 +29,7 @@ SESSION_SUITES = (
     "standalone", "tick", "checkpoint", "frame", "play", "standalone_physics", "cooked_scene", "cooked_start",
     "cooked_generic", "prefab_play_cook",
     "signal_start", "behavior_player", "standalone_player",
+    "signal_progress", "behavior_sequence", "sequence_resume", "standalone_sequence",
 )
 SUITES["session"] = SESSION_SUITES
 # Verify both new drivers before their graphs are integrated.
@@ -463,6 +464,71 @@ class WorldDriverContractTests(unittest.TestCase):
                             self.assertEqual(code.count(old), 1)
                             with self.assertRaisesRegex(AssertionError, f"{wrapper} control flow"):
                                 self.assert_body(code.replace(old, new, 1), wrapper, expected_body)
+
+    def test_session_sequence_wrappers_propagate_terminal_results(self):
+        cases = (
+            ("signal_progress", """
+                using egp::native_world_test::signal_progress_cases::trace;
+                return trace(1, false) && trace(1, true) && trace(2, false) && trace(2, true);
+            """, "&& trace(2, true)", "trace",
+             "return !session.running() && !session.world() && !session.cooked_scene() && "
+             "!session.outcome() && !session.advance(10) && phases.size() == 4;",
+             "&& phases.size() == 4"),
+            ("behavior_sequence", """
+                const bool traversal = egp::native_world_test::behavior_sequence_cases::ordered();
+                const bool retirement = egp::native_world_test::behavior_sequence_cases::cancellation();
+                return traversal && retirement;
+            """, "&& retirement;", "ordered",
+             "slow->tick() == Status::Succeeded && clock.complete_tick(5) && !clock.outstanding() && "
+             "!slow->cancel() && matches(*slow, Status::Succeeded, 5, y) && matches(*fast, Status::Succeeded, 3, x);",
+             "&& matches(*fast, Status::Succeeded, 3, x)"),
+            ("sequence_resume", """
+                return egp::native_world_test::sequence_resume_cases::fork_and_resume();
+            """, "return egp::native_world_test::sequence_resume_cases::fork_and_resume();", "fork_and_resume",
+             'resumed->trace().back() == SequenceTrace{ 3, Event::Succeeded, "start", 0 } && '
+             '!BehaviorSequenceState::capture(*resumed) && original.snapshot() == restored.snapshot() && '
+             'restored.alive(target) && !clock.outstanding() && !resumed_clock->outstanding();',
+             "!BehaviorSequenceState::capture(*resumed) &&"),
+            ("standalone_sequence", """
+                namespace cases = egp::native_world_test::standalone_sequence_cases;
+                egp::Snapshot serial, parallel;
+                const bool one = cases::traversal(1, serial);
+                const bool two = cases::traversal(2, parallel);
+                const bool lost = cases::replacement(true);
+                const bool survivor = cases::replacement(false);
+                const bool cancelled = cases::interruption(cases::Route::Normal);
+                bool failed = cases::interruption(cases::Route::Fail);
+                #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+                failed = cases::interruption(cases::Route::Throw) && failed;
+                #endif
+                const bool modes = cases::policies();
+                return one && two && serial == parallel && lost && survivor && cancelled && failed && modes;
+            """, "&& failed && modes;", "traversal",
+             "terminal && terminal->actor == b && terminal->trace == slow;",
+             "&& terminal->trace == slow"),
+        )
+        for name, expected, ignored, terminal, evidence, missing in cases:
+            with self.subTest(suite=name):
+                source = graph.cpp(graph.FIXTURES / f"{name}_cases.h")
+                wrapper = f"run_{name}_cases"
+                self.assert_body(source, wrapper, expected)
+                self.assertEqual(source.count(ignored), 1)
+                replacement = {
+                    "behavior_sequence": ";",
+                    "sequence_resume": ignored.replace("return egp::", "return !egp::", 1),
+                    "standalone_sequence": "&& modes;",
+                }.get(name, "")
+                with self.assertRaisesRegex(AssertionError, "control flow"):
+                    self.assert_body(source.replace(ignored, replacement, 1), wrapper, expected)
+
+                def require_terminal(code):
+                    actual = graph.NativeWorldGraphTests().function(code, terminal)
+                    self.assertIn(" ".join(tokens(evidence)), " ".join(tokens(actual)))
+
+                require_terminal(source)
+                self.assertEqual(source.count(missing), 1)
+                with self.assertRaises(AssertionError):
+                    require_terminal(source.replace(missing, "", 1))
 
     def test_runtime_participant_suites_are_last_and_required(self):
         for driver, previous, participant in (
@@ -1546,6 +1612,10 @@ class WorldDriverContractTests(unittest.TestCase):
             ("session", 'const bool cooked_generic_passed = run_suite("cooked_generic", ::run_cooked_generic_cases);'),
             ("session", 'const bool prefab_play_cook_passed = run_suite("prefab_play_cook", ::run_prefab_play_cook_cases);'),
             ("session", 'const bool signal_start_passed = run_suite("signal_start", ::run_signal_start_cases);'),
+            ("session", 'const bool signal_progress_passed = run_suite("signal_progress", ::run_signal_progress_cases);'),
+            ("session", 'const bool behavior_sequence_passed = run_suite("behavior_sequence", ::run_behavior_sequence_cases);'),
+            ("session", 'const bool sequence_resume_passed = run_suite("sequence_resume", ::run_sequence_resume_cases);'),
+            ("session", 'const bool standalone_sequence_passed = run_suite("standalone_sequence", ::run_standalone_sequence_cases);'),
             ("session", 'const bool behavior_player_passed = run_suite("behavior_player", ::run_behavior_player_cases);'),
             ("session", 'const bool standalone_player_passed = run_suite("standalone_player", ::run_standalone_player_cases);'),
             ("prefab", 'const bool definition_passed = run_suite("prefab_definition", ::run_prefab_definition_cases);'),

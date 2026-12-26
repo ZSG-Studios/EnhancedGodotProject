@@ -37,9 +37,11 @@ ACTIVE = (
     ("systems", "systems", SYSTEMS, "component delta document fixed_step system transform commit storage ordering"),
     ("runtime", "runtime", RUNTIME_START + " checkpoint" + RUNTIME_END,
      "runtime history component_snapshot presentation live_participant"),
-    ("session", "session", RUNTIME + " checkpoint standalone tick_schedule play_session inspector behavior_player",
+    ("session", "session", RUNTIME + " checkpoint standalone tick_schedule play_session inspector behavior_player "
+     "behavior_sequence behavior_sequence_state standalone_sequence",
      "standalone tick checkpoint frame play standalone_physics cooked_scene cooked_start "
-     "cooked_generic prefab_play_cook signal_start behavior_player standalone_player"),
+     "cooked_generic prefab_play_cook signal_start behavior_player standalone_player signal_progress "
+     "behavior_sequence sequence_resume standalone_sequence"),
     ("dedicated", "dedicated_main",
      "standalone documents world_runtime world scheduler fixed_step lifecycle system_graph type_registry component_store",
      ""),
@@ -135,7 +137,9 @@ EXTRA_HEADERS = {
         FIXTURES / "prefab_play_cook_cases.h", FIXTURES / "signal_scene_fixture.h",
         FIXTURES / "signal_start_cases.h", FIXTURES / "behavior_player_cases.h",
         FIXTURES / "behavior_recovery_cases.h", FIXTURES / "standalone_player_cases.h",
-        FIXTURES / "standalone_player_failure_cases.h",
+        FIXTURES / "standalone_player_failure_cases.h", FIXTURES / "signal_progress_cases.h",
+        FIXTURES / "behavior_sequence_cases.h", FIXTURES / "sequence_resume_cases.h",
+        FIXTURES / "standalone_sequence_cases.h",
     ),
     "runtime": (FIXTURES / "live_participant_cases.h",),
     "editor_input": (
@@ -489,7 +493,7 @@ class NativeWorldGraphTests(unittest.TestCase):
         suffix, driver, units, suites = row
         driver_path = (WORLD if suffix == "dedicated" else FIXTURES) / f"{driver}.cpp"
         stems = units.split()
-        if suffix == "runtime":
+        if suffix in {"runtime", "session"}:
             after_checkpoint = stems.index("checkpoint") + 1
             stems[after_checkpoint:after_checkpoint] = TAG_CHECKPOINT_UNITS
         elif suffix in TAG_CHECKPOINT_TARGETS:
@@ -542,8 +546,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.assertEqual(files, expected_files, "incorrect Editor Input source order")
             self.assertEqual(declared_files, declared, "incorrect Editor Input header order")
         if suffix == "session":
-            after_inspector = files.index(WORLD / "inspector.cpp") + 1
-            self.assertEqual(files[after_inspector:after_inspector + 1], [WORLD / "behavior_player.cpp"])
+            self.assertEqual(files, expected_files, "incorrect Session source order")
             appended = list(EXTRA_HEADERS[suffix])
             self.assertEqual(declared_files[-len(appended):], appended, "incorrect Session fixture header order")
         if suffix in {"editor_input", "scene_roles", "session"}:
@@ -664,6 +667,25 @@ class NativeWorldGraphTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "incorrect Runtime source order"):
             self.binary(row, swapped)
 
+    def test_session_rejects_sequence_provider_and_fixture_drift(self):
+        row = next(row for row in ACTIVE if row[0] == "session")
+        body = self.targets("session", ["egp-world-session"])["egp-world-session"]
+        for unit in ("behavior_sequence", "behavior_sequence_state", "standalone_sequence"):
+            declaration = f'path.join(world, "{unit}.cpp"),'
+            self.assertEqual(body.count(declaration), 1)
+            for change in ("", f"{declaration}\n        {declaration}"):
+                with self.subTest(unit=unit, duplicate=bool(change)):
+                    with self.assertRaisesRegex(AssertionError, "add_files"):
+                        self.binary(row, body.replace(declaration, change, 1))
+
+        first = f'path.join(root, "{FIXTURES.as_posix()}/behavior_sequence_cases.h"),'
+        second = f'path.join(root, "{FIXTURES.as_posix()}/sequence_resume_cases.h"),'
+        adjacent = rf"({re.escape(first)})(\s+)({re.escape(second)})"
+        reordered, count = re.subn(adjacent, r"\3\2\1", body)
+        self.assertEqual(count, 1)
+        with self.assertRaisesRegex(AssertionError, "incorrect Session fixture header order"):
+            self.binary(row, reordered)
+
     def test_updated_graphs_reject_missing_or_extra_fixture_headers(self):
         fixtures = (
             ("session", "standalone_physics_cases.h"),
@@ -673,6 +695,10 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("session", "behavior_recovery_cases.h"),
             ("session", "standalone_player_cases.h"),
             ("session", "standalone_player_failure_cases.h"),
+            ("session", "signal_progress_cases.h"),
+            ("session", "behavior_sequence_cases.h"),
+            ("session", "sequence_resume_cases.h"),
+            ("session", "standalone_sequence_cases.h"),
             ("editor_input", "editor_cook_cases.h"),
             ("editor_input", "editor_cook_fixture.h"),
             ("editor_input", "editor_reversed_cases.h"),

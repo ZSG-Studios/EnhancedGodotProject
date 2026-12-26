@@ -11,6 +11,10 @@
 #include "signal_start_cases.h"
 #include "behavior_player_cases.h"
 #include "standalone_player_cases.h"
+#include "signal_progress_cases.h"
+#include "behavior_sequence_cases.h"
+#include "sequence_resume_cases.h"
+#include "standalone_sequence_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -44,11 +48,16 @@ int main() {
 	const bool signal_start_passed = run_suite("signal_start", ::run_signal_start_cases);
 	const bool behavior_player_passed = run_suite("behavior_player", ::run_behavior_player_cases);
 	const bool standalone_player_passed = run_suite("standalone_player", ::run_standalone_player_cases);
+	const bool signal_progress_passed = run_suite("signal_progress", ::run_signal_progress_cases);
+	const bool behavior_sequence_passed = run_suite("behavior_sequence", ::run_behavior_sequence_cases);
+	const bool sequence_resume_passed = run_suite("sequence_resume", ::run_sequence_resume_cases);
+	const bool standalone_sequence_passed = run_suite("standalone_sequence", ::run_standalone_sequence_cases);
 
 	return standalone_passed && tick_passed && checkpoint_passed && frame_passed && play_passed && standalone_physics_passed
 			&& cooked_scene_passed && cooked_start_passed
 			&& cooked_generic_passed && prefab_play_cook_passed && signal_start_passed
-			&& behavior_player_passed && standalone_player_passed
+			&& behavior_player_passed && standalone_player_passed && signal_progress_passed
+			&& behavior_sequence_passed && sequence_resume_passed && standalone_sequence_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

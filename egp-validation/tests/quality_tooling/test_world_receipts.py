@@ -487,7 +487,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     # Checkpoint ownership adds two direct units. The World archive stays unchanged.
     TAG_UNITS = ("tag_snapshot", "sparse_tags")
     TAG_CLOSURES = {
-        "session": (24, 24),
+        "session": (27, 27),
         "continuity": (26, 26),
         "transition": (19, 19),
         "mutations": (19, 19),
@@ -557,9 +557,12 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("fixtures", "authoring_snapshot_cases.h"),
         ("fixtures", "document_migration_cases.h"),
     )
+    SESSION_SEQUENCE_UNITS = ("behavior_sequence", "behavior_sequence_state", "standalone_sequence")
     SESSION_PLAYER_HEADERS = (
         "signal_scene_fixture.h", "signal_start_cases.h", "behavior_player_cases.h",
         "behavior_recovery_cases.h", "standalone_player_cases.h", "standalone_player_failure_cases.h",
+        "signal_progress_cases.h", "behavior_sequence_cases.h", "sequence_resume_cases.h",
+        "standalone_sequence_cases.h",
     )
     REFERENCES_HEADERS = (
         *(("world", f"{name}.h") for name in (
@@ -606,10 +609,11 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ),
         "session": (
             tuple(source.removesuffix(".cpp") for source in EXPECTED["egp-world-session"][0]
-                  if source != "session.cpp") + ("inspector", "behavior_player"),
+                  if source != "session.cpp") + ("inspector", "behavior_player") + SESSION_SEQUENCE_UNITS,
             ("standalone", "tick", "checkpoint", "frame", "play", "standalone_physics",
              "cooked_scene", "cooked_start", "cooked_generic", "prefab_play_cook", "signal_start",
-             "behavior_player", "standalone_player"),
+             "behavior_player", "standalone_player", "signal_progress", "behavior_sequence",
+             "sequence_resume", "standalone_sequence"),
             (),
         ),
         "continuity": (
@@ -854,11 +858,17 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
             self.assertIsNotNone(headers)
             declared_headers = re.findall(r'path\.join\((world|root), "([^"]+\.h)"\)', headers[1])
-            self.assertEqual(len(declared_headers), 44)
+            self.assertEqual(len(declared_headers), 51)
             self.assertEqual(len(set(declared_headers)), len(declared_headers))
-            self.assertEqual(sources[-3:], [
-                self.WORLD + "inspector.cpp", self.WORLD + "behavior_player.cpp", self.driver(suffix),
+            final_units = ("inspector", "behavior_player", *self.SESSION_SEQUENCE_UNITS)
+            self.assertEqual(sources[-(len(final_units) + 1):], [
+                *(self.WORLD + f"{unit}.cpp" for unit in final_units), self.driver(suffix),
             ])
+            player_position = declared_headers.index(("world", "behavior_player.h"))
+            expected_sequence_headers = [("world", f"{unit}.h") for unit in self.SESSION_SEQUENCE_UNITS]
+            self.assertEqual(declared_headers[player_position + 1:player_position + 4], expected_sequence_headers)
+            for _, header in expected_sequence_headers:
+                self.assertTrue((self.ROOT / self.WORLD / header).is_file(), header)
             self.assertEqual(declared_headers[-len(self.SESSION_PLAYER_HEADERS):], [
                 ("root", self.FIXTURES + header) for header in self.SESSION_PLAYER_HEADERS
             ])
@@ -1118,6 +1128,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("session", "signal_start"),
             ("session", "behavior_player"),
             ("session", "standalone_player"),
+            ("session", "signal_progress"),
+            ("session", "behavior_sequence"),
+            ("session", "sequence_resume"),
+            ("session", "standalone_sequence"),
             ("record", "scene_export"),
         ):
             driver = self.read(self.driver(target))
@@ -1136,15 +1150,16 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         bindings = re.findall(r'(?m)^\s*const bool (\w+)_passed = run_suite\([^\n]+\);', driver)
         suites = self.CONTRACTS["session"][1]
         self.assertEqual(bindings, list(suites))
-        first, second = (
-            f'run_suite("{suite}", ::run_{suite}_cases)' for suite in suites[-2:]
-        )
-        swapped = driver.replace(first, "FIRST_COOK_SUITE", 1).replace(second, first, 1)
-        swapped = swapped.replace("FIRST_COOK_SUITE", second, 1)
-        with self.assertRaises(AssertionError):
-            self.assert_markers("session", swapped)
+        for left, right in zip(suites[11:-1], suites[12:], strict=True):
+            first, second = (f'run_suite("{suite}", ::run_{suite}_cases)' for suite in (left, right))
+            self.assertEqual(driver.count(first), 1)
+            self.assertEqual(driver.count(second), 1)
+            swapped = driver.replace(first, "FIRST_SESSION_SUITE", 1).replace(second, first, 1)
+            swapped = swapped.replace("FIRST_SESSION_SUITE", second, 1)
+            with self.subTest(swapped=(left, right)), self.assertRaises(AssertionError):
+                self.assert_markers("session", swapped)
 
-        for count in (5, 6, 8, 9, 10, 11, 12):
+        for count in (5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16):
             truncated = driver
             for suite in suites[count:]:
                 truncated = re.sub(
@@ -1182,6 +1197,24 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 'path.join(world, "inspector.cpp"), path.join(world, "player_travel.cpp"),',
                 1,
             ))
+
+    def test_session_rejects_bad_sequence_providers(self):
+        body = self.graph_target("session")
+        entries = [f'path.join(world, "{unit}.cpp"),' for unit in self.SESSION_SEQUENCE_UNITS]
+        for entry in entries:
+            self.assertEqual(body.count(entry), 1)
+            for replacement in ("", f"{entry}\n{entry}"):
+                with self.subTest(entry=entry, replacement=replacement), self.assertRaises(AssertionError):
+                    self.assert_sources("session", body.replace(entry, replacement, 1))
+        for first, second in zip(entries[:-1], entries[1:], strict=True):
+            swapped = body.replace(first, "FIRST_SEQUENCE_SOURCE", 1).replace(second, first, 1)
+            with self.subTest(swapped=(first, second)), self.assertRaises(AssertionError):
+                self.assert_sources("session", swapped.replace("FIRST_SEQUENCE_SOURCE", second, 1))
+        for unit in self.SESSION_SEQUENCE_UNITS:
+            entry = f'path.join(world, "{unit}.h"),'
+            self.assertEqual(body.count(entry), 1)
+            with self.subTest(header=unit), self.assertRaises(AssertionError):
+                self.assert_sources("session", body.replace(entry, "", 1))
 
     def test_standalone_targets_require_behavior_header(self):
         for target in ("session", "editor_input", "dedicated", "dedicated_lifecycle"):
