@@ -386,7 +386,7 @@ void JoltContactListener3D::_evaluate_area_overlap(const JoltArea3D &p_area, con
 }
 
 void JoltContactListener3D::_evaluate_area_overlap(const JoltArea3D &p_area, const JoltBody3D &p_body, const JPH::SubShapeIDPair &p_shape_pair) {
-	if (p_area.can_monitor(p_body)) {
+	if (p_area.can_interact_with(p_body)) {
 		if (!area_overlaps.has(p_shape_pair)) {
 			_get_thread_locals().area_enters.push_back(p_shape_pair);
 		} else if (_has_shape_shifted(p_area, p_shape_pair.GetSubShapeID1()) || _has_shape_shifted(p_body, p_shape_pair.GetSubShapeID2())) {
@@ -404,7 +404,7 @@ void JoltContactListener3D::_evaluate_area_overlap(const JoltArea3D &p_area, con
 }
 
 void JoltContactListener3D::_evaluate_area_overlap(const JoltArea3D &p_area, const JoltSoftBody3D &p_body, const JPH::SubShapeIDPair &p_shape_pair) {
-	if (p_area.can_monitor(p_body)) {
+	if (p_area.can_interact_with(p_body)) {
 		_get_thread_locals().area_soft_body_overlaps.push_back(p_shape_pair);
 	}
 }

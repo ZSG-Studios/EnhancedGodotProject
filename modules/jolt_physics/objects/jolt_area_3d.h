@@ -128,7 +128,10 @@ private:
 
 	virtual JPH::EMotionType _get_motion_type() const override { return JPH::EMotionType::Kinematic; }
 
-	bool _should_sleep() const { return !is_monitoring(); }
+	bool _has_space_override() const {
+		return gravity_mode != PS3DE::AREA_SPACE_OVERRIDE_DISABLED || linear_damp_mode != PS3DE::AREA_SPACE_OVERRIDE_DISABLED || angular_damp_mode != PS3DE::AREA_SPACE_OVERRIDE_DISABLED;
+	}
+	bool _should_sleep() const { return !is_monitoring() && !_has_space_override(); }
 
 	virtual void _add_to_space() override;
 

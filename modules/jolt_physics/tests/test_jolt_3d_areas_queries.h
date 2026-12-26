@@ -80,11 +80,7 @@ inline void record_other_area_event_3d(const Variant &p_status, const Variant &p
 	other_area_events_3d.push_back(make_event_3d(p_status, p_rid, p_instance_id, p_other_shape, p_self_shape));
 }
 
-// A monitor callback that records nothing. Upstream Jolt registers a body in an area only while the area monitors
-// bodies (JoltArea3D::can_monitor, objects/jolt_area_3d.cpp:443-445, checked by
-// JoltContactListener3D::_evaluate_area_overlap, spaces/jolt_contact_listener_3d.cpp:388-404), so an area whose
-// overrides a test reads gets this callback, as an Area3D with monitoring on has one. Godot Physics 3D applies the
-// overrides without one; this is a difference of upstream Jolt, not tested here.
+// Enable body monitoring when the test does not need to record the reported events.
 inline void ignore_monitor_event_3d(const Variant &, const Variant &, const Variant &, const Variant &, const Variant &) {}
 
 inline void clear_events_3d() {
@@ -463,6 +459,49 @@ TEST_CASE("[Modules][JoltPhysics] T-AR6 3D: a disabled area shape stops reportin
 	scope.step(2);
 	REQUIRE_OR_RETURN(body_events_3d.size() == 1, "The wrong number of events was reported.");
 	CHECK(is_event_3d(body_events_3d[0], PS3DE::AREA_BODY_ADDED, body, 0, 0));
+}
+
+TEST_CASE("[Modules][JoltPhysics] T-AR7 3D: gravity and damping overrides apply without body monitoring") {
+	for (bool monitoring : { false, true }) {
+		CAPTURE(monitoring);
+		ServerScope scope;
+		REQUIRE_OR_RETURN(scope.server != nullptr, "The Jolt Physics 3D server is not registered.");
+		scope.set_default_area(Vector3(0, -1, 0), real_t(1.0), real_t(0.5), real_t(0.25));
+
+		const RID area = make_area_3d(scope, Transform3D());
+		scope.server->area_add_shape(area, scope.box(Vector3(20, 20, 20)));
+		scope.server->area_set_param(area, PS3DE::AREA_PARAM_GRAVITY_OVERRIDE_MODE, PS3DE::AREA_SPACE_OVERRIDE_REPLACE);
+		scope.server->area_set_param(area, PS3DE::AREA_PARAM_GRAVITY_VECTOR, Vector3(1, 0, 0));
+		scope.server->area_set_param(area, PS3DE::AREA_PARAM_GRAVITY, real_t(4.0));
+		scope.server->area_set_param(area, PS3DE::AREA_PARAM_LINEAR_DAMP_OVERRIDE_MODE, PS3DE::AREA_SPACE_OVERRIDE_REPLACE);
+		scope.server->area_set_param(area, PS3DE::AREA_PARAM_LINEAR_DAMP, real_t(2.0));
+		scope.server->area_set_param(area, PS3DE::AREA_PARAM_ANGULAR_DAMP_OVERRIDE_MODE, PS3DE::AREA_SPACE_OVERRIDE_REPLACE);
+		scope.server->area_set_param(area, PS3DE::AREA_PARAM_ANGULAR_DAMP, real_t(3.0));
+		if (monitoring) {
+			scope.server->area_set_monitor_callback(area, callable_mp_static(&ignore_monitor_event_3d));
+		}
+		scope.server->area_set_space(area, scope.space);
+
+		const RID body = scope.add_body(PS3DE::BODY_MODE_RIGID, Transform3D(), scope.sphere(real_t(0.5)));
+		scope.server->body_set_state(body, PS3DE::BODY_STATE_CAN_SLEEP, false);
+		scope.step(2);
+
+		const PhysicsDirectBodyState3D *state = scope.server->body_get_direct_state(body);
+		REQUIRE_OR_RETURN(state != nullptr, "The body has no direct state.");
+		CHECK(is_near(state->get_total_gravity(), Vector3(4, 0, 0)));
+		CHECK(state->get_total_linear_damp() == doctest::Approx(2.0));
+		CHECK(state->get_total_angular_damp() == doctest::Approx(3.0));
+
+		clear_events_3d();
+		scope.server->area_set_monitor_callback(area, Callable());
+		scope.step(2);
+		CHECK(is_near(total_gravity_3d(scope, body), Vector3(4, 0, 0)));
+		scope.server->area_set_monitor_callback(area, callable_mp_static(&record_body_event_3d));
+		scope.step(2);
+		REQUIRE_OR_RETURN(body_events_3d.size() == 1, "Expected one enter when enabling monitoring.");
+		CHECK(is_event_3d(body_events_3d[0], PS3DE::AREA_BODY_ADDED, body, 0, 0));
+		clear_events_3d();
+	}
 }
 
 inline bool cast_ray_3d(PhysicsDirectSpaceState3D *p_state, const Vector3 &p_from, const Vector3 &p_to, PS3DT::RayResult &r_result, bool p_hit_from_inside = false, uint32_t p_mask = UINT32_MAX, const RID &p_exclude = RID()) {

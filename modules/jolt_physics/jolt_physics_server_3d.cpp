@@ -535,6 +535,7 @@ void JoltPhysicsServer3D::area_set_monitorable(RID p_area, bool p_monitorable) {
 void JoltPhysicsServer3D::area_set_monitor_callback(RID p_area, const Callable &p_callback) {
 	JoltArea3D *area = area_owner.get_or_null(p_area);
 	ERR_FAIL_NULL(area);
+	ERR_FAIL_COND_MSG(flushing_queries && area->has_body_monitor_callback() != !p_callback.is_null(), "Changing body monitoring during a physics callback is not allowed. Defer the change.");
 
 	area->set_body_monitor_callback(p_callback);
 }

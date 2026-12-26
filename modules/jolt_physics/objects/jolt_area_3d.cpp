@@ -416,7 +416,28 @@ void JoltArea3D::set_body_monitor_callback(const Callable &p_callback) {
 		return;
 	}
 
+	const bool was_monitoring = is_monitoring_bodies();
 	body_monitor_callback = p_callback;
+
+	if (was_monitoring != is_monitoring_bodies()) {
+		// Overrides keep overlaps alive while monitoring is off. Restart reporting from the current overlaps.
+		for (KeyValue<JPH::BodyID, Overlap> &E : bodies_by_id) {
+			Overlap &overlap = E.value;
+			overlap.ref_counts.clear();
+			overlap.pending_added.clear();
+			overlap.pending_removed.clear();
+
+			if (is_monitoring_bodies()) {
+				for (const KeyValue<ShapeIDPair, ShapeIndexPair> &shape_pair : overlap.shape_pairs) {
+					overlap.pending_added.push_back(shape_pair.value);
+				}
+			}
+		}
+
+		if (is_monitoring_bodies() && !bodies_by_id.is_empty()) {
+			_events_changed();
+		}
+	}
 
 	_body_monitoring_changed();
 }
@@ -454,11 +475,11 @@ bool JoltArea3D::can_monitor(const JoltArea3D &p_other) const {
 }
 
 bool JoltArea3D::can_interact_with(const JoltBody3D &p_other) const {
-	return can_monitor(p_other);
+	return can_monitor(p_other) || (_has_space_override() && (collision_mask & p_other.get_collision_layer()) != 0);
 }
 
 bool JoltArea3D::can_interact_with(const JoltSoftBody3D &p_other) const {
-	return can_monitor(p_other);
+	return can_monitor(p_other) || (_has_space_override() && (collision_mask & p_other.get_collision_layer()) != 0);
 }
 
 bool JoltArea3D::can_interact_with(const JoltArea3D &p_other) const {
@@ -532,6 +553,7 @@ void JoltArea3D::set_gravity_mode(OverrideMode p_mode) {
 
 	gravity_mode = p_mode;
 
+	_update_sleeping();
 	_notify_bodies_updated();
 }
 
@@ -542,6 +564,7 @@ void JoltArea3D::set_linear_damp_mode(OverrideMode p_mode) {
 
 	linear_damp_mode = p_mode;
 
+	_update_sleeping();
 	_notify_bodies_updated();
 }
 
@@ -552,6 +575,7 @@ void JoltArea3D::set_angular_damp_mode(OverrideMode p_mode) {
 
 	angular_damp_mode = p_mode;
 
+	_update_sleeping();
 	_notify_bodies_updated();
 }
 
