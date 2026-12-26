@@ -36,6 +36,7 @@ local function collect_world(report, engine)
     require_file(report.required_headers, "cooked_scene.h")
     require_file(report.required_headers, "document_history.h")
     require_file(report.required_headers, "physics_participant.h")
+    require_file(report.required_headers, "behavior_player.h")
 end
 
 local function collect(layout, selection, options)
