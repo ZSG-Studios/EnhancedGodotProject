@@ -19,6 +19,30 @@ struct RetainedFields {
 
 namespace {
 
+// Include the local field in the group charge even though its value is
+// derived from the scene and overrides. Charge each owner independently.
+std::optional<std::size_t> retained_charge(std::span<const AuthoredField> fields, std::size_t remaining) {
+	constexpr auto header = std::max(sizeof(RetainedFields), sizeof(AuthoredField));
+	if (remaining < header || fields.size() > (remaining - header) / sizeof(AuthoredField)) {
+		return {};
+	}
+	std::size_t charge = header + fields.size() * sizeof(AuthoredField);
+	Field previous = Field::local;
+	for (const auto &field : fields) {
+		if (field.required || field.id <= previous) {
+			return {};
+		}
+		previous = field.id;
+		if (const auto *opaque = std::get_if<OpaqueField>(&field.value)) {
+			if (opaque->bytes.size() > remaining - charge) {
+				return {};
+			}
+			charge += opaque->bytes.size();
+		}
+	}
+	return charge;
+}
+
 bool finite_coordinate(double value) {
 	std::uint64_t bits;
 	static_assert(sizeof(bits) == sizeof(value));
@@ -108,6 +132,33 @@ struct Row {
 } // namespace
 
 Checkpoint::Checkpoint(Scene source) : scene(std::move(source)) {}
+
+bool Checkpoint::append_override(const Target &target, Vec3 value) {
+	if ((!overrides.empty() && !(overrides.rbegin()->first < target)) || !finite_position(value)) {
+		return false;
+	}
+	overrides.emplace_hint(overrides.end(), target, value);
+	return true;
+}
+
+void Checkpoint::copy_retained(const RetainedFields &group, std::uint32_t &version,
+		bool &local_required, std::vector<AuthoredField> &optional) {
+	version = group.version;
+	local_required = group.local_required;
+	optional = group.optional;
+}
+
+bool Checkpoint::append_retained(StableId owner, std::uint32_t version, bool local_required,
+		const std::vector<AuthoredField> &optional, std::size_t &remaining) {
+	const auto charge = retained_charge(optional, remaining);
+	if (!charge) {
+		return false;
+	}
+	RetainedFields stored{ version, local_required, optional, *charge };
+	retained.emplace_hint(retained.end(), owner, std::make_shared<const RetainedFields>(std::move(stored)));
+	remaining -= *charge;
+	return true;
+}
 
 Draft::Draft(Scene source, StableId first_id) : data(std::move(source)) {
 	if (first_id) {
@@ -298,27 +349,12 @@ bool Draft::replace_fields(const AuthoredFields &group, std::size_t limit) {
 			remaining -= stored->charge;
 		}
 	}
-	const std::size_t count = group.fields.size() - 1;
-	// Include at least the full group input charge so stored groups can be replayed.
-	constexpr auto header = std::max(sizeof(RetainedFields), sizeof(AuthoredField));
-	if (remaining < header || count > (remaining - header) / sizeof(AuthoredField)) {
+	const auto charge = retained_charge(std::span<const AuthoredField>(group.fields).subspan(1), remaining);
+	if (!charge) {
 		return false;
 	}
-	std::size_t charge = header + count * sizeof(AuthoredField);
-	for (std::size_t i = 1; i < group.fields.size(); ++i) {
-		const auto &field = group.fields[i];
-		if (field.required || field.id <= group.fields[i - 1].id) {
-			return false;
-		}
-		if (const auto *opaque = std::get_if<OpaqueField>(&field.value)) {
-			if (opaque->bytes.size() > remaining - charge) {
-				return false;
-			}
-			charge += opaque->bytes.size();
-		}
-	}
 	auto next = data;
-	RetainedFields stored{ group.version, first.required, { group.fields.begin() + 1, group.fields.end() }, charge };
+	RetainedFields stored{ group.version, first.required, { group.fields.begin() + 1, group.fields.end() }, *charge };
 	next.retained[*stable] = std::make_shared<const RetainedFields>(std::move(stored));
 	// A cleared override still has an effective local. A metadata-only upgrade
 	// must leave it inherited so later prefab changes continue to propagate.

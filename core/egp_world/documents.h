@@ -99,12 +99,14 @@ struct Conflict {
 	ConflictReason reason;
 };
 
+struct AuthoredField;
 struct AuthoredFields;
 struct RetainedFields;
 
 // An opaque authoring value, never a save of a running simulation.
 class Checkpoint {
 	friend class Draft;
+	friend struct AuthoringImage;
 	Scene scene;
 	std::uint64_t revision = 1;
 	std::map<Target, Vec3> overrides;
@@ -113,6 +115,11 @@ class Checkpoint {
 	StableId high_water = 0;
 
 	explicit Checkpoint(Scene source);
+	bool append_override(const Target &target, Vec3 value);
+	static void copy_retained(const RetainedFields &group, std::uint32_t &version,
+			bool &local_required, std::vector<AuthoredField> &optional);
+	bool append_retained(StableId owner, std::uint32_t version, bool local_required,
+			const std::vector<AuthoredField> &optional, std::size_t &remaining);
 };
 
 class Draft {
