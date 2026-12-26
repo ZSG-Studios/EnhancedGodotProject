@@ -33,6 +33,9 @@ local function collect_world(report, engine)
     require_file(report.required_headers, "component_state.h")
     require_file(report.required_headers, "runtime_tag_policy.h")
     require_file(report.required_headers, "field_migration.h")
+    require_file(report.required_headers, "cooked_scene.h")
+    require_file(report.required_headers, "document_history.h")
+    require_file(report.required_headers, "physics_participant.h")
 end
 
 local function collect(layout, selection, options)
