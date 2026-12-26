@@ -36,6 +36,7 @@ target("egp-world-transition")
         path.join(world, "system_graph.h"),
         path.join(world, "tick_schedule.h"),
         path.join(world, "world_runtime.h"),
+        path.join(world, "physics_participant.h"),
         path.join(world, "lifecycle.h"),
         path.join(world, "type_registry.h"),
         path.join(world, "component_store.h"),

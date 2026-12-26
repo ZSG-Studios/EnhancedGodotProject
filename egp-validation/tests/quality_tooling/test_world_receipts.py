@@ -530,9 +530,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             (
                 "world", "scheduler", "type_registry", "query", "lifecycle", "component_store",
                 "change_set", "documents", "transform", "fixed_step", "system_graph", "world_runtime",
-                "tag_snapshot", "sparse_tags", "component_snapshot", "document_history", "presentation",
+                "checkpoint", "tag_snapshot", "sparse_tags", "component_snapshot", "document_history",
+                "presentation",
             ),
-            ("runtime", "history", "component_snapshot", "presentation"),
+            ("runtime", "history", "component_snapshot", "presentation", "live_participant"),
             (),
         ),
         "dedicated": (
@@ -645,7 +646,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "type_registry", "lifecycle", "component_store", "component_snapshot", "fixed_step",
                 "system_graph", "tag_snapshot", "sparse_tags", "world_runtime", "checkpoint", "runtime_restore",
             ),
-            ("runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement"),
+            (
+                "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
+                "restored_participant",
+            ),
             ("world", "scheduler"),
         ),
         "authoring_edits": (
@@ -869,7 +873,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         self.assertIn('passed ? "PASS" : "FAIL"', driver)
         actual = re.findall(r'\brun_suite\("([^"]+)",\s*::run_([a-z_]+)_cases\)', driver)
         self.assertEqual(actual, [(suite, suite) for suite in suites])
-        if suffix in {"references", "discard", "record"}:
+        if suffix in {"references", "discard", "record", "runtime_tags", "runtime"}:
             bindings = re.findall(r'const bool (\w+) = run_suite\(', driver)
             self.assertEqual(len(set(bindings)), len(suites))
             condition = re.findall(r'return\s+([\w\s&]+)\s*\?\s*EXIT_SUCCESS\s*:\s*EXIT_FAILURE;', driver)
@@ -903,6 +907,41 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             for replacement in ("", f"{entry}\n{entry}", f'path.join(root, "{units[0]}.cpp"),'):
                 with self.subTest(target=suffix, replacement=replacement), self.assertRaises(AssertionError):
                     self.assert_sources(suffix, body.replace(entry, replacement, 1))
+
+    def test_runtime_requires_checkpoint_and_final_live_participant_result(self):
+        body = self.graph_target("runtime")
+        checkpoint = 'path.join(world, "checkpoint.cpp"),'
+        self.assertEqual(body.count(checkpoint), 1)
+        with self.assertRaises(AssertionError):
+            self.assert_sources("runtime", body.replace(checkpoint, "", 1))
+
+        driver = self.read(self.driver("runtime"))
+        call = 'run_suite("live_participant", ::run_live_participant_cases)'
+        binding = f"const bool live_participant_passed = {call};"
+        operand = " && live_participant_passed"
+        self.assertEqual(driver.count(binding), 1)
+        self.assertEqual(driver.count(operand), 1)
+        for defect, changed in (
+            ("missing case", driver.replace(binding, "", 1)),
+            ("duplicate case", driver.replace(binding, f"{binding} {call};", 1)),
+            ("missing result", driver.replace(operand, "", 1)),
+        ):
+            with self.subTest(defect=defect), self.assertRaises(AssertionError):
+                self.assert_markers("runtime", changed)
+
+    def test_runtime_tags_requires_final_participant_marker_and_result(self):
+        driver = self.read(self.driver("runtime_tags"))
+        call = 'run_suite("restored_participant", ::run_restored_participant_cases)'
+        binding = f"const bool restored_participant_passed = {call};"
+        self.assertEqual(driver.count(binding), 1)
+        self.assertEqual(driver.count(" && restored_participant_passed"), 1)
+        for defect, changed in (
+            ("missing case", driver.replace(binding, "", 1)),
+            ("duplicate case", driver.replace(binding, f"{binding} {call};", 1)),
+            ("missing result", driver.replace(" && restored_participant_passed", "", 1)),
+        ):
+            with self.subTest(defect=defect), self.assertRaises(AssertionError):
+                self.assert_markers("runtime_tags", changed)
 
     def test_scene_roles_rejects_single_case_and_archive_omissions(self):
         body = self.graph_target("scene_roles")

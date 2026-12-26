@@ -35,6 +35,7 @@ target("egp-world-runtime-tags")
         path.join(world, "tag_snapshot.h"),
         path.join(world, "sparse_tags.h"),
         path.join(world, "world_runtime.h"),
+        path.join(world, "physics_participant.h"),
         path.join(world, "checkpoint.h"),
         path.join(world, "runtime_restore.h"),
         path.join(world, "component_state.h"),
@@ -43,7 +44,8 @@ target("egp-world-runtime-tags")
         path.join(fixtures, "runtime_tag_start_cases.h"),
         path.join(fixtures, "runtime_tag_restore_cases.h"),
         path.join(fixtures, "runtime_tag_capture_cases.h"),
-        path.join(fixtures, "runtime_tag_retirement_cases.h"))
+        path.join(fixtures, "runtime_tag_retirement_cases.h"),
+        path.join(fixtures, "restored_participant_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

@@ -46,6 +46,7 @@ target("egp-world-session")
         path.join(world, "fixed_step.h"),
         path.join(world, "system_graph.h"),
         path.join(world, "world_runtime.h"),
+        path.join(world, "physics_participant.h"),
         path.join(world, "component_snapshot.h"),
         path.join(world, "document_history.h"),
         path.join(world, "presentation.h"),

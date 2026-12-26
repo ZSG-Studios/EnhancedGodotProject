@@ -9,7 +9,7 @@ import test_native_world_graph as world_graph
 WORLD = world_graph.WORLD
 FIXTURES = world_graph.FIXTURES
 POLICY = WORLD / "runtime_tag_policy.h"
-NEW_RUNTIME_TARGETS = {"runtime": 18, "dedicated": 13, "dedicated_lifecycle": 13}
+NEW_RUNTIME_TARGETS = {"runtime": 19, "dedicated": 13, "dedicated_lifecycle": 13}
 CHECKPOINT_TARGETS = {
     "session": 22, "continuity": 26, "transition": 18, "mutations": 19,
     "observers": 16, "component_switches": 20, "roundtrip": 17, "tags": 11,
@@ -35,6 +35,8 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         expected = [WORLD / f"{unit}.cpp" for unit in stems]
         headers = [unit.with_suffix(".h") for unit in expected]
         headers.extend(world_graph.EXTRA_HEADERS.get(suffix, ()))
+        if suffix in world_graph.PARTICIPANT_TARGETS:
+            headers.append(WORLD / "physics_participant.h")
         declares_policy = 'path.join(world, "runtime_tag_policy.h")' in body
         if (explicit_policy or declares_policy) and POLICY not in headers:
             headers.append(POLICY)
@@ -94,13 +96,18 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
     def test_rejects_stale_duplicate_and_undeclared_policy_inputs(self):
         for suffix, count in NEW_RUNTIME_TARGETS.items():
             body = self.target_body(suffix)
-            for original, replacement in (
+            self.check_inputs(suffix, body, count, True)
+            mutations = [
                 ('path.join(world, "tag_snapshot.cpp"),', ''),
                 ('path.join(world, "sparse_tags.cpp"),', ''),
                 ('path.join(world, "sparse_tags.cpp"),',
                  'path.join(world, "sparse_tags.cpp"), path.join(world, "sparse_tags.cpp"),'),
                 ('path.join(world, "runtime_tag_policy.h"),', ''),
-            ):
+                ('path.join(world, "physics_participant.h"),', ''),
+            ]
+            if suffix == "runtime":
+                mutations.append(('path.join(world, "checkpoint.cpp"),', ''))
+            for original, replacement in mutations:
                 with self.subTest(target=suffix, mutation=original, replacement=replacement):
                     self.assertIn(original, body)
                     with self.assertRaises(AssertionError):

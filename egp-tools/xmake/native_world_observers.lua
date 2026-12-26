@@ -40,6 +40,7 @@ target("egp-world-observers")
         path.join(world, "component_snapshot.h"),
         path.join(world, "system_graph.h"),
         path.join(world, "world_runtime.h"),
+        path.join(world, "physics_participant.h"),
         path.join(world, "lifecycle.h"),
         path.join(world, "change_stream.h"),
         path.join(world, "state_delta.h"),

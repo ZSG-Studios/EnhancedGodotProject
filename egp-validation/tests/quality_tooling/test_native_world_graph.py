@@ -25,7 +25,9 @@ HEADLESS_CHECKS = (
 BASE = "world scheduler"
 EXTENDED = BASE + " type_registry query lifecycle"
 SYSTEMS = EXTENDED + " component_store change_set documents transform fixed_step system_graph"
-RUNTIME = SYSTEMS + " world_runtime component_snapshot document_history presentation"
+RUNTIME_START = SYSTEMS + " world_runtime"
+RUNTIME_END = " component_snapshot document_history presentation"
+RUNTIME = RUNTIME_START + RUNTIME_END
 CHANGE_STREAM = "fixed_step query change_set change_stream state_delta checkpoint component_snapshot component_store type_registry"
 
 # The required targets have already been wired into the standalone root.
@@ -34,7 +36,8 @@ ACTIVE = (
     ("", "main", "", ""),
     ("extended", "extended", EXTENDED, "registry query lifecycle oracle"),
     ("systems", "systems", SYSTEMS, "component delta document fixed_step system transform commit storage ordering"),
-    ("runtime", "runtime", RUNTIME, "runtime history component_snapshot presentation"),
+    ("runtime", "runtime", RUNTIME_START + " checkpoint" + RUNTIME_END,
+     "runtime history component_snapshot presentation live_participant"),
     ("session", "session", RUNTIME + " checkpoint standalone tick_schedule play_session",
      "standalone tick checkpoint frame play"),
     ("dedicated", "dedicated_main",
@@ -86,7 +89,7 @@ LATER = (
     ("parity", "parity", "lifecycle", "scheduler_parity"),
     ("runtime_tags", "runtime_tags",
      "type_registry lifecycle component_store component_snapshot fixed_step system_graph world_runtime checkpoint runtime_restore",
-     "runtime_tag_start runtime_tag_restore runtime_tag_capture runtime_tag_retirement"),
+     "runtime_tag_start runtime_tag_restore runtime_tag_capture runtime_tag_retirement restored_participant"),
     ("authoring_edits", "authoring_edits", "documents document_history inspector prefab_edits prefab_inspector",
      "history_branch prefab_inspector"),
     ("references", "references",
@@ -111,7 +114,12 @@ TAG_CHECKPOINT_TARGETS = {
     "runtime", "dedicated", "dedicated_lifecycle", "runtime_tags", "references",
 }
 TAG_CHECKPOINT_UNITS = ("tag_snapshot", "sparse_tags")
+PARTICIPANT_TARGETS = {
+    "component_switches", "continuity", "dedicated", "dedicated_lifecycle",
+    "observers", "runtime", "runtime_tags", "session", "transition",
+}
 EXTRA_HEADERS = {
+    "runtime": (FIXTURES / "live_participant_cases.h",),
     "transition": (FIXTURES / "restored_transfer_cases.h",),
     "component_features": (WORLD / "documents.h",),
     "component_switches": (WORLD / "component_state.h",),
@@ -141,6 +149,7 @@ EXTRA_HEADERS = {
         WORLD / "component_state.h", WORLD / "tick_schedule.h",
         FIXTURES / "runtime_tag_start_cases.h", FIXTURES / "runtime_tag_restore_cases.h",
         FIXTURES / "runtime_tag_capture_cases.h", FIXTURES / "runtime_tag_retirement_cases.h",
+        FIXTURES / "restored_participant_cases.h",
     ),
     "authoring_edits": (
         WORLD / "field_migration.h", WORLD / "scene_operations.h",
@@ -400,7 +409,10 @@ class NativeWorldGraphTests(unittest.TestCase):
         suffix, driver, units, suites = row
         driver_path = (WORLD if suffix == "dedicated" else FIXTURES) / f"{driver}.cpp"
         stems = units.split()
-        if suffix in TAG_CHECKPOINT_TARGETS:
+        if suffix == "runtime":
+            after_checkpoint = stems.index("checkpoint") + 1
+            stems[after_checkpoint:after_checkpoint] = TAG_CHECKPOINT_UNITS
+        elif suffix in TAG_CHECKPOINT_TARGETS:
             stems.extend(TAG_CHECKPOINT_UNITS)
         if suffix in TAG_CHECKPOINT_TARGETS or suffix in {
             "prefab", "parity", "authoring_edits", "discard", "record", "scene_roles",
@@ -416,11 +428,19 @@ class NativeWorldGraphTests(unittest.TestCase):
         if suffix == "authoring_storage":
             expected_files.append(FIXTURES / "storage_workloads.cpp")
         files = self.entries(body, "add_files", expected_files)
+        if suffix == "runtime":
+            self.assertEqual(files, expected_files, "incorrect Runtime source order")
         declared = [path.with_suffix(".h") for path in implementations]
         declared.extend(EXTRA_HEADERS.get(suffix, ()))
         if suffix in TAG_CHECKPOINT_TARGETS:
             declared.append(WORLD / "runtime_tag_policy.h")
+        if suffix in PARTICIPANT_TARGETS:
+            declared.append(WORLD / "physics_participant.h")
         declared_files = self.entries(body, "add_headerfiles", declared)
+        if suffix in PARTICIPANT_TARGETS:
+            runtime_header = declared_files.index(WORLD / "world_runtime.h")
+            self.assertEqual(declared_files[runtime_header + 1:runtime_header + 2], [WORLD / "physics_participant.h"],
+                             "expected the neutral participant declaration after world_runtime.h")
         if suffix == "record":
             self.assertEqual(files, expected_files, "incorrect record source order")
             self.assertEqual(declared_files, declared, "incorrect record header order")
@@ -445,6 +465,12 @@ class NativeWorldGraphTests(unittest.TestCase):
         self.assertFalse(set(files).intersection(inherited), "archive sources must not be compiled twice")
         headers = self.headers([*files, *inherited])
         self.assertTrue(set(declared) <= headers)
+        if suffix == "runtime":
+            self.assertEqual(headers, set(declared) | {
+                WORLD / "component_state.h", WORLD / "field_migration.h", WORLD / "scene_operations.h",
+                FIXTURES / "runtime_cases.h", FIXTURES / "history_cases.h",
+                FIXTURES / "component_snapshot_cases.h", FIXTURES / "presentation_cases.h",
+            })
         if suffix in {"roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits",
                       "references", "discard", "record", "scene_roles"}:
             self.assertEqual(headers, set(declared) | {unit.with_suffix(".h") for unit in inherited})
@@ -474,6 +500,18 @@ class NativeWorldGraphTests(unittest.TestCase):
             with self.subTest(target=row[0]):
                 name = target_name(row[0])
                 self.binary(row, self.targets(row[0], [name])[name])
+
+    def test_runtime_rejects_checkpoint_source_reordering(self):
+        row = next(row for row in ACTIVE if row[0] == "runtime")
+        name = target_name(row[0])
+        body = self.targets(row[0], [name])[name]
+        runtime = 'path.join(world, "world_runtime.cpp"),'
+        checkpoint = 'path.join(world, "checkpoint.cpp"),'
+        ordered = f"{runtime}\n        {checkpoint}"
+        self.assertEqual(body.count(ordered), 1)
+        swapped = body.replace(ordered, f"{checkpoint}\n        {runtime}", 1)
+        with self.assertRaisesRegex(AssertionError, "incorrect Runtime source order"):
+            self.binary(row, swapped)
 
     def test_later_targets_have_source_closure(self):
         included = self.standalone_graphs()

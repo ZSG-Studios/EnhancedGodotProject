@@ -28,6 +28,7 @@ target("egp-world-dedicated")
         path.join(world, "standalone.h"),
         path.join(world, "documents.h"),
         path.join(world, "world_runtime.h"),
+        path.join(world, "physics_participant.h"),
         path.join(world, "runtime_tag_policy.h"),
         path.join(world, "tag_snapshot.h"),
         path.join(world, "sparse_tags.h"),

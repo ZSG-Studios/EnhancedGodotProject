@@ -22,8 +22,10 @@ SUITES["observers"] = ("read_frame", "component_validation", "change_stream")
 SUITES["authoring_storage"] = ("storage_workload", "document_migration")
 SUITES["tags"] = ("tag_snapshot", "tag_lifetime", "tag_checkpoint", "tag_delta")
 SUITES["prefab"] = ("prefab_edit", "prefab_definition")
+SUITES["runtime"] = ("runtime", "history", "component_snapshot", "presentation", "live_participant")
 SUITES["runtime_tags"] = (
     "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
+    "restored_participant",
 )
 SUITES["authoring_edits"] = ("history_branch", "prefab_inspector")
 SUITES["authoring_discard"] = (
@@ -224,6 +226,48 @@ class WorldDriverContractTests(unittest.TestCase):
                 limit = -1 if before == normal else 1
                 with self.assertRaisesRegex(AssertionError, "control flow"):
                     self.assert_aggregate("authoring_record", driver.replace(before, after, limit))
+
+    def test_runtime_participant_suites_are_last_and_required(self):
+        for driver, previous, participant in (
+            ("runtime_tags", "runtime_tag_retirement", "restored_participant"),
+            ("runtime", "presentation", "live_participant"),
+        ):
+            with self.subTest(driver=driver):
+                code = graph.source(graph.FIXTURES / f"{driver}.cpp")
+                self.assert_aggregate(driver, code)
+                suites = SUITES[driver]
+                self.assertEqual(len(suites), 5)
+                self.assertEqual(suites[-2:], (previous, participant))
+                self.assertEqual(re.findall(graph.CPP_INCLUDE, code, re.M), [f"{suite}_cases.h" for suite in suites])
+
+                fixture = graph.cpp(graph.FIXTURES / f"{participant}_cases.h")
+                wrapper = f"run_{participant}_cases"
+                self.assertEqual(re.findall(r"(?m)^inline bool (run_\w+_cases)\(\)\s*\{", fixture), [wrapper])
+                graph.NativeWorldGraphTests().function(fixture, wrapper)
+
+                include = f'#include "{participant}_cases.h"'
+                previous_call, call = (
+                    f'const bool {suite}_passed = run_suite("{suite}", ::run_{suite}_cases);'
+                    for suite in (previous, participant)
+                )
+                swapped = code.replace(previous_call, "PREVIOUS_SUITE", 1).replace(call, previous_call, 1)
+                swapped = swapped.replace("PREVIOUS_SUITE", call, 1)
+                ignored_result = re.sub(rf"\s+&&\s+{participant}_passed\b", "", code, count=1)
+                for control, changed in (
+                    ("missing header", code.replace(include, "", 1)),
+                    ("omitted call", code.replace(call, "", 1)),
+                    ("commented call", code.replace(call, f"// {call}", 1)),
+                    ("duplicate call", code.replace(call, f"{call}\n{call}", 1)),
+                    ("skipped after earlier failure", code.replace(
+                        call, call.replace("= run_suite", f"= {previous}_passed && run_suite"), 1
+                    )),
+                    ("swapped final cases", swapped),
+                    ("ignored failure", ignored_result),
+                ):
+                    with self.subTest(control=control):
+                        self.assertNotEqual(changed, code)
+                        with self.assertRaises(AssertionError):
+                            self.assert_aggregate(driver, changed)
 
     def test_next_aggregate_drivers_bind_real_wrappers(self):
         for driver in ("runtime_tags", "authoring_edits"):

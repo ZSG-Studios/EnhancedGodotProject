@@ -2,6 +2,7 @@
 #include "history_cases.h"
 #include "component_snapshot_cases.h"
 #include "presentation_cases.h"
+#include "live_participant_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -26,8 +27,9 @@ int main() {
 	const bool history_passed = run_suite("history", ::run_history_cases);
 	const bool component_snapshot_passed = run_suite("component_snapshot", ::run_component_snapshot_cases);
 	const bool presentation_passed = run_suite("presentation", ::run_presentation_cases);
+	const bool live_participant_passed = run_suite("live_participant", ::run_live_participant_cases);
 
-	return runtime_passed && history_passed && component_snapshot_passed && presentation_passed
+	return runtime_passed && history_passed && component_snapshot_passed && presentation_passed && live_participant_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

@@ -45,6 +45,7 @@ target("egp-world-component-switches")
         path.join(world, "lifecycle.h"),
         path.join(world, "system_graph.h"),
         path.join(world, "world_runtime.h"),
+        path.join(world, "physics_participant.h"),
         path.join(world, "documents.h"),
         path.join(world, "cell_lifecycle.h"),
         path.join(world, "level_transition.h"),

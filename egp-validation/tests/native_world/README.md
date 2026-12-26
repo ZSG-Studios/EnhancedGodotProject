@@ -9,7 +9,8 @@ The integration root selects the standalone C++23 graph when `EGP_NATIVE_WORLD_O
 | `egp-world-headless` | Root `d148d67` pins engine `b1d5ed685` and includes the base graph. | Translation and hierarchy, atomic cycle refusal, stable IDs and stale handles, in-memory restore, exact journals and snapshot/hash agreement with one and two workers, producer failure and scheduler reuse. |
 | `egp-world-extended` | Root `2aaa856` pins engine `32d6398fa` and includes the base and extended graphs. | Four mandatory suites for type registration, queries, service lifecycle and deterministic World oracles. |
 | `egp-world-systems` | Requires a later root pin that includes `native_world_systems.lua` and its matching engine and fixture sources. | Nine mandatory suites for components, deltas, documents, fixed-step execution, systems, transforms, commit semantics, storage and ordering. |
-| `egp-world-runtime` | Requires a later root pin that includes `native_world_runtime.lua`, its matching engine sources and all four fixture headers. | Four mandatory suites for runtime, history, component snapshots and presentation. |
+| `egp-world-runtime` | Selected by `native_world_runtime.lua`. The five-suite declaration requires a matching pin with the participant inputs. | Runtime, history, component snapshots, presentation and live participant. |
+| `egp-world-runtime-tags` | Selected by `native_world_runtime_tags.lua`. The five-suite declaration requires a matching pin with the participant inputs. | Tag startup, restore, checkpoint capture, retirement and restored participant. |
 
 At `d148d67`, discovery is expected to list only `egp-world` and `egp-world-headless`. At `2aaa856`, it should also list `egp-world-extended`. A source file or local graph fragment does not make a target available. Treat a missing selected target or source as a failed prerequisite.
 
@@ -62,13 +63,30 @@ The executables take no arguments. A pass requires a successful configure and bu
 | `egp-world-headless` | **1** line, `native_world: world and scheduler checks passed`. |
 | `egp-world-extended` | **4** `native_world_extended: <suite>: PASS` lines, in order `registry`, `query`, `lifecycle`, `oracle`. |
 | `egp-world-systems` | **9** `native_world_systems: <suite>: PASS` lines, in order `component`, `delta`, `document`, `fixed_step`, `system`, `transform`, `commit`, `storage`, `ordering`. |
-| `egp-world-runtime` | **4** `native_world_runtime: <suite>: PASS` lines, in order `runtime`, `history`, `component_snapshot`, `presentation`. |
+| `egp-world-runtime` | **5** `native_world_runtime: <suite>: PASS` lines, in order `runtime`, `history`, `component_snapshot`, `presentation`, `live_participant`. |
+| `egp-world-runtime-tags` | **5** `native_world_runtime_tags: <suite>: PASS` lines, in order `runtime_tag_start`, `runtime_tag_restore`, `runtime_tag_capture`, `runtime_tag_retirement`, `restored_participant`. |
 
 A failed base check writes a diagnostic to standard error and exits 1. Each suite driver reports `FAIL` for a false return or `FAIL (unexpected exception)` for a caught exception, continues through the remaining suites, and exits nonzero if any fail. Treat a missing result line, crash, timeout, skipped suite or absent run as unverified on that host.
 
 The base trace ends with two root entities, ID 2 at `(2, 3, 0)` and ID 3 at `(0, 0, 0)`. The scheduler also checks that stop joins all started workers, a second stop is idempotent, and submissions after stop are refused. The base and suite drivers compare state internally. Their result lines do not publish a cross-host state digest.
 
 Record the root and child refs, platform, mode, toolchain, exact commands, exit statuses, diagnostics and SHA-256 of the executable actually run. Record Windows and Linux independently.
+
+## Runtime participant coverage
+
+The fifth suites in the source declarations use the neutral `PhysicsParticipant` interface in `physics_participant.h` and trusted in-memory probes. Their Linux and Windows native results are pending on the paired source revisions.
+
+- **Live runtime.** `live_participant_cases.h` checks tick-zero capture, optional attachment, bounded tick debt, publication before participant commit, and refusal, exception and teardown paths. Its retirement case leaves owner 20 in the retired-ID list, preserves owner 11's component and tag rows, and verifies the surviving World pose in the checkpoint. The graph compiles **19 direct units**, including the driver, `world.cpp`, `scheduler.cpp` and the new `checkpoint.cpp`. It declares 21 headers and uses no World archive.
+- **Restored runtime.** `restored_participant_cases.h` starts from a checkpoint at tick 4 and uses one scheduler worker. It checks initial and late attachment, publication before commit, coordinator and worker identity, bind and tick failures, and destruction while the World and clock are still available. The successful routes reach tick 7 with 5 elapsed units retained. The graph compiles **12 direct units** including the driver, `checkpoint.cpp` and `runtime_restore.cpp`. The `egp-world` archive supplies `world.cpp` and `scheduler.cpp` for 14 effective units. The fragment declares 20 headers plus the archive's two headers.
+
+### Historical four-suite evidence
+
+| Executable | Root and engine revisions | Linux receipt scope |
+| --- | --- | --- |
+| `egp-world-runtime` | Root `39e20a6766262f9624db6de1a423541b1439fdd8`, engine `66870ecf23ed99187cf8e9b15c03a389661262f5` | 16 compiled units, with `runtime`, `history`, `component_snapshot` and `presentation`. |
+| `egp-world-runtime-tags` | Root `e8d7468dbbe218e3454a3f50d5931a26cf6bc580`, engine `cf366add6d0588a8b19c8f35ee92408fe42a7229` | 12 direct and 2 archived units, with tag startup, restore, capture and retirement. |
+
+Both historical roots pin GDE `e1002b81cb30532a1c82578c95a908f4df1e7415`. Each receipt applies to its own four-suite input set. The five-suite declarations require a fresh native receipt for each measured target and revision.
 
 ## Scope
 
