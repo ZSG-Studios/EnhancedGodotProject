@@ -148,6 +148,14 @@ public partial class TestJoltLN : Node2D
         PhysicsServer2D.BodySetMode(_clientSpinner, PhysicsServer2D.BodyMode.Kinematic);
         _clientDriver.RegisterBody(_clientSpinner, 8);
 
+        // Before networking starts, a new kinematic target must leave the snapshot restorable.
+        // This angle exposes a residual rotation from the native basis decomposition.
+        byte[] beforeRotation = _clientDriver.Api.SpaceSnapshot(_clientSpace);
+        PhysicsServer2D.BodySetState(_clientSpinner, PhysicsServer2D.BodyState.Transform, new Transform2D(0.2f, SpinnerAt));
+        Check("changing only a kinematic rotation preserves local rollback topology",
+            beforeRotation.Length > 0 && _clientDriver.Api.SpaceRestore(_clientSpace, beforeRotation));
+        PhysicsServer2D.BodySetState(_clientSpinner, PhysicsServer2D.BodyState.Transform, new Transform2D(0f, SpinnerAt));
+
         _server.PlayerJoined += player =>
         {
             _serverPawnBody = MakeBall(_serverSpace, PawnStart);
