@@ -28,6 +28,19 @@ REPAIRED = {
     "build-adapter-flag-argv": (ACQUIRE, WARNINGS),
     "build-vendor-patches": (PROVENANCE, ACQUIRE, AUDIO),
 }
+BOUNDARY_INPUTS = {'managed-dotnet-contract': ('egp-tools/xmake/managed/tests/fixtures/sdk11/Sdk.targets',),
+ 'managed-received-sdk-policy': ('egp-tools/xmake/managed/tests/fixtures/sdk11/Sdk.targets',),
+ 'secondary-physical-evidence': ('egp-validation/tests/quality_tooling/test_hostguard.py',
+                                 'egp-validation/tests/quality_tooling/test_qc_inputs.py'),
+ 'validation-matrix-lifecycle': ('egp-tools/xmake/validation/lifecycle.ps1',
+                                 'egp-tools/run-test-matrix.ps1',
+                                 'egp-tools/check-test-matrix.ps1',
+                                 'egp-tools/xmake/validation/matrix.py',
+                                 'egp-tools/run-test.ps1',
+                                 'egp-tools/run-readiness.ps1',
+                                 'egp-tools/xmake/validation/owned_runtime.py',
+                                 'egp-tools/xmake/remote/windows_resource.py'),
+ 'validation-matrix-wrapper-candidate': ('egp-tools/xmake/validation/matrix.py',)}
 ORIGINAL = b"unchanged input\n"
 VERIFY_ONLY = ["{python}", "-B", "-c", "print('synthetic source check')"]
 MUTATE = (
@@ -65,6 +78,14 @@ class RegistryN0Tests(unittest.TestCase):
                 self.assertLessEqual(common.union(added), set(entry["inputs"]))
                 for name_in_root in entry["inputs"]:
                     self.assertTrue((ROOT / name_in_root).is_file(), name_in_root)
+
+        for name, required in BOUNDARY_INPUTS.items():
+            with self.subTest(boundary_entry=name):
+                entry = self.entries[name]
+                self.assertLessEqual(set(required), set(entry["inputs"]))
+                for relative in required:
+                    self.assertTrue((ROOT / relative).is_file(), relative)
+                    self.assertIn(relative, self.entries["n0-registry-inputs"]["inputs"])
 
     def test_obsolete_physics_recipe_remains_absent(self):
         self.assertFalse((ROOT / RETIRED).exists(), RETIRED)

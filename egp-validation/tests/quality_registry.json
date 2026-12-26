@@ -238,7 +238,8 @@
         "egp-tools/xmake/managed/tests/test_dotnet_contract.py",
         "egp-tools/xmake/managed/dotnet_contract.py",
         "egp-tools/xmake/managed/metadata.py",
-        "egp-tools/xmake/managed/runner_eligibility.py"
+        "egp-tools/xmake/managed/runner_eligibility.py",
+        "egp-tools/xmake/managed/tests/fixtures/sdk11/Sdk.targets"
       ],
       "requirements": {
         "tools": [
@@ -483,7 +484,9 @@
         "egp-validation/tests/quality_tooling/evidence_driver.ps1",
         "egp-tools/run-test-matrix.ps1",
         "egp-tools/run-test.ps1",
-        "egp-tools/run-readiness.ps1"
+        "egp-tools/run-readiness.ps1",
+        "egp-validation/tests/quality_tooling/test_hostguard.py",
+        "egp-validation/tests/quality_tooling/test_qc_inputs.py"
       ],
       "requirements": {
         "tools": [
@@ -1295,7 +1298,8 @@
       "inputs": [
         "egp-tools/xmake/managed/tests/test_received_sdk_policy.py",
         "egp-tools/xmake/managed/tests/test_dotnet_contract.py",
-        "egp-tools/xmake/managed/dotnet_contract.py"
+        "egp-tools/xmake/managed/dotnet_contract.py",
+        "egp-tools/xmake/managed/tests/fixtures/sdk11/Sdk.targets"
       ],
       "requirements": {
         "tools": [
@@ -1356,7 +1360,15 @@
         "-v"
       ],
       "inputs": [
-        "egp-tools/xmake/validation/test_matrix_lifecycle.py"
+        "egp-tools/xmake/validation/test_matrix_lifecycle.py",
+        "egp-tools/check-test-matrix.ps1",
+        "egp-tools/run-readiness.ps1",
+        "egp-tools/run-test-matrix.ps1",
+        "egp-tools/run-test.ps1",
+        "egp-tools/xmake/remote/windows_resource.py",
+        "egp-tools/xmake/validation/lifecycle.ps1",
+        "egp-tools/xmake/validation/matrix.py",
+        "egp-tools/xmake/validation/owned_runtime.py"
       ],
       "requirements": {
         "tools": [
@@ -1390,7 +1402,8 @@
         "-v"
       ],
       "inputs": [
-        "egp-tools/xmake/validation/test_matrix_wrapper_candidate.py"
+        "egp-tools/xmake/validation/test_matrix_wrapper_candidate.py",
+        "egp-tools/xmake/validation/matrix.py"
       ],
       "requirements": {
         "tools": [
@@ -1687,7 +1700,18 @@
         "egp-validation/tests/quality_tooling/fixtures.json",
         "egp-validation/tests/quality_tooling/quality_fixtures.py",
         "egp-validation/tests/quality_tooling/test_registry_n0.py",
-        "egp-validation/tests/run_quality_registry.py"
+        "egp-validation/tests/run_quality_registry.py",
+        "egp-tools/check-test-matrix.ps1",
+        "egp-tools/run-readiness.ps1",
+        "egp-tools/run-test-matrix.ps1",
+        "egp-tools/run-test.ps1",
+        "egp-tools/xmake/managed/tests/fixtures/sdk11/Sdk.targets",
+        "egp-tools/xmake/remote/windows_resource.py",
+        "egp-tools/xmake/validation/lifecycle.ps1",
+        "egp-tools/xmake/validation/matrix.py",
+        "egp-tools/xmake/validation/owned_runtime.py",
+        "egp-validation/tests/quality_tooling/test_hostguard.py",
+        "egp-validation/tests/quality_tooling/test_qc_inputs.py"
       ],
       "requirements": {
         "tools": [
