@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Security;
+using System.Text;
 using System.Text.Json;
 
 namespace GodotTools.Build
@@ -13,6 +14,9 @@ namespace GodotTools.Build
     // No Godot calls: the same policy can be exercised by a standalone nearest consumer.
     public static class NuGetPackagePolicy
     {
+        // Reserve 109 characters for NuGet/MSBuild paths under the context (including staging names).
+        private const int MaxWindowsContextLength = 150;
+
         public static void Configure(ProcessStartInfo info, string feed, string cacheRoot, string expectedVersion)
         {
             feed = Path.GetFullPath(feed);
@@ -50,7 +54,22 @@ namespace GodotTools.Build
                     throw new InvalidDataException("New SDK targets do not match the manifest.");
             }
 
-            string context = Path.Combine(cacheRoot, Convert.ToHexString(SHA256.HashData(manifestBytes)).ToLowerInvariant());
+            string manifestHash = Convert.ToHexString(SHA256.HashData(manifestBytes)).ToLowerInvariant();
+            string context = Path.Combine(cacheRoot, manifestHash);
+            if (OperatingSystem.IsWindows() && context.Length > MaxWindowsContextLength)
+            {
+                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                if (!Path.IsPathFullyQualified(localAppData))
+                    throw new IOException("A user LocalApplicationData directory is required for the private Godot package cache.");
+
+                // Use one full digest to keep both the project and manifest in the cache identity.
+                string identity = Path.TrimEndingDirectorySeparator(cacheRoot) + "\n" + manifestHash;
+                string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant();
+                context = Path.Combine(localAppData, "EGP", "m", key);
+                if (context.Length > MaxWindowsContextLength)
+                    throw new PathTooLongException("The local private Godot package cache path is too long: " + context);
+            }
+
             Directory.CreateDirectory(context);
             // A process lock serializes first-use initialization without changing any global cache.
             using var lease = new FileStream(Path.Combine(context, "policy.lock"), FileMode.OpenOrCreate,
