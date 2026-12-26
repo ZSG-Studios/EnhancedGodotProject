@@ -1,5 +1,5 @@
 diff --git a/thirdparty/zstd/common/allocations.h b/thirdparty/zstd/common/allocations.h
-index 5e8995501..531f032fd 100644
+index d4d3929..ed8ae96 100644
 --- a/thirdparty/zstd/common/allocations.h
 +++ b/thirdparty/zstd/common/allocations.h
 @@ -15,7 +15,9 @@
@@ -13,7 +13,7 @@ index 5e8995501..531f032fd 100644
  
  #ifndef ZSTD_ALLOCATIONS_H
 diff --git a/thirdparty/zstd/common/pool.h b/thirdparty/zstd/common/pool.h
-index f39b7f1eb..561d169db 100644
+index f39b7f1..561d169 100644
 --- a/thirdparty/zstd/common/pool.h
 +++ b/thirdparty/zstd/common/pool.h
 @@ -13,7 +13,9 @@
@@ -27,7 +27,7 @@ index f39b7f1eb..561d169db 100644
  
  typedef struct POOL_ctx_s POOL_ctx;
 diff --git a/thirdparty/zstd/common/zstd_internal.h b/thirdparty/zstd/common/zstd_internal.h
-index 2789a3591..a4a291b5d 100644
+index 13b13d7..29ce45b 100644
 --- a/thirdparty/zstd/common/zstd_internal.h
 +++ b/thirdparty/zstd/common/zstd_internal.h
 @@ -24,7 +24,9 @@
@@ -41,7 +41,7 @@ index 2789a3591..a4a291b5d 100644
  #define FSE_STATIC_LINKING_ONLY
  #include "fse.h"
 diff --git a/thirdparty/zstd/compress/clevels.h b/thirdparty/zstd/compress/clevels.h
-index c18da465f..ddc40eec7 100644
+index c18da46..ddc40ee 100644
 --- a/thirdparty/zstd/compress/clevels.h
 +++ b/thirdparty/zstd/compress/clevels.h
 @@ -11,7 +11,9 @@
@@ -55,12 +55,12 @@ index c18da465f..ddc40eec7 100644
  
  /*-=====  Pre-defined compression levels  =====-*/
 diff --git a/thirdparty/zstd/compress/zstdmt_compress.h b/thirdparty/zstd/compress/zstdmt_compress.h
-index 91b489b9c..b5805793a 100644
+index 10600a0..b71570a 100644
 --- a/thirdparty/zstd/compress/zstdmt_compress.h
 +++ b/thirdparty/zstd/compress/zstdmt_compress.h
-@@ -13,7 +13,9 @@
- 
+@@ -14,7 +14,9 @@
  /* ===   Dependencies   === */
+ #include "../common/compiler.h"    /* MEM_STATIC */
  #include "../common/zstd_deps.h"   /* size_t */
 +#ifndef ZSTD_STATIC_LINKING_ONLY /* the build may define it already */
  #define ZSTD_STATIC_LINKING_ONLY   /* ZSTD_parameters */

@@ -1,5 +1,5 @@
 diff --git a/thirdparty/zlib/deflate.c b/thirdparty/zlib/deflate.c
-index d7d2c7c1e..fb54c7519 100644
+index 1e585aa..61c3446 100644
 --- a/thirdparty/zlib/deflate.c
 +++ b/thirdparty/zlib/deflate.c
 @@ -50,6 +50,7 @@
@@ -9,7 +9,7 @@ index d7d2c7c1e..fb54c7519 100644
 +#include <limits.h> /* EGP: UINT_MAX for the 64K test in fill_window() */
  
  const char deflate_copyright[] =
-    " deflate 1.3.2 Copyright 1995-2026 Jean-loup Gailly and Mark Adler ";
+    " deflate 1.4 Copyright 1995-2026 Jean-loup Gailly and Mark Adler ";
 @@ -260,14 +261,10 @@ local void fill_window(deflate_state *s) {
          more = (unsigned)(s->window_size -(ulg)s->lookahead -(ulg)s->strstart);
  
@@ -38,7 +38,7 @@ index d7d2c7c1e..fb54c7519 100644
          /* If the window is almost full and there is insufficient lookahead,
           * move the upper half to the lower one to make room in the upper half.
 diff --git a/thirdparty/zlib/gzguts.h b/thirdparty/zlib/gzguts.h
-index 266305deb..6927af543 100644
+index df4b0d6..7d7ba1d 100644
 --- a/thirdparty/zlib/gzguts.h
 +++ b/thirdparty/zlib/gzguts.h
 @@ -21,12 +21,9 @@

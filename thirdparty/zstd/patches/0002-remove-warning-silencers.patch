@@ -1,8 +1,8 @@
 diff --git a/thirdparty/zstd/common/compiler.h b/thirdparty/zstd/common/compiler.h
-index 1f7da50e6..fcae82046 100644
+index df271d4..1dfa2cb 100644
 --- a/thirdparty/zstd/common/compiler.h
 +++ b/thirdparty/zstd/common/compiler.h
-@@ -197,14 +197,9 @@
+@@ -221,14 +221,9 @@
  #  define ZSTD_UNREACHABLE do { assert(0); } while (0)
  #endif
  
@@ -19,7 +19,7 @@ index 1f7da50e6..fcae82046 100644
  
  /* compile time determination of SIMD support */
 diff --git a/thirdparty/zstd/common/pool.c b/thirdparty/zstd/common/pool.c
-index 3adcefc9a..d03ab51ef 100644
+index dd5fb0c..cd0514a 100644
 --- a/thirdparty/zstd/common/pool.c
 +++ b/thirdparty/zstd/common/pool.c
 @@ -15,11 +15,6 @@
@@ -35,7 +35,7 @@ index 3adcefc9a..d03ab51ef 100644
  #ifdef ZSTD_MULTITHREAD
  
 diff --git a/thirdparty/zstd/common/xxhash.h b/thirdparty/zstd/common/xxhash.h
-index b6af402fd..369f4a528 100644
+index cc284fc..0fbf9b8 100644
 --- a/thirdparty/zstd/common/xxhash.h
 +++ b/thirdparty/zstd/common/xxhash.h
 @@ -2367,10 +2367,6 @@ static void* XXH_memcpy(void* dest, const void* src, size_t size)
@@ -79,7 +79,7 @@ index b6af402fd..369f4a528 100644
          m128.low64  ^= XXH_swap64(m128.high64);
  
 diff --git a/thirdparty/zstd/compress/fse_compress.c b/thirdparty/zstd/compress/fse_compress.c
-index 1ce3cf16a..95af0ed18 100644
+index 1ce3cf1..95af0ed 100644
 --- a/thirdparty/zstd/compress/fse_compress.c
 +++ b/thirdparty/zstd/compress/fse_compress.c
 @@ -28,6 +28,16 @@
@@ -137,7 +137,7 @@ index 1ce3cf16a..95af0ed18 100644
          FSE_FLUSHBITS(&bitC);
      }
 diff --git a/thirdparty/zstd/compress/huf_compress.c b/thirdparty/zstd/compress/huf_compress.c
-index ea0007232..682397ad1 100644
+index 609a5df..9785eeb 100644
 --- a/thirdparty/zstd/compress/huf_compress.c
 +++ b/thirdparty/zstd/compress/huf_compress.c
 @@ -15,10 +15,6 @@
@@ -152,10 +152,10 @@ index ea0007232..682397ad1 100644
  /* **************************************************************
  *  Includes
 diff --git a/thirdparty/zstd/compress/zstd_compress.c b/thirdparty/zstd/compress/zstd_compress.c
-index d928b1d3e..20993f1bd 100644
+index 21bf5cc..5b3fe08 100644
 --- a/thirdparty/zstd/compress/zstd_compress.c
 +++ b/thirdparty/zstd/compress/zstd_compress.c
-@@ -3292,7 +3292,9 @@ static size_t ZSTD_buildSeqStore(ZSTD_CCtx* zc, const void* src, size_t srcSize)
+@@ -3272,7 +3272,9 @@ static size_t ZSTD_buildSeqStore(ZSTD_CCtx* zc, const void* src, size_t srcSize)
      {   const BYTE* const base = ms->window.base;
          const BYTE* const istart = (const BYTE*)src;
          const U32 curr = (U32)(istart-base);
@@ -167,7 +167,7 @@ index d928b1d3e..20993f1bd 100644
              ms->nextToUpdate = curr - MIN(192, (U32)(curr - ms->nextToUpdate - 384));
      }
 diff --git a/thirdparty/zstd/compress/zstdmt_compress.c b/thirdparty/zstd/compress/zstdmt_compress.c
-index 0f1fe6d74..526bb3530 100644
+index 6ab1892..48b4aed 100644
 --- a/thirdparty/zstd/compress/zstdmt_compress.c
 +++ b/thirdparty/zstd/compress/zstdmt_compress.c
 @@ -9,11 +9,6 @@
@@ -182,7 +182,7 @@ index 0f1fe6d74..526bb3530 100644
  
  /* ======   Dependencies   ====== */
  #include "../common/allocations.h" /* ZSTD_customMalloc, ZSTD_customCalloc, ZSTD_customFree */
-@@ -765,7 +760,9 @@ static void ZSTDMT_compressionJob(void* jobDescription)
+@@ -764,7 +759,9 @@ static void ZSTDMT_compressionJob(void* jobDescription)
          BYTE* op = ostart;
          BYTE* oend = op + dstBuff.capacity;
          int chunkNb;
