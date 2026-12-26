@@ -286,6 +286,7 @@ class EditorCookCasesTests(unittest.TestCase):
                 if (!saved || saved->version != 2) { return {}; }
                 return Exports{ std::move(*a), std::move(*b), std::move(*saved), editor->history().retained_field_limit() };
             """)
+            self.assertIn(compact('#include "editor_reversed_cases.h"'), source)
             self.assertEqual(body(source, "inline bool check_saved_edit("), compact("""
                 const auto reopened = decode_authoring(exports.saved, exports.field_limit);
                 if (!reopened || reopened->current().explicit_value(nested::actor_local) != fixture::pose_b.local) {
@@ -304,6 +305,10 @@ class EditorCookCasesTests(unittest.TestCase):
                     !matches_reopened(fresh, draft, rows) || matches_reopened(previous, draft, rows) ||
                     !previous.world() || actor.epoch == fresh.world()->find(fixture::actor_id).epoch ||
                     actor.epoch == previous.world()->find(fixture::actor_id).epoch) {
+                    return false;
+                }
+                if (!editor_reversed_cases::check(exports.saved, exports.field_limit, draft, rows, fresh,
+                        at_tick_zero, matches_reopened)) {
                     return false;
                 }
                 independent.stop();
@@ -333,6 +338,11 @@ class EditorCookCasesTests(unittest.TestCase):
              "!matches_reopened(previous, draft, rows) || matches_reopened(fresh, draft, rows)"),
             ("actor.epoch == fresh.world()->find(fixture::actor_id).epoch ||", ""),
             ("actor.epoch == previous.world()->find(fixture::actor_id).epoch", "false"),
+            ('#include "editor_reversed_cases.h"', ""),
+            ("!editor_reversed_cases::check(exports.saved, exports.field_limit, draft, rows, fresh, "
+             "at_tick_zero, matches_reopened)", "false"),
+            ("at_tick_zero, matches_reopened)) { return false; }", "at_tick_zero, matches_reopened)) { return true; }"),
+            ("exports.field_limit, draft, rows, fresh,", "exports.field_limit, draft, rows, previous,"),
             ("independent.stop();", ""),
             ("!check_saved_edit(*exports, fresh, previous)) { return false; }",
              "!check_saved_edit(*exports, fresh, previous)) { return true; }"),
@@ -388,6 +398,84 @@ class EditorCookCasesTests(unittest.TestCase):
             ("|| x.behavior_tree != y.behavior_tree", ""),
             ("x.root_task != y.root_task ||", ""),
             ("x.identity != y.identity || x.child_ids != y.child_ids", "x.identity != y.identity"),
+        )
+
+    def test_reversed_children_change_graph_under_equal_rows_and_independent_owner(self):
+        def check(source):
+            signature = """inline bool check(const AuthoringImage &saved, std::size_t field_limit, const Draft &original,
+                const Snapshot &rows, const Standalone &fresh, bool (&at_tick_zero)(const Standalone &),
+                bool (&matches_reopened)(const Standalone &, const Draft &, const Snapshot &))"""
+            self.assertEqual(body(source, signature), compact("""
+                if (!saved.scene.roles || saved.scene.roles->trees.size() != 1 || !at_tick_zero(fresh) ||
+                    rows != fixture::expected_rows(fixture::pose_b) || !matches_reopened(fresh, original, rows)) {
+                    return false;
+                }
+                auto reversed = saved;
+                auto &children = reversed.scene.roles->trees.front().child_ids;
+                if (children.size() != 2 || children[0] != "right" || children[1] != "left") {
+                    return false;
+                }
+                std::swap(children[0], children[1]);
+                const auto history = decode_authoring(reversed, field_limit);
+                if (!history || history->current().explicit_value(nested::actor_local) != fixture::pose_b.local) {
+                    return false;
+                }
+                const CookSelection selection(*history, history->revision(), nested::entry, nested::instance,
+                    nested::root, fixture::root_id, { { nested::root, fixture::root_id }, { nested::actor, fixture::actor_id } });
+                const auto product = cook_entry(*history, selection);
+                Standalone alternate;
+                if (!product || !alternate.start_cooked(*product, RuntimeConfig{}) || !at_tick_zero(alternate)) {
+                    return false;
+                }
+                const auto *data = alternate.cooked_scene();
+                const auto *world = alternate.world();
+                if (!data || data != product->get() || data == fresh.cooked_scene() || data->trees.size() != 1 ||
+                    data->trees.front().child_ids != children || !world || !fresh.world() ||
+                    world->epoch() == fresh.world()->epoch() || data->scene != rows || world->snapshot() != rows) {
+                    return false;
+                }
+                const auto actor = world->find(fixture::actor_id);
+                const auto &changed = history->current();
+                const bool matched = world->alive(actor) && world->world_position(actor) == fixture::pose_b.projected &&
+                    matches_reopened(alternate, changed, rows) && !matches_reopened(alternate, original, rows) &&
+                    !matches_reopened(fresh, changed, rows);
+                alternate.stop();
+                return matched && !alternate.world() && !alternate.cooked_scene() && matches_reopened(fresh, original, rows);
+            """))
+
+        self.assert_mutations(
+            NATIVE / "editor_reversed_cases.h", check,
+            ("|| !matches_reopened(fresh, original, rows)", ""),
+            ('children[0] != "right" || children[1] != "left"', 'children[0] == children[1]'),
+            ("std::swap(children[0], children[1]);", ""),
+            ("decode_authoring(reversed, field_limit)", "decode_authoring(saved, field_limit)"),
+            ("CookSelection selection(*history, history->revision(),", "CookSelection selection(*history, history->revision() + 1,"),
+            ("!alternate.start_cooked(*product, RuntimeConfig{}) ||", ""),
+            ("!at_tick_zero(alternate)", "false"),
+            ("data != product->get() ||", ""),
+            ("data == fresh.cooked_scene() ||", ""),
+            ("data->trees.front().child_ids != children ||", ""),
+            ("world->epoch() == fresh.world()->epoch() ||", ""),
+            ("data->scene != rows ||", ""),
+            ("|| world->snapshot() != rows", ""),
+            ("world->world_position(actor) == fixture::pose_b.projected &&", ""),
+            ("matches_reopened(alternate, changed, rows) &&", ""),
+            ("!matches_reopened(alternate, original, rows) &&", ""),
+            ("!matches_reopened(fresh, changed, rows)", "true"),
+            ("alternate.stop();", ""),
+            ("&& matches_reopened(fresh, original, rows)", ""),
+        )
+
+        def check_tree_order(source):
+            require_order(body(source, "inline bool same_roles("),
+                          "for (std::size_t i = 0; i < a.trees.size(); ++i)",
+                          "x.identity != y.identity || x.root_task != y.root_task || x.child_ids != y.child_ids")
+
+        self.assert_mutations(
+            NATIVE / "authoring_image_cases.h", check_tree_order,
+            ("x.root_task != y.root_task || x.child_ids != y.child_ids", "x.root_task != y.root_task"),
+            ("x.root_task != y.root_task || x.child_ids != y.child_ids",
+             "x.root_task != y.root_task || x.child_ids.size() != y.child_ids.size()"),
         )
 
     def test_exported_wrapper_calls_editor_suite_and_propagates_failure(self):

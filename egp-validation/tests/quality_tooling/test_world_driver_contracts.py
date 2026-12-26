@@ -16,8 +16,9 @@ SUITES.setdefault("continuity", ("survival", "level", "restore_clock", "hierarch
 # Require the editor-input additions while the xmake inventory is updated independently.
 SUITES["editor_input"] = (
     "editor_session", "manipulation", "viewport_controller", "frame_delivery", "multi_edit", "scene_role_play",
-    "editor_cook",
+    "editor_cook", "export_entry",
 )
+CASE_STEMS = {"export_entry": "scene_export_entry"}
 TRANSITION_SUITES = (
     "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery",
     "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
@@ -90,16 +91,17 @@ class WorldDriverContractTests(unittest.TestCase):
     def assert_aggregate(self, driver, code):
         code = without_comments(code)
         suites = SUITES[driver]
+        bindings = [(name, CASE_STEMS.get(name, name)) for name in suites]
         self.assertNotRegex(code, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
         found = [
             (name or item, call or function)
             for name, call, item, function in re.findall(graph.SUITE_CALL, code)
         ]
-        self.assertEqual(found, [(name, f"run_{name}_cases") for name in suites], "mandatory suite entries")
+        self.assertEqual(found, [(name, f"run_{stem}_cases") for name, stem in bindings], "mandatory suite entries")
         includes = re.findall(graph.CPP_INCLUDE, code, re.M)
         self.assertCountEqual(
             [path for path in includes if path.endswith("_cases.h")],
-            [f"{name}_cases.h" for name in suites],
+            [f"{stem}_cases.h" for _, stem in bindings],
             "mandatory suite headers",
         )
         marker_stem = "record" if driver == "authoring_record" else driver
@@ -109,7 +111,7 @@ class WorldDriverContractTests(unittest.TestCase):
             self.assertIsNotNone(table, "mandatory suite table")
             self.assertEqual(
                 tokens(table[1]),
-                tokens("".join(f'{{ "{name}", ::run_{name}_cases }},' for name in suites)),
+                tokens("".join(f'{{ "{name}", ::run_{stem}_cases }},' for name, stem in bindings)),
                 "literal suite table",
             )
             self.assert_body(code, "main", f"""
@@ -136,8 +138,8 @@ class WorldDriverContractTests(unittest.TestCase):
             else:
                 locals_ = suites
             calls = "".join(
-                f'const bool {local}_passed = run_suite("{name}", ::run_{name}_cases);'
-                for name, local in zip(suites, locals_, strict=True)
+                f'const bool {local}_passed = run_suite("{name}", ::run_{stem}_cases);'
+                for (name, stem), local in zip(bindings, locals_, strict=True)
             )
             outcome = " && ".join(f"{local}_passed" for local in locals_)
             success, failure = ("0", "1") if driver == "extended" else ("EXIT_SUCCESS", "EXIT_FAILURE")
@@ -1114,16 +1116,18 @@ class WorldDriverContractTests(unittest.TestCase):
         for driver, previous, added in (
             ("editor_input", "multi_edit", "scene_role_play"),
             ("editor_input", "scene_role_play", "editor_cook"),
+            ("editor_input", "editor_cook", "export_entry"),
             ("transition", "restored_transfer", "cell_recovery"),
         ):
             with self.subTest(driver=driver):
                 code = graph.source(graph.FIXTURES / f"{driver}.cpp")
                 self.assert_aggregate(driver, code)
                 headers = re.findall(graph.CPP_INCLUDE, code, re.M)
-                self.assertEqual(headers, [f"{suite}_cases.h" for suite in SUITES[driver]])
-                header = f"{added}_cases.h"
+                self.assertEqual(headers, [f"{CASE_STEMS.get(suite, suite)}_cases.h" for suite in SUITES[driver]])
+                stem = CASE_STEMS.get(added, added)
+                header = f"{stem}_cases.h"
                 fixture = graph.cpp(graph.FIXTURES / header)
-                declaration = rf"(?m)^inline bool run_{added}_cases\(\)\s*\{{"
+                declaration = rf"(?m)^inline bool run_{stem}_cases\(\)\s*\{{"
                 self.assertEqual(len(re.findall(declaration, fixture)), 1)
                 with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
                     self.assert_aggregate(driver, code.replace(f'#include "{header}"', "", 1))
@@ -1131,7 +1135,8 @@ class WorldDriverContractTests(unittest.TestCase):
                 if driver == "transition":
                     first, second = (f'{{ "{suite}", ::run_{suite}_cases }},' for suite in (previous, added))
                 else:
-                    first, second = (f'run_suite("{suite}", ::run_{suite}_cases)' for suite in (previous, added))
+                    first = f'run_suite("{previous}", ::run_{previous}_cases)'
+                    second = f'run_suite("{added}", ::run_{stem}_cases)'
                 self.assertEqual(code.count(first), 1)
                 self.assertEqual(code.count(second), 1)
                 swapped = code.replace(first, "PREVIOUS_SUITE", 1).replace(second, first, 1)
@@ -1159,6 +1164,51 @@ class WorldDriverContractTests(unittest.TestCase):
             altered = prefix + signature + body.replace(before, after, 1)
             with self.subTest(altered=before), self.assertRaisesRegex(AssertionError, f"{wrapper} control flow"):
                 self.assert_body(altered, wrapper, expected)
+
+    def test_editor_export_wrapper_propagates_its_fixture_failure(self):
+        fixture = graph.cpp(graph.FIXTURES / "scene_export_entry_cases.h")
+        self.assert_body(fixture, "run_scene_export_entry_cases", r"""
+            if (!egp::native_world_test::scene_export_entry_cases::run()) {
+                std::cerr << "native_world export entry: selected product or authored row mismatch\n";
+                return false;
+            }
+            return true;
+        """)
+
+    def test_editor_cook_requires_reversed_order_refusal_inside_its_result(self):
+        fixture = graph.cpp(graph.FIXTURES / "editor_cook_cases.h")
+        call = (
+            "editor_reversed_cases::check(exports.saved, exports.field_limit, draft, rows, fresh, "
+            "at_tick_zero, matches_reopened)"
+        )
+        guard = f"if (!{call}) {{ return false; }}"
+
+        def require_refusal(source):
+            self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M).count("editor_reversed_cases.h"), 1)
+            functions = graph.NativeWorldGraphTests()
+            saved = " ".join(tokens(functions.function(source, "check_saved_edit")))
+            self.assertEqual(saved.count("editor_reversed_cases :: check"), 1)
+            self.assertIn(" ".join(tokens(guard)), saved)
+            run = " ".join(tokens(functions.function(source, "run")))
+            self.assertIn(" ".join(tokens("!check_saved_edit(*exports, fresh, previous)) { return false; }")), run)
+
+        require_refusal(fixture)
+        physical_guard = re.compile(
+            r"if \(!editor_reversed_cases::check\(exports\.saved, exports\.field_limit, draft, rows, fresh,"
+            r"\s*at_tick_zero, matches_reopened\)\) \{\s*return false;\s*\}"
+        )
+        for replacement in ("", f"{call};", guard.replace("return false;", "return true;")):
+            mutated, count = physical_guard.subn(replacement, fixture)
+            self.assertEqual(count, 1)
+            with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
+                require_refusal(mutated)
+        with self.assertRaises(AssertionError):
+            require_refusal(fixture.replace("!check_saved_edit(*exports, fresh, previous)", "false", 1))
+
+        driver = graph.source(graph.FIXTURES / "editor_input.cpp")
+        extra = 'const bool reversed_passed = run_suite("editor_reversed", ::run_editor_reversed_cases);'
+        with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+            self.assert_aggregate("editor_input", driver.replace("int main() {", f"int main() {{\n\t{extra}", 1))
 
     def test_transition_requires_the_ordered_tail_and_every_result(self):
         code = graph.source(graph.FIXTURES / "transition.cpp")
@@ -1219,6 +1269,7 @@ class WorldDriverContractTests(unittest.TestCase):
             ("editor_input", 'const bool multi_edit_passed = run_suite("multi_edit", ::run_multi_edit_cases);'),
             ("editor_input", 'const bool scene_role_play_passed = run_suite("scene_role_play", ::run_scene_role_play_cases);'),
             ("editor_input", 'const bool editor_cook_passed = run_suite("editor_cook", ::run_editor_cook_cases);'),
+            ("editor_input", 'const bool export_entry_passed = run_suite("export_entry", ::run_scene_export_entry_cases);'),
             ("transition", '{ "reservation", ::run_reservation_cases },'),
             ("transition", '{ "restored_transfer", ::run_restored_transfer_cases },'),
             ("transition", '{ "cell_recovery", ::run_cell_recovery_cases },'),
@@ -1303,6 +1354,11 @@ class WorldDriverContractTests(unittest.TestCase):
             ("editor_input", "frame_delivery_passed && multi_edit_passed", "frame_delivery_passed"),
             ("editor_input", " && scene_role_play_passed", ""),
             ("editor_input", " && editor_cook_passed", ""),
+            ("editor_input", " && export_entry_passed", ""),
+            (
+                "editor_input", '= run_suite("export_entry", ::run_scene_export_entry_cases);',
+                '= editor_cook_passed && run_suite("export_entry", ::run_scene_export_entry_cases);',
+            ),
             (
                 "editor_input", '= run_suite("scene_role_play", ::run_scene_role_play_cases);',
                 '= multi_edit_passed && run_suite("scene_role_play", ::run_scene_role_play_cases);',

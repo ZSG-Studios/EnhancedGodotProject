@@ -507,9 +507,13 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         "tag_snapshot", "sparse_tags", "system_graph", "fixed_step", "scheduler",
     )
     EDITOR_COOK_EXTRA_HEADERS = (
-        "component_state", "cooked_scene", "editor_cook_selection", "physics_participant", "runtime_tag_policy",
+        "component_state", "cooked_scene", "editor_cook_selection", "scene_export_entry",
+        "physics_participant", "runtime_tag_policy",
     )
-    EDITOR_COOK_FIXTURES = ("editor_cook_cases", "editor_cook_fixture", "cooked_scene_cases")
+    EDITOR_COOK_FIXTURES = (
+        "editor_cook_cases", "editor_reversed_cases", "editor_cook_fixture",
+        "cooked_scene_cases", "scene_export_entry_cases",
+    )
     TRANSITION_HEADERS = (
         *(("world", f"{name}.h") for name in (
             "world", "scheduler", "fixed_step", "system_graph", "tick_schedule", "world_runtime",
@@ -617,7 +621,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             tuple(source.removesuffix(".cpp") for source in EXPECTED["egp-world-editor-input"][0]
                   if source != "editor_input.cpp") + EDITOR_COOK_UNITS,
             ("editor_session", "manipulation", "viewport_controller", "frame_delivery", "multi_edit",
-             "scene_role_play", "editor_cook"),
+             "scene_role_play", "editor_cook", "export_entry"),
             (),
         ),
         "mutations": (
@@ -986,7 +990,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertEqual(driver.count("const bool passed = run_cases();"), 1)
             self.assertEqual(driver.count("return passed;"), 1)
         actual = re.findall(r'\brun_suite\("([^"]+)",\s*::run_([a-z_]+)_cases\)', driver)
-        self.assertEqual(actual, [(suite, suite) for suite in suites])
+        wrapper_names = {"export_entry": "scene_export_entry"} if suffix == "editor_input" else {}
+        self.assertEqual(actual, [(suite, wrapper_names.get(suite, suite)) for suite in suites])
         if split_stream or suffix in {"references", "discard", "record", "runtime_tags", "runtime", "session", "mutations"}:
             bindings = re.findall(r'const bool (\w+) = run_suite\(', driver)
             self.assertEqual(len(set(bindings)), len(suites))
@@ -1542,14 +1547,16 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 suites = ("dedicated_runtime", "dedicated_bootstrap", "dedicated_tag_success", "dedicated_physics")
             driver = self.read(self.driver(suffix))
             headers = re.findall(r'(?m)^#include "([a-z_]+_cases\.h)"$', driver)
-            self.assertEqual(headers, [f"{suite}_cases.h" for suite in suites])
+            fixture_names = {"export_entry": "scene_export_entry"} if suffix == "editor_input" else {}
+            expected_headers = [f"{fixture_names.get(suite, suite)}_cases.h" for suite in suites]
+            self.assertEqual(headers, expected_headers)
             for suite, header in zip(suites, headers, strict=True):
                 with self.subTest(target=suffix, fixture=header):
                     path = self.ROOT / self.FIXTURES / header
                     self.assertTrue(path.is_file(), f"missing fixture: {header}")
                     fixture = path.read_text(encoding="utf-8")
                     wrappers = re.findall(r"(?m)^inline bool (run_[a-z_]+_cases)\(\)\s*\{", fixture)
-                    expected_wrappers = [f"run_{suite}_cases"]
+                    expected_wrappers = [f"run_{fixture_names.get(suite, suite)}_cases"]
                     if suite == "restored_participant":
                         expected_wrappers.insert(0, "run_original_cases")
                     self.assertEqual(wrappers, expected_wrappers)
@@ -1622,6 +1629,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("editor_input",
              'run_suite("editor_cook", ::run_editor_cook_cases)',
              " && editor_cook_passed"),
+            ("editor_input",
+             'run_suite("export_entry", ::run_scene_export_entry_cases)',
+             " && export_entry_passed"),
             ("transition",
              '{ "cell_recovery", ::run_cell_recovery_cases },',
              " && passed"),
@@ -1662,7 +1672,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         body = self.graph_target("editor_input")
         for entry in (
             *(f'path.join(world, "{unit}.cpp")' for unit in self.EDITOR_COOK_UNITS),
-            f'path.join(root, "{self.FIXTURES}editor_cook_cases.h")',
+            'path.join(world, "scene_export_entry.h")',
+            *(f'path.join(root, "{self.FIXTURES}{name}.h")' for name in self.EDITOR_COOK_FIXTURES),
         ):
             self.assertEqual(body.count(entry), 1)
             with self.subTest(entry=entry), self.assertRaises(AssertionError):
@@ -1683,6 +1694,41 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertNotEqual(driver, changed)
             with self.subTest(defect=defect), self.assertRaises(AssertionError):
                 self.assert_markers("editor_input", changed)
+
+    def test_editor_export_rejects_reordered_prefix_and_wrong_wrapper(self):
+        driver = self.read(self.driver("editor_input"))
+        prefix = 'run_suite("editor_cook", ::run_editor_cook_cases)'
+        export = 'run_suite("export_entry", ::run_scene_export_entry_cases)'
+        self.assertEqual(driver.count(prefix), 1)
+        self.assertEqual(driver.count(export), 1)
+        swapped = driver.replace(prefix, "EDITOR_COOK_SUITE", 1).replace(export, prefix, 1)
+        for defect, changed in (
+            ("reordered", swapped.replace("EDITOR_COOK_SUITE", export, 1)),
+            ("wrong wrapper", driver.replace(export, 'run_suite("export_entry", ::run_editor_cook_cases)', 1)),
+        ):
+            with self.subTest(defect=defect), self.assertRaises(AssertionError):
+                self.assert_markers("editor_input", changed)
+
+    def test_editor_cook_and_export_require_nested_checks(self):
+        for name, includes, pattern, call in (
+            (
+                "editor_cook_cases", ("editor_reversed_cases.h",),
+                r'if \(!editor_reversed_cases::check\([^;{}]+\)\) \{\s*return false;\s*\}',
+                "editor_reversed_cases::check(",
+            ),
+            (
+                "scene_export_entry_cases", ("editor_cook_fixture.h", "core/egp_world/scene_export_entry.h"),
+                r'\|\| !check_variants\(editor->history\(\), \*b\)\) \{\s*return \{\};\s*\}',
+                "!check_variants(editor->history(), *b)",
+            ),
+        ):
+            fixture = self.read(f"{self.FIXTURES}{name}.h")
+            with self.subTest(fixture=name):
+                for include in includes:
+                    self.assertEqual(fixture.count(f'#include "{include}"'), 1)
+                self.assertEqual(fixture.count(call), 1)
+                self.assertRegex(fixture, pattern)
+                self.assertNotRegex(fixture.replace(call, "", 1), pattern)
 
     def test_ownership_and_publication_reject_reordered_or_mismatched_calls(self):
         for target, suites in (

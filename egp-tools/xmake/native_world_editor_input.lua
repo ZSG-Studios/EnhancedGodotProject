@@ -70,11 +70,14 @@ target("egp-world-editor-input")
         path.join(world, "component_state.h"),
         path.join(world, "cooked_scene.h"),
         path.join(world, "editor_cook_selection.h"),
+        path.join(world, "scene_export_entry.h"),
         path.join(world, "physics_participant.h"),
         path.join(world, "runtime_tag_policy.h"),
         path.join(root, "egp-validation/tests/native_world/editor_cook_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/editor_reversed_cases.h"),
         path.join(root, "egp-validation/tests/native_world/editor_cook_fixture.h"),
-        path.join(root, "egp-validation/tests/native_world/cooked_scene_cases.h"))
+        path.join(root, "egp-validation/tests/native_world/cooked_scene_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/scene_export_entry_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

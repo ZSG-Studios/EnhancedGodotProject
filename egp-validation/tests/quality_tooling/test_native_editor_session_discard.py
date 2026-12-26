@@ -12,7 +12,7 @@ TARGET = "egp-world-editor-input"
 DRIVER = graph.FIXTURES / "editor_input.cpp"
 SESSION = graph.FIXTURES / "editor_session_cases.h"
 DISCARD = graph.FIXTURES / "authoring_session_discard_cases.h"
-SUITES = "editor_session manipulation viewport_controller frame_delivery multi_edit scene_role_play editor_cook"
+SUITES = "editor_session manipulation viewport_controller frame_delivery multi_edit scene_role_play editor_cook export_entry"
 ENGINE_STEMS = (
     "world documents document_history field_migration document_migration play_session inspector hierarchy "
     "manipulation query change_set transform presentation viewport_selection viewport_controller editor_session "
@@ -36,11 +36,12 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
         units = [graph.WORLD / f"{stem}.cpp" for stem in ENGINE_STEMS]
         headers = [path.with_suffix(".h") for path in units]
         headers.extend(graph.WORLD / name for name in (
-            "component_state.h", "cooked_scene.h", "editor_cook_selection.h",
+            "component_state.h", "cooked_scene.h", "editor_cook_selection.h", "scene_export_entry.h",
             "physics_participant.h", "runtime_tag_policy.h",
         ))
         headers.extend(graph.FIXTURES / name for name in (
             "editor_cook_cases.h", "editor_cook_fixture.h", "cooked_scene_cases.h",
+            "editor_reversed_cases.h", "scene_export_entry_cases.h",
         ))
         self.assertNotRegex(body, r"\badd_deps\s*\(")
         self.graph.entries(body, "add_headerfiles", headers)
@@ -67,12 +68,14 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
             "authoring_snapshot_cases.h", "document_migration_cases.h",
             "authoring_image_cases.h", "scene_role_play_cases.h", "scene_role_record_cases.h",
             "editor_cook_cases.h", "editor_cook_fixture.h", "cooked_scene_cases.h",
+            "editor_reversed_cases.h", "scene_export_entry_cases.h",
         )}
         required.update(graph.WORLD / name for name in ("authoring_image.h", "field_migration.h",
                                                         "document_migration.h", "authoring_record.h"))
         self.assertEqual(required - headers, set())
         self.assertIn(graph.WORLD / "editor_cook_selection.h", headers)
-        self.assertEqual(len(headers), 50)
+        self.assertIn(graph.WORLD / "scene_export_entry.h", headers)
+        self.assertEqual(len(headers), 53)
         conflict = graph.cpp(graph.FIXTURES / "authoring_image_conflict_cases.h")
         migration = graph.cpp(graph.WORLD / "document_migration.cpp")
         self.assertIn("apply_document_migration(", conflict)
@@ -80,12 +83,16 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
 
     def test_cook_provider_and_api_declaration_are_required(self):
         body = self.target_body()
-        for name in ("standalone.cpp", "editor_cook_selection.h"):
+        for name in ("standalone.cpp", "editor_cook_selection.h", "scene_export_entry.h",
+                     "editor_reversed_cases.h", "scene_export_entry_cases.h"):
             with self.subTest(name=name):
-                entry = f'path.join(world, "{name}"),'
+                base = "root" if name.endswith("_cases.h") else "world"
+                path = (graph.FIXTURES / name).as_posix() if base == "root" else name
+                entry = f'path.join({base}, "{path}")'
                 self.assertEqual(body.count(entry), 1)
+                modified = re.sub(rf"{re.escape(entry)},?\s*", "", body, count=1)
                 with self.assertRaisesRegex(AssertionError, re.escape(name)):
-                    self.assert_graph_inputs(body.replace(entry, "", 1))
+                    self.assert_graph_inputs(modified)
 
     def test_migration_sources_and_declarations_are_required(self):
         body = self.target_body()
@@ -107,10 +114,11 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
         self.assertEqual(wrapper.strip(), "return egp::native_world_test::authoring_session_discard_cases::run();")
         self.graph.function(discard, "run")
 
-    def test_editor_cook_runs_last_independently_and_is_required(self):
+    def test_editor_cook_and_export_entry_run_independently_and_are_required(self):
         source = graph.source(DRIVER)
         call = 'const bool editor_cook_passed = run_suite("editor_cook", ::run_editor_cook_cases);'
         prior = 'const bool scene_role_play_passed = run_suite("scene_role_play", ::run_scene_role_play_cases);'
+        export = 'const bool export_entry_passed = run_suite("export_entry", ::run_scene_export_entry_cases);'
         ordered = f"{prior}\n\t{call}"
         contract = contracts.WorldDriverContractTests()
         with patch.dict(contracts.SUITES, editor_input=tuple(SUITES.split())):
@@ -120,6 +128,10 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
                 (call, call.replace('"editor_cook"', '"scene_role_play"')),
                 (call, call.replace("= run_suite", "= scene_role_play_passed && run_suite")),
                 (" && editor_cook_passed", ""),
+                (f"{call}\n\t{export}", f"{export}\n\t{call}"),
+                (export, ""),
+                (export, export.replace("= run_suite", "= editor_cook_passed && run_suite")),
+                (" && export_entry_passed", ""),
             ):
                 with self.subTest(replacement=after):
                     self.assertEqual(source.count(before), 1)

@@ -60,7 +60,7 @@ LATER = (
      "manipulation query change_set transform "
      "presentation viewport_selection viewport_controller editor_session multi_edit "
      "standalone world_runtime lifecycle type_registry component_store tag_snapshot sparse_tags system_graph fixed_step scheduler",
-     "editor_session manipulation viewport_controller frame_delivery multi_edit scene_role_play editor_cook"),
+     "editor_session manipulation viewport_controller frame_delivery multi_edit scene_role_play editor_cook export_entry"),
     ("mutations", "mutations",
      CHANGE_STREAM + " world documents document_history inspector structural_batch timers scene_operations",
      "structural timer change_stream scene_operation scene_role_deletion"),
@@ -135,8 +135,10 @@ EXTRA_HEADERS = {
     "runtime": (FIXTURES / "live_participant_cases.h",),
     "editor_input": (
         WORLD / "component_state.h", WORLD / "cooked_scene.h", WORLD / "editor_cook_selection.h",
-        WORLD / "physics_participant.h", WORLD / "runtime_tag_policy.h",
-        FIXTURES / "editor_cook_cases.h", FIXTURES / "editor_cook_fixture.h", FIXTURES / "cooked_scene_cases.h",
+        WORLD / "scene_export_entry.h", WORLD / "physics_participant.h", WORLD / "runtime_tag_policy.h",
+        FIXTURES / "editor_cook_cases.h", FIXTURES / "editor_reversed_cases.h",
+        FIXTURES / "editor_cook_fixture.h", FIXTURES / "cooked_scene_cases.h",
+        FIXTURES / "scene_export_entry_cases.h",
     ),
     "continuity": (WORLD / "cell_resume.h",),
     "transition": (WORLD / "cell_resume.h", FIXTURES / "restored_transfer_cases.h",
@@ -430,7 +432,11 @@ class NativeWorldGraphTests(unittest.TestCase):
         elif suites:
             found = [(name or item, call or function)
                      for name, call, item, function in re.findall(SUITE_CALL, code)]
-            self.assertEqual(found, [(name, f"run_{name}_cases") for name in suites.split()])
+            labels = suites.split()
+            aliases = {"export_entry": "scene_export_entry"} if path.stem == "editor_input" else {}
+            fixture_names = [aliases.get(label, label) for label in labels]
+            self.assertEqual(found, [(label, f"run_{fixture}_cases")
+                                     for label, fixture in zip(labels, fixture_names, strict=True)])
             if "suites[]" in code:
                 self.assertRegex(main, r"for\s*\([^)]*:\s*suites\)")
                 self.assertIn("suite.run()", main)
@@ -451,14 +457,14 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.assertRegex(main, rf"return\s+{outcome}\s*[?]\s*(?:0|EXIT_SUCCESS)"
                                    r"\s*:\s*(?:1|EXIT_FAILURE);")
             local = re.findall(CPP_INCLUDE, code, re.M)
-            expected_headers = [f"{name}_cases.h" for name in suites.split()]
+            expected_headers = [f"{name}_cases.h" for name in fixture_names]
             if path.stem in {"authoring_discard", "authoring_record", "editor_input",
                              "mutations", "scene_roles", "session", "transition"}:
                 self.assertEqual(local, expected_headers, "incorrect ordered driver headers")
             else:
                 self.assertCountEqual([name for name in local if name.endswith("_cases.h")], expected_headers)
             for name, function in found:
-                self.function(cpp(FIXTURES / f"{name}_cases.h"), function)
+                self.function(cpp(FIXTURES / f"{aliases.get(name, name)}_cases.h"), function)
         else:
             self.assertEqual(re.findall(r"\brun\((\d+)\)", main), ["1", "2"])
             self.assertRegex(main, r"if\s*\(\*serial != \*parallel\)")
@@ -598,6 +604,23 @@ class NativeWorldGraphTests(unittest.TestCase):
             r"^\s*return egp::native_world_test::persistent_transfer_cases::selected_root_replacement\(\);\s*$",
         )
 
+    def test_editor_cook_requires_nested_reversed_result(self):
+        cook = cpp(FIXTURES / "editor_cook_cases.h")
+        self.assertEqual(re.findall(CPP_INCLUDE, cook, re.M).count("editor_reversed_cases.h"), 1)
+        saved_edit = self.function(cook, "check_saved_edit")
+        self.assertEqual(len(re.findall(r"\beditor_reversed_cases::check\s*\(", saved_edit)), 1)
+        self.assertRegex(
+            saved_edit,
+            r"if\s*\(\s*!\s*editor_reversed_cases::check\([^()]*\)\s*\)\s*\{\s*return false;\s*\}",
+        )
+        run = self.function(cook, "run")
+        self.assertRegex(run, r"!\s*check_saved_edit\(\*exports,\s*fresh,\s*previous\)\)\s*\{\s*return false;")
+        wrapper = self.function(cook, "run_editor_cook_cases")
+        self.assertRegex(
+            wrapper,
+            r"if\s*\(\s*!\s*egp::native_world_test::editor_cook_cases::run\(\)\s*\)\s*\{[^{}]*return false;",
+        )
+
     def test_runtime_rejects_checkpoint_source_reordering(self):
         row = next(row for row in ACTIVE if row[0] == "runtime")
         name = target_name(row[0])
@@ -615,6 +638,8 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("session", "standalone_physics_cases.h"),
             ("editor_input", "editor_cook_cases.h"),
             ("editor_input", "editor_cook_fixture.h"),
+            ("editor_input", "editor_reversed_cases.h"),
+            ("editor_input", "scene_export_entry_cases.h"),
             ("transition", "cell_resume_cases.h"),
             ("transition", "cell_move_owner_cases.h"),
             ("transition", "cell_save_proposal_cases.h"),

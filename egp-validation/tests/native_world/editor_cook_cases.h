@@ -1,6 +1,7 @@
 #pragma once
 
 #include "editor_cook_fixture.h"
+#include "editor_reversed_cases.h"
 #include "core/egp_world/editor_cook_selection.h"
 #include "core/egp_world/standalone.h"
 
@@ -162,6 +163,10 @@ inline bool check_saved_edit(const Exports &exports, const Standalone &fresh, co
 			!matches_reopened(fresh, draft, rows) || matches_reopened(previous, draft, rows) ||
 			!previous.world() || actor.epoch == fresh.world()->find(fixture::actor_id).epoch ||
 			actor.epoch == previous.world()->find(fixture::actor_id).epoch) {
+		return false;
+	}
+	if (!editor_reversed_cases::check(exports.saved, exports.field_limit, draft, rows, fresh,
+				at_tick_zero, matches_reopened)) {
 		return false;
 	}
 	independent.stop();
