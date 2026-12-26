@@ -657,7 +657,7 @@
     }
   ],
   "input_sha256": {
-    "thirdparty/README.md": "04b88d236d0aa67b435bcdb5ab349599da1d6320acf5ee30892e05aed9a118cd",
+    "thirdparty/README.md": "cb5c73460cc4936dcf6234cfb5d76d24d4b242dc238edbea98ca21563f29b020",
     "thirdparty/accesskit/LICENSE-MIT": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
     "thirdparty/accesskit/LICENSE.chromium": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308",
     "thirdparty/accesskit/include/accesskit.h": "1a99c7a8dac2f5b4fa99ab323d0274ab5a3bbac8bee02220ef941cde4d36af4f",
@@ -5181,6 +5181,7 @@
     "thirdparty/tinyexr/patches/0003-windows-utf8-file-paths.patch": "b7c4484ae0ccd164077c51ffd4e106ba425824df67aee6f6704731751b91416a",
     "thirdparty/tinyexr/patches/0004-msvc-safec-pointer-move.patch": "a6a44dc18464417bce9d2f967b8a94e3349f842539246b505a8b201c6414bb79",
     "thirdparty/tinyexr/patches/0005-remove-unused-piz-release-wrapper.patch": "f5bc8a5ce155c33f298873a19586c5e164f9b9ad420b1a95b93d95e69103846f",
+    "thirdparty/tinyexr/patches/0006-guard-safe-c-link-tokens.patch": "e2a5079dcc9436c1205fd84ef4c4b02553720b1990b8cc8f67a9677212a043c0",
     "thirdparty/tinyexr/src/exr_attr.c": "a9f57fd04d17b8815db35ce041e1200f4f9678169b26dc418e9eee3c12f68577",
     "thirdparty/tinyexr/src/exr_b44.c": "06c92ff76bfb7cbff4b942ce03ad9b9304de91007f91c3883ea076b67b625bc2",
     "thirdparty/tinyexr/src/exr_b44_api.c": "5a328d0f34bbeb705dd56ed126c016a06423efd5242f102d96599d1ebffe589c",
@@ -5257,7 +5258,7 @@
     "thirdparty/tinyexr/src/exr_piz_types.h": "f32347a3540a34342f9e77d0c9595c92d8ab6e1f91be6f3e48ca320da11f0362",
     "thirdparty/tinyexr/src/exr_pxr24.c": "d9bd07a2a3ab58bf3db530f582b2dd4c617446bd34e90559689591d667f65824",
     "thirdparty/tinyexr/src/exr_reader.c": "9eb3fb1f5cdcebcc31c2248091199182691ddd1518dcd235deee8bb1720b167d",
-    "thirdparty/tinyexr/src/exr_reader_api.c": "fd0b5078d95a0911db93865d9d392eb6339659ab42a5e741207131a9fbe971ce",
+    "thirdparty/tinyexr/src/exr_reader_api.c": "9145d70ebb0f0fee4abc66a0aabe14c5fd8b9f1f8d562cc43665c16fdc824599",
     "thirdparty/tinyexr/src/exr_reader_decls.h": "05dfb9433f3c4e378af30c8f703ec40fa09cd8268298c2ff07a347c6ef8f319d",
     "thirdparty/tinyexr/src/exr_reader_trust.h": "16811f8013d973abeb22f1b5de574c13845552a5e3024b8b176d05cdd0d5c56f",
     "thirdparty/tinyexr/src/exr_resize.c": "3e78dacaf3f8f4b5b152420d10da53070fb89b2b372d2644b9782af041553afe",

@@ -1705,8 +1705,8 @@
       "id": "engine-tinyexr",
       "owner": "vendor",
       "source": "egp-engine/thirdparty/tinyexr",
-      "source_sha256": "31cc9a172d2a91fc4de192b35f90461350ea2fc39c0b419931cb1cece6c8593d",
-      "file_count": 133,
+      "source_sha256": "c3edcf2c06f7653c7bfeef606b839c535d2b82e9d984580a7cc2b4f666109ea0",
+      "file_count": 134,
       "declared_upstream": [
         "https://github.com/syoyo/tinyexr"
       ],
@@ -1735,9 +1735,13 @@
         {
           "path": "egp-engine/thirdparty/tinyexr/patches/0005-remove-unused-piz-release-wrapper.patch",
           "sha256": "f5bc8a5ce155c33f298873a19586c5e164f9b9ad420b1a95b93d95e69103846f"
+        },
+        {
+          "path": "egp-engine/thirdparty/tinyexr/patches/0006-guard-safe-c-link-tokens.patch",
+          "sha256": "e2a5079dcc9436c1205fd84ef4c4b02553720b1990b8cc8f67a9677212a043c0"
         }
       ],
-      "patch_notes": "Patches:\n\n- `0001-external-zlib.patch` (EGP: use the engine zlib)\n- `0002-msvc-thread-counter.patch` (EGP: MSVC compatibility for the thread counter)\n- `0003-windows-utf8-file-paths.patch` (EGP: preserve UTF-8 file paths on Windows)\n- `0004-msvc-safec-pointer-move.patch` (EGP: preserve Safe C fallback ownership transfer with MSVC)\n- `0005-remove-unused-piz-release-wrapper.patch` (EGP: remove an unused wrapper that requires C23 attribute syntax)\n\n",
+      "patch_notes": "Patches:\n\n- `0001-external-zlib.patch` (EGP: use the engine zlib)\n- `0002-msvc-thread-counter.patch` (EGP: MSVC compatibility for the thread counter)\n- `0003-windows-utf8-file-paths.patch` (EGP: preserve UTF-8 file paths on Windows)\n- `0004-msvc-safec-pointer-move.patch` (EGP: preserve Safe C fallback ownership transfer with MSVC)\n- `0005-remove-unused-piz-release-wrapper.patch` (EGP: remove an unused wrapper that requires C23 attribute syntax)\n- `0006-guard-safe-c-link-tokens.patch` (EGP: compile GNU-style Safe C linkage tokens only on compatible compilers)\n\n",
       "revision": null,
       "error": "no vendor .git marker; content hash is a local source receipt, not published provenance"
     },
