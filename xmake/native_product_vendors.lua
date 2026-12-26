@@ -83,6 +83,14 @@ function describe(layout, selection, platform)
     for _, name in ipairs(names) do
         local group = recipes[name]
         assert(group and group.name == name, "Missing native vendor recipe: " .. name)
+        if name == "etcpak" then
+            -- The shared recipe already provides all encoder and decoder units.
+            -- Template opt-in affects only the caller export. Never edit the cache.
+            local sources = import("native_product_sources", {rootdir = helpers})
+            group = table.copy(group)
+            group.exports = table.copy(group.exports)
+            group.exports.defines = sources.etcpak_defines(selection, group.exports.defines)
+        end
         -- The shared Linux recipes default to both surfaces. Match the
         -- actual platform selection without changing the cached group.
         if plat == "linux" and (name == "volk" or name == "vulkan-allocator") then

@@ -44,6 +44,23 @@ local function check_unit(rel, tools)
         "Editor source in template: " .. rel)
 end
 
+-- The module stays registered for decoding in every graphical profile.
+-- Keep consumer flags and the native view of the cached vendor exports in
+-- lockstep. Debug features alone never opt a template into compression.
+function etcpak_defines(selection, defines)
+    local opt = selection.etcpak_export_templates
+    assert(opt == nil or type(opt) == "boolean", "etcpak_export_templates must be boolean")
+    local enabled = selection.service_profile.tools or opt == true
+    local result = {}
+    for _, flag in ipairs(defines or {}) do
+        if flag ~= "ETCPAK_COMPRESS_ENABLED" and not flag:find("^ETCPAK_COMPRESS_ENABLED=") then
+            table.insert(result, flag)
+        end
+    end
+    if enabled then table.insert(result, "ETCPAK_COMPRESS_ENABLED") end
+    return result
+end
+
 -- selection is the disabled native_module_graph candidate passed to generation.
 -- spec is the raw platforms/spec.lua description, including its compile root.
 function describe(engine, selection, spec, generated)
@@ -76,6 +93,10 @@ function describe(engine, selection, spec, generated)
             assert(os.isfile(path.join(engine, rel)), "Missing authored source: " .. rel)
         end
         local options = graph.file_options(rel, spec.compile_root, plat)
+        if rel:find("^modules/etcpak/") then
+            options = table.copy(options)
+            options.defines = etcpak_defines(selection, options.defines)
+        end
         if rel == "platform/windows/cpu_feature_validation.c" then
             options.cxflags = {"/arch:SSE2"}
         end

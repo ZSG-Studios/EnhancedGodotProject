@@ -9,6 +9,25 @@ local function key(file, windows)
     return windows and file:lower() or file
 end
 
+-- The Linux recipe appends this one preprocessed source after the C list.
+-- Require the projected assembler driver and language independently of the
+-- target family. C/C++ dialect and optimization switches do not apply.
+local zstd_asm = "thirdparty/zstd/decompress/huf_decompress_amd64.S"
+
+local function check_assembly(batch, flags)
+    assert(batch.driver == "gcc" and batch.arch == "x86_64" and batch.language == "assembler-with-cpp",
+        "Unknown Zstandard assembly driver, ABI or preprocessing mode")
+    local compile = false
+    for _, flag in ipairs(flags) do
+        if flag == "-c" then compile = true end
+        assert(flag ~= "-E" and flag ~= "-S" and flag ~= "-fsyntax-only"
+            and flag ~= "-mx32" and (not flag:match("^%-m%d+$") or flag == "-m64")
+            and (not flag:match("^%-x") or flag == "-xassembler-with-cpp"),
+            "Conflicting Zstandard assembly driver switch")
+    end
+    assert(compile, "Missing assembly compile switch")
+end
+
 -- Preserve ordering when a later switch supersedes an earlier one.
 local function switches(flags, windows)
     local has, defines, last = {}, {}, {}
@@ -48,7 +67,22 @@ local function switches(flags, windows)
     return need, defined, last
 end
 
-local function check_flags(platform, group, unit, kind, flags, exports)
+-- The resolved export and per-file options must agree independently. Either
+-- one can supply the switch observed on an engine translation unit.
+local etcpak_macro = "ETCPAK_COMPRESS_ENABLED"
+
+local function compression_declared(settings)
+    local enabled = false
+    for _, value in ipairs(settings and settings.defines or {}) do
+        if value:match("^([%w_]+)") == etcpak_macro then
+            assert(value == etcpak_macro and not enabled, "Invalid ETCpak compression declaration")
+            enabled = true
+        end
+    end
+    return enabled
+end
+
+local function check_flags(platform, group, unit, kind, flags, exports, compression)
     local windows = platform.platform == "windows"
     local name = group and group.name
     local cpp = kind == "cxx"
@@ -106,6 +140,13 @@ local function check_flags(platform, group, unit, kind, flags, exports)
     if name == "freetype" then defined("FT_CONFIG_OPTION_ERROR_STRINGS", platform.debug_features) end
     if name == "jpeg-8" or name == "jpeg-12" then defined("BITS_IN_JSAMPLE=" .. name:sub(6)) end
     if unit and unit.relative:match("^modules/mp3/") then defined("DR_MP3_ONLY_MP3") end
+    if name == "etcpak" then
+        -- Exports are for callers only, even in the editor.
+        defined(etcpak_macro, false)
+    elseif unit and key(unit.relative, windows):match("^modules/etcpak/") then
+        assert(compression_declared(unit.options) == compression, "Mismatched ETCpak consumer and export")
+        defined(etcpak_macro, compression)
+    end
     local settings = group or unit.options
     for _, value in ipairs(settings.defines or {}) do defined(value) end
     for _, flag in ipairs(settings.cxflags or {}) do need(flag) end
@@ -133,6 +174,13 @@ function check(plan, records)
     for _, field in ipairs({"platform", "arch", "name", "mode", "renderer", "tools", "debug_features"}) do
         assert(platform[field] == vendors[field], "Mismatched vendor profile")
     end
+    local etcpak = vendors.groups.etcpak
+    local compression
+    if etcpak then
+        compression = compression_declared(etcpak.exports)
+        assert(not platform.tools or compression, "Missing editor ETCpak compression export")
+        assert(not compression_declared(etcpak), "Unexpected ETCpak implementation define")
+    end
     local exports = {}
     for _, group in pairs(vendors.groups) do
         for _, value in ipairs(group.exports and group.exports.defines or {}) do
@@ -147,6 +195,12 @@ function check(plan, records)
             and record.arch == platform.arch and record.mode == platform.mode and record.core_configuration_id == id
             and record.family == (windows and "msvc" or "gcc"), "Wrong native object owner, configuration or driver")
         local expected, remaining = {}, 0
+        local assembly
+        if not windows and group and group.name == "zstd" then
+            assembly = key(group.files[#group.files], false)
+            assert(assembly == zstd_asm or assembly:sub(-#zstd_asm - 1) == "/" .. zstd_asm,
+                "Missing final Linux Zstandard assembly source")
+        end
         for _, item in ipairs(group and group.files or platform.units) do
             local file = key(group and item or item.file, windows)
             local previous = owners[file]
@@ -166,7 +220,7 @@ function check(plan, records)
             for i, source in ipairs(batch.sourcefiles) do
                 local file = key(source, windows)
                 local item = expected[file]
-                local kind = kinds[file:match("%.([%w]+)$")]
+                local kind = file == assembly and "as" or kinds[file:match("%.([%w]+)$")]
                 assert(item and kind and kind == batch.sourcekind, "Extra, repeated or misclassified native source")
                 local object = key(batch.objectfiles[i], windows)
                 assert(not objects[object], "Repeated native object output")
@@ -177,7 +231,11 @@ function check(plan, records)
                         "Unexpected resource batch")
                     result.resources = result.resources + 1
                 else
-                    check_flags(platform, group, not group and item, kind, batch.flags[i], exports)
+                    if kind == "as" then
+                        check_assembly(batch, batch.flags[i])
+                    else
+                        check_flags(platform, group, not group and item, kind, batch.flags[i], exports, compression)
+                    end
                     result.compiled = result.compiled + 1
                 end
             end
