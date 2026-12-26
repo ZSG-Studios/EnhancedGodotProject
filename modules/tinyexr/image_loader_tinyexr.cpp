@@ -32,260 +32,111 @@
 
 #include "core/io/file_access_memory.h"
 
-#include <zlib.h>
-// zlib should come before including tinyexr.
-#include <thirdparty/tinyexr/tinyexr.h>
+#include <thirdparty/tinyexr/egp_exr.h>
+
+#include <memory>
 
 Error ImageLoaderTinyEXR::load_image(Ref<Image> p_image, Ref<FileAccess> f, BitField<ImageFormatLoader::LoaderFlags> p_flags, float) {
-	Vector<uint8_t> src_image;
-	uint64_t src_image_len = f->get_length();
-	ERR_FAIL_COND_V(src_image_len == 0, ERR_FILE_CORRUPT);
-	src_image.resize(src_image_len);
+	const uint64_t size = f->get_length();
+	ERR_FAIL_COND_V(size == 0 || size > INT64_MAX, ERR_FILE_CORRUPT);
+	Vector<uint8_t> source;
+	ERR_FAIL_COND_V(source.resize(static_cast<int64_t>(size)) != OK, ERR_OUT_OF_MEMORY);
+	ERR_FAIL_COND_V(f->get_buffer(source.ptrw(), size) != size, ERR_FILE_CORRUPT);
 
-	uint8_t *w = src_image.ptrw();
+	exr_reader *raw_reader = nullptr;
+	exr_result status = exr_reader_open_memory(source.ptr(), static_cast<size_t>(source.size()), nullptr, &raw_reader);
+	std::unique_ptr<exr_reader, decltype(&exr_reader_close)> reader(raw_reader, exr_reader_close);
+	ERR_FAIL_COND_V_MSG(status != EXR_SUCCESS, ERR_FILE_CORRUPT, exr_result_string(status));
+	status = exr_reader_parse_header(reader.get());
+	ERR_FAIL_COND_V_MSG(status != EXR_SUCCESS, ERR_FILE_CORRUPT, exr_result_string(status));
+	ERR_FAIL_COND_V(exr_reader_num_parts(reader.get()) != 1, ERR_FILE_UNRECOGNIZED);
+	const exr_header *header = exr_reader_part_header(reader.get(), 0);
+	ERR_FAIL_COND_V(!header || (header->part_type != EXR_PART_SCANLINE && header->part_type != EXR_PART_TILED), ERR_FILE_UNRECOGNIZED);
 
-	f->get_buffer(&w[0], src_image_len);
+	const int64_t width = int64_t(header->data_window.max_x) - header->data_window.min_x + 1;
+	const int64_t height = int64_t(header->data_window.max_y) - header->data_window.min_y + 1;
+	ERR_FAIL_COND_V(width <= 0 || height <= 0 || width > Image::MAX_WIDTH || height > Image::MAX_HEIGHT || width * height > Image::MAX_PIXELS, ERR_FILE_CORRUPT);
 
-	// Re-implementation of tinyexr's LoadEXRFromMemory using Godot types to store the Image data
-	// and Godot's error codes.
-	// When debugging after updating the thirdparty library, check that we're still in sync with
-	// their API usage in LoadEXRFromMemory.
-
-	EXRVersion exr_version;
-	EXRImage exr_image;
-	EXRHeader exr_header;
-	const char *err = nullptr;
-
-	InitEXRHeader(&exr_header);
-
-	int ret = ParseEXRVersionFromMemory(&exr_version, w, src_image_len);
-	if (ret != TINYEXR_SUCCESS) {
-		return ERR_FILE_CORRUPT;
-	}
-
-	ret = ParseEXRHeaderFromMemory(&exr_header, &exr_version, w, src_image_len, &err);
-	if (ret != TINYEXR_SUCCESS) {
-		if (err) {
-			ERR_PRINT(String(err));
-			FreeEXRErrorMessage(err);
+	int channel[4] = { -1, -1, -1, -1 };
+	bool use_half = false;
+	for (int i = 0; i < header->num_channels; i++) {
+		const exr_channel &source_channel = header->channels[i];
+		use_half |= source_channel.pixel_type == EXR_PIXEL_HALF;
+		const char *name = source_channel.name;
+		if (name[0] == '\0' || name[1] != '\0') {
+			continue;
 		}
-		return ERR_FILE_CORRUPT;
-	}
-
-	// Read HALF channel as FLOAT. (GH-13490)
-	bool use_float16 = false;
-	for (int i = 0; i < exr_header.num_channels; i++) {
-		if (exr_header.pixel_types[i] == TINYEXR_PIXELTYPE_HALF) {
-			use_float16 = true;
-			exr_header.requested_pixel_types[i] = TINYEXR_PIXELTYPE_FLOAT;
-		}
-	}
-
-	InitEXRImage(&exr_image);
-	ret = LoadEXRImageFromMemory(&exr_image, &exr_header, w, src_image_len, &err);
-	if (ret != TINYEXR_SUCCESS) {
-		if (err) {
-			ERR_PRINT(String(err));
-			FreeEXRErrorMessage(err);
-		}
-		return ERR_FILE_CORRUPT;
-	}
-
-	// RGBA
-	int idxR = -1;
-	int idxG = -1;
-	int idxB = -1;
-	int idxA = -1;
-	for (int c = 0; c < exr_header.num_channels; c++) {
-		if (strcmp(exr_header.channels[c].name, "R") == 0) {
-			idxR = c;
-		} else if (strcmp(exr_header.channels[c].name, "G") == 0) {
-			idxG = c;
-		} else if (strcmp(exr_header.channels[c].name, "B") == 0) {
-			idxB = c;
-		} else if (strcmp(exr_header.channels[c].name, "A") == 0) {
-			idxA = c;
-		} else if (strcmp(exr_header.channels[c].name, "Y") == 0) {
-			idxR = c;
-			idxG = c;
-			idxB = c;
+		switch (name[0]) {
+			case 'R':
+				channel[0] = i;
+				break;
+			case 'G':
+				channel[1] = i;
+				break;
+			case 'B':
+				channel[2] = i;
+				break;
+			case 'A':
+				channel[3] = i;
+				break;
+			case 'Y':
+				channel[0] = channel[1] = channel[2] = i;
+				break;
 		}
 	}
 
-	// EXR image data loaded, now parse it into Godot-friendly image data
+	const int channel_count = channel[3] >= 0 ? 4 : channel[2] >= 0 ? 3 : channel[1] >= 0 ? 2 : 1;
+	if (channel_count < 4) {
+		for (int i = 0; i < channel_count; i++) {
+			ERR_FAIL_COND_V(channel[i] < 0, ERR_FILE_CORRUPT);
+		}
+	}
+	const Image::Format float_formats[] = { Image::FORMAT_RF, Image::FORMAT_RGF, Image::FORMAT_RGBF, Image::FORMAT_RGBAF };
+	const Image::Format half_formats[] = { Image::FORMAT_RH, Image::FORMAT_RGH, Image::FORMAT_RGBH, Image::FORMAT_RGBAH };
+	const Image::Format format = use_half ? half_formats[channel_count - 1] : float_formats[channel_count - 1];
 
-	Vector<uint8_t> imgdata;
-	Image::Format format;
-	int output_channels = 0;
+	exr_part part{};
+	status = exr_reader_read_part(reader.get(), 0, &part);
+	ERR_FAIL_COND_V_MSG(status != EXR_SUCCESS, ERR_FILE_CORRUPT, exr_result_string(status));
 
-	int channel_size = use_float16 ? 2 : 4;
-	if (idxA != -1) {
-		imgdata.resize(exr_image.width * exr_image.height * 4 * channel_size); //RGBA
-		format = use_float16 ? Image::FORMAT_RGBAH : Image::FORMAT_RGBAF;
-		output_channels = 4;
-	} else if (idxB != -1) {
-		ERR_FAIL_COND_V(idxG == -1, ERR_FILE_CORRUPT);
-		ERR_FAIL_COND_V(idxR == -1, ERR_FILE_CORRUPT);
-		imgdata.resize(exr_image.width * exr_image.height * 3 * channel_size); //RGB
-		format = use_float16 ? Image::FORMAT_RGBH : Image::FORMAT_RGBF;
-		output_channels = 3;
-	} else if (idxG != -1) {
-		ERR_FAIL_COND_V(idxR == -1, ERR_FILE_CORRUPT);
-		imgdata.resize(exr_image.width * exr_image.height * 2 * channel_size); //RG
-		format = use_float16 ? Image::FORMAT_RGH : Image::FORMAT_RGF;
-		output_channels = 2;
-	} else {
-		ERR_FAIL_COND_V(idxR == -1, ERR_FILE_CORRUPT);
-		imgdata.resize(exr_image.width * exr_image.height * 1 * channel_size); //R
-		format = use_float16 ? Image::FORMAT_RH : Image::FORMAT_RF;
-		output_channels = 1;
+	Vector<uint8_t> pixels;
+	const int64_t pixel_count = width * height;
+	const Error resize_error = pixels.resize(pixel_count * channel_count * (use_half ? sizeof(uint16_t) : sizeof(float)));
+	if (resize_error != OK || part.width != width || part.height != height || part.images == nullptr) {
+		exr_part_free(nullptr, &part);
+		return resize_error != OK ? resize_error : ERR_FILE_CORRUPT;
 	}
 
-	EXRTile single_image_tile;
-	int num_tiles;
-	int tile_width = 0;
-	int tile_height = 0;
-
-	const EXRTile *exr_tiles;
-
-	if (!exr_header.tiled) {
-		single_image_tile.images = exr_image.images;
-		single_image_tile.width = exr_image.width;
-		single_image_tile.height = exr_image.height;
-		single_image_tile.level_x = exr_image.width;
-		single_image_tile.level_y = exr_image.height;
-		single_image_tile.offset_x = 0;
-		single_image_tile.offset_y = 0;
-
-		exr_tiles = &single_image_tile;
-		num_tiles = 1;
-		tile_width = exr_image.width;
-		tile_height = exr_image.height;
-	} else {
-		tile_width = exr_header.tile_size_x;
-		tile_height = exr_header.tile_size_y;
-		num_tiles = exr_image.num_tiles;
-		exr_tiles = exr_image.tiles;
-	}
-
-	//print_line("reading format: " + Image::get_format_name(format));
-	{
-		uint8_t *wd = imgdata.ptrw();
-		uint16_t *iw16 = (uint16_t *)wd;
-		float *iw32 = (float *)wd;
-
-		// Assume `out_rgba` have enough memory allocated.
-		for (int tile_index = 0; tile_index < num_tiles; tile_index++) {
-			const EXRTile &tile = exr_tiles[tile_index];
-
-			int tw = tile.width;
-			int th = tile.height;
-
-			const float *r_channel_start = reinterpret_cast<const float *>(tile.images[idxR]);
-			const float *g_channel_start = nullptr;
-			const float *b_channel_start = nullptr;
-			const float *a_channel_start = nullptr;
-
-			if (idxG != -1) {
-				g_channel_start = reinterpret_cast<const float *>(tile.images[idxG]);
-			}
-			if (idxB != -1) {
-				b_channel_start = reinterpret_cast<const float *>(tile.images[idxB]);
-			}
-			if (idxA != -1) {
-				a_channel_start = reinterpret_cast<const float *>(tile.images[idxA]);
-			}
-
-			uint16_t *first_row_w16 = iw16 + (tile.offset_y * tile_height * exr_image.width + tile.offset_x * tile_width) * output_channels;
-			float *first_row_w32 = iw32 + (tile.offset_y * tile_height * exr_image.width + tile.offset_x * tile_width) * output_channels;
-
-			for (int y = 0; y < th; y++) {
-				const float *r_channel = r_channel_start + y * tile_width;
-				const float *g_channel = nullptr;
-				const float *b_channel = nullptr;
-				const float *a_channel = nullptr;
-				if (g_channel_start) {
-					g_channel = g_channel_start + y * tile_width;
-				}
-				if (b_channel_start) {
-					b_channel = b_channel_start + y * tile_width;
-				}
-				if (a_channel_start) {
-					a_channel = a_channel_start + y * tile_width;
-				}
-
-				if (use_float16) {
-					uint16_t *row_w = first_row_w16 + (y * exr_image.width * output_channels);
-
-					for (int x = 0; x < tw; x++) {
-						Color color;
-						color.r = *r_channel++;
-						if (g_channel) {
-							color.g = *g_channel++;
-						}
-						if (b_channel) {
-							color.b = *b_channel++;
-						}
-						if (a_channel) {
-							color.a = *a_channel++;
-						}
-
-						if (p_flags & FLAG_FORCE_LINEAR) {
-							color = color.srgb_to_linear();
-						}
-
-						*row_w++ = Math::make_half_float(color.r);
-						if (g_channel) {
-							*row_w++ = Math::make_half_float(color.g);
-						}
-						if (b_channel) {
-							*row_w++ = Math::make_half_float(color.b);
-						}
-						if (a_channel) {
-							*row_w++ = Math::make_half_float(color.a);
-						}
-					}
+	uint8_t *data = pixels.ptrw();
+	float *floats = reinterpret_cast<float *>(data);
+	uint16_t *halves = reinterpret_cast<uint16_t *>(data);
+	for (int64_t pixel = 0; pixel < pixel_count; pixel++) {
+		Color color(0, 0, 0, 1);
+		for (int c = 0; c < channel_count; c++) {
+			if (channel[c] >= 0) {
+				const int index = channel[c];
+				if (part.header.channels[index].pixel_type == EXR_PIXEL_HALF) {
+					color[c] = Math::halfptr_to_float(static_cast<const uint16_t *>(part.images[index]) + pixel);
 				} else {
-					float *row_w = first_row_w32 + (y * exr_image.width * output_channels);
-
-					for (int x = 0; x < tw; x++) {
-						Color color;
-						color.r = *r_channel++;
-						if (g_channel) {
-							color.g = *g_channel++;
-						}
-						if (b_channel) {
-							color.b = *b_channel++;
-						}
-						if (a_channel) {
-							color.a = *a_channel++;
-						}
-
-						if (p_flags & FLAG_FORCE_LINEAR) {
-							color = color.srgb_to_linear();
-						}
-
-						*row_w++ = color.r;
-						if (g_channel) {
-							*row_w++ = color.g;
-						}
-						if (b_channel) {
-							*row_w++ = color.b;
-						}
-						if (a_channel) {
-							*row_w++ = color.a;
-						}
-					}
+					color[c] = egp_exr_sample(part, index, pixel);
 				}
+			}
+		}
+		if (p_flags & FLAG_FORCE_LINEAR) {
+			color = color.srgb_to_linear();
+		}
+		for (int c = 0; c < channel_count; c++) {
+			const int64_t target = pixel * channel_count + c;
+			if (use_half) {
+				halves[target] = Math::make_half_float(color[c]);
+			} else {
+				floats[target] = color[c];
 			}
 		}
 	}
 
-	p_image->set_data(exr_image.width, exr_image.height, false, format, imgdata);
-
-	FreeEXRHeader(&exr_header);
-	FreeEXRImage(&exr_image);
-
+	exr_part_free(nullptr, &part);
+	p_image->set_data(static_cast<int>(width), static_cast<int>(height), false, format, pixels);
 	return OK;
 }
 

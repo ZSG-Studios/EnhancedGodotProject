@@ -33,9 +33,7 @@
 #include "core/io/file_access.h"
 #include "core/math/math_funcs.h"
 
-#include <zlib.h>
-// zlib should come before including tinyexr.
-#include <thirdparty/tinyexr/tinyexr.h>
+#include <thirdparty/tinyexr/egp_exr.h>
 
 #include <cstdlib>
 
@@ -96,7 +94,7 @@ static int get_target_pixel_type(Image::Format p_format) {
 		case Image::FORMAT_RGF:
 		case Image::FORMAT_RGBF:
 		case Image::FORMAT_RGBAF:
-			return TINYEXR_PIXELTYPE_FLOAT;
+			return EXR_PIXEL_FLOAT;
 		case Image::FORMAT_RH:
 		case Image::FORMAT_RGH:
 		case Image::FORMAT_RGBH:
@@ -106,7 +104,7 @@ static int get_target_pixel_type(Image::Format p_format) {
 		case Image::FORMAT_RG8:
 		case Image::FORMAT_RGB8:
 		case Image::FORMAT_RGBA8:
-			return TINYEXR_PIXELTYPE_HALF;
+			return EXR_PIXEL_HALF;
 		default:
 			return -1;
 	}
@@ -114,9 +112,9 @@ static int get_target_pixel_type(Image::Format p_format) {
 
 static int get_pixel_type_size(int p_pixel_type) {
 	switch (p_pixel_type) {
-		case TINYEXR_PIXELTYPE_HALF:
+		case EXR_PIXEL_HALF:
 			return 2;
-		case TINYEXR_PIXELTYPE_FLOAT:
+		case EXR_PIXEL_FLOAT:
 			return 4;
 	}
 	return -1;
@@ -146,6 +144,7 @@ static int get_channel_count(Image::Format p_format) {
 }
 
 Vector<uint8_t> save_exr_buffer(const Ref<Image> &p_img, bool p_grayscale, bool p_color_image, float p_max_value) {
+	ERR_FAIL_COND_V(p_img.is_null() || p_img->is_empty(), Vector<uint8_t>());
 	Image::Format format = p_img->get_format();
 
 	if (!is_supported_format(format)) {
@@ -155,21 +154,10 @@ Vector<uint8_t> save_exr_buffer(const Ref<Image> &p_img, bool p_grayscale, bool 
 		return Vector<uint8_t>();
 	}
 
-	EXRHeader header;
-	InitEXRHeader(&header);
-
-	EXRImage image;
-	InitEXRImage(&image);
-
-	const int max_channels = 4;
-
-	// Godot does not support more than 4 channels,
-	// so we can preallocate header infos on the stack and use only the subset we need
+	constexpr int max_channels = 4;
 	PackedByteArray channels[max_channels];
-	unsigned char *channels_ptrs[max_channels];
-	EXRChannelInfo channel_infos[max_channels];
-	int pixel_types[max_channels];
-	int requested_pixel_types[max_channels] = { -1 };
+	void *planes[max_channels] = {};
+	exr_channel channel_infos[max_channels] = {};
 
 	// Gimp and Blender are a bit annoying so order of channels isn't straightforward.
 	const int channel_mappings[4][4] = {
@@ -189,7 +177,7 @@ Vector<uint8_t> save_exr_buffer(const Ref<Image> &p_img, bool p_grayscale, bool 
 	ERR_FAIL_COND_V(target_pixel_type_size < 0, Vector<uint8_t>());
 	SrcPixelType src_pixel_type = get_source_pixel_type(format);
 	ERR_FAIL_COND_V(src_pixel_type == SRC_UNSUPPORTED, Vector<uint8_t>());
-	const int pixel_count = p_img->get_width() * p_img->get_height();
+	const int64_t pixel_count = int64_t(p_img->get_width()) * p_img->get_height();
 
 	const int *channel_mapping = channel_mappings[channel_count - 1];
 
@@ -201,18 +189,18 @@ Vector<uint8_t> save_exr_buffer(const Ref<Image> &p_img, bool p_grayscale, bool 
 			// De-interleave channels
 
 			PackedByteArray &dst = channels[channel_index];
-			dst.resize(pixel_count * target_pixel_type_size);
+			ERR_FAIL_COND_V(dst.resize(pixel_count * target_pixel_type_size) != OK, Vector<uint8_t>());
 
 			uint8_t *dst_w = dst.ptrw();
 
-			if (src_pixel_type == SRC_FLOAT && target_pixel_type == TINYEXR_PIXELTYPE_FLOAT) {
+			if (src_pixel_type == SRC_FLOAT && target_pixel_type == EXR_PIXEL_FLOAT) {
 				// Note: we don't save mipmaps
 				CRASH_COND(src_data.size() < pixel_count * channel_count * target_pixel_type_size);
 
 				const float *src_rp = (float *)src_r;
 				float *dst_wp = (float *)dst_w;
 
-				for (int i = 0; i < pixel_count; ++i) {
+				for (int64_t i = 0; i < pixel_count; ++i) {
 					float src_float = src_rp[channel_index + i * channel_count];
 					if (p_max_value >= 0.f) {
 						src_float = fmin(p_max_value, src_float);
@@ -223,14 +211,14 @@ Vector<uint8_t> save_exr_buffer(const Ref<Image> &p_img, bool p_grayscale, bool 
 					dst_wp[i] = src_float;
 				}
 
-			} else if (src_pixel_type == SRC_HALF && target_pixel_type == TINYEXR_PIXELTYPE_HALF) {
+			} else if (src_pixel_type == SRC_HALF && target_pixel_type == EXR_PIXEL_HALF) {
 				CRASH_COND(src_data.size() < pixel_count * channel_count * target_pixel_type_size);
 
 				const uint16_t *src_rp = (uint16_t *)src_r;
 				uint16_t *dst_wp = (uint16_t *)dst_w;
 
-				for (int i = 0; i < pixel_count; ++i) {
-					int src_rp_index = channel_index + i * channel_count;
+				for (int64_t i = 0; i < pixel_count; ++i) {
+					int64_t src_rp_index = channel_index + i * channel_count;
 					if (p_max_value >= 0.f || p_color_image) {
 						float src_float = Math::halfptr_to_float(src_rp + src_rp_index);
 						if (p_max_value >= 0.f) {
@@ -245,13 +233,13 @@ Vector<uint8_t> save_exr_buffer(const Ref<Image> &p_img, bool p_grayscale, bool 
 					}
 				}
 
-			} else if (src_pixel_type == SRC_BYTE && target_pixel_type == TINYEXR_PIXELTYPE_HALF) {
+			} else if (src_pixel_type == SRC_BYTE && target_pixel_type == EXR_PIXEL_HALF) {
 				CRASH_COND(src_data.size() < pixel_count * channel_count);
 
 				const uint8_t *src_rp = (uint8_t *)src_r;
 				uint16_t *dst_wp = (uint16_t *)dst_w;
 
-				for (int i = 0; i < pixel_count; ++i) {
+				for (int64_t i = 0; i < pixel_count; ++i) {
 					float src_float = src_rp[channel_index + i * channel_count] / 255.f;
 					if (p_max_value >= 0.f) {
 						src_float = fmin(p_max_value, src_float);
@@ -265,45 +253,32 @@ Vector<uint8_t> save_exr_buffer(const Ref<Image> &p_img, bool p_grayscale, bool 
 
 			int remapped_index = channel_mapping[channel_index];
 
-			channels_ptrs[remapped_index] = dst_w;
-
-			// No conversion
-			pixel_types[remapped_index] = target_pixel_type;
-			requested_pixel_types[remapped_index] = target_pixel_type;
-
-			// Write channel name
-			if (p_grayscale) {
-				channel_infos[remapped_index].name[0] = 'Y';
-				channel_infos[remapped_index].name[1] = '\0';
-			} else {
-				const char *rgba = "RGBA";
-				channel_infos[remapped_index].name[0] = rgba[channel_index];
-				channel_infos[remapped_index].name[1] = '\0';
-			}
+			planes[remapped_index] = dst_w;
+			exr_channel &info = channel_infos[remapped_index];
+			info.pixel_type = static_cast<exr_pixel_type>(target_pixel_type);
+			info.x_sampling = 1;
+			info.y_sampling = 1;
+			info.name[0] = p_grayscale ? 'Y' : "RGBA"[channel_index];
 		}
 	}
 
-	image.images = channels_ptrs;
-	image.num_channels = channel_count;
-	image.width = p_img->get_width();
-	image.height = p_img->get_height();
+	exr_part part{};
+	part.header = egp_exr_scanline_header(p_img->get_width(), p_img->get_height(), channel_count, channel_infos, EXR_COMPRESSION_PIZ);
+	part.width = p_img->get_width();
+	part.height = p_img->get_height();
+	part.images = planes;
+	exr_image image{};
+	image.num_parts = 1;
+	image.parts = &part;
 
-	header.num_channels = image.num_channels;
-	header.channels = channel_infos;
-	header.pixel_types = pixel_types;
-	header.requested_pixel_types = requested_pixel_types;
-	header.compression_type = TINYEXR_COMPRESSIONTYPE_PIZ;
-
-	unsigned char *mem = nullptr;
-	const char *err = nullptr;
-
-	size_t bytes = SaveEXRImageToMemory(&image, &header, &mem, &err);
-	if (err && *err != OK) {
-		return Vector<uint8_t>();
-	}
+	void *mem = nullptr;
+	size_t bytes = 0;
+	const exr_result status = exr_save_to_memory(&mem, &bytes, nullptr, &image, EXR_COMPRESSION_PIZ);
+	ERR_FAIL_COND_V_MSG(status != EXR_SUCCESS, Vector<uint8_t>(), exr_result_string(status));
 	Vector<uint8_t> buffer;
-	buffer.resize(bytes);
-	memcpy(buffer.ptrw(), mem, bytes);
+	if (bytes <= INT64_MAX && buffer.resize(static_cast<int64_t>(bytes)) == OK && bytes > 0) {
+		memcpy(buffer.ptrw(), mem, bytes);
+	}
 	free(mem);
 	return buffer;
 }
@@ -316,7 +291,7 @@ Error save_exr(const String &p_path, const Ref<Image> &p_img, bool p_grayscale, 
 	} else {
 		Ref<FileAccess> ref = FileAccess::open(p_path, FileAccess::WRITE);
 		ERR_FAIL_COND_V(ref.is_null(), ERR_FILE_CANT_WRITE);
-		ref->store_buffer(buffer.ptr(), buffer.size());
+		ERR_FAIL_COND_V(!ref->store_buffer(buffer.ptr(), buffer.size()), ERR_FILE_CANT_WRITE);
 	}
 
 	return OK;

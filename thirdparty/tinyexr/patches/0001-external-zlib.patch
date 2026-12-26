@@ -1,12 +1,80 @@
-diff --git a/thirdparty/tinyexr/tinyexr.cc b/thirdparty/tinyexr/tinyexr.cc
-index fef8f66c98..7bdf827ed3 100644
---- a/thirdparty/tinyexr/tinyexr.cc
-+++ b/thirdparty/tinyexr/tinyexr.cc
-@@ -4,5 +4,7 @@
- #endif
- #endif
+diff --git a/thirdparty/tinyexr/src/exr_codec.c b/thirdparty/tinyexr/src/exr_codec.c
+index f02ca92..cc38737 100644
+--- a/thirdparty/tinyexr/src/exr_codec.c
++++ b/thirdparty/tinyexr/src/exr_codec.c
+@@ -10,6 +10,11 @@
+ #include "exr_safec_part.h"
+ #include "exr_safec_helpers.h"
  
-+#include <zlib.h> // Should come before including tinyexr.
++#ifdef EXR_USE_EGP_ZLIB
++#include <limits.h>
++#include <zlib.h>
++#endif
 +
- #define TINYEXR_IMPLEMENTATION
- #include "tinyexr.h"
+ /* One atomic selector keeps encode, decode, and reporting on the same backend. */
+ #ifdef EXR_USE_LIBDEFLATE
+ #if EXR_ZLIB_DEFAULT_LIBDEFLATE
+@@ -49,7 +54,11 @@ const char *__null_terminated exr_zlib_backend_name(void) {
+ #ifdef EXR_USE_LIBDEFLATE
+     if (zlib_uses_libdeflate()) return "libdeflate";
+ #endif
++#ifdef EXR_USE_EGP_ZLIB
++    return "zlib";
++#else
+     return "in-tree";
++#endif
+ }
+ 
+ exr_result exr_zlib_inflate(const uint8_t *__counted_by(src_size) src,
+@@ -59,7 +68,20 @@ exr_result exr_zlib_inflate(const uint8_t *__counted_by(src_size) src,
+     if (zlib_uses_libdeflate())
+         return exr_ld_inflate_zlib(src, src_size, dst, dst_cap, out_size);
+ #endif
++#ifdef EXR_USE_EGP_ZLIB
++#if SIZE_MAX > ULONG_MAX
++    if (src_size > ULONG_MAX || dst_cap > ULONG_MAX)
++        return EXR_ERROR_LIMIT_EXCEEDED;
++#endif
++    uLongf bytes = (uLongf)dst_cap;
++    int rc = uncompress(dst, &bytes, src, (uLong)src_size);
++    if (rc != Z_OK)
++        return rc == Z_MEM_ERROR ? EXR_ERROR_OUT_OF_MEMORY : EXR_ERROR_CORRUPT;
++    *out_size = (size_t)bytes;
++    return EXR_SUCCESS;
++#else
+     return exr_inflate_zlib(src, src_size, dst, dst_cap, out_size);
++#endif
+ }
+ 
+ exr_result exr_zlib_deflate(const exr_allocator *a,
+@@ -68,7 +90,30 @@ exr_result exr_zlib_deflate(const exr_allocator *a,
+ #ifdef EXR_USE_LIBDEFLATE
+     if (zlib_uses_libdeflate()) return exr_ld_deflate_zlib(a, src, n, out);
+ #endif
++#ifdef EXR_USE_EGP_ZLIB
++    out->size = 0;
++#if SIZE_MAX > ULONG_MAX
++    if (n > ULONG_MAX)
++        return out->status = EXR_ERROR_LIMIT_EXCEEDED;
++#endif
++    uLongf bytes = compressBound((uLong)n);
++    if (bytes < n)
++        return out->status = EXR_ERROR_LIMIT_EXCEEDED;
++    uint8_t *buffer = exr_safec_malloc_u8(a, (size_t)bytes);
++    if (!buffer)
++        return out->status = EXR_ERROR_OUT_OF_MEMORY;
++    int rc = compress2(buffer, &bytes, src, (uLong)n, Z_DEFAULT_COMPRESSION);
++    if (rc != Z_OK) {
++        exr_safec_free(a, buffer);
++        return out->status = rc == Z_MEM_ERROR ? EXR_ERROR_OUT_OF_MEMORY : EXR_ERROR_CORRUPT;
++    }
++    (void)_Take(out->data);
++    out->data = buffer;
++    out->size = (size_t)bytes;
++    return out->status = EXR_SUCCESS;
++#else
+     return exr_deflate_zlib(a, src, n, out);
++#endif
+ }
+ 
+ #ifndef EXR_NO_ZSTD
