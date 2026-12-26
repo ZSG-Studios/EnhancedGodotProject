@@ -12,6 +12,11 @@ set_objectdir("$(builddir)/$(plat)/$(arch)/$(mode)/.objs/$(target)")
 set_dependir("$(builddir)/$(plat)/$(arch)/$(mode)/.deps/$(target)")
 set_targetdir("$(builddir)/$(plat)/$(arch)/$(mode)/bin")
 
+if os.getenv("EGP_NATIVE_WORLD_ONLY") == "1" then
+    includes("egp-tools/xmake/native_world.lua")
+    return
+end
+
 -- egp.pathmap (defined in egp-tools/xmake/platforms/options.lua) must be applied
 -- here: an included file's root-scope add_rules does not reach other files' targets.
 add_rules("egp.pathmap")
