@@ -497,7 +497,7 @@ index 1317d1339..7388abf03 100644
  	mBodyManager = inBodyManager;
  }
 diff --git a/thirdparty/jolt_physics/Jolt/Physics/Collision/BroadPhase/BroadPhaseBruteForce.cpp b/thirdparty/jolt_physics/Jolt/Physics/Collision/BroadPhase/BroadPhaseBruteForce.cpp
-index fc2332182..6a2ccfb0e 100644
+index 94286eb82..4de28a543 100644
 --- a/thirdparty/jolt_physics/Jolt/Physics/Collision/BroadPhase/BroadPhaseBruteForce.cpp
 +++ b/thirdparty/jolt_physics/Jolt/Physics/Collision/BroadPhase/BroadPhaseBruteForce.cpp
 @@ -15,7 +15,7 @@
@@ -525,12 +525,12 @@ index fc2332182..6a2ccfb0e 100644
  	// Do nothing, we directly reference the body
  }
  
--void BroadPhaseBruteForce::CastRay(const RayCast &inRay, RayCastBodyCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter) const
-+void BroadPhaseBruteForce::CastRay(const RayCast &inRay, RayCastBodyCollector &ioCollector, const BroadPhaseLayerFilter &/* inBroadPhaseLayerFilter */, const ObjectLayerFilter &inObjectLayerFilter) const
+-void BroadPhaseBruteForce::CastRay(const RRayCast &inRay, RayCastBodyCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter) const
++void BroadPhaseBruteForce::CastRay(const RRayCast &inRay, RayCastBodyCollector &ioCollector, const BroadPhaseLayerFilter &/* inBroadPhaseLayerFilter */, const ObjectLayerFilter &inObjectLayerFilter) const
  {
  	shared_lock lock(mMutex);
  
-@@ -118,7 +118,7 @@ void BroadPhaseBruteForce::CastRay(const RayCast &inRay, RayCastBodyCollector &i
+@@ -125,7 +125,7 @@ void BroadPhaseBruteForce::CastRay(const RRayCast &inRay, RayCastBodyCollector &
  	}
  }
  
@@ -539,25 +539,25 @@ index fc2332182..6a2ccfb0e 100644
  {
  	shared_lock lock(mMutex);
  
-@@ -143,7 +143,7 @@ void BroadPhaseBruteForce::CollideAABox(const AABox &inBox, CollideShapeBodyColl
+@@ -150,7 +150,7 @@ void BroadPhaseBruteForce::CollideAABox(const AABox &inBox, CollideShapeBodyColl
  	}
  }
  
--void BroadPhaseBruteForce::CollideSphere(Vec3Arg inCenter, float inRadius, CollideShapeBodyCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter) const
-+void BroadPhaseBruteForce::CollideSphere(Vec3Arg inCenter, float inRadius, CollideShapeBodyCollector &ioCollector, const BroadPhaseLayerFilter &/* inBroadPhaseLayerFilter */, const ObjectLayerFilter &inObjectLayerFilter) const
+-void BroadPhaseBruteForce::CollideSphere(RVec3Arg inCenter, float inRadius, CollideShapeBodyCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter) const
++void BroadPhaseBruteForce::CollideSphere(RVec3Arg inCenter, float inRadius, CollideShapeBodyCollector &ioCollector, const BroadPhaseLayerFilter &/* inBroadPhaseLayerFilter */, const ObjectLayerFilter &inObjectLayerFilter) const
  {
  	shared_lock lock(mMutex);
  
-@@ -170,7 +170,7 @@ void BroadPhaseBruteForce::CollideSphere(Vec3Arg inCenter, float inRadius, Colli
+@@ -187,7 +187,7 @@ void BroadPhaseBruteForce::CollideSphere(RVec3Arg inCenter, float inRadius, Coll
  	}
  }
  
--void BroadPhaseBruteForce::CollidePoint(Vec3Arg inPoint, CollideShapeBodyCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter) const
-+void BroadPhaseBruteForce::CollidePoint(Vec3Arg inPoint, CollideShapeBodyCollector &ioCollector, const BroadPhaseLayerFilter &/* inBroadPhaseLayerFilter */, const ObjectLayerFilter &inObjectLayerFilter) const
+-void BroadPhaseBruteForce::CollidePoint(RVec3Arg inPoint, CollideShapeBodyCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter) const
++void BroadPhaseBruteForce::CollidePoint(RVec3Arg inPoint, CollideShapeBodyCollector &ioCollector, const BroadPhaseLayerFilter &/* inBroadPhaseLayerFilter */, const ObjectLayerFilter &inObjectLayerFilter) const
  {
  	shared_lock lock(mMutex);
  
-@@ -195,7 +195,7 @@ void BroadPhaseBruteForce::CollidePoint(Vec3Arg inPoint, CollideShapeBodyCollect
+@@ -215,7 +215,7 @@ void BroadPhaseBruteForce::CollidePoint(RVec3Arg inPoint, CollideShapeBodyCollec
  	}
  }
  
@@ -566,7 +566,7 @@ index fc2332182..6a2ccfb0e 100644
  {
  	shared_lock lock(mMutex);
  
-@@ -220,7 +220,7 @@ void BroadPhaseBruteForce::CollideOrientedBox(const OrientedBox &inBox, CollideS
+@@ -245,7 +245,7 @@ void BroadPhaseBruteForce::CollideOrientedBox(const OrientedBox &inBox, CollideS
  	}
  }
  
@@ -575,7 +575,7 @@ index fc2332182..6a2ccfb0e 100644
  {
  	shared_lock lock(mMutex);
  
-@@ -259,7 +259,7 @@ void BroadPhaseBruteForce::CastAABox(const AABoxCast &inBox, CastShapeBodyCollec
+@@ -283,7 +283,7 @@ void BroadPhaseBruteForce::CastAABox(const AABoxCast &inBox, CastShapeBodyCollec
  	CastAABoxNoLock(inBox, ioCollector, inBroadPhaseLayerFilter, inObjectLayerFilter);
  }
  
@@ -607,7 +607,7 @@ index db427e94f..1873523ec 100644
  	JPH_PROFILE_FUNCTION();
  
 diff --git a/thirdparty/jolt_physics/Jolt/Physics/Collision/BroadPhase/QuadTree.cpp b/thirdparty/jolt_physics/Jolt/Physics/Collision/BroadPhase/QuadTree.cpp
-index e2268c0b1..4fcb85ea4 100644
+index 4749fcfa0..10fe64d2f 100644
 --- a/thirdparty/jolt_physics/Jolt/Physics/Collision/BroadPhase/QuadTree.cpp
 +++ b/thirdparty/jolt_physics/Jolt/Physics/Collision/BroadPhase/QuadTree.cpp
 @@ -165,6 +165,10 @@ void QuadTree::sInvalidateBodyLocation(TrackingVector &ioTracking, BodyID inBody
@@ -621,7 +621,7 @@ index e2268c0b1..4fcb85ea4 100644
  	// Get rid of any nodes that are still to be freed
  	DiscardOldTree();
  
-@@ -1153,13 +1157,13 @@ void QuadTree::CollideAABox(const AABox &inBox, CollideShapeBodyCollector &ioCol
+@@ -1168,13 +1172,13 @@ void QuadTree::CollideAABox(const AABox &inBox, CollideShapeBodyCollector &ioCol
  		}
  
  		/// Returns true if this node / body should be visited, false if no hit can be generated
@@ -637,7 +637,7 @@ index e2268c0b1..4fcb85ea4 100644
  		{
  			// Test the box vs 4 boxes
  			UVec4 hitting = AABox4VsBox(mBox, inBoundsMinX, inBoundsMinY, inBoundsMinZ, inBoundsMaxX, inBoundsMaxY, inBoundsMaxZ);
-@@ -1167,7 +1171,7 @@ void QuadTree::CollideAABox(const AABox &inBox, CollideShapeBodyCollector &ioCol
+@@ -1182,7 +1186,7 @@ void QuadTree::CollideAABox(const AABox &inBox, CollideShapeBodyCollector &ioCol
  		}
  
  		/// Visit a body, returns false if the algorithm should terminate because no hits can be generated anymore
@@ -646,7 +646,7 @@ index e2268c0b1..4fcb85ea4 100644
  		{
  			// Store potential hit with body
  			mCollector.AddHit(inBodyID);
-@@ -1210,13 +1214,13 @@ void QuadTree::CollideSphere(Vec3Arg inCenter, float inRadius, CollideShapeBodyC
+@@ -1233,12 +1237,12 @@ void QuadTree::CollideSphere(RVec3Arg inCenter, float inRadius, CollideShapeBody
  		}
  
  		/// Returns true if this node / body should be visited, false if no hit can be generated
@@ -661,8 +661,7 @@ index e2268c0b1..4fcb85ea4 100644
 +		JPH_INLINE int				VisitNodes(Vec4Arg inBoundsMinX, Vec4Arg inBoundsMinY, Vec4Arg inBoundsMinZ, Vec4Arg inBoundsMaxX, Vec4Arg inBoundsMaxY, Vec4Arg inBoundsMaxZ, UVec4 &ioChildNodeIDs, int /* inStackTop */) const
  		{
  			// Test 4 boxes vs sphere
- 			UVec4 hitting = AABox4VsSphere(mCenterX, mCenterY, mCenterZ, mRadiusSq, inBoundsMinX, inBoundsMinY, inBoundsMinZ, inBoundsMaxX, inBoundsMaxY, inBoundsMaxZ);
-@@ -1224,7 +1228,7 @@ void QuadTree::CollideSphere(Vec3Arg inCenter, float inRadius, CollideShapeBodyC
+@@ -1255,7 +1259,7 @@ void QuadTree::CollideSphere(RVec3Arg inCenter, float inRadius, CollideShapeBody
  		}
  
  		/// Visit a body, returns false if the algorithm should terminate because no hits can be generated anymore
@@ -671,7 +670,7 @@ index e2268c0b1..4fcb85ea4 100644
  		{
  			// Store potential hit with body
  			mCollector.AddHit(inBodyID);
-@@ -1267,13 +1271,13 @@ void QuadTree::CollidePoint(Vec3Arg inPoint, CollideShapeBodyCollector &ioCollec
+@@ -1303,13 +1307,13 @@ void QuadTree::CollidePoint(RVec3Arg inPoint, CollideShapeBodyCollector &ioColle
  		}
  
  		/// Returns true if this node / body should be visited, false if no hit can be generated
@@ -687,7 +686,7 @@ index e2268c0b1..4fcb85ea4 100644
  		{
  			// Test if point overlaps with box
  			UVec4 hitting = AABox4VsPoint(mPoint, inBoundsMinX, inBoundsMinY, inBoundsMinZ, inBoundsMaxX, inBoundsMaxY, inBoundsMaxZ);
-@@ -1281,7 +1285,7 @@ void QuadTree::CollidePoint(Vec3Arg inPoint, CollideShapeBodyCollector &ioCollec
+@@ -1317,7 +1321,7 @@ void QuadTree::CollidePoint(RVec3Arg inPoint, CollideShapeBodyCollector &ioColle
  		}
  
  		/// Visit a body, returns false if the algorithm should terminate because no hits can be generated anymore
@@ -696,7 +695,7 @@ index e2268c0b1..4fcb85ea4 100644
  		{
  			// Store potential hit with body
  			mCollector.AddHit(inBodyID);
-@@ -1321,13 +1325,13 @@ void QuadTree::CollideOrientedBox(const OrientedBox &inBox, CollideShapeBodyColl
+@@ -1360,11 +1364,11 @@ void QuadTree::CollideOrientedBox(const OrientedBox &inBox, CollideShapeBodyColl
  		}
  
  		/// Returns true if this node / body should be visited, false if no hit can be generated
@@ -710,9 +709,7 @@ index e2268c0b1..4fcb85ea4 100644
 -		JPH_INLINE int				VisitNodes(Vec4Arg inBoundsMinX, Vec4Arg inBoundsMinY, Vec4Arg inBoundsMinZ, Vec4Arg inBoundsMaxX, Vec4Arg inBoundsMaxY, Vec4Arg inBoundsMaxZ, UVec4 &ioChildNodeIDs, int inStackTop) const
 +		JPH_INLINE int				VisitNodes(Vec4Arg inBoundsMinX, Vec4Arg inBoundsMinY, Vec4Arg inBoundsMinZ, Vec4Arg inBoundsMaxX, Vec4Arg inBoundsMaxY, Vec4Arg inBoundsMaxZ, UVec4 &ioChildNodeIDs, int /* inStackTop */) const
  		{
- 			// Test if point overlaps with box
- 			UVec4 hitting = AABox4VsBox(mBox, inBoundsMinX, inBoundsMinY, inBoundsMinZ, inBoundsMaxX, inBoundsMaxY, inBoundsMaxZ);
-@@ -1335,7 +1339,7 @@ void QuadTree::CollideOrientedBox(const OrientedBox &inBox, CollideShapeBodyColl
+@@ -1378,7 +1382,7 @@ void QuadTree::CollideOrientedBox(const OrientedBox &inBox, CollideShapeBodyColl
  		}
  
  		/// Visit a body, returns false if the algorithm should terminate because no hits can be generated anymore

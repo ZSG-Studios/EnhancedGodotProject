@@ -14,7 +14,7 @@ class SpringPart
 public:
 	/// Turn off the spring and set a bias only
 	///
-	/// @param inBias Bias term (b) for the constraint impulse: lambda = J v + b
+	/// @param inBias Bias term (b) for the constraint impulse: lambda = -K^-1 (J v + b)
 	JPH_INLINE void				CalculateSpringPropertiesWithBias(float inBias)
 	{
 		mSoftness = 0.0f;
@@ -25,7 +25,7 @@ public:
 	///
 	/// @param inDeltaTime Time step
 	/// @param inInvEffectiveMass Inverse effective mass K
-	/// @param inBias Bias term (b) for the constraint impulse: lambda = J v + b
+	/// @param inBias Bias term (b) for the constraint impulse: lambda = -K^-1 (J v + b)
 	///	@param inC Value of the constraint equation (C).
 	///	@param inStiffness Spring stiffness k.
 	///	@param inDamping Spring damping coefficient c.
@@ -87,7 +87,7 @@ public:
 	///
 	/// @param inDeltaTime Time step
 	/// @param inInvEffectiveMass Inverse effective mass K
-	/// @param inBias Bias term (b) for the constraint impulse: lambda = J v + b
+	/// @param inBias Bias term (b) for the constraint impulse: lambda = -K^-1 (J v + b)
 	///	@param inC Value of the constraint equation (C).
 	///	@param inFrequency Oscillation frequency (Hz).
 	///	@param inDamping Damping factor (0 = no damping, 1 = critical damping).
@@ -112,7 +112,7 @@ public:
 	///
 	/// @param inDeltaTime Time step
 	/// @param inInvEffectiveMass Inverse effective mass K
-	/// @param inBias Bias term (b) for the constraint impulse: lambda = J v + b
+	/// @param inBias Bias term (b) for the constraint impulse: lambda = -K^-1 (J v + b)
 	///	@param inC Value of the constraint equation (C).
 	///	@param inStiffness Spring stiffness k.
 	///	@param inDamping Spring damping coefficient c.
@@ -146,7 +146,7 @@ public:
 		return mSoftness != 0.0f;
 	}
 
-	/// Get total bias b, including supplied bias and bias for spring: lambda = J v + b
+	/// Get total bias b, including supplied bias and bias for spring: lambda = -K^-1 (J v + b)
 	JPH_INLINE float			GetBias(float inTotalLambda) const
 	{
 		// Remainder of post by Erin Catto: http://www.bulletphysics.org/Bullet/phpBB3/viewtopic.php?f=4&t=1354
