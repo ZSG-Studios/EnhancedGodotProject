@@ -197,6 +197,26 @@ class N0ComparisonTests(unittest.TestCase):
         self.assertEqual(report["status"], "incomplete")
         self.assertFalse(report["execution_proven"])
 
+        windows_ids = self.expected["platforms"]["windows"]["selected"]
+        self.records["windows"] = {
+            **self.records["linux"],
+            "platform": "windows",
+            "registry_sha256": self.expected["platforms"]["windows"]["registry_sha256"],
+            "selected": windows_ids,
+            "results": self.records["linux"]["results"][:-1],
+        }
+        report = n0_comparison.compare(self.expected, *self.inputs())
+        self.assertEqual(report["status"], "match")
+        self.assertFalse(report["execution_proven"])
+        windows = report["platforms"]["windows"]
+        self.assertEqual(windows["observed_selected"], 45)
+        self.assertEqual(windows["observed_executed"], 0)
+        self.assertEqual(windows["observed_passing_rows"], 0)
+
+        self.records["windows"]["results"][0] = {
+            "id": windows_ids[0], "state": "PLANNED", "process_started": True,
+        }
+        self.assert_windows_incomplete([f"plan_row_mismatch:{windows_ids[0]}"])
 
     def test_plan_distinct_from_execution(self):
         self.expected["mode"] = "plan"
@@ -220,4 +240,3 @@ class N0ComparisonTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
