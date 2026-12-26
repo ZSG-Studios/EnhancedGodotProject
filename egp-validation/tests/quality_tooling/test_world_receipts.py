@@ -558,9 +558,15 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             for suffix, suites in (
                 ("session", ("standalone", "tick", "checkpoint", "frame", "play", "standalone_physics")),
                 ("continuity", ("survival", "level", "restore_clock", "hierarchy", "viewport")),
-                ("transition", ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer")),
+                ("transition", ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery")),
             )
         },
+        "editor_input": (
+            tuple(source.removesuffix(".cpp") for source in EXPECTED["egp-world-editor-input"][0]
+                  if source != "editor_input.cpp"),
+            ("editor_session", "manipulation", "viewport_controller", "frame_delivery", "multi_edit", "scene_role_play"),
+            (),
+        ),
         "mutations": (
             (
                 "world", "fixed_step", "query", "change_set", "documents",
@@ -882,18 +888,19 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
 
         _, suites, _ = self.CONTRACTS[suffix]
-        stream = r"\(passed\s*\?\s*std::cout\s*:\s*std::cerr\)" if suffix == "scene_roles" else r"std::cout"
+        split_stream = suffix in {"editor_input", "scene_roles"}
+        stream = r"\(passed\s*\?\s*std::cout\s*:\s*std::cerr\)" if split_stream else r"std::cout"
         prefixes = re.findall(rf'{stream}\s*<<\s*"([^"]+)"\s*<<\s*name\s*<<\s*": "', driver)
         self.assertEqual(prefixes, [self.marker_prefix(suffix)])
-        if suffix in {"record", "scene_roles"}:
-            error_stream = "std::cerr" if suffix == "scene_roles" else "std::cout"
+        if suffix == "record" or split_stream:
+            error_stream = "std::cerr" if split_stream else "std::cout"
             self.assertIn(f'{error_stream} << "{self.marker_prefix(suffix)}" << name << ": FAIL (unexpected exception)',
                           driver)
             self.assertRegex(driver, r'catch \(\.\.\.\)\s*\{[^}]+return false;')
         self.assertIn('passed ? "PASS" : "FAIL"', driver)
         actual = re.findall(r'\brun_suite\("([^"]+)",\s*::run_([a-z_]+)_cases\)', driver)
         self.assertEqual(actual, [(suite, suite) for suite in suites])
-        if suffix in {"references", "discard", "record", "runtime_tags", "runtime", "session", "scene_roles", "mutations"}:
+        if split_stream or suffix in {"references", "discard", "record", "runtime_tags", "runtime", "session", "mutations"}:
             bindings = re.findall(r'const bool (\w+) = run_suite\(', driver)
             self.assertEqual(len(set(bindings)), len(suites))
             condition = re.findall(r'return\s+([\w\s&]+)\s*\?\s*EXIT_SUCCESS\s*:\s*EXIT_FAILURE;', driver)
@@ -1313,7 +1320,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     def test_archive_drivers_require_all_fixture_wrappers(self):
         for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
                        "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard",
-                       "record", "scene_roles", "session", "mutations"):
+                       "record", "scene_roles", "session", "mutations", "editor_input", "transition"):
             _, suites, _ = self.CONTRACTS[suffix]
             if suffix == "dedicated_lifecycle":
                 suites = ("dedicated_runtime", "dedicated_bootstrap", "dedicated_tag_success", "dedicated_physics")
@@ -1373,6 +1380,26 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ):
             with self.subTest(defect=defect), self.assertRaises(AssertionError):
                 self.assert_markers("transition", changed)
+
+    def test_play_and_recovery_reject_missing_duplicate_or_ignored_results(self):
+        for target, entry, required_result in (
+            ("editor_input",
+             'run_suite("scene_role_play", ::run_scene_role_play_cases)',
+             " && scene_role_play_passed"),
+            ("transition",
+             '{ "cell_recovery", ::run_cell_recovery_cases },',
+             " && passed"),
+        ):
+            driver = self.read(self.driver(target))
+            for fragment in (entry, required_result):
+                self.assertEqual(driver.count(fragment), 1)
+            for defect, changed in (
+                ("missing", driver.replace(entry, "", 1)),
+                ("duplicate", driver.replace(entry, f"{entry}\n{entry}", 1)),
+                ("ignored", driver.replace(required_result, "", 1)),
+            ):
+                with self.subTest(target=target, defect=defect), self.assertRaises(AssertionError):
+                    self.assert_markers(target, changed)
 
     def test_roundtrip_rejects_duplicate_dispatch_or_success_on_failure(self):
         driver = self.read(f"{self.FIXTURES}roundtrip.cpp")

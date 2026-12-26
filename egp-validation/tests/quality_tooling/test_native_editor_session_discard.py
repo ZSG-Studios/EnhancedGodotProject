@@ -10,7 +10,7 @@ TARGET = "egp-world-editor-input"
 DRIVER = graph.FIXTURES / "editor_input.cpp"
 SESSION = graph.FIXTURES / "editor_session_cases.h"
 DISCARD = graph.FIXTURES / "authoring_session_discard_cases.h"
-SUITES = "editor_session manipulation viewport_controller frame_delivery multi_edit"
+SUITES = "editor_session manipulation viewport_controller frame_delivery multi_edit scene_role_play"
 ENGINE_STEMS = (
     "world documents document_history field_migration document_migration play_session inspector hierarchy "
     "manipulation query change_set transform presentation viewport_selection viewport_controller editor_session "
@@ -48,18 +48,19 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
         self.assertIsNotNone(match, "session and discard must run in order and both results must be required")
         self.assertNotEqual(match["session"], match["discard"])
 
-    def test_exact_direct_inputs_reach_discard_and_migration_headers(self):
+    def test_exact_direct_inputs_reach_discard_migration_and_role_play_headers(self):
         files = self.assert_graph_inputs(self.target_body())
         self.assertEqual(len(files), 18)
         headers = self.graph.headers(files)
         required = {graph.FIXTURES / name for name in (
             "editor_session_cases.h", "authoring_session_discard_cases.h", "authoring_image_conflict_cases.h",
             "authoring_snapshot_cases.h", "document_migration_cases.h",
+            "authoring_image_cases.h", "scene_role_play_cases.h", "scene_role_record_cases.h",
         )}
         required.update(graph.WORLD / name for name in ("authoring_image.h", "field_migration.h",
-                                                        "document_migration.h"))
+                                                        "document_migration.h", "authoring_record.h"))
         self.assertEqual(required - headers, set())
-        self.assertEqual(len(headers), 28)
+        self.assertEqual(len(headers), 32)
         conflict = graph.cpp(graph.FIXTURES / "authoring_image_conflict_cases.h")
         migration = graph.cpp(graph.WORLD / "document_migration.cpp")
         self.assertIn("apply_document_migration(", conflict)
@@ -77,6 +78,8 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
 
     def test_discard_is_nested_under_the_existing_editor_session_suite(self):
         self.graph.driver(DRIVER, SUITES)
+        wrapper = self.graph.function(graph.cpp(DRIVER), "run_suite")
+        self.assertIn('<< "native_world_editor_input: " << name << ": " << (passed ? "PASS" : "FAIL")', wrapper)
         self.assert_session_wrapper(graph.cpp(SESSION))
         discard = graph.cpp(DISCARD)
         wrapper = self.graph.function(discard, "run_authoring_session_discard_cases")

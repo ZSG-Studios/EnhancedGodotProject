@@ -3,6 +3,7 @@
 #include "shutdown_cases.h"
 #include "reservation_cases.h"
 #include "restored_transfer_cases.h"
+#include "cell_recovery_cases.h"
 
 #include <iostream>
 
@@ -19,6 +20,7 @@ constexpr Suite suites[] = {
 	{ "shutdown", ::run_shutdown_cases },
 	{ "reservation", ::run_reservation_cases },
 	{ "restored_transfer", ::run_restored_transfer_cases },
+	{ "cell_recovery", ::run_cell_recovery_cases },
 };
 
 } // namespace

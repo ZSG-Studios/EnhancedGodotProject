@@ -50,14 +50,14 @@ ACTIVE = (
     ("transition", "transition",
      BASE + " fixed_step system_graph tick_schedule world_runtime lifecycle type_registry component_store documents "
      "cell_lifecycle level_transition checkpoint component_snapshot runtime_restore",
-     "level_handoff clock_handoff shutdown reservation restored_transfer"),
+     "level_handoff clock_handoff shutdown reservation restored_transfer cell_recovery"),
 )
 LATER = (
     ("editor_input", "editor_input",
      "world documents document_history field_migration document_migration play_session inspector hierarchy "
      "manipulation query change_set transform "
      "presentation viewport_selection viewport_controller editor_session multi_edit",
-     "editor_session manipulation viewport_controller frame_delivery multi_edit"),
+     "editor_session manipulation viewport_controller frame_delivery multi_edit scene_role_play"),
     ("mutations", "mutations",
      CHANGE_STREAM + " world documents document_history inspector structural_batch timers scene_operations",
      "structural timer change_stream scene_operation scene_role_deletion"),
@@ -121,7 +121,8 @@ PARTICIPANT_TARGETS = {
 EXTRA_HEADERS = {
     "session": (FIXTURES / "standalone_physics_cases.h",),
     "runtime": (FIXTURES / "live_participant_cases.h",),
-    "transition": (FIXTURES / "restored_transfer_cases.h",),
+    "transition": (FIXTURES / "restored_transfer_cases.h", FIXTURES / "cell_cases.h",
+                   FIXTURES / "cell_recovery_cases.h"),
     "component_features": (WORLD / "documents.h",),
     "component_switches": (WORLD / "component_state.h",),
     "authoring_storage": (WORLD / "scene_operations.h", FIXTURES / "storage_workloads.h",
@@ -188,6 +189,22 @@ EXTRA_HEADERS = {
     ),
     "scene_roles": (WORLD / "field_migration.h", FIXTURES / "scene_role_cases.h",
                     FIXTURES / "scene_role_observation.h", FIXTURES / "scene_role_membership_cases.h"),
+}
+TRANSITIVE_HEADERS = {
+    "editor_input": {
+        WORLD / "authoring_image.h", WORLD / "authoring_record.h", WORLD / "scene_operations.h",
+        FIXTURES / "authoring_image_cases.h", FIXTURES / "authoring_image_conflict_cases.h",
+        FIXTURES / "authoring_session_discard_cases.h", FIXTURES / "authoring_snapshot_cases.h",
+        FIXTURES / "document_migration_cases.h", FIXTURES / "editor_session_cases.h",
+        FIXTURES / "frame_delivery_cases.h", FIXTURES / "manipulation_cases.h",
+        FIXTURES / "multi_edit_cases.h", FIXTURES / "scene_role_play_cases.h",
+        FIXTURES / "scene_role_record_cases.h", FIXTURES / "viewport_controller_cases.h",
+    },
+    "transition": {
+        WORLD / "component_state.h", WORLD / "field_migration.h",
+        FIXTURES / "clock_handoff_cases.h", FIXTURES / "level_handoff_cases.h",
+        FIXTURES / "reservation_cases.h", FIXTURES / "shutdown_cases.h",
+    },
 }
 LUA_ROOTS = {"world": WORLD, "root": Path(), "fixtures": FIXTURES}
 LUA_ENTRY = r'path\.join\((world|root|fixtures),\s*"([^"]+)"\)'
@@ -398,7 +415,8 @@ class NativeWorldGraphTests(unittest.TestCase):
                                    r"\s*:\s*(?:1|EXIT_FAILURE);")
             local = re.findall(CPP_INCLUDE, code, re.M)
             expected_headers = [f"{name}_cases.h" for name in suites.split()]
-            if path.stem in {"authoring_discard", "authoring_record", "mutations", "scene_roles"}:
+            if path.stem in {"authoring_discard", "authoring_record", "editor_input",
+                             "mutations", "scene_roles", "transition"}:
                 self.assertEqual(local, expected_headers, "incorrect ordered driver headers")
             else:
                 self.assertCountEqual([name for name in local if name.endswith("_cases.h")], expected_headers)
@@ -475,6 +493,8 @@ class NativeWorldGraphTests(unittest.TestCase):
         self.assertFalse(set(files).intersection(inherited), "archive sources must not be compiled twice")
         headers = self.headers([*files, *inherited])
         self.assertTrue(set(declared) <= headers)
+        if suffix in TRANSITIVE_HEADERS:
+            self.assertEqual(headers - set(declared), TRANSITIVE_HEADERS[suffix])
         if suffix == "mutations":
             deletion_headers = {FIXTURES / "scene_role_deletion_cases.h", FIXTURES / "scene_role_membership_cases.h"}
             self.assertFalse(deletion_headers - headers, "missing Mutations role-deletion fixture closure")

@@ -14,7 +14,11 @@ SUITES = {
 # Check the driver even before the continuity target is activated in the root graph.
 SUITES.setdefault("continuity", ("survival", "level", "restore_clock", "hierarchy", "viewport"))
 # Require the editor-input additions while the xmake inventory is updated independently.
-SUITES["editor_input"] = ("editor_session", "manipulation", "viewport_controller", "frame_delivery", "multi_edit")
+SUITES["editor_input"] = (
+    "editor_session", "manipulation", "viewport_controller", "frame_delivery", "multi_edit", "scene_role_play",
+)
+TRANSITION_SUITES = ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery")
+SUITES["transition"] = TRANSITION_SUITES
 # Verify both new drivers before their graphs are integrated.
 SUITES["mutations"] = ("structural", "timer", "change_stream", "scene_operation", "scene_role_deletion")
 SUITES["observers"] = ("read_frame", "component_validation", "change_stream")
@@ -243,8 +247,8 @@ class WorldDriverContractTests(unittest.TestCase):
                 discard.replace(expected, "return true;", 1), "run_authoring_session_discard_cases", expected
             )
 
-        sixth = 'const bool discard_passed = run_suite("authoring_session_discard", ::run_authoring_session_discard_cases);'
-        extended = driver.replace("int main() {", f"int main() {{\n\t{sixth}", 1)
+        extra = 'const bool discard_passed = run_suite("authoring_session_discard", ::run_authoring_session_discard_cases);'
+        extended = driver.replace("int main() {", f"int main() {{\n\t{extra}", 1)
         self.assertNotEqual(extended, driver)
         with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
             self.assert_aggregate("editor_input", extended)
@@ -906,8 +910,7 @@ class WorldDriverContractTests(unittest.TestCase):
         """)
 
     def test_transition_requires_restored_transfer_after_reservation(self):
-        suites = ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer")
-        self.assertEqual(SUITES["transition"], suites)
+        suites = TRANSITION_SUITES
         driver = graph.source(graph.FIXTURES / "transition.cpp")
         self.assert_aggregate("transition", driver)
         self.assertEqual(re.findall(graph.CPP_INCLUDE, driver, re.M), [f"{suite}_cases.h" for suite in suites])
@@ -928,7 +931,7 @@ class WorldDriverContractTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
             self.assert_aggregate("transition", driver.replace(include, "", 1))
 
-        reservation, restored = (f'{{ "{suite}", ::run_{suite}_cases }},' for suite in suites[-2:])
+        reservation, restored = (f'{{ "{suite}", ::run_{suite}_cases }},' for suite in ("reservation", "restored_transfer"))
         swapped = driver.replace(reservation, "RESERVATION_SLOT", 1).replace(restored, reservation, 1)
         swapped = swapped.replace("RESERVATION_SLOT", restored, 1)
         with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
@@ -941,14 +944,43 @@ class WorldDriverContractTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "control flow"):
             self.assert_aggregate("transition", ignored)
 
+    def test_play_and_cell_recovery_are_required_after_the_existing_five_suites(self):
+        for driver, previous, added in (
+            ("editor_input", "multi_edit", "scene_role_play"),
+            ("transition", "restored_transfer", "cell_recovery"),
+        ):
+            with self.subTest(driver=driver):
+                code = graph.source(graph.FIXTURES / f"{driver}.cpp")
+                self.assert_aggregate(driver, code)
+                headers = re.findall(graph.CPP_INCLUDE, code, re.M)
+                self.assertEqual(headers, [f"{suite}_cases.h" for suite in SUITES[driver]])
+                header = f"{added}_cases.h"
+                fixture = graph.cpp(graph.FIXTURES / header)
+                declaration = rf"(?m)^inline bool run_{added}_cases\(\)\s*\{{"
+                self.assertEqual(len(re.findall(declaration, fixture)), 1)
+                with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
+                    self.assert_aggregate(driver, code.replace(f'#include "{header}"', "", 1))
+
+                if driver == "transition":
+                    first, second = (f'{{ "{suite}", ::run_{suite}_cases }},' for suite in (previous, added))
+                else:
+                    first, second = (f'run_suite("{suite}", ::run_{suite}_cases)' for suite in (previous, added))
+                self.assertEqual(code.count(first), 1)
+                self.assertEqual(code.count(second), 1)
+                swapped = code.replace(first, "PREVIOUS_SUITE", 1).replace(second, first, 1)
+                with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                    self.assert_aggregate(driver, swapped.replace("PREVIOUS_SUITE", second, 1))
+
     def test_missing_and_duplicate_suites_fail(self):
         for driver, entry in (
             ("runtime", 'const bool history_passed = run_suite("history", ::run_history_cases);'),
             ("systems", '{ "ordering", ::run_ordering_cases },'),
             ("editor_input", 'const bool frame_delivery_passed = run_suite("frame_delivery", ::run_frame_delivery_cases);'),
             ("editor_input", 'const bool multi_edit_passed = run_suite("multi_edit", ::run_multi_edit_cases);'),
+            ("editor_input", 'const bool scene_role_play_passed = run_suite("scene_role_play", ::run_scene_role_play_cases);'),
             ("transition", '{ "reservation", ::run_reservation_cases },'),
             ("transition", '{ "restored_transfer", ::run_restored_transfer_cases },'),
+            ("transition", '{ "cell_recovery", ::run_cell_recovery_cases },'),
             ("mutations", 'const bool structural_passed = run_suite("structural", ::run_structural_cases);'),
             ("mutations", 'const bool scene_role_deletion_passed = run_suite("scene_role_deletion", ::run_scene_role_deletion_cases);'),
             ("observers", 'const bool read_frame_passed = run_suite("read_frame", ::run_read_frame_cases);'),
@@ -1003,7 +1035,17 @@ class WorldDriverContractTests(unittest.TestCase):
             ("runtime", ": EXIT_FAILURE;", ": EXIT_SUCCESS;"),
             ("transition", "passed = suite.run();", "if (!all_passed) continue; passed = suite.run();"),
             ("transition", "all_passed = all_passed && passed;", "all_passed = passed;"),
+            ("transition", "passed = suite.run();", "passed = all_passed && suite.run();"),
+            (
+                "transition", "all_passed = all_passed && passed;",
+                "all_passed = all_passed && (suite.run == ::run_cell_recovery_cases || passed);",
+            ),
             ("editor_input", "frame_delivery_passed && multi_edit_passed", "frame_delivery_passed"),
+            ("editor_input", " && scene_role_play_passed", ""),
+            (
+                "editor_input", '= run_suite("scene_role_play", ::run_scene_role_play_cases);',
+                '= multi_edit_passed && run_suite("scene_role_play", ::run_scene_role_play_cases);',
+            ),
             ("editor_input", "std::cerr <<", "std::cout <<"),
             ("mutations", "change_stream_passed && scene_operation_passed", "scene_operation_passed"),
             ("mutations", " && scene_role_deletion_passed", ""),
