@@ -43,7 +43,7 @@ local receipts = {
     ["core-generation.json"] = core, ["sources.json"] = sources
 }
 local groups = {zlib = {}, alpha = {}}
-local plan = {status = "described", source_manifest_matched = true,
+local plan = {status = "described", stage = "inventory", source_manifest_matched = true,
     enabled = false, product_enabled = false, startup_verified = false,
     core_configuration_id = id, core_status = core_state, required_generated = required,
     missing_generated = missing, unavailable = {"fixture vendor"}, full_vendor_closure_known = false,
@@ -52,7 +52,9 @@ local plan = {status = "described", source_manifest_matched = true,
         link = {kind = "declaration"}},
     vendors = {groups = groups, objects = {"zlib", "alpha"}}}
 
+local projection_error = "fixture projection rejected live declaration"
 local mutate = {
+    projection_failure = function() return projection_error end,
     wrong_mode = function() options.mode = "invalid"; return "matching native profile" end,
     wrong_comparison = function() options.egp_engine_target = "template_release"; return "matching native profile" end,
     module_only = function() options.egp_engine_target = "modules_only"; return "matching native profile" end,
@@ -83,6 +85,8 @@ local mutate = {
 }
 
 local callback, calls, writes, reads, printed, contained = nil, 0, 0, {}, 0, {}
+local planned_paths, projected
+local projection_imports, projection_calls = 0, 0
 local declared_option, target_seen, kind_seen, default_seen = false, false, false, false
 path = {
     join = function(...) return table.concat({...}, "/") end,
@@ -147,6 +151,8 @@ function import(module, opts)
             savefile = function(file, report)
                 writes = writes + 1
                 assert(calls == 1 and writes == 1 and file == output)
+                assert(projection_calls == 1 and report.graph_projection == nil
+                    and report.registration == nil and report.comparison == nil)
                 assert(plan.source_manifest_matched == true, "published an unmatched product inventory")
                 assert(report.schema == 1 and report.name == name and report.platform == platform
                     and report.arch == arch and report.mode == mode and report.status == "described")
@@ -170,6 +176,7 @@ function import(module, opts)
             assert(calls == 1 and selected == selection and generated_core == core)
             assert(layout.workspace == workspace and layout.original == engine and layout.source == mirror
                 and layout.generated == mirror and layout.bin == mirror .. "/bin")
+            planned_paths = layout
             assert(arguments.arch == arch and arguments.core_configuration_id == id)
             assert(#reads == 4 and reads[4] == "sources.json")
             assert(rawequal(arguments.source_manifest, sources), "expected the already-read source manifest")
@@ -187,12 +194,40 @@ function import(module, opts)
             end
             return plan
         end}
+    elseif module == "native_graph_projection" then
+        projection_imports = projection_imports + 1
+        assert(opts.rootdir == engine .. "/xmake" and calls == 1 and #reads == 4
+            and projection_imports == 1 and writes == 0 and printed == 0)
+        return {describe = function(selected, supplied_core, matched, layout)
+            projection_calls = projection_calls + 1
+            assert(projection_calls == 1 and selected == selection and supplied_core == core)
+            -- Wrapped planners own their live result. The direct stub can also
+            -- check reference identity for the plan and its original layout.
+            assert(not planned_paths or (layout == planned_paths and matched == plan))
+            assert(layout.workspace == workspace and layout.original == engine and layout.source == mirror
+                and layout.generated == mirror and layout.bin == mirror .. "/bin")
+            assert(matched.status == "described" and matched.stage == "inventory"
+                and matched.source_manifest_matched == true and matched.enabled == false
+                and matched.product_enabled == false and matched.startup_verified == false
+                and matched.core_configuration_id == id and matched.core_status == core.generation_status)
+            if case == "projection_failure" then error(projection_error) end
+            projected = {
+                registration = {status = "described", enabled = false, product_enabled = false,
+                    compile_eligible = false, link_eligible = false, startup_verified = false},
+                comparison = {schema = 1, canonical = '{"fixture":true}', enabled = false,
+                    product_enabled = false, compile_eligible = false, link_eligible = false,
+                    link_verified = false, startup_verified = false},
+                core_configuration_id = id, core_status = core.generation_status,
+            }
+            return projected
+        end}
     end
     error("unexpected import: " .. module)
 end
 
 assert(loadfile(fixture.command))()
 assert(target_seen and kind_seen and default_seen and calls == 0 and writes == 0 and #reads == 0)
+assert(projection_imports == 0 and projection_calls == 0)
 local reason = mutate[case] and mutate[case]()
 local ok, err = pcall(callback, {plat = function() return platform end, arch = function() return arch end})
 if reason then
@@ -200,13 +235,17 @@ if reason then
     assert(writes == 0 and printed == 0)
     local reached_planner = case == "unsupported_plan" or case == "wrong_plan_id" or case == "active_plan"
         or case == "stale_same_count_manifest" or case == "unmatched_plan" or case == "missing_match_flag"
+        or case == "projection_failure"
     assert(calls == (reached_planner and 1 or 0), "unexpected planner dispatch")
+    local expected_projection = case == "projection_failure" and 1 or 0
+    assert(projection_imports == expected_projection and projection_calls == expected_projection)
     if reached_planner then
         assert(#reads == 4, "planner rejection reread profile receipts")
     end
 else
     assert(ok, tostring(err))
     assert(calls == 1 and writes == 1 and printed == 1)
+    assert(projection_imports == 1 and projection_calls == 1 and rawequal(err, projected))
     assert(#contained == 2 and contained[1] == mirror and contained[2] == output)
     assert(table.concat(reads, ",") == "status.json,selection.json,core-generation.json,sources.json")
 end

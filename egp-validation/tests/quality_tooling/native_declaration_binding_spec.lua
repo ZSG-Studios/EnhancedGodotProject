@@ -47,6 +47,13 @@ local function compose(paths)
 end
 
 local declaration, callback, writes
+local live_paths, live_selection, live_core, live_plan
+local projection_calls = 0
+local projection_receipt = {
+    registration={status="described", enabled=false, compile_eligible=false},
+    comparison={schema=1, canonical='{"fixture":"binding transport"}', enabled=false, link_eligible=false},
+    core_configuration_id=id, core_status=core.generation_status,
+}
 writes = 0
 local command_scope = setmetatable({
     os = {scriptdir=function() return workspace .. "/egp-tools/xmake" end,
@@ -61,7 +68,8 @@ local command_scope = setmetatable({
             return {
                 loadfile=function(file) return copy(assert(receipts[relative(file, mirror)])) end,
                 savefile=function(file, value)
-                    assert(file == mirror .. ".product-plan.json" and writes == 0)
+                    assert(file == mirror .. ".product-plan.json" and writes == 0 and projection_calls == 1)
+                    assert(value.registration == nil and value.comparison == nil and value.projection == nil)
                     declaration, writes = copy(value), writes + 1
                 end,
             }
@@ -75,9 +83,38 @@ local command_scope = setmetatable({
     set_group=function() end, on_build=function(fn) assert(not callback); callback=fn end,
     target_end=function() end, get_config=function(key) return options[key] end, print=function() end,
 }, {__index=_G})
+-- This transport uses a reduced registration inventory. The direct
+-- registration and canonical comparison fixtures test their real helpers.
+local declaration_import = command_scope.import
+function command_scope.import(module, opts)
+    if module == "native_graph_projection" then
+        assert(opts.rootdir == join(original, "xmake") and live_plan and writes == 0)
+        return {describe=function(selected, generated, plan, paths)
+            assert(projection_calls == 0 and rawequal(selected, live_selection) and rawequal(generated, live_core)
+                and rawequal(plan, live_plan) and rawequal(paths, live_paths))
+            assert(plan.status == "described" and plan.source_manifest_matched
+                and not plan.enabled and not plan.product_enabled and not plan.startup_verified
+                and plan.core_configuration_id == id and plan.core_status == generated.generation_status)
+            projection_calls = projection_calls + 1
+            return projection_receipt
+        end}
+    end
+    local api = declaration_import(module, opts)
+    if module == "native_product_plan" then
+        assert(opts.rootdir == join(original, "xmake"))
+        return {describe=function(paths, selected, options, generated)
+            assert(not live_plan and generated.configuration_id == id)
+            live_paths, live_selection, live_core = paths, selected, generated
+            live_plan = api.describe(paths, selected, options, generated)
+            return live_plan
+        end}
+    end
+    return api
+end
 setfenv(assert(loadstring(command, "native_product_plan command")), command_scope)()
 assert(callback)
-callback({plat=function() return plat end, arch=function() return arch end})
+local projected = callback({plat=function() return plat end, arch=function() return arch end})
+assert(rawequal(projected, projection_receipt) and projection_calls == 1)
 assert(writes == 1 and declaration)
 assert(declaration.compile_eligible == false and declaration.link_eligible == false)
 assert(declaration.compile_output == false and declaration.link_output == false)

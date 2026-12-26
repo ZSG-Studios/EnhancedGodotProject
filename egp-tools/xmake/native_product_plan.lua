@@ -69,6 +69,8 @@ target("egp-native-product-plan")
         assert(plan.source_manifest_matched == true, "Unmatched native source manifest")
         assert(plan.enabled == false and plan.product_enabled == false and plan.startup_verified == false
             and plan.core_configuration_id == id and plan.core_status == core.generation_status, "Unexpected native product plan")
+        local projection = import("native_graph_projection", {rootdir = path.join(engine, "xmake")})
+            .describe(selection, core, plan, paths)
         local platform, vendors = plan.platform_plan, plan.vendors
         local groups = table.keys(vendors.groups)
         table.sort(groups)
@@ -87,5 +89,6 @@ target("egp-native-product-plan")
         })
         print("egp-native-product-plan %s %s required=%d missing=%d product_enabled=false",
             name, id, #plan.required_generated, #plan.missing_generated)
+        return projection
     end)
 target_end()
