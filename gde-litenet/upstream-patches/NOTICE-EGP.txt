@@ -1,5 +1,6 @@
 LiteEntitySystem.dll in this addon is not the published package's file. EGP builds it from LiteEntitySystem
 1.3.0 (commit 81d047aaa7c379983564cec9d07d435b54fb282b, Apache License 2.0, see LiteEntitySystem.txt and
-LiteEntitySystem.NOTICE.txt) with changes to ClientEntityManager.cs and ServerEntityManager.cs, so that
-destroyed entities and their ids are freed, and so that a player without a controller confirms what it has
-received. The changed files are marked "Modified by EGP".
+LiteEntitySystem.NOTICE.txt) with changes to ClientEntityManager.cs, ServerEntityManager.cs, EntityManager.cs
+and Internal/ServerStateData.cs, so that
+destroyed entities and their ids are freed, so that a player without a controller confirms what it has
+received, and so that a full resync does not lose changes. The changed files are marked "Modified by EGP".

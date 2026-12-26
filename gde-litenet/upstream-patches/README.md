@@ -38,4 +38,15 @@ queued for that player, a full resync was forced every `PlayerResyncTimeout`, an
 messages again. That logged `Entity is null: N. RPCId: 3`, and an old destroy could remove the newer entity
 that had the id by then.
 
+`0003-keep-changes-across-a-resync.patch`: a full resync lost changes. The client confirms a state when it
+receives it and applies it a little later; a resync threw the waiting states away, and the server does not
+send their changes again. A destroyed entity stayed, or a value stayed old.
+
+- The client applies the waiting states first, then the baseline. No change to what is sent.
+- Calls the baseline repeats that are already applied do not run again (this logged `Entity is null`).
+- After a baseline the server waits for an input sent after the client got it. An older one started the diffs
+  while the baseline was still on its way, and the baseline then undid them.
+- Game code runs while the waiting states are applied. An error in it is logged there, and the baseline is
+  still read.
+
 Test: `../tests/entity-removal`.

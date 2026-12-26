@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -7,23 +8,79 @@ using LiteEntitySystem.Transport;
 // Does a destroyed entity leave the server's and the client's storage, and is its id safe to use again?
 // One server, one client, no sockets. Exit code 0 means every case passed.
 // Covers EGP's patches in ../../upstream-patches: run it against the LiteEntitySystem.dll the addon ships.
-enum Id : byte { Probe, Bot, Pilot, Pawn, Driver }
+enum Id : byte { Probe, Bot, Pilot, Pawn, Driver, Holder }
+
+// Game code that runs on the player's side and can be told to throw, or to do something else.
+static class Trap
+{
+    public static string At;
+    public static int Left, Fired;
+    public static Action Do;
+
+    public static void Fire(string here)
+    {
+        if (At != here || Left <= 0) return;
+        Left--;
+        Fired++;
+        Do();
+    }
+}
 
 sealed class Probe : EntityLogic
 {
     public SyncVar<int> Value;
     public int Pings;
     private static RemoteCall PingRpc;
-    public Probe(EntityParams p) : base(p) { }
+    public Probe(EntityParams p) : base(p)
+    {
+        if (EntityManager.IsClient) Trap.Fire("constructor");
+    }
 
     protected override void RegisterRPC(ref RPCRegistrator r)
     {
         base.RegisterRPC(ref r);
         r.CreateRPCAction(this, OnPing, ref PingRpc, ExecuteFlags.SendToAll);
+        r.BindOnChange(this, ref Value, OnValue);
     }
 
-    private void OnPing() => Pings++;
+    private void OnPing()
+    {
+        Pings++;
+        if (IsClient) Trap.Fire("remote call");
+    }
+
+    private void OnValue(int previous)
+    {
+        if (IsClient) Trap.Fire("change callback");
+    }
+
+    protected override void OnLateConstructed()
+    {
+        if (IsClient) Trap.Fire("construction");
+    }
+
+    protected override void OnDestroy()
+    {
+        base.OnDestroy();
+        if (IsClient) Trap.Fire("destroy");
+    }
     public void Ping() => ExecuteRPC(PingRpc);
+}
+
+// A synced list whose own preparation for calls can fail.
+sealed class TrapList : LiteEntitySystem.Extensions.SyncList<int>
+{
+    protected override void BeforeReadRPC()
+    {
+        Trap.Fire("list");
+        base.BeforeReadRPC();
+    }
+}
+
+sealed class Holder : EntityLogic
+{
+    public readonly TrapList List = new();
+    public Holder(EntityParams p) : base(p) { }
 }
 
 sealed class Bot : AiControllerLogic
@@ -47,7 +104,24 @@ struct Move { public int X; }
 
 sealed class Pawn : PawnLogic
 {
+    // Changed by the player's own prediction, so that applying a state has something to roll back.
+    public static bool Walk;
+    public SyncVar<int> Steps;
+
     public Pawn(EntityParams p) : base(p) { }
+
+    protected override void Update()
+    {
+        base.Update();
+        if (!Walk) return;
+        Steps.Value++;
+        if (IsClient && !EntityManager.InNormalState) Trap.Fire("prediction");
+    }
+
+    protected override void OnRollback()
+    {
+        Trap.Fire("rollback");
+    }
 }
 
 // Sends a number that only grows, and counts what the server applies.
@@ -81,12 +155,15 @@ sealed class Line
     private readonly List<(int Due, byte[] Data, Action<byte[]> To)> _held = new();
     private int _frame;
     public bool Bad = true;
+    // How many frames the reliable baseline is late, as when a lost part of it has to be sent again.
+    public int BaselineDelay;
     public int Lost, Twice;
 
     public Line(int seed) => _random = new Random(seed);
 
     public void Send(byte[] data, bool reliable, Action<byte[]> to)
     {
+        if (reliable && BaselineDelay > 0) { _held.Add((_frame + BaselineDelay, data, to)); return; }
         if (!Bad || reliable) { to(data); return; }
         if (_random.Next(100) < 20) Lost++;
         else _held.Add((_frame + _random.Next(6), data, to));
@@ -122,7 +199,8 @@ sealed class Session
         .Register(Id.Bot, p => new Bot(p))
         .Register(Id.Pilot, p => new Pilot(p))
         .Register(Id.Pawn, p => new Pawn(p))
-        .Register(Id.Driver, p => new Driver(p));
+        .Register(Id.Driver, p => new Driver(p))
+        .Register(Id.Holder, p => new Holder(p));
     // Every packet the server sent to the current client, to deliver again later.
     public readonly List<byte[]> Sent = new();
     public ServerEntityManager Server;
@@ -132,6 +210,8 @@ sealed class Session
     // What the player sent, and how often the server's record of its confirmation moved backwards.
     public readonly List<byte[]> FromClient = new();
     public int WentBack;
+    // While true, nothing the player sends reaches the server.
+    public bool Muted;
     private ushort _heard;
     private Action<byte[]> _toServer;
 
@@ -166,6 +246,7 @@ sealed class Session
         peer.PacketReceived += packet =>
         {
             var data = packet.ToArray();
+            if (Muted) return;
             FromClient.Add(data);
             if (Line == null) Deliver(data);
             else Line.Send(data, false, Deliver);
@@ -183,6 +264,9 @@ sealed class Session
     }
 
     private DirectConnection _link;
+
+    // Deliver what the server has sent, without running the player.
+    public void Pump() => _link?.Pump();
 
     public void Leave()
     {
@@ -358,6 +442,167 @@ static class Program
         return (s.ClientLive() == 1 && s.ClientSees(2) ? "PASS" : "FAIL") + $" client has {s.ClientLive()} entities";
     }
 
+    static string Probes(IEnumerable<Probe> probes) =>
+        string.Join(",", probes.Where(p => !p.IsDestroyed).Select(p => $"{p.Id}={p.Value.Value}").OrderBy(x => x));
+
+    static bool Same(Session s) => Probes(s.Server.GetEntities<Probe>()) == Probes(s.Client.GetEntities<Probe>());
+
+    static void ForceResync(Session s)
+    {
+        Log.Resyncs = 0;
+        s.Server.PlayerResyncTimeout = -1;
+        s.Until(() => Log.Resyncs > 0, "forced resync");
+        s.Server.PlayerResyncTimeout = 100;
+    }
+
+    // The same, while the player does not update: what waits there is still waiting when the baseline arrives.
+    static void ForceResyncFrozen(Session s)
+    {
+        Log.Resyncs = 0;
+        s.Server.PlayerResyncTimeout = -1;
+        for (int i = 0; i < 100 && Log.Resyncs == 0; i++) s.ServerOnly(1);
+        s.ServerOnly(20); // the baseline goes out on the next server tick
+        s.Server.PlayerResyncTimeout = 100;
+    }
+
+    // A full resync sent while the player has received, and confirmed, a state it has not applied yet.
+    static string ResyncBeforeApply(bool withController, bool change)
+    {
+        int hit = 0, wrong = 0;
+        for (int round = 0; round < 20; round++)
+        {
+            var s = new Session();
+            s.Server.PlayerResyncTimeout = 100;
+            s.Join();
+            if (withController) Drive(s);
+            var probe = s.Spawn(1);
+            s.Frames(30 + round % 7);
+            if (change) probe.Value.Value = 2; else probe.Destroy();
+            ushort changedAt = (ushort)(s.Server.Tick + 1);
+            var end = DateTime.UtcNow.AddSeconds(2);
+            bool waiting = false;
+            while (!waiting && DateTime.UtcNow < end && !Same(s))
+            {
+                s.Frame();
+                waiting = s.Queued() == 0 && !Same(s) && (short)(s.Confirmation() - changedAt) >= 0;
+            }
+            if (!waiting) continue;
+            hit++;
+            ForceResyncFrozen(s);
+            Run(s, 0.4);
+            if (!Same(s)) wrong++;
+        }
+        return (hit >= 3 && wrong == 0 ? "PASS" : "FAIL") + $" resync before apply in {hit} of 20 rounds, player wrong afterwards {wrong}";
+    }
+
+    // Changes made while a resent baseline is still on its way must not be lost under it.
+    static string LateBaseline(Session s, bool withController)
+    {
+        s.Server.PlayerResyncTimeout = 100;
+        s.Join();
+        if (withController) Drive(s);
+        var changed = s.Spawn(1);
+        var removed = s.Spawn(2);
+        s.Frames(30);
+        s.Line = new Line(1) { Bad = false, BaselineDelay = 30 };
+        ForceResync(s);
+        s.Frames(3);
+        changed.Value.Value = 3;
+        removed.Destroy();
+        Run(s, 1.5);
+        return (Same(s) ? "PASS" : "FAIL") + $" player has [{Probes(s.Client.GetEntities<Probe>())}]";
+    }
+
+    // The baseline repeats what the server has no confirmation for yet. A destroy already applied must not run again.
+    static string ResyncBeforeConfirm(Session s)
+    {
+        s.Server.PlayerResyncTimeout = 100;
+        s.Join();
+        var probe = s.Spawn(1);
+        s.Frames(30);
+        s.Muted = true;
+        probe.Destroy();
+        s.Until(() => s.ClientLive() == 0, "client destroy");
+        ForceResync(s);
+        s.Muted = false;
+        Run(s, 0.5);
+        return (Same(s) ? "PASS" : "FAIL") + $" player has {s.ClientLive()} entities";
+    }
+
+    // Game code runs while the waiting states are applied before a resync. Whatever it does, the baseline
+    // must be read, the error must be logged, and the player must go on as before.
+    static string GameCodeDuringResync(string at, int times, Action<Session> what = null)
+    {
+        var s = new Session();
+        s.Server.PlayerResyncTimeout = 100;
+        s.Join();
+        Pawn.Walk = true;
+        Trap.At = null;
+        try
+        {
+            Drive(s);
+            var holder = at == "list" ? s.Server.AddEntity<Holder>() : null;
+            var probe = s.Spawn(1);
+            s.Frames(30);
+            var replica = s.Client.GetEntityById<Probe>(probe.SharedReference);
+            Func<bool> arrived;
+            if (at == "remote call") { probe.Ping(); arrived = () => replica.Pings > 0; }
+            else if (at == "destroy") { probe.Destroy(); arrived = () => s.ClientLive() == 0; }
+            // an error here cuts the calls short: the destroy after it must still reach the player
+            else if (at == "constructor") { s.Server.AddEntity<Probe>(e => e.Value.Value = 2); probe.Destroy(); arrived = () => s.ClientSees(2); }
+            // the destroy comes after the list's calls, and must still run
+            else if (at == "list") { holder.List.Add(5); probe.Destroy(); arrived = () => s.ClientLive() == 0; }
+            else if (at == "construction") { s.Server.AddEntity<Probe>(e => e.Value.Value = 2); arrived = () => s.ClientSees(2); }
+            else { probe.Value.Value = 2; arrived = () => s.ClientSees(2); }
+            ushort changedAt = (ushort)(s.Server.Tick + 1);
+            var end = DateTime.UtcNow.AddSeconds(2);
+            bool waiting = false;
+            while (!waiting && DateTime.UtcNow < end && !arrived())
+            {
+                s.Frame();
+                waiting = s.Queued() == 0 && !arrived() && (short)(s.Confirmation() - changedAt) >= 0;
+            }
+            if (!waiting) return "FAIL nothing was waiting";
+            ForceResyncFrozen(s);
+            Trap.At = at;
+            Trap.Left = times;
+            Trap.Fired = 0;
+            Trap.Do = what == null ? () => throw new InvalidOperationException("trap") : () => what(s);
+            string escaped = null;
+            try { s.Pump(); }
+            catch (Exception e) { escaped = e.GetType().Name; }
+            Trap.At = null;
+            bool logged = Log.Warnings.Any(w => w.Contains("trap"));
+            string first = Log.Warnings.FirstOrDefault(w => !w.Contains("trap"));
+            if (Trap.Fired == 0) return $"FAIL the game code did not run: at={at} resyncs={Log.Resyncs} escaped={escaped} arrived={arrived()} state={s.Client.RawServerTick} target={s.Client.RawTargetServerTick} buffered={s.Client.LerpBufferCount}";
+            if (escaped != null) return $"FAIL {escaped} came out of Deserialize";
+            if (what != null)
+            {
+                Run(s, 0.3);
+                Log.Warnings.Clear();
+                return "PASS the baseline was read and the loop ended";
+            }
+            if (!logged) return "FAIL the error was not logged";
+            Run(s, 0.5);
+            s.Server.AddEntity<Probe>(e => e.Value.Value = 9);
+            Run(s, 0.5);
+            // the calls for an entity that could not be made find nothing
+            if (at == "constructor") Log.Warnings.RemoveAll(w => w.Contains("Entity is null"));
+            int other = Log.Warnings.Count(w => !w.Contains("trap"));
+            // an entity whose own constructor threw is missing, as after such an error at any other time
+            bool right = at is "constructor" or "list" ? !s.ClientSees(1) && s.ClientSees(9) : Same(s);
+            string result = (right && other == 0 ? "PASS" : "FAIL") +
+                $" ran {Trap.Fired} times, player has [{Probes(s.Client.GetEntities<Probe>())}], other errors={other} {first}";
+            Log.Warnings.Clear();
+            return result;
+        }
+        finally
+        {
+            Pawn.Walk = false;
+            Trap.At = null;
+        }
+    }
+
     static int Main()
     {
         Logger.LoggerImpl = new Log();
@@ -367,6 +612,21 @@ static class Program
         Case("a resync does not replay an old destroy onto the entity that has the id now", ResyncAfterReuse);
         Case("an old input arriving late, no controller", s => OldInput(s, false));
         Case("an old input arriving late, with a controller", s => OldInput(s, true));
+        foreach (var withController in new[] { false, true })
+        {
+            string who = withController ? "with a controller" : "no controller";
+            Case($"a resync does not lose a destroy still waiting to be applied, {who}", _ => ResyncBeforeApply(withController, false));
+            Case($"a resync does not lose a change still waiting to be applied, {who}", _ => ResyncBeforeApply(withController, true));
+            Case($"a late baseline does not undo what came after it, {who}", s => LateBaseline(s, withController));
+        }
+        Case("a resync does not run a destroy the player has already applied", ResyncBeforeConfirm);
+        foreach (var at in new[] { "rollback", "prediction", "destroy", "change callback", "construction", "remote call", "constructor", "list" })
+        {
+            Case($"a resync survives an error in {at}", _ => GameCodeDuringResync(at, 1));
+            Case($"a resync survives {at} code that always fails", _ => GameCodeDuringResync(at, int.MaxValue));
+        }
+        Case("a client reset from a destroy event during a resync", _ => GameCodeDuringResync("destroy", 1, s => s.Client.Reset()));
+        Case("a client reset from a rollback event during a resync", _ => GameCodeDuringResync("rollback", 1, s => s.Client.Reset()));
         Case("loss, reordering and repeats, no controller", s => BadLine(s, false, 1));
         Case("loss, reordering and repeats, with a controller", s => BadLine(s, true, 2));
 
