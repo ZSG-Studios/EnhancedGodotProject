@@ -50,9 +50,10 @@ An absent pin/tool fails before configure, without network acquisition.
 
 ### FastSIMD acquisition
 
-The FastNoise2 recipe pins the FastSIMD commit, the sha256 of its exact-commit
-archive, and the sha256 and file count of the extracted tree. `acquire.py` uses
-those pins; nothing is extracted by hand.
+The FastNoise2 recipe pins FastSIMD 1.0.0 at `1059f95cfda54910c252a038eb52466253a740cc`,
+the SHA-256 of its exact-commit archive, and the SHA-256 and file count of the
+extracted tree. `acquire.py` verifies and extracts the pinned source, and the
+runner supplies it to the bundled CPM build helper through `CPM_FastSIMD_SOURCE`.
 
 - **Build (always offline).** When `cache/fastsimd/<revision>` is absent, the
   build checks `cache/fastsimd-archives/<revision>/FastSIMD.tar.gz` against the
@@ -75,16 +76,16 @@ those pins; nothing is extracted by hand.
       [--data-root <generated>/.egp-data] --fetch-dependencies
   ```
 - **Offline host.** Copy `FastSIMD.tar.gz` (sha256
-  `1bd7a8617bc6583baccad45e0e8100a2b2bcbb37e85e9fc8d9dbf226052a0b79`) to
-  `<generated>/.egp-data/cache/fastsimd-archives/<revision>/`. The build does the
-  rest. A cache in the source root's `.egp-data` is read when the generated root
+  `d78a4dfcda72a1c8d6710f0bb0c712e2c760ccbf5d17e2d12ab640b7689c0cec`) to
+  `<generated>/.egp-data/cache/fastsimd-archives/1059f95cfda54910c252a038eb52466253a740cc/`.
+  The build does the rest. A cache in the source root's `.egp-data` is read when the generated root
   has none; new files are written only under the generated root.
 
 An existing `cache/fastsimd/<revision>` directory is never replaced. It must
 still qualify as a clean exact Git checkout or through a receipt whose digests
 equal the recipe pins.
 
-The qualified pin exports one static FastNoise archive containing its FastSIMD
+The adapter expects one static FastNoise archive containing its FastSIMD
 object inputs and two interface-only transitive targets. Producer receipts
 validate actual exports and all four consumer definitions, including
 FASTSIMD_STATIC_LIB and FASTSIMD_IS_RELAXED. The native consumer test compiles,
