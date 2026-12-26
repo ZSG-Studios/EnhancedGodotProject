@@ -4,6 +4,8 @@
 #include "forward_shadow_frame_cases.h"
 #include "forward_shadow_coverage_cases.h"
 #include "forward_shadow_sample_sites_cases.h"
+#include "forward_shadow_prepass_cases.h"
+#include "forward_shadow_covered_frame_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -34,6 +36,8 @@ int main() {
 	const bool frame_passed = run_suite("forward_shadow_frame_cpu", ::run_forward_shadow_frame_cases);
 	const bool coverage_passed = run_suite("forward_shadow_coverage_cpu", ::run_forward_shadow_coverage_cases);
 	const bool sample_sites_passed = run_suite("forward_shadow_sample_sites_cpu", ::run_forward_shadow_sample_sites_cases);
+	const bool prepass_passed = run_suite("forward_shadow_prepass_cpu", ::run_forward_shadow_prepass_cases);
+	const bool covered_frame_passed = run_suite("forward_shadow_covered_frame_cpu", ::run_forward_shadow_covered_frame_cases);
 	return writes_passed && labels_passed && transfer_passed && frame_passed &&
-			coverage_passed && sample_sites_passed ? EXIT_SUCCESS : EXIT_FAILURE;
+			coverage_passed && sample_sites_passed && prepass_passed && covered_frame_passed ? EXIT_SUCCESS : EXIT_FAILURE;
 }
