@@ -28,7 +28,7 @@ REPAIRED = {
     "build-adapter-flag-argv": (ACQUIRE, WARNINGS),
     "build-vendor-patches": (PROVENANCE, ACQUIRE, AUDIO),
 }
-BOUNDARY_INPUTS = {'managed-dotnet-contract': ('egp-tools/xmake/managed/tests/fixtures/sdk11/Sdk.targets',),
+BOUNDARY_INPUTS = {'validation-quality-tooling-pwsh': ('egp-validation/tests/host_identity.py', 'egp-validation/tests/quality_tooling/fixtures.json', 'egp-validation/tests/quality_tooling/registry.json'), 'managed-dotnet-contract': ('egp-tools/xmake/managed/tests/fixtures/sdk11/Sdk.targets',),
  'managed-received-sdk-policy': ('egp-tools/xmake/managed/tests/fixtures/sdk11/Sdk.targets',),
  'secondary-physical-evidence': ('egp-validation/tests/quality_tooling/test_hostguard.py',
                                  'egp-validation/tests/quality_tooling/test_qc_inputs.py'),

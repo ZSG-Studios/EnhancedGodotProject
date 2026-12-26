@@ -1436,7 +1436,10 @@
       "inputs": [
         "egp-validation/tests/test_quality_tooling_pwsh.py",
         "egp-validation/tests/quality_tooling/run.py",
-        "egp-validation/tests/quality_tooling/quality_fixtures.py"
+        "egp-validation/tests/quality_tooling/quality_fixtures.py",
+        "egp-validation/tests/host_identity.py",
+        "egp-validation/tests/quality_tooling/fixtures.json",
+        "egp-validation/tests/quality_tooling/registry.json"
       ],
       "requirements": {
         "tools": [
@@ -1711,7 +1714,8 @@
         "egp-tools/xmake/validation/matrix.py",
         "egp-tools/xmake/validation/owned_runtime.py",
         "egp-validation/tests/quality_tooling/test_hostguard.py",
-        "egp-validation/tests/quality_tooling/test_qc_inputs.py"
+        "egp-validation/tests/quality_tooling/test_qc_inputs.py",
+        "egp-validation/tests/quality_tooling/registry.json"
       ],
       "requirements": {
         "tools": [
