@@ -17,6 +17,8 @@ namespace nested = cooked_scene_cases;
 struct Exports {
 	CookedScene retained;
 	CookedScene edited;
+	AuthoringImage saved;
+	std::size_t field_limit;
 };
 
 inline CookSelection request(const EditorSession &editor, const EditorFrame &frame) {
@@ -88,7 +90,11 @@ inline std::optional<Exports> capture_exports() {
 			!fixture::matches_product(*a, fixture::pose_a) || fixture::matches_product(*a, fixture::pose_b)) {
 		return {};
 	}
-	return Exports{ std::move(*a), std::move(*b) };
+	auto saved = encode_authoring(editor->history());
+	if (!saved || saved->version != 2) {
+		return {};
+	}
+	return Exports{ std::move(*a), std::move(*b), std::move(*saved), editor->history().retained_field_limit() };
 }
 
 inline bool matches_launch(const Standalone &session, const fixture::Pose &pose) {
@@ -113,6 +119,55 @@ inline bool at_tick_zero(const Standalone &session) {
 	return outcome && !outcome->scheduled && !outcome->completed && !outcome->outstanding && !outcome->remainder;
 }
 
+// Compare the issued product directly with the reopened graph, without
+// recooking it or using its rows to seed the independent runtime.
+inline bool matches_reopened(const Standalone &session, const Draft &draft, const Snapshot &rows) {
+	const auto *data = session.cooked_scene();
+	const auto &source = draft.scene();
+	if (!data || !session.world() || !source.roles || data->entry.doc != source.entry.doc ||
+			data->entry.revision != source.entry.revision || data->instance != source.instance ||
+			draft.id(nested::root) != data->root || data->nodes.size() != 2) {
+		return false;
+	}
+	const SceneRoles graph{ { data->nodes[0].binding, data->nodes[1].binding }, data->trees, data->sequences };
+	if (!authoring_image_cases::same_roles(graph, *source.roles)) {
+		return false;
+	}
+	for (const auto &node : data->nodes) {
+		const auto member = draft.member(node.id);
+		if (draft.id(node.binding.key) != node.id || !member || member->owner != node.member.owner ||
+				member->placed_root != node.member.placed_root || member->cell != node.member.cell ||
+				member->order != node.member.order) {
+			return false;
+		}
+	}
+	return data->scene == rows && session.world()->snapshot() == rows;
+}
+
+inline bool check_saved_edit(const Exports &exports, const Standalone &fresh, const Standalone &previous) {
+	const auto reopened = decode_authoring(exports.saved, exports.field_limit);
+	if (!reopened || reopened->current().explicit_value(nested::actor_local) != fixture::pose_b.local) {
+		return false;
+	}
+	const auto &draft = reopened->current();
+	Standalone independent;
+	if (!independent.start(draft, nested::root, RuntimeConfig{}) || !at_tick_zero(independent) ||
+			!independent.world() || independent.cooked_scene()) {
+		return false;
+	}
+	const auto rows = independent.world()->snapshot();
+	const auto actor = independent.world()->find(fixture::actor_id);
+	if (rows != fixture::expected_rows(fixture::pose_b) || !independent.world()->alive(actor) ||
+			independent.world()->world_position(actor) != fixture::pose_b.projected ||
+			!matches_reopened(fresh, draft, rows) || matches_reopened(previous, draft, rows) ||
+			!previous.world() || actor.epoch == fresh.world()->find(fixture::actor_id).epoch ||
+			actor.epoch == previous.world()->find(fixture::actor_id).epoch) {
+		return false;
+	}
+	independent.stop();
+	return !independent.world();
+}
+
 inline bool run() {
 	Standalone fresh;
 	Standalone previous;
@@ -123,7 +178,8 @@ inline bool run() {
 				!fresh.start_cooked(exports->edited, RuntimeConfig{}) ||
 				!at_tick_zero(fresh) || fresh.cooked_scene() != exports->edited.get() ||
 				!previous.start_cooked(exports->retained, RuntimeConfig{}) ||
-				!at_tick_zero(previous) || previous.cooked_scene() != exports->retained.get()) {
+				!at_tick_zero(previous) || previous.cooked_scene() != exports->retained.get() ||
+				!check_saved_edit(*exports, fresh, previous)) {
 			return false;
 		}
 	}

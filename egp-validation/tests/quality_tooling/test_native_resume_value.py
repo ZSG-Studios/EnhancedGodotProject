@@ -12,9 +12,9 @@ WORLD = Path(__file__).resolve().parents[3] / "egp-engine/core/egp_world"
 class ResumeValueTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.value, cls.header, cls.transition = (
+        cls.value, cls.header, cls.transition, cls.publisher = (
             compact((WORLD / name).read_text(encoding="utf-8"))
-            for name in ("cell_resume.h", "level_transition.h", "level_transition.cpp")
+            for name in ("cell_resume.h", "level_transition.h", "level_transition.cpp", "authoring_publication.cpp")
         )
 
     def challenge(self, source, verify, *changes):
@@ -172,6 +172,7 @@ class ResumeValueTests(unittest.TestCase):
                 prepared_tick = clock.completed();
                 source_epoch = 0;
                 pending = std::move(candidate);
+                pending_owner = nullptr;
                 return pending->scene.world().epoch();
             """))
 
@@ -181,7 +182,8 @@ class ResumeValueTests(unittest.TestCase):
                        ("controller.groups.size() != saved.groups.size()", "false"),
                        ("std::get_if<LevelResume::Unload>", "std::get_if<LevelResume::Resident>"),
                        ("*restored != saved.world", "false"),
-                       ("pending = std::move(candidate)", "active = std::move(candidate)"))
+                       ("pending = std::move(candidate)", "active = std::move(candidate)"),
+                       ("pending_owner = nullptr;", ""))
 
     def test_only_current_ticket_can_cancel_or_publish(self):
         require_order(self.header, "Ticket prepare_resume(const LevelResume &saved);",
@@ -191,14 +193,25 @@ class ResumeValueTests(unittest.TestCase):
         def check(source):
             self.assertEqual(body(source, "LevelTransition::at_boundary()"),
                              compact("return clock.valid() && clock.begun() == clock.completed();"))
-            self.assertEqual(body(source, "LevelTransition::cancel("), compact("""
-                if (!pending || pending->scene.world().epoch() != ticket) { return false; }
-                pending.reset(); return true;
+            self.assertEqual(body(source, "LevelTransition::prepare("),
+                             compact("return prepare_for(nullptr, draft, std::move(requested), seeds);"))
+            require_order(body(source, "LevelTransition::prepare_for("),
+                          "if (pending || !registry.frozen() || !at_boundary() || requested.empty()) { return 0; }",
+                          "prepared_tick = clock.completed(); source_epoch = active_epoch();",
+                          "pending = std::move(candidate); pending_owner = owner;",
+                          "return pending->scene.world().epoch();")
+            self.assertEqual(body(source, "LevelTransition::cancel("),
+                             compact("return cancel_for(nullptr, ticket);"))
+            self.assertEqual(body(source, "LevelTransition::publish("),
+                             compact("return publish_for(nullptr, ticket);"))
+            self.assertEqual(body(source, "LevelTransition::cancel_for("), compact("""
+                if (!pending || pending_owner != owner || pending->scene.world().epoch() != ticket) { return false; }
+                pending_owner = nullptr; pending.reset(); return true;
             """))
-            self.assertEqual(body(source, "LevelTransition::publish("), compact("""
-                if (!pending || pending->scene.world().epoch() != ticket || !at_boundary() ||
+            self.assertEqual(body(source, "LevelTransition::publish_for("), compact("""
+                if (!pending || pending_owner != owner || pending->scene.world().epoch() != ticket || !at_boundary() ||
                     clock.completed() != prepared_tick || active_epoch() != source_epoch) { return false; }
-                active.swap(pending); pending.reset(); return true;
+                pending_owner = nullptr; active.swap(pending); pending.reset(); return true;
             """))
             for name in ("world", "components", "cells", "instance", "active_epoch"):
                 accessor = body(source, f"LevelTransition::{name}()")
@@ -211,7 +224,46 @@ class ResumeValueTests(unittest.TestCase):
                        ("epoch() != ticket ||", "epoch() == ticket ||"),
                        ("clock.completed() != prepared_tick", "false"),
                        ("active_epoch() != source_epoch", "false"),
-                       ("active ? &active->scene.world()", "pending ? &pending->scene.world()"))
+                       ("active ? &active->scene.world()", "pending ? &pending->scene.world()"),
+                       ("prepare_for(nullptr, draft, std::move(requested), seeds)",
+                        "prepare_for(pending_owner, draft, std::move(requested), seeds)"),
+                       ("pending_owner = owner;", ""),
+                       ("cancel_for(nullptr, ticket)", "cancel_for(pending_owner, ticket)"),
+                       ("publish_for(nullptr, ticket)", "publish_for(pending_owner, ticket)"),
+                       ("pending_owner != owner || pending->scene.world().epoch() != ticket)",
+                        "pending->scene.world().epoch() != ticket)"),
+                       ("pending_owner != owner || pending->scene.world().epoch() != ticket ||",
+                        "pending->scene.world().epoch() != ticket ||"),
+                       ("epoch() != ticket) { return false; }", "epoch() != ticket) { pending.reset(); return false; }"),
+                       ("active_epoch() != source_epoch) { return false; }",
+                        "active_epoch() != source_epoch) { pending.reset(); return false; }"),
+                       ("pending_owner = nullptr; pending.reset();", "pending.reset(); pending_owner = nullptr;"),
+                       ("pending_owner = nullptr; active.swap(pending);", "active.swap(pending); pending_owner = nullptr;"))
+
+    def test_authoring_publisher_uses_its_private_owner_route(self):
+        def check(source):
+            require_order(body(source, "AuthoringPublisher::~AuthoringPublisher()"),
+                          "if (pending.ticket) { (void)destination.cancel_for(this, pending.ticket); }")
+            require_order(body(source, "AuthoringPublisher::prepare("),
+                          "candidate.ticket = destination.prepare_for(this, draft, std::move(cells), seeds);",
+                          "if (candidate.ticket) { pending = candidate; }")
+            require_order(body(source, "AuthoringPublisher::cancel("),
+                          "if (!ticket || pending.ticket != ticket) { return false; }",
+                          "pending = {}; return destination.cancel_for(this, ticket);")
+            require_order(body(source, "AuthoringPublisher::publish("),
+                          "if (!ticket || pending.ticket != ticket) { return false; }",
+                          "if (!current(pending) || !destination.publish_for(this, ticket)) { "
+                          "(void)cancel(ticket); return false; }",
+                          "active = pending; pending = {}; return true;")
+
+        self.challenge(self.publisher, check,
+                       ("destination.cancel_for(this, pending.ticket)", "destination.cancel(pending.ticket)"),
+                       ("destination.prepare_for(this, draft, std::move(cells), seeds)",
+                        "destination.prepare(draft, std::move(cells), seeds)"),
+                       ("destination.cancel_for(this, ticket)", "destination.cancel(ticket)"),
+                       ("destination.publish_for(this, ticket)", "destination.publish(ticket)"),
+                       ("!current(pending) || ", ""),
+                       ("(void)cancel(ticket);", ""))
 
 
 if __name__ == "__main__":

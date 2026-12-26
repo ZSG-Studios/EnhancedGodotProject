@@ -18,6 +18,8 @@ CASES = {
     "edited_resume": ("edited_dormant_generation",),
     "replacement_sibling": ("same_id_sibling_replacement",),
     "persistent_transfer": ("selected_root_replacement",),
+    "player_travel": ("player_role_follows_explicit_mapping",),
+    "transition_owner": ("exclusive_completion",),
 }
 
 
@@ -65,17 +67,31 @@ class NativeReferenceDriverTests(unittest.TestCase):
         if suite == "authoring_publication":
             self.assert_body(source, wrapper, contracts.REFERENCE_PUBLICATION_WRAPPER)
             self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M).count("authoring_epoch_cases.h"), 1)
-        elif suite in {"resume_publication", "edited_resume", "replacement_sibling", "persistent_transfer"}:
+        elif suite in {
+            "resume_publication", "edited_resume", "replacement_sibling", "persistent_transfer", "transition_owner",
+        }:
             self.assert_body(source, wrapper, f"return {namespace}::{CASES[suite][0]}();")
+        elif suite == "player_travel":
+            body = graph.NativeWorldGraphTests().function(source, wrapper)
+            self.assertRegex(
+                body,
+                rf'^\s*if\s*\(\s*!{namespace}::{CASES[suite][0]}\(\)\s*\)\s*\{{\s*'
+                r'std::cerr\s*<<\s*"[^"]*"\s*;\s*return false;\s*\}\s*return true;\s*$',
+            )
         else:
             body = graph.NativeWorldGraphTests().function(source, wrapper)
             names = re.findall(r"\b(\w+)\(\)", body)
             self.assertEqual(names, list(CASES[suite]), "wrapper must dispatch each real fixture case once")
         for case in CASES[suite]:
             case_body = graph.NativeWorldGraphTests().function(source, case)
-            self.assertRegex(case_body, r"\bcheck\s*\(", "fixture case must retain an assertion")
+            if suite == "player_travel":
+                self.assertIn("!transfer.publish(ticket)", case_body)
+                self.assertIn("!live_actor(*arrival, true)", case_body)
+                self.assertIn("return false;", case_body)
+            else:
+                self.assertRegex(case_body, r"\bcheck\s*\(", "fixture case must retain an assertion")
 
-    def test_driver_requires_all_ten_results_in_order(self):
+    def test_driver_requires_all_twelve_results_in_order(self):
         self.assert_driver(graph.source(graph.FIXTURES / "references.cpp"))
 
     def test_driver_rejects_stale_order_and_exception_success(self):
@@ -131,6 +147,8 @@ class NativeReferenceDriverTests(unittest.TestCase):
             ("resume_publication", "edited_resume"),
             ("edited_resume", "replacement_sibling"),
             ("replacement_sibling", "persistent_transfer"),
+            ("persistent_transfer", "player_travel"),
+            ("player_travel", "transition_owner"),
         ):
             calls = re.compile(
                 rf'(?m)^([ \t]*const bool \w+ = run_suite\("{previous}", ::run_{previous}_cases\);\n)'

@@ -8,6 +8,8 @@
 #include "edited_resume_cases.h"
 #include "replacement_sibling_cases.h"
 #include "persistent_transfer_cases.h"
+#include "player_travel_cases.h"
+#include "transition_owner_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -38,10 +40,13 @@ int main() {
 	const bool edited_resume_passed = run_suite("edited_resume", ::run_edited_resume_cases);
 	const bool replacement_sibling_passed = run_suite("replacement_sibling", ::run_replacement_sibling_cases);
 	const bool persistent_transfer_passed = run_suite("persistent_transfer", ::run_persistent_transfer_cases);
+	const bool player_travel_passed = run_suite("player_travel", ::run_player_travel_cases);
+	const bool transition_owner_passed = run_suite("transition_owner", ::run_transition_owner_cases);
 
 	return reference_passed && selection_passed && availability_passed && reselection_passed
 			&& ancestry_passed && publication_passed && resume_publication_passed && edited_resume_passed
 			&& replacement_sibling_passed && persistent_transfer_passed
+			&& player_travel_passed && transition_owner_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

@@ -21,7 +21,7 @@ SUITES["editor_input"] = (
 TRANSITION_SUITES = (
     "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery",
     "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
-    "proposal_lifetime", "cell_move_successor",
+    "proposal_lifetime", "cell_move_successor", "successor_proposal",
 )
 SUITES["transition"] = TRANSITION_SUITES
 SESSION_SUITES = (
@@ -49,7 +49,7 @@ SUITES["references"] = (
     "authoring_reference", "authoring_selection", "authoring_availability",
     "prefab_reselection", "authoring_ancestry", "authoring_publication",
     "resume_publication", "edited_resume",
-    "replacement_sibling", "persistent_transfer",
+    "replacement_sibling", "persistent_transfer", "player_travel", "transition_owner",
 )
 RECORD_SUITES = (
     "authoring_record", "authoring_json_writer", "scene_export",
@@ -61,7 +61,7 @@ SUITES["scene_roles"] = SCENE_ROLE_SUITES
 REFERENCE_LOCALS = (
     "reference", "selection", "availability", "reselection", "ancestry", "publication",
     "resume_publication", "edited_resume",
-    "replacement_sibling", "persistent_transfer",
+    "replacement_sibling", "persistent_transfer", "player_travel", "transition_owner",
 )
 REFERENCE_PUBLICATION_WRAPPER = """
     const bool publication_passed = egp::native_world_test::authoring_publication_cases::publication_provenance();
@@ -860,47 +860,70 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
                     self.assert_aggregate("references", code.replace(include, "", 1))
 
-    def test_references_persistent_transfer_requires_nested_link_outcome(self):
+    def test_references_persistent_transfer_requires_nested_link_and_abandon_outcomes(self):
         transfer = graph.cpp(graph.FIXTURES / "persistent_transfer_cases.h")
-        link = graph.cpp(graph.FIXTURES / "persistent_link_cases.h")
-        self.assertEqual(re.findall(graph.CPP_INCLUDE, transfer, re.M).count("persistent_link_cases.h"), 1)
         self.assert_body(
             transfer, "run_persistent_transfer_cases",
             "return egp::native_world_test::persistent_transfer_cases::selected_root_replacement();",
         )
-        self.assert_body(
-            link, "run_persistent_link_cases",
-            "return egp::native_world_test::persistent_link_cases::required_link_boundary();",
+        nested = (
+            ("persistent_link", "required link boundary", "required_link_boundary"),
+            ("transfer_abandon", "transfer abandonment", "abandon_pending_transfer"),
         )
-        guard = """
-            if (!check(::run_persistent_link_cases(), "required link boundary")) {
-                return false;
-            }
-        """
-        guard_tokens = tokens(guard)
+        guards = [
+            f'\tif (!check(::run_{name}_cases(), "{label}")) {{\n\t\treturn false;\n\t}}'
+            for name, label, _ in nested
+        ]
+        guard_tokens = tokens("\n".join(guards))
 
-        def require_link_guard(source):
+        def require_nested_guards(source):
             body = graph.NativeWorldGraphTests().function(source, "selected_root_replacement")
             before_setup = body.split("TypeRegistry types;", 1)[0]
-            self.assertEqual(tokens(body).count("run_persistent_link_cases"), 1)
+            for name, _, _ in nested:
+                self.assertEqual(tokens(body).count(f"run_{name}_cases"), 1)
             self.assertEqual(tokens(before_setup)[-len(guard_tokens):], guard_tokens)
 
-        require_link_guard(transfer)
-        physical_guard = '\tif (!check(::run_persistent_link_cases(), "required link boundary")) {\n\t\treturn false;\n\t}'
-        self.assertEqual(transfer.count(physical_guard), 1)
-        for broken_guard in (
-            "",
-            'check(::run_persistent_link_cases(), "required link boundary");',
-            physical_guard.replace("return false;", "return true;"),
-        ):
-            with self.subTest(broken_guard=broken_guard):
-                with self.assertRaises(AssertionError):
-                    require_link_guard(transfer.replace(physical_guard, broken_guard, 1))
-
+        require_nested_guards(transfer)
         driver = graph.source(graph.FIXTURES / "references.cpp")
-        extra = 'const bool link_passed = run_suite("persistent_link", ::run_persistent_link_cases);'
-        with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
-            self.assert_aggregate("references", driver.replace("int main() {", f"int main() {{\n\t{extra}", 1))
+        for (name, label, case), guard in zip(nested, guards, strict=True):
+            with self.subTest(helper=name):
+                header = f"{name}_cases.h"
+                self.assertEqual(re.findall(graph.CPP_INCLUDE, transfer, re.M).count(header), 1)
+                fixture = graph.cpp(graph.FIXTURES / header)
+                self.assert_body(fixture, f"run_{name}_cases", f"return egp::native_world_test::{name}_cases::{case}();")
+                self.assertEqual(transfer.count(guard), 1)
+                for broken_guard in (
+                    "",
+                    f'check(::run_{name}_cases(), "{label}");',
+                    guard.replace("return false;", "return true;"),
+                ):
+                    with self.assertRaises(AssertionError):
+                        require_nested_guards(transfer.replace(guard, broken_guard, 1))
+
+                extra = f'const bool nested_passed = run_suite("{name}", ::run_{name}_cases);'
+                with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                    self.assert_aggregate("references", driver.replace("int main() {", f"int main() {{\n\t{extra}", 1))
+
+    def test_references_travel_and_owner_wrappers_propagate_failure(self):
+        for name, expected in (
+            ("player_travel", r"""
+                if (!egp::native_world_test::player_travel_cases::player_role_follows_explicit_mapping()) {
+                    std::cerr << "native_world player travel: explicit sibling transfer or arrival role mismatch\n";
+                    return false;
+                }
+                return true;
+            """),
+            ("transition_owner", "return egp::native_world_test::transition_owner_cases::exclusive_completion();"),
+        ):
+            with self.subTest(suite=name):
+                fixture = graph.cpp(graph.FIXTURES / f"{name}_cases.h")
+                wrapper = f"run_{name}_cases"
+                self.assert_body(fixture, wrapper, expected)
+                signature = f"inline bool {wrapper}()"
+                self.assertEqual(fixture.count(signature), 1)
+                prefix = fixture.split(signature, 1)[0]
+                with self.assertRaises(AssertionError):
+                    self.assert_body(prefix + signature + " { return true; }", wrapper, expected)
 
     def assert_dedicated_lifecycle(self, code):
         code = without_comments(code)
@@ -1171,6 +1194,7 @@ class WorldDriverContractTests(unittest.TestCase):
         for suite, previous, case in (
             ("proposal_lifetime", "cell_save_proposal", "detached_proposal_lifetime"),
             ("cell_move_successor", "proposal_lifetime", "run"),
+            ("successor_proposal", "cell_move_successor", "run"),
         ):
             with self.subTest(suite=suite):
                 wrapper = f"run_{suite}_cases"
@@ -1204,10 +1228,13 @@ class WorldDriverContractTests(unittest.TestCase):
             ("transition", '{ "cell_save_proposal", ::run_cell_save_proposal_cases },'),
             ("transition", '{ "proposal_lifetime", ::run_proposal_lifetime_cases },'),
             ("transition", '{ "cell_move_successor", ::run_cell_move_successor_cases },'),
+            ("transition", '{ "successor_proposal", ::run_successor_proposal_cases },'),
             ("references", 'const bool resume_publication_passed = run_suite("resume_publication", ::run_resume_publication_cases);'),
             ("references", 'const bool edited_resume_passed = run_suite("edited_resume", ::run_edited_resume_cases);'),
             ("references", 'const bool replacement_sibling_passed = run_suite("replacement_sibling", ::run_replacement_sibling_cases);'),
             ("references", 'const bool persistent_transfer_passed = run_suite("persistent_transfer", ::run_persistent_transfer_cases);'),
+            ("references", 'const bool player_travel_passed = run_suite("player_travel", ::run_player_travel_cases);'),
+            ("references", 'const bool transition_owner_passed = run_suite("transition_owner", ::run_transition_owner_cases);'),
             ("mutations", 'const bool structural_passed = run_suite("structural", ::run_structural_cases);'),
             ("mutations", 'const bool scene_role_deletion_passed = run_suite("scene_role_deletion", ::run_scene_role_deletion_cases);'),
             ("observers", 'const bool read_frame_passed = run_suite("read_frame", ::run_read_frame_cases);'),

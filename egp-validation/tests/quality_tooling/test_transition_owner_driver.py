@@ -10,7 +10,7 @@ import test_world_driver_contracts as contracts
 SUITES = (
     "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer",
     "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
-    "proposal_lifetime", "cell_move_successor",
+    "proposal_lifetime", "cell_move_successor", "successor_proposal",
 )
 OWNER_ENTRY = '{ "cell_move_owner", ::run_cell_move_owner_cases },'
 RESUME_ENTRY = '{ "cell_resume", ::run_cell_resume_cases },'
@@ -60,13 +60,14 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ('#include "cell_save_proposal_cases.h"', ""),
         ))
 
-    def test_lifetime_and_successor_are_the_eleventh_and_twelfth_entries(self):
+    def test_lifetime_successor_and_successor_proposal_are_the_last_three_entries(self):
         def entry(label, suite):
             return f'{{ "{label}", ::run_{suite}_cases }},'
 
         for previous, suite in (
             ("cell_save_proposal", "proposal_lifetime"),
             ("proposal_lifetime", "cell_move_successor"),
+            ("cell_move_successor", "successor_proposal"),
         ):
             with self.subTest(suite=suite):
                 before, current = entry(previous, previous), entry(suite, suite)
@@ -105,6 +106,7 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ("cell_save_proposal", "run"),
             ("proposal_lifetime", "detached_proposal_lifetime"),
             ("cell_move_successor", "run"),
+            ("successor_proposal", "run"),
         ):
             with self.subTest(suite=suite):
                 source = graph.cpp(graph.FIXTURES / f"{suite}_cases.h")

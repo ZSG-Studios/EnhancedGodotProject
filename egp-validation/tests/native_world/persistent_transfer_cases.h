@@ -2,6 +2,7 @@
 
 #include "core/egp_world/persistent_transfer.h"
 #include "persistent_link_cases.h"
+#include "transfer_abandon_cases.h"
 #include "persistent_transfer_fixture.h"
 
 #include <iostream>
@@ -20,6 +21,9 @@ inline bool selected_root_replacement() {
 		return ok;
 	};
 	if (!check(::run_persistent_link_cases(), "required link boundary")) {
+		return false;
+	}
+	if (!check(::run_transfer_abandon_cases(), "transfer abandonment")) {
 		return false;
 	}
 	TypeRegistry types;

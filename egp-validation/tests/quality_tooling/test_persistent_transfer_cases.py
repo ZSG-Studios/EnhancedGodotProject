@@ -204,6 +204,50 @@ class PersistentTransferCaseTests(unittest.TestCase):
             ('"required link boundary")) { return false; }', '"required link boundary")) { return true; }'),
         )
 
+    def test_nested_abandonment_result_is_required_after_link(self):
+        include = '#include "transfer_abandon_cases.h"'
+        link_gate = 'if (!check(::run_persistent_link_cases(), "required link boundary")) { return false; }'
+        abandon_gate = 'if (!check(::run_transfer_abandon_cases(), "transfer abandonment")) { return false; }'
+        logging_helper = r"""
+            const auto check = [](bool ok, const char *detail) {
+                if (!ok) {
+                    std::cerr << "native_world persistent transfer: " << detail << '\n';
+                }
+                return ok;
+            };
+        """
+        setup = """
+            TypeRegistry types;
+            FixedStep clock(10, 1);
+            LevelTransition levels(types, clock);
+            auto source = f::make_history(f::Layout::Donor);
+            auto destination = f::make_history(f::Layout::Destination);
+            auto wrong = f::make_history(f::Layout::WrongParent);
+            if (!check(f::register_types(types) && source && destination && wrong, "build three authored histories")) {
+                return false;
+            }
+        """
+
+        def verify(source):
+            self.assertEqual(source.count(compact(include)), 1)
+            selected = body(source, "inline bool selected_root_replacement()")
+            self.assertEqual(selected.count("::run_transfer_abandon_cases()"), 1)
+            prefix = compact(logging_helper + link_gate + abandon_gate + setup)
+            self.assertTrue(selected.startswith(prefix), "transfer prefix must reach both gates and setup")
+
+        self.check_mutations(
+            self.cases, verify,
+            (include, ""),
+            (abandon_gate, ""),
+            (abandon_gate, 'check(::run_transfer_abandon_cases(), "transfer abandonment");'),
+            (abandon_gate, abandon_gate.replace("return false;", "return true;")),
+            (link_gate + abandon_gate, abandon_gate + link_gate),
+            (abandon_gate, abandon_gate + abandon_gate),
+            (logging_helper + link_gate, logging_helper + "return true;" + link_gate),
+            ("TypeRegistry types; FixedStep clock(10, 1);",
+             "TypeRegistry types; return true; FixedStep clock(10, 1);"),
+        )
+
     def test_required_link_refusal_repair_and_scalar_classification(self):
         def verify(source):
             self.assertEqual(body(source, "inline bool run_persistent_link_cases()"), compact(

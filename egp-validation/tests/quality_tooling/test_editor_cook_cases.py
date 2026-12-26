@@ -72,7 +72,8 @@ class EditorCookCasesTests(unittest.TestCase):
                     !fixture::matches_product(*a, fixture::pose_a) || fixture::matches_product(*a, fixture::pose_b)) {
                     return {};
                 }
-                return Exports{ std::move(*a), std::move(*b) };
+            """, """
+                return Exports{ std::move(*a), std::move(*b), std::move(*saved), editor->history().retained_field_limit() };
             """)
 
         self.assert_mutations(
@@ -92,7 +93,7 @@ class EditorCookCasesTests(unittest.TestCase):
              "editor->history().revision()"),
             ("fixture::matches_product(*b, fixture::pose_a) ||", ""),
             ("|| fixture::matches_product(*a, fixture::pose_b)", ""),
-            ("return Exports{ std::move(*a), std::move(*b) };", "return Exports{ std::move(*b), std::move(*a) };"),
+            ("return Exports{ std::move(*a), std::move(*b), std::move(*saved), editor->history().retained_field_limit() };", "return Exports{ std::move(*b), std::move(*a), std::move(*saved), editor->history().retained_field_limit() };"),
         )
 
     def test_independent_pose_oracle_and_full_nested_hit(self):
@@ -164,7 +165,8 @@ class EditorCookCasesTests(unittest.TestCase):
                         !fresh.start_cooked(exports->edited, RuntimeConfig{}) ||
                         !at_tick_zero(fresh) || fresh.cooked_scene() != exports->edited.get() ||
                         !previous.start_cooked(exports->retained, RuntimeConfig{}) ||
-                        !at_tick_zero(previous) || previous.cooked_scene() != exports->retained.get()) { return false; }
+                        !at_tick_zero(previous) || previous.cooked_scene() != exports->retained.get() ||
+                    !check_saved_edit(*exports, fresh, previous)) { return false; }
                 }
                 if (!matches_launch(fresh, fixture::pose_b) || !matches_launch(previous, fixture::pose_a) ||
                     matches_launch(previous, fixture::pose_b) || matches_launch(fresh, fixture::pose_a)) { return false; }
@@ -256,7 +258,8 @@ class EditorCookCasesTests(unittest.TestCase):
                     !fresh.start_cooked(exports->edited, RuntimeConfig{}) ||
                     !at_tick_zero(fresh) || fresh.cooked_scene() != exports->edited.get() ||
                     !previous.start_cooked(exports->retained, RuntimeConfig{}) ||
-                    !at_tick_zero(previous) || previous.cooked_scene() != exports->retained.get()) { return false; }
+                    !at_tick_zero(previous) || previous.cooked_scene() != exports->retained.get() ||
+                    !check_saved_edit(*exports, fresh, previous)) { return false; }
             """)
             self.assertNotIn(".advance(", run)
 
@@ -272,6 +275,119 @@ class EditorCookCasesTests(unittest.TestCase):
             ("!outcome->outstanding &&", ""),
             ("&& !outcome->remainder", ""),
             ("!at_tick_zero(fresh) ||", "!fresh.advance(10) || !at_tick_zero(fresh) ||"),
+        )
+
+    def test_saved_b_reopens_into_independent_generic_start_and_rejects_a(self):
+        def check(source):
+            require_order(body(source, CAPTURE), """
+                auto b = pick_and_cook_entry(*editor, frame_b, ray_b, entry_b);
+            """, """
+                auto saved = encode_authoring(editor->history());
+                if (!saved || saved->version != 2) { return {}; }
+                return Exports{ std::move(*a), std::move(*b), std::move(*saved), editor->history().retained_field_limit() };
+            """)
+            self.assertEqual(body(source, "inline bool check_saved_edit("), compact("""
+                const auto reopened = decode_authoring(exports.saved, exports.field_limit);
+                if (!reopened || reopened->current().explicit_value(nested::actor_local) != fixture::pose_b.local) {
+                    return false;
+                }
+                const auto &draft = reopened->current();
+                Standalone independent;
+                if (!independent.start(draft, nested::root, RuntimeConfig{}) || !at_tick_zero(independent) ||
+                    !independent.world() || independent.cooked_scene()) {
+                    return false;
+                }
+                const auto rows = independent.world()->snapshot();
+                const auto actor = independent.world()->find(fixture::actor_id);
+                if (rows != fixture::expected_rows(fixture::pose_b) || !independent.world()->alive(actor) ||
+                    independent.world()->world_position(actor) != fixture::pose_b.projected ||
+                    !matches_reopened(fresh, draft, rows) || matches_reopened(previous, draft, rows) ||
+                    !previous.world() || actor.epoch == fresh.world()->find(fixture::actor_id).epoch ||
+                    actor.epoch == previous.world()->find(fixture::actor_id).epoch) {
+                    return false;
+                }
+                independent.stop();
+                return !independent.world();
+            """))
+            require_order(body(source, "inline bool run()"),
+                          "!check_saved_edit(*exports, fresh, previous)) { return false; } }",
+                          "!matches_launch(fresh, fixture::pose_b) || !matches_launch(previous, fixture::pose_a)")
+
+        self.assert_mutations(
+            CASES, check,
+            ("encode_authoring(editor->history())", "nested::author()"),
+            ("!saved || saved->version != 2", "!saved"),
+            ("std::move(*saved), editor->history().retained_field_limit()", "AuthoringImage{}, 0"),
+            ("decode_authoring(exports.saved, exports.field_limit)", "decode_authoring(exports.saved)"),
+            ("reopened->current().explicit_value(nested::actor_local) != fixture::pose_b.local", "false"),
+            ("!independent.start(draft, nested::root, RuntimeConfig{}) ||",
+             "!independent.start_cooked(exports.edited, RuntimeConfig{}) ||"),
+            ("!at_tick_zero(independent) ||", ""),
+            ("|| independent.cooked_scene()", ""),
+            ("const auto rows = independent.world()->snapshot();", "const auto rows = exports.edited.get()->scene;"),
+            ("rows != fixture::expected_rows(fixture::pose_b) ||", ""),
+            ("independent.world()->world_position(actor) != fixture::pose_b.projected ||", ""),
+            ("!matches_reopened(fresh, draft, rows) ||", ""),
+            ("matches_reopened(previous, draft, rows) ||", ""),
+            ("!matches_reopened(fresh, draft, rows) || matches_reopened(previous, draft, rows)",
+             "!matches_reopened(previous, draft, rows) || matches_reopened(fresh, draft, rows)"),
+            ("actor.epoch == fresh.world()->find(fixture::actor_id).epoch ||", ""),
+            ("actor.epoch == previous.world()->find(fixture::actor_id).epoch", "false"),
+            ("independent.stop();", ""),
+            ("!check_saved_edit(*exports, fresh, previous)) { return false; }",
+             "!check_saved_edit(*exports, fresh, previous)) { return true; }"),
+        )
+
+    def test_reopened_graph_checks_roles_separately_from_equal_rows(self):
+        def check(source):
+            self.assertEqual(body(source, "inline bool matches_reopened("), compact("""
+                const auto *data = session.cooked_scene();
+                const auto &source = draft.scene();
+                if (!data || !session.world() || !source.roles || data->entry.doc != source.entry.doc ||
+                    data->entry.revision != source.entry.revision || data->instance != source.instance ||
+                    draft.id(nested::root) != data->root || data->nodes.size() != 2) {
+                    return false;
+                }
+                const SceneRoles graph{ { data->nodes[0].binding, data->nodes[1].binding }, data->trees, data->sequences };
+                if (!authoring_image_cases::same_roles(graph, *source.roles)) { return false; }
+                for (const auto &node : data->nodes) {
+                    const auto member = draft.member(node.id);
+                    if (draft.id(node.binding.key) != node.id || !member || member->owner != node.member.owner ||
+                        member->placed_root != node.member.placed_root || member->cell != node.member.cell ||
+                        member->order != node.member.order) { return false; }
+                }
+                return data->scene == rows && session.world()->snapshot() == rows;
+            """))
+
+        self.assert_mutations(
+            CASES, check,
+            ("data->entry.revision != source.entry.revision ||", ""),
+            ("data->instance != source.instance ||", ""),
+            ("draft.id(nested::root) != data->root ||", ""),
+            ("{ data->nodes[0].binding, data->nodes[1].binding }", "{ data->nodes[1].binding, data->nodes[0].binding }"),
+            ("const SceneRoles graph{ { data->nodes[0].binding, data->nodes[1].binding }, data->trees, data->sequences };",
+             "SceneRoles graph{ { data->nodes[0].binding, data->nodes[1].binding }, data->trees, data->sequences };"
+             'graph.trees.front().root_task = SceneSequenceId{ "shared" };'),
+            ("!authoring_image_cases::same_roles(graph, *source.roles)", "data->scene != rows"),
+            ("draft.id(node.binding.key) != node.id ||", ""),
+            ("member->owner != node.member.owner ||", ""),
+            ("member->placed_root != node.member.placed_root ||", ""),
+            ("member->cell != node.member.cell ||", ""),
+            ("|| member->order != node.member.order", ""),
+            ("data->scene == rows && session.world()->snapshot() == rows", "session.world()->snapshot() == rows"),
+        )
+
+        def check_role_links(source):
+            require_order(body(source, "inline bool same_roles("),
+                          "x.role != y.role || x.behavior_tree != y.behavior_tree) { return false; }",
+                          "x.root_task != y.root_task || x.child_ids != y.child_ids || x.override_names != y.override_names",
+                          "x.identity != y.identity || x.child_ids != y.child_ids || x.override_names != y.override_names")
+
+        self.assert_mutations(
+            NATIVE / "authoring_image_cases.h", check_role_links,
+            ("|| x.behavior_tree != y.behavior_tree", ""),
+            ("x.root_task != y.root_task ||", ""),
+            ("x.identity != y.identity || x.child_ids != y.child_ids", "x.identity != y.identity"),
         )
 
     def test_exported_wrapper_calls_editor_suite_and_propagates_failure(self):

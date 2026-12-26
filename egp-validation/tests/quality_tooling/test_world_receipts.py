@@ -529,6 +529,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("root", "egp-validation/tests/native_world/cell_save_proposal_cases.h"),
         ("root", "egp-validation/tests/native_world/proposal_lifetime_cases.h"),
         ("root", "egp-validation/tests/native_world/cell_move_successor_cases.h"),
+        ("root", "egp-validation/tests/native_world/successor_proposal_cases.h"),
     )
     DISCARD_HEADERS = (
         ("world", "documents.h"),
@@ -566,7 +567,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             "cell_cases", "prefab_reselection_cases", "authoring_ancestry_cases",
             "authoring_publication_cases", "resume_publication_cases", "edited_resume_cases",
             "replacement_sibling_cases", "persistent_transfer_fixture", "persistent_transfer_cases",
-            "persistent_link_cases", "authoring_epoch_cases", "prefab_inspector_cases",
+            "persistent_link_cases", "transfer_abandon_cases", "player_travel_cases", "transition_owner_cases",
+            "authoring_epoch_cases", "prefab_inspector_cases",
             "prefab_definition_cases", "scene_role_record_cases", "authoring_image_cases",
             "authoring_snapshot_cases", "document_migration_cases",
         )),
@@ -608,7 +610,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                   if source != "transition.cpp") + ("cell_move",),
             ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer",
              "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
-             "proposal_lifetime", "cell_move_successor"),
+             "proposal_lifetime", "cell_move_successor", "successor_proposal"),
             (),
         ),
         "editor_input": (
@@ -729,6 +731,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "authoring_reference", "authoring_selection", "authoring_availability",
                 "prefab_reselection", "authoring_ancestry", "authoring_publication",
                 "resume_publication", "edited_resume", "replacement_sibling", "persistent_transfer",
+                "player_travel", "transition_owner",
             ),
             ("world", "scheduler"),
         ),
@@ -1303,6 +1306,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         driver = self.read(self.driver("references"))
         stale = driver
         for suite, binding in (
+            ("player_travel", "player_travel_passed"),
+            ("transition_owner", "transition_owner_passed"),
             ("replacement_sibling", "replacement_sibling_passed"),
             ("persistent_transfer", "persistent_transfer_passed"),
             ("resume_publication", "resume_publication_passed"),
@@ -1319,39 +1324,45 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             for entry in (call, operand):
                 with self.subTest(entry=entry), self.assertRaises(AssertionError):
                     self.assert_markers("references", driver.replace(entry, "", 1))
-            if suite in {"persistent_transfer", "edited_resume", "authoring_publication"}:
+            if suite in {"transition_owner", "persistent_transfer", "edited_resume", "authoring_publication"}:
                 with self.subTest(removed_through=suite), self.assertRaises(AssertionError):
                     self.assert_markers("references", stale)
 
-    def assert_references_persistent_link(self, fixture):
-        self.assertEqual(fixture.count('#include "persistent_link_cases.h"'), 1)
-        self.assertEqual(fixture.count("::run_persistent_link_cases()"), 1)
-        self.assertRegex(
-            fixture,
-            r'if \(!check\(::run_persistent_link_cases\(\), "required link boundary"\)\) \{\s*return false;\s*\}',
-        )
+    def assert_references_nested_transfer_results(self, fixture):
+        for suite, diagnostic in (
+            ("persistent_link", "required link boundary"),
+            ("transfer_abandon", "transfer abandonment"),
+        ):
+            call = f"::run_{suite}_cases()"
+            self.assertEqual(fixture.count(f'#include "{suite}_cases.h"'), 1)
+            self.assertEqual(fixture.count(call), 1)
+            condition = re.escape(f'if (!check({call}, "{diagnostic}")) {{')
+            self.assertRegex(fixture, rf'{condition}\s*return false;\s*\}}')
         self.assertRegex(
             fixture,
             r'inline bool run_persistent_transfer_cases\(\) \{\s*return '
             r'egp::native_world_test::persistent_transfer_cases::selected_root_replacement\(\);\s*\}',
         )
 
-    def test_references_requires_nested_persistent_link_result(self):
+    def test_references_requires_nested_link_and_abandonment_results(self):
         fixture = self.read(f"{self.FIXTURES}persistent_transfer_cases.h")
-        link_fixture = self.read(f"{self.FIXTURES}persistent_link_cases.h")
-        self.assertEqual(re.findall(r"(?m)^inline bool (run_[a-z_]+_cases)\(\)\s*\{", link_fixture),
-                         ["run_persistent_link_cases"])
-        self.assert_references_persistent_link(fixture)
-        for old, replacement in (
-            ('#include "persistent_link_cases.h"', ""),
-            ("::run_persistent_link_cases()", "true"),
-            ('if (!check(::run_persistent_link_cases()', 'if (check(::run_persistent_link_cases()'),
-            ("return egp::native_world_test::persistent_transfer_cases::selected_root_replacement();",
-             "return true;"),
-        ):
-            self.assertEqual(fixture.count(old), 1)
-            with self.subTest(removed=old), self.assertRaises(AssertionError):
-                self.assert_references_persistent_link(fixture.replace(old, replacement, 1))
+        self.assert_references_nested_transfer_results(fixture)
+        for suite in ("persistent_link", "transfer_abandon"):
+            header = self.read(f"{self.FIXTURES}{suite}_cases.h")
+            self.assertEqual(re.findall(r"(?m)^inline bool (run_[a-z_]+_cases)\(\)\s*\{", header),
+                             [f"run_{suite}_cases"])
+            for old, replacement in (
+                (f'#include "{suite}_cases.h"', ""),
+                (f"::run_{suite}_cases()", "true"),
+                (f"if (!check(::run_{suite}_cases()", f"if (check(::run_{suite}_cases()"),
+            ):
+                self.assertEqual(fixture.count(old), 1)
+                with self.subTest(removed=old), self.assertRaises(AssertionError):
+                    self.assert_references_nested_transfer_results(fixture.replace(old, replacement, 1))
+        returned = "return egp::native_world_test::persistent_transfer_cases::selected_root_replacement();"
+        self.assertEqual(fixture.count(returned), 1)
+        with self.assertRaises(AssertionError):
+            self.assert_references_nested_transfer_results(fixture.replace(returned, "return true;", 1))
 
     def test_tags_and_prefab_reject_unrelated_target_inputs(self):
         for suffix, unrelated in (("tags", "observers"), ("prefab", "authoring_storage")):
@@ -1632,6 +1643,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("transition",
              '{ "cell_move_successor", ::run_cell_move_successor_cases },',
              " && passed"),
+            ("transition",
+             '{ "successor_proposal", ::run_successor_proposal_cases },',
+             " && passed"),
         ):
             driver = self.read(self.driver(target))
             for fragment in (entry, required_result):
@@ -1674,8 +1688,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         for target, suites in (
             ("transition", ("cell_move_owner", "cell_save_proposal")),
             ("transition", ("proposal_lifetime", "cell_move_successor")),
+            ("transition", ("cell_move_successor", "successor_proposal")),
             ("references", ("resume_publication", "edited_resume")),
             ("references", ("replacement_sibling", "persistent_transfer")),
+            ("references", ("player_travel", "transition_owner")),
         ):
             driver = self.read(self.driver(target))
             if target in self.TABLE_DRIVERS:

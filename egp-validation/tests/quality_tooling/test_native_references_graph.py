@@ -11,7 +11,7 @@ TARGET = "egp-world-references"
 SUITES = (
     "authoring_reference authoring_selection authoring_availability prefab_reselection "
     "authoring_ancestry authoring_publication resume_publication edited_resume "
-    "replacement_sibling persistent_transfer"
+    "replacement_sibling persistent_transfer player_travel transition_owner"
 )
 DIRECT_UNITS = (
     "documents document_history scene_operations inspector prefab_edits prefab_inspector "
@@ -27,6 +27,7 @@ EPOCH_HEADER = "authoring_epoch_cases.h"
 TRANSFER_UNIT = world_graph.WORLD / "persistent_transfer.cpp"
 TRANSFER_HELPER = world_graph.FIXTURES / "persistent_transfer_fixture.h"
 LINK_HELPER_HEADER = "persistent_link_cases.h"
+ABANDON_HELPER_HEADER = "transfer_abandon_cases.h"
 TRAILING_HEADERS = (
     EPOCH_HEADER, "prefab_inspector_cases.h", "prefab_definition_cases.h",
     "scene_role_record_cases.h", "authoring_image_cases.h", "authoring_snapshot_cases.h",
@@ -50,7 +51,7 @@ class NativeReferencesGraphTests(unittest.TestCase):
         with patch.object(world_graph, "cpp", side_effect=lambda path: code if path == DRIVER else read_cpp(path)):
             self.graph.driver(DRIVER, SUITES)
 
-    def test_driver_requires_ten_suites_in_order(self):
+    def test_driver_requires_twelve_suites_in_order(self):
         driver = world_graph.cpp(DRIVER)
         self.assert_driver_contract(driver)
         wrapper = self.graph.function(driver, "run_suite")
@@ -94,7 +95,8 @@ class NativeReferencesGraphTests(unittest.TestCase):
         fixture_names = [f"{name}_cases.h" for name in SUITES.split()]
         fixture_names.insert(3, "cell_cases.h")
         fixture_names.insert(fixture_names.index("persistent_transfer_cases.h"), TRANSFER_HELPER.name)
-        fixture_names.insert(fixture_names.index("persistent_transfer_cases.h") + 1, LINK_HELPER_HEADER)
+        transfer_end = fixture_names.index("persistent_transfer_cases.h") + 1
+        fixture_names[transfer_end:transfer_end] = [LINK_HELPER_HEADER, ABANDON_HELPER_HEADER]
         fixtures = [world_graph.FIXTURES / name for name in (*fixture_names, *TRAILING_HEADERS)]
         headers.extend(fixtures)
         self.assertEqual(self.graph.entries(body, "add_files", sources), sources)
@@ -120,7 +122,7 @@ class NativeReferencesGraphTests(unittest.TestCase):
     def test_historical_drivers_and_old_graph_rejected(self):
         driver = world_graph.cpp(DRIVER)
         body = self.graph.targets("references", [TARGET])[TARGET]
-        for kept in (4, 6, 8, 9):
+        for kept in (4, 6, 8, 9, 10, 11):
             old_driver = driver
             for suite in SUITES.split()[kept:]:
                 header = f'#include "{suite}_cases.h"\n'
@@ -164,21 +166,25 @@ class NativeReferencesGraphTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.assert_driver_contract(driver.replace(adjacent, f"{edited}\n{resume}", 1))
 
-    def test_replacement_and_transfer_dispatches_are_independently_required(self):
+    def test_transfer_and_travel_dispatches_are_independently_required(self):
         driver = world_graph.cpp(DRIVER)
-        sibling, transfer = (
-            next(line for line in driver.splitlines() if f'run_suite("{suite}",' in line)
-            for suite in ("replacement_sibling", "persistent_transfer")
-        )
-        adjacent = f"{sibling}\n{transfer}"
-        self.assertIn(adjacent, driver)
-        for line in (sibling, transfer):
-            result = line.split()[2]
-            for old, new in ((line, ""), (line, f"{line}\n{line}"), (f"&& {result}", "")):
-                with self.subTest(result=result, omitted=old), self.assertRaises(AssertionError):
-                    self.assert_driver_contract(driver.replace(old, new, 1))
-        with self.assertRaises(AssertionError):
-            self.assert_driver_contract(driver.replace(adjacent, f"{transfer}\n{sibling}", 1))
+        for earlier, later in (
+            ("replacement_sibling", "persistent_transfer"),
+            ("player_travel", "transition_owner"),
+        ):
+            first, second = (
+                next(line for line in driver.splitlines() if f'run_suite("{suite}",' in line)
+                for suite in (earlier, later)
+            )
+            adjacent = f"{first}\n{second}"
+            self.assertIn(adjacent, driver)
+            for line in (first, second):
+                result = line.split()[2]
+                for old, new in ((line, ""), (line, f"{line}\n{line}"), (f"&& {result}", "")):
+                    with self.subTest(result=result, original=old, replacement=new), self.assertRaises(AssertionError):
+                        self.assert_driver_contract(driver.replace(old, new, 1))
+            with self.subTest(order=(later, earlier)), self.assertRaises(AssertionError):
+                self.assert_driver_contract(driver.replace(adjacent, f"{second}\n{first}", 1))
 
     def test_missing_resolver_cross_target_and_duplicate_provider_rejected(self):
         body = self.graph.targets("references", [TARGET])[TARGET]
@@ -200,6 +206,9 @@ class NativeReferencesGraphTests(unittest.TestCase):
             ("omitted transfer wrapper", transfer_header, ""),
             ("omitted transfer helper", f'path.join(fixtures, "{TRANSFER_HELPER.name}"),', ""),
             ("omitted persistent link helper", f'path.join(fixtures, "{LINK_HELPER_HEADER}"),', ""),
+            ("omitted abandon helper", f'path.join(fixtures, "{ABANDON_HELPER_HEADER}"),', ""),
+            ("omitted travel wrapper", 'path.join(fixtures, "player_travel_cases.h"),', ""),
+            ("omitted transition owner wrapper", 'path.join(fixtures, "transition_owner_cases.h"),', ""),
             ("duplicated transfer provider", transfer, f"{transfer}\n        {transfer}"),
             ("cross-target dependency", dependency, dependency + '\n    add_deps("egp-world-authoring-edits")'),
             ("duplicated provider", provider, f"{provider}\n        {provider}"),
