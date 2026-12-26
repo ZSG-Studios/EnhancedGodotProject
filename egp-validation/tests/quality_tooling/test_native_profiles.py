@@ -207,7 +207,7 @@ class NativeProfileSourceTests(unittest.TestCase):
         root = read(ROOT / "xmake.lua")
         profiles = root_selector_body(root, "EGP_NATIVE_PROFILES_ONLY")
         world = root_selector_body(root, "EGP_NATIVE_WORLD_ONLY")
-        self.assertEqual(re.findall(r'includes\("([^"]+)"\)', profiles), ["egp-tools/xmake/native_profiles.lua"])
+        self.assertEqual(re.findall(r'includes\("([^"]+)"\)', profiles), ["egp-tools/xmake/native_profiles.lua", "egp-tools/xmake/native_product_plan.lua"])
         self.assertNotIn("native_profiles.lua", world)
         self.assertRegex(profiles, r'if os.getenv\("EGP_NATIVE_WORLD_ONLY"\) == "1" then\s*'
                          r'raise\("Select one isolated graph"\)\s*end\s*includes\(')

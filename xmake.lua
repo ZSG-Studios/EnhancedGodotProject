@@ -17,6 +17,7 @@ if os.getenv("EGP_NATIVE_PROFILES_ONLY") == "1" then
         raise("Select one isolated graph")
     end
     includes("egp-tools/xmake/native_profiles.lua")
+    includes("egp-tools/xmake/native_product_plan.lua")
     return
 end
 
