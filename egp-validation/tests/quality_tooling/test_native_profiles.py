@@ -227,7 +227,7 @@ class NativeProfileSourceTests(unittest.TestCase):
         self.assertEqual(re.findall(r'"([^"]+)"', re.search(r"set_values\(([^)]*)\)", options["egp_engine_target"])[1]),
                          ["modules_only", "editor", "template_debug", "template_release"])
         self.assertIn('set_default("plan")', options["egp_core_action"])
-        self.assertIn('set_values("plan", "generate")', options["egp_core_action"])
+        self.assertIn('set_values("plan", "generate", "full")', options["egp_core_action"])
         self.assertRegex(bridge, r'assert\(not generate or \(comparison and comparison ~= "modules_only"\),')
         self.assertIn('assert(name == "native_" .. comparison, "Mismatched comparison profile")', bridge)
 
@@ -243,15 +243,19 @@ class NativeProfileSourceTests(unittest.TestCase):
         bridge = read(ROOT / "egp-tools/xmake/native_profiles.lua")
         script = re.search(r"local core_action = \[\[\n(.*?)\n\]\]", bridge, re.S)[1]
         branch = next(node for node in ast.parse(script).body if isinstance(node, ast.If))
-        self.assertEqual(ast.unparse(branch.test), "sys.argv[6] == 'generate'")
-        generate_body = [ast.unparse(node) for node in branch.body]
+        self.assertEqual(ast.unparse(branch.test), "sys.argv[6] in ('generate', 'full')")
         plan_body = [ast.unparse(node) for node in branch.orelse]
-        self.assertEqual(generate_body[:2], ["from native_core_inputs import generate",
-                                            "receipt = generate(engine, output, selection, commit, inventory)"])
+        self.assertEqual(ast.unparse(branch.body[0]), "from native_core_inputs import generate")
+        full = branch.body[1]
+        self.assertEqual(ast.unparse(full.test), "sys.argv[6] == 'full'")
+        self.assertEqual([ast.unparse(node) for node in full.body],
+                         ["receipt = generate(engine, output, selection, commit, inventory, full=True)"])
+        self.assertEqual([ast.unparse(node) for node in full.orelse],
+                         ["receipt = generate(engine, output, selection, commit, inventory)"])
         self.assertEqual(plan_body, ["from native_core_inputs import plan",
                                     '_, _, receipt = plan(engine, output, selection, commit, inventory)',
                                     "print(json.dumps(receipt, sort_keys=True))"])
-        self.assertEqual([ast.unparse(node.test) for node in branch.body if isinstance(node, ast.If)], [
+        self.assertEqual([ast.unparse(node.test) for node in branch.body[2:] if isinstance(node, ast.If)], [
             "not receipt['produced_outputs'] or bool(receipt['missing_outputs']) != bool(receipt['deferred_jobs'])",
             "receipt != json.loads((output / 'core-generation.json').read_text(encoding='utf-8'))",
         ])
@@ -304,6 +308,76 @@ class NativeProfileSourceTests(unittest.TestCase):
                          r'receipt.source_manifest_status ~= "listed_inputs_present"\) then\s*'
                          r'receipt.status = "partial"')
         self.assertNotRegex(bridge, r'receipt\.(?:enabled|product_enabled|startup_verified)\s*=\s*true')
+
+    def test_full_and_wayland_option_matrix(self):
+        bridge = read(ROOT / "egp-tools/xmake/native_profiles.lua")
+        header = bridge[:bridge.index("local layout =")]
+        for guard in (
+            'local action = get_config("egp_core_action") or "plan"',
+            'local generate = action == "generate" or action == "full"',
+            'assert(action == "plan" or generate, "Unknown core action")',
+            'assert(not generate or (comparison and comparison ~= "modules_only"),',
+            'assert(name == "native_" .. comparison, "Mismatched comparison profile")',
+            'local wayland_action = get_config("egp_wayland_action") or "skip"',
+            'assert(wayland_action == "skip" or wayland_action == "generate", "Unknown Wayland action")',
+            'assert(wayland_action == "skip" or plat == "linux",',
+        ):
+            self.assertIn(guard, header)
+        self.assertRegex(bridge, r'option\("egp_wayland_action"\)[\s\S]*?set_default\("skip"\)\s*'
+                         r'set_values\("skip", "generate"\)\s*option_end\(\)')
+        self.assertIn('if action == "full" then receipt.core_action = action end', bridge)
+        self.assertIn('assert(output and path.is_absolute(output),', bridge)
+        self.assertIn('assert(python and path.is_absolute(python) and os.isfile(python),', bridge)
+        cases = (
+            ("linux", "native_editor", "debug", None, None, None, "modules_only"),
+            ("linux", "native_editor", "debug", None, None, "generate", "modules_only+wayland"),
+            ("linux", "native_editor", "debug", "editor", None, "generate", "plan+wayland"),
+            ("windows", "native_editor", "release", "editor", "full", None, "full"),
+            ("linux", "native_template_debug", "debug", "template_debug", "full", "generate", "full+wayland"),
+            ("linux", "native_template_release", "release", "template_release", "generate", "generate", "generate+wayland"),
+            ("windows", "native_template_release", "release", "template_release", "generate", "generate", "reject"),
+            ("linux", "native_template_debug", "release", "template_debug", "full", None, "reject"),
+            ("linux", "native_template_release", "release", "editor", "full", None, "reject"),
+            ("linux", "native_editor", "debug", None, "full", None, "reject"),
+            ("linux", "native_editor", "debug", "modules_only", "generate", None, "reject"),
+            ("linux", "native_editor", "debug", "editor", "generate-full", None, "reject"),
+            ("linux", "native_editor", "debug", "editor", "plan", "auto", "reject"),
+            ("linux", None, "debug", "editor", "full", None, "reject"),
+            ("macos", "native_editor", "debug", "editor", "full", None, "reject"),
+        )
+        for platform, name, mode, comparison, action, wayland, expected in cases:
+            with self.subTest(case=(platform, name, mode, comparison, action, wayland)):
+                action = action or "plan"
+                wayland = wayland or "skip"
+                core = comparison not in (None, "modules_only")
+                valid = (
+                    platform in ("windows", "linux") and mode in ("debug", "release")
+                    and name in ("native_editor", f"native_template_{mode}")
+                    and action in ("plan", "generate", "full") and (core or action == "plan")
+                    and (not core or name == f"native_{comparison}")
+                    and (wayland == "skip" or (wayland == "generate" and platform == "linux"))
+                )
+                result = (action if core else "modules_only") + ("+wayland" if wayland == "generate" else "")
+                self.assertEqual(result if valid else "reject", expected)
+
+    def test_wayland_dispatch_uses_shared_spec_and_requires_verified_output(self):
+        bridge = read(ROOT / "egp-tools/xmake/native_profiles.lua")
+        start = bridge.index('if wayland_action == "generate" then')
+        end = bridge.index('if comparison and comparison ~= "modules_only" then', start)
+        branch = bridge[start:end]
+        self.assertEqual(bridge.count("wayland.generate(python, output, spec)"), 1)
+        self.assertLess(branch.index('receipt.stage = "wayland_generation"'),
+                        branch.index('assert(os.isfile(path.join(helpers, "native_wayland_inputs.lua"))'))
+        self.assertLess(branch.index("spec = describe_platform()"), branch.index("wayland.generate("))
+        self.assertIn("spec = spec or describe_platform()", bridge[end:])
+        self.assertIn("bridge.describe(engine, selection, spec, output, core)", bridge[end:])
+        self.assertRegex(branch, r'protocol.enabled == false and protocol.product_enabled == false\s+'
+                         r'and protocol.startup_verified == false')
+        self.assertIn("source_count > 0 and header_count == source_count and source_count == #spec.generated_sources",
+                      branch)
+        self.assertIn("receipt_sha256 = hash.sha256(protocol.receipt):lower()", branch)
+        self.assertLess(branch.index('"Incomplete Wayland output counts"'), branch.index("receipt.wayland = {"))
+        self.assertNotRegex(branch, r'(?:enabled|product_enabled|startup_verified)\s*=\s*true')
 
     def test_nested_guard_cannot_replace_world_selector(self):
         nested_only = (

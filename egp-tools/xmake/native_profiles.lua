@@ -14,9 +14,15 @@ option("egp_engine_target")
 option_end()
 option("egp_core_action")
     set_showmenu(true)
-    set_description("Plan core inputs or generate and verify the supported subset in the isolated profile directory")
+    set_description("Plan core inputs, generate the base subset, or request full compression and shader generation")
     set_default("plan")
-    set_values("plan", "generate")
+    set_values("plan", "generate", "full")
+option_end()
+option("egp_wayland_action")
+    set_showmenu(true)
+    set_description("Generate and verify Wayland protocol files in the isolated Linux profile directory")
+    set_default("skip")
+    set_values("skip", "generate")
 option_end()
 option("egp_profile_output")
     set_showmenu(true)
@@ -36,9 +42,12 @@ engine, output, inventory = map(Path, sys.argv[1:4])
 sys.path.insert(0, str(engine / "xmake"))
 selection = json.loads((output / "selection.json").read_text(encoding="utf-8"))
 commit = dict(git_hash=sys.argv[4], git_timestamp=int(sys.argv[5]))
-if sys.argv[6] == "generate":
+if sys.argv[6] in ("generate", "full"):
     from native_core_inputs import generate
-    receipt = generate(engine, output, selection, commit, inventory)
+    if sys.argv[6] == "full":
+        receipt = generate(engine, output, selection, commit, inventory, full=True)
+    else:
+        receipt = generate(engine, output, selection, commit, inventory)
     if not receipt["produced_outputs"] or bool(receipt["missing_outputs"]) != bool(receipt["deferred_jobs"]):
         raise ValueError("inconsistent core generation or deferral record")
     if receipt != json.loads((output / "core-generation.json").read_text(encoding="utf-8")):
@@ -63,13 +72,18 @@ target("egp-native-profiles")
 
         local comparison = get_config("egp_engine_target")
         local action = get_config("egp_core_action") or "plan"
-        local generate = action == "generate"
+        local generate = action == "generate" or action == "full"
         assert(action == "plan" or generate, "Unknown core action")
         assert(not generate or (comparison and comparison ~= "modules_only"),
             "Core generation requires a matching --egp_engine_target")
         if comparison and comparison ~= "modules_only" then
             assert(name == "native_" .. comparison, "Mismatched comparison profile")
         end
+
+        local wayland_action = get_config("egp_wayland_action") or "skip"
+        assert(wayland_action == "skip" or wayland_action == "generate", "Unknown Wayland action")
+        assert(wayland_action == "skip" or plat == "linux",
+            "Wayland generation requires the native Linux profile")
 
         local layout = import("layout", {rootdir = path.join(workspace, "egp-tools/xmake")})
         local root = layout.generated_root(workspace)
@@ -82,6 +96,10 @@ target("egp-native-profiles")
         local status = path.join(output, "status.json")
         local receipt = {schema = 1, name = name, mode = mode, platform = plat, arch = arch,
             enabled = false, product_enabled = false, status = "incomplete", stage = "inputs"}
+        -- Record intent before any work. Module-only requests have no core action.
+        if action == "plan" and comparison and comparison ~= "modules_only" then receipt.core_action = action end
+        if action == "generate" then receipt.core_action = action end
+        if action == "full" then receipt.core_action = action end
         os.mkdir(output)
         json.savefile(status, receipt)
         local failure
@@ -139,6 +157,36 @@ target("egp-native-profiles")
                 assert(io.readfile(file) == files[relative], "Profile output mismatch: " .. relative)
             end
 
+            local function describe_platform()
+                local platform = import("spec", {rootdir = path.join(workspace, "egp-tools/xmake/platforms")})
+                return platform.describe(plat, arch, engine, output,
+                    {workspace = workspace, input_root = engine, graphics = "vulkan"})
+            end
+
+            local spec
+            if wayland_action == "generate" then
+                receipt.stage = "wayland_generation"
+                json.savefile(status, receipt)
+                assert(os.isfile(path.join(helpers, "native_wayland_inputs.lua")), "Missing native Wayland helper")
+                spec = describe_platform()
+                local wayland = import("native_wayland_inputs", {rootdir = helpers})
+                local protocol = wayland.generate(python, output, spec)
+                assert(protocol.enabled == false and protocol.product_enabled == false
+                    and protocol.startup_verified == false, "Expected disabled Wayland output")
+                local header_count, source_count = #protocol.headers, #protocol.sources
+                assert(source_count > 0 and header_count == source_count and source_count == #spec.generated_sources,
+                    "Incomplete Wayland output counts")
+                receipt.wayland = {
+                    status = "generated",
+                    receipt = path.relative(protocol.receipt, output):gsub("\\", "/"),
+                    receipt_sha256 = hash.sha256(protocol.receipt):lower(),
+                    protocol_count = source_count,
+                    header_count = header_count,
+                    source_count = source_count
+                }
+                json.savefile(status, receipt)
+            end
+
             if comparison and comparison ~= "modules_only" then
                 receipt.comparison = comparison
                 receipt.stage = generate and "core_generation" or "core_plan"
@@ -176,9 +224,7 @@ target("egp-native-profiles")
 
                 receipt.stage = "source_manifest"
                 json.savefile(status, receipt)
-                local platform = import("spec", {rootdir = path.join(workspace, "egp-tools/xmake/platforms")})
-                local spec = platform.describe(plat, arch, engine, output,
-                    {workspace = workspace, input_root = engine, graphics = "vulkan"})
+                spec = spec or describe_platform()
                 local bridge = import("native_source_manifest", {rootdir = helpers})
                 local manifest = bridge.describe(engine, selection, spec, output, core)
                 json.savefile(path.join(output, "sources.json"), manifest)
