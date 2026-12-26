@@ -815,7 +815,11 @@ void WorkerThreadPool::init(int p_thread_count, float p_low_priority_task_ratio)
 		p_thread_count = OS::get_singleton()->get_default_thread_pool_size();
 	}
 
-	max_low_priority_threads = static_cast<uint32_t>(CLAMP(p_thread_count * p_low_priority_task_ratio, 1, p_thread_count - 1));
+#ifdef THREADS_ENABLED
+	// Threaded task dispatch needs a registered worker, even for a zero setting.
+	p_thread_count = MAX(1, p_thread_count);
+#endif
+	max_low_priority_threads = static_cast<uint32_t>(CLAMP(p_thread_count * p_low_priority_task_ratio, 1, MAX(1, p_thread_count - 1)));
 
 	print_verbose(vformat("WorkerThreadPool: %d threads, %d max low-priority.", p_thread_count, max_low_priority_threads));
 

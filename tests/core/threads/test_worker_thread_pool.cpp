@@ -38,6 +38,22 @@ TEST_FORCE_LINK(test_worker_thread_pool)
 
 namespace TestWorkerThreadPool {
 
+#ifdef THREADS_ENABLED
+TEST_CASE("[WorkerThreadPool] Zero configured workers still dispatch tasks") {
+	WorkerThreadPool pool(false);
+	pool.init(0);
+	REQUIRE(pool.get_thread_count() == 1);
+	SafeNumeric<int> calls;
+	for (bool high_priority : { false, true }) {
+		const auto id = pool.add_native_task([](void *p_data) {
+			static_cast<SafeNumeric<int> *>(p_data)->increment();
+		}, &calls, high_priority);
+		CHECK(pool.wait_for_task_completion(id) == OK);
+	}
+	CHECK(calls.get() == 2);
+}
+#endif
+
 static LocalVector<SafeNumeric<int>> counter;
 static SafeFlag exit;
 
