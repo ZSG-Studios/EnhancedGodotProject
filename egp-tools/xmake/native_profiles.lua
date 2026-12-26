@@ -6,6 +6,18 @@ option("egp_native_profile")
     set_description("Explicit graphical module profile")
     set_values("native_editor", "native_template_debug", "native_template_release")
 option_end()
+option("egp_engine_target")
+    set_showmenu(true)
+    set_description("Opt into source inventory with the matching comparison profile")
+    set_default("modules_only")
+    set_values("modules_only", "editor", "template_debug", "template_release")
+option_end()
+option("egp_core_action")
+    set_showmenu(true)
+    set_description("Plan core inputs or generate and verify the supported subset in the isolated profile directory")
+    set_default("plan")
+    set_values("plan", "generate")
+option_end()
 option("egp_profile_output")
     set_showmenu(true)
     set_description("Fresh absolute profile output directory below workspace .egp-data")
@@ -14,6 +26,28 @@ option("egp_python")
     set_showmenu(true)
     set_description("Absolute local Python interpreter for native module generation")
 option_end()
+
+-- Pass the authored engine identity to the isolated planner or generator.
+-- Generation writes its own receipt. Never substitute a plan on failure.
+local core_action = [[
+import json, sys
+from pathlib import Path
+engine, output, inventory = map(Path, sys.argv[1:4])
+sys.path.insert(0, str(engine / "xmake"))
+selection = json.loads((output / "selection.json").read_text(encoding="utf-8"))
+commit = dict(git_hash=sys.argv[4], git_timestamp=int(sys.argv[5]))
+if sys.argv[6] == "generate":
+    from native_core_inputs import generate
+    receipt = generate(engine, output, selection, commit, inventory)
+    if not receipt["produced_outputs"] or bool(receipt["missing_outputs"]) != bool(receipt["deferred_jobs"]):
+        raise ValueError("inconsistent core generation or deferral record")
+    if receipt != json.loads((output / "core-generation.json").read_text(encoding="utf-8")):
+        raise ValueError("core generation receipt differs from generated result")
+else:
+    from native_core_inputs import plan
+    _, _, receipt = plan(engine, output, selection, commit, inventory)
+    print(json.dumps(receipt, sort_keys=True))
+]]
 
 target("egp-native-profiles")
     set_kind("phony")
@@ -26,6 +60,16 @@ target("egp-native-profiles")
             or (plat == "linux" and arch == "x86_64")), "Expected native Windows x64 or Linux x86_64")
         assert((mode == "debug" or mode == "release") and (name == "native_editor"
             or name == "native_template_" .. mode), "Missing or mismatched native profile and mode")
+
+        local comparison = get_config("egp_engine_target")
+        local action = get_config("egp_core_action") or "plan"
+        local generate = action == "generate"
+        assert(action == "plan" or generate, "Unknown core action")
+        assert(not generate or (comparison and comparison ~= "modules_only"),
+            "Core generation requires a matching --egp_engine_target")
+        if comparison and comparison ~= "modules_only" then
+            assert(name == "native_" .. comparison, "Mismatched comparison profile")
+        end
 
         local layout = import("layout", {rootdir = path.join(workspace, "egp-tools/xmake")})
         local root = layout.generated_root(workspace)
@@ -94,6 +138,73 @@ target("egp-native-profiles")
                 io.writefile(file, files[relative])
                 assert(io.readfile(file) == files[relative], "Profile output mismatch: " .. relative)
             end
+
+            if comparison and comparison ~= "modules_only" then
+                receipt.comparison = comparison
+                receipt.stage = generate and "core_generation" or "core_plan"
+                json.savefile(status, receipt)
+                local inventory = path.join(workspace, "egp-tools/xmake/dependencies/inventory.json")
+                local core, problem
+                try { function ()
+                    local gitdir = path.join(engine, ".git")
+                    assert(os.isfile(gitdir) or os.isdir(gitdir), "Missing authored engine checkout")
+                    local revision = os.iorunv("git", {"-C", engine, "log", "-1", "--format=%H %ct", "HEAD"})
+                    local commit, stamp = revision:match("^([0-9a-f]+) (%d+)%s*$")
+                    assert(commit and #commit == 40, "Missing engine revision")
+                    local data = os.iorunv(python, {"-B", "-c", core_action, engine, output, inventory, commit, stamp, action})
+                    local candidate
+                    if generate then
+                        candidate = json.loadfile(path.join(output, "core-generation.json"))
+                        assert(candidate.generation_status == "partial" or candidate.generation_status == "complete",
+                            "Unfinished core generation")
+                    else
+                        candidate = json.decode(data)
+                    end
+                    assert(candidate.commit.git_hash == commit and candidate.commit.git_timestamp == tonumber(stamp)
+                        and candidate.product_enabled == false, "Invalid core input identity")
+                    core = candidate
+                end, catch { function (errors) problem = errors end } }
+                if generate then
+                    receipt.core_status = core and core.generation_status or "failed"
+                    if problem then raise("%s", tostring(problem)) end
+                else
+                    receipt.core_status = core and "planned" or "unavailable"
+                    json.savefile(path.join(output, "core-inputs.json"), core or {
+                        name = name, platform = plat, mode = mode, status = "unavailable", product_enabled = false
+                    })
+                end
+
+                receipt.stage = "source_manifest"
+                json.savefile(status, receipt)
+                local platform = import("spec", {rootdir = path.join(workspace, "egp-tools/xmake/platforms")})
+                local spec = platform.describe(plat, arch, engine, output,
+                    {workspace = workspace, input_root = engine, graphics = "vulkan"})
+                local bridge = import("native_source_manifest", {rootdir = helpers})
+                local manifest = bridge.describe(engine, selection, spec, output, core)
+                json.savefile(path.join(output, "sources.json"), manifest)
+                receipt.source_manifest_status = manifest.status
+                receipt.missing_authored = #manifest.missing_authored
+                receipt.missing_generated = #manifest.missing_generated
+                assert(manifest.enabled == false and manifest.product_enabled == false,
+                    "Expected a disabled source inventory")
+                if problem then
+                    receipt.stage = "core_plan"
+                    raise("%s", tostring(problem))
+                end
+                if generate then
+                    assert(manifest.startup_verified == false and manifest.core_generation_status == receipt.core_status
+                        and manifest.core_configuration_id == core.configuration_id
+                        and manifest.core_produced_count == #core.produced_outputs
+                        and manifest.core_missing_count == #core.missing_outputs,
+                        manifest.reason or "Core generation verification mismatch")
+                    receipt.core_configuration_id = manifest.core_configuration_id
+                    receipt.core_produced_count = manifest.core_produced_count
+                    receipt.core_missing_count = manifest.core_missing_count
+                    receipt.startup_verified = false
+                end
+                assert(manifest.parity and (manifest.status == "missing_generated"
+                    or manifest.status == "listed_inputs_present"), manifest.reason or manifest.status)
+            end
         end, catch { function (errors) failure = errors end } }
         if failure then
             receipt.status = "failed"
@@ -102,8 +213,13 @@ target("egp-native-profiles")
             raise("%s", tostring(failure))
         end
         receipt.status, receipt.stage = "generated", "complete"
+        if generate and (receipt.core_status ~= "complete" or receipt.source_manifest_status ~= "listed_inputs_present") then
+            receipt.status = "partial"
+        end
         json.savefile(status, receipt)
-        print("egp-native-profiles %s %s %s modules=%d sources=%d product_enabled=false",
-            name, plat, mode, receipt.module_count, receipt.source_count)
+        print("egp-native-profiles %s %s %s modules=%d sources=%d product_enabled=false%s%s",
+            name, plat, mode, receipt.module_count, receipt.source_count,
+            receipt.source_manifest_status and (" inventory=" .. receipt.source_manifest_status) or "",
+            generate and (" core=" .. receipt.core_status .. " status=" .. receipt.status) or "")
     end)
 target_end()
