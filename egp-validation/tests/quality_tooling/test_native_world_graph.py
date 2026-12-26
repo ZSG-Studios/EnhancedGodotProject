@@ -1,0 +1,307 @@
+"""Source contract for the isolated native World xmake entrypoint."""
+
+from pathlib import Path
+import re
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[3]
+GRAPHS = Path("egp-tools/xmake")
+ENGINE = Path("egp-engine")
+WORLD = ENGINE / "core/egp_world"
+FIXTURES = Path("egp-validation/tests/native_world")
+HEADLESS_CHECKS = (
+    "check_world_trace",
+    "check_world_boundaries",
+    "check_negative_cases",
+    "check_scheduler",
+    "check_restore_boundary_across_workers",
+    "check_failed_producer",
+    "check_failed_producer",
+)
+BASE = "world scheduler"
+EXTENDED = BASE + " type_registry query lifecycle"
+SYSTEMS = EXTENDED + " component_store change_set documents transform fixed_step system_graph"
+RUNTIME = SYSTEMS + " world_runtime component_snapshot document_history presentation"
+
+# The required targets have already been wired into the standalone root.
+# Each row names the graph suffix, driver, engine implementation stems and ordered suites.
+ACTIVE = (
+    ("", "main", "", ""),
+    ("extended", "extended", EXTENDED, "registry query lifecycle oracle"),
+    ("systems", "systems", SYSTEMS, "component delta document fixed_step system transform commit storage ordering"),
+    ("runtime", "runtime", RUNTIME, "runtime history component_snapshot presentation"),
+    ("session", "session", RUNTIME + " checkpoint standalone tick_schedule play_session",
+     "standalone tick checkpoint frame play"),
+    ("dedicated", "dedicated_main",
+     "standalone documents world_runtime world scheduler fixed_step lifecycle system_graph type_registry component_store",
+     ""),
+    ("authoring", "authoring", "world documents document_history play_session inspector cell_lifecycle",
+     "inspector cell play history document"),
+    ("continuity", "continuity",
+     RUNTIME + " cell_lifecycle checkpoint tick_schedule runtime_restore level_transition inspector hierarchy viewport_selection",
+     "survival level restore_clock hierarchy viewport"),
+    ("transition", "transition",
+     BASE + " fixed_step system_graph tick_schedule world_runtime lifecycle type_registry component_store documents "
+     "cell_lifecycle level_transition checkpoint component_snapshot runtime_restore",
+     "level_handoff clock_handoff shutdown reservation"),
+)
+LATER = (
+    ("editor_input", "editor_input",
+     "world documents document_history play_session inspector hierarchy manipulation query change_set transform "
+     "presentation viewport_selection viewport_controller editor_session multi_edit",
+     "editor_session manipulation viewport_controller frame_delivery multi_edit"),
+)
+LUA_ENTRY = r'path\.join\((world|root),\s*"([^"]+)"\)'
+LUA_TARGET = r'^target\("([^"]+)"\)\s*\n(.*?)^target_end\(\)'
+CPP_INCLUDE = r'^\s*#\s*include\s*"([^"]+)"'
+SUITE_CALL = (
+    r'(?:run_suite\(\s*"([^"]+)"\s*,\s*::(run_\w+)\s*\)'
+    r'|\{\s*"([^"]+)"\s*,\s*::(run_\w+)\s*\})'
+)
+
+
+def source(path):
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def lua(path):
+    return re.sub(r"--[^\n]*", "", source(path))
+
+
+def graph(suffix):
+    return GRAPHS / (f"native_world_{suffix}.lua" if suffix else "native_world.lua")
+
+
+def target_name(suffix):
+    return f"egp-world-{suffix.replace('_', '-')}"
+
+
+def cpp(path):
+    return re.sub(r"//[^\n]*|/\*.*?\*/", "", source(path), flags=re.S)
+
+
+class NativeWorldGraphTests(unittest.TestCase):
+    def standalone_graphs(self):
+        root = lua(Path("xmake.lua"))
+        route = re.search(
+            r'^if os\.getenv\("EGP_NATIVE_WORLD_ONLY"\) == "1" then\n'
+            r'(.*?)^[ \t]*return[ \t]*\nend\b',
+            root,
+            re.M | re.S,
+        )
+        self.assertIsNotNone(route, "standalone selector must return before the product graph")
+        includes = r'^\s*includes\("([^"]+)"\)\s*$'
+        fragment = route[1]
+        included = [Path(path) for path in re.findall(includes, fragment, re.M)]
+        self.assertEqual(re.sub(includes, "", fragment, flags=re.M).strip(), "")
+        self.assertEqual(len(included), len(set(included)), "duplicate standalone graph")
+        self.assertTrue(set(included) <= {graph(row[0]) for row in ACTIVE + LATER})
+        outside = root[:route.start()] + root[route.end():]
+        for suffix, _, _, _ in ACTIVE + LATER:
+            self.assertNotIn(graph(suffix).as_posix(), outside)
+        product = root.index('"egp-engine/xmake.lua"')
+        self.assertLess(route.end(), product)
+        before_world = root[:route.start()]
+        profile_route = (
+            'if os.getenv("EGP_NATIVE_PROFILES_ONLY") == "1" then '
+            'if os.getenv("EGP_NATIVE_WORLD_ONLY") == "1" then '
+            'raise("Select one isolated graph") end '
+            'includes("egp-tools/xmake/native_profiles.lua") return end'
+        )
+        self.assertNotRegex(" ".join(before_world.split()).replace(profile_route, ""), r"\bincludes\(")
+        return included
+
+    def targets(self, suffix, names):
+        path = graph(suffix)
+        code = lua(path)
+        for alias in (
+            'local root = path.absolute(path.join(os.scriptdir(), "../.."))',
+            'local engine = path.join(root, "egp-engine")',
+            'local world = path.join(engine, "core/egp_world")',
+        ):
+            self.assertIn(alias, code)
+        matches = re.findall(LUA_TARGET, code, re.M | re.S)
+        self.assertCountEqual([name for name, _ in matches], names, path.as_posix())
+        return dict(matches)
+
+    def entries(self, body, command, expected):
+        entry = r'path\.join\((?:world|root),\s*"[^"]+"\)'
+        call = rf"\b{command}\s*\("
+        lists = re.findall(rf"{call}\s*({entry}(?:\s*,\s*{entry})*\s*,?)\s*\)", body)
+        self.assertEqual(len(lists), len(re.findall(call, body)),
+                         f"{command} must use comma-separated literal paths")
+        paths = [
+            (WORLD if base == "world" else Path()) / relative
+            for entries in lists
+            for base, relative in re.findall(LUA_ENTRY, entries)
+        ]
+        self.assertEqual(len(paths), len(set(paths)), f"{command} contains duplicate paths")
+        self.assertCountEqual(paths, expected, command)
+        for path in paths:
+            self.assertTrue((ROOT / path).is_file(), path.as_posix())
+        return paths
+
+    def headers(self, files):
+        """Resolve the quoted include tree within the two standalone source directories."""
+        seen = set(files)
+        pending = list(files)
+        while pending:
+            origin = pending.pop()
+            for name in re.findall(CPP_INCLUDE, cpp(origin), re.M):
+                candidates = (origin.parent / name, ENGINE / name)
+                header = next((path for path in candidates if (ROOT / path).is_file()), None)
+                self.assertIsNotNone(header, f"{origin} cannot resolve {name}")
+                self.assertTrue(header.is_relative_to(WORLD) or header.is_relative_to(FIXTURES),
+                                f"{origin} pulls in product header {header}")
+                self.assertNotIn("..", header.parts)
+                if header not in seen:
+                    seen.add(header)
+                    pending.append(header)
+        return seen.difference(files)
+
+    def function(self, code, name):
+        match = re.search(rf"^\s*(?:inline\s+)?(?:bool|int) {name}\((?:[^()]|\([^()]*\))*\)\s*\{{"
+                          r"(.*?)^\}", code, re.M | re.S)
+        self.assertIsNotNone(match, f"missing definition of {name}")
+        self.assertRegex(match[1], r"\b(?:return|if|for)\b")
+        self.assertNotRegex(match[1], r"^\s*return (?:true|false|0|1);\s*$")
+        return match[1]
+
+    def driver(self, path, suites):
+        code = cpp(path)
+        main = self.function(code, "main")
+        if path.stem == "main":
+            self.assertEqual(tuple(re.findall(r"\b(check_\w+)\(", main)), HEADLESS_CHECKS)
+            self.assertIn("return 1;", main)
+            for name in dict.fromkeys(HEADLESS_CHECKS):
+                definition = cpp(FIXTURES / "negative_cases.h") if name == "check_negative_cases" else code
+                self.function(definition, name)
+            self.assertIn("negative_cases.h", re.findall(CPP_INCLUDE, code, re.M))
+        elif suites:
+            found = [(name or item, call or function)
+                     for name, call, item, function in re.findall(SUITE_CALL, code)]
+            self.assertEqual(found, [(name, f"run_{name}_cases") for name in suites.split()])
+            if "suites[]" in code:
+                self.assertRegex(main, r"for\s*\([^)]*:\s*suites\)")
+                self.assertIn("suite.run()", main)
+                self.assertIn("all_passed = all_passed && passed;", main)
+                outcome = "all_passed"
+            else:
+                calls = re.findall(r'const bool (\w+) = run_suite\("([^"]+)"', main)
+                self.assertEqual(calls, [(f"{name}_passed", name) for name in suites.split()])
+                self.assertIn("run_cases()", self.function(code, "run_suite"))
+                outcome = r"\s*&&\s*".join(variable for variable, _ in calls)
+            self.assertRegex(main, rf"return\s+{outcome}\s*[?]\s*(?:0|EXIT_SUCCESS)"
+                                   r"\s*:\s*(?:1|EXIT_FAILURE);")
+            local = re.findall(CPP_INCLUDE, code, re.M)
+            self.assertCountEqual([name for name in local if name.endswith("_cases.h")],
+                                  [f"{name}_cases.h" for name in suites.split()])
+            for name, function in found:
+                self.function(cpp(FIXTURES / f"{name}_cases.h"), function)
+        else:
+            self.assertEqual(re.findall(r"\brun\((\d+)\)", main), ["1", "2"])
+            self.assertRegex(main, r"if\s*\(\*serial != \*parallel\)")
+            self.assertRegex(main, r"if\s*\(!serial \|\| !parallel\)\s*\{\s*return 1;")
+            self.assertRegex(main, r"worker-parity[^\n]+\n\s*return 2;")
+            self.assertIn("egp_dedicated: PASS workers=1,2 ticks=3 events=5", main)
+            for action in ("start", "advance", "stop", "running"):
+                self.assertIn(f"simulation.{action}(", code)
+            self.assertIn("return 0;", main)
+
+    def binary(self, row, body, inherited=()):
+        suffix, driver, units, suites = row
+        driver_path = (WORLD if suffix == "dedicated" else FIXTURES) / f"{driver}.cpp"
+        implementations = [WORLD / f"{unit}.cpp" for unit in units.split()]
+        self.assertRegex(body, r'\bset_kind\("binary"\)')
+        files = self.entries(body, "add_files", [*implementations, driver_path])
+        declared = [path.with_suffix(".h") for path in implementations]
+        self.entries(body, "add_headerfiles", declared)
+        self.assertEqual(re.findall(r'\badd_deps\("([^"]+)"\)', body),
+                         ["egp-world"] if inherited else [])
+        headers = self.headers([*files, *inherited])
+        self.assertTrue(set(declared) <= headers)
+        for implementation in [*implementations, *inherited]:
+            self.assertIn(implementation.with_suffix(".h"), headers)
+        self.driver(driver_path, suites)
+
+    def test_active_standalone_targets_and_closure(self):
+        included = self.standalone_graphs()
+        self.assertEqual([path for path in included if path in {graph(row[0]) for row in ACTIVE}],
+                         [graph(row[0]) for row in ACTIVE])
+        base = self.targets("", ["egp-world", "egp-world-headless"])
+        self.assertRegex(base["egp-world"], r'\bset_kind\("static"\)')
+        inherited = self.entries(base["egp-world"], "add_files",
+                                 [WORLD / f"{unit}.cpp" for unit in BASE.split()])
+        self.binary(ACTIVE[0], base["egp-world-headless"], inherited)
+        for row in ACTIVE[1:]:
+            with self.subTest(target=row[0]):
+                name = target_name(row[0])
+                self.binary(row, self.targets(row[0], [name])[name])
+
+    def test_later_targets_have_source_closure(self):
+        included = self.standalone_graphs()
+        self.assertCountEqual(
+            [path.relative_to(ROOT) for path in (ROOT / GRAPHS).glob("native_world*.lua")],
+            [graph(row[0]) for row in ACTIVE + LATER],
+        )
+        for row in LATER:
+            name = target_name(row[0])
+            with self.subTest(target=name):
+                self.binary(row, self.targets(row[0], [name])[name])
+                if graph(row[0]) not in included:
+                    print(f"{name}: source closure checked, pending standalone root include", flush=True)
+
+    def test_legacy_source_discovery_excludes_world(self):
+        product = lua(ENGINE / "xmake/graph.lua")
+        legacy = self.lua_function(product, "function firstparty(original, plat)")
+        delegated = "local function collect_firstparty(" in product
+        tools, driver = ("tools", '"vulkan"') if delegated else ("profile().tools", "driver")
+        filters = (
+            'not file:find("%.gen%.") and not relative:find("/tests/") and not relative:find("/%.scu/") '
+            'and not relative:find("^core/egp_world/") '
+            'and not relative:find("^modules/text_server_adv/icu_data/") '
+            f'and ({tools} or not relative:find("/editor/")) '
+            f'and (not platform_shader or platform_shader == {driver}) '
+            f'and (not openxr_graphics or openxr_graphics == {driver})'
+        )
+        insertion = r"\btable\.insert\s*\(\s*result\s*,\s*relative\s*\)"
+        if delegated:
+            self.assertEqual(" ".join(legacy.split()), "return collect_firstparty(original, plat, profile().tools)")
+            collector = self.lua_function(product, "local function collect_firstparty(original, plat, tools, selection)")
+            predicate = self.lua_function(product, "local function authored_source(file, relative, tools)")
+            parts = re.fullmatch(r"\s*local platform_shader = relative:match\([^\n]+\)\n"
+                                     r"\s*local openxr_graphics = relative:match\([^\n]+\)\n"
+                                     r"\s*return\s+(.+)", predicate, re.S)
+            self.assertIsNotNone(parts, "authored_source must return the actual filter")
+            self.assertEqual(" ".join(parts[1].split()), filters)
+            guard = r"authored_source\(file, relative, tools\)"
+            declarations = ""
+        else:
+            collector = legacy
+            guard = r"(?P<filters>.*?)"
+            declarations = (r"\s*local platform_shader = relative:match\([^\n]+\)\n"
+                            r"\s*local openxr_graphics = relative:match\([^\n]+\)\n"
+                            r'\s*local driver = "vulkan"\n')
+        self.assertEqual(len(re.findall(insertion, collector)), 1, "expected one relative source insertion")
+        add = re.search(
+            r"(?m)^[ \t]+local function add\(pattern\)\n"
+            r"\s*for _, file in ipairs\(os\.files\(path\.join\(original, pattern\)\)\) do\n"
+            r'\s*local relative = path\.relative\(file, original\):gsub\("\\\\", "/"\)\n'
+            + declarations + r"\s*if "
+            + guard + r"\s+then\s+" + insertion + r"\s+end\s+end\s+end\b",
+            collector,
+            re.S,
+        )
+        self.assertIsNotNone(add, "relative source discovery must insert only through the authored filter")
+        if not delegated:
+            self.assertEqual(" ".join(add["filters"].split()), filters)
+
+    def lua_function(self, product, signature):
+        body = re.search(rf"^{re.escape(signature)}\n(.*?)^end\b", product, re.M | re.S)
+        self.assertIsNotNone(body, f"missing Lua function {signature}")
+        return body[1]
+
+
+if __name__ == "__main__":
+    unittest.main()

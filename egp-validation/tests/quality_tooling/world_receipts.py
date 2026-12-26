@@ -1,0 +1,252 @@
+"""Compare normalized, trusted Linux standalone World receipts in memory.
+
+See the native World README for source-defined stdout. The run owner normalizes
+observed metadata and binds the exact normalized bytes to a trusted identity.
+"""
+
+from hashlib import sha256
+
+from n0_comparison import REPOSITORIES, json_object, valid_digest
+
+
+PROFILE = "linux-x86_64-debug"
+STAGES = ("configure", "discovery", "metadata", "build", "run", "imports")
+IMPORTS = {"libstdc++.so.6", "libm.so.6", "libgcc_s.so.1", "libc.so.6"}
+COMPILE_FLAGS = {"-std=c++23", "-fexceptions", "-pthread"}
+BASE = ("world.cpp", "scheduler.cpp")
+EXTENDED = (*BASE, "type_registry.cpp", "query.cpp", "lifecycle.cpp")
+SYSTEMS = (
+    *EXTENDED, "component_store.cpp", "change_set.cpp", "documents.cpp",
+    "transform.cpp", "fixed_step.cpp", "system_graph.cpp",
+)
+RUNTIME = (*SYSTEMS, "world_runtime.cpp", "component_snapshot.cpp", "document_history.cpp", "presentation.cpp")
+SESSION = (*RUNTIME, "checkpoint.cpp", "standalone.cpp", "tick_schedule.cpp", "play_session.cpp")
+# Source-reviewed pins for the later fixture contracts. Editor input still
+# has only a source-level contract until its graph and child are integrated.
+SOURCE_PINS = {
+    "egp-world-authoring": {
+        "root": "71e01eb69eb07941f4f6bbb7fc9e8b85220bdd33",
+        "engine": "52d03e83946dfc58449e3bf01a14d7f501929a00",
+        "gde": "e1002b81cb30532a1c82578c95a908f4df1e7415",
+    },
+    "egp-world-continuity": {
+        "root": "2c63babab41577f8d778607ec9882d8429a6ddab",
+        "engine": "fe41c69b4007757050d219d0985c63bebe0f8180",
+        "gde": "e1002b81cb30532a1c82578c95a908f4df1e7415",
+    },
+    "egp-world-transition": {
+        "root": "41f249120147ee128ea779375ef95e18465293e9",
+        "engine": "fe41c69b4007757050d219d0985c63bebe0f8180",
+        "gde": "e1002b81cb30532a1c82578c95a908f4df1e7415",
+    },
+    "egp-world-editor-input": None,
+}
+EXPLICIT_STDERR = {"egp-world-runtime", "egp-world-session", "egp-world-dedicated", *SOURCE_PINS}
+OPTIONAL_LIBM = {"egp-world-dedicated", "egp-world-authoring", "egp-world-transition"}
+SOURCES = {
+    "egp-world-headless": (*BASE, "main.cpp"),
+    "egp-world-extended": (*EXTENDED, "extended.cpp"),
+    "egp-world-systems": (*SYSTEMS, "systems.cpp"),
+    "egp-world-runtime": (*RUNTIME, "runtime.cpp"),
+    "egp-world-session": (*SESSION, "session.cpp"),
+    "egp-world-dedicated": (
+        "dedicated_main.cpp", "standalone.cpp", "documents.cpp", "world_runtime.cpp",
+        *BASE, "fixed_step.cpp", "lifecycle.cpp", "system_graph.cpp", "type_registry.cpp", "component_store.cpp",
+    ),
+    "egp-world-authoring": (
+        "world.cpp", "documents.cpp", "document_history.cpp", "play_session.cpp", "inspector.cpp",
+        "cell_lifecycle.cpp", "authoring.cpp",
+    ),
+    "egp-world-continuity": (
+        "world.cpp", "scheduler.cpp", "type_registry.cpp", "query.cpp", "lifecycle.cpp",
+        "component_store.cpp", "change_set.cpp", "documents.cpp", "transform.cpp",
+        "fixed_step.cpp", "system_graph.cpp", "world_runtime.cpp", "component_snapshot.cpp",
+        "document_history.cpp", "presentation.cpp", "cell_lifecycle.cpp", "checkpoint.cpp",
+        "tick_schedule.cpp", "runtime_restore.cpp", "level_transition.cpp", "inspector.cpp",
+        "hierarchy.cpp", "viewport_selection.cpp", "continuity.cpp",
+    ),
+    "egp-world-transition": (
+        "world.cpp", "scheduler.cpp", "fixed_step.cpp", "system_graph.cpp", "tick_schedule.cpp",
+        "world_runtime.cpp", "lifecycle.cpp", "type_registry.cpp", "component_store.cpp",
+        "documents.cpp", "cell_lifecycle.cpp", "level_transition.cpp", "checkpoint.cpp",
+        "component_snapshot.cpp", "runtime_restore.cpp", "transition.cpp",
+    ),
+    "egp-world-editor-input": (
+        "world.cpp", "documents.cpp", "document_history.cpp", "play_session.cpp", "inspector.cpp",
+        "hierarchy.cpp", "manipulation.cpp", "query.cpp", "change_set.cpp", "transform.cpp",
+        "presentation.cpp", "viewport_selection.cpp", "viewport_controller.cpp",
+        "editor_session.cpp", "multi_edit.cpp", "editor_input.cpp",
+    ),
+}
+# Systems fixture at 2ce5d91. The detached trace follows storage check eight.
+SYSTEMS_STORAGE_CHECKS = (
+    "seed the receiving World before restore",
+    "out-of-order records with smaller child IDs create a complete hierarchy",
+    "creation events are parent-first and both hierarchy links compose",
+    "detach a branch with a live descendant",
+    "detachment preserves both world poses and changes the branch local pose",
+    "delete the former parent and the descendant",
+    "deletion and slot reuse leave the saved detached records intact",
+    "restore the detached snapshot after destroying its source World",
+    "fresh storage resolves exact stable IDs, links, poses, journal and logical hash",
+    "neither source handles nor overwritten receiver handles resolve in the restored World",
+    "seed the deletion and retirement scenario",
+    "refusing to delete a live parent leaves the whole branch and journal unchanged",
+    "delete a leaf with a live parent",
+    "successful deletion removes the parent link and reports the former parent once",
+    "retired stable ID cannot be reissued in the same epoch",
+    "restore the same live records into a new epoch",
+    "equal logical state after restore excludes the old epoch and retired-ID history",
+    "a new epoch can issue the retired ID without reviving its stale handle",
+)
+SYSTEMS_STORAGE_LINES = [
+    f"native_world_storage: {check}: PASS" for check in SYSTEMS_STORAGE_CHECKS
+]
+
+OUTPUT = {
+    "egp-world-headless": ["native_world: world and scheduler checks passed"],
+    "egp-world-extended": [
+        f"native_world_extended: {suite}: PASS"
+        for suite in ("registry", "query", "lifecycle", "oracle")
+    ],
+    "egp-world-systems": [
+        *(
+            f"native_world_systems: {suite}: PASS"
+            for suite in ("component", "delta", "document", "fixed_step", "system", "transform", "commit")
+        ),
+        *SYSTEMS_STORAGE_LINES[:8],
+        "native_world_storage: detached source_hash=3988311692989085766 restored_hash=3988311692989085766",
+        *SYSTEMS_STORAGE_LINES[8:],
+        "native_world_systems: storage: PASS",
+        "ordering: attached rejected detached reused restored hashes "
+        "16180205643963960364 16180205643963960364 14307358645761527389 "
+        "13057488862120866959 13057488862120866959",
+        "native_world_systems: ordering: PASS",
+    ],
+    "egp-world-runtime": [
+        f"native_world_runtime: {suite}: PASS"
+        for suite in ("runtime", "history", "component_snapshot", "presentation")
+    ],
+    "egp-world-session": [
+        f"native_world_session: {suite}: PASS"
+        for suite in ("standalone", "tick", "checkpoint", "frame", "play")
+    ],
+    "egp-world-dedicated": [
+        "egp_dedicated: PASS workers=1,2 ticks=3 events=5 "
+        "attached_hash=16180205643963960364 detached_hash=14307358645761527389"
+    ],
+    "egp-world-authoring": [
+        f"native_world_authoring: {suite}: PASS"
+        for suite in ('inspector', 'cell', 'play', 'history', 'document')
+    ],
+    "egp-world-continuity": [
+        f"native_world_continuity: {suite}: PASS"
+        for suite in ('survival', 'level', 'restore_clock', 'hierarchy', 'viewport')
+    ],
+    "egp-world-transition": [
+        f"native_world_transition: {suite}: PASS"
+        for suite in ('level_handoff', 'clock_handoff', 'shutdown', 'reservation')
+    ],
+    "egp-world-editor-input": [
+        f"native_world_editor_input: {suite}: PASS"
+        for suite in ('editor_session', 'manipulation', 'viewport_controller', 'frame_delivery', 'multi_edit')
+    ],
+}
+
+
+def valid_revisions(revisions):
+    return (
+        isinstance(revisions, dict)
+        and revisions.keys() == REPOSITORIES
+        and all(valid_digest(value, 40) for value in revisions.values())
+    )
+
+
+def contains_flags(value, required):
+    return (
+        isinstance(value, list)
+        and all(isinstance(flag, str) for flag in value)
+        and required <= set(value)
+    )
+
+
+def zero(value):
+    return type(value) is int and value == 0
+
+
+def failure(reason):
+    return {"status": "incomplete", "differences": [reason]}
+
+
+def compare_target(target, revisions, receipt_bytes, identity, *, reuse_revisions=None):
+    """Check one target. A historical tuple requires prior closure review.
+
+    Call for each required target and require fresh for each exact-tuple proof.
+    Reuse approval applies only to this target and this profile.
+    """
+    if not isinstance(target, str) or target not in SOURCES or not valid_revisions(revisions):
+        return failure("invalid_expectation")
+    if not isinstance(receipt_bytes, bytes):
+        return failure("receipt_missing_or_invalid")
+    if not isinstance(identity, dict) or not valid_revisions(identity.get("revisions")):
+        return failure("identity_missing_or_invalid")
+    if identity.get("profile") != PROFILE:
+        return failure("identity_profile_mismatch")
+    if identity.get("receipt_sha256") != sha256(receipt_bytes).hexdigest():
+        return failure("receipt_digest_mismatch")
+
+    observed_revisions = identity["revisions"]
+    fresh = observed_revisions == revisions
+    if not fresh and observed_revisions != reuse_revisions:
+        return failure("revision_mismatch")
+
+    receipt = json_object(receipt_bytes)
+    if receipt is None or type(receipt.get("schema")) is not int or receipt["schema"] != 1:
+        return failure("receipt_missing_or_invalid")
+    if receipt.get("target") != target or receipt.get("profile") != PROFILE:
+        return failure("receipt_target_or_profile_mismatch")
+    if receipt.get("state") == "PLAN_ONLY":
+        return {"status": "plan_only", "differences": []}
+    if receipt.get("state") != "PASS":
+        return failure("execution_state_mismatch")
+
+    differences = []
+    if target in SOURCE_PINS and observed_revisions != SOURCE_PINS[target]:
+        differences.append("source_pin_unreviewed")
+    if receipt.get("native_world_only") != "1":
+        differences.append("standalone_selector_mismatch")
+    exits = receipt.get("exits")
+    if not isinstance(exits, dict) or any(not zero(exits.get(stage)) for stage in STAGES):
+        differences.append("missing_or_failed_stage")
+    if receipt.get("stdout_lines") != OUTPUT[target]:
+        differences.append("stdout_mismatch")
+    if target in EXPLICIT_STDERR and receipt.get("stderr_lines") != []:
+        differences.append("stderr_missing_or_nonempty")
+    if not valid_digest(receipt.get("artifact_sha256"), 64):
+        differences.append("artifact_digest_missing_or_invalid")
+    if not zero(receipt.get("diagnostics")):
+        differences.append("missing_or_nonzero_diagnostics")
+
+    compiles = receipt.get("compile_flags")
+    if not isinstance(compiles, dict) or compiles.keys() != set(SOURCES[target]):
+        differences.append("compile_sources_mismatch")
+    elif any(
+        not contains_flags(flags, COMPILE_FLAGS) or "-fno-exceptions" in flags
+        or any(flag.startswith("-std=") and flag != "-std=c++23" for flag in flags)
+        for flags in compiles.values()
+    ):
+        differences.append("compile_flags_mismatch")
+    if not contains_flags(receipt.get("link_flags"), {"-pthread"}):
+        differences.append("link_flags_mismatch")
+
+    imports = receipt.get("imports")
+    required_imports = IMPORTS - {"libm.so.6"} if target in OPTIONAL_LIBM else IMPORTS
+    if (
+        not contains_flags(imports, required_imports)
+        or not set(imports) <= IMPORTS
+        or len(imports) != len(set(imports))
+    ):
+        differences.append("imports_mismatch")
+    if differences:
+        return {"status": "incomplete", "differences": differences}
+    return {"status": "fresh" if fresh else "historical_reuse", "differences": []}

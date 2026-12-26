@@ -1,0 +1,425 @@
+"""Offline controls for the standalone Linux World receipt comparison."""
+
+from hashlib import sha256
+import json
+import unittest
+
+from world_receipts import compare_target
+
+
+OLD = {"root": "a" * 40, "engine": "b" * 40, "gde": "c" * 40}
+NEW = {"root": "d" * 40, "engine": "e" * 40, "gde": "c" * 40}
+EXPECTED = {
+    "egp-world-headless": (
+        ("world.cpp", "scheduler.cpp", "main.cpp"),
+        ["native_world: world and scheduler checks passed"],
+    ),
+    "egp-world-extended": (
+        ("world.cpp", "scheduler.cpp", "type_registry.cpp", "query.cpp", "lifecycle.cpp", "extended.cpp"),
+        [
+            "native_world_extended: registry: PASS",
+            "native_world_extended: query: PASS",
+            "native_world_extended: lifecycle: PASS",
+            "native_world_extended: oracle: PASS",
+        ],
+    ),
+    "egp-world-systems": (
+        (
+            "world.cpp", "scheduler.cpp", "type_registry.cpp", "query.cpp", "lifecycle.cpp",
+            "component_store.cpp", "change_set.cpp", "documents.cpp", "transform.cpp",
+            "fixed_step.cpp", "system_graph.cpp", "systems.cpp",
+        ),
+        [
+            "native_world_systems: component: PASS",
+            "native_world_systems: delta: PASS",
+            "native_world_systems: document: PASS",
+            "native_world_systems: fixed_step: PASS",
+            "native_world_systems: system: PASS",
+            "native_world_systems: transform: PASS",
+            "native_world_systems: commit: PASS",
+            "native_world_storage: seed the receiving World before restore: PASS",
+            "native_world_storage: out-of-order records with smaller child IDs create a complete hierarchy: PASS",
+            "native_world_storage: creation events are parent-first and both hierarchy links compose: PASS",
+            "native_world_storage: detach a branch with a live descendant: PASS",
+            "native_world_storage: detachment preserves both world poses and changes the branch local pose: PASS",
+            "native_world_storage: delete the former parent and the descendant: PASS",
+            "native_world_storage: deletion and slot reuse leave the saved detached records intact: PASS",
+            "native_world_storage: restore the detached snapshot after destroying its source World: PASS",
+            "native_world_storage: detached source_hash=3988311692989085766 restored_hash=3988311692989085766",
+            "native_world_storage: fresh storage resolves exact stable IDs, links, poses, journal and logical hash: PASS",
+            "native_world_storage: neither source handles nor overwritten receiver handles resolve in the restored World: PASS",
+            "native_world_storage: seed the deletion and retirement scenario: PASS",
+            "native_world_storage: refusing to delete a live parent leaves the whole branch and journal unchanged: PASS",
+            "native_world_storage: delete a leaf with a live parent: PASS",
+            "native_world_storage: successful deletion removes the parent link and reports the former parent once: PASS",
+            "native_world_storage: retired stable ID cannot be reissued in the same epoch: PASS",
+            "native_world_storage: restore the same live records into a new epoch: PASS",
+            "native_world_storage: equal logical state after restore excludes the old epoch and retired-ID history: PASS",
+            "native_world_storage: a new epoch can issue the retired ID without reviving its stale handle: PASS",
+            "native_world_systems: storage: PASS",
+            "ordering: attached rejected detached reused restored hashes 16180205643963960364 16180205643963960364 14307358645761527389 13057488862120866959 13057488862120866959",
+            "native_world_systems: ordering: PASS",
+        ],
+    ),
+    "egp-world-runtime": (
+        (
+            "world.cpp", "scheduler.cpp", "type_registry.cpp", "query.cpp", "lifecycle.cpp",
+            "component_store.cpp", "change_set.cpp", "documents.cpp", "transform.cpp",
+            "fixed_step.cpp", "system_graph.cpp", "world_runtime.cpp", "component_snapshot.cpp",
+            "document_history.cpp", "presentation.cpp", "runtime.cpp",
+        ),
+        [
+            "native_world_runtime: runtime: PASS",
+            "native_world_runtime: history: PASS",
+            "native_world_runtime: component_snapshot: PASS",
+            "native_world_runtime: presentation: PASS",
+        ],
+    ),
+    "egp-world-session": (
+        (
+            "world.cpp", "scheduler.cpp", "type_registry.cpp", "query.cpp", "lifecycle.cpp",
+            "component_store.cpp", "change_set.cpp", "documents.cpp", "transform.cpp",
+            "fixed_step.cpp", "system_graph.cpp", "world_runtime.cpp", "component_snapshot.cpp",
+            "document_history.cpp", "presentation.cpp", "checkpoint.cpp", "standalone.cpp",
+            "tick_schedule.cpp", "play_session.cpp", "session.cpp",
+        ),
+        [
+            "native_world_session: standalone: PASS",
+            "native_world_session: tick: PASS",
+            "native_world_session: checkpoint: PASS",
+            "native_world_session: frame: PASS",
+            "native_world_session: play: PASS",
+        ],
+    ),
+    "egp-world-dedicated": (
+        (
+            "dedicated_main.cpp", "standalone.cpp", "documents.cpp", "world_runtime.cpp",
+            "world.cpp", "scheduler.cpp", "fixed_step.cpp", "lifecycle.cpp", "system_graph.cpp",
+            "type_registry.cpp", "component_store.cpp",
+        ),
+        [
+            "egp_dedicated: PASS workers=1,2 ticks=3 events=5 "
+            "attached_hash=16180205643963960364 detached_hash=14307358645761527389"
+        ],
+    ),
+    "egp-world-authoring": (
+        (
+            "world.cpp", "documents.cpp", "document_history.cpp", "play_session.cpp",
+            "inspector.cpp", "cell_lifecycle.cpp", "authoring.cpp",
+        ),
+        [
+            "native_world_authoring: inspector: PASS",
+            "native_world_authoring: cell: PASS",
+            "native_world_authoring: play: PASS",
+            "native_world_authoring: history: PASS",
+            "native_world_authoring: document: PASS",
+        ],
+    ),
+    "egp-world-continuity": (
+        (
+            "world.cpp", "scheduler.cpp", "type_registry.cpp", "query.cpp", "lifecycle.cpp",
+            "component_store.cpp", "change_set.cpp", "documents.cpp", "transform.cpp",
+            "fixed_step.cpp", "system_graph.cpp", "world_runtime.cpp", "component_snapshot.cpp",
+            "document_history.cpp", "presentation.cpp", "cell_lifecycle.cpp", "checkpoint.cpp",
+            "tick_schedule.cpp", "runtime_restore.cpp", "level_transition.cpp", "inspector.cpp",
+            "hierarchy.cpp", "viewport_selection.cpp", "continuity.cpp",
+        ),
+        [
+            "native_world_continuity: survival: PASS",
+            "native_world_continuity: level: PASS",
+            "native_world_continuity: restore_clock: PASS",
+            "native_world_continuity: hierarchy: PASS",
+            "native_world_continuity: viewport: PASS",
+        ],
+    ),
+    "egp-world-transition": (
+        (
+            "world.cpp", "scheduler.cpp", "fixed_step.cpp", "system_graph.cpp",
+            "tick_schedule.cpp", "world_runtime.cpp", "lifecycle.cpp", "type_registry.cpp",
+            "component_store.cpp", "documents.cpp", "cell_lifecycle.cpp", "level_transition.cpp",
+            "checkpoint.cpp", "component_snapshot.cpp", "runtime_restore.cpp", "transition.cpp",
+        ),
+        [
+            "native_world_transition: level_handoff: PASS",
+            "native_world_transition: clock_handoff: PASS",
+            "native_world_transition: shutdown: PASS",
+            "native_world_transition: reservation: PASS",
+        ],
+    ),
+    "egp-world-editor-input": (
+        (
+            "world.cpp", "documents.cpp", "document_history.cpp", "play_session.cpp",
+            "inspector.cpp", "hierarchy.cpp", "manipulation.cpp", "query.cpp", "change_set.cpp",
+            "transform.cpp", "presentation.cpp", "viewport_selection.cpp",
+            "viewport_controller.cpp", "editor_session.cpp", "multi_edit.cpp", "editor_input.cpp",
+        ),
+        [
+            "native_world_editor_input: editor_session: PASS",
+            "native_world_editor_input: manipulation: PASS",
+            "native_world_editor_input: viewport_controller: PASS",
+            "native_world_editor_input: frame_delivery: PASS",
+            "native_world_editor_input: multi_edit: PASS",
+        ],
+    ),
+}
+
+
+LATER_PINS = {
+    "egp-world-authoring": {
+        "root": "71e01eb69eb07941f4f6bbb7fc9e8b85220bdd33",
+        "engine": "52d03e83946dfc58449e3bf01a14d7f501929a00",
+        "gde": "e1002b81cb30532a1c82578c95a908f4df1e7415",
+    },
+    "egp-world-continuity": {
+        "root": "2c63babab41577f8d778607ec9882d8429a6ddab",
+        "engine": "fe41c69b4007757050d219d0985c63bebe0f8180",
+        "gde": "e1002b81cb30532a1c82578c95a908f4df1e7415",
+    },
+    "egp-world-transition": {
+        "root": "41f249120147ee128ea779375ef95e18465293e9",
+        "engine": "fe41c69b4007757050d219d0985c63bebe0f8180",
+        "gde": "e1002b81cb30532a1c82578c95a908f4df1e7415",
+    },
+    "egp-world-editor-input": None,
+}
+
+RUNTIME_TARGETS = ("egp-world-runtime", "egp-world-session", "egp-world-dedicated")
+
+
+def fixture(target="egp-world-extended"):
+    sources, stdout = EXPECTED[target]
+    receipt = {
+        "schema": 1,
+        "profile": "linux-x86_64-debug",
+        "target": target,
+        "state": "PASS",
+        "native_world_only": "1",
+        "exits": {"configure": 0, "discovery": 0, "metadata": 0, "build": 0, "run": 0, "imports": 0},
+        "stdout_lines": stdout.copy(),
+        "artifact_sha256": "f" * 64,
+        "diagnostics": 0,
+        "compile_flags": {
+            source: ["-std=c++23", "-fexceptions", "-pthread"] for source in sources
+        },
+        "link_flags": ["-pthread"],
+        "imports": ["libstdc++.so.6", "libm.so.6", "libgcc_s.so.1", "libc.so.6"],
+    }
+
+    if target in RUNTIME_TARGETS or target in LATER_PINS:
+        receipt["stderr_lines"] = []
+    if target in ("egp-world-dedicated", "egp-world-authoring", "egp-world-transition"):
+        receipt["imports"].remove("libm.so.6")
+    return receipt
+
+
+def bind(receipt, revisions=NEW):
+    raw = json.dumps(receipt).encode()
+    return raw, {
+        "profile": "linux-x86_64-debug",
+        "revisions": revisions,
+        "receipt_sha256": sha256(raw).hexdigest(),
+    }
+
+
+class WorldReceiptsTest(unittest.TestCase):
+    def compare(self, receipt, observed=NEW, *, reuse=None):
+        return compare_target(receipt["target"], NEW, *bind(receipt, observed), reuse_revisions=reuse)
+
+    def assert_incomplete(self, receipt, reason, observed=NEW, *, reuse=None):
+        result = self.compare(receipt, observed, reuse=reuse)
+        self.assertEqual("incomplete", result["status"])
+        self.assertIn(reason, result["differences"])
+
+    def test_exact_tuple_and_outputs(self):
+        for target in EXPECTED.keys() - LATER_PINS.keys():
+            with self.subTest(target=target):
+                self.assertEqual("fresh", self.compare(fixture(target))["status"])
+
+    def test_historical_reuse_is_explicit_and_target_scoped(self):
+        receipt = fixture()
+        self.assert_incomplete(receipt, "revision_mismatch", OLD)
+        self.assertEqual("historical_reuse", self.compare(receipt, OLD, reuse=OLD)["status"])
+        receipt["stdout_lines"].pop()
+        self.assert_incomplete(receipt, "stdout_mismatch", OLD, reuse=OLD)
+        raw, identity = bind(fixture(), OLD)
+        result = compare_target("egp-world-systems", NEW, raw, identity, reuse_revisions=OLD)
+        self.assertEqual("incomplete", result["status"])
+
+    def test_plan_only_cannot_count_as_execution(self):
+        receipt = fixture()
+        receipt["state"] = "PLAN_ONLY"
+        del receipt["stdout_lines"], receipt["artifact_sha256"], receipt["exits"]
+        self.assertEqual("plan_only", self.compare(receipt)["status"])
+
+    def test_missing_physical_evidence(self):
+        for field, reason in (
+            ("stdout_lines", "stdout_mismatch"),
+            ("artifact_sha256", "artifact_digest_missing_or_invalid"),
+            ("exits", "missing_or_failed_stage"),
+            ("diagnostics", "missing_or_nonzero_diagnostics"),
+        ):
+            with self.subTest(field=field):
+                receipt = fixture()
+                del receipt[field]
+                self.assert_incomplete(receipt, reason)
+
+    def test_failed_or_absent_stage_cannot_pass(self):
+        for stage in fixture()["exits"]:
+            with self.subTest(stage=stage):
+                receipt = fixture()
+                del receipt["exits"][stage]
+                self.assert_incomplete(receipt, "missing_or_failed_stage")
+                receipt["exits"][stage] = 1
+                self.assert_incomplete(receipt, "missing_or_failed_stage")
+                receipt["exits"][stage] = False
+                self.assert_incomplete(receipt, "missing_or_failed_stage")
+
+    def test_incomplete_failed_or_reordered_suite_output(self):
+        receipt = fixture()
+        original = receipt["stdout_lines"]
+        for stdout in (original[:-1], original[::-1], [*original[:-1], "native_world_extended: oracle: FAIL"]):
+            with self.subTest(stdout=stdout):
+                receipt["stdout_lines"] = stdout
+                self.assert_incomplete(receipt, "stdout_mismatch")
+
+    def test_each_systems_line_is_required_exactly_once(self):
+        receipt = fixture("egp-world-systems")
+        full = receipt["stdout_lines"]
+        for index, line in enumerate(full):
+            with self.subTest(index=index):
+                receipt["stdout_lines"] = full[:index] + full[index + 1:]
+                self.assert_incomplete(receipt, "stdout_mismatch")
+                receipt["stdout_lines"] = full[:index] + [line] + full[index:]
+                self.assert_incomplete(receipt, "stdout_mismatch")
+                if line.endswith(": PASS"):
+                    receipt["stdout_lines"] = full[:index] + [line[:-4] + "FAIL"] + full[index + 1:]
+                    self.assert_incomplete(receipt, "stdout_mismatch")
+
+    def test_systems_rejects_top_level_only_and_bad_traces(self):
+        receipt = fixture("egp-world-systems")
+        full = receipt["stdout_lines"]
+        for stdout in (
+            [line for line in full if line.startswith("native_world_systems:")],
+            [*full, "native_world_storage: extra check: PASS"],
+            [line.replace("restored_hash=3988311692989085766", "restored_hash=0") for line in full],
+            [line.replace("14307358645761527389", "14307358645761527388") for line in full],
+            [*full[:7], full[8], full[7], *full[9:]],
+        ):
+            with self.subTest(stdout=stdout):
+                receipt["stdout_lines"] = stdout
+                self.assert_incomplete(receipt, "stdout_mismatch")
+
+    def test_runtime_targets_require_every_marker_and_empty_stderr(self):
+        for target in RUNTIME_TARGETS:
+            receipt = fixture(target)
+            full = receipt["stdout_lines"]
+            for index, line in enumerate(full):
+                with self.subTest(target=target, index=index):
+                    for stdout in (
+                        full[:index] + full[index + 1:],
+                        full[:index] + [line] + full[index:],
+                        full[:index] + [line.replace("PASS", "FAIL")] + full[index + 1:],
+                    ):
+                        receipt["stdout_lines"] = stdout
+                        self.assert_incomplete(receipt, "stdout_mismatch")
+            receipt["stdout_lines"] = full
+            del receipt["stderr_lines"]
+            self.assert_incomplete(receipt, "stderr_missing_or_nonempty")
+            receipt["stderr_lines"] = ["fixture subcheck failed"]
+            self.assert_incomplete(receipt, "stderr_missing_or_nonempty")
+
+    def test_runtime_targets_keep_identity_and_dedicated_hashes(self):
+        for target, other in zip(RUNTIME_TARGETS, (*RUNTIME_TARGETS[1:], RUNTIME_TARGETS[0])):
+            with self.subTest(target=target, other=other):
+                raw, identity = bind(fixture(other))
+                result = compare_target(target, NEW, raw, identity)
+                self.assertEqual(["receipt_target_or_profile_mismatch"], result["differences"])
+        receipt = fixture("egp-world-dedicated")
+        receipt["stdout_lines"][0] = receipt["stdout_lines"][0].replace("14307358645761527389", "0")
+        self.assert_incomplete(receipt, "stdout_mismatch")
+
+    def test_dedicated_imports_allow_optional_libm_only(self):
+        receipt = fixture("egp-world-dedicated")
+        receipt["imports"].append("libm.so.6")
+        self.assertEqual("fresh", self.compare(receipt)["status"])
+        receipt["imports"].append("libm.so.6")
+        self.assert_incomplete(receipt, "imports_mismatch")
+        receipt["imports"].pop()
+        receipt["imports"].remove("libgcc_s.so.1")
+        self.assert_incomplete(receipt, "imports_mismatch")
+
+    def test_later_source_pins_and_editor_contract(self):
+        for target, pin in LATER_PINS.items():
+            with self.subTest(target=target):
+                receipt = fixture(target)
+                revisions = pin or NEW
+                verdict = compare_target(target, revisions, *bind(receipt, revisions))
+                if pin is None:
+                    self.assertEqual(["source_pin_unreviewed"], verdict["differences"])
+                else:
+                    self.assertEqual("fresh", verdict["status"])
+                    wrong_child = {**pin, "engine": "1" * 40}
+                    verdict = compare_target(target, wrong_child, *bind(receipt, wrong_child))
+                    self.assertEqual(["source_pin_unreviewed"], verdict["differences"])
+                    verdict = compare_target(target, NEW, *bind(receipt, pin), reuse_revisions=pin)
+                    self.assertEqual("historical_reuse", verdict["status"])
+
+    def test_later_receipts_reject_wrong_signature_partial_results_and_nonzero_exit(self):
+        for target, pin in LATER_PINS.items():
+            revisions = pin or NEW
+            receipt = fixture(target)
+            full = receipt["stdout_lines"]
+            for index, line in enumerate(full):
+                with self.subTest(target=target, index=index):
+                    for stdout in (
+                        full[:index] + full[index + 1:],
+                        full[:index] + [line] + full[index:],
+                        full[:index] + [line.replace("PASS", "FAIL")] + full[index + 1:],
+                    ):
+                        receipt["stdout_lines"] = stdout
+                        verdict = compare_target(target, revisions, *bind(receipt, revisions))
+                        self.assertIn("stdout_mismatch", verdict["differences"])
+            receipt["stdout_lines"] = full
+            receipt["exits"]["run"] = 1
+            receipt["stderr_lines"] = ["fixture failed"]
+            verdict = compare_target(target, revisions, *bind(receipt, revisions))
+            self.assertIn("missing_or_failed_stage", verdict["differences"])
+            self.assertIn("stderr_missing_or_nonempty", verdict["differences"])
+
+    def test_bad_flags_and_missing_compile_unit(self):
+        for flags in (
+            ["-std=c++20", "-fexceptions", "-pthread"],
+            ["-std=c++23", "-std=c++20", "-fexceptions", "-pthread"],
+            ["-std=c++23", "-fexceptions", "-fno-exceptions", "-pthread"],
+            ["-std=c++23", "-pthread"],
+            ["-std=c++23", "-fexceptions"],
+        ):
+            with self.subTest(flags=flags):
+                receipt = fixture()
+                receipt["compile_flags"]["world.cpp"] = flags
+                self.assert_incomplete(receipt, "compile_flags_mismatch")
+        receipt = fixture()
+        del receipt["compile_flags"]["world.cpp"]
+        receipt["link_flags"] = []
+        receipt["native_world_only"] = "0"
+        for reason in ("compile_sources_mismatch", "link_flags_mismatch", "standalone_selector_mismatch"):
+            self.assert_incomplete(receipt, reason)
+
+    def test_import_contamination_and_identity_mismatch(self):
+        receipt = fixture()
+        receipt["imports"].append("libunexpected.so")
+        self.assert_incomplete(receipt, "imports_mismatch")
+        raw, identity = bind(fixture())
+        for observed_raw, observed_identity, reason in (
+            (raw, None, "identity_missing_or_invalid"),
+            (raw + b" ", identity, "receipt_digest_mismatch"),
+            (raw, {**identity, "profile": "linux-x86_64-release"}, "identity_profile_mismatch"),
+            (None, identity, "receipt_missing_or_invalid"),
+        ):
+            with self.subTest(reason=reason):
+                result = compare_target(receipt["target"], NEW, observed_raw, observed_identity)
+                self.assertIn(reason, result["differences"])
+
+
+if __name__ == "__main__":
+    unittest.main()
