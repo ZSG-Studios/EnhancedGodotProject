@@ -223,6 +223,52 @@ bool World::append(Storage &target, const Snapshot &records, std::vector<Event> 
 	return true;
 }
 
+bool World::apply_root_translations(const std::vector<RootTranslation> &rows) {
+	if (!current_epoch || rows.size() > size()) {
+		return false;
+	}
+
+	// Unique roots have disjoint subtrees. Stage only moving branches.
+	std::vector<std::pair<Entity *, Vec3>> changes;
+	StableId previous = 0;
+	for (const auto &row : rows) {
+		if (row.id <= previous || id(row.owner) != row.id || !finite_position(row.position)) {
+			return false;
+		}
+		previous = row.id;
+		Entity &root = state.entities.at(row.id);
+		if (root.parent) {
+			return false;
+		}
+		if (!same_position(root.local, row.position)) {
+			changes.emplace_back(&root, row.position);
+		}
+	}
+
+	// Copy each staged pair before growing the vector. Descendants retain
+	// their local translations, even if multiple ancestors moved in space.
+	for (std::size_t i = 0; i < changes.size(); ++i) {
+		const auto [node, position] = changes[i];
+		for (StableId child : node->children) {
+			Entity &next = state.entities.at(child);
+			const Vec3 derived = translated(position, next.local);
+			if (!finite_position(derived)) {
+				return false;
+			}
+			changes.emplace_back(&next, derived);
+		}
+	}
+
+	// No allocation, lookup or fallible operation remains after this point.
+	for (const auto &[node, position] : changes) {
+		if (!node->parent) {
+			node->local = position;
+		}
+		node->world = position;
+	}
+	return true;
+}
+
 bool World::reparent(Handle child, Handle parent_handle, Preserve mode) {
 	if (!alive(child) || (parent_handle != Handle{} && !alive(parent_handle)) ||
 			(mode != Preserve::Local && mode != Preserve::World)) {

@@ -32,6 +32,12 @@ struct Handle {
 	bool operator!=(Handle other) const { return !(*this == other); }
 };
 
+struct RootTranslation {
+	StableId id;
+	Handle owner;
+	Vec3 position;
+};
+
 enum class Preserve { Local, World };
 enum class EventKind { Created, Reparented, Destroyed, Restored };
 
@@ -79,6 +85,9 @@ public:
 	Handle create(StableId id, Vec3 local = {}, Handle parent = {});
 	// Parents may refer to committed entities or any record in this batch.
 	bool spawn_batch(const Snapshot &records);
+	// Exclusive barrier, strictly increasing stable IDs. Publish the entire
+	// batch and derived positions without structural events or handle changes.
+	[[nodiscard]] bool apply_root_translations(const std::vector<RootTranslation> &rows);
 	bool reparent(Handle child, Handle parent, Preserve mode);
 	bool destroy(Handle h); // Detach or remove children first.
 
