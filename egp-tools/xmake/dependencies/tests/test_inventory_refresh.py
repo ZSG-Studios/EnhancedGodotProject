@@ -336,5 +336,52 @@ class EngineRevisionTests(unittest.TestCase):
             self.assertTrue(row['patch_notes'].startswith('Patches:'))
 
 
+class VendorPatchTests(unittest.TestCase):
+    git = EngineRevisionTests.git
+
+    def fixture_patch(self, temp):
+        root = Path(temp)
+        source = root / 'vendor'
+        source.mkdir()
+        patch_file = source / 'fix.patch'
+        patch_file.write_bytes(b'line one\nline two\n')
+        self.git(root, 'init', '-q', str(source))
+        self.git(source, 'add', 'fix.patch')
+        self.git(source, '-c', 'user.name=t', '-c', 'user.email=t@invalid', 'commit', '-q', '-m', 'fixture')
+        row = {'id':'fixture', 'source':'vendor', 'revision':self.git(source, 'rev-parse', 'HEAD'),
+               'patches':[{'path':'vendor/fix.patch', 'sha256':'old-rendering'}]}
+        return root, source, patch_file, row
+
+    def test_lf_crlf_ledger_uses_committed_origin(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root, source, patch_file, row = self.fixture_patch(temp)
+            lf = inventory.source_receipt(source)
+            expected = inventory.canonical_vendor_patches(root, row, row)
+            patch_file.write_bytes(b'line one\r\nline two\r\n')
+            crlf = inventory.source_receipt(source)
+            self.assertNotEqual(lf['sha256'], crlf['sha256'])
+            self.assertEqual(inventory.canonical_vendor_patches(root, row, row), expected)
+            self.assertEqual(expected[0]['sha256'], inventory.hashlib.sha256(b'line one\nline two\n').hexdigest())
+            patch_file.write_bytes(b'in-progress genuine edit\n')
+            self.assertEqual(inventory.canonical_vendor_patches(root, row, row), expected)
+            reviewed = dict(row, source_sha256=lf['sha256'])
+            entry = dict(row, source_sha256=inventory.source_receipt(source)['sha256'])
+            with self.assertRaisesRegex(ValueError, 'reviewed vendor source bytes changed'):
+                inventory.retain_reviewed_identity(entry, inventory.source_receipt(source), reviewed)
+            with self.assertRaisesRegex(ValueError, 'reviewed vendor revision changed'):
+                inventory.retain_reviewed_identity(dict(entry, revision='f' * 40), lf, reviewed)
+
+    def test_missing_object_and_changed_paths_fail_closed(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as temp:
+            root, source, patch_file, row = self.fixture_patch(temp)
+            with self.assertRaises(subprocess.CalledProcessError):
+                inventory.canonical_vendor_patches(root, row, dict(row, revision='f' * 40))
+            with self.assertRaisesRegex(ValueError, 'reviewed vendor patch paths changed'):
+                inventory.canonical_vendor_patches(root, row, dict(row, patches=[]))
+            with self.assertRaisesRegex(ValueError, 'working vendor patch paths changed'):
+                inventory.canonical_vendor_patches(root, dict(row, patches=[]), row)
+
+
 if __name__ == '__main__':
     unittest.main()

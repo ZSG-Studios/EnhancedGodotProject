@@ -75,7 +75,7 @@ def engine_inventory_receipt(source, relative):
 
 def git_tree_files(engine, rev, prefix):
     """{path: (kind, bytes)} for every blob under prefix at rev; a symlink's bytes are its target, as os.readlink."""
-    listing = subprocess.run(['git', '--no-optional-locks', '-C', str(engine), 'ls-tree', '-r', '-z', '--full-tree', rev, prefix],
+    listing = subprocess.run(['git', '--no-lazy-fetch', '--no-optional-locks', '-C', str(engine), 'ls-tree', '-r', '-z', '--full-tree', rev, prefix],
                              capture_output=True, check=True).stdout
     rows = []
     for record in listing.split(b'\0'):
@@ -86,7 +86,7 @@ def git_tree_files(engine, rev, prefix):
         if kind != b'blob':
             raise ValueError('unsupported tree entry under ' + prefix + ': ' + name.decode() + ' (' + kind.decode() + ')')
         rows.append((name.decode(), 'symlink' if mode == b'120000' else 'file', object_id.decode()))
-    batch = subprocess.run(['git', '--no-optional-locks', '-C', str(engine), 'cat-file', '--batch'],
+    batch = subprocess.run(['git', '--no-lazy-fetch', '--no-optional-locks', '-C', str(engine), 'cat-file', '--batch'],
                            input=''.join(oid + '\n' for _, _, oid in rows).encode(), capture_output=True, check=True).stdout
     files, offset = {}, 0
     for name, kind, object_id in rows:
@@ -98,6 +98,28 @@ def git_tree_files(engine, rev, prefix):
         files[name] = (kind, batch[end + 1:end + 1 + size])
         offset = end + 1 + size + 1
     return files
+
+
+def canonical_vendor_patches(root, entry, reviewed):
+    """Pinned declarations use Git blobs after independent raw-source validation."""
+    if not reviewed or not reviewed.get('revision'):
+        return entry['patches']
+    if not entry['patches'] and not reviewed.get('patches'):
+        return []
+    files = git_tree_files(root / entry['source'], reviewed['revision'], '.')
+    patches = []
+    for relative, (kind, data) in sorted(files.items()):
+        if relative.endswith('.patch'):
+            if kind != 'file':
+                raise ValueError('pinned vendor patch is not a file: ' + relative)
+            patches.append({'path':entry['source'] + '/' + relative,
+                            'sha256':hashlib.sha256(data).hexdigest()})
+    expected = sorted(p['path'] for p in reviewed.get('patches', []))
+    if [p['path'] for p in patches] != expected:
+        raise ValueError('reviewed vendor patch paths changed: ' + entry['id'])
+    if sorted(p['path'] for p in entry['patches']) != expected:
+        raise ValueError('working vendor patch paths changed: ' + entry['id'])
+    return patches
 
 
 def walk_receipt(files):
@@ -275,6 +297,8 @@ def main(argv=()):
     for entry in libraries:
         observed={'sha256':entry['source_sha256'], 'files':[None] * entry['file_count']}
         retain_reviewed_identity(entry, observed, reviewed_libraries.get(entry['id']))
+        if entry['owner'] == 'vendor':
+            entry['patches'] = canonical_vendor_patches(root, entry, reviewed_libraries.get(entry['id']))
     result={'schema_version':1,'hash_algorithm':'sha256 over sorted file-kind/NUL/relative-path/NUL/file-sha256/newline; excludes .git and explicit per-row excluded_generated_files',
         'network':'disabled during builds; runner.py --fetch-dependencies is the only acquisition command and keeps only recipe-pinned archive bytes',
         'provenance':'Local content receipts; root/GDE Git metadata missing; no revision fabricated.',
