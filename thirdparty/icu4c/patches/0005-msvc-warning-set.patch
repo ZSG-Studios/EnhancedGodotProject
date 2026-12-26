@@ -226,22 +226,22 @@ index da4121210..6504661e8 100644
              ruleStatusIndex = fBI->fRuleStatusIndex;
          }
 diff --git a/thirdparty/icu4c/common/rbbitblb.cpp b/thirdparty/icu4c/common/rbbitblb.cpp
-index c66631dc6..22f85bd95 100644
+index aaab09fda4..8ac33d38d1 100644
 --- a/thirdparty/icu4c/common/rbbitblb.cpp
 +++ b/thirdparty/icu4c/common/rbbitblb.cpp
-@@ -1227,9 +1227,10 @@ void RBBITableBuilder::minimizeStates() {
-         return;
+@@ -1113,9 +1113,10 @@ void RBBITableBuilder::minimizeStates() {
      }
-     for (int i = 0; i < partition->size(); ++i) {
-+        U_ASSERT(i <= 0xffff);  // partitions are states, 16-bit in the tables
-         const UVector &part = *static_cast<UVector*>(partition->elementAt(i));
-         for (int j = 0; j < part.size(); ++j) {
--            oldStateToPart[part.elementAti(j)] = i;
-+            oldStateToPart[part.elementAti(j)] = static_cast<uint16_t>(i);
+     auto update_state_to_part = [&partition, &stateToPart]() {
+         for (int32_t i = 0; i < partition->size(); ++i) {
++            U_ASSERT(i <= 0xffff);  // partitions are states, 16-bit in the tables
+             const UVector &part = *static_cast<UVector *>(partition->elementAt(i));
+             for (int32_t j = 0; j < part.size(); ++j) {
+-                stateToPart[part.elementAti(j)] = i;
++                stateToPart[part.elementAti(j)] = static_cast<uint16_t>(i);
+             }
          }
-     }
-     auto const oldStates = prv::unique_ptr<UVector>(fDStates);
-@@ -1743,22 +1744,23 @@ void RBBITableBuilder::exportTable(void *where) {
+     };
+@@ -1745,22 +1746,23 @@ void RBBITableBuilder::exportTable(void *where) {
              U_ASSERT (sd->fLookAhead <= 255);
              U_ASSERT (0 <= sd->fTagsIdx && sd->fTagsIdx <= 255);
              RBBIStateTableRow8* r8 = reinterpret_cast<RBBIStateTableRow8*>(row);
@@ -273,7 +273,7 @@ index c66631dc6..22f85bd95 100644
              }
          }
      }
-@@ -1830,7 +1832,7 @@ void RBBITableBuilder::buildSafeReverseTable(UErrorCode &status) {
+@@ -1832,7 +1834,7 @@ void RBBITableBuilder::buildSafeReverseTable(UErrorCode &status) {
                  continue;
              }
              int32_t wantedEndState = -1;
@@ -282,7 +282,7 @@ index c66631dc6..22f85bd95 100644
              bool mustCheckConsistentWithStartC2 = false;
              const int32_t text[2] = {c1, c2};
              for (int32_t injectedState = START_STATE; injectedState < numStates; ++injectedState) {
-@@ -1902,7 +1904,7 @@ void RBBITableBuilder::buildSafeReverseTable(UErrorCode &status) {
+@@ -1904,7 +1906,7 @@ void RBBITableBuilder::buildSafeReverseTable(UErrorCode &status) {
                                  break;
                              }
                              if (sDescriptor->fLookAhead != 0) {
