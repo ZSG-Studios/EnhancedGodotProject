@@ -12,8 +12,12 @@
 #include <optional>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 namespace egp {
+
+struct SequenceLimit;
+struct SequenceObservation;
 
 // Resolve handles in the actual started scene. Do not retain this view or
 // reenter the coordinator. Dependencies of the result must outlive shutdown.
@@ -51,6 +55,13 @@ public:
 	}
 	[[nodiscard]] std::optional<BehaviorObservation> player(StableId id) const;
 
+	// Include standalone_sequence.h for the opt-in types. Observe or cancel
+	// only on the coordinator between advances.
+	[[nodiscard]] bool start_cooked_with_sequences(const documents::CookedScene &product,
+			RuntimeConfig config, std::vector<SequenceLimit> limits);
+	[[nodiscard]] std::optional<SequenceObservation> sequence(StableId id) const;
+	[[nodiscard]] bool cancel_sequence(StableId id);
+
 	// Borrow only between calls. The product describes launch state, while role()
 	// additionally requires that the assigned entity is still alive.
 	[[nodiscard]] const documents::CookedScene::Data *cooked_scene() const;
@@ -77,10 +88,13 @@ private:
 		BehaviorTick (BehaviorPlayer::*step)();
 	};
 	struct Players;
+	struct Sequences;
+	[[nodiscard]] bool attach_sequences(const std::vector<SequenceLimit> &limits);
 	[[nodiscard]] bool start_cooked(const documents::CookedScene &product, RuntimeConfig config, PlayerOps ops);
 	[[nodiscard]] bool attach_players(const documents::CookedScene &product, PlayerOps ops);
 
-	// The runtime-owned batch clears this observer before services unwind.
+	// The runtime-owned batch clears its observer before services unwind.
+	Sequences *sequences = nullptr;
 	const Players *players = nullptr;
 	std::optional<documents::CookedScene> cooked;
 	WorldRuntime runtime;
