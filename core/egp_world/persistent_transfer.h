@@ -3,6 +3,7 @@
 #include "authoring_publication.h"
 
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -29,6 +30,10 @@ public:
 
 	PersistentTransfer(const AuthoringPublisher &publisher, const History &source,
 			const History &destination, LevelTransition &levels);
+	PersistentTransfer(const PersistentTransfer &) = delete;
+	PersistentTransfer &operator=(const PersistentTransfer &) = delete;
+	PersistentTransfer(PersistentTransfer &&) = delete;
+	PersistentTransfer &operator=(PersistentTransfer &&) = delete;
 
 	[[nodiscard]] Ticket prepare(Ticket donor, const PersistentSelection &selection, std::vector<Cell> cells);
 	[[nodiscard]] bool cancel(Ticket ticket);
@@ -36,6 +41,9 @@ public:
 	[[nodiscard]] std::optional<AuthoringPublication> resolve(Ticket ticket) const;
 
 private:
+	// Only a published target may be shared with a successor, as a const donor.
+	friend class PlayerTravel;
+
 	struct Pending {
 		Ticket ticket;
 		Ticket donor;
@@ -47,7 +55,7 @@ private:
 	const History &source;
 	const History &destination;
 	LevelTransition &levels;
-	AuthoringPublisher target;
+	std::shared_ptr<AuthoringPublisher> target;
 	std::optional<Pending> pending;
 };
 

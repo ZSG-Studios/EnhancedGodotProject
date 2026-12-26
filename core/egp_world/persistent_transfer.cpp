@@ -92,7 +92,8 @@ bool carry(const ComponentSnapshot &columns, const IdMap &ids, const std::vector
 
 PersistentTransfer::PersistentTransfer(const AuthoringPublisher &owner, const History &from,
 		const History &to, LevelTransition &coordinator) :
-		publisher(owner), source(from), destination(to), levels(coordinator), target(to, coordinator) {}
+		publisher(owner), source(from), destination(to), levels(coordinator),
+		target(std::make_shared<AuthoringPublisher>(to, coordinator)) {}
 
 PersistentTransfer::Ticket PersistentTransfer::prepare(Ticket donor, const PersistentSelection &selection, std::vector<Cell> cells) {
 	if (pending || !publisher.resolve(source, levels, donor)) {
@@ -132,7 +133,7 @@ PersistentTransfer::Ticket PersistentTransfer::prepare(Ticket donor, const Persi
 	}
 	// The normal publisher activates the real destination cells in private
 	// and validates the remapped seeds against their newly acquired handles.
-	const Ticket ticket = target.prepare(std::move(cells), seeds);
+	const Ticket ticket = target->prepare(std::move(cells), seeds);
 	if (ticket) {
 		pending.emplace(Pending{ ticket, donor, levels.world()->events().size(), std::move(*image) });
 	}
@@ -144,7 +145,7 @@ bool PersistentTransfer::cancel(Ticket ticket) {
 		return false;
 	}
 	pending.reset();
-	return target.cancel(ticket);
+	return target->cancel(ticket);
 }
 
 bool PersistentTransfer::publish(Ticket ticket) {
@@ -159,11 +160,11 @@ bool PersistentTransfer::publish(Ticket ticket) {
 		return false;
 	}
 	pending.reset();
-	return target.publish(ticket);
+	return target->publish(ticket);
 }
 
 std::optional<AuthoringPublication> PersistentTransfer::resolve(Ticket ticket) const {
-	return target.resolve(destination, levels, ticket);
+	return target->resolve(destination, levels, ticket);
 }
 
 } // namespace egp::documents

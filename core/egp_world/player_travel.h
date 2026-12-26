@@ -23,15 +23,25 @@ struct PlayerActor {
 	Handle handle;
 };
 
-// One local player and one authored replacement. Both histories, the donor
-// publisher and the coordinator outlive this owner. Serialize at level barriers.
+// One local player and one authored replacement. Both histories, the coordinator
+// and any external publisher passed to bind must outlive this owner.
+// Serialize at level barriers.
 class PlayerTravel {
 public:
 	using Ticket = LevelTransition::Ticket;
 
+	PlayerTravel(const PlayerTravel &) = delete;
+	PlayerTravel &operator=(const PlayerTravel &) = delete;
+	PlayerTravel(PlayerTravel &&) = delete;
+	PlayerTravel &operator=(PlayerTravel &&) = delete;
+
 	[[nodiscard]] static std::unique_ptr<PlayerTravel> bind(LocalPlayerRecord player,
 			const AuthoringPublisher &publisher, const History &source, const History &destination,
 			LevelTransition &levels, Ticket donor, const SceneNodeBinding &departure);
+
+	// The successor retains the arrival publisher independently of this owner.
+	// Its source (this destination) and next_destination must outlive it.
+	[[nodiscard]] std::unique_ptr<PlayerTravel> bind_next(Ticket current, const History &next_destination) const;
 
 	LocalPlayerRecord record() const { return player; }
 	[[nodiscard]] Ticket prepare(const PersistentSelection &selection, const SceneNodeBinding &arrival, std::vector<Cell> cells);
@@ -52,6 +62,8 @@ private:
 			const History &destination, LevelTransition &levels, std::unique_ptr<Binding> departure);
 
 	const LocalPlayerRecord player;
+	// Empty for external donors. Destroy after both borrowers below.
+	std::shared_ptr<const AuthoringPublisher> retained_donor;
 	const AuthoringPublisher &publisher;
 	const History &source;
 	const History &destination;

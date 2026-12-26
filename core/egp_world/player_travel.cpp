@@ -60,6 +60,19 @@ std::unique_ptr<PlayerTravel> PlayerTravel::bind(LocalPlayerRecord player, const
 	return owner;
 }
 
+std::unique_ptr<PlayerTravel> PlayerTravel::bind_next(Ticket current, const History &next_destination) const {
+	if (current == donor || current != active->ticket) {
+		return {};
+	}
+	// bind revalidates the live receipt, History and actor against the exact
+	// publisher that installed this level. No intermediate level is staged.
+	auto successor = bind(player, *transfer.target, destination, next_destination, levels, current, active->role);
+	if (successor) {
+		successor->retained_donor = transfer.target;
+	}
+	return successor;
+}
+
 PlayerTravel::Ticket PlayerTravel::prepare(const PersistentSelection &selection, const SceneNodeBinding &arrival,
 		std::vector<Cell> cells) {
 	if (pending || active->ticket != donor || !resolve(donor)) {
