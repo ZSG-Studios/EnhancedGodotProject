@@ -9,7 +9,7 @@ AuthoringPublisher::AuthoringPublisher(const History &owner, LevelTransition &co
 
 AuthoringPublisher::~AuthoringPublisher() {
 	if (pending.ticket) {
-		(void)destination.cancel(pending.ticket);
+		(void)destination.cancel_for(this, pending.ticket);
 	}
 }
 
@@ -25,7 +25,7 @@ AuthoringPublisher::Ticket AuthoringPublisher::prepare(std::vector<Cell> cells, 
 	}
 	const Draft &draft = source.current();
 	Record candidate{ source.revision(), draft.scene().entry, draft.scene().instance, 0 };
-	candidate.ticket = destination.prepare(draft, std::move(cells), seeds);
+	candidate.ticket = destination.prepare_for(this, draft, std::move(cells), seeds);
 	if (candidate.ticket) {
 		pending = candidate;
 	}
@@ -37,7 +37,7 @@ bool AuthoringPublisher::cancel(Ticket ticket) {
 		return false;
 	}
 	pending = {};
-	return destination.cancel(ticket);
+	return destination.cancel_for(this, ticket);
 }
 
 bool AuthoringPublisher::publish(Ticket ticket) {
@@ -46,7 +46,7 @@ bool AuthoringPublisher::publish(Ticket ticket) {
 	}
 	// A missed tick or an intervening edit consumes this attempt. Never
 	// associate a fresh revision with an already prepared destination.
-	if (!current(pending) || !destination.publish(ticket)) {
+	if (!current(pending) || !destination.publish_for(this, ticket)) {
 		(void)cancel(ticket);
 		return false;
 	}

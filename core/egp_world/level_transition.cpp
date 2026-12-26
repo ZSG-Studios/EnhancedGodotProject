@@ -22,6 +22,11 @@ std::uint64_t LevelTransition::active_epoch() const {
 
 LevelTransition::Ticket LevelTransition::prepare(const documents::Draft &draft,
 		std::vector<documents::Cell> requested, const ComponentSnapshot &seeds) {
+	return prepare_for(nullptr, draft, std::move(requested), seeds);
+}
+
+LevelTransition::Ticket LevelTransition::prepare_for(const documents::AuthoringPublisher *owner,
+		const documents::Draft &draft, std::vector<documents::Cell> requested, const ComponentSnapshot &seeds) {
 	if (pending || !registry.frozen() || !at_boundary() || requested.empty()) {
 		return 0;
 	}
@@ -64,6 +69,7 @@ LevelTransition::Ticket LevelTransition::prepare(const documents::Draft &draft,
 	prepared_tick = clock.completed();
 	source_epoch = active_epoch();
 	pending = std::move(candidate);
+	pending_owner = owner;
 	return pending->scene.world().epoch();
 }
 
@@ -212,22 +218,33 @@ LevelTransition::Ticket LevelTransition::prepare_resume(const LevelResume &saved
 	prepared_tick = clock.completed();
 	source_epoch = 0;
 	pending = std::move(candidate);
+	pending_owner = nullptr;
 	return pending->scene.world().epoch();
 }
 
 bool LevelTransition::cancel(Ticket ticket) {
-	if (!pending || pending->scene.world().epoch() != ticket) {
+	return cancel_for(nullptr, ticket);
+}
+
+bool LevelTransition::cancel_for(const documents::AuthoringPublisher *owner, Ticket ticket) {
+	if (!pending || pending_owner != owner || pending->scene.world().epoch() != ticket) {
 		return false;
 	}
+	pending_owner = nullptr;
 	pending.reset();
 	return true;
 }
 
 bool LevelTransition::publish(Ticket ticket) {
-	if (!pending || pending->scene.world().epoch() != ticket || !at_boundary() ||
+	return publish_for(nullptr, ticket);
+}
+
+bool LevelTransition::publish_for(const documents::AuthoringPublisher *owner, Ticket ticket) {
+	if (!pending || pending_owner != owner || pending->scene.world().epoch() != ticket || !at_boundary() ||
 			clock.completed() != prepared_tick || active_epoch() != source_epoch) {
 		return false;
 	}
+	pending_owner = nullptr;
 	active.swap(pending);
 	pending.reset();
 	return true;

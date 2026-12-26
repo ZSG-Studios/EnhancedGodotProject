@@ -12,6 +12,10 @@
 
 namespace egp {
 
+namespace documents {
+class AuthoringPublisher;
+}
+
 // One coordinator. Both providers outlive the levels. Publish only after
 // draining all jobs and readers of the old level at a structural barrier.
 class LevelTransition {
@@ -30,6 +34,7 @@ public:
 	[[nodiscard]] bool deactivate_for_resume(documents::Cell cell);
 	[[nodiscard]] std::optional<LevelResume> capture_resume() const;
 	[[nodiscard]] Ticket prepare_resume(const LevelResume &saved);
+	// Direct completion applies only to direct prepare and prepare_resume.
 	[[nodiscard]] bool cancel(Ticket ticket);
 	[[nodiscard]] bool publish(Ticket ticket);
 
@@ -41,6 +46,12 @@ public:
 	std::optional<WorldCheckpoint> capture() const;
 
 private:
+	friend class documents::AuthoringPublisher;
+	[[nodiscard]] Ticket prepare_for(const documents::AuthoringPublisher *owner, const documents::Draft &draft,
+			std::vector<documents::Cell> cells, const ComponentSnapshot &components);
+	[[nodiscard]] bool cancel_for(const documents::AuthoringPublisher *owner, Ticket ticket);
+	[[nodiscard]] bool publish_for(const documents::AuthoringPublisher *owner, Ticket ticket);
+
 	struct Level {
 		const documents::Draft pinned;
 		std::map<documents::Cell, LevelResume::Unload> evidence;
@@ -58,6 +69,8 @@ private:
 	const FixedStep &clock;
 	std::unique_ptr<Level> active;
 	std::unique_ptr<Level> pending;
+	// Identity only. The nonmoving publisher cancels outstanding work on destruction.
+	const documents::AuthoringPublisher *pending_owner = nullptr;
 	FixedStep::Count prepared_tick = 0;
 	std::uint64_t source_epoch = 0;
 };
