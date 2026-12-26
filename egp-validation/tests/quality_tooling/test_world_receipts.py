@@ -467,8 +467,24 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("world", "scheduler"),
         ),
 
+        "authoring_storage": (
+            (
+                "type_registry", "sparse_tags", "documents", "document_history",
+                "field_migration", "document_migration",
+            ),
+            ("storage_workload", "document_migration"),
+            ("world", "scheduler"),
+        ),
+        "dedicated_lifecycle": (
+            (
+                "dedicated_runtime", "dedicated_bootstrap", "standalone", "documents", "world_runtime",
+                "fixed_step", "lifecycle", "system_graph", "type_registry", "component_store",
+            ),
+            ("runtime", "bootstrap"),
+            ("world", "scheduler"),
+        ),
     }
-    ENTRY = r'path\.join\((world|root),\s*"([^"\r\n]+\.cpp)"\)'
+    ENTRY = r'path\.join\((world|root|fixtures),\s*"([^"\r\n]+\.cpp)"\)'
 
     def read(self, relative):
         return (self.ROOT / relative).read_text(encoding="utf-8")
@@ -498,14 +514,20 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         )
         self.assertEqual(len(lists), len(re.findall(r"^\s*add_files\(", body, re.MULTILINE)))
         self.assertTrue(lists)
+        roots = {"world": self.WORLD, "root": "", "fixtures": self.FIXTURES}
         return [
-            (self.WORLD if base == "world" else "") + relative
+            roots[base] + relative
             for entries, *_ in lists
             for base, relative in re.findall(self.ENTRY, entries)
         ]
 
     def assert_sources(self, suffix, body):
         units, _, inherited = self.CONTRACTS[suffix]
+        if suffix == "dedicated_lifecycle":
+            self.assertIn(
+                f'local fixtures = path.join(root, "{self.FIXTURES.rstrip("/")}")',
+                self.graph(suffix),
+            )
         self.assertEqual(
             re.findall(r'^\s*add_deps\("([^"]+)"\)', body, re.MULTILINE),
             ["egp-world"] if inherited else [],
@@ -513,6 +535,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         sources = self.compiled_paths(body)
         expected = [f"{self.WORLD}{unit}.cpp" for unit in units]
         expected.append(f"{self.FIXTURES}{suffix}.cpp")
+        if suffix == "authoring_storage":
+            expected.append(f"{self.FIXTURES}storage_workloads.cpp")
         if inherited:
             archive = self.target(self.read("egp-tools/xmake/native_world.lua"), "egp-world")
             sources.extend(self.compiled_paths(archive))
@@ -522,6 +546,21 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertTrue((self.ROOT / source).is_file(), source)
 
     def assert_markers(self, suffix, driver):
+        if suffix == "dedicated_lifecycle":
+            _, suites, _ = self.CONTRACTS[suffix]
+            calls = re.findall(r"(?<![\w:])::run_dedicated_([a-z_]+)_cases\(\)", driver)
+            self.assertEqual(calls, list(suites))
+            events = re.findall(
+                r'(?m)^\s*(?:if \(!::run_dedicated_([a-z_]+)_cases\(\)\) \{'
+                r'|std::cout\s*<<\s*"([^"\n]+)\\n"\s*;)',
+                driver,
+            )
+            markers = [f"native_world_dedicated_lifecycle: {suite}: PASS" for suite in suites]
+            expected = [event for suite, output in zip(suites, markers, strict=True)
+                        for event in ((suite, ""), ("", output))]
+            self.assertEqual(events, expected)
+            return markers
+
         _, suites, _ = self.CONTRACTS[suffix]
         prefixes = re.findall(r'std::cout\s*<<\s*"([^"]+)"\s*<<\s*name\s*<<\s*": "', driver)
         self.assertEqual(prefixes, [f"native_world_{suffix}: "])
@@ -561,6 +600,23 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     def test_new_targets_reject_missing_duplicate_or_reordered_markers(self):
         for suffix, (_, suites, _) in self.CONTRACTS.items():
             driver = self.read(f"{self.FIXTURES}{suffix}.cpp")
+            if suffix == "dedicated_lifecycle":
+                runtime = r'std::cout << "native_world_dedicated_lifecycle: runtime: PASS\n";'
+                bootstrap = r'std::cout << "native_world_dedicated_lifecycle: bootstrap: PASS\n";'
+                for entry in (runtime, bootstrap, "::run_dedicated_runtime_cases()", "::run_dedicated_bootstrap_cases()"):
+                    self.assertEqual(driver.count(entry), 1)
+                    before, after = driver.split(entry, 1)
+                    for replacement in ("", f"{entry};\n\t{entry}"):
+                        with self.subTest(target=suffix, entry=entry), self.assertRaises(AssertionError):
+                            self.assert_markers(suffix, before + replacement + after)
+                old_driver = driver[:driver.index(runtime) + len(runtime)] + "\n\treturn EXIT_SUCCESS;\n}\n"
+                reordered = driver.replace(runtime, "RUNTIME_PASS", 1).replace(bootstrap, runtime, 1)
+                reordered = reordered.replace("RUNTIME_PASS", bootstrap, 1)
+                for label, changed in (("old_single_suite", old_driver), ("reordered", reordered)):
+                    with self.subTest(target=suffix, defect=label), self.assertRaises(AssertionError):
+                        self.assert_markers(suffix, changed)
+                continue
+
             first = f'run_suite("{suites[0]}", ::run_{suites[0]}_cases)'
             second = f'run_suite("{suites[1]}", ::run_{suites[1]}_cases)'
             reordered = driver.replace(first, "FIRST_SUITE", 1).replace(second, first, 1).replace("FIRST_SUITE", second, 1)
@@ -589,19 +645,19 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             actual = re.findall(rf"^\s*{name}\(([^\n]*)\)\s*$", body, re.MULTILINE)
             self.assertEqual(actual, expected, name)
 
-    def test_component_targets_and_archive_compile_settings(self):
+    def test_archive_targets_and_archive_compile_settings(self):
         archive_graph = self.read("egp-tools/xmake/native_world.lua")
         archive = self.target(archive_graph, "egp-world")
         self.assertRegex(archive, r"(?m)^\s*world_target\(\)$")
         helper = re.search(r"(?ms)^local function world_target\(\)\n(.*?)^end$", archive_graph)
         self.assertIsNotNone(helper)
         self.assert_compile_settings(helper[1] + archive, binary=False)
-        for suffix in ("component_features", "component_switches"):
+        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle"):
             with self.subTest(target=suffix):
                 self.assert_compile_settings(self.graph_target(suffix), binary=True)
 
-    def test_component_targets_reject_missing_or_conflicting_flags(self):
-        for suffix in ("component_features", "component_switches"):
+    def test_archive_targets_reject_missing_or_conflicting_flags(self):
+        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle"):
             body = self.graph_target(suffix)
             for old, replacement in (
                 ('set_languages("cxx23")', 'set_languages("cxx20")'),
@@ -613,15 +669,19 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 with self.subTest(target=suffix, setting=old), self.assertRaises(AssertionError):
                     self.assert_compile_settings(body.replace(old, replacement, 1), binary=True)
 
-    def test_component_drivers_require_all_fixture_wrappers(self):
-        for suffix in ("component_features", "component_switches"):
+    def test_archive_drivers_require_all_fixture_wrappers(self):
+        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle"):
             _, suites, _ = self.CONTRACTS[suffix]
+            if suffix == "dedicated_lifecycle":
+                suites = ("dedicated_runtime", "dedicated_bootstrap")
             driver = self.read(f"{self.FIXTURES}{suffix}.cpp")
             headers = re.findall(r'(?m)^#include "([a-z_]+_cases\.h)"$', driver)
             self.assertEqual(headers, [f"{suite}_cases.h" for suite in suites])
             for suite, header in zip(suites, headers, strict=True):
                 with self.subTest(target=suffix, fixture=header):
-                    fixture = self.read(self.FIXTURES + header)
+                    path = self.ROOT / self.FIXTURES / header
+                    self.assertTrue(path.is_file(), f"missing fixture: {header}")
+                    fixture = path.read_text(encoding="utf-8")
                     wrappers = re.findall(r"(?m)^inline bool (run_[a-z_]+_cases)\(\)\s*\{", fixture)
                     self.assertEqual(wrappers, [f"run_{suite}_cases"])
 

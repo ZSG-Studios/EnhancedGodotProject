@@ -64,10 +64,27 @@ LATER = (
     ("component_switches", "component_switches",
      CHANGE_STREAM + " structural_batch lifecycle system_graph world_runtime documents cell_lifecycle level_transition read_frame",
      "switch_publication switch_store switch_frame switch_stream"),
+    ("authoring_storage", "authoring_storage",
+     "type_registry sparse_tags documents document_history field_migration document_migration",
+     "storage_workload document_migration"),
+    ("dedicated_lifecycle", "dedicated_lifecycle",
+     "dedicated_runtime dedicated_bootstrap standalone documents world_runtime fixed_step lifecycle system_graph "
+     "type_registry component_store",
+     "dedicated_runtime dedicated_bootstrap"),
 )
-LATER_ARCHIVE_TARGETS = {"observers", "component_features", "component_switches"}
-EXTRA_HEADERS = {"component_features": ("documents.h",), "component_switches": ("component_state.h",)}
-LUA_ENTRY = r'path\.join\((world|root),\s*"([^"]+)"\)'
+LATER_ARCHIVE_TARGETS = {
+    "observers", "component_features", "component_switches", "authoring_storage", "dedicated_lifecycle",
+}
+EXTRA_HEADERS = {
+    "component_features": (WORLD / "documents.h",),
+    "component_switches": (WORLD / "component_state.h",),
+    "authoring_storage": (WORLD / "scene_operations.h", FIXTURES / "storage_workloads.h",
+                          FIXTURES / "storage_workload_cases.h", FIXTURES / "document_migration_cases.h"),
+    "dedicated_lifecycle": (WORLD / "field_migration.h", WORLD / "component_state.h",
+                            FIXTURES / "dedicated_runtime_cases.h", FIXTURES / "dedicated_bootstrap_cases.h"),
+}
+LUA_ROOTS = {"world": WORLD, "root": Path(), "fixtures": FIXTURES}
+LUA_ENTRY = r'path\.join\((world|root|fixtures),\s*"([^"]+)"\)'
 LUA_TARGET = r'^target\("([^"]+)"\)\s*\n(.*?)^target_end\(\)'
 CPP_INCLUDE = r'^\s*#\s*include\s*"([^"]+)"'
 SUITE_CALL = (
@@ -136,18 +153,20 @@ class NativeWorldGraphTests(unittest.TestCase):
             'local world = path.join(engine, "core/egp_world")',
         ):
             self.assertIn(alias, code)
+        if re.search(r'path\.join\(fixtures,', code):
+            self.assertIn(f'local fixtures = path.join(root, "{FIXTURES.as_posix()}")', code)
         matches = re.findall(LUA_TARGET, code, re.M | re.S)
         self.assertCountEqual([name for name, _ in matches], names, path.as_posix())
         return dict(matches)
 
     def entries(self, body, command, expected):
-        entry = r'path\.join\((?:world|root),\s*"[^"]+"\)'
+        entry = r'path\.join\((?:world|root|fixtures),\s*"[^"]+"\)'
         call = rf"\b{command}\s*\("
         lists = re.findall(rf"{call}\s*({entry}(?:\s*,\s*{entry})*\s*,?)\s*\)", body)
         self.assertEqual(len(lists), len(re.findall(call, body)),
                          f"{command} must use comma-separated literal paths")
         paths = [
-            (WORLD if base == "world" else Path()) / relative
+            LUA_ROOTS[base] / relative
             for entries in lists
             for base, relative in re.findall(LUA_ENTRY, entries)
         ]
@@ -193,6 +212,28 @@ class NativeWorldGraphTests(unittest.TestCase):
                 definition = cpp(FIXTURES / "negative_cases.h") if name == "check_negative_cases" else code
                 self.function(definition, name)
             self.assertIn("negative_cases.h", re.findall(CPP_INCLUDE, code, re.M))
+        elif path.stem == "dedicated_lifecycle":
+            names = suites.split()
+            headers = [f"{name}_cases.h" for name in names]
+            self.assertEqual(re.findall(CPP_INCLUDE, code, re.M), headers)
+            expected = []
+            for name, header in zip(names, headers):
+                self.function(cpp(FIXTURES / header), f"run_{name}_cases")
+                label = name.removeprefix("dedicated_")
+                expected.append(f"""
+                    try {{
+                        if (!::run_{name}_cases()) {{
+                            std::cerr << "native_world_dedicated_lifecycle: {label}: FAIL\\n";
+                            return EXIT_FAILURE;
+                        }}
+                    }} catch (...) {{
+                        std::cerr << "native_world_dedicated_lifecycle: {label}: FAIL (unexpected exception)\\n";
+                        return EXIT_FAILURE;
+                    }}
+                    std::cout << "native_world_dedicated_lifecycle: {label}: PASS\\n";
+                """)
+            expected.append("return EXIT_SUCCESS;")
+            self.assertEqual(" ".join(main.split()), " ".join(" ".join(expected).split()))
         elif suites:
             found = [(name or item, call or function)
                      for name, call, item, function in re.findall(SUITE_CALL, code)]
@@ -232,9 +273,12 @@ class NativeWorldGraphTests(unittest.TestCase):
         if suffix == "mutations" or suffix in LATER_ARCHIVE_TARGETS:
             self.assertEqual(re.findall(r"\bset_default\s*\(\s*(\w+)\s*\)", body), ["false"],
                              f"{target_name(suffix)} must stay non-default")
-        files = self.entries(body, "add_files", [*implementations, driver_path])
+        expected_files = [*implementations, driver_path]
+        if suffix == "authoring_storage":
+            expected_files.append(FIXTURES / "storage_workloads.cpp")
+        files = self.entries(body, "add_files", expected_files)
         declared = [path.with_suffix(".h") for path in implementations]
-        declared.extend(WORLD / header for header in EXTRA_HEADERS.get(suffix, ()))
+        declared.extend(EXTRA_HEADERS.get(suffix, ()))
         self.entries(body, "add_headerfiles", declared)
         dependencies = re.findall(r'\badd_deps\s*\(\s*"([^"]+)"\s*\)', body)
         self.assertEqual(len(dependencies), len(re.findall(r"\badd_deps\s*\(", body)),
@@ -246,6 +290,15 @@ class NativeWorldGraphTests(unittest.TestCase):
         for implementation in [*implementations, *inherited]:
             self.assertIn(implementation.with_suffix(".h"), headers)
         self.driver(driver_path, suites)
+        if suffix in {"authoring_storage", "dedicated_lifecycle"}:
+            self.assertRegex(cpp(driver_path), r"(?m)^int main\(\)\s*\{")
+            self.assertNotRegex(body, r"\b(?:on_run|before_run|after_run|add_runargs|set_runargs)\s*\(")
+        if suffix == "authoring_storage":
+            workload = cpp(FIXTURES / "storage_workload_cases.h")
+            check = self.function(workload, "run_storage_workload_cases")
+            self.assertEqual(re.findall(r"\brun_storage_workloads\(([^()]*)\)", check),
+                             ["Mode::Check", "Mode::Check"])
+            self.assertRegex(workload, r"\bsample\.nanoseconds\s*!=\s*0\b")
 
     def test_active_standalone_targets_and_closure(self):
         included = self.standalone_graphs()
@@ -299,7 +352,13 @@ class NativeWorldGraphTests(unittest.TestCase):
                                      r"\s*local openxr_graphics = relative:match\([^\n]+\)\n"
                                      r"\s*return\s+(.+)", predicate, re.S)
             self.assertIsNotNone(parts, "authored_source must return the actual filter")
-            self.assertEqual(" ".join(parts[1].split()), filters)
+            actual = " ".join(parts[1].split())
+            world_clause = 'and not relative:find("^core/egp_world/")'
+            # Additional core subtrees may be excluded by adjacent AND clauses.
+            # The required World exclusion and all other predicates stay exact.
+            extra = r'(?: and not relative:find\("\^core/[a-z][a-z0-9_]*/"\))+'
+            actual = re.sub(re.escape(world_clause) + extra, world_clause, actual, count=1)
+            self.assertEqual(actual, filters)
             guard = r"authored_source\(file, relative, tools\)"
             declarations = ""
         else:

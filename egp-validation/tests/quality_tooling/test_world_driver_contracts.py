@@ -9,7 +9,7 @@ import test_native_world_graph as graph
 SUITES = {
     driver: tuple(suites.split())
     for _, driver, _, suites in graph.ACTIVE + graph.LATER
-    if suites
+    if suites and driver != "dedicated_lifecycle"
 }
 # Check the driver even before the continuity target is activated in the root graph.
 SUITES.setdefault("continuity", ("survival", "level", "restore_clock", "hierarchy", "viewport"))
@@ -18,6 +18,7 @@ SUITES["editor_input"] = ("editor_session", "manipulation", "viewport_controller
 # Verify both new drivers before their graphs are integrated.
 SUITES["mutations"] = ("structural", "timer", "change_stream", "scene_operation")
 SUITES["observers"] = ("read_frame", "component_validation", "change_stream")
+SUITES["authoring_storage"] = ("storage_workload", "document_migration")
 TABLE_DRIVERS = {"systems", "authoring", "continuity", "transition"}
 
 
@@ -129,6 +130,93 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
                     self.assert_aggregate(driver, source.replace(include, f"// {include}", 1))
 
+    def assert_dedicated_lifecycle(self, code):
+        code = without_comments(code)
+        self.assertNotRegex(code, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
+        suites = ("runtime", "bootstrap")
+        self.assertEqual(
+            [name for name in re.findall(graph.CPP_INCLUDE, code, re.M) if name.endswith("_cases.h")],
+            [f"dedicated_{suite}_cases.h" for suite in suites],
+            "dedicated lifecycle suite headers",
+        )
+        blocks = "".join(f"""
+            try {{
+                if (!::run_dedicated_{suite}_cases()) {{
+                    std::cerr << "native_world_dedicated_lifecycle: {suite}: FAIL\\n";
+                    return EXIT_FAILURE;
+                }}
+            }} catch (...) {{
+                std::cerr << "native_world_dedicated_lifecycle: {suite}: FAIL (unexpected exception)\\n";
+                return EXIT_FAILURE;
+            }}
+            std::cout << "native_world_dedicated_lifecycle: {suite}: PASS\\n";
+        """ for suite in suites)
+        self.assert_body(code, "main", blocks + "return EXIT_SUCCESS;")
+
+    def test_bounded_storage_and_dedicated_lifecycle_fixtures(self):
+        graph_check = graph.NativeWorldGraphTests()
+        graph_check.driver(
+            graph.FIXTURES / "authoring_storage.cpp",
+            "storage_workload document_migration",
+        )
+        storage = graph_check.function(
+            graph.cpp(graph.FIXTURES / "storage_workload_cases.h"), "run_storage_workload_cases"
+        )
+        self.assertEqual(
+            re.findall(r"\brun_storage_workloads\(([^()]*)\)", storage),
+            ["Mode::Check", "Mode::Check"],
+            "two correctness-only storage replays",
+        )
+        dedicated = graph.source(graph.FIXTURES / "dedicated_lifecycle.cpp")
+        self.assert_dedicated_lifecycle(dedicated)
+        header = graph.cpp(graph.FIXTURES / "dedicated_runtime_cases.h")
+        graph_check.function(header, "run_dedicated_runtime_cases")
+        bootstrap_header = graph.FIXTURES / "dedicated_bootstrap_cases.h"
+        self.assertTrue((graph.ROOT / bootstrap_header).is_file(), f"missing fixture: {bootstrap_header}")
+        bootstrap = graph.cpp(bootstrap_header)
+        graph_check.function(bootstrap, "run_dedicated_bootstrap_cases")
+        stepped = graph_check.function(header, "check_stepped_session")
+        self.assertEqual(
+            re.findall(r"\bruntime\.advance\(([^()]*)\)", stepped),
+            ["35", "0", "5", "10", "10"],
+            "finite elapsed-input trace including post-stop refusals",
+        )
+        self.assertRegex(stepped, r"\bconfig\.max_ticks_per_batch\s*=\s*2\s*;")
+
+    def test_dedicated_lifecycle_rejects_missing_calls_and_false_success(self):
+        original = graph.source(graph.FIXTURES / "dedicated_lifecycle.cpp")
+        call = "::run_dedicated_runtime_cases()"
+        bootstrap = "::run_dedicated_bootstrap_cases()"
+        bootstrap_guard = f"if (!{bootstrap})"
+        bootstrap_failure = r'std::cerr << "native_world_dedicated_lifecycle: bootstrap: FAIL\n";'
+        runtime_pass = r'std::cout << "native_world_dedicated_lifecycle: runtime: PASS\n";'
+        for before, after in (
+            (call, "true"),
+            (call, f"{call} && {call}"),
+            (call, f"/* {call} */ true"),
+            ("return EXIT_FAILURE;", "return EXIT_SUCCESS;"),
+            ("return EXIT_FAILURE;", "(void)0;"),
+            ('runtime: FAIL (unexpected exception)', 'runtime: PASS'),
+            (bootstrap, "true"),
+            (bootstrap, f"{bootstrap} && {bootstrap}"),
+            (bootstrap, f"/* {bootstrap} */ true"),
+            (bootstrap_guard, f"if ({bootstrap})"),
+            (runtime_pass, runtime_pass + " return EXIT_SUCCESS;"),
+            (bootstrap_failure, bootstrap_failure.replace("std::cerr", "std::cout")),
+            ('bootstrap: FAIL (unexpected exception)', 'bootstrap: PASS'),
+        ):
+            self.assertIn(before, original)
+            with self.subTest(altered=before, replacement=after):
+                with self.assertRaisesRegex(AssertionError, "control flow"):
+                    self.assert_dedicated_lifecycle(original.replace(before, after, 1))
+
+        first = original.index("try {")
+        second = original.index("try {", first + 1)
+        exit_success = original.index("return EXIT_SUCCESS;", second)
+        reversed_suites = original[:first] + original[second:exit_success] + original[first:second] + original[exit_success:]
+        with self.assertRaisesRegex(AssertionError, "control flow"):
+            self.assert_dedicated_lifecycle(reversed_suites)
+
     def test_headless_driver_returns_failure_for_any_check(self):
         checks = [
             f"!{name}()" for name in graph.HEADLESS_CHECKS
@@ -157,6 +245,7 @@ class WorldDriverContractTests(unittest.TestCase):
             ("observers", 'const bool read_frame_passed = run_suite("read_frame", ::run_read_frame_cases);'),
             ("component_features", 'const bool timeline_passed = run_suite("timeline", ::run_timeline_cases);'),
             ("component_switches", 'const bool switch_store_passed = run_suite("switch_store", ::run_switch_store_cases);'),
+            ("authoring_storage", 'const bool storage_workload_passed = run_suite("storage_workload", ::run_storage_workload_cases);'),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")
             self.assertIn(entry, original)
@@ -199,6 +288,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("component_features", "component_buffer_passed && field_migration_passed", "component_buffer_passed"),
             ("component_switches", "return false;", "return true;"),
             ("component_switches", "native_world_component_switches: ", "native_world_component_features: "),
+            ("authoring_storage", "storage_workload_passed && document_migration_passed", "document_migration_passed"),
+            ("authoring_storage", "return false;", "return true;"),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")
             self.assertIn(before, original)

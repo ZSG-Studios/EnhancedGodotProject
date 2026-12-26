@@ -182,8 +182,120 @@ inline bool exercise() {
 			"retirement carries the entity removal, component removal and retired ID separately");
 }
 
+inline bool check_disabled_whole_column() {
+	const TypeDescriptor velocity{ 41, "test.switch_velocity", 1, ValueKind::Vec3 };
+	const ComponentValue value{ Vec3{ 4, 5, 6 } };
+	const ComponentSwitch enabled;
+	const ComponentSwitch disabled{ false };
+	TypeRegistry types;
+	if (!check(types.register_type(velocity) == RegistrationResult::Added && types.freeze(),
+					"freeze the schema for a sole disabled component column")) {
+		return false;
+	}
+
+	CheckpointScene scene(types);
+	const Handle owner = scene.world().create(10);
+	const auto epoch = scene.world().epoch();
+	const auto empty = scene.capture(0);
+	if (!check(scene.world().alive(owner) && empty && empty->components.empty() &&
+					scene.components().insert(owner, velocity.id, value, disabled),
+					"add the only row of a previously absent column in disabled state")) {
+		return false;
+	}
+
+	const auto present = scene.capture(1);
+	const ComponentChange add{ velocity, 10, std::nullopt, value, enabled, disabled };
+	if (!check(present && present->records == empty->records && present->retired_ids == empty->retired_ids &&
+					present->components == ComponentSnapshot{ { velocity, { { 10, value, disabled } } } } &&
+					component_only(diff_checkpoints(*empty, epoch, *present, scene.world().epoch()), epoch, { add }) &&
+					scene.components().remove(owner, velocity.id),
+					"whole-column addition carries the disabled bit only on the present side")) {
+		return false;
+	}
+
+	const auto removed = scene.capture(2);
+	const ComponentChange remove{ velocity, 10, value, std::nullopt, disabled, enabled };
+	return check(removed && removed->components.empty() && removed->records == empty->records &&
+					removed->retired_ids == empty->retired_ids && scene.world().alive(owner) &&
+					!scene.components().activation(owner, velocity.id) &&
+					component_only(diff_checkpoints(*present, epoch, *removed, scene.world().epoch()), epoch, { remove }),
+			"whole-column removal preserves the owner and carries the disabled bit only on the old side");
+}
+
+inline bool check_identical_disabled_reset() {
+	const TypeDescriptor velocity{ 41, "test.switch_velocity", 1, ValueKind::Vec3 };
+	const ComponentValue value{ Vec3{ 4, 5, 6 } };
+	const ComponentSwitch disabled{ false };
+	TypeRegistry types;
+	if (!check(types.register_type(velocity) == RegistrationResult::Added && types.freeze(),
+					"freeze the schema for the disabled reset")) {
+		return false;
+	}
+
+	CheckpointScene scene(types);
+	const Handle owner = scene.world().create(10, { 2, 0, 0 });
+	if (!check(scene.components().insert(owner, velocity.id, value, disabled), "seed one disabled component before restore")) {
+		return false;
+	}
+	const auto old_epoch = scene.world().epoch();
+	const auto before = scene.capture(4);
+	const ComponentSnapshot expected{ { velocity, { { 10, value, disabled } } } };
+	ChangeStream stream(2, old_epoch);
+	SaveCursor save;
+	QueryCursor query;
+	const auto baseline = stream.position();
+	if (!check(before && before->components == expected && stream.resync(save, baseline) &&
+					stream.resync(query, baseline) && scene.restore(*before, before->tick),
+					"bind both readers and restore the exact checkpoint into a fresh World")) {
+		return false;
+	}
+
+	const Handle fresh = scene.world().find(10);
+	const auto new_epoch = scene.world().epoch();
+	const auto restored = scene.capture(4);
+	if (!check(new_epoch != old_epoch && !scene.world().alive(owner) && scene.world().alive(fresh) &&
+					scene.components().activation(fresh, velocity.id) == disabled &&
+					scene.components().find(fresh, velocity.id) == value && restored == before &&
+					component_only(diff_checkpoints(*before, old_epoch, *before, old_epoch), old_epoch, {}),
+					"restore preserves the disabled checkpoint exactly, while the same-epoch control emits nothing")) {
+		return false;
+	}
+
+	const StateDelta reset = diff_checkpoints(*before, old_epoch, *restored, new_epoch);
+	const ComponentChange unchanged_disabled{ velocity, 10, value, value, disabled, disabled };
+	if (!check(reset.records.reset() && reset.records.before_epoch == old_epoch &&
+					reset.records.after_epoch == new_epoch && reset.before_tick == 4 && reset.after_tick == 4 &&
+					reset.records.changes.size() == 1 && reset.records.changes.front().id == 10 &&
+					reset.records.changes.front().before && reset.records.changes.front().after &&
+					reset.components == std::vector<ComponentChange>{ unchanged_disabled } &&
+					reset.retired_added.empty() && reset.retired_removed.empty(),
+					"before resync the reset delta carries both identical values with both activation flags off") ||
+			!check(stream.publish_state(reset) == PublishStatus::Published, "publish the epoch boundary")) {
+		return false;
+	}
+
+	const auto save_reset = stream.read(save);
+	const auto query_reset = stream.read(query);
+	if (!check(save_reset.status == ChangeStatus::ResyncRequired && query_reset.status == ChangeStatus::ResyncRequired &&
+					save_reset.position.epoch == new_epoch && query_reset.position.epoch == new_epoch &&
+					save_reset.position.sequence == 1 && query_reset.position.sequence == 1 &&
+					!save_reset.delta && !save_reset.state && !query_reset.delta && !query_reset.state &&
+					!stream.resync(save, baseline),
+					"reset is a baseline boundary for both readers, not a replayable delivery")) {
+		return false;
+	}
+	const auto new_baseline = stream.position();
+	return check(stream.resync(save, new_baseline) && caught_up(stream.read(save), new_epoch, 1) &&
+					stream.read(query).status == ChangeStatus::ResyncRequired &&
+					stream.resync(query, new_baseline) && caught_up(stream.read(query), new_epoch, 1),
+			"readers resync independently at the restored disabled checkpoint");
+}
+
+
 } // namespace egp::native_world_test::switch_stream_cases
 
 inline bool run_switch_stream_cases() {
-	return egp::native_world_test::switch_stream_cases::exercise();
+	return egp::native_world_test::switch_stream_cases::exercise() &&
+			egp::native_world_test::switch_stream_cases::check_disabled_whole_column() &&
+			egp::native_world_test::switch_stream_cases::check_identical_disabled_reset();
 }
