@@ -34,8 +34,9 @@ struct Ligature
 
   void closure (hb_closure_context_t *c) const
   {
+    if (unlikely (!c->spend_budget (HB_BUDGET_1, component.lenP1))) return;
     if (!intersects (c->glyphs)) return;
-    c->output->add (ligGlyph);
+    c->add_output (ligGlyph);
   }
 
   void depend (hb_depend_context_t *c, hb_codepoint_t first) const
@@ -43,8 +44,9 @@ struct Ligature
     // Build the complete ligature set upfront before adding any edges
     hb_set_t complete_ligset;
     complete_ligset.add (first);
-    + hb_iter (component) | hb_sink (complete_ligset);
-    if (unlikely (complete_ligset.in_error ()))
+    hb_set_builder_t<> components (complete_ligset);
+    for (const auto &gid : component) components.add (gid);
+    if (unlikely (!components.flush ()))
     {
       c->depend_data->fail ();
       return;
@@ -105,6 +107,9 @@ struct Ligature
   bool apply (hb_ot_apply_context_t *c) const
   {
     TRACE_APPLY (this);
+
+    if (unlikely (!c->buffer->successful)) return_trace (false);
+
     unsigned int count = component.lenP1;
 
     if (unlikely (!count)) return_trace (false);

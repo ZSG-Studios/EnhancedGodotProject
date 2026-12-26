@@ -45,9 +45,9 @@ _hb_gdi_reference_table (hb_face_t * /*face*/, hb_tag_t tag, void *user_data)
   DWORD length = 0;
 
   HDC hdc = GetDC (nullptr);
+  HB_SCOPE_GUARD (ReleaseDC (nullptr, hdc));
   if (unlikely (!SelectObject (hdc, (HFONT) user_data)))
     return hb_blob_get_empty ();
-  HB_SCOPE_GUARD (ReleaseDC (nullptr, hdc));
 
   length = GetFontData (hdc, hb_uint32_swap (tag), 0, buffer, length);
   if (unlikely (length == GDI_ERROR))
@@ -72,7 +72,8 @@ _hb_gdi_reference_table (hb_face_t * /*face*/, hb_tag_t tag, void *user_data)
  *
  * Constructs a new face object from the specified GDI HFONT.
  *
- * Return value: #hb_face_t object corresponding to the given input
+ * Return value: The face for @hfont, or hb_face_get_empty() if the
+ * HarfBuzz face cannot be allocated.
  *
  * Since: 2.6.0
  **/

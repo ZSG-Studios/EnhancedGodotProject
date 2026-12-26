@@ -241,6 +241,15 @@ AAT::mort::is_blocklisted (hb_blob_t *blob,
   return false;
 }
 
+unsigned
+hb_aat_layout_select_language (hb_face_t *face, hb_language_t language)
+{
+  const auto &morx = *face->table.morx;
+  const auto &selectors = morx.table->has_data () ? morx.language_selectors :
+                                                    face->table.mort->language_selectors;
+  return face->table.ltag->select_language (language, selectors);
+}
+
 void
 hb_aat_layout_compile_map (const hb_aat_map_builder_t *mapper,
 			   hb_aat_map_t *map)
@@ -368,11 +377,8 @@ hb_aat_layout_position (const hb_ot_shape_plan_t *plan,
 
   AAT::hb_aat_apply_context_t c (plan, font, buffer, accel.get_blob ());
   if (!buffer->message (font, "start table kerx")) return;
-  c.buffer_glyph_set = accel.scratch.create_buffer_glyph_set ();
   c.set_ankr_table (font->face->table.ankr.get ());
   accel.apply (&c);
-  accel.scratch.destroy_buffer_glyph_set (c.buffer_glyph_set);
-  c.buffer_glyph_set = nullptr;
   (void) buffer->message (font, "end table kerx");
 }
 
@@ -411,7 +417,8 @@ hb_aat_layout_track (const hb_ot_shape_plan_t *plan,
  * @start_offset: offset of the first feature type to retrieve
  * @feature_count: (inout) (optional): Input = the maximum number of feature types to return;
  *                 Output = the actual number of feature types returned (may be zero)
- * @features: (out caller-allocates) (array length=feature_count) (nullable): Array of feature types found
+ * @features: (out caller-allocates) (array length=feature_count) (optional): Array of feature types found.
+ *            May be `NULL` only if @feature_count is `NULL` or zero.
  *
  * Fetches a list of the AAT feature types included in the specified face.
  *
@@ -425,6 +432,8 @@ hb_aat_layout_get_feature_types (hb_face_t                    *face,
 				 unsigned int                 *feature_count, /* IN/OUT.  May be NULL. */
 				 hb_aat_layout_feature_type_t *features       /* OUT.     May be NULL. */)
 {
+  if (feature_count && !features) *feature_count = 0;
+
   return face->table.feat->get_feature_types (start_offset, feature_count, features);
 }
 
@@ -450,11 +459,12 @@ hb_aat_layout_feature_type_get_name_id (hb_face_t                    *face,
  * hb_aat_layout_feature_type_get_selector_infos:
  * @face: #hb_face_t to work upon
  * @feature_type: The #hb_aat_layout_feature_type_t of the requested feature type
- * @start_offset: offset of the first feature type to retrieve
+ * @start_offset: offset of the first selector to retrieve
  * @selector_count: (inout) (optional): Input = the maximum number of selectors to return;
  *                  Output = the actual number of selectors returned (may be zero)
  * @selectors: (out caller-allocates) (array length=selector_count) (optional):
  *             A buffer pointer. The selectors available for the feature type queries.
+ *             May be `NULL` only if @selector_count is `NULL` or zero.
  * @default_index: (out) (optional): The index of the feature's default selector, if any
  *
  * Fetches a list of the selectors available for the specified feature in the given face.
@@ -475,6 +485,8 @@ hb_aat_layout_feature_type_get_selector_infos (hb_face_t                        
 					       hb_aat_layout_feature_selector_info_t *selectors,      /* OUT.     May be NULL. */
 					       unsigned int                          *default_index   /* OUT.     May be NULL. */)
 {
+  if (selector_count && !selectors) *selector_count = 0;
+
   return face->table.feat->get_selector_infos (feature_type, start_offset, selector_count, selectors, default_index);
 }
 

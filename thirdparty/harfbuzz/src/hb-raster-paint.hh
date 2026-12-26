@@ -35,7 +35,10 @@
 /* hb_raster_clip_t — alpha mask for clipping */
 struct hb_raster_clip_t
 {
-  hb_vector_t<uint8_t> alpha;	/* A8 mask, same extents as root surface */
+  /* A8 mask, same extents as root surface.  It is zero outside the
+   * bounding box below: building a mask writes only the pixels it can
+   * cover, and the buffer is zeroed again before it is cached. */
+  hb_vector_t<uint8_t> alpha;
   unsigned width  = 0;
   unsigned height = 0;
   unsigned stride = 0;
@@ -64,6 +67,10 @@ struct hb_raster_clip_t
     max_x = w;
     max_y = h;
   }
+
+  /* Nothing is painted through an empty clip. */
+  bool is_empty () const
+  { return min_x >= max_x || min_y >= max_y; }
 
   void update_bounds_from_rect ()
   {
@@ -95,6 +102,15 @@ struct hb_raster_clip_t
     if (height && stride > (size_t) -1 / height)
       return false;
     return (size_t) stride * height <= alpha.length;
+  }
+
+  /* Zeroes the mask, returning the buffer to its cached state. */
+  void clear_alpha ()
+  {
+    if (is_rect || min_x >= max_x || !has_valid_alpha_mask ())
+      return;
+    for (unsigned y = min_y; y < max_y; y++)
+      hb_memset (alpha.arrayZ + (size_t) y * stride + min_x, 0, max_x - min_x);
   }
 };
 
@@ -148,11 +164,19 @@ struct hb_raster_paint_t
 
   /* Helpers */
 
+  /* All surfaces in a paint session must match the root surface and clip.
+   * Configured extents are only used to create the root; render clears them. */
+  const hb_raster_extents_t &get_surface_extents () const
+  {
+    return surface_stack.length ? surface_stack[0]->extents : fixed_extents;
+  }
+
   int64_t get_default_pixel_budget () const
   {
+    const hb_raster_extents_t &extents = get_surface_extents ();
     return hb_max ((int64_t) HB_BUDGET_RASTER_PIXELS,
 		   (int64_t) HB_BUDGET_RASTER_PAINT_PASSES *
-		   fixed_extents.width * fixed_extents.height);
+		   extents.width * extents.height);
   }
 
   void recharge_budget ()
@@ -185,7 +209,62 @@ struct hb_raster_paint_t
     return true;
   }
 
-  hb_raster_image_t *acquire_surface ()
+  /* Upper bound on backing storage. Transfers between a stack and a cache
+   * keep their charge. Recount on pressure to reclaim charges for buffers
+   * discarded after allocation failures. */
+  uint64_t storage_bytes = 0;
+  uint64_t storage_limit = HB_RASTER_MAX_PAINT_STORAGE;
+
+  bool reserve_storage (uint64_t size, uint64_t limit, hb_vector_t<uint8_t> *buffer = nullptr)
+  {
+    unsigned capacity = buffer ? buffer->allocated : 0;
+    uint64_t growth = size > capacity ? size - capacity : 0;
+    if (likely (storage_bytes + growth <= limit))
+    {
+      storage_bytes += growth;
+      return true;
+    }
+
+    while (surface_cache.length)
+      hb_raster_image_destroy (surface_cache.pop ());
+    clip_cache.clear ();
+    storage_bytes = 0;
+    for (const auto *surface : surface_stack)
+      storage_bytes += surface->buffer.allocated;
+    for (const auto &clip : clip_stack)
+      storage_bytes += clip.alpha.allocated;
+
+    /* The checked-out buffer is outside both stacks. Keep its capacity
+     * if it fits, or replace it with the exact size requested. */
+    if (capacity > size)
+    {
+      if (storage_bytes + capacity <= limit) size = capacity;
+      else buffer->fini ();
+    }
+
+    if (storage_bytes + size > limit) return false;
+    storage_bytes += size;
+    return true;
+  }
+
+  bool prepare_buffer (hb_vector_t<uint8_t> &buffer, uint64_t size, uint64_t limit)
+  {
+    if (unlikely (size > HB_RASTER_MAX_BUFFER_SIZE || buffer.in_error ())) return false;
+    if (unlikely (!reserve_storage (size, limit, &buffer))) return false;
+    return size <= (unsigned) buffer.allocated || buffer.alloc_exact ((unsigned) size);
+  }
+
+  bool alloc_clip_alpha (hb_raster_clip_t &clip)
+  {
+    uint64_t size = (uint64_t) clip.stride * clip.height;
+    return prepare_buffer (clip.alpha, size, storage_limit) &&
+           (size <= clip.alpha.length || clip.alpha.resize ((unsigned) size));
+  }
+
+  /* Takes a surface out of the cache, or makes one, laid out as the root
+   * is.  It still holds what was painted on it, within its painted box;
+   * one that had another layout may hold anything anywhere. */
+  hb_raster_image_t *take_surface ()
   {
     hb_raster_image_t *img;
     if (surface_cache.length)
@@ -196,18 +275,47 @@ struct hb_raster_paint_t
       if (unlikely (!img)) return nullptr;
     }
 
-    if (unlikely (!img->configure (HB_RASTER_FORMAT_BGRA32, fixed_extents)))
+    hb_raster_format_t format = img->format;
+    hb_raster_extents_t layout = img->extents;
+    const hb_raster_extents_t &extents = get_surface_extents ();
+    uint64_t stride = hb_max ((uint64_t) extents.width * 4, (uint64_t) extents.stride);
+    uint64_t size = stride <= UINT_MAX ? stride * extents.height : UINT64_MAX;
+    uint64_t limit = surface_stack.length ? storage_limit :
+                     hb_max (size, storage_limit);
+    int old_capacity = img->buffer.allocated;
+    if (unlikely (!prepare_buffer (img->buffer, size, limit) ||
+                  !img->configure (HB_RASTER_FORMAT_BGRA32, extents)))
     {
       hb_raster_image_destroy (img);
       return nullptr;
     }
-    img->clear ();
+    if (img->buffer.allocated < old_capacity || img->format != format ||
+	img->extents.width != layout.width ||
+	img->extents.height != layout.height ||
+	img->extents.stride != layout.stride)
+      img->painted = {0, 0, img->extents.width, img->extents.height};
     return img;
+  }
+
+  hb_raster_image_t *acquire_surface ()
+  {
+    hb_raster_image_t *img = take_surface ();
+    if (likely (img))
+      img->clear_painted ();
+    return img;
+  }
+
+  /* Notes that painting through the current clip can touch @surf. */
+  void mark_painted (hb_raster_image_t *surf)
+  {
+    const hb_raster_clip_t &clip = current_clip ();
+    surf->painted.add ({clip.min_x, clip.min_y, clip.max_x, clip.max_y});
   }
 
   void release_surface (hb_raster_image_t *img)
   {
-    if (!surface_cache.push_or_fail (img))
+    if ((uint64_t) img->buffer.allocated > storage_limit ||
+        !surface_cache.push_or_fail (img))
       hb_raster_image_destroy (img);
   }
 
@@ -229,7 +337,10 @@ struct hb_raster_paint_t
   void release_clip (hb_raster_clip_t &&clip)
   {
     if (clip.alpha.arrayZ)
+    {
+      clip.clear_alpha ();
       clip_cache.push (std::move (clip));
+    }
   }
 
   void release_all_clips ()

@@ -34,24 +34,29 @@
 #include "hb-repacker.hh"
 
 
-template<typename TableType>
+template<typename TableType, typename... State>
 static bool
 _hb_subset_table_try (const TableType *table,
 		      hb_vector_t<char>* buf,
-		      hb_subset_context_t* c /* OUT */)
+		      hb_subset_context_t* c /* OUT */,
+		      State&&... state)
 {
   c->serializer->start_serialize ();
   if (c->serializer->in_error ()) return false;
 
-  bool needed = table->subset (c);
+  bool needed = table->subset (c, state...);
   if (!c->serializer->ran_out_of_room ())
   {
     c->serializer->end_serialize ();
     return needed;
   }
 
-  unsigned buf_size = buf->allocated;
-  buf_size = buf_size * 2 + 16;
+  /* Compact tables can expand substantially under glyph renumbering. */
+  uint64_t max_size = hb_max ((uint64_t) c->source_blob->length * HB_SUBSET_MAX_TABLE_SIZE_FACTOR,
+			     (uint64_t) HB_SUBSET_MAX_TABLE_SIZE_MIN);
+  max_size = hb_min (max_size, (uint64_t) INT_MAX);
+  unsigned old_size = buf->allocated;
+  unsigned buf_size = (unsigned) hb_min ((uint64_t) old_size * 2 + 16, max_size);
 
 
 
@@ -59,8 +64,7 @@ _hb_subset_table_try (const TableType *table,
   DEBUG_MSG (SUBSET, nullptr, "OT::%c%c%c%c ran out of room; reallocating to %u bytes.",
              HB_UNTAG (c->table_tag), buf_size);
 
-  if (unlikely (buf_size > c->source_blob->length * 256 ||
-		!buf->alloc_exact (buf_size)))
+  if (unlikely (buf_size <= old_size || !buf->alloc_exact (buf_size)))
   {
     DEBUG_MSG (SUBSET, nullptr, "OT::%c%c%c%c failed to reallocate %u bytes.",
                HB_UNTAG (c->table_tag), buf_size);
@@ -68,7 +72,7 @@ _hb_subset_table_try (const TableType *table,
   }
 
   c->serializer->reset (buf->arrayZ, buf->allocated);
-  return _hb_subset_table_try (table, buf, c);
+  return _hb_subset_table_try (table, buf, c, std::forward<State> (state)...);
 }
 
 HB_UNUSED static unsigned
@@ -128,11 +132,17 @@ _hb_subset_repack (hb_tag_t tag, const hb_serialize_context_t& c)
   return result;
 }
 
-template <typename T>
-HB_UNUSED static auto _hb_do_destroy (T &t, hb_priority<1>) HB_RETURN (void, t.destroy ())
+template<typename TableType, typename State = typename TableType::subset_state_t>
+static bool
+_hb_subset_table_start (const TableType *table, hb_vector_t<char>* buf,
+			hb_subset_context_t* c, hb_priority<1>)
+{ return _hb_subset_table_try (table, buf, c, State ()); }
 
-template <typename T>
-HB_UNUSED static void _hb_do_destroy (T &t, hb_priority<0>) {}
+template<typename TableType>
+static bool
+_hb_subset_table_start (const TableType *table, hb_vector_t<char>* buf,
+			hb_subset_context_t* c, hb_priority<0>)
+{ return _hb_subset_table_try (table, buf, c); }
 
 template<typename TableType>
 static bool
@@ -147,7 +157,6 @@ _hb_subset_table (hb_subset_plan_t *plan, hb_vector_t<char> &buf)
   {
     DEBUG_MSG (SUBSET, nullptr,
                "OT::%c%c%c%c::subset sanitize failed on source table.", HB_UNTAG (tag));
-    _hb_do_destroy (source_blob, hb_prioritize);
     return false;
   }
 
@@ -157,7 +166,6 @@ _hb_subset_table (hb_subset_plan_t *plan, hb_vector_t<char> &buf)
   if (unlikely (!buf.alloc (buf_size)))
   {
     DEBUG_MSG (SUBSET, nullptr, "OT::%c%c%c%c failed to allocate %u bytes.", HB_UNTAG (tag), buf_size);
-    _hb_do_destroy (source_blob, hb_prioritize);
     return false;
   }
 
@@ -165,9 +173,9 @@ _hb_subset_table (hb_subset_plan_t *plan, hb_vector_t<char> &buf)
   hb_serialize_context_t serializer (buf.arrayZ, buf.allocated);
   {
     hb_subset_context_t c (blob, plan, &serializer, tag);
-    needed = _hb_subset_table_try (table, &buf, &c);
+    /* Keep table-specific state alive across serialization retries. */
+    needed = _hb_subset_table_start (table, &buf, &c, hb_prioritize);
   }
-  _hb_do_destroy (source_blob, hb_prioritize);
 
   if (serializer.in_error () && !serializer.only_offset_overflow ())
   {

@@ -116,6 +116,30 @@ struct NameRecord
     return HB_LANGUAGE_INVALID;
   }
 
+  /* Whether a Mac (1, 0) record really is Mac OS Roman.  These languages
+   * use variants of it under the same encoding, which we do not decode. */
+  bool is_mac_roman () const
+  {
+    if (platformID != 1 || encodingID != 0) return false;
+    switch ((unsigned) languageID)
+    {
+    case  15: /* Icelandic */
+    case  17: /* Turkish */
+    case  18: /* Croatian */
+    case  30: /* Faroese */
+    case  35: /* Irish Gaelic */
+    case  37: /* Romanian */
+    case 128: /* Welsh */
+    case 140: /* Scottish Gaelic */
+    case 142: /* Breton */
+    case 145: /* Manx Gaelic */
+    case 146: /* Irish Gaelic, with dot above */
+      return false;
+    default:
+      return true;
+    }
+  }
+
   uint16_t score () const
   {
     /* Same order as in cmap::find_best_subtable(). */
@@ -137,7 +161,7 @@ struct NameRecord
     /* Symbol. */
     if (p == 3 && e ==  0) return 8;
 
-    /* We treat all Mac Latin names as ASCII only. */
+    /* Mac OS Roman. */
     if (p == 1 && e ==  0) return 10; /* 10 is magic number :| */
 
     return UNSUPPORTED;
@@ -260,7 +284,7 @@ struct NameRecord
 };
 
 static int
-_hb_ot_name_entry_cmp_key (const void *pa, const void *pb, bool exact)
+_hb_ot_name_entry_cmp_key (const void *pa, const void *pb, int len = -1)
 {
   const hb_ot_name_entry_t *a = (const hb_ot_name_entry_t *) pa;
   const hb_ot_name_entry_t *b = (const hb_ot_name_entry_t *) pb;
@@ -268,24 +292,21 @@ _hb_ot_name_entry_cmp_key (const void *pa, const void *pb, bool exact)
   /* Compare by name_id, then language. */
 
   if (a->name_id != b->name_id)
-    return a->name_id - b->name_id;
+    return a->name_id < b->name_id ? -1 : +1;
 
-  if (a->language == b->language) return 0;
+  if (len < 0 && a->language == b->language) return 0;
   if (!a->language) return -1;
   if (!b->language) return +1;
 
   const char *astr = hb_language_to_string (a->language);
   const char *bstr = hb_language_to_string (b->language);
 
-  signed c = strcmp (astr, bstr);
+  if (len < 0) return strcmp (astr, bstr);
 
-  // 'a' is the user request, and 'b' is string in the font.
-  // If eg. user asks for "en-us" and font has "en", approve.
-  if (!exact && c &&
-      hb_language_matches (b->language, a->language))
-    return 0;
-
-  return c;
+  /* Only the search key is shortened. */
+  int c = strncmp (astr, bstr, len);
+  if (c) return c;
+  return bstr[len] ? -1 : 0;
 }
 
 static int
@@ -293,7 +314,7 @@ _hb_ot_name_entry_cmp (const void *pa, const void *pb)
 {
   /* Compare by name_id, then language, then score, then index. */
 
-  int v = _hb_ot_name_entry_cmp_key (pa, pb, true);
+  int v = _hb_ot_name_entry_cmp_key (pa, pb);
   if (v)
     return v;
 
@@ -522,24 +543,49 @@ struct name
       this->table.destroy ();
     }
 
+    hb_blob_ptr_t<name> borrow_sanitized_table () const { return table; }
+
+    /* Try each prefix of the requested language, longest first, along
+     * with its refinements. For each prefix prefer the best encoding,
+     * then an exact match, then font order. */
     int get_index (hb_ot_name_id_t  name_id,
 		   hb_language_t    language,
 		   unsigned int    *width=nullptr) const
     {
-      const hb_ot_name_entry_t key = {name_id, {0}, language};
-      const hb_ot_name_entry_t *entry = hb_bsearch (key, (const hb_ot_name_entry_t *) this->names,
-						    this->names.length,
-						    sizeof (hb_ot_name_entry_t),
-						    _hb_ot_name_entry_cmp_key,
-						    true);
+      const char *request = hb_language_to_string (language);
+      if (!request) return -1;
 
-      if (!entry)
+      const hb_ot_name_entry_t key = {name_id, {0}, language};
+      const hb_ot_name_entry_t *entry = nullptr;
+      int len = (int) strlen (request);
+      for (;;)
       {
-	entry = hb_bsearch (key, (const hb_ot_name_entry_t *) this->names,
-			    this->names.length,
-			    sizeof (hb_ot_name_entry_t),
-			    _hb_ot_name_entry_cmp_key,
-			    false);
+	/* Each (name ID, language) pair is unique. Refinements immediately
+	 * follow the exact match or its insertion point. */
+	unsigned start;
+	bool found = hb_bsearch_impl (&start, key, this->names.arrayZ, this->names.length,
+				      sizeof (key), _hb_ot_name_entry_cmp_key, len);
+	const hb_ot_name_entry_t *exact = found ? &this->names[start++] : nullptr;
+	for (unsigned i = start; i < this->names.length; i++)
+	{
+	  const hb_ot_name_entry_t &candidate = this->names[i];
+	  if (candidate.name_id != name_id) break;
+	  const char *l = hb_language_to_string (candidate.language);
+	  if (strncmp (l, request, len) || l[len] != '-') break;
+	  if (!entry ||
+	      candidate.entry_score < entry->entry_score ||
+	      (candidate.entry_score == entry->entry_score &&
+	       candidate.entry_index < entry->entry_index))
+	    entry = &candidate;
+	}
+	if (exact && (!entry || exact->entry_score <= entry->entry_score))
+	  entry = exact;
+	if (entry) break;
+
+	/* Shorten to the next prefix. */
+	while (len && request[len - 1] != '-') len--;
+	if (!len) break;
+	len--;
       }
 
       if (!entry)
@@ -550,6 +596,9 @@ struct name
 
       return entry->entry_index;
     }
+
+    bool is_mac_roman (unsigned int idx) const
+    { return table->nameRecordZ[idx].is_mac_roman (); }
 
     hb_bytes_t get_name (unsigned int idx) const
     {

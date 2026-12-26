@@ -50,7 +50,7 @@ color_to_premul_pixel (hb_color_t color)
 
 /* Bilinear sample from a premultiplied BGRA32 image. */
 static inline uint32_t
-hb_raster_sample_bilinear_premul (const hb_packed_t<uint32_t> *src,
+hb_raster_sample_bilinear_premul (const hb_raster_pixel_t *src,
 				  unsigned width,
 				  unsigned height,
 				  float x,
@@ -134,11 +134,12 @@ ensure_initialized (hb_raster_paint_t *c)
     const uint8_t *buf = hb_raster_image_get_buffer (root);
     for (unsigned y = 0; y < ext.height; y++)
     {
-      hb_packed_t<uint32_t> *row =
-	(hb_packed_t<uint32_t> *) (buf + (size_t) y * ext.stride);
+      hb_raster_pixel_t *row =
+	(hb_raster_pixel_t *) (buf + (size_t) y * ext.stride);
       for (unsigned x = 0; x < ext.width; x++)
-	row[x] = hb_packed_t<uint32_t> (bg);
+	row[x] = hb_raster_pixel_t (bg);
     }
+    root->painted = {0, 0, ext.width, ext.height};
   }
 
   if (unlikely (!c->surface_stack.push_or_fail (root)))
@@ -203,22 +204,29 @@ hb_raster_paint_color_glyph (hb_paint_funcs_t * /*pfuncs*/,
 
 typedef void (*hb_raster_paint_clip_mask_emit_t) (hb_raster_draw_t *rdr, void *user_data);
 
-/* Attach the surface box to @rdr and seed its outline budget before
- * outlines are drawn into it: curves outside the surface collapse to
- * their chord, and outline traversal and curve flattening charge the
- * seeded budget.  hb_raster_paint_readback_budget() pulls the remainder
- * back into the session afterwards. */
+/* Attach the current clip's bounding box to @rdr and seed its outline
+ * budget before outlines are drawn into it.  Nothing is painted outside
+ * that box, so curves outside it collapse to their chord and the mask
+ * rendered from them stops at it; a layer costs what it can show, not
+ * what its outline covers.  Outline traversal and curve flattening
+ * charge the seeded budget.  hb_raster_paint_readback_budget() pulls the
+ * remainder back into the session afterwards.  An unlimited policy is
+ * seeded as such, so that it disables the rasterizer's own pixel budget
+ * too. */
 static void
 hb_raster_paint_attach_clip_rdr (hb_raster_paint_t *c,
 				 hb_raster_draw_t *rdr,
 				 const hb_raster_image_t *surf)
 {
+  const hb_raster_clip_t &clip = c->current_clip ();
   hb_raster_draw_set_clip_box (rdr,
-			       (float) surf->extents.x_origin,
-			       (float) surf->extents.y_origin,
-			       (float) surf->extents.x_origin + (float) surf->extents.width,
-			       (float) surf->extents.y_origin + (float) surf->extents.height);
-  hb_draw_set_budget (hb_raster_draw_get_funcs (rdr), rdr, c->budget_remaining);
+			       (float) surf->extents.x_origin + (float) clip.min_x,
+			       (float) surf->extents.y_origin + (float) clip.min_y,
+			       (float) surf->extents.x_origin + (float) clip.max_x,
+			       (float) surf->extents.y_origin + (float) clip.max_y);
+  hb_draw_set_budget (hb_raster_draw_get_funcs (rdr), rdr,
+		      c->budget == HB_BUDGET_UNLIMITED ? c->budget :
+		      c->budget_remaining);
 }
 
 /* Pull the outline budget the rasterizer has consumed back into the
@@ -282,7 +290,7 @@ hb_raster_paint_finalize_path_clip (hb_raster_paint_t *c,
 				    hb_raster_image_t *surf,
 				    unsigned w, unsigned h)
 {
-  if (unlikely (!c->precharge_work (hb_raster_draw_get_pixel_work (rdr, h, w))))
+  if (unlikely (!c->precharge_work (hb_raster_draw_get_pixel_work (rdr))))
   {
     hb_raster_draw_clear (rdr);
     hb_raster_paint_push_empty_clip (c, w, h);
@@ -297,12 +305,25 @@ hb_raster_paint_finalize_path_clip (hb_raster_paint_t *c,
     return;
   }
 
+  const uint8_t *mask_buf = hb_raster_image_get_buffer (mask_img);
+  hb_raster_extents_t mask_ext;
+  hb_raster_image_get_extents (mask_img, &mask_ext);
+  const hb_raster_clip_t &old_clip = c->current_clip ();
+
+  /* The new clip can only be non-zero where the mask overlaps the
+   * previous clip; build it, and pay for it, over that box alone. */
+  int64_t mask_x0 = 0, mask_y0 = 0;
+  unsigned ix0 = 0, iy0 = 0, ix1 = 0, iy1 = 0;
+  bool overlaps = old_clip.has_valid_alpha_mask () &&
+		  hb_raster_paint_intersect_mask (surf, mask_ext, old_clip, w, h,
+						  &mask_x0, &mask_y0,
+						  &ix0, &iy0, &ix1, &iy1);
+
   /* Charge the mask render (its own area; may exceed the surface) plus
    * the clip-buffer pass below. */
-  hb_raster_extents_t mask_render_ext;
-  hb_raster_image_get_extents (mask_img, &mask_render_ext);
-  if (unlikely (!c->charge_work ((int64_t) mask_render_ext.width * mask_render_ext.height +
-				 (int64_t) w * h)))
+  if (unlikely (!c->charge_work ((int64_t) mask_ext.width * mask_ext.height +
+				 (int64_t) (ix1 - ix0) * (iy1 - iy0))) ||
+      !overlaps)
   {
     hb_raster_draw_recycle_image (rdr, mask_img);
     hb_raster_paint_push_empty_clip (c, w, h);
@@ -310,34 +331,7 @@ hb_raster_paint_finalize_path_clip (hb_raster_paint_t *c,
   }
 
   hb_raster_clip_t new_clip = c->acquire_clip (w, h);
-
-  /* Allocate alpha buffer and intersect with previous clip */
-  size_t clip_size = (size_t) new_clip.stride * h;
-  if (unlikely (clip_size > HB_RASTER_MAX_BUFFER_SIZE ||
-                !new_clip.alpha.resize ((unsigned) clip_size)))
-  {
-    hb_raster_draw_recycle_image (rdr, mask_img);
-    hb_raster_paint_push_empty_clip (c, w, h);
-    return;
-  }
-  hb_memset (new_clip.alpha.arrayZ, 0, (unsigned) clip_size);
-
-  const uint8_t *mask_buf = hb_raster_image_get_buffer (mask_img);
-  hb_raster_extents_t mask_ext;
-  hb_raster_image_get_extents (mask_img, &mask_ext);
-  const hb_raster_clip_t &old_clip = c->current_clip ();
-  if (unlikely (!old_clip.has_valid_alpha_mask ()))
-  {
-    hb_raster_draw_recycle_image (rdr, mask_img);
-    hb_raster_paint_push_empty_clip (c, w, h);
-    return;
-  }
-
-  int64_t mask_x0, mask_y0;
-  unsigned ix0, iy0, ix1, iy1;
-  if (!hb_raster_paint_intersect_mask (surf, mask_ext, old_clip, w, h,
-				       &mask_x0, &mask_y0,
-				       &ix0, &iy0, &ix1, &iy1))
+  if (unlikely (!c->alloc_clip_alpha (new_clip)))
   {
     hb_raster_draw_recycle_image (rdr, mask_img);
     hb_raster_paint_push_empty_clip (c, w, h);
@@ -427,8 +421,9 @@ hb_raster_paint_push_clip_from_emitter (hb_raster_paint_t *c,
 
   /* Out of budget: skip the glyph-outline extraction entirely, so
    * per-glyph outline limits cannot multiply with the caller's
-   * paint-graph traversal limits. */
-  if (unlikely (c->budget_remaining < 0))
+   * paint-graph traversal limits.  Likewise within an empty clip,
+   * where the new clip is empty whatever its outline. */
+  if (unlikely (c->budget_remaining < 0) || c->current_clip ().is_empty ())
   {
     hb_raster_paint_push_empty_clip (c, w, h);
     return;
@@ -531,9 +526,17 @@ hb_raster_paint_push_clip_rectangle (hb_paint_funcs_t * /*pfuncs*/,
     return;
   }
 
-  /* All paths below except rect-on-rect run a full clip-buffer pass. */
+  /* All paths below except rect-on-rect run a clip-buffer pass, over the
+   * part of the rectangle's bounding box that the old clip can cover. */
+  int iy0_i = hb_max (py0, (int) old_clip.min_y);
+  int iy1_i = hb_min (py1, (int) old_clip.max_y);
+  int ix0_i = hb_max (px0, (int) old_clip.min_x);
+  int ix1_i = hb_min (px1, (int) old_clip.max_x);
+  bool overlaps = ix0_i < ix1_i && iy0_i < iy1_i;
+
   if (!(is_axis_aligned && old_clip.is_rect) &&
-      unlikely (!c->charge_work ((int64_t) w * h)))
+      unlikely (!c->charge_work (overlaps ?
+				 (int64_t) (ix1_i - ix0_i) * (iy1_i - iy0_i) : 0)))
   {
     hb_raster_paint_push_empty_clip (c, w, h);
     return;
@@ -555,21 +558,13 @@ hb_raster_paint_push_clip_rectangle (hb_paint_funcs_t * /*pfuncs*/,
   {
     /* Fast path: intersect an axis-aligned rect with an existing alpha clip. */
     new_clip.is_rect = false;
-    size_t clip_size = (size_t) new_clip.stride * h;
-    if (unlikely (clip_size > HB_RASTER_MAX_BUFFER_SIZE ||
-                  !new_clip.alpha.resize ((unsigned) clip_size)))
+    if (unlikely (!c->alloc_clip_alpha (new_clip)))
     {
       hb_raster_paint_push_empty_clip (c, w, h);
       return;
     }
-    hb_memset (new_clip.alpha.arrayZ, 0, (unsigned) clip_size);
 
-    int iy0_i = hb_max (py0, (int) old_clip.min_y);
-    int iy1_i = hb_min (py1, (int) old_clip.max_y);
-    int ix0_i = hb_max (px0, (int) old_clip.min_x);
-    int ix1_i = hb_min (px1, (int) old_clip.max_x);
-
-    if (ix0_i < ix1_i && iy0_i < iy1_i)
+    if (overlaps)
     {
       unsigned iy0 = (unsigned) iy0_i;
       unsigned iy1 = (unsigned) iy1_i;
@@ -592,14 +587,11 @@ hb_raster_paint_push_clip_rectangle (hb_paint_funcs_t * /*pfuncs*/,
   {
     /* General case: rasterize transformed quad as alpha mask */
     new_clip.is_rect = false;
-    size_t clip_size = (size_t) new_clip.stride * h;
-    if (unlikely (clip_size > HB_RASTER_MAX_BUFFER_SIZE ||
-                  !new_clip.alpha.resize ((unsigned) clip_size)))
+    if (unlikely (!c->alloc_clip_alpha (new_clip)))
     {
       hb_raster_paint_push_empty_clip (c, w, h);
       return;
     }
-    hb_memset (new_clip.alpha.arrayZ, 0, (unsigned) clip_size);
 
     /* Convert quad corners to pixel-relative coords */
     float qx[4], qy[4];
@@ -613,14 +605,10 @@ hb_raster_paint_push_clip_rectangle (hb_paint_funcs_t * /*pfuncs*/,
 
     /* For each pixel in the bounding box, test if inside the quad
      * using cross-product edge tests (winding order). */
-    int iy0_i = hb_max (py0, (int) old_clip.min_y);
-    int iy1_i = hb_min (py1, (int) old_clip.max_y);
-    int ix0_i = hb_max (px0, (int) old_clip.min_x);
-    int ix1_i = hb_min (px1, (int) old_clip.max_x);
     new_clip.min_x = w; new_clip.min_y = h;
     new_clip.max_x = 0; new_clip.max_y = 0;
 
-    if (ix0_i < ix1_i && iy0_i < iy1_i)
+    if (overlaps)
     {
       unsigned iy0 = (unsigned) iy0_i;
       unsigned iy1 = (unsigned) iy1_i;
@@ -629,7 +617,9 @@ hb_raster_paint_push_clip_rectangle (hb_paint_funcs_t * /*pfuncs*/,
 
       /* Precompute edge normals for point-in-quad test.
        * Edge i goes from corner i to corner (i+1)%4.
-       * Normal = (dy, -dx); inside test: dot(normal, p-corner) >= 0 */
+       * Normal = (dy, -dx) points inward for a clockwise quad, so the
+       * inside test is dot(normal, p-corner) >= 0; a reflected transform
+       * yields a counter-clockwise quad and flips the sign. */
 	      float enx[4], eny[4], ed[4];
 	      for (unsigned i = 0; i < 4; i++)
 	      {
@@ -658,7 +648,7 @@ hb_raster_paint_push_clip_rectangle (hb_paint_funcs_t * /*pfuncs*/,
 		    for (unsigned i = 0; i < 4; i++)
 		    {
 		      float d = enx[i] * px_f + eny[i] * py_f;
-		      if (ccw ? d < ed[i] : d > ed[i])
+		      if (ccw ? d > ed[i] : d < ed[i])
 		      {
 			inside = false;
 			break;
@@ -688,7 +678,7 @@ hb_raster_paint_push_clip_rectangle (hb_paint_funcs_t * /*pfuncs*/,
 		    for (unsigned i = 0; i < 4; i++)
 		    {
 		      float d = enx[i] * px_f + eny[i] * py_f;
-		      if (ccw ? d < ed[i] : d > ed[i])
+		      if (ccw ? d > ed[i] : d < ed[i])
 		      {
 			inside = false;
 			break;
@@ -787,14 +777,27 @@ hb_raster_paint_push_group (hb_paint_funcs_t * /*pfuncs*/,
 
   ensure_initialized (c);
 
-  /* acquire_surface() clears a full surface; charge its area. */
-  if (unlikely (!c->charge_work ((int64_t) c->fixed_extents.width * c->fixed_extents.height)))
-    return;
+  if (unlikely (c->pixel_remaining < 0)) return;
 
-  hb_raster_image_t *new_surf = c->acquire_surface ();
-  if (unlikely (!new_surf)) return;
-  if (unlikely (!c->surface_stack.push_or_fail (new_surf)))
+  /* Clearing the surface costs what was last painted on it. */
+  hb_raster_image_t *new_surf = c->take_surface ();
+  if (unlikely (!new_surf))
+  {
+    c->pixel_remaining = -1;
+    return;
+  }
+  if (unlikely (!c->charge_work (new_surf->painted.get_area ())))
+  {
     c->release_surface (new_surf);
+    return;
+  }
+  new_surf->clear_painted ();
+
+  if (unlikely (!c->surface_stack.push_or_fail (new_surf)))
+  {
+    c->release_surface (new_surf);
+    c->pixel_remaining = -1;
+  }
 }
 
 static void
@@ -810,9 +813,19 @@ hb_raster_paint_pop_group (hb_paint_funcs_t * /*pfuncs*/,
   hb_raster_image_t *src = c->surface_stack.pop ();
   hb_raster_image_t *dst = c->current_surface ();
 
-  if (dst && src &&
-      likely (c->charge_work ((int64_t) dst->extents.width * dst->extents.height)))
-    hb_raster_image_composite (dst, src, mode);
+  if (dst && src)
+  {
+    /* Compositing can only change what either surface has painted on
+     * it; in some modes, only what the source has. */
+    hb_raster_box_t box = src->painted;
+    if (!hb_raster_composite_mode_ignores_clear_source (mode))
+      box.add (dst->painted);
+    if (likely (c->charge_work (box.get_area ())))
+    {
+      hb_raster_image_composite (dst, src, mode, box);
+      dst->painted.add (box);
+    }
+  }
 
   c->release_surface (src);
 }
@@ -849,12 +862,13 @@ hb_raster_paint_solid (hb_raster_paint_t *c,
 
   if (unlikely (!c->charge_work ((int64_t) (ix1 - ix0) * (iy1 - iy0))))
     return;
+  c->mark_painted (surf);
 
   if (likely (!clip.is_rect))
   {
     for (unsigned y = iy0; y < iy1; y++)
     {
-      hb_packed_t<uint32_t> *__restrict row = (hb_packed_t<uint32_t> *) (surf->buffer.arrayZ + y * stride);
+      hb_raster_pixel_t *__restrict row = (hb_raster_pixel_t *) (surf->buffer.arrayZ + y * stride);
       const uint8_t *__restrict clip_row = clip.alpha.arrayZ + y * clip.stride;
       const uint8_t *__restrict mask_row = mask_buf ? mask_buf + (unsigned) ((int64_t) y - mask_y0) * mask_ext.stride
 						    : nullptr;
@@ -868,14 +882,14 @@ hb_raster_paint_solid (hb_raster_paint_t *c,
 	if (clip_alpha == 255)
 	{
 	  if (premul_a == 255)
-	    row[x] = hb_packed_t<uint32_t> (premul);
+	    row[x] = hb_raster_pixel_t (premul);
 	  else
-	    row[x] = hb_packed_t<uint32_t> (hb_raster_src_over (premul, (uint32_t) row[x]));
+	    row[x] = hb_raster_pixel_t (hb_raster_src_over (premul, (uint32_t) row[x]));
 	}
 	else
 	{
 	  uint32_t src = hb_raster_alpha_mul (premul, clip_alpha);
-	  row[x] = hb_packed_t<uint32_t> (hb_raster_src_over (src, (uint32_t) row[x]));
+	  row[x] = hb_raster_pixel_t (hb_raster_src_over (src, (uint32_t) row[x]));
 	}
       }
     }
@@ -884,7 +898,7 @@ hb_raster_paint_solid (hb_raster_paint_t *c,
   {
     for (unsigned y = iy0; y < iy1; y++)
     {
-      hb_packed_t<uint32_t> *__restrict row = (hb_packed_t<uint32_t> *) (surf->buffer.arrayZ + y * stride);
+      hb_raster_pixel_t *__restrict row = (hb_raster_pixel_t *) (surf->buffer.arrayZ + y * stride);
       const uint8_t *__restrict mask_row = mask_buf + (unsigned) ((int64_t) y - mask_y0) * mask_ext.stride;
       unsigned mx = (unsigned) ((int64_t) ix0 - mask_x0);
       for (unsigned x = ix0; x < ix1; x++)
@@ -892,7 +906,7 @@ hb_raster_paint_solid (hb_raster_paint_t *c,
 	uint8_t mask_alpha = mask_row[mx++];
 	if (mask_alpha == 0) continue;
 	uint32_t src = hb_raster_alpha_mul (premul, mask_alpha);
-	row[x] = hb_packed_t<uint32_t> (hb_raster_src_over (src, (uint32_t) row[x]));
+	row[x] = hb_raster_pixel_t (hb_raster_src_over (src, (uint32_t) row[x]));
       }
     }
   }
@@ -900,9 +914,9 @@ hb_raster_paint_solid (hb_raster_paint_t *c,
   {
     for (unsigned y = clip.min_y; y < clip.max_y; y++)
     {
-      hb_packed_t<uint32_t> *row = (hb_packed_t<uint32_t> *) (surf->buffer.arrayZ + y * stride);
+      hb_raster_pixel_t *row = (hb_raster_pixel_t *) (surf->buffer.arrayZ + y * stride);
       for (unsigned x = clip.min_x; x < clip.max_x; x++)
-	row[x] = hb_packed_t<uint32_t> (hb_raster_src_over (premul, (uint32_t) row[x]));
+	row[x] = hb_raster_pixel_t (hb_raster_src_over (premul, (uint32_t) row[x]));
     }
   }
 }
@@ -940,8 +954,10 @@ hb_raster_paint_fill_glyph (hb_paint_funcs_t * /*pfuncs*/,
   hb_raster_image_t *surf = c->current_surface ();
   if (unlikely (!surf)) return;
 
-  /* Out of budget: skip the glyph-outline extraction entirely. */
-  if (unlikely (c->budget_remaining < 0)) return;
+  /* Out of budget, or nothing to fill within an empty clip: skip the
+   * glyph-outline extraction entirely. */
+  if (unlikely (c->budget_remaining < 0) || c->current_clip ().is_empty ())
+    return;
 
   hb_raster_draw_t *rdr = c->clip_rdr;
   hb_transform_t<> t = c->current_effective_transform ();
@@ -952,9 +968,7 @@ hb_raster_paint_fill_glyph (hb_paint_funcs_t * /*pfuncs*/,
   hb_raster_paint_emit_clip_glyph_mask (rdr, &data);
   hb_raster_paint_readback_budget (c, rdr);
 
-  if (unlikely (!c->precharge_work (hb_raster_draw_get_pixel_work (rdr,
-							  surf->extents.height,
-							  surf->extents.width))))
+  if (unlikely (!c->precharge_work (hb_raster_draw_get_pixel_work (rdr))))
   {
     hb_raster_draw_clear (rdr);
     return;
@@ -969,6 +983,19 @@ hb_raster_paint_fill_glyph (hb_paint_funcs_t * /*pfuncs*/,
     hb_raster_paint_solid (c, surf, color, mask_img);
 
   hb_raster_draw_recycle_image (rdr, mask_img);
+}
+
+/* How many samples a side to take of an image for a pixel that spans
+ * (@du, @dv) pixels of it along that side.  Bilinear reconstruction
+ * reads two pixels a side, so it is one sample for each two spanned,
+ * and at most 16. */
+static inline unsigned
+hb_raster_image_samples (float du, float dv)
+{
+  float span = sqrtf (du * du + dv * dv);
+  if (!(span > 2.f))
+    return 1;
+  return (unsigned) hb_min (ceilf (span * 0.5f), 16.f);
 }
 
 static hb_bool_t
@@ -992,7 +1019,11 @@ hb_raster_paint_image (hb_paint_funcs_t * /*pfuncs*/,
 
   unsigned src_width = width;
   unsigned src_height = height;
-  const hb_packed_t<uint32_t> *src_data = nullptr;
+  const hb_raster_pixel_t *src_data = nullptr;
+  /* Whether the rows of the image go down from where its extents start,
+   * as those of raw data do, or up to there, as those of an image of
+   * ours do. */
+  bool rows_down = false;
   hb_raster_image_t decoded_png;
 
   if (format == HB_PAINT_IMAGE_FORMAT_BGRA)
@@ -1013,16 +1044,20 @@ hb_raster_paint_image (hb_paint_funcs_t * /*pfuncs*/,
     if (!data || (size_t) data_len < required_size)
       return false;
 
-    src_data = (const hb_packed_t<uint32_t> *) data;
+    src_data = (const hb_raster_pixel_t *) data;
+    rows_down = true;
   }
   else if (format == HB_PAINT_IMAGE_FORMAT_PNG)
   {
 #ifdef HAVE_PNG
-    if (!decoded_png.deserialize_from_png (blob))
+    /* The image size is font data and the decoder allocates and fills all
+     * of it before it can be charged below; bound it like other surfaces
+     * sized from font data. */
+    if (!decoded_png.deserialize_from_png (blob, HB_RASTER_MAX_AUTO_DIMENSION))
       return false;
     src_width = decoded_png.extents.width;
     src_height = decoded_png.extents.height;
-    src_data = (const hb_packed_t<uint32_t> *) decoded_png.buffer.arrayZ;
+    src_data = (const hb_raster_pixel_t *) decoded_png.buffer.arrayZ;
 #else
     return false;
 #endif
@@ -1059,6 +1094,9 @@ hb_raster_paint_image (hb_paint_funcs_t * /*pfuncs*/,
   float img_sy = (float) extents->height / src_height;
   if (fabsf (img_sx) < 1e-10f || fabsf (img_sy) < 1e-10f)
     return false;
+  /* The corner across from the one its extents start at. */
+  float img_x1 = img_x + (float) extents->width;
+  float img_y1 = img_y + (float) extents->height;
 
   {
     unsigned clip_w = clip.max_x > clip.min_x ? clip.max_x - clip.min_x : 0;
@@ -1067,75 +1105,151 @@ hb_raster_paint_image (hb_paint_funcs_t * /*pfuncs*/,
 				   (int64_t) src_width * src_height)))
       return false;
   }
+  c->mark_painted (surf);
+
+  /* Where a pixel painted spans more of the image than bilinear
+   * reconstruction reads, the image is shrunk, and the pixel is the
+   * average of a grid of samples spread over it. */
+  unsigned nx = hb_raster_image_samples (inv_xx / img_sx, inv_yx / img_sy);
+  unsigned ny = hb_raster_image_samples (inv_xy / img_sx, inv_yy / img_sy);
+  /* How far outside of the image the center of a pixel can be that
+   * still has a sample inside. */
+  float margin_u = 0.5f * (fabsf (inv_xx) + fabsf (inv_xy)) / fabsf (img_sx);
+  float margin_v = 0.5f * (fabsf (inv_yx) + fabsf (inv_yy)) / fabsf (img_sy);
+
+  /* A grid costs its samples, up to 256 to a pixel, on top of the pass
+   * over the clip charged for above.  The area of the image does not
+   * pay for them: stretched one way, shrunk the other and turned, an
+   * image is shrunk along both axes of the surface and yet covers as
+   * many pixels as it has.  They are counted as they are taken. */
+  int64_t grid_samples = 0;
+
+  /* The image at the pixel centered on a place in glyph space; false if
+   * none of the image is there. */
+  auto image_at = [&] (float gx, float gy, uint32_t *src_px) -> bool
+  {
+    if (nx * ny > 1)
+    {
+      float u = (gx - img_x) / img_sx;
+      float v = (gy - img_y) / img_sy;
+      if (!(u >= -margin_u && v >= -margin_v &&
+	    u <= (float) src_width + margin_u && v <= (float) src_height + margin_v))
+	return false;
+      grid_samples += (int64_t) nx * ny;
+    }
+
+    float b = 0.f, g = 0.f, r = 0.f, a = 0.f;
+    bool any = false;
+    for (unsigned j = 0; j < ny; j++)
+    {
+      float fy = ((float) j + 0.5f) / (float) ny - 0.5f;
+      for (unsigned i = 0; i < nx; i++)
+      {
+	float fx = ((float) i + 0.5f) / (float) nx - 0.5f;
+
+	/* Map glyph space to the image: from (0, 0) at the corner its
+	 * extents start at to (src_width, src_height) at the opposite
+	 * one. */
+	float x = gx + inv_xx * fx + inv_xy * fy;
+	float y = gy + inv_yx * fx + inv_yy * fy;
+	float u = (x - img_x) / img_sx;
+	float v = (y - img_y) / img_sy;
+
+	/* A sample outside of the image is clear.  The image has the two
+	 * edges its extents start at and not the two across from them,
+	 * so that a sample on the edge between two images is in one of
+	 * them: not in both, nor in neither.  The far edges are told in
+	 * glyph space, where one image ends at the very number the next
+	 * starts at; in the image the scale is rounded. */
+	if (unlikely (!std::isfinite (u) || !std::isfinite (v)) ||
+	    u < 0.f || v < 0.f ||
+	    (x - img_x1) * img_sx >= 0.f || (y - img_y1) * img_sy >= 0.f)
+	  continue;
+
+	/* Bilinear reconstruction has the texels at whole numbers, so
+	 * each is centered half a texel in.  The outer half of the
+	 * texels at the edges is their own color. */
+	float ix = hb_clamp (u - 0.5f, 0.f, (float) (src_width - 1));
+	float iy = hb_clamp (rows_down ? v - 0.5f : (float) src_height - 0.5f - v,
+			     0.f, (float) (src_height - 1));
+
+	uint32_t p = hb_raster_sample_bilinear_premul (src_data, src_width, src_height,
+						       ix, iy);
+	if (nx * ny == 1)
+	{
+	  *src_px = p;
+	  return true;
+	}
+	b += (float) (p & 0xff);
+	g += (float) ((p >> 8) & 0xff);
+	r += (float) ((p >> 16) & 0xff);
+	a += (float) (p >> 24);
+	any = true;
+      }
+    }
+    if (!any)
+      return false;
+
+    float scale = 1.f / (float) (nx * ny);
+    *src_px = (uint32_t) (b * scale + 0.5f)
+	    | ((uint32_t) (g * scale + 0.5f) << 8)
+	    | ((uint32_t) (r * scale + 0.5f) << 16)
+	    | ((uint32_t) (a * scale + 0.5f) << 24);
+    return true;
+  };
+
+  /* Charges for the grid samples taken in a row; false if that leaves
+   * no budget for another.  An image that is not shrunk takes none and
+   * costs what the pass over the clip does. */
+  auto charge_grid_samples = [&] () -> bool
+  {
+    if (!grid_samples)
+      return true;
+    bool charged = c->charge_work (grid_samples);
+    grid_samples = 0;
+    return charged && c->pixel_remaining >= 0;
+  };
 
   if (clip.is_rect)
   {
     for (unsigned py = clip.min_y; py < clip.max_y; py++)
     {
-      hb_packed_t<uint32_t> *row = (hb_packed_t<uint32_t> *) (surf->buffer.arrayZ + py * surf_stride);
-      float gx = inv_xx * (float) ((int) clip.min_x + ox) + inv_xy * (float) ((int) py + oy) + inv_x0;
-      float gy = inv_yx * (float) ((int) clip.min_x + ox) + inv_yy * (float) ((int) py + oy) + inv_y0;
-      for (unsigned px = clip.min_x; px < clip.max_x; px++)
+      hb_raster_pixel_t *row = (hb_raster_pixel_t *) (surf->buffer.arrayZ + py * surf_stride);
+      float gx = inv_xx * ((float) ((int64_t) clip.min_x + ox) + 0.5f) + inv_xy * ((float) ((int64_t) py + oy) + 0.5f) + inv_x0;
+      float gy = inv_yx * ((float) ((int64_t) clip.min_x + ox) + 0.5f) + inv_yy * ((float) ((int64_t) py + oy) + 0.5f) + inv_y0;
+      for (unsigned px = clip.min_x; px < clip.max_x; px++, gx += inv_xx, gy += inv_yx)
       {
-	/* Map glyph space to image texel; bilinear reconstruction. */
-	float ix = (gx - img_x) / img_sx;
-	float iy = (float) (src_height - 1) - (gy - img_y) / img_sy;
-
-	if (unlikely (!std::isfinite (ix) || !std::isfinite (iy)) ||
-	    ix < 0.f || iy < 0.f ||
-	    ix > (float) (src_width - 1) || iy > (float) (src_height - 1))
-	{
-	  gx += inv_xx;
-	  gy += inv_yx;
+	uint32_t src_px;
+	if (!image_at (gx, gy, &src_px))
 	  continue;
-	}
-
-	uint32_t src_px = hb_raster_sample_bilinear_premul (src_data, src_width, src_height,
-							     ix, iy);
-	row[px] = hb_packed_t<uint32_t> (hb_raster_src_over (src_px, (uint32_t) row[px]));
-	gx += inv_xx;
-	gy += inv_yx;
+	row[px] = hb_raster_pixel_t (hb_raster_src_over (src_px, (uint32_t) row[px]));
       }
+      if (unlikely (!charge_grid_samples ()))
+	break;
     }
   }
   else
   {
     for (unsigned py = clip.min_y; py < clip.max_y; py++)
     {
-      hb_packed_t<uint32_t> *row = (hb_packed_t<uint32_t> *) (surf->buffer.arrayZ + py * surf_stride);
+      hb_raster_pixel_t *row = (hb_raster_pixel_t *) (surf->buffer.arrayZ + py * surf_stride);
       const uint8_t *clip_row = clip.alpha.arrayZ + py * clip.stride;
-      float gx = inv_xx * (float) ((int) clip.min_x + ox) + inv_xy * (float) ((int) py + oy) + inv_x0;
-      float gy = inv_yx * (float) ((int) clip.min_x + ox) + inv_yy * (float) ((int) py + oy) + inv_y0;
-      for (unsigned px = clip.min_x; px < clip.max_x; px++)
+      float gx = inv_xx * ((float) ((int64_t) clip.min_x + ox) + 0.5f) + inv_xy * ((float) ((int64_t) py + oy) + 0.5f) + inv_x0;
+      float gy = inv_yx * ((float) ((int64_t) clip.min_x + ox) + 0.5f) + inv_yy * ((float) ((int64_t) py + oy) + 0.5f) + inv_y0;
+      for (unsigned px = clip.min_x; px < clip.max_x; px++, gx += inv_xx, gy += inv_yx)
       {
 	uint8_t clip_alpha = clip_row[px];
 	if (clip_alpha == 0)
-	{
-	  gx += inv_xx;
-	  gy += inv_yx;
 	  continue;
-	}
 
-	/* Map glyph space to image texel; bilinear reconstruction. */
-	float ix = (gx - img_x) / img_sx;
-	float iy = (float) (src_height - 1) - (gy - img_y) / img_sy;
-
-	if (unlikely (!std::isfinite (ix) || !std::isfinite (iy)) ||
-	    ix < 0.f || iy < 0.f ||
-	    ix > (float) (src_width - 1) || iy > (float) (src_height - 1))
-	{
-	  gx += inv_xx;
-	  gy += inv_yx;
+	uint32_t src_px;
+	if (!image_at (gx, gy, &src_px))
 	  continue;
-	}
-
-	uint32_t src_px = hb_raster_sample_bilinear_premul (src_data, src_width, src_height,
-							     ix, iy);
 	src_px = hb_raster_alpha_mul (src_px, clip_alpha);
-	row[px] = hb_packed_t<uint32_t> (hb_raster_src_over (src_px, (uint32_t) row[px]));
-	gx += inv_xx;
-	gy += inv_yx;
+	row[px] = hb_raster_pixel_t (hb_raster_src_over (src_px, (uint32_t) row[px]));
       }
+      if (unlikely (!charge_grid_samples ()))
+	break;
     }
   }
 
@@ -1290,6 +1404,9 @@ hb_raster_paint_linear_gradient (hb_paint_funcs_t * /*pfuncs*/,
 
   if (unlikely (!c->fetch_color_stops (color_line)))
     return;
+  if (unlikely (!hb_paint_color_line_give_length (c->scratch_color_stops,
+						   hb_color_line_get_extend (color_line))))
+    return;
   hb_color_stop_t *stops = c->scratch_color_stops.arrayZ;
   unsigned len = c->scratch_color_stops.length;
   float mn, mx;
@@ -1301,6 +1418,7 @@ hb_raster_paint_linear_gradient (hb_paint_funcs_t * /*pfuncs*/,
   unsigned clip_h = clip.max_y > clip.min_y ? clip.max_y - clip.min_y : 0;
   if (unlikely (!c->charge_work ((int64_t) clip_w * clip_h)))
     return;
+  c->mark_painted (surf);
   bool use_lut = (uint64_t) clip_w * clip_h >= GRADIENT_LUT_MIN_PIXELS;
   uint32_t lut[GRADIENT_LUT_SIZE];
   if (use_lut)
@@ -1345,16 +1463,16 @@ hb_raster_paint_linear_gradient (hb_paint_funcs_t * /*pfuncs*/,
     {
       for (unsigned py = clip.min_y; py < clip.max_y; py++)
       {
-	hb_packed_t<uint32_t> *row = (hb_packed_t<uint32_t> *) (surf->buffer.arrayZ + py * stride);
-	float gx = inv_xx * ((float) ((int) clip.min_x + ox) + 0.5f) + inv_xy * ((float) ((int) py + oy) + 0.5f) + inv_x0;
-	float gy = inv_yx * ((float) ((int) clip.min_x + ox) + 0.5f) + inv_yy * ((float) ((int) py + oy) + 0.5f) + inv_y0;
+	hb_raster_pixel_t *row = (hb_raster_pixel_t *) (surf->buffer.arrayZ + py * stride);
+	float gx = inv_xx * ((float) ((int64_t) clip.min_x + ox) + 0.5f) + inv_xy * ((float) ((int64_t) py + oy) + 0.5f) + inv_x0;
+	float gy = inv_yx * ((float) ((int64_t) clip.min_x + ox) + 0.5f) + inv_yy * ((float) ((int64_t) py + oy) + 0.5f) + inv_y0;
 	if (use_lut)
 	{
 	  for (unsigned px = clip.min_x; px < clip.max_x; px++)
 	  {
 	    float proj_t = ((gx - gx0) * dx + (gy - gy0) * dy) * inv_denom;
 	    uint32_t src = lookup_gradient_lut (lut, proj_t, extend);
-	    row[px] = hb_packed_t<uint32_t> (hb_raster_src_over (src, (uint32_t) row[px]));
+	    row[px] = hb_raster_pixel_t (hb_raster_src_over (src, (uint32_t) row[px]));
 	    gx += inv_xx;
 	    gy += inv_yx;
 	  }
@@ -1365,7 +1483,7 @@ hb_raster_paint_linear_gradient (hb_paint_funcs_t * /*pfuncs*/,
 	  {
 	    float proj_t = ((gx - gx0) * dx + (gy - gy0) * dy) * inv_denom;
 	    uint32_t src = evaluate_color_line (stops, len, proj_t, extend);
-	    row[px] = hb_packed_t<uint32_t> (hb_raster_src_over (src, (uint32_t) row[px]));
+	    row[px] = hb_raster_pixel_t (hb_raster_src_over (src, (uint32_t) row[px]));
 	    gx += inv_xx;
 	    gy += inv_yx;
 	  }
@@ -1376,10 +1494,10 @@ hb_raster_paint_linear_gradient (hb_paint_funcs_t * /*pfuncs*/,
     {
       for (unsigned py = clip.min_y; py < clip.max_y; py++)
       {
-	hb_packed_t<uint32_t> *row = (hb_packed_t<uint32_t> *) (surf->buffer.arrayZ + py * stride);
+	hb_raster_pixel_t *row = (hb_raster_pixel_t *) (surf->buffer.arrayZ + py * stride);
 	const uint8_t *clip_row = clip.alpha.arrayZ + py * clip.stride;
-	float gx = inv_xx * ((float) ((int) clip.min_x + ox) + 0.5f) + inv_xy * ((float) ((int) py + oy) + 0.5f) + inv_x0;
-	float gy = inv_yx * ((float) ((int) clip.min_x + ox) + 0.5f) + inv_yy * ((float) ((int) py + oy) + 0.5f) + inv_y0;
+	float gx = inv_xx * ((float) ((int64_t) clip.min_x + ox) + 0.5f) + inv_xy * ((float) ((int64_t) py + oy) + 0.5f) + inv_x0;
+	float gy = inv_yx * ((float) ((int64_t) clip.min_x + ox) + 0.5f) + inv_yy * ((float) ((int64_t) py + oy) + 0.5f) + inv_y0;
 	if (use_lut)
 	{
 	  for (unsigned px = clip.min_x; px < clip.max_x; px++)
@@ -1394,7 +1512,7 @@ hb_raster_paint_linear_gradient (hb_paint_funcs_t * /*pfuncs*/,
 	    float proj_t = ((gx - gx0) * dx + (gy - gy0) * dy) * inv_denom;
 	    uint32_t src = lookup_gradient_lut (lut, proj_t, extend);
 	    src = hb_raster_alpha_mul (src, clip_alpha);
-	    row[px] = hb_packed_t<uint32_t> (hb_raster_src_over (src, (uint32_t) row[px]));
+	    row[px] = hb_raster_pixel_t (hb_raster_src_over (src, (uint32_t) row[px]));
 	    gx += inv_xx;
 	    gy += inv_yx;
 	  }
@@ -1413,7 +1531,7 @@ hb_raster_paint_linear_gradient (hb_paint_funcs_t * /*pfuncs*/,
 	    float proj_t = ((gx - gx0) * dx + (gy - gy0) * dy) * inv_denom;
 	    uint32_t src = evaluate_color_line (stops, len, proj_t, extend);
 	    src = hb_raster_alpha_mul (src, clip_alpha);
-	    row[px] = hb_packed_t<uint32_t> (hb_raster_src_over (src, (uint32_t) row[px]));
+	    row[px] = hb_raster_pixel_t (hb_raster_src_over (src, (uint32_t) row[px]));
 	    gx += inv_xx;
 	    gy += inv_yx;
 	  }
@@ -1422,6 +1540,43 @@ hb_raster_paint_linear_gradient (hb_paint_funcs_t * /*pfuncs*/,
     }
   }
 
+}
+
+/* Solves A t^2 + B t + C = 0 for the offset on the color line of the
+ * circle of a radial gradient that passes through a point.  A circle
+ * has the radius r0 + t dr, and one with a negative radius is not
+ * painted; of the others, the one furthest along the line is on top.
+ * Returns false if no circle is to be painted there: outside the cone
+ * that the circles sweep, and on the far side of its tip. */
+static inline bool
+hb_raster_radial_gradient_t (float A, float B, float C,
+			     float r0, float dr,
+			     float *t)
+{
+  if (fabsf (A) > 1e-10f)
+  {
+    float disc = B * B - 4.f * A * C;
+    if (disc < 0.f)
+      return false;
+    float sq = sqrtf (disc);
+    float t1 = (-B + sq) / (2.f * A);
+    float t2 = (-B - sq) / (2.f * A);
+    if (t1 < t2)
+      hb_swap (t1, t2);
+    if (r0 + t1 * dr >= 0.f)
+      *t = t1;
+    else if (r0 + t2 * dr >= 0.f)
+      *t = t2;
+    else
+      return false;
+    return true;
+  }
+
+  /* One circle through each point. */
+  if (fabsf (B) < 1e-10f)
+    return false;
+  *t = -C / B;
+  return r0 + *t * dr >= 0.f;
 }
 
 static void
@@ -1441,6 +1596,9 @@ hb_raster_paint_radial_gradient (hb_paint_funcs_t * /*pfuncs*/,
 
   if (unlikely (!c->fetch_color_stops (color_line)))
     return;
+  if (unlikely (!hb_paint_color_line_give_length (c->scratch_color_stops,
+						   hb_color_line_get_extend (color_line))))
+    return;
   hb_color_stop_t *stops = c->scratch_color_stops.arrayZ;
   unsigned len = c->scratch_color_stops.length;
   float mn, mx;
@@ -1452,6 +1610,7 @@ hb_raster_paint_radial_gradient (hb_paint_funcs_t * /*pfuncs*/,
   unsigned clip_h = clip.max_y > clip.min_y ? clip.max_y - clip.min_y : 0;
   if (unlikely (!c->charge_work ((int64_t) clip_w * clip_h)))
     return;
+  c->mark_painted (surf);
   bool use_lut = (uint64_t) clip_w * clip_h >= GRADIENT_LUT_MIN_PIXELS;
   uint32_t lut[GRADIENT_LUT_SIZE];
   if (use_lut)
@@ -1492,6 +1651,12 @@ hb_raster_paint_radial_gradient (hb_paint_funcs_t * /*pfuncs*/,
     float dr = cr1 - cr0;
     float A = cdx * cdx + cdy * cdy - dr * dr;
 
+    /* A circle of radius zero is not painted.  The one at the tip of
+     * a cone is solved for all the same, the pixel centered there
+     * being where the cone ends; but if the radius is zero at both
+     * ends it is zero all along, and nothing is painted. */
+    if (cr0 == 0.f && dr == 0.f) return;
+
     unsigned stride = surf->extents.stride;
     int ox = surf->extents.x_origin;
     int oy = surf->extents.y_origin;
@@ -1500,9 +1665,9 @@ hb_raster_paint_radial_gradient (hb_paint_funcs_t * /*pfuncs*/,
     {
       for (unsigned py = clip.min_y; py < clip.max_y; py++)
       {
-	hb_packed_t<uint32_t> *row = (hb_packed_t<uint32_t> *) (surf->buffer.arrayZ + py * stride);
-	float gx = inv_xx * ((float) ((int) clip.min_x + ox) + 0.5f) + inv_xy * ((float) ((int) py + oy) + 0.5f) + inv_x0;
-	float gy = inv_yx * ((float) ((int) clip.min_x + ox) + 0.5f) + inv_yy * ((float) ((int) py + oy) + 0.5f) + inv_y0;
+	hb_raster_pixel_t *row = (hb_raster_pixel_t *) (surf->buffer.arrayZ + py * stride);
+	float gx = inv_xx * ((float) ((int64_t) clip.min_x + ox) + 0.5f) + inv_xy * ((float) ((int64_t) py + oy) + 0.5f) + inv_x0;
+	float gy = inv_yx * ((float) ((int64_t) clip.min_x + ox) + 0.5f) + inv_yy * ((float) ((int64_t) py + oy) + 0.5f) + inv_y0;
 	if (use_lut)
 	{
 	  for (unsigned px = clip.min_x; px < clip.max_x; px++)
@@ -1512,39 +1677,15 @@ hb_raster_paint_radial_gradient (hb_paint_funcs_t * /*pfuncs*/,
 	    float C = dpx * dpx + dpy * dpy - cr0 * cr0;
 
 	    float grad_t;
-	    if (fabsf (A) > 1e-10f)
+	    if (!hb_raster_radial_gradient_t (A, B, C, cr0, dr, &grad_t))
 	    {
-	      float disc = B * B - 4.f * A * C;
-	      if (disc < 0.f)
-	      {
-		gx += inv_xx;
-		gy += inv_yx;
-		continue;
-	      }
-	      float sq = sqrtf (disc);
-	      /* Pick the larger root (t closer to 1 = outer circle) */
-	      float t1 = (-B + sq) / (2.f * A);
-	      float t2 = (-B - sq) / (2.f * A);
-	      /* Choose the root that gives a positive radius */
-	      if (cr0 + t1 * dr >= 0.f)
-		grad_t = t1;
-	      else
-		grad_t = t2;
-	    }
-	    else
-	    {
-	      /* Linear case: Bt + C = 0 */
-	      if (fabsf (B) < 1e-10f)
-	      {
-		gx += inv_xx;
-		gy += inv_yx;
-		continue;
-	      }
-	      grad_t = -C / B;
+	      gx += inv_xx;
+	      gy += inv_yx;
+	      continue;
 	    }
 
 	    uint32_t src = lookup_gradient_lut (lut, grad_t, extend);
-	    row[px] = hb_packed_t<uint32_t> (hb_raster_src_over (src, (uint32_t) row[px]));
+	    row[px] = hb_raster_pixel_t (hb_raster_src_over (src, (uint32_t) row[px]));
 	    gx += inv_xx;
 	    gy += inv_yx;
 	  }
@@ -1558,33 +1699,15 @@ hb_raster_paint_radial_gradient (hb_paint_funcs_t * /*pfuncs*/,
 	    float C = dpx * dpx + dpy * dpy - cr0 * cr0;
 
 	    float grad_t;
-	    if (fabsf (A) > 1e-10f)
+	    if (!hb_raster_radial_gradient_t (A, B, C, cr0, dr, &grad_t))
 	    {
-	      float disc = B * B - 4.f * A * C;
-	      if (disc < 0.f)
-	      {
-		gx += inv_xx;
-		gy += inv_yx;
-		continue;
-	      }
-	      float sq = sqrtf (disc);
-	      float t1 = (-B + sq) / (2.f * A);
-	      float t2 = (-B - sq) / (2.f * A);
-	      grad_t = (cr0 + t1 * dr >= 0.f) ? t1 : t2;
-	    }
-	    else
-	    {
-	      if (fabsf (B) < 1e-10f)
-	      {
-		gx += inv_xx;
-		gy += inv_yx;
-		continue;
-	      }
-	      grad_t = -C / B;
+	      gx += inv_xx;
+	      gy += inv_yx;
+	      continue;
 	    }
 
 	    uint32_t src = evaluate_color_line (stops, len, grad_t, extend);
-	    row[px] = hb_packed_t<uint32_t> (hb_raster_src_over (src, (uint32_t) row[px]));
+	    row[px] = hb_raster_pixel_t (hb_raster_src_over (src, (uint32_t) row[px]));
 	    gx += inv_xx;
 	    gy += inv_yx;
 	  }
@@ -1595,10 +1718,10 @@ hb_raster_paint_radial_gradient (hb_paint_funcs_t * /*pfuncs*/,
     {
       for (unsigned py = clip.min_y; py < clip.max_y; py++)
       {
-	hb_packed_t<uint32_t> *row = (hb_packed_t<uint32_t> *) (surf->buffer.arrayZ + py * stride);
+	hb_raster_pixel_t *row = (hb_raster_pixel_t *) (surf->buffer.arrayZ + py * stride);
 	const uint8_t *clip_row = clip.alpha.arrayZ + py * clip.stride;
-	float gx = inv_xx * ((float) ((int) clip.min_x + ox) + 0.5f) + inv_xy * ((float) ((int) py + oy) + 0.5f) + inv_x0;
-	float gy = inv_yx * ((float) ((int) clip.min_x + ox) + 0.5f) + inv_yy * ((float) ((int) py + oy) + 0.5f) + inv_y0;
+	float gx = inv_xx * ((float) ((int64_t) clip.min_x + ox) + 0.5f) + inv_xy * ((float) ((int64_t) py + oy) + 0.5f) + inv_x0;
+	float gy = inv_yx * ((float) ((int64_t) clip.min_x + ox) + 0.5f) + inv_yy * ((float) ((int64_t) py + oy) + 0.5f) + inv_y0;
 	if (use_lut)
 	{
 	  for (unsigned px = clip.min_x; px < clip.max_x; px++)
@@ -1615,34 +1738,16 @@ hb_raster_paint_radial_gradient (hb_paint_funcs_t * /*pfuncs*/,
 	    float C = dpx * dpx + dpy * dpy - cr0 * cr0;
 
 	    float grad_t;
-	    if (fabsf (A) > 1e-10f)
+	    if (!hb_raster_radial_gradient_t (A, B, C, cr0, dr, &grad_t))
 	    {
-	      float disc = B * B - 4.f * A * C;
-	      if (disc < 0.f)
-	      {
-		gx += inv_xx;
-		gy += inv_yx;
-		continue;
-	      }
-	      float sq = sqrtf (disc);
-	      float t1 = (-B + sq) / (2.f * A);
-	      float t2 = (-B - sq) / (2.f * A);
-	      grad_t = (cr0 + t1 * dr >= 0.f) ? t1 : t2;
-	    }
-	    else
-	    {
-	      if (fabsf (B) < 1e-10f)
-	      {
-		gx += inv_xx;
-		gy += inv_yx;
-		continue;
-	      }
-	      grad_t = -C / B;
+	      gx += inv_xx;
+	      gy += inv_yx;
+	      continue;
 	    }
 
 	    uint32_t src = lookup_gradient_lut (lut, grad_t, extend);
 	    src = hb_raster_alpha_mul (src, clip_alpha);
-	    row[px] = hb_packed_t<uint32_t> (hb_raster_src_over (src, (uint32_t) row[px]));
+	    row[px] = hb_raster_pixel_t (hb_raster_src_over (src, (uint32_t) row[px]));
 	    gx += inv_xx;
 	    gy += inv_yx;
 	  }
@@ -1663,34 +1768,16 @@ hb_raster_paint_radial_gradient (hb_paint_funcs_t * /*pfuncs*/,
 	    float C = dpx * dpx + dpy * dpy - cr0 * cr0;
 
 	    float grad_t;
-	    if (fabsf (A) > 1e-10f)
+	    if (!hb_raster_radial_gradient_t (A, B, C, cr0, dr, &grad_t))
 	    {
-	      float disc = B * B - 4.f * A * C;
-	      if (disc < 0.f)
-	      {
-		gx += inv_xx;
-		gy += inv_yx;
-		continue;
-	      }
-	      float sq = sqrtf (disc);
-	      float t1 = (-B + sq) / (2.f * A);
-	      float t2 = (-B - sq) / (2.f * A);
-	      grad_t = (cr0 + t1 * dr >= 0.f) ? t1 : t2;
-	    }
-	    else
-	    {
-	      if (fabsf (B) < 1e-10f)
-	      {
-		gx += inv_xx;
-		gy += inv_yx;
-		continue;
-	      }
-	      grad_t = -C / B;
+	      gx += inv_xx;
+	      gy += inv_yx;
+	      continue;
 	    }
 
 	    uint32_t src = evaluate_color_line (stops, len, grad_t, extend);
 	    src = hb_raster_alpha_mul (src, clip_alpha);
-	    row[px] = hb_packed_t<uint32_t> (hb_raster_src_over (src, (uint32_t) row[px]));
+	    row[px] = hb_raster_pixel_t (hb_raster_src_over (src, (uint32_t) row[px]));
 	    gx += inv_xx;
 	    gy += inv_yx;
 	  }
@@ -1730,15 +1817,39 @@ hb_raster_paint_sweep_gradient (hb_paint_funcs_t * /*pfuncs*/,
   unsigned clip_h = clip.max_y > clip.min_y ? clip.max_y - clip.min_y : 0;
   if (unlikely (!c->charge_work ((int64_t) clip_w * clip_h)))
     return;
-  bool use_lut = (uint64_t) clip_w * clip_h >= GRADIENT_LUT_MIN_PIXELS;
-  uint32_t lut[GRADIENT_LUT_SIZE];
-  if (use_lut)
-    build_gradient_lut (stops, len, lut);
 
   /* Apply normalization to angle range */
   float a0 = start_angle + mn * (end_angle - start_angle);
   float a1 = start_angle + mx * (end_angle - start_angle);
   float angle_range = a1 - a0;
+
+  if (fabsf (angle_range) < 1e-10f)
+  {
+    /* The color line has no length: the angles are equal, or all
+     * stops share one offset.  Repeating or reflecting it draws
+     * nothing.  Padding it draws the first color up to the angle
+     * and the last color from it on, which a color line of those
+     * two colors over a sliver of an angle does. */
+    if (extend != HB_PAINT_EXTEND_PAD || !len)
+      return;
+    if (len > 1)
+    {
+      hb_color_t first = stops[0].color, last = stops[len - 1].color;
+      bool reversed = end_angle < start_angle;
+      stops[0].offset = 0.f;
+      stops[0].color = reversed ? last : first;
+      stops[1].offset = 1.f;
+      stops[1].color = reversed ? first : last;
+      len = 2;
+    }
+    angle_range = 1e-6f;
+  }
+
+  c->mark_painted (surf);
+  bool use_lut = (uint64_t) clip_w * clip_h >= GRADIENT_LUT_MIN_PIXELS;
+  uint32_t lut[GRADIENT_LUT_SIZE];
+  if (use_lut)
+    build_gradient_lut (stops, len, lut);
 
   /* Inverse transform */
   hb_transform_t<> t = c->current_effective_transform ();
@@ -1764,9 +1875,9 @@ hb_raster_paint_sweep_gradient (hb_paint_funcs_t * /*pfuncs*/,
     {
       for (unsigned py = clip.min_y; py < clip.max_y; py++)
       {
-	hb_packed_t<uint32_t> *row = (hb_packed_t<uint32_t> *) (surf->buffer.arrayZ + py * stride);
-	float gx = inv_xx * ((float) ((int) clip.min_x + ox) + 0.5f) + inv_xy * ((float) ((int) py + oy) + 0.5f) + inv_x0;
-	float gy = inv_yx * ((float) ((int) clip.min_x + ox) + 0.5f) + inv_yy * ((float) ((int) py + oy) + 0.5f) + inv_y0;
+	hb_raster_pixel_t *row = (hb_raster_pixel_t *) (surf->buffer.arrayZ + py * stride);
+	float gx = inv_xx * ((float) ((int64_t) clip.min_x + ox) + 0.5f) + inv_xy * ((float) ((int64_t) py + oy) + 0.5f) + inv_x0;
+	float gy = inv_yx * ((float) ((int64_t) clip.min_x + ox) + 0.5f) + inv_yy * ((float) ((int64_t) py + oy) + 0.5f) + inv_y0;
 	if (use_lut)
 	{
 	  for (unsigned px = clip.min_x; px < clip.max_x; px++)
@@ -1775,7 +1886,7 @@ hb_raster_paint_sweep_gradient (hb_paint_funcs_t * /*pfuncs*/,
 	    if (angle < 0) angle += (float) HB_2_PI;
 	    float grad_t = (angle - a0) * inv_angle_range;
 	    uint32_t src = lookup_gradient_lut (lut, grad_t, extend);
-	    row[px] = hb_packed_t<uint32_t> (hb_raster_src_over (src, (uint32_t) row[px]));
+	    row[px] = hb_raster_pixel_t (hb_raster_src_over (src, (uint32_t) row[px]));
 	    gx += inv_xx;
 	    gy += inv_yx;
 	  }
@@ -1788,7 +1899,7 @@ hb_raster_paint_sweep_gradient (hb_paint_funcs_t * /*pfuncs*/,
 	    if (angle < 0) angle += (float) HB_2_PI;
 	    float grad_t = (angle - a0) * inv_angle_range;
 	    uint32_t src = evaluate_color_line (stops, len, grad_t, extend);
-	    row[px] = hb_packed_t<uint32_t> (hb_raster_src_over (src, (uint32_t) row[px]));
+	    row[px] = hb_raster_pixel_t (hb_raster_src_over (src, (uint32_t) row[px]));
 	    gx += inv_xx;
 	    gy += inv_yx;
 	  }
@@ -1799,10 +1910,10 @@ hb_raster_paint_sweep_gradient (hb_paint_funcs_t * /*pfuncs*/,
     {
       for (unsigned py = clip.min_y; py < clip.max_y; py++)
       {
-	hb_packed_t<uint32_t> *row = (hb_packed_t<uint32_t> *) (surf->buffer.arrayZ + py * stride);
+	hb_raster_pixel_t *row = (hb_raster_pixel_t *) (surf->buffer.arrayZ + py * stride);
 	const uint8_t *clip_row = clip.alpha.arrayZ + py * clip.stride;
-	float gx = inv_xx * ((float) ((int) clip.min_x + ox) + 0.5f) + inv_xy * ((float) ((int) py + oy) + 0.5f) + inv_x0;
-	float gy = inv_yx * ((float) ((int) clip.min_x + ox) + 0.5f) + inv_yy * ((float) ((int) py + oy) + 0.5f) + inv_y0;
+	float gx = inv_xx * ((float) ((int64_t) clip.min_x + ox) + 0.5f) + inv_xy * ((float) ((int64_t) py + oy) + 0.5f) + inv_x0;
+	float gy = inv_yx * ((float) ((int64_t) clip.min_x + ox) + 0.5f) + inv_yy * ((float) ((int64_t) py + oy) + 0.5f) + inv_y0;
 	if (use_lut)
 	{
 	  for (unsigned px = clip.min_x; px < clip.max_x; px++)
@@ -1819,7 +1930,7 @@ hb_raster_paint_sweep_gradient (hb_paint_funcs_t * /*pfuncs*/,
 	    float grad_t = (angle - a0) * inv_angle_range;
 	    uint32_t src = lookup_gradient_lut (lut, grad_t, extend);
 	    src = hb_raster_alpha_mul (src, clip_alpha);
-	    row[px] = hb_packed_t<uint32_t> (hb_raster_src_over (src, (uint32_t) row[px]));
+	    row[px] = hb_raster_pixel_t (hb_raster_src_over (src, (uint32_t) row[px]));
 	    gx += inv_xx;
 	    gy += inv_yx;
 	  }
@@ -1840,7 +1951,7 @@ hb_raster_paint_sweep_gradient (hb_paint_funcs_t * /*pfuncs*/,
 	    float grad_t = (angle - a0) * inv_angle_range;
 	    uint32_t src = evaluate_color_line (stops, len, grad_t, extend);
 	    src = hb_raster_alpha_mul (src, clip_alpha);
-	    row[px] = hb_packed_t<uint32_t> (hb_raster_src_over (src, (uint32_t) row[px]));
+	    row[px] = hb_raster_pixel_t (hb_raster_src_over (src, (uint32_t) row[px]));
 	    gx += inv_xx;
 	    gy += inv_yx;
 	  }
@@ -2152,6 +2263,10 @@ hb_raster_paint_get_scale_factor (const hb_raster_paint_t *paint,
  * @extents: the desired output extents
  *
  * Sets the output image extents (pixel rectangle).
+ *
+ * Changing extents after painting starts does not resize the active image.
+ * The extents are cleared by hb_raster_paint_render(), so set them again
+ * before painting the next image.
  *
  * Call this before hb_font_paint_glyph() for each render.
  * A common pattern is:
@@ -2574,6 +2689,7 @@ hb_raster_paint_render (hb_raster_paint_t *paint)
       return nullptr;
   }
 
+  paint->storage_bytes -= result->buffer.allocated;
   return result;
 }
 
@@ -2632,7 +2748,12 @@ hb_raster_paint_reset (hb_raster_paint_t *paint)
  * @image: a raster image to recycle
  *
  * Recycles @image for reuse by subsequent render calls.
- * The caller transfers ownership of @image to @paint.
+ * The caller transfers ownership of @image to @paint and must not
+ * use it afterwards.
+ *
+ * Finish accessing @image and its buffer before recycling, and do
+ * not keep other references to it: later renders may reuse the
+ * image and overwrite its contents.
  *
  * Since: 13.0.0
  **/
@@ -2640,5 +2761,15 @@ void
 hb_raster_paint_recycle_image (hb_raster_paint_t  *paint,
 			       hb_raster_image_t  *image)
 {
+  if (unlikely (!image)) return;
+  /* The caller can supply an independently allocated image. */
+  if (unlikely (image->buffer.in_error () ||
+                !paint->reserve_storage (image->buffer.allocated, paint->storage_limit)))
+  {
+    hb_raster_image_destroy (image);
+    return;
+  }
+  /* What it holds is not ours to know. */
+  image->painted = {0, 0, image->extents.width, image->extents.height};
   paint->release_surface (image);
 }

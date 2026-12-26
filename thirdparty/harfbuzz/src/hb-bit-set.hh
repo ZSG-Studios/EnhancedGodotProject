@@ -311,6 +311,13 @@ struct hb_bit_set_t
   {
     if (ds <= de)
     {
+      // compact() costs as much as the whole set; bail if the set has no page
+      // in the range, ie. there is nothing to delete.
+      unsigned int start;
+      page_map.bfind ((unsigned) ds, &start, HB_NOT_FOUND_STORE_CLOSEST);
+      if (start >= page_map.length || (int) page_map.arrayZ[start].major > de)
+	return;
+
       // Pre-allocate the workspace that compact() will need so we can bail on allocation failure
       // before attempting to rewrite the page map.
       hb_vector_t<unsigned> compact_workspace;
@@ -324,7 +331,6 @@ struct hb_bit_set_t
 	  page_map.arrayZ[write_index++] = page_map.arrayZ[i];
       }
       compact (compact_workspace, write_index);
-      resize (write_index);
     }
   }
 
@@ -507,6 +513,9 @@ struct hb_bit_set_t
   /*
    * workspace should be a pre-sized vector allocated to hold at exactly pages.length
    * elements.
+   *
+   * Truncates page_map and pages to length, which cannot fail, so that the set
+   * stays well-formed even if the caller then fails to grow it.
    */
   void compact (hb_vector_t<unsigned>& workspace,
                 unsigned int length)
@@ -519,6 +528,9 @@ struct hb_bit_set_t
       old_index_to_page_map_index[page_map[i].index] =  i;
 
     compact_pages (old_index_to_page_map_index);
+
+    page_map.shrink (length, false);
+    pages.shrink (length, false);
   }
   void compact_pages (const hb_vector_t<unsigned>& old_index_to_page_map_index)
   {
@@ -1048,6 +1060,7 @@ struct hb_bit_set_t
   }
 
   bool has_population () const { return population != UINT_MAX; }
+  unsigned int get_page_count () const { return pages.length; }
   unsigned int get_population () const
   {
     if (has_population ())

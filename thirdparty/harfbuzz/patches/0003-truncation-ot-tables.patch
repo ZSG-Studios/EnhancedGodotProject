@@ -1,8 +1,8 @@
 diff --git a/thirdparty/harfbuzz/src/hb-ot-cff1-table.hh b/thirdparty/harfbuzz/src/hb-ot-cff1-table.hh
-index c44eedca3..9f0705ad1 100644
+index cb1dff6..37846a0 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-cff1-table.hh
 +++ b/thirdparty/harfbuzz/src/hb-ot-cff1-table.hh
-@@ -222,6 +222,8 @@ struct Encoding
+@@ -223,6 +223,8 @@ struct Encoding
  
      if (supp_codes.length)
      {
@@ -11,7 +11,7 @@ index c44eedca3..9f0705ad1 100644
        CFF1SuppEncData *suppData = c->allocate_size<CFF1SuppEncData> (CFF1SuppEncData::min_size + SuppEncoding::static_size * supp_codes.length);
        if (unlikely (!suppData)) return_trace (false);
        suppData->nSups () = supp_codes.length;
-@@ -1092,6 +1094,8 @@ struct cff1
+@@ -1110,6 +1112,8 @@ struct cff1
          goto fail;
        hb_barrier ();
  
@@ -20,7 +20,7 @@ index c44eedca3..9f0705ad1 100644
        topDictIndex = &StructAtOffsetOrNull<CFF1TopDictIndex> (nameIndex, nameIndex->get_size (), sc);
        if (topDictIndex == &Null (CFF1TopDictIndex) || (topDictIndex->count == 0))
          goto fail;
-@@ -1145,10 +1149,14 @@ struct cff1
+@@ -1163,10 +1167,14 @@ struct cff1
  	}
        }
  
@@ -35,7 +35,7 @@ index c44eedca3..9f0705ad1 100644
        globalSubrs = &StructAtOffsetOrNull<CFF1Subrs> (stringIndex, stringIndex->get_size (), sc);
        charStrings = &StructAtOffsetOrNull<CFF1CharStrings> (cff, topDict.charStringsOffset, sc);
        if (charStrings == &Null (CFF1CharStrings))
-@@ -1415,7 +1423,12 @@ struct cff1
+@@ -1545,7 +1553,12 @@ struct cff1
      {
        if (unlikely (!is_valid ())) return false;
        if (is_CID()) return false;
@@ -49,24 +49,11 @@ index c44eedca3..9f0705ad1 100644
        if (unlikely (!len)) return false;
  
      retry:
-diff --git a/thirdparty/harfbuzz/src/hb-ot-layout-common.hh b/thirdparty/harfbuzz/src/hb-ot-layout-common.hh
-index a7cd03241..ab378af40 100644
---- a/thirdparty/harfbuzz/src/hb-ot-layout-common.hh
-+++ b/thirdparty/harfbuzz/src/hb-ot-layout-common.hh
-@@ -3511,7 +3511,7 @@ struct MultiVarData
-       unsigned old_inner = inner_map.backward (i);
-       if (unlikely (old_inner >= src_delta_sets.count)) return_trace (false);
-       hb_ubytes_t bytes = static_cast<const CFF2Index &> (src_delta_sets)[old_inner];
--      data_size = hb_unsigned_add_saturate (data_size, bytes.length);
-+      data_size = static_cast<unsigned> (hb_min (hb_unsigned_add_saturate (data_size, bytes.length), size_t (UINT_MAX)));
-       delta_sets.push (bytes);
-     }
-     if (unlikely (data_size == UINT_MAX || delta_sets.in_error ()))
 diff --git a/thirdparty/harfbuzz/src/hb-ot-post-table.hh b/thirdparty/harfbuzz/src/hb-ot-post-table.hh
-index ac70e1159..f8e869230 100644
+index b476a55..dff2bda 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-post-table.hh
 +++ b/thirdparty/harfbuzz/src/hb-ot-post-table.hh
-@@ -179,7 +179,12 @@ struct post
+@@ -181,7 +181,12 @@ struct post
        unsigned int count = get_glyph_count ();
        if (unlikely (!count)) return false;
  
@@ -81,10 +68,10 @@ index ac70e1159..f8e869230 100644
        if (unlikely (!len)) return false;
  
 diff --git a/thirdparty/harfbuzz/src/hb-ot-shaper-arabic-fallback.hh b/thirdparty/harfbuzz/src/hb-ot-shaper-arabic-fallback.hh
-index ef90cb4fe..4b5cbe862 100644
+index 005a379..4e43ea9 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-shaper-arabic-fallback.hh
 +++ b/thirdparty/harfbuzz/src/hb-ot-shaper-arabic-fallback.hh
-@@ -128,7 +128,7 @@ arabic_fallback_synthesize_lookup_ligature (const hb_ot_shape_plan_t *plan HB_UN
+@@ -132,7 +132,7 @@ arabic_fallback_synthesize_lookup_ligature (const hb_ot_shape_plan_t *plan HB_UN
    {
      hb_codepoint_t first_u = ligature_table[first_glyph_idx].first;
      hb_codepoint_t first_glyph;
@@ -93,7 +80,7 @@ index ef90cb4fe..4b5cbe862 100644
        continue;
      first_glyphs[num_first_glyphs] = first_glyph;
      ligature_per_first_glyph_count_list[num_first_glyphs] = 0;
-@@ -148,7 +148,7 @@ arabic_fallback_synthesize_lookup_ligature (const hb_ot_shape_plan_t *plan HB_UN
+@@ -152,7 +152,7 @@ arabic_fallback_synthesize_lookup_ligature (const hb_ot_shape_plan_t *plan HB_UN
      {
        hb_codepoint_t ligature_u = ligature_table[first_glyph_idx].ligatures[ligature_idx].ligature;
        hb_codepoint_t ligature_glyph;
@@ -101,8 +88,8 @@ index ef90cb4fe..4b5cbe862 100644
 +      if (!hb_font_get_glyph (font, ligature_u, 0, &ligature_glyph) || ligature_glyph > 0xFFFFu)
  	continue;
  
-       const auto &components = ligature_table[first_glyph_idx].ligatures[ligature_idx].components;
-@@ -160,7 +160,8 @@ arabic_fallback_synthesize_lookup_ligature (const hb_ot_shape_plan_t *plan HB_UN
+       bool matched = true;
+@@ -161,7 +161,8 @@ arabic_fallback_synthesize_lookup_ligature (const hb_ot_shape_plan_t *plan HB_UN
  	hb_codepoint_t component_u   = ligature_table[first_glyph_idx].ligatures[ligature_idx].components[j];
  	hb_codepoint_t component_glyph;
  	if (!component_u ||
@@ -113,10 +100,10 @@ index ef90cb4fe..4b5cbe862 100644
  	  matched = false;
  	  break;
 diff --git a/thirdparty/harfbuzz/src/hb-ot-var-common.hh b/thirdparty/harfbuzz/src/hb-ot-var-common.hh
-index 9f5bdd3af..528c7357d 100644
+index cd8dcba..0979add 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-var-common.hh
 +++ b/thirdparty/harfbuzz/src/hb-ot-var-common.hh
-@@ -570,6 +570,8 @@ struct tuple_delta_t
+@@ -619,6 +619,8 @@ struct tuple_delta_t
        flag |= TupleVariationHeader::TupleIndex::PrivatePointNumbers;
  
      unsigned serialized_data_size = points_data_length + compiled_deltas.length;

@@ -1,5 +1,5 @@
 diff --git a/thirdparty/harfbuzz/src/hb-ot-hmtx-table.hh b/thirdparty/harfbuzz/src/hb-ot-hmtx-table.hh
-index 6d5bcf12b..adf360b2c 100644
+index c1a7128..adf360b 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-hmtx-table.hh
 +++ b/thirdparty/harfbuzz/src/hb-ot-hmtx-table.hh
 @@ -132,12 +132,14 @@ struct hmtxvmtx
@@ -25,19 +25,19 @@ index 6d5bcf12b..adf360b2c 100644
              table->descender == OS2.sTypoDescender &&
              table->lineGap == OS2.sTypoLineGap)
          {
--          table->ascender = static_cast<int16_t> (static_cast<int> (roundf (OS2.sTypoAscender +
+-          table->ascender = hb_clamp_to<int16_t> (static_cast<int> (roundf (OS2.sTypoAscender +
 +          c->serializer->check_assign (table->ascender, hb_clamp_to<int> (roundf (OS2.sTypoAscender +
                                                        MVAR.get_var (HB_OT_METRICS_TAG_HORIZONTAL_ASCENDER,
                                                                      c->plan->normalized_coords.arrayZ,
 -                                                                    c->plan->normalized_coords.length))));
--          table->descender = static_cast<int16_t> (static_cast<int> (roundf (OS2.sTypoDescender +
+-          table->descender = hb_clamp_to<int16_t> (static_cast<int> (roundf (OS2.sTypoDescender +
 +                                                                    c->plan->normalized_coords.length))),
 +                                       HB_SERIALIZE_ERROR_INT_OVERFLOW);
 +          c->serializer->check_assign (table->descender, hb_clamp_to<int> (roundf (OS2.sTypoDescender +
                                                         MVAR.get_var (HB_OT_METRICS_TAG_HORIZONTAL_DESCENDER,
                                                                       c->plan->normalized_coords.arrayZ,
 -                                                                     c->plan->normalized_coords.length))));
--          table->lineGap = static_cast<int16_t> (static_cast<int> (roundf (OS2.sTypoLineGap +
+-          table->lineGap = hb_clamp_to<int16_t> (static_cast<int> (roundf (OS2.sTypoLineGap +
 +                                                                     c->plan->normalized_coords.length))),
 +                                       HB_SERIALIZE_ERROR_INT_OVERFLOW);
 +          c->serializer->check_assign (table->lineGap, hb_clamp_to<int> (roundf (OS2.sTypoLineGap +
@@ -65,7 +65,7 @@ index 6d5bcf12b..adf360b2c 100644
    }
  
 diff --git a/thirdparty/harfbuzz/src/hb-ot-maxp-table.hh b/thirdparty/harfbuzz/src/hb-ot-maxp-table.hh
-index 5c6064f8a..ac5dab7cb 100644
+index 5c6064f..ac5dab7 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-maxp-table.hh
 +++ b/thirdparty/harfbuzz/src/hb-ot-maxp-table.hh
 @@ -114,20 +114,22 @@ struct maxp_MAXP

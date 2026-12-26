@@ -156,17 +156,25 @@ hb_aat_map_builder_t::compile (hb_aat_map_t  &m)
 
       hb_aat_layout_compile_map (this, &m);
 
+      /* Out of budget?  Stop here; the adjustment below extends the ranges
+       * compiled so far to the end of the text. */
+      if (unlikely (!hb_budget_spend (budget, HB_BUDGET_1, active_features.length)))
+	break;
+
       last_index = event->index;
+
+      /* Drop the features that end here, all in one pass.  Removing each
+       * one at its own end event is quadratic in those that end together,
+       * as all global features do.  Note that seq - 1 indexes features. */
+      unsigned int j = 0;
+      for (const auto &feature : active_features)
+	if (features.arrayZ[feature.seq - 1].end != last_index)
+	  active_features.arrayZ[j++] = feature;
+      active_features.shrink (j, false);
     }
 
     if (event->start)
-    {
       active_features.push (event->feature);
-    } else {
-      feature_info_t *feature = active_features.lsearch (event->feature);
-      if (feature)
-	active_features.remove_ordered (static_cast<unsigned> (feature - active_features.arrayZ)); /* index into the vector */
-    }
   }
 
   for (auto &chain_flags : m.chain_flags)

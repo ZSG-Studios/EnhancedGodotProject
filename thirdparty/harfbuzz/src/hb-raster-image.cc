@@ -295,7 +295,7 @@ apply_separable_blend (uint32_t src, uint32_t dst,
 /* HSL helpers */
 static inline float
 hsl_luminosity (float r, float g, float b)
-{ return 0.299f * r + 0.587f * g + 0.114f * b; }
+{ return 0.3f * r + 0.59f * g + 0.11f * b; }
 
 static inline float
 hsl_saturation (float r, float g, float b)
@@ -535,17 +535,24 @@ hb_raster_image_t::configure (hb_raster_format_t new_format,
   return true;
 }
 
-#ifdef HAVE_PNG
-/* Decodes PNG data to 8-bit RGBA rows in a new reader.  libpng reports errors
- * by longjmp () back to the setjmp () here, so this function must not hold
- * objects with destructors; deserialize_from_png () does the rest.  On
- * failure the reader is freed and false is returned. */
-static bool
-hb_raster_png_decode_rgba (const uint8_t *blob_data, unsigned blob_len,
-			   hb_raster_png_read_blob_t **out_reader,
-			   png_uint_32 *out_w, png_uint_32 *out_h,
-			   png_size_t *out_rowbytes)
+/* Images wider or taller than max_dimension are rejected before anything
+ * is allocated; the decoder otherwise allocates and fills the whole image
+ * at the size its header declares. */
+bool
+hb_raster_image_t::deserialize_from_png (hb_blob_t *blob,
+					 unsigned max_dimension)
 {
+#ifndef HAVE_PNG
+  return false;
+#else
+  if (!blob)
+    return false;
+
+  unsigned blob_len = 0;
+  const uint8_t *blob_data = (const uint8_t *) hb_blob_get_data (blob, &blob_len);
+  if (!blob_data || !blob_len)
+    return false;
+
   png_structp png = png_create_read_struct (PNG_LIBPNG_VER_STRING, nullptr,
 					    hb_raster_png_error,
 					    hb_raster_png_warning);
@@ -584,7 +591,7 @@ hb_raster_png_decode_rgba (const uint8_t *blob_data, unsigned blob_len,
   png_get_IHDR (png, info, &w, &h, &bit_depth, &color_type,
 		&interlace_type, &compression_type, &filter_method);
 
-  if (!w || !h || w > (png_uint_32) INT_MAX || h > (png_uint_32) INT_MAX)
+  if (!w || !h || w > (png_uint_32) max_dimension || h > (png_uint_32) max_dimension)
   {
     png_destroy_read_struct (&png, &info, nullptr);
     hb_raster_png_read_blob_fini (reader);
@@ -665,34 +672,6 @@ hb_raster_png_decode_rgba (const uint8_t *blob_data, unsigned blob_len,
   png_read_end (png, nullptr);
   png_destroy_read_struct (&png, &info, nullptr);
 
-  *out_reader = reader;
-  *out_w = w;
-  *out_h = h;
-  *out_rowbytes = rowbytes;
-  return true;
-}
-#endif
-
-bool
-hb_raster_image_t::deserialize_from_png (hb_blob_t *blob)
-{
-#ifndef HAVE_PNG
-  return false;
-#else
-  if (!blob)
-    return false;
-
-  unsigned blob_len = 0;
-  const uint8_t *blob_data = (const uint8_t *) hb_blob_get_data (blob, &blob_len);
-  if (!blob_data || !blob_len)
-    return false;
-
-  hb_raster_png_read_blob_t *reader = nullptr;
-  png_uint_32 w = 0, h = 0;
-  png_size_t rowbytes = 0;
-  if (!hb_raster_png_decode_rgba (blob_data, blob_len, &reader, &w, &h, &rowbytes))
-    return false;
-
   hb_raster_image_t decoded;
   hb_raster_extents_t decoded_extents = {0, 0, (unsigned) w, (unsigned) h, 0};
   if (!decoded.configure (HB_RASTER_FORMAT_BGRA32, decoded_extents))
@@ -703,7 +682,7 @@ hb_raster_image_t::deserialize_from_png (hb_blob_t *blob)
 
   for (unsigned y = 0; y < (unsigned) h; y++)
   {
-    hb_packed_t<uint32_t> *dst = (hb_packed_t<uint32_t> *) (decoded.buffer.arrayZ + (size_t) ((unsigned) h - 1 - y) * decoded.extents.stride);
+    hb_raster_pixel_t *dst = (hb_raster_pixel_t *) (decoded.buffer.arrayZ + (size_t) ((unsigned) h - 1 - y) * decoded.extents.stride);
     const uint8_t *src = reader->rgba + (size_t) y * (size_t) rowbytes;
     for (unsigned x = 0; x < (unsigned) w; x++)
     {
@@ -711,7 +690,7 @@ hb_raster_image_t::deserialize_from_png (hb_blob_t *blob)
       uint8_t g = src[4 * x + 1];
       uint8_t b = src[4 * x + 2];
       uint8_t a = src[4 * x + 3];
-      dst[x] = hb_packed_t<uint32_t> ((uint32_t) hb_raster_div255 (b * a)
+      dst[x] = hb_raster_pixel_t ((uint32_t) hb_raster_div255 (b * a)
 				    | ((uint32_t) hb_raster_div255 (g * a) << 8)
 				    | ((uint32_t) hb_raster_div255 (r * a) << 16)
 				    | ((uint32_t) a << 24));
@@ -811,8 +790,7 @@ hb_raster_image_t::serialize_to_png_or_fail () const
 
     for (unsigned x = 0; x < extents.width; x++)
     {
-      uint32_t px;
-      hb_memcpy (&px, src + x * 4, 4);
+      uint32_t px = *(const hb_raster_pixel_t *) (src + x * 4);
       uint8_t b = (uint8_t) (px & 0xFF);
       uint8_t g = (uint8_t) ((px >> 8) & 0xFF);
       uint8_t r = (uint8_t) ((px >> 16) & 0xFF);
@@ -849,12 +827,10 @@ hb_raster_image_t::serialize_to_png_or_fail () const
   if (!data && length)
     return nullptr;
 
-  hb_blob_t *blob = hb_blob_create_or_fail (data, length,
-					    HB_MEMORY_MODE_WRITABLE,
-					    data, hb_free);
-  if (!blob)
-    hb_free (data);
-  return blob;
+  /* Frees data if it fails. */
+  return hb_blob_create_or_fail (data, length,
+				 HB_MEMORY_MODE_WRITABLE,
+				 data, hb_free);
 #endif
 }
 
@@ -863,6 +839,32 @@ hb_raster_image_t::clear ()
 {
   size_t buf_size = (size_t) extents.stride * extents.height;
   hb_memset (buffer.arrayZ, 0, buf_size);
+  painted = {0, 0, 0, 0};
+}
+
+void
+hb_raster_image_t::clear_painted ()
+{
+  /* Painted all over, or holding whatever: clear it whole, row padding
+   * included. */
+  if (painted.x0 == 0 && painted.y0 == 0 &&
+      painted.x1 >= extents.width && painted.y1 >= extents.height)
+  {
+    clear ();
+    return;
+  }
+
+  /* Never past the image, whatever the box says. */
+  unsigned x1 = hb_min (painted.x1, extents.width);
+  unsigned y1 = hb_min (painted.y1, extents.height);
+  if (painted.x0 < x1)
+  {
+    unsigned bpp = bytes_per_pixel (format);
+    for (unsigned y = painted.y0; y < y1; y++)
+      hb_memset (buffer.arrayZ + (size_t) y * extents.stride + (size_t) painted.x0 * bpp,
+		 0, (size_t) (x1 - painted.x0) * bpp);
+  }
+  painted = {0, 0, 0, 0};
 }
 
 const uint8_t *
@@ -873,29 +875,80 @@ hb_raster_image_t::get_buffer () const
 
 void
 hb_raster_image_t::composite_from (const hb_raster_image_t *src,
-				   hb_paint_composite_mode_t mode)
+				   hb_paint_composite_mode_t mode,
+				   const hb_raster_box_t &box)
 {
-  unsigned w = extents.width;
-  unsigned h = extents.height;
   unsigned stride = extents.stride;
+  /* Never past the image, whatever the box says. */
+  unsigned x1 = hb_min (box.x1, extents.width);
+  unsigned y1 = hb_min (box.y1, extents.height);
 
-  for (unsigned y = 0; y < h; y++)
+  for (unsigned y = box.y0; y < y1; y++)
   {
-    hb_packed_t<uint32_t> *dp = (hb_packed_t<uint32_t> *) (buffer.arrayZ + y * stride);
-    const hb_packed_t<uint32_t> *sp = (const hb_packed_t<uint32_t> *) (src->buffer.arrayZ + y * stride);
-    for (unsigned x = 0; x < w; x++)
-      dp[x] = hb_packed_t<uint32_t> (composite_pixel ((uint32_t) sp[x], (uint32_t) dp[x], mode));
+    hb_raster_pixel_t *dp = (hb_raster_pixel_t *) (buffer.arrayZ + y * stride);
+    const hb_raster_pixel_t *sp = (const hb_raster_pixel_t *) (src->buffer.arrayZ + y * stride);
+    for (unsigned x = box.x0; x < x1; x++)
+      dp[x] = hb_raster_pixel_t (composite_pixel ((uint32_t) sp[x], (uint32_t) dp[x], mode));
   }
 }
 
-/* Composite src image onto dst image.
+/* Composite src image onto dst image, within box.
  * Both images must have the same extents and BGRA32 format. */
 void
 hb_raster_image_composite (hb_raster_image_t *dst,
 			   const hb_raster_image_t *src,
-			   hb_paint_composite_mode_t mode)
+			   hb_paint_composite_mode_t mode,
+			   const hb_raster_box_t &box)
 {
-  dst->composite_from (src, mode);
+  dst->composite_from (src, mode, box);
+}
+
+bool
+hb_raster_composite_mode_ignores_clear_source (hb_paint_composite_mode_t mode)
+{
+  switch (mode)
+  {
+  /* These give back the destination pixel, whatever it holds. */
+  case HB_PAINT_COMPOSITE_MODE_DEST:
+  case HB_PAINT_COMPOSITE_MODE_SRC_OVER:
+  case HB_PAINT_COMPOSITE_MODE_DEST_OUT:
+  case HB_PAINT_COMPOSITE_MODE_SRC_ATOP:
+  case HB_PAINT_COMPOSITE_MODE_XOR:
+  case HB_PAINT_COMPOSITE_MODE_PLUS:
+    return true;
+
+  /* These clear the destination where the source is clear. */
+  case HB_PAINT_COMPOSITE_MODE_CLEAR:
+  case HB_PAINT_COMPOSITE_MODE_SRC:
+  case HB_PAINT_COMPOSITE_MODE_SRC_IN:
+  case HB_PAINT_COMPOSITE_MODE_DEST_IN:
+  case HB_PAINT_COMPOSITE_MODE_SRC_OUT:
+  case HB_PAINT_COMPOSITE_MODE_DEST_ATOP:
+
+  /* These give back a destination pixel that has alpha, but clear one
+   * that has color without it. */
+  case HB_PAINT_COMPOSITE_MODE_DEST_OVER:
+  case HB_PAINT_COMPOSITE_MODE_MULTIPLY:
+  case HB_PAINT_COMPOSITE_MODE_SCREEN:
+  case HB_PAINT_COMPOSITE_MODE_OVERLAY:
+  case HB_PAINT_COMPOSITE_MODE_DARKEN:
+  case HB_PAINT_COMPOSITE_MODE_LIGHTEN:
+  case HB_PAINT_COMPOSITE_MODE_COLOR_DODGE:
+  case HB_PAINT_COMPOSITE_MODE_COLOR_BURN:
+  case HB_PAINT_COMPOSITE_MODE_HARD_LIGHT:
+  case HB_PAINT_COMPOSITE_MODE_SOFT_LIGHT:
+  case HB_PAINT_COMPOSITE_MODE_DIFFERENCE:
+  case HB_PAINT_COMPOSITE_MODE_EXCLUSION:
+  case HB_PAINT_COMPOSITE_MODE_HSL_HUE:
+  case HB_PAINT_COMPOSITE_MODE_HSL_SATURATION:
+  case HB_PAINT_COMPOSITE_MODE_HSL_COLOR:
+  case HB_PAINT_COMPOSITE_MODE_HSL_LUMINOSITY:
+
+  /* Anything else composites as SRC_OVER does; taking it not to costs
+   * work only. */
+  default:
+    return false;
+  }
 }
 
 /**

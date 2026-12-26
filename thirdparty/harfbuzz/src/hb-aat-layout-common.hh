@@ -34,6 +34,7 @@
 #include "hb-open-type.hh"
 #include "hb-cache.hh"
 #include "hb-bit-set.hh"
+#include "hb-set-builder.hh"
 #include "hb-bit-page.hh"
 
 
@@ -46,19 +47,9 @@ namespace AAT {
 using namespace OT;
 
 struct ankr;
+struct kern_pair_filter_t;
 
 using hb_aat_class_cache_t = hb_ot_layout_mapping_cache_t;
-
-/* The state-machine subtables' transition functions are called once per
- * transition from the drive loop, but are big enough that the compiler
- * declines to inline them, leaving a call in the hottest loop of AAT
- * shaping.  Forcing them inline is worth 3-10% instructions on
- * morx/kerx-heavy fonts, for about 16KB of code. */
-#ifndef HB_OPTIMIZE_SIZE
-#define HB_AAT_TRANSITION_INLINE HB_ALWAYS_INLINE
-#else
-#define HB_AAT_TRANSITION_INLINE
-#endif
 
 struct hb_aat_scratch_t
 {
@@ -144,7 +135,11 @@ struct hb_aat_apply_context_t :
   hb_bit_set_t *buffer_glyph_set = nullptr;
   const hb_bit_set_t *first_set = nullptr;
   const hb_bit_set_t *second_set = nullptr;
-  hb_aat_class_cache_t *machine_class_cache = nullptr;
+  bool second_set_gates = false;
+  union {
+    hb_aat_class_cache_t *machine_class_cache = nullptr;
+    const kern_pair_filter_t *kern_pair_filter;
+  };
 
   /* Unused. For debug tracing only. */
   unsigned int lookup_index;
@@ -171,7 +166,20 @@ struct hb_aat_apply_context_t :
     using_buffer_glyph_set = buffer->len >= 4 && buffer_glyph_set;
 
     if (likely (using_buffer_glyph_set))
-      buffer->collect_codepoints (*buffer_glyph_set);
+    {
+      if (likely (buffer->len <= 128))
+      {
+        buffer->collect_codepoints (*buffer_glyph_set);
+        using_buffer_glyph_set = !buffer_glyph_set->in_error ();
+        return;
+      }
+      buffer_glyph_set->clear ();
+      hb_set_builder_t<hb_bit_set_t> glyphs (*buffer_glyph_set);
+      for (unsigned i = 0; i < buffer->len; i++)
+        glyphs.add (buffer->info[i].codepoint);
+      /* A partial set cannot be used to skip an AAT subtable. */
+      using_buffer_glyph_set = glyphs.flush ();
+    }
   }
   bool buffer_intersects_machine () const
   {
@@ -184,6 +192,23 @@ struct hb_aat_apply_context_t :
 	return true;
     return false;
   }
+  /* Returns false (skip) only when second_set is a sufficient skip gate for the
+   * subtable (second_set_gates) AND the buffer contains none of its completer
+   * glyphs, so no action can fire. */
+  bool buffer_intersects_second () const
+  {
+    if (!second_set_gates)
+      return true;
+
+    if (likely (using_buffer_glyph_set))
+      return buffer_glyph_set->intersects (*second_set);
+
+    // Faster for shorter buffers.
+    for (unsigned i = 0; i < buffer->len; i++)
+      if (second_set->has (buffer->info[i].codepoint))
+	return true;
+    return false;
+  }
 
   template <typename T>
   HB_NODISCARD bool output_glyphs (unsigned int count,
@@ -193,11 +218,13 @@ struct hb_aat_apply_context_t :
       buffer_glyph_set->add_array (glyphs, count);
     for (unsigned int i = 0; i < count; i++)
     {
-      bool at_end_of_text = buffer->idx == buffer->len;
-      if (at_end_of_text)
-	if (unlikely (!buffer->output_glyph (glyphs[i]))) return false;
+      /* The new glyph starts as a copy of the current one, or of the previous
+       * one at the end of text.  Only the copy should change.  The copy of a
+       * deleted glyph stays deleted.  Within the text, CoreText does not show
+       * it either. */
+      if (unlikely (!buffer->output_glyph (glyphs[i]))) return false;
 
-      hb_glyph_info_t &info = at_end_of_text ? buffer->prev () : buffer->cur ();
+      hb_glyph_info_t &info = buffer->prev ();
       if (glyphs[i] == DELETED_GLYPH)
       {
         buffer->scratch_flags |= HB_BUFFER_SCRATCH_FLAG_AAT_HAS_DELETED;
@@ -211,8 +238,6 @@ struct hb_aat_apply_context_t :
 					  gdef.get_glyph_props (glyphs[i]));
 #endif
       }
-      if (!at_end_of_text)
-	if (unlikely (!buffer->output_glyph (glyphs[i]))) return false;
     }
     return true;
   }
@@ -268,6 +293,48 @@ struct hb_aat_apply_context_t :
  */
 
 template <typename T> struct Lookup;
+
+/* Collects the glyphs of LookupFormat2 / LookupFormat4 segments.
+ *
+ * Segments are supposed to be sorted and disjoint, in which case adding
+ * them one by one touches each glyph and each page of the set at most once.
+ * The sanitizer does not check that, and a malformed table can repeat a
+ * segment spanning the whole glyph range thousands of times, each costing a
+ * full pass.  So once a segment is out of order, add the rest as a single
+ * range; that is a superset of the glyphs, which is fine for a set that is
+ * only used as a pre-filter. */
+template <typename segments_t, typename set_t, typename filter_t>
+static inline void
+collect_segments_glyphs_filtered (const segments_t &segments,
+				  set_t &glyphs,
+				  const void *base,
+				  const filter_t &filter)
+{
+  unsigned count = segments.get_length ();
+  hb_codepoint_t next = 0; /* One past the last glyph added. */
+  unsigned i;
+  for (i = 0; i < count; i++)
+  {
+    const auto &segment = segments[i];
+    if (segment.first < next) break; /* Not sorted and disjoint. */
+    if (!segment.may_match (base, filter))
+      continue;
+    segment.collect_glyphs_filtered (glyphs, base, filter);
+    next = segment.last + 1;
+  }
+
+  hb_codepoint_t first = HB_CODEPOINT_INVALID, last = 0;
+  for (; i < count; i++)
+  {
+    const auto &segment = segments[i];
+    if (!segment.may_match (base, filter))
+      continue;
+    first = hb_min (first, (hb_codepoint_t) segment.first);
+    last = hb_max (last, (hb_codepoint_t) segment.last);
+  }
+  if (first <= last)
+    glyphs.add_range (first, last);
+}
 
 template <typename T>
 struct LookupFormat0
@@ -328,11 +395,13 @@ struct LookupSegmentSingle
     if (first == DELETED_GLYPH) return;
     glyphs.add_range (first, last);
   }
+  template <typename filter_t>
+  bool may_match (const void *base HB_UNUSED, const filter_t &filter) const
+  { return first != DELETED_GLYPH && first <= last && filter (value); }
   template <typename set_t, typename filter_t>
-  void collect_glyphs_filtered (set_t &glyphs, const filter_t &filter) const
+  void collect_glyphs_filtered (set_t &glyphs, const void *base, const filter_t &filter) const
   {
-    if (first == DELETED_GLYPH) return;
-    if (!filter (value)) return;
+    if (!may_match (base, filter)) return;
     glyphs.add_range (first, last);
   }
 
@@ -369,17 +438,11 @@ struct LookupFormat2
   template <typename set_t>
   void collect_glyphs (set_t &glyphs) const
   {
-    unsigned count = segments.get_length ();
-    for (unsigned int i = 0; i < count; i++)
-      segments[i].collect_glyphs (glyphs);
+    collect_glyphs_filtered (glyphs, [] (const T &) { return true; });
   }
   template <typename set_t, typename filter_t>
   void collect_glyphs_filtered (set_t &glyphs, const filter_t &filter) const
-  {
-    unsigned count = segments.get_length ();
-    for (unsigned int i = 0; i < count; i++)
-      segments[i].collect_glyphs_filtered (glyphs, filter);
-  }
+  { collect_segments_glyphs_filtered (segments, glyphs, this, filter); }
 
   bool sanitize (hb_sanitize_context_t *c) const
   {
@@ -418,6 +481,10 @@ struct LookupSegmentArray
     if (first == DELETED_GLYPH) return;
     glyphs.add_range (first, last);
   }
+  /* Without looking at the values; for a superset. */
+  template <typename filter_t>
+  bool may_match (const void *base HB_UNUSED, const filter_t &filter HB_UNUSED) const
+  { return first != DELETED_GLYPH && first <= last; }
   template <typename set_t, typename filter_t>
   void collect_glyphs_filtered (set_t &glyphs, const void *base, const filter_t &filter) const
   {
@@ -473,17 +540,11 @@ struct LookupFormat4
   template <typename set_t>
   void collect_glyphs (set_t &glyphs) const
   {
-    unsigned count = segments.get_length ();
-    for (unsigned i = 0; i < count; i++)
-      segments[i].collect_glyphs (glyphs);
+    collect_glyphs_filtered (glyphs, [] (const T &) { return true; });
   }
   template <typename set_t, typename filter_t>
   void collect_glyphs_filtered (set_t &glyphs, const filter_t &filter) const
-  {
-    unsigned count = segments.get_length ();
-    for (unsigned i = 0; i < count; i++)
-      segments[i].collect_glyphs_filtered (glyphs, this, filter);
-  }
+  { collect_segments_glyphs_filtered (segments, glyphs, this, filter); }
 
   bool sanitize (hb_sanitize_context_t *c) const
   {
@@ -695,7 +756,7 @@ struct LookupFormat10
     TRACE_SANITIZE (this);
     return_trace (c->check_struct (this) &&
 		  hb_barrier () &&
-		  valueSize <= 4 &&
+		  1 <= valueSize && valueSize <= 4 &&
 		  valueArrayZ.sanitize (c, glyphCount * valueSize));
   }
 
@@ -896,8 +957,20 @@ struct StateTable
   {
     unsigned num_classes = nClasses;
 
+    // Whether a class is going out from the start state.
+    auto is_initial = [&] (unsigned klass)
+    {
+      const auto &entry = get_entry (STATE_START_OF_TEXT, klass);
+      return new_state (entry.newState) != STATE_START_OF_TEXT ||
+	     table.is_action_initiable (entry) || table.is_actionable (entry);
+    };
+
     if (unlikely (num_classes > hb_bit_page_t::BITS))
     {
+      if (is_initial (CLASS_OUT_OF_BOUNDS) && num_glyphs)
+	glyphs.add_range (0, num_glyphs - 1);
+      if (is_initial (CLASS_DELETED_GLYPH))
+	glyphs.add (DELETED_GLYPH);
       (this+classTable).collect_glyphs (glyphs, num_glyphs);
       return;
     }
@@ -906,21 +979,81 @@ struct StateTable
     hb_bit_page_t filter;
 
     for (unsigned i = 0; i < num_classes; i++)
-    {
-      const auto &entry = get_entry (STATE_START_OF_TEXT, i);
-      if (new_state (entry.newState) == STATE_START_OF_TEXT &&
-	  !table.is_action_initiable (entry) && !table.is_actionable (entry))
-	continue;
-
-      filter.add (i);
-    }
+      if (is_initial (i))
+	filter.add (i);
 
     // And glyphs in those classes.
+
+    if (filter (CLASS_OUT_OF_BOUNDS) && num_glyphs)
+    {
+      // The class table does not list these; take all but those in other classes.
+      set_t others;
+      (this+classTable).collect_glyphs_filtered (others, num_glyphs, [&] (unsigned klass)
+      { return klass < num_classes && !filter (klass); });
+      glyphs.add_range (0, num_glyphs - 1);
+      glyphs.subtract (others);
+    }
 
     if (filter (CLASS_DELETED_GLYPH))
       glyphs.add (DELETED_GLYPH);
 
     (this+classTable).collect_glyphs_filtered (glyphs, num_glyphs, filter);
+  }
+
+  /* Collect the "completer" glyphs: glyphs whose class makes an *actionable*
+   * transition from some reachable state.  Any action is triggered by the
+   * current glyph via get_entry(state, class), so if the buffer contains none
+   * of these, the machine can produce no action and the subtable is skippable.
+   *
+   * Returns true (second_set is a sufficient skip gate) only if that invariant
+   * holds.  Returns false when an action can fire without a real completer glyph
+   * in the buffer: on CLASS_END_OF_TEXT (end of buffer), CLASS_OUT_OF_BOUNDS
+   * (unenumerable), on non-extended machines (mort: negative states), or OOM. */
+  template <typename set_t, typename table_t>
+  bool collect_second_glyphs (set_t &glyphs, unsigned num_glyphs, const table_t &table) const
+  {
+    if (!Types::extended)
+      return false;
+
+    unsigned num_classes = nClasses;
+    if (unlikely (num_classes > hb_bit_page_t::BITS))
+      return false;
+
+    hb_bit_page_t filter;
+    hb_set_t visited;
+    hb_vector_t<unsigned> queue;
+    visited.add (STATE_START_OF_TEXT);
+    queue.push (STATE_START_OF_TEXT);
+    if (unlikely (visited.in_error () || queue.in_error ()))
+      return false;
+
+    while (queue.length)
+    {
+      unsigned s = queue.pop ();
+      for (unsigned k = 0; k < num_classes; k++)
+      {
+	const auto &entry = get_entry ((int) s, k);
+	if (table.is_actionable (entry))
+	{
+	  if (k == CLASS_END_OF_TEXT || k == CLASS_OUT_OF_BOUNDS)
+	    return false;
+	  filter.add (k);
+	}
+	int ns = new_state (entry.newState);
+	if (ns >= 0 && !visited.has ((unsigned) ns))
+	{
+	  visited.add ((unsigned) ns);
+	  queue.push ((unsigned) ns);
+	  if (unlikely (visited.in_error () || queue.in_error ()))
+	    return false;
+	}
+      }
+    }
+
+    if (filter (CLASS_DELETED_GLYPH))
+      glyphs.add (DELETED_GLYPH);
+    (this+classTable).collect_glyphs_filtered (glyphs, num_glyphs, filter);
+    return true;
   }
 
   int new_state (unsigned int newState) const
@@ -950,7 +1083,8 @@ struct StateTable
     const HBUSHORT *states = (this+stateArrayTable).arrayZ;
     const Entry<Extra> *entries = (this+entryTable).arrayZ;
 
-    unsigned int entry = states[state * n_classes + klass];
+    /* State can be negative; see sanitize().  Keep the index signed. */
+    unsigned int entry = states[state * (int) n_classes + (int) klass];
     DEBUG_MSG (APPLY, nullptr, "e%u", entry);
 
     return entries[entry];
@@ -999,16 +1133,17 @@ struct StateTable
       if (min_state < state_neg)
       {
 	/* Negative states. */
-	if (unlikely (hb_unsigned_mul_overflows (min_state, num_classes)))
+	unsigned int num_neg_states = -min_state;
+	if (unlikely (hb_unsigned_mul_overflows (num_neg_states, num_classes)))
 	  return_trace (false);
-	if (unlikely (!c->check_range (&states[min_state * num_classes],
-				       -min_state,
+	if (unlikely (!c->check_range (states - num_neg_states * num_classes,
+				       num_neg_states,
 				       row_stride)))
 	  return_trace (false);
 	if ((c->max_ops -= state_neg - min_state) <= 0)
 	  return_trace (false);
 	{ /* Sweep new states. */
-	  const HBUSHORT *stop = &states[min_state * num_classes];
+	  const HBUSHORT *stop = states - num_neg_states * num_classes;
 	  if (unlikely (stop > states))
 	    return_trace (false);
 	  for (const HBUSHORT *p = states; stop < p; p--)
@@ -1269,12 +1404,12 @@ struct StateTableDriver
 	auto *range = last_range;
 	if (buffer->idx < buffer->len)
 	{
+	  /* Ranges are sorted and cover all clusters, but clusters need not
+	   * be monotonic: try the neighboring range, then search. */
 	  unsigned cluster = buffer->cur().cluster;
-	  while (cluster < range->cluster_first)
-	    range--;
-	  while (cluster > range->cluster_last)
-	    range++;
-
+	  int dir = range->cmp (cluster);
+	  if (dir && (range += dir)->cmp (cluster))
+	    range = ac->range_flags->bsearch (cluster, last_range);
 
 	  last_range = range;
 	}
@@ -1392,8 +1527,17 @@ struct StateTableDriver
       if (buffer->idx == buffer->len)
 	break;
 
-      if (is_not_epsilon_transition || buffer->max_ops-- <= 0)
+      if (is_not_epsilon_transition)
 	(void) buffer->next_glyph ();
+      else if (unlikely (buffer->max_ops-- <= 0))
+      {
+	/* The machine keeps not advancing, and the buffer's work budget is
+	 * spent.  Fail the buffer, as the OpenType lookups do when the
+	 * budget runs out: the caller can then tell that the text was not
+	 * shaped in full, and no other subtable runs. */
+	buffer->successful = false;
+	break;
+      }
     }
 
     if (!c->in_place)

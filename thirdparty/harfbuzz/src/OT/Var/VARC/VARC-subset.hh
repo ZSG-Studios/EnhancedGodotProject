@@ -2,6 +2,7 @@
 #define OT_VAR_VARC_VARC_SUBSET_HH
 
 #include "VARC.hh"
+#include "../../../hb-set-builder.hh"
 
 namespace OT {
 
@@ -10,10 +11,6 @@ namespace OT {
 static inline unsigned
 varc_unsigned_add_saturate (unsigned a, unsigned b)
 { return b > UINT_MAX - a ? UINT_MAX : a + b; }
-
-static inline unsigned
-varc_unsigned_mul_saturate (unsigned a, unsigned b)
-{ return b && a > UINT_MAX / b ? UINT_MAX : a * b; }
 
 struct varc_subset_plan_t
 {
@@ -36,6 +33,11 @@ struct varc_subset_plan_t
   bool collect_glyphs ()
   {
     const hb_set_t &glyphset = subset_context->plan->_glyphset_varced;
+    /* The records of a well-formed font do not overlap, so together they
+     * cannot outgrow their INDEX.  As in VARC::closure_glyphs().  This also
+     * keeps the running total exact: a single saturating check after the
+     * loop can be bypassed by the sum truncating into unsigned data_size. */
+    size_t records_size = source_records.get_size ();
     for (auto _ : + hb_zip (source_coverage,
 			    hb_range ((unsigned) source_records.count)))
     {
@@ -49,17 +51,20 @@ struct varc_subset_plan_t
 	  return false;
 	old_indices.push (index);
 	new_gids.push (new_gid);
-	data_size = varc_unsigned_add_saturate (data_size,
-					      source_records[index].length);
+	unsigned length = source_records[index].length;
+	if (unlikely (length > records_size))
+	  return false;
+	records_size -= length;
+	data_size += length;
       }
     }
 
-    return !old_indices.in_error () && !new_gids.in_error () &&
-	   data_size != UINT_MAX;
+    return !old_indices.in_error () && !new_gids.in_error ();
   }
 
   bool collect_indices ()
   {
+    hb_set_builder_t<> variations (var_indices);
     for (unsigned old_index : old_indices)
     {
       hb_ubytes_t remaining = source_records[old_index];
@@ -68,7 +73,7 @@ struct varc_subset_plan_t
 	VarComponent::record_t component;
 	if (unlikely (!VarComponent::decompile_record (source, remaining,
 						       nullptr, nullptr,
-						       &component)))
+						       &component, &subset_context->budget_remaining)))
 	  return false;
 
 	if (component.flags & (unsigned) VarComponent::flags_t::HAVE_CONDITION)
@@ -85,10 +90,10 @@ struct varc_subset_plan_t
 	}
 	if ((component.flags & (unsigned) VarComponent::flags_t::AXIS_VALUES_HAVE_VARIATION) &&
 	    component.axis_values_var_idx != VarIdx::NO_VARIATION)
-	  var_indices.add (component.axis_values_var_idx);
+	  variations.add (component.axis_values_var_idx);
 	if ((component.flags & (unsigned) VarComponent::flags_t::TRANSFORM_HAS_VARIATION) &&
 	    component.transform_var_idx != VarIdx::NO_VARIATION)
-	  var_indices.add (component.transform_var_idx);
+	  variations.add (component.transform_var_idx);
 
 	remaining = remaining.sub_array (component.size);
       }
@@ -99,10 +104,12 @@ struct varc_subset_plan_t
       return false;
 
     for (hb_codepoint_t condition_index : condition_indices)
-      if (unlikely (!source_conditions[condition_index].collect_var_indices (&var_indices)))
+      if (unlikely (!source_conditions[condition_index].collect_var_indices (
+			&variations, HB_MAX_NESTING_LEVEL, nullptr,
+			&subset_context->budget_remaining)))
 	return false;
 
-    return true;
+    return variations.flush ();
   }
 
   bool create_maps ()
@@ -172,9 +179,15 @@ struct varc_subset_plan_t
 		  (axis_map && !axis_indices_data.resize (
 					  axis_indices_map.get_population ()))))
       return false;
+    /* As in collect_glyphs(): the entries of a well-formed INDEX do not
+     * overlap, so those selected cannot outgrow it. */
+    size_t source_size = source_axis_indices.get_size ();
     for (unsigned i = 0; i < axis_indices_map.get_population (); i++)
     {
       hb_ubytes_t bytes = source_axis_indices[axis_indices_map.backward (i)];
+      if (unlikely (bytes.length > source_size))
+	return false;
+      source_size -= bytes.length;
       if (axis_map)
       {
 	hb_vector_t<int> indices;
@@ -188,8 +201,10 @@ struct varc_subset_plan_t
 	}
 	auto &data = axis_indices_data[i];
 	/* One control byte and at most four data bytes per value. */
-	unsigned size = varc_unsigned_mul_saturate (indices.length, 5u);
-	if (unlikely (size == UINT_MAX || !data.resize_dirty (size))) return false;
+	unsigned size;
+	if (unlikely (hb_unsigned_mul_overflows (indices.length, 5u, &size) ||
+		      !data.resize_dirty (size)))
+	  return false;
 	data.shrink (TupleValues::compile_unsafe (indices.as_array (), data.arrayZ));
 	bytes = data.as_array ();
       }
@@ -282,7 +297,7 @@ struct varc_subset_plan_t
       VarComponent::record_t component;
       if (unlikely (!VarComponent::decompile_record (source, remaining,
 						     nullptr, nullptr,
-						     &component) ||
+						     &component, &subset_context->budget_remaining) ||
 		    !compile_component (remaining, component, retain_gids)))
 	return false;
       remaining = remaining.sub_array (component.size);
@@ -413,7 +428,8 @@ VARC::subset (hb_subset_context_t *c) const
 						       &source_conditions,
 						       subset_plan.condition_map,
 						       subset_plan.varidx_map,
-						       subset_plan.axis_map)) ||
+						       subset_plan.axis_map,
+						       &c->budget_remaining)) ||
 		(subset_plan.axis_indices_map.get_population () &&
 		 !out->axisIndicesList.serialize_serialize (c->serializer,
 							subset_plan.selected_axis_indices.iter (),
@@ -422,7 +438,8 @@ VARC::subset (hb_subset_context_t *c) const
 		 !out->varStore.serialize_serialize (c->serializer,
 						  &source_var_store,
 						  subset_plan.var_inner_maps.as_array (),
-						  subset_plan.axis_map)) ||
+						  subset_plan.axis_map,
+						  &c->budget_remaining)) ||
 		!out->glyphRecords.serialize_serialize (c->serializer,
 						 subset_plan.records.iter (),
 						 &subset_plan.data_size)))

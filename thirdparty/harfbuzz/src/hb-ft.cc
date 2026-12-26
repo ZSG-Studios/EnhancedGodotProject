@@ -89,6 +89,7 @@
 using hb_ft_advance_cache_t = hb_cache_t<16, 24, 8, false>;
 
 static void _hb_ft_face_destroy_static (void *data);
+static void _hb_ft_face_destroy_static_with_blob (void *data);
 
 struct hb_ft_font_t
 {
@@ -102,6 +103,18 @@ struct hb_ft_font_t
   FT_Face ft_face;
   mutable hb_atomic_t<unsigned> cached_serial;
   mutable hb_ft_advance_cache_t advance_cache;
+  mutable hb_ft_advance_cache_t v_advance_cache;
+  /* Vertical origin x and y, from FreeType's bearings. */
+  mutable hb_ft_advance_cache_t v_origin_x_cache;
+  mutable hb_ft_advance_cache_t v_origin_y_cache;
+
+  void clear_caches () const
+  {
+    advance_cache.clear ();
+    v_advance_cache.clear ();
+    v_origin_x_cache.clear ();
+    v_origin_y_cache.clear ();
+  }
 };
 
 static hb_ft_font_t *
@@ -120,6 +133,9 @@ _hb_ft_font_create (FT_Face ft_face, bool symbol, bool unref, bool static_librar
 
   ft_font->cached_serial = UINT_MAX;
   new (&ft_font->advance_cache) hb_ft_advance_cache_t;
+  new (&ft_font->v_advance_cache) hb_ft_advance_cache_t;
+  new (&ft_font->v_origin_x_cache) hb_ft_advance_cache_t;
+  new (&ft_font->v_origin_y_cache) hb_ft_advance_cache_t;
 
   return ft_font;
 }
@@ -174,8 +190,10 @@ static void _hb_ft_hb_font_changed (hb_font_t *font, FT_Face ft_face)
   if (font->x_scale < 0) x_mult = -x_mult;
   if (font->y_scale < 0) y_mult = -y_mult;
 
+  /* INT_MIN has no positive counterpart. */
   if (FT_Set_Char_Size (ft_face,
-			abs (font->x_scale), abs (font->y_scale),
+			abs (hb_max (font->x_scale, -INT_MAX)),
+			abs (hb_max (font->y_scale, -INT_MAX)),
 			0, 0
 #if 0
 		    font->x_ppem * 72 * 64 / font->x_scale,
@@ -195,6 +213,11 @@ static void _hb_ft_hb_font_changed (hb_font_t *font, FT_Face ft_face)
     /* This contains the sign that was previously in x_mult/y_mult. */
     x_mult = (float) font->x_scale / x_scale;
     y_mult = (float) font->y_scale / y_scale;
+
+    /* A large scale over a small strike can overflow 16.16.  Stop short
+     * of -0x8000: FreeType 2.15.0 rejects a matrix that has that in it. */
+    x_mult = hb_clamp (x_mult, -32767.f, 32767.f);
+    y_mult = hb_clamp (y_mult, -32767.f, 32767.f);
 #endif
   }
   else
@@ -219,9 +242,25 @@ static void _hb_ft_hb_font_changed (hb_font_t *font, FT_Face ft_face)
     FT_Fixed *ft_coords = (FT_Fixed *) hb_calloc (num_coords, sizeof (FT_Fixed));
     if (ft_coords)
     {
-      for (unsigned int i = 0; i < num_coords; i++)
-	  ft_coords[i] = coords[i] * 65536.f;
-      FT_Set_Var_Design_Coordinates (ft_face, num_coords, ft_coords);
+#ifdef HAVE_FT_SET_VAR_BLEND_COORDINATES
+      /* hb_font_set_var_coords_normalized() leaves all design coordinates
+       * as NaN.  Pass the normalized coordinates in 16.16 instead of 2.14. */
+      if (hb_all (hb_array (coords, num_coords), [] (float v) { return std::isnan (v); }))
+      {
+	for (unsigned int i = 0; i < num_coords; i++)
+	  ft_coords[i] = hb_clamp (font->coords[i], -(1<<14), +(1<<14)) * 4;
+	FT_Set_Var_Blend_Coordinates (ft_face, num_coords, ft_coords);
+      }
+      else
+#endif
+      {
+	/* Within 16.16, which is what FreeType takes it for and all that
+	 * FT_Fixed holds where long is 32 bits.  FreeType then brings it
+	 * into the range of the axis. */
+	for (unsigned int i = 0; i < num_coords; i++)
+	  ft_coords[i] = hb_clamp_to<int32_t> (coords[i] * 65536.f);
+	FT_Set_Var_Design_Coordinates (ft_face, num_coords, ft_coords);
+      }
       hb_free (ft_coords);
     }
   }
@@ -243,7 +282,7 @@ _hb_ft_hb_font_check_changed (hb_font_t *font,
   {
     hb_lock_t lock (ft_font->lock);
     _hb_ft_hb_font_changed (font, ft_font->ft_face);
-    ft_font->advance_cache.clear ();
+    ft_font->clear_caches ();
     ft_font->cached_serial.set_release (font->serial.get_acquire ());
     return true;
   }
@@ -278,6 +317,9 @@ hb_ft_font_set_load_flags (hb_font_t *font, int load_flags)
   hb_ft_font_t *ft_font = (hb_ft_font_t *) font->user_data;
 
   ft_font->load_flags = load_flags;
+  /* The load flags go into both vertical FreeType calls, so any cached
+   * value is now stale; this also refreshes the horizontal advance_cache. */
+  ft_font->clear_caches ();
 }
 
 /**
@@ -553,57 +595,88 @@ hb_ft_get_glyph_h_advances (hb_font_t* font, void* font_data,
 }
 
 #ifndef HB_NO_VERTICAL
-static hb_position_t
-hb_ft_get_glyph_v_advance (hb_font_t *font,
-			   void *font_data,
-			   hb_codepoint_t glyph,
-			   void * /*user_data*/)
-{
-  const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
-  _hb_ft_hb_font_check_changed (font, ft_font);
-
-  hb_lock_t lock (ft_font->lock);
-  FT_Fixed v;
-  float y_mult;
-#ifdef HAVE_FT_GET_TRANSFORM
-  if (ft_font->transform)
-  {
-    FT_Matrix matrix;
-    FT_Get_Transform (ft_font->ft_face, &matrix, nullptr);
-    y_mult = sqrtf ((float)matrix.yx * matrix.yx + (float)matrix.yy * matrix.yy) / 65536.f;
-    y_mult *= font->y_scale < 0 ? -1 : +1;
-  }
-  else
-#endif
-  {
-    y_mult = font->y_scale < 0 ? -1.f : +1.f;
-  }
-
-  if (unlikely (FT_Get_Advance (ft_font->ft_face, glyph, ft_font->load_flags | FT_LOAD_VERTICAL_LAYOUT, &v)))
-    return 0;
-
-  /* Note: FreeType's vertical metrics grows downward while other FreeType coordinates
-   * have a Y growing upward.  Hence the extra negation. */
-  double advance = floor ((-(double) v + (1<<9)) / (1<<10));
-
-  return hb_clamp_to<hb_position_t> ((double) y_mult * advance);
-}
-#endif
-
-#ifndef HB_NO_VERTICAL
-static hb_bool_t
-hb_ft_get_glyph_v_origin (hb_font_t *font,
-			  void *font_data,
-			  hb_codepoint_t glyph,
-			  hb_position_t *x,
-			  hb_position_t *y,
-			  void * /*user_data*/)
+static void
+hb_ft_get_glyph_v_advances (hb_font_t* font, void* font_data,
+			    unsigned count,
+			    const hb_codepoint_t *first_glyph,
+			    unsigned glyph_stride,
+			    hb_position_t *first_advance,
+			    unsigned advance_stride,
+			    void *user_data HB_UNUSED)
 {
   const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
   _hb_ft_hb_font_check_changed (font, ft_font);
 
   hb_lock_t lock (ft_font->lock);
   FT_Face ft_face = ft_font->ft_face;
+  int load_flags = ft_font->load_flags | FT_LOAD_VERTICAL_LAYOUT;
+  bool negative = font->y_scale < 0;
+  float y_mult;
+#ifdef HAVE_FT_GET_TRANSFORM
+  if (ft_font->transform)
+  {
+    FT_Matrix matrix;
+    FT_Get_Transform (ft_face, &matrix, nullptr);
+    y_mult = sqrtf ((float)matrix.yx * matrix.yx + (float)matrix.yy * matrix.yy) / 65536.f;
+    y_mult *= negative ? -1 : +1;
+  }
+  else
+#endif
+  {
+    y_mult = negative ? -1 : +1;
+  }
+
+  for (unsigned int i = 0; i < count; i++)
+  {
+    hb_position_t advance;
+    hb_codepoint_t glyph = *first_glyph;
+
+    unsigned int cv;
+    if (ft_font->v_advance_cache.get (glyph, &cv))
+      /* hb_cache_t stores an unsigned value, so we cached the non-negative
+       * magnitude; restore the sign for this font's y_scale. */
+      advance = negative ? (hb_position_t) cv : -(hb_position_t) cv;
+    else
+    {
+      FT_Fixed v = 0;
+      /* Without vmtx this loads the whole glyph; a failed load leaves v at 0. */
+      FT_Get_Advance (ft_face, glyph, load_flags, &v);
+      /* Note: FreeType's vertical metrics grow downward while other FreeType
+       * coordinates have a Y growing upward.  Hence the extra negation. */
+      double scaled = floor ((-(double) v + (1<<9)) / (1<<10));
+      advance = hb_clamp_to<hb_position_t> ((double) y_mult * scaled);
+      /* The advance is <= 0 for y_scale >= 0, which hb_cache_t cannot hold;
+       * cache its non-negative magnitude.  Failures (advance 0) cache too. */
+      ft_font->v_advance_cache.set (glyph, negative ? advance : -advance);
+    }
+
+    *first_advance = advance;
+    first_glyph = &StructAtOffsetUnaligned<hb_codepoint_t> (first_glyph, glyph_stride);
+    first_advance = &StructAtOffsetUnaligned<hb_position_t> (first_advance, advance_stride);
+  }
+}
+#endif
+
+#ifndef HB_NO_VERTICAL
+static hb_bool_t
+hb_ft_get_glyph_v_origins (hb_font_t *font,
+			   void *font_data,
+			   unsigned count,
+			   const hb_codepoint_t *first_glyph,
+			   unsigned glyph_stride,
+			   hb_position_t *first_x,
+			   unsigned x_stride,
+			   hb_position_t *first_y,
+			   unsigned y_stride,
+			   void *user_data HB_UNUSED)
+{
+  const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
+  _hb_ft_hb_font_check_changed (font, ft_font);
+
+  hb_lock_t lock (ft_font->lock);
+  FT_Face ft_face = ft_font->ft_face;
+  bool x_negative = font->x_scale < 0;
+  bool y_negative = font->y_scale < 0;
   float x_mult, y_mult;
 #ifdef HAVE_FT_GET_TRANSFORM
   if (ft_font->transform)
@@ -611,30 +684,61 @@ hb_ft_get_glyph_v_origin (hb_font_t *font,
     FT_Matrix matrix;
     FT_Get_Transform (ft_face, &matrix, nullptr);
     x_mult = sqrtf ((float)matrix.xx * matrix.xx + (float)matrix.xy * matrix.xy) / 65536.f;
-    x_mult *= font->x_scale < 0 ? -1 : +1;
+    x_mult *= x_negative ? -1 : +1;
     y_mult = sqrtf ((float)matrix.yx * matrix.yx + (float)matrix.yy * matrix.yy) / 65536.f;
-    y_mult *= font->y_scale < 0 ? -1 : +1;
+    y_mult *= y_negative ? -1 : +1;
   }
   else
 #endif
   {
-    x_mult = font->x_scale < 0 ? -1.f : +1.f;
-    y_mult = font->y_scale < 0 ? -1.f : +1.f;
+    x_mult = x_negative ? -1.f : +1.f;
+    y_mult = y_negative ? -1.f : +1.f;
   }
 
-  if (unlikely (FT_Load_Glyph (ft_face, glyph, ft_font->load_flags)))
-    return false;
+  hb_bool_t ret = true;
+  for (unsigned int i = 0; i < count; i++)
+  {
+    hb_codepoint_t glyph = *first_glyph;
+    hb_position_t x, y;
 
-  /* Note: FreeType's vertical metrics grows downward while other FreeType coordinates
-   * have a Y growing upward.  Hence the extra negation. */
-  *x = hb_clamp_to<hb_position_t> ((double) x_mult *
-				   ((double) ft_face->glyph->metrics.horiBearingX -
-				    ft_face->glyph->metrics.vertBearingX));
-  *y = hb_clamp_to<hb_position_t> ((double) y_mult *
-				   ((double) ft_face->glyph->metrics.horiBearingY +
-				    ft_face->glyph->metrics.vertBearingY));
+    /* hb_cache_t stores an unsigned value, so the origin is cached with its
+     * sign normalized for this font's scale; values that end up negative
+     * don't fit and are simply not cached. */
+    unsigned int cx, cy;
+    if (ft_font->v_origin_x_cache.get (glyph, &cx) &&
+	ft_font->v_origin_y_cache.get (glyph, &cy))
+    {
+      x = x_negative ? -(hb_position_t) cx : (hb_position_t) cx;
+      y = y_negative ? -(hb_position_t) cy : (hb_position_t) cy;
+    }
+    else if (unlikely (FT_Load_Glyph (ft_face, glyph, ft_font->load_flags)))
+    {
+      x = y = 0;
+      ret = false;
+    }
+    else
+    {
+      /* Note: FreeType's vertical metrics grows downward while other FreeType coordinates
+       * have a Y growing upward.  Hence the extra negation. */
+      x = hb_clamp_to<hb_position_t> ((double) x_mult *
+				      ((double) ft_face->glyph->metrics.horiBearingX -
+				       ft_face->glyph->metrics.vertBearingX));
+      y = hb_clamp_to<hb_position_t> ((double) y_mult *
+				      ((double) ft_face->glyph->metrics.horiBearingY +
+				       ft_face->glyph->metrics.vertBearingY));
+      ft_font->v_origin_x_cache.set (glyph, x_negative ? -x : x);
+      ft_font->v_origin_y_cache.set (glyph, y_negative ? -y : y);
+    }
 
-  return true;
+    *first_x = x;
+    *first_y = y;
+
+    first_glyph = &StructAtOffsetUnaligned<hb_codepoint_t> (first_glyph, glyph_stride);
+    first_x = &StructAtOffsetUnaligned<hb_position_t> (first_x, x_stride);
+    first_y = &StructAtOffsetUnaligned<hb_position_t> (first_y, y_stride);
+  }
+
+  return ret;
 }
 #endif
 
@@ -668,7 +772,7 @@ hb_ft_is_colr_glyph (hb_font_t *font,
 #ifndef HB_NO_PAINT
 #if (FREETYPE_MAJOR*10000 + FREETYPE_MINOR*100 + FREETYPE_PATCH) >= 21300
   const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
-  FT_Face ft_face = ft_font->ft_face;
+  FT_Face ft_face = ft_font->ft_face;  /* Face is locked by the caller. */
 
 
   /* COLRv1 */
@@ -702,14 +806,15 @@ hb_ft_get_glyph_extents (hb_font_t *font,
 			 hb_glyph_extents_t *extents,
 			 void * /*user_data*/)
 {
-  // FreeType doesn't return COLR glyph extents.
-  if (hb_ft_is_colr_glyph (font, font_data, glyph))
-    return false;
-
   const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
   _hb_ft_hb_font_check_changed (font, ft_font);
 
   hb_lock_t lock (ft_font->lock);
+
+  // FreeType doesn't return COLR glyph extents.
+  if (hb_ft_is_colr_glyph (font, font_data, glyph))
+    return false;
+
   FT_Face ft_face = ft_font->ft_face;
   float x_mult, y_mult;
 
@@ -821,9 +926,11 @@ hb_ft_get_glyph_from_name (hb_font_t * /*font*/,
   if (len < 0)
     *glyph = FT_Get_Name_Index (ft_face, (FT_String *) name);
   else {
-    /* Make a nul-terminated version. */
+    /* Make a nul-terminated version.  A name too long for it is not
+     * truncated: the prefix left would stand for another glyph. */
     char buf[128];
-    len = hb_min (len, (int) sizeof (buf) - 1);
+    if (unlikely ((unsigned) len >= sizeof (buf)))
+      return false;
     /* Copy up to len bytes, stopping at a nul like strncpy did. */
     size_t copy_len = static_cast<size_t> (len);
     const char *nul = static_cast<const char *> (memchr (name, '\0', copy_len));
@@ -838,8 +945,10 @@ hb_ft_get_glyph_from_name (hb_font_t * /*font*/,
   {
     /* Check whether the given name was actually the name of glyph 0. */
     char buf[128];
-    if (!FT_Get_Glyph_Name(ft_face, 0, buf, sizeof (buf)) &&
-	len < 0 ? !strcmp (buf, name) : !strncmp (buf, name, len))
+    if (!FT_Get_Glyph_Name (ft_face, 0, buf, sizeof (buf)) &&
+	(len < 0 ? !strcmp (buf, name)
+		 : (strlen (buf) == (size_t) len &&
+		    !hb_memcmp (buf, name, len))))
       return true;
   }
 
@@ -1031,12 +1140,17 @@ hb_ft_paint_glyph_or_fail (hb_font_t *font,
       if (bitmap.pitch != (signed) bitmap.width * 4)
         return ret;
 
-      ft_font->lock.unlock ();
+      /* The glyph slot can be replaced as soon as we release the lock. */
+      hb_blob_t *blob = hb_blob_create_or_fail ((const char *) bitmap.buffer,
+						bitmap.pitch * bitmap.rows,
+						HB_MEMORY_MODE_DUPLICATE,
+						nullptr, nullptr);
+      if (unlikely (!blob))
+	return false;
+      unsigned width = bitmap.width;
+      unsigned rows = bitmap.rows;
 
-      hb_blob_t *blob = hb_blob_create ((const char *) bitmap.buffer,
-					bitmap.pitch * bitmap.rows,
-					HB_MEMORY_MODE_DUPLICATE,
-					nullptr, nullptr);
+      ft_font->lock.unlock ();
 
       hb_glyph_extents_t extents;
       if (!font->get_glyph_extents (gid, &extents, false))
@@ -1044,8 +1158,8 @@ hb_ft_paint_glyph_or_fail (hb_font_t *font,
 
       if (paint_funcs->image (paint_data,
 			      blob,
-			      bitmap.width,
-			      bitmap.rows,
+			      width,
+			      rows,
 			      HB_PAINT_IMAGE_FORMAT_BGRA,
 			      0.f,
 			      &extents))
@@ -1080,15 +1194,16 @@ static struct hb_ft_font_funcs_lazy_loader_t : hb_font_funcs_lazy_loader_t<hb_ft
     hb_font_funcs_set_glyph_h_advances_func (funcs, hb_ft_get_glyph_h_advances, nullptr, nullptr);
 
 #ifndef HB_NO_VERTICAL
-    hb_font_funcs_set_glyph_v_advance_func (funcs, hb_ft_get_glyph_v_advance, nullptr, nullptr);
-    hb_font_funcs_set_glyph_v_origin_func (funcs, hb_ft_get_glyph_v_origin, nullptr, nullptr);
+    hb_font_funcs_set_glyph_v_advances_func (funcs, hb_ft_get_glyph_v_advances, nullptr, nullptr);
+    hb_font_funcs_set_glyph_v_origins_func (funcs, hb_ft_get_glyph_v_origins, nullptr, nullptr);
 #endif
 
 #ifndef HB_NO_OT_SHAPE_FALLBACK
     hb_font_funcs_set_glyph_h_kerning_func (funcs, hb_ft_get_glyph_h_kerning, nullptr, nullptr);
 #endif
     hb_font_funcs_set_glyph_extents_func (funcs, hb_ft_get_glyph_extents, nullptr, nullptr);
-    hb_font_funcs_set_glyph_contour_point_func (funcs, hb_ft_get_glyph_contour_point, nullptr, nullptr);
+    if (false)
+      hb_font_funcs_set_glyph_contour_point_func (funcs, hb_ft_get_glyph_contour_point, nullptr, nullptr);
     hb_font_funcs_set_glyph_name_func (funcs, hb_ft_get_glyph_name, nullptr, nullptr);
     hb_font_funcs_set_glyph_from_name_func (funcs, hb_ft_get_glyph_from_name, nullptr, nullptr);
 
@@ -1129,7 +1244,17 @@ _hb_ft_font_set_funcs (hb_font_t *font, FT_Face ft_face, bool unref,
   bool symbol = ft_face->charmap && ft_face->charmap->encoding == FT_ENCODING_MS_SYMBOL;
 
   hb_ft_font_t *ft_font = _hb_ft_font_create (ft_face, symbol, unref, static_library);
-  if (unlikely (!ft_font)) return;
+  if (unlikely (!ft_font))
+  {
+    if (unref)
+    {
+      if (static_library)
+	_hb_ft_face_destroy_static_with_blob (ft_face);
+      else
+	_hb_ft_face_destroy (ft_face);
+    }
+    return;
+  }
 
   hb_font_set_funcs (font,
 		     _hb_ft_get_font_funcs (),
@@ -1195,24 +1320,25 @@ _hb_ft_get_table_tags (const hb_face_t * /*face*/,
     return population;
   }
 
-  unsigned end_offset = start_offset + *table_count;
-  if (unlikely (end_offset < start_offset)) /* Overflow. */
-  {
-    *table_count = 0;
-    return population;
-  }
-  end_offset = hb_min (end_offset, (unsigned) population);
-
-  *table_count = end_offset - start_offset;
+  /* start_offset is below population here, so this cannot wrap. */
+  *table_count = hb_min (*table_count, (unsigned) population - start_offset);
   if (table_tags)
-    for (unsigned i = start_offset; i < end_offset; i++)
+    for (unsigned i = 0; i < *table_count; i++)
     {
       FT_ULong tag = 0, length;
-      FT_Sfnt_Table_Info (ft_face, i, &tag, &length);
-      table_tags[i - start_offset] = tag;
+      FT_Sfnt_Table_Info (ft_face, start_offset + i, &tag, &length);
+      table_tags[i] = tag;
     }
 
   return population;
+}
+
+static hb_user_data_key_t ft_face_blob_key = {0};
+
+static void
+_destroy_blob (void *p)
+{
+  hb_blob_destroy ((hb_blob_t *) p);
 }
 
 
@@ -1236,7 +1362,8 @@ _hb_ft_get_table_tags (const hb_face_t * /*face*/,
  * then it is the client program's responsibility to destroy @ft_face
  * after the #hb_face_t face object has been destroyed.
  *
- * Return value: (transfer full): the new #hb_face_t face object
+ * Return value: (transfer full): The HarfBuzz face, or hb_face_get_empty()
+ * if face creation fails.
  *
  * Since: 0.9.2
  **/
@@ -1249,14 +1376,28 @@ hb_ft_face_create (FT_Face           ft_face,
   if (!ft_face->stream->read) {
     hb_blob_t *blob;
 
-    blob = hb_blob_create ((const char *) ft_face->stream->base,
-			   (unsigned int) ft_face->stream->size,
-			   HB_MEMORY_MODE_READONLY,
-			   ft_face, destroy);
+    blob = hb_blob_create_or_fail ((const char *) ft_face->stream->base,
+				   (unsigned int) ft_face->stream->size,
+				   HB_MEMORY_MODE_READONLY,
+				   ft_face, destroy);
+    if (unlikely (!blob))
+      return hb_face_get_empty ();
+
     face = hb_face_create (blob, ft_face->face_index);
-    hb_blob_destroy (blob);
+
+    /* hb_face_create() does not hold on to the blob if it fails to sanitize.
+     * Hook the blob to the face, such that @destroy is not called before the
+     * face is destroyed. */
+    if (unlikely (!hb_face_set_user_data (face, &ft_face_blob_key, blob, _destroy_blob, true)))
+    {
+      hb_blob_destroy (blob);
+      hb_face_destroy (face);
+      return hb_face_get_empty ();
+    }
   } else {
     face = hb_face_create_for_tables (_hb_ft_reference_table, ft_face, destroy);
+    if (unlikely (hb_face_is_immutable (face)))
+      return face;
     hb_face_set_get_table_tags_func (face, _hb_ft_get_table_tags, ft_face, nullptr);
   }
 
@@ -1284,7 +1425,8 @@ hb_ft_face_create (FT_Face           ft_face,
  *
  * Use this version unless you know you have good reasons not to.
  *
- * Return value: (transfer full): the new #hb_face_t face object
+ * Return value: (transfer full): The HarfBuzz face, or hb_face_get_empty()
+ * if face creation fails.
  *
  * Since: 0.9.38
  **/
@@ -1321,7 +1463,8 @@ hb_ft_face_finalize (void *arg)
  * However, client programs are still responsible for destroying
  * @ft_face after the last #hb_face_t face object has been destroyed.
  *
- * Return value: (transfer full): the new #hb_face_t face object
+ * Return value: (transfer full): The HarfBuzz face, or hb_face_get_empty()
+ * if face creation fails.
  *
  * Since: 0.9.2
  **/
@@ -1366,7 +1509,8 @@ hb_ft_face_create_cached (FT_Face ft_face)
  * and it is the client program's responsibility to ensure that @ft_face is
  * destroyed only after the #hb_font_t font object has been destroyed.
  *
- * Return value: (transfer full): the new #hb_font_t font object
+ * Return value: (transfer full): The HarfBuzz font, or hb_font_get_empty()
+ * if font creation fails.
  *
  * Since: 0.9.2
  **/
@@ -1378,10 +1522,18 @@ hb_ft_font_create (FT_Face           ft_face,
   hb_face_t *face;
 
   face = hb_ft_face_create (ft_face, destroy);
-  font = hb_font_create (face);
-  hb_face_destroy (face);
+  /* If face creation failed, @destroy has already been called. */
+  if (unlikely (hb_face_is_immutable (face)))
+    return hb_font_get_empty ();
+  font = hb_font_create_without_funcs_or_fail (face);
+  if (unlikely (!font))
+  {
+    hb_face_destroy (face);
+    return hb_font_get_empty ();
+  }
   _hb_ft_font_set_funcs (font, ft_face, false);
   hb_ft_font_changed (font);
+  hb_face_destroy (face);
   return font;
 }
 
@@ -1448,7 +1600,7 @@ hb_ft_font_changed (hb_font_t *font)
   }
 #endif
 
-  ft_font->advance_cache.clear ();
+  ft_font->clear_caches ();
   ft_font->cached_serial = font->serial;
 }
 
@@ -1498,7 +1650,8 @@ hb_ft_hb_font_changed (hb_font_t *font)
  *
  * Use this version unless you know you have good reasons not to.
  *
- * Return value: (transfer full): the new #hb_font_t font object
+ * Return value: (transfer full): The HarfBuzz font, or hb_font_get_empty()
+ * if font creation fails.
  *
  * Since: 0.9.38
  **/
@@ -1691,12 +1844,12 @@ hb_ft_face_create_from_file_or_fail (const char   *file_name,
     return nullptr;
   }
 
+  ft_face->generic.data = ft_library;
+  ft_face->generic.finalizer = finalize_ft_library;
+
   FT_Reference_Face (ft_face);
   hb_face_t *face = hb_ft_face_create (ft_face, _hb_ft_face_destroy_static);
   _hb_ft_face_destroy_static (ft_face);
-
-  ft_face->generic.data = ft_library;
-  ft_face->generic.finalizer = finalize_ft_library;
 
   if (hb_face_is_immutable (face))
     return nullptr;
@@ -1704,12 +1857,22 @@ hb_ft_face_create_from_file_or_fail (const char   *file_name,
   return face;
 }
 
-static hb_user_data_key_t ft_blob_key = {0};
+static void
+_release_blob (void *arg)
+{
+  FT_Face ft_face = (FT_Face) arg;
+  hb_blob_destroy ((hb_blob_t *) ft_face->generic.data);
+}
 
 static void
-_destroy_blob (void *p)
+_hb_ft_face_destroy_static_with_blob (void *data)
 {
-  hb_blob_destroy ((hb_blob_t *) p);
+  FT_Face ft_face = (FT_Face) data;
+
+  /* See _hb_ft_font_destroy() for why the extra blob reference. */
+  hb_blob_t *blob = hb_blob_reference ((hb_blob_t *) ft_face->generic.data);
+  _hb_ft_face_destroy_static (ft_face);
+  hb_blob_destroy (blob);
 }
 
 /**
@@ -1755,33 +1918,26 @@ hb_ft_face_create_from_blob_or_fail (hb_blob_t    *blob,
     return nullptr;
   }
 
-  FT_Reference_Face (ft_face);
-  hb_face_t *face = hb_ft_face_create (ft_face, _hb_ft_face_destroy_static);
-  _hb_ft_face_destroy_static (ft_face);
+  // Table blobs can outlive the hb_face_t, so keep the input on the FT_Face.
+  ft_face->generic.data = hb_blob_reference (blob);
+  ft_face->generic.finalizer = _release_blob;
 
-  ft_face->generic.data = ft_library;
-  ft_face->generic.finalizer = finalize_ft_library;
+  // And the FT_Library on the blob, as in hb_ft_font_set_funcs().
+  if (unlikely (!hb_blob_set_user_data (blob, &ft_library_key, ft_library, destroy_ft_library, true)))
+  {
+    _hb_ft_face_destroy_static_with_blob (ft_face);
+    destroy_ft_library (ft_library);
+    return nullptr;
+  }
+
+  FT_Reference_Face (ft_face);
+  hb_face_t *face = hb_ft_face_create (ft_face, _hb_ft_face_destroy_static_with_blob);
+  _hb_ft_face_destroy_static_with_blob (ft_face);
 
   if (hb_face_is_immutable (face))
     return nullptr;
 
-  // Hook the blob to the hb_face_t, since FT_Face still needs it.
-  hb_blob_reference (blob);
-  if (!hb_face_set_user_data (face, &ft_blob_key, blob, _destroy_blob, true))
-  {
-    hb_blob_destroy (blob);
-    hb_face_destroy (face);
-    return nullptr;
-  }
-
   return face;
-}
-
-static void
-_release_blob (void *arg)
-{
-  FT_Face ft_face = (FT_Face) arg;
-  hb_blob_destroy ((hb_blob_t *) ft_face->generic.data);
 }
 
 /**
@@ -1801,9 +1957,10 @@ _release_blob (void *arg)
  * is preconfigured for FreeType font functions and does not
  * require this function to be used.
  *
- * Note that if you modify the underlying #hb_font_t after
- * calling this function, you need to call hb_ft_hb_font_changed()
- * to update the underlying FT_Face.
+ * Note that as of version 11.0.0, if you modify the underlying
+ * #hb_font_t after calling this function, HarfBuzz detects the
+ * change and updates the underlying FT_Face as needed; calling
+ * hb_ft_hb_font_changed() is no longer necessary.
  *
  * <note>Note: Internally, this function creates an FT_Face.
 * </note>
@@ -1813,6 +1970,12 @@ _release_blob (void *arg)
 void
 hb_ft_font_set_funcs (hb_font_t *font)
 {
+  /* hb_font_set_funcs() is a no-op on an immutable font and destroys the
+   * hb_ft_font_t (and the FT_Face) handed to it; bail out early so we
+   * don't create a face only to use it after it has been freed. */
+  if (hb_object_is_immutable (font))
+    return;
+
   int load_flags = FT_LOAD_DEFAULT | FT_LOAD_NO_HINTING;
   if (font->destroy == (hb_destroy_func_t) _hb_ft_font_destroy && font->user_data)
   {

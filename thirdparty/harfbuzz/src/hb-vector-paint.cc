@@ -56,7 +56,6 @@ hb_vector_paint_create_or_fail (hb_vector_format_t format)
     return nullptr;
   paint->format = format;
 
-  paint->active_color_glyphs = hb_set_create ();
   paint->defs.alloc (4096);
   paint->path.alloc (2048);
   paint->captured_scratch.alloc (4096);
@@ -98,7 +97,6 @@ hb_vector_paint_destroy (hb_vector_paint_t *paint)
   if (paint->format == HB_VECTOR_FORMAT_PDF)
     hb_vector_paint_pdf_free_resources (paint);
   hb_blob_destroy (paint->recycled_blob);
-  hb_set_destroy (paint->active_color_glyphs);
   hb_free (paint->id_prefix);
   hb_object_actually_destroy (paint);
   hb_free (paint);
@@ -452,7 +450,7 @@ hb_vector_paint_get_palette (const hb_vector_paint_t *paint)
  * (or replaced for the same index).
  *
  * These overrides are consulted by paint operations that resolve CPAL
- * entries, including SVG glyph content using `var(--colorN)`.
+ * entries.
  *
  * Since: 13.0.0
  */
@@ -638,6 +636,19 @@ hb_vector_paint_glyph (hb_vector_paint_t *paint,
  * short IDs hb-vector uses for clipPaths, gradients, and use-refs
  * don't collide in the DOM.
  *
+ * The prefix is written into `id` attributes and `url(#...)`
+ * references, where nothing can be escaped, so it is encoded to the
+ * characters an XML name can hold before it is stored.  `A-Z`,
+ * `a-z`, `0-9`, `.`, `-` and `:` are kept; every other byte, `_`
+ * included, is written as `_` followed by two uppercase hex digits.
+ * `_` itself always becomes `_5F`, so the encoding stays injective
+ * and two prefixes that differ still differ once encoded.  A `.`,
+ * `-` or digit in the first position is encoded as well, since an
+ * XML name cannot start with one.  So `glyph.1-` is stored as it
+ * is, `glyph_1-` as `glyph_5F1-`, `a b` as `a_20b` and `.notdef` as
+ * `_2Enotdef`.  hb_vector_paint_get_svg_prefix() returns the encoded
+ * form, which is what the output carries.
+ *
  * No effect on PDF output.
  *
  * Since: 14.2.0
@@ -652,14 +663,38 @@ hb_vector_paint_set_svg_prefix (hb_vector_paint_t *paint,
   if (prefix && *prefix)
   {
     size_t len = strlen (prefix);
-    /* id_prefix_length is unsigned: a longer prefix is dropped like a failed allocation. */
-    char *copy = len < UINT_MAX ? static_cast<char *> (hb_malloc (len + 1)) : nullptr;
+    /* Every byte takes at most three bytes once encoded. */
+    if (unlikely (len > (UINT_MAX - 1) / 3))
+    {
+      hb_free (old);
+      return;
+    }
+    char *copy = (char *) hb_malloc (len * 3 + 1);
     if (likely (copy))
     {
-      hb_memcpy (copy, prefix, len);
-      copy[len] = '\0';
+      static const char hexdigits[] = "0123456789ABCDEF";
+      char *p = copy;
+      for (unsigned i = 0; i < len; i++)
+      {
+	unsigned char c = (unsigned char) prefix[i];
+	bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+	/* `_` is the escape marker, so it is never kept as it is, and a
+	 * name character that cannot start a name is kept only past the
+	 * first position. */
+	bool keep = letter || c == ':' ||
+		    (i && ((c >= '0' && c <= '9') || c == '.' || c == '-'));
+	if (keep)
+	  *p++ = (char) c;
+	else
+	{
+	  *p++ = '_';
+	  *p++ = hexdigits[c >> 4];
+	  *p++ = hexdigits[c & 0xF];
+	}
+      }
+      *p = '\0';
       paint->id_prefix = copy;
-      paint->id_prefix_length = static_cast<unsigned> (len);
+      paint->id_prefix_length = static_cast<unsigned> (p - copy);
     }
   }
   hb_free (old);
@@ -669,10 +704,11 @@ hb_vector_paint_set_svg_prefix (hb_vector_paint_t *paint,
  * hb_vector_paint_get_svg_prefix:
  * @paint: a paint context.
  *
- * Returns the SVG id prefix previously set on @paint, or `""` if
- * none was set.  The pointer remains valid until the next call to
- * hb_vector_paint_set_svg_prefix() or hb_vector_paint_reset() on the
- * same context.
+ * Returns the SVG id prefix previously set on @paint, in the
+ * encoded form hb_vector_paint_set_svg_prefix() stored it in, or
+ * `""` if none was set.  The pointer remains valid until the next
+ * call to hb_vector_paint_set_svg_prefix() or
+ * hb_vector_paint_reset() on the same context.
  *
  * Return value: the SVG id prefix.
  *
@@ -740,6 +776,7 @@ hb_vector_paint_clear (hb_vector_paint_t *paint)
   paint->defs.clear ();
   paint->path.clear ();
   paint->group_stack.clear ();
+  paint->scopes.clear ();
   paint->transform_group_open_mask = 0;
   paint->transform_group_depth = 0;
   paint->transform_group_overflow_depth = 0;
@@ -747,9 +784,9 @@ hb_vector_paint_clear (hb_vector_paint_t *paint)
   paint->clip_path_counter = 0;
   paint->recharge_budget ();
   paint->gradient_counter = 0;
-  paint->color_glyph_depth = 0;
   paint->path_def_count = 0;
-  hb_set_clear (paint->active_color_glyphs);
+  paint->group_def_count = 0;
+  paint->mask_counter = 0;
   paint->color_stops_scratch.clear ();
   paint->captured_scratch.clear ();
 }
@@ -817,8 +854,10 @@ hb_vector_paint_reset (hb_vector_paint_t *paint)
  * Provides a blob for internal buffer reuse by later render calls.
  * The caller transfers ownership of one reference to @paint and must
  * not destroy that reference after this call. Finish accessing @blob
- * and its data before recycling: later renders may reuse the blob
- * and overwrite its data.
+ * and its data before recycling, and do not keep other references
+ * to it: later renders may reuse the blob and overwrite its data.
+ * An immutable blob, such as one that a sub-blob was created from,
+ * is not reused; it is simply destroyed.
  *
  * Since: 13.0.0
  */
@@ -830,5 +869,10 @@ hb_vector_paint_recycle_blob (hb_vector_paint_t *paint,
   paint->recycled_blob = nullptr;
   if (!blob || blob == hb_blob_get_empty ())
     return;
+  if (hb_blob_is_immutable (blob))
+  {
+    hb_blob_destroy (blob);
+    return;
+  }
   paint->recycled_blob = blob;
 }

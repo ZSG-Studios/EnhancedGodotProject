@@ -1,8 +1,8 @@
 diff --git a/thirdparty/harfbuzz/src/OT/Color/CBDT/CBDT.hh b/thirdparty/harfbuzz/src/OT/Color/CBDT/CBDT.hh
-index f43071a7d..357fe4386 100644
+index 4e5e165..30822c5 100644
 --- a/thirdparty/harfbuzz/src/OT/Color/CBDT/CBDT.hh
 +++ b/thirdparty/harfbuzz/src/OT/Color/CBDT/CBDT.hh
-@@ -244,7 +244,8 @@ struct IndexSubtableFormat1Or3
+@@ -289,7 +289,8 @@ struct IndexSubtableFormat1Or3
    {
      TRACE_SERIALIZE (this);
      Offset<OffsetType> embedded_offset;
@@ -12,7 +12,7 @@ index f43071a7d..357fe4386 100644
      *size += sizeof (OffsetType);
      auto *o = c->embed (embedded_offset);
      return_trace ((bool) o);
-@@ -608,6 +609,13 @@ struct IndexSubtableArray
+@@ -739,6 +740,13 @@ struct IndexSubtableArray
        unsigned int offset, length, format;
        if (unlikely (!record->get_image_data (old_gid, this, &offset, &length, &format))) continue;
  
@@ -27,10 +27,10 @@ index f43071a7d..357fe4386 100644
  
        if (!start_glyph_is_set)
 diff --git a/thirdparty/harfbuzz/src/OT/Color/COLR/COLR.hh b/thirdparty/harfbuzz/src/OT/Color/COLR/COLR.hh
-index 106143d38..a8ab4e69f 100644
+index e3c2b55..90de08e 100644
 --- a/thirdparty/harfbuzz/src/OT/Color/COLR/COLR.hh
 +++ b/thirdparty/harfbuzz/src/OT/Color/COLR/COLR.hh
-@@ -2122,6 +2122,12 @@ struct ClipList
+@@ -2176,6 +2176,12 @@ struct ClipList
      if (gids.is_empty () ||
          gid_offset_map.get_population () != gids.get_population ())
        return_trace (0);
@@ -43,7 +43,7 @@ index 106143d38..a8ab4e69f 100644
  
      unsigned count  = 0;
  
-@@ -2971,6 +2977,12 @@ struct COLR
+@@ -3059,6 +3065,12 @@ struct COLR
  				const BaseGlyphRecord* old_record = get_base_glyph_record (old_gid);
  				if (unlikely (!old_record))
  				  return hb_pair_t<bool, BaseGlyphRecord> (false, Null (BaseGlyphRecord));
@@ -56,7 +56,7 @@ index 106143d38..a8ab4e69f 100644
  				BaseGlyphRecord new_record = {};
  				new_record.glyphId = new_gid;
  				new_record.numLayers = old_record->numLayers;
-@@ -3002,6 +3014,12 @@ struct COLR
+@@ -3100,6 +3112,12 @@ struct COLR
  				  hb_codepoint_t new_gid = 0;
  				  if (unlikely (!c->plan->new_gid_for_old_gid (out_layers[i].glyphId, &new_gid)))
  				    return hb_pair_t<bool, hb_vector_t<LayerRecord>> (false, out_layers);
@@ -70,10 +70,10 @@ index 106143d38..a8ab4e69f 100644
  				  out_layers[i].colorIdx = c->plan->colr_palettes.get (layers[i].colorIdx);
  				}
 diff --git a/thirdparty/harfbuzz/src/OT/Color/CPAL/CPAL.hh b/thirdparty/harfbuzz/src/OT/Color/CPAL/CPAL.hh
-index 32a709b48..8e58c09a0 100644
+index 3495e3b..9cba8b0 100644
 --- a/thirdparty/harfbuzz/src/OT/Color/CPAL/CPAL.hh
 +++ b/thirdparty/harfbuzz/src/OT/Color/CPAL/CPAL.hh
-@@ -253,7 +253,9 @@ struct CPAL
+@@ -251,7 +251,9 @@ struct CPAL
        hb_codepoint_t layer_index = first_color_to_layer_index[idx];
  
        HBUINT16 new_idx;
@@ -84,7 +84,7 @@ index 32a709b48..8e58c09a0 100644
        if (!c->copy<HBUINT16> (new_idx)) return_trace (false);
      }
  
-@@ -338,8 +340,11 @@ struct CPAL
+@@ -347,8 +349,11 @@ struct CPAL
        if (unlikely (!c->serializer->propagate_error (first_color_to_layer_index))) return_trace (false);
      }
  
@@ -99,10 +99,10 @@ index 32a709b48..8e58c09a0 100644
      if (!out->serialize (c->serializer,
                           colorRecordIndices,
 diff --git a/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkBasePosFormat1.hh b/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkBasePosFormat1.hh
-index 033299786..79888cef3 100644
+index e8e529f..492b023 100644
 --- a/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkBasePosFormat1.hh
 +++ b/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkBasePosFormat1.hh
-@@ -162,7 +162,9 @@ struct MarkBasePosFormat1_2
+@@ -172,7 +172,9 @@ struct MarkBasePosFormat1_2
      Markclass_closure_and_remap_indexes (this+markCoverage, this+markArray, glyphset, &klass_mapping);
  
      if (!klass_mapping.get_population ()) return_trace (false);
@@ -114,10 +114,10 @@ index 033299786..79888cef3 100644
      auto mark_iter =
      + hb_zip (this+markCoverage, this+markArray)
 diff --git a/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkLigPosFormat1.hh b/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkLigPosFormat1.hh
-index b1c3252c0..b483b2143 100644
+index 7d731b7..aac7c2d 100644
 --- a/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkLigPosFormat1.hh
 +++ b/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkLigPosFormat1.hh
-@@ -175,7 +175,9 @@ struct MarkLigPosFormat1_2
+@@ -185,7 +185,9 @@ struct MarkLigPosFormat1_2
      Markclass_closure_and_remap_indexes (this+markCoverage, this+markArray, glyphset, &klass_mapping);
  
      if (!klass_mapping.get_population ()) return_trace (false);
@@ -129,7 +129,7 @@ index b1c3252c0..b483b2143 100644
      auto mark_iter =
      + hb_zip (this+markCoverage, hb_range ((unsigned) (this+markArray).len))
 diff --git a/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkMarkPosFormat1.hh b/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkMarkPosFormat1.hh
-index e98b2a092..78a1e7feb 100644
+index e98b2a0..78a1e7f 100644
 --- a/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkMarkPosFormat1.hh
 +++ b/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkMarkPosFormat1.hh
 @@ -149,7 +149,9 @@ struct MarkMarkPosFormat1_2
@@ -144,10 +144,10 @@ index e98b2a092..78a1e7feb 100644
      auto mark1_iter =
      + hb_zip (this+mark1Coverage, this+mark1Array)
 diff --git a/thirdparty/harfbuzz/src/OT/Layout/GPOS/PairPosFormat2.hh b/thirdparty/harfbuzz/src/OT/Layout/GPOS/PairPosFormat2.hh
-index 46ceb984f..4ce1e1acb 100644
+index 2c367ce..01ec8e6 100644
 --- a/thirdparty/harfbuzz/src/OT/Layout/GPOS/PairPosFormat2.hh
 +++ b/thirdparty/harfbuzz/src/OT/Layout/GPOS/PairPosFormat2.hh
-@@ -385,11 +385,15 @@ struct PairPosFormat2_4 : ValueBase
+@@ -386,11 +386,15 @@ struct PairPosFormat2_4 : ValueBase
  
      hb_map_t klass1_map;
      out->classDef1.serialize_subset (c, classDef1, this, &klass1_map, true, true, &(this + coverage));
@@ -166,7 +166,7 @@ index 46ceb984f..4ce1e1acb 100644
      pair_pos_class_values_t class_values {this, values, valueFormat1, valueFormat2,
                                           class1Count, class2Count};
 diff --git a/thirdparty/harfbuzz/src/OT/Layout/GPOS/PairValueRecord.hh b/thirdparty/harfbuzz/src/OT/Layout/GPOS/PairValueRecord.hh
-index 028999a31..51b0b40ba 100644
+index 028999a..51b0b40 100644
 --- a/thirdparty/harfbuzz/src/OT/Layout/GPOS/PairValueRecord.hh
 +++ b/thirdparty/harfbuzz/src/OT/Layout/GPOS/PairValueRecord.hh
 @@ -53,7 +53,9 @@ struct PairValueRecord
@@ -181,10 +181,10 @@ index 028999a31..51b0b40ba 100644
      closure->copy_values (s, values);
  
 diff --git a/thirdparty/harfbuzz/src/OT/Layout/GSUB/Ligature.hh b/thirdparty/harfbuzz/src/OT/Layout/GSUB/Ligature.hh
-index e99b1ded1..e6f65919c 100644
+index 69000d5..a1644ed 100644
 --- a/thirdparty/harfbuzz/src/OT/Layout/GSUB/Ligature.hh
 +++ b/thirdparty/harfbuzz/src/OT/Layout/GSUB/Ligature.hh
-@@ -200,7 +200,8 @@ struct Ligature
+@@ -205,7 +205,8 @@ struct Ligature
    {
      TRACE_SERIALIZE (this);
      if (unlikely (!c->extend_min (this))) return_trace (false);
@@ -195,10 +195,10 @@ index e99b1ded1..e6f65919c 100644
      return_trace (true);
    }
 diff --git a/thirdparty/harfbuzz/src/OT/Var/VARC/VARC-subset.hh b/thirdparty/harfbuzz/src/OT/Var/VARC/VARC-subset.hh
-index f5886776c..8aa046c6f 100644
+index fbede8f..fcd23c6 100644
 --- a/thirdparty/harfbuzz/src/OT/Var/VARC/VARC-subset.hh
 +++ b/thirdparty/harfbuzz/src/OT/Var/VARC/VARC-subset.hh
-@@ -5,6 +5,16 @@
+@@ -6,6 +6,12 @@
  
  namespace OT {
  
@@ -208,29 +208,10 @@ index f5886776c..8aa046c6f 100644
 +varc_unsigned_add_saturate (unsigned a, unsigned b)
 +{ return b > UINT_MAX - a ? UINT_MAX : a + b; }
 +
-+static inline unsigned
-+varc_unsigned_mul_saturate (unsigned a, unsigned b)
-+{ return b && a > UINT_MAX / b ? UINT_MAX : a * b; }
-+
  struct varc_subset_plan_t
  {
    varc_subset_plan_t (const VARC &source_,
-@@ -39,7 +49,7 @@ struct varc_subset_plan_t
- 	  return false;
- 	old_indices.push (index);
- 	new_gids.push (new_gid);
--	data_size = hb_unsigned_add_saturate (data_size,
-+	data_size = varc_unsigned_add_saturate (data_size,
- 					      source_records[index].length);
-       }
-     }
-@@ -178,12 +188,12 @@ struct varc_subset_plan_t
- 	}
- 	auto &data = axis_indices_data[i];
- 	/* One control byte and at most four data bytes per value. */
--	unsigned size = hb_unsigned_mul_saturate (indices.length, 5u);
-+	unsigned size = varc_unsigned_mul_saturate (indices.length, 5u);
- 	if (unlikely (size == UINT_MAX || !data.resize_dirty (size))) return false;
+@@ -202,7 +208,7 @@ struct varc_subset_plan_t
  	data.shrink (TupleValues::compile_unsafe (indices.as_array (), data.arrayZ));
  	bytes = data.as_array ();
        }
@@ -239,7 +220,7 @@ index f5886776c..8aa046c6f 100644
  							 bytes.length);
        selected_axis_indices.push (bytes);
      }
-@@ -240,7 +250,7 @@ struct varc_subset_plan_t
+@@ -259,7 +265,7 @@ struct varc_subset_plan_t
    {
      unsigned size = HBUINT32VAR::get_size (value);
      unsigned offset = record_data.length;
@@ -248,7 +229,7 @@ index f5886776c..8aa046c6f 100644
      if (unlikely (new_length == UINT_MAX ||
  		  !record_data.resize_dirty (new_length)))
        return false;
-@@ -256,7 +266,7 @@ struct varc_subset_plan_t
+@@ -275,7 +281,7 @@ struct varc_subset_plan_t
      if (unlikely (start > end || end > component_size)) return false;
      unsigned offset = record_data.length;
      unsigned size = end - start;
@@ -257,7 +238,7 @@ index f5886776c..8aa046c6f 100644
      if (unlikely (new_length == UINT_MAX ||
  		  !record_data.resize_dirty (new_length)))
        return false;
-@@ -301,7 +311,7 @@ struct varc_subset_plan_t
+@@ -320,7 +326,7 @@ struct varc_subset_plan_t
  
      if (unlikely (!append_varint (flags))) return false;
      unsigned gid_offset = record_data.length;
@@ -267,30 +248,10 @@ index f5886776c..8aa046c6f 100644
  		  !record_data.resize_dirty (gid_end)))
        return false;
 diff --git a/thirdparty/harfbuzz/src/OT/glyf/CompositeGlyph.hh b/thirdparty/harfbuzz/src/OT/glyf/CompositeGlyph.hh
-index 60a905360..0d715ce3f 100644
+index 39086d6..10a883d 100644
 --- a/thirdparty/harfbuzz/src/OT/glyf/CompositeGlyph.hh
 +++ b/thirdparty/harfbuzz/src/OT/glyf/CompositeGlyph.hh
-@@ -168,13 +168,15 @@ struct CompositeGlyphRecord
-       hb_memcpy (out, this, len);
- 
-       HBINT16 *o = reinterpret_cast<HBINT16 *> (out + len_before_val);
--      o[0] = roundf (point.x);
--      o[1] = roundf (point.y);
-+      /* Saturate instead of overflowing the 16-bit arguments. */
-+      o[0] = hb_clamp_to<int16_t> (roundf (point.x));
-+      o[1] = hb_clamp_to<int16_t> (roundf (point.y));
-     }
-     else
-     {
--      int new_x = roundf (point.x);
--      int new_y = roundf (point.y);
-+      /* Saturate instead of overflowing the 16-bit arguments. */
-+      int new_x = hb_clamp_to<int16_t> (roundf (point.x));
-+      int new_y = hb_clamp_to<int16_t> (roundf (point.y));
-       if (new_x <= 127 && new_x >= -128 &&
-           new_y <= 127 && new_y >= -128)
-       {
-@@ -278,15 +280,19 @@ struct CompositeGlyphRecord
+@@ -278,15 +278,19 @@ struct CompositeGlyphRecord
  #endif
        return StructAfter<const HBGlyphID16> (flags);
    }
@@ -315,13 +276,13 @@ index 60a905360..0d715ce3f 100644
  
  #ifndef HB_NO_BEYOND_64K
 diff --git a/thirdparty/harfbuzz/src/OT/glyf/SimpleGlyph.hh b/thirdparty/harfbuzz/src/OT/glyf/SimpleGlyph.hh
-index 1f51a6cb9..4eccb7dc5 100644
+index 5b5573f..a58046e 100644
 --- a/thirdparty/harfbuzz/src/OT/glyf/SimpleGlyph.hh
 +++ b/thirdparty/harfbuzz/src/OT/glyf/SimpleGlyph.hh
 @@ -303,6 +303,10 @@ struct SimpleGlyph
  
-       int cur_x = roundf (all_points.arrayZ[i].x);
-       int cur_y = roundf (all_points.arrayZ[i].y);
+       int cur_x = hb_clamp_to<int16_t> (roundf (all_points.arrayZ[i].x));
+       int cur_y = hb_clamp_to<int16_t> (roundf (all_points.arrayZ[i].y));
 +      /* Glyph coordinate deltas are stored as int16 at most. */
 +      if (unlikely (cur_x - prev_x < INT16_MIN || cur_x - prev_x > INT16_MAX ||
 +		    cur_y - prev_y < INT16_MIN || cur_y - prev_y > INT16_MAX))
@@ -330,23 +291,21 @@ index 1f51a6cb9..4eccb7dc5 100644
        encode_coord (cur_y - prev_y, flag, FLAG_Y_SHORT, FLAG_Y_SAME, y_coords);
        encode_flag (flag, repeat, lastflag, flags);
 diff --git a/thirdparty/harfbuzz/src/OT/glyf/SubsetGlyph.hh b/thirdparty/harfbuzz/src/OT/glyf/SubsetGlyph.hh
-index 5f7663664..3678d639d 100644
+index 3ff0a7c..4ec9705 100644
 --- a/thirdparty/harfbuzz/src/OT/glyf/SubsetGlyph.hh
 +++ b/thirdparty/harfbuzz/src/OT/glyf/SubsetGlyph.hh
-@@ -52,8 +52,9 @@ struct SubsetGlyph
-     for (auto &_ : Glyph (dest_glyph, old_gid, extended).get_composite_iterator ())
-     {
-       hb_codepoint_t new_gid;
--      if (plan->new_gid_for_old_gid (_.get_gid (extended), &new_gid))
--	const_cast<CompositeGlyphRecord &> (_).set_gid (new_gid, extended);
-+      if (plan->new_gid_for_old_gid (_.get_gid (extended), &new_gid) &&
-+	  unlikely (!const_cast<CompositeGlyphRecord &> (_).set_gid (new_gid, extended)))
+@@ -56,7 +56,8 @@ struct SubsetGlyph
+        * source ID pointing at an unrelated glyph after renumbering. */
+       if (unlikely (!c->check_success (plan->new_gid_for_old_gid (_.get_gid (extended), &new_gid))))
+         return_trace (false);
+-      const_cast<CompositeGlyphRecord &> (_).set_gid (new_gid, extended);
++      if (unlikely (!const_cast<CompositeGlyphRecord &> (_).set_gid (new_gid, extended)))
 +	return_trace (c->err (HB_SERIALIZE_ERROR_INT_OVERFLOW));
      }
  
  #ifndef HB_NO_BEYOND_64K
 diff --git a/thirdparty/harfbuzz/src/OT/glyf/glyf-helpers.hh b/thirdparty/harfbuzz/src/OT/glyf/glyf-helpers.hh
-index d675510e6..66b834cd8 100644
+index d675510..66b834c 100644
 --- a/thirdparty/harfbuzz/src/OT/glyf/glyf-helpers.hh
 +++ b/thirdparty/harfbuzz/src/OT/glyf/glyf-helpers.hh
 @@ -66,6 +66,15 @@ _add_head_and_set_loca_version (hb_subset_plan_t *plan, bool use_short_loca)
@@ -366,10 +325,10 @@ index d675510e6..66b834cd8 100644
      head_prime->xMax = plan->head_maxp_info.xMax;
      head_prime->yMin = plan->head_maxp_info.yMin;
 diff --git a/thirdparty/harfbuzz/src/OT/name/name.hh b/thirdparty/harfbuzz/src/OT/name/name.hh
-index c848b4c23..452147542 100644
+index 2d49da6..6f34799 100644
 --- a/thirdparty/harfbuzz/src/OT/name/name.hh
 +++ b/thirdparty/harfbuzz/src/OT/name/name.hh
-@@ -379,7 +379,9 @@ struct name
+@@ -400,7 +400,9 @@ struct name
  
      if (unlikely (c->ran_out_of_room ())) return_trace (false);
  
@@ -381,7 +340,7 @@ index c848b4c23..452147542 100644
      return_trace (true);
    }
 diff --git a/thirdparty/harfbuzz/src/graph/gsubgpos-graph.hh b/thirdparty/harfbuzz/src/graph/gsubgpos-graph.hh
-index 044ddf331..33e04dfb4 100644
+index 044ddf3..33e04df 100644
 --- a/thirdparty/harfbuzz/src/graph/gsubgpos-graph.hh
 +++ b/thirdparty/harfbuzz/src/graph/gsubgpos-graph.hh
 @@ -246,6 +246,9 @@ struct Lookup : public OT::Lookup
@@ -394,19 +353,3 @@ index 044ddf331..33e04dfb4 100644
  
      size_t new_size = v->table_size ()
                        + new_subtable_count * OT::Offset16::static_size;
-diff --git a/thirdparty/harfbuzz/src/graph/serialize.hh b/thirdparty/harfbuzz/src/graph/serialize.hh
-index 2155a01e1..6acbce9e0 100644
---- a/thirdparty/harfbuzz/src/graph/serialize.hh
-+++ b/thirdparty/harfbuzz/src/graph/serialize.hh
-@@ -249,6 +249,11 @@ inline graph_result_t<hb_blob_t*> serialize (const graph_t& graph)
- 
-   if (!size) return Ok(hb_blob_get_empty ());
- 
-+  /* The output buffer is an hb_vector_t, sized in unsigned. */
-+  if (unlikely (size > UINT_MAX)) {
-+    DEBUG_MSG (SUBSET_REPACK, nullptr, "Output too large.");
-+    return Err(LIMIT_EXCEEDED);
-+  }
-   if (unlikely (!buffer.alloc (size))) {
-     DEBUG_MSG (SUBSET_REPACK, nullptr, "Unable to allocate output buffer.");
-     return Err(ALLOCATION_FAILURE);

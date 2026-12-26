@@ -38,6 +38,9 @@ struct PairPosFormat1_3
     if (!c->check_struct (this)) return_trace (false);
     hb_barrier ();
 
+    if (unlikely (!check_lookup_cache_size<hb_set_digest_t> (c, pairSet.len)))
+      return_trace (false);
+
     unsigned int len1 = valueFormat[0].get_len ();
     unsigned int len2 = valueFormat[1].get_len ();
     typename PairSet::sanitize_closure_t closure =
@@ -56,9 +59,17 @@ struct PairPosFormat1_3
 
     if (pairSet.len > glyphs->get_population () * hb_bit_storage ((unsigned) pairSet.len))
     {
+      unsigned next = 0;
       for (hb_codepoint_t g : glyphs->iter ())
       {
 	unsigned i = cov.get_coverage (g);
+	if (i == NOT_COVERED) continue;
+	/* Broken table. Skip. Important to avoid DoS.
+	 * Coverage indices must increase with glyph id, as the
+	 * Coverage iterator used below enforces; otherwise one
+	 * PairSet could be scanned once per glyph. */
+	if (unlikely (i < next)) continue;
+	next = i + 1;
 	if ((this+pairSet[i]).intersects (glyphs, valueFormat))
 	  return true;
       }

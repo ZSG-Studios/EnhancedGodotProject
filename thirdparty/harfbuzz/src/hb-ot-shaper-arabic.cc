@@ -216,9 +216,12 @@ collect_features_arabic (hb_ot_shape_planner_t *plan)
 
   map->add_gsub_pause (nullptr);
 
+  bool use_fallback = plan->props.script == HB_SCRIPT_ARABIC;
   for (unsigned int i = 0; i < ARABIC_NUM_FEATURES; i++)
   {
     bool has_fallback = plan->props.script == HB_SCRIPT_ARABIC && !FEATURE_IS_SYRIAC (arabic_features[i]);
+    if (use_fallback && has_fallback && map->has_feature (arabic_features[i]))
+      use_fallback = false;
     map->add_feature (arabic_features[i], F_MANUAL_ZWJ | (has_fallback ? F_HAS_FALLBACK : F_NONE));
     map->add_gsub_pause (nullptr);
   }
@@ -231,7 +234,7 @@ collect_features_arabic (hb_ot_shape_planner_t *plan)
   map->enable_feature (HB_TAG('r','l','i','g'), F_MANUAL_ZWJ | F_HAS_FALLBACK);
 
   if (plan->props.script == HB_SCRIPT_ARABIC)
-    map->add_gsub_pause (arabic_fallback_shape);
+    map->add_gsub_pause (use_fallback ? arabic_fallback_shape : nullptr);
 
    map->enable_feature (HB_TAG('c','a','l','t'), F_MANUAL_ZWJ);
    /* https://github.com/harfbuzz/harfbuzz/issues/1573 */
@@ -265,7 +268,7 @@ struct arabic_shape_plan_t
 
   mutable hb_atomic_t<arabic_fallback_plan_t *> fallback_plan;
 
-  unsigned int do_fallback : 1;
+  hb_direction_t direction;
   unsigned int has_stch : 1;
 };
 
@@ -276,14 +279,10 @@ data_create_arabic (const hb_ot_shape_plan_t *plan)
   if (unlikely (!arabic_plan))
     return nullptr;
 
-  arabic_plan->do_fallback = plan->props.script == HB_SCRIPT_ARABIC;
+  arabic_plan->direction = plan->props.direction;
   arabic_plan->has_stch = !!plan->map.get_1_mask (HB_TAG ('s','t','c','h'));
-  for (unsigned int i = 0; i < ARABIC_NUM_FEATURES; i++) {
-    arabic_plan->mask_array[i] = plan->map.get_1_mask (arabic_features[i]);
-    arabic_plan->do_fallback = arabic_plan->do_fallback &&
-			       (FEATURE_IS_SYRIAC (arabic_features[i]) ||
-				plan->map.needs_fallback (arabic_features[i]));
-  }
+  for (unsigned int i = 0; i < ARABIC_NUM_FEATURES; i++)
+    arabic_plan->mask_array[i] = plan->map.get_1_mask (arabic_features[i]) & ~plan->user_global_mask;
 
   return arabic_plan;
 }
@@ -299,7 +298,7 @@ data_destroy_arabic (void *data)
 }
 
 static void
-arabic_joining (hb_buffer_t *buffer)
+arabic_joining (hb_buffer_t *buffer, bool reversed)
 {
   unsigned int count = buffer->len;
   hb_glyph_info_t *info = buffer->info;
@@ -318,13 +317,13 @@ arabic_joining (hb_buffer_t *buffer)
     break;
   }
 
-  for (unsigned int i = 0; i < count; i++)
+  auto join = [&] (unsigned i)
   {
     unsigned int this_type = get_joining_type (info[i].codepoint, _hb_glyph_info_get_general_category (&info[i]));
 
     if (unlikely (this_type == JOINING_TYPE_T)) {
       info[i].arabic_shaping_action() = NONE;
-      continue;
+      return;
     }
 
     const arabic_state_table_entry *entry = &arabic_state_table[state][this_type];
@@ -332,7 +331,7 @@ arabic_joining (hb_buffer_t *buffer)
     if (entry->prev_action != NONE && prev != UINT_MAX)
     {
       info[prev].arabic_shaping_action() = entry->prev_action;
-      buffer->safe_to_insert_tatweel (prev, i + 1);
+      buffer->safe_to_insert_tatweel (hb_min (prev, i), hb_max (prev, i) + 1);
     }
     else
     {
@@ -345,7 +344,7 @@ arabic_joining (hb_buffer_t *buffer)
       {
 	if (this_type >= JOINING_TYPE_R ||
 	    (2 <= state && state <= 5) /* States that have a possible prev_action. */)
-	  buffer->unsafe_to_concat (prev, i + 1);
+	  buffer->unsafe_to_concat (hb_min (prev, i), hb_max (prev, i) + 1);
       }
     }
 
@@ -353,7 +352,19 @@ arabic_joining (hb_buffer_t *buffer)
 
     prev = i;
     state = entry->next_state;
+  };
+
+  /* Reversing the run kept graphemes intact. Read each one backwards
+   * for joining so a ZWJ still acts between its original neighbors. */
+  if (unlikely (reversed && (buffer->scratch_flags & HB_BUFFER_SCRATCH_FLAG_HAS_DEFAULT_IGNORABLES)))
+  {
+    foreach_grapheme (buffer, start, end)
+      for (unsigned i = end; i > start; i--)
+	join (i - 1);
   }
+  else
+    for (unsigned i = 0; i < count; i++)
+      join (i);
 
   for (unsigned int i = 0; i < buffer->context_len[1]; i++)
   {
@@ -394,7 +405,7 @@ setup_masks_arabic_plan (const arabic_shape_plan_t *arabic_plan,
 {
   HB_BUFFER_ALLOCATE_VAR (buffer, arabic_shaping_action);
 
-  arabic_joining (buffer);
+  arabic_joining (buffer, arabic_plan->direction != buffer->props.direction);
   if (script == HB_SCRIPT_MONGOLIAN)
     mongolian_variation_selectors (buffer);
 
@@ -423,9 +434,6 @@ arabic_fallback_shape (const hb_ot_shape_plan_t *plan,
 #endif
 
   const arabic_shape_plan_t *arabic_plan = (const arabic_shape_plan_t *) plan->data;
-
-  if (!arabic_plan->do_fallback)
-    return false;
 
 retry:
   arabic_fallback_plan_t *fallback_plan = arabic_plan->fallback_plan;
@@ -588,6 +596,8 @@ apply_stch (const hb_ot_shape_plan_t * /*plan*/,
       /* See if we can improve the fit by adding an extra repeat and squeezing them together a bit. */
       hb_position_t extra_repeat_overlap = 0;
       int64_t shortfall = w_remaining_signed - w_repeating_signed * (n_copies + 1);
+      if (shortfall <= 0)
+	w_remaining = hb_clamp_to<hb_position_t> (-shortfall * sign);
       if (shortfall > 0 && n_repeating > 0)
       {
 	++n_copies;
@@ -623,6 +633,8 @@ apply_stch (const hb_ot_shape_plan_t * /*plan*/,
       {
 	buffer->unsafe_to_break (context, end);
 	hb_position_t x_offset = w_remaining / 2;
+	if (!rtl)
+	  x_offset = -x_offset;
 	for (unsigned int k = end; k > start; k--)
 	{
           hb_position_t width = pos[k - 1].stch_advance();
@@ -688,6 +700,7 @@ postprocess_glyphs_arabic (const hb_ot_shape_plan_t *plan,
 
 /* https://www.unicode.org/reports/tr53/ */
 
+/* Unicode Modifier_Combining_Mark property (PropList.txt). */
 static const hb_codepoint_t
 modifier_combining_marks[] =
 {
@@ -705,6 +718,9 @@ modifier_combining_marks[] =
   0x08CFu, /* ARABIC LARGE ROUND DOT BELOW */
   0x08D3u, /* ARABIC SMALL LOW WAW */
   0x08F3u, /* ARABIC SMALL HIGH WAW */
+  0x10EF4u, /* ARABIC SMALL LOW NOON WITH FATHA */
+  0x10EF6u, /* ARABIC SMALL LOW NOON WITH DAMMA */
+  0x10EF9u, /* ARABIC MARK CROWN */
 };
 
 static inline bool

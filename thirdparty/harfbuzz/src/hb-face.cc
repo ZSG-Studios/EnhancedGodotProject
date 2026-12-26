@@ -122,7 +122,8 @@ DEFINE_NULL_INSTANCE (hb_face_t) =
  * Creates a new face object from the specified @user_data and @reference_table_func,
  * with the @destroy callback.
  *
- * Return value: (transfer full): The new face object
+ * Return value: (transfer full): The new face object, or hb_face_get_empty()
+ * if @reference_table_func is `NULL` or the face cannot be allocated.
  *
  * Since: 0.9.2
  **/
@@ -154,7 +155,12 @@ hb_face_create_for_tables (hb_reference_table_func_t  reference_table_func,
 
 typedef struct hb_face_for_data_closure_t {
   hb_blob_t *blob;
-  uint16_t  index;
+  /* The face at index, resolved once: tables are looked up many times, and
+   * finding the face of a DFont walks a resource type list that can be as
+   * long as the font likes.  The blob is sanitized and immutable, so these
+   * stay valid for as long as the closure holds it. */
+  const OT::OpenTypeFontFace *ot_face;
+  unsigned int base_offset;
 } hb_face_for_data_closure_t;
 
 static hb_face_for_data_closure_t *
@@ -167,7 +173,9 @@ _hb_face_for_data_closure_create (hb_blob_t *blob, unsigned int index)
     return nullptr;
 
   closure->blob = blob;
-  closure->index = (uint16_t) (index & 0xFFFFu);
+
+  const OT::OpenTypeFontFile &ot_file = *blob->as<OT::OpenTypeFontFile> ();
+  closure->ot_face = &ot_file.get_face (index & 0xFFFFu, &closure->base_offset);
 
   return closure;
 }
@@ -189,13 +197,9 @@ _hb_face_for_data_reference_table (hb_face_t * /*face*/, hb_tag_t tag, void *use
   if (tag == HB_TAG_NONE)
     return hb_blob_reference (data->blob);
 
-  const OT::OpenTypeFontFile &ot_file = *data->blob->as<OT::OpenTypeFontFile> ();
-  unsigned int base_offset;
-  const OT::OpenTypeFontFace &ot_face = ot_file.get_face (data->index, &base_offset);
+  const OT::OpenTypeTable &table = data->ot_face->get_table_by_tag (tag);
 
-  const OT::OpenTypeTable &table = ot_face.get_table_by_tag (tag);
-
-  hb_blob_t *blob = hb_blob_create_sub_blob (data->blob, base_offset + table.offset, table.length);
+  hb_blob_t *blob = hb_blob_create_sub_blob (data->blob, data->base_offset + table.offset, table.length);
 
   return blob;
 }
@@ -209,10 +213,7 @@ _hb_face_for_data_get_table_tags (const hb_face_t * /*face*/,
 {
   hb_face_for_data_closure_t *data = (hb_face_for_data_closure_t *) user_data;
 
-  const OT::OpenTypeFontFile &ot_file = *data->blob->as<OT::OpenTypeFontFile> ();
-  const OT::OpenTypeFontFace &ot_face = ot_file.get_face (data->index);
-
-  return ot_face.get_table_tags (start_offset, table_count, table_tags);
+  return data->ot_face->get_table_tags (start_offset, table_count, table_tags);
 }
 
 
@@ -222,7 +223,8 @@ _hb_face_for_data_get_table_tags (const hb_face_t * /*face*/,
  * @index: The index of the face within @blob
  *
  * Constructs a new face object from the specified blob and
- * a face index into that blob.
+ * a face index into that blob. Use hb_face_create_or_fail() to get
+ * `NULL` if the requested face is missing or cannot be allocated.
  *
  * The face index is used for blobs of file formats such as TTC and
  * DFont that can contain more than one face.  Face indices within
@@ -236,7 +238,8 @@ _hb_face_for_data_get_table_tags (const hb_face_t * /*face*/,
  * hb_font_create() to load named-instances in variable fonts.  See
  * hb_font_create() for details.</note>
  *
- * Return value: (transfer full): The new face object
+ * Return value: (transfer full): The new face object, or hb_face_get_empty()
+ * on allocation failure
  *
  * Since: 0.9.2
  **/
@@ -281,7 +284,7 @@ hb_face_create (hb_blob_t    *blob,
  * contains no usable font face at the specified index.
  *
  * Return value: (transfer full): The new face object, or `NULL` if
- * no face is found at the specified index.
+ * no face is found at the specified index or allocation fails.
  *
  * Since: 10.1.0
  **/
@@ -290,7 +293,7 @@ hb_face_create_or_fail (hb_blob_t    *blob,
 			unsigned int  index)
 {
   unsigned num_faces = hb_face_count (blob);
-  if (index >= num_faces)
+  if ((index & 0xFFFFu) >= num_faces)
     return nullptr;
 
   hb_face_t *face = hb_face_create (blob, index);
@@ -310,7 +313,8 @@ hb_face_create_or_fail (hb_blob_t    *blob,
  * followed by hb_face_create_or_fail().
  *
  * Return value: (transfer full): The new face object, or `NULL` if
- * no face is found at the specified index or the file cannot be read.
+ * the file cannot be read, no face is found at the specified index,
+ * or allocation fails.
  *
  * Since: 10.1.0
  **/
@@ -362,34 +366,44 @@ static const struct supported_face_loaders_t {
 #endif
 };
 
+static inline void free_static_default_loader_name ();
+
+static struct hb_default_loader_name_lazy_loader_t : hb_lazy_loader_t<char,
+								      hb_default_loader_name_lazy_loader_t>
+{
+  static char *create ()
+  {
+    const char *env = getenv ("HB_FACE_LOADER");
+    if (!env || !env[0])
+      return nullptr;
+
+    /* Duplicate the value and hold onto it: the environment storage is owned
+     * by the C runtime or the caller and may change or be freed after this
+     * lookup. */
+    size_t len = strlen (env) + 1;
+    char *loader_name = (char *) hb_malloc (len);
+    if (unlikely (!loader_name))
+      return nullptr;
+    hb_memcpy (loader_name, env, len);
+
+    hb_atexit (free_static_default_loader_name);
+
+    return loader_name;
+  }
+  static void destroy (char *p)
+  { hb_free (p); }
+  static const char *get_null ()
+  { return ""; }
+} static_default_loader_name;
+
+static inline void free_static_default_loader_name ()
+{
+  static_default_loader_name.free_instance ();
+}
+
 static const char *get_default_loader_name ()
 {
-  static hb_atomic_t<const char *> static_loader_name;
-  const char *loader_name = static_loader_name.get_acquire ();
-  if (!loader_name)
-  {
-#if defined(_WIN32) && !defined(HB_NO_GETENV)
-    /* _dupenv_s () returns a malloc ()ed copy; the one that wins the cmpexch
-     * below stays cached for the life of the process, like getenv ()'s. */
-    char *env = nullptr;
-    size_t env_size = 0;
-    if (_dupenv_s (&env, &env_size, "HB_FACE_LOADER") != 0)
-      env = nullptr;
-    loader_name = env;
-#else
-    loader_name = getenv ("HB_FACE_LOADER");
-#endif
-    if (!loader_name)
-      loader_name = "";
-    if (!static_loader_name.cmpexch (nullptr, loader_name))
-    {
-#if defined(_WIN32) && !defined(HB_NO_GETENV)
-      free (env);
-#endif
-      loader_name = static_loader_name.get_acquire ();
-    }
-  }
-  return loader_name;
+  return static_default_loader_name.get ();
 }
 
 /**
@@ -760,7 +774,9 @@ hb_face_reference_blob (hb_face_t *face)
         }
       }
 
-      blob = hb_face_reference_blob (builder);
+      // Serialize the builder directly; going through hb_face_reference_blob()
+      // again would recurse if the builder cannot produce a blob either.
+      blob = builder->reference_table (HB_TAG_NONE);
       hb_face_destroy (builder);
     }
   }
@@ -922,9 +938,10 @@ hb_face_set_get_table_tags_func (hb_face_t *face,
  * hb_face_get_table_tags:
  * @face: A face object
  * @start_offset: The index of first table tag to retrieve
- * @table_count: (inout): Input = the maximum number of table tags to return;
+ * @table_count: (inout) (optional): Input = the maximum number of table tags to return;
  *                Output = the actual number of table tags returned (may be zero)
- * @table_tags: (out) (array length=table_count) (nullable): The array of table tags found
+ * @table_tags: (out caller-allocates) (array length=table_count) (optional): The array of table tags found.
+ *              May be `NULL` only if @table_count is `NULL` or zero.
  *
  * Fetches a list of all table tags for a face, if possible. The list returned will
  * begin at the offset provided
@@ -939,6 +956,8 @@ hb_face_get_table_tags (const hb_face_t *face,
 			unsigned int *table_count, /* IN/OUT */
 			hb_tag_t     *table_tags /* OUT */)
 {
+  if (table_count && !table_tags) *table_count = 0;
+
   if (!face->get_table_tags_func)
   {
     if (table_count)

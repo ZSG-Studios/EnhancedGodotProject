@@ -129,9 +129,6 @@ data_destroy_hangul (void *data)
 
 #define isHangulTone(u) (hb_in_range<hb_codepoint_t> ((u), 0x302Eu, 0x302Fu))
 
-/* buffer var allocations */
-#define hangul_shaping_feature() ot_shaper_var_u8_auxiliary() /* hangul jamo shaping feature */
-
 static bool
 is_zero_width_char (hb_font_t *font,
 		    hb_codepoint_t unicode)
@@ -140,12 +137,24 @@ is_zero_width_char (hb_font_t *font,
   return hb_font_get_glyph (font, unicode, 0, &glyph) && hb_font_get_glyph_h_advance (font, glyph) == 0;
 }
 
+/* Mark the boundary before the current character unsafe to concat.
+ * In a reversed run the preceding glyph, if any, carries it in input order. */
 static void
-preprocess_text_hangul (const hb_ot_shape_plan_t * /*plan*/,
+unsafe_to_concat_before (const hb_ot_shape_plan_t *plan,
+			 hb_buffer_t              *buffer)
+{
+  if (plan->props.direction == buffer->props.direction || !buffer->out_len)
+    buffer->unsafe_to_concat (buffer->idx, buffer->idx + 1);
+  else
+    buffer->unsafe_to_concat_from_outbuffer (buffer->out_len - 1, buffer->idx);
+}
+
+static void
+preprocess_text_hangul (const hb_ot_shape_plan_t *plan,
 			hb_buffer_t              *buffer,
 			hb_font_t                *font)
 {
-  HB_BUFFER_ALLOCATE_VAR (buffer, hangul_shaping_feature);
+  const hangul_shape_plan_t *hangul_plan = (const hangul_shape_plan_t *) plan->data;
 
   /* Hangul syllables come in two shapes: LV, and LVT.  Of those:
    *
@@ -228,7 +237,9 @@ preprocess_text_hangul (const hb_ot_shape_plan_t * /*plan*/,
       }
       else
       {
-	/* No valid syllable as base for tone mark; try to insert dotted circle. */
+	/* No valid syllable as base for tone mark; try to insert dotted circle.
+	 * It would move before a syllable at the end of other preceding text. */
+	unsafe_to_concat_before (plan, buffer);
 	if (!(buffer->flags & HB_BUFFER_FLAG_DO_NOT_INSERT_DOTTED_CIRCLE) &&
 	    font->has_glyph (0x25CCu))
 	{
@@ -242,7 +253,9 @@ preprocess_text_hangul (const hb_ot_shape_plan_t * /*plan*/,
 	    chars[0] = 0x25CCu;
 	    chars[1] = u;
 	  }
-	  (void) buffer->replace_glyphs (1, 2, chars);
+	  if (unlikely (!buffer->replace_glyphs (1, 2, chars))) break;
+	  unsigned int dotted_circle = buffer->out_len - (chars[0] == 0x25CCu ? 2 : 1);
+	  _hb_glyph_info_set_unicode_props (&buffer->out_info[dotted_circle], buffer);
 	}
 	else
 	{
@@ -295,13 +308,13 @@ preprocess_text_hangul (const hb_ot_shape_plan_t * /*plan*/,
 	 * necessary precomposed glyph.
 	 * Set jamo features on the individual glyphs, and advance past them.
 	 */
-	buffer->cur().hangul_shaping_feature() = LJMO;
+	buffer->cur().mask |= hangul_plan->mask_array[LJMO];
 	(void) buffer->next_glyph ();
-	buffer->cur().hangul_shaping_feature() = VJMO;
+	buffer->cur().mask |= hangul_plan->mask_array[VJMO];
 	(void) buffer->next_glyph ();
 	if (t)
 	{
-	  buffer->cur().hangul_shaping_feature() = TJMO;
+	  buffer->cur().mask |= hangul_plan->mask_array[TJMO];
 	  (void) buffer->next_glyph ();
 	  end = start + 3;
 	}
@@ -377,10 +390,10 @@ preprocess_text_hangul (const hb_ot_shape_plan_t * /*plan*/,
 	  end = start + s_len;
 
 	  unsigned int i = start;
-	  info[i++].hangul_shaping_feature() = LJMO;
-	  info[i++].hangul_shaping_feature() = VJMO;
+	  info[i++].mask |= hangul_plan->mask_array[LJMO];
+	  info[i++].mask |= hangul_plan->mask_array[VJMO];
 	  if (i < end)
-	    info[i++].hangul_shaping_feature() = TJMO;
+	    info[i++].mask |= hangul_plan->mask_array[TJMO];
 
 	  buffer->merge_out_grapheme_clusters (start, end);
 	  continue;
@@ -394,6 +407,18 @@ preprocess_text_hangul (const hb_ot_shape_plan_t * /*plan*/,
 	/* We didn't decompose the S, so just advance past it and fall through. */
 	end = start + 1;
       }
+    }
+
+    else if (u == 0x25CCu)
+    {
+      /* A dotted circle is already a placeholder base for a tone mark. */
+      end = start + 1;
+    }
+
+    else if (isV (u) || isT (u))
+    {
+      /* Would join a syllable at the end of other preceding text. */
+      unsafe_to_concat_before (plan, buffer);
     }
 
     /* Didn't find a recognizable syllable, so we leave end <= start;
@@ -417,16 +442,12 @@ setup_masks_hangul (const hb_ot_shape_plan_t *plan,
     hb_glyph_info_t *info = buffer->info;
     for (unsigned int i = 0; i < count; i++, info++)
     {
-      info->mask |= hangul_plan->mask_array[info->hangul_shaping_feature()];
-
       /* Keep 'calt' away from jamo; see override_features_hangul(). */
       hb_codepoint_t u = info->codepoint;
       if (isL (u) || isV (u) || isT (u))
 	info->mask &= ~hangul_plan->calt_mask;
     }
   }
-
-  HB_BUFFER_DEALLOCATE_VAR (buffer, hangul_shaping_feature);
 }
 
 

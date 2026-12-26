@@ -175,6 +175,9 @@ static const char canon_map[256] = {
   'p', 'q', 'r', 's', 't', 'u', 'v', 'w',  'x', 'y', 'z',  0,   0,   0,   0,   0
 };
 
+/* Maximum number of bytes interned for a language tag. */
+#define LANG_MAX_LEN 255
+
 static bool
 lang_equal (hb_language_t  v1,
 	    const void    *v2)
@@ -237,10 +240,17 @@ struct hb_language_item_t {
 /* Thread-safe lockfree language list */
 
 static hb_atomic_t<hb_language_item_t *> langs;
+/* One-entry cache of the most recently returned language, so that repeated
+ * lookups of the same tag (the common case: every run of a mostly-one-language
+ * document) return without walking the whole list.  Interned languages are
+ * never freed, so a cached pointer stays valid; a stale or raced read just
+ * falls through to the list scan below. */
+static hb_atomic_t<hb_language_item_t *> last_found_lang;
 
 static inline void
 free_langs ()
 {
+  last_found_lang.set_relaxed (nullptr);
 retry:
   hb_language_item_t *first_lang = langs;
   if (unlikely (!langs.cmpexch (first_lang, nullptr)))
@@ -257,12 +267,21 @@ retry:
 static hb_language_item_t *
 lang_find_or_insert (const char *key)
 {
+  /* Fast path: the most recently returned language.  Repeated lookups of the
+   * same tag hit here without walking the list. */
+  hb_language_item_t *cached = last_found_lang.get_acquire ();
+  if (cached && *cached == key)
+    return cached;
+
 retry:
   hb_language_item_t *first_lang = langs;
 
   for (hb_language_item_t *lang = first_lang; lang; lang = lang->next)
     if (*lang == key)
+    {
+      last_found_lang.set_release (lang);
       return lang;
+    }
 
   /* Not found; allocate one. */
   hb_language_item_t *lang = (hb_language_item_t *) hb_calloc (1, sizeof (hb_language_item_t));
@@ -286,6 +305,7 @@ retry:
   if (!first_lang)
     hb_atexit (free_langs); /* First person registers atexit() callback. */
 
+  last_found_lang.set_release (lang);
   return lang;
 }
 
@@ -297,7 +317,7 @@ retry:
  * @len: length of the @str, or -1 if it is `NULL`-terminated.
  *
  * Converts @str representing a BCP 47 language tag to the corresponding
- * #hb_language_t.
+ * #hb_language_t. At most 255 bytes of the tag are used.
  *
  * Return value: (transfer none):
  * The #hb_language_t corresponding to the BCP 47 language tag.
@@ -310,18 +330,16 @@ hb_language_from_string (const char *str, int len)
   if (!str || !len || !*str)
     return HB_LANGUAGE_INVALID;
 
-  hb_language_item_t *item = nullptr;
-  if (len >= 0)
+  char strbuf[LANG_MAX_LEN + 1];
+  unsigned limit = len < 0 ? LANG_MAX_LEN : hb_min (len, LANG_MAX_LEN);
+  unsigned length = 0;
+  while (length < limit && str[length])
   {
-    /* NUL-terminate it. */
-    char strbuf[64];
-    len = hb_min (len, (int) sizeof (strbuf) - 1);
-    hb_memcpy (strbuf, str, len);
-    strbuf[len] = '\0';
-    item = lang_find_or_insert (strbuf);
+    strbuf[length] = str[length];
+    length++;
   }
-  else
-    item = lang_find_or_insert (str);
+  strbuf[length] = '\0';
+  hb_language_item_t *item = lang_find_or_insert (strbuf);
 
   return likely (item) ? item->lang : HB_LANGUAGE_INVALID;
 }
@@ -408,6 +426,27 @@ hb_language_matches (hb_language_t language,
 
   return strncmp (l, s, ll) == 0 &&
 	 (s[ll] == '\0' || s[ll] == '-');
+}
+
+/* Like hb_language_matches (hb_language_from_string (str, len), specific),
+ * without interning @str; hb_language_from_string() would add it to the
+ * process-wide list of languages forever. */
+int
+hb_language_matching_prefix (const char    *str,
+			    unsigned int   len,
+			    hb_language_t  specific)
+{
+  if (!str || !len || !*str) return specific == HB_LANGUAGE_INVALID ? 0 : -1;
+  if (!specific) return -1;
+
+  const unsigned char *p1 = (const unsigned char *) str;
+  const char *s = specific->s;
+  len = hb_min (len, (unsigned) LANG_MAX_LEN);
+  unsigned l = 0;
+  for (; l < len && canon_map[p1[l]]; l++)
+    if (canon_map[p1[l]] != s[l]) return -1;
+
+  return s[l] == '\0' || s[l] == '-' ? (int) l : -1;
 }
 
 
@@ -1203,7 +1242,10 @@ void* hb_malloc(size_t size) { return hb_malloc_impl (size); }
  *
  * Since: 11.0.0
  **/
-void* hb_calloc(size_t nmemb, size_t size) { return hb_calloc_impl (nmemb, size); }
+void* hb_calloc(size_t nmemb, size_t size) {
+  if (unlikely (size && nmemb > SIZE_MAX / size)) return nullptr;
+  return hb_calloc_impl (nmemb, size);
+}
 
 /**
  * hb_realloc:

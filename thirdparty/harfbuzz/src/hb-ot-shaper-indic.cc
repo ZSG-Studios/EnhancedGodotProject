@@ -98,10 +98,20 @@ struct hb_indic_would_substitute_feature_t
 
   bool would_substitute (const hb_codepoint_t *glyphs,
 			 unsigned int          glyphs_count,
-			 hb_face_t            *face) const
+			 hb_face_t            *face,
+			 hb_buffer_t          *buffer) const
   {
+    if (unlikely (!buffer->successful)) return false;
+    if (unlikely (buffer->max_ops < (int) lookups.length))
+    {
+      buffer->successful = false;
+      return false;
+    }
+    buffer->max_ops -= lookups.length;
     for (const auto &lookup : lookups)
-      if (hb_ot_layout_lookup_would_substitute (face, lookup.index, glyphs, glyphs_count, zero_context))
+      if (hb_ot_layout_lookup_would_substitute_with_buffer (face, lookup.index,
+							    glyphs, glyphs_count,
+							    zero_context, buffer))
 	return true;
     return false;
   }
@@ -267,6 +277,8 @@ collect_features_indic (hb_ot_shape_planner_t *plan)
 static void
 override_features_indic (hb_ot_shape_planner_t *plan)
 {
+  /* ZWNJ must be able to clear half without clearing other features. */
+  plan->map.add_feature (HB_TAG('h','a','l','f'), F_NONE, 0);
   plan->map.disable_feature (HB_TAG('l','i','g','a'));
   plan->map.add_gsub_pause (hb_syllabic_clear_var); // Don't need syllables anymore, use stop to free buffer var
 }
@@ -357,7 +369,8 @@ static indic_position_t
 consonant_position_from_face (const indic_shape_plan_t *indic_plan,
 			      const hb_codepoint_t consonant,
 			      const hb_codepoint_t virama,
-			      hb_face_t *face)
+			      hb_face_t *face,
+			      hb_buffer_t *buffer)
 {
   /* For old-spec, the order of glyphs is Consonant,Virama,
    * whereas for new-spec, it's Virama,Consonant.  However,
@@ -374,16 +387,16 @@ consonant_position_from_face (const indic_shape_plan_t *indic_plan,
    * https://github.com/harfbuzz/harfbuzz/issues/1587
    */
   hb_codepoint_t glyphs[3] = {virama, consonant, virama};
-  if (indic_plan->blwf.would_substitute (glyphs  , 2, face) ||
-      indic_plan->blwf.would_substitute (glyphs+1, 2, face) ||
-      indic_plan->vatu.would_substitute (glyphs  , 2, face) ||
-      indic_plan->vatu.would_substitute (glyphs+1, 2, face))
+  if (indic_plan->blwf.would_substitute (glyphs  , 2, face, buffer) ||
+      indic_plan->blwf.would_substitute (glyphs+1, 2, face, buffer) ||
+      indic_plan->vatu.would_substitute (glyphs  , 2, face, buffer) ||
+      indic_plan->vatu.would_substitute (glyphs+1, 2, face, buffer))
     return POS_BELOW_C;
-  if (indic_plan->pstf.would_substitute (glyphs  , 2, face) ||
-      indic_plan->pstf.would_substitute (glyphs+1, 2, face))
+  if (indic_plan->pstf.would_substitute (glyphs  , 2, face, buffer) ||
+      indic_plan->pstf.would_substitute (glyphs+1, 2, face, buffer))
     return POS_POST_C;
-  if (indic_plan->pref.would_substitute (glyphs  , 2, face) ||
-      indic_plan->pref.would_substitute (glyphs+1, 2, face))
+  if (indic_plan->pref.would_substitute (glyphs  , 2, face, buffer) ||
+      indic_plan->pref.would_substitute (glyphs+1, 2, face, buffer))
     return POS_POST_C;
   return POS_BASE_C;
 }
@@ -406,14 +419,21 @@ setup_masks_indic (const hb_ot_shape_plan_t * /*plan*/,
 }
 
 static bool
-setup_syllables_indic (const hb_ot_shape_plan_t * /*plan*/,
+setup_syllables_indic (const hb_ot_shape_plan_t *plan,
 		       hb_font_t * /*font*/,
 		       hb_buffer_t *buffer)
 {
   HB_BUFFER_ALLOCATE_VAR (buffer, syllable);
   find_syllables_indic (buffer);
   foreach_syllable (buffer, start, end)
+  {
+    hb_syllabic_record_cut (buffer, start, end);
     buffer->unsafe_to_break (start, end);
+  }
+  hb_syllabic_flag_open_syllables (plan, buffer,
+				   FLAG64 (I_Cat(H)) | FLAG64 (I_Cat(Repha)) | FLAG64 (I_Cat(CS)),
+				   FLAG64 (I_Cat(ZWJ)) | FLAG64 (I_Cat(ZWNJ)),
+				   I_Cat(ZWJ));
   return false;
 }
 
@@ -445,7 +465,7 @@ update_consonant_positions_indic (const hb_ot_shape_plan_t *plan,
       if (info[i].indic_position() == POS_BASE_C)
       {
 	hb_codepoint_t consonant = info[i].codepoint;
-	info[i].indic_position() = static_cast<uint8_t> (consonant_position_from_face (indic_plan, consonant, virama, face));
+	info[i].indic_position() = static_cast<uint8_t> (consonant_position_from_face (indic_plan, consonant, virama, face, buffer));
       }
   }
 }
@@ -511,9 +531,9 @@ initial_reordering_consonant_syllable (const hb_ot_shape_plan_t *plan,
 				  info[start + 1].codepoint,
 				  indic_plan->config->reph_mode == REPH_MODE_EXPLICIT ?
 				    info[start + 2].codepoint : 0};
-      if (indic_plan->rphf.would_substitute (glyphs, 2, face) ||
+      if (indic_plan->rphf.would_substitute (glyphs, 2, face, buffer) ||
 	  (indic_plan->config->reph_mode == REPH_MODE_EXPLICIT &&
-	   indic_plan->rphf.would_substitute (glyphs, 3, face)))
+	   indic_plan->rphf.would_substitute (glyphs, 3, face, buffer)))
       {
 	limit += 2;
 	while (limit < end && is_joiner (info[limit]))
@@ -898,7 +918,7 @@ initial_reordering_consonant_syllable (const hb_ot_shape_plan_t *plan,
       hb_codepoint_t glyphs[2];
       for (unsigned int j = 0; j < pref_len; j++)
 	glyphs[j] = info[i + j].codepoint;
-      if (indic_plan->pref.would_substitute (glyphs, pref_len, face))
+      if (indic_plan->pref.would_substitute (glyphs, pref_len, face, buffer))
       {
 	for (unsigned int j = 0; j < pref_len; j++)
 	  info[i++].mask |= indic_plan->mask_array[INDIC_PREF];
@@ -979,11 +999,18 @@ initial_reordering_indic (const hb_ot_shape_plan_t *plan,
 					 indic_broken_cluster,
 					 I_Cat(DOTTEDCIRCLE),
 					 I_Cat(Repha),
-					 POS_END))
+					 POS_END,
+					 I_Cat(Ra),
+					 I_Cat(H)))
     ret = true;
 
   foreach_syllable (buffer, start, end)
+  {
+    /* locl, ccmp, or inserted dotted-circles may have pushed a piece over
+     * the limit again; final reordering needs to see the same pieces. */
+    hb_syllabic_record_cut (buffer, start, end);
     initial_reordering_syllable_indic (plan, font->face, buffer, start, end);
+  }
 
   (void) buffer->message (font, "end reordering indic initial");
 
@@ -1336,6 +1363,7 @@ final_reordering_syllable_indic (const hb_ot_shape_plan_t *plan,
 	  {
 	    /* Ok, got it. */
 	    new_reph_pos--;
+	    break;
 	  }
       }
 
@@ -1425,12 +1453,33 @@ final_reordering_syllable_indic (const hb_ot_shape_plan_t *plan,
   /* Apply 'init' to the Left Matra if it's a word start. */
   if (info[start].indic_position () == POS_PRE_M)
   {
-    if (!start ||
-	!(FLAG_UNSAFE (_hb_glyph_info_get_general_category (&info[start - 1])) &
-	 FLAG_RANGE (HB_UNICODE_GENERAL_CATEGORY_FORMAT, HB_UNICODE_GENERAL_CATEGORY_NON_SPACING_MARK)))
+    hb_unicode_general_category_t previous_category = HB_UNICODE_GENERAL_CATEGORY_SPACE_SEPARATOR;
+    if (start)
+      previous_category = _hb_glyph_info_get_general_category (&info[start - 1]);
+    else if (buffer->context_len[0])
+      previous_category = buffer->unicode->general_category (buffer->context[0][0]);
+
+    if (!(FLAG_UNSAFE (previous_category) &
+	  FLAG_RANGE (HB_UNICODE_GENERAL_CATEGORY_FORMAT, HB_UNICODE_GENERAL_CATEGORY_NON_SPACING_MARK)))
+    {
       info[start].mask |= indic_plan->mask_array[INDIC_INIT];
-    else
+
+      /* A left matra moves before a placeholder or dotted-circle base, and
+       * any mark can ligate with it.  Then the character before us in the
+       * text is not what we looked at above, and disables 'init' if we are
+       * shaped separately. */
+      if (start &&
+	  (FLAG_UNSAFE (info[start - 1].indic_category ()) &
+	   (FLAG (I_Cat(PLACEHOLDER)) | FLAG (I_Cat(DOTTEDCIRCLE)))) &&
+	  (_hb_glyph_info_ligated (&info[start - 1]) ||
+	   (start > 1 && info[start - 2].syllable () == info[start - 1].syllable ())))
+	buffer->unsafe_to_break (start - 1, start + 1);
+    }
+    else if (start)
       buffer->unsafe_to_break (start - 1, start + 1);
+
+    /* A different neighbor can change both 'init' and the break flag. */
+    hb_syllabic_unsafe_to_concat_before (plan, buffer, start);
   }
 }
 

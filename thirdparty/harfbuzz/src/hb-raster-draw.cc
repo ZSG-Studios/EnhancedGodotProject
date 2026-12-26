@@ -57,6 +57,7 @@ struct hb_raster_edge_t
   int32_t xH, yH;   /* upper endpoint (fixed-point) */
   int64_t slope;    /* dx/dy in 16.16 fixed point: ((int64_t)dx << 16) / dy */
   int32_t wind;     /* +1 or -1 */
+  unsigned next = UINT_MAX; /* Next edge starting on the same row */
 };
 
 /* hb_raster_draw_t — outline rasterizer */
@@ -108,7 +109,7 @@ struct hb_raster_draw_t
   hb_vector_t<int16_t> row_cover;
   hb_vector_t<int64_t> row_area_wide;
   hb_vector_t<int64_t> row_cover_wide;
-  hb_vector_t<hb_vector_t<unsigned>> edge_buckets;
+  hb_vector_t<unsigned> first_edge;
   hb_vector_t<unsigned> active_edges;
 
   /* Recycled image for zero-malloc render */
@@ -530,19 +531,31 @@ hb_raster_draw_set_clip_box (hb_raster_draw_t *draw,
 }
 
 int64_t
-hb_raster_draw_get_pixel_work (const hb_raster_draw_t *draw,
-			       unsigned int max_rows,
-			       unsigned int max_cols)
+hb_raster_draw_get_pixel_work (const hb_raster_draw_t *draw)
 {
+  /* Auto-sized extents enclose every edge, up to the cap. */
+  int64_t max_rows = HB_RASTER_MAX_AUTO_DIMENSION;
+  int64_t max_cols = HB_RASTER_MAX_AUTO_DIMENSION;
+  if (draw->has_extents)
+  {
+    max_rows = draw->fixed_extents.height;
+    max_cols = draw->fixed_extents.width;
+  }
+  else if (draw->has_clip_box)
+  {
+    max_rows = hb_max ((int64_t) 0, hb_clamp_to<int64_t> (ceil ((double) draw->clip_y1) - floor ((double) draw->clip_y0)));
+    max_cols = hb_max ((int64_t) 0, hb_clamp_to<int64_t> (ceil ((double) draw->clip_x1) - floor ((double) draw->clip_x0)));
+  }
+
   int64_t work = 0;
   for (const auto &edge : draw->edges)
   {
     int64_t dx = (int64_t) edge.xH - edge.xL;
     if (dx < 0) dx = -dx;
     work += 1 + hb_min (((int64_t) edge.yH - edge.yL) >> HB_RASTER_PIXEL_BITS,
-			(int64_t) max_rows)
+			max_rows)
 	      + hb_min (dx >> HB_RASTER_PIXEL_BITS,
-			(int64_t) max_cols);
+			max_cols);
   }
   return work;
 }
@@ -555,6 +568,10 @@ hb_raster_draw_get_pixel_work (const hb_raster_draw_t *draw,
  * Recycles @image for reuse by a subsequent hb_raster_draw_render()
  * call, avoiding per-render memory allocation.  The caller transfers
  * ownership of @image to @draw and must not use it afterwards.
+ *
+ * Finish accessing @image and its buffer before recycling, and do
+ * not keep other references to it: later renders may reuse the
+ * image and overwrite its contents.
  *
  * If @draw already holds a recycled image, the previously recycled
  * image is destroyed.
@@ -628,7 +645,7 @@ flatten_quadratic_recursive (hb_raster_draw_t *draw,
     bool check_clip;
   };
 
-  quad_node_t stack[16];
+  quad_node_t stack[HB_RASTER_MAX_FLATTEN_DEPTH];
   unsigned top = 0;
 
   bool check_clip = draw->flatten_clip_active;
@@ -637,13 +654,13 @@ flatten_quadratic_recursive (hb_raster_draw_t *draw,
 
   while (true)
   {
-    bool emit_chord = depth >= 16;
+    bool emit_chord = false;
 
     /* Entirely outside the clip box: the chord is exact for coverage.
        Subdivided control points are convex combinations of their
        parent's, so once a node is entirely inside the box no
        descendant can leave it and the test is skipped below. */
-    if (!emit_chord && check_clip)
+    if (check_clip)
     {
       float bx0 = hb_min (x0, hb_min (x1, x2));
       float bx1 = hb_max (x0, hb_max (x1, x2));
@@ -674,21 +691,33 @@ flatten_quadratic_recursive (hb_raster_draw_t *draw,
       }
       else
       {
-	/* FreeType behavior: control-point deviation from chord center. */
+	/* FreeType behavior: control-point deviation from chord center.
+	   Written so that a NaN deviation reads as flat: it is NaN
+	   again in both halves, all the way to the depth cap. */
 	const float flat_thresh = 0.25f;
 	float dx = x0 + x2 - 2.f * x1;
 	float dy = y0 + y2 - 2.f * y1;
 	if (dx < 0) dx = -dx;
 	if (dy < 0) dy = -dy;
-	is_flat = dx <= flat_thresh && dy <= flat_thresh;
+	is_flat = !(dx > flat_thresh || dy > flat_thresh);
       }
       emit_chord = is_flat;
     }
 
-    /* Charge one unit per subdivision; degrade to the chord when the
-       session work budget is spent. */
     if (!emit_chord)
     {
+      /* Not flat after this many halvings: the curve is too large to
+	 draw, as an outline put out of reach by a transform is.  End
+	 the outline here, so that nothing more is spent on it. */
+      if (unlikely (depth >= HB_RASTER_MAX_FLATTEN_DEPTH))
+      {
+	draw->edges_left = 0;
+	*work = work_left;
+	return;
+      }
+
+      /* Charge one unit per subdivision; degrade to the chord when the
+	 session work budget is spent. */
       if (unlikely (work_left <= 0))
 	emit_chord = true;
       else
@@ -716,7 +745,7 @@ flatten_quadratic_recursive (hb_raster_draw_t *draw,
     float x12 = (x1 + x2) * 0.5f, y12 = (y1 + y2) * 0.5f;
     float xm  = (x01 + x12) * 0.5f, ym  = (y01 + y12) * 0.5f;
 
-    /* Depth is capped at 16, so stack capacity 16 is sufficient. */
+    /* Only nodes short of the depth cap are split, one pending per level. */
     stack[top++] = {xm, ym, x12, y12, x2, y2, depth + 1, check_clip};
     x2 = xm; y2 = ym;
     x1 = x01; y1 = y01;
@@ -838,7 +867,7 @@ flatten_cubic_recursive (hb_raster_draw_t *draw,
     bool check_clip;
   };
 
-  cubic_node_t stack[16];
+  cubic_node_t stack[HB_RASTER_MAX_FLATTEN_DEPTH];
   unsigned top = 0;
 
   bool check_clip = draw->flatten_clip_active;
@@ -847,13 +876,13 @@ flatten_cubic_recursive (hb_raster_draw_t *draw,
 
   while (true)
   {
-    bool emit_chord = depth >= 16;
+    bool emit_chord = false;
 
     /* Entirely outside the clip box: the chord is exact for coverage.
        Subdivided control points are convex combinations of their
        parent's, so once a node is entirely inside the box no
        descendant can leave it and the test is skipped below. */
-    if (!emit_chord && check_clip)
+    if (check_clip)
     {
       float bx0 = hb_min (hb_min (x0, x1), hb_min (x2, x3));
       float bx1 = hb_max (hb_max (x0, x1), hb_max (x2, x3));
@@ -879,7 +908,8 @@ flatten_cubic_recursive (hb_raster_draw_t *draw,
       }
       else
       {
-	/* FreeType behavior: chord-trisection distance test. */
+	/* FreeType behavior: chord-trisection distance test.  As for
+	   the quadratic, a NaN distance reads as flat. */
 	const float flat_thresh = 0.5f;
 
 	float d10x = 2.f * x0 - 3.f * x1 + x3;
@@ -892,18 +922,26 @@ flatten_cubic_recursive (hb_raster_draw_t *draw,
 	if (d20x < 0) d20x = -d20x;
 	if (d20y < 0) d20y = -d20y;
 
-	is_flat = d10x <= flat_thresh &&
-		  d10y <= flat_thresh &&
-		  d20x <= flat_thresh &&
-		  d20y <= flat_thresh;
+	is_flat = !(d10x > flat_thresh ||
+		    d10y > flat_thresh ||
+		    d20x > flat_thresh ||
+		    d20y > flat_thresh);
       }
       emit_chord = is_flat;
     }
 
-    /* Charge one unit per subdivision; degrade to the chord when the
-       session work budget is spent. */
     if (!emit_chord)
     {
+      /* As for the quadratic: not flat by now ends the outline. */
+      if (unlikely (depth >= HB_RASTER_MAX_FLATTEN_DEPTH))
+      {
+	draw->edges_left = 0;
+	*work = work_left;
+	return;
+      }
+
+      /* Charge one unit per subdivision; degrade to the chord when the
+	 session work budget is spent. */
       if (unlikely (work_left <= 0))
 	emit_chord = true;
       else
@@ -935,7 +973,7 @@ flatten_cubic_recursive (hb_raster_draw_t *draw,
     float x123 = (x12 + x23) * 0.5f, y123 = (y12 + y23) * 0.5f;
     float xm   = (x012 + x123) * 0.5f, ym   = (y012 + y123) * 0.5f;
 
-    /* Depth is capped at 16, so stack capacity 16 is sufficient. */
+    /* Only nodes short of the depth cap are split, one pending per level. */
     stack[top++] = {xm, ym, x123, y123, x23, y23, x3, y3, depth + 1, check_clip};
     x3 = xm; y3 = ym;
     x2 = x012; y2 = y012;
@@ -1615,7 +1653,8 @@ sweep_row_to_alpha_wide (uint8_t *__restrict row_buf,
  *
  * Return value: (transfer full):
  * A rendered #hb_raster_image_t. Returns `NULL` on allocation/configuration
- * failure. If no geometry was accumulated, returns an empty image.
+ * failure, or if rasterizing the geometry would exceed the work budget.
+ * If no geometry was accumulated, returns an empty image.
  *
  * Since: 13.0.0
  **/
@@ -1658,10 +1697,21 @@ hb_raster_draw_render (hb_raster_draw_t *draw)
       int x1 = (int) (((int64_t) xmax + HB_RASTER_PIXEL_MASK) >> HB_RASTER_PIXEL_BITS);
       int y1 = (int) (((int64_t) ymax + HB_RASTER_PIXEL_MASK) >> HB_RASTER_PIXEL_BITS);
 
+      /* Paint masks only need the part visible on their destination.
+       * Clip before the dimension cap, so a large off-surface outline
+       * neither allocates a huge mask nor loses its visible portion. */
+      if (draw->has_clip_box)
+      {
+	x0 = hb_max (x0, hb_clamp_to<int> (floorf (draw->clip_x0)));
+	y0 = hb_max (y0, hb_clamp_to<int> (floorf (draw->clip_y0)));
+	x1 = hb_min (x1, hb_clamp_to<int> (ceilf (draw->clip_x1)));
+	y1 = hb_min (y1, hb_clamp_to<int> (ceilf (draw->clip_y1)));
+      }
+
       ext.x_origin = x0;
       ext.y_origin = y0;
-      ext.width    = (unsigned) hb_min (hb_max (0, x1 - x0), HB_RASTER_MAX_AUTO_DIMENSION);
-      ext.height   = (unsigned) hb_min (hb_max (0, y1 - y0), HB_RASTER_MAX_AUTO_DIMENSION);
+      ext.width    = (unsigned) hb_min (hb_max ((int64_t) 0, (int64_t) x1 - x0), (int64_t) HB_RASTER_MAX_AUTO_DIMENSION);
+      ext.height   = (unsigned) hb_min (hb_max ((int64_t) 0, (int64_t) y1 - y0), (int64_t) HB_RASTER_MAX_AUTO_DIMENSION);
       ext.stride   = 0; /* filled below */
     }
   }
@@ -1673,6 +1723,17 @@ hb_raster_draw_render (hb_raster_draw_t *draw)
   /* ── 3. Allocate or reuse image ─────────────────────────────────── */
   /* Reset one-shot state on every exit path. */
   HB_SCOPE_GUARD (hb_raster_draw_clear (draw));
+
+  /* The sweep walks every edge once per row it spans, a product that
+     neither the edge cap nor the dimension cap bounds: fail if over
+     the pixel budget.  An unlimited outline policy disables that too. */
+  if (unlikely (draw->edges.length && ext.width && ext.height &&
+		draw->budget != HB_BUDGET_UNLIMITED &&
+		hb_raster_draw_get_pixel_work (draw) >
+		hb_max ((int64_t) HB_BUDGET_RASTER_PIXELS,
+			(int64_t) HB_BUDGET_RASTER_DRAW_PASSES *
+			ext.width * ext.height)))
+    return nullptr;
 
   hb_unique_ptr_t<hb_raster_image_t> image;
   if (draw->recycled_image)
@@ -1699,25 +1760,27 @@ hb_raster_draw_render (hb_raster_draw_t *draw)
     hb_memset (draw->row_area.arrayZ,  0, ext.width * sizeof (int32_t));
     hb_memset (draw->row_cover.arrayZ, 0, ext.width * sizeof (int16_t));
 
-    /* Bucket edges by their starting pixel row.
-       Only grow the outer vector; clear inner vectors without freeing. */
-    unsigned old_buckets = draw->edge_buckets.length;
-    if (ext.height > old_buckets)
+    /* Prepend in reverse order so each row visits edges in outline order. */
+    if (unlikely (!draw->first_edge.resize_dirty (ext.height)))
+      return nullptr;
+    unsigned *first_edge = draw->first_edge.arrayZ;
+    hb_memset (first_edge, 0xFF, ext.height * sizeof (*first_edge));
+    for (unsigned i = draw->edges.length; i-- > 0;)
     {
-      if (unlikely (!draw->edge_buckets.resize (ext.height)))
-	return nullptr;
-    }
-    for (unsigned i = 0; i < hb_min (ext.height, old_buckets); i++)
-      draw->edge_buckets.arrayZ[i].clear ();
-    /* New buckets (if any) are already empty from resize's zero-init. */
-
-    for (unsigned i = 0; i < draw->edges.length; i++)
-    {
-      int row = (draw->edges.arrayZ[i].yL >> HB_RASTER_PIXEL_BITS) - ext.y_origin;
+      auto &e = draw->edges.arrayZ[i];
+      int64_t row = (int64_t) (e.yL >> HB_RASTER_PIXEL_BITS) - ext.y_origin;
       if (row < 0) row = 0;
-      if ((unsigned) row >= ext.height) continue;
-      draw->edge_buckets.arrayZ[row].push (i);
+      if (row >= ext.height) continue;
+      e.next = first_edge[row];
+      first_edge[row] = i;
     }
+
+    /* Edge pixel columns are fixed-point x >> HB_RASTER_PIXEL_BITS, so
+     * they fit in +/-2^(31-HB_RASTER_PIXEL_BITS).  Clamping the origin to
+     * that margin keeps (column - x_org) from overflowing in the sweep,
+     * without changing which side of the surface any column lands on. */
+    constexpr int x_org_margin = 1 << (31 - HB_RASTER_PIXEL_BITS);
+    int x_org = hb_clamp (ext.x_origin, INT32_MIN + x_org_margin, INT32_MAX - x_org_margin);
 
     /* Scanline loop with active edge list. */
     draw->active_edges.clear ();
@@ -1729,7 +1792,8 @@ hb_raster_draw_render (hb_raster_draw_t *draw)
       int32_t y_top = (int32_t) hb_clamp (y_top_64, (int64_t) INT32_MIN, (int64_t) INT32_MAX);
 
       /* Add new edges from this row's bucket. */
-      draw->active_edges.extend (draw->edge_buckets.arrayZ[row]);
+      for (unsigned i = first_edge[row]; i != UINT_MAX; i = draw->edges.arrayZ[i].next)
+	if (unlikely (!draw->active_edges.push_or_fail (i))) return nullptr;
 
       /* Process active edges and compact live ones in one linear pass. */
       unsigned x_min = ext.width, x_max = 0;
@@ -1754,10 +1818,10 @@ hb_raster_draw_render (hb_raster_draw_t *draw)
 
 	if (unlikely (use_wide))
 	  edge_sweep_row (draw->row_area_wide.arrayZ, draw->row_cover_wide.arrayZ,
-			  ext.width, ext.x_origin, y_top, e, x_min, x_max);
+			  ext.width, x_org, y_top, e, x_min, x_max);
 	else
 	  edge_sweep_row (draw->row_area.arrayZ, draw->row_cover.arrayZ,
-			  ext.width, ext.x_origin, y_top, e, x_min, x_max);
+			  ext.width, x_org, y_top, e, x_min, x_max);
 	draw->active_edges.arrayZ[write++] = edge_idx;
       }
       draw->active_edges.resize (write);

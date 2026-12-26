@@ -49,7 +49,7 @@
 
 #if defined (_AIX)
 #  include <sys/inttypes.h>
-#elif defined (_MSC_VER) && _MSC_VER < 1600
+#elif defined (_MSC_VER) && _MSC_VER < 1600 && !defined (__clang__)
 /* VS 2010 (_MSC_VER 1600) has stdint.h   */
 typedef __int8 int8_t;
 typedef unsigned __int8 uint8_t;
@@ -425,6 +425,7 @@ typedef void (*hb_destroy_func_t) (void *user_data);
  * @value: The value of the feature. 0 disables the feature, non-zero (usually
  * 1) enables the feature.  For features implemented as lookup type 3 (like
  * 'salt') the @value is a one based index into the alternates.
+ * OpenType layout treats values above 255 as zero.
  * @start: the cluster to start applying this feature setting (inclusive).
  * @end: the cluster to end applying this feature setting (exclusive).
  *

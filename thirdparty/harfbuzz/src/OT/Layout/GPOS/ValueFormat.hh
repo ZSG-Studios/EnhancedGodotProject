@@ -84,6 +84,28 @@ struct ValueFormat : HBUINT16
     return result;
   }
 
+  /* Most first-glyph pair values are simple horizontal kerning. */
+#ifndef HB_OPTIMIZE_SIZE
+  HB_ALWAYS_INLINE
+#endif
+  bool apply_pair_value (hb_ot_apply_context_t *c,
+                         const ValueBase *base,
+                         const Value *values,
+                         hb_glyph_position_t &glyph_pos) const
+  {
+    if ((unsigned) *this == xAdvance)
+    {
+      bool ret = false;
+#ifndef HB_NO_VERTICAL
+      if (likely (HB_DIRECTION_IS_HORIZONTAL (c->direction)))
+#endif
+        glyph_pos.x_advance = hb_saturate_add (glyph_pos.x_advance,
+            c->font->em_scale_x (get_short (values, &ret)));
+      return ret;
+    }
+    return apply_value (c, base, values, glyph_pos);
+  }
+
   bool apply_value (hb_ot_apply_context_t *c,
                     const ValueBase       *base,
                     const Value           *values,
@@ -236,25 +258,25 @@ struct ValueFormat : HBUINT16
 
     if (format & xPlaDevice)
     {
-      add_delta_to_value (x_placement, base, values, layout_variation_idx_delta_map);
+      add_delta_to_value (c, x_placement, base, values, layout_variation_idx_delta_map);
       copy_device (c, base, values++, layout_variation_idx_delta_map, new_format, xPlaDevice);
     }
 
     if (format & yPlaDevice)
     {
-      add_delta_to_value (y_placement, base, values, layout_variation_idx_delta_map);
+      add_delta_to_value (c, y_placement, base, values, layout_variation_idx_delta_map);
       copy_device (c, base, values++, layout_variation_idx_delta_map, new_format, yPlaDevice);
     }
 
     if (format & xAdvDevice)
     {
-      add_delta_to_value (x_adv, base, values, layout_variation_idx_delta_map);
+      add_delta_to_value (c, x_adv, base, values, layout_variation_idx_delta_map);
       copy_device (c, base, values++, layout_variation_idx_delta_map, new_format, xAdvDevice);
     }
 
     if (format & yAdvDevice)
     {
-      add_delta_to_value (y_adv, base, values, layout_variation_idx_delta_map);
+      add_delta_to_value (c, y_adv, base, values, layout_variation_idx_delta_map);
       copy_device (c, base, values++, layout_variation_idx_delta_map, new_format, yAdvDevice);
     }
   }
@@ -345,7 +367,8 @@ struct ValueFormat : HBUINT16
     return base + offset;
   }
 
-  void add_delta_to_value (HBINT16 *value,
+  void add_delta_to_value (hb_serialize_context_t *c,
+                           HBINT16 *value,
                            const ValueBase *base,
                            const Value *src_value,
                            const hb_hashmap_t<unsigned, hb_pair_t<unsigned, int>> *layout_variation_idx_delta_map) const
@@ -355,7 +378,8 @@ struct ValueFormat : HBUINT16
     hb_pair_t<unsigned, int> *varidx_delta;
     if (!layout_variation_idx_delta_map->has (varidx, &varidx_delta)) return;
 
-    *value += hb_second (*varidx_delta);
+    c->check_assign (*value, (int64_t) *value + hb_second (*varidx_delta),
+                     HB_SERIALIZE_ERROR_INT_OVERFLOW);
   }
 
   bool copy_device (hb_serialize_context_t *c,
@@ -418,6 +442,12 @@ struct ValueFormat : HBUINT16
     unsigned size = get_size ();
 
     if (!c->check_range (values, count, size)) return_trace (false);
+
+    /* Records of an empty ValueFormat take no bytes, so the range check
+     * neither bounds count nor charges for it, while later code (eg. the
+     * subsetter) still walks count records.  Manually modify the sanitizer
+     * max ops to take this into account. */
+    if (unlikely (!size && !c->check_ops (count))) return_trace (false);
 
     if (c->lazy_some_gpos)
       return_trace (true);

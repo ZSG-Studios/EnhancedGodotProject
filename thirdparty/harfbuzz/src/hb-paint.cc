@@ -261,10 +261,10 @@ HB_PAINT_FUNCS_IMPLEMENT_CALLBACKS
  *
  * The initial reference count of 1 should be released with hb_paint_funcs_destroy()
  * when you are done using the #hb_paint_funcs_t. This function never returns
- * `NULL`. If memory cannot be allocated, a special singleton #hb_paint_funcs_t
- * object will be returned.
+ * `NULL`.
  *
- * Returns value: (transfer full): the paint-functions structure
+ * Return value: (transfer full): The paint-functions structure, or
+ * hb_paint_funcs_get_empty() on allocation failure.
  *
  * Since: 7.0.0
  */
@@ -499,9 +499,10 @@ hb_paint_get_budget_remaining (hb_paint_funcs_t *funcs, void *paint_data)
  * hb_color_line_get_color_stops:
  * @color_line: a #hb_color_line_t object
  * @start: the index of the first color stop to return
- * @count: (inout) (optional): Input = the maximum number of feature tags to return;
- *     Output = the actual number of feature tags returned (may be zero)
- * @color_stops: (out) (array length=count) (optional): Array of #hb_color_stop_t to populate
+ * @count: (inout) (optional): Input = the maximum number of color stops to return;
+ *     Output = the actual number of color stops returned (may be zero)
+ * @color_stops: (out caller-allocates) (array length=count) (optional): Array of #hb_color_stop_t to populate.
+ *     May be `NULL` only if @count is `NULL` or zero.
  *
  * Fetches a list of color stops from the given color line object.
  *
@@ -519,6 +520,8 @@ hb_color_line_get_color_stops (hb_color_line_t *color_line,
                                unsigned int *count,
                                hb_color_stop_t *color_stops)
 {
+  if (count && !color_stops) *count = 0;
+
   return color_line->get_color_stops (color_line,
 				      color_line->data,
 				      start, count,
@@ -636,6 +639,8 @@ hb_paint_color_glyph (hb_paint_funcs_t *funcs, void *paint_data,
                       hb_codepoint_t glyph,
                       hb_font_t *font)
 {
+  /* A callback is owed a font.  Hand it the empty one for none. */
+  if (unlikely (!font)) font = hb_font_get_empty ();
   return funcs->color_glyph (paint_data, glyph, font);
 }
 
@@ -660,6 +665,8 @@ hb_paint_fill_glyph (hb_paint_funcs_t *funcs, void *paint_data,
                      hb_bool_t is_foreground,
                      hb_color_t color)
 {
+  /* A callback is owed a font.  Hand it the empty one for none. */
+  if (unlikely (!font)) font = hb_font_get_empty ();
   funcs->fill_glyph (paint_data, glyph, font, is_foreground, color);
 }
 
@@ -679,6 +686,8 @@ hb_paint_push_clip_glyph (hb_paint_funcs_t *funcs, void *paint_data,
                           hb_codepoint_t glyph,
                           hb_font_t *font)
 {
+  /* A callback is owed a font.  Hand it the empty one for none. */
+  if (unlikely (!font)) font = hb_font_get_empty ();
   funcs->push_clip_glyph (paint_data, glyph, font);
 }
 
@@ -825,6 +834,8 @@ hb_paint_image (hb_paint_funcs_t *funcs, void *paint_data,
                 float /*slant*/,
                 hb_glyph_extents_t *extents)
 {
+  /* A callback is owed a blob.  Hand it the empty one for none. */
+  if (unlikely (!image)) image = hb_blob_get_empty ();
   funcs->image (paint_data, image, width, height, format, 0.f, extents);
 }
 
@@ -994,7 +1005,9 @@ hb_paint_custom_palette_color (hb_paint_funcs_t *funcs, void *paint_data,
  * renderers.  P1' is the foot of P1 on the line through P0
  * perpendicular to (P2 - P0); the resulting axis is the
  * gradient's actual direction (perpendicular to the rotation
- * line).  Degenerate (P0 == P2) passes through unchanged.
+ * line).  Degenerate (P0 == P2) passes through unchanged.  If
+ * P1 is on the line through P0 and P2, P1' is P0: the gradient
+ * is along no line.
  *
  * Since: 14.2.0
  **/
@@ -1014,6 +1027,14 @@ hb_paint_reduce_linear_anchors (float x0, float y0,
     return;
   }
   float q1x = x1 - x0, q1y = y1 - y0;
+  /* P1 on the line through P0 and P2 has its foot at P0, which the
+   * arithmetic below only comes close to. */
+  if (q1x * q2y == q1y * q2x)
+  {
+    *xx0 = *xx1 = x0;
+    *yy0 = *yy1 = y0;
+    return;
+  }
   float k = (q2x * q1x + q2y * q1y) / s;
   *xx0 = x0;
   *yy0 = y0;
@@ -1049,10 +1070,7 @@ hb_paint_normalize_color_line (hb_color_stop_t *stops,
     return;
   }
 
-  hb_array_t<hb_color_stop_t> (stops, len)
-    .qsort ([] (const hb_color_stop_t &a, const hb_color_stop_t &b) {
-      return (a.offset > b.offset) - (a.offset < b.offset);
-    });
+  hb_color_stops_sort (stops, len);
 
   float mn = stops[0].offset, mx = stops[0].offset;
   for (unsigned i = 1; i < len; i++)
@@ -1068,6 +1086,33 @@ hb_paint_normalize_color_line (hb_color_stop_t *stops,
   *max = mx;
 }
 
+/* The color @t of the way from @c0 to @c1, the two interpolated with
+ * alpha multiplied into them, as COLR interpolates.  Where they differ
+ * in alpha that is not hb_color_lerp(): the more transparent a color
+ * is, the less of it there is to give. */
+static hb_color_t
+hb_color_lerp_premultiplied (hb_color_t c0, hb_color_t c1, float t)
+{
+  float a0 = hb_color_get_alpha (c0), a1 = hb_color_get_alpha (c1);
+  if (a0 == a1)
+    return hb_color_lerp (c0, c1, t);
+
+  float w0 = (1.f - t) * a0, w1 = t * a1;
+  float a = w0 + w1;
+  if (!(a > 0.f))
+    /* Transparent: the color that the other one fades out in. */
+    return (a0 > a1 ? c0 : c1) & ~(hb_color_t) 0xFF;
+
+  auto channel = [&] (unsigned shift) -> unsigned {
+    float v = (w0 * ((c0 >> shift) & 0xFF) + w1 * ((c1 >> shift) & 0xFF)) / a + 0.5f;
+    if (!(v > 0.f)) return 0;
+    if (v > 255.f) return 255;
+    return (unsigned) v;
+  };
+  return HB_COLOR (channel (24), channel (16), channel (8),
+		   a < 255.f ? (unsigned) (a + 0.5f) : 255);
+}
+
 /**
  * hb_paint_sweep_gradient_tiles:
  * @stops: (array length=n_stops) (inout): color stops (sorted, offsets in [0,1]).
@@ -1080,6 +1125,7 @@ hb_paint_normalize_color_line (hb_color_stop_t *stops,
  *
  * Iterates the full 0..2π sweep produced by a color-stop list,
  * invoking @emit_patch once per (start, end) angular segment.
+ * Segments are clipped to 0..2π, wherever the angles lie.
  * Handles #HB_PAINT_EXTEND_PAD, #HB_PAINT_EXTEND_REPEAT, and
  * #HB_PAINT_EXTEND_REFLECT.  Stops must be pre-sorted by
  * offset; use hb_paint_normalize_color_line() first if they
@@ -1098,14 +1144,31 @@ hb_paint_sweep_gradient_tiles (hb_color_stop_t                     *stops,
 {
   if (!n_stops) return;
 
+  /* Variation deltas can put the angles any distance outside the
+   * circle.  Emit only the part of each tile that is within 0..2π;
+   * callers do work proportional to the width of the tile. */
+  auto emit = [&] (float a0, hb_color_t c0, float a1, hb_color_t c1)
+  {
+    float t0 = hb_max (a0, 0.f);
+    float t1 = hb_min (a1, HB_2_PI);
+    if (t0 > t1) return;
+    hb_color_t d0 = c0, d1 = c1;
+    if (c0 != c1)
+    {
+      if (t0 != a0) d0 = hb_color_lerp_premultiplied (c0, c1, (t0 - a0) / (a1 - a0));
+      if (t1 != a1) d1 = hb_color_lerp_premultiplied (c0, c1, (t1 - a0) / (a1 - a0));
+    }
+    emit_patch (t0, d0, t1, d1, user_data);
+  };
+
   if (start_angle == end_angle)
   {
     if (extend == HB_PAINT_EXTEND_PAD)
     {
       if (start_angle > 0.f)
-	emit_patch (0.f, stops[0].color, start_angle, stops[0].color, user_data);
+	emit (0.f, stops[0].color, start_angle, stops[0].color);
       if (end_angle < HB_2_PI)
-	emit_patch (end_angle, stops[n_stops - 1].color, HB_2_PI, stops[n_stops - 1].color, user_data);
+	emit (end_angle, stops[n_stops - 1].color, HB_2_PI, stops[n_stops - 1].color);
     }
     return;
   }
@@ -1132,8 +1195,8 @@ hb_paint_sweep_gradient_tiles (hb_color_stop_t                     *stops,
 
   if (n_stops > 16)
   {
-    angles = (float *) hb_malloc (sizeof (float) * n_stops);
-    colors = (hb_color_t *) hb_malloc (sizeof (hb_color_t) * n_stops);
+    angles = (float *) hb_malloc2 (n_stops, sizeof (float));
+    colors = (hb_color_t *) hb_malloc2 (n_stops, sizeof (hb_color_t));
     if (!angles || !colors)
     {
       hb_free (angles);
@@ -1160,7 +1223,7 @@ hb_paint_sweep_gradient_tiles (hb_color_stop_t                     *stops,
 	if (pos > 0)
 	{
 	  float f = (0.f - angles[pos - 1]) / (angles[pos] - angles[pos - 1]);
-	  color0 = hb_color_lerp (colors[pos - 1], colors[pos], f);
+	  color0 = hb_color_lerp_premultiplied (colors[pos - 1], colors[pos], f);
 	}
 	break;
       }
@@ -1168,26 +1231,26 @@ hb_paint_sweep_gradient_tiles (hb_color_stop_t                     *stops,
     if (pos == n_stops)
     {
       color0 = colors[n_stops - 1];
-      emit_patch (0.f, color0, HB_2_PI, color0, user_data);
+      emit (0.f, color0, HB_2_PI, color0);
       goto done;
     }
-    emit_patch (0.f, color0, angles[pos], colors[pos], user_data);
+    emit (0.f, color0, angles[pos], colors[pos]);
     for (pos++; pos < n_stops; pos++)
     {
       if (angles[pos] <= HB_2_PI)
-	emit_patch (angles[pos - 1], colors[pos - 1], angles[pos], colors[pos], user_data);
+	emit (angles[pos - 1], colors[pos - 1], angles[pos], colors[pos]);
       else
       {
 	float f = (HB_2_PI - angles[pos - 1]) / (angles[pos] - angles[pos - 1]);
-	hb_color_t color1 = hb_color_lerp (colors[pos - 1], colors[pos], f);
-	emit_patch (angles[pos - 1], colors[pos - 1], HB_2_PI, color1, user_data);
+	hb_color_t color1 = hb_color_lerp_premultiplied (colors[pos - 1], colors[pos], f);
+	emit (angles[pos - 1], colors[pos - 1], HB_2_PI, color1);
 	break;
       }
     }
     if (pos == n_stops)
     {
       color0 = colors[n_stops - 1];
-      emit_patch (angles[n_stops - 1], color0, HB_2_PI, color0, user_data);
+      emit (angles[n_stops - 1], color0, HB_2_PI, color0);
       goto done;
     }
   }
@@ -1203,21 +1266,29 @@ hb_paint_sweep_gradient_tiles (hb_color_stop_t                     *stops,
     {
       /* The pattern repeats faster than the tile resolution; tiling
        * it would cost unbounded work for sub-visual detail.  Fill
-       * the whole circle with the period-average color instead. */
+       * the whole circle with the period-average color instead,
+       * averaged as it is interpolated: with alpha multiplied in. */
       float r = 0.f, g = 0.f, b = 0.f, a = 0.f;
       for (unsigned i = 1; i < n_stops; i++)
       {
 	float w = (angles[i] - angles[i - 1]) / span * 0.5f;
-	r += w * (hb_color_get_red (colors[i - 1]) + hb_color_get_red (colors[i]));
-	g += w * (hb_color_get_green (colors[i - 1]) + hb_color_get_green (colors[i]));
-	b += w * (hb_color_get_blue (colors[i - 1]) + hb_color_get_blue (colors[i]));
-	a += w * (hb_color_get_alpha (colors[i - 1]) + hb_color_get_alpha (colors[i]));
+	float a0 = hb_color_get_alpha (colors[i - 1]), a1 = hb_color_get_alpha (colors[i]);
+	r += w * (hb_color_get_red (colors[i - 1]) * a0 + hb_color_get_red (colors[i]) * a1);
+	g += w * (hb_color_get_green (colors[i - 1]) * a0 + hb_color_get_green (colors[i]) * a1);
+	b += w * (hb_color_get_blue (colors[i - 1]) * a0 + hb_color_get_blue (colors[i]) * a1);
+	a += w * (a0 + a1);
+      }
+      if (a > 0.f)
+      {
+	r /= a;
+	g /= a;
+	b /= a;
       }
       hb_color_t avg = HB_COLOR (hb_clamp_to<uint8_t> ((double) b + 0.5),
 				 hb_clamp_to<uint8_t> ((double) g + 0.5),
 				 hb_clamp_to<uint8_t> ((double) r + 0.5),
 				 hb_clamp_to<uint8_t> ((double) a + 0.5));
-      emit_patch (0.f, avg, HB_2_PI, avg, user_data);
+      emit (0.f, avg, HB_2_PI, avg);
       goto done;
     }
 
@@ -1264,18 +1335,18 @@ hb_paint_sweep_gradient_tiles (hb_color_stop_t                     *stops,
 	if (a0_l < 0.f)
 	{
 	  float f = (0.f - a0_l) / (a1_l - a0_l);
-	  hb_color_t c = hb_color_lerp (col0, col1, f);
-	  emit_patch (0.f, c, a1_l, col1, user_data);
+	  hb_color_t c = hb_color_lerp_premultiplied (col0, col1, f);
+	  emit (0.f, c, a1_l, col1);
 	}
 	else if (a1_l >= HB_2_PI)
 	{
 	  float f = (HB_2_PI - a0_l) / (a1_l - a0_l);
-	  hb_color_t c = hb_color_lerp (col0, col1, f);
-	  emit_patch (a0_l, col0, HB_2_PI, c, user_data);
+	  hb_color_t c = hb_color_lerp_premultiplied (col0, col1, f);
+	  emit (a0_l, col0, HB_2_PI, c);
 	  goto done;
 	}
 	else
-	  emit_patch (a0_l, col0, a1_l, col1, user_data);
+	  emit (a0_l, col0, a1_l, col1);
       }
     }
   }

@@ -1,21 +1,8 @@
-diff --git a/thirdparty/harfbuzz/src/OT/Color/CBDT/CBDT.hh b/thirdparty/harfbuzz/src/OT/Color/CBDT/CBDT.hh
-index 261eb9ef5..eb68767a5 100644
---- a/thirdparty/harfbuzz/src/OT/Color/CBDT/CBDT.hh
-+++ b/thirdparty/harfbuzz/src/OT/Color/CBDT/CBDT.hh
-@@ -318,7 +318,7 @@ struct IndexSubtable
-     }
-   }
- 
--  bool get_extents (hb_glyph_extents_t *extents HB_UNUSED, bool scale HB_UNUSED) const
-+  bool get_extents (hb_glyph_extents_t * /*extents*/, bool /*scale*/) const
-   {
-     switch (u.header.indexFormat)
-     {
 diff --git a/thirdparty/harfbuzz/src/OT/Color/COLR/COLR.hh b/thirdparty/harfbuzz/src/OT/Color/COLR/COLR.hh
-index a1d958fcf..47fc5ceae 100644
+index 3aa39b6..ee49a5c 100644
 --- a/thirdparty/harfbuzz/src/OT/Color/COLR/COLR.hh
 +++ b/thirdparty/harfbuzz/src/OT/Color/COLR/COLR.hh
-@@ -724,7 +724,7 @@ struct PaintColrLayers
+@@ -768,7 +768,7 @@ struct PaintColrLayers
    HB_INTERNAL void closurev1 (hb_colrv1_closure_context_t* c) const;
  
    bool subset (hb_subset_context_t *c,
@@ -24,7 +11,7 @@ index a1d958fcf..47fc5ceae 100644
    {
      TRACE_SUBSET (this);
      auto *out = c->serializer->embed (this);
-@@ -1225,7 +1225,7 @@ struct PaintColrGlyph
+@@ -1279,7 +1279,7 @@ struct PaintColrGlyph
    HB_INTERNAL void closurev1 (hb_colrv1_closure_context_t* c) const;
  
    bool subset (hb_subset_context_t *c,
@@ -33,7 +20,7 @@ index a1d958fcf..47fc5ceae 100644
    {
      TRACE_SUBSET (this);
      auto *out = c->serializer->embed (this);
-@@ -1945,7 +1945,7 @@ struct ClipBoxFormat1
+@@ -1999,7 +1999,7 @@ struct ClipBoxFormat1
      return_trace (c->check_struct (this));
    }
  
@@ -43,10 +30,10 @@ index a1d958fcf..47fc5ceae 100644
      clip_box.xMin = xMin;
      clip_box.yMin = yMin;
 diff --git a/thirdparty/harfbuzz/src/OT/Color/svg/svg.hh b/thirdparty/harfbuzz/src/OT/Color/svg/svg.hh
-index e0096d5bf..78453e7ad 100644
+index 5de6458..e94ffb5 100644
 --- a/thirdparty/harfbuzz/src/OT/Color/svg/svg.hh
 +++ b/thirdparty/harfbuzz/src/OT/Color/svg/svg.hh
-@@ -230,7 +230,7 @@ struct SVG
+@@ -232,7 +232,7 @@ struct SVG
                              unsigned *start,
                              unsigned *end) const;
  
@@ -56,7 +43,7 @@ index e0096d5bf..78453e7ad 100644
        if (!has_data ())
          return false;
 diff --git a/thirdparty/harfbuzz/src/OT/Layout/GPOS/AnchorFormat1.hh b/thirdparty/harfbuzz/src/OT/Layout/GPOS/AnchorFormat1.hh
-index 738cc31bb..f26fc7b96 100644
+index 738cc31..f26fc7b 100644
 --- a/thirdparty/harfbuzz/src/OT/Layout/GPOS/AnchorFormat1.hh
 +++ b/thirdparty/harfbuzz/src/OT/Layout/GPOS/AnchorFormat1.hh
 @@ -20,7 +20,7 @@ struct AnchorFormat1
@@ -69,7 +56,7 @@ index 738cc31bb..f26fc7b96 100644
    {
      hb_font_t *font = c->font;
 diff --git a/thirdparty/harfbuzz/src/OT/Layout/GPOS/AnchorFormat3.hh b/thirdparty/harfbuzz/src/OT/Layout/GPOS/AnchorFormat3.hh
-index 1bf4b92b0..b0795e8e5 100644
+index de940a1..feb0174 100644
 --- a/thirdparty/harfbuzz/src/OT/Layout/GPOS/AnchorFormat3.hh
 +++ b/thirdparty/harfbuzz/src/OT/Layout/GPOS/AnchorFormat3.hh
 @@ -30,7 +30,7 @@ struct AnchorFormat3
@@ -82,10 +69,10 @@ index 1bf4b92b0..b0795e8e5 100644
    {
      hb_font_t *font = c->font;
 diff --git a/thirdparty/harfbuzz/src/OT/Layout/GPOS/GPOS.hh b/thirdparty/harfbuzz/src/OT/Layout/GPOS/GPOS.hh
-index 2ec4c0850..80dba4833 100644
+index d0293de..c361f8a 100644
 --- a/thirdparty/harfbuzz/src/OT/Layout/GPOS/GPOS.hh
 +++ b/thirdparty/harfbuzz/src/OT/Layout/GPOS/GPOS.hh
-@@ -147,7 +147,7 @@ propagate_attachment_offsets (hb_glyph_position_t *pos,
+@@ -156,7 +156,7 @@ propagate_attachment_offsets (hb_buffer_t *buffer,
  }
  
  void
@@ -94,7 +81,7 @@ index 2ec4c0850..80dba4833 100644
  {
    unsigned int count = buffer->len;
    for (unsigned int i = 0; i < count; i++)
-@@ -155,7 +155,7 @@ GPOS::position_start (hb_font_t *font HB_UNUSED, hb_buffer_t *buffer)
+@@ -164,7 +164,7 @@ GPOS::position_start (hb_font_t *font HB_UNUSED, hb_buffer_t *buffer)
  }
  
  void
@@ -104,10 +91,10 @@ index 2ec4c0850..80dba4833 100644
    //_hb_buffer_assert_gsubgpos_vars (buffer);
  }
 diff --git a/thirdparty/harfbuzz/src/OT/Var/VARC/VARC.cc b/thirdparty/harfbuzz/src/OT/Var/VARC/VARC.cc
-index 2b1928515..6c7995ec3 100644
+index 580c28c..82e89bd 100644
 --- a/thirdparty/harfbuzz/src/OT/Var/VARC/VARC.cc
 +++ b/thirdparty/harfbuzz/src/OT/Var/VARC/VARC.cc
-@@ -223,11 +223,11 @@ struct hb_transforming_pen_context_t
+@@ -260,11 +260,11 @@ struct hb_transforming_pen_context_t
  };
  
  static void
@@ -121,7 +108,7 @@ index 2b1928515..6c7995ec3 100644
  {
    hb_transforming_pen_context_t *c = (hb_transforming_pen_context_t *) data;
  
-@@ -237,11 +237,11 @@ hb_transforming_pen_move_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+@@ -274,11 +274,11 @@ hb_transforming_pen_move_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -135,7 +122,7 @@ index 2b1928515..6c7995ec3 100644
  {
    hb_transforming_pen_context_t *c = (hb_transforming_pen_context_t *) data;
  
-@@ -251,12 +251,12 @@ hb_transforming_pen_line_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+@@ -288,12 +288,12 @@ hb_transforming_pen_line_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -150,7 +137,7 @@ index 2b1928515..6c7995ec3 100644
  {
    hb_transforming_pen_context_t *c = (hb_transforming_pen_context_t *) data;
  
-@@ -267,13 +267,13 @@ hb_transforming_pen_quadratic_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+@@ -304,13 +304,13 @@ hb_transforming_pen_quadratic_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -166,7 +153,7 @@ index 2b1928515..6c7995ec3 100644
  {
    hb_transforming_pen_context_t *c = (hb_transforming_pen_context_t *) data;
  
-@@ -285,10 +285,10 @@ hb_transforming_pen_cubic_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+@@ -322,10 +322,10 @@ hb_transforming_pen_cubic_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -180,7 +167,7 @@ index 2b1928515..6c7995ec3 100644
    hb_transforming_pen_context_t *c = (hb_transforming_pen_context_t *) data;
  
 diff --git a/thirdparty/harfbuzz/src/OT/glyf/Glyph.hh b/thirdparty/harfbuzz/src/OT/glyf/Glyph.hh
-index 7d6948765..d1a9975dd 100644
+index 5c35b54..31c0661 100644
 --- a/thirdparty/harfbuzz/src/OT/glyf/Glyph.hh
 +++ b/thirdparty/harfbuzz/src/OT/glyf/Glyph.hh
 @@ -115,7 +115,7 @@ struct Glyph
@@ -192,7 +179,7 @@ index 7d6948765..d1a9975dd 100644
  #ifndef HB_NO_VERTICAL
        face->table.vmtx->get_leading_bearing_without_var_unscaled (gid, &tsb);
  #endif
-@@ -399,7 +399,7 @@ struct Glyph
+@@ -408,7 +408,7 @@ struct Glyph
        int lsb = 0;
        glyf_accelerator.hmtx->get_leading_bearing_without_var_unscaled (gid, &lsb);
        int h_delta = (int) header->xMin - lsb;
@@ -202,10 +189,10 @@ index 7d6948765..d1a9975dd 100644
        glyf_accelerator.vmtx->get_leading_bearing_without_var_unscaled (gid, &tsb);
  #endif
 diff --git a/thirdparty/harfbuzz/src/hb-aat-layout-common.hh b/thirdparty/harfbuzz/src/hb-aat-layout-common.hh
-index ef78c85c0..ef54f1aa3 100644
+index e2d920b..4e5f552 100644
 --- a/thirdparty/harfbuzz/src/hb-aat-layout-common.hh
 +++ b/thirdparty/harfbuzz/src/hb-aat-layout-common.hh
-@@ -1083,7 +1083,7 @@ struct ClassTable
+@@ -1218,7 +1218,7 @@ struct ClassTable
      return i >= classArray.len ? outOfRange : classArray.arrayZ[i];
    }
    unsigned int get_class (hb_codepoint_t glyph_id,
@@ -214,7 +201,7 @@ index ef78c85c0..ef54f1aa3 100644
  			  unsigned int outOfRange) const
    {
      return get_class (glyph_id, outOfRange);
-@@ -1205,22 +1205,22 @@ struct ExtendedTypes
+@@ -1340,22 +1340,22 @@ struct ExtendedTypes
  
    template <typename T>
    static unsigned int offsetToIndex (unsigned int offset,
@@ -244,10 +231,10 @@ index ef78c85c0..ef54f1aa3 100644
      return offset;
    }
 diff --git a/thirdparty/harfbuzz/src/hb-cairo-utils.cc b/thirdparty/harfbuzz/src/hb-cairo-utils.cc
-index 9e45f41d0..0a0330e96 100644
+index 6559403..d526f0d 100644
 --- a/thirdparty/harfbuzz/src/hb-cairo-utils.cc
 +++ b/thirdparty/harfbuzz/src/hb-cairo-utils.cc
-@@ -126,7 +126,7 @@ _hb_cairo_paint_glyph_image (hb_cairo_context_t *c,
+@@ -148,7 +148,7 @@ _hb_cairo_paint_glyph_image (hb_cairo_context_t *c,
  			     unsigned width,
  			     unsigned height,
  			     hb_tag_t format,
@@ -257,7 +244,7 @@ index 9e45f41d0..0a0330e96 100644
  {
    cairo_t *cr = c->cr;
 diff --git a/thirdparty/harfbuzz/src/hb-cairo.cc b/thirdparty/harfbuzz/src/hb-cairo.cc
-index e1579fdf4..70054a181 100644
+index 2e4bc33..ac5dd08 100644
 --- a/thirdparty/harfbuzz/src/hb-cairo.cc
 +++ b/thirdparty/harfbuzz/src/hb-cairo.cc
 @@ -48,11 +48,11 @@
@@ -273,9 +260,9 @@ index e1579fdf4..70054a181 100644
 -		  void *user_data HB_UNUSED)
 +		  void * /*user_data*/)
  {
-   hb_cairo_context_t *c = (hb_cairo_context_t *) draw_data;
-   if (unlikely (!c->spend (HB_BUDGET_1)))
-@@ -62,11 +62,11 @@ hb_cairo_move_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+   cairo_t *cr = (cairo_t *) draw_data;
+ 
+@@ -60,11 +60,11 @@ hb_cairo_move_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -288,9 +275,9 @@ index e1579fdf4..70054a181 100644
 -		  void *user_data HB_UNUSED)
 +		  void * /*user_data*/)
  {
-   hb_cairo_context_t *c = (hb_cairo_context_t *) draw_data;
-   if (unlikely (!c->spend (HB_BUDGET_1)))
-@@ -76,13 +76,13 @@ hb_cairo_line_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+   cairo_t *cr = (cairo_t *) draw_data;
+ 
+@@ -72,13 +72,13 @@ hb_cairo_line_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -305,9 +292,9 @@ index e1579fdf4..70054a181 100644
 -		   void *user_data HB_UNUSED)
 +		   void * /*user_data*/)
  {
-   hb_cairo_context_t *c = (hb_cairo_context_t *) draw_data;
-   if (unlikely (!c->spend (HB_BUDGET_1)))
-@@ -95,10 +95,10 @@ hb_cairo_cubic_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+   cairo_t *cr = (cairo_t *) draw_data;
+ 
+@@ -89,10 +89,10 @@ hb_cairo_cubic_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -319,43 +306,10 @@ index e1579fdf4..70054a181 100644
 +		     hb_draw_state_t * /*st*/,
 +		     void * /*user_data*/)
  {
-   hb_cairo_context_t *c = (hb_cairo_context_t *) draw_data;
-   if (unlikely (!c->spend (HB_BUDGET_1)))
-@@ -108,26 +108,26 @@ hb_cairo_close_path (hb_draw_funcs_t *dfuncs HB_UNUSED,
- }
+   cairo_t *cr = (cairo_t *) draw_data;
  
- static hb_bool_t
--hb_cairo_draw_set_budget (hb_draw_funcs_t *dfuncs HB_UNUSED,
-+hb_cairo_draw_set_budget (hb_draw_funcs_t * /*dfuncs*/,
- 			  void *draw_data,
- 			  int64_t budget,
--			  void *user_data HB_UNUSED)
-+			  void * /*user_data*/)
- {
-   return ((hb_cairo_context_t *) draw_data)->set_budget (budget);
+@@ -154,12 +154,12 @@ hb_cairo_matrix_has_inverse (const cairo_matrix_t *m)
  }
- 
- static int64_t
--hb_cairo_draw_get_budget (hb_draw_funcs_t *dfuncs HB_UNUSED,
-+hb_cairo_draw_get_budget (hb_draw_funcs_t * /*dfuncs*/,
- 			  void *draw_data,
--			  void *user_data HB_UNUSED)
-+			  void * /*user_data*/)
- {
-   return ((hb_cairo_context_t *) draw_data)->get_budget ();
- }
- 
- static int64_t *
--hb_cairo_draw_get_budget_remaining (hb_draw_funcs_t *dfuncs HB_UNUSED,
-+hb_cairo_draw_get_budget_remaining (hb_draw_funcs_t * /*dfuncs*/,
- 				    void *draw_data,
--				    void *user_data HB_UNUSED)
-+				    void * /*user_data*/)
- {
-   return ((hb_cairo_context_t *) draw_data)->get_budget_remaining ();
- }
-@@ -172,12 +172,12 @@ hb_cairo_draw_get_funcs ()
- #ifdef HAVE_CAIRO_USER_FONT_FACE_SET_RENDER_COLOR_GLYPH_FUNC
  
  static void
 -hb_cairo_push_transform (hb_paint_funcs_t *pfuncs HB_UNUSED,
@@ -369,7 +323,7 @@ index e1579fdf4..70054a181 100644
  {
    hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
    cairo_t *cr = c->cr;
-@@ -192,9 +192,9 @@ hb_cairo_push_transform (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -191,9 +191,9 @@ hb_cairo_push_transform (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -381,7 +335,7 @@ index e1579fdf4..70054a181 100644
  {
    hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
    cairo_t *cr = c->cr;
-@@ -203,13 +203,13 @@ hb_cairo_pop_transform (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -202,13 +202,13 @@ hb_cairo_pop_transform (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -397,21 +351,21 @@ index e1579fdf4..70054a181 100644
  {
    hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
    cairo_t *cr = c->cr;
-@@ -226,11 +226,11 @@ hb_cairo_fill_glyph (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -225,11 +225,11 @@ hb_cairo_fill_glyph (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static hb_bool_t
 -hb_cairo_paint_color_glyph (hb_paint_funcs_t *pfuncs HB_UNUSED,
 +hb_cairo_paint_color_glyph (hb_paint_funcs_t * /*pfuncs*/,
- 			    void *paint_data,
- 			    hb_codepoint_t glyph,
- 			    hb_font_t *font,
+ 			    void *paint_data HB_UNUSED,
+ 			    hb_codepoint_t glyph HB_UNUSED,
+ 			    hb_font_t *font HB_UNUSED,
 -			    void *user_data HB_UNUSED)
 +			    void * /*user_data*/)
  {
-   hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
-   cairo_t *cr = c->cr;
-@@ -255,11 +255,11 @@ hb_cairo_paint_color_glyph (hb_paint_funcs_t *pfuncs HB_UNUSED,
+   /* Showing the nested glyph through cairo_show_glyphs() would re-enter
+    * hb_font_paint_glyph() on a scaled font of its own, with a fresh paint
+@@ -241,11 +241,11 @@ hb_cairo_paint_color_glyph (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -425,7 +379,7 @@ index e1579fdf4..70054a181 100644
  {
    hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
    cairo_t *cr = c->cr;
-@@ -274,10 +274,10 @@ hb_cairo_push_clip_glyph (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -260,10 +260,10 @@ hb_cairo_push_clip_glyph (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -438,7 +392,7 @@ index e1579fdf4..70054a181 100644
  {
    hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
    cairo_t *cr = c->cr;
-@@ -290,10 +290,10 @@ hb_cairo_push_clip_rectangle (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -277,10 +277,10 @@ hb_cairo_push_clip_rectangle (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static hb_draw_funcs_t *
@@ -451,7 +405,7 @@ index e1579fdf4..70054a181 100644
  {
    hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
    cairo_t *cr = c->cr;
-@@ -305,9 +305,9 @@ hb_cairo_push_clip_path_start (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -292,9 +292,9 @@ hb_cairo_push_clip_path_start (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -463,7 +417,7 @@ index e1579fdf4..70054a181 100644
  {
    hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
    cairo_t *cr = c->cr;
-@@ -317,9 +317,9 @@ hb_cairo_push_clip_path_end (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -304,9 +304,9 @@ hb_cairo_push_clip_path_end (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -475,7 +429,7 @@ index e1579fdf4..70054a181 100644
  {
    hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
    cairo_t *cr = c->cr;
-@@ -328,9 +328,9 @@ hb_cairo_pop_clip (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -315,9 +315,9 @@ hb_cairo_pop_clip (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -487,7 +441,7 @@ index e1579fdf4..70054a181 100644
  {
    hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
    cairo_t *cr = c->cr;
-@@ -340,10 +340,10 @@ hb_cairo_push_group (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -327,10 +327,10 @@ hb_cairo_push_group (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -500,7 +454,7 @@ index e1579fdf4..70054a181 100644
  {
    hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
    cairo_t *cr = c->cr;
-@@ -356,11 +356,11 @@ hb_cairo_pop_group (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -343,11 +343,11 @@ hb_cairo_pop_group (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -514,7 +468,7 @@ index e1579fdf4..70054a181 100644
  {
    hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
    cairo_t *cr = c->cr;
-@@ -370,7 +370,7 @@ hb_cairo_paint_color (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -357,7 +357,7 @@ hb_cairo_paint_color (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static hb_bool_t
@@ -523,7 +477,7 @@ index e1579fdf4..70054a181 100644
  		      void *paint_data,
  		      hb_blob_t *blob,
  		      unsigned width,
-@@ -378,7 +378,7 @@ hb_cairo_paint_image (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -365,7 +365,7 @@ hb_cairo_paint_image (hb_paint_funcs_t *pfuncs HB_UNUSED,
  		      hb_tag_t format,
  		      float slant,
  		      hb_glyph_extents_t *extents,
@@ -532,7 +486,7 @@ index e1579fdf4..70054a181 100644
  {
    hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
  
-@@ -386,13 +386,13 @@ hb_cairo_paint_image (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -373,13 +373,13 @@ hb_cairo_paint_image (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -548,7 +502,7 @@ index e1579fdf4..70054a181 100644
  {
    hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
  
-@@ -400,12 +400,12 @@ hb_cairo_paint_linear_gradient (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -387,12 +387,12 @@ hb_cairo_paint_linear_gradient (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -563,7 +517,7 @@ index e1579fdf4..70054a181 100644
  {
    hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
  
-@@ -413,12 +413,12 @@ hb_cairo_paint_radial_gradient (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -400,12 +400,12 @@ hb_cairo_paint_radial_gradient (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -578,7 +532,7 @@ index e1579fdf4..70054a181 100644
  {
    hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
  
-@@ -438,7 +438,7 @@ hb_cairo_paint_custom_palette_color (hb_paint_funcs_t *funcs,
+@@ -425,7 +425,7 @@ hb_cairo_paint_custom_palette_color (hb_paint_funcs_t *funcs,
                                       void *paint_data,
                                       unsigned int color_index,
                                       hb_color_t *color,
@@ -587,40 +541,7 @@ index e1579fdf4..70054a181 100644
  {
  #ifdef HAVE_CAIRO_FONT_OPTIONS_GET_CUSTOM_PALETTE_COLOR
    hb_cairo_context_t *c = (hb_cairo_context_t *) paint_data;
-@@ -489,26 +489,26 @@ hb_cairo_paint_custom_palette_color (hb_paint_funcs_t *funcs,
- }
- 
- static hb_bool_t
--hb_cairo_paint_set_budget (hb_paint_funcs_t *pfuncs HB_UNUSED,
-+hb_cairo_paint_set_budget (hb_paint_funcs_t * /*pfuncs*/,
- 			   void *paint_data,
- 			   int64_t budget,
--			   void *user_data HB_UNUSED)
-+			   void * /*user_data*/)
- {
-   return ((hb_cairo_context_t *) paint_data)->set_budget (budget);
- }
- 
- static int64_t
--hb_cairo_paint_get_budget (hb_paint_funcs_t *pfuncs HB_UNUSED,
-+hb_cairo_paint_get_budget (hb_paint_funcs_t * /*pfuncs*/,
- 			   void *paint_data,
--			   void *user_data HB_UNUSED)
-+			   void * /*user_data*/)
- {
-   return ((hb_cairo_context_t *) paint_data)->get_budget ();
- }
- 
- static int64_t *
--hb_cairo_paint_get_budget_remaining (hb_paint_funcs_t *pfuncs HB_UNUSED,
-+hb_cairo_paint_get_budget_remaining (hb_paint_funcs_t * /*pfuncs*/,
- 				     void *paint_data,
--				     void *user_data HB_UNUSED)
-+				     void * /*user_data*/)
- {
-   return ((hb_cairo_context_t *) paint_data)->get_budget_remaining ();
- }
-@@ -582,7 +582,7 @@ hb_cairo_budget_destroy (void *p)
+@@ -533,7 +533,7 @@ static void hb_cairo_font_destroy (void *p) { hb_font_destroy ((hb_font_t *) p);
  
  static cairo_status_t
  hb_cairo_init_scaled_font (cairo_scaled_font_t  *scaled_font,
@@ -630,7 +551,7 @@ index e1579fdf4..70054a181 100644
  {
    cairo_font_face_t *font_face = cairo_scaled_font_get_font_face (scaled_font);
 diff --git a/thirdparty/harfbuzz/src/hb-coretext-font.cc b/thirdparty/harfbuzz/src/hb-coretext-font.cc
-index 6c70688dd..9cea18753 100644
+index 0ab9611..6ee3acb 100644
 --- a/thirdparty/harfbuzz/src/hb-coretext-font.cc
 +++ b/thirdparty/harfbuzz/src/hb-coretext-font.cc
 @@ -47,10 +47,10 @@
@@ -776,10 +697,10 @@ index 6c70688dd..9cea18753 100644
    CTFontRef ct_font = (CTFontRef) (const void *) font->data.coretext;
  
 diff --git a/thirdparty/harfbuzz/src/hb-coretext.cc b/thirdparty/harfbuzz/src/hb-coretext.cc
-index 0f7c547fc..f0a7faa00 100644
+index fae172b..8556ecc 100644
 --- a/thirdparty/harfbuzz/src/hb-coretext.cc
 +++ b/thirdparty/harfbuzz/src/hb-coretext.cc
-@@ -52,7 +52,7 @@ release_table_data (void *user_data)
+@@ -54,7 +54,7 @@ release_table_data (void *user_data)
  }
  
  static hb_blob_t *
@@ -788,7 +709,7 @@ index 0f7c547fc..f0a7faa00 100644
  {
    CGFontRef cg_font = reinterpret_cast<CGFontRef> (user_data);
    if (unlikely (!cg_font))
-@@ -73,7 +73,7 @@ _hb_cg_reference_table (hb_face_t *face HB_UNUSED, hb_tag_t tag, void *user_data
+@@ -75,7 +75,7 @@ _hb_cg_reference_table (hb_face_t *face HB_UNUSED, hb_tag_t tag, void *user_data
  }
  
  static unsigned
@@ -798,7 +719,7 @@ index 0f7c547fc..f0a7faa00 100644
  		       unsigned int *table_count,
  		       hb_tag_t *table_tags,
 diff --git a/thirdparty/harfbuzz/src/hb-debug.hh b/thirdparty/harfbuzz/src/hb-debug.hh
-index 4cdcc3761..140f8bb7f 100644
+index 4cdcc37..140f8bb 100644
 --- a/thirdparty/harfbuzz/src/hb-debug.hh
 +++ b/thirdparty/harfbuzz/src/hb-debug.hh
 @@ -134,14 +134,14 @@ _hb_debug_msg_va (const char *what,
@@ -896,7 +817,7 @@ index 4cdcc3761..140f8bb7f 100644
  
  #define return_trace(RET) return trace.ret (RET, HB_FUNC, __LINE__)
 diff --git a/thirdparty/harfbuzz/src/hb-directwrite-font.cc b/thirdparty/harfbuzz/src/hb-directwrite-font.cc
-index 854fa9f4d..f0c72f3d4 100644
+index 32b8cf1..e3b7541 100644
 --- a/thirdparty/harfbuzz/src/hb-directwrite-font.cc
 +++ b/thirdparty/harfbuzz/src/hb-directwrite-font.cc
 @@ -56,13 +56,13 @@ hb_directwrite_scale_y (hb_font_t *font, int64_t value)
@@ -996,10 +917,10 @@ index 854fa9f4d..f0c72f3d4 100644
  				   hb_draw_funcs_t *draw_funcs, void *draw_data,
  				   void *user_data)
 diff --git a/thirdparty/harfbuzz/src/hb-directwrite.cc b/thirdparty/harfbuzz/src/hb-directwrite.cc
-index 9d2e22057..c46ed43c8 100644
+index f25fdf3..f092e16 100644
 --- a/thirdparty/harfbuzz/src/hb-directwrite.cc
 +++ b/thirdparty/harfbuzz/src/hb-directwrite.cc
-@@ -214,7 +214,7 @@ _hb_directwrite_get_file_blob (IDWriteFontFace *dw_face)
+@@ -220,7 +220,7 @@ _hb_directwrite_get_file_blob (IDWriteFontFace *dw_face)
  }
  
  static hb_blob_t *
@@ -1009,7 +930,7 @@ index 9d2e22057..c46ed43c8 100644
    IDWriteFontFace *dw_face = ((IDWriteFontFace *) user_data);
    const void *data;
 diff --git a/thirdparty/harfbuzz/src/hb-dispatch.hh b/thirdparty/harfbuzz/src/hb-dispatch.hh
-index 37ca68146..589d8f6aa 100644
+index 37ca681..589d8f6 100644
 --- a/thirdparty/harfbuzz/src/hb-dispatch.hh
 +++ b/thirdparty/harfbuzz/src/hb-dispatch.hh
 @@ -47,12 +47,12 @@ struct hb_dispatch_context_t
@@ -1028,7 +949,7 @@ index 37ca68146..589d8f6aa 100644
  };
  
 diff --git a/thirdparty/harfbuzz/src/hb-draw.cc b/thirdparty/harfbuzz/src/hb-draw.cc
-index 2a1239f52..97ff20f9b 100644
+index 3fba8c0..f182655 100644
 --- a/thirdparty/harfbuzz/src/hb-draw.cc
 +++ b/thirdparty/harfbuzz/src/hb-draw.cc
 @@ -47,23 +47,23 @@
@@ -1111,7 +1032,7 @@ index 2a1239f52..97ff20f9b 100644
  
  
  static bool
-@@ -807,11 +807,11 @@ hb_draw_circle (hb_draw_funcs_t *dfuncs, void *draw_data,
+@@ -806,11 +806,11 @@ hb_draw_circle (hb_draw_funcs_t *dfuncs, void *draw_data,
  
  
  static void
@@ -1125,7 +1046,7 @@ index 2a1239f52..97ff20f9b 100644
  {
    hb_extents_t<> *extents = (hb_extents_t<> *) data;
  
-@@ -819,11 +819,11 @@ hb_draw_extents_move_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+@@ -818,11 +818,11 @@ hb_draw_extents_move_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -1139,7 +1060,7 @@ index 2a1239f52..97ff20f9b 100644
  {
    hb_extents_t<> *extents = (hb_extents_t<> *) data;
  
-@@ -831,12 +831,12 @@ hb_draw_extents_line_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+@@ -830,12 +830,12 @@ hb_draw_extents_line_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -1154,7 +1075,7 @@ index 2a1239f52..97ff20f9b 100644
  {
    hb_extents_t<> *extents = (hb_extents_t<> *) data;
  
-@@ -845,13 +845,13 @@ hb_draw_extents_quadratic_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+@@ -844,13 +844,13 @@ hb_draw_extents_quadratic_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -1171,10 +1092,10 @@ index 2a1239f52..97ff20f9b 100644
    hb_extents_t<> *extents = (hb_extents_t<> *) data;
  
 diff --git a/thirdparty/harfbuzz/src/hb-face-builder.cc b/thirdparty/harfbuzz/src/hb-face-builder.cc
-index cb55e4b8f..a865fa571 100644
+index a70001c..3d0cac1 100644
 --- a/thirdparty/harfbuzz/src/hb-face-builder.cc
 +++ b/thirdparty/harfbuzz/src/hb-face-builder.cc
-@@ -143,7 +143,7 @@ _hb_face_builder_data_reference_blob (hb_face_builder_data_t *data)
+@@ -166,7 +166,7 @@ _hb_face_builder_data_reference_blob (hb_face_builder_data_t *data)
  }
  
  static hb_blob_t *
@@ -1183,7 +1104,7 @@ index cb55e4b8f..a865fa571 100644
  {
    hb_face_builder_data_t *data = (hb_face_builder_data_t *) user_data;
  
-@@ -154,7 +154,7 @@ _hb_face_builder_reference_table (hb_face_t *face HB_UNUSED, hb_tag_t tag, void
+@@ -177,7 +177,7 @@ _hb_face_builder_reference_table (hb_face_t *face HB_UNUSED, hb_tag_t tag, void
  }
  
  static unsigned
@@ -1193,10 +1114,10 @@ index cb55e4b8f..a865fa571 100644
  				 unsigned int *table_count,
  				 hb_tag_t *table_tags,
 diff --git a/thirdparty/harfbuzz/src/hb-face.cc b/thirdparty/harfbuzz/src/hb-face.cc
-index 933970c07..a0ccf1438 100644
+index 6e1d787..221868e 100644
 --- a/thirdparty/harfbuzz/src/hb-face.cc
 +++ b/thirdparty/harfbuzz/src/hb-face.cc
-@@ -182,7 +182,7 @@ _hb_face_for_data_closure_destroy (void *data)
+@@ -190,7 +190,7 @@ _hb_face_for_data_closure_destroy (void *data)
  }
  
  static hb_blob_t *
@@ -1205,7 +1126,7 @@ index 933970c07..a0ccf1438 100644
  {
    hb_face_for_data_closure_t *data = (hb_face_for_data_closure_t *) user_data;
  
-@@ -201,7 +201,7 @@ _hb_face_for_data_reference_table (hb_face_t *face HB_UNUSED, hb_tag_t tag, void
+@@ -205,7 +205,7 @@ _hb_face_for_data_reference_table (hb_face_t *face HB_UNUSED, hb_tag_t tag, void
  }
  
  static unsigned
@@ -1215,7 +1136,7 @@ index 933970c07..a0ccf1438 100644
  				  unsigned int *table_count,
  				  hb_tag_t *table_tags,
 diff --git a/thirdparty/harfbuzz/src/hb-fallback-shape.cc b/thirdparty/harfbuzz/src/hb-fallback-shape.cc
-index c54ad8764..c5fc53b03 100644
+index c54ad87..c5fc53b 100644
 --- a/thirdparty/harfbuzz/src/hb-fallback-shape.cc
 +++ b/thirdparty/harfbuzz/src/hb-fallback-shape.cc
 @@ -35,13 +35,13 @@
@@ -1266,7 +1187,7 @@ index c54ad8764..c5fc53b03 100644
    hb_codepoint_t space;
    bool has_space = (bool) font->get_nominal_glyph (' ', &space);
 diff --git a/thirdparty/harfbuzz/src/hb-font.cc b/thirdparty/harfbuzz/src/hb-font.cc
-index bc276a670..769a9beca 100644
+index 9e7bfa9..dbe1151 100644
 --- a/thirdparty/harfbuzz/src/hb-font.cc
 +++ b/thirdparty/harfbuzz/src/hb-font.cc
 @@ -88,10 +88,10 @@
@@ -1913,10 +1834,10 @@ index bc276a670..769a9beca 100644
    hb_font_draw_glyph_default_adaptor_t adaptor = {
      draw_funcs,
 diff --git a/thirdparty/harfbuzz/src/hb-ft.cc b/thirdparty/harfbuzz/src/hb-ft.cc
-index 5d6f036f6..c3948806c 100644
+index 8a5b261..3dc28ac 100644
 --- a/thirdparty/harfbuzz/src/hb-ft.cc
 +++ b/thirdparty/harfbuzz/src/hb-ft.cc
-@@ -410,7 +410,7 @@ hb_ft_get_nominal_glyph (hb_font_t *font,
+@@ -452,7 +452,7 @@ hb_ft_get_nominal_glyph (hb_font_t *font,
  			 void *font_data,
  			 hb_codepoint_t unicode,
  			 hb_codepoint_t *glyph,
@@ -1925,7 +1846,7 @@ index 5d6f036f6..c3948806c 100644
  {
    const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
    hb_lock_t lock (ft_font->lock);
-@@ -453,14 +453,14 @@ hb_ft_get_nominal_glyph (hb_font_t *font,
+@@ -495,14 +495,14 @@ hb_ft_get_nominal_glyph (hb_font_t *font,
  }
  
  static unsigned int
@@ -1942,7 +1863,7 @@ index 5d6f036f6..c3948806c 100644
  {
    const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
    hb_lock_t lock (ft_font->lock);
-@@ -479,12 +479,12 @@ hb_ft_get_nominal_glyphs (hb_font_t *font HB_UNUSED,
+@@ -521,12 +521,12 @@ hb_ft_get_nominal_glyphs (hb_font_t *font HB_UNUSED,
  
  
  static hb_bool_t
@@ -1957,7 +1878,7 @@ index 5d6f036f6..c3948806c 100644
  {
    const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
    hb_lock_t lock (ft_font->lock);
-@@ -504,7 +504,7 @@ hb_ft_get_glyph_h_advances (hb_font_t* font, void* font_data,
+@@ -546,7 +546,7 @@ hb_ft_get_glyph_h_advances (hb_font_t* font, void* font_data,
  			    unsigned glyph_stride,
  			    hb_position_t *first_advance,
  			    unsigned advance_stride,
@@ -1966,25 +1887,7 @@ index 5d6f036f6..c3948806c 100644
  {
    const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
    _hb_ft_hb_font_check_changed (font, ft_font);
-@@ -557,7 +557,7 @@ static hb_position_t
- hb_ft_get_glyph_v_advance (hb_font_t *font,
- 			   void *font_data,
- 			   hb_codepoint_t glyph,
--			   void *user_data HB_UNUSED)
-+			   void * /*user_data*/)
- {
-   const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
-   _hb_ft_hb_font_check_changed (font, ft_font);
-@@ -597,7 +597,7 @@ hb_ft_get_glyph_v_origin (hb_font_t *font,
- 			  hb_codepoint_t glyph,
- 			  hb_position_t *x,
- 			  hb_position_t *y,
--			  void *user_data HB_UNUSED)
-+			  void * /*user_data*/)
- {
-   const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
-   _hb_ft_hb_font_check_changed (font, ft_font);
-@@ -644,7 +644,7 @@ hb_ft_get_glyph_h_kerning (hb_font_t *font,
+@@ -748,7 +748,7 @@ hb_ft_get_glyph_h_kerning (hb_font_t *font,
  			   void *font_data,
  			   hb_codepoint_t left_glyph,
  			   hb_codepoint_t right_glyph,
@@ -1993,16 +1896,16 @@ index 5d6f036f6..c3948806c 100644
  {
    const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
    _hb_ft_hb_font_check_changed (font, ft_font);
-@@ -700,7 +700,7 @@ hb_ft_get_glyph_extents (hb_font_t *font,
+@@ -804,7 +804,7 @@ hb_ft_get_glyph_extents (hb_font_t *font,
  			 void *font_data,
  			 hb_codepoint_t glyph,
  			 hb_glyph_extents_t *extents,
 -			 void *user_data HB_UNUSED)
 +			 void * /*user_data*/)
  {
-   // FreeType doesn't return COLR glyph extents.
-   if (hb_ft_is_colr_glyph (font, font_data, glyph))
-@@ -754,13 +754,13 @@ hb_ft_get_glyph_extents (hb_font_t *font,
+   const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
+   _hb_ft_hb_font_check_changed (font, ft_font);
+@@ -859,13 +859,13 @@ hb_ft_get_glyph_extents (hb_font_t *font,
  }
  
  static hb_bool_t
@@ -2018,7 +1921,7 @@ index 5d6f036f6..c3948806c 100644
  {
    const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
    _hb_ft_hb_font_check_changed (font, ft_font);
-@@ -784,11 +784,11 @@ hb_ft_get_glyph_contour_point (hb_font_t *font HB_UNUSED,
+@@ -889,11 +889,11 @@ hb_ft_get_glyph_contour_point (hb_font_t *font HB_UNUSED,
  }
  
  static hb_bool_t
@@ -2032,7 +1935,7 @@ index 5d6f036f6..c3948806c 100644
  {
    const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
    hb_lock_t lock (ft_font->lock);
-@@ -808,11 +808,11 @@ hb_ft_get_glyph_name (hb_font_t *font HB_UNUSED,
+@@ -913,11 +913,11 @@ hb_ft_get_glyph_name (hb_font_t *font HB_UNUSED,
  }
  
  static hb_bool_t
@@ -2046,7 +1949,7 @@ index 5d6f036f6..c3948806c 100644
  {
    const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
    hb_lock_t lock (ft_font->lock);
-@@ -847,10 +847,10 @@ hb_ft_get_glyph_from_name (hb_font_t *font HB_UNUSED,
+@@ -956,10 +956,10 @@ hb_ft_get_glyph_from_name (hb_font_t *font HB_UNUSED,
  }
  
  static hb_bool_t
@@ -2059,7 +1962,7 @@ index 5d6f036f6..c3948806c 100644
  {
    const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
    _hb_ft_hb_font_check_changed (font, ft_font);
-@@ -944,7 +944,7 @@ hb_ft_draw_glyph_or_fail (hb_font_t *font,
+@@ -1053,7 +1053,7 @@ hb_ft_draw_glyph_or_fail (hb_font_t *font,
  			  void *font_data,
  			  hb_codepoint_t glyph,
  			  hb_draw_funcs_t *draw_funcs, void *draw_data,
@@ -2068,7 +1971,7 @@ index 5d6f036f6..c3948806c 100644
  {
    const hb_ft_font_t *ft_font = (const hb_ft_font_t *) font_data;
    _hb_ft_hb_font_check_changed (font, ft_font);
-@@ -1139,7 +1139,7 @@ _hb_ft_font_set_funcs (hb_font_t *font, FT_Face ft_face, bool unref,
+@@ -1264,7 +1264,7 @@ _hb_ft_font_set_funcs (hb_font_t *font, FT_Face ft_face, bool unref,
  
  
  static hb_blob_t *
@@ -2077,7 +1980,7 @@ index 5d6f036f6..c3948806c 100644
  {
    FT_Face ft_face = (FT_Face) user_data;
    FT_Byte *buffer;
-@@ -1172,7 +1172,7 @@ _hb_ft_reference_table (hb_face_t *face HB_UNUSED, hb_tag_t tag, void *user_data
+@@ -1297,7 +1297,7 @@ _hb_ft_reference_table (hb_face_t *face HB_UNUSED, hb_tag_t tag, void *user_data
  }
  
  static unsigned
@@ -2087,7 +1990,7 @@ index 5d6f036f6..c3948806c 100644
  		       unsigned int *table_count,
  		       hb_tag_t *table_tags,
 diff --git a/thirdparty/harfbuzz/src/hb-gdi.cc b/thirdparty/harfbuzz/src/hb-gdi.cc
-index e3b611cfb..88b0335a3 100644
+index 7bf181f..da3c549 100644
 --- a/thirdparty/harfbuzz/src/hb-gdi.cc
 +++ b/thirdparty/harfbuzz/src/hb-gdi.cc
 @@ -39,7 +39,7 @@
@@ -2100,7 +2003,7 @@ index e3b611cfb..88b0335a3 100644
    char *buffer = nullptr;
    DWORD length = 0;
 diff --git a/thirdparty/harfbuzz/src/hb-glib.cc b/thirdparty/harfbuzz/src/hb-glib.cc
-index a85cb365d..35afaf7f0 100644
+index af1205b..e151e46 100644
 --- a/thirdparty/harfbuzz/src/hb-glib.cc
 +++ b/thirdparty/harfbuzz/src/hb-glib.cc
 @@ -85,18 +85,18 @@ hb_glib_script_from_script (hb_script_t script)
@@ -2174,7 +2077,7 @@ index a85cb365d..35afaf7f0 100644
    return g_unichar_decompose (ab, a, b);
  }
 diff --git a/thirdparty/harfbuzz/src/hb-graphite2.cc b/thirdparty/harfbuzz/src/hb-graphite2.cc
-index 4991adb36..f13439c7a 100644
+index e7e8fe4..e96b4cf 100644
 --- a/thirdparty/harfbuzz/src/hb-graphite2.cc
 +++ b/thirdparty/harfbuzz/src/hb-graphite2.cc
 @@ -181,13 +181,13 @@ hb_graphite2_face_get_gr_face (hb_face_t *face)
@@ -2212,10 +2115,10 @@ index 4991adb36..f13439c7a 100644
  		     hb_buffer_t        *buffer,
  		     const hb_feature_t *features,
 diff --git a/thirdparty/harfbuzz/src/hb-icu.cc b/thirdparty/harfbuzz/src/hb-icu.cc
-index b4a7b8759..846e93abf 100644
+index d056b78..01aabf1 100644
 --- a/thirdparty/harfbuzz/src/hb-icu.cc
 +++ b/thirdparty/harfbuzz/src/hb-icu.cc
-@@ -103,18 +103,18 @@ hb_icu_script_from_script (hb_script_t script)
+@@ -105,18 +105,18 @@ hb_icu_script_from_script (hb_script_t script)
  
  
  static hb_unicode_combining_class_t
@@ -2238,7 +2141,7 @@ index b4a7b8759..846e93abf 100644
  {
    switch (u_getIntPropertyValue(unicode, UCHAR_GENERAL_CATEGORY))
    {
-@@ -163,17 +163,17 @@ hb_icu_unicode_general_category (hb_unicode_funcs_t *ufuncs HB_UNUSED,
+@@ -165,17 +165,17 @@ hb_icu_unicode_general_category (hb_unicode_funcs_t *ufuncs HB_UNUSED,
  }
  
  static hb_codepoint_t
@@ -2260,7 +2163,7 @@ index b4a7b8759..846e93abf 100644
  {
    UErrorCode status = U_ZERO_ERROR;
    UScriptCode scriptCode = uscript_getScript(unicode, &status);
-@@ -185,7 +185,7 @@ hb_icu_unicode_script (hb_unicode_funcs_t *ufuncs HB_UNUSED,
+@@ -187,7 +187,7 @@ hb_icu_unicode_script (hb_unicode_funcs_t *ufuncs HB_UNUSED,
  }
  
  static hb_bool_t
@@ -2269,7 +2172,7 @@ index b4a7b8759..846e93abf 100644
  			hb_codepoint_t      a,
  			hb_codepoint_t      b,
  			hb_codepoint_t     *ab,
-@@ -199,7 +199,7 @@ hb_icu_unicode_compose (hb_unicode_funcs_t *ufuncs HB_UNUSED,
+@@ -201,7 +201,7 @@ hb_icu_unicode_compose (hb_unicode_funcs_t *ufuncs HB_UNUSED,
  }
  
  static hb_bool_t
@@ -2279,7 +2182,7 @@ index b4a7b8759..846e93abf 100644
  			  hb_codepoint_t     *a,
  			  hb_codepoint_t     *b,
 diff --git a/thirdparty/harfbuzz/src/hb-iter.hh b/thirdparty/harfbuzz/src/hb-iter.hh
-index e45458075..f1971b922 100644
+index a78d577..a60b9a1 100644
 --- a/thirdparty/harfbuzz/src/hb-iter.hh
 +++ b/thirdparty/harfbuzz/src/hb-iter.hh
 @@ -113,10 +113,10 @@ struct hb_iter_t
@@ -2328,10 +2231,10 @@ index e45458075..f1971b922 100644
  
  /*
 diff --git a/thirdparty/harfbuzz/src/hb-ot-cmap-table.hh b/thirdparty/harfbuzz/src/hb-ot-cmap-table.hh
-index dbe194edf..5f9dc4e0e 100644
+index dea9a51..57dd86c 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-cmap-table.hh
 +++ b/thirdparty/harfbuzz/src/hb-ot-cmap-table.hh
-@@ -1041,7 +1041,7 @@ struct CmapSubtableFormat13 : CmapSubtableLongSegmented<CmapSubtableFormat13>
+@@ -1070,7 +1070,7 @@ struct CmapSubtableFormat13 : CmapSubtableLongSegmented<CmapSubtableFormat13>
    static constexpr int formatNumber = 13;
  
    static hb_codepoint_t group_get_glyph (const CmapSubtableLongGroup &group,
@@ -2341,7 +2244,7 @@ index dbe194edf..5f9dc4e0e 100644
  };
  
 diff --git a/thirdparty/harfbuzz/src/hb-ot-font.cc b/thirdparty/harfbuzz/src/hb-ot-font.cc
-index 349bbaf45..0d7feaabf 100644
+index 58a56ae..c7aee8e 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-font.cc
 +++ b/thirdparty/harfbuzz/src/hb-ot-font.cc
 @@ -336,11 +336,11 @@ _hb_ot_font_destroy (void *font_data)
@@ -2417,7 +2320,7 @@ index 349bbaf45..0d7feaabf 100644
  {
    const hb_ot_font_t *ot_font = (const hb_ot_font_t *) font_data;
    const hb_ot_face_t *ot_face = ot_font->ot_face;
-@@ -812,7 +812,7 @@ hb_ot_get_glyph_extents (hb_font_t *font,
+@@ -820,7 +820,7 @@ hb_ot_get_glyph_extents (hb_font_t *font,
  			 void *font_data,
  			 hb_codepoint_t glyph,
  			 hb_glyph_extents_t *extents,
@@ -2426,7 +2329,7 @@ index 349bbaf45..0d7feaabf 100644
  {
    const hb_ot_font_t *ot_font = (const hb_ot_font_t *) font_data;
    const hb_ot_face_t *ot_face = ot_font->ot_face;
-@@ -838,11 +838,11 @@ hb_ot_get_glyph_extents (hb_font_t *font,
+@@ -858,11 +858,11 @@ hb_ot_get_glyph_contour_point (hb_font_t *font,
  
  #ifndef HB_NO_OT_FONT_GLYPH_NAMES
  static hb_bool_t
@@ -2440,7 +2343,7 @@ index 349bbaf45..0d7feaabf 100644
  {
    const hb_ot_font_t *ot_font = (const hb_ot_font_t *) font_data;
    const hb_ot_face_t *ot_face = ot_font->ot_face;
-@@ -854,11 +854,11 @@ hb_ot_get_glyph_name (hb_font_t *font HB_UNUSED,
+@@ -874,11 +874,11 @@ hb_ot_get_glyph_name (hb_font_t *font HB_UNUSED,
    return false;
  }
  static hb_bool_t
@@ -2454,7 +2357,7 @@ index 349bbaf45..0d7feaabf 100644
  {
    const hb_ot_font_t *ot_font = (const hb_ot_font_t *) font_data;
    const hb_ot_face_t *ot_face = ot_font->ot_face;
-@@ -873,9 +873,9 @@ hb_ot_get_glyph_from_name (hb_font_t *font HB_UNUSED,
+@@ -893,9 +893,9 @@ hb_ot_get_glyph_from_name (hb_font_t *font HB_UNUSED,
  
  static hb_bool_t
  hb_ot_get_font_h_extents (hb_font_t *font,
@@ -2466,7 +2369,7 @@ index 349bbaf45..0d7feaabf 100644
  {
    return _hb_ot_metrics_get_position_common (font, HB_OT_METRICS_TAG_HORIZONTAL_ASCENDER, &metrics->ascender) &&
  	 _hb_ot_metrics_get_position_common (font, HB_OT_METRICS_TAG_HORIZONTAL_DESCENDER, &metrics->descender) &&
-@@ -885,9 +885,9 @@ hb_ot_get_font_h_extents (hb_font_t *font,
+@@ -905,9 +905,9 @@ hb_ot_get_font_h_extents (hb_font_t *font,
  #ifndef HB_NO_VERTICAL
  static hb_bool_t
  hb_ot_get_font_v_extents (hb_font_t *font,
@@ -2478,7 +2381,7 @@ index 349bbaf45..0d7feaabf 100644
  {
    return _hb_ot_metrics_get_position_common (font, HB_OT_METRICS_TAG_VERTICAL_ASCENDER, &metrics->ascender) &&
  	 _hb_ot_metrics_get_position_common (font, HB_OT_METRICS_TAG_VERTICAL_DESCENDER, &metrics->descender) &&
-@@ -898,7 +898,7 @@ hb_ot_get_font_v_extents (hb_font_t *font,
+@@ -918,7 +918,7 @@ hb_ot_get_font_v_extents (hb_font_t *font,
  #ifndef HB_NO_DRAW
  static hb_bool_t
  hb_ot_draw_glyph_or_fail (hb_font_t *font,
@@ -2488,10 +2391,10 @@ index 349bbaf45..0d7feaabf 100644
  			  hb_draw_funcs_t *draw_funcs, void *draw_data,
  			  void *user_data)
 diff --git a/thirdparty/harfbuzz/src/hb-ot-layout-common.hh b/thirdparty/harfbuzz/src/hb-ot-layout-common.hh
-index 885079771..8954d328b 100644
+index d3fd2f9..c31d39c 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-layout-common.hh
 +++ b/thirdparty/harfbuzz/src/hb-ot-layout-common.hh
-@@ -4400,7 +4400,7 @@ struct ConditionAxisRange
+@@ -4552,7 +4552,7 @@ struct ConditionAxisRange
  
    template <typename Instancer>
    bool evaluate (const int *coords, unsigned int coord_len,
@@ -2501,10 +2404,10 @@ index 885079771..8954d328b 100644
      int coord = axisIndex < coord_len ? coords[axisIndex] : 0;
      return filterRangeMinValue.to_int () <= coord && coord <= filterRangeMaxValue.to_int ();
 diff --git a/thirdparty/harfbuzz/src/hb-ot-layout-gsubgpos.hh b/thirdparty/harfbuzz/src/hb-ot-layout-gsubgpos.hh
-index 0205cd76d..e808f2672 100644
+index 52296ee..68ca5e4 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-layout-gsubgpos.hh
 +++ b/thirdparty/harfbuzz/src/hb-ot-layout-gsubgpos.hh
-@@ -1258,7 +1258,7 @@ struct hb_ot_apply_context_t :
+@@ -1463,7 +1463,7 @@ struct hb_ot_apply_context_t :
      return buffer->random_state;
    }
  
@@ -2513,7 +2416,7 @@ index 0205cd76d..e808f2672 100644
    {
      ((hb_ot_apply_context_t *) user_data)->buffer_changed ();
    }
-@@ -1404,7 +1404,7 @@ struct hb_accelerate_subtables_context_t :
+@@ -1613,7 +1613,7 @@ struct hb_accelerate_subtables_context_t :
  					     hb_set_digest_t *digest,
  					     hb_priority<1>) HB_RETURN (void, obj.collect_second_glyphs (digest) )
    template <typename T>
@@ -2522,7 +2425,7 @@ index 0205cd76d..e808f2672 100644
  					     hb_set_digest_t *digest,
  					     hb_priority<0>)
    { *digest = hb_set_digest_t::full (); }
-@@ -1440,7 +1440,7 @@ struct hb_accelerate_subtables_context_t :
+@@ -1649,7 +1649,7 @@ struct hb_accelerate_subtables_context_t :
  				  hb_priority<1>) HB_RETURN (bool, T::cache_func (c, op) )
    template <typename T=void>
    static inline bool cache_func_ (hb_ot_apply_context_t *c,
@@ -2531,7 +2434,7 @@ index 0205cd76d..e808f2672 100644
  				  hb_priority<0>) { return false; }
    template <typename Type>
    static inline bool cache_func_to (hb_ot_apply_context_t *c,
-@@ -1634,7 +1634,7 @@ struct ChainContextApplyFuncs
+@@ -1858,7 +1858,7 @@ struct ChainContextApplyFuncs
  };
  
  
@@ -2540,25 +2443,25 @@ index 0205cd76d..e808f2672 100644
  {
    return glyphs->has (value);
  }
-@@ -1652,7 +1652,7 @@ static inline bool intersects_class (const hb_set_t *glyphs, unsigned value, con
- 
-   return v;
+@@ -1868,7 +1868,7 @@ static inline bool intersects_class (const hb_set_t *glyphs HB_UNUSED, unsigned
+    * ClassDef::intersected_classes() of glyphs into the cache upfront, once. */
+   return reinterpret_cast<const hb_set_t *> (cache)->has (value);
  }
 -static inline bool intersects_coverage (const hb_set_t *glyphs, unsigned value, const void *data, void *cache HB_UNUSED)
 +static inline bool intersects_coverage (const hb_set_t *glyphs, unsigned value, const void *data, void * /*cache*/)
  {
    Offset32To<Coverage> coverage;
    coverage = value;
-@@ -1660,7 +1660,7 @@ static inline bool intersects_coverage (const hb_set_t *glyphs, unsigned value,
+@@ -1876,7 +1876,7 @@ static inline bool intersects_coverage (const hb_set_t *glyphs, unsigned value,
  }
  
  
--static inline void intersected_glyph (const hb_set_t *glyphs HB_UNUSED, const void *data, unsigned value, hb_set_t *intersected_glyphs, HB_UNUSED void *cache)
-+static inline void intersected_glyph (const hb_set_t * /*glyphs*/, const void *data, unsigned value, hb_set_t *intersected_glyphs, void * /*cache*/)
+-static inline void intersected_glyph (const hb_set_t *glyphs HB_UNUSED, const void *data HB_UNUSED, unsigned value, hb_set_t *intersected_glyphs, HB_UNUSED void *cache)
++static inline void intersected_glyph (const hb_set_t * /*glyphs*/, const void *data HB_UNUSED, unsigned value, hb_set_t *intersected_glyphs, void * /*cache*/)
  {
-   unsigned g = reinterpret_cast<const HBUINT16 *>(data)[value];
-   intersected_glyphs->add (g);
-@@ -1689,7 +1689,7 @@ static inline void intersected_class_glyphs (const hb_set_t *glyphs, const void
+   intersected_glyphs->add (value);
+ }
+@@ -1914,7 +1914,7 @@ static inline void intersected_class_glyphs (const hb_set_t *glyphs, const void
    map->set (value, std::move (v));
  }
  
@@ -2567,7 +2470,7 @@ index 0205cd76d..e808f2672 100644
  {
    Offset32To<Coverage> coverage;
    coverage = value;
-@@ -1710,7 +1710,7 @@ static inline bool array_is_subset_of (const hb_set_t *glyphs,
+@@ -1935,7 +1935,7 @@ static inline bool array_is_subset_of (const hb_set_t *glyphs,
  }
  
  
@@ -2576,7 +2479,7 @@ index 0205cd76d..e808f2672 100644
  {
    glyphs->add (value);
  }
-@@ -1788,7 +1788,7 @@ hb_depend_context_t::find_or_create_cached_context_set (const hb_set_t *set)
+@@ -2050,7 +2050,7 @@ hb_depend_context_t::find_or_create_cached_context_set (const hb_set_t *set)
    return index;
  }
  
@@ -2585,7 +2488,7 @@ index 0205cd76d..e808f2672 100644
  				  hb_set_t *glyphs,
  				  unsigned int count,
  				  glyph_data_t values,
-@@ -1800,11 +1800,11 @@ static inline void collect_array (hb_collect_glyphs_context_t *c HB_UNUSED,
+@@ -2062,11 +2062,11 @@ static inline void collect_array (hb_collect_glyphs_context_t *c HB_UNUSED,
  }
  
  
@@ -2599,7 +2502,7 @@ index 0205cd76d..e808f2672 100644
  {
    return info.codepoint == value;
  }
-@@ -3009,8 +3009,8 @@ static inline void context_collect_glyphs_lookup (hb_collect_glyphs_context_t *c
+@@ -3372,8 +3372,8 @@ static inline void context_collect_glyphs_lookup (hb_collect_glyphs_context_t *c
  static inline bool context_would_apply_lookup (hb_would_apply_context_t *c,
  					       unsigned int inputCount, /* Including the first glyph (not matched) */
  					       glyph_data_t input, /* Array of input values--start with second glyph */
@@ -2610,7 +2513,7 @@ index 0205cd76d..e808f2672 100644
  					       const ContextApplyLookupContext &lookup_context)
  {
    return would_match_input (c,
-@@ -4526,13 +4526,13 @@ static inline void chain_context_collect_glyphs_lookup (hb_collect_glyphs_contex
+@@ -4945,13 +4945,13 @@ static inline void chain_context_collect_glyphs_lookup (hb_collect_glyphs_contex
  
  static inline bool chain_context_would_apply_lookup (hb_would_apply_context_t *c,
  						     unsigned int backtrackCount,
@@ -2628,35 +2531,11 @@ index 0205cd76d..e808f2672 100644
  						     const ChainContextApplyLookupContext &lookup_context)
  {
    return (c->zero_context ? !backtrackCount && !lookaheadCount : true)
-diff --git a/thirdparty/harfbuzz/src/hb-ot-layout.cc b/thirdparty/harfbuzz/src/hb-ot-layout.cc
-index 879bff41a..af054cea3 100644
---- a/thirdparty/harfbuzz/src/hb-ot-layout.cc
-+++ b/thirdparty/harfbuzz/src/hb-ot-layout.cc
-@@ -411,7 +411,7 @@ hb_ot_layout_get_ligature_carets (hb_font_t      *font,
-  */
- 
- bool
--GSUB::is_blocklisted (hb_blob_t *blob HB_UNUSED,
-+GSUB::is_blocklisted (hb_blob_t * /*blob*/,
- 			  hb_face_t *face) const
- {
- #ifdef HB_NO_OT_LAYOUT_BLOCKLIST
-@@ -421,8 +421,8 @@ GSUB::is_blocklisted (hb_blob_t *blob HB_UNUSED,
- }
- 
- bool
--GPOS::is_blocklisted (hb_blob_t *blob HB_UNUSED,
--			  hb_face_t *face HB_UNUSED) const
-+GPOS::is_blocklisted (hb_blob_t * /*blob*/,
-+			  hb_face_t * /*face*/) const
- {
- #ifdef HB_NO_OT_LAYOUT_BLOCKLIST
-   return false;
 diff --git a/thirdparty/harfbuzz/src/hb-ot-layout.hh b/thirdparty/harfbuzz/src/hb-ot-layout.hh
-index 3a63f8d77..ee713461f 100644
+index 0089640..5373330 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-layout.hh
 +++ b/thirdparty/harfbuzz/src/hb-ot-layout.hh
-@@ -382,7 +382,7 @@ _hb_glyph_info_is_continuation (const hb_glyph_info_t *info)
+@@ -396,7 +396,7 @@ _hb_glyph_info_is_continuation (const hb_glyph_info_t *info)
  }
  
  static inline bool
@@ -2665,7 +2544,7 @@ index 3a63f8d77..ee713461f 100644
  			 const hb_glyph_info_t& b)
  { return _hb_glyph_info_is_continuation (&b); }
  
-@@ -606,8 +606,8 @@ _hb_glyph_info_clear_substituted (hb_glyph_info_t *info)
+@@ -611,8 +611,8 @@ _hb_glyph_info_clear_substituted (hb_glyph_info_t *info)
  }
  
  static inline bool
@@ -2677,10 +2556,10 @@ index 3a63f8d77..ee713461f 100644
  {
    hb_glyph_info_t *info = buffer->info;
 diff --git a/thirdparty/harfbuzz/src/hb-ot-math-table.hh b/thirdparty/harfbuzz/src/hb-ot-math-table.hh
-index fc6349a59..614ca063b 100644
+index 3cf0f43..76b753f 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-math-table.hh
 +++ b/thirdparty/harfbuzz/src/hb-ot-math-table.hh
-@@ -1155,7 +1155,7 @@ struct MathVariants
+@@ -1153,7 +1153,7 @@ struct MathVariants
    const MathGlyphConstruction &
    get_glyph_construction (hb_codepoint_t glyph,
  			  hb_direction_t direction,
@@ -2690,7 +2569,7 @@ index fc6349a59..614ca063b 100644
      bool vertical = HB_DIRECTION_IS_VERTICAL (direction);
      unsigned int count = vertical ? vertGlyphCount : horizGlyphCount;
 diff --git a/thirdparty/harfbuzz/src/hb-ot-shape-fallback.cc b/thirdparty/harfbuzz/src/hb-ot-shape-fallback.cc
-index acf55c76a..be674b645 100644
+index 158b579..bcace51 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-shape-fallback.cc
 +++ b/thirdparty/harfbuzz/src/hb-ot-shape-fallback.cc
 @@ -166,8 +166,8 @@ recategorize_combining_class (hb_codepoint_t u,
@@ -2723,7 +2602,7 @@ index acf55c76a..be674b645 100644
  			      hb_buffer_t  *buffer)
  {
 diff --git a/thirdparty/harfbuzz/src/hb-ot-shape-normalize.cc b/thirdparty/harfbuzz/src/hb-ot-shape-normalize.cc
-index 346b2b3b4..2fa62f2cb 100644
+index 50180ec..68cf775 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-shape-normalize.cc
 +++ b/thirdparty/harfbuzz/src/hb-ot-shape-normalize.cc
 @@ -203,7 +203,7 @@ decompose_current_character (const hb_ot_shape_normalize_context_t *c, bool shor
@@ -2736,7 +2615,7 @@ index 346b2b3b4..2fa62f2cb 100644
    /* Currently if there's a variation-selector we give-up on normalization, it's just too hard. */
    hb_buffer_t * const buffer = c->buffer;
 diff --git a/thirdparty/harfbuzz/src/hb-ot-shaper-arabic-fallback.hh b/thirdparty/harfbuzz/src/hb-ot-shaper-arabic-fallback.hh
-index 3f0263530..fba739a9f 100644
+index 1c6c39d..d3b7d02 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-shaper-arabic-fallback.hh
 +++ b/thirdparty/harfbuzz/src/hb-ot-shaper-arabic-fallback.hh
 @@ -51,7 +51,7 @@ static const hb_tag_t arabic_fallback_features[] =
@@ -2758,10 +2637,10 @@ index 3f0263530..fba739a9f 100644
  					    const T &ligature_table,
  					    unsigned lookup_flags)
 diff --git a/thirdparty/harfbuzz/src/hb-ot-shaper-arabic.cc b/thirdparty/harfbuzz/src/hb-ot-shaper-arabic.cc
-index 4b112d2f4..e1b50680c 100644
+index a7cf36c..6cccf02 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-shaper-arabic.cc
 +++ b/thirdparty/harfbuzz/src/hb-ot-shaper-arabic.cc
-@@ -407,7 +407,7 @@ setup_masks_arabic_plan (const arabic_shape_plan_t *arabic_plan,
+@@ -418,7 +418,7 @@ setup_masks_arabic_plan (const arabic_shape_plan_t *arabic_plan,
  static void
  setup_masks_arabic (const hb_ot_shape_plan_t *plan,
  		    hb_buffer_t              *buffer,
@@ -2770,7 +2649,7 @@ index 4b112d2f4..e1b50680c 100644
  {
    const arabic_shape_plan_t *arabic_plan = (const arabic_shape_plan_t *) plan->data;
    setup_masks_arabic_plan (arabic_plan, buffer, plan->props.script);
-@@ -454,7 +454,7 @@ retry:
+@@ -462,7 +462,7 @@ retry:
  
  static bool
  record_stch (const hb_ot_shape_plan_t *plan,
@@ -2779,7 +2658,7 @@ index 4b112d2f4..e1b50680c 100644
  	     hb_buffer_t *buffer)
  {
    const arabic_shape_plan_t *arabic_plan = (const arabic_shape_plan_t *) plan->data;
-@@ -479,7 +479,7 @@ record_stch (const hb_ot_shape_plan_t *plan,
+@@ -487,7 +487,7 @@ record_stch (const hb_ot_shape_plan_t *plan,
  }
  
  static void
@@ -2788,7 +2667,7 @@ index 4b112d2f4..e1b50680c 100644
  	    hb_buffer_t              *buffer,
  	    hb_font_t                *font)
  {
-@@ -718,7 +718,7 @@ info_is_mcm (const hb_glyph_info_t &info)
+@@ -734,7 +734,7 @@ info_is_mcm (const hb_glyph_info_t &info)
  }
  
  static void
@@ -2798,19 +2677,10 @@ index 4b112d2f4..e1b50680c 100644
  		      unsigned int              start,
  		      unsigned int              end)
 diff --git a/thirdparty/harfbuzz/src/hb-ot-shaper-hangul.cc b/thirdparty/harfbuzz/src/hb-ot-shaper-hangul.cc
-index 514b078bf..0b92427eb 100644
+index d289ca6..72cd947 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-shaper-hangul.cc
 +++ b/thirdparty/harfbuzz/src/hb-ot-shaper-hangul.cc
-@@ -141,7 +141,7 @@ is_zero_width_char (hb_font_t *font,
- }
- 
- static void
--preprocess_text_hangul (const hb_ot_shape_plan_t *plan HB_UNUSED,
-+preprocess_text_hangul (const hb_ot_shape_plan_t * /*plan*/,
- 			hb_buffer_t              *buffer,
- 			hb_font_t                *font)
- {
-@@ -407,7 +407,7 @@ preprocess_text_hangul (const hb_ot_shape_plan_t *plan HB_UNUSED,
+@@ -432,7 +432,7 @@ preprocess_text_hangul (const hb_ot_shape_plan_t *plan,
  static void
  setup_masks_hangul (const hb_ot_shape_plan_t *plan,
  		    hb_buffer_t              *buffer,
@@ -2820,7 +2690,7 @@ index 514b078bf..0b92427eb 100644
    const hangul_shape_plan_t *hangul_plan = (const hangul_shape_plan_t *) plan->data;
  
 diff --git a/thirdparty/harfbuzz/src/hb-ot-shaper-hebrew.cc b/thirdparty/harfbuzz/src/hb-ot-shaper-hebrew.cc
-index 7e5482a96..e6793af99 100644
+index 7e5482a..e6793af 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-shaper-hebrew.cc
 +++ b/thirdparty/harfbuzz/src/hb-ot-shaper-hebrew.cc
 @@ -163,7 +163,7 @@ compose_hebrew (const hb_ot_shape_normalize_context_t *c,
@@ -2833,10 +2703,10 @@ index 7e5482a96..e6793af99 100644
  		      unsigned int              start,
  		      unsigned int              end)
 diff --git a/thirdparty/harfbuzz/src/hb-ot-shaper-indic.cc b/thirdparty/harfbuzz/src/hb-ot-shaper-indic.cc
-index 744ed9599..b7097aad8 100644
+index 1853aeb..4c24757 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-shaper-indic.cc
 +++ b/thirdparty/harfbuzz/src/hb-ot-shaper-indic.cc
-@@ -389,9 +389,9 @@ consonant_position_from_face (const indic_shape_plan_t *indic_plan,
+@@ -402,9 +402,9 @@ consonant_position_from_face (const indic_shape_plan_t *indic_plan,
  }
  
  static void
@@ -2848,18 +2718,16 @@ index 744ed9599..b7097aad8 100644
  {
    HB_BUFFER_ALLOCATE_VAR (buffer, indic_category);
    HB_BUFFER_ALLOCATE_VAR (buffer, indic_position);
-@@ -406,8 +406,8 @@ setup_masks_indic (const hb_ot_shape_plan_t *plan HB_UNUSED,
- }
+@@ -420,7 +420,7 @@ setup_masks_indic (const hb_ot_shape_plan_t *plan HB_UNUSED,
  
  static bool
--setup_syllables_indic (const hb_ot_shape_plan_t *plan HB_UNUSED,
+ setup_syllables_indic (const hb_ot_shape_plan_t *plan,
 -		       hb_font_t *font HB_UNUSED,
-+setup_syllables_indic (const hb_ot_shape_plan_t * /*plan*/,
 +		       hb_font_t * /*font*/,
  		       hb_buffer_t *buffer)
  {
    HB_BUFFER_ALLOCATE_VAR (buffer, syllable);
-@@ -1437,7 +1437,7 @@ final_reordering_syllable_indic (const hb_ot_shape_plan_t *plan,
+@@ -1486,7 +1486,7 @@ final_reordering_syllable_indic (const hb_ot_shape_plan_t *plan,
  
  static bool
  final_reordering_indic (const hb_ot_shape_plan_t *plan,
@@ -2869,10 +2737,10 @@ index 744ed9599..b7097aad8 100644
  {
    unsigned int count = buffer->len;
 diff --git a/thirdparty/harfbuzz/src/hb-ot-shaper-khmer-machine.hh b/thirdparty/harfbuzz/src/hb-ot-shaper-khmer-machine.hh
-index 550a3e29d..d9aaf1d71 100644
+index b8754d9..a56d37a 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-shaper-khmer-machine.hh
 +++ b/thirdparty/harfbuzz/src/hb-ot-shaper-khmer-machine.hh
-@@ -290,7 +290,7 @@ static const int khmer_syllable_machine_en_main = 21;
+@@ -306,7 +306,7 @@ static const int khmer_syllable_machine_en_main = 21;
  inline void
  find_syllables_khmer (hb_buffer_t *buffer)
  {
@@ -2882,7 +2750,7 @@ index 550a3e29d..d9aaf1d71 100644
    hb_glyph_info_t *info = buffer->info;
    
 diff --git a/thirdparty/harfbuzz/src/hb-ot-shaper-khmer.cc b/thirdparty/harfbuzz/src/hb-ot-shaper-khmer.cc
-index eb3b585e8..1007b83a1 100644
+index 1aa2dad..5bae0e4 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-shaper-khmer.cc
 +++ b/thirdparty/harfbuzz/src/hb-ot-shaper-khmer.cc
 @@ -171,9 +171,9 @@ data_destroy_khmer (void *data)
@@ -2897,18 +2765,16 @@ index eb3b585e8..1007b83a1 100644
  {
    HB_BUFFER_ALLOCATE_VAR (buffer, khmer_category);
  
-@@ -187,8 +187,8 @@ setup_masks_khmer (const hb_ot_shape_plan_t *plan HB_UNUSED,
- }
+@@ -188,7 +188,7 @@ setup_masks_khmer (const hb_ot_shape_plan_t *plan HB_UNUSED,
  
  static bool
--setup_syllables_khmer (const hb_ot_shape_plan_t *plan HB_UNUSED,
+ setup_syllables_khmer (const hb_ot_shape_plan_t *plan,
 -		       hb_font_t *font HB_UNUSED,
-+setup_syllables_khmer (const hb_ot_shape_plan_t * /*plan*/,
 +		       hb_font_t * /*font*/,
  		       hb_buffer_t *buffer)
  {
    HB_BUFFER_ALLOCATE_VAR (buffer, syllable);
-@@ -204,7 +204,7 @@ setup_syllables_khmer (const hb_ot_shape_plan_t *plan HB_UNUSED,
+@@ -210,7 +210,7 @@ setup_syllables_khmer (const hb_ot_shape_plan_t *plan,
  
  static void
  reorder_consonant_syllable (const hb_ot_shape_plan_t *plan,
@@ -2918,7 +2784,7 @@ index eb3b585e8..1007b83a1 100644
  			    unsigned int start, unsigned int end)
  {
 diff --git a/thirdparty/harfbuzz/src/hb-ot-shaper-myanmar-machine.hh b/thirdparty/harfbuzz/src/hb-ot-shaper-myanmar-machine.hh
-index f89b44513..437278928 100644
+index f89b445..4372789 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-shaper-myanmar-machine.hh
 +++ b/thirdparty/harfbuzz/src/hb-ot-shaper-myanmar-machine.hh
 @@ -545,7 +545,7 @@ static const int myanmar_syllable_machine_en_main = 0;
@@ -2931,7 +2797,7 @@ index f89b44513..437278928 100644
    hb_glyph_info_t *info = buffer->info;
    
 diff --git a/thirdparty/harfbuzz/src/hb-ot-shaper-myanmar.cc b/thirdparty/harfbuzz/src/hb-ot-shaper-myanmar.cc
-index e9aba8729..69681620c 100644
+index 68d0076..3e0d0b2 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-shaper-myanmar.cc
 +++ b/thirdparty/harfbuzz/src/hb-ot-shaper-myanmar.cc
 @@ -135,9 +135,9 @@ collect_features_myanmar (hb_ot_shape_planner_t *plan)
@@ -2946,18 +2812,16 @@ index e9aba8729..69681620c 100644
  {
    HB_BUFFER_ALLOCATE_VAR (buffer, myanmar_category);
    HB_BUFFER_ALLOCATE_VAR (buffer, myanmar_position);
-@@ -151,8 +151,8 @@ setup_masks_myanmar (const hb_ot_shape_plan_t *plan HB_UNUSED,
- }
+@@ -152,7 +152,7 @@ setup_masks_myanmar (const hb_ot_shape_plan_t *plan HB_UNUSED,
  
  static bool
--setup_syllables_myanmar (const hb_ot_shape_plan_t *plan HB_UNUSED,
+ setup_syllables_myanmar (const hb_ot_shape_plan_t *plan,
 -			 hb_font_t *font HB_UNUSED,
-+setup_syllables_myanmar (const hb_ot_shape_plan_t * /*plan*/,
 +			 hb_font_t * /*font*/,
  			 hb_buffer_t *buffer)
  {
    HB_BUFFER_ALLOCATE_VAR (buffer, syllable);
-@@ -301,8 +301,8 @@ initial_reordering_consonant_syllable (hb_buffer_t *buffer,
+@@ -307,8 +307,8 @@ initial_reordering_consonant_syllable (hb_buffer_t *buffer,
  }
  
  static void
@@ -2969,7 +2833,7 @@ index e9aba8729..69681620c 100644
  			  unsigned int start, unsigned int end)
  {
 diff --git a/thirdparty/harfbuzz/src/hb-ot-shaper-thai.cc b/thirdparty/harfbuzz/src/hb-ot-shaper-thai.cc
-index 52566fe29..1a98834af 100644
+index f235d4d..3a761e7 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-shaper-thai.cc
 +++ b/thirdparty/harfbuzz/src/hb-ot-shaper-thai.cc
 @@ -218,7 +218,7 @@ static const struct thai_below_state_machine_edge_t {
@@ -2982,7 +2846,7 @@ index 52566fe29..1a98834af 100644
  		     hb_font_t                *font)
  {
 diff --git a/thirdparty/harfbuzz/src/hb-ot-shaper-use-machine.hh b/thirdparty/harfbuzz/src/hb-ot-shaper-use-machine.hh
-index 002d5e7cb..88121caf3 100644
+index 0fc4c51..cac89bb 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-shaper-use-machine.hh
 +++ b/thirdparty/harfbuzz/src/hb-ot-shaper-use-machine.hh
 @@ -926,7 +926,7 @@ find_syllables_use (hb_buffer_t *buffer)
@@ -2995,7 +2859,7 @@ index 002d5e7cb..88121caf3 100644
    
  #line 922 "hb-ot-shaper-use-machine.hh"
 diff --git a/thirdparty/harfbuzz/src/hb-ot-shaper-use.cc b/thirdparty/harfbuzz/src/hb-ot-shaper-use.cc
-index c35765af9..53d96d156 100644
+index c4f3149..ee326b9 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-shaper-use.cc
 +++ b/thirdparty/harfbuzz/src/hb-ot-shaper-use.cc
 @@ -188,7 +188,7 @@ data_destroy_use (void *data)
@@ -3007,7 +2871,7 @@ index c35765af9..53d96d156 100644
  {
    const use_shape_plan_t *use_plan = (const use_shape_plan_t *) plan->data;
  
-@@ -295,7 +295,7 @@ setup_topographical_masks (const hb_ot_shape_plan_t *plan,
+@@ -314,7 +314,7 @@ setup_topographical_masks (const hb_ot_shape_plan_t *plan,
  
  static bool
  setup_syllables_use (const hb_ot_shape_plan_t *plan,
@@ -3016,7 +2880,7 @@ index c35765af9..53d96d156 100644
  		     hb_buffer_t *buffer)
  {
    HB_BUFFER_ALLOCATE_VAR (buffer, syllable);
-@@ -309,7 +309,7 @@ setup_syllables_use (const hb_ot_shape_plan_t *plan,
+@@ -337,7 +337,7 @@ setup_syllables_use (const hb_ot_shape_plan_t *plan,
  
  static bool
  record_rphf_use (const hb_ot_shape_plan_t *plan,
@@ -3025,7 +2889,7 @@ index c35765af9..53d96d156 100644
  		 hb_buffer_t *buffer)
  {
    const use_shape_plan_t *use_plan = (const use_shape_plan_t *) plan->data;
-@@ -332,8 +332,8 @@ record_rphf_use (const hb_ot_shape_plan_t *plan,
+@@ -360,8 +360,8 @@ record_rphf_use (const hb_ot_shape_plan_t *plan,
  }
  
  static bool
@@ -3037,10 +2901,10 @@ index c35765af9..53d96d156 100644
  {
    hb_glyph_info_t *info = buffer->info;
 diff --git a/thirdparty/harfbuzz/src/hb-ot-shaper-vowel-constraints.cc b/thirdparty/harfbuzz/src/hb-ot-shaper-vowel-constraints.cc
-index b1f92288a..b1743108c 100644
+index 78f52d4..14ac7cb 100644
 --- a/thirdparty/harfbuzz/src/hb-ot-shaper-vowel-constraints.cc
 +++ b/thirdparty/harfbuzz/src/hb-ot-shaper-vowel-constraints.cc
-@@ -35,9 +35,9 @@ _output_with_dotted_circle (hb_buffer_t *buffer)
+@@ -60,9 +60,9 @@ _output_with_dotted_circle (hb_buffer_t *buffer)
  }
  
  void
@@ -3053,10 +2917,10 @@ index b1f92288a..b1743108c 100644
  #ifdef HB_NO_OT_SHAPER_VOWEL_CONSTRAINTS
    return;
 diff --git a/thirdparty/harfbuzz/src/hb-outline.cc b/thirdparty/harfbuzz/src/hb-outline.cc
-index b0b4f9d8d..7ad301814 100644
+index 46a6583..50a9f94 100644
 --- a/thirdparty/harfbuzz/src/hb-outline.cc
 +++ b/thirdparty/harfbuzz/src/hb-outline.cc
-@@ -234,11 +234,11 @@ void hb_outline_t::embolden (float x_strength, float y_strength,
+@@ -238,11 +238,11 @@ void hb_outline_t::embolden (float x_strength, float y_strength,
  }
  
  static void
@@ -3070,7 +2934,7 @@ index b0b4f9d8d..7ad301814 100644
  {
    hb_outline_t *c = (hb_outline_t *) data;
  
-@@ -246,11 +246,11 @@ hb_outline_recording_pen_move_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+@@ -250,11 +250,11 @@ hb_outline_recording_pen_move_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -3084,7 +2948,7 @@ index b0b4f9d8d..7ad301814 100644
  {
    hb_outline_t *c = (hb_outline_t *) data;
  
-@@ -258,12 +258,12 @@ hb_outline_recording_pen_line_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+@@ -262,12 +262,12 @@ hb_outline_recording_pen_line_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -3099,7 +2963,7 @@ index b0b4f9d8d..7ad301814 100644
  {
    hb_outline_t *c = (hb_outline_t *) data;
  
-@@ -272,13 +272,13 @@ hb_outline_recording_pen_quadratic_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+@@ -276,13 +276,13 @@ hb_outline_recording_pen_quadratic_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -3115,7 +2979,7 @@ index b0b4f9d8d..7ad301814 100644
  {
    hb_outline_t *c = (hb_outline_t *) data;
  
-@@ -288,10 +288,10 @@ hb_outline_recording_pen_cubic_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+@@ -292,10 +292,10 @@ hb_outline_recording_pen_cubic_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -3128,7 +2992,7 @@ index b0b4f9d8d..7ad301814 100644
  {
    hb_outline_t *c = (hb_outline_t *) data;
  
-@@ -299,9 +299,9 @@ hb_outline_recording_pen_close_path (hb_draw_funcs_t *dfuncs HB_UNUSED,
+@@ -303,9 +303,9 @@ hb_outline_recording_pen_close_path (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static int64_t *
@@ -3141,7 +3005,7 @@ index b0b4f9d8d..7ad301814 100644
    hb_outline_t *c = (hb_outline_t *) data;
  
 diff --git a/thirdparty/harfbuzz/src/hb-paint-bounded.cc b/thirdparty/harfbuzz/src/hb-paint-bounded.cc
-index ca1b61615..5b2e23277 100644
+index ca1b616..5b2e232 100644
 --- a/thirdparty/harfbuzz/src/hb-paint-bounded.cc
 +++ b/thirdparty/harfbuzz/src/hb-paint-bounded.cc
 @@ -38,11 +38,11 @@
@@ -3302,7 +3166,7 @@ index ca1b61615..5b2e23277 100644
    hb_paint_bounded_context_t *c = (hb_paint_bounded_context_t *) paint_data;
  
 diff --git a/thirdparty/harfbuzz/src/hb-paint-extents.cc b/thirdparty/harfbuzz/src/hb-paint-extents.cc
-index 274669ba1..526548e90 100644
+index 274669b..526548e 100644
 --- a/thirdparty/harfbuzz/src/hb-paint-extents.cc
 +++ b/thirdparty/harfbuzz/src/hb-paint-extents.cc
 @@ -40,12 +40,12 @@
@@ -3549,7 +3413,7 @@ index 274669ba1..526548e90 100644
    hb_paint_extents_context_t *c = (hb_paint_extents_context_t *) paint_data;
  
 diff --git a/thirdparty/harfbuzz/src/hb-paint.cc b/thirdparty/harfbuzz/src/hb-paint.cc
-index 0224a1c0f..158630abb 100644
+index c2cd77c..07d9e3e 100644
 --- a/thirdparty/harfbuzz/src/hb-paint.cc
 +++ b/thirdparty/harfbuzz/src/hb-paint.cc
 @@ -161,17 +161,17 @@ hb_paint_custom_palette_color_nil (hb_paint_funcs_t *funcs, void *paint_data,
@@ -3577,7 +3441,7 @@ index 0224a1c0f..158630abb 100644
  
  static bool
  _hb_paint_funcs_set_preamble (hb_paint_funcs_t  *funcs,
-@@ -822,7 +822,7 @@ hb_paint_image (hb_paint_funcs_t *funcs, void *paint_data,
+@@ -831,7 +831,7 @@ hb_paint_image (hb_paint_funcs_t *funcs, void *paint_data,
                  unsigned int width,
                  unsigned int height,
                  hb_tag_t format,
@@ -3585,12 +3449,12 @@ index 0224a1c0f..158630abb 100644
 +                float /*slant*/,
                  hb_glyph_extents_t *extents)
  {
-   funcs->image (paint_data, image, width, height, format, 0.f, extents);
+   /* A callback is owed a blob.  Hand it the empty one for none. */
 diff --git a/thirdparty/harfbuzz/src/hb-raster-draw.cc b/thirdparty/harfbuzz/src/hb-raster-draw.cc
-index 5134f7f83..c36f415cf 100644
+index 7eccb03..6f1784c 100644
 --- a/thirdparty/harfbuzz/src/hb-raster-draw.cc
 +++ b/thirdparty/harfbuzz/src/hb-raster-draw.cc
-@@ -1032,21 +1032,21 @@ flatten_cubic (hb_raster_draw_t *draw,
+@@ -1070,21 +1070,21 @@ flatten_cubic (hb_raster_draw_t *draw,
  /* Draw callback implementations */
  
  static void
@@ -3618,7 +3482,7 @@ index 5134f7f83..c36f415cf 100644
  {
    hb_raster_draw_t *draw = (hb_raster_draw_t *) draw_data;
    if (unlikely (draw->edges_left <= 0)) return;
-@@ -1058,12 +1058,12 @@ hb_raster_line_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+@@ -1096,12 +1096,12 @@ hb_raster_line_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -3633,7 +3497,7 @@ index 5134f7f83..c36f415cf 100644
  {
    hb_raster_draw_t *draw = (hb_raster_draw_t *) draw_data;
    if (unlikely (draw->edges_left <= 0)) return;
-@@ -1076,13 +1076,13 @@ hb_raster_quadratic_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+@@ -1114,13 +1114,13 @@ hb_raster_quadratic_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -3649,7 +3513,7 @@ index 5134f7f83..c36f415cf 100644
  {
    hb_raster_draw_t *draw = (hb_raster_draw_t *) draw_data;
    if (unlikely (draw->edges_left <= 0)) return;
-@@ -1096,10 +1096,10 @@ hb_raster_cubic_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
+@@ -1134,10 +1134,10 @@ hb_raster_cubic_to (hb_draw_funcs_t *dfuncs HB_UNUSED,
  }
  
  static void
@@ -3664,7 +3528,7 @@ index 5134f7f83..c36f415cf 100644
  {
    /* no-op: hb_draw_funcs_t already emits closing line_to before us */
  }
-@@ -1174,7 +1174,7 @@ free_static_raster_draw_funcs ()
+@@ -1212,7 +1212,7 @@ free_static_raster_draw_funcs ()
   * Since: 14.2.0
   **/
  hb_draw_funcs_t *
@@ -3674,7 +3538,7 @@ index 5134f7f83..c36f415cf 100644
    return static_raster_draw_funcs.get_unconst ();
  }
 diff --git a/thirdparty/harfbuzz/src/hb-raster-image.cc b/thirdparty/harfbuzz/src/hb-raster-image.cc
-index 5fc5afe3b..ee4834d0f 100644
+index e6691e7..5fba69d 100644
 --- a/thirdparty/harfbuzz/src/hb-raster-image.cc
 +++ b/thirdparty/harfbuzz/src/hb-raster-image.cc
 @@ -96,7 +96,7 @@ struct hb_raster_png_read_blob_t
@@ -3707,10 +3571,10 @@ index 5fc5afe3b..ee4834d0f 100644
  
  static void
 diff --git a/thirdparty/harfbuzz/src/hb-raster-paint.cc b/thirdparty/harfbuzz/src/hb-raster-paint.cc
-index 7e5c9ce7a..e9fd5f4ae 100644
+index 1818585..1452ac9 100644
 --- a/thirdparty/harfbuzz/src/hb-raster-paint.cc
 +++ b/thirdparty/harfbuzz/src/hb-raster-paint.cc
-@@ -165,12 +165,12 @@ ensure_initialized (hb_raster_paint_t *c)
+@@ -166,12 +166,12 @@ ensure_initialized (hb_raster_paint_t *c)
  }
  
  static void
@@ -3725,7 +3589,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
  
-@@ -182,9 +182,9 @@ hb_raster_paint_push_transform (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -183,9 +183,9 @@ hb_raster_paint_push_transform (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -3737,7 +3601,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
    if (c->transform_stack.length)
-@@ -192,11 +192,11 @@ hb_raster_paint_pop_transform (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -193,11 +193,11 @@ hb_raster_paint_pop_transform (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static hb_bool_t
@@ -3754,7 +3618,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    return false;
  }
-@@ -459,11 +459,11 @@ hb_raster_paint_emit_clip_glyph_mask (hb_raster_draw_t *rdr, void *user_data)
+@@ -454,11 +454,11 @@ hb_raster_paint_emit_clip_glyph_mask (hb_raster_draw_t *rdr, void *user_data)
  }
  
  static void
@@ -3768,7 +3632,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
    hb_raster_paint_glyph_clip_data_t data = {glyph, font};
-@@ -471,11 +471,11 @@ hb_raster_paint_push_clip_glyph (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -466,11 +466,11 @@ hb_raster_paint_push_clip_glyph (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -3782,7 +3646,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
  
-@@ -714,10 +714,10 @@ hb_raster_paint_push_clip_rectangle (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -704,10 +704,10 @@ hb_raster_paint_push_clip_rectangle (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static hb_draw_funcs_t *
@@ -3795,7 +3659,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
  
-@@ -745,9 +745,9 @@ hb_raster_paint_push_clip_path_start (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -735,9 +735,9 @@ hb_raster_paint_push_clip_path_start (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -3807,7 +3671,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
  
-@@ -769,9 +769,9 @@ hb_raster_paint_push_clip_path_end (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -759,9 +759,9 @@ hb_raster_paint_push_clip_path_end (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -3819,7 +3683,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
    if (!c->clip_stack.length) return;
-@@ -779,9 +779,9 @@ hb_raster_paint_pop_clip (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -769,9 +769,9 @@ hb_raster_paint_pop_clip (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -3831,7 +3695,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
  
-@@ -798,10 +798,10 @@ hb_raster_paint_push_group (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -801,10 +801,10 @@ hb_raster_paint_push_group (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -3844,7 +3708,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
  
-@@ -908,11 +908,11 @@ hb_raster_paint_solid (hb_raster_paint_t *c,
+@@ -922,11 +922,11 @@ hb_raster_paint_solid (hb_raster_paint_t *c,
  }
  
  static void
@@ -3859,7 +3723,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
  
-@@ -925,13 +925,13 @@ hb_raster_paint_color (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -939,13 +939,13 @@ hb_raster_paint_color (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -3876,7 +3740,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
  
-@@ -972,15 +972,15 @@ hb_raster_paint_fill_glyph (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -999,15 +999,15 @@ hb_raster_image_samples (float du, float dv)
  }
  
  static hb_bool_t
@@ -3895,7 +3759,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
  
-@@ -1273,13 +1273,13 @@ lookup_gradient_lut (const uint32_t *lut,
+@@ -1387,13 +1387,13 @@ lookup_gradient_lut (const uint32_t *lut,
   */
  
  static void
@@ -3911,7 +3775,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
  
-@@ -1425,12 +1425,12 @@ hb_raster_paint_linear_gradient (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -1580,12 +1580,12 @@ hb_raster_radial_gradient_t (float A, float B, float C,
  }
  
  static void
@@ -3926,7 +3790,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
  
-@@ -1702,13 +1702,13 @@ hb_raster_paint_radial_gradient (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -1789,13 +1789,13 @@ hb_raster_paint_radial_gradient (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static void
@@ -3942,7 +3806,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
  
-@@ -1852,11 +1852,11 @@ hb_raster_paint_sweep_gradient (hb_paint_funcs_t *pfuncs HB_UNUSED,
+@@ -1963,11 +1963,11 @@ hb_raster_paint_sweep_gradient (hb_paint_funcs_t *pfuncs HB_UNUSED,
  }
  
  static hb_bool_t
@@ -3956,7 +3820,7 @@ index 7e5c9ce7a..e9fd5f4ae 100644
  {
    hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
    if (likely (c->custom_palette && hb_map_has (c->custom_palette, color_index)))
-@@ -2440,7 +2440,7 @@ hb_raster_paint_set_custom_palette_color (hb_raster_paint_t *paint,
+@@ -2555,7 +2555,7 @@ hb_raster_paint_set_custom_palette_color (hb_raster_paint_t *paint,
   * Since: 14.2.0
   **/
  hb_paint_funcs_t *
@@ -3966,10 +3830,10 @@ index 7e5c9ce7a..e9fd5f4ae 100644
    return static_raster_paint_funcs.get_unconst ();
  }
 diff --git a/thirdparty/harfbuzz/src/hb-sanitize.hh b/thirdparty/harfbuzz/src/hb-sanitize.hh
-index 14cad2cec..f3de6451e 100644
+index e458863..f56ec91 100644
 --- a/thirdparty/harfbuzz/src/hb-sanitize.hh
 +++ b/thirdparty/harfbuzz/src/hb-sanitize.hh
-@@ -136,7 +136,7 @@ struct hb_sanitize_context_t :
+@@ -131,7 +131,7 @@ struct hb_sanitize_context_t :
  
    const char *get_name () { return "SANITIZE"; }
    template <typename T, typename F>
@@ -3979,10 +3843,10 @@ index 14cad2cec..f3de6451e 100644
      return format->sanitize (this) &&
  	   hb_barrier ();
 diff --git a/thirdparty/harfbuzz/src/hb-serialize.hh b/thirdparty/harfbuzz/src/hb-serialize.hh
-index 292d51a12..23625f113 100644
+index eff6ff8..d299b2d 100644
 --- a/thirdparty/harfbuzz/src/hb-serialize.hh
 +++ b/thirdparty/harfbuzz/src/hb-serialize.hh
-@@ -653,7 +653,7 @@ struct hb_serialize_context_t
+@@ -687,7 +687,7 @@ struct hb_serialize_context_t
  
    template <typename Type = void>
    __attribute__((returns_nonnull))
@@ -3992,10 +3856,10 @@ index 292d51a12..23625f113 100644
    template <typename Type>
    __attribute__((returns_nonnull))
 diff --git a/thirdparty/harfbuzz/src/hb-shape-plan.cc b/thirdparty/harfbuzz/src/hb-shape-plan.cc
-index 39bce39e1..7d5b9badf 100644
+index 034cb8c..13f31ab 100644
 --- a/thirdparty/harfbuzz/src/hb-shape-plan.cc
 +++ b/thirdparty/harfbuzz/src/hb-shape-plan.cc
-@@ -135,7 +135,7 @@ hb_shape_plan_key_t::init (bool                           copy,
+@@ -214,7 +214,7 @@ hb_shape_plan_key_t::init (bool                           copy,
    }
    else
    {
@@ -4005,11 +3869,11 @@ index 39bce39e1..7d5b9badf 100644
        if (false)
  	;
 diff --git a/thirdparty/harfbuzz/src/hb-subset-table.hh b/thirdparty/harfbuzz/src/hb-subset-table.hh
-index 0299854c4..9e4fa6c9d 100644
+index 80913e3..4b655e6 100644
 --- a/thirdparty/harfbuzz/src/hb-subset-table.hh
 +++ b/thirdparty/harfbuzz/src/hb-subset-table.hh
-@@ -71,7 +71,7 @@ _hb_subset_table_try (const TableType *table,
-   return _hb_subset_table_try (table, buf, c);
+@@ -75,7 +75,7 @@ _hb_subset_table_try (const TableType *table,
+   return _hb_subset_table_try (table, buf, c, std::forward<State> (state)...);
  }
  
 -static HB_UNUSED unsigned
@@ -4017,7 +3881,7 @@ index 0299854c4..9e4fa6c9d 100644
  _hb_subset_estimate_table_size (hb_subset_plan_t *plan,
  				unsigned table_len,
  				hb_tag_t table_tag)
-@@ -110,7 +110,7 @@ _hb_subset_estimate_table_size (hb_subset_plan_t *plan,
+@@ -114,7 +114,7 @@ _hb_subset_estimate_table_size (hb_subset_plan_t *plan,
  /*
   * Repack the serialization buffer if any offset overflows exist.
   */
@@ -4026,20 +3890,7 @@ index 0299854c4..9e4fa6c9d 100644
  _hb_subset_repack (hb_tag_t tag, const hb_serialize_context_t& c)
  {
    if (!c.offset_overflow ())
-@@ -129,10 +129,10 @@ _hb_subset_repack (hb_tag_t tag, const hb_serialize_context_t& c)
- }
- 
- template <typename T>
--static HB_UNUSED auto _hb_do_destroy (T &t, hb_priority<1>) HB_RETURN (void, t.destroy ())
-+HB_UNUSED static auto _hb_do_destroy (T &t, hb_priority<1>) HB_RETURN (void, t.destroy ())
- 
- template <typename T>
--static HB_UNUSED void _hb_do_destroy (T &t, hb_priority<0>) {}
-+HB_UNUSED static void _hb_do_destroy (T &t, hb_priority<0>) {}
- 
- template<typename TableType>
- static bool
-@@ -197,7 +197,7 @@ _hb_subset_table (hb_subset_plan_t *plan, hb_vector_t<char> &buf)
+@@ -205,7 +205,7 @@ _hb_subset_table (hb_subset_plan_t *plan, hb_vector_t<char> &buf)
    return result;
  }
  
@@ -4049,10 +3900,10 @@ index 0299854c4..9e4fa6c9d 100644
  {
    hb_blob_t *source_table = hb_face_reference_table (plan->source, tag);
 diff --git a/thirdparty/harfbuzz/src/hb-ucd.cc b/thirdparty/harfbuzz/src/hb-ucd.cc
-index 4c8b1ee5e..39f080386 100644
+index 1ab3156..5369df2 100644
 --- a/thirdparty/harfbuzz/src/hb-ucd.cc
 +++ b/thirdparty/harfbuzz/src/hb-ucd.cc
-@@ -21,33 +21,33 @@
+@@ -21,17 +21,17 @@
  #include "hb-ucd-table.hh"
  
  static hb_unicode_combining_class_t
@@ -4072,7 +3923,9 @@ index 4c8b1ee5e..39f080386 100644
 -			 void *user_data HB_UNUSED)
 +			 void * /*user_data*/)
  {
-   return (hb_unicode_general_category_t) _hb_ucd_gc (unicode);
+ #ifndef HB_OPTIMIZE_SIZE
+   if (unicode < ARRAY_LENGTH (_hb_ucd_ascii_gc))
+@@ -41,17 +41,17 @@ hb_ucd_general_category (hb_unicode_funcs_t *ufuncs HB_UNUSED,
  }
  
  static hb_codepoint_t
@@ -4094,7 +3947,7 @@ index 4c8b1ee5e..39f080386 100644
  {
    return _hb_ucd_sc_map[_hb_ucd_sc (unicode)];
  }
-@@ -125,9 +125,9 @@ _cmp_pair_11_7_14 (const void *_key, const void *_item)
+@@ -129,9 +129,9 @@ _cmp_pair_11_7_14 (const void *_key, const void *_item)
  }
  
  static hb_bool_t
@@ -4106,7 +3959,7 @@ index 4c8b1ee5e..39f080386 100644
  {
    // Hangul is handled algorithmically.
    if (_hb_ucd_compose_hangul (a, b, ab)) return true;
-@@ -168,9 +168,9 @@ hb_ucd_compose (hb_unicode_funcs_t *ufuncs HB_UNUSED,
+@@ -172,9 +172,9 @@ hb_ucd_compose (hb_unicode_funcs_t *ufuncs HB_UNUSED,
  }
  
  static hb_bool_t
@@ -4119,7 +3972,7 @@ index 4c8b1ee5e..39f080386 100644
    if (_hb_ucd_decompose_hangul (ab, a, b)) return true;
  
 diff --git a/thirdparty/harfbuzz/src/hb-unicode.cc b/thirdparty/harfbuzz/src/hb-unicode.cc
-index a157052fd..5ce457313 100644
+index da54ad7..c67881f 100644
 --- a/thirdparty/harfbuzz/src/hb-unicode.cc
 +++ b/thirdparty/harfbuzz/src/hb-unicode.cc
 @@ -58,63 +58,63 @@
@@ -4226,7 +4079,7 @@ index a157052fd..5ce457313 100644
    return 0;
  }
 diff --git a/thirdparty/harfbuzz/src/hb-utf.hh b/thirdparty/harfbuzz/src/hb-utf.hh
-index f32b7027b..58bf69741 100644
+index 8dd2093..58974c7 100644
 --- a/thirdparty/harfbuzz/src/hb-utf.hh
 +++ b/thirdparty/harfbuzz/src/hb-utf.hh
 @@ -296,7 +296,7 @@ struct hb_utf32_xe_t
@@ -4341,10 +4194,10 @@ index f32b7027b..58bf69741 100644
    {
      if (unlikely (unicode >= 0x0080u))
 diff --git a/thirdparty/harfbuzz/src/hb-vector-paint-pdf.cc b/thirdparty/harfbuzz/src/hb-vector-paint-pdf.cc
-index 439b93f53..d1a5b8393 100644
+index 8ea062e..98c0500 100644
 --- a/thirdparty/harfbuzz/src/hb-vector-paint-pdf.cc
 +++ b/thirdparty/harfbuzz/src/hb-vector-paint-pdf.cc
-@@ -712,7 +712,7 @@ hb_pdf_paint_image (hb_paint_funcs_t *,
+@@ -873,7 +873,7 @@ hb_pdf_paint_image (hb_paint_funcs_t *,
  		    unsigned width,
  		    unsigned height,
  		    hb_tag_t format,
@@ -4353,43 +4206,11 @@ index 439b93f53..d1a5b8393 100644
  		    hb_glyph_extents_t *extents,
  		    void *)
  {
-@@ -1029,7 +1029,7 @@ hb_pdf_paint_linear_gradient (hb_paint_funcs_t *,
- 			      hb_color_line_t *color_line,
- 			      float x0, float y0,
- 			      float x1, float y1,
--			      float x2 HB_UNUSED, float y2 HB_UNUSED,
-+			      float /*x2*/, float /*y2*/,
- 			      void *)
- {
-   auto *paint = (hb_vector_paint_t *) paint_data;
-@@ -1578,7 +1578,7 @@ hb_pdf_paint_push_group_for (hb_paint_funcs_t *,
- static void
- hb_pdf_paint_pop_group (hb_paint_funcs_t *,
- 			void *paint_data,
--			hb_paint_composite_mode_t mode HB_UNUSED,
-+			hb_paint_composite_mode_t /*mode*/,
- 			void *)
- {
-   auto *paint = (hb_vector_paint_t *) paint_data;
 diff --git a/thirdparty/harfbuzz/src/hb-vector-paint-svg.cc b/thirdparty/harfbuzz/src/hb-vector-paint-svg.cc
-index 07eecf62a..e85fe5df7 100644
+index a28af7d..cd61372 100644
 --- a/thirdparty/harfbuzz/src/hb-vector-paint-svg.cc
 +++ b/thirdparty/harfbuzz/src/hb-vector-paint-svg.cc
-@@ -289,11 +289,11 @@ static void hb_vector_paint_push_group (hb_paint_funcs_t *, void *, void *);
- static void hb_vector_paint_pop_group (hb_paint_funcs_t *, void *, hb_paint_composite_mode_t, void *);
- static hb_bool_t hb_vector_paint_color_glyph (hb_paint_funcs_t *, void *, hb_codepoint_t, hb_font_t *, void *);
- static hb_bool_t
--hb_vector_paint_custom_palette_color (hb_paint_funcs_t *pfuncs HB_UNUSED,
-+hb_vector_paint_custom_palette_color (hb_paint_funcs_t * /*pfuncs*/,
- 				      void *paint_data,
- 				      unsigned color_index,
- 				      hb_color_t *color,
--				      void *user_data HB_UNUSED)
-+				      void * /*user_data*/)
- {
-   hb_vector_paint_t *paint = (hb_vector_paint_t *) paint_data;
-   if (!color)
-@@ -632,7 +632,7 @@ hb_vector_paint_image (hb_paint_funcs_t *,
+@@ -655,7 +655,7 @@ hb_vector_paint_image (hb_paint_funcs_t *,
                         unsigned width,
                         unsigned height,
                         hb_tag_t format,
@@ -4399,10 +4220,10 @@ index 07eecf62a..e85fe5df7 100644
                         void *)
  {
 diff --git a/thirdparty/harfbuzz/src/hb.hh b/thirdparty/harfbuzz/src/hb.hh
-index de3167b9f..0283f85a0 100644
+index 1ece1e9..2e863a9 100644
 --- a/thirdparty/harfbuzz/src/hb.hh
 +++ b/thirdparty/harfbuzz/src/hb.hh
-@@ -255,9 +255,12 @@
+@@ -268,9 +268,12 @@
  #endif
  /* EGP: the standard C++17 attribute for every compiler. Upstream used GCC's
   * __attribute__((unused)) and, for MSVC, __pragma(warning(suppress: 4100 4101 4189)), which
@@ -4418,7 +4239,7 @@ index de3167b9f..0283f85a0 100644
  #define HB_UNUSED [[maybe_unused]]
  
  #ifndef HB_INTERNAL
-@@ -412,7 +415,7 @@
+@@ -425,7 +428,7 @@
  #ifndef HB_NO_ERRNO
  #  include <cerrno>
  #else

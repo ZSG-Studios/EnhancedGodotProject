@@ -303,8 +303,8 @@ struct SimpleGlyph
       unsigned flag = all_points.arrayZ[i].flag;
       flag &= FLAG_ON_CURVE | FLAG_OVERLAP_SIMPLE | FLAG_CUBIC;
 
-      int cur_x = static_cast<int> (roundf (all_points.arrayZ[i].x));
-      int cur_y = static_cast<int> (roundf (all_points.arrayZ[i].y));
+      int cur_x = hb_clamp_to<int16_t> (roundf (all_points.arrayZ[i].x));
+      int cur_y = hb_clamp_to<int16_t> (roundf (all_points.arrayZ[i].y));
       /* Glyph coordinate deltas are stored as int16 at most. */
       if (unlikely (cur_x - prev_x < INT16_MIN || cur_x - prev_x > INT16_MAX ||
 		    cur_y - prev_y < INT16_MIN || cur_y - prev_y > INT16_MAX))

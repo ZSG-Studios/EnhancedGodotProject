@@ -454,7 +454,7 @@ struct ResourceForkHeader
   {
     const OpenTypeFontFace &face = (this+map).get_face (idx, &(this+data));
     if (base_offset)
-      *base_offset = static_cast<unsigned> (reinterpret_cast<const char *> (&face) - reinterpret_cast<const char *> (this)); /* inside the blob */
+      *base_offset = &face == &Null (OpenTypeFontFace) ? 0 : static_cast<unsigned> (reinterpret_cast<const char *> (&face) - reinterpret_cast<const char *> (this));
     return face;
   }
 

@@ -26,8 +26,10 @@
 
 #include "hb.hh"
 
+#include "hb-geometry.hh"
 #include "hb-machinery.hh"
 #include "hb-vector-buf.hh"
+#include "hb-vector-internal.hh"
 
 /**
  * SECTION:hb-vector
@@ -61,6 +63,18 @@
  * hb_blob_t *svg = hb_vector_paint_render (paint);
  * ]|
  *
+ * The blend modes of #hb_paint_composite_mode_t are written as the
+ * blend modes that SVG and PDF have, and the Porter-Duff modes with
+ * masks. SVG output relies on CSS for both, so its viewer has to
+ * support `mix-blend-mode`, `isolation` and `mask-type`. Four modes
+ * add two layers together, which only the `plus-lighter` blend mode
+ * of SVG does: %HB_PAINT_COMPOSITE_MODE_SRC_ATOP,
+ * %HB_PAINT_COMPOSITE_MODE_DEST_ATOP, %HB_PAINT_COMPOSITE_MODE_XOR and
+ * %HB_PAINT_COMPOSITE_MODE_PLUS. In PDF output, and in an SVG viewer
+ * without `plus-lighter`, these four are approximations: the first
+ * three where partly transparent content overlaps, and
+ * %HB_PAINT_COMPOSITE_MODE_PLUS wherever content overlaps.
+ *
  * Both contexts accumulate multiple glyphs into a single document.
  * Call hb_vector_draw_render() / hb_vector_paint_render() to
  * retrieve the final blob.  Rendering clears all accumulated
@@ -73,6 +87,8 @@
  * overlapping regions will be composited separately rather than
  * painted as a single uniform layer.
  **/
+
+hb_user_data_key_t hb_vector_blob_meta_user_data_key = {};
 
 struct hb_vector_decimal_point_t
 {

@@ -17,7 +17,8 @@ subset_single_subst (hb_subset_context_t *c,
   const hb_map_t &glyph_map = *c->plan->glyph_map;
 
   hb_set_t intersection;
-  coverage.intersect_set (glyphset, intersection);
+  if (unlikely (!coverage.intersect_set (c, glyphset, intersection)))
+    return false;
 
   auto it =
   + hb_iter (intersection)
@@ -62,24 +63,49 @@ void single_subst_closure (hb_closure_context_t *c,
   if (pop >= mask)
     return;
 
+  if (!(d & mask))
+    return;
+
+  unsigned num_glyphs = c->face->get_num_glyphs ();
+  if (!num_glyphs)
+    return;
+
   hb_set_t intersection;
   coverage.intersect_set (c->parent_active_glyphs (), intersection);
+  if (intersection.is_empty ())
+    return;
 
-  /* In degenerate fuzzer-found fonts, but not real fonts,
-   * this table can keep adding new glyphs in each round of closure.
-   * Refuse to close-over, if it maps glyph range to overlapping range. */
   hb_codepoint_t min_before = intersection.get_min ();
   hb_codepoint_t max_before = intersection.get_max ();
   hb_codepoint_t min_after = (min_before + d) & mask;
   hb_codepoint_t max_after = (max_before + d) & mask;
   if (intersection.get_population () == max_before - min_before + 1 &&
-	((min_before <= min_after && min_after <= max_before) ||
-	 (min_before <= max_after && max_after <= max_before)))
-    return;
+      min_after <= max_after)
+  {
+    /* Contiguous range without wraparound maps to [min_after, max_after].
+     * Skip the overlap with [min_before, max_before] since those glyphs are
+     * already in parent_active_glyphs (). */
+    hb_codepoint_t start = min_after;
+    hb_codepoint_t end = max_after;
+    if (min_before <= min_after && min_after <= max_before)
+      start = max_before + 1;
+    else if (min_before <= max_after && max_after <= max_before)
+      end = min_before - 1;
 
+    end = hb_min (end, num_glyphs - 1);
+    if (start > end)
+      return;
+
+    if (unlikely (!c->spend_budget (HB_BUDGET_1, end - start + 1))) return;
+    for (hb_codepoint_t g = start; g <= end; g++)
+      c->add_output (g);
+    return;
+  }
+
+  if (unlikely (!c->spend_budget (HB_BUDGET_1, intersection.get_population ()))) return;
   + hb_iter (intersection)
   | hb_map ([d, mask] (hb_codepoint_t g) { return (g + d) & mask; })
-  | hb_sink (c->output)
+  | hb_apply ([c] (hb_codepoint_t g) { c->add_output (g); })
   ;
 }
 
@@ -115,14 +141,7 @@ struct SingleSubstFormat1_3
   {
     TRACE_SANITIZE (this);
     return_trace (c->check_struct (this) &&
-                  coverage.sanitize (c, this) &&
-                  /* The coverage  table may use a range to represent a set
-                   * of glyphs, which means a small number of bytes can
-                   * generate a large glyph set. Manually modify the
-                   * sanitizer max ops to take this into account.
-                   *
-                   * Note: This check *must* be right after coverage sanitize. */
-                  c->check_ops ((this + coverage).get_population () >> 1));
+                  coverage.sanitize (c, this));
   }
 
   hb_codepoint_t get_mask () const
@@ -164,11 +183,11 @@ struct SingleSubstFormat1_3
   {
     unsigned int index = (this+coverage).get_coverage (glyph_id);
     if (likely (index == NOT_COVERED))
-    {
-      if (alternate_count)
-        *alternate_count = 0;
-      return 0;
-    }
+      return 0; /* Leave the count for the next subtable. */
+
+    /* The substitute is the only alternate; nothing is past it. */
+    if (start_offset && alternate_count && alternate_glyphs)
+      *alternate_count = 0;
 
     if (alternate_count && *alternate_count && alternate_glyphs)
     {
@@ -192,7 +211,7 @@ struct SingleSubstFormat1_3
     hb_codepoint_t mask = get_mask ();
 
     + hb_iter (this+coverage)
-    | hb_map ([d, mask] (hb_codepoint_t g) { return hb_pair (g, (g + d) & mask); })
+    | hb_map ([d, mask] (hb_codepoint_t g) { return hb_codepoint_pair_t (g, (g + d) & mask); })
     | hb_apply ([&] (const hb_pair_t<hb_codepoint_t, hb_codepoint_t> &p) -> void
 		{ _hb_collect_glyph_alternates_add (p.first, p.second,
 						    alternate_count, alternate_glyphs); })

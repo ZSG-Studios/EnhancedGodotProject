@@ -41,6 +41,7 @@ template <typename ACC>
 static inline unsigned
 subset_get_fd (const ACC &acc, hb_codepoint_t glyph)
 {
+  if (!acc.fdSelect) return 0;
   return likely (glyph < acc.num_glyphs) ? acc.fdSelect->get_fd (glyph) : 0;
 }
 
@@ -94,35 +95,38 @@ struct str_encoder_t
   // Encode number for CharString
   void encode_num_cs (const number_t& n)
   {
-    if (n.in_int_range ())
-    {
+    if (n.in_int16_range ())
       encode_int (n.to_int ());
-    }
     else
     {
-      int32_t v = n.to_fixed ();
       encode_byte (OpCode_fixedcs);
-      encode_byte ((v >> 24) & 0xFF);
-      encode_byte ((v >> 16) & 0xFF);
-      encode_byte ((v >> 8) & 0xFF);
-      encode_byte (v & 0xFF);
+      encode_int32_payload (n.to_fixed ());
     }
+  }
+
+  void encode_int32_payload (int32_t v)
+  {
+    encode_byte ((v >> 24) & 0xFF);
+    encode_byte ((v >> 16) & 0xFF);
+    encode_byte ((v >> 8) & 0xFF);
+    encode_byte (v & 0xFF);
   }
 
   // Encode number for TopDict / Private
   void encode_num_tp (const number_t& n)
   {
-    if (n.in_int_range ())
-    {
-      // TODO longint
+    if (n.in_int16_range ())
       encode_int (n.to_int ());
+    else if (n.in_int32_range ())
+    {
+      encode_byte (OpCode_longintdict);
+      encode_int32_payload (n.to_int ());
     }
     else
     {
       // Sigh. BCD
       // https://learn.microsoft.com/en-us/typography/opentype/spec/cff2#table-5-nibble-definitions
       double v = n.to_real ();
-      encode_byte (OpCode_BCD);
 
       // Based on:
       // https://github.com/fonttools/fonttools/blob/0738c41dfbcbc213ab9263f486ef0cccc6eb5ce5/Lib/fontTools/misc/psCharStrings.py#L267-L316
@@ -139,8 +143,13 @@ struct str_encoder_t
       hb_locale_t clocale HB_UNUSED;
       hb_locale_t oldlocale HB_UNUSED;
       oldlocale = hb_uselocale (clocale = newlocale (LC_ALL_MASK, "C", NULL));
-      snprintf (buf, sizeof (buf), "%.8G", v);
+      int n_printed = snprintf (buf, sizeof (buf), "%.8G", v);
       (void) hb_uselocale (((void) freelocale (clocale), oldlocale));
+
+      /* Defensive: buf[16] exactly fits the widest %.8G output (15 chars
+       * + NUL); bail cleanly if snprintf ever errors or truncates. */
+      if (unlikely (n_printed < 0 || (size_t) n_printed >= sizeof (buf)))
+	return;
 
       char *s = buf;
       size_t len;
@@ -156,14 +165,18 @@ struct str_encoder_t
       }
       else if ((len = strlen (s)) > 3 && !strcmp (s + len - 3, "000"))
       {
-	unsigned exponent = static_cast<unsigned> (len - 3); /* len < sizeof (buf) */
-	char *s2 = s + exponent - 1;
-	while (*s2 == '0' && exponent > 1)
-	{
-	  s2--;
-	  exponent++;
-	}
-	snprintf (s2 + 1, sizeof (buf) - (s2 + 1 - buf), "E%u", exponent);
+        /* Count trailing zeros from the end.  s[0] is guaranteed non-'0'
+         * here (blocks 1-2 handle "0.xxx"/"-0.xxx" first, and %G never
+         * emits trailing fractional zeros), so the backward scan always
+         * terminates before reaching s. */
+	unsigned exponent = 0;
+	char *s2 = s + len - 1;
+	while (*s2 == '0')
+        {
+          s2--;
+          exponent++;
+        }
+        snprintf (s2 + 1, sizeof (buf) - (s2 + 1 - buf), "E%u", exponent);
       }
       else
       {
@@ -193,7 +206,8 @@ struct str_encoder_t
 	memmove (s + sign, s2, len);
 	snprintf (s + sign + len, sizeof (buf) - (s + sign + len - buf), "E-%u", (unsigned) (strlen (s + sign) - 1));
       }
-      hb_vector_t<char> nibbles;
+      /* Nibble capacity must cover widest %.8G output plus END and pad */
+      nibble_buffer_t<ARRAY_LENGTH (buf) + 2> nibbles;
       while (*s)
       {
 	char c = s[0];
@@ -229,13 +243,11 @@ struct str_encoder_t
 
 	nibbles.push (static_cast<char> (c - '0')); /* a digit: 0..9 */
       }
-      nibbles.push ('\x0F');
-      if (nibbles.length % 2)
-	nibbles.push ('\x0F');
 
-      unsigned count = nibbles.length;
-      for (unsigned i = 0; i < count; i += 2)
-        encode_byte ((nibbles[i] << 4) | nibbles[i+1]);
+      hb_ubytes_t bytes = nibbles.commit ();
+      if (unlikely (bytes.length == 0)) { buff.set_error (); return; }
+      encode_byte (OpCode_BCD);
+      copy_str (bytes);
     }
   }
 
@@ -250,18 +262,43 @@ struct str_encoder_t
       encode_byte (static_cast<unsigned char> (op)); /* one-byte operator */
   }
 
-  void copy_str (const unsigned char *str, unsigned length)
+  void copy_str (const hb_ubytes_t str)
   {
-    assert ((signed) (buff.length + length) <= buff.allocated);
-    hb_memcpy (buff.arrayZ + buff.length, str, length);
-    buff.length += length;
+    unsigned buff_tip = buff.length;
+    if (likely (buff.resize_dirty (buff_tip + str.length)))
+      hb_memcpy (buff.arrayZ + buff_tip, str, str.length);
+    else buff.ensure_error ();
   }
 
   bool in_error () const { return buff.in_error (); }
 
-  protected:
-
+protected:
   str_buff_t &buff;
+private:
+  template <unsigned size>
+  struct nibble_buffer_t
+  {
+    static_assert (0 < size && size < 64, "");
+    void push (uint8_t nibble)
+    {
+      if (unlikely (in_error || nibble_count >= size)) { in_error = true; return; }
+      if (!(nibble_count & 1))
+	bytes[nibble_count >> 1] = nibble << 4;
+      else
+	bytes[nibble_count >> 1] |= nibble;
+      nibble_count++;
+    }
+    hb_ubytes_t commit ()
+    {
+      push (0x0F);
+      if (nibble_count & 1) push (0x0F);
+      return unlikely (in_error) ? hb_ubytes_t () : hb_ubytes_t (bytes, nibble_count >> 1);
+    }
+  private:
+    bool in_error = false;
+    uint8_t bytes[(size + 1) / 2];
+    unsigned nibble_count = 0;
+  };
 };
 
 struct cff_sub_table_info_t {
@@ -379,6 +416,7 @@ struct subr_flattener_t
     unsigned count = plan->num_output_glyphs ();
     if (!flat_charstrings.resize_exact (count))
       return false;
+    int64_t *budget = plan->cff_budget (get_subset_budget (acc.get_blob ()));
     for (unsigned int i = 0; i < count; i++)
     {
       hb_codepoint_t  glyph;
@@ -403,7 +441,11 @@ struct subr_flattener_t
 	plan,
 	command_capture ? &(*command_capture)[i] : nullptr
       };
-      if (unlikely (!interp.interpret (param)))
+      if (unlikely (!interp.interpret (param, budget)))
+	return false;
+      if (!i && !(plan->flags & HB_SUBSET_FLAGS_NOTDEF_OUTLINE))
+        OPSET::drop_glyph_outline (env, param);
+      if (unlikely (flat_charstrings[i].in_error ()))
 	return false;
     }
     return true;
@@ -455,7 +497,7 @@ struct parsed_cs_str_t : parsed_values_t<parsed_cs_op_t>
 {
   parsed_cs_str_t () :
     parsed (false),
-    hint_dropped (false),
+    prefix_dropped (false),
     has_prefix_ (false),
     has_calls_ (false),
     coalescing_ (false)
@@ -560,11 +602,8 @@ struct parsed_cs_str_t : parsed_values_t<parsed_cs_op_t>
   bool is_parsed () const { return parsed; }
   void set_parsed ()      { parsed = true; }
 
-  bool is_hint_dropped () const { return hint_dropped; }
-  void set_hint_dropped ()      { hint_dropped = true; }
-
-  bool is_vsindex_dropped () const { return vsindex_dropped; }
-  void set_vsindex_dropped ()      { vsindex_dropped = true; }
+  bool is_prefix_dropped () const { return prefix_dropped; }
+  void set_prefix_dropped ()      { prefix_dropped = true; }
 
   bool has_prefix () const          { return has_prefix_; }
   op_code_t prefix_op () const         { return prefix_op_; }
@@ -603,8 +642,7 @@ struct parsed_cs_str_t : parsed_values_t<parsed_cs_op_t>
 
   protected:
   bool    parsed : 1;
-  bool    hint_dropped : 1;
-  bool    vsindex_dropped : 1;
+  bool    prefix_dropped : 1;
   bool    has_prefix_ : 1;
   bool    has_calls_ : 1;
   /* Record verbatim byte segments instead of individual tokens,
@@ -853,11 +891,27 @@ struct subr_subsetter_t
     if (cff_accelerator) {
       // If we are not dropping hinting then charstrings are not modified so we can
       // just use a reference to the cached copies.
-      cached_charstrings.resize_exact (plan->num_output_glyphs ());
+      cached_charstrings.resize_exact (plan->new_to_old_gid_list.length);
       parsed_global_subrs = &cff_accelerator->parsed_global_subrs;
       parsed_local_subrs = &cff_accelerator->parsed_local_subrs;
     } else {
-      parsed_charstrings.resize_exact (plan->num_output_glyphs ());
+      /* Font DICTs can share a Private DICT and its Subrs, so the size of
+       * the table does not bound the sum of their counts.  Every subroutine
+       * of a font that does not share them takes at least one byte of the
+       * table; _hb_subset_table_try() would not serialize more than this
+       * anyway.  Over the limit the subset fails, as any CFF planning
+       * failure has since dde7da182e. */
+      uint64_t num_subrs = acc.globalSubrs->count;
+      for (unsigned int i = 0; i < acc.fdCount; i++)
+	num_subrs += acc.privateDicts[i].localSubrs->count;
+      if (unlikely (num_subrs * sizeof (parsed_cs_str_t) >
+		    (uint64_t) acc.get_blob ()->length * 256))
+	return false;
+
+      /* One per retained glyph, in the order of new_to_old_gid_list, not one
+       * per output glyph ID: retained GIDs or a glyph mapping can leave most
+       * of the output IDs unused. */
+      parsed_charstrings.resize_exact (plan->new_to_old_gid_list.length);
       parsed_global_subrs_storage.resize_exact (acc.globalSubrs->count);
 
       if (unlikely (!parsed_local_subrs_storage.resize (fd_count))) return false;
@@ -887,11 +941,14 @@ struct subr_subsetter_t
     bool coalesce = !(plan->flags & HB_SUBSET_FLAGS_NO_HINTING) &&
 		    !plan->inprogress_accelerator;
 
+    int64_t *budget = plan->cff_budget (get_subset_budget (acc.get_blob ()));
+
+    /* A later glyph can still mark an op in a shared subroutine as hinting. */
+    hb_vector_t<hb_pair_t<unsigned, const parsed_cs_op_t *>> pending_vsindex;
     /* phase 1 & 2 */
-    for (auto _ : plan->new_to_old_gid_list)
+    for (unsigned i = 0; i < plan->new_to_old_gid_list.length; i++)
     {
-      hb_codepoint_t new_glyph = _.first;
-      hb_codepoint_t old_glyph = _.second;
+      hb_codepoint_t old_glyph = plan->new_to_old_gid_list.arrayZ[i].second;
 
       const hb_ubytes_t str = (*acc.charStrings)[old_glyph];
       unsigned int fd = subset_get_fd (acc, old_glyph);
@@ -903,9 +960,9 @@ struct subr_subsetter_t
         // parsed string already exists in accelerator, copy it and move
         // on.
         if (cached_charstrings)
-          cached_charstrings[new_glyph] = &cff_accelerator->parsed_charstrings[old_glyph];
+          cached_charstrings[i] = &cff_accelerator->parsed_charstrings[old_glyph];
         else
-          parsed_charstrings[new_glyph] = cff_accelerator->parsed_charstrings[old_glyph];
+          parsed_charstrings[i] = cff_accelerator->parsed_charstrings[old_glyph];
 
         continue;
       }
@@ -913,8 +970,8 @@ struct subr_subsetter_t
       ENV env (str, acc, fd);
       cs_interpreter_t<ENV, OPSET, subr_subset_param_t> interp (env);
 
-      parsed_charstrings[new_glyph].alloc (str.length);
-      subr_subset_param_t  param (&parsed_charstrings[new_glyph],
+      parsed_charstrings[i].alloc (str.length);
+      subr_subset_param_t  param (&parsed_charstrings[i],
                                   &parsed_global_subrs_storage,
                                   &parsed_local_subrs_storage[fd],
                                   &closures.global_closure,
@@ -922,29 +979,38 @@ struct subr_subsetter_t
                                   plan->flags & HB_SUBSET_FLAGS_NO_HINTING,
                                   coalesce);
 
-      if (unlikely (!interp.interpret (param)))
+      if (unlikely (!interp.interpret (param, budget)))
         return false;
 
       /* complete parsed string esp. copy CFF1 width or CFF2 vsindex to the parsed charstring for encoding */
-      SUBSETTER::complete_parsed_str (interp.env, param, parsed_charstrings[new_glyph]);
+      SUBSETTER::complete_parsed_str (interp.env, param, parsed_charstrings[i]);
 
       /* mark hint ops and arguments for drop */
       if ((plan->flags & HB_SUBSET_FLAGS_NO_HINTING) || plan->inprogress_accelerator)
       {
-	subr_subset_param_t  drop_param (&parsed_charstrings[new_glyph],
+	subr_subset_param_t  drop_param (&parsed_charstrings[i],
 					 &parsed_global_subrs_storage,
 					 &parsed_local_subrs_storage[fd],
 					 &closures.global_closure,
 					 &closures.local_closures[fd],
 					 plan->flags & HB_SUBSET_FLAGS_NO_HINTING);
 
-	drop_hints_param_t  drop;
-	if (drop_hints_in_str (parsed_charstrings[new_glyph], drop_param, drop))
+	drop_hints_param_t  drop (budget);
+	auto &cs = parsed_charstrings[i];
+	bool has_hint = drop_hints_in_str (cs, drop_param, drop);
+	if ((has_hint || drop.vsindex_path_length) && cs.has_prefix ())
 	{
-	  parsed_charstrings[new_glyph].set_hint_dropped ();
-	  if (drop.vsindex_dropped)
-	    parsed_charstrings[new_glyph].set_vsindex_dropped ();
+	  /* The glyph's own ops are final and are about to be compacted.
+	   * The remaining entries point into subrs, which are compacted
+	   * only after all glyphs have been analyzed. */
+	  if (!drop.vsindex_path_length || drop.vsindex_path[0]->is_hinting ())
+	    cs.set_prefix_dropped ();
+	  else
+	    for (unsigned j = 1; j < drop.vsindex_path_length; j++)
+	      pending_vsindex.push (hb_pair (i, drop.vsindex_path[j]));
 	}
+	if (unlikely (drop.in_error ()))
+	  return false;
       }
 
       /* Doing this here one by one instead of compacting all at the end
@@ -956,8 +1022,13 @@ struct subr_subsetter_t
        * Not needed when tokens were coalesced during parsing.
        */
       if (!coalesce)
-	parsed_charstrings[new_glyph].compact ();
+	parsed_charstrings[i].compact ();
     }
+
+    if (unlikely (pending_vsindex.in_error ())) return false;
+    for (const auto &entry : pending_vsindex)
+      if (entry.second->is_hinting ())
+	parsed_charstrings[entry.first].set_prefix_dropped ();
 
     /* Since parsed strings were loaded from accelerator, we still need
      * to compute the subroutine closures which would have normally happened during
@@ -983,10 +1054,10 @@ struct subr_subsetter_t
     if (unlikely (!buffArray.resize_exact (num_glyphs)))
       return false;
     hb_codepoint_t last = 0;
-    for (auto _ : plan->new_to_old_gid_list)
+    for (unsigned i = 0; i < plan->new_to_old_gid_list.length; i++)
     {
-      hb_codepoint_t gid = _.first;
-      hb_codepoint_t old_glyph = _.second;
+      hb_codepoint_t gid = plan->new_to_old_gid_list.arrayZ[i].first;
+      hb_codepoint_t old_glyph = plan->new_to_old_gid_list.arrayZ[i].second;
 
       if (endchar_op != OpCode_Invalid)
         for (; last < gid; last++)
@@ -997,10 +1068,24 @@ struct subr_subsetter_t
 	}
 
       last++; // Skip over gid
+      if (!gid && !(plan->flags & HB_SUBSET_FLAGS_NOTDEF_OUTLINE))
+      {
+	str_encoder_t encoder (buffArray.arrayZ[gid]);
+	encoder.reset ();
+	if (endchar_op != OpCode_Invalid)
+	{
+	  const auto &str = get_parsed_charstring (i);
+	  if (str.has_prefix ())
+	    encoder.encode_num_cs (str.prefix_num ());
+	  encoder.encode_op (endchar_op);
+	}
+	if (unlikely (buffArray.arrayZ[gid].in_error ())) return false;
+	continue;
+      }
       unsigned int  fd = subset_get_fd (acc, old_glyph);
       if (unlikely (fd >= acc.fdCount))
 	return false;
-      if (unlikely (!encode_str (get_parsed_charstring (gid), fd, buffArray.arrayZ[gid], encode_prefix)))
+      if (unlikely (!encode_str (get_parsed_charstring (i), fd, buffArray.arrayZ[gid], encode_prefix)))
 	return false;
     }
     if (endchar_op != OpCode_Invalid)
@@ -1041,19 +1126,45 @@ struct subr_subsetter_t
     return encode_subrs ((*parsed_local_subrs)[fd], remaps.local_remaps[fd], fd, buffArray);
   }
 
+  bool has_identity_global_remap () const
+  {
+    return remaps.global_remap.get_population () == acc.globalSubrs->count;
+  }
+
+  bool has_identity_local_remap (unsigned int fd) const
+  {
+    return remaps.local_remaps[fd].get_population () ==
+	   acc.privateDicts[fd].localSubrs->count;
+  }
+
   protected:
+  /* The walks over parsed strings below need not follow the path the
+   * interpreter took for the glyph at hand: a string is parsed on its first
+   * run only, global subrs are shared by font dicts with different local
+   * subrs, and endchar does not end a walk.  So the recorded call graph may
+   * nest deeper than the interpreter allows, or even be cyclic, and the walks
+   * enforce the interpreter's call-depth limit themselves: a subr called
+   * past that depth is not walked into, as best effort, and the subset
+   * goes on.  The hint-dropping walk also charges its work to the
+   * subsetting pass budget. */
   struct drop_hints_param_t
   {
-    drop_hints_param_t ()
+    drop_hints_param_t (int64_t *budget_)
       : seen_moveto (false),
 	ends_in_hint (false),
 	all_dropped (false),
-	vsindex_dropped (false) {}
+	budget (budget_) {}
+
+    bool in_error () const { return *budget < 0; }
 
     bool  seen_moveto;
     bool  ends_in_hint;
     bool  all_dropped;
-    bool  vsindex_dropped;
+    /* The unique vsindex op and the call sites leading to it, by depth. */
+    const parsed_cs_op_t *vsindex_path[kMaxCallLimit + 1];
+    unsigned vsindex_path_length = 0;
+    unsigned depth = 0;
+    int64_t *budget;
   };
 
   bool drop_hints_in_subr (parsed_cs_str_t &str, unsigned int pos,
@@ -1061,7 +1172,17 @@ struct subr_subsetter_t
 			   const subr_subset_param_t &param, drop_hints_param_t &drop)
   {
     drop.ends_in_hint = false;
+    if (unlikely (drop.depth >= kMaxCallLimit))
+    {
+      /* Too deep to walk into; keep the call and its hints. */
+      drop.all_dropped = false;
+      return false;
+    }
+    if (!drop.vsindex_path_length)
+      drop.vsindex_path[drop.depth] = &str.values[pos];
+    drop.depth++;
     bool has_hint = drop_hints_in_str (subrs[subr_num], param, drop);
+    drop.depth--;
 
     /* if this subr ends with a stem hint (i.e., not a number; potential argument for moveto),
      * then this entire subroutine must be a hint. drop its call. */
@@ -1087,6 +1208,8 @@ struct subr_subsetter_t
     bool  seen_hint = false;
 
     unsigned count = str.values.length;
+    if (unlikely (!hb_budget_spend (*drop.budget, count)))
+      return false;
     auto *values = str.values.arrayZ;
     for (unsigned int pos = 0; pos < count; pos++)
     {
@@ -1103,6 +1226,14 @@ struct subr_subsetter_t
 	  has_hint = drop_hints_in_subr (str, pos,
 					*param.parsed_global_subrs, values[pos].subr_num,
 					param, drop);
+	  break;
+
+	case OpCode_vsindexcs:
+	  if (!drop.vsindex_path_length)
+	  {
+	    drop.vsindex_path[drop.depth] = &values[pos];
+	    drop.vsindex_path_length = drop.depth + 1;
+	  }
 	  break;
 
 	case OpCode_rmoveto:
@@ -1146,8 +1277,6 @@ struct subr_subsetter_t
 	  if (csop.is_hinting ())
 	    break;
 	  csop.set_hinting ();
-	  if (csop.op == OpCode_vsindexcs)
-	    drop.vsindex_dropped = true;
 	}
 	seen_hint |= has_hint;
       }
@@ -1177,23 +1306,22 @@ struct subr_subsetter_t
                             const hb_vector_t<parsed_cs_str_vec_t>& local_subrs)
   {
     closures.reset ();
-    for (auto _ : plan->new_to_old_gid_list)
+    for (unsigned i = 0; i < plan->new_to_old_gid_list.length; i++)
     {
-      hb_codepoint_t new_glyph = _.first;
-      hb_codepoint_t old_glyph = _.second;
+      hb_codepoint_t old_glyph = plan->new_to_old_gid_list.arrayZ[i].second;
       unsigned int fd = subset_get_fd (acc, old_glyph);
       if (unlikely (fd >= acc.fdCount))
         return false;
 
       // Note: const cast is safe here because the collect_subr_refs_in_str only performs a
       //       closure and does not modify any of the charstrings.
-      subr_subset_param_t  param (const_cast<parsed_cs_str_t*> (&get_parsed_charstring (new_glyph)),
+      subr_subset_param_t  param (const_cast<parsed_cs_str_t*> (&get_parsed_charstring (i)),
                                   const_cast<parsed_cs_str_vec_t*> (&global_subrs),
                                   const_cast<parsed_cs_str_vec_t*> (&local_subrs[fd]),
                                   &closures.global_closure,
                                   &closures.local_closures[fd],
                                   plan->flags & HB_SUBSET_FLAGS_NO_HINTING);
-      collect_subr_refs_in_str (get_parsed_charstring (new_glyph), param);
+      collect_subr_refs_in_str (get_parsed_charstring (i), param);
     }
 
     return true;
@@ -1201,16 +1329,21 @@ struct subr_subsetter_t
 
   void collect_subr_refs_in_subr (unsigned int subr_num, parsed_cs_str_vec_t &subrs,
 				  hb_set_t *closure,
-				  const subr_subset_param_t &param)
+				  const subr_subset_param_t &param,
+				  unsigned int depth)
   {
     if (closure->has (subr_num))
       return;
     closure->add (subr_num);
-    collect_subr_refs_in_str (subrs[subr_num], param);
+    /* Too deep to walk into; keep the subr but not what it calls. */
+    if (unlikely (depth >= kMaxCallLimit))
+      return;
+    collect_subr_refs_in_str (subrs[subr_num], param, depth + 1);
   }
 
   void collect_subr_refs_in_str (const parsed_cs_str_t &str,
-                                 const subr_subset_param_t &param)
+                                 const subr_subset_param_t &param,
+                                 unsigned int depth = 0)
   {
     if (!str.has_calls ())
       return;
@@ -1223,12 +1356,12 @@ struct subr_subsetter_t
 	{
 	  case OpCode_callsubr:
 	    collect_subr_refs_in_subr (opstr.subr_num, *param.parsed_local_subrs,
-				       param.local_closure, param);
+				       param.local_closure, param, depth);
 	    break;
 
 	  case OpCode_callgsubr:
 	    collect_subr_refs_in_subr (opstr.subr_num, *param.parsed_global_subrs,
-				       param.global_closure, param);
+				       param.global_closure, param, depth);
 	    break;
 
 	  default: break;
@@ -1243,8 +1376,8 @@ struct subr_subsetter_t
     encoder.reset ();
     bool hinting = !(plan->flags & HB_SUBSET_FLAGS_NO_HINTING);
     /* if a prefix (CFF1 width or CFF2 vsindex) has been removed along with hints,
-     * re-insert it at the beginning of charstreing */
-    if (encode_prefix && str.has_prefix () && !hinting && str.is_hint_dropped ())
+     * re-insert it at the beginning of the charstring */
+    if (encode_prefix && str.has_prefix () && !hinting && str.is_prefix_dropped ())
     {
       encoder.encode_num_cs (str.prefix_num ());
       if (str.prefix_op () != OpCode_Invalid)
@@ -1269,16 +1402,16 @@ struct subr_subsetter_t
 	{
 	  case OpCode_callsubr:
 	    encoder.encode_int (remaps.local_remaps[fd].biased_num (opstr.subr_num));
-	    encoder.copy_str (opstr.ptr, opstr.length);
+	    encoder.copy_str (hb_ubytes_t (opstr.ptr, opstr.length));
 	    break;
 
 	  case OpCode_callgsubr:
 	    encoder.encode_int (remaps.global_remap.biased_num (opstr.subr_num));
-	    encoder.copy_str (opstr.ptr, opstr.length);
+	    encoder.copy_str (hb_ubytes_t (opstr.ptr, opstr.length));
 	    break;
 
 	  default:
-	    encoder.copy_str (opstr.ptr, opstr.length);
+	    encoder.copy_str (hb_ubytes_t (opstr.ptr, opstr.length));
 	    break;
 	}
       }
@@ -1298,9 +1431,18 @@ struct subr_subsetter_t
   void populate_subset_accelerator () const
   {
     if (!plan->inprogress_accelerator) return;
+    /* Only fill in the accelerator being built, and only once.  If acc has
+     * one already, the programs were taken from it and none were parsed
+     * here: the table is being subset again with a larger buffer.  If the
+     * source face was itself preprocessed, acc is the accelerator of that
+     * face, shared with its other users, and not ours to replace. */
+    if (plan->accelerator || acc.cff_accelerator) return;
 
     compact_parsed_subrs ();
 
+    /* The accelerator looks charstrings up by glyph ID.  A plan that builds
+     * one keeps every glyph under its ID, so the position of a glyph in
+     * new_to_old_gid_list is that ID. */
     acc.cff_accelerator =
         cff_subset_accelerator_t::create(acc.blob,
                                          parsed_charstrings,
@@ -1308,6 +1450,7 @@ struct subr_subsetter_t
                                          parsed_local_subrs_storage);
   }
 
+  /* I is the position of the glyph in plan->new_to_old_gid_list. */
   const parsed_cs_str_t& get_parsed_charstring (unsigned i) const
   {
     if (cached_charstrings) return *(cached_charstrings[i]);
@@ -1336,10 +1479,11 @@ struct subr_subsetter_t
 
 } /* namespace CFF */
 
+template <typename FDSELECT>
 HB_INTERNAL bool
 hb_plan_subset_cff_fdselect (const hb_subset_plan_t *plan,
 			    unsigned int fdCount,
-			    const CFF::FDSelect &src, /* IN */
+			    const FDSELECT &src, /* IN */
 			    unsigned int src_num_glyphs,
 			    unsigned int &subset_fd_count /* OUT */,
 			    unsigned int &subset_fdselect_size /* OUT */,

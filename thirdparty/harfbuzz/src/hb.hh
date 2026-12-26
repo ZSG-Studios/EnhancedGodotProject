@@ -29,6 +29,12 @@
 #ifndef HB_HH
 #define HB_HH
 
+/* Avoid a libstdc++ runtime dependency in unoptimized builds. */
+#undef _GLIBCXX_ASSERTIONS
+#ifndef _GLIBCXX_NO_ASSERTIONS
+#define _GLIBCXX_NO_ASSERTIONS
+#endif
+
 #ifndef HB_NO_PRAGMA_GCC_DIAGNOSTIC
 #if defined(__GNUC__) || defined(__clang__)
 /* EGP: no warning is disabled or ignored here. Upstream ignored -Wpragmas, -Wunknown-pragmas and
@@ -72,8 +78,12 @@
 #pragma GCC diagnostic error   "-Wredundant-decls"
 #pragma GCC diagnostic error   "-Wreorder"
 #pragma GCC diagnostic error   "-Wsign-compare"
+#pragma GCC diagnostic error   "-Wstrict-aliasing"
 #pragma GCC diagnostic error   "-Wstrict-flex-arrays"
 #pragma GCC diagnostic error   "-Wswitch-enum"
+#ifdef __clang__
+#pragma GCC diagnostic error   "-Wuninitialized"
+#endif
 #pragma GCC diagnostic error   "-Wunused"
 /* EGP: -Wunused (with -Wextra) includes -Wunused-parameter, which upstream ignored as a TODO. It
  * is reported as a warning, not an error, so an unused parameter shows in the build's warning
@@ -118,15 +128,17 @@
 #pragma GCC diagnostic warning "-Wundef"
 #pragma GCC diagnostic warning "-Wunsafe-loop-optimizations"
 #pragma GCC diagnostic warning "-Wunused-but-set-variable"
-#ifdef __clang__ /* EGP: clang-only or C-only names, which GCC would report as unknown for C++ */
+#ifdef __clang__
 #pragma GCC diagnostic warning "-Wignored-pragma-optimize"
 #endif
-#ifdef __clang__
-// Upstream ignored these two on GCC, calling GCC's buggy; EGP no longer ignores them, so GCC
-// reports them as its own flags (-Wall) set them:
+#ifndef __clang__
+// gcc finds uninitialized uses in its optimizers, so what it reports
+// depends on its version, the target and the options, and it has
+// reported uses that were not there, failing builds while this was an
+// error:
 // https://github.com/harfbuzz/harfbuzz/issues/5589
 // https://github.com/harfbuzz/harfbuzz/pull/5367
-#pragma GCC diagnostic warning "-Wmaybe-uninitialized"
+// So -Wuninitialized is a warning here, and an error under clang only.
 #pragma GCC diagnostic warning "-Wuninitialized"
 #endif
 #endif
@@ -164,7 +176,7 @@
 # define __EXTENSIONS__ 1
 #endif
 
-#if defined (_MSC_VER) && defined (HB_DLL_EXPORT)
+#if (defined (_MSC_VER) || defined (__MINGW32__) || defined (__CYGWIN__)) && defined (HB_DLL_EXPORT)
 #define HB_EXTERN __declspec (dllexport) extern
 #endif
 
@@ -199,7 +211,8 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN 1
 #endif
-#else
+#elif !defined(__clang__) && \
+      ((defined(_MSC_VER) && _MSC_VER >= 1500) || (__GNUC__ < 4))
 #include <intrin.h>
 #endif
 #endif
@@ -266,8 +279,8 @@
 #ifndef HB_INTERNAL
 # if !defined(HB_NO_VISIBILITY) && !defined(__MINGW32__) && !defined(__CYGWIN__) && !defined(_MSC_VER) && !defined(__SUNPRO_CC)
 #  define HB_INTERNAL __attribute__((__visibility__("hidden")))
-# elif defined(__MINGW32__)
-   /* We use -export-symbols on mingw32, since it does not support visibility attributes. */
+# elif defined(__MINGW32__) || defined(__CYGWIN__)
+   /* We use HB_DLL_EXPORT on mingw32 and cygwin, since they do not support visibility attributes. */
 #  define HB_INTERNAL
 # elif defined (_MSC_VER) && defined (HB_DLL_EXPORT)
    /* We do not try to export internal symbols on Visual Studio */

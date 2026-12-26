@@ -263,7 +263,7 @@ public:
   GeometrySink(hb_font_t *font,
 	       hb_draw_funcs_t *draw_funcs,
 	       void *draw_data)
-    : font (font), drawing ({draw_funcs, draw_data}) {}
+    : font (font), drawing (draw_funcs, draw_data) {}
 
   HRESULT STDMETHODCALLTYPE Close() override { return S_OK; }
   void STDMETHODCALLTYPE SetFillMode(D2D1_FILL_MODE) override {}
@@ -400,7 +400,6 @@ hb_directwrite_font_set_funcs (hb_font_t *font)
     return;
   }
 
-  dw_face->AddRef ();
   hb_font_set_funcs (font,
 		     _hb_directwrite_get_font_funcs (),
 		     nullptr, nullptr);

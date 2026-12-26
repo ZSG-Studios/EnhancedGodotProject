@@ -56,6 +56,14 @@ static inline const Type& StructAtOffsetOrNull (const void *P, int offset, hb_sa
   return obj;
 }
 
+/* Charstring work budget of one subset of the table in blob. */
+static inline int64_t
+get_subset_budget (const hb_blob_t *blob)
+{
+  return hb_max ((int64_t) HB_BUDGET_SUBSET_CFF,
+		 (int64_t) HB_BUDGET_SUBSET_CFF_PER_BYTE * blob->length);
+}
+
 
 struct code_pair_t
 {
@@ -280,7 +288,7 @@ struct FDSelect3_4
   {
     auto *range = hb_bsearch (glyph, &ranges[0], nRanges () - 1, sizeof (ranges[0]), _cmp_range);
     unsigned fd = range ? range->fd : ranges[nRanges () - 1].fd;
-    hb_codepoint_t end = range ? range[1].first : ranges[nRanges () - 1].first;
+    hb_codepoint_t end = range ? range[1].first : sentinel ();
     return {fd, end};
   }
 
@@ -322,8 +330,6 @@ struct FDSelect
 
   unsigned get_fd (hb_codepoint_t glyph) const
   {
-    if (this == &Null (FDSelect)) return 0;
-
     switch (format)
     {
     case 0: hb_barrier (); return u.format0.get_fd (glyph);
@@ -334,8 +340,6 @@ struct FDSelect
   /* Returns pair of fd and one after last glyph in range. */
   hb_pair_t<unsigned, hb_codepoint_t> get_fd_range (hb_codepoint_t glyph) const
   {
-    if (this == &Null (FDSelect)) return {0, 1};
-
     switch (format)
     {
     case 0: hb_barrier (); return u.format0.get_fd_range (glyph);

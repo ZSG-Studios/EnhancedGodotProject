@@ -52,7 +52,7 @@ struct hb_ot_map_t
     unsigned int shift;
     hb_mask_t mask;
     hb_mask_t _1_mask; /* mask for value=1, for quick access */
-    unsigned int needs_fallback : 1;
+    unsigned int is_global : 1;
     unsigned int auto_zwnj : 1;
     unsigned int auto_zwj : 1;
     unsigned int random : 1;
@@ -73,7 +73,7 @@ struct hb_ot_map_t
     unsigned short index;
     unsigned short auto_zwnj : 1;
     unsigned short auto_zwj : 1;
-    unsigned short random : 1;
+    unsigned short random_shift : 8; /* 0xFF when rand does not reference the lookup. */
     unsigned short per_syllable : 1;
     hb_mask_t mask;
     hb_tag_t feature_tag;
@@ -118,17 +118,13 @@ struct hb_ot_map_t
 
   hb_mask_t get_global_mask () const { return global_mask; }
 
-  hb_mask_t get_mask (hb_tag_t feature_tag, unsigned int *shift = nullptr) const
+  hb_mask_t get_mask (hb_tag_t feature_tag, unsigned int *shift = nullptr,
+		      bool *is_global = nullptr) const
   {
     const feature_map_t *map = features.bsearch (feature_tag);
     if (shift) *shift = map ? map->shift : 0;
+    if (is_global) *is_global = map && map->is_global;
     return map ? map->mask : 0;
-  }
-
-  bool needs_fallback (hb_tag_t feature_tag) const
-  {
-    const feature_map_t *map = features.bsearch (feature_tag);
-    return map ? map->needs_fallback : false;
   }
 
   hb_mask_t get_1_mask (hb_tag_t feature_tag) const
@@ -177,6 +173,7 @@ struct hb_ot_map_t
   private:
 
   hb_mask_t global_mask = 0;
+  hb_mask_t feature_mask_starts = 0;
 
   hb_sorted_vector_t<feature_map_t> features;
   hb_vector_t<lookup_map_t> lookups[2]; /* GSUB/GPOS */
@@ -208,14 +205,38 @@ struct hb_ot_map_feature_t
 
 struct hb_ot_shape_plan_key_t;
 
+struct hb_ot_shape_langsys_t
+{
+  hb_tag_t chosen_script[2];
+  bool found_script[2];
+  unsigned int script_index[2], language_index[2];
+#ifndef HB_NO_AAT_SHAPE
+  bool apply_morx;
+  unsigned int aat_language;
+#endif
+
+  HB_INTERNAL void init (hb_face_t *face, const hb_segment_properties_t &props);
+
+  bool operator == (const hb_ot_shape_langsys_t &o) const
+  {
+    /* On one face the script index determines the chosen tag. An explicit
+     * script match and a fallback to the same script can shape differently. */
+    return script_index[0] == o.script_index[0] && script_index[1] == o.script_index[1] &&
+	   found_script[0] == o.found_script[0] && found_script[1] == o.found_script[1] &&
+#ifndef HB_NO_AAT_SHAPE
+	   aat_language == o.aat_language &&
+#endif
+	   language_index[0] == o.language_index[0] && language_index[1] == o.language_index[1];
+  }
+};
+
 struct hb_ot_map_builder_t
 {
   public:
 
   HB_INTERNAL hb_ot_map_builder_t (hb_face_t *face_,
-				   const hb_segment_properties_t &props_);
-
-  HB_INTERNAL ~hb_ot_map_builder_t ();
+				   const hb_ot_shape_langsys_t &langsys_) :
+				     face (face_), langsys (langsys_) {}
 
   HB_INTERNAL void add_feature (hb_tag_t tag,
 				hb_ot_map_feature_flags_t flags=F_NONE,
@@ -282,16 +303,12 @@ struct hb_ot_map_builder_t
   public:
 
   hb_face_t *face;
-  hb_segment_properties_t props;
-  bool is_simple;
-
-  hb_tag_t chosen_script[2];
-  bool found_script[2];
-  unsigned int script_index[2], language_index[2];
+  const hb_ot_shape_langsys_t &langsys;
+  bool is_simple = false;
 
   private:
 
-  unsigned int current_stage[2]; /* GSUB/GPOS */
+  unsigned int current_stage[2] = {}; /* GSUB/GPOS */
   hb_vector_t<feature_info_t> feature_infos;
   hb_vector_t<stage_info_t> stages[2]; /* GSUB/GPOS */
 };

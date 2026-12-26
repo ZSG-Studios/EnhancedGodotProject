@@ -625,11 +625,11 @@ hb_subset_axis_range_from_string (const char *str, int len,
                                   float *axis_def_value)
 {
   const char *end = len < 0 ? str + strlen (str) : str + len;
-  const char* part = strpbrk (str, ":");
+  const char* part = (const char *) memchr (str, ':', end - str);
   if (!part)
   {
     // Single value.
-    if (strcmp (str, "drop") == 0)
+    if (len == 4 && 0 == hb_memcmp (str, "drop", 4))
     {
       *axis_min_value = NAN;
       *axis_def_value = NAN;
@@ -650,13 +650,13 @@ hb_subset_axis_range_from_string (const char *str, int len,
   int count = 0;
   for (int i = 0; i < 3; i++) {
     count++;
-    if (!*str || part == str)
+    if (str == end || part == str)
     {
       values[i] = NAN;
 
       if (part == NULL) break;
       str = part + 1;
-      part = strpbrk (str, ":");
+      part = (const char *) memchr (str, ':', end - str);
       continue;
     }
 
@@ -667,7 +667,7 @@ hb_subset_axis_range_from_string (const char *str, int len,
 
     if (part == NULL) break;
     str = part + 1;
-    part = strpbrk (str, ":");
+    part = (const char *) memchr (str, ':', end - str);
   }
 
   if (count == 2)
@@ -735,13 +735,23 @@ hb_subset_axis_range_to_string (hb_subset_input_t *input,
 
 #ifdef HB_EXPERIMENTAL_API
 static void
-_append_arg (hb_vector_t<char> &sb, const char *arg)
+_append_arg (hb_vector_t<char> &sb, hb_bytes_t arg)
 {
   if (sb.in_error ()) return;
   if (sb.length)
     sb.push (' ');
-  unsigned len = strlen (arg);
-  sb.extend (hb_bytes_t (arg, len));
+  sb.extend (arg);
+}
+static void
+_append_arg (hb_vector_t<char> &sb, const hb_vector_t<char> &arg)
+{
+  /* An argument that could not be built in full fails the whole string. */
+  if (unlikely (arg.in_error ()))
+  {
+    sb.ensure_error ();
+    return;
+  }
+  _append_arg (sb, arg.as_bytes ());
 }
 static void
 _format_number_set (const hb_set_t *set, hb_vector_t<char> &out, unsigned base = 10)
@@ -834,27 +844,29 @@ _format_set_arg (const hb_set_t *set,
   {
     hb_set_t *excluded = hb_set_copy (set);
     hb_set_invert (excluded);
+    if (unlikely (excluded->in_error ()))
+      sb.ensure_error ();
 
     hb_vector_t<char> opt;
     opt.extend (hb_bytes_t ("--", 2));
     opt.extend (hb_bytes_t (opt_name, strlen (opt_name)));
     opt.extend (hb_bytes_t ("=*", 2));
-    opt.push ('\0');
-    if (opt.arrayZ) _append_arg (sb, opt.arrayZ);
+    _append_arg (sb, opt);
 
     if (!hb_set_is_empty (excluded))
     {
       hb_vector_t<char> formatted;
       formatter (excluded, formatted);
-      if (formatted.length)
+      if (unlikely (formatted.in_error ()))
+        sb.ensure_error ();
+      else if (formatted.length)
       {
         hb_vector_t<char> opt2;
         opt2.extend (hb_bytes_t ("--", 2));
         opt2.extend (hb_bytes_t (opt_name, strlen (opt_name)));
         opt2.extend (hb_bytes_t ("-=", 2));
         opt2.extend (formatted.as_array ());
-        opt2.push ('\0');
-        if (opt2.arrayZ) _append_arg (sb, opt2.arrayZ);
+        _append_arg (sb, opt2);
       }
     }
     hb_set_destroy (excluded);
@@ -865,22 +877,22 @@ _format_set_arg (const hb_set_t *set,
     opt.extend (hb_bytes_t ("--", 2));
     opt.extend (hb_bytes_t (opt_name, strlen (opt_name)));
     opt.extend (hb_bytes_t ("-=*", 3));
-    opt.push ('\0');
-    if (opt.arrayZ) _append_arg (sb, opt.arrayZ);
+    _append_arg (sb, opt);
   }
   else
   {
     hb_vector_t<char> formatted;
     formatter (set, formatted);
-    if (formatted.length)
+    if (unlikely (formatted.in_error ()))
+      sb.ensure_error ();
+    else if (formatted.length)
     {
       hb_vector_t<char> opt;
       opt.extend (hb_bytes_t ("--", 2));
       opt.extend (hb_bytes_t (opt_name, strlen (opt_name)));
       opt.extend (hb_bytes_t ("=", 1));
       opt.extend (formatted.as_array ());
-      opt.push ('\0');
-      if (opt.arrayZ) _append_arg (sb, opt.arrayZ);
+      _append_arg (sb, opt);
     }
   }
 }
@@ -913,6 +925,7 @@ _format_glyph_map_arg (const hb_map_t &glyph_map,
 
   hb_set_t keys;
   hb_map_keys (&glyph_map, &keys);
+  if (unlikely (keys.in_error ())) return false;
   hb_vector_t<char> pairs;
   bool first = true;
   for (hb_codepoint_t key : keys)
@@ -926,13 +939,13 @@ _format_glyph_map_arg (const hb_map_t &glyph_map,
     if (unlikely (len < 0 || (size_t) len >= sizeof (buf))) return false;
     pairs.extend (hb_bytes_t (buf, len));
   }
+  if (unlikely (pairs.in_error ())) return false;
   if (pairs.length)
   {
     hb_vector_t<char> opt;
     opt.extend (hb_bytes_t ("--gid-map=", 10));
     opt.extend (pairs.as_array ());
-    opt.push ('\0');
-    if (opt.arrayZ) _append_arg (sb, opt.arrayZ);
+    _append_arg (sb, opt);
   }
   return true;
 }
@@ -947,6 +960,7 @@ _format_axes_location_arg (const hb_hashmap_t<hb_tag_t, Triple> &axes_location,
   hb_vector_t<hb_tag_t> axis_tags;
   for (auto tag : axes_location.keys ())
     axis_tags.push (tag);
+  if (unlikely (axis_tags.in_error ())) return false;
   axis_tags.qsort ([] (const hb_tag_t &a, const hb_tag_t &b) { return a < b ? -1 : a > b ? 1 : 0; });
 
   hb_vector_t<char> specs;
@@ -960,6 +974,7 @@ _format_axes_location_arg (const hb_hashmap_t<hb_tag_t, Triple> &axes_location,
 
     hb_vector_t<char> tag_buf;
     _format_tag (tag, tag_buf);
+    if (unlikely (tag_buf.in_error ())) return false;
 
     char buf[128];
     int len;
@@ -979,13 +994,13 @@ _format_axes_location_arg (const hb_hashmap_t<hb_tag_t, Triple> &axes_location,
     if (unlikely (len < 0 || (size_t) len >= sizeof (buf))) return false;
     specs.extend (hb_bytes_t (buf, len));
   }
+  if (unlikely (specs.in_error ())) return false;
   if (specs.length)
   {
     hb_vector_t<char> opt;
     opt.extend (hb_bytes_t ("--variations=", 13));
     opt.extend (specs.as_array ());
-    opt.push ('\0');
-    if (opt.arrayZ) _append_arg (sb, opt.arrayZ);
+    _append_arg (sb, opt);
   }
   return true;
 }
@@ -1048,7 +1063,7 @@ hb_subset_input_to_string_or_fail (hb_subset_input_t *input)
     {
       char buf[36];
       snprintf (buf, sizeof (buf), "--%s", fo.option);
-      _append_arg (sb, buf);
+      _append_arg (sb, hb_bytes_t (buf, strlen (buf)));
     }
   }
 
@@ -1158,6 +1173,8 @@ hb_subset_preprocess (hb_face_t *source)
  * If this map is left empty then glyph ids will be automatically mapped to new
  * values by the subsetter. If populated, the mapping must be unique. That
  * is no two original glyph ids can be mapped to the same new id.
+ * Glyph id 0 (.notdef) always stays at 0, so no other glyph can be mapped to 0.
+ * The resulting glyph count, including unmapped glyphs, must fit in 24 bits.
  * Additionally, if a mapping is provided then the retain gids option cannot
  * be enabled.
  *
@@ -1165,10 +1182,16 @@ hb_subset_preprocess (hb_face_t *source)
  * in this mapping will be assigned glyph ids after the highest glyph
  * id in the mapping.
  *
- * Note: this will accept and apply non-monotonic mappings, however this
- * may result in unsorted Coverage tables. Such fonts may not work for all
- * use cases (for example ots will reject unsorted coverage tables). So it's
- * recommended, if possible, to supply a monotonic mapping.
+ * Note: this will accept and apply non-monotonic mappings, that is,
+ * mappings that change the order of the glyphs, but they break the
+ * layout tables of the subset.  The layout subsetters write their
+ * records in the order of the original glyph ids and rely on the new
+ * ids keeping that order: with a reordering mapping, Coverage tables
+ * come out unsorted, and pair positioning and class definitions lose
+ * data, so kerning and other lookups silently stop applying.  Such
+ * fonts are also rejected by validators (ots rejects unsorted Coverage
+ * tables).  Supply a monotonic mapping, or use a reordering one only
+ * for a subset whose layout tables are dropped.
  *
  * Return value: (transfer none): pointer to the #hb_map_t of the custom glyphs ID map.
  *
@@ -1244,7 +1267,19 @@ hb_subset_input_override_name_table (hb_subset_input_t  *input,
     hb_memcpy (override_name, name_str, str_len);
     name_bytes = hb_bytes_t (override_name, str_len);
   }
-  input->name_table_overrides.set (hb_ot_name_record_ids_t (platform_id, encoding_id, language_id, name_id), name_bytes);
+
+  hb_ot_name_record_ids_t record_ids (platform_id, encoding_id, language_id, name_id);
+
+  /* Overriding the same record again replaces the previous string; free it. */
+  hb_bytes_t *old_bytes;
+  if (input->name_table_overrides.has (record_ids, &old_bytes))
+    old_bytes->fini ();
+
+  if (unlikely (!input->name_table_overrides.set (record_ids, name_bytes)))
+  {
+    name_bytes.fini ();
+    return false;
+  }
   return true;
 }
 #endif

@@ -1,10 +1,10 @@
 diff --git a/thirdparty/harfbuzz/src/hb.hh b/thirdparty/harfbuzz/src/hb.hh
-index d8197fc89..de3167b9f 100644
+index bdfcfe5..1ece1e9 100644
 --- a/thirdparty/harfbuzz/src/hb.hh
 +++ b/thirdparty/harfbuzz/src/hb.hh
-@@ -76,6 +76,10 @@
- #pragma GCC diagnostic error   "-Wstrict-flex-arrays"
- #pragma GCC diagnostic error   "-Wswitch-enum"
+@@ -86,6 +86,10 @@
+ #pragma GCC diagnostic error   "-Wuninitialized"
+ #endif
  #pragma GCC diagnostic error   "-Wunused"
 +/* EGP: -Wunused (with -Wextra) includes -Wunused-parameter, which upstream ignored as a TODO. It
 + * is reported as a warning, not an error, so an unused parameter shows in the build's warning
@@ -13,13 +13,3 @@ index d8197fc89..de3167b9f 100644
  #pragma GCC diagnostic error   "-Wunused-local-typedefs"
  #pragma GCC diagnostic error   "-Wunused-value"
  #pragma GCC diagnostic error   "-Wunused-variable"
-@@ -118,7 +122,8 @@
- #pragma GCC diagnostic warning "-Wignored-pragma-optimize"
- #endif
- #ifdef __clang__
--// Upstream leaves these at GCC's default there, since GCC's are buggy:
-+// Upstream ignored these two on GCC, calling GCC's buggy; EGP no longer ignores them, so GCC
-+// reports them as its own flags (-Wall) set them:
- // https://github.com/harfbuzz/harfbuzz/issues/5589
- // https://github.com/harfbuzz/harfbuzz/pull/5367
- #pragma GCC diagnostic warning "-Wmaybe-uninitialized"

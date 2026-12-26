@@ -35,7 +35,9 @@ hb_syllabic_insert_dotted_circles (hb_font_t *font,
 				   unsigned int broken_syllable_type,
 				   unsigned int dottedcircle_category,
 				   int repha_category,
-				   int dottedcircle_position)
+				   int dottedcircle_position,
+				   int ra_category,
+				   int halant_category)
 {
   if (unlikely (buffer->flags & HB_BUFFER_FLAG_DO_NOT_INSERT_DOTTED_CIRCLE))
     return false;
@@ -85,11 +87,26 @@ hb_syllabic_insert_dotted_circles (hb_font_t *font,
 	       buffer->cur().ot_shaper_var_u8_category() == (unsigned) repha_category)
 	  (void) buffer->next_glyph ();
       }
+      /* Likewise after a reph written as Ra + Halant.  A broken
+       * syllable has no base, so a Ra at its start can only be that. */
+      if (ra_category != -1 &&
+	  buffer->idx + 1 < buffer->len && buffer->successful &&
+	  buffer->cur().ot_shaper_var_u8_category() == (unsigned) ra_category &&
+	  last_syllable == buffer->cur(1).syllable() &&
+	  buffer->cur(1).ot_shaper_var_u8_category() == (unsigned) halant_category)
+      {
+	(void) buffer->next_glyph ();
+	(void) buffer->next_glyph ();
+      }
 
       (void) buffer->output_info (ginfo);
     }
     else
+    {
+      /* Serials repeat; remember every syllable, not just the broken ones. */
+      last_syllable = syllable;
       (void) buffer->next_glyph ();
+    }
   }
   buffer->sync ();
 
@@ -97,6 +114,92 @@ hb_syllabic_insert_dotted_circles (hb_font_t *font,
     (void) buffer->message (font, "end inserting dotted-circles");
 
   return true;
+}
+
+/* foreach_syllable() cuts syllables longer than HB_MAX_SYLLABLE_LENGTH,
+ * but the cut is computed from the current glyph positions and is not
+ * recorded, so walks before and after substitutions would see different
+ * pieces.  Record the cuts in syllable(), which substituted glyphs inherit:
+ * cut the whole syllable starting at start into the same pieces
+ * foreach_syllable() would, and give every piece but the last a serial
+ * different from its neighbours.  The rest of the walk then sees pieces
+ * that are not cut further.  The pieces are not syllables on their own and
+ * text must not be broken between them, so also keep them in one cluster. */
+void
+hb_syllabic_record_cut_slow (hb_buffer_t *buffer,
+			     unsigned int start,
+			     unsigned int end)
+{
+  hb_glyph_info_t *info = buffer->info;
+  unsigned int count = buffer->len;
+  unsigned int syllable = info[start].syllable();
+  if (end == count || info[end].syllable() != syllable)
+    return; /* Not cut. */
+
+  unsigned int syllable_end = end;
+  while (syllable_end < count && info[syllable_end].syllable() == syllable)
+    syllable_end++;
+
+  buffer->merge_clusters (start, syllable_end);
+
+  /* Alternate between two serials different from both the one before
+   * start and the one the last piece keeps. */
+  unsigned int prev_serial = start ? info[start - 1].syllable() >> 4 : 0;
+  unsigned int last_serial = syllable >> 4;
+  unsigned int serials[2];
+  unsigned int serial = 1;
+  for (unsigned int j = 0; j < 2; j++)
+  {
+    while (serial == prev_serial || serial == last_serial)
+      serial++;
+    serials[j] = serial++;
+  }
+
+  unsigned int j = 0;
+  for (; syllable_end - start > HB_MAX_SYLLABLE_LENGTH; start = end, j ^= 1)
+  {
+    end = start + HB_MAX_SYLLABLE_LENGTH;
+    unsigned int v = (serials[j] << 4) | (syllable & 0x0F);
+    for (unsigned int i = start; i < end; i++)
+      info[i].syllable() = v;
+  }
+}
+
+void
+hb_syllabic_flag_open_syllables (const hb_ot_shape_plan_t *plan,
+				 hb_buffer_t *buffer,
+				 uint64_t open_end,
+				 uint64_t open_start,
+				 int skipped_category)
+{
+  if (likely (!(buffer->flags & HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT)))
+    return;
+
+  const hb_glyph_info_t *info = buffer->info;
+  unsigned int last_start = 0;
+  foreach_syllable (buffer, start, end)
+  {
+    bool open = FLAG64_UNSAFE (info[start].ot_shaper_var_u8_category ()) & open_start;
+    if (!start)
+    {
+      /* Text before the buffer.  There is no position for text after it. */
+      if (open && plan->props.direction == buffer->props.direction)
+	buffer->unsafe_to_concat (0, 1);
+      continue;
+    }
+
+    if (!open)
+    {
+      unsigned int i = start - 1;
+      while (i > last_start && info[i].ot_shaper_var_u8_category () == skipped_category)
+	i--;
+      open = FLAG64_UNSAFE (info[i].ot_shaper_var_u8_category ()) & open_end;
+    }
+    if (open)
+      hb_syllabic_unsafe_to_concat_before (plan, buffer, start);
+
+    last_start = start;
+  }
 }
 
 HB_INTERNAL bool

@@ -79,9 +79,7 @@ hb_depend_data_builder_t::compile (hb_face_t *face)
    * computation.
    *
    * For GSUB, hb_ot_layout_has_substitution() forces lazy-loader initialization
-   * in libharfbuzz, after which get_relaxed() safely returns the already-
-   * constructed accelerator without instantiating the GSUB_accelerator_t
-   * constructor (which references a hidden is_blocklisted symbol) in this TU. */
+   * before get_relaxed() accesses the accelerator. */
   if (hb_ot_layout_has_substitution (face))
     face->table.GSUB.get_relaxed ()->depend (this, face);
 #ifndef HB_NO_MATH
@@ -149,10 +147,10 @@ hb_subset_depend_from_face_or_fail (hb_face_t *face)
  * @depend: depend object
  * @gid: GID to retrieve dependencies from
  * @start_offset: offset of first entry to retrieve
- * @entry_count: (inout) (optional): Input = number of entries to fill; output = number
- *   actually filled. Pass NULL to query total count without filling.
- * @entries: (out) (optional) (array length=entry_count): Array to fill with dependency
- *   edge data. May be NULL if @entry_count is also NULL.
+ * @entry_count: (inout) (optional): Input = the maximum number of entries to return;
+ *   Output = the actual number of entries returned (may be zero)
+ * @entries: (out caller-allocates) (array length=entry_count) (optional): Array to fill with dependency
+ *   edge data. May be `NULL` only if @entry_count is `NULL` or zero.
  *
  * Retrieve dependency edges for a glyph. Follows the standard HarfBuzz array-getter
  * pattern: always returns the total number of edges for @gid regardless of
@@ -180,6 +178,8 @@ hb_subset_depend_lookup_glyph (hb_subset_depend_t *depend,
                                 unsigned int *entry_count,
                                 hb_subset_depend_entry_t *entries)
 {
+  if (entry_count && !entries) *entry_count = 0;
+
   unsigned int total = depend->data.get_glyph_entry_count (gid);
   if (entry_count)
   {

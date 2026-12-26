@@ -99,8 +99,11 @@ struct cff2_instancing_plan_t
   const vardata_transform_t *get_transform (unsigned major) const
   { return major < transforms.length ? &transforms.arrayZ[major] : nullptr; }
 
-  /* Record that a retained blend references this VarData. */
-  void note_use (unsigned major) { used_majors.add (major); }
+  /* Record that a retained blend references this VarData.  A Private DICT's
+   * vsindex is an arbitrary number from the font; the ones that name no
+   * VarData are never looked up, so keep them out of the set. */
+  void note_use (unsigned major)
+  { if (likely (major < transforms.length)) used_majors.add (major); }
 
   /* The new vsindex a private dict's (or charstring's) old ivs maps to;
    * dead VarDatas fall back to 0, their blends having become static. */
@@ -133,11 +136,16 @@ struct cff2_instancing_plan_t
     /* Instance each VarData with identity delta rows; the surviving tuples'
      * delta columns are the old-region → new-region transform. */
     OT::optimize_scratch_t scratch;
+    int64_t budget = HB_BUDGET_SUBSET_CFF2_CELLS;
     for (unsigned m = 0; m < major_count; m++)
     {
       const OT::VarData &var_data = varStore.get_sub_table (m);
       unsigned k = var_data.get_region_index_count ();
       vardata_transform_t &t = transforms.arrayZ[m];
+
+      /* k identity tuples of k cells each; neither k nor the number of
+       * VarDatas is otherwise bounded, and offsets may alias one VarData. */
+      if (unlikely (!hb_budget_spend (budget, k, k))) return false;
 
       if (!t.gains.resize_exact (k)) return false;
       varStore.get_region_scalars (m, plan->normalized_coords.arrayZ,
@@ -164,6 +172,10 @@ struct cff2_instancing_plan_t
 
       if (!tuples.instantiate (plan->axes_location, plan->axes_triple_distances, scratch))
 	return false;
+
+      /* The solver can split a region into several; the surviving tuples'
+       * columns are kept for the rest of the table. */
+      if (unlikely (!hb_budget_spend (budget, tuples.tuple_vars.length, k))) return false;
 
       for (auto &tuple : tuples.tuple_vars)
       {
@@ -273,11 +285,11 @@ struct cff2_instancing_plan_t
       return false;
     unsigned regions_offset = (unsigned) offset;
     uint64_t total = offset + 4 + (uint64_t) new_regions.length * axis_tags.length * 6;
-    if (unlikely (total > 0xFFFFFFFFu)) return false;
-    /* VarData and region counts and region indexes are 16-bit fields.
-     * data_count is at most the source store's 16-bit VarData count, but
-     * splitting can grow the region list past what the format holds. */
-    if (unlikely (data_count > 0xFFFFu || new_regions.length > 0xFFFFu)) return false;
+    if (unlikely (total > 0xFFFFFFFFu ||
+                  data_count > 0xFFFFu ||
+                  axis_tags.length > 0xFFFFu ||
+                  new_regions.length > 0x7FFFu))
+      return false;
 
     HBUINT16 *size_field = c->allocate_size<HBUINT16> (HBUINT16::static_size);
     if (unlikely (!size_field)) return false;
@@ -303,7 +315,10 @@ struct cff2_instancing_plan_t
       v[1] = 0;						/* wordSizeCount */
       v[2] = static_cast<uint16_t> (k);			/* regionIndices.len */
       for (unsigned j = 0; j < k; j++)
+      {
+	if (unlikely (t.region_indices.arrayZ[j] > 0xFFFFu)) return false;
 	v[3 + j] = static_cast<uint16_t> (t.region_indices.arrayZ[j]); /* < new_regions.length, checked above */
+      }
     }
 
     hb_vector_t<const hb_hashmap_t<hb_tag_t, Triple>*> region_ptrs;
@@ -334,6 +349,8 @@ struct cff2_usage_param_t
 
 struct cff2_cs_opset_usage_t : cff2_cs_opset_t<cff2_cs_opset_usage_t, cff2_usage_param_t, blend_arg_t>
 {
+  static constexpr bool preserve_blends = true;
+
   static void flush_args_and_op (op_code_t op, cff2_cs_interp_env_t<blend_arg_t> &env, cff2_usage_param_t& param)
   {
     param.has_flex1 |= op == OpCode_flex1;
@@ -431,6 +448,16 @@ struct cff2_top_dict_op_serializer_t : cff_top_dict_op_serializer_t<>
 
 struct cff2_cs_opset_flatten_t : cff2_cs_opset_t<cff2_cs_opset_flatten_t, flatten_param_t, blend_arg_t>
 {
+  static constexpr bool preserve_blends = true;
+
+  static void drop_glyph_outline (cff2_cs_interp_env_t<blend_arg_t> &env HB_UNUSED,
+				 flatten_param_t &param)
+  {
+    param.flatStr.clear ();
+    if (param.commands)
+      param.commands->clear ();
+  }
+
   static void flush_args_and_op (op_code_t op, cff2_cs_interp_env_t<blend_arg_t> &env, flatten_param_t& param)
   {
     bool skip_command = false;
@@ -464,20 +491,8 @@ struct cff2_cs_opset_flatten_t : cff2_cs_opset_t<cff2_cs_opset_flatten_t, flatte
     if (param.commands && !skip_command)
     {
       cs_command_t cmd (op);
-      for (unsigned int i = 0; i < env.argStack.get_count ();)
-      {
-	const blend_arg_t &arg = env.argStack[i];
-	if (arg.blending ())
-	{
-	  cmd.args.push (arg);
-	  i += arg.numValues;
-	}
-	else
-	{
-	  cmd.args.push (arg);
-	  i++;
-	}
-      }
+      for (unsigned i = 0; i < env.argStack.get_count (); i++)
+	cmd.args.push (env.argStack[i]);
       param.commands->push (cmd);
     }
 
@@ -486,7 +501,7 @@ struct cff2_cs_opset_flatten_t : cff2_cs_opset_t<cff2_cs_opset_flatten_t, flatte
       case OpCode_return:
       case OpCode_endchar:
 	/* dummy opcodes in CFF2. ignore */
-	if (op == OpCode_endchar && param.instancer)
+	if (op == OpCode_endchar)
 	  emit_vsindex_prefix (env, param);
 	break;
 
@@ -551,11 +566,17 @@ struct cff2_cs_opset_flatten_t : cff2_cs_opset_t<cff2_cs_opset_flatten_t, flatte
       unsigned ivs = env.get_ivs ();
       const auto *t = param.instancer->get_transform (ivs);
       k = t && t->alive () ? t->matrix.length : 0;
+      /* The solver can split a region into several, so k is not bounded by
+       * the source regions the blend operator charged for.  Rounding visits
+       * k deltas for every operand, blended or not; a blended operand is
+       * first mapped onto them, at a multiply-add per source delta each. */
+      if (unlikely (!env.spend_budget (k, env.argStack.get_count ()))) return false;
       for (unsigned i = 0; i < env.argStack.get_count (); i++)
       {
 	auto &arg = env.argStack[i];
 	if (!arg.blending ()) continue;
 	if (unlikely (!t || arg.deltas.length != t->gains.length)) return false;
+	if (unlikely (!env.spend_budget (k, HB_BUDGET_1 + arg.deltas.length / 8))) return false;
 	double value = arg.to_real () + param.instancer->fold_deltas (ivs, arg.deltas.as_array ());
 	hb_vector_t<number_t> deltas = std::move (arg.deltas);
 	arg.set_real (value);
@@ -627,6 +648,7 @@ struct cff2_cs_opset_flatten_t : cff2_cs_opset_t<cff2_cs_opset_flatten_t, flatte
     /* flatten the number of values followed by blend operator */
     encoder.encode_int (arg.numValues);
     encoder.encode_op (OpCode_blendcs);
+    param.emitted_blend = true;
   }
 
   /* Partial instancing: rewrite one blend group against the instanced store.
@@ -693,6 +715,13 @@ struct cff2_cs_opset_flatten_t : cff2_cs_opset_t<cff2_cs_opset_flatten_t, flatte
 	v.set_real (arg1.to_real () + round (instancer.fold_deltas (ivs, arg1.deltas.as_array ())));
 	encoder.encode_num_cs (v);
       }
+      /* As in round_args (): the blend operator charged for the source
+       * regions, not for mapping each value onto the k_new instanced ones. */
+      if (unlikely (!env.spend_budget (k_new, chunk * (HB_BUDGET_1 + t->gains.length / 8))))
+      {
+	env.set_error ();
+	return;
+      }
       for (unsigned int j = done; j < done + chunk; j++)
       {
 	const blend_arg_t &arg1 = env.argStack[i + j];
@@ -710,14 +739,18 @@ struct cff2_cs_opset_flatten_t : cff2_cs_opset_t<cff2_cs_opset_flatten_t, flatte
     param.emitted_blend = true;
   }
 
-  /* Partial instancing: prepend a vsindex op when the charstring's
-   * (remapped) ivs differs from its FD's (remapped) private-dict ivs. */
+  /* A retained blend uses the glyph's region list, which can differ from
+   * the Private DICT default. Partial instancing remaps both indices. */
   static void emit_vsindex_prefix (cff2_cs_interp_env_t<blend_arg_t> &env, flatten_param_t& param)
   {
     if (!param.emitted_blend) return;
-    const cff2_instancing_plan_t &instancer = *param.instancer;
-    unsigned new_ivs = instancer.remap_ivs (env.get_ivs ());
-    unsigned fd_ivs = instancer.remap_ivs (env.get_orig_ivs ());
+    unsigned new_ivs = env.get_ivs ();
+    unsigned fd_ivs = env.get_orig_ivs ();
+    if (param.instancer)
+    {
+      new_ivs = param.instancer->remap_ivs (new_ivs);
+      fd_ivs = param.instancer->remap_ivs (fd_ivs);
+    }
     if (new_ivs == fd_ivs) return;
 
     str_buff_t prefix;
@@ -1199,7 +1232,7 @@ struct cff2_subset_plan
     axis_tags = &plan->axis_tags;
 
     /* Enable command capture for CFF2→CFF1 conversion (for specialization) */
-    capture_commands = pinned;
+    capture_commands = pinned && (plan->flags & HB_SUBSET_FLAGS_DOWNGRADE_CFF2);
 
  #ifdef HB_EXPERIMENTAL_API
     min_charstrings_off_size = (plan->flags & HB_SUBSET_FLAGS_IFTB_REQUIREMENTS) ? 4 : 0;
@@ -1217,6 +1250,7 @@ struct cff2_subset_plan
 	hb_vector_t<bool> round_charstrings;
 	if (unlikely (!round_charstrings.resize (num_glyphs))) return false;
 	hb_set_t used_fds;
+	int64_t *budget = plan->cff_budget (CFF::get_subset_budget (acc.get_blob ()));
 	for (unsigned int i = 0; i < num_glyphs; i++)
 	{
 	  hb_codepoint_t glyph;
@@ -1229,11 +1263,12 @@ struct cff2_subset_plan
 	  used_fds.add (fd);
 
 	  cff2_cs_interp_env_t<blend_arg_t> env (str, acc, fd);
+	  env.preserve_blends = partial_instancing;
 	  cs_interpreter_t<cff2_cs_interp_env_t<blend_arg_t>, cff2_cs_opset_usage_t, cff2_usage_param_t> interp (env);
 	  cff2_usage_param_t param;
 	  param.instancing = partial_instancing ? &instancing : nullptr;
 	  param.drop_hints = drop_hints;
-	  if (unlikely (!interp.interpret (param)))
+	  if (unlikely (!interp.interpret (param, budget)))
 	    return false;
 	  round_charstrings.arrayZ[i] = param.has_blend && !param.has_flex1;
 	}
@@ -1289,8 +1324,10 @@ struct cff2_subset_plan
 	  cff2_cs_rounding_t rounding;
 	  if (round_charstrings.arrayZ[i]) param.rounding = &rounding;
 	  param.instancer = partial_instancing ? &instancing : nullptr;
-	  if (unlikely (!interp.interpret (param)))
+	  if (unlikely (!interp.interpret (param, budget)))
 	    return false;
+	  if (!i && !(plan->flags & HB_SUBSET_FLAGS_NOTDEF_OUTLINE))
+	    cff2_cs_opset_flatten_t::drop_glyph_outline (env, param);
 	}
       }
       else
@@ -1299,20 +1336,8 @@ struct cff2_subset_plan
       subr_flattener_t<const OT::cff2::accelerator_subset_t, cff2_cs_interp_env_t<blend_arg_t>, cff2_cs_opset_flatten_t>
 		    flattener(acc, plan);
 
-      /* Enable command capture if requested (for specialization) */
-      if (capture_commands)
-      {
-	if (!charstring_commands.resize_exact (num_glyphs))
-	  return false;
-
-	if (!flattener.flatten (subset_charstrings, &charstring_commands))
-	  return false;
-      }
-      else
-      {
-	if (!flattener.flatten (subset_charstrings))
-	  return false;
-      }
+      if (!flattener.flatten (subset_charstrings))
+	return false;
       }
     }
     else
@@ -1342,11 +1367,11 @@ struct cff2_subset_plan
     }
 
     /* FDSelect */
-    if (acc.fdSelect != &Null (CFF2FDSelect))
+    if (acc.fdSelect)
     {
       if (unlikely (!hb_plan_subset_cff_fdselect (plan,
 						  orig_fdcount,
-						  *(const FDSelect *)acc.fdSelect,
+						  *acc.fdSelect,
 						  acc.num_glyphs,
 						  subset_fdcount,
 						  subset_fdselect_size,
@@ -1659,8 +1684,12 @@ serialize_cff2_to_cff1 (hb_serialize_context_t *c,
   // 4. FDSelect (required in CFF1 CID-keyed fonts)
   // CFF1 requires FDSelect for all CID-keyed fonts, even with just one FD
   // CFF2 makes it optional when there's only one FD
-  if (acc.fdSelect != &Null (CFF2FDSelect))
+  if (acc.fdSelect)
   {
+    // CFF1 has no FDSelect format 4; more than 256 FDs cannot be represented
+    if (unlikely (plan.subset_fdselect_format == 4))
+      return_trace (false);
+
     c->push ();
     if (likely (hb_serialize_cff_fdselect (c, plan.num_glyphs,
                                           *(const FDSelect *)acc.fdSelect,
@@ -1936,7 +1965,7 @@ OT::cff2::accelerator_subset_t::serialize (hb_serialize_context_t *c,
   }
 
   /* FDSelect */
-  if (fdSelect != &Null (CFF2FDSelect))
+  if (fdSelect)
   {
     c->push ();
     if (likely (hb_serialize_cff_fdselect (c, plan.num_glyphs, *(const FDSelect *)fdSelect,
@@ -2013,8 +2042,9 @@ OT::cff2::accelerator_subset_t::serialize (hb_serialize_context_t *c,
     cff2_top_dict_op_serializer_t topSzr;
     if (unlikely (!dict.serialize (c, topDict, topSzr, plan.info))) return false;
     if (unlikely (!c->check_assign (cff2->topDictSize,
-				    static_cast<unsigned> (c->head - (const char *)&dict),
-				    HB_SERIALIZE_ERROR_INT_OVERFLOW))) return false;
+				    static_cast<unsigned> (c->head - reinterpret_cast<const char *> (&dict)),
+				    HB_SERIALIZE_ERROR_INT_OVERFLOW)))
+      return false;
   }
 
   /* global subrs */
@@ -2031,6 +2061,7 @@ OT::cff2::accelerator_subset_t::subset (hb_subset_context_t *c) const
 
   if (unlikely (!cff2_plan.create (*this, c->plan)))
   {
+    /* A planning failure is not an intentionally empty outline table. */
     c->serializer->err (HB_SERIALIZE_ERROR_OTHER);
     return false;
   }
@@ -2070,4 +2101,75 @@ OT::cff2::accelerator_subset_t::subset (hb_subset_context_t *c) const
 		    c->plan->normalized_coords.as_array ());
 }
 
+#endif
+
+#ifdef MAIN
+int
+main (int argc, char **argv)
+{
+#ifndef HB_NO_SUBSET_CFF
+  const hb_tag_t tag = HB_TAG ('w', 'g', 'h', 't');
+  {
+    CFF::cff2_instancing_plan_t inst;
+    hb_vector_t<hb_tag_t> axes;
+    axes.push (tag);
+    hb_always_assert (inst.new_regions.resize (1));
+    hb_always_assert (inst.new_regions[0].set (tag, Triple (0., 0.5, 1.)));
+    inst.new_major_count = 1;
+    hb_always_assert (inst.transforms.resize (1));
+    inst.transforms[0].alive_ = true;
+    inst.transforms[0].region_indices.push (0);
+
+    char buf[64];
+    hb_serialize_context_t c (buf, sizeof (buf));
+    hb_always_assert (inst.serialize_var_store (&c, axes));
+    hb_always_assert (!c.in_error ());
+    const auto &store = reinterpret_cast<const CFF2ItemVariationStore *> (buf)->varStore;
+    hb_always_assert (store.get_sub_table_count () == 1);
+    hb_always_assert (store.get_region_list ().axisCount == 1);
+    hb_always_assert (store.get_region_list ().regionCount == 1);
+    hb_always_assert (store.get_sub_table (0).get_region_index_count () == 1);
+    hb_always_assert (store.get_sub_table (0).get_region_index (0) == 0);
+  }
+
+  struct limits_t
+  {
+    unsigned axis_count, region_count, data_count, index_count, index;
+    bool preflight;
+  };
+  const limits_t invalid[] = {
+    {1, 1, 0x10000u, 0, 0, true}, /* Too many VarDatas. */
+    {0x10000u, 1, 1, 1, 0, true}, /* Too many axes. */
+    {1, 0x8000u, 1, 1, 0, true},  /* Reserved regionCount bit. */
+    {1, 1, 1, 0x10000u, 0, false}, /* Too many region indexes. */
+    {1, 1, 1, 1, 0x10000u, false}, /* Region index does not fit uint16. */
+  };
+  hb_vector_t<char> buf;
+  hb_always_assert (buf.resize (1u << 20));
+  for (const auto &limits : invalid)
+  {
+    CFF::cff2_instancing_plan_t inst;
+    hb_vector_t<hb_tag_t> axes;
+    hb_always_assert (axes.resize (limits.axis_count));
+    for (auto &axis : axes)
+      axis = tag;
+    hb_always_assert (inst.new_regions.resize (limits.region_count));
+    hb_always_assert (inst.new_regions[0].set (tag, Triple (0., 0.5, 1.)));
+    inst.new_major_count = limits.data_count;
+    hb_always_assert (inst.transforms.resize (limits.data_count));
+    for (auto &t : inst.transforms)
+      t.alive_ = true;
+    auto &indices = inst.transforms[0].region_indices;
+    hb_always_assert (indices.resize (limits.index_count));
+    for (auto &index : indices)
+      index = limits.index;
+
+    hb_serialize_context_t c (buf.arrayZ, buf.length);
+    hb_always_assert (!inst.serialize_var_store (&c, axes));
+    if (limits.preflight)
+      hb_always_assert (c.head == c.start);
+  }
+#endif
+  return 0;
+}
 #endif

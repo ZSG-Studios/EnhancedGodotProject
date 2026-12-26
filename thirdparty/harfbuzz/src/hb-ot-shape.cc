@@ -55,16 +55,6 @@ static inline bool
 _hb_codepoint_is_regional_indicator (hb_codepoint_t u)
 { return hb_in_range<hb_codepoint_t> (u, 0x1F1E6u, 0x1F1FFu); }
 
-#ifndef HB_NO_AAT_SHAPE
-static inline bool
-_hb_apply_morx (hb_face_t *face, const hb_segment_properties_t &props)
-{
-  /* https://github.com/harfbuzz/harfbuzz/issues/2124 */
-  return hb_aat_layout_has_substitution (face) &&
-	 (HB_DIRECTION_IS_HORIZONTAL (props.direction) || !hb_ot_layout_has_substitution (face));
-}
-#endif
-
 /**
  * SECTION:hb-ot-shape
  * @title: hb-ot-shape
@@ -81,16 +71,17 @@ hb_ot_shape_collect_features (hb_ot_shape_planner_t          *planner,
 			      unsigned int                    num_user_features);
 
 hb_ot_shape_planner_t::hb_ot_shape_planner_t (hb_face_t                     *face,
-					      const hb_segment_properties_t &props) :
+					      const hb_segment_properties_t &props,
+					      const hb_ot_shape_langsys_t   &langsys) :
 						face (face),
 						props (props),
-						map (face, props)
+						map (face, langsys)
 #ifndef HB_NO_AAT_SHAPE
 						, aat_map (face, props)
-						, apply_morx (_hb_apply_morx (face, props))
+						, apply_morx (langsys.apply_morx)
 #endif
 {
-  shaper = hb_ot_shaper_categorize (props.script, props.direction, map.chosen_script[0]);
+  shaper = hb_ot_shaper_categorize (props.script, props.direction, langsys.chosen_script[0]);
 
   script_zero_marks = shaper->zero_width_marks != HB_OT_SHAPE_ZERO_WIDTH_MARKS_NONE;
   script_fallback_position = shaper->fallback_position;
@@ -104,11 +95,22 @@ hb_ot_shape_planner_t::hb_ot_shape_planner_t (hb_face_t                     *fac
 
 void
 hb_ot_shape_planner_t::compile (hb_ot_shape_plan_t           &plan,
-				const hb_ot_shape_plan_key_t &key)
+				const hb_shape_plan_key_t    &key)
 {
   plan.props = props;
+  plan.last_language.set_relaxed (props.language);
   plan.shaper = shaper;
-  map.compile (plan.map, key);
+  map.compile (plan.map, key.ot);
+
+  /* Automatic per-glyph masks must respect explicit global feature values. */
+  plan.user_global_mask = 0;
+  for (unsigned i = 0; i < key.num_user_features; i++)
+  {
+    const auto &feature = key.user_features[i];
+    if (feature.start == HB_FEATURE_GLOBAL_START && feature.end == HB_FEATURE_GLOBAL_END)
+      plan.user_global_mask |= plan.map.get_mask (feature.tag);
+  }
+
 #ifndef HB_NO_AAT_SHAPE
   if (apply_morx)
     aat_map.compile (plan.aat_map);
@@ -118,11 +120,21 @@ hb_ot_shape_planner_t::compile (hb_ot_shape_plan_t           &plan,
   plan.frac_mask = plan.map.get_1_mask (HB_TAG ('f','r','a','c'));
   plan.numr_mask = plan.map.get_1_mask (HB_TAG ('n','u','m','r'));
   plan.dnom_mask = plan.map.get_1_mask (HB_TAG ('d','n','o','m'));
-  plan.has_frac = plan.frac_mask || (plan.numr_mask && plan.dnom_mask);
+  bool has_frac = plan.frac_mask || (plan.numr_mask && plan.dnom_mask);
+  plan.frac_mask &= ~plan.user_global_mask;
+  plan.numr_mask &= ~plan.user_global_mask;
+  plan.dnom_mask &= ~plan.user_global_mask;
+  plan.has_frac = has_frac && (plan.frac_mask || plan.numr_mask || plan.dnom_mask);
 #endif
 
   plan.rtlm_mask = plan.map.get_1_mask (HB_TAG ('r','t','l','m'));
-  plan.has_vert = !!plan.map.get_1_mask (HB_TAG ('v','e','r','t'));
+  /* The Unicode vertical fallback depends on whether the font has 'vert'
+   * anywhere in its feature lists, even when the user disables it. */
+  hb_tag_t vert_tag = HB_TAG ('v','e','r','t');
+  plan.has_vert = HB_DIRECTION_IS_VERTICAL (props.direction) &&
+                  (plan.map.get_1_mask (vert_tag) ||
+                   hb_ot_layout_table_find_feature (face, HB_OT_TAG_GSUB, vert_tag, nullptr) ||
+                   hb_ot_layout_table_find_feature (face, HB_OT_TAG_GPOS, vert_tag, nullptr));
 
   hb_tag_t kern_tag = HB_DIRECTION_IS_HORIZONTAL (props.direction) ?
 		      HB_TAG ('k','e','r','n') : HB_TAG ('v','k','r','n');
@@ -132,6 +144,15 @@ hb_ot_shape_planner_t::compile (hb_ot_shape_plan_t           &plan,
 #endif
 
   bool has_gpos_kern = plan.map.get_feature_index (1, kern_tag) != HB_OT_LAYOUT_NO_FEATURE_INDEX;
+  if (!has_gpos_kern)
+  {
+    hb_tag_t required_tag;
+    has_gpos_kern = hb_ot_layout_language_get_required_feature (face, HB_OT_TAG_GPOS,
+								map.langsys.script_index[1],
+								map.langsys.language_index[1],
+								nullptr, &required_tag) &&
+		    required_tag == kern_tag;
+  }
   bool disable_gpos = plan.shaper->gpos_tag &&
 		      plan.shaper->gpos_tag != plan.map.chosen_script[1];
 
@@ -159,41 +180,37 @@ hb_ot_shape_planner_t::compile (hb_ot_shape_plan_t           &plan,
   bool has_gsub = !apply_morx && hb_ot_layout_has_substitution (face);
 #endif
   bool has_gpos = !disable_gpos && hb_ot_layout_has_positioning (face);
-  if (false)
-    {}
+  plan.apply_gpos = has_gpos;
 #ifndef HB_NO_AAT_SHAPE
   /* Prefer GPOS over kerx if GSUB is present;
    * https://github.com/harfbuzz/harfbuzz/issues/3008 */
-  else if (has_kerx && !(has_gsub && has_gpos))
+  if (has_kerx && !(has_gsub && has_gpos))
+  {
+    plan.apply_kerx = true;
+    plan.apply_gpos = false;
+  }
+#endif
+
+  bool needs_kerning HB_UNUSED = !has_gpos_kern || !plan.apply_gpos;
+#ifndef HB_NO_AAT_SHAPE
+  if (needs_kerning && has_kerx)
     plan.apply_kerx = true;
 #endif
-  else if (has_gpos)
-    plan.apply_gpos = true;
-
-  if (!plan.apply_kerx && (!has_gpos_kern || !plan.apply_gpos))
-  {
-    if (false) {}
-#ifndef HB_NO_AAT_SHAPE
-    else if (has_kerx)
-      plan.apply_kerx = true;
-#endif
 #ifndef HB_NO_OT_KERN
-    else if (hb_ot_layout_has_kerning (face))
-      plan.apply_kern = script_fallback_position; // Not all shapers apply legacy `kern`
+  if (needs_kerning && !plan.apply_kerx && hb_ot_layout_has_kerning (face))
+    plan.apply_kern = script_fallback_position; // Not all shapers apply legacy `kern`
 #endif
-    else {}
-  }
 
   plan.apply_fallback_kern = script_fallback_position && !(plan.apply_gpos || plan.apply_kerx || plan.apply_kern);
 
   plan.zero_marks = script_zero_marks &&
-		    !plan.apply_kerx &&
+                    (!plan.apply_kerx || plan.apply_gpos) &&
 		    (!plan.apply_kern
 #ifndef HB_NO_OT_KERN
 		     || !hb_ot_layout_has_machine_kerning (face)
 #endif
 		    );
-  plan.has_gpos_mark = !!plan.map.get_1_mask (HB_TAG ('m','a','r','k'));
+  plan.has_gpos_mark = plan.apply_gpos && map.has_feature (HB_TAG ('m','a','r','k'));
 
   plan.adjust_mark_positioning_when_zeroing = !plan.apply_gpos &&
 					      !plan.apply_kerx &&
@@ -225,18 +242,18 @@ hb_ot_shape_planner_t::compile (hb_ot_shape_plan_t           &plan,
 
 bool
 hb_ot_shape_plan_t::init0 (hb_face_t                     *face,
+			   const hb_segment_properties_t &props,
 			   const hb_shape_plan_key_t     *key)
 {
   map.init ();
 
-  hb_ot_shape_planner_t planner (face,
-				 key->props);
+  hb_ot_shape_planner_t planner (face, props, key->ot.langsys);
 
   hb_ot_shape_collect_features (&planner,
 				key->user_features,
 				key->num_user_features);
 
-  planner.compile (*this, key->ot);
+  planner.compile (*this, *key);
 
   if (shaper->data_create)
   {
@@ -254,7 +271,7 @@ hb_ot_shape_plan_t::init0 (hb_face_t                     *face,
 void
 hb_ot_shape_plan_t::fini ()
 {
-  if (shaper->data_destroy)
+  if (shaper && shaper->data_destroy)
     shaper->data_destroy (const_cast<void *> (data));
 
   map.fini ();
@@ -274,7 +291,7 @@ hb_ot_shape_plan_t::position (hb_font_t   *font,
   if (this->apply_gpos)
     map.position (this, font, buffer);
 #ifndef HB_NO_AAT_SHAPE
-  else if (this->apply_kerx)
+  if (this->apply_kerx)
     hb_aat_layout_position (this, font, buffer);
 #endif
 
@@ -316,6 +333,12 @@ horizontal_features[] =
   {HB_TAG('l','i','g','a'), F_GLOBAL},
   {HB_TAG('r','c','l','t'), F_GLOBAL},
 };
+
+static inline unsigned int
+hb_ot_shape_feature_value (const hb_feature_t &feature)
+{
+  return feature.value <= HB_OT_MAP_MAX_VALUE ? feature.value : 0;
+}
 
 static void
 hb_ot_shape_collect_features (hb_ot_shape_planner_t *planner,
@@ -376,6 +399,9 @@ hb_ot_shape_collect_features (hb_ot_shape_planner_t *planner,
       map->add_feature (horizontal_features[i]);
   else
   {
+    /* Keep a fallback mask when vertical kerning is requested. */
+    map->add_feature (HB_TAG ('v','k','r','n'), F_GLOBAL_HAS_FALLBACK, 0);
+
     /* We only apply `vert` feature. See:
      * https://github.com/harfbuzz/harfbuzz/commit/d71c0df2d17f4590d5611239577a6cb532c26528
      * https://lists.freedesktop.org/archives/harfbuzz/2013-August/003490.html */
@@ -395,7 +421,7 @@ hb_ot_shape_collect_features (hb_ot_shape_planner_t *planner,
     map->add_feature (feature->tag,
 		      (feature->start == HB_FEATURE_GLOBAL_START &&
 		       feature->end == HB_FEATURE_GLOBAL_END) ?  F_GLOBAL : F_NONE,
-		      feature->value);
+		      hb_ot_shape_feature_value (*feature));
   }
 
   if (planner->shaper->override_features)
@@ -507,11 +533,15 @@ hb_set_unicode_props (hb_buffer_t *buffer,
     }
     /* Regional_Indicators are hairy as hell...
      * https://github.com/harfbuzz/harfbuzz/issues/2265 */
-    else if (unlikely (i && _hb_codepoint_is_regional_indicator (info[i].codepoint)))
+    else if (unlikely (_hb_codepoint_is_regional_indicator (info[i].codepoint)))
     {
-      if (_hb_codepoint_is_regional_indicator (info[i - 1].codepoint) &&
+      if (i &&
+	  _hb_codepoint_is_regional_indicator (info[i - 1].codepoint) &&
 	  !_hb_glyph_info_is_continuation (&info[i - 1]))
 	_hb_glyph_info_set_continuation (&info[i], buffer);
+      else
+	/* An unpaired one before it would change the pairing. */
+	buffer->unsafe_to_concat (i, i + 1);
     }
 #ifndef HB_NO_EMOJI_SEQUENCES
     else if (unlikely (_hb_glyph_info_is_zwj (&info[i])))
@@ -546,6 +576,11 @@ hb_set_unicode_props (hb_buffer_t *buffer,
     else if (unlikely (info[i].codepoint == 0x2044u /* FRACTION SLASH */))
       buffer->scratch_flags |= HB_BUFFER_SCRATCH_FLAG_HAS_FRACTION_SLASH;
   }
+
+  /* Text before the buffer would take the first character into its last
+   * grapheme.  Later continuations are flagged when forming clusters. */
+  if (count && _hb_glyph_info_is_continuation (&info[0]))
+    buffer->unsafe_to_concat (0, 1);
 }
 
 static void
@@ -583,8 +618,54 @@ hb_form_clusters (hb_buffer_t *buffer)
   if (!(buffer->scratch_flags & HB_BUFFER_SCRATCH_FLAG_HAS_CONTINUATIONS))
     return;
 
+  if (buffer->len)
+    _hb_glyph_info_clear_continuation (&buffer->info[0]);
+
   foreach_grapheme (buffer, start, end)
     buffer->merge_grapheme_clusters (start, end);
+}
+
+/* The native direction of a run can depend on it having a letter, or a number
+ * with no letter.  Flag the breaks that would leave a piece without the
+ * character that decided it, if the piece would then get another direction. */
+static void
+hb_flag_native_direction (hb_buffer_t *buffer,
+			  bool by_letter /* Otherwise, by number. */)
+{
+  const auto *info = buffer->info;
+  const unsigned count = buffer->len;
+
+  bool found_decider = false;
+  unsigned start = 0, end = 0;
+  for (unsigned i = 0; i < count; i++)
+  {
+    auto gc = _hb_glyph_info_get_general_category (&info[i]);
+    bool letter = HB_UNICODE_GENERAL_CATEGORY_IS_LETTER (gc);
+    bool number = gc == HB_UNICODE_GENERAL_CATEGORY_DECIMAL_NUMBER ||
+		  _hb_codepoint_is_regional_indicator (info[i].codepoint);
+
+    if (by_letter ? letter : number)
+    {
+      /* Characters before the first decider go with it; others go with
+       * the decider before them. */
+      if (found_decider)
+	buffer->unsafe_to_break (start, end);
+      else if (start < end)
+	buffer->unsafe_to_break (start, i + 1);
+
+      found_decider = true;
+      start = i;
+      end = i + 1;
+    }
+    else if (!by_letter || number)
+    {
+      if (start == end)
+	start = i;
+      end = i + 1;
+    }
+  }
+  if (found_decider)
+    buffer->unsafe_to_break (start, end);
 }
 
 static void
@@ -629,7 +710,15 @@ hb_ensure_native_direction (hb_buffer_t *buffer)
 	found_ri = true;
     }
     if ((found_number || found_ri) && !found_letter)
+    {
       horiz_dir = HB_DIRECTION_LTR;
+
+      /* Joining this to other text can change the direction of either. */
+      buffer->unsafe_to_concat ();
+    }
+
+    if (found_letter || found_number || found_ri)
+      hb_flag_native_direction (buffer, found_letter);
   }
 
   /* TODO vertical:
@@ -641,9 +730,30 @@ hb_ensure_native_direction (hb_buffer_t *buffer)
       (HB_DIRECTION_IS_VERTICAL   (direction) &&
        direction != HB_DIRECTION_TTB))
   {
+    /* A mark that starts the text will follow the next grapheme, and can
+     * change how that is normalized. */
+    if (buffer->len && unlikely (_hb_glyph_info_is_unicode_mark (&buffer->info[0])))
+      buffer->unsafe_to_break (0, buffer->group_end (0, _hb_grapheme_group_func) + 1);
+
     _hb_ot_layout_reverse_graphemes (buffer);
     buffer->props.direction = HB_DIRECTION_REVERSE (buffer->props.direction);
+    buffer->swap_context ();
   }
+}
+
+/* Text before the buffer can have the base for a mark that has nothing but
+ * default ignorables before it.  This is in the direction we shape in. */
+static void
+hb_flag_leading_mark (hb_buffer_t *buffer)
+{
+  const auto *info = buffer->info;
+  const unsigned count = buffer->len;
+
+  unsigned i = 0;
+  while (i < count && unlikely (_hb_glyph_info_is_default_ignorable (&info[i])))
+    i++;
+  if (unlikely (i && i < count && _hb_glyph_info_is_unicode_mark (&info[i])))
+    buffer->unsafe_to_concat (0, i + 1);
 }
 
 
@@ -709,6 +819,9 @@ hb_ot_shape_setup_masks_fraction (const hb_ot_shape_context_t *c)
     post_mask = c->plan->numr_mask | c->plan->frac_mask;
   }
 
+  /* Two digit runs, the slash, and the concat boundary must fit in the
+   * buffer's 255-glyph flagging limit. */
+  constexpr unsigned MAX_FRACTION_DIGITS = 126;
   unsigned int count = buffer->len;
   hb_glyph_info_t *info = buffer->info;
   for (unsigned int i = 0; i < count; i++)
@@ -716,22 +829,21 @@ hb_ot_shape_setup_masks_fraction (const hb_ot_shape_context_t *c)
     if (info[i].codepoint == 0x2044u) /* FRACTION SLASH */
     {
       unsigned int start = i, end = i + 1;
-      while (start &&
+      while (start && i - start < MAX_FRACTION_DIGITS &&
 	     _hb_glyph_info_get_general_category (&info[start - 1]) ==
 	     HB_UNICODE_GENERAL_CATEGORY_DECIMAL_NUMBER)
 	start--;
-      while (end < count &&
+      while (end < count && end - (i + 1) < MAX_FRACTION_DIGITS &&
 	     _hb_glyph_info_get_general_category (&info[end]) ==
 	     HB_UNICODE_GENERAL_CATEGORY_DECIMAL_NUMBER)
 	end++;
+      /* Include the boundary after the run in input order. */
+      if (buffer->props.direction == c->target_direction)
+        buffer->unsafe_to_concat (start, end < count ? end + 1 : end);
+      else
+        buffer->unsafe_to_concat (start ? start - 1 : 0, end);
       if (start == i || end == i + 1)
-      {
-        if (start == i)
-	  buffer->unsafe_to_concat (start, start + 1);
-	if (end == i + 1)
-	  buffer->unsafe_to_concat (end - 1, end);
-	continue;
-      }
+        continue;
 
       buffer->unsafe_to_break (start, end);
 
@@ -757,13 +869,42 @@ hb_ot_shape_setup_masks (const hb_ot_shape_context_t *c)
   if (c->plan->shaper->setup_masks)
     c->plan->shaper->setup_masks (c->plan, buffer, c->font);
 
-  for (unsigned int i = 0; i < c->num_user_features; i++)
-  {
-    const hb_feature_t *feature = &c->user_features[i];
-    if (!(feature->start == HB_FEATURE_GLOBAL_START && feature->end == HB_FEATURE_GLOBAL_END)) {
+  auto is_global_request = [] (const hb_feature_t &feature)
+  { return feature.start == HB_FEATURE_GLOBAL_START && feature.end == HB_FEATURE_GLOBAL_END; };
+  auto features = hb_array (c->user_features, c->num_user_features);
+  while (features && is_global_request (*features))
+    ++features;
+  if (!features) return;
+
+  /* Global values are already in the default mask. For each private mask,
+   * only ranges after its last global request can change that default. */
+  unsigned int last_global[sizeof (hb_mask_t) * 8] = {};
+  for (unsigned int i = 1; i < features.length; i++)
+    if (is_global_request (features[i]))
+    {
       unsigned int shift;
-      hb_mask_t mask = map->get_mask (feature->tag, &shift);
-      buffer->set_masks (feature->value << shift, mask, feature->start, feature->end);
+      if (map->get_mask (features[i].tag, &shift))
+        last_global[shift] = i;
+    }
+
+  /* Only pay for a cluster-order scan when it can save repeated buffer scans. */
+  bool check_order = c->num_user_features >= 4 && buffer->len >= 64;
+  auto order = hb_buffer_t::cluster_order_t::UNSORTED;
+  for (unsigned int i = 0; i < features.length; i++)
+  {
+    const hb_feature_t &feature = features[i];
+    if (is_global_request (feature)) continue;
+    unsigned int shift;
+    bool is_global;
+    hb_mask_t mask = map->get_mask (feature.tag, &shift, &is_global);
+    if (!is_global && mask && i >= last_global[shift])
+    {
+      if (check_order)
+      {
+	order = buffer->get_cluster_order ();
+	check_order = false;
+      }
+      buffer->set_masks (hb_ot_shape_feature_value (feature) << shift, mask, feature.start, feature.end, order);
     }
   }
 }
@@ -1181,6 +1322,7 @@ hb_ot_shape_internal (hb_ot_shape_context_t *c)
   hb_form_clusters (c->buffer);
 
   hb_ensure_native_direction (c->buffer);
+  hb_flag_leading_mark (c->buffer);
 
   if (c->plan->shaper->preprocess_text &&
       c->buffer->message(c->font, "start preprocess-text"))
@@ -1197,6 +1339,8 @@ hb_ot_shape_internal (hb_ot_shape_context_t *c)
 
   _hb_buffer_deallocate_unicode_vars (c->buffer);
 
+  if (unlikely (c->buffer->props.direction != c->target_direction))
+    c->buffer->swap_context ();
   c->buffer->props.direction = c->target_direction;
 }
 
@@ -1239,13 +1383,14 @@ hb_ot_shape_plan_collect_lookups (hb_shape_plan_t *shape_plan,
  * hb_ot_shape_plan_get_feature_tags:
  * @shape_plan: A shaping plan
  * @start_offset: The index of first feature to retrieve
- * @tag_count: (inout): Input = the maximum number of features to return;
+ * @tag_count: (inout) (optional): Input = the maximum number of features to return;
  *                      Output = the actual number of features returned (may be zero)
- * @tags: (out) (array length=tag_count): The array of enabled feature
+ * @tags: (out caller-allocates) (array length=tag_count) (optional): The array of enabled feature tags.
+ *        May be `NULL` only if @tag_count is `NULL` or zero.
  *
  * Fetches the list of OpenType feature tags enabled for a shaping plan, if possible.
  *
- * Return value: Total number of feature tagss.
+ * Return value: Total number of feature tags.
  *
  * Since: 10.3.0
  */
@@ -1255,6 +1400,8 @@ hb_ot_shape_plan_get_feature_tags (hb_shape_plan_t *shape_plan,
 				   unsigned int    *tag_count, /* IN/OUT */
 				   hb_tag_t        *tags /* OUT */)
 {
+  if (tag_count && !tags) *tag_count = 0;
+
 #ifndef HB_NO_OT_SHAPE
   return shape_plan->ot.map.get_feature_tags (start_offset, tag_count, tags);
 #else

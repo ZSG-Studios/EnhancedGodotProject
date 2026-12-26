@@ -226,6 +226,14 @@ struct cff1_font_dict_op_serializer_t : cff_font_dict_op_serializer_t
 
 struct cff1_cs_opset_flatten_t : cff1_cs_opset_t<cff1_cs_opset_flatten_t, flatten_param_t>
 {
+  static void drop_glyph_outline (cff1_cs_interp_env_t &env, flatten_param_t &param)
+  {
+    param.flatStr.clear ();
+    if (env.has_width)
+      flush_width (env, param);
+    flush_op (OpCode_endchar, env, param);
+  }
+
   static void flush_args_and_op (op_code_t op, cff1_cs_interp_env_t &env, flatten_param_t& param)
   {
     if (env.arg_start > 0)
@@ -474,10 +482,13 @@ struct cff1_subset_plan
 	subset_enc_code_ranges.push (code_pair_t {code, glyph});
       last_code = code;
 
-      if (encoding != &Null (Encoding))
+      if (encoding)
       {
 	hb_codepoint_t  sid = acc.glyph_to_sid (old_glyph, &glyph_to_sid_cache);
 	encoding->get_supplement_codes (sid, supp_codes);
+	/* Supplement entries name the glyph by SID; emit the renumbered one
+	 * (plan_subset_charset () already added all glyph names to sidmap). */
+	sid = sidmap[sid];
 	for (unsigned int i = 0; i < supp_codes.length; i++)
 	  subset_enc_supp_codes.push (code_pair_t {supp_codes[i], sid});
       }
@@ -486,11 +497,12 @@ struct cff1_subset_plan
 
     subset_enc_code_ranges.complete (glyph);
 
-    assert (subset_enc_num_codes <= 0xFF);
     size0 = Encoding0::min_size + HBUINT8::static_size * subset_enc_num_codes;
     size1 = Encoding1::min_size + Encoding1_Range::static_size * subset_enc_code_ranges.length;
 
-    if (size0 < size1)
+    /* Format 0 holds at most 255 codes; a format 1 source encoding
+     * can give codes to more glyphs than that. */
+    if (subset_enc_num_codes <= 0xFF && size0 < size1)
       subset_enc_format = 0;
     else
       subset_enc_format = 1;
@@ -532,6 +544,13 @@ struct cff1_subset_plan
 
     if (!glyph_to_sid_map || glyph_to_sid_map->in_error ())
     {
+      /* A map created above is not yet shared with the accelerator, so a
+       * failed one is ours to free. */
+      if (created_map && glyph_to_sid_map)
+      {
+	glyph_to_sid_map->~glyph_to_sid_map_t ();
+	hb_free (glyph_to_sid_map);
+      }
       glyph_to_sid_map = nullptr;
       created_map = false;
     }
@@ -556,12 +575,14 @@ struct cff1_subset_plan
 	/* Retain the SID for the old missing glyph ID */
 	old_glyph = glyph;
       }
+      /* Missing output glyphs can lie beyond the source glyph map. */
+      bool in_map = glyph_to_sid_map && old_glyph < glyph_to_sid_map->length;
       unsigned sid;
       if (identity_charset)
 	sid = glyph;
       else
       {
-	sid = glyph_to_sid_map ?
+	sid = in_map ?
 		       glyph_to_sid_map->arrayZ[old_glyph].code :
 		       acc.glyph_to_sid (old_glyph, &glyph_to_sid_cache);
 
@@ -572,7 +593,7 @@ struct cff1_subset_plan
       if (sid != last_sid + 1)
 	subset_charset_ranges.push (code_pair_t {sid, glyph});
 
-      if (glyph == old_glyph && skip)
+      if (glyph == old_glyph && skip && in_map)
       {
 	glyph = hb_min (_.first - 1, glyph_to_sid_map->arrayZ[old_glyph].glyph);
 	sid += glyph - old_glyph;
@@ -590,17 +611,16 @@ struct cff1_subset_plan
       }
     }
 
-    bool two_byte = subset_charset_ranges.complete (subset_num_glyphs);
+    subset_charset_ranges.complete (subset_num_glyphs);
 
     size0 = Charset0::get_size (plan->num_output_glyphs ());
-    if (!two_byte)
-      size_ranges = Charset1::get_size_for_ranges (subset_charset_ranges.length);
-    else
-      size_ranges = Charset2::get_size_for_ranges (subset_charset_ranges.length);
+    unsigned int size1 = Charset::get_size_for_format1 (subset_charset_ranges);
+    unsigned int size2 = Charset2::get_size_for_ranges (subset_charset_ranges.length);
+    size_ranges = hb_min (size1, size2);
 
     if (size0 < size_ranges)
       subset_charset_format = 0;
-    else if (!two_byte)
+    else if (size1 <= size2)
       subset_charset_format = 1;
     else
       subset_charset_format = 2;
@@ -619,11 +639,56 @@ struct cff1_subset_plan
       }
     }
 
-    if (acc.fdArray != &Null (CFF1FDArray))
+    if (acc.fdArray)
       for (unsigned int i = 0; i < orig_fdcount; i++)
 	if (fdmap.has (i))
 	  (void)sidmap.add (acc.fontDicts[i].fontName);
 
+    return true;
+  }
+
+  bool can_copy_programs (const OT::cff1::accelerator_subset_t &acc,
+			  const hb_subset_plan_t *plan) const
+  {
+    if (drop_hints || desubroutinize || plan->inprogress_accelerator ||
+	!(plan->flags & HB_SUBSET_FLAGS_NOTDEF_OUTLINE) ||
+	num_glyphs != acc.num_glyphs ||
+	plan->new_to_old_gid_list.length != num_glyphs)
+      return false;
+
+    for (const auto &_ : plan->new_to_old_gid_list)
+      if (_.first != _.second)
+	return false;
+    return true;
+  }
+
+  template <typename INDEX>
+  static bool copy_index (const INDEX &index, str_buff_vec_t &output)
+  {
+    if (unlikely (!output.resize_exact (index.count)))
+      return false;
+    for (unsigned int i = 0; i < index.count; i++)
+    {
+      hb_ubytes_t str = index[i];
+      output[i].set_storage (const_cast<unsigned char *> (str.arrayZ), str.length);
+    }
+    return true;
+  }
+
+  bool copy_programs (const OT::cff1::accelerator_subset_t &acc)
+  {
+    if (!copy_index (*acc.charStrings, subset_charstrings) ||
+	!copy_index (*acc.globalSubrs, subset_globalsubrs) ||
+	unlikely (!subset_localsubrs.resize (orig_fdcount)))
+      return false;
+
+    for (unsigned int fd = 0; fd < orig_fdcount; fd++)
+    {
+      subset_localsubrs[fd].init ();
+      if (fdmap.has (fd) &&
+	  !copy_index (*acc.privateDicts[fd].localSubrs, subset_localsubrs[fd]))
+	return false;
+    }
     return true;
   }
 
@@ -635,6 +700,10 @@ struct cff1_subset_plan
     if (!plan->old_gid_for_new_gid (0, &old_glyph) || (old_glyph != 0)) return false;
 
     num_glyphs = plan->num_output_glyphs ();
+    /* The count of a CFF INDEX is 16 bits wide, so CharStrings cannot hold
+     * more glyphs and serializing them would fail.  Fail before planning a
+     * charset, an encoding and charstrings for that many glyph IDs. */
+    if (unlikely (num_glyphs > 0xFFFF)) return false;
     orig_fdcount = acc.fdCount;
     drop_hints = plan->flags & HB_SUBSET_FLAGS_NO_HINTING;
     desubroutinize = plan->flags & HB_SUBSET_FLAGS_DESUBROUTINIZE;
@@ -676,7 +745,7 @@ struct cff1_subset_plan
     }
 
     /* Determine re-mapping of font index as fdmap among other info */
-    if (acc.fdSelect != &Null (CFF1FDSelect))
+    if (acc.fdSelect)
     {
 	if (unlikely (!hb_plan_subset_cff_fdselect (plan,
 				  orig_fdcount,
@@ -722,23 +791,43 @@ struct cff1_subset_plan
       if (!subr_subsetter.subset ())
 	return false;
 
-      /* encode charstrings, global subrs, local subrs with new subroutine numbers */
-      if (!subr_subsetter.encode_charstrings (subset_charstrings))
-	return false;
+      bool copy = can_copy_programs (acc, plan) &&
+		  subr_subsetter.has_identity_global_remap ();
+      if (copy)
+	for (unsigned int fd = 0; fd < orig_fdcount; fd++)
+	  if (fdmap.has (fd) && !subr_subsetter.has_identity_local_remap (fd))
+	  {
+	    copy = false;
+	    break;
+	  }
 
-      if (!subr_subsetter.encode_globalsubrs (subset_globalsubrs))
-	return false;
-
-      /* local subrs */
-      if (!subset_localsubrs.resize (orig_fdcount))
-	return false;
-      for (unsigned int fd = 0; fd < orig_fdcount; fd++)
+      if (copy)
       {
-	subset_localsubrs[fd].init ();
-	if (fdmap.has (fd))
+	/* Calls and their biases remain valid.  Reuse source bytes instead of
+	 * re-encoding every charstring and retained subroutine. */
+	if (!copy_programs (acc))
+	  return false;
+      }
+      else
+      {
+	/* encode charstrings, global subrs, local subrs with new subroutine numbers */
+	if (!subr_subsetter.encode_charstrings (subset_charstrings))
+	  return false;
+
+	if (!subr_subsetter.encode_globalsubrs (subset_globalsubrs))
+	  return false;
+
+	/* local subrs */
+	if (!subset_localsubrs.resize (orig_fdcount))
+	  return false;
+	for (unsigned int fd = 0; fd < orig_fdcount; fd++)
 	{
-	  if (!subr_subsetter.encode_localsubrs (fd, subset_localsubrs[fd]))
-	    return false;
+	  subset_localsubrs[fd].init ();
+	  if (fdmap.has (fd))
+	  {
+	    if (!subr_subsetter.encode_localsubrs (fd, subset_localsubrs[fd]))
+	      return false;
+	  }
 	}
       }
     }
@@ -882,7 +971,7 @@ OT::cff1::accelerator_subset_t::serialize (hb_serialize_context_t *c,
     plan.info.privateDictInfo = plan.fontdicts_mod[0].privateDictInfo;
 
   /* FDArray (FD Index) */
-  if (fdArray != &Null (CFF1FDArray))
+  if (fdArray)
   {
     auto *fda = c->push<CFF1FDArray> ();
     cff1_font_dict_op_serializer_t  fontSzr;
@@ -897,7 +986,7 @@ OT::cff1::accelerator_subset_t::serialize (hb_serialize_context_t *c,
   }
 
   /* FDSelect */
-  if (fdSelect != &Null (CFF1FDSelect))
+  if (fdSelect)
   {
     c->push ();
     if (likely (hb_serialize_cff_fdselect (c, plan.num_glyphs, *fdSelect, fdCount,

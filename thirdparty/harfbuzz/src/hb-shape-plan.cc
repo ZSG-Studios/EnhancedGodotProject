@@ -71,6 +71,69 @@ hb_shape_plan_t::~hb_shape_plan_t ()
  * hb_shape_plan_key_t
  */
 
+void
+hb_shape_plan_key_t::init_props (hb_face_t *face HB_UNUSED, const hb_segment_properties_t &props,
+				 const hb_shape_plan_t *cached HB_UNUSED)
+{
+  this->props = props;
+#ifndef HB_NO_OT_SHAPE
+  if (shaper_func == _hb_ot_shape)
+  {
+    this->props.language = nullptr;
+    if (cached && cached->key.shaper_func == _hb_ot_shape &&
+        hb_segment_properties_equal (&cached->key.props, &this->props))
+    {
+      if (props.language == cached->ot.props.language ||
+          props.language == cached->ot.last_language.get_relaxed ())
+      {
+        ot.langsys = cached->key.ot.langsys;
+        return;
+      }
+      ot.langsys.init (face, props);
+      if (ot.langsys == cached->key.ot.langsys)
+        cached->ot.last_language.set_relaxed (props.language);
+      return;
+    }
+    ot.langsys.init (face, props);
+  }
+#endif
+}
+
+bool
+hb_shape_plan_key_t::props_equal (const hb_shape_plan_key_t &other) const
+{
+#ifndef HB_NO_OT_SHAPE
+  if (shaper_func == _hb_ot_shape && !(ot.langsys == other.ot.langsys))
+    return false;
+#endif
+  return hb_segment_properties_equal (&props, &other.props);
+}
+
+static inline bool
+is_global_feature (const hb_feature_t &f)
+{
+  return f.start == HB_FEATURE_GLOBAL_START && f.end == HB_FEATURE_GLOBAL_END;
+}
+
+static inline bool
+same_plan_feature (const hb_feature_t &a, const hb_feature_t &b)
+{
+  return a.tag == b.tag && a.value == b.value &&
+	 is_global_feature (a) == is_global_feature (b);
+}
+
+/* Consecutive ranges with the same setting need just one mask.  Shaping
+ * applies the original ranges, in order, when executing the plan. */
+static inline void
+advance_plan_feature (hb_array_t<const hb_feature_t> &features)
+{
+  const hb_feature_t &f = *features;
+  ++features;
+  if (!is_global_feature (f))
+    while (features && same_plan_feature (f, *features))
+      ++features;
+}
+
 bool
 hb_shape_plan_key_t::init (bool                           copy,
 			   hb_face_t                     *face,
@@ -79,31 +142,46 @@ hb_shape_plan_key_t::init (bool                           copy,
 			   unsigned int                   key_num_user_features,
 			   const int                     *coords,
 			   unsigned int                   num_coords,
-			   const char * const            *shaper_list)
+			   const char * const            *shaper_list,
+			   const hb_shape_plan_t         *cached)
 {
   hb_feature_t *features = nullptr;
-  if (copy && key_num_user_features && !(features = (hb_feature_t *) hb_calloc (key_num_user_features, sizeof (hb_feature_t))))
-    goto bail;
-
-  this->props = *key_props;
-  this->num_user_features = key_num_user_features;
-  this->user_features = copy ? features : key_user_features;
   if (copy && key_num_user_features)
   {
-    hb_memcpy (features, key_user_features, key_num_user_features * sizeof (hb_feature_t));
-    /* Make start/end uniform to easier catch bugs. */
-    for (unsigned int i = 0; i < key_num_user_features; i++)
+    auto input = hb_array (key_user_features, key_num_user_features);
+    key_num_user_features = 0;
+    for (auto it = input; it; advance_plan_feature (it))
+      key_num_user_features++;
+    if (!(features = (hb_feature_t *) hb_calloc (key_num_user_features, sizeof (hb_feature_t))))
+      goto bail;
+
+    for (unsigned i = 0; i < key_num_user_features; i++)
     {
-      if (features[0].start != HB_FEATURE_GLOBAL_START)
-	features[0].start = 1;
-      if (features[0].end   != HB_FEATURE_GLOBAL_END)
-	features[0].end   = 2;
+      features[i] = *input;
+      advance_plan_feature (input);
+      /* Make start/end uniform to catch bugs more easily. */
+      if (features[i].start != HB_FEATURE_GLOBAL_START)
+	features[i].start = 1;
+      if (features[i].end   != HB_FEATURE_GLOBAL_END)
+	features[i].end   = 2;
     }
   }
+  this->num_user_features = key_num_user_features;
+  this->user_features = copy ? features : key_user_features;
   this->shaper_func = nullptr;
   this->shaper_name = nullptr;
 #ifndef HB_NO_OT_SHAPE
-  if (unlikely (!this->ot.init (face, coords, num_coords)))
+  default_coords = !num_coords;
+  /* The same face and coordinates have the same variation state. At the
+   * default location we can reuse the indices if both condition lists are empty. */
+  if (cached && default_coords && cached->key.default_coords &&
+      !cached->key.ot.lookup_conditions[0].length &&
+      !cached->key.ot.lookup_conditions[1].length)
+  {
+    ot.variations_index[0] = cached->key.ot.variations_index[0];
+    ot.variations_index[1] = cached->key.ot.variations_index[1];
+  }
+  else if (unlikely (!ot.init (face, coords, num_coords)))
     goto bail;
 #endif
 
@@ -117,6 +195,7 @@ hb_shape_plan_key_t::init (bool                           copy,
 	  { \
 	    this->shaper_func = _hb_##shaper##_shape; \
 	    this->shaper_name = #shaper; \
+	    init_props (face, *key_props, cached); \
 	    return true; \
 	  } \
 	} HB_STMT_END
@@ -158,30 +237,28 @@ bail:
 bool
 hb_shape_plan_key_t::user_features_match (const hb_shape_plan_key_t *other)
 {
-  if (this->num_user_features != other->num_user_features)
+  /* The cached key already has one entry per run. */
+  if (num_user_features > other->num_user_features)
     return false;
+  auto input = hb_array (other->user_features, other->num_user_features);
   for (unsigned int i = 0; i < num_user_features; i++)
   {
-    if (this->user_features[i].tag   != other->user_features[i].tag   ||
-	this->user_features[i].value != other->user_features[i].value ||
-	(this->user_features[i].start == HB_FEATURE_GLOBAL_START &&
-	 this->user_features[i].end   == HB_FEATURE_GLOBAL_END) !=
-	(other->user_features[i].start == HB_FEATURE_GLOBAL_START &&
-	 other->user_features[i].end   == HB_FEATURE_GLOBAL_END))
+    if (!input || !same_plan_feature (user_features[i], *input))
       return false;
+    advance_plan_feature (input);
   }
-  return true;
+  return !input;
 }
 
 bool
 hb_shape_plan_key_t::equal (const hb_shape_plan_key_t *other)
 {
-  return hb_segment_properties_equal (&this->props, &other->props) &&
-	 this->user_features_match (other) &&
+  return this->shaper_func == other->shaper_func &&
+	 this->props_equal (*other) &&
 #ifndef HB_NO_OT_SHAPE
 	 this->ot.equal (&other->ot) &&
 #endif
-	 this->shaper_func == other->shaper_func;
+	 this->user_features_match (other);
 }
 
 
@@ -201,7 +278,8 @@ hb_shape_plan_key_t::equal (const hb_shape_plan_key_t *other)
  * Constructs a shaping plan for a combination of @face, @user_features, @props,
  * and @shaper_list.
  *
- * Return value: (transfer full): The shaping plan
+ * Return value: (transfer full): The shaping plan, or hb_shape_plan_get_empty()
+ * if plan creation fails. See hb_shape_plan_create2() for failure conditions.
  *
  * Since: 0.9.7
  **/
@@ -232,7 +310,9 @@ hb_shape_plan_create (hb_face_t                     *face,
  * Constructs a shaping plan for a combination of @face, @user_features, @props,
  * and @shaper_list, plus the variation-space coordinates @coords.
  *
- * Return value: (transfer full): The shaping plan
+ * Return value: (transfer full): The shaping plan, or hb_shape_plan_get_empty()
+ * if @props is `NULL`, its direction is invalid, no suitable shaper is found,
+ * or the plan cannot be allocated or initialized.
  *
  * Since: 1.4.0
  **/
@@ -252,13 +332,11 @@ hb_shape_plan_create2 (hb_face_t                     *face,
 		  num_coords,
 		  shaper_list);
 
-  if (unlikely (!HB_DIRECTION_IS_VALID (props->direction)))
+  if (unlikely (!props || !HB_DIRECTION_IS_VALID (props->direction)))
     return hb_shape_plan_get_empty ();
 
   hb_shape_plan_t *shape_plan;
 
-  if (unlikely (!props))
-    goto bail;
   if (!(shape_plan = hb_object_create<hb_shape_plan_t> ()))
     goto bail;
 
@@ -277,7 +355,11 @@ hb_shape_plan_create2 (hb_face_t                     *face,
 				       shaper_list)))
     goto bail2;
 #ifndef HB_NO_OT_SHAPE
-  if (unlikely (!shape_plan->ot.init0 (face, &shape_plan->key)))
+  /* OT plan queries are available with every shaper. Other shapers keep
+   * the raw language in their cache key and resolve it only on a miss. */
+  if (shape_plan->key.shaper_func != _hb_ot_shape)
+    shape_plan->key.ot.langsys.init (face, *props);
+  if (unlikely (!shape_plan->ot.init0 (face, *props, &shape_plan->key)))
     goto bail3;
 #endif
 
@@ -426,12 +508,22 @@ _hb_shape_plan_execute_internal (hb_shape_plan_t    *shape_plan,
     return false;
 
   assert (shape_plan->face_unsafe == font->face);
-  assert (hb_segment_properties_equal (&shape_plan->key.props, &buffer->props));
+#ifndef NDEBUG
+  hb_shape_plan_key_t key;
+  key.shaper_func = shape_plan->key.shaper_func;
+  key.init_props (font->face, buffer->props, shape_plan);
+  assert (key.props_equal (shape_plan->key));
+#endif
 
+  /* Install the per-text work limits (max_len, max_ops) around the actual
+   * shaping, so that hb_shape_plan_execute() is as bounded as hb_shape(). */
 #define HB_SHAPER_EXECUTE(shaper) \
 	HB_STMT_START { \
-	  return font->data.shaper && \
-		 _hb_##shaper##_shape (shape_plan, font, buffer, features, num_features); \
+	  buffer->enter (); \
+	  bool ret = font->data.shaper && \
+		     _hb_##shaper##_shape (shape_plan, font, buffer, features, num_features); \
+	  buffer->leave (); \
+	  return ret; \
 	} HB_STMT_END
 
   if (false)
@@ -493,7 +585,8 @@ hb_shape_plan_execute (hb_shape_plan_t    *shape_plan,
  * Creates a cached shaping plan suitable for reuse, for a combination
  * of @face, @user_features, @props, and @shaper_list.
  *
- * Return value: (transfer full): The shaping plan
+ * Return value: (transfer full): The shaping plan, or hb_shape_plan_get_empty()
+ * if plan creation fails. See hb_shape_plan_create2() for failure conditions.
  *
  * Since: 0.9.7
  **/
@@ -525,7 +618,8 @@ hb_shape_plan_create_cached (hb_face_t                     *face,
  * of @face, @user_features, @props, and @shaper_list, plus the
  * variation-space coordinates @coords.
  *
- * Return value: (transfer full): The shaping plan
+ * Return value: (transfer full): The shaping plan, or hb_shape_plan_get_empty()
+ * if plan creation fails. See hb_shape_plan_create2() for failure conditions.
  *
  * Since: 1.4.0
  **/
@@ -538,19 +632,44 @@ hb_shape_plan_create_cached2 (hb_face_t                     *face,
 			      unsigned int                   num_coords,
 			      const char * const            *shaper_list)
 {
+  hb_shape_plan_t *uncached_plan;
+  hb_shape_plan_t *plan = _hb_shape_plan_get_cached (face, props, user_features, num_user_features,
+                                                     coords, num_coords, shaper_list, &uncached_plan);
+  return uncached_plan ? uncached_plan : hb_shape_plan_reference (plan);
+}
+
+/* The face owns all published plans. If a new plan cannot be cached,
+ * give its reference to the caller instead. */
+hb_shape_plan_t *
+_hb_shape_plan_get_cached (hb_face_t                     *face,
+                           const hb_segment_properties_t *props,
+                           const hb_feature_t            *user_features,
+                           unsigned int                   num_user_features,
+                           const int                     *coords,
+                           unsigned int                   num_coords,
+                           const char * const            *shaper_list,
+                           hb_shape_plan_t              **uncached_plan)
+{
+  *uncached_plan = nullptr;
   DEBUG_MSG_FUNC (SHAPE_PLAN, nullptr,
 		  "face=%p num_features=%u shaper_list=%p",
 		  face,
 		  num_user_features,
 		  shaper_list);
 
+  if (unlikely (!props))
+    return hb_shape_plan_get_empty ();
+  if (unlikely (!face))
+    face = hb_face_get_empty ();
+
 retry:
   hb_face_t::plan_node_t *cached_plan_nodes = face->shape_plans;
 
   bool dont_cache = !hb_object_is_valid (face);
 
-  if (likely (!dont_cache))
+  if (likely (cached_plan_nodes))
   {
+    hb_face_t::plan_node_t *cached = face->last_shape_plan.get_acquire ();
     hb_shape_plan_key_t key;
     if (!key.init (false,
 		   face,
@@ -559,14 +678,22 @@ retry:
 		   num_user_features,
 		   coords,
 		   num_coords,
-		   shaper_list))
+		   shaper_list,
+		   cached ? cached->shape_plan : nullptr))
       return hb_shape_plan_get_empty ();
+
+    if (cached && cached->shape_plan->key.equal (&key))
+    {
+      DEBUG_MSG_FUNC (SHAPE_PLAN, cached->shape_plan, "fulfilled from last-plan cache");
+      return cached->shape_plan;
+    }
 
     for (hb_face_t::plan_node_t *node = cached_plan_nodes; node; node = node->next)
       if (node->shape_plan->key.equal (&key))
       {
 	DEBUG_MSG_FUNC (SHAPE_PLAN, node->shape_plan, "fulfilled from cache");
-	return hb_shape_plan_reference (node->shape_plan);
+	face->last_shape_plan.set_release (node);
+	return node->shape_plan;
       }
   }
 
@@ -575,12 +702,21 @@ retry:
 						       coords, num_coords,
 						       shaper_list);
 
-  if (unlikely (dont_cache))
+  if (unlikely (shape_plan == hb_shape_plan_get_empty ()))
     return shape_plan;
+
+  if (unlikely (dont_cache))
+  {
+    *uncached_plan = shape_plan;
+    return shape_plan;
+  }
 
   hb_face_t::plan_node_t *node = (hb_face_t::plan_node_t *) hb_calloc (1, sizeof (hb_face_t::plan_node_t));
   if (unlikely (!node))
+  {
+    *uncached_plan = shape_plan;
     return shape_plan;
+  }
 
   node->shape_plan = shape_plan;
   node->next = cached_plan_nodes;
@@ -592,8 +728,9 @@ retry:
     goto retry;
   }
   DEBUG_MSG_FUNC (SHAPE_PLAN, shape_plan, "inserted into cache");
+  face->last_shape_plan.set_release (node);
 
-  return hb_shape_plan_reference (shape_plan);
+  return shape_plan;
 }
 
 

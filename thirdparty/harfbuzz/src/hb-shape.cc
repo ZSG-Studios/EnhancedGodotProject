@@ -118,6 +118,8 @@ hb_shape_list_shapers ()
  * See hb_shape() for details. If @shaper_list is not `NULL`, the specified
  * shapers will be used in the given order, otherwise the default shapers list
  * will be used.
+ * If you need to detect buffer allocation failures or shaping limits,
+ * see hb_buffer_allocation_successful().
  *
  * Return value: false if all shapers failed, true otherwise
  *
@@ -133,8 +135,6 @@ hb_shape_full (hb_font_t          *font,
   if (unlikely (!buffer->len))
     return true;
 
-  buffer->enter ();
-
   hb_buffer_t *text_buffer = nullptr;
   if (buffer->flags & HB_BUFFER_FLAG_VERIFY)
   {
@@ -142,14 +142,16 @@ hb_shape_full (hb_font_t          *font,
     hb_buffer_append (text_buffer, buffer, 0, UINT_MAX);
   }
 
-  hb_shape_plan_t *shape_plan = hb_shape_plan_create_cached2 (font->face, &buffer->props,
-							      features, num_features,
-							      font->coords, font->has_nonzero_coords ? font->num_coords : 0,
-							      shaper_list);
+  hb_shape_plan_t *uncached_plan;
+  hb_shape_plan_t *shape_plan = _hb_shape_plan_get_cached (font->face, &buffer->props,
+                                                           features, num_features,
+                                                           font->coords, font->has_nonzero_coords ? font->num_coords : 0,
+                                                           shaper_list, &uncached_plan);
 
   hb_bool_t res = hb_shape_plan_execute (shape_plan, font, buffer, features, num_features);
 
-  hb_shape_plan_destroy (shape_plan);
+  if (unlikely (uncached_plan))
+    hb_shape_plan_destroy (uncached_plan);
 
   if (text_buffer)
   {
@@ -163,8 +165,6 @@ hb_shape_full (hb_font_t          *font,
       res = false;
     hb_buffer_destroy (text_buffer);
   }
-
-  buffer->leave ();
 
   return res;
 }
@@ -182,6 +182,10 @@ hb_shape_full (hb_font_t          *font,
  * features applied during shaping. If two @features have the same tag but
  * overlapping ranges the value of the feature with the higher index takes
  * precedence.
+ *
+ * For text display, applications should normally render the available glyphs
+ * without checking hb_buffer_allocation_successful(). Use hb_shape_full()
+ * if you need to know whether the shaper succeeded.
  *
  * Since: 0.9.2
  **/

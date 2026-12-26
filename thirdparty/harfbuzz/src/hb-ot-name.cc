@@ -86,8 +86,12 @@ hb_ot_name_get_utf (hb_face_t       *face,
     if (width == 2) /* UTF16-BE */
       return OT::hb_ot_name_convert_utf<hb_utf16_be_t, utf_t> (bytes, text_size, text);
 
-    if (width == 1) /* ASCII */
+    if (width == 1) /* Mac, Roman script */
+    {
+      if (name.is_mac_roman (idx))
+	return OT::hb_ot_name_convert_utf<hb_macroman_t, utf_t> (bytes, text_size, text);
       return OT::hb_ot_name_convert_utf<hb_ascii_t, utf_t> (bytes, text_size, text);
+    }
   }
 
   if (text_size)
@@ -104,12 +108,18 @@ hb_ot_name_get_utf (hb_face_t       *face,
  * @face: font face.
  * @name_id: OpenType name identifier to fetch.
  * @language: language to fetch the name for.
- * @text_size: (inout) (optional): input size of @text buffer, and output size of
- *                                   text written to buffer.
- * @text: (out caller-allocates) (array length=text_size): buffer to write fetched name into.
+ * @text_size: (inout) (optional): Input = the size of the @text buffer;
+ *             Output = the size of the text written to it (may be zero)
+ * @text: (out caller-allocates) (array length=text_size) (optional): buffer to write fetched name into.
+ *        May be `NULL` only if @text_size is `NULL` or zero.
  *
  * Fetches a font name from the OpenType 'name' table.
  * If @language is #HB_LANGUAGE_INVALID, English ("en") is assumed.
+ * The search tries @language and its more specific variants, then
+ * successively shorter prefixes and their variants. For example,
+ * "en-ca" falls back to "en", which also matches "en-us" and "en-gb".
+ * At each step, the best encoding is preferred, then an exact match
+ * for the current prefix, then the first record in the font.
  * Returns string in UTF-8 encoding. A NUL terminator is always written
  * for convenience, and isn't included in the output @text_size.
  *
@@ -123,6 +133,8 @@ hb_ot_name_get_utf8 (hb_face_t       *face,
 		     unsigned int    *text_size /* IN/OUT */,
 		     char            *text      /* OUT */)
 {
+  if (text_size && !text) *text_size = 0;
+
   return hb_ot_name_get_utf<hb_utf8_t> (face, name_id, language, text_size,
 					(hb_utf8_t::codepoint_t *) text);
 }
@@ -132,12 +144,18 @@ hb_ot_name_get_utf8 (hb_face_t       *face,
  * @face: font face.
  * @name_id: OpenType name identifier to fetch.
  * @language: language to fetch the name for.
- * @text_size: (inout) (optional): input size of @text buffer, and output size of
- *                                   text written to buffer.
- * @text: (out caller-allocates) (array length=text_size): buffer to write fetched name into.
+ * @text_size: (inout) (optional): Input = the size of the @text buffer;
+ *             Output = the size of the text written to it (may be zero)
+ * @text: (out caller-allocates) (array length=text_size) (optional): buffer to write fetched name into.
+ *        May be `NULL` only if @text_size is `NULL` or zero.
  *
  * Fetches a font name from the OpenType 'name' table.
  * If @language is #HB_LANGUAGE_INVALID, English ("en") is assumed.
+ * The search tries @language and its more specific variants, then
+ * successively shorter prefixes and their variants. For example,
+ * "en-ca" falls back to "en", which also matches "en-us" and "en-gb".
+ * At each step, the best encoding is preferred, then an exact match
+ * for the current prefix, then the first record in the font.
  * Returns string in UTF-16 encoding. A NUL terminator is always written
  * for convenience, and isn't included in the output @text_size.
  *
@@ -151,6 +169,8 @@ hb_ot_name_get_utf16 (hb_face_t       *face,
 		      unsigned int    *text_size /* IN/OUT */,
 		      uint16_t        *text      /* OUT */)
 {
+  if (text_size && !text) *text_size = 0;
+
   return hb_ot_name_get_utf<hb_utf16_t> (face, name_id, language, text_size, text);
 }
 
@@ -159,12 +179,18 @@ hb_ot_name_get_utf16 (hb_face_t       *face,
  * @face: font face.
  * @name_id: OpenType name identifier to fetch.
  * @language: language to fetch the name for.
- * @text_size: (inout) (optional): input size of @text buffer, and output size of
- *                                   text written to buffer.
- * @text: (out caller-allocates) (array length=text_size): buffer to write fetched name into.
+ * @text_size: (inout) (optional): Input = the size of the @text buffer;
+ *             Output = the size of the text written to it (may be zero)
+ * @text: (out caller-allocates) (array length=text_size) (optional): buffer to write fetched name into.
+ *        May be `NULL` only if @text_size is `NULL` or zero.
  *
  * Fetches a font name from the OpenType 'name' table.
  * If @language is #HB_LANGUAGE_INVALID, English ("en") is assumed.
+ * The search tries @language and its more specific variants, then
+ * successively shorter prefixes and their variants. For example,
+ * "en-ca" falls back to "en", which also matches "en-us" and "en-gb".
+ * At each step, the best encoding is preferred, then an exact match
+ * for the current prefix, then the first record in the font.
  * Returns string in UTF-32 encoding. A NUL terminator is always written
  * for convenience, and isn't included in the output @text_size.
  *
@@ -178,6 +204,8 @@ hb_ot_name_get_utf32 (hb_face_t       *face,
 		      unsigned int    *text_size /* IN/OUT */,
 		      uint32_t        *text      /* OUT */)
 {
+  if (text_size && !text) *text_size = 0;
+
   return hb_ot_name_get_utf<hb_utf32_t> (face, name_id, language, text_size, text);
 }
 

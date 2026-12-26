@@ -66,21 +66,23 @@ struct SingleSubstFormat2_4
 
     if (substitute.len > glyph_set.get_population () * 4)
     {
+      if (unlikely (!c->spend_budget (HB_BUDGET_1, glyph_set.get_population ()))) return;
       for (auto g : glyph_set)
       {
 	unsigned i = cov.get_coverage (g);
 	if (i == NOT_COVERED || i >= substitute.len)
 	  continue;
-	c->output->add (substitute.arrayZ[i]);
+	c->add_output (substitute.arrayZ[i]);
       }
 
       return;
     }
 
+    if (unlikely (!c->spend_budget (HB_BUDGET_1, substitute.len))) return;
     + hb_zip (cov, substitute)
     | hb_filter (glyph_set, hb_first)
     | hb_map (hb_second)
-    | hb_sink (c->output)
+    | hb_apply ([c] (hb_codepoint_t g) { c->add_output (g); })
     ;
   }
 
@@ -108,11 +110,11 @@ struct SingleSubstFormat2_4
   {
     unsigned int index = (this+coverage).get_coverage (glyph_id);
     if (likely (index == NOT_COVERED))
-    {
-      if (alternate_count)
-        *alternate_count = 0;
-      return 0;
-    }
+      return 0; /* Leave the count for the next subtable. */
+
+    /* The substitute is the only alternate; nothing is past it. */
+    if (start_offset && alternate_count && alternate_glyphs)
+      *alternate_count = 0;
 
     if (alternate_count && *alternate_count && alternate_glyphs)
     {

@@ -1,8 +1,8 @@
 diff --git a/thirdparty/harfbuzz/src/hb-algs.hh b/thirdparty/harfbuzz/src/hb-algs.hh
-index a9abe14d9..0ee953b18 100644
+index d1d1108..aa8a62a 100644
 --- a/thirdparty/harfbuzz/src/hb-algs.hh
 +++ b/thirdparty/harfbuzz/src/hb-algs.hh
-@@ -573,7 +573,7 @@ HB_FUNCOBJ (hb_invoke);
+@@ -584,7 +584,7 @@ HB_FUNCOBJ (hb_invoke);
  template <unsigned Pos, typename Appl, typename V>
  struct hb_partial_t
  {
@@ -11,7 +11,7 @@ index a9abe14d9..0ee953b18 100644
  
    static_assert (Pos > 0, "");
  
-@@ -1776,7 +1776,7 @@ double solve_itp (func_t f,
+@@ -1839,7 +1839,7 @@ double solve_itp (func_t f,
  template <typename F>
  struct hb_scope_guard_t
  {
@@ -21,7 +21,7 @@ index a9abe14d9..0ee953b18 100644
      : f (std::move (o.f)), active (o.active) { o.active = false; }
    hb_scope_guard_t (const hb_scope_guard_t &) = delete;
 diff --git a/thirdparty/harfbuzz/src/hb-array.hh b/thirdparty/harfbuzz/src/hb-array.hh
-index 685e86663..d722acd65 100644
+index 685e866..d722acd 100644
 --- a/thirdparty/harfbuzz/src/hb-array.hh
 +++ b/thirdparty/harfbuzz/src/hb-array.hh
 @@ -219,10 +219,10 @@ struct hb_array_t : hb_iter_with_fallback_t<hb_array_t<Type>, Type&>
@@ -47,7 +47,7 @@ index 685e86663..d722acd65 100644
    template <typename T,
  	    unsigned P = sizeof (Type),
 diff --git a/thirdparty/harfbuzz/src/hb-atomic.hh b/thirdparty/harfbuzz/src/hb-atomic.hh
-index db1f69190..7d3237d54 100644
+index 0496b9d..486547a 100644
 --- a/thirdparty/harfbuzz/src/hb-atomic.hh
 +++ b/thirdparty/harfbuzz/src/hb-atomic.hh
 @@ -64,7 +64,7 @@ template <typename T>
@@ -69,10 +69,10 @@ index db1f69190..7d3237d54 100644
  
    void init (T *v_ = nullptr) { set_relaxed (v_); }
 diff --git a/thirdparty/harfbuzz/src/hb-bit-set.hh b/thirdparty/harfbuzz/src/hb-bit-set.hh
-index 50e0e0acb..d5cf7164a 100644
+index ea64966..d332193 100644
 --- a/thirdparty/harfbuzz/src/hb-bit-set.hh
 +++ b/thirdparty/harfbuzz/src/hb-bit-set.hh
-@@ -1209,7 +1209,7 @@ struct hb_bit_set_t
+@@ -1222,7 +1222,7 @@ struct hb_bit_set_t
  	return &pages.arrayZ[cached_page.index];
      }
  
@@ -82,10 +82,10 @@ index 50e0e0acb..d5cf7164a 100644
        return nullptr;
  
 diff --git a/thirdparty/harfbuzz/src/hb-bit-vector.hh b/thirdparty/harfbuzz/src/hb-bit-vector.hh
-index 58084e59a..ab15ef54c 100644
+index 2aaef82..4a96f6a 100644
 --- a/thirdparty/harfbuzz/src/hb-bit-vector.hh
 +++ b/thirdparty/harfbuzz/src/hb-bit-vector.hh
-@@ -83,8 +83,12 @@ struct hb_bit_vector_t
+@@ -92,8 +92,12 @@ struct hb_bit_vector_t
      return *this;
    }
  
@@ -98,10 +98,10 @@ index 58084e59a..ab15ef54c 100644
 +  hb_bit_vector_t (unsigned min_v_, unsigned max_v_)
 +    : min_v (min_v_), max_v (max_v_)
    {
-     if (unlikely (min_v >= max_v))
+     if (unlikely (min_v > max_v || max_v - min_v == UINT_MAX))
      {
 diff --git a/thirdparty/harfbuzz/src/hb-cplusplus.hh b/thirdparty/harfbuzz/src/hb-cplusplus.hh
-index 238c84b3a..637eb5fe6 100644
+index e06ebc7..9b20f3d 100644
 --- a/thirdparty/harfbuzz/src/hb-cplusplus.hh
 +++ b/thirdparty/harfbuzz/src/hb-cplusplus.hh
 @@ -51,7 +51,7 @@ struct shared_ptr
@@ -112,7 +112,7 @@ index 238c84b3a..637eb5fe6 100644
 +  explicit shared_ptr (T *p_ = nullptr) : p (p_) {}
    shared_ptr (const shared_ptr &o) : p (v::reference (o.p)) {}
    shared_ptr (shared_ptr &&o)  noexcept : p (o.p) { o.p = nullptr; }
-   shared_ptr& operator = (const shared_ptr &o) { if (p != o.p) { destroy (); p = o.p; reference (); } return *this; }
+   shared_ptr& operator = (const shared_ptr &o) { if (p != o.p) shared_ptr (o).swap (*this); return *this; }
 @@ -75,8 +75,8 @@ struct shared_ptr
    void destroy() { v::destroy (p); }
    void set_user_data (hb_user_data_key_t *key,
@@ -143,7 +143,7 @@ index 238c84b3a..637eb5fe6 100644
    void swap (unique_ptr &o)  noexcept { std::swap (p, o.p); }
    friend void swap (unique_ptr &a, unique_ptr &b)  noexcept { std::swap (a.p, b.p); }
 diff --git a/thirdparty/harfbuzz/src/hb-geometry.hh b/thirdparty/harfbuzz/src/hb-geometry.hh
-index ade9d8405..7dc99ff16 100644
+index 03d8125..e8c32ff 100644
 --- a/thirdparty/harfbuzz/src/hb-geometry.hh
 +++ b/thirdparty/harfbuzz/src/hb-geometry.hh
 @@ -47,8 +47,8 @@ struct hb_extents_t
@@ -157,7 +157,7 @@ index ade9d8405..7dc99ff16 100644
  
    bool is_empty () const { return xmin >= xmax || ymin >= ymax; }
    bool is_void () const { return xmin > xmax; }
-@@ -136,10 +136,10 @@ template <typename Float = float>
+@@ -139,10 +139,10 @@ template <typename Float = float>
  struct hb_transform_t
  {
    hb_transform_t () {}
@@ -172,7 +172,7 @@ index ade9d8405..7dc99ff16 100644
  
    bool is_identity () const
    {
-@@ -340,9 +340,9 @@ struct hb_bounds_t
+@@ -346,9 +346,9 @@ struct hb_bounds_t
      EMPTY,
    };
  
@@ -186,7 +186,7 @@ index ade9d8405..7dc99ff16 100644
    void union_ (const hb_bounds_t &o)
    {
 diff --git a/thirdparty/harfbuzz/src/hb-iter.hh b/thirdparty/harfbuzz/src/hb-iter.hh
-index f1971b922..33209a122 100644
+index a60b9a1..df934e9 100644
 --- a/thirdparty/harfbuzz/src/hb-iter.hh
 +++ b/thirdparty/harfbuzz/src/hb-iter.hh
 @@ -379,7 +379,7 @@ struct hb_map_iter_t :
@@ -300,10 +300,10 @@ index f1971b922..33209a122 100644
    template <typename Iter,
  	    hb_requires (hb_is_iterator (Iter))>
 diff --git a/thirdparty/harfbuzz/src/hb-meta.hh b/thirdparty/harfbuzz/src/hb-meta.hh
-index 52ff4a841..d331b2e8e 100644
+index 46489fa..e8d5d18 100644
 --- a/thirdparty/harfbuzz/src/hb-meta.hh
 +++ b/thirdparty/harfbuzz/src/hb-meta.hh
-@@ -150,7 +150,7 @@ HB_FUNCOBJ (hb_deref);
+@@ -131,7 +131,7 @@ HB_FUNCOBJ (hb_deref);
  template <typename T>
  struct hb_reference_wrapper
  {
@@ -312,7 +312,7 @@ index 52ff4a841..d331b2e8e 100644
    bool operator == (const hb_reference_wrapper& o) const { return v == o.v; }
    bool operator != (const hb_reference_wrapper& o) const { return v != o.v; }
    operator T& () { return v; }
-@@ -160,7 +160,7 @@ struct hb_reference_wrapper
+@@ -141,7 +141,7 @@ struct hb_reference_wrapper
  template <typename T>
  struct hb_reference_wrapper<T&>
  {
@@ -322,7 +322,7 @@ index 52ff4a841..d331b2e8e 100644
    bool operator != (const hb_reference_wrapper& o) const { return v != o.v; }
    operator T& () { return *v; }
 diff --git a/thirdparty/harfbuzz/src/hb-open-type.hh b/thirdparty/harfbuzz/src/hb-open-type.hh
-index 2b90ba106..5b691e329 100644
+index a7040f5..e0654a6 100644
 --- a/thirdparty/harfbuzz/src/hb-open-type.hh
 +++ b/thirdparty/harfbuzz/src/hb-open-type.hh
 @@ -108,7 +108,7 @@ struct NumType
@@ -334,7 +334,7 @@ index 2b90ba106..5b691e329 100644
    public:
    DEFINE_SIZE_STATIC (Size);
  };
-@@ -651,7 +651,7 @@ struct UnsizedArrayOf
+@@ -659,7 +659,7 @@ struct UnsizedArrayOf
  
  /* Unsized array of offset's */
  template <typename Type, typename OffsetType, typename BaseType=void, bool has_null=true>
@@ -344,7 +344,7 @@ index 2b90ba106..5b691e329 100644
  /* Unsized array of offsets relative to the beginning of the array itself. */
  template <typename Type, typename OffsetType, typename BaseType=void, bool has_null=true>
 diff --git a/thirdparty/harfbuzz/src/hb-outline.hh b/thirdparty/harfbuzz/src/hb-outline.hh
-index c09db50b0..cc5ce75b5 100644
+index c09db50..cc5ce75 100644
 --- a/thirdparty/harfbuzz/src/hb-outline.hh
 +++ b/thirdparty/harfbuzz/src/hb-outline.hh
 @@ -40,8 +40,8 @@ struct hb_outline_point_t
@@ -359,7 +359,7 @@ index c09db50b0..cc5ce75b5 100644
    float x, y;
    type_t type;
 diff --git a/thirdparty/harfbuzz/src/hb-paint-extents.cc b/thirdparty/harfbuzz/src/hb-paint-extents.cc
-index 526548e90..906a1aabb 100644
+index 526548e..906a1aa 100644
 --- a/thirdparty/harfbuzz/src/hb-paint-extents.cc
 +++ b/thirdparty/harfbuzz/src/hb-paint-extents.cc
 @@ -180,7 +180,7 @@ static void
@@ -372,10 +372,10 @@ index 526548e90..906a1aabb 100644
    hb_paint_extents_context_t *c = (hb_paint_extents_context_t *) paint_data;
  
 diff --git a/thirdparty/harfbuzz/src/hb-sanitize.hh b/thirdparty/harfbuzz/src/hb-sanitize.hh
-index f3de6451e..d714522dd 100644
+index f56ec91..3bd4d99 100644
 --- a/thirdparty/harfbuzz/src/hb-sanitize.hh
 +++ b/thirdparty/harfbuzz/src/hb-sanitize.hh
-@@ -404,11 +404,11 @@ struct hb_sanitize_context_t :
+@@ -398,11 +398,11 @@ struct hb_sanitize_context_t :
    }
  
    template <typename Type>
@@ -389,7 +389,7 @@ index f3de6451e..d714522dd 100644
  
      DEBUG_MSG_FUNC (SANITIZE, start, "start");
  
-@@ -417,7 +417,7 @@ struct hb_sanitize_context_t :
+@@ -411,7 +411,7 @@ struct hb_sanitize_context_t :
      if (unlikely (!start))
      {
        end_processing ();
@@ -398,7 +398,7 @@ index f3de6451e..d714522dd 100644
      }
  
      Type *t = reinterpret_cast<Type *> (const_cast<char *> (start));
-@@ -429,12 +429,12 @@ struct hb_sanitize_context_t :
+@@ -423,12 +423,12 @@ struct hb_sanitize_context_t :
      DEBUG_MSG_FUNC (SANITIZE, start, sane ? "PASSED" : "FAILED");
      if (sane)
      {
@@ -414,7 +414,7 @@ index f3de6451e..d714522dd 100644
        return hb_blob_get_empty ();
      }
    }
-@@ -463,8 +463,8 @@ struct hb_sanitize_context_t :
+@@ -456,8 +456,8 @@ struct hb_sanitize_context_t :
  struct hb_sanitize_with_object_t
  {
    template <typename T>
@@ -426,7 +426,7 @@ index f3de6451e..d714522dd 100644
    { c->reset_object (); }
  
 diff --git a/thirdparty/harfbuzz/src/hb-subset-accelerator.hh b/thirdparty/harfbuzz/src/hb-subset-accelerator.hh
-index 9258383d2..8191bd798 100644
+index 9258383..8191bd7 100644
 --- a/thirdparty/harfbuzz/src/hb-subset-accelerator.hh
 +++ b/thirdparty/harfbuzz/src/hb-subset-accelerator.hh
 @@ -81,7 +81,7 @@ struct hb_subset_accelerator_t
@@ -448,10 +448,10 @@ index 9258383d2..8191bd798 100644
      gid_to_unicodes.alloc (unicode_to_gid.get_population ());
      for (const auto &_ : unicode_to_gid)
 diff --git a/thirdparty/harfbuzz/src/hb.hh b/thirdparty/harfbuzz/src/hb.hh
-index 0283f85a0..5dc467641 100644
+index 2e863a9..03f4d09 100644
 --- a/thirdparty/harfbuzz/src/hb.hh
 +++ b/thirdparty/harfbuzz/src/hb.hh
-@@ -67,7 +67,6 @@
+@@ -73,7 +73,6 @@
  #pragma GCC diagnostic error   "-Winit-self"
  #pragma GCC diagnostic error   "-Wmissing-braces"
  #pragma GCC diagnostic error   "-Wmissing-declarations"
@@ -459,7 +459,7 @@ index 0283f85a0..5dc467641 100644
  #pragma GCC diagnostic error   "-Wnarrowing"
  #pragma GCC diagnostic error   "-Wpointer-arith"
  #pragma GCC diagnostic error   "-Wredundant-decls"
-@@ -94,6 +93,7 @@
+@@ -104,6 +103,7 @@
  #pragma GCC diagnostic error   "-Wextra-semi-stmt"
  #pragma GCC diagnostic error   "-Wimplicit-function-declaration"
  #pragma GCC diagnostic error   "-Winjected-class-name"

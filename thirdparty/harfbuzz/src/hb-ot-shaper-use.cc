@@ -240,9 +240,10 @@ setup_topographical_masks (const hb_ot_shape_plan_t *plan,
   hb_mask_t masks[4], all_masks = 0;
   for (unsigned int i = 0; i < 4; i++)
   {
-    masks[i] = plan->map.get_1_mask (use_topographical_features[i]);
-    if (masks[i] == plan->map.get_global_mask ())
-      masks[i] = 0;
+    unsigned int shift;
+    bool is_global;
+    hb_mask_t mask = plan->map.get_mask (use_topographical_features[i], &shift, &is_global);
+    masks[i] = mask && !is_global ? 1u << shift : 0;
     all_masks |= masks[i];
   }
   if (!all_masks)
@@ -255,11 +256,21 @@ setup_topographical_masks (const hb_ot_shape_plan_t *plan,
   foreach_syllable (buffer, start, end)
   {
     use_syllable_type_t syllable_type = (use_syllable_type_t) (info[start].syllable() & 0x0F);
+    /* Generic bases can take marks, but don't join neighbouring words. */
+    unsigned int base = start;
+    if (info[base].use_category() == USE(R) || info[base].use_category() == USE(CS))
+      base++;
+    if (base < end && info[base].use_category() == USE(GB))
+      syllable_type = use_non_cluster;
+
     switch (syllable_type)
     {
       case use_hieroglyph_cluster:
       case use_non_cluster:
-	/* These don't join.  Nothing to do. */
+      case use_symbol_cluster:
+	/* These don't join. */
+	if (last_form != _JOINING_FORM_NONE)
+	  buffer->unsafe_to_concat (last_start, end);
 	last_form = _JOINING_FORM_NONE;
 	break;
 
@@ -268,13 +279,14 @@ setup_topographical_masks (const hb_ot_shape_plan_t *plan,
       case use_standard_cluster:
       case use_number_joiner_terminated_cluster:
       case use_numeral_cluster:
-      case use_symbol_cluster:
       case use_broken_cluster:
 
 	bool join = last_form == JOINING_FORM_FINA || last_form == JOINING_FORM_ISOL;
+	buffer->unsafe_to_concat (last_start, end);
 
 	if (join)
 	{
+	  buffer->unsafe_to_break (last_start, end);
 	  /* Fixup previous syllable's form. */
 	  last_form = last_form == JOINING_FORM_FINA ? JOINING_FORM_MEDI : JOINING_FORM_INIT;
 	  for (unsigned int i = last_start; i < start; i++)
@@ -290,6 +302,13 @@ setup_topographical_masks (const hb_ot_shape_plan_t *plan,
     }
 
     last_start = start;
+    /* ZWNJ can be retained inside the preceding syllable. */
+    for (unsigned int i = start; i < end; i++)
+      if (info[i].use_category() == USE(ZWNJ))
+      {
+	last_form = _JOINING_FORM_NONE;
+	break;
+      }
   }
 }
 
@@ -301,7 +320,16 @@ setup_syllables_use (const hb_ot_shape_plan_t *plan,
   HB_BUFFER_ALLOCATE_VAR (buffer, syllable);
   find_syllables_use (buffer);
   foreach_syllable (buffer, start, end)
+  {
+    hb_syllabic_record_cut (buffer, start, end);
     buffer->unsafe_to_break (start, end);
+  }
+  hb_syllabic_flag_open_syllables (plan, buffer,
+				   FLAG64 (USE(H)) | FLAG64 (USE(HVM)) | FLAG64 (USE(IS)) |
+				   FLAG64 (USE(Sk)) | FLAG64 (USE(R)) | FLAG64 (USE(CS)) |
+				   FLAG64 (USE(HN)) | FLAG64 (USE(J)) | FLAG64 (USE(SB)),
+				   FLAG64 (USE(ZWNJ)) | FLAG64 (USE(J)) | FLAG64 (USE(SE)),
+				   USE(CGJ));
   setup_rphf_mask (plan, buffer);
   setup_topographical_masks (plan, buffer);
   return false;
