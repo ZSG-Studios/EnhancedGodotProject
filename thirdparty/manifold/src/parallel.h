@@ -28,6 +28,7 @@
 #endif
 #include <algorithm>
 #include <numeric>
+#include <type_traits>
 
 namespace manifold {
 
@@ -36,7 +37,7 @@ enum class ExecutionPolicy {
   Seq,
 };
 
-constexpr size_t kSeqThreshold = 10000;
+constexpr size_t kSeqThreshold = 1e4;
 // ExecutionPolicy:
 // - Sequential for small workload,
 // - Parallel (CPU) for medium workload,
@@ -67,12 +68,9 @@ void copy(InputIter first, InputIter last, OutputIter d_first);
 #if (MANIFOLD_PAR == 1)
 namespace details {
 using manifold::kSeqThreshold;
-// implementation from
+// Follows the parallel merge algorithm described in
 // https://duvanenko.tech.blog/2018/01/14/parallel-merge/
-// https://github.com/DragonSpit/ParallelAlgorithms
-// note that the ranges are now [p, r) to fit our convention.
-// also the implementation in the reference is not stable,
-// and we now changed it to stable.
+// Here the ranges are half-open, [p, r), and the merge is stable.
 template <typename SrcIter, typename DestIter, typename Comp>
 void mergeRec(SrcIter src, DestIter dest, size_t p1, size_t r1, size_t p2,
               size_t r2, size_t p3, Comp comp) {
@@ -500,7 +498,7 @@ T reduce(ExecutionPolicy policy, InputIter first, InputIter last, T init,
 template <typename InputIter, typename BinaryOp,
           typename T = typename std::iterator_traits<InputIter>::value_type>
 T reduce(InputIter first, InputIter last, T init, BinaryOp f) {
-  return reduce(autoPolicy(first, last, 100000), first, last, init, f);
+  return reduce(autoPolicy(first, last, 1e5), first, last, init, f);
 }
 
 // Transform and reduce the range `[first, last)` by first applying a unary
@@ -587,7 +585,7 @@ void inclusive_scan(ExecutionPolicy policy, InputIter first, InputIter last,
 template <typename InputIter, typename OutputIter,
           typename T = typename std::iterator_traits<InputIter>::value_type>
 void inclusive_scan(InputIter first, InputIter last, OutputIter d_first) {
-  return inclusive_scan(autoPolicy(first, last, 100000), first, last, d_first);
+  return inclusive_scan(autoPolicy(first, last, 1e5), first, last, d_first);
 }
 
 // Compute the inclusive prefix sum for the range `[first, last)` using the
@@ -653,7 +651,7 @@ template <typename InputIter, typename OutputIter,
 void exclusive_scan(InputIter first, InputIter last, OutputIter d_first,
                     T init = static_cast<T>(0), BinOp f = std::plus<T>(),
                     T identity = static_cast<T>(0)) {
-  exclusive_scan(autoPolicy(first, last, 100000), first, last, d_first, init, f,
+  exclusive_scan(autoPolicy(first, last, 1e5), first, last, d_first, init, f,
                  identity);
 }
 
@@ -701,7 +699,7 @@ void transform(ExecutionPolicy policy, InputIter first, InputIter last,
 // must be equal or non-overlapping.
 template <typename InputIter, typename OutputIter, typename F>
 void transform(InputIter first, InputIter last, OutputIter d_first, F f) {
-  transform(autoPolicy(first, last, 100000), first, last, d_first, f);
+  transform(autoPolicy(first, last, 1e5), first, last, d_first, f);
 }
 
 // Copy the input range `[first, last)` to the output range
@@ -748,7 +746,7 @@ void copy(ExecutionPolicy policy, InputIter first, InputIter last,
 // must not overlap.
 template <typename InputIter, typename OutputIter>
 void copy(InputIter first, InputIter last, OutputIter d_first) {
-  copy(autoPolicy(first, last, 1000000), first, last, d_first);
+  copy(autoPolicy(first, last, 1e6), first, last, d_first);
 }
 
 // Copy the input range `[first, first + n)` to the output range
@@ -771,7 +769,7 @@ void copy_n(ExecutionPolicy policy, InputIter first, size_t n,
 // must not overlap.
 template <typename InputIter, typename OutputIter>
 void copy_n(InputIter first, size_t n, OutputIter d_first) {
-  copy(autoPolicy(n, 1000000), first, first + n, d_first);
+  copy(autoPolicy(n, 1e6), first, first + n, d_first);
 }
 
 // Fill the range `[first, last)` with `value`.
@@ -800,7 +798,7 @@ void fill(ExecutionPolicy policy, OutputIter first, OutputIter last, T value) {
 // Fill the range `[first, last)` with `value`.
 template <typename OutputIter, typename T>
 void fill(OutputIter first, OutputIter last, T value) {
-  fill(autoPolicy(first, last, 500000), first, last, value);
+  fill(autoPolicy(first, last, 5e5), first, last, value);
 }
 
 // Count the number of elements in the input range `[first, last)` satisfying
@@ -823,7 +821,7 @@ size_t count_if(ExecutionPolicy policy, InputIter first, InputIter last,
 // predicate `pred`, i.e. `pred(x) == true`.
 template <typename InputIter, typename P>
 size_t count_if(InputIter first, InputIter last, P pred) {
-  return count_if(autoPolicy(first, last, 10000), first, last, pred);
+  return count_if(autoPolicy(first, last, 1e4), first, last, pred);
 }
 
 // Check if all elements in the input range `[first, last)` satisfy
@@ -858,7 +856,7 @@ bool all_of(ExecutionPolicy policy, InputIter first, InputIter last, P pred) {
 // predicate `pred`, i.e. `pred(x) == true`.
 template <typename InputIter, typename P>
 bool all_of(InputIter first, InputIter last, P pred) {
-  return all_of(autoPolicy(first, last, 100000), first, last, pred);
+  return all_of(autoPolicy(first, last, 1e5), first, last, pred);
 }
 
 // Copy values in the input range `[first, last)` to the output range
@@ -889,7 +887,7 @@ OutputIter copy_if(ExecutionPolicy policy, InputIter first, InputIter last,
   if (policy == ExecutionPolicy::Par) {
     auto pred2 = [&](size_t i) { return pred(first[i]); };
     details::CopyIfScanBody body(pred2, first, d_first);
-    tbb::this_task_arena::isolate([&]() {
+    return tbb::this_task_arena::isolate([&]() {
       tbb::parallel_scan(
           tbb::blocked_range<size_t>(0, std::distance(first, last)), body);
       return d_first + body.get_sum();
@@ -913,7 +911,7 @@ OutputIter copy_if(ExecutionPolicy policy, InputIter first, InputIter last,
 template <typename InputIter, typename OutputIter, typename P>
 OutputIter copy_if(InputIter first, InputIter last, OutputIter d_first,
                    P pred) {
-  return copy_if(autoPolicy(first, last, 100000), first, last, d_first, pred);
+  return copy_if(autoPolicy(first, last, 1e5), first, last, d_first, pred);
 }
 
 // Remove values in the input range `[first, last)` that satisfies
@@ -961,7 +959,7 @@ Iter remove_if(ExecutionPolicy policy, Iter first, Iter last, P pred) {
 template <typename Iter, typename P,
           typename T = typename std::iterator_traits<Iter>::value_type>
 Iter remove_if(Iter first, Iter last, P pred) {
-  return remove_if(autoPolicy(first, last, 10000), first, last, pred);
+  return remove_if(autoPolicy(first, last, 1e4), first, last, pred);
 }
 
 // Remove values in the input range `[first, last)` that are equal to `value`.
@@ -1008,7 +1006,7 @@ Iter remove(ExecutionPolicy policy, Iter first, Iter last, T value) {
 template <typename Iter,
           typename T = typename std::iterator_traits<Iter>::value_type>
 Iter remove(Iter first, Iter last, T value) {
-  return remove(autoPolicy(first, last, 10000), first, last, value);
+  return remove(autoPolicy(first, last, 1e4), first, last, value);
 }
 
 // For each group of consecutive elements in the range `[first, last)` with the
@@ -1074,7 +1072,7 @@ Iter unique(ExecutionPolicy policy, Iter first, Iter last) {
 template <typename Iter,
           typename T = typename std::iterator_traits<Iter>::value_type>
 Iter unique(Iter first, Iter last) {
-  return unique(autoPolicy(first, last, 10000), first, last);
+  return unique(autoPolicy(first, last, 1e4), first, last);
 }
 
 // Sort the input range `[first, last)` in ascending order.
@@ -1103,7 +1101,7 @@ void stable_sort(ExecutionPolicy policy, Iterator first, Iterator last) {
 template <typename Iterator,
           typename T = typename std::iterator_traits<Iterator>::value_type>
 void stable_sort(Iterator first, Iterator last) {
-  stable_sort(autoPolicy(first, last, 10000), first, last);
+  stable_sort(autoPolicy(first, last, 1e4), first, last);
 }
 
 // Sort the input range `[first, last)` in ascending order using the comparison
@@ -1137,7 +1135,7 @@ template <typename Iterator,
           typename T = typename std::iterator_traits<Iterator>::value_type,
           typename Comp = decltype(std::less<T>())>
 void stable_sort(Iterator first, Iterator last, Comp comp) {
-  stable_sort(autoPolicy(first, last, 10000), first, last, comp);
+  stable_sort(autoPolicy(first, last, 1e4), first, last, comp);
 }
 
 // `scatter` copies elements from a source range into an output array according
@@ -1151,11 +1149,9 @@ template <typename InputIterator1, typename InputIterator2,
           typename OutputIterator>
 void scatter(ExecutionPolicy policy, InputIterator1 first, InputIterator1 last,
              InputIterator2 mapFirst, OutputIterator outputFirst) {
-  // Index with the input's own difference type: first may be a
-  // CountingIterator<int>, whose operator[] takes int.
-  using Diff = typename std::iterator_traits<InputIterator1>::difference_type;
-  for_each(policy, countAt(Diff(0)), countAt(std::distance(first, last)),
-           [first, mapFirst, outputFirst](Diff i) {
+  for_each(policy, countAt(0_uz),
+           countAt(static_cast<size_t>(std::distance(first, last))),
+           [first, mapFirst, outputFirst](size_t i) {
              outputFirst[mapFirst[i]] = first[i];
            });
 }
@@ -1171,7 +1167,7 @@ template <typename InputIterator1, typename InputIterator2,
           typename OutputIterator>
 void scatter(InputIterator1 first, InputIterator1 last, InputIterator2 mapFirst,
              OutputIterator outputFirst) {
-  scatter(autoPolicy(first, last, 100000), first, last, mapFirst, outputFirst);
+  scatter(autoPolicy(first, last, 1e5), first, last, mapFirst, outputFirst);
 }
 
 // `gather` copies elements from a source array into a destination range
@@ -1202,7 +1198,7 @@ template <typename InputIterator, typename RandomAccessIterator,
           typename OutputIterator>
 void gather(InputIterator mapFirst, InputIterator mapLast,
             RandomAccessIterator inputFirst, OutputIterator outputFirst) {
-  gather(autoPolicy(std::distance(mapFirst, mapLast), 100000), mapFirst, mapLast,
+  gather(autoPolicy(std::distance(mapFirst, mapLast), 1e5), mapFirst, mapLast,
          inputFirst, outputFirst);
 }
 
@@ -1219,7 +1215,7 @@ void sequence(ExecutionPolicy policy, Iterator first, Iterator last) {
 // Write `[0, last - first)` to the range `[first, last)`.
 template <typename Iterator>
 void sequence(Iterator first, Iterator last) {
-  sequence(autoPolicy(first, last, 100000), first, last);
+  sequence(autoPolicy(first, last, 1e5), first, last);
 }
 
 }  // namespace manifold

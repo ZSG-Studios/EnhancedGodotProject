@@ -13,7 +13,8 @@
 // limitations under the License.
 
 #include <atomic>
-#include <set>
+#include <cmath>
+#include <cstdint>
 
 #include "disjoint_sets.h"
 #include "impl.h"
@@ -31,6 +32,23 @@ uint32_t MortonCode(vec3 position, Box bBox) {
   if (std::isnan(position.x)) return kNoCode;
 
   return Collider::MortonCode(position, bBox);
+}
+
+uint64_t EncodeOpenEdge(int first, int second) {
+  const uint32_t low = static_cast<uint32_t>(std::min(first, second));
+  const uint32_t high = static_cast<uint32_t>(std::max(first, second));
+  const uint64_t direction = first > second ? 1 : 0;
+  // Vertex indices are non-negative ints, so 31 bits each leaves one bit for
+  // direction. Keeping direction in the low bit groups opposing edges together
+  // when the encoded values are sorted.
+  return (static_cast<uint64_t>(low) << 32) |
+         (static_cast<uint64_t>(high) << 1) | direction;
+}
+
+int OpenEdgeFirst(uint64_t edge) {
+  const int low = static_cast<int>(edge >> 32);
+  const int high = static_cast<int>((edge >> 1) & 0x7FFFFFFFu);
+  return (edge & 1) == 0 ? low : high;
 }
 
 struct ReindexFace {
@@ -59,71 +77,88 @@ struct ReindexFace {
 };
 
 template <typename Precision, typename I>
-bool MergeMeshGLP(MeshGLP<Precision, I>& mesh) {
+void MergeMeshGLP(MeshGLP<Precision, I>& mesh, Precision requestedTolerance) {
   ZoneScoped;
-  // Invalid input is left unchanged: constructing a Manifold from it reports
-  // an error status (MissingPositionProperties, MergeVectorsDifferentLengths,
-  // MergeIndexOutOfBounds or VertexOutOfBounds, unless an earlier check of
-  // the constructor fails first), except that a mesh with no triangles and
-  // no whole vertex (fewer vertex property values than numProp, including
-  // none) gives an empty Manifold with no error.
-  // Vertices are indexed with int.
-  if (mesh.numProp < 3 ||
+
+  if (mesh.numProp < 3 || mesh.vertProperties.size() % mesh.numProp != 0 ||
       mesh.mergeFromVert.size() != mesh.mergeToVert.size() ||
       mesh.vertProperties.size() / mesh.numProp >
-          static_cast<size_t>(std::numeric_limits<int>::max())) {
-    return false;
+          static_cast<size_t>(std::numeric_limits<int>::max()) ||
+      mesh.triVerts.size() % 3 != 0 ||
+      mesh.triVerts.size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
+    return;
   }
-  const I numVertIn = mesh.NumVert();
-  const auto isVert = [numVertIn](I v) { return v < numVertIn; };
-  if (!std::all_of(mesh.mergeFromVert.begin(), mesh.mergeFromVert.end(),
-                   isVert) ||
-      !std::all_of(mesh.mergeToVert.begin(), mesh.mergeToVert.end(), isVert) ||
-      !std::all_of(mesh.triVerts.begin(), mesh.triVerts.end(), isVert)) {
-    return false;
-  }
-
-  std::multiset<std::pair<int, int>> openEdges;
-
-  std::vector<int> merge(mesh.NumVert());
-  std::iota(merge.begin(), merge.end(), 0);
-  for (size_t i = 0; i < mesh.mergeFromVert.size(); ++i) {
-    merge[mesh.mergeFromVert[i]] = CheckedCast<int>(mesh.mergeToVert[i]);
-  }
-
   const auto numVert = mesh.NumVert();
   const auto numTri = mesh.NumTri();
+  const auto inRange = [numVert](I v) { return v < numVert; };
+  if (!std::all_of(mesh.triVerts.begin(), mesh.triVerts.end(), inRange)) {
+    return;
+  }
+
+  std::vector<int> merge;
+  if (!GetMergeMap(mesh, merge)) return;
+
+  Vec<uint64_t> edges(3 * numTri);
   const int next[3] = {1, 2, 0};
-  for (size_t tri = 0; tri < numTri; ++tri) {
-    for (int i : {0, 1, 2}) {
-      auto edge = std::make_pair(merge[mesh.triVerts[3 * tri + next[i]]],
-                                 merge[mesh.triVerts[3 * tri + i]]);
-      auto it = openEdges.find(edge);
-      if (it == openEdges.end()) {
-        std::swap(edge.first, edge.second);
-        openEdges.insert(edge);
-      } else {
-        openEdges.erase(it);
+  for_each_n(autoPolicy(numTri, 1e5), countAt(0_uz), numTri,
+             [&edges, &merge, &mesh, &next](size_t tri) {
+               for (int i : {0, 1, 2}) {
+                 const int first = merge[mesh.triVerts[3 * tri + i]];
+                 const int second = merge[mesh.triVerts[3 * tri + next[i]]];
+                 edges[3 * tri + i] = EncodeOpenEdge(first, second);
+               }
+             });
+  stable_sort(edges.begin(), edges.end());
+
+  Vec<int> openVerts;
+  openVerts.reserve(edges.size());
+  // Opposing directed edges cancel in pairs. Repeated edges in the same
+  // direction remain, matching the previous multiset behavior. Collapsed
+  // self-edges likewise remain only when their count is odd.
+  for (size_t begin = 0; begin < edges.size();) {
+    const uint64_t key = edges[begin] >> 1;
+    size_t end = begin + 1;
+    while (end < edges.size() && edges[end] >> 1 == key) {
+      ++end;
+    }
+
+    const int low = static_cast<int>(edges[begin] >> 32);
+    const int high = static_cast<int>((edges[begin] >> 1) & 0x7FFFFFFFu);
+    if (low == high) {
+      if ((end - begin) % 2 == 1) {
+        openVerts.push_back(low);
+      }
+    } else {
+      size_t split = begin;
+      while (split < end && (edges[split] & 1) == 0) {
+        ++split;
+      }
+      const size_t numForward = split - begin;
+      const size_t numReverse = end - split;
+      const size_t numOpen =
+          std::max(numForward, numReverse) - std::min(numForward, numReverse);
+      const uint64_t edge =
+          numForward >= numReverse ? edges[begin] : edges[end - 1];
+      for (size_t i = 0; i < numOpen; ++i) {
+        openVerts.push_back(OpenEdgeFirst(edge));
       }
     }
+    begin = end;
   }
-  if (openEdges.empty()) {
-    return false;
+  if (openVerts.empty()) {
+    return;
   }
+  // The multiset yielded first vertices in ascending order. Preserve that
+  // ordering so equal Morton codes keep the same deterministic merge roots.
+  stable_sort(openVerts.begin(), openVerts.end());
 
-  const auto numOpenVert = openEdges.size();
-  Vec<int> openVerts(numOpenVert);
-  int i = 0;
-  for (const auto& edge : openEdges) {
-    const int vert = edge.first;
-    openVerts[i++] = vert;
-  }
+  const auto numOpenVert = openVerts.size();
 
-  Vec<Precision> vertPropD(mesh.vertProperties);
+  const VecView<const Precision> vertPropD(mesh.vertProperties);
   Box bBox;
-  for (const int axis : {0, 1, 2}) {
+  for (const int i : {0, 1, 2}) {
     auto iPos =
-        StridedRange(vertPropD.begin() + axis, vertPropD.end(), mesh.numProp);
+        StridedRange(vertPropD.begin() + i, vertPropD.end(), mesh.numProp);
     auto minMax = manifold::transform_reduce(
         iPos.begin(), iPos.end(),
         std::make_pair(std::numeric_limits<double>::infinity(),
@@ -133,33 +168,33 @@ bool MergeMeshGLP(MeshGLP<Precision, I>& mesh) {
                                 std::max(a.second, b.second));
         },
         [](double f) { return std::make_pair(f, f); });
-    bBox.min[axis] = minMax.first;
-    bBox.max[axis] = minMax.second;
+    bBox.min[i] = minMax.first;
+    bBox.max[i] = minMax.second;
   }
 
-  const double tolerance = std::max(static_cast<double>(mesh.tolerance),
-                                    (std::is_same<Precision, float>::value
-                                         ? std::numeric_limits<float>::epsilon()
-                                         : kPrecision) *
-                                        bBox.Scale());
+  const double tolerance = std::max(
+      (std::is_same<Precision, float>::value ? kDefaultRelativePrecision
+                                             : kMinRelativePrecision) *
+          bBox.Scale(),
+      static_cast<double>(requestedTolerance));
 
-  auto policy = autoPolicy(numOpenVert, 100000);
+  auto policy = autoPolicy(numOpenVert, 1e5);
   Vec<Box> vertBox(numOpenVert);
   Vec<uint32_t> vertMorton(numOpenVert);
 
   for_each_n(policy, countAt(0), numOpenVert,
              [&vertMorton, &vertBox, &openVerts, &bBox, &mesh,
-              tolerance](const int openIdx) {
-               int vert = openVerts[openIdx];
+              tolerance](const int i) {
+               int vert = openVerts[i];
 
                const vec3 center(mesh.vertProperties[mesh.numProp * vert],
                                  mesh.vertProperties[mesh.numProp * vert + 1],
                                  mesh.vertProperties[mesh.numProp * vert + 2]);
 
-               vertBox[openIdx].min = center - tolerance / 2.0;
-               vertBox[openIdx].max = center + tolerance / 2.0;
+               vertBox[i].min = center - tolerance / 2.0;
+               vertBox[i].max = center + tolerance / 2.0;
 
-               vertMorton[openIdx] = MortonCode(center, bBox);
+               vertMorton[i] = MortonCode(center, bBox);
              });
 
   Vec<int> vertNew2Old(numOpenVert);
@@ -197,8 +232,6 @@ bool MergeMeshGLP(MeshGLP<Precision, I>& mesh) {
       mesh.mergeToVert.push_back(mergeTo);
     }
   }
-
-  return true;
 }
 
 }  // namespace
@@ -213,6 +246,7 @@ namespace manifold {
 void Manifold::Impl::SortGeometry(ExecutionContext::Impl* ctx) {
   if (halfedge_.size() == 0) {
     collider_ = {};
+    bBox_ = Box();
     return;
   }
 
@@ -230,6 +264,7 @@ void Manifold::Impl::SortGeometry(ExecutionContext::Impl* ctx) {
   if (IsCancelled(ctx)) return;
   if (halfedge_.size() == 0) {
     collider_ = {};
+    bBox_ = Box();
     return;
   }
   collider_ = Collider(faceBox, faceMorton);
@@ -288,7 +323,7 @@ void Manifold::Impl::SortVerts(ExecutionContext::Impl* ctx) {
   // keep partial output from feeding unconditional downstream consumers.
   const auto numVert = NumVert();
   Vec<uint32_t> vertMorton(numVert);
-  auto policy = autoPolicy(numVert, 100000);
+  auto policy = autoPolicy(numVert, 1e5);
   for_each_n(policy, countAt(0), numVert, ctx,
              [this, &vertMorton](const int vert) {
                vertMorton[vert] = MortonCode(vertPos_[vert], bBox_);
@@ -338,7 +373,7 @@ void Manifold::Impl::ReindexVerts(const Vec<int>& vertNew2Old,
   scatter(countAt(0), countAt(static_cast<int>(NumVert())), vertNew2Old.begin(),
           vertOld2New.begin());
   const bool hasProp = NumProp() > 0;
-  for_each_n(autoPolicy(oldNumVert, 100000), countAt(0), halfedge_.size(), ctx,
+  for_each_n(autoPolicy(oldNumVert, 1e5), countAt(0), halfedge_.size(), ctx,
              [this, &vertOld2New, hasProp](int idx) {
                const int startVert = halfedge_.Start(idx);
                if (startVert < 0) return;
@@ -357,23 +392,34 @@ void Manifold::Impl::ReindexVerts(const Vec<int>& vertNew2Old,
 void Manifold::Impl::CompactProps(ExecutionContext::Impl* ctx) {
   ZoneScoped;
   if (numProp_ == 0) return;
+  const Vec<double> oldProp(std::move(properties_));
+  GatherProps(oldProp, ctx);
+}
+
+/**
+ * Copies referenced property verts from separate storage in their original
+ * order, and reindexes propVerts to the compact output.
+ */
+void Manifold::Impl::GatherProps(VecView<const double> oldProp,
+                                 ExecutionContext::Impl* ctx) {
+  ZoneScoped;
+  if (numProp_ == 0) return;
   // Invariant: every ctx-passing parallel op is followed by IsCancelled to
   // keep partial output from feeding unconditional downstream consumers.
 
-  const size_t numProp = NumProp();
-  const auto numVerts = properties_.size() / numProp;
+  const int numProp = NumProp();
+  const auto numVerts = oldProp.size() / numProp;
   Vec<int> keep(numVerts, 0);
-  auto policy = autoPolicy(numVerts, 100000);
+  auto policy = autoPolicy(numVerts, 1e5);
 
   for_each_n(policy, countAt(0), halfedge_.size(), ctx, [this, &keep](int idx) {
-    reinterpret_cast<std::atomic<int>*>(&keep[halfedge_.Prop(idx)])
-        ->store(1, std::memory_order_relaxed);
+    AtomicRef<int>(keep[halfedge_.Prop(idx)])
+        .store(1, std::memory_order_relaxed);
   });
   if (IsCancelled(ctx)) return;
   Vec<int> propOld2New(numVerts + 1, 0);
   inclusive_scan(keep.begin(), keep.end(), propOld2New.begin() + 1);
 
-  Vec<double> oldProp = properties_;
   const int numVertsNew = propOld2New[numVerts];
   auto& properties = properties_;
   properties.resize_nofill(numProp * numVertsNew);
@@ -381,7 +427,7 @@ void Manifold::Impl::CompactProps(ExecutionContext::Impl* ctx) {
       policy, countAt(0), numVerts, ctx,
       [&properties, &oldProp, &propOld2New, &keep, &numProp](const int oldIdx) {
         if (keep[oldIdx] == 0) return;
-        for (size_t p = 0; p < numProp; ++p) {
+        for (int p = 0; p < numProp; ++p) {
           properties[propOld2New[oldIdx] * numProp + p] =
               oldProp[oldIdx * numProp + p];
         }
@@ -408,7 +454,7 @@ void Manifold::Impl::GetFaceBoxMorton(Vec<Box>& faceBox,
   // faceBox should be initialized
   faceBox.resize(NumTri(), Box());
   faceMorton.resize_nofill(NumTri());
-  for_each_n(autoPolicy(NumTri(), 100000), countAt(0), NumTri(), ctx,
+  for_each_n(autoPolicy(NumTri(), 1e5), countAt(0), NumTri(), ctx,
              [this, &faceBox, &faceMorton](const int face) {
                // Removed tris are marked by all halfedges having pairedHalfedge
                // = -1, and this will sort them to the end (the Morton code only
@@ -451,7 +497,7 @@ void Manifold::Impl::SortFaces(Vec<Box>& faceBox, Vec<uint32_t>& faceMorton,
 
   // Tris were flagged for removal with pairedHalfedge = -1 and assigned kNoCode
   // to sort them to the end, which allows them to be removed.
-  const auto newNumTri =
+  const int newNumTri =
       std::lower_bound(faceNew2Old.begin(), faceNew2Old.end(), kNoCode,
                        [&faceMorton](const int face, const uint32_t val) {
                          return faceMorton[face] < val;
@@ -508,13 +554,11 @@ void Manifold::Impl::GatherFaces(const Impl& old, const Vec<int>& faceNew2Old,
   gather(faceNew2Old.begin(), faceNew2Old.end(),
          old.meshRelation_.triRef.begin(), meshRelation_.triRef.begin());
 
-  for (const auto& pair : old.meshRelation_.meshIDtransform) {
-    meshRelation_.meshIDtransform[pair.first] = pair.second;
-  }
+  // Copying the whole tree avoids a lookup for every run in every component.
+  meshRelation_.meshIDtransform = old.meshRelation_.meshIDtransform;
 
   if (old.NumProp() > 0) {
     numProp_ = old.numProp_;
-    properties_ = old.properties_;
   }
 
   if (old.faceNormal_.size() == old.NumTri()) {
@@ -530,10 +574,11 @@ void Manifold::Impl::GatherFaces(const Impl& old, const Vec<int>& faceNew2Old,
   halfedge_.resize_nofill(3 * numTri);
   if (old.halfedgeTangent_.size() != 0)
     halfedgeTangent_.resize_nofill(3 * numTri);
-  for_each_n(autoPolicy(numTri, 100000), countAt(0), numTri, ctx,
+  for_each_n(autoPolicy(numTri, 1e5), countAt(0), numTri, ctx,
              ReindexFace{halfedge_, halfedgeTangent_, old.halfedge_,
                          old.halfedgeTangent_, faceNew2Old, faceOld2New});
   if (IsCancelled(ctx)) return;
+  GatherProps(old.properties_, ctx);
 }
 
 void Manifold::Impl::ReorderHalfedges(ExecutionContext::Impl* ctx) {
@@ -545,9 +590,8 @@ void Manifold::Impl::ReorderHalfedges(ExecutionContext::Impl* ctx) {
 
   // step 1: reorder within the same face, such that the halfedge with the
   // smallest starting vertex is placed first
-  for_each(autoPolicy(halfedge_.size() / 3), countAt(0),
-           countAt(CheckedCast<int>(halfedge_.size() / 3)), ctx,
-           [this](int tri) {
+  for_each(autoPolicy(halfedge_.size() / 3), countAt(0_uz),
+           countAt(halfedge_.size() / 3), ctx, [this](size_t tri) {
              std::array<Halfedge, 3> face = {halfedge_.Get(tri * 3),
                                              halfedge_.Get(tri * 3 + 1),
                                              halfedge_.Get(tri * 3 + 2)};
@@ -563,9 +607,8 @@ void Manifold::Impl::ReorderHalfedges(ExecutionContext::Impl* ctx) {
            });
   if (IsCancelled(ctx)) return;
   // step 2: fix paired halfedge
-  for_each(autoPolicy(halfedge_.size() / 3), countAt(0),
-           countAt(CheckedCast<int>(halfedge_.size() / 3)), ctx,
-           [this](int tri) {
+  for_each(autoPolicy(halfedge_.size() / 3), countAt(0_uz),
+           countAt(halfedge_.size() / 3), ctx, [this](size_t tri) {
              for (int i : {0, 1, 2}) {
                const int currIdx = tri * 3 + i;
                const int startVert = halfedge_.Start(currIdx);
@@ -582,12 +625,15 @@ void Manifold::Impl::ReorderHalfedges(ExecutionContext::Impl* ctx) {
 }
 
 /**
- * Updates the mergeFromVert and mergeToVert vectors in order to create a
- * manifold solid. If the MeshGL is already manifold, no change will occur and
- * the function will return false. Otherwise, this will merge verts along open
- * edges within tolerance (the maximum of the MeshGL tolerance and the
- * baseline bounding-box tolerance), keeping any from the existing merge
- * vectors, and return true.
+ * Returns a copy with mergeFromVert and mergeToVert vectors updated in order
+ * to create a manifold solid. If the MeshGL is already manifold, or is invalid
+ * (fewer than 3 properties, merge vectors of different lengths, or out-of-range
+ * indices), the copy is unchanged. Otherwise, verts along open edges are merged
+ * within tolerance (the maximum of the specified tolerance and the baseline
+ * bounding-box tolerance), keeping any from the existing merge vectors. The
+ * baseline is the bounding box scale times the relative precision a Manifold
+ * made from this mesh gets: kDefaultRelativePrecision for MeshGL and
+ * kMinRelativePrecision for MeshGL64.
  *
  * There is no guarantee the result will be manifold - this is a best-effort
  * helper function designed primarily to aid in the case where a manifold
@@ -596,13 +642,17 @@ void Manifold::Impl::ReorderHalfedges(ExecutionContext::Impl* ctx) {
  * will report an error status if it is not manifold.
  */
 template <>
-bool MeshGL::Merge() {
-  return MergeMeshGLP(*this);
+MeshGL MeshGL::Merge(float tolerance) const {
+  MeshGL merged = *this;
+  MergeMeshGLP(merged, tolerance);
+  return merged;
 }
 
 template <>
-bool MeshGL64::Merge() {
-  return MergeMeshGLP(*this);
+MeshGL64 MeshGL64::Merge(double tolerance) const {
+  MeshGL64 merged = *this;
+  MergeMeshGLP(merged, tolerance);
+  return merged;
 }
 
 }  // namespace manifold

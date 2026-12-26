@@ -15,11 +15,16 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
 #include "manifold/polygon.h"
 #include "shared.h"
+
+#if MANIFOLD_PAR == 1
+#include <tbb/combinable.h>
+#endif
 
 namespace manifold {
 
@@ -88,7 +93,19 @@ struct HalfedgeTriangulation {
   }
 
  private:
-  std::unordered_map<uint64_t, std::vector<int>> edge2halfedge;
+  // Where size_t is 32 bits, std::hash<uint64_t> in libc++ 21 and later calls
+  // a function from libc++'s compiled library. Hashing the key here saves a
+  // build without that library from having to supply it.
+  struct EdgeKeyHash {
+    size_t operator()(uint64_t key) const {
+      if constexpr (sizeof(size_t) >= sizeof(uint64_t)) {
+        return std::hash<uint64_t>()(key);
+      } else {
+        return static_cast<size_t>((key * 0x9E3779B97F4A7C15ull) >> 32);
+      }
+    }
+  };
+  std::unordered_map<uint64_t, std::vector<int>, EdgeKeyHash> edge2halfedge;
 
   static uint64_t EdgeKey(int start, int end) {
     return (uint64_t{static_cast<uint32_t>(start)} << 32) |
@@ -111,8 +128,50 @@ struct HalfedgeTriangulation {
   }
 };
 
+// Reuses ear-clipping scratch allocations across sequential calls.
+class PolygonTriangulator {
+ public:
+  PolygonTriangulator();
+  ~PolygonTriangulator();
+
+  PolygonTriangulator(const PolygonTriangulator&) = delete;
+  PolygonTriangulator& operator=(const PolygonTriangulator&) = delete;
+
+  HalfedgeTriangulation Triangulate(const PolygonsIdx& polys, double epsilon);
+  double GetPrecision() const;
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+// Supplies one reusable triangulator per worker in parallel builds and one per
+// operation in sequential builds.
+class PolygonTriangulatorStore {
+ public:
+  PolygonTriangulator& local() {
+#if MANIFOLD_PAR == 1
+    return store_.local();
+#else
+    return store_;
+#endif
+  }
+
+ private:
+#if MANIFOLD_PAR == 1
+  tbb::combinable<PolygonTriangulator> store_;
+#else
+  PolygonTriangulator store_;
+#endif
+};
+
 HalfedgeTriangulation TriangulateIdxHalfedges(const PolygonsIdx& polys,
                                               double epsilon = -1,
                                               bool allowConvex = true);
+
+HalfedgeTriangulation TriangulateIdxHalfedges(const PolygonsIdx& polys,
+                                              double epsilon, bool allowConvex,
+                                              PolygonTriangulator& triangulator,
+                                              bool checkCCW = true);
 
 }  // namespace manifold

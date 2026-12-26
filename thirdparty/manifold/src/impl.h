@@ -14,9 +14,12 @@
 
 #pragma once
 #include <algorithm>
+#include <limits>
 #include <map>
+#include <numeric>
 
 #include "collider.h"
+#include "disjoint_sets.h"
 #include "execution_impl.h"
 #include "manifold/common.h"
 #include "manifold/manifold.h"
@@ -39,10 +42,6 @@ struct Manifold::Impl {
     mat3 GetNormalTransform() const {
       return NormalTransform(transform) * (backSide ? -1.0 : 1.0);
     }
-
-    mat3 GetInverseNormalTransform() const {
-      return InverseNormalTransform(transform) * (backSide ? -1.0 : 1.0);
-    }
   };
   struct MeshRelationD {
     /// The originalID of this Manifold if it is an original; -1 otherwise.
@@ -55,31 +54,13 @@ struct Manifold::Impl {
   };
 
   Box bBox_;
+  // The requested relative precision. CalculateBBox sets epsilon_ to this
+  // times the bounding box scale.
+  double relPrecision_ = kDefaultRelativePrecision;
   double epsilon_ = -1;
-  double tolerance_ = -1;
   int numProp_ = 0;
   Error status_ = Error::NoError;
 
-  // True only when every meshID carries normals at slot 0..2 - the
-  // condition under which GetMeshGL(-1) can safely auto-substitute that
-  // slot. A mixed Boolean output (some meshIDs with normals, some
-  // without) returns false; the output MeshGL's per-run bit 1 still
-  // marks the with-normals runs individually.
-  bool AllHaveNormals() const {
-    if (meshRelation_.meshIDtransform.empty()) return false;
-    for (const auto& m : meshRelation_.meshIDtransform) {
-      if (!m.second.hasNormals) return false;
-    }
-    return true;
-  }
-
-  // True iff the meshID owning `tri` has hasNormals set. Returns false when
-  // the meshID isn't in meshRelation_.meshIDtransform (treat as no-normals).
-  static bool TriHasNormals(const MeshRelationD& meshRelation, int tri) {
-    const int meshID = meshRelation.triRef[tri].meshID;
-    auto it = meshRelation.meshIDtransform.find(meshID);
-    return it != meshRelation.meshIDtransform.end() && it->second.hasNormals;
-  }
   Vec<vec3> vertPos_;
   Halfedges halfedge_;
   Vec<double> properties_;
@@ -103,22 +84,42 @@ struct Manifold::Impl {
   // sdf.cpp. Populates an empty Impl with the level set of `sdf`. `ctx`
   // (when non-null) checks cancel and credits Progress() between the five
   // phases counted by kPhasesPerLevelSet.
+  // `batchSdf`, when set, samples the voxel grid in chunks instead of calling
+  // `sdf` once per grid point; `sdf` is still used for surface refinement.
   void CreateLevelSet(std::function<double(vec3)> sdf, Box bounds,
                       double edgeLength, double level, double tolerance,
-                      bool canParallel, ExecutionContext::Impl* ctx = nullptr);
+                      bool canParallel, ExecutionContext::Impl* ctx = nullptr,
+                      std::function<void(VecView<const vec3>, VecView<double>)>
+                          batchSdf = nullptr);
 
   template <typename F>
-  inline void ForVert(int halfedge, F func);
+  inline void ForVert(int halfedge, F func) const;
 
   template <typename T>
   void ForVert(
       int halfedge, std::function<T(int halfedge)> transform,
-      std::function<void(int halfedge, const T& here, T& next)> binaryOp);
+      std::function<void(int halfedge, const T& here, T& next)> binaryOp) const;
 
-  void SetNormalsAndCoplanar();
+  // True when any meshID carries normals in slots 0..2.
+  static bool AnyHasNormals(const MeshRelationD& meshRelation) {
+    for (const auto& m : meshRelation.meshIDtransform) {
+      if (m.second.hasNormals) return true;
+    }
+    return false;
+  }
+
+  // True iff the meshID owning `tri` has hasNormals set. Returns false when
+  // the meshID isn't in meshRelation_.meshIDtransform (treat as no-normals).
+  static bool TriHasNormals(const MeshRelationD& meshRelation, int tri) {
+    const int meshID = meshRelation.triRef[tri].meshID;
+    auto it = meshRelation.meshIDtransform.find(meshID);
+    return it != meshRelation.meshIDtransform.end() && it->second.hasNormals;
+  }
+
+  void SetFaceAndVertNormals();
   void DedupePropVerts();
   void RemoveUnreferencedVerts();
-  void InitializeOriginal();
+  void InitializeOriginal(int id = 0);
   void CreateHalfedges(const Vec<ivec3>& triProp,
                        const Vec<ivec3>& triVert = {});
   void CalculateVertNormals();
@@ -134,7 +135,7 @@ struct Manifold::Impl {
                                         const MeshRelationD& meshRelation,
                                         const mat3& normalTransform,
                                         Vec<double>& properties,
-                                        size_t numPropVert, int stride,
+                                        int numPropVert, int stride,
                                         int offset = 0);
 
   void MakeEmpty(Error status);
@@ -158,17 +159,21 @@ struct Manifold::Impl {
   void CalculateBBox();
   bool IsFinite() const;
   bool IsIndexInBounds(VecView<const ivec3> triVerts) const;
-  void SetEpsilon(double minEpsilon = -1, bool useSingle = false);
   bool IsManifold() const;
   bool Is2Manifold() const;
   bool IsSelfIntersecting() const;
-  bool MatchesTriNormals() const;
+  bool MatchesTriNormals(double epsilon, bool checkFlat) const;
+  bool IsFlat(int tri, vec3 normal) const;
   int NumDegenerateTris() const;
+  bool HasSimpleProps() const;
   bool IsConvex() const;
+  bool IsVug() const;
+  std::vector<RayHit> NearestPoint(VecView<const vec3> points) const;
   double MinGap(const Impl& other, double searchLength) const;
 
   // boolean3.cpp
   std::vector<RayHit> RayCast(vec3 origin, vec3 endpoint) const;
+  Vec<int> PointWinding(VecView<const vec3> points) const;
 
   // sort.cpp
   void SortGeometry(ExecutionContext::Impl* ctx = nullptr);
@@ -176,6 +181,8 @@ struct Manifold::Impl {
   void ReindexVerts(const Vec<int>& vertNew2Old, size_t numOldVert,
                     ExecutionContext::Impl* ctx = nullptr);
   void CompactProps(ExecutionContext::Impl* ctx = nullptr);
+  void GatherProps(VecView<const double> oldProp,
+                   ExecutionContext::Impl* ctx = nullptr);
   void GetFaceBoxMorton(Vec<Box>& faceBox, Vec<uint32_t>& faceMorton,
                         ExecutionContext::Impl* ctx = nullptr) const;
   void SortFaces(Vec<Box>& faceBox, Vec<uint32_t>& faceMorton,
@@ -194,17 +201,42 @@ struct Manifold::Impl {
   Polygons Project() const;
 
   // edge_op.cpp
+  struct Merger {
+    double addedCost = std::numeric_limits<double>::infinity();
+    double totalCost = std::numeric_limits<double>::infinity();
+    double a = std::numeric_limits<double>::quiet_NaN();
+    vec3 newPos = vec3(a);
+
+    static constexpr double kShort = -2;
+    static constexpr double kSwap = -1;
+
+    bool Valid() const { return std::isfinite(addedCost); }
+    bool Free() const { return totalCost < 0; }
+    bool Short() const { return totalCost == kShort; }
+    bool Swap() const { return totalCost == kSwap; }
+  };
+
+  struct TriResult {
+    bool colinear;
+    int longEdge;  // 0, 1, 2
+  };
+
   void CleanupTopology();
-  void SimplifyTopology(int firstNewVert = 0);
   void RemoveDegenerates(int firstNewVert = 0);
-  void CollapseShortEdges(int firstNewVert = 0);
-  void CollapseColinearEdges(int firstNewVert = 0);
-  void SwapDegenerates(int firstNewVert = 0);
+  void Decimate(double tolerance);
+  TriResult IsDegenerate(int tri) const;
+  bool IsFolded(int edge) const;
+  Merger CheckEdge(int edge) const;
+  bool Continuous(int edge) const;
+  bool Swappable(int edge) const;
+  bool Colinear(int edge) const;
+  void SwapEdge(int edge, double a);
+  bool IsDuplicated(int edge) const;
   void DedupeEdge(int edge);
-  bool CollapseEdge(int edge, Vec<int>& edges, double tol = -1,
-                    int firstNewVert = 0);
-  void RecursiveEdgeSwap(int edge, int& tag, Vec<int>& visited,
-                         Vec<int>& edgeSwapStack, Vec<int>& edges);
+  void CollapseDegenerate(int edge, Vec<int>& scratch);
+  bool CollapseEdge(int edge, Vec<int>& scratch, const Merger& merger);
+  int SwapDegenerateEdges(Vec<int>& scratch, bool nearFlatOnly);
+  bool SplitQuad(int edge, bool nextDiag);
   void RemoveIfFolded(int edge);
   void PairUp(int edge0, int edge1);
   void UpdateVert(int vert, int startEdge, int endEdge);
@@ -222,44 +254,39 @@ struct Manifold::Impl {
                              bool = false);
 
   // smoothing.cpp
-  bool IsInsideQuad(int halfedge) const;
   bool IsMarkedInsideQuad(int halfedge) const;
-  vec3 GetNormal(int halfedge, int normalIdx) const;
+  vec3 GetNormal(int halfedge) const;
   vec4 TangentFromNormal(const vec3& normal, int halfedge) const;
-  bool ValidTangents() const;
-  std::vector<Smoothness> UpdateSharpenedEdges(
-      const std::vector<Smoothness>&) const;
-  Vec<bool> FlatFaces() const;
-  Vec<int> VertFlatFace(const Vec<bool>&) const;
   Vec<int> VertHalfedge() const;
-  std::vector<Smoothness> SharpenEdges(double minSharpAngle,
-                                       double minSmoothness) const;
-  void SharpenTangent(int halfedge, double smoothness);
-  void SetNormals(int normalIdx, double minSharpAngle);
-  void LinearizeFlatTangents();
-  void DistributeTangents(const Vec<bool>& fixedHalfedges);
-  void CreateTangents(int normalIdx);
-  void CreateTangents(std::vector<Smoothness>,
-                      ExecutionContext::Impl* ctx = nullptr);
+  bool ValidTangents() const;
+  void MarkQuads(const Vec<bool>& fixedHalfedge);
+  void SetNormals(double minSharpAngle);
+  void DistributeTangents(Vec<bool>& fixedHalfedges);
+  void CreateTangents();
+
   void Refine(std::function<int(vec3, vec4, vec4)>, bool = false,
               ExecutionContext::Impl* ctx = nullptr);
 
   // quickhull.cpp
   void Hull(VecView<const vec3> vertPos, ExecutionContext::Impl* ctx = nullptr);
 
+  // convex_decomposition.cpp
+  std::vector<Manifold> ConvexDecomposition(
+      double tolerance, ExecutionContext::Impl* ctx = nullptr) const;
+
   // minkowski.cpp
   Manifold Minkowski(const Impl& other, bool inset,
                      ExecutionContext::Impl* ctx = nullptr) const;
 };
 
-extern std::mutex dump_lock;
+extern Mutex dump_lock;
 std::ostream& operator<<(std::ostream& stream, const Manifold::Impl& impl);
 
 // ------------------------------------------------------------------------------
 // Template implementations follow:
 
 template <typename F>
-inline void Manifold::Impl::ForVert(int halfedge, F func) {
+inline void Manifold::Impl::ForVert(int halfedge, F func) const {
   int current = halfedge;
   do {
     current = NextHalfedge(halfedge_.Pair(current));
@@ -270,7 +297,7 @@ inline void Manifold::Impl::ForVert(int halfedge, F func) {
 template <typename T>
 void Manifold::Impl::ForVert(
     int halfedge, std::function<T(int halfedge)> transform,
-    std::function<void(int halfedge, const T& here, T& next)> binaryOp) {
+    std::function<void(int halfedge, const T& here, T& next)> binaryOp) const {
   T here = transform(halfedge);
   int current = halfedge;
   do {
@@ -283,8 +310,37 @@ void Manifold::Impl::ForVert(
 }
 
 template <typename Precision, typename I>
+bool GetMergeMap(const MeshGLP<Precision, I>& mesh, std::vector<int>& merge) {
+  const auto numVert = mesh.NumVert();
+  const auto& from = mesh.mergeFromVert;
+  const auto& to = mesh.mergeToVert;
+  merge.resize(numVert);
+  std::iota(merge.begin(), merge.end(), 0);
+  for (size_t i = 0; i < from.size(); ++i) {
+    if (from[i] >= numVert || to[i] >= numVert) return false;
+    merge[from[i]] = CheckedCast<int>(to[i]);
+  }
+
+  // GetMeshGL already points each copy directly at its shared vertex.
+  // Only build disjoint sets if a pair still maps to two different vertices.
+  if (std::equal(from.begin(), from.end(), to.begin(),
+                 [&](I a, I b) { return merge[a] == merge[b]; })) {
+    return true;
+  }
+
+  DisjointSets uf(numVert);
+  for (size_t i = 0; i < from.size(); ++i) uf.unite(from[i], to[i]);
+  for (size_t v = 0; v < numVert; ++v) merge[v] = static_cast<int>(uf.find(v));
+  return true;
+}
+
+template <typename Precision, typename I>
 Manifold::Impl::Impl(const MeshGLP<Precision, I>& meshGL,
-                     ExecutionContext::Impl* ctx) {
+                     ExecutionContext::Impl* ctx)
+    : relPrecision_(std::is_same<Precision, float>::value
+                        ? kDefaultRelativePrecision
+                        : kMinRelativePrecision) {
+  MANIFOLD_BEGIN_PHASE_TIMING();
   // Entry-time cancel wins over empty/malformed input; past this gate,
   // validation errors win over races.
   if (IsCancelled(ctx)) {
@@ -292,41 +348,46 @@ Manifold::Impl::Impl(const MeshGLP<Precision, I>& meshGL,
     return;
   }
 
-  // NumVert() divides by numProp, so numProp 0 is handled first.
-  if (meshGL.numProp == 0) {
-    MakeEmpty(meshGL.vertProperties.empty() && meshGL.triVerts.empty()
-                  ? Error::NoError
-                  : Error::MissingPositionProperties);
-    return;
-  }
-
-  const I numVert = meshGL.NumVert();
-  const I numTri = meshGL.NumTri();
-
-  if (numVert == 0 && numTri == 0) {
+  if (meshGL.numProp == 0 && meshGL.vertProperties.empty() &&
+      meshGL.triVerts.empty()) {
     MakeEmpty(Error::NoError);
+    if (ctx) ctx->donePhases.store(ctx->totalPhases.load());
     return;
   }
-
-  if (numVert < 4 || numTri < 4) {
-    MakeEmpty(Error::NotManifold);
-    return;
-  }
-
   if (meshGL.numProp < 3) {
     MakeEmpty(Error::MissingPositionProperties);
     return;
   }
 
-  // Vertices, halfedges (three per triangle) and property channels are
-  // indexed with int.
-  constexpr I kMaxIndex = static_cast<I>(std::numeric_limits<int>::max());
-  // Property values are indexed as vert * numProp + p, also in int.
-  if (numVert > kMaxIndex || numTri > kMaxIndex / 3 ||
+  if (meshGL.vertProperties.size() % meshGL.numProp != 0) {
+    MakeEmpty(Error::PropertiesWrongLength);
+    return;
+  }
+
+  // Check the source sizes before narrowing MeshGL or MeshGL64 indices.
+  constexpr size_t kMaxIndex = std::numeric_limits<int>::max();
+  const size_t numVert = meshGL.vertProperties.size() / meshGL.numProp;
+  const size_t numTri = meshGL.triVerts.size() / 3;
+  if (meshGL.triVerts.size() % 3 != 0) {
+    MakeEmpty(Error::InvalidConstruction);
+    return;
+  }
+  if (numVert > kMaxIndex || meshGL.triVerts.size() > kMaxIndex ||
+      meshGL.runOriginalID.size() > kMaxIndex ||
       meshGL.numProp - 3 > kMaxIndex ||
-      static_cast<uint64_t>(numVert) * (meshGL.numProp - 3) >
-          static_cast<uint64_t>(kMaxIndex)) {
+      numVert * (meshGL.numProp - 3) > kMaxIndex) {
     MakeEmpty(Error::ResultTooLarge);
+    return;
+  }
+
+  if (numVert == 0 && numTri == 0) {
+    MakeEmpty(Error::NoError);
+    if (ctx) ctx->donePhases.store(ctx->totalPhases.load());
+    return;
+  }
+
+  if (numVert < 4 || numTri < 4) {
+    MakeEmpty(Error::NotManifold);
     return;
   }
 
@@ -353,14 +414,21 @@ Manifold::Impl::Impl(const MeshGLP<Precision, I>& meshGL,
     return;
   }
 
-  // Face IDs and run original IDs are stored as int, where a negative value
-  // means "none"; a larger ID would turn into one.
-  const auto fitsInt = [](I id) {
-    return id <= static_cast<I>(std::numeric_limits<int>::max());
-  };
-  if (!std::all_of(meshGL.faceID.begin(), meshGL.faceID.end(), fitsInt) ||
-      !std::all_of(meshGL.runOriginalID.begin(), meshGL.runOriginalID.end(),
-                   fitsInt)) {
+  if (!manifold::all_of(meshGL.runOriginalID.begin(), meshGL.runOriginalID.end(),
+                        [](uint32_t id) { return id <= std::numeric_limits<int>::max(); })) {
+    MakeEmpty(Error::InvalidConstruction);
+    return;
+  }
+
+  if (!manifold::all_of(meshGL.faceID.begin(), meshGL.faceID.end(), [](I id) {
+        return id <= std::numeric_limits<int>::max();
+      })) {
+    MakeEmpty(Error::InvalidConstruction);
+    return;
+  }
+
+  if (!meshGL.halfedgeTangent.empty() &&
+      meshGL.halfedgeTangent.size() < 4 * meshGL.triVerts.size()) {
     MakeEmpty(Error::InvalidConstruction);
     return;
   }
@@ -386,40 +454,51 @@ Manifold::Impl::Impl(const MeshGLP<Precision, I>& meshGL,
   }
 
   std::vector<int> prop2vert;
-  if (!meshGL.mergeFromVert.empty()) {
-    prop2vert.resize(numVert);
-    std::iota(prop2vert.begin(), prop2vert.end(), 0);
-    for (size_t i = 0; i < meshGL.mergeFromVert.size(); ++i) {
-      const I from = meshGL.mergeFromVert[i];
-      const I to = meshGL.mergeToVert[i];
-      if (from >= numVert || to >= numVert) {
-        MakeEmpty(Error::MergeIndexOutOfBounds);
-        return;
-      }
-      prop2vert[from] = CheckedCast<int>(to);
-    }
+  if (!meshGL.mergeFromVert.empty() && !GetMergeMap(meshGL, prop2vert)) {
+    MakeEmpty(Error::MergeIndexOutOfBounds);
+    return;
   }
 
   const auto numProp = meshGL.numProp - 3;
   numProp_ = CheckedCast<int>(numProp);
   properties_.resize_nofill(static_cast<size_t>(meshGL.NumVert()) * numProp);
-  tolerance_ = meshGL.tolerance;
-  // This will have unreferenced duplicate positions that will be removed by
-  // Impl::RemoveUnreferencedVerts().
-  vertPos_.resize_nofill(meshGL.NumVert());
 
-  for (size_t i = 0; i < meshGL.NumVert(); ++i) {
-    for (const int j : {0, 1, 2})
-      vertPos_[i][j] = meshGL.vertProperties[meshGL.numProp * i + j];
-    for (size_t j = 0; j < numProp; ++j)
-      properties_[i * numProp + j] =
-          meshGL.vertProperties[meshGL.numProp * i + 3 + j];
+  // Keep merge targets in input order for ties in SortVerts().
+  if (numProp == 0 && !prop2vert.empty()) {
+    std::vector<int> old2compact(numVert, -1);
+    for (size_t v = 0; v < numVert; ++v) {
+      old2compact[prop2vert[v]] = 1;
+    }
+    int compactNumVert = 0;
+    for (size_t v = 0; v < numVert; ++v) {
+      if (old2compact[v] == 1) old2compact[v] = compactNumVert++;
+    }
+    vertPos_.resize_nofill(compactNumVert);
+    const Precision* vp = meshGL.vertProperties.data();
+    for (size_t i = 0; i < numVert; ++i) {
+      const int dst = old2compact[i];
+      if (dst >= 0) {
+        vertPos_[dst] = vec3(vp[3 * i], vp[3 * i + 1], vp[3 * i + 2]);
+      }
+    }
+    for (size_t v = 0; v < numVert; ++v) {
+      prop2vert[v] = old2compact[prop2vert[v]];
+    }
+  } else {
+    vertPos_.resize_nofill(meshGL.NumVert());
+
+    for (size_t i = 0; i < meshGL.NumVert(); ++i) {
+      for (const int j : {0, 1, 2})
+        vertPos_[i][j] = meshGL.vertProperties[meshGL.numProp * i + j];
+      for (size_t j = 0; j < numProp; ++j)
+        properties_[i * numProp + j] =
+            meshGL.vertProperties[meshGL.numProp * i + 3 + j];
+    }
   }
 
-  halfedgeTangent_.resize_nofill(meshGL.halfedgeTangent.size() / 4);
-  for (size_t i = 0; i < halfedgeTangent_.size(); ++i) {
-    for (const int j : {0, 1, 2, 3})
-      halfedgeTangent_[i][j] = meshGL.halfedgeTangent[4 * i + j];
+  const bool hasInputTangents = !meshGL.halfedgeTangent.empty();
+  if (hasInputTangents) {
+    halfedgeTangent_.reserve(meshGL.triVerts.size());
   }
 
   Vec<TriRef> triRef;
@@ -428,35 +507,53 @@ Manifold::Impl::Impl(const MeshGLP<Precision, I>& meshGL,
   auto runIndex = meshGL.runIndex;
   const auto runEnd = CheckedCast<I>(meshGL.triVerts.size());
   if (runIndex.empty()) {
-    runIndex = {0, runEnd};
+    runIndex = {0, static_cast<I>(runEnd)};
   } else if (runIndex.size() == meshGL.runOriginalID.size()) {
     runIndex.push_back(runEnd);
   } else if (runIndex.size() == 1) {
     runIndex.push_back(runEnd);
   }
 
-  const auto startID =
-      Impl::ReserveIDs(CheckedCast<uint32_t>(
-          std::max(1_uz, meshGL.runOriginalID.size())));
   auto runOriginalID = meshGL.runOriginalID;
   if (runOriginalID.empty()) {
-    runOriginalID.push_back(startID);
+    runOriginalID.push_back(0);  // untracked
   }
+
+  if (runIndex.size() < runOriginalID.size() + 1 || runIndex[0] != 0 ||
+      runIndex[runOriginalID.size()] != runEnd ||
+      !std::is_sorted(runIndex.begin(),
+                      runIndex.begin() + runOriginalID.size() + 1)) {
+    MakeEmpty(Error::RunIndexWrongLength);
+    return;
+  }
+  // Untracked runs (originalID 0) share meshID 0, but the relation also
+  // records hasNormals. Like the Boolean's split of meshID 0, give the
+  // untracked runs that disagree with the first one their own meshID so a
+  // later run doesn't overwrite the first one's flag.
+  int untrackedHasN = -1;
+  int splitUntrackedID = -1;
   for (size_t i = 0; i < runOriginalID.size(); ++i) {
-    const int meshID = CheckedCast<int>(startID + i);
     const int originalID = CheckedCast<int>(runOriginalID[i]);
     const bool backside = meshGL.Backside(i);
     // Per-run hasNormals (runFlags bit 1). Defensively require numProp >= 3
     // so a caller setting the bit on a too-small MeshGL doesn't make us read
     // past the property bounds.
     const bool runHasN = meshGL.HasNormals(i) && numProp >= 3;
+    int meshID = 0;
+    if (originalID != 0) {
+      meshID = CheckedCast<int>(Impl::ReserveIDs(1));
+    } else if (untrackedHasN < 0) {
+      untrackedHasN = runHasN;
+    } else if (untrackedHasN != static_cast<int>(runHasN)) {
+      if (splitUntrackedID < 0) splitUntrackedID = CheckedCast<int>(Impl::ReserveIDs(1));
+      meshID = splitUntrackedID;
+    }
     for (size_t tri = runIndex[i] / 3; tri < runIndex[i + 1] / 3; ++tri) {
       TriRef& ref = triRef[tri];
       ref.meshID = meshID;
       ref.originalID = originalID;
-      ref.faceID =
-          meshGL.faceID.empty() ? -1 : CheckedCast<int>(meshGL.faceID[tri]);
-      ref.coplanarID = CheckedCast<int>(tri);
+      ref.faceID = meshGL.faceID.empty() ? -1 : CheckedCast<int>(meshGL.faceID[tri]);
+      ref.triID = meshGL.faceID.empty() ? CheckedCast<int>(tri) : ref.faceID;
     }
 
     if (meshGL.runTransform.empty()) {
@@ -482,8 +579,8 @@ Manifold::Impl::Impl(const MeshGLP<Precision, I>& meshGL,
   if (triRef.size() > 0) meshRelation_.triRef.reserve(numTri);
   for (size_t i = 0; i < numTri; ++i) {
     ivec3 triP, triV;
-    for (const int j : {0, 1, 2}) {
-      const I vert = meshGL.triVerts[3 * i + j];
+    for (const size_t j : {0, 1, 2}) {
+      const auto vert = meshGL.triVerts[3 * i + j];
       if (vert >= numVert) {
         MakeEmpty(Error::VertexOutOfBounds);
         return;
@@ -501,6 +598,15 @@ Manifold::Impl::Impl(const MeshGLP<Precision, I>& meshGL,
       if (triRef.size() > 0) {
         meshRelation_.triRef.push_back(triRef[i]);
       }
+      if (hasInputTangents) {
+        for (const size_t j : {0, 1, 2}) {
+          const size_t base = 4 * (3 * i + j);
+          halfedgeTangent_.push_back({meshGL.halfedgeTangent[base],
+                                      meshGL.halfedgeTangent[base + 1],
+                                      meshGL.halfedgeTangent[base + 2],
+                                      meshGL.halfedgeTangent[base + 3]});
+        }
+      }
     }
   }
 
@@ -513,26 +619,25 @@ Manifold::Impl::Impl(const MeshGLP<Precision, I>& meshGL,
   }
   ADVANCE_PHASE_OR_RETURN(ctx);
 
-  CalculateBBox();
-  SetEpsilon(-1, std::is_same<Precision, float>::value);
-
   // we need to split pinched verts before calculating vertex normals, because
   // the algorithm doesn't work with pinched verts
   CleanupTopology();
+  if (!halfedgeTangent_.empty() &&
+      halfedgeTangent_.size() != halfedge_.size()) {
+    halfedgeTangent_.clear();
+  }
   ADVANCE_PHASE_OR_RETURN(ctx);
 
   DedupePropVerts();
   ADVANCE_PHASE_OR_RETURN(ctx);
 
-  SetNormalsAndCoplanar();
-  ADVANCE_PHASE_OR_RETURN(ctx);
-
-  RemoveDegenerates();
+  SetFaceAndVertNormals();
   ADVANCE_PHASE_OR_RETURN(ctx);
 
   RemoveUnreferencedVerts();
   ADVANCE_PHASE_OR_RETURN(ctx);
 
+  CalculateBBox();
   SortGeometry(ctx);
   ADVANCE_PHASE_OR_RETURN(ctx);
 
@@ -547,42 +652,27 @@ Manifold::Impl::Impl(const MeshGLP<Precision, I>& meshGL,
 }
 
 template <typename Precision, typename I>
-inline MeshGLP<Precision, I> GetMeshGLImpl(const manifold::Manifold::Impl& impl,
-                                           int normalIdx) {
+inline MeshGLP<Precision, I> GetMeshGLImpl(
+    const manifold::Manifold::Impl& impl) {
   ZoneScoped;
   const int numProp = impl.numProp_;
   const int numVert = CheckedCast<int>(impl.NumPropVert());
   const int numTri = CheckedCast<int>(impl.NumTri());
 
   const bool isOriginal = impl.meshRelation_.originalID >= 0;
-  const bool updateNormals = !isOriginal && normalIdx >= 0;
 
   MeshGLP<Precision, I> out;
-  out.numProp = 3 + numProp;
-  out.tolerance = static_cast<Precision>(impl.tolerance_);
-  if (std::is_same<Precision, float>::value)
-    out.tolerance =
-        std::max(out.tolerance,
-                 static_cast<Precision>(std::numeric_limits<float>::epsilon() *
-                                        impl.bBox_.Scale()));
+  out.numProp = 3 + static_cast<I>(numProp);
   out.triVerts.resize(3 * numTri);
 
   const int numHalfedge = CheckedCast<int>(impl.halfedgeTangent_.size());
-  out.halfedgeTangent.resize(4 * numHalfedge);
-  for (int i = 0; i < numHalfedge; ++i) {
-    const vec4 t = impl.halfedgeTangent_[i];
-    out.halfedgeTangent[4 * i] = static_cast<Precision>(t.x);
-    out.halfedgeTangent[4 * i + 1] = static_cast<Precision>(t.y);
-    out.halfedgeTangent[4 * i + 2] = static_cast<Precision>(t.z);
-    out.halfedgeTangent[4 * i + 3] = static_cast<Precision>(t.w);
-  }
+  out.halfedgeTangent.resize(4 * static_cast<size_t>(numHalfedge));
   // Sort the triangles into runs
-  out.faceID.resize(numTri);
   std::vector<int> triNew2Old(numTri);
   std::iota(triNew2Old.begin(), triNew2Old.end(), 0);
   VecView<const TriRef> triRef = impl.meshRelation_.triRef;
-  // Don't sort originals - keep them in order
-  if (!isOriginal) {
+  // Keep originals in order, unless AsOriginal split them into two runs
+  if (!isOriginal || impl.meshRelation_.meshIDtransform.size() > 1) {
     std::stable_sort(triNew2Old.begin(), triNew2Old.end(),
                      [triRef](int a, int b) {
                        return triRef[a].originalID == triRef[b].originalID
@@ -594,25 +684,30 @@ inline MeshGLP<Precision, I> GetMeshGLImpl(const manifold::Manifold::Impl& impl,
   // runFlags layout: bit 0 = backSide, bit 1 = hasNormals (slot 0..2 of the
   // extra properties is world-frame vertex normals; consumers should skip
   // re-applying runTransform to those channels).
-  auto addRun = [isOriginal](MeshGLP<Precision, I>& mesh, int tri,
+  auto addRun = [isOriginal](MeshGLP<Precision, I>& out, int tri,
                              const manifold::Manifold::Impl::Relation& rel) {
-    mesh.runIndex.push_back(3 * tri);
-    mesh.runOriginalID.push_back(rel.originalID);
+    out.runIndex.push_back(3 * tri);
+    out.runOriginalID.push_back(rel.originalID);
     // runFlags carries hasNormals (bit 1) which we want on originals too;
     // runTransform is just metadata so skip it for originals where it would
     // always be identity.
     const uint8_t flags = (rel.backSide ? 1u : 0u) | (rel.hasNormals ? 2u : 0u);
-    mesh.runFlags.push_back(flags);
+    out.runFlags.push_back(flags);
     if (!isOriginal) {
       for (const int col : {0, 1, 2, 3}) {
         for (const int row : {0, 1, 2}) {
-          mesh.runTransform.push_back(
+          out.runTransform.push_back(
               static_cast<Precision>(rel.transform[col][row]));
         }
       }
     }
   };
 
+  // only create the faceID array if the mesh relation faceIDs are not all -1.
+  if (std::any_of(triRef.begin(), triRef.end(),
+                  [](const TriRef& ref) { return ref.faceID != -1; })) {
+    out.faceID.resize(numTri);
+  }
   auto meshIDtransform = impl.meshRelation_.meshIDtransform;
   int lastID = -1;
   for (int tri = 0; tri < numTri; ++tri) {
@@ -620,9 +715,20 @@ inline MeshGLP<Precision, I> GetMeshGLImpl(const manifold::Manifold::Impl& impl,
     const auto ref = triRef[oldTri];
     const int meshID = ref.meshID;
 
-    out.faceID[tri] = ref.faceID >= 0 ? ref.faceID : ref.coplanarID;
-    for (const int i : {0, 1, 2})
+    if (!out.faceID.empty()) {
+      out.faceID[tri] = std::max(ref.faceID, 0);
+    }
+    for (const int i : {0, 1, 2}) {
       out.triVerts[3 * tri + i] = impl.halfedge_.Start(3 * oldTri + i);
+      if (numHalfedge > 0) {
+        // Tangents belong to halfedges, so follow the same run ordering as
+        // the triangle corners they describe.
+        const vec4 tangent = impl.halfedgeTangent_[3 * oldTri + i];
+        for (const int j : {0, 1, 2, 3}) {
+          out.halfedgeTangent[4 * (3 * tri + i) + j] = tangent[j];
+        }
+      }
+    }
 
     if (meshID != lastID) {
       manifold::Manifold::Impl::Relation rel;
@@ -641,8 +747,8 @@ inline MeshGLP<Precision, I> GetMeshGLImpl(const manifold::Manifold::Impl& impl,
 
   // Early return for no props
   if (numProp == 0) {
-    out.vertProperties.resize(3 * numVert);
-    for (int i = 0; i < numVert; ++i) {
+    out.vertProperties.resize(3 * static_cast<size_t>(numVert));
+    for (size_t i = 0; i < static_cast<size_t>(numVert); ++i) {
       const vec3 v = impl.vertPos_[i];
       out.vertProperties[3 * i] = static_cast<Precision>(v.x);
       out.vertProperties[3 * i + 1] = static_cast<Precision>(v.y);
@@ -652,7 +758,12 @@ inline MeshGLP<Precision, I> GetMeshGLImpl(const manifold::Manifold::Impl& impl,
   }
   // Duplicate verts with different props
   std::vector<int> vert2idx(impl.NumVert(), -1);
-  std::vector<std::vector<ivec2>> vertPropPair(impl.NumVert());
+  std::vector<int> vertPropHead(impl.NumVert(), -1);
+  // One entry per output vertex: property index and the next output vertex
+  // sharing its geometric vertex. Keep the bins in contiguous storage rather
+  // than allocating a separate vector for every geometric vertex.
+  std::vector<ivec2> vertPropPair;
+  vertPropPair.reserve(numVert);
   out.vertProperties.reserve(numVert * static_cast<size_t>(out.numProp));
 
   for (size_t run = 0; run < out.runOriginalID.size(); ++run) {
@@ -662,20 +773,19 @@ inline MeshGLP<Precision, I> GetMeshGLImpl(const manifold::Manifold::Impl& impl,
         const int prop = impl.halfedge_.Prop(3 * triNew2Old[tri] + i);
         const int vert = CheckedCast<int>(out.triVerts[3 * tri + i]);
 
-        auto& bin = vertPropPair[vert];
-        bool bFound = false;
-        for (const auto& b : bin) {
-          if (b.x == prop) {
-            bFound = true;
-            out.triVerts[3 * tri + i] = b.y;
-            break;
-          }
+        int found = vertPropHead[vert];
+        while (found >= 0 && vertPropPair[found].x != prop) {
+          found = vertPropPair[found].y;
         }
-        if (bFound) continue;
+        if (found >= 0) {
+          out.triVerts[3 * tri + i] = found;
+          continue;
+        }
         const int idx =
             CheckedCast<int>(out.vertProperties.size() / out.numProp);
         out.triVerts[3 * tri + i] = idx;
-        bin.push_back({prop, idx});
+        vertPropPair.push_back({prop, vertPropHead[vert]});
+        vertPropHead[vert] = idx;
 
         for (int p : {0, 1, 2}) {
           out.vertProperties.push_back(
@@ -686,31 +796,18 @@ inline MeshGLP<Precision, I> GetMeshGLImpl(const manifold::Manifold::Impl& impl,
               static_cast<Precision>(impl.properties_[prop * numProp + p]));
         }
 
-        // Normalize the requested normal slot. For runs that already carry
-        // world-frame normals (hasNormals bit), just normalize; for legacy
-        // callers asking to interpret a slot as normals on a run without
-        // hasNormals, apply the per-run inverse-frame transform first.
-        // TODO: collapse the !runHasN branch into a no-op once the explicit-
-        // normalIdx parameter on GetMeshGL is removed and `updateNormals`
-        // becomes implied by the hasNormals bit.
-        if (updateNormals) {
+        // Runs flagged with runFlags bit 1 record world-frame normals in the
+        // standard property slot. Normalize them for graphics output without
+        // applying run transforms.
+        if (!isOriginal && (out.runFlags[run] & 2)) {
           vec3 normal;
           const size_t start = out.vertProperties.size() - out.numProp;
-          for (int j : {0, 1, 2}) {
-            normal[j] = out.vertProperties[start + 3 + normalIdx + j];
-          }
-          const bool runHasN = !isOriginal && (out.runFlags[run] & 2) != 0;
-          if (!isOriginal && !runHasN) {
-            const Precision* m = out.runTransform.data() + 12 * run;
-            const mat3x4 t({m[0], m[1], m[2]}, {m[3], m[4], m[5]},
-                           {m[6], m[7], m[8]}, {m[9], m[10], m[11]});
-            normal = NormalTransform(t) *
-                     ((out.runFlags[run] & 1) ? -1.0 : 1.0) * normal;
+          for (int i : {0, 1, 2}) {
+            normal[i] = out.vertProperties[start + 3 + i];
           }
           normal = SafeNormalize(normal);
-          for (int j : {0, 1, 2}) {
-            out.vertProperties[start + 3 + normalIdx + j] =
-                static_cast<Precision>(normal[j]);
+          for (int i : {0, 1, 2}) {
+            out.vertProperties[start + 3 + i] = normal[i];
           }
         }
 
@@ -724,52 +821,5 @@ inline MeshGLP<Precision, I> GetMeshGLImpl(const manifold::Manifold::Impl& impl,
     }
   }
   return out;
-}
-
-// Entry-time cancel wins over empty/malformed input; past this gate,
-// validation errors win over races.
-template <typename P, typename I>
-std::shared_ptr<Manifold::Impl> MakeSmoothImpl(
-    const MeshGLP<P, I>& meshGL, const std::vector<Smoothness>& sharpenedEdges,
-    ExecutionContext::Impl* ctx = nullptr) {
-  if (IsCancelled(ctx)) {
-    auto impl = std::make_shared<Manifold::Impl>();
-    impl->MakeEmpty(Manifold::Error::Cancelled);
-    return impl;
-  }
-
-  DEBUG_ASSERT(meshGL.halfedgeTangent.empty(), std::runtime_error,
-               "when supplying tangents, the normal constructor should be used "
-               "rather than Smooth().");
-
-  MeshGLP<P, I> meshTmp = meshGL;
-  meshTmp.faceID.resize(meshGL.NumTri());
-  std::iota(meshTmp.faceID.begin(), meshTmp.faceID.end(), 0);
-
-  std::shared_ptr<Manifold::Impl> impl =
-      std::make_shared<Manifold::Impl>(meshTmp, ctx);
-  // Skip tangent creation if ingest failed; phase counters must not
-  // credit smoothing phases that never ran.
-  if (impl->status_ != Manifold::Error::NoError) return impl;
-  // The caller's face IDs are stored as int, as in the MeshGL constructor.
-  if (!std::all_of(meshGL.faceID.begin(), meshGL.faceID.end(), [](I id) {
-        return id <= static_cast<I>(std::numeric_limits<int>::max());
-      })) {
-    impl->MakeEmpty(Manifold::Error::InvalidConstruction);
-    return impl;
-  }
-  impl->CreateTangents(impl->UpdateSharpenedEdges(sharpenedEdges), ctx);
-  // NumTri() is 0 after MakeEmpty, so this loop is a no-op on cancel.
-  const size_t numTri = impl->NumTri();
-  for (size_t i = 0; i < numTri; ++i) {
-    if (meshGL.faceID.size() == numTri) {
-      impl->meshRelation_.triRef[i].faceID =
-          CheckedCast<int>(
-              meshGL.faceID[impl->meshRelation_.triRef[i].faceID]);
-    } else {
-      impl->meshRelation_.triRef[i].faceID = -1;
-    }
-  }
-  return impl;
 }
 }  // namespace manifold

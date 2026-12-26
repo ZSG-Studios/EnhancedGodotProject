@@ -20,31 +20,64 @@
 template <>
 struct std::hash<manifold::ivec4> {
   size_t operator()(const manifold::ivec4& p) const {
-    return std::hash<int>()(p.x) ^ std::hash<int>()(p.y) ^
-           std::hash<int>()(p.z) ^ std::hash<int>()(p.w);
+    // Opposite sides often have equal division counts. Mixing after each
+    // component prevents those pairs from cancelling to the same hash.
+    uint64_t hash = 0;
+    for (const int i : {0, 1, 2, 3})
+      hash = manifold::hash64bit(hash ^ std::hash<int>()(p[i]));
+    return hash;
   }
 };
 
 namespace {
 using namespace manifold;
 
+// Division counts above this are rejected by Subdivide's size check, and the
+// cap keeps the sums that adjust them within int.
+constexpr int kMaxEdgeAdded = std::numeric_limits<int>::max() / 4;
+
 class Partition {
+  struct Data {
+    ivec4 sortedDivisions;
+    Vec<vec4> vertBary;
+    Vec<ivec3> triVert;
+  };
+
  public:
   // The cached partitions don't have idx - it's added to the copy returned
   // from GetPartition that contains the mapping of the input divisions into the
   // sorted divisions that are uniquely cached.
   ivec4 idx;
-  ivec4 sortedDivisions;
-  Vec<vec4> vertBary;
-  Vec<ivec3> triVert;
 
   int InteriorOffset() const {
+    if (!data_) return 0;
+    const ivec4 sortedDivisions = data_->sortedDivisions;
     return sortedDivisions[0] + sortedDivisions[1] + sortedDivisions[2] +
            sortedDivisions[3];
   }
 
-  int NumInterior() const {
-    return CheckedCast<int>(vertBary.size()) - InteriorOffset();
+  int NumInterior() const { return VertBary().size() - InteriorOffset(); }
+
+  int NumTri() const { return data_ ? data_->triVert.size() : 0; }
+
+  VecView<const vec4> VertBary() const {
+    return data_ ? data_->vertBary.cview() : VecView<const vec4>();
+  }
+
+  // An upper bound on the triangles GetPartition(divisions) emits, found
+  // without building it. Interior verts are bounded by the product of the two
+  // shorter sides, or for an obtuse triangle by its strips' height.
+  static double NumTriBound(ivec4 n) {
+    if (n[3] > 0) {
+      return 2.0 * (la::max(n[0], n[2]) + 1) * (la::max(n[1], n[3]) + 1);
+    }
+    std::sort(&n[0], &n[0] + 3, std::greater<int>());
+    const double perimeter = double(n[0]) + n[1] + n[2];
+    const double bound = 2.0 * (n[1] + 1) * (n[2] + 1) + perimeter;
+    const int nh = ObtuseSplit(n)[1];
+    if (nh == 0) return bound;
+    return la::min(bound,
+                   2.0 * (double(n[1]) + n[2] + 2) * (nh + 1) + perimeter);
   }
 
   static Partition GetPartition(ivec4 divisions) {
@@ -87,7 +120,8 @@ class Partition {
       }
     }
 
-    Partition partition = GetCachedPartition(sortedDiv);
+    Partition partition;
+    partition.data_ = GetCachedPartition(sortedDiv);
     partition.idx = triIdx;
 
     return partition;
@@ -95,6 +129,9 @@ class Partition {
 
   Vec<ivec3> Reindex(ivec4 triVerts, ivec4 edgeOffsets, bvec4 edgeFwd,
                      int interiorOffset) const {
+    const auto& vertBary = data_->vertBary;
+    const auto& triVert = data_->triVert;
+    const ivec4 sortedDivisions = data_->sortedDivisions;
     Vec<int> newVerts;
     newVerts.reserve(vertBary.size());
     ivec4 triIdx = idx;
@@ -115,14 +152,15 @@ class Partition {
         offset += edgeFwd[idx[i]] ? 1 : -1;
       }
     }
+    const int offset = interiorOffset - newVerts.size();
     size_t old = newVerts.size();
     newVerts.resize_nofill(vertBary.size());
     std::iota(newVerts.begin() + old, newVerts.end(), interiorOffset);
 
-    const size_t numTri = triVert.size();
+    const int numTri = CheckedCast<int>(triVert.size());
     Vec<ivec3> newTriVert(numTri);
     for_each_n(autoPolicy(numTri), countAt(0), numTri,
-               [&newTriVert, &outTri, &newVerts, this](const int tri) {
+               [&newTriVert, &outTri, &newVerts, &triVert](const int tri) {
                  for (const int j : {0, 1, 2}) {
                    newTriVert[tri][outTri[j]] = newVerts[triVert[tri][j]];
                  }
@@ -131,24 +169,27 @@ class Partition {
   }
 
  private:
-  static inline auto cacheLock = std::mutex();
+  // Geometry is immutable after publication; only idx varies between faces.
+  std::shared_ptr<const Data> data_;
+  static inline auto cacheLock = Mutex();
   static inline auto cache =
-      std::unordered_map<ivec4, std::unique_ptr<Partition>>();
+      std::unordered_map<ivec4, std::shared_ptr<const Data>>();
 
   // This triangulation is purely topological - it depends only on the number of
   // divisions of the three sides of the triangle. This allows them to be cached
   // and reused for similar triangles. The shape of the final surface is defined
   // by the tangents and the barycentric coordinates of the new verts. For
   // triangles, the input must be sorted: n[0] >= n[1] >= n[2] > 0.
-  static Partition GetCachedPartition(ivec4 n) {
+  static std::shared_ptr<const Data> GetCachedPartition(ivec4 n) {
     {
-      auto lockGuard = std::lock_guard<std::mutex>(cacheLock);
+      auto lockGuard = std::lock_guard<Mutex>(cacheLock);
       auto cached = cache.find(n);
       if (cached != cache.end()) {
-        return *cached->second;
+        return cached->second;
       }
     }
-    Partition partition;
+    auto data = std::make_shared<Data>();
+    auto& partition = *data;
     partition.sortedDivisions = n;
     if (n[3] > 0) {  // quad
       partition.vertBary.push_back({1, 0, 0, 0});
@@ -182,14 +223,14 @@ class Partition {
       }
       const ivec3 edgeOffsets = {3, 3 + n[0] - 1, 3 + n[0] - 1 + n[1] - 1};
 
-      const double f = n[2] * n[2] + n[0] * n[0];
+      const ivec2 split = ObtuseSplit(n);
       if (n[1] == 1) {
         if (n[0] == 1) {
           partition.triVert.push_back({0, 1, 2});
         } else {
           PartitionFan(partition.triVert, {0, 1, 2}, n[0] - 1, edgeOffsets[0]);
         }
-      } else if (n[1] * n[1] > f - std::sqrt(2.0) * n[0] * n[2]) {  // acute-ish
+      } else if (split[1] == 0) {  // acute-ish
         partition.triVert.push_back({edgeOffsets[1] - 1, 1, edgeOffsets[1]});
         PartitionQuad(partition.triVert, partition.vertBary,
                       {edgeOffsets[1] - 1, edgeOffsets[1], 2, 0},
@@ -197,12 +238,8 @@ class Partition {
                       {0, n[1] - 2, n[2] - 1, n[0] - 2},
                       {true, true, true, true});
       } else {  // obtuse -> spit into two acute
-        // portion of n[0] under n[2]
-        const int ns =
-            std::min(n[0] - 2, (int)std::round((f - n[1] * n[1]) / (2 * n[0])));
-        // height from n[0]: nh <= n[2]
-        const int nh = static_cast<int>(
-            std::max(1., std::round(std::sqrt(n[2] * n[2] - ns * ns))));
+        const int ns = split[0];
+        const int nh = split[1];
 
         const int hOffset = CheckedCast<int>(partition.vertBary.size());
         const vec4 middleBary = partition.vertBary[edgeOffsets[0] + ns - 1];
@@ -241,9 +278,25 @@ class Partition {
       }
     }
 
-    auto lockGuard = std::lock_guard<std::mutex>(cacheLock);
-    cache.insert({n, std::make_unique<Partition>(partition)});
-    return partition;
+    partition.vertBary.shrink_to_fit();
+    partition.triVert.shrink_to_fit();
+    auto lockGuard = std::lock_guard<Mutex>(cacheLock);
+    return cache.emplace(n, std::move(data)).first->second;
+  }
+
+  // For a sorted triangle that is split into two acute ones, returns the
+  // portion of n[0] under n[2] and the height from n[0] (nh <= n[2]). Returns
+  // {0, 0} for a triangle that is not split.
+  static ivec2 ObtuseSplit(ivec4 n) {
+    const double f = double(n[2]) * n[2] + double(n[0]) * n[0];
+    if (n[1] == 1 || double(n[1]) * n[1] > f - std::sqrt(2.0) * n[0] * n[2]) {
+      return {0, 0};
+    }
+    const int ns = std::min(
+        n[0] - 2, (int)std::round((f - double(n[1]) * n[1]) / (2.0 * n[0])));
+    const int nh = std::max(
+        1., std::round(std::sqrt(double(n[2]) * n[2] - double(ns) * ns)));
+    return {ns, nh};
   }
 
   // Side 0 has added edges while sides 1 and 2 do not. Fan spreads from vert 2.
@@ -288,17 +341,17 @@ class Partition {
         const int middle = edgeAdded[maxEdge] / 2;
         triVert.push_back({cornerVerts[edge[2]], cornerVerts[edge[3]],
                            GetEdgeVert(maxEdge, middle)});
-        int prevVert = cornerVerts[edge[0]];
+        int last = cornerVerts[edge[0]];
         for (int i = 0; i <= middle; ++i) {
           const int next = GetEdgeVert(maxEdge, i);
-          triVert.push_back({cornerVerts[edge[3]], prevVert, next});
-          prevVert = next;
+          triVert.push_back({cornerVerts[edge[3]], last, next});
+          last = next;
         }
-        prevVert = cornerVerts[edge[1]];
+        last = cornerVerts[edge[1]];
         for (int i = edgeAdded[maxEdge] - 1; i >= middle; --i) {
           const int next = GetEdgeVert(maxEdge, i);
-          triVert.push_back({cornerVerts[edge[2]], next, prevVert});
-          prevVert = next;
+          triVert.push_back({cornerVerts[edge[2]], next, last});
+          last = next;
         }
       } else {
         int sideVert = cornerVerts[0];  // initial value is unused
@@ -332,9 +385,9 @@ class Partition {
     bvec4 newEdgeFwd = {edgeFwd[1], true, edgeFwd[3], edgeFwd[0]};
 
     for (int i = 1; i < partitions; ++i) {
-      const int cornerOffset1 = (edgeAdded[1] * i) / partitions;
+      const int cornerOffset1 = (int64_t(edgeAdded[1]) * i) / partitions;
       const int cornerOffset3 =
-          edgeAdded[3] - 1 - (edgeAdded[3] * i) / partitions;
+          edgeAdded[3] - 1 - (int64_t(edgeAdded[3]) * i) / partitions;
       const int nextOffset1 = GetEdgeVert(1, cornerOffset1 + 1);
       const int nextOffset3 = GetEdgeVert(3, cornerOffset3 + 1);
       const int added = static_cast<int>(std::round(la::lerp(
@@ -487,7 +540,7 @@ Vec<Barycentric> Manifold::Impl::Subdivide(
   const int numEdge = CheckedCast<int>(edges.size());
   const int numTri = CheckedCast<int>(NumTri());
   Vec<int> half2Edge(2 * numEdge);
-  auto policy = autoPolicy(numEdge, 10000);
+  auto policy = autoPolicy(numEdge, 1e4);
   for_each_n(policy, countAt(0), numEdge,
              [&half2Edge, &edges, this](const int edge) {
                const int idx = edges[edge].halfedgeIdx;
@@ -516,7 +569,8 @@ Vec<Barycentric> Manifold::Impl::Subdivide(
         const vec4 tangent1 = halfedgeTangent_.empty()
                                   ? vec4(0.0)
                                   : halfedgeTangent_[halfedge_.Pair(hIdx)];
-        edgeAdded[i] = edgeDivisions(vec, tangent0, tangent1);
+        edgeAdded[i] =
+            std::min(edgeDivisions(vec, tangent0, tangent1), kMaxEdgeAdded);
       });
 
   if (keepInterior) {
@@ -536,30 +590,55 @@ Vec<Barycentric> Manifold::Impl::Subdivide(
           if (IsMarkedInsideQuad(hIdx)) return;
 
           const int thisAdded = tmp[i];
-          auto Added = [&edgeAdded, &half2Edge, thisAdded, this](int he) {
+          auto Added = [&edgeAdded, &half2Edge, thisAdded, this](int hIdx) {
             int longest = 0;
-            int total = 0;
-            for (int count = 0; count < 3; ++count) {
-              const int added = edgeAdded[half2Edge[he]];
+            int64_t total = 0;
+            for (int _ : {0, 1, 2}) {
+              const int added = edgeAdded[half2Edge[hIdx]];
               longest = la::max(longest, added);
               total += added;
-              he = NextHalfedge(he);
-              if (IsMarkedInsideQuad(he)) {
+              hIdx = NextHalfedge(hIdx);
+              if (IsMarkedInsideQuad(hIdx)) {
                 // No extra on quads
                 longest = 0;
                 total = 1;
                 break;
               }
             }
-            const int minExtra = static_cast<int>(longest * 0.2 + 1);
-            const int extra = 2 * longest + minExtra - total;
+            const int64_t minExtra = longest * 0.2 + 1;
+            const int64_t extra = 2 * int64_t(longest) + minExtra - total;
             if (longest == 0) return 0;
-            return extra > 0 ? (extra * (longest - thisAdded)) / longest : 0;
+            return extra > 0 ? static_cast<int>(
+                                   (extra * (longest - thisAdded)) / longest)
+                             : 0;
           };
 
           tmp[i] += la::max(Added(hIdx), Added(halfedge_.Pair(hIdx)));
         });
     edgeAdded = std::move(tmp);
+  }
+
+  // Vert, tri, and property indices are int, so check the result's size
+  // before building any partitions.
+  const int64_t numTriBound = manifold::transform_reduce(
+      countAt(0), countAt(numTri), int64_t(0), std::plus<int64_t>(),
+      [&faceHalfedges, &edgeAdded, &half2Edge](int tri) -> int64_t {
+        const ivec4 halfedges = faceHalfedges[tri];
+        if (halfedges[0] < 0) return 0;
+        ivec4 divisions(0);
+        for (const int i : {0, 1, 2, 3}) {
+          if (halfedges[i] >= 0) {
+            divisions[i] = edgeAdded[half2Edge[halfedges[i]]] + 1;
+          }
+        }
+        return la::min(Partition::NumTriBound(divisions),
+                       double(std::numeric_limits<int>::max()));
+      });
+  if (numTriBound > std::numeric_limits<int>::max() / 3 ||
+      numProp_ * (NumPropVert() + numTriBound) >
+          std::numeric_limits<int>::max()) {
+    MakeEmpty(Error::ResultTooLarge);
+    return {};
   }
 
   Vec<int> edgeOffset(numEdge);
@@ -580,12 +659,12 @@ Vec<Barycentric> Manifold::Impl::Subdivide(
                }
                const double frac = 1.0 / (n + 1);
 
-               for (int k = 0; k < n; ++k) {
+               for (int i = 0; i < n; ++i) {
                  vec4 uvw(0.0);
-                 uvw[indices.end4] = (k + 1) * frac;
+                 uvw[indices.end4] = (i + 1) * frac;
                  uvw[indices.start4] = 1 - uvw[indices.end4];
-                 vertBary[offset + k].uvw = uvw;
-                 vertBary[offset + k].tri = indices.tri;
+                 vertBary[offset + i].uvw = uvw;
+                 vertBary[offset + i].tri = indices.tri;
                }
              });
 
@@ -603,10 +682,8 @@ Vec<Barycentric> Manifold::Impl::Subdivide(
              });
 
   Vec<int> triOffset(numTri);
-  auto numSubTris =
-      TransformIterator(subTris.begin(), [](const Partition& part) {
-        return static_cast<int>(part.triVert.size());
-      });
+  auto numSubTris = TransformIterator(
+      subTris.begin(), [](const Partition& part) { return part.NumTri(); });
   manifold::exclusive_scan(numSubTris, numSubTris + numTri, triOffset.begin(),
                            0);
 
@@ -619,7 +696,7 @@ Vec<Barycentric> Manifold::Impl::Subdivide(
                            interiorOffset.begin(),
                            static_cast<int>(vertBary.size()));
 
-  Vec<ivec3> triVerts(triOffset.back() + subTris.back().triVert.size());
+  Vec<ivec3> triVerts(triOffset.back() + subTris.back().NumTri());
   vertBary.resize(interiorOffset.back() + subTris.back().NumInterior());
   Vec<TriRef> triRef(triVerts.size());
   Vec<vec3> faceNormal(triVerts.size());
@@ -659,7 +736,7 @@ Vec<Barycentric> Manifold::Impl::Subdivide(
           rIdx[vIdx[i]] = i;
         }
 
-        const auto& subBary = subTris[tri].vertBary;
+        const auto subBary = subTris[tri].VertBary();
         transform(subBary.begin() + subTris[tri].InteriorOffset(),
                   subBary.end(), vertBary.begin() + interiorOffset[tri],
                   [tri, rIdx](vec4 bary) {
@@ -712,21 +789,21 @@ Vec<Barycentric> Manifold::Impl::Subdivide(
           const int vert = numPropVert + i;
           const Barycentric bary = vertBary[numVert + i];
           const ivec4 halfedges = faceHalfedges[bary.tri];
-          const int numProp = numProp_;
+          const int numProp = NumProp();
 
           for (int p = 0; p < numProp; ++p) {
             if (halfedges[3] < 0) {
               vec3 triProp;
-              for (const int k : {0, 1, 2}) {
-                triProp[k] =
-                    properties_[halfedge_.Prop(3 * bary.tri + k) * numProp + p];
+              for (const int i : {0, 1, 2}) {
+                triProp[i] =
+                    properties_[halfedge_.Prop(3 * bary.tri + i) * numProp + p];
               }
               prop[vert * numProp + p] = la::dot(triProp, vec3(bary.uvw));
             } else {
               vec4 quadProp;
-              for (const int k : {0, 1, 2, 3}) {
-                quadProp[k] =
-                    properties_[halfedge_.Prop(halfedges[k]) * numProp + p];
+              for (const int i : {0, 1, 2, 3}) {
+                quadProp[i] =
+                    properties_[halfedge_.Prop(halfedges[i]) * numProp + p];
               }
               prop[vert * numProp + p] = la::dot(quadProp, bary.uvw);
             }
@@ -740,17 +817,17 @@ Vec<Barycentric> Manifold::Impl::Subdivide(
                 addedVerts](const int i) {
                  const int n = edgeAdded[i];
                  const int offset = edgeOffset[i] + propOffset + addedVerts;
-                 const int numProp = numProp_;
+                 const int numProp = NumProp();
 
                  const double frac = 1.0 / (n + 1);
                  const int halfedgeIdx = halfedge_.Pair(edges[i].halfedgeIdx);
                  const int prop0 = halfedge_.Prop(halfedgeIdx);
                  const int prop1 = halfedge_.Prop(NextHalfedge(halfedgeIdx));
-                 for (int k = 0; k < n; ++k) {
+                 for (int i = 0; i < n; ++i) {
                    for (int p = 0; p < numProp; ++p) {
-                     prop[(offset + k) * numProp + p] = la::lerp(
+                     prop[(offset + i) * numProp + p] = la::lerp(
                          properties_[prop0 * numProp + p],
-                         properties_[prop1 * numProp + p], (k + 1) * frac);
+                         properties_[prop1 * numProp + p], (i + 1) * frac);
                    }
                  }
                });

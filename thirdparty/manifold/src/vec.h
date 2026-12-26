@@ -89,9 +89,14 @@ class Vec : public VecView<T> {
   // cannot be template methods
   inline Vec(const Vec<T, true>& vec) : VecView<T>() {
     ZoneScopedN("Vec(const vec&)");
-    // initialized with operator=
-    if constexpr (shared) count_ = nullptr;
-    *this = Vec(vec.view());
+    if constexpr (shared) {
+      // Share storage just like copy assignment. MakeUnique() detaches before
+      // mutation; copying into an unshared Vec still needs its own buffer.
+      count_ = nullptr;
+      *this = vec;
+    } else {
+      *this = Vec(vec.view());
+    }
   }
 
   inline Vec(const Vec<T, false>& vec) : VecView<T>() {
@@ -105,6 +110,8 @@ class Vec : public VecView<T> {
     if constexpr (shared) {
       this->count_ = other.count_;
       other.count_ = nullptr;
+    } else {
+      if (other.count_ != nullptr) other.MakeUnique();
     }
     moveContent(other);
   }
@@ -121,8 +128,7 @@ class Vec : public VecView<T> {
     this->capacity_ = this->size_;
     auto policy = autoPolicy(this->size_);
     if (this->size_ != 0) {
-      this->ptr_ = reinterpret_cast<T*>(malloc(this->size_ * sizeof(T)));
-      ASSERT(this->ptr_ != nullptr, std::bad_alloc());
+      this->ptr_ = Allocate(this->size_);
       TracyAllocS(this->ptr_, this->size_ * sizeof(T), 3);
       copy(policy, vec.begin(), vec.end(), this->ptr_);
     }
@@ -139,6 +145,10 @@ class Vec : public VecView<T> {
   Vec& operator=(const Vec& other) {
     ZoneScopedN("Vec operator=(other)");
     if (&other == this) return *this;
+    if constexpr (shared) {
+      // A moved-from SharedVec has no reference counter.
+      if (other.count_ == nullptr) return *this = Vec();
+    }
     dealloc();
     if constexpr (shared) {
       other.count_->fetch_add(1);
@@ -146,15 +156,14 @@ class Vec : public VecView<T> {
       this->ptr_ = other.ptr_;
       this->size_ = other.size_;
       this->capacity_ = other.capacity_;
-    } else {
-      this->size_ = other.size_;
-      this->capacity_ = other.size_;
-      if (this->size_ != 0) {
-        this->ptr_ = reinterpret_cast<T*>(malloc(this->size_ * sizeof(T)));
-        ASSERT(this->ptr_ != nullptr, std::bad_alloc());
-        TracyAllocS(this->ptr_, this->size_ * sizeof(T), 3);
-        manifold::copy(other.begin(), other.end(), this->ptr_);
-      }
+      return *this;
+    }
+    this->size_ = other.size_;
+    this->capacity_ = other.size_;
+    if (this->size_ != 0) {
+      this->ptr_ = Allocate(this->size_);
+      TracyAllocS(this->ptr_, this->size_ * sizeof(T), 3);
+      manifold::copy(other.begin(), other.end(), this->ptr_);
     }
     return *this;
   }
@@ -166,8 +175,7 @@ class Vec : public VecView<T> {
     this->size_ = other.size_;
     this->capacity_ = other.size_;
     if (this->size_ != 0) {
-      this->ptr_ = reinterpret_cast<T*>(malloc(this->size_ * sizeof(T)));
-      ASSERT(this->ptr_ != nullptr, std::bad_alloc());
+      this->ptr_ = Allocate(this->size_);
       TracyAllocS(this->ptr_, this->size_ * sizeof(T), 3);
       manifold::copy(other.begin(), other.end(), this->ptr_);
     }
@@ -187,7 +195,11 @@ class Vec : public VecView<T> {
 
   inline Vec<T, shared>& operator=(Vec<T, !shared>&& other) {
     dealloc();
-    if constexpr (shared) this->count_ = new std::atomic<int>(1);
+    if constexpr (shared) {
+      this->count_ = new std::atomic<int>(1);
+    } else {
+      if (other.count_ != nullptr) other.MakeUnique();
+    }
     moveContent(other);
     return *this;
   }
@@ -223,10 +235,7 @@ class Vec : public VecView<T> {
   void reserve(size_t n) {
     AssertUnique();
     if (n > capacity_) {
-      // n * sizeof(T) must not wrap around to a smaller allocation.
-      if (n > std::numeric_limits<size_t>::max() / sizeof(T)) std::abort();
-      T* newBuffer = reinterpret_cast<T*>(malloc(n * sizeof(T)));
-      ASSERT(newBuffer != nullptr, std::bad_alloc());
+      T* newBuffer = Allocate(n);
       TracyAllocS(newBuffer, n * sizeof(T), 3);
       if (this->size_ > 0)
         manifold::copy(autoPolicy(this->size_), this->ptr_,
@@ -275,8 +284,7 @@ class Vec : public VecView<T> {
     AssertUnique();
     T* newBuffer = nullptr;
     if (this->size_ > 0) {
-      newBuffer = reinterpret_cast<T*>(malloc(this->size_ * sizeof(T)));
-      ASSERT(newBuffer != nullptr, std::bad_alloc());
+      newBuffer = Allocate(this->size_);
       TracyAllocS(newBuffer, this->size_ * sizeof(T), 3);
       manifold::copy(this->ptr_, this->ptr_ + this->size_, newBuffer);
     }
@@ -294,7 +302,8 @@ class Vec : public VecView<T> {
   // Note that this does nothing if the vector is already unique.
   void MakeUnique() {
     if constexpr (shared) {
-      if (count_->load() > 1) {
+      // A moved-from SharedVec has no counter and owns nothing to share.
+      if (count_ != nullptr && count_->load() > 1) {
         *this = Vec<T, true>(this->view());
       }
     }
@@ -315,6 +324,18 @@ class Vec : public VecView<T> {
     if constexpr (shared) {
       ASSERT(count_->load() == 1, logicErr("can only mutate unique vector"));
     }
+  }
+
+  // Out of memory is fatal. Never return null: writing through it is silent
+  // memory corruption under WASM, where address 0 is valid.
+  static T* Allocate(size_t n) {
+    // An overflowing size saturates, so malloc fails instead of wrapping.
+    const size_t bytes = n > std::numeric_limits<size_t>::max() / sizeof(T)
+                             ? std::numeric_limits<size_t>::max()
+                             : n * sizeof(T);
+    T* p = reinterpret_cast<T*>(malloc(bytes));
+    if (p == nullptr) std::abort();
+    return p;
   }
 
   inline void dealloc() {

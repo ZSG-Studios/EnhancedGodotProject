@@ -269,6 +269,8 @@ void CSGShape3D::_make_dirty(bool p_parent_removing) {
 	dirty = true;
 }
 
+static constexpr double MANIFOLD_MERGE_TOLERANCE = 2.0 * FLT_EPSILON;
+
 enum ManifoldProperty {
 	MANIFOLD_PROPERTY_POSITION_X = 0,
 	MANIFOLD_PROPERTY_POSITION_Y,
@@ -288,7 +290,7 @@ static void _unpack_manifold(
 
 	constexpr int32_t order[3] = { 0, 2, 1 };
 
-	for (size_t run_i = 0; run_i < mesh.runIndex.size() - 1; run_i++) {
+	for (size_t run_i = 0; run_i + 1 < mesh.runIndex.size(); run_i++) {
 		uint32_t original_id = UINT32_MAX;
 		if (run_i < mesh.runOriginalID.size()) {
 			original_id = mesh.runOriginalID[run_i];
@@ -391,7 +393,7 @@ static String _export_meshgl_as_json(const manifold::MeshGL64 &p_mesh) {
 	}
 	mesh_dict["halfedgeTangent"] = halfedge_tangent;
 
-	mesh_dict["tolerance"] = p_mesh.tolerance;
+	mesh_dict["tolerance"] = MANIFOLD_MERGE_TOLERANCE;
 
 	String json_string = JSON::stringify(mesh_dict);
 	return json_string;
@@ -456,9 +458,8 @@ static void _pack_manifold(
 	}
 	// runIndex needs an explicit end value.
 	mesh.runIndex.push_back(mesh.triVerts.size());
-	mesh.tolerance = 2 * FLT_EPSILON;
 	ERR_FAIL_COND_MSG(mesh.vertProperties.size() % mesh.numProp != 0, "Invalid vertex properties size.");
-	mesh.Merge();
+	mesh = mesh.Merge(MANIFOLD_MERGE_TOLERANCE);
 #ifdef DEV_ENABLED
 	print_verbose(_export_meshgl_as_json(mesh));
 #endif // DEV_ENABLED

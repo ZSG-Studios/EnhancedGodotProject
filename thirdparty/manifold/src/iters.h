@@ -44,7 +44,7 @@ struct TransformIterator {
   using iterator_category = typename std::iterator_traits<
       std::remove_const_t<Iter>>::iterator_category;
 
-  constexpr TransformIterator(Iter iter_, F f_) : iter(iter_), f(f_) {}
+  constexpr TransformIterator(Iter iter, F f) : iter(iter), f(f) {}
 
   TransformIterator(const TransformIterator& other)
       : iter(other.iter), f(other.f) {}
@@ -146,7 +146,7 @@ struct CountingIterator {
   using value_type = T;
   using iterator_category = std::random_access_iterator_tag;
 
-  constexpr CountingIterator(T counter_) : counter(counter_) {}
+  constexpr CountingIterator(T counter) : counter(counter) {}
 
   constexpr value_type operator*() const { return counter; }
   constexpr value_type operator[](T i) const { return counter + i; }
@@ -242,8 +242,8 @@ struct StridedRange {
     using iterator_category = typename std::iterator_traits<
         std::remove_const_t<Iter>>::iterator_category;
 
-    constexpr StridedRangeIter(Iter iter_, size_t stride_)
-        : iter(iter_), stride(stride_) {}
+    constexpr StridedRangeIter(Iter iter, int stride)
+        : iter(iter), stride(stride) {}
 
     constexpr reference operator*() { return *iter; }
 
@@ -321,8 +321,8 @@ struct StridedRange {
   const size_t stride;
 
  public:
-  constexpr StridedRange(Iter start, Iter end, size_t stride_)
-      : _start(start), _end(end), stride(stride_) {}
+  constexpr StridedRange(Iter start, Iter end, size_t stride)
+      : _start(start), _end(end), stride(stride) {}
 
   constexpr StridedRangeIter begin() const {
     return StridedRangeIter(_start, stride);
