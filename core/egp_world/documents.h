@@ -42,12 +42,6 @@ struct Definition {
 	std::vector<Place> placements;
 };
 
-struct Scene {
-	Pin entry;
-	Instance instance;
-	std::vector<Definition> definitions;
-};
-
 struct Key {
 	Instance scene;
 	std::vector<Placement> path;
@@ -56,6 +50,54 @@ struct Key {
 	bool operator<(const Key &other) const {
 		return std::tie(scene, path, object) < std::tie(other.scene, other.path, other.object);
 	}
+};
+
+// Entry-local identities are independent of display labels and runtime handles.
+// Persist these numeric tags. Zero denotes an unassigned role.
+enum class SceneNodeRole : std::uint32_t { unknown = 0, scene_root = 1, behavior_player = 2 };
+
+struct SceneTreeId {
+	std::string value;
+	bool operator==(const SceneTreeId &other) const { return value == other.value; }
+};
+
+struct SceneSequenceId {
+	std::string value;
+	bool operator==(const SceneSequenceId &other) const { return value == other.value; }
+};
+
+struct SceneNodeBinding {
+	Key key{};
+	std::string identity;
+	SceneNodeRole role = SceneNodeRole::unknown;
+	std::optional<SceneTreeId> behavior_tree{};
+};
+
+struct SceneTree {
+	SceneTreeId identity;
+	SceneSequenceId root_task;
+	std::vector<std::string> child_ids;
+	std::vector<std::string> override_names;
+};
+
+struct SceneSequence {
+	SceneSequenceId identity;
+	std::vector<std::string> child_ids;
+	std::vector<std::string> override_names;
+};
+
+// Keep authored order and duplicate rows visible until draft validation.
+struct SceneRoles {
+	std::vector<SceneNodeBinding> nodes;
+	std::vector<SceneTree> trees;
+	std::vector<SceneSequence> sequences;
+};
+
+struct Scene {
+	Pin entry;
+	Instance instance;
+	std::vector<Definition> definitions;
+	std::optional<SceneRoles> roles{};
 };
 
 struct Target {

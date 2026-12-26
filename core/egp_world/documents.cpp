@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -128,6 +129,141 @@ struct Row {
 	Cell cell;
 	std::size_t order;
 };
+
+// Test only for a blank authored name. Keep all bytes of nonblank identities,
+// including surrounding whitespace, for exact entry-local comparisons.
+bool blank_role_name(std::string_view name) {
+	static constexpr std::string_view spaces[] = {
+		"\t", "\n", "\v", "\f", "\r", "\x1c", "\x1d", "\x1e", "\x1f", " ",
+		"\xc2\x85", "\xc2\xa0", "\xe1\x9a\x80",
+		"\xe2\x80\x80", "\xe2\x80\x81", "\xe2\x80\x82", "\xe2\x80\x83",
+		"\xe2\x80\x84", "\xe2\x80\x85", "\xe2\x80\x86", "\xe2\x80\x87",
+		"\xe2\x80\x88", "\xe2\x80\x89", "\xe2\x80\x8a", "\xe2\x80\xa8",
+		"\xe2\x80\xa9", "\xe2\x80\xaf", "\xe2\x81\x9f", "\xe3\x80\x80",
+	};
+	while (!name.empty()) {
+		const auto before = name.size();
+		for (auto space : spaces) {
+			if (name.substr(0, space.size()) == space) {
+				name.remove_prefix(space.size());
+				break;
+			}
+		}
+		if (name.size() == before) {
+			return false;
+		}
+	}
+	return true;
+}
+
+bool valid_roles(const SceneRoles &roles, const std::map<Key, Row> &rows,
+		const std::map<Key, StableId> &ids, const std::map<StableId, Member> &members) {
+	std::set<std::string_view> names;
+	const auto unique = [&](std::string_view name) {
+		return !blank_role_name(name) && names.insert(name).second;
+	};
+	std::set<StableId> bound;
+	std::set<std::string_view> trees;
+	StableId root = 0;
+	for (const auto &node : roles.nodes) {
+		// Check the current expansion as well as the checkpoint, which can
+		// retain IDs for objects that no longer exist.
+		const auto row = rows.find(node.key);
+		const auto id = ids.find(node.key);
+		if (row == rows.end() || id == ids.end() || !id->second || !members.count(id->second) ||
+				!bound.insert(id->second).second || !unique(node.identity)) {
+			return false;
+		}
+		switch (node.role) {
+			case SceneNodeRole::scene_root:
+				if (root || row->second.parent || node.behavior_tree) {
+					return false;
+				}
+				root = id->second;
+				break;
+			case SceneNodeRole::behavior_player:
+				if (!node.behavior_tree) {
+					return false;
+				}
+				trees.insert(node.behavior_tree->value);
+				break;
+			default:
+				return false;
+		}
+	}
+	if (!root || std::any_of(bound.begin(), bound.end(), [&](StableId id) {
+			return members.at(id).placed_root != root;
+		})) {
+		return false;
+	}
+
+	// Only sequences are task targets. Count incoming edges so shared tasks
+	// are legal, while cycles and unreachable definitions cannot pass.
+	struct Task {
+		const SceneSequence *definition;
+		std::size_t incoming;
+	};
+	std::map<std::string_view, Task> tasks;
+	for (const auto &sequence : roles.sequences) {
+		if (!unique(sequence.identity.value)) {
+			return false;
+		}
+		tasks.emplace(sequence.identity.value, Task{ &sequence, 0 });
+	}
+	const auto links = [&](const auto &resource, const SceneSequenceId *first) {
+		std::set<std::string_view> overrides;
+		for (const auto &name : resource.override_names) {
+			if (blank_role_name(name) || !overrides.insert(name).second) {
+				return false;
+			}
+		}
+		std::set<std::string_view> children;
+		const auto add = [&](std::string_view child) {
+			auto target = tasks.find(child);
+			if (target == tasks.end() || !children.insert(child).second) {
+				return false;
+			}
+			++target->second.incoming;
+			return true;
+		};
+		return (!first || add(first->value)) &&
+				std::all_of(resource.child_ids.begin(), resource.child_ids.end(), add);
+	};
+	for (const auto &tree : roles.trees) {
+		if (!unique(tree.identity.value) || !trees.erase(tree.identity.value) || !links(tree, &tree.root_task)) {
+			return false;
+		}
+	}
+	if (!trees.empty()) {
+		return false;
+	}
+	for (const auto &sequence : roles.sequences) {
+		if (!links(sequence, nullptr)) {
+			return false;
+		}
+	}
+
+	// Consume tree edges first, then each newly resolved sequence once.
+	std::vector<const SceneSequence *> ready;
+	const auto resolve = [&](std::string_view child) {
+		auto &task = tasks.at(child);
+		if (--task.incoming == 0) {
+			ready.push_back(task.definition);
+		}
+	};
+	for (const auto &tree : roles.trees) {
+		resolve(tree.root_task.value);
+		for (const auto &child : tree.child_ids) {
+			resolve(child);
+		}
+	}
+	for (std::size_t i = 0; i < ready.size(); ++i) {
+		for (const auto &child : ready[i]->child_ids) {
+			resolve(child);
+		}
+	}
+	return ready.size() == roles.sequences.size();
+}
 
 } // namespace
 
@@ -304,7 +440,7 @@ bool Draft::expand(bool require_complete) {
 		}
 	}
 	std::sort(records.begin(), records.end(), [](const Record &a, const Record &b) { return a.id < b.id; });
-	return ready.size() == records.size();
+	return ready.size() == records.size() && (!scene.roles || valid_roles(*scene.roles, rows, data.ids, members));
 }
 
 std::shared_ptr<const AuthoredFields> Draft::authored_fields(const Key &key) const {

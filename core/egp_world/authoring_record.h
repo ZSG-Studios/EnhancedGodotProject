@@ -74,7 +74,7 @@ struct AuthoringRecord {
 // Reverse only the record representation. decode_authoring still owns
 // binding, ordering, conflict and retained-budget checks.
 [[nodiscard]] inline std::optional<AuthoringImage> make_authoring_image(const AuthoringRecord &record) {
-	if (record.version != 1) {
+	if (!valid_authoring_envelope(record.version, record.scene)) {
 		return std::nullopt;
 	}
 	for (const auto &group : record.retained) {

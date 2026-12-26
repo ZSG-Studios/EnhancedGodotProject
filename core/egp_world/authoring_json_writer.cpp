@@ -5,8 +5,9 @@
 #include <glaze/json/write.hpp>
 
 #include <cmath>
+#include <vector>
 
-// Pin version-1 member names and order independently of compiler reflection.
+// Pin authored member names and order independently of compiler reflection.
 // Unregistered scoped IDs use Glaze's unsigned underlying-number writer.
 template <>
 struct glz::meta<egp::Vec3> {
@@ -55,21 +56,71 @@ struct glz::meta<egp::documents::Definition> {
 };
 
 template <>
-struct glz::meta<egp::documents::Scene> {
-	using T = egp::documents::Scene;
-	static constexpr auto value = glz::object(
-			"entry", &T::entry,
-			"instance", &T::instance,
-			"definitions", &T::definitions);
-};
-
-template <>
 struct glz::meta<egp::documents::Key> {
 	using T = egp::documents::Key;
 	static constexpr auto value = glz::object(
 			"scene", &T::scene,
 			"path", &T::path,
 			"object", &T::object);
+};
+
+// Typed resource references use the authored string directly.
+template <>
+struct glz::meta<egp::documents::SceneTreeId> {
+	static constexpr auto value = &egp::documents::SceneTreeId::value;
+};
+
+template <>
+struct glz::meta<egp::documents::SceneSequenceId> {
+	static constexpr auto value = &egp::documents::SceneSequenceId::value;
+};
+
+template <>
+struct glz::meta<egp::documents::SceneNodeBinding> {
+	using T = egp::documents::SceneNodeBinding;
+	static constexpr auto value = glz::object(
+			"key", &T::key,
+			"identity", &T::identity,
+			"role", &T::role,
+			"behavior_tree", &T::behavior_tree);
+};
+
+template <>
+struct glz::meta<egp::documents::SceneTree> {
+	using T = egp::documents::SceneTree;
+	static constexpr auto value = glz::object(
+			"identity", &T::identity,
+			"root_task", &T::root_task,
+			"child_ids", &T::child_ids,
+			"override_names", &T::override_names);
+};
+
+template <>
+struct glz::meta<egp::documents::SceneSequence> {
+	using T = egp::documents::SceneSequence;
+	static constexpr auto value = glz::object(
+			"identity", &T::identity,
+			"child_ids", &T::child_ids,
+			"override_names", &T::override_names);
+};
+
+template <>
+struct glz::meta<egp::documents::SceneRoles> {
+	using T = egp::documents::SceneRoles;
+	static constexpr auto value = glz::object(
+			"nodes", &T::nodes,
+			"trees", &T::trees,
+			"sequences", &T::sequences);
+};
+
+template <>
+struct glz::meta<egp::documents::Scene> {
+	using T = egp::documents::Scene;
+	static constexpr auto value = glz::object(
+			"entry", &T::entry,
+			"instance", &T::instance,
+			"definitions", &T::definitions,
+			"roles", &T::roles);
 };
 
 template <>
@@ -152,12 +203,46 @@ bool finite_vector(const Vec3 &v) {
 	return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
 }
 
+bool valid_text(const std::string &text) {
+	return glz::validate_utf8(text.data(), text.size());
+}
+
+bool valid_text_list(const std::vector<std::string> &values) {
+	for (const auto &value : values) {
+		if (!valid_text(value)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+bool representable(const documents::SceneRoles &roles) {
+	for (const auto &node : roles.nodes) {
+		if (!valid_text(node.identity) || (node.behavior_tree && !valid_text(node.behavior_tree->value))) {
+			return false;
+		}
+	}
+	for (const auto &tree : roles.trees) {
+		if (!valid_text(tree.identity.value) || !valid_text(tree.root_task.value) ||
+				!valid_text_list(tree.child_ids) || !valid_text_list(tree.override_names)) {
+			return false;
+		}
+	}
+	for (const auto &sequence : roles.sequences) {
+		if (!valid_text(sequence.identity.value) || !valid_text_list(sequence.child_ids) ||
+				!valid_text_list(sequence.override_names)) {
+			return false;
+		}
+	}
+	return true;
+}
+
 // JSON has no nonfinite number. Reject it before it can become a null
 // payload and lose the distinction between an absent field and a value.
 bool representable(const documents::AuthoringRecord &record) {
 	for (const auto &definition : record.scene.definitions) {
 		for (const auto &node : definition.nodes) {
-			if (!finite_vector(node.local) || !glz::validate_utf8(node.label.data(), node.label.size())) {
+			if (!finite_vector(node.local) || !valid_text(node.label)) {
 				return false;
 			}
 		}
@@ -180,11 +265,11 @@ bool representable(const documents::AuthoringRecord &record) {
 } // namespace
 
 std::optional<std::string> write_authoring_json(const documents::AuthoringImage &image) {
-	if (image.version != 1) {
+	if (!documents::valid_authoring_envelope(image.version, image.scene)) {
 		return std::nullopt;
 	}
 	const auto record = documents::make_authoring_record(image);
-	if (!representable(record)) {
+	if (!representable(record) || (record.scene.roles && !representable(*record.scene.roles))) {
 		return std::nullopt;
 	}
 

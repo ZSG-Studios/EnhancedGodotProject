@@ -7,6 +7,12 @@
 
 namespace egp::documents {
 
+// The envelope describes authored role presence only. Draft expansion owns
+// validation of membership and links against the resolved scene.
+[[nodiscard]] inline bool valid_authoring_envelope(std::uint32_t version, const Scene &scene) {
+	return scene.roles ? version == 2 && !scene.roles->nodes.empty() : version == 1;
+}
+
 struct ImageBinding {
 	Key key;
 	StableId id;
@@ -39,12 +45,16 @@ private:
 	friend std::optional<AuthoringImage> encode_authoring(const History &);
 	friend std::unique_ptr<History> decode_authoring(const AuthoringImage &, std::size_t);
 
-	static AuthoringImage project(const Checkpoint &saved);
+	static std::optional<AuthoringImage> project(const Checkpoint &saved);
 	std::optional<Checkpoint> reconstruct(std::size_t field_budget) const;
 };
 
-inline AuthoringImage AuthoringImage::project(const Checkpoint &saved) {
+inline std::optional<AuthoringImage> AuthoringImage::project(const Checkpoint &saved) {
 	AuthoringImage image;
+	image.version = saved.scene.roles ? 2u : 1u;
+	if (!valid_authoring_envelope(image.version, saved.scene)) {
+		return std::nullopt;
+	}
 	image.scene = saved.scene;
 	image.revision = saved.revision;
 	image.high_water = saved.high_water;
@@ -66,7 +76,7 @@ inline AuthoringImage AuthoringImage::project(const Checkpoint &saved) {
 }
 
 inline std::optional<Checkpoint> AuthoringImage::reconstruct(std::size_t field_budget) const {
-	if (version != 1 || !revision) {
+	if (!valid_authoring_envelope(version, scene) || !revision) {
 		return {};
 	}
 	Checkpoint saved(scene);
