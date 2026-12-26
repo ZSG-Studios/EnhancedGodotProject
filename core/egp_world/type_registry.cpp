@@ -1,6 +1,7 @@
 #include "type_registry.h"
 
 #include <algorithm>
+#include <set>
 #include <utility>
 
 namespace egp {
@@ -73,6 +74,30 @@ std::span<const TypeDescriptor> TypeRegistry::view() const {
 		return {};
 	}
 	return types;
+}
+
+TypeRegistry::TagClaim TypeRegistry::claim_tags(const World &world, std::vector<TypeId> ids) const {
+	// SparseTags supplies unique IDs in map order after checking the schema.
+	std::lock_guard lock(tag_mutex);
+	std::erase_if(declarations, [](const auto &entry) { return entry.expired(); });
+	std::set<TypeId> used(ids.begin(), ids.end());
+	for (const auto &entry : declarations) {
+		if (const auto live = entry.lock()) {
+			for (TypeId id : live->ids) {
+				if (live->world == &world && std::binary_search(ids.begin(), ids.end(), id)) {
+					return {};
+				}
+				used.insert(id);
+			}
+		}
+	}
+	if (used.size() > max_types - types.size()) {
+		return {};
+	}
+
+	auto claim = std::make_shared<const TagDeclaration>(TagDeclaration{ &world, std::move(ids) });
+	declarations.emplace_back(claim);
+	return claim;
 }
 
 } // namespace egp

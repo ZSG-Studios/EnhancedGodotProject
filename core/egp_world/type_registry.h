@@ -2,12 +2,16 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace egp {
+
+class World;
 
 // Assigned schema identities, independent of registration order and entity IDs.
 using TypeId = std::uint64_t;
@@ -58,6 +62,19 @@ public:
 	std::span<const TypeDescriptor> view() const;
 
 private:
+	friend class SparseTags;
+	// Each writable tag store owns its declaration. Registry bookkeeping
+	// never extends a store's lifetime or mutates the frozen payload view.
+	struct TagDeclaration {
+		const World *world;
+		std::vector<TypeId> ids;
+	};
+	using TagClaim = std::shared_ptr<const TagDeclaration>;
+	TagClaim claim_tags(const World &world, std::vector<TypeId> ids) const;
+
+	mutable std::mutex tag_mutex;
+	mutable std::vector<std::weak_ptr<const TagDeclaration>> declarations;
+
 	std::vector<TypeDescriptor>::const_iterator lower_bound(TypeId id) const;
 
 	std::vector<TypeDescriptor> types;

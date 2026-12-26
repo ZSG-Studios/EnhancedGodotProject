@@ -6,18 +6,23 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <span>
 #include <vector>
 
 namespace egp {
 
 // The frozen registry has no payload-free kind. Declare disjoint tag IDs
-// once at startup, sharing its type budget without inventing component data.
+// at startup. Writable views in one World must be disjoint. Across Worlds
+// the same registry counts each live tag identity once.
 enum class TagId : TypeId {};
 
 class SparseTags {
 public:
 	// Single writer at World barriers. Only the World must outlive this store.
 	SparseTags(World &world, const TypeRegistry &registry, const std::vector<TagId> &tags, std::size_t capacity);
+	// Optionally require the complete ordered payload schema of the coordinator.
+	SparseTags(World &world, const TypeRegistry &registry, const std::vector<TagId> &tags, std::size_t capacity,
+			std::span<const TypeDescriptor> expected_types);
 	SparseTags(const SparseTags &) = delete;
 	SparseTags &operator=(const SparseTags &) = delete;
 
@@ -42,6 +47,7 @@ private:
 		std::uint64_t changes = 0;
 	};
 
+	TypeRegistry::TagClaim declaration;
 	const World &world;
 	const std::size_t limit;
 	std::map<TagId, Column> columns;

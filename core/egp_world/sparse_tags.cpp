@@ -1,18 +1,40 @@
 #include "sparse_tags.h"
 
+#include <algorithm>
+#include <utility>
+
 namespace egp {
 
 SparseTags::SparseTags(World &source, const TypeRegistry &registry, const std::vector<TagId> &tags, std::size_t capacity) :
+		SparseTags(source, registry, tags, capacity, registry.view()) {}
+
+SparseTags::SparseTags(World &source, const TypeRegistry &registry, const std::vector<TagId> &tags,
+		std::size_t capacity, std::span<const TypeDescriptor> expected_types) :
 		world(source), limit(capacity) {
-	if (!registry.frozen() || tags.size() > TypeRegistry::max_types - registry.size()) {
+	const auto schema = registry.view();
+	if (!registry.frozen() || tags.size() > TypeRegistry::max_types - schema.size() ||
+			!std::equal(schema.begin(), schema.end(), expected_types.begin(), expected_types.end())) {
 		return;
 	}
+	std::map<TagId, Column> pending;
 	for (TagId tag : tags) {
-		if (tag == TagId{} || registry.find(static_cast<TypeId>(tag)) || !columns.try_emplace(tag).second) {
-			columns.clear();
+		if (tag == TagId{} || registry.find(static_cast<TypeId>(tag)) || !pending.try_emplace(tag).second) {
 			return;
 		}
 	}
+	// A zero-capacity probe can never hold a membership or block a writer.
+	if (limit && !pending.empty()) {
+		std::vector<TypeId> ids;
+		ids.reserve(pending.size());
+		for (const auto &entry : pending) {
+			ids.push_back(static_cast<TypeId>(entry.first));
+		}
+		declaration = registry.claim_tags(world, std::move(ids));
+		if (!declaration) {
+			return;
+		}
+	}
+	columns.swap(pending);
 	initialized = true;
 }
 
