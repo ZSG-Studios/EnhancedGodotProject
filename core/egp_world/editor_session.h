@@ -30,6 +30,11 @@ public:
 
 	const History &history() const { return author; }
 	std::optional<Hierarchy> hierarchy() { return tree.hierarchy(); }
+	// Use the issued list, not a hierarchy copy. Reopening the same document
+	// creates a new Inspector even when all IDs and revisions are identical.
+	[[nodiscard]] std::shared_ptr<const Hierarchy> conflict_view();
+	[[nodiscard]] bool discard_conflict(const std::shared_ptr<const Hierarchy> &view, std::size_t index);
+
 	std::optional<HierarchySelection> selection() { return tree.selection(); }
 	bool select(std::uint64_t revision, StableId id, SelectionScope mode = SelectionScope::Node);
 	void clear();

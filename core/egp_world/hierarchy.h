@@ -35,6 +35,11 @@ public:
 	explicit HierarchyController(History &owner) : history(owner), inspector(owner) {}
 
 	std::optional<Hierarchy> hierarchy() { return inspector.hierarchy(); }
+	[[nodiscard]] std::shared_ptr<const Hierarchy> conflict_view() { return inspector.conflict_view(); }
+	[[nodiscard]] bool discard_conflict(const std::shared_ptr<const Hierarchy> &view, std::size_t index) {
+		return inspector.discard_conflict(view, index);
+	}
+
 	bool select(std::uint64_t revision, StableId id, SelectionScope mode = SelectionScope::Node);
 	void clear();
 	std::optional<HierarchySelection> selection();

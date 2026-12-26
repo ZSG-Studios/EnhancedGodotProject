@@ -32,6 +32,14 @@ bool EditorSession::changed(bool accepted) {
 	return accepted;
 }
 
+std::shared_ptr<const Hierarchy> EditorSession::conflict_view() {
+	return playing() ? nullptr : tree.conflict_view();
+}
+
+bool EditorSession::discard_conflict(const std::shared_ptr<const Hierarchy> &view, std::size_t index) {
+	return !playing() && changed(tree.discard_conflict(view, index));
+}
+
 bool EditorSession::set_local(const HierarchyToken &token, Vec3 value) {
 	return !playing() && changed(tree.set_local(token, value));
 }
