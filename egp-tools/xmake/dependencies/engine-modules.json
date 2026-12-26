@@ -657,7 +657,7 @@
     }
   ],
   "input_sha256": {
-    "thirdparty/README.md": "2e2cfbfa5e2b5e14f95d2f247274bb3c100bd923d21ba976fb9731da5106aa9b",
+    "thirdparty/README.md": "04b88d236d0aa67b435bcdb5ab349599da1d6320acf5ee30892e05aed9a118cd",
     "thirdparty/accesskit/LICENSE-MIT": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
     "thirdparty/accesskit/LICENSE.chromium": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308",
     "thirdparty/accesskit/include/accesskit.h": "1a99c7a8dac2f5b4fa99ab323d0274ab5a3bbac8bee02220ef941cde4d36af4f",
@@ -2068,6 +2068,7 @@
     "thirdparty/harfbuzz/patches/0018-unused-parameter-as-warning.patch": "e2ca0646146725c4003ab3b2a8c4564f3e008e2529ce517319247a4fed492336",
     "thirdparty/harfbuzz/patches/0019-hb-unused-only-where-conditional.patch": "1b29f1b6058930e18bbbb4483f07a15a53302c7383e1233b2866d6a73634def8",
     "thirdparty/harfbuzz/patches/0020-gcc-warning-set.patch": "72f59ecabc6e70a68dcc8841e25ce806838031207bcc71641ebe68047a59bd20",
+    "thirdparty/harfbuzz/patches/0021-lookup-variation-table-tag.patch": "ad466efef1ba66ebb0d05fd47ebfe684d115d16e8bfc07039aafd9685265ffe9",
     "thirdparty/harfbuzz/src/OT/Color/CBDT/CBDT.hh": "13d7ef4d4d70fa76c12c2cead3890b8e0cbcfee3f1bbbedf132ab70972f664fa",
     "thirdparty/harfbuzz/src/OT/Color/COLR/COLR.hh": "cfe34616eaf0670f5d8deb23dce1dc62bf94c73f1da1fdaad5cec498eaf8824c",
     "thirdparty/harfbuzz/src/OT/Color/COLR/colrv1-closure.hh": "a93aea1c3ef12c1792af989cfb39cc19f811b6ae9a4d1eaa3648e02f3e35ccbb",
@@ -2312,7 +2313,7 @@
     "thirdparty/harfbuzz/src/hb-ot-layout.cc": "f69cc98f82e8993d3b598244d9c6d0707f651f61c50d04aa32515576809baa9b",
     "thirdparty/harfbuzz/src/hb-ot-layout.h": "073f5222dba1761dccfb55ad38fedf0560259e1d63f037bf3414e9276be3bb8c",
     "thirdparty/harfbuzz/src/hb-ot-layout.hh": "77cf4d9fa521c8f23cad8c912639c4ad3c3c14f1ab4388538659d83fdbb9b40c",
-    "thirdparty/harfbuzz/src/hb-ot-map.cc": "aa1b7da8576e37502675a7a3fe5d01df05ccccea54cf4d62ca9e653e08236cfe",
+    "thirdparty/harfbuzz/src/hb-ot-map.cc": "7fed689ae27e4ff277b40fc93443a1cacf6de0089d5ce58bb1dfda68b5d086f8",
     "thirdparty/harfbuzz/src/hb-ot-map.hh": "4c0744dc5b0f4f61582db07addd278c57bc86e9759f4ff0d225374c8dc2a4762",
     "thirdparty/harfbuzz/src/hb-ot-math-table.hh": "742e9dffd9976bddbc4bcf78dd0ac9a119343577b6d3207242bfdb58fd2468fa",
     "thirdparty/harfbuzz/src/hb-ot-math.cc": "94202f79bfe3329bfb068c9b71a5b963a1f803645c98b86043455ff293796453",
