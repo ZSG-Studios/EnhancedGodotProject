@@ -576,6 +576,8 @@ namespace embree
       template<typename Hit>
       __forceinline vbool<K> operator() (const vbool<K>& valid_i, const Hit& hit) const
       {
+        if (unlikely(none(valid_i))) return valid_i;
+
         vbool<K> valid = valid_i;
 
         /* ray masking test */

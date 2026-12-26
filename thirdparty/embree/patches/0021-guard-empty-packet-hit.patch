@@ -1,5 +1,5 @@
 diff --git a/thirdparty/embree/kernels/geometry/intersector_epilog.h b/thirdparty/embree/kernels/geometry/intersector_epilog.h
-index a13c24794c631e10ad2164bee6edb26d32b142fa..234fc08d8a7069958b4345aeefbf033a307a0af6 100644
+index a13c24794c631e10ad2164bee6edb26d32b142fa..74f443ec58de82de342085298adbde522204de77 100644
 --- a/thirdparty/embree/kernels/geometry/intersector_epilog.h
 +++ b/thirdparty/embree/kernels/geometry/intersector_epilog.h
 @@ -504,6 +504,8 @@ namespace embree
@@ -11,3 +11,12 @@ index a13c24794c631e10ad2164bee6edb26d32b142fa..234fc08d8a7069958b4345aeefbf033a
          Scene* scene MAYBE_UNUSED = context->scene;
  
          vfloat<K> u, v, t;
+@@ -574,6 +576,8 @@ namespace embree
+       template<typename Hit>
+       __forceinline vbool<K> operator() (const vbool<K>& valid_i, const Hit& hit) const
+       {
++        if (unlikely(none(valid_i))) return valid_i;
++
+         vbool<K> valid = valid_i;
+ 
+         /* ray masking test */
