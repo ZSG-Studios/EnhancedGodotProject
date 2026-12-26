@@ -24,8 +24,7 @@ function source_groups(source_root, plat, arch, mode, opt)
     local function files(name) return table.copy(data.groups[name].files) end
     local function tp(name) return "thirdparty/" .. name end
     add("misc", files("misc"), tp("misc"))
-    local brotli = add("brotli", files("brotli"), tp("brotli"), {tp("brotli/include")})
-    brotli.includedirs = table.join(brotli.includedirs, {path.join(source_root, tp("brotli"))})
+    add("brotli", files("brotli"), tp("brotli"), {tp("brotli/include")})
     add("pcre2", files("pcre2"), tp("pcre2/src"), {tp("pcre2/src")},
         {"PCRE2_STATIC", "HAVE_CONFIG_H", "SUPPORT_UNICODE", "SUPPORT_JIT", "PCRE2_CODE_UNIT_WIDTH=32"})
     add("clipper2", files("clipper2"), tp("clipper2"), {tp("clipper2/include")}, {"CLIPPER2_ENABLED"},

@@ -29,8 +29,8 @@ HERE = Path(__file__).resolve().parent
 WORKSPACE = HERE.parents[2]
 # engine_modules.lua adds these to the thorvg group when the webp/jpg loaders are enabled.
 OPTIONAL_INPUTS = (
-    'thirdparty/thorvg/src/loaders/external_jpg/tvgJpgLoader.cpp',
-    'thirdparty/thorvg/src/loaders/external_webp/tvgWebpLoader.cpp',
+    'thirdparty/thorvg/src/modules/jpg/external/tvgJpgLoader.cpp',
+    'thirdparty/thorvg/src/modules/webp/external/tvgWebpLoader.cpp',
 )
 # engine_modules.lua adds include directories from these libraries: Vulkan for libktx, libwebp and libjpeg-turbo
 # for thorvg's webp/jpg loaders.

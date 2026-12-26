@@ -20,8 +20,8 @@ function append(result, root, plat, arch, mode, data, opt)
     -- These are retained core/codec groups, outside Worker3's module carve-out.
     add("rvo2-2d",files("rvo2-2d"),"rvo2/rvo2_2d")
     add("rvo2-3d",files("rvo2-3d"),"rvo2/rvo2_3d")
-    add("tinyexr",files("tinyexr"),"tinyexr",{"tinyexr","zlib"},
-        {"TINYEXR_USE_THREAD","TINYEXR_USE_MINIZ=0"})
+    add("tinyexr",files("tinyexr"),"tinyexr",{"tinyexr","tinyexr/include","tinyexr/deps/math","zlib","zstd"},
+        {"EXR_USE_EGP_ZLIB"})
     local theora=files("theora-base")
     table.join2(theora,files("theora-encoder"))
     if plat=="linux" then

@@ -84,8 +84,9 @@ function source_groups(source_root, plat, arch, mode, opt)
         elseif group.name == "thorvg" then
             for _, enabled in ipairs({{webp, "webp", "libwebp/src"}, {jpg, "jpg", "libjpeg-turbo/src"}}) do
                 if enabled[1] then
-                    table.insert(group.files, "thirdparty/thorvg/src/loaders/external_" .. enabled[2] .. "/tvg" .. (enabled[2] == "webp" and "Webp" or "Jpg") .. "Loader.cpp")
-                    table.insert(group.includedirs, "thirdparty/thorvg/src/loaders/external_" .. enabled[2])
+                    local loader = "thirdparty/thorvg/src/modules/" .. enabled[2] .. "/external"
+                    table.insert(group.files, loader .. "/tvg" .. (enabled[2] == "webp" and "Webp" or "Jpg") .. "Loader.cpp")
+                    table.insert(group.includedirs, loader)
                     table.insert(group.includedirs, "thirdparty/" .. enabled[3])
                     define(group, "THORVG_" .. enabled[2]:upper() .. "_LOADER_SUPPORT", true)
                 end
