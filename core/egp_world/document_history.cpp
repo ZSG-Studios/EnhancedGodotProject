@@ -1,5 +1,6 @@
 #include "document_history.h"
 #include "scene_operations.h"
+#include "field_migration.h"
 
 #include <algorithm>
 #include <iterator>
@@ -204,7 +205,8 @@ bool apply(Draft &draft, const MoveRoot &op) {
 
 } // namespace
 
-History::History(Draft initial) : reserved(initial.high_water()) {
+History::History(Draft initial, std::size_t field_budget) :
+		field_limit(field_budget), reserved(initial.high_water()) {
 	states.push_back(std::move(initial));
 	cursor = states.begin();
 }
@@ -225,7 +227,17 @@ bool History::commit(std::uint64_t expected, const std::vector<Operation> &batch
 		}
 	}
 
-	return append(std::move(next));
+	// Reparent can rebuild the graph. Reattach immutable metadata by ID.
+	return next.carry_fields(current(), 0, 0, field_limit) && append(std::move(next));
+}
+
+bool History::commit_fields(std::uint64_t expected, StableId id, const AuthoredFields &group) {
+	if (expected != version || version == UINT64_MAX || current().id(group.key) != id ||
+			!current().conflicts().empty()) {
+		return false;
+	}
+	Draft next = current();
+	return next.replace_fields(group, field_limit) && append(std::move(next));
 }
 
 bool History::commit_bound_scene(std::uint64_t expected, const SceneCandidate &candidate) {
@@ -250,7 +262,8 @@ bool History::commit_bound_scene(std::uint64_t expected, const SceneCandidate &c
 
 	auto next = Draft::rehydrate(candidate.scene, candidate.ids, candidate.overrides,
 			candidate.high_water, current().revision() + 1);
-	if (!next || next->activation_snapshot() != candidate.records) {
+	if (!next || next->activation_snapshot() != candidate.records ||
+			!next->carry_fields(current(), candidate.selection_before, candidate.selection_after, field_limit)) {
 		return false;
 	}
 	const StableId floor = candidate.high_water;

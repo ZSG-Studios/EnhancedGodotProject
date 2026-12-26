@@ -2,6 +2,7 @@
 
 #include "world.h"
 
+#include <memory>
 #include <string>
 #include <tuple>
 
@@ -89,6 +90,9 @@ struct Conflict {
 	ConflictReason reason;
 };
 
+struct AuthoredFields;
+struct RetainedFields;
+
 // An opaque authoring value, never a save of a running simulation.
 class Checkpoint {
 	friend class Draft;
@@ -96,12 +100,16 @@ class Checkpoint {
 	std::uint64_t revision = 1;
 	std::map<Target, Vec3> overrides;
 	std::map<Key, StableId> ids;
+	std::map<StableId, std::shared_ptr<const RetainedFields>> retained;
 	StableId high_water = 0;
 
 	explicit Checkpoint(Scene source);
 };
 
 class Draft {
+	friend class History;
+	bool replace_fields(const AuthoredFields &group, std::size_t limit);
+	bool carry_fields(const Draft &source, StableId selected, StableId created, std::size_t limit);
 	Checkpoint data;
 	Snapshot records;
 	std::map<StableId, Member> members;
@@ -122,6 +130,10 @@ public:
 	[[nodiscard]] static std::optional<Draft> rehydrate(Scene scene, std::map<Key, StableId> ids,
 			std::map<Target, Vec3> overrides, StableId high_water, std::uint64_t revision = 1);
 	StableId high_water() const { return data.high_water; }
+
+	// Provisional History default. The authoring budget is not part of the document format.
+	static constexpr std::size_t field_budget = 16 * 1024 * 1024;
+	std::shared_ptr<const AuthoredFields> authored_fields(const Key &key) const;
 
 	const Scene &scene() const { return data.scene; }
 	std::uint64_t revision() const { return data.revision; }

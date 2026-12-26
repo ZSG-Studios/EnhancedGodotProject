@@ -1,4 +1,5 @@
 #include "documents.h"
+#include "field_migration.h"
 
 #include <algorithm>
 #include <cstring>
@@ -6,6 +7,16 @@
 #include <utility>
 
 namespace egp::documents {
+
+// Immutable checkpoint payload. The live local value remains in the normal
+// override/default path and is never cached here.
+struct RetainedFields {
+	std::uint32_t version;
+	bool local_required;
+	std::vector<AuthoredField> optional;
+	std::size_t charge;
+};
+
 namespace {
 
 bool finite_coordinate(double value) {
@@ -243,6 +254,137 @@ bool Draft::expand(bool require_complete) {
 	}
 	std::sort(records.begin(), records.end(), [](const Record &a, const Record &b) { return a.id < b.id; });
 	return ready.size() == records.size();
+}
+
+std::shared_ptr<const AuthoredFields> Draft::authored_fields(const Key &key) const {
+	const auto stable = id(key);
+	if (!stable) {
+		return {};
+	}
+	const auto found = data.retained.find(*stable);
+	if (found == data.retained.end()) {
+		return {};
+	}
+	const auto &stored = *found->second;
+	const auto record = std::lower_bound(records.begin(), records.end(), *stable,
+			[](const Record &row, StableId value) { return row.id < value; });
+	if (record == records.end() || record->id != *stable) {
+		return {};
+	}
+	AuthoredFields result{ key, Component::transform, stored.version, {} };
+	result.fields.reserve(stored.optional.size() + 1);
+	result.fields.push_back({ Field::local, stored.local_required, record->local });
+	result.fields.insert(result.fields.end(), stored.optional.begin(), stored.optional.end());
+	return std::make_shared<const AuthoredFields>(std::move(result));
+}
+
+bool Draft::replace_fields(const AuthoredFields &group, std::size_t limit) {
+	const auto stable = id(group.key);
+	if (!stable || !group.version || group.component != Component::transform || group.fields.empty() ||
+			group.fields.front().id != Field::local || !ready_for_activation()) {
+		return false;
+	}
+	const auto &first = group.fields.front();
+	const auto *local = std::get_if<Vec3>(&first.value);
+	if (!local || !finite_position(*local)) {
+		return false;
+	}
+	std::size_t remaining = limit;
+	for (const auto &[other, stored] : data.retained) {
+		if (other != *stable) {
+			if (stored->charge > remaining) {
+				return false;
+			}
+			remaining -= stored->charge;
+		}
+	}
+	const std::size_t count = group.fields.size() - 1;
+	// Include at least the full group input charge so stored groups can be replayed.
+	constexpr auto header = std::max(sizeof(RetainedFields), sizeof(AuthoredField));
+	if (remaining < header || count > (remaining - header) / sizeof(AuthoredField)) {
+		return false;
+	}
+	std::size_t charge = header + count * sizeof(AuthoredField);
+	for (std::size_t i = 1; i < group.fields.size(); ++i) {
+		const auto &field = group.fields[i];
+		if (field.required || field.id <= group.fields[i - 1].id) {
+			return false;
+		}
+		if (const auto *opaque = std::get_if<OpaqueField>(&field.value)) {
+			if (opaque->bytes.size() > remaining - charge) {
+				return false;
+			}
+			charge += opaque->bytes.size();
+		}
+	}
+	auto next = data;
+	RetainedFields stored{ group.version, first.required, { group.fields.begin() + 1, group.fields.end() }, charge };
+	next.retained[*stable] = std::make_shared<const RetainedFields>(std::move(stored));
+	// A cleared override still has an effective local. A metadata-only upgrade
+	// must leave it inherited so later prefab changes continue to propagate.
+	const Target target{ group.key, Component::transform, Field::local, {} };
+	const auto prior = std::lower_bound(records.begin(), records.end(), *stable,
+			[](const Record &record, StableId id) { return record.id < id; });
+	if (prior == records.end() || prior->id != *stable) {
+		return false;
+	}
+	if (!data.retained.contains(*stable) || prior->local != *local) {
+		next.overrides.insert_or_assign(target, *local);
+	}
+	return commit(std::move(next));
+}
+
+// Rehydration builds a fresh binding table. Carry metadata only for survivors
+// and follow corresponding authored child order for an entire duplicated branch.
+bool Draft::carry_fields(const Draft &source, StableId selected, StableId created, std::size_t limit) {
+	if (source.data.retained.empty() || !data.retained.empty()) {
+		return true;
+	}
+	std::size_t remaining = limit;
+	for (const auto &[stable, stored] : source.data.retained) {
+		if (members.contains(stable)) {
+			data.retained.emplace(stable, stored);
+			// A restored checkpoint may predate a tighter History limit. Keep
+			// surviving data, but never use an underflow to admit new copies.
+			remaining -= std::min(remaining, stored->charge);
+		}
+	}
+	if (!selected || !created || source.members.contains(created)) {
+		return true;
+	}
+	using Children = std::map<StableId, std::map<std::size_t, StableId>>;
+	Children children;
+	for (const Record &record : records) {
+		if (record.id == created && record.parent == selected) {
+			return true; // Inserted a new child, not a copy of the selected node.
+		}
+		children[record.parent].emplace(members.at(record.id).order, record.id);
+	}
+	std::vector<std::pair<StableId, StableId>> pending{ { selected, created } };
+	while (!pending.empty()) {
+		const auto [from, to] = pending.back();
+		pending.pop_back();
+		const auto stored = source.data.retained.find(from);
+		if (stored != source.data.retained.end()) {
+			if (stored->second->charge > remaining) {
+				return false;
+			}
+			remaining -= stored->second->charge;
+			data.retained.emplace(to, stored->second);
+		}
+		const auto &original = children[from];
+		const auto &copy = children[to];
+		if (original.size() != copy.size()) {
+			return false;
+		}
+		for (const auto &[order, id] : original) {
+			if (!copy.contains(order)) {
+				return false;
+			}
+			pending.emplace_back(id, copy.at(order));
+		}
+	}
+	return true;
 }
 
 bool Draft::commit(Checkpoint next) {

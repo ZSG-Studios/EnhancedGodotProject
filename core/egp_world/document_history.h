@@ -47,8 +47,11 @@ using Operation = std::variant<Property, Rename, MoveRoot, Reparent>;
 // current() after each transition, as a new branch discards redo entries.
 class History {
 	friend struct SceneStager;
+	friend struct DocumentMigrationAccess;
+	bool commit_fields(std::uint64_t expected, StableId id, const AuthoredFields &group);
 	// Candidates can outlive a discarded branch or even the originating History.
 	const std::shared_ptr<const int> identity = std::make_shared<const int>(0);
+	const std::size_t field_limit;
 	StableId reserved = 0;
 	bool append(Draft next);
 	std::list<Draft> states;
@@ -57,7 +60,8 @@ class History {
 	std::uint64_t version = 1;
 
 public:
-	explicit History(Draft initial);
+	explicit History(Draft initial, std::size_t field_budget = Draft::field_budget);
+	std::size_t retained_field_limit() const { return field_limit; }
 	History(const History &) = delete;
 	History &operator=(const History &) = delete;
 
