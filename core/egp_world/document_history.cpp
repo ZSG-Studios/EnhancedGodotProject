@@ -211,6 +211,22 @@ History::History(Draft initial, std::size_t field_budget) :
 	cursor = states.begin();
 }
 
+std::optional<Checkpoint> History::save_authoring() const {
+	return current().save_with_floor(reserved);
+}
+
+std::unique_ptr<History> History::reopen_authoring(const Checkpoint &saved, std::size_t field_budget) {
+	if (!Draft::fits_field_budget(saved, field_budget)) {
+		return {};
+	}
+	// Require exact bindings, but keep unresolved overrides editable.
+	Draft initial(saved, true);
+	if (!initial.valid) {
+		return {};
+	}
+	return std::make_unique<History>(std::move(initial), field_budget);
+}
+
 bool History::commit(std::uint64_t expected, const std::vector<Operation> &batch) {
 	if (version != expected || version == UINT64_MAX || batch.empty() || !current().conflicts().empty()) {
 		return false;

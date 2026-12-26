@@ -530,6 +530,26 @@ std::optional<Checkpoint> Draft::save() const {
 	return data;
 }
 
+std::optional<Checkpoint> Draft::save_with_floor(StableId floor) const {
+	auto saved = save();
+	if (saved) {
+		saved->high_water = std::max(saved->high_water, floor);
+	}
+	return saved;
+}
+
+bool Draft::fits_field_budget(const Checkpoint &saved, std::size_t remaining) {
+	// Charge every owner, even when duplicated nodes share immutable fields.
+	for (const auto &entry : saved.retained) {
+		const auto charge = entry.second->charge;
+		if (charge > remaining) {
+			return false;
+		}
+		remaining -= charge;
+	}
+	return true;
+}
+
 std::optional<Snapshot> Draft::activation_snapshot() const {
 	if (!ready_for_activation()) {
 		return std::nullopt;

@@ -108,6 +108,8 @@ class Checkpoint {
 
 class Draft {
 	friend class History;
+	std::optional<Checkpoint> save_with_floor(StableId floor) const;
+	static bool fits_field_budget(const Checkpoint &saved, std::size_t remaining);
 	bool replace_fields(const AuthoredFields &group, std::size_t limit);
 	bool carry_fields(const Draft &source, StableId selected, StableId created, std::size_t limit);
 	Checkpoint data;

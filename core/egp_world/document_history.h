@@ -65,6 +65,12 @@ public:
 	History(const History &) = delete;
 	History &operator=(const History &) = delete;
 
+	// Capture the selected draft and all ID reservations, including undone edits.
+	[[nodiscard]] std::optional<Checkpoint> save_authoring() const;
+	// Trusted authoring checkpoints only. Reopen with a fresh owner and empty history.
+	[[nodiscard]] static std::unique_ptr<History> reopen_authoring(const Checkpoint &saved,
+			std::size_t field_budget = Draft::field_budget);
+
 	const Draft &current() const { return *cursor; }
 	std::uint64_t revision() const { return version; }
 	std::size_t undo_count() const { return depth; }
