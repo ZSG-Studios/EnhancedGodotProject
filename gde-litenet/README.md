@@ -16,15 +16,15 @@ Register `res://addons/gde_litenet/bin/gde_litenet.gdextension` with the project
 
 The standalone `src/GodotLiteNet.csproj` remains available as a project reference for C# projects that use the managed API directly. Managed library builds and the default NuGet package cache are under `.egp-data/build/managed/gde-litenet`. The xmake managed lane stages runtime dependencies into the shared isolated install project. The standalone Godot fixture uses its own `.godot` runtime directory. The local upstream checkouts remain available for development and reference.
 
-### Opt in to the LiteEntitySystem reset fix
+### The patched LiteEntitySystem
 
-The reset fix removes destroyed entities from the client and server lookup tables when a session restarts before replica cleanup. Build the reviewed overlay from the pinned LiteEntitySystem 1.3.0 checkout using PowerShell 7.2+, Git, .NET SDK 11.0.101 (including its 11.0.1 reference pack), and the local NuGet archive cache. From the workspace root, with the normal Windows build prerequisites loaded, use a fresh output directory and an isolated Godot project.
+The addon ships `LiteEntitySystem.dll` built from the pinned `LiteEntitySystem` submodule with the patches in `upstream-patches` applied to a copy; the submodule itself stays as pinned, and the analyzer and dependencies still come from the published package. Upstream 1.3.0 keeps some destroyed entities and their ids: a server with players never frees an entity that every player had already received, the first player to join after the last one left orphans the ones still waiting, an entity destroyed with no players keeps its id, and a reset leaves destroyed entities behind with a warning. Keep the upstream Apache-2.0 license and NOTICE with the addon.
 
-The historical CMake reset-overlay selector is retired. The authored reset patch and overlay builder are retained as source algorithms and recovery inputs. Default xmake managed packaging uses the pinned published package. A custom reset DLL override is not implemented in the current portable managed xmake lane; do not claim that passing an old CMake variable selects it.
+The build stops if a patch no longer applies. `upstream-patches/README.md` lists the changes. `tests/entity-removal` checks them against the built addon:
 
-
-
-The recipe verifies its source and package inputs and records the output hash. The retained overlay recipe preserves the `LiteEntitySystem.dll` assembly identity; integration of a custom override into xmake requires its own hash/provenance contract. The default install still uses the published package. The default xmake target does not accept the retired `GDE_LITEENTITYSYSTEM_RESET_DLL` variable. Isolate each configuration's build directory. The two-file source patch and its changes are identified in `packaging/liteentity-reset`. Retain the installed upstream Apache-2.0 license and NOTICE if redistributing a modified build.
+```
+dotnet run --project gde-litenet/tests/entity-removal -p:LiteNetManaged=<addon prefix>/addons/gde_litenet/managed
+```
 
 ## Choose a Godot entry point
 
