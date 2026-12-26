@@ -1,5 +1,7 @@
 #include "cell_lifecycle.h"
 
+#include <algorithm>
+
 namespace egp {
 
 CellLifecycle::CellLifecycle(World &source, const documents::Draft &draft) :
@@ -10,7 +12,24 @@ CellLifecycle::CellLifecycle(World &source, const documents::Draft &draft) :
 	if (!source.epoch() || !draft.spawn(staging)) {
 		return;
 	}
-	for (const Record &record : staging.snapshot()) {
+	initialize(draft, staging.snapshot());
+}
+
+CellLifecycle::CellLifecycle(World &source, const documents::Draft &draft, const Snapshot &live,
+		const std::vector<Cell> &active_cells) :
+		world(source), resume_origin(false) {
+	// The restored World already validates the live forest. Match it against
+	// the complete authored activation plan without spawning a second World.
+	if (const auto records = draft.activation_snapshot()) {
+		initialize(draft, *records);
+		if (!bind_resident(live, active_cells)) {
+			epoch = 0;
+		}
+	}
+}
+
+void CellLifecycle::initialize(const documents::Draft &draft, const Snapshot &records) {
+	for (const Record &record : records) {
 		const auto info = draft.member(record.id);
 		if (!info || info->owner != draft.scene().instance || !info->placed_root ||
 				!membership.emplace(record.id, *info).second) {
@@ -38,6 +57,54 @@ CellLifecycle::CellLifecycle(World &source, const documents::Draft &draft) :
 		}
 	}
 	epoch = world.epoch();
+}
+
+bool CellLifecycle::bind_resident(const Snapshot &live, const std::vector<Cell> &active_cells) {
+	if (!valid() || live.size() != membership.size()) {
+		return false;
+	}
+	for (Cell cell : active_cells) {
+		// A move can leave a resident cell empty.
+		if (cell == Cell{} || groups[cell].live) {
+			return false;
+		}
+		groups[cell].live = true;
+	}
+	if (!fully_resident()) {
+		return false;
+	}
+	// Both inputs are canonical World snapshots. Retain runtime transforms
+	// but refuse any change of entity or parent, including cross-cell edges.
+	for (auto &[cell, group] : groups) {
+		for (auto &row : group.records) {
+			const auto actual = std::lower_bound(live.begin(), live.end(), row.id,
+					[](const Record &record, StableId id) { return record.id < id; });
+			if (actual == live.end() || actual->id != row.id || actual->parent != row.parent) {
+				return false;
+			}
+			row.local = actual->local;
+		}
+	}
+	return true;
+}
+
+bool CellLifecycle::fully_resident() const {
+	if (!valid() || groups.empty()) {
+		return false;
+	}
+	for (const auto &[cell, group] : groups) {
+		if (!group.live || group.pending || group.unloaded) {
+			return false;
+		}
+	}
+	return true;
+}
+
+void CellLifecycle::adopt(CellLifecycle &candidate) noexcept {
+	// Keep this controller's World, epoch and ticket high-water mark.
+	groups.swap(candidate.groups);
+	membership.swap(candidate.membership);
+	resume_origin = false;
 }
 
 bool CellLifecycle::valid() const {
@@ -88,13 +155,14 @@ bool CellLifecycle::activate(Ticket ticket) {
 	if (!group || !available(*group)) {
 		return false;
 	}
-	const bool published = group->unloaded ? world.reload_cell(group->records) : world.spawn_batch(group->records);
+	const bool published = group->records.empty() || (group->unloaded ? world.reload_cell(group->records) : world.spawn_batch(group->records));
 	if (!published) {
 		return false;
 	}
 	group->pending = 0;
 	group->unloaded = false;
 	group->live = true;
+	group->resume_qualified = false;
 	return true;
 }
 
@@ -116,11 +184,12 @@ bool CellLifecycle::deactivate(Cell cell) {
 		return false;
 	}
 	auto &group = groups.at(cell);
-	if (!world.unload_cell(group.records)) {
+	if (!group.records.empty() && !world.unload_cell(group.records)) {
 		return false;
 	}
 	group.live = false;
 	group.unloaded = true;
+	group.resume_qualified = false;
 	return true;
 }
 

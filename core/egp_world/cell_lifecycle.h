@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <vector>
 
 namespace egp {
 
@@ -31,14 +32,27 @@ public:
 	[[nodiscard]] bool deactivate(Cell cell);
 
 private:
+	friend class CellMovePublication;
+	friend class LevelTransition;
+
+	// Only for unpublished controllers over an already restored live forest.
+	CellLifecycle(World &source, const documents::Draft &draft, const Snapshot &live, const std::vector<Cell> &active_cells);
+	void initialize(const documents::Draft &draft, const Snapshot &records);
+	bool bind_resident(const Snapshot &live, const std::vector<Cell> &active_cells);
+	bool fully_resident() const;
+	void adopt(CellLifecycle &candidate) noexcept;
+
 	struct Group {
 		Snapshot records;
 		Ticket pending = 0;
 		bool live = false;
 		bool unloaded = false;
+		// Only LevelTransition can attest an uninterrupted, captured unload.
+		bool resume_qualified = false;
 	};
 
 	World &world;
+	bool resume_origin = true;
 	std::uint64_t epoch = 0;
 	Ticket next = 1;
 	std::map<Cell, Group> groups;

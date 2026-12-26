@@ -1,10 +1,11 @@
 #pragma once
 
 #include "cell_lifecycle.h"
-#include "checkpoint.h"
+#include "cell_resume.h"
 #include "fixed_step.h"
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -24,6 +25,11 @@ public:
 	// Zero rejects admission. One outstanding ticket, scoped to its completed tick.
 	[[nodiscard]] Ticket prepare(const documents::Draft &draft, std::vector<documents::Cell> cells,
 			const ComponentSnapshot &components = {});
+	// Opt-in recovery at a completed barrier. Only an empty coordinator may
+	// prepare a saved level. Use the same cancel/publish protocol as prepare.
+	[[nodiscard]] bool deactivate_for_resume(documents::Cell cell);
+	[[nodiscard]] std::optional<LevelResume> capture_resume() const;
+	[[nodiscard]] Ticket prepare_resume(const LevelResume &saved);
 	[[nodiscard]] bool cancel(Ticket ticket);
 	[[nodiscard]] bool publish(Ticket ticket);
 
@@ -36,13 +42,15 @@ public:
 
 private:
 	struct Level {
-		documents::Instance instance;
+		const documents::Draft pinned;
+		std::map<documents::Cell, LevelResume::Unload> evidence;
 		CheckpointScene scene;
-		CellLifecycle cells; // Destroy before the World it references.
+		std::optional<CellLifecycle> cells; // Destroy before the World it references.
 
 		Level(TypeRegistry &types, const documents::Draft &draft);
 	};
 
+	static std::optional<LevelResume::Groups> resume_groups(const Level &level, const WorldCheckpoint &image);
 	bool at_boundary() const;
 	std::uint64_t active_epoch() const;
 

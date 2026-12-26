@@ -1,0 +1,180 @@
+#include "cell_move.h"
+
+#include <algorithm>
+#include <set>
+#include <utility>
+#include <vector>
+
+namespace egp {
+
+bool CellMoveRequest::operator==(const CellMoveRequest &other) const {
+	return identity == other.identity && operation == other.operation && parent == other.parent &&
+			tail == other.tail && draft_revision == other.draft_revision && entry_revision == other.entry_revision &&
+			!(root < other.root) && !(other.root < root) && owner == other.owner &&
+			source == other.source && destination == other.destination;
+}
+
+// A move changes placement only. Both generations reference the same immutable
+// runtime payload, including live poses, switches and sparse membership.
+struct CellMovePublication::Generation {
+	CellSaveIdentity identity;
+	std::uint64_t number;
+	std::uint64_t tail;
+	documents::Draft draft;
+	std::shared_ptr<const WorldCheckpoint> checkpoint;
+	std::vector<documents::Cell> active_cells;
+	std::vector<TypeDescriptor> types;
+	Image predecessor;
+	std::optional<CellMoveRequest> move;
+};
+
+struct CellMovePublication::Pending {
+	CellMoveTicket ticket;
+	Image successor;
+	std::unique_ptr<CellLifecycle> cells;
+	std::size_t event_count;
+	std::uint64_t tag_revision;
+};
+
+CellMovePublication::CellMovePublication(TypeRegistry &registry, const FixedStep &timer, Image image) :
+		clock(timer), active(std::move(image)), scene(registry) {}
+
+CellMovePublication::~CellMovePublication() = default;
+
+const documents::Draft &CellMovePublication::draft() const {
+	return active->draft;
+}
+
+std::unique_ptr<CellMovePublication> CellMovePublication::create(TypeRegistry &registry, const FixedStep &clock,
+		CellSaveIdentity identity, std::uint64_t generation, std::uint64_t tail, const documents::Draft &draft,
+		const WorldCheckpoint &checkpoint, std::optional<TagPolicy> policy) {
+	if (!identity.save || !identity.world_epoch || !identity.term || !identity.profile || !identity.profile_revision ||
+			!identity.package_lock || !identity.schema || !generation || !registry.frozen() ||
+			checkpoint.records.empty() || !checkpoint.retired_ids.empty()) {
+		return nullptr;
+	}
+	std::set<documents::Cell> cells;
+	for (const auto &record : checkpoint.records) {
+		const auto member = draft.member(record.id);
+		if (!member) {
+			return nullptr;
+		}
+		cells.insert(member->cell);
+	}
+	const auto types = registry.view();
+	auto image = std::make_shared<const Generation>(Generation{ identity, generation, tail, draft,
+			std::make_shared<const WorldCheckpoint>(checkpoint), { cells.begin(), cells.end() },
+			{ types.begin(), types.end() }, {}, {} });
+	return recover(registry, clock, identity, std::move(image), std::move(policy));
+}
+
+std::unique_ptr<CellMovePublication> CellMovePublication::recover(TypeRegistry &registry, const FixedStep &clock,
+		CellSaveIdentity identity, Image image, std::optional<TagPolicy> policy) {
+	if (!image || image->identity != identity || !image->checkpoint || !registry.frozen() ||
+			!std::ranges::equal(registry.view(), image->types) || !clock.valid() ||
+			clock.begun() != clock.completed() || clock.completed() != image->checkpoint->tick ||
+			image->checkpoint->tags.has_value() != policy.has_value()) {
+		return nullptr;
+	}
+	// Only published images are exposed. A successor embeds its receipt and
+	// already includes the move at tail. Recovery must never replay it again.
+	auto result = std::unique_ptr<CellMovePublication>(new CellMovePublication(registry, clock, image));
+	if ((policy && !result->scene.configure_tags(policy->declarations, policy->capacity)) ||
+			!result->scene.restore(*image->checkpoint, clock.completed())) {
+		return nullptr;
+	}
+	result->resident.reset(new CellLifecycle(result->world(), image->draft, image->checkpoint->records, image->active_cells));
+	if (!result->unchanged()) {
+		return nullptr;
+	}
+	return result;
+}
+
+bool CellMovePublication::unchanged() const {
+	return clock.valid() && clock.begun() == clock.completed() && clock.completed() == active->checkpoint->tick &&
+			resident->fully_resident() && scene.capture(clock.completed()) == *active->checkpoint;
+}
+
+std::optional<CellMoveReceipt> CellMovePublication::receipt(const CellMoveRequest &request) const {
+	if (!active->move || *active->move != request) {
+		return {};
+	}
+	return CellMoveReceipt{ request.operation, active->number, active->tail, active->checkpoint->tick };
+}
+
+std::optional<CellMoveTicket> CellMovePublication::prepare(const CellMoveRequest &request, bool destination_ready) {
+	if (!destination_ready || active->move || request.identity != active->identity || !request.operation ||
+			request.parent != active->number || request.tail != active->tail ||
+			request.draft_revision != draft().revision() || request.entry_revision != draft().scene().entry.revision ||
+			!request.owner || draft().id(request.root) != request.owner || !draft().member(request.owner) ||
+			!cells().active(request.source) || !cells().active(request.destination) || !unchanged()) {
+		return {};
+	}
+	if (pending) {
+		if (pending->successor->move == request && pending->event_count == world().events().size() &&
+				pending->tag_revision == (tags() ? tags()->revision() : 0)) {
+			return pending->ticket;
+		}
+		return {};
+	}
+	if (!next || active->number == UINT64_MAX || active->tail == UINT64_MAX) {
+		return {};
+	}
+
+	auto moved = draft();
+	if (!moved.move(request.root, request.source, request.destination) || moved.id(request.root) != request.owner) {
+		return {};
+	}
+	auto candidate = std::unique_ptr<CellLifecycle>(new CellLifecycle(world(), moved, active->checkpoint->records, active->active_cells));
+	if (!candidate->valid()) {
+		return {};
+	}
+	// A placement can have several parentless roots. Refuse an implicit
+	// transfer of any other root, even when every entity ID survives.
+	for (const auto &[id, before] : resident->membership) {
+		const auto after = candidate->member(id);
+		const bool moving = before.placed_root == request.owner;
+		if (!after || before.owner != request.root.scene || after->owner != before.owner ||
+				after->placed_root != before.placed_root || after->order != before.order ||
+				(moving && before.cell != request.source) ||
+				after->cell != (moving ? request.destination : before.cell)) {
+			return {};
+		}
+	}
+	auto successor = std::make_shared<const Generation>(Generation{ active->identity, active->number + 1,
+			active->tail + 1, std::move(moved), active->checkpoint, active->active_cells, active->types, active, request });
+	const CellMoveTicket ticket{ world().epoch(), next };
+	pending = std::make_unique<Pending>(Pending{ ticket, std::move(successor), std::move(candidate),
+			world().events().size(), tags() ? tags()->revision() : 0 });
+	++next;
+	return ticket;
+}
+
+bool CellMovePublication::cancel(CellMoveTicket ticket) {
+	if (!pending || pending->ticket != ticket) {
+		return false;
+	}
+	pending.reset();
+	return true;
+}
+
+std::optional<CellMoveReceipt> CellMovePublication::publish(CellMoveTicket ticket,
+		const CellSaveIdentity &current_writer, bool destination_ready) {
+	if (!pending || pending->ticket != ticket) {
+		return {};
+	}
+	auto staged = std::move(pending);
+	if (!destination_ready || current_writer != active->identity || staged->successor->predecessor != active ||
+			ticket.epoch != world().epoch() || staged->event_count != world().events().size() ||
+			staged->tag_revision != (tags() ? tags()->revision() : 0) || !unchanged()) {
+		return {};
+	}
+	const auto &image = *staged->successor;
+	const CellMoveReceipt result{ image.move->operation, image.number, image.tail, image.checkpoint->tick };
+	// No allocation, callbacks or readers across this coordinator barrier.
+	resident->adopt(*staged->cells);
+	active.swap(staged->successor);
+	return result;
+}
+
+} // namespace egp
