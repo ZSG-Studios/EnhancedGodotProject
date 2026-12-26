@@ -180,7 +180,7 @@ Patches:
 ## dr_libs
 
 - Upstream: https://github.com/mackron/dr_libs
-- Version: mp3-0.7.4 (aec2dd20667f54acfdb66031217df6d240f56c52, 2026)
+- Version: dr_mp3 0.7.5 development snapshot (dfbebc36e7a17a0f9511798c1bd77d96f0e74413, master)
 - License: Public Domain or Unlicense or MIT-0
 
 Files extracted from upstream source:
@@ -229,9 +229,8 @@ Patches:
 - `0019-remove-deprecated-warning-macros.patch` (EGP: removes the never-used `DISABLE_DEPRECATED_WARNING` and `ENABLE_DEPRECATED_WARNING` macros from `common/sys/platform.h`, which disabled MSVC C4996, GCC/clang `-Wdeprecated-declarations` and ICC 1478, see the commit)
 - `0020-preserve-final-newlines.patch` (EGP: preserves final newlines in the retained files)
 
-Use the exact revision above when extracting this subset. The
-`modules/raycast/godot_update_embree.py` updater still selects 4.4.0 and needs the
-new revision before it can reproduce this snapshot.
+The updater at `modules/raycast/godot_update_embree.py` selects the exact
+revision above and applies the retained patches in order.
 
 
 ## etcpak
@@ -334,7 +333,7 @@ for UI.
 ## freetype
 
 - Upstream: https://gitlab.freedesktop.org/freetype/freetype
-- Version: 2.15.0 (37515cf56ba3349656049edbed89ffc6f6466f2d, 2026)
+- Version: 2.15.0 development snapshot (7f8530a61d4619cccd20009ad41bcd578703d71f, master)
 - License: FreeType License (BSD-like)
 
 Files extracted from upstream source:
@@ -349,13 +348,13 @@ Patches:
 
 - `0001-pcf-duplicate-format-test.patch` (EGP: GCC warning set, see the commit)
 - `0002-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)
-- `0003-remove-warning-silencers.patch` (EGP: removes the C4127, C4244 and GCC strict-prototypes/fallthrough/redundant-decls/pedantic silencers: the SDF squared-distance switch is an `#if`, and the dynamic-HarfBuzz `dlsym` result is read through a union, see the commit)
+- `0003-remove-warning-silencers.patch` (EGP: removes the C4127, C4244 and GCC strict-prototypes/fallthrough/redundant-decls/pedantic silencers: the SDF squared-distance switch is an `#if`, and the dynamic-HarfBuzz provider check uses unions to convert the `dlsym` result to a function pointer and the function pointer back for `dladdr`)
 - `0004-explicit-validator-padding.patch` (EGP: removes the C4324 silencers: `FT_ValidatorRec` names its 8 bytes of MSVC x64 tail padding, with compile-time checks that size, alignment and offsets are unchanged on MSVC x64 and GCC x86_64; `gray_TWorker` has no over-aligned member, so its pragma hid nothing, see the commit)
 
 ## gamepadmotionhelpers
 
 - Upstream: https://github.com/JibbSmart/GamepadMotionHelpers
-- Version: git (39b578aacf34c3a1c584d8f7f194adc776f88055, 2023)
+- Version: git (f1a76007ec058122a4bb6f19c816c6c0c7b7f12a, main)
 - License: MIT
 
 Files extracted from upstream source:
@@ -432,13 +431,15 @@ Patches:
 
 ## grisu2
 
-- Upstream: https://github.com/simdjson/simdjson/blob/master/src/to_chars.cpp
+- Upstream: https://github.com/simdjson/simdjson/blob/667d0ed3c77f55cbda2082b034168d69898d1f88/src/to_chars.cpp
 - Version: git (667d0ed3c77f55cbda2082b034168d69898d1f88, 2025)
 - License: Apache and MIT
 
 Files extracted from upstream source:
 
-- The `src/to_chars.cpp` file renamed to `grisu2.h` and slightly modified.
+- Extract `src/to_chars.cpp` as `grisu2.h`, preserving its missing final newline
+  before applying the Godot patch. The final upstream revision containing
+  Grisu2 (`c78380911e56c78e027030ddec67fcc8f0bf25c6`) has the same source blob.
 
 `LICENSE` and `README.md` are Godot files and should be preserved on updates.
 
@@ -450,7 +451,7 @@ Patches:
 ## harfbuzz
 
 - Upstream: https://github.com/harfbuzz/harfbuzz
-- Version: 15.0.0 (35f656a1a2bab548ea7f54a6dd3fba2b09680d14, 2026)
+- Version: 15.2.0 (6cbd05a78cee04c96406203628c89ce052074264, main)
 - License: MIT
 
 Files extracted from upstream source:
@@ -468,10 +469,8 @@ Patches:
 - `0004-truncation-ot-graph.patch` (EGP: real bugs found by MSVC /W4, see the commit)
 - `0005-truncation-cff-aat-api.patch` (EGP: real bugs found by MSVC /W4, see the commit)
 - `0006-msvc-warning-set.patch` (EGP: MSVC /W4 warning set, see the commit)
-- `0007-arabic-fallback-orphan-components.patch` (EGP: real bug found in review, see the commit)
 - `0008-kerx-unattached-mark-offsets.patch` (EGP: real bug found in review, see the commit)
 - `0009-glyph-array-byte-size.patch` (EGP: real bug found in review, see the commit)
-- `0010-saturate-float-positions.patch` (EGP: real bug found in review, see the commit)
 - `0011-math-connector-overlap-unsigned.patch` (EGP: real bug found in review, see the commit)
 - `0012-instancing-16-bit-overflow.patch` (EGP: real bug found in review, see the commit)
 - `0013-graph-split-limit-before-change.patch` (EGP: bug found in review, see the commit)
@@ -550,13 +549,14 @@ Build settings (EGP):
 ## libjpeg-turbo
 
 - Upstream: https://github.com/libjpeg-turbo/libjpeg-turbo
-- Version: 3.1.3 (af9c1c268520a29adf98cad5138dafe612b3d318, 2025)
+- Version: 3.2.3 (a09e1684e478f24a7d37b2413e4e4367b0157541, main)
 - License: BSD-3-Clause and IJG
 
 Files extracted from upstream source:
 
 - `src/*.{c,h}` except for:
-  * `cdjpeg.c cjpeg.c djpeg.c example.c jcdiffct.c jclhuff.c jclossls.c jcstest.c jddiffct.c jdlhuff.c jdlossls.c jlossls.h jpegtran.c rdbmp.c rdcolmap.c rdgif.c rdjpgcom.c rdppm.c rdswitch.c rdtarga.c strtest.c tjbench.c tjcomp.c tjdecomp.c tjtran.c tjunittest.c tjutil.c wrbmp.c wrgif.c wrjpgcom.c wrppm.c wrtarga.c`
+  * `bmpsizetest.c cdjpeg.c cjpeg.c djpeg.c example.c jcdiffct.c jclhuff.c jclossls.c jcstest.c jddiffct.c jdlhuff.c jdlossls.c jlossls.h jpegtran.c rdbmp.c rdcolmap.c rdgif.c rdjpgcom.c rdpng.c rdppm.c rdswitch.c rdtarga.c strtest.c tjbench.c tjcomp.c tjdecomp.c tjtran.c tjunittest.c tjutil.c wrbmp.c wrgif.c wrjpgcom.c wrpng.c wrppm.c wrtarga.c`
+- `simd/{jsimd.h,jsimdconst.h,jsimddct.h}`
 - `LICENSE.md`
 - `README.ijg`
 
@@ -600,7 +600,7 @@ Patches:
 ## libogg
 
 - Upstream: https://github.com/xiph/ogg
-- Version: 1.3.6 (be05b13e98b048f0b5a0f5fa8ce514d56db5f822, 2025)
+- Version: 1.3.6 development snapshot (06a5e0262cdc28aa4ae6797627a783b5010440f0, main)
 - License: BSD-3-Clause
 
 Files extracted from upstream source:
@@ -613,7 +613,7 @@ Files extracted from upstream source:
 ## libpng
 
 - Upstream: https://github.com/pnggroup/libpng
-- Version: 1.6.59 (cd952f49f95bb27154ae77dbb103032d95f6e580, 2026)
+- Version: 1.6.60.git (ee7100989ae8d66b35ba400ee489d9cfb8d72dc2, master)
 - License: libpng/zlib
 
 Files extracted from upstream source:
@@ -631,7 +631,7 @@ Patches:
 ## libtheora
 
 - Upstream: https://github.com/xiph/theora
-- Version: 1.2.0 (8e4808736e9c181b971306cc3f05df9e61354004, 2025)
+- Version: 1.2.0 development snapshot (28fd5ec77f0ad0e07a371cef1047828116f6bd8a, main)
 - License: BSD-3-Clause
 
 Files extracted from upstream source:
@@ -655,7 +655,7 @@ Patches:
 ## libvorbis
 
 - Upstream: https://github.com/xiph/vorbis
-- Version: 1.3.7 (0657aee69dec8508a0011f47f3b69d7538e9d262, 2020)
+- Version: 1.3.7 development snapshot (1b75110b5a2754ba1931d82dd83cb822b266a21d, main)
 - License: BSD-3-Clause
 
 Files extracted from upstream source:
@@ -677,58 +677,65 @@ Patches:
 ## libwebp
 
 - Upstream: https://chromium.googlesource.com/webm/libwebp/
-- Version: 1.6.0 (4fa21912338357f89e4fd51cf2368325b59e9bd9, 2025)
+- Version: 1.6.0 development snapshot, SharpYUV 0.4.2 (7dbad401961690e1803006f638add386ac38e6c4, main)
 - License: BSD-3-Clause
 
 Files extracted from upstream source:
 
-- `src/` and `sharpyuv/` except from `.am`, `.rc` and `.in` files
+- `src/` and `sharpyuv/` except for `.am`, `.rc` and `.in` files. Include
+  `src/utils/bounds_safety.h` and compile `sharpyuv/sharpyuv_avx2.c` when
+  the target enables WebP AVX2.
 - `AUTHORS`, `COPYING`, `PATENTS`
 
 Patches:
 
 - `0001-msvc-node-debug-rename.patch` ([GH-75769](https://github.com/godotengine/godot/pull/75769))
 - `0002-msvc-arm64-fpstrict.patch` ([GH-94655](https://github.com/godotengine/godot/pull/94655))
-- `0003-clang-cl-sse2-sse41-avx2.patch` ([GH-92316](https://github.com/godotengine/godot/pull/92316))
-- `0004-emscripten-cppdefine.patch` ([GH-122412](https://github.com/godotengine/godot/pull/122412))
 - `0005-warning-set.patch` (EGP: GCC warning set, see the commit)
 - `0006-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)
 
 
 ## linuxbsd_headers
 
-See `linuxbsd_headers/README.md`.
+See `linuxbsd_headers/README.md` for the remaining header subsets. Refreshed
+headers use these revisions:
+
+| Subset | Version | Upstream revision |
+| --- | --- | --- |
+| D-Bus | 1.16.99-alpha | `02ed952ed07d1264a94fc4e4a6e7d6186b51ab8b` |
+| fontconfig | 2.19.0 project, 2.18.3 header | `e29313a189b7f87ce49c37ef4b64182abdb8b161` |
+| libudev (systemd) | Git snapshot | `edac1094f1fda563ca173a78371957876b708c35` |
+| xkbcommon | 1.14.0-beta2 | `7968fccc6a5631a5f045d3fb33064f5e67135e91` |
+| xorgproto | 2026.1 | `cf372ed67f95eefd607c5648cbee8bd3f053246c` |
+| Xlib | 1.8.14 | `1b169059efaf9d52f31bf5f25a3f9eece2c2e955` |
+| Xcursor | 1.2.3 | `984085b74e04a47d1f1376744d3da570cbdfb4fb` |
+| Xext | 1.3.7 | `870ee96a104713501a4b4db312f7cbf6f4bba7e3` |
+| Xfixes | 6.0.2 | `993a1d37014fdcd0c89791927219a0daa759e77b` |
+| Xi | 1.8.4 | `579d6ad3315382889d1801b55acbfa77869ab2c4` |
+| Xrandr | 1.5.5 | `4f326b30f780413efdbc06f7baa2e7f7d6b1a87c` |
+| Xrender | 0.9.13 | `7f64a04488203ad2058453f209b7a115f73e5ceb` |
+
+The refreshed subset adds `X11/Xresource.h` for Xutil and
+`xkbcommon/xkbcommon-status.h`. D-Bus uses the x86_64 LP64 values in its
+generated header and retains the Ubuntu AppArmor error constant. Xcursor
+uses the version from upstream `configure.ac`. Fontconfig uses the cache
+constants from upstream Meson metadata.
 
 
 ## manifold
 
 - Upstream: https://github.com/elalish/manifold
-- Version: 3.5.2 (11235e6b8ebea2dbed8aec4285685aafd3d95667, 2026)
+- Version: 4.1.0-alpha.0 (0f6bf5200da9ead9f194d1dd2042d76df1dded94, master)
 - License: Apache 2.0
 
-File extracted from upstream source:
+Files extracted from upstream source:
 
-- `src/` and `include/`, except from `CMakeLists.txt`, `cross_section.h`
-- `AUTHORS`, `LICENSE`
+- `src/` and `include/`, including `cross_section.h` and excluding `CMakeLists.txt`
+- `AUTHORS` and `LICENSE`
 
-Patches:
-
-- `0001-missing-include.patch` ([GH-120018](https://github.com/godotengine/godot/pull/120018))
-- `0002-unused-parameters.patch` (EGP: GCC warning set, see the commit)
-- `0003-warning-set.patch` (EGP: GCC warning set, see the commit)
-- `0004-meshgl64-index-width.patch` (EGP: bug fix, see the commit)
-- `0005-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)
-- `0006-index-range-checks.patch` (EGP: index and ID range checks, see the commit)
-- `0007-property-buffer-size.patch` (EGP: bug fix, see the commit)
-- `0008-compose-total-overflow.patch` (EGP: bug fix, see the commit)
-- `0009-merge-invalid-input.patch` (EGP: bug fix, see the commit)
-- `0010-numprop-zero.patch` (EGP: bug fix, see the commit)
-- `0011-mesh-id-offset.patch` (EGP: bug fix, see the commit)
-- `0012-c-style-casts.patch` (EGP: C-style casts, see the commit)
-- `0013-mesh-id-transform-key.patch` (EGP: bug fix, see the commit)
-- `0014-merge-doc-empty-mesh.patch` (EGP: Merge documentation, see the commit)
-- `0015-merge-doc-no-whole-vertex.patch` (EGP: Merge documentation, see the commit)
-- `0016-msvc-w5d.patch` (EGP: MSVC warning set (W5d), see the commit)
+Apply `0001-egp-manifold.patch` from the engine root to the clean subset.
+It includes the version header derived from upstream `cmake/version.h.in`
+and `CMakeLists.txt`, along with the EGP warning and input-validation fixes.
 
 
 ## mbedtls
@@ -886,7 +893,7 @@ Patches:
 ## msdfgen
 
 - Upstream: https://github.com/Chlumsky/msdfgen
-- Version: 1.13 (1874bcf7d9624ccc85b4bc9a85d78116f690f35b, 2025)
+- Version: 1.13.1 (231498ffac0961fb444197c438363e5364aba200, master)
 - License: MIT
 
 Files extracted from the upstream source:
@@ -907,7 +914,7 @@ Patches:
 ## openxr
 
 - Upstream: https://github.com/KhronosGroup/OpenXR-SDK
-- Version: 1.1.65 (24a1f2b92d212501a2b1b8d30ffd53abf55fcfa8, 2026)
+- Version: 1.1.65 (85a39376e484b31e36e5dc54f956715fd2b10596, main, retained files byte-identical to the prior pin)
 - License: Apache 2.0
 
 Files extracted from upstream source:
@@ -998,28 +1005,25 @@ Patches:
 For 2D in `rvo2_2d` folder
 
 - Upstream: https://github.com/snape/RVO2
-- Version: git (f7c5380235f6c9ac8d19cbf71fc94e2d4758b0a3, 2021)
+- Version: 2.0.3+git (9f741bbed308086f835abc9c3d44c612798a9962, main)
 - License: Apache 2.0
 
 For 3D in `rvo2_3d` folder
 
 - Upstream: https://github.com/snape/RVO2-3D
-- Version: git (bfc048670a4e85066e86a1f923d8ea92e3add3b2, 2021)
+- Version: 1.1.0+git (c824c3ffb3737cda9a3a4b862fec1779ec799911, main)
 - License: Apache 2.0
 
-Files extracted from upstream source:
+Files extracted from each upstream source:
 
-- All `.cpp` and `.h` files in the `src/` folder except for `Export.h` and `RVO.h`
+- `src/*.cc` and `src/*.h`, except `RVO.h`
 - `LICENSE`
 
-Important: Nearly all files have Godot-made changes and renames
-to make the 2D and 3D rvo libraries compatible with each other
-and solve conflicts and also enrich the feature set originally
-proposed by these libraries and better integrate them with Godot.
-
-Patches:
-
-- `0001-agent3d-shadowing.patch` (EGP: GCC warning set, see the commit)
+Rename `.cc` to `.cpp` and suffix the basenames with `2d` or `3d`,
+except `Vector2` and `Vector3`. Omit `Export.h.in`. Apply
+`0001-egp-navigation.patch` from the engine root to the renamed files.
+It adds both `Definitions.h` compatibility headers and preserves
+the EGP navigation ownership, filtering, and stepping behavior.
 
 ## sdl
 
@@ -1161,12 +1165,14 @@ Patches:
 ## vhacd
 
 - Upstream: https://github.com/kmammou/v-hacd
-- Version: git (1a49edf29c69039df15286181f2f27e17ceb9aef, 2020)
+- Version: 4.1 (f900e42361491f525262d4825e758845e4969897, master)
+- Legacy solver: 2.3 (1a49edf29c69039df15286181f2f27e17ceb9aef, 2020)
 - License: BSD-3-Clause
 
 Files extracted from upstream source:
 
-- From `src/VHACD_Lib/`: `inc`, `public` and `src`
+- 4.1: `include/VHACD.h`. Keep the EGP `src/VHACD4.cpp` implementation unit.
+- 2.3: `inc`, `public`, and `src` from `src/VHACD_Lib/` for legacy settings.
 - `LICENSE`
 
 Patches:
@@ -1180,6 +1186,10 @@ Patches:
 - `0007-warning-set.patch` (EGP: GCC warning set; also makes `VHACD_VERIFY` run its call when `NDEBUG` is defined, so the cancel mutex is really initialised and locked; see the commit)
 - `0008-msvc-warning-set.patch` (EGP: MSVC warning set, see the commit)
 - `0009-remove-warning-silencers.patch` (EGP: removes upstream's MSVC `#pragma warning(disable)` lines and `_CRT_SECURE_NO_WARNINGS` defines, and fixes what they hid: an assignment in `MakeConeFace`'s condition, `fopen` in `saveAsObj` (`fopen_s` under MSVC) and an unbounded `sprintf` into the 256-byte log buffer (`snprintf`))
+- `0010-bound-off-header-read.patch` (EGP: bounds the legacy OFF header read)
+- `0011-msvc-warnings-from-build.patch` (EGP: legacy MSVC warning fixes)
+- `0012-vhacd4-compatibility.patch` (EGP: isolates the 4.1 symbols and preserves
+  legacy concavity scaling, with thread-safe hull IDs and degenerate-input handling)
 
 
 ## volk
@@ -1238,7 +1248,7 @@ Patches:
 ## wayland
 
 - Upstream: https://gitlab.freedesktop.org/wayland/wayland
-- Version: 1.24.0 (736d12ac67c20c60dc406dc49bb06be878501f86, 2025)
+- Version: 1.26.90 (f2ecaa61a3a82944ae069de5413104ab7ba2109f, main)
 - License: MIT
 
 Files extracted from upstream source:
@@ -1250,7 +1260,7 @@ Files extracted from upstream source:
 ## wayland-protocols
 
 - Upstream: https://gitlab.freedesktop.org/wayland/wayland-protocols
-- Version: 1.47 (88223018d1b578d0d8869866da66d9608e05f928, 2025)
+- Version: 1.50 (18c75ca1ac8eb1aaa5f9ef0bb0ceaf01bf4fec95, main)
 - License: MIT
 
 Files extracted from upstream source:
@@ -1309,7 +1319,7 @@ Files extracted from upstream source:
 
 The following files are extracted from thirdparty sources:
 
-- `mesa/wayland-drm.xml`: https://gitlab.freedesktop.org/mesa/mesa/-/blob/mesa-25.3.0/src/egl/wayland/wayland-drm/wayland-drm.xml
+- `mesa/wayland-drm.xml`: https://gitlab.freedesktop.org/mesa/mesa/-/blob/31ffcd5c6056fe6c07d7fca86ecef1ba7fc49183/src/egl/wayland/wayland-drm/wayland-drm.xml (byte-identical to the prior pin)
 
 
 ## xatlas

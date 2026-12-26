@@ -373,7 +373,8 @@ License: Expat
 
 Files: thirdparty/libjpeg-turbo/*
 Comment: libjpeg-turbo
-Copyright: 2009-2025, D. R. Commander
+Copyright: 2009-2026, D. R. Commander
+ 2018-2023, Randy
  2015, Viktor Szathmáry.
  1991-2020, Thomas G. Lane, Guido Vollbeding
 License: BSD-3-clause and IJG
@@ -412,6 +413,17 @@ Files: thirdparty/libwebp/*
 Comment: WebP codec
 Copyright: 2010, Google Inc.
 License: BSD-3-clause
+
+Files: thirdparty/linuxbsd_headers/X11/Xresource.h
+Comment: Xlib X resource manager
+Copyright: 1987, 1988, 1998, The Open Group
+ 1987, 1988, Digital Equipment Corporation
+License: X11
+
+Files: thirdparty/linuxbsd_headers/xkbcommon/xkbcommon-status.h
+Comment: libxkbcommon
+Copyright: 2026, Pierre Le Marre
+License: Expat
 
 Files: thirdparty/manifold/*
 Comment: Manifold
@@ -509,7 +521,7 @@ License: BSD-2-clause
 
 Files: thirdparty/msdfgen/*
 Comment: Multi-channel signed distance field generator
-Copyright: 2014-2025, Viktor Chlumsky
+Copyright: 2014-2026, Viktor Chlumsky
 License: Expat
 
 Files: thirdparty/openxr/*
@@ -540,8 +552,8 @@ Copyright: 2009, Mikko Mononen
 License: Zlib
 
 Files: thirdparty/rvo2/*
-Comment: RVO2
-Copyright: 2016, University of North Carolina at Chapel Hill
+Comment: RVO2 and RVO2-3D
+Copyright: 2008, 2016, University of North Carolina at Chapel Hill
 License: Apache-2.0
 
 Files: thirdparty/sdl/*
@@ -586,6 +598,11 @@ Copyright: 2011, Khaled Mamou
  2003-2009, Erwin Coumans
 License: BSD-3-clause
 
+Files: thirdparty/vhacd/include/VHACD.h
+Comment: V-HACD 4.1
+Copyright: 2011, Khaled Mamou
+License: BSD-3-clause
+
 Files: thirdparty/volk/*
 Comment: volk
 Copyright: 2018-2026, Arseny Kapoulkine
@@ -627,7 +644,7 @@ Copyright: 2008-2013, Kristian Høgsberg
  2014, Jonas Ådahl
  2014, Jason Ekstrand
  2014-2015, Collabora, Ltd.
- 2015, Red Hat Inc.
+ 2015, 2021, Red Hat Inc.
 License: Expat
 
 Files: thirdparty/wayland-protocols/mesa/wayland-drm.xml

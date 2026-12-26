@@ -8,7 +8,7 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
-git_tag = "v4.4.0"
+git_revision = "cee974a7c2b7d281c00165ecfc530f3dde4405e6"
 
 include_dirs = [
     "common/tasking",
@@ -87,16 +87,14 @@ license_file = "LICENSE.txt"
 os.chdir(f"{os.path.dirname(__file__)}/../../thirdparty")
 
 dir_name = "embree"
-if os.path.exists(dir_name):
-    shutil.rmtree(dir_name)
 
 # In case something went wrong and embree-tmp stayed on the system.
 if os.path.exists("embree-tmp"):
     shutil.rmtree("embree-tmp")
 
-subprocess.run(["git", "clone", "https://github.com/embree/embree.git", "embree-tmp"])
+subprocess.run(["git", "clone", "--no-checkout", "https://github.com/RenderKit/embree.git", "embree-tmp"], check=True)
 os.chdir("embree-tmp")
-subprocess.run(["git", "checkout", git_tag])
+subprocess.run(["git", "checkout", "--detach", git_revision], check=True)
 
 commit_hash = str(subprocess.check_output(["git", "rev-parse", "HEAD"], universal_newlines=True)).strip()
 
@@ -127,6 +125,8 @@ for config_file in config_files:
 all_files.add(license_file)
 
 dest_dir = os.path.join("..", dir_name)
+if os.path.exists(dest_dir):
+    shutil.rmtree(dest_dir)
 for include_dir in include_dirs:
     headers = glob.iglob(os.path.join(include_dir, "*.h"))
     all_files.update(headers)
