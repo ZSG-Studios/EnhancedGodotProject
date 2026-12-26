@@ -1,0 +1,137 @@
+#pragma once
+
+#include "world.h"
+
+#include <string>
+#include <tuple>
+
+namespace egp::documents {
+
+enum class Doc : std::uint64_t {};
+enum class Instance : std::uint64_t {};
+enum class Placement : std::uint64_t {};
+enum class Object : std::uint64_t {};
+enum class Cell : std::uint64_t {};
+enum class Component : std::uint64_t { transform = 1 };
+enum class Field : std::uint64_t { local = 1 };
+enum class Element : std::uint64_t {};
+
+struct Pin {
+	Doc doc;
+	std::uint64_t revision;
+};
+
+struct Node {
+	Object id;
+	std::optional<Object> parent;
+	Vec3 local;
+	std::string label;
+};
+
+struct Place {
+	Placement id;
+	Pin source;
+	std::optional<Object> parent;
+	Cell cell;
+};
+
+struct Definition {
+	Pin pin;
+	std::vector<Node> nodes;
+	std::vector<Place> placements;
+};
+
+struct Scene {
+	Pin entry;
+	Instance instance;
+	std::vector<Definition> definitions;
+};
+
+struct Key {
+	Instance scene;
+	std::vector<Placement> path;
+	Object object;
+
+	bool operator<(const Key &other) const {
+		return std::tie(scene, path, object) < std::tie(other.scene, other.path, other.object);
+	}
+};
+
+struct Target {
+	Key key;
+	Component component;
+	Field field;
+	std::optional<Element> element;
+
+	bool operator<(const Target &other) const {
+		return std::tie(key, component, field, element) < std::tie(other.key, other.component, other.field, other.element);
+	}
+};
+
+struct Edit {
+	std::uint64_t revision;
+	Target target;
+	std::optional<Vec3> before;
+	std::optional<Vec3> after;
+};
+
+struct Member {
+	Instance owner;
+	StableId placed_root;
+	Cell cell;
+	std::size_t order;
+};
+
+enum class ConflictReason { MissingObject, UnsupportedField };
+
+struct Conflict {
+	Target target;
+	ConflictReason reason;
+};
+
+// An opaque authoring value, never a save of a running simulation.
+class Checkpoint {
+	friend class Draft;
+	Scene scene;
+	std::uint64_t revision = 1;
+	std::map<Target, Vec3> overrides;
+	std::map<Key, StableId> ids;
+	StableId high_water = 0;
+
+	explicit Checkpoint(Scene source);
+};
+
+class Draft {
+	Checkpoint data;
+	Snapshot records;
+	std::map<StableId, Member> members;
+	std::vector<Conflict> unresolved;
+	bool valid = false;
+
+	bool expand();
+	bool commit(Checkpoint next);
+
+public:
+	// Reserve a disjoint range for each additional scene instance in the same World.
+	explicit Draft(Scene source, StableId first_id = 1);
+	explicit Draft(Checkpoint saved);
+
+	const Scene &scene() const { return data.scene; }
+	std::uint64_t revision() const { return data.revision; }
+	std::optional<StableId> id(const Key &key) const;
+	std::optional<Member> member(StableId value) const;
+	std::optional<Vec3> explicit_value(const Target &target) const;
+	const std::vector<Conflict> &conflicts() const { return unresolved; }
+
+	// Missing targets remain editable conflicts. Clear the explicit value to resolve.
+	std::optional<Edit> apply(const Edit &edit);
+	bool rename(Pin pin, Object object, std::string label);
+	bool move(const Key &root, Cell expected, Cell destination);
+	std::optional<Checkpoint> save() const;
+
+	// Single writer at a structural barrier. Neither path retains World handles.
+	bool spawn(World &world) const;
+	bool publish(World &world) const;
+};
+
+} // namespace egp::documents

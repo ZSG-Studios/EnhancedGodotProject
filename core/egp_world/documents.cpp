@@ -1,0 +1,364 @@
+#include "documents.h"
+
+#include <algorithm>
+#include <cstring>
+#include <type_traits>
+#include <utility>
+
+namespace egp::documents {
+namespace {
+
+bool finite_coordinate(double value) {
+	std::uint64_t bits;
+	static_assert(sizeof(bits) == sizeof(value));
+	std::memcpy(&bits, &value, sizeof(bits));
+	constexpr auto exponent = UINT64_C(0x7ff0000000000000);
+	return (bits & exponent) != exponent;
+}
+
+bool finite_position(Vec3 value) {
+	return finite_coordinate(value.x) && finite_coordinate(value.y) && finite_coordinate(value.z);
+}
+
+using Catalog = std::map<Doc, const Definition *>;
+
+// Validate pins before expansion. Multiple placements of the same definition
+// are separate edges, not recursion. The entry scene cannot itself be a prefab.
+bool index_scene(const Scene &scene, Catalog &catalog) {
+	if (scene.instance == Instance{}) {
+		return false;
+	}
+	std::map<Doc, std::size_t> incoming;
+	for (const Definition &def : scene.definitions) {
+		if (def.pin.doc == Doc{} || !def.pin.revision || !catalog.emplace(def.pin.doc, &def).second) {
+			return false;
+		}
+		incoming.emplace(def.pin.doc, 0);
+	}
+	const auto entry = catalog.find(scene.entry.doc);
+	if (entry == catalog.end() || entry->second->pin.revision != scene.entry.revision) {
+		return false;
+	}
+	for (const Definition &def : scene.definitions) {
+		std::set<Object> objects;
+		std::size_t roots = 0;
+		for (const Node &node : def.nodes) {
+			if (node.id == Object{} || !objects.insert(node.id).second || !finite_position(node.local)) {
+				return false;
+			}
+			if (!node.parent) {
+				++roots;
+			}
+		}
+		const bool prefab = def.pin.doc != scene.entry.doc;
+		if (prefab && roots != 1) {
+			return false;
+		}
+		std::set<Placement> placements;
+		for (const Place &place : def.placements) {
+			const auto source = catalog.find(place.source.doc);
+			if (place.id == Placement{} || !placements.insert(place.id).second || place.cell == Cell{} ||
+					(prefab && !place.parent) || (place.parent && !objects.count(*place.parent)) ||
+					place.source.doc == scene.entry.doc || source == catalog.end() ||
+					source->second->pin.revision != place.source.revision) {
+				return false;
+			}
+			++incoming.at(place.source.doc);
+		}
+	}
+
+	std::vector<Doc> ready{ scene.entry.doc };
+	for (std::size_t i = 0; i < ready.size(); ++i) {
+		for (const Place &place : catalog.at(ready[i])->placements) {
+			if (--incoming.at(place.source.doc) == 0) {
+				ready.push_back(place.source.doc);
+			}
+		}
+	}
+	// The catalog is exactly the pinned closure. Disconnected definitions are invalid.
+	return ready.size() == catalog.size();
+}
+
+struct PlacementTask {
+	const Definition *definition;
+	std::vector<Placement> path;
+	std::optional<Key> parent;
+	Cell cell;
+	std::size_t order;
+};
+
+struct Row {
+	std::optional<Key> parent;
+	Vec3 local;
+	Cell cell;
+	std::size_t order;
+};
+
+} // namespace
+
+Checkpoint::Checkpoint(Scene source) : scene(std::move(source)) {}
+
+Draft::Draft(Scene source, StableId first_id) : data(std::move(source)) {
+	if (first_id) {
+		data.high_water = first_id - 1;
+		valid = expand();
+	}
+}
+
+Draft::Draft(Checkpoint saved) : data(std::move(saved)) {
+	valid = expand();
+}
+
+bool Draft::expand() {
+	const Scene &scene = data.scene;
+	Catalog catalog;
+	if (!index_scene(scene, catalog)) {
+		return false;
+	}
+
+	std::map<Key, Row> rows;
+	std::vector<PlacementTask> tasks{ { catalog.at(scene.entry.doc), {}, {}, Cell{ 1 }, 0 } };
+	while (!tasks.empty()) {
+		PlacementTask task = std::move(tasks.back());
+		tasks.pop_back();
+		const Definition &def = *task.definition;
+		std::map<std::optional<Object>, std::size_t> next_order;
+		for (const Node &node : def.nodes) {
+			const Key key{ scene.instance, task.path, node.id };
+			auto parent = task.parent;
+			if (node.parent) {
+				parent = Key{ scene.instance, task.path, *node.parent };
+			}
+			const auto order = !node.parent && !task.path.empty() ? task.order : next_order[node.parent]++;
+			if (!rows.emplace(key, Row{ parent, node.local, task.cell, order }).second) {
+				return false;
+			}
+		}
+		// Within a sibling group authored nodes precede authored placements.
+		for (const Place &place : def.placements) {
+			PlacementTask child{ catalog.at(place.source.doc), task.path, {}, place.cell, next_order[place.parent]++ };
+			if (place.parent) {
+				child.parent = Key{ scene.instance, task.path, *place.parent };
+			}
+			child.path.push_back(place.id);
+			tasks.push_back(std::move(child));
+		}
+	}
+
+	for (const auto &entry : rows) {
+		if (!data.ids.count(entry.first)) {
+			if (data.high_water == UINT64_MAX) {
+				return false;
+			}
+			data.ids.emplace(entry.first, ++data.high_water);
+		}
+	}
+	for (const auto &[target, value] : data.overrides) {
+		auto row = rows.find(target.key);
+		if (row == rows.end()) {
+			unresolved.push_back({ target, ConflictReason::MissingObject });
+		} else if (target.component != Component::transform || target.field != Field::local || target.element) {
+			unresolved.push_back({ target, ConflictReason::UnsupportedField });
+		} else {
+			row->second.local = value;
+		}
+	}
+
+	// Evaluate parents before children without depending on stable ID ordering.
+	// Derived positions are scratch only. World owns actual runtime transforms.
+	std::map<StableId, std::vector<StableId>> children;
+	std::map<StableId, Vec3> positions;
+	std::vector<StableId> ready;
+	for (const auto &[key, row] : rows) {
+		const StableId value = data.ids.at(key);
+		StableId parent = 0;
+		if (row.parent) {
+			const auto found = data.ids.find(*row.parent);
+			if (found == data.ids.end()) {
+				return false;
+			}
+			parent = found->second;
+			children[parent].push_back(value);
+		} else {
+			ready.push_back(value);
+		}
+		positions.emplace(value, row.local);
+		members.emplace(value, Member{ scene.instance, value, row.cell, row.order });
+		records.push_back({ value, parent, row.local });
+	}
+	for (std::size_t i = 0; i < ready.size(); ++i) {
+		const StableId parent = ready[i];
+		const auto group = children.find(parent);
+		if (group == children.end()) {
+			continue;
+		}
+		const Vec3 origin = positions.at(parent);
+		const Member &owner = members.at(parent);
+		for (StableId child : group->second) {
+			Vec3 &p = positions.at(child);
+			p = { origin.x + p.x, origin.y + p.y, origin.z + p.z };
+			if (!finite_position(p)) {
+				return false;
+			}
+			Member &member = members.at(child);
+			member.placed_root = owner.placed_root;
+			member.cell = owner.cell;
+			ready.push_back(child);
+		}
+	}
+	std::sort(records.begin(), records.end(), [](const Record &a, const Record &b) { return a.id < b.id; });
+	return ready.size() == records.size();
+}
+
+bool Draft::commit(Checkpoint next) {
+	if (data.revision == UINT64_MAX) {
+		return false;
+	}
+	++next.revision;
+	Draft staged(std::move(next));
+	if (!staged.valid) {
+		return false;
+	}
+	static_assert(std::is_nothrow_move_assignable_v<Draft>);
+	*this = std::move(staged);
+	return true;
+}
+
+std::optional<StableId> Draft::id(const Key &key) const {
+	const auto found = data.ids.find(key);
+	if (!valid || found == data.ids.end()) {
+		return {};
+	}
+	return found->second;
+}
+
+std::optional<Member> Draft::member(StableId value) const {
+	const auto found = members.find(value);
+	if (!valid || found == members.end()) {
+		return {};
+	}
+	return found->second;
+}
+
+std::optional<Vec3> Draft::explicit_value(const Target &target) const {
+	const auto found = data.overrides.find(target);
+	if (found == data.overrides.end()) {
+		return {};
+	}
+	return found->second;
+}
+
+std::optional<Edit> Draft::apply(const Edit &edit) {
+	if (!valid || edit.revision != revision() || edit.before != explicit_value(edit.target) ||
+			edit.before == edit.after || (edit.after && !finite_position(*edit.after))) {
+		return {};
+	}
+	std::optional<Edit> inverse{ edit };
+	std::swap(inverse->before, inverse->after);
+	auto next = data;
+	if (edit.after) {
+		next.overrides.insert_or_assign(edit.target, *edit.after);
+	} else {
+		next.overrides.erase(edit.target);
+	}
+	if (!commit(std::move(next))) {
+		return {};
+	}
+	inverse->revision = revision();
+	return inverse;
+}
+
+bool Draft::rename(Pin pin, Object object, std::string label) {
+	if (!valid) {
+		return false;
+	}
+	auto next = data;
+	std::map<Doc, std::vector<Doc>> dependents;
+	bool changed = false;
+	for (Definition &def : next.scene.definitions) {
+		if (def.pin.doc == pin.doc && def.pin.revision == pin.revision) {
+			for (Node &node : def.nodes) {
+				if (node.id == object && node.label != label) {
+					node.label = std::move(label);
+					changed = true;
+					break;
+				}
+			}
+		}
+		for (const Place &place : def.placements) {
+			dependents[place.source.doc].push_back(def.pin.doc);
+		}
+	}
+	if (!changed) {
+		return false;
+	}
+
+	// A changed dependency pin changes its containing definition. Advance each
+	// ancestor once, even when several placements share the same prefab.
+	std::set<Doc> affected{ pin.doc };
+	std::vector<Doc> pending{ pin.doc };
+	while (!pending.empty()) {
+		const Doc child = pending.back();
+		pending.pop_back();
+		for (Doc parent : dependents[child]) {
+			if (affected.insert(parent).second) {
+				pending.push_back(parent);
+			}
+		}
+	}
+	for (Definition &def : next.scene.definitions) {
+		if (affected.count(def.pin.doc)) {
+			if (def.pin.revision == UINT64_MAX) {
+				return false;
+			}
+			++def.pin.revision;
+		}
+		for (Place &place : def.placements) {
+			if (affected.count(place.source.doc)) {
+				++place.source.revision;
+			}
+		}
+	}
+	++next.scene.entry.revision;
+	return commit(std::move(next));
+}
+
+bool Draft::move(const Key &root, Cell expected, Cell destination) {
+	const auto value = id(root);
+	if (!value || root.path.size() != 1 || members.at(*value).placed_root != *value ||
+			expected == destination || destination == Cell{} || data.scene.entry.revision == UINT64_MAX) {
+		return false;
+	}
+	auto next = data;
+	for (Definition &def : next.scene.definitions) {
+		if (def.pin.doc != next.scene.entry.doc) {
+			continue;
+		}
+		for (Place &place : def.placements) {
+			if (place.id == root.path.front() && !place.parent && place.cell == expected) {
+				place.cell = destination;
+				++def.pin.revision;
+				++next.scene.entry.revision;
+				return commit(std::move(next));
+			}
+		}
+	}
+	return false;
+}
+
+std::optional<Checkpoint> Draft::save() const {
+	if (!valid) {
+		return {};
+	}
+	return data;
+}
+
+bool Draft::spawn(World &world) const {
+	return valid && unresolved.empty() && world.spawn_batch(records);
+}
+
+bool Draft::publish(World &world) const {
+	return valid && unresolved.empty() && world.restore(records);
+}
+
+} // namespace egp::documents
