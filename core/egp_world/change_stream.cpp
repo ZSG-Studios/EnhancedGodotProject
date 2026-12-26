@@ -57,8 +57,15 @@ PublishStatus ChangeStream::append(const ChangeSet &delta, const StateDelta *sta
 		if (state) {
 			if (!charge(state->components.size(), sizeof(ComponentChange)) ||
 					!charge(state->retired_added.size(), sizeof(StableId)) ||
-					!charge(state->retired_removed.size(), sizeof(StableId))) {
+					!charge(state->retired_removed.size(), sizeof(StableId)) ||
+					!charge(state->tags.size(), sizeof(TagColumnChange))) {
 				return PublishStatus::TooLarge;
+			}
+			for (const auto &column : state->tags) {
+				if (!charge(column.added.size(), sizeof(StableId)) ||
+						!charge(column.removed.size(), sizeof(StableId))) {
+					return PublishStatus::TooLarge;
+				}
 			}
 			for (const auto &change : state->components) {
 				if (!charge(change.type.name.size(), sizeof(char))) {
