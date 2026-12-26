@@ -234,6 +234,7 @@ class PlayerBindingCaseTests(unittest.TestCase):
             "authoring_reference", "authoring_selection", "authoring_availability", "prefab_reselection",
             "authoring_ancestry", "authoring_publication", "resume_publication", "edited_resume",
             "replacement_sibling", "persistent_transfer", "player_travel", "transition_owner", "player_binding",
+            "player_return", "player_chain", "player_action",
         )
 
         def verify(source):
@@ -242,7 +243,7 @@ class PlayerBindingCaseTests(unittest.TestCase):
             calls = re.findall(r'constbool(\w+)=run_suite\("([^"]+)",::run_(\w+)_cases\);', main)
             self.assertEqual([(name, wrapper) for _, name, wrapper in calls], [(name, name) for name in suites])
             tail = "return" + "&&".join(variable for variable, _, _ in calls) + "?EXIT_SUCCESS:EXIT_FAILURE;"
-            self.assertEqual(main.count("return"), 1)
+            self.assertEqual(len(re.findall(r"(?:^|[;{}])return", main)), 1)
             self.assertTrue(main.endswith(tail))
             require_order(body(source, "bool run_suite("),
                           "(passed ? \"PASS\" : \"FAIL\")", "return passed;",

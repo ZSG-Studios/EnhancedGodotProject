@@ -21,6 +21,9 @@ CASES = {
     "player_travel": ("player_role_follows_explicit_mapping",),
     "transition_owner": ("exclusive_completion",),
     "player_binding": ("local_player_handoff",),
+    "player_return": ("round_trip",),
+    "player_chain": ("retained_publisher_chain",),
+    "player_action": ("handoff", "retired_target"),
 }
 
 
@@ -73,13 +76,32 @@ class NativeReferenceDriverTests(unittest.TestCase):
             "player_binding",
         }:
             self.assert_body(source, wrapper, f"return {namespace}::{CASES[suite][0]}();")
-        elif suite == "player_travel":
+        elif suite in {"player_travel", "player_return", "player_chain"}:
             body = graph.NativeWorldGraphTests().function(source, wrapper)
             self.assertRegex(
                 body,
                 rf'^\s*if\s*\(\s*!{namespace}::{CASES[suite][0]}\(\)\s*\)\s*\{{\s*'
                 r'std::cerr\s*<<\s*"[^"]*"\s*;\s*return false;\s*\}\s*return true;\s*$',
             )
+        elif suite == "player_action":
+            includes = re.findall(graph.CPP_INCLUDE, source, re.M)
+            for header in ("player_action_lifetime_cases.h", "player_action_schedule_cases.h"):
+                self.assertEqual(includes.count(header), 1)
+            self.assert_body(source, wrapper, f"""
+                namespace cases = {namespace};
+                const auto run = [](bool (*check)()) {{
+                    try {{
+                        return check();
+                    }} catch (...) {{
+                        return false;
+                    }}
+                }};
+                const bool handoff = run(cases::handoff);
+                const bool retired = run(cases::retired_target);
+                const bool lifetime = run(::run_player_action_lifetime_cases);
+                const bool schedule = run(::run_player_action_schedule_cases);
+                return handoff && retired && lifetime && schedule;
+            """)
         else:
             body = graph.NativeWorldGraphTests().function(source, wrapper)
             names = re.findall(r"\b(\w+)\(\)", body)
@@ -98,10 +120,22 @@ class NativeReferenceDriverTests(unittest.TestCase):
                     "!peer->resolve(ticket) && !peer->resolve(donor->ticket)",
                 ):
                     self.assertIn(" ".join(contracts.tokens(proof)), body)
+            elif suite in {"player_return", "player_chain", "player_action"}:
+                evidence = {
+                    "round_trip": ("!outbound->publish(b)", "!back->publish(c)", "retired(interim)"),
+                    "retained_publisher_chain": ("!peer->publish(tc)", "!last->publish(td)", "!last->resolve(td)"),
+                    "handoff": ("actions.run(player, *receipt, clock, scheduler, jobs) != Result::Changed",
+                                "!back->publish(c)", "actions.run(back, *enable, clock, scheduler, invalid) == Result::Failed"),
+                    "retired_target": ("actions.run(player, *receipt, clock, scheduler, remove) == Result::Rejected",
+                                       "actions.run(player, *receipt, clock, scheduler, remove) == Result::Stale"),
+                }
+                tokens = " ".join(contracts.tokens(case_body))
+                for proof in evidence[case]:
+                    self.assertIn(" ".join(contracts.tokens(proof)), tokens)
             else:
                 self.assertRegex(case_body, r"\bcheck\s*\(", "fixture case must retain an assertion")
 
-    def test_driver_requires_all_thirteen_results_in_order(self):
+    def test_driver_requires_all_sixteen_results_in_order(self):
         self.assert_driver(graph.source(graph.FIXTURES / "references.cpp"))
 
     def test_driver_rejects_stale_order_and_exception_success(self):
@@ -160,25 +194,58 @@ class NativeReferenceDriverTests(unittest.TestCase):
             ("persistent_transfer", "player_travel"),
             ("player_travel", "transition_owner"),
             ("transition_owner", "player_binding"),
+            ("player_binding", "player_return"),
+            ("player_return", "player_chain"),
+            ("player_chain", "player_action"),
         ):
             calls = re.compile(
-                rf'(?m)^([ \t]*const bool \w+ = run_suite\("{previous}", ::run_{previous}_cases\);\n)'
-                rf'([ \t]*const bool (\w+) = run_suite\("{suite}", ::run_{suite}_cases\);\n)'
+                rf'(?m)^(?P<previous_call>[ \t]*const bool (?P<previous_result>\w+) = '
+                rf'run_suite\("{previous}", ::run_{previous}_cases\);\n)'
+                rf'(?P<suite_call>[ \t]*const bool (?P<suite_result>\w+) = '
+                rf'run_suite\("{suite}", ::run_{suite}_cases\);\n)'
             )
             match = calls.search(source)
             self.assertIsNotNone(match, f"{suite} must follow {previous}")
-            omitted_result, count = re.subn(rf"\s*&&\s*{re.escape(match[3])}\b", "", source)
+            binding = match["suite_call"]
+            outcome = re.escape(match["suite_result"])
+            omitted_result, count = re.subn(rf"\s*&&\s*{outcome}\b", "", source)
+            short_circuited = binding.replace("= run_suite(", f"= {match['previous_result']} && run_suite(", 1)
             self.assertEqual(count, 1)
             for defect, changed in (
                 ("omitted include", source.replace(f'#include "{suite}_cases.h"', "", 1)),
-                ("omitted dispatch", source.replace(match[2], "", 1)),
-                ("reordered dispatch", calls.sub(r"\2\1", source, count=1)),
+                ("omitted dispatch", source.replace(binding, "", 1)),
+                ("reordered dispatch", calls.sub(r"\g<suite_call>\g<previous_call>", source, count=1)),
+                ("short-circuited dispatch", source.replace(binding, short_circuited, 1)),
                 ("ignored result", omitted_result),
             ):
                 with self.subTest(suite=suite, defect=defect):
                     self.assertNotEqual(changed, source)
                     with self.assertRaises(AssertionError):
                         self.assert_driver(changed)
+
+    def test_player_action_wrapper_evaluates_and_requires_all_four_cases(self):
+        source = graph.cpp(graph.FIXTURES / "player_action_cases.h")
+        self.assert_case_header("player_action", source)
+        outcome = "return handoff && retired && lifetime && schedule;"
+        operands = ("handoff", "retired", "lifetime", "schedule")
+        mutations = [
+            (outcome, "return " + " && ".join(name for name in operands if name != omitted) + ";")
+            for omitted in operands
+        ]
+        mutations.extend((
+            ("const bool retired = run(cases::retired_target);",
+             "const bool retired = handoff && run(cases::retired_target);"),
+            ("const bool lifetime = run(::run_player_action_lifetime_cases);", ""),
+            ("const bool schedule = run(::run_player_action_schedule_cases);", ""),
+            ("catch (...) {\n\t\t\treturn false;", "catch (...) {\n\t\t\treturn true;"),
+            ('#include "player_action_lifetime_cases.h"', ""),
+            ('#include "player_action_schedule_cases.h"', ""),
+        ))
+        for before, after in mutations:
+            with self.subTest(altered=before, replacement=after):
+                self.assertEqual(source.count(before), 1)
+                with self.assertRaises(AssertionError):
+                    self.assert_case_header("player_action", source.replace(before, after, 1))
 
     def test_resume_publication_wrapper_returns_the_real_case_result(self):
         source = graph.cpp(graph.FIXTURES / "resume_publication_cases.h")

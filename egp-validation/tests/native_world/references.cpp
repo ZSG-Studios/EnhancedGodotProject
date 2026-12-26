@@ -11,6 +11,9 @@
 #include "player_travel_cases.h"
 #include "transition_owner_cases.h"
 #include "player_binding_cases.h"
+#include "player_return_cases.h"
+#include "player_chain_cases.h"
+#include "player_action_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -44,11 +47,15 @@ int main() {
 	const bool player_travel_passed = run_suite("player_travel", ::run_player_travel_cases);
 	const bool transition_owner_passed = run_suite("transition_owner", ::run_transition_owner_cases);
 	const bool player_binding_passed = run_suite("player_binding", ::run_player_binding_cases);
+	const bool player_return_passed = run_suite("player_return", ::run_player_return_cases);
+	const bool player_chain_passed = run_suite("player_chain", ::run_player_chain_cases);
+	const bool player_action_passed = run_suite("player_action", ::run_player_action_cases);
 
 	return reference_passed && selection_passed && availability_passed && reselection_passed
 			&& ancestry_passed && publication_passed && resume_publication_passed && edited_resume_passed
 			&& replacement_sibling_passed && persistent_transfer_passed
 			&& player_travel_passed && transition_owner_passed && player_binding_passed
+			&& player_return_passed && player_chain_passed && player_action_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

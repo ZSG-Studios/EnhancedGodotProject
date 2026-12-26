@@ -566,7 +566,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             "prefab_inspector", "authoring_reference", "authoring_availability", "authoring_selection",
             "authoring_publication", "cell_lifecycle", "level_transition", "cell_resume", "fixed_step",
             "type_registry", "component_store", "component_snapshot", "sparse_tags", "tag_snapshot",
-            "checkpoint", "persistent_transfer", "player_travel", "field_migration", "component_state", "world_runtime",
+            "checkpoint", "persistent_transfer", "player_travel", "player_action",
+            "field_migration", "component_state", "world_runtime",
             "runtime_tag_policy", "lifecycle", "system_graph", "authoring_image", "authoring_record",
             "document_migration",
         )),
@@ -576,7 +577,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             "authoring_publication_cases", "resume_publication_cases", "edited_resume_cases",
             "replacement_sibling_cases", "persistent_transfer_fixture", "persistent_transfer_cases",
             "persistent_link_cases", "transfer_abandon_cases", "player_travel_cases", "transition_owner_cases",
-            "player_binding_cases",
+            "player_binding_cases", "player_return_cases", "player_chain_cases", "player_action_cases",
+            "player_action_lifetime_cases", "player_action_schedule_cases",
             "authoring_epoch_cases", "prefab_inspector_cases",
             "prefab_definition_cases", "scene_role_record_cases", "authoring_image_cases",
             "authoring_snapshot_cases", "document_migration_cases",
@@ -735,13 +737,14 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "documents", "document_history", "scene_operations", "inspector", "prefab_edits",
                 "prefab_inspector", "authoring_reference", "authoring_availability", "authoring_selection",
                 "authoring_publication", "cell_lifecycle", "level_transition", "fixed_step", "type_registry", "component_store",
-                "component_snapshot", "sparse_tags", "tag_snapshot", "checkpoint", "persistent_transfer", "player_travel",
+                "component_snapshot", "sparse_tags", "tag_snapshot", "checkpoint", "persistent_transfer",
+                "player_travel", "player_action",
             ),
             (
                 "authoring_reference", "authoring_selection", "authoring_availability",
                 "prefab_reselection", "authoring_ancestry", "authoring_publication",
                 "resume_publication", "edited_resume", "replacement_sibling", "persistent_transfer",
-                "player_travel", "transition_owner", "player_binding",
+                "player_travel", "transition_owner", "player_binding", "player_return", "player_chain", "player_action",
             ),
             ("world", "scheduler"),
         ),
@@ -1361,6 +1364,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             'path.join(world, "authoring_publication.cpp"),',
             'path.join(world, "persistent_transfer.cpp"),',
             'path.join(world, "player_travel.cpp"),',
+            'path.join(world, "player_action.cpp"),',
             *(f'path.join({group}, "{header}")' for group, header in self.REFERENCES_HEADERS),
             'add_deps("egp-world")',
         ):
@@ -1372,6 +1376,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         driver = self.read(self.driver("references"))
         stale = driver
         for suite, binding in (
+            ("player_return", "player_return_passed"),
+            ("player_chain", "player_chain_passed"),
+            ("player_action", "player_action_passed"),
             ("player_binding", "player_binding_passed"),
             ("player_travel", "player_travel_passed"),
             ("transition_owner", "transition_owner_passed"),
@@ -1391,7 +1398,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             for entry in (call, operand):
                 with self.subTest(entry=entry), self.assertRaises(AssertionError):
                     self.assert_markers("references", driver.replace(entry, "", 1))
-            if suite in {"player_binding", "transition_owner", "persistent_transfer",
+            if suite in {"player_action", "player_binding", "transition_owner", "persistent_transfer",
                          "edited_resume", "authoring_publication"}:
                 with self.subTest(removed_through=suite), self.assertRaises(AssertionError):
                     self.assert_markers("references", stale)
@@ -1431,6 +1438,35 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         self.assertEqual(fixture.count(returned), 1)
         with self.assertRaises(AssertionError):
             self.assert_references_nested_transfer_results(fixture.replace(returned, "return true;", 1))
+
+    def assert_references_player_action_results(self, fixture):
+        for name in ("lifetime", "schedule"):
+            header = f"player_action_{name}_cases.h"
+            self.assertEqual(fixture.count(f'#include "{header}"'), 1)
+            self.assertEqual(fixture.count(f"::run_player_action_{name}_cases"), 1)
+        self.assertRegex(
+            fixture,
+            r"const bool lifetime = run\(::run_player_action_lifetime_cases\);\s*"
+            r"const bool schedule = run\(::run_player_action_schedule_cases\);\s*"
+            r"return handoff && retired && lifetime && schedule;",
+        )
+
+    def test_references_requires_nested_player_action_lifetime_and_schedule(self):
+        fixture = self.read(f"{self.FIXTURES}player_action_cases.h")
+        self.assert_references_player_action_results(fixture)
+        for name in ("lifetime", "schedule"):
+            suite = f"player_action_{name}"
+            header = self.read(f"{self.FIXTURES}{suite}_cases.h")
+            self.assertEqual(re.findall(r"(?m)^inline bool (run_[a-z_]+_cases)\(\)\s*\{", header),
+                             [f"run_{suite}_cases"])
+            for old, replacement in (
+                (f'#include "{suite}_cases.h"', ""),
+                (f"run(::run_{suite}_cases)", "true"),
+                (f" && {name}", ""),
+            ):
+                self.assertEqual(fixture.count(old), 1)
+                with self.subTest(removed=old), self.assertRaises(AssertionError):
+                    self.assert_references_player_action_results(fixture.replace(old, replacement, 1))
 
     def test_tags_and_prefab_reject_unrelated_target_inputs(self):
         for suffix, unrelated in (("tags", "observers"), ("prefab", "authoring_storage")):
@@ -1802,6 +1838,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("references", ("replacement_sibling", "persistent_transfer")),
             ("references", ("player_travel", "transition_owner")),
             ("references", ("transition_owner", "player_binding")),
+            ("references", ("player_binding", "player_return")),
+            ("references", ("player_chain", "player_action")),
         ):
             driver = self.read(self.driver(target))
             if target in self.TABLE_DRIVERS:

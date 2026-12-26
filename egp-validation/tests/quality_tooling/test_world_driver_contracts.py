@@ -52,7 +52,7 @@ SUITES["references"] = (
     "prefab_reselection", "authoring_ancestry", "authoring_publication",
     "resume_publication", "edited_resume",
     "replacement_sibling", "persistent_transfer", "player_travel", "transition_owner",
-    "player_binding",
+    "player_binding", "player_return", "player_chain", "player_action",
 )
 RECORD_SUITES = (
     "authoring_record", "authoring_json_writer", "scene_export",
@@ -65,7 +65,7 @@ REFERENCE_LOCALS = (
     "reference", "selection", "availability", "reselection", "ancestry", "publication",
     "resume_publication", "edited_resume",
     "replacement_sibling", "persistent_transfer", "player_travel", "transition_owner",
-    "player_binding",
+    "player_binding", "player_return", "player_chain", "player_action",
 )
 REFERENCE_PUBLICATION_WRAPPER = """
     const bool publication_passed = egp::native_world_test::authoring_publication_cases::publication_provenance();
@@ -995,6 +995,20 @@ class WorldDriverContractTests(unittest.TestCase):
             """),
             ("transition_owner", "return egp::native_world_test::transition_owner_cases::exclusive_completion();"),
             ("player_binding", "return egp::native_world_test::player_binding_cases::local_player_handoff();"),
+            ("player_return", r"""
+                if (!egp::native_world_test::player_return_cases::round_trip()) {
+                    std::cerr << "native_world player return: barrier, actor or carried state mismatch\n";
+                    return false;
+                }
+                return true;
+            """),
+            ("player_chain", r"""
+                if (!egp::native_world_test::player_chain_cases::retained_publisher_chain()) {
+                    std::cerr << "native_world player chain: retained publisher or barrier mismatch\n";
+                    return false;
+                }
+                return true;
+            """),
         ):
             with self.subTest(suite=name):
                 fixture = graph.cpp(graph.FIXTURES / f"{name}_cases.h")
@@ -1005,6 +1019,75 @@ class WorldDriverContractTests(unittest.TestCase):
                 prefix = fixture.split(signature, 1)[0]
                 with self.assertRaises(AssertionError):
                     self.assert_body(prefix + signature + " { return true; }", wrapper, expected)
+
+    def test_references_action_requires_lifetime_and_schedule_with_local_failure_isolation(self):
+        fixture = graph.cpp(graph.FIXTURES / "player_action_cases.h")
+        wrapper = "run_player_action_cases"
+        expected = """
+            namespace cases = egp::native_world_test::player_action_cases;
+            const auto run = [](bool (*check)()) {
+                try {
+                    return check();
+                } catch (...) {
+                    return false;
+                }
+            };
+            const bool handoff = run(cases::handoff);
+            const bool retired = run(cases::retired_target);
+            const bool lifetime = run(::run_player_action_lifetime_cases);
+            const bool schedule = run(::run_player_action_schedule_cases);
+            return handoff && retired && lifetime && schedule;
+        """
+
+        def require_action(source):
+            includes = re.findall(graph.CPP_INCLUDE, source, re.M)
+            for nested in ("lifetime", "schedule"):
+                self.assertEqual(includes.count(f"player_action_{nested}_cases.h"), 1)
+            self.assert_body(source, wrapper, expected)
+
+        require_action(fixture)
+        for old, new in (
+            ('#include "player_action_lifetime_cases.h"', ""),
+            ('#include "player_action_schedule_cases.h"', ""),
+            ("return check();", "return true;"),
+            ("} catch (...) {\n\t\t\treturn false;", "} catch (...) {\n\t\t\treturn true;"),
+            ("lifetime = run(::run_player_action_lifetime_cases);", "lifetime = retired && run(::run_player_action_lifetime_cases);"),
+            ("schedule = run(::run_player_action_schedule_cases);", "schedule = lifetime && run(::run_player_action_schedule_cases);"),
+            ("return handoff && retired && lifetime && schedule;", "return retired && lifetime && schedule;"),
+            ("return handoff && retired && lifetime && schedule;", "return handoff && lifetime && schedule;"),
+            ("return handoff && retired && lifetime && schedule;", "return handoff && retired && schedule;"),
+            ("return handoff && retired && lifetime && schedule;", "return handoff && retired && lifetime;"),
+        ):
+            with self.subTest(altered=old, replacement=new):
+                self.assertEqual(fixture.count(old), 1)
+                with self.assertRaises(AssertionError):
+                    require_action(fixture.replace(old, new, 1))
+
+        for nested, expected_body, original, ignored in (
+            ("lifetime", """
+                namespace cases = egp::native_world_test::player_action_lifetime_cases;
+                const bool copied = cases::exercise(cases::Scenario::CopiedSuccessor);
+                const bool released = cases::exercise(cases::Scenario::ReleasedPredecessor);
+                const bool elapsed = cases::exercise(cases::Scenario::ElapsedDue);
+                return copied && released && elapsed;
+            """, "return copied && released && elapsed;", "return copied && released;"),
+            ("schedule", """
+                using egp::native_world_test::player_action_schedule_cases::schedule;
+                const bool retry_one = schedule(1, false);
+                const bool retry_two = schedule(2, false);
+                const bool duplicate_one = schedule(1, true);
+                const bool duplicate_two = schedule(2, true);
+                return retry_one && retry_two && duplicate_one && duplicate_two;
+            """, "return retry_one && retry_two && duplicate_one && duplicate_two;",
+             "return retry_one && retry_two && duplicate_one;"),
+        ):
+            with self.subTest(nested=nested):
+                name = f"player_action_{nested}_cases"
+                code = graph.cpp(graph.FIXTURES / f"{name}.h")
+                self.assert_body(code, f"run_{name}", expected_body)
+                self.assertEqual(code.count(original), 1)
+                with self.assertRaisesRegex(AssertionError, "control flow"):
+                    self.assert_body(code.replace(original, ignored, 1), f"run_{name}", expected_body)
 
     def test_player_binding_checks_peer_refusal_before_owner_publication(self):
         fixture = graph.cpp(graph.FIXTURES / "player_binding_cases.h")
@@ -1390,6 +1473,9 @@ class WorldDriverContractTests(unittest.TestCase):
             ("references", 'const bool player_travel_passed = run_suite("player_travel", ::run_player_travel_cases);'),
             ("references", 'const bool transition_owner_passed = run_suite("transition_owner", ::run_transition_owner_cases);'),
             ("references", 'const bool player_binding_passed = run_suite("player_binding", ::run_player_binding_cases);'),
+            ("references", 'const bool player_return_passed = run_suite("player_return", ::run_player_return_cases);'),
+            ("references", 'const bool player_chain_passed = run_suite("player_chain", ::run_player_chain_cases);'),
+            ("references", 'const bool player_action_passed = run_suite("player_action", ::run_player_action_cases);'),
             ("mutations", 'const bool structural_passed = run_suite("structural", ::run_structural_cases);'),
             ("mutations", 'const bool scene_role_deletion_passed = run_suite("scene_role_deletion", ::run_scene_role_deletion_cases);'),
             ("observers", 'const bool read_frame_passed = run_suite("read_frame", ::run_read_frame_cases);'),

@@ -171,11 +171,69 @@ class PlayerBindingTests(unittest.TestCase):
 
     def test_foreign_publisher_and_abandoned_session(self):
         def target_lifetime(source):
-            require_order(body(source, "class PersistentTransfer"), "private:",
-                          "AuthoringPublisher target;", "std::optional<Pending> pending;")
+            transfer = body(source, "class PersistentTransfer")
+            require_order(transfer, "private:", "friend class PlayerTravel;",
+                          "std::shared_ptr<AuthoringPublisher> target;", "std::optional<Pending> pending;")
+            self.assertNotIn("~PersistentTransfer(", transfer)
+            self.assertNotIn("public:", transfer.split("private:", 1)[1])
 
         self.challenge("persistent_transfer.h", target_lifetime,
-                       ("AuthoringPublisher target;", "AuthoringPublisher &target;"))
+                       ("std::shared_ptr<AuthoringPublisher> target;", "AuthoringPublisher &target;"),
+                       ("std::shared_ptr<AuthoringPublisher> target;",
+                        "std::shared_ptr<const AuthoringPublisher> target;"),
+                       ("friend class PlayerTravel;", ""),
+                       ("private:", "public:"))
+
+        def donor_lifetime(source):
+            owner = body(source, "class PlayerTravel")
+            require_order(owner, "private:", "std::shared_ptr<const AuthoringPublisher> retained_donor;",
+                          "const AuthoringPublisher &publisher;", "PersistentTransfer transfer;")
+            self.assertNotIn("~PlayerTravel(", owner)
+            self.assertNotIn("public:", owner.split("private:", 1)[1])
+
+        retained = "std::shared_ptr<const AuthoringPublisher> retained_donor;"
+        borrowed = "const AuthoringPublisher &publisher;"
+        borrowed_members = (
+            f"{borrowed} const History &source; const History &destination; LevelTransition &levels; "
+            "PersistentTransfer transfer;"
+        )
+        self.challenge("player_travel.h", donor_lifetime,
+                       (retained, "std::shared_ptr<AuthoringPublisher> retained_donor;"),
+                       (retained, "std::weak_ptr<const AuthoringPublisher> retained_donor;"),
+                       (retained, ""),
+                       (f"{retained} {borrowed_members}", f"{borrowed_members} {retained}"),
+                       (f"{retained}\n\t{borrowed}", f"{borrowed}\n\t{retained}"),
+                       ("const Ticket donor;", "~PlayerTravel() { retained_donor.reset(); } const Ticket donor;"))
+
+        self.exact(SOURCE, "PlayerTravel::bind_next(", """
+            if (current == donor || current != active->ticket) { return {}; }
+            auto successor = bind(player, *transfer.target, destination, next_destination, levels, current, active->role);
+            if (successor) { successor->retained_donor = transfer.target; }
+            return successor;
+        """, ("current == donor ||", ""),
+            ("current != active->ticket", "current != pending->ticket"),
+            ("*transfer.target, destination", "publisher, destination"),
+            ("if (successor)", "if (true)"),
+            ("successor->retained_donor = transfer.target;", ""),
+            ("successor->retained_donor = transfer.target;", "successor->retained_donor = successor->transfer.target;"))
+
+        def active_target(source):
+            require_order(source, "PersistentTransfer::PersistentTransfer(",
+                          "target(std::make_shared<AuthoringPublisher>(to, coordinator)) {}")
+            require_order(body(source, "PersistentTransfer::prepare("),
+                          "const Ticket ticket = target->prepare(std::move(cells), seeds);",
+                          "if (ticket) { pending.emplace(")
+            require_order(body(source, "PersistentTransfer::cancel("),
+                          "pending.reset();", "return target->cancel(ticket);")
+            require_order(body(source, "PersistentTransfer::publish("),
+                          "pending.reset();", "return target->publish(ticket);")
+
+        self.challenge("persistent_transfer.cpp", active_target,
+                       ("std::make_shared<AuthoringPublisher>(to, coordinator)",
+                        "std::make_shared<AuthoringPublisher>(from, coordinator)"),
+                       ("target->prepare(std::move(cells), seeds)", "levels.prepare(std::move(cells), seeds)"),
+                       ("target->cancel(ticket)", "levels.cancel(ticket)"),
+                       ("target->publish(ticket)", "levels.publish(ticket)"))
 
         def publisher(source):
             self.assertEqual(body(source, "AuthoringPublisher::~AuthoringPublisher()"),
@@ -195,8 +253,8 @@ class PlayerBindingTests(unittest.TestCase):
                        ("&host != &source ||", ""), ("&levels != &destination ||", ""),
                        ("|| !current(active)", ""), ("world->epoch() != ticket ||", ""))
         self.exact("persistent_transfer.cpp", "PersistentTransfer::resolve(",
-                   "return target.resolve(destination, levels, ticket);",
-                   ("target.resolve(destination, levels, ticket)", "publisher.resolve(source, levels, ticket)"))
+                   "return target->resolve(destination, levels, ticket);",
+                   ("target->resolve(destination, levels, ticket)", "publisher.resolve(source, levels, ticket)"))
 
         def ownership(source):
             for method in ("cancel", "publish"):

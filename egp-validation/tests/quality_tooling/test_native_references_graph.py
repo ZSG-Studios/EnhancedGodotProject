@@ -11,7 +11,8 @@ TARGET = "egp-world-references"
 SUITES = (
     "authoring_reference authoring_selection authoring_availability prefab_reselection "
     "authoring_ancestry authoring_publication resume_publication edited_resume "
-    "replacement_sibling persistent_transfer player_travel transition_owner player_binding"
+    "replacement_sibling persistent_transfer player_travel transition_owner player_binding "
+    "player_return player_chain player_action"
 )
 DIRECT_UNITS = (
     "documents document_history scene_operations inspector prefab_edits prefab_inspector "
@@ -26,9 +27,11 @@ SUPPORT_HEADERS = (
 EPOCH_HEADER = "authoring_epoch_cases.h"
 TRANSFER_UNIT = world_graph.WORLD / "persistent_transfer.cpp"
 PLAYER_UNIT = world_graph.WORLD / "player_travel.cpp"
+ACTION_UNIT = world_graph.WORLD / "player_action.cpp"
 TRANSFER_HELPER = world_graph.FIXTURES / "persistent_transfer_fixture.h"
 LINK_HELPER_HEADER = "persistent_link_cases.h"
 ABANDON_HELPER_HEADER = "transfer_abandon_cases.h"
+ACTION_HELPER_HEADERS = ("player_action_lifetime_cases.h", "player_action_schedule_cases.h")
 TRAILING_HEADERS = (
     EPOCH_HEADER, "prefab_inspector_cases.h", "prefab_definition_cases.h",
     "scene_role_record_cases.h", "authoring_image_cases.h", "authoring_snapshot_cases.h",
@@ -52,7 +55,7 @@ class NativeReferencesGraphTests(unittest.TestCase):
         with patch.object(world_graph, "cpp", side_effect=lambda path: code if path == DRIVER else read_cpp(path)):
             self.graph.driver(DRIVER, SUITES)
 
-    def test_driver_requires_thirteen_suites_in_order(self):
+    def test_driver_requires_sixteen_suites_in_order(self):
         driver = world_graph.cpp(DRIVER)
         self.assert_driver_contract(driver)
         wrapper = self.graph.function(driver, "run_suite")
@@ -90,7 +93,7 @@ class NativeReferencesGraphTests(unittest.TestCase):
         )
 
         units = [world_graph.WORLD / f"{unit}.cpp" for unit in DIRECT_UNITS.split()]
-        providers = [*units, TRANSFER_UNIT, PLAYER_UNIT]
+        providers = [*units, TRANSFER_UNIT, PLAYER_UNIT, ACTION_UNIT]
         sources = [*providers, DRIVER]
         headers = [unit.with_suffix(".h") for unit in providers]
         headers.extend(world_graph.WORLD / f"{name}.h" for name in SUPPORT_HEADERS.split())
@@ -99,12 +102,16 @@ class NativeReferencesGraphTests(unittest.TestCase):
         fixture_names.insert(fixture_names.index("persistent_transfer_cases.h"), TRANSFER_HELPER.name)
         transfer_end = fixture_names.index("persistent_transfer_cases.h") + 1
         fixture_names[transfer_end:transfer_end] = [LINK_HELPER_HEADER, ABANDON_HELPER_HEADER]
-        fixtures = [world_graph.FIXTURES / name for name in (*fixture_names, *TRAILING_HEADERS)]
+        fixture_names.extend((*ACTION_HELPER_HEADERS, *TRAILING_HEADERS))
+        fixtures = [world_graph.FIXTURES / name for name in fixture_names]
         headers.extend(fixtures)
         self.assertEqual(self.graph.entries(body, "add_files", sources), sources)
         declared = self.graph.entries(body, "add_headerfiles", headers)
         transfer_index = declared.index(TRANSFER_UNIT.with_suffix(".h"))
-        self.assertEqual(declared[transfer_index + 1], PLAYER_UNIT.with_suffix(".h"))
+        self.assertEqual(
+            declared[transfer_index:transfer_index + 3],
+            [unit.with_suffix(".h") for unit in (TRANSFER_UNIT, PLAYER_UNIT, ACTION_UNIT)],
+        )
         self.assertEqual([path for path in declared if path.is_relative_to(world_graph.FIXTURES)], fixtures)
 
         base = self.graph.targets("", ["egp-world", "egp-world-headless"])["egp-world"]
@@ -112,8 +119,11 @@ class NativeReferencesGraphTests(unittest.TestCase):
         archive = [world_graph.WORLD / name for name in ARCHIVE_UNITS]
         self.assertEqual(self.graph.entries(base, "add_files", archive), archive)
         self.assertTrue(set(sources).isdisjoint(archive))
+        self.assertEqual((len(sources), len(archive), len(declared)), (23, 2, 61))
+        reachable = self.graph.headers(sources + archive)
+        self.assertEqual(len(reachable), 63)
         self.assertEqual(
-            self.graph.headers(sources + archive),
+            reachable,
             set(headers) | {unit.with_suffix(".h") for unit in archive},
         )
 
@@ -126,7 +136,7 @@ class NativeReferencesGraphTests(unittest.TestCase):
     def test_historical_drivers_and_old_graph_rejected(self):
         driver = world_graph.cpp(DRIVER)
         body = self.graph.targets("references", [TARGET])[TARGET]
-        for kept in (4, 6, 8, 9, 10, 11, 12):
+        for kept in (4, 6, 8, 9, 10, 11, 12, 13, 14, 15):
             old_driver = driver
             for suite in SUITES.split()[kept:]:
                 header = f'#include "{suite}_cases.h"\n'
@@ -175,6 +185,7 @@ class NativeReferencesGraphTests(unittest.TestCase):
         for suites in (
             ("replacement_sibling", "persistent_transfer"),
             ("player_travel", "transition_owner", "player_binding"),
+            ("player_binding", "player_return", "player_chain", "player_action"),
         ):
             bindings = [
                 next(line for line in driver.splitlines() if f'run_suite("{suite}",' in line)
@@ -189,6 +200,27 @@ class NativeReferencesGraphTests(unittest.TestCase):
             for first, second in zip(bindings, bindings[1:]):
                 with self.subTest(order=(second, first)), self.assertRaises(AssertionError):
                     self.assert_driver_contract(driver.replace(f"{first}\n{second}", f"{second}\n{first}", 1))
+
+    def test_player_series_manifest_rejects_missing_duplicate_and_reordered_paths(self):
+        body = self.graph.targets("references", [TARGET])[TARGET]
+        player_headers = [f"{name}_cases.h" for name in SUITES.split()[-4:]]
+        groups = (
+            ("world", ("player_travel.cpp", "player_action.cpp")),
+            ("world", ("player_travel.h", "player_action.h")),
+            ("fixtures", (*player_headers, *ACTION_HELPER_HEADERS)),
+        )
+        for directory, names in groups:
+            entries = [f'path.join({directory}, "{name}"),' for name in names]
+            for entry in entries[1:]:
+                self.assertEqual(body.count(entry), 1)
+                for replacement in ("", f"{entry}\n        {entry}"):
+                    with self.subTest(entry=entry, replacement=replacement), self.assertRaises(AssertionError):
+                        self.assert_fragment_contract(body.replace(entry, replacement, 1))
+            for first, second in zip(entries, entries[1:]):
+                adjacent = f"{first}\n        {second}"
+                self.assertIn(adjacent, body)
+                with self.subTest(order=(second, first)), self.assertRaises(AssertionError):
+                    self.assert_fragment_contract(body.replace(adjacent, f"{second}\n        {first}", 1))
 
     def test_missing_resolver_cross_target_and_duplicate_provider_rejected(self):
         body = self.graph.targets("references", [TARGET])[TARGET]

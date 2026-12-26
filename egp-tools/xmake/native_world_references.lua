@@ -34,6 +34,7 @@ target("egp-world-references")
         path.join(world, "checkpoint.cpp"),
         path.join(world, "persistent_transfer.cpp"),
         path.join(world, "player_travel.cpp"),
+        path.join(world, "player_action.cpp"),
         path.join(fixtures, "references.cpp"))
     add_headerfiles(
         path.join(world, "documents.h"),
@@ -58,6 +59,7 @@ target("egp-world-references")
         path.join(world, "checkpoint.h"),
         path.join(world, "persistent_transfer.h"),
         path.join(world, "player_travel.h"),
+        path.join(world, "player_action.h"),
         path.join(world, "field_migration.h"),
         path.join(world, "component_state.h"),
         path.join(world, "world_runtime.h"),
@@ -84,6 +86,11 @@ target("egp-world-references")
         path.join(fixtures, "player_travel_cases.h"),
         path.join(fixtures, "transition_owner_cases.h"),
         path.join(fixtures, "player_binding_cases.h"),
+        path.join(fixtures, "player_return_cases.h"),
+        path.join(fixtures, "player_chain_cases.h"),
+        path.join(fixtures, "player_action_cases.h"),
+        path.join(fixtures, "player_action_lifetime_cases.h"),
+        path.join(fixtures, "player_action_schedule_cases.h"),
         path.join(fixtures, "authoring_epoch_cases.h"),
         path.join(fixtures, "prefab_inspector_cases.h"),
         path.join(fixtures, "prefab_definition_cases.h"),

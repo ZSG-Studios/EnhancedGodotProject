@@ -97,10 +97,10 @@ LATER = (
     ("references", "references",
      "documents document_history scene_operations inspector prefab_edits prefab_inspector authoring_reference "
      "authoring_availability authoring_selection authoring_publication cell_lifecycle level_transition fixed_step type_registry "
-     "component_store component_snapshot checkpoint persistent_transfer player_travel",
+     "component_store component_snapshot checkpoint persistent_transfer player_travel player_action",
      "authoring_reference authoring_selection authoring_availability prefab_reselection "
      "authoring_ancestry authoring_publication resume_publication edited_resume replacement_sibling persistent_transfer "
-     "player_travel transition_owner player_binding"),
+     "player_travel transition_owner player_binding player_return player_chain player_action"),
     ("discard", "authoring_discard", "documents document_history field_migration document_migration inspector",
      "authoring_discard authoring_discard_rejection authoring_discard_panel authoring_budget "
      "scene_role_history scene_role_migration"),
@@ -200,7 +200,9 @@ EXTRA_HEADERS = {
         FIXTURES / "persistent_transfer_fixture.h", FIXTURES / "persistent_transfer_cases.h",
         FIXTURES / "persistent_link_cases.h", FIXTURES / "transfer_abandon_cases.h",
         FIXTURES / "player_travel_cases.h", FIXTURES / "transition_owner_cases.h",
-        FIXTURES / "player_binding_cases.h",
+        FIXTURES / "player_binding_cases.h", FIXTURES / "player_return_cases.h",
+        FIXTURES / "player_chain_cases.h", FIXTURES / "player_action_cases.h",
+        FIXTURES / "player_action_lifetime_cases.h", FIXTURES / "player_action_schedule_cases.h",
         FIXTURES / "authoring_epoch_cases.h",
         FIXTURES / "prefab_inspector_cases.h", FIXTURES / "prefab_definition_cases.h",
         FIXTURES / "scene_role_record_cases.h", FIXTURES / "authoring_image_cases.h",
@@ -635,6 +637,17 @@ class NativeWorldGraphTests(unittest.TestCase):
             r"if\s*\(\s*!\s*egp::native_world_test::editor_cook_cases::run\(\)\s*\)\s*\{[^{}]*return false;",
         )
 
+    def test_references_requires_nested_player_action_results(self):
+        action = cpp(FIXTURES / "player_action_cases.h")
+        includes = re.findall(CPP_INCLUDE, action, re.M)
+        wrapper = self.function(action, "run_player_action_cases")
+        nested = ("lifetime", "schedule")
+        self.assertEqual(re.findall(r"::run_player_action_(\w+)_cases\b", wrapper), list(nested))
+        for name in nested:
+            self.assertEqual(includes.count(f"player_action_{name}_cases.h"), 1)
+            self.assertRegex(wrapper, rf"\bconst bool {name} = run\(::run_player_action_{name}_cases\);")
+        self.assertRegex(wrapper, r"\breturn handoff && retired && lifetime && schedule;\s*$")
+
     def test_runtime_rejects_checkpoint_source_reordering(self):
         row = next(row for row in ACTIVE if row[0] == "runtime")
         name = target_name(row[0])
@@ -677,6 +690,11 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("references", "player_travel_cases.h"),
             ("references", "transition_owner_cases.h"),
             ("references", "player_binding_cases.h"),
+            ("references", "player_return_cases.h"),
+            ("references", "player_chain_cases.h"),
+            ("references", "player_action_cases.h"),
+            ("references", "player_action_lifetime_cases.h"),
+            ("references", "player_action_schedule_cases.h"),
             ("discard", "scene_role_migration_cases.h"),
             ("record", "scene_role_observation.h"),
         )

@@ -162,9 +162,26 @@ class PersistentTransferTests(unittest.TestCase):
         )
 
     def test_stage_and_publish_use_current_donor_and_destination_publisher(self):
+        def check_target_storage(source):
+            require_order(
+                body(source, "class PersistentTransfer"),
+                "private:", "const AuthoringPublisher &publisher;",
+                "std::shared_ptr<AuthoringPublisher> target;", "std::optional<Pending> pending;",
+            )
+
+        self.assert_mutations(
+            HEADER, check_target_storage,
+            ("std::shared_ptr<AuthoringPublisher> target;", "AuthoringPublisher target;"),
+            ("const AuthoringPublisher &publisher;", "AuthoringPublisher publisher;"),
+        )
+
         def check(source):
-            self.assertIn(compact("publisher(owner), source(from), destination(to), levels(coordinator), target(to, coordinator) {}"),
-                          source)
+            allocation = compact("std::make_shared<AuthoringPublisher>(to, coordinator)")
+            self.assertEqual(source.count(allocation), 1)
+            self.assertIn(compact("""
+                publisher(owner), source(from), destination(to), levels(coordinator),
+                target(std::make_shared<AuthoringPublisher>(to, coordinator)) {}
+            """), source)
             require_order(
                 body(source, "PersistentTransfer::Ticket PersistentTransfer::prepare("),
                 "if (pending || !publisher.resolve(source, levels, donor)) { return 0; }",
@@ -174,7 +191,7 @@ class PersistentTransferTests(unittest.TestCase):
                 "auto image = levels.capture();", "ComponentSnapshot seeds;",
                 """if (!image || image->tags || !live_tree(*levels.cells(), image->records, before, root.source) ||
                        !carry(image->components, ids, selection.scalar_types, seeds)) { return 0; }""",
-                "const Ticket ticket = target.prepare(std::move(cells), seeds);",
+                "const Ticket ticket = target->prepare(std::move(cells), seeds);",
                 "if (ticket) { pending.emplace(Pending{ ticket, donor, levels.world()->events().size(), std::move(*image) }); }",
                 "return ticket;",
             )
@@ -187,31 +204,37 @@ class PersistentTransferTests(unittest.TestCase):
                     return false;
                 }
                 pending.reset();
-                return target.publish(ticket);
+                return target->publish(ticket);
             """))
             self.assertEqual(body(source, "bool PersistentTransfer::cancel("), compact("""
                 if (!pending || pending->ticket != ticket) { return false; }
                 pending.reset();
-                return target.cancel(ticket);
+                return target->cancel(ticket);
             """))
             self.assertEqual(body(source, "PersistentTransfer::resolve("),
-                             compact("return target.resolve(destination, levels, ticket);"))
+                             compact("return target->resolve(destination, levels, ticket);"))
 
         self.assert_mutations(
             PRODUCER, check,
-            ("target(to, coordinator)", "target(from, coordinator)"),
+            ("std::make_shared<AuthoringPublisher>(to, coordinator)", "std::make_shared<AuthoringPublisher>(from, coordinator)"),
+            ("target(std::make_shared<AuthoringPublisher>(to, coordinator))", "target(to, coordinator)"),
             ("!publisher.resolve(source, levels, donor)", "!donor"),
             ("const auto &to = destination.current();", "const auto &to = source.current();"),
             ("cells.end(), root.destination.cell)", "cells.end(), root.source.cell)"),
             ("|| image->tags", ""),
             ("|| !live_tree(*levels.cells(), image->records, before, root.source)", ""),
-            ("target.prepare(std::move(cells), seeds)", "target.prepare(std::move(cells), image->components)"),
+            ("target->prepare(std::move(cells), seeds)", "target->prepare(std::move(cells), image->components)"),
+            ("target->prepare(std::move(cells), seeds)", "target.prepare(std::move(cells), seeds)"),
             ("!publisher.resolve(source, levels, pending->donor) ||", ""),
             ("levels.world()->events().size() != pending->events ||", ""),
             ("levels.capture() != pending->checkpoint", "false"),
             ("(void)cancel(ticket);", "pending.reset();"),
-            ("return target.publish(ticket);", "return target.publish(pending->donor);"),
-            ("return target.resolve(destination, levels, ticket);", "return target.resolve(source, levels, ticket);"),
+            ("return target->publish(ticket);", "return target->publish(pending->donor);"),
+            ("return target->publish(ticket);", "return target.publish(ticket);"),
+            ("return target->cancel(ticket);", "return target.cancel(ticket);"),
+            ("return target->cancel(ticket);", "return true;"),
+            ("return target->resolve(destination, levels, ticket);", "return target->resolve(source, levels, ticket);"),
+            ("return target->resolve(destination, levels, ticket);", "return target.resolve(destination, levels, ticket);"),
         )
 
 

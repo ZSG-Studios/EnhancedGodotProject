@@ -12,6 +12,7 @@ SUITES = (
     "prefab_reselection", "authoring_ancestry", "authoring_publication",
     "resume_publication", "edited_resume", "replacement_sibling", "persistent_transfer",
     "player_travel", "transition_owner", "player_binding",
+    "player_return", "player_chain", "player_action",
 )
 DRIVER = graph.FIXTURES / "references.cpp"
 FIXTURE = graph.FIXTURES / "player_binding_cases.h"
@@ -70,15 +71,18 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         self.assertIsNotNone(headers)
         files = re.findall(r'path\.join\((\w+), "([^"]+)"\)', units[1])
         declarations = re.findall(r'path\.join\((\w+), "([^"]+)"\)', headers[1])
-        self.assertEqual(len(files), 22)
-        self.assertEqual(len(set(files)), 22)
-        self.assertEqual(files[-3:], [
+        self.assertEqual(len(files), 23)
+        self.assertEqual(len(set(files)), 23)
+        self.assertEqual(files[-4:], [
             ("world", "persistent_transfer.cpp"), ("world", "player_travel.cpp"),
-            ("fixtures", "references.cpp"),
+            ("world", "player_action.cpp"), ("fixtures", "references.cpp"),
         ])
         for item, previous in (
             (("world", "player_travel.h"), ("world", "persistent_transfer.h")),
             (("fixtures", "player_binding_cases.h"), ("fixtures", "transition_owner_cases.h")),
+            (("fixtures", "player_return_cases.h"), ("fixtures", "player_binding_cases.h")),
+            (("fixtures", "player_chain_cases.h"), ("fixtures", "player_return_cases.h")),
+            (("fixtures", "player_action_cases.h"), ("fixtures", "player_chain_cases.h")),
         ):
             self.assertEqual(declarations.count(item), 1)
             self.assertEqual(declarations.count(previous), 1)
@@ -91,7 +95,7 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         ):
             self.assertTrue((graph.ROOT / path).is_file(), path)
 
-    def test_live_thirteenth_dispatch_and_dependencies(self):
+    def test_live_sixteen_result_dispatch_and_dependencies(self):
         self.assert_driver(graph.source(DRIVER))
         self.assert_fixture(graph.source(FIXTURE))
         self.assert_manifest(graph.source(MANIFEST))
@@ -106,6 +110,9 @@ class PlayerBindingDispatchTest(unittest.TestCase):
             (binding, binding.replace("::run_player_binding_cases", "::run_player_travel_cases")),
             (f"{previous}\n\t{binding}", f"{binding}\n\t{previous}"),
             (" && player_binding_passed", ""),
+            (" && player_binding_passed", " && true"),
+            (" && player_chain_passed", ""),
+            (" && player_action_passed", ""),
             (": EXIT_FAILURE;", ": EXIT_SUCCESS;"),
             ("return passed;", "return true;"),
             ("return false;", "return true;"),
