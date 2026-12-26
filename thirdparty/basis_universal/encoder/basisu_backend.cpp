@@ -1,5 +1,5 @@
 // basisu_backend.cpp
-// Copyright (C) 2019-2024 Binomial LLC. All Rights Reserved.
+// Copyright (C) 2019-2026 Binomial LLC. All Rights Reserved.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -666,7 +666,7 @@ namespace basisu
 			if (m_params.m_debug_images)
 			{
 				image gi_unpacked;
-				gi.unpack(gi_unpacked);
+				gi.unpack(gi_unpacked, false);
 
 				char buf[256];
 #ifdef _WIN32				
@@ -884,9 +884,9 @@ namespace basisu
 											if (p.m_inten5 > cur_inten5)
 												continue;
 
-											int delta_r = iabs(cur_endpoints.m_color5.ch.r - p.m_color5.ch.r);
-											int delta_g = iabs(cur_endpoints.m_color5.ch.g - p.m_color5.ch.g);
-											int delta_b = iabs(cur_endpoints.m_color5.ch.b - p.m_color5.ch.b);
+											int delta_r = iabs(cur_endpoints.m_color5.r - p.m_color5.r);
+											int delta_g = iabs(cur_endpoints.m_color5.g - p.m_color5.g);
+											int delta_b = iabs(cur_endpoints.m_color5.b - p.m_color5.b);
 											int color_delta = delta_r + delta_g + delta_b;
 																						
 											if (color_delta > COLOR_DELTA_THRESH)
@@ -950,9 +950,9 @@ namespace basisu
 											if (p.m_inten5 > cur_inten5)
 												continue;
 
-											int delta_r = iabs(cur_endpoints.m_color5.ch.r - p.m_color5.ch.r);
-											int delta_g = iabs(cur_endpoints.m_color5.ch.g - p.m_color5.ch.g);
-											int delta_b = iabs(cur_endpoints.m_color5.ch.b - p.m_color5.ch.b);
+											int delta_r = iabs(cur_endpoints.m_color5.r - p.m_color5.r);
+											int delta_g = iabs(cur_endpoints.m_color5.g - p.m_color5.g);
+											int delta_b = iabs(cur_endpoints.m_color5.b - p.m_color5.b);
 											int color_delta = delta_r + delta_g + delta_b;
 											
 											if (color_delta > COLOR_DELTA_THRESH)

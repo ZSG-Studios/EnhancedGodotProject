@@ -1,8 +1,8 @@
 diff --git a/thirdparty/basis_universal/encoder/basisu_comp.cpp b/thirdparty/basis_universal/encoder/basisu_comp.cpp
-index 59a2a50900..e9aa20f313 100644
+index 0ca3e770f554252b6c158213f1e75767be7f0bfd..e739ad85c5be4cb1b170665652dbb0c5285b2ab0 100644
 --- a/thirdparty/basis_universal/encoder/basisu_comp.cpp
 +++ b/thirdparty/basis_universal/encoder/basisu_comp.cpp
-@@ -33,7 +33,7 @@
+@@ -34,7 +34,7 @@
  #endif
  
  #if BASISD_SUPPORT_KTX2_ZSTD
@@ -12,15 +12,15 @@ index 59a2a50900..e9aa20f313 100644
  
  // Set to 1 to disable the mipPadding alignment workaround (which only seems to be needed when no key-values are written at all)
 diff --git a/thirdparty/basis_universal/transcoder/basisu_transcoder.cpp b/thirdparty/basis_universal/transcoder/basisu_transcoder.cpp
-index 0f7ca1565f..d7bce42013 100644
+index f4fcc1ccc58728224475ae0a57e9af2fb680e7e4..1cb60ee3dd566778feb572a482c29d48452d8605 100644
 --- a/thirdparty/basis_universal/transcoder/basisu_transcoder.cpp
 +++ b/thirdparty/basis_universal/transcoder/basisu_transcoder.cpp
-@@ -169,7 +169,7 @@
-    // If BASISD_SUPPORT_KTX2_ZSTD is 0, UASTC files compressed with Zstd cannot be loaded.
- 	#if BASISD_SUPPORT_KTX2_ZSTD
- 		// We only use two Zstd API's: ZSTD_decompress() and ZSTD_isError()
--		#include "../zstd/zstd.h"
-+		#include <zstd.h>
- 	#endif
+@@ -175,7 +175,7 @@
+ // If BASISD_SUPPORT_KTX2_ZSTD is 0, data compressed with Zstd cannot be loaded.
+ #if BASISD_SUPPORT_KTX2_ZSTD
+ 	// We only use these Zstd API's: ZSTD_decompress(), ZSTD_isError() and ZSTD_getFrameContentSize()
+-	#include "../zstd/zstd.h"
++	#include <zstd.h>
  #endif
  
+ #if BASISD_SUPPORT_UASTC_HDR

@@ -1,5 +1,5 @@
 diff --git a/thirdparty/basis_universal/encoder/basisu_enc.cpp b/thirdparty/basis_universal/encoder/basisu_enc.cpp
-index d21075f99..c5de48a4d 100644
+index 93bb9977797fc2f93e1db58cca35d148932e90cd..0f1951eda24466933cccc9bc2d2997fdfdce65b5 100644
 --- a/thirdparty/basis_universal/encoder/basisu_enc.cpp
 +++ b/thirdparty/basis_universal/encoder/basisu_enc.cpp
 @@ -18,7 +18,6 @@
@@ -10,12 +10,16 @@ index d21075f99..c5de48a4d 100644
  #include "pvpngreader.h"
  #include "basisu_opencl.h"
  #include "basisu_uastc_hdr_4x4_enc.h"
-@@ -489,40 +488,6 @@ namespace basisu
- 		return load_png(buffer.data(), buffer.size(), img, pFilename);
- 	}
- 
+@@ -767,46 +766,14 @@ namespace basisu
+ 	// With the Wuffs loader, Wuffs' accept/reject is final. Known valid JPEGs it rejects (and so we can't load): 16-bit (Pq=1)
+ 	// quantization tables ("jpeg: unsupported precision"), which libjpeg writes when a quantizer exceeds 255 and jpgd/libjpeg-turbo
+ 	// decode; also truncated files / files missing the EOI marker, and images over 16384 in either dimension.
 -	bool load_jpg(const char *pFilename, image& img)
--	{
++	bool load_jpg(const char *, image&)
+ 	{
+-#if BASISU_USE_WUFFS_LDR_LOADER
+-		return wuffs_load_ldr_file(pFilename, wuffs_ldr_format::cJPEG, img);
+-#else
 -		int width = 0, height = 0, actual_comps = 0;
 -		uint8_t *pImage_data = jpgd::decompress_jpeg_image_from_file(pFilename, &width, &height, &actual_comps, 4, jpgd::jpeg_decoder::cFlagLinearChromaFiltering);
 -		if (!pImage_data)
@@ -26,10 +30,16 @@ index d21075f99..c5de48a4d 100644
 -		free(pImage_data);
 -
 -		return true;
--	}
--
+-#endif
++		return false;
+ 	}
+ 
 -	bool load_jpg(const uint8_t* pBuf, size_t buf_size, image& img)
--	{
++	bool load_jpg(const uint8_t*, size_t, image&)
+ 	{
+-#if BASISU_USE_WUFFS_LDR_LOADER
+-		return wuffs_load_ldr(pBuf, buf_size, wuffs_ldr_format::cJPEG, img, nullptr);
+-#else
 -		if (buf_size > INT_MAX)
 -		{
 -			assert(0);
@@ -46,59 +56,17 @@ index d21075f99..c5de48a4d 100644
 -		free(pImage_data);
 -
 -		return true;
--	}
--
- 	bool load_image(const char* pFilename, image& img)
- 	{
- 		std::string ext(string_get_extension(std::string(pFilename)));
-@@ -538,8 +503,6 @@ namespace basisu
- 			return load_tga(pFilename, img);
- 		if (strcasecmp(pExt, "qoi") == 0)
- 			return load_qoi(pFilename, img);
--		if ( (strcasecmp(pExt, "jpg") == 0) || (strcasecmp(pExt, "jfif") == 0) || (strcasecmp(pExt, "jpeg") == 0) )
--			return load_jpg(pFilename, img);
- 
- 		return false;
+-#endif
++		return false;
  	}
-@@ -655,15 +618,6 @@ namespace basisu
  
- 			break;
- 		}
--		case hdr_image_type::cHITJPGImage:
--		{
--			image ldr_img;
--			if (!load_jpg(static_cast<const uint8_t*>(pMem), mem_size, ldr_img))
--				return false;
--
--			convert_ldr_to_hdr_image(img, ldr_img, ldr_srgb_to_linear, linear_nit_multiplier, ldr_black_bias);
--			break;
--		}
- 		case hdr_image_type::cHITPNGImage:
- 		{
- 			image ldr_img;
-diff --git a/thirdparty/basis_universal/encoder/basisu_enc.h b/thirdparty/basis_universal/encoder/basisu_enc.h
-index 1f59c116c..f3bd46508 100644
---- a/thirdparty/basis_universal/encoder/basisu_enc.h
-+++ b/thirdparty/basis_universal/encoder/basisu_enc.h
-@@ -3773,11 +3773,8 @@ namespace basisu
- 
- 	bool load_qoi(const char* pFilename, image& img);
- 
--	bool load_jpg(const char *pFilename, image& img);
--	bool load_jpg(const uint8_t* pBuf, size_t buf_size, image& img);
--	inline bool load_jpg(const std::string &filename, image &img) { return load_jpg(filename.c_str(), img); }
- 	
--	// Currently loads .PNG, .TGA, or .JPG
-+	// Currently loads .PNG, .TGA, or .QOI (EGP removes the .JPG decoder)
- 	bool load_image(const char* pFilename, image& img);
- 	inline bool load_image(const std::string &filename, image &img) { return load_image(filename.c_str(), img); }
- 
+ 	bool load_image(const char* pFilename, image& img)
 diff --git a/thirdparty/basis_universal/encoder/jpgd.cpp b/thirdparty/basis_universal/encoder/jpgd.cpp
 deleted file mode 100644
-index f375ba201..000000000
+index 9a534b3ee1110496bc64abc915a29029e25849c2..0000000000000000000000000000000000000000
 --- a/thirdparty/basis_universal/encoder/jpgd.cpp
 +++ /dev/null
-@@ -1,3230 +0,0 @@
+@@ -1,3248 +0,0 @@
 -// jpgd.cpp - C++ class for JPEG decompression. Written by Richard Geldreich <richgel99@gmail.com> between 1994-2020.
 -// Supports progressive and baseline sequential JPEG image files, and the most common chroma subsampling factors: Y, H1V1, H2V1, H1V2, and H2V2.
 -// Supports box and linear chroma upsampling.
@@ -108,6 +76,7 @@ index f375ba201..000000000
 -// Public Domain
 -//
 -// License 2:
+-// Copyright (C) 2019-2026 Binomial LLC. All Rights Reserved.
 -// Licensed under the Apache License, Version 2.0 (the "License");
 -// you may not use this file except in compliance with the License.
 -// You may obtain a copy of the License at
@@ -124,6 +93,10 @@ index f375ba201..000000000
 -// v1.04, May. 19, 2012: Code tweaks to fix VS2008 static code analysis warnings
 -// v2.00, March 20, 2020: Fuzzed with zzuf and afl. Fixed several issues, converted most assert()'s to run-time checks. Added chroma upsampling. Removed freq. domain upsampling. gcc/clang warnings.
 -//
+-
+-#if defined(__wasi__)
+-#pragma message("__wasi__ defined in jpgd.cpp: note if a decode error occurs, the app will exit because wasi doesn't support longjmp yet.")
+-#endif
 -
 -#include "jpgd.h"
 -#include <string.h>
@@ -709,7 +682,14 @@ index f375ba201..000000000
 -	{
 -		m_error_code = status;
 -		free_all_blocks();
+-
+-#ifdef __wasi__
+-		// HACK HACK for wasi's lack of longjmp support
+-		fprintf(stderr, "jpeg_decoder::stop_decoding: JPEG decode failed with status: %i\n", (int)status);
+-		exit(EXIT_FAILURE);
+-#else
 -		longjmp(m_jmp_state, status);
+-#endif
 -	}
 -
 -	void* jpeg_decoder::alloc(size_t nSize, bool zero)
@@ -2172,8 +2152,10 @@ index f375ba201..000000000
 -
 -	int jpeg_decoder::decode_next_mcu_row()
 -	{
+-#ifndef __wasi__
 -		if (setjmp(m_jmp_state))
 -			return JPGD_FAILED;
+-#endif
 -
 -		const bool chroma_y_filtering = (m_flags & cFlagLinearChromaFiltering) && ((m_scan_type == JPGD_YH2V2) || (m_scan_type == JPGD_YH1V2)) && (m_image_x_size >= 2) && (m_image_y_size >= 2);
 -		if (chroma_y_filtering)
@@ -3088,8 +3070,10 @@ index f375ba201..000000000
 -
 -	jpeg_decoder::jpeg_decoder(jpeg_decoder_stream* pStream, uint32_t flags)
 -	{
+-#ifndef __wasi__
 -		if (setjmp(m_jmp_state))
 -			return;
+-#endif
 -		decode_init(pStream, flags);
 -	}
 -
@@ -3101,8 +3085,10 @@ index f375ba201..000000000
 -		if (m_error_code)
 -			return JPGD_FAILED;
 -
+-#ifndef __wasi__
 -		if (setjmp(m_jmp_state))
 -			return JPGD_FAILED;
+-#endif
 -
 -		decode_start();
 -
@@ -3331,18 +3317,20 @@ index f375ba201..000000000
 -} // namespace jpgd
 diff --git a/thirdparty/basis_universal/encoder/jpgd.h b/thirdparty/basis_universal/encoder/jpgd.h
 deleted file mode 100644
-index 86a7814ca..000000000
+index bd1ad808c0ba06783997570869c8350f8ec773d8..0000000000000000000000000000000000000000
 --- a/thirdparty/basis_universal/encoder/jpgd.h
 +++ /dev/null
-@@ -1,347 +0,0 @@
+@@ -1,352 +0,0 @@
 -// jpgd.h - C++ class for JPEG decompression.
--// Public domain, Rich Geldreich <richgel99@gmail.com>
+-// Dual licensed: Public domain, Rich Geldreich <richgel99@gmail.com>, or Apache 2.0 (see jpgd.cpp)
 -#ifndef JPEG_DECODER_H
 -#define JPEG_DECODER_H
 -
 -#include <stdlib.h>
 -#include <stdio.h>
+-#ifndef __wasi__
 -#include <setjmp.h>
+-#endif
 -#include <assert.h>
 -#include <stdint.h>
 -
@@ -3528,7 +3516,10 @@ index 86a7814ca..000000000
 -			char m_data[1];
 -		};
 -
+-		// TODO: we can get rid of longjmp entirely
+-#ifndef __wasi__
 -		jmp_buf m_jmp_state;
+-#endif
 -		uint32_t m_flags;
 -		mem_block* m_pMem_blocks;
 -		int m_image_x_size;

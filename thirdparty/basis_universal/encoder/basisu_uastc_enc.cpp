@@ -1,5 +1,5 @@
 // basisu_uastc_enc.cpp
-// Copyright (C) 2019-2024 Binomial LLC. All Rights Reserved.
+// Copyright (C) 2019-2026 Binomial LLC. All Rights Reserved.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 #include "basisu_uastc_enc.h"
-#include "3rdparty/android_astc_decomp.h"
 #include "basisu_gpu_texture.h"
 #include "basisu_bc7enc.h"
 
@@ -69,7 +68,7 @@ namespace basisu
 
 		static uint16_t pack_color(const color_rgba& color, bool scaled, uint32_t bias = 127U)
 		{
-			uint32_t r = color.ch.r, g = color.ch.g, b = color.ch.b;
+			uint32_t r = color.r, g = color.g, b = color.b;
 			if (scaled)
 			{
 				r = (r * 31U + bias) / 255U;
@@ -128,10 +127,10 @@ namespace basisu
 
 		if (result.m_uastc_mode == UASTC_MODE_INDEX_SOLID_COLOR)
 		{
-			uastc_write_bits(buf, block_bit_offset, result.m_solid_color.ch.r, 8, "R");
-			uastc_write_bits(buf, block_bit_offset, result.m_solid_color.ch.g, 8, "G");
-			uastc_write_bits(buf, block_bit_offset, result.m_solid_color.ch.b, 8, "B");
-			uastc_write_bits(buf, block_bit_offset, result.m_solid_color.ch.a, 8, "A");
+			uastc_write_bits(buf, block_bit_offset, result.m_solid_color.r, 8, "R");
+			uastc_write_bits(buf, block_bit_offset, result.m_solid_color.g, 8, "G");
+			uastc_write_bits(buf, block_bit_offset, result.m_solid_color.b, 8, "B");
+			uastc_write_bits(buf, block_bit_offset, result.m_solid_color.a, 8, "A");
 
 			uastc_write_bits(buf, block_bit_offset, etc1_blk.get_diff_bit(), 1, "ETC1D");
 			uastc_write_bits(buf, block_bit_offset, etc1_blk.get_inten_table(0), 3, "ETC1I");
@@ -319,7 +318,15 @@ namespace basisu
 							const uint32_t comp_plane = (total_comps == 2) ? c : ((c == result.m_astc.m_ccs) ? 1 : 0);
 
 							if (comp_plane == plane_index)
-								std::swap(endpoints[c * 2 + 0], endpoints[c * 2 + 1]);
+							{
+								// shut up a useless gcc warning
+								assert((c * 2 + 1) < (int)sizeof(endpoints));
+
+								if ((c * 2 + 1) < (int)sizeof(endpoints))
+								{
+									std::swap(endpoints[c * 2 + 0], endpoints[c * 2 + 1]);
+								}
+							}
 						}
 					}
 					else
@@ -1599,12 +1606,12 @@ namespace basisu
 			{
 				if (mode == 16)
 				{
-					assert(pBlock[i].ch.r == pBlock[i].ch.g);
-					assert(pBlock[i].ch.r == pBlock[i].ch.b);
+					assert(pBlock[i].r == pBlock[i].g);
+					assert(pBlock[i].r == pBlock[i].b);
 				}
 
-				const uint32_t l = pBlock[i].ch.r;
-				const uint32_t a = pBlock[i].ch.a;
+				const uint32_t l = pBlock[i].r;
+				const uint32_t a = pBlock[i].a;
 
 				// Use (l,0,0,a) not (l,l,l,a) so both components are treated equally.
 				temp_block[i].set_noclamp_rgba(l, 0, 0, a);
@@ -1699,19 +1706,19 @@ namespace basisu
 					color_rgba colors[4];
 					for (uint32_t c = 0; c < 4; c++)
 					{
-						colors[0].m_comps[c] = g_astc_unquant[endpoint_range][ccell_results[subset].m_astc_low_endpoint.m_c[(c < 3) ? 0 : 3]].m_unquant;
-						colors[3].m_comps[c] = g_astc_unquant[endpoint_range][ccell_results[subset].m_astc_high_endpoint.m_c[(c < 3) ? 0 : 3]].m_unquant;
+						colors[0][c] = g_astc_unquant[endpoint_range][ccell_results[subset].m_astc_low_endpoint.m_c[(c < 3) ? 0 : 3]].m_unquant;
+						colors[3][c] = g_astc_unquant[endpoint_range][ccell_results[subset].m_astc_high_endpoint.m_c[(c < 3) ? 0 : 3]].m_unquant;
 					}
 
 					for (uint32_t i = 1; i < 4 - 1; i++)
 						for (uint32_t c = 0; c < 4; c++)
-							colors[i].m_comps[c] = (uint8_t)astc_interpolate(colors[0].m_comps[c], colors[3].m_comps[c], g_bc7_weights2[i], false);
+							colors[i][c] = (uint8_t)astc_interpolate(colors[0][c], colors[3][c], g_bc7_weights2[i], false);
 
 					for (uint32_t p = 0; p < ccell_params[subset].m_num_pixels; p++)
 					{
 						color_rgba orig_pix(part_pixels[subset][p]);
-						orig_pix.ch.g = orig_pix.ch.r;
-						orig_pix.ch.b = orig_pix.ch.r;
+						orig_pix.g = orig_pix.r;
+						orig_pix.b = orig_pix.r;
 						total_err += color_distance_la(orig_pix, colors[ccell_result_selectors[subset][p]]);
 					}
 				}
@@ -2423,8 +2430,8 @@ namespace basisu
 		color_rgba temp_block[16];
 		for (uint32_t i = 0; i < 16; i++)
 		{
-			const uint32_t l = ((const color_rgba*)block)[i].ch.r;
-			const uint32_t a = ((const color_rgba*)block)[i].ch.a;
+			const uint32_t l = ((const color_rgba*)block)[i].r;
+			const uint32_t a = ((const color_rgba*)block)[i].a;
 
 			// Use (l,0,0,a) not (l,l,l,a) so both components are treated equally.
 			temp_block[i].set_noclamp_rgba(l, 0, 0, a);
@@ -2477,13 +2484,13 @@ namespace basisu
 		color_rgba colors[16];
 		for (uint32_t c = 0; c < 4; c++)
 		{
-			colors[0].m_comps[c] = g_astc_unquant[endpoint_range][ccell_results.m_astc_low_endpoint.m_c[(c < 3) ? 0 : 3]].m_unquant;
-			colors[15].m_comps[c] = g_astc_unquant[endpoint_range][ccell_results.m_astc_high_endpoint.m_c[(c < 3) ? 0 : 3]].m_unquant;
+			colors[0][c] = g_astc_unquant[endpoint_range][ccell_results.m_astc_low_endpoint.m_c[(c < 3) ? 0 : 3]].m_unquant;
+			colors[15][c] = g_astc_unquant[endpoint_range][ccell_results.m_astc_high_endpoint.m_c[(c < 3) ? 0 : 3]].m_unquant;
 		}
 
 		for (uint32_t i = 1; i < 16 - 1; i++)
 			for (uint32_t c = 0; c < 4; c++)
-				colors[i].m_comps[c] = (uint8_t)astc_interpolate(colors[0].m_comps[c], colors[15].m_comps[c], g_astc_weights4[i], false);
+				colors[i][c] = (uint8_t)astc_interpolate(colors[0][c], colors[15][c], g_astc_weights4[i], false);
 
 		uint64_t total_err = 0;
 		for (uint32_t p = 0; p < 16; p++)
@@ -2508,10 +2515,10 @@ namespace basisu
 		{
 			for (uint32_t x = 0; x < 4; x++)
 			{
-				const int dr = (int)block[y][x].m_comps[0] - (int)decoded_block[y][x].m_comps[0];
-				const int dg = (int)block[y][x].m_comps[1] - (int)decoded_block[y][x].m_comps[1];
-				const int db = (int)block[y][x].m_comps[2] - (int)decoded_block[y][x].m_comps[2];
-				const int da = (int)block[y][x].m_comps[3] - (int)decoded_block[y][x].m_comps[3];
+				const int dr = (int)block[y][x][0] - (int)decoded_block[y][x][0];
+				const int dg = (int)block[y][x][1] - (int)decoded_block[y][x][1];
+				const int db = (int)block[y][x][2] - (int)decoded_block[y][x][2];
+				const int da = (int)block[y][x][3] - (int)decoded_block[y][x][3];
 
 				total_err_r += dr * dr;
 				total_err_g += dg * dg;
@@ -2542,7 +2549,7 @@ namespace basisu
 		color_rgba tblock_bc1[4][4];
 		dxt1_block tbc1_block[8];
 		basist::encode_bc1(tbc1_block, (const uint8_t*)&decoded_uastc_block[0][0], 0);
-		unpack_block(texture_format::cBC1, tbc1_block, &tblock_bc1[0][0]);
+		unpack_block(texture_format::cBC1, tbc1_block, &tblock_bc1[0][0], false);
 
 		color_rgba tblock_hint0_bc1[4][4];
 		color_rgba tblock_hint1_bc1[4][4];
@@ -2578,7 +2585,7 @@ namespace basisu
 		{
 			transcode_uastc_to_bc1_hint1(ublock, (color32 (*)[4]) decoded_uastc_block, &b, false);
 
-			unpack_block(texture_format::cBC1, &b, &tblock_hint1_bc1[0][0]);
+			unpack_block(texture_format::cBC1, &b, &tblock_hint1_bc1[0][0], false);
 		}
 
 		// HINT0
@@ -2590,7 +2597,7 @@ namespace basisu
 		{
 			transcode_uastc_to_bc1_hint0(ublock, &b);
 			
-			unpack_block(texture_format::cBC1, &b, &tblock_hint0_bc1[0][0]);
+			unpack_block(texture_format::cBC1, &b, &tblock_hint0_bc1[0][0], false);
 		}
 
 		// Compute block errors
@@ -2628,10 +2635,10 @@ namespace basisu
 
 	static inline void rgb_to_y_cb_cr(const color_rgba& c, ycbcr& dst)
 	{
-		const int y = c.ch.r * 54 + c.ch.g * 183 + c.ch.b * 19;
+		const int y = c.r * 54 + c.g * 183 + c.b * 19;
 		dst.m_y = y;
-		dst.m_cb = (c.ch.b << 8) - y;
-		dst.m_cr = (c.ch.r << 8) - y;
+		dst.m_cb = (c.b << 8) - y;
+		dst.m_cr = (c.r << 8) - y;
 	}
 
 	static inline uint64_t color_diff(const ycbcr& a, const ycbcr& b)
@@ -2709,7 +2716,7 @@ namespace basisu
 
 		if (best_results.m_uastc_mode == UASTC_MODE_INDEX_SOLID_COLOR)
 		{
-			pack_etc1_block_solid_color(best_etc1_blk, &best_results.m_solid_color.m_comps[0]);
+			pack_etc1_block_solid_color(best_etc1_blk, reinterpret_cast<const uint8_t*>(&best_results.m_solid_color));
 			return;
 		}
 
@@ -2815,17 +2822,17 @@ namespace basisu
 						const etc_coord2 &c = g_etc1_pixel_coords[flip][subset][j];
 						const color_rgba& p = decoded_uastc_block[c.m_y][c.m_x];
 												
-						avg_color[0] += p.ch.r;
-						avg_color[1] += p.ch.g;
-						avg_color[2] += p.ch.b;
+						avg_color[0] += p.r;
+						avg_color[1] += p.g;
+						avg_color[2] += p.b;
 
-						min_r[subset] = basisu::minimum<uint32_t>(min_r[subset], p.ch.r);
-						min_g[subset] = basisu::minimum<uint32_t>(min_g[subset], p.ch.g);
-						min_b[subset] = basisu::minimum<uint32_t>(min_b[subset], p.ch.b);
+						min_r[subset] = basisu::minimum<uint32_t>(min_r[subset], p.r);
+						min_g[subset] = basisu::minimum<uint32_t>(min_g[subset], p.g);
+						min_b[subset] = basisu::minimum<uint32_t>(min_b[subset], p.b);
 
-						max_r[subset] = basisu::maximum<uint32_t>(max_r[subset], p.ch.r);
-						max_g[subset] = basisu::maximum<uint32_t>(max_g[subset], p.ch.g);
-						max_b[subset] = basisu::maximum<uint32_t>(max_b[subset], p.ch.b);
+						max_r[subset] = basisu::maximum<uint32_t>(max_r[subset], p.r);
+						max_g[subset] = basisu::maximum<uint32_t>(max_g[subset], p.g);
+						max_b[subset] = basisu::maximum<uint32_t>(max_b[subset], p.b);
 					} // j
 
 					unbiased_block_colors[subset][0] = (uint8_t)((avg_color[0] * mul + 1020) / (8 * 255));
@@ -2853,14 +2860,14 @@ namespace basisu
 					{
 						const color_rgba base_c(trial_block.get_block_color(subset, true));
 
-						const int pos_r = iabs(max_r[subset] - base_c.ch.r);
-						const int neg_r = iabs(base_c.ch.r - min_r[subset]);
+						const int pos_r = iabs(max_r[subset] - base_c.r);
+						const int neg_r = iabs(base_c.r - min_r[subset]);
 
-						const int pos_g = iabs(max_g[subset] - base_c.ch.g);
-						const int neg_g = iabs(base_c.ch.g - min_g[subset]);
+						const int pos_g = iabs(max_g[subset] - base_c.g);
+						const int neg_g = iabs(base_c.g - min_g[subset]);
 
-						const int pos_b = iabs(max_b[subset] - base_c.ch.b);
-						const int neg_b = iabs(base_c.ch.b - min_b[subset]);
+						const int pos_b = iabs(max_b[subset] - base_c.b);
+						const int neg_b = iabs(base_c.b - min_b[subset]);
 
 						range[subset] = maximum(maximum(pos_r, neg_r, pos_g, neg_g), pos_b, neg_b);
 					}
@@ -3131,13 +3138,13 @@ namespace basisu
 		{
 			for (uint32_t x = 0; x < 4; x++)
 			{
-				if (block[y][x].ch.a < 255)
+				if (block[y][x].a < 255)
 					has_alpha = true;
 
 				if (block[y][x] != first_color)
 					solid_color = false;
 
-				if ((block[y][x].ch.r != block[y][x].ch.g) || (block[y][x].ch.r != block[y][x].ch.b))
+				if ((block[y][x].r != block[y][x].g) || (block[y][x].r != block[y][x].b))
 					is_la = false;
 			}
 		}
@@ -3155,7 +3162,7 @@ namespace basisu
 			etc_block etc1_blk;
 			uint32_t etc1_bias = 0;
 
-			pack_etc1_block_solid_color(etc1_blk, &first_color.m_comps[0]);
+			pack_etc1_block_solid_color(etc1_blk, reinterpret_cast<const uint8_t*>(&first_color));
 
 			eac_a8_block eac_a8_blk;
 			eac_a8_blk.m_table = 0;
@@ -3445,7 +3452,7 @@ namespace basisu
 				encode_bc7_block(&bc7_data, &bc7_results);
 
 				color_rgba decoded_bc7_block[4][4];
-				unpack_block(texture_format::cBC7, &bc7_data, &decoded_bc7_block[0][0]);
+				unpack_block(texture_format::cBC7, &bc7_data, &decoded_bc7_block[0][0], false);
 
 				// Compute BC7 error
 				uint64_t total_bc7_la_err, total_bc7_rgb_err, total_bc7_rgba_err;
@@ -3586,10 +3593,10 @@ namespace basisu
 				{
 					VALIDATE(decoded_astc_block[y][x] == decoded_uastc_block[y][x]);
 					
-					VALIDATE(temp_block_unpacked[y][x].c[0] == decoded_uastc_block[y][x].ch.r);
-					VALIDATE(temp_block_unpacked[y][x].c[1] == decoded_uastc_block[y][x].ch.g);
-					VALIDATE(temp_block_unpacked[y][x].c[2] == decoded_uastc_block[y][x].ch.b);
-					VALIDATE(temp_block_unpacked[y][x].c[3] == decoded_uastc_block[y][x].ch.a);
+					VALIDATE(temp_block_unpacked[y][x].c[0] == decoded_uastc_block[y][x].r);
+					VALIDATE(temp_block_unpacked[y][x].c[1] == decoded_uastc_block[y][x].g);
+					VALIDATE(temp_block_unpacked[y][x].c[2] == decoded_uastc_block[y][x].b);
+					VALIDATE(temp_block_unpacked[y][x].c[3] == decoded_uastc_block[y][x].a);
 				}
 			}
 		}
@@ -3606,7 +3613,7 @@ namespace basisu
 			// Compute ETC2 hints
 			uint8_t decoded_uastc_block_alpha[16];
 			for (uint32_t i = 0; i < 16; i++)
-				decoded_uastc_block_alpha[i] = decoded_uastc_block[i >> 2][i & 3].ch.a;
+				decoded_uastc_block_alpha[i] = decoded_uastc_block[i >> 2][i & 3].a;
 
 			uastc_pack_eac_a8_results eac8_a8_results;
 			memset(&eac8_a8_results, 0, sizeof(eac8_a8_results));
@@ -3699,7 +3706,7 @@ namespace basisu
 		{
 			uint8_t decoded_uastc_block_alpha[16];
 			for (uint32_t i = 0; i < 16; i++)
-				decoded_uastc_block_alpha[i] = decoded_uastc_block[i >> 2][i & 3].ch.a;
+				decoded_uastc_block_alpha[i] = decoded_uastc_block[i >> 2][i & 3].a;
 			uastc_pack_eac_a8_results eac8_a8_results;
 			memset(&eac8_a8_results, 0, sizeof(eac8_a8_results));
 			uastc_pack_eac_a8(eac8_a8_results, decoded_uastc_block_alpha, 16, 0, eac_a8_mul_search_rad, eac_a8_table_mask);
@@ -3808,7 +3815,7 @@ namespace basisu
 	{
 		std::size_t operator()(selector_bitsequence const& s) const noexcept
 		{
-			return hash_hsieh((const uint8_t*)&s, sizeof(s));
+			return basist::hash_hsieh((const uint8_t*)&s, sizeof(s));
 		}
 	};
 				
@@ -3839,10 +3846,10 @@ namespace basisu
 
 			for (uint32_t i = 0; i < 16; i++)
 			{
-				r_stats.update(pPixels[i].ch.r);
-				g_stats.update(pPixels[i].ch.g);
-				b_stats.update(pPixels[i].ch.b);
-				a_stats.update(pPixels[i].ch.a);
+				r_stats.update(pPixels[i].r);
+				g_stats.update(pPixels[i].g);
+				b_stats.update(pPixels[i].b);
+				a_stats.update(pPixels[i].a);
 			}
 
 			const float max_std_dev = basisu::maximum<float>(basisu::maximum<float>(basisu::maximum(r_stats.get_std_dev(), g_stats.get_std_dev()), b_stats.get_std_dev()), a_stats.get_std_dev());
@@ -3870,7 +3877,7 @@ namespace basisu
 			basist::encode_bc7_block(&b7_block, &b7_results);
 
 			color_rgba decoded_b7_blk[4][4];
-			unpack_block(texture_format::cBC7, &b7_block, &decoded_b7_blk[0][0]);
+			unpack_block(texture_format::cBC7, &b7_block, &decoded_b7_blk[0][0], false);
 						
 			uint64_t bc7_err = 0;
 			for (uint32_t i = 0; i < 16; i++)
@@ -3979,7 +3986,7 @@ namespace basisu
 				basist::encode_bc7_block(&trial_b7_block, &trial_b7_results);
 
 				color_rgba decoded_trial_b7_blk[4][4];
-				unpack_block(texture_format::cBC7, &trial_b7_block, &decoded_trial_b7_blk[0][0]);
+				unpack_block(texture_format::cBC7, &trial_b7_block, &decoded_trial_b7_blk[0][0], false);
 
 				uint64_t trial_bc7_err = 0;
 				for (uint32_t i = 0; i < 16; i++)

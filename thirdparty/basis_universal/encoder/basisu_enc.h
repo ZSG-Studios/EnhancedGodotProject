@@ -1,5 +1,5 @@
 // basisu_enc.h
-// Copyright (C) 2019-2024 Binomial LLC. All Rights Reserved.
+// Copyright (C) 2019-2026 Binomial LLC. All Rights Reserved.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -31,9 +31,6 @@
 
 // This module is really just a huge grab bag of classes and helper functions needed by the encoder.
 
-// If BASISU_USE_HIGH_PRECISION_COLOR_DISTANCE is 1, quality in perceptual mode will be slightly greater, but at a large increase in encoding CPU time.
-#define BASISU_USE_HIGH_PRECISION_COLOR_DISTANCE (0)
-
 #if BASISU_SUPPORT_SSE
 // Declared in basisu_kernels_imp.h, but we can't include that here otherwise it would lead to circular type errors.
 extern void update_covar_matrix_16x16_sse41(uint32_t num_vecs, const void* pWeighted_vecs, const void* pOrigin, const uint32_t *pVec_indices, void* pMatrix16x16);
@@ -43,6 +40,7 @@ namespace basisu
 {
 	extern uint8_t g_hamming_dist[256];
 	extern const uint8_t g_debug_font8x8_basic[127 - 32 + 1][8];
+	extern float g_srgb_to_linear_table[256]; // sRGB EOTF->linear light [0,1], 1=~100 nits
 
 	// true if basisu_encoder_init() has been called and returned.
 	extern bool g_library_initialized;
@@ -54,14 +52,10 @@ namespace basisu
 	void basisu_encoder_deinit();
 
 	// basisu_kernels_sse.cpp - will be a no-op and g_cpu_supports_sse41 will always be false unless compiled with BASISU_SUPPORT_SSE=1
-	extern void detect_sse41();
-
-#if BASISU_SUPPORT_SSE
 	extern bool g_cpu_supports_sse41;
-#else
-	const bool g_cpu_supports_sse41 = false;
-#endif
 
+	extern void detect_sse41();
+		
 	void error_vprintf(const char* pFmt, va_list args);
 	void error_printf(const char *pFmt, ...);
 	
@@ -77,7 +71,6 @@ namespace basisu
 	void platform_sleep(uint32_t ms);
 	
 	// Helpers
-		
 	inline uint8_t clamp255(int32_t i)
 	{
 		return (uint8_t)((i & 0xFFFFFF00U) ? (~(i >> 31)) : i);
@@ -110,6 +103,13 @@ namespace basisu
 		return (uint8_t)((v + (v >> 8)) >> 8);
 	}
 
+	inline int fast_roundf_pos_int(float x)
+	{
+		assert(x >= 0.0f);
+		return (int)(x + 0.5f);
+	}
+
+	// basic float to int (float_to_int) with rounding without std::roundf overhead
 	inline int fast_roundf_int(float x)
 	{
 		return (x >= 0.0f) ? (int)(x + 0.5f) : (int)(x - 0.5f);
@@ -119,6 +119,12 @@ namespace basisu
 	{
 		int xi = (int)x;  // Truncate towards zero
 		return ((x < 0.0f) && (x != (float)xi)) ? (xi - 1) : xi;
+	}
+
+	inline uint32_t extract_bits(uint32_t val, uint32_t ofs, uint32_t len)
+	{
+		assert((len) && (len < 32) && ((ofs + len) <= 32));
+		return (val >> ofs) & ((1u << len) - 1u);
 	}
 
 	inline uint64_t read_bits(const uint8_t* pBuf, uint32_t& bit_offset, uint32_t codesize)
@@ -174,6 +180,30 @@ namespace basisu
 	// Closed interval
 	inline int bounds_check_incl(int v, int l, int h) { (void)v; (void)l; (void)h; assert(v >= l && v <= h); return v; }
 	inline uint32_t bounds_check_incl(uint32_t v, uint32_t l, uint32_t h) { (void)v; (void)l; (void)h; assert(v >= l && v <= h); return v; }
+
+	inline bool equal_abs_tol(float a, float b, float rel_tol)
+	{
+		return fabsf(a - b) <= rel_tol;
+	}
+
+	inline bool equal_abs_tol(double a, double b, double rel_tol)
+	{
+		return fabs(a - b) <= rel_tol;
+	}
+
+	inline bool equal_rel_tol(float a, float b, float rel_tol)
+	{
+		const float diff = fabsf(a - b);
+		const float max_abs = basisu::maximum<float>(fabsf(a), fabsf(b));
+		return diff <= (rel_tol * basisu::maximum(1.0f, max_abs)); // near 0 use abs tol
+	}
+
+	inline bool equal_rel_tol(double a, double b, double rel_tol)
+	{
+		const double diff = fabs(a - b);
+		const double max_abs = basisu::maximum<double>(fabs(a), fabs(b));
+		return diff <= (rel_tol * basisu::maximum<double>(1.0f, max_abs)); // near 0 use abs tol
+	}
 
 	inline uint32_t clz(uint32_t x)
 	{
@@ -235,29 +265,7 @@ namespace basisu
 		 seed = seed ^ (seed >> 15);
 		 return seed;
 	}
-
-	uint32_t hash_hsieh(const uint8_t* pBuf, size_t len);
-
-	template <typename Key>
-	struct bit_hasher
-	{
-		inline std::size_t operator()(const Key& k) const
-		{
-			return hash_hsieh(reinterpret_cast<const uint8_t *>(&k), sizeof(k));
-		}
-	};
-
-	struct string_hasher
-	{
-		inline std::size_t operator()(const std::string& k) const
-		{
-			size_t l = k.size();
-			if (!l)
-				return 0;
-			return hash_hsieh(reinterpret_cast<const uint8_t*>(k.c_str()), l);
-		}
-	};
-
+	
 	class running_stat
 	{
 	public:
@@ -463,8 +471,10 @@ namespace basisu
 		friend inline vec operator/(const vec &lhs, const vec &rhs) { vec res; for (uint32_t i = 0; i < N; i++) res.m_v[i] = lhs.m_v[i] / rhs.m_v[i]; return res; }
 		
 		static inline T dot_product(const vec &lhs, const vec &rhs) { T res = lhs.m_v[0] * rhs.m_v[0]; for (uint32_t i = 1; i < N; i++) res += lhs.m_v[i] * rhs.m_v[i]; return res; }
+		static inline T dot_product3(const vec& lhs, const vec& rhs) { T res = lhs.m_v[0] * rhs.m_v[0]; for (uint32_t i = 1; i < minimum<uint32_t>(3u, N); i++) res += lhs.m_v[i] * rhs.m_v[i]; return res; }
 
 		inline T dot(const vec &rhs) const { return dot_product(*this, rhs); }
+		inline T dot3(const vec& rhs) const { return dot_product3(*this, rhs); }
 
 		inline T norm() const { return dot_product(*this, *this); }
 		inline T length() const { return sqrt(norm()); }
@@ -507,6 +517,14 @@ namespace basisu
 			vec res;
 			for (uint32_t i = 0; i < N; i++)
 				res[i] = maximum(a[i], b[i]);
+			return res;
+		}
+
+		static vec component_sqrt(const vec& a)
+		{
+			vec res;
+			for (uint32_t i = 0; i < N; i++)
+				res[i] = sqrt(a[i]);
 			return res;
 		}
 
@@ -839,18 +857,10 @@ namespace basisu
 	class color_rgba_i16
 	{
 	public:
-		union
-		{
-			int16_t m_comps[4];
-
-			struct
-			{
-				int16_t r;
-				int16_t g;
-				int16_t b;
-				int16_t a;
-			} ch;
-		};
+		int16_t r;
+		int16_t g;
+		int16_t b;
+		int16_t a;
 
 		inline color_rgba_i16()
 		{
@@ -864,31 +874,23 @@ namespace basisu
 
 		inline color_rgba_i16 &set(int sr, int sg, int sb, int sa)
 		{
-			m_comps[0] = (int16_t)clamp<int>(sr, INT16_MIN, INT16_MAX);
-			m_comps[1] = (int16_t)clamp<int>(sg, INT16_MIN, INT16_MAX);
-			m_comps[2] = (int16_t)clamp<int>(sb, INT16_MIN, INT16_MAX);
-			m_comps[3] = (int16_t)clamp<int>(sa, INT16_MIN, INT16_MAX);
+			r = (int16_t)clamp<int>(sr, INT16_MIN, INT16_MAX);
+			g = (int16_t)clamp<int>(sg, INT16_MIN, INT16_MAX);
+			b = (int16_t)clamp<int>(sb, INT16_MIN, INT16_MAX);
+			a = (int16_t)clamp<int>(sa, INT16_MIN, INT16_MAX);
 			return *this;
 		}
 	};
-	static_assert(sizeof(color_rgba_i16) == 8, "sizeof(color_rgba_i16) != 8");
-	static_assert(sizeof(color_rgba_i16::ch) == sizeof(color_rgba_i16::m_comps), "color_rgba_i16 channels must alias m_comps[4]");
 				
+	static_assert(sizeof(color_rgba_i16) == 8, "Expected four packed 16-bit channels");
+
 	class color_rgba
 	{
 	public:
-		union
-		{
-			uint8_t m_comps[4];
-
-			struct
-			{
-				uint8_t r;
-				uint8_t g;
-				uint8_t b;
-				uint8_t a;
-			} ch;
-		};
+		uint8_t r;
+		uint8_t g;
+		uint8_t b;
+		uint8_t a;
 
 		inline color_rgba()
 		{
@@ -898,16 +900,19 @@ namespace basisu
 
 		// Not too hot about this idea.
 		inline color_rgba(const basist::color32& other) :
-			ch{ other.ch.r, other.ch.g, other.ch.b, other.ch.a }
+			r(other.r),
+			g(other.g),
+			b(other.b),
+			a(other.a)
 		{
 		}
 
 		color_rgba& operator= (const basist::color32& rhs)
 		{
-			ch.r = rhs.ch.r;
-			ch.g = rhs.ch.g;
-			ch.b = rhs.ch.b;
-			ch.a = rhs.ch.a;
+			r = rhs.r;
+			g = rhs.g;
+			b = rhs.b;
+			a = rhs.a;
 			return *this;
 		}
 
@@ -933,82 +938,82 @@ namespace basisu
 
 		inline color_rgba& set_noclamp_y(int y)
 		{
-			m_comps[0] = (uint8_t)y;
-			m_comps[1] = (uint8_t)y;
-			m_comps[2] = (uint8_t)y;
-			m_comps[3] = (uint8_t)255;
+			r = (uint8_t)y;
+			g = (uint8_t)y;
+			b = (uint8_t)y;
+			a = (uint8_t)255;
 			return *this;
 		}
 
 		inline color_rgba &set_noclamp_rgba(int sr, int sg, int sb, int sa)
 		{
-			m_comps[0] = (uint8_t)sr;
-			m_comps[1] = (uint8_t)sg;
-			m_comps[2] = (uint8_t)sb;
-			m_comps[3] = (uint8_t)sa;
+			r = (uint8_t)sr;
+			g = (uint8_t)sg;
+			b = (uint8_t)sb;
+			a = (uint8_t)sa;
 			return *this;
 		}
 
 		inline color_rgba &set(int y)
 		{
-			m_comps[0] = static_cast<uint8_t>(clamp<int>(y, 0, 255));
-			m_comps[1] = m_comps[0];
-			m_comps[2] = m_comps[0];
-			m_comps[3] = 255;
+			r = static_cast<uint8_t>(clamp<int>(y, 0, 255));
+			g = r;
+			b = r;
+			a = 255;
 			return *this;
 		}
 
 		inline color_rgba &set(int y, int na)
 		{
-			m_comps[0] = static_cast<uint8_t>(clamp<int>(y, 0, 255));
-			m_comps[1] = m_comps[0];
-			m_comps[2] = m_comps[0];
-			m_comps[3] = static_cast<uint8_t>(clamp<int>(na, 0, 255));
+			r = static_cast<uint8_t>(clamp<int>(y, 0, 255));
+			g = r;
+			b = r;
+			a = static_cast<uint8_t>(clamp<int>(na, 0, 255));
 			return *this;
 		}
 
 		inline color_rgba &set(int sr, int sg, int sb, int sa)
 		{
-			m_comps[0] = static_cast<uint8_t>(clamp<int>(sr, 0, 255));
-			m_comps[1] = static_cast<uint8_t>(clamp<int>(sg, 0, 255));
-			m_comps[2] = static_cast<uint8_t>(clamp<int>(sb, 0, 255));
-			m_comps[3] = static_cast<uint8_t>(clamp<int>(sa, 0, 255));
+			r = static_cast<uint8_t>(clamp<int>(sr, 0, 255));
+			g = static_cast<uint8_t>(clamp<int>(sg, 0, 255));
+			b = static_cast<uint8_t>(clamp<int>(sb, 0, 255));
+			a = static_cast<uint8_t>(clamp<int>(sa, 0, 255));
 			return *this;
 		}
 
 		inline color_rgba &set_rgb(int sr, int sg, int sb)
 		{
-			m_comps[0] = static_cast<uint8_t>(clamp<int>(sr, 0, 255));
-			m_comps[1] = static_cast<uint8_t>(clamp<int>(sg, 0, 255));
-			m_comps[2] = static_cast<uint8_t>(clamp<int>(sb, 0, 255));
+			r = static_cast<uint8_t>(clamp<int>(sr, 0, 255));
+			g = static_cast<uint8_t>(clamp<int>(sg, 0, 255));
+			b = static_cast<uint8_t>(clamp<int>(sb, 0, 255));
 			return *this;
 		}
 
 		inline color_rgba &set_rgb(const color_rgba &other)
 		{
-			ch.r = other.ch.r;
-			ch.g = other.ch.g;
-			ch.b = other.ch.b;
+			r = other.r;
+			g = other.g;
+			b = other.b;
 			return *this;
 		}
 
-		inline const uint8_t &operator[] (uint32_t index) const { assert(index < 4); return m_comps[index]; }
-		inline uint8_t &operator[] (uint32_t index) { assert(index < 4); return m_comps[index]; }
+		inline const uint8_t &operator[] (uint32_t index) const { assert(index < 4); return index == 0 ? r : index == 1 ? g : index == 2 ? b : a; }
+		inline uint8_t &operator[] (uint32_t index) { assert(index < 4); return index == 0 ? r : index == 1 ? g : index == 2 ? b : a; }
 		
 		inline void clear()
 		{
-			m_comps[0] = 0;
-			m_comps[1] = 0;
-			m_comps[2] = 0;
-			m_comps[3] = 0;
+			r = 0;
+			g = 0;
+			b = 0;
+			a = 0;
 		}
 
 		inline bool operator== (const color_rgba &rhs) const
 		{
-			if (m_comps[0] != rhs.m_comps[0]) return false;
-			if (m_comps[1] != rhs.m_comps[1]) return false;
-			if (m_comps[2] != rhs.m_comps[2]) return false;
-			if (m_comps[3] != rhs.m_comps[3]) return false;
+			if (r != rhs.r) return false;
+			if (g != rhs.g) return false;
+			if (b != rhs.b) return false;
+			if (a != rhs.a) return false;
 			return true;
 		}
 
@@ -1021,32 +1026,45 @@ namespace basisu
 		{
 			for (int i = 0; i < 4; i++)
 			{
-				if (m_comps[i] < rhs.m_comps[i])
+				if ((*this)[i] < rhs[i])
 					return true;
-				else if (m_comps[i] != rhs.m_comps[i])
+				else if ((*this)[i] != rhs[i])
 					return false;
 			}
 			return false;
 		}
 
-		inline int get_601_luma() const { return (19595U * m_comps[0] + 38470U * m_comps[1] + 7471U * m_comps[2] + 32768U) >> 16U; }
-		inline int get_709_luma() const { return (13938U * m_comps[0] + 46869U * m_comps[1] + 4729U * m_comps[2] + 32768U) >> 16U; } 
+		inline int get_601_luma() const { return (19595U * r + 38470U * g + 7471U * b + 32768U) >> 16U; }
+		inline int get_709_luma() const { return (13938U * r + 46869U * g + 4729U * b + 32768U) >> 16U; } 
 		inline int get_luma(bool luma_601) const { return luma_601 ? get_601_luma() : get_709_luma(); }
 
-		inline uint32_t get_bgra_uint32() const { return ch.b | (ch.g << 8) | (ch.r << 16) | (ch.a << 24); }
-		inline uint32_t get_rgba_uint32() const { return ch.r | (ch.g << 8) | (ch.b << 16) | (ch.a << 24); }
+		inline uint32_t get_bgra_uint32() const { return b | (g << 8) | (r << 16) | (a << 24); }
+		inline uint32_t get_rgba_uint32() const { return r | (g << 8) | (b << 16) | (a << 24); }
+
+		inline vec3F get_vec3F() const { return vec3F((float)r, (float)g, (float)b); }
+		inline vec4F get_vec4F() const { return vec4F((float)r, (float)g, (float)b, (float)a); }
+
+		inline uint32_t get_dist2(const color_rgba& p) const
+		{
+			return squarei(r - p[0]) + squarei(g - p[1]) + squarei(b - p[2]) + squarei(a - p[3]);
+		}
+
+		inline uint32_t get_weighted_dist2(const color_rgba& p, const uint32_t weights[4]) const
+		{
+			return squarei(r - p[0]) * (int)weights[0] + 
+				squarei(g - p[1]) * (int)weights[1] +
+				squarei(b - p[2]) * (int)weights[2] +
+				squarei(a - p[3]) * (int)weights[3];
+		}
 
 		inline basist::color32 get_color32() const
 		{
-			return basist::color32(ch.r, ch.g, ch.b, ch.a);
+			return basist::color32(r, g, b, a);
 		}
 
 		static color_rgba comp_min(const color_rgba& a, const color_rgba& b) { return color_rgba(basisu::minimum(a[0], b[0]), basisu::minimum(a[1], b[1]), basisu::minimum(a[2], b[2]), basisu::minimum(a[3], b[3])); }
 		static color_rgba comp_max(const color_rgba& a, const color_rgba& b) { return color_rgba(basisu::maximum(a[0], b[0]), basisu::maximum(a[1], b[1]), basisu::maximum(a[2], b[2]), basisu::maximum(a[3], b[3])); }
 	};
-
-	static_assert(sizeof(color_rgba) == 4, "sizeof(color_rgba) != 4");
-	static_assert(sizeof(color_rgba::ch) == sizeof(color_rgba::m_comps), "color_rgba channels must alias m_comps[4]");
 
 	typedef basisu::vector<color_rgba> color_rgba_vec;
 
@@ -1069,53 +1087,20 @@ namespace basisu
 	inline int color_distance(const color_rgba &c0, const color_rgba &c1, bool alpha)
 	{
 		if (alpha)
-			return color_distance(c0.ch.r, c0.ch.g, c0.ch.b, c0.ch.a, c1.ch.r, c1.ch.g, c1.ch.b, c1.ch.a);
+			return color_distance(c0.r, c0.g, c0.b, c0.a, c1.r, c1.g, c1.b, c1.a);
 		else
-			return color_distance(c0.ch.r, c0.ch.g, c0.ch.b, c1.ch.r, c1.ch.g, c1.ch.b);
+			return color_distance(c0.r, c0.g, c0.b, c1.r, c1.g, c1.b);
 	}
-		
-	// TODO: Allow user to control channel weightings.
-	inline uint32_t color_distance(bool perceptual, const color_rgba &e1, const color_rgba &e2, bool alpha)
+
+	// Original library color_distance(), for testing
+	inline uint32_t color_distance_orig(bool perceptual, const color_rgba& e1, const color_rgba& e2, bool alpha)
 	{
 		if (perceptual)
 		{
-#if BASISU_USE_HIGH_PRECISION_COLOR_DISTANCE
-			const float l1 = e1.ch.r * .2126f + e1.ch.g * .715f + e1.ch.b * .0722f;
-			const float l2 = e2.ch.r * .2126f + e2.ch.g * .715f + e2.ch.b * .0722f;
+			int dr = e1.r - e2.r;
+			int dg = e1.g - e2.g;
+			int db = e1.b - e2.b;
 
-			const float cr1 = e1.ch.r - l1;
-			const float cr2 = e2.ch.r - l2;
-
-			const float cb1 = e1.ch.b - l1;
-			const float cb2 = e2.ch.b - l2;
-
-			const float dl = l1 - l2;
-			const float dcr = cr1 - cr2;
-			const float dcb = cb1 - cb2;
-
-			uint32_t d = static_cast<uint32_t>(32.0f*4.0f*dl*dl + 32.0f*2.0f*(.5f / (1.0f - .2126f))*(.5f / (1.0f - .2126f))*dcr*dcr + 32.0f*.25f*(.5f / (1.0f - .0722f))*(.5f / (1.0f - .0722f))*dcb*dcb);
-			
-			if (alpha)
-			{
-				int da = static_cast<int>(e1.ch.a) - static_cast<int>(e2.ch.a);
-				d += static_cast<uint32_t>(128.0f*da*da);
-			}
-
-			return d;
-#elif 1
-			int dr = e1.ch.r - e2.ch.r;
-			int dg = e1.ch.g - e2.ch.g;
-			int db = e1.ch.b - e2.ch.b;
-
-#if 0
-			int delta_l = dr * 27 + dg * 92 + db * 9;
-			int delta_cr = dr * 128 - delta_l;
-			int delta_cb = db * 128 - delta_l;
-															
-			uint32_t id = ((uint32_t)(delta_l * delta_l) >> 7U) +
-				((((uint32_t)(delta_cr * delta_cr) >> 7U) * 26U) >> 7U) +
-				((((uint32_t)(delta_cb * delta_cb) >> 7U) * 3U) >> 7U);
-#else
 			int64_t delta_l = dr * 27 + dg * 92 + db * 9;
 			int64_t delta_cr = dr * 128 - delta_l;
 			int64_t delta_cb = db * 128 - delta_l;
@@ -1123,48 +1108,84 @@ namespace basisu
 			uint32_t id = ((uint32_t)((delta_l * delta_l) >> 7U)) +
 				((((uint32_t)((delta_cr * delta_cr) >> 7U)) * 26U) >> 7U) +
 				((((uint32_t)((delta_cb * delta_cb) >> 7U)) * 3U) >> 7U);
-#endif
 
 			if (alpha)
 			{
-				int da = (e1.ch.a - e2.ch.a) << 7;
+				int da = (e1.a - e2.a) << 7;
 				// This shouldn't overflow if da is 255 or -255: 29.99 bits after squaring.
 				id += ((uint32_t)(da * da) >> 7U);
 			}
 
 			return id;
-#else
-			int dr = e1.ch.r - e2.ch.r;
-			int dg = e1.ch.g - e2.ch.g;
-			int db = e1.ch.b - e2.ch.b;
+		}
+		else
+		{
+			return color_distance(e1, e2, alpha);
+		}
+	}
+		
+	static_assert(sizeof(color_rgba) == 4, "Expected four packed 8-bit channels");
 
-			int64_t delta_l = dr * 27 + dg * 92 + db * 9;
-			int64_t delta_cr = dr * 128 - delta_l;
-			int64_t delta_cb = db * 128 - delta_l;
+	inline uint32_t color_distance(bool perceptual, const color_rgba &e1, const color_rgba &e2, bool alpha)
+	{
+		if (perceptual)
+		{
+			int dr = e1.r - e2.r;
+			int dg = e1.g - e2.g;
+			int db = e1.b - e2.b;
 
-			int64_t id = ((delta_l * delta_l) * 128) +
-				((delta_cr * delta_cr) * 26) +
-				((delta_cb * delta_cb) * 3);
+			// This calc can't overflow or the SSE variants will overflow too.
+			int delta_l = dr * 14 + dg * 45 + db * 5;
+			int delta_cr = dr * 64 - delta_l;
+			int delta_cb = db * 64 - delta_l;
+													
+			// not >> 6, so the output is scaled by 7 bits, not 6 (to match the original function which scaled by 7, but had rare overflow issues)
+			uint32_t id = ((uint32_t)(delta_l * delta_l) >> 5U) +
+				((((uint32_t)(delta_cr * delta_cr) >> 5U) * 26U) >> 7U) +
+				((((uint32_t)(delta_cb * delta_cb) >> 5U) * 3U) >> 7U);
+
+#if defined(DEBUG) || defined(_DEBUG)
+			// Shouldn't need 64-bit now, but make sure
+			{
+				int64_t alt_delta_l = dr * 14 + dg * 45 + db * 5;
+				int64_t alt_delta_cr = dr * 64 - alt_delta_l;
+				int64_t alt_delta_cb = db * 64 - alt_delta_l;
+
+				int64_t alt_id = ((alt_delta_l * alt_delta_l) >> 5) +
+					((((alt_delta_cr * alt_delta_cr) >> 5) * 26) >> 7) +
+					((((alt_delta_cb * alt_delta_cb) >> 5) * 3) >> 7);
+
+				assert(alt_id == id);
+			}
+#endif
 
 			if (alpha)
 			{
-				int64_t da = (e1.ch.a - e2.ch.a);
-				id += (da * da) * 128;
+				int da = (e1.a - e2.a) << 7;
+				
+				// This shouldn't overflow if da is 255 or -255: 29.99 bits after squaring.
+				uint32_t ea = ((uint32_t)(da * da) >> 7U);
+				id += ea;
+
+#if defined(DEBUG) || defined(_DEBUG)
+				// Make sure it can't overflow
+				assert((((int64_t)da * (int64_t)da) >> 7) == ea);
+#endif
+				
 			}
 
-			int d = (id + 8192) >> 14;
-
-			return d;
-#endif
+			return id;
 		}
 		else
+		{
 			return color_distance(e1, e2, alpha);
+		}
 	}
 
 	static inline uint32_t color_distance_la(const color_rgba& a, const color_rgba& b)
 	{
-		const int dl = a.ch.r - b.ch.r;
-		const int da = a.ch.a - b.ch.a;
+		const int dl = a.r - b.r;
+		const int da = a.a - b.a;
 		return dl * dl + da * da;
 	}
 
@@ -1374,26 +1395,49 @@ namespace basisu
 	class rand
 	{
 		std::mt19937 m_mt;
+		std::normal_distribution<float> m_norm;
 
 	public:
 		rand() {	}
 
-		rand(uint32_t s) { seed(s); }
-		void seed(uint32_t s) { m_mt.seed(s); }
+		inline explicit rand(uint32_t s) { seed(s); }
+
+		inline void seed(uint32_t s) { m_mt.seed(s); m_norm.reset(); }
 
 		// between [l,h]
-		int irand(int l, int h) { std::uniform_int_distribution<int> d(l, h); return d(m_mt); }
+		inline int irand(int l, int h) { std::uniform_int_distribution<int> d(l, h); return d(m_mt); }
 
-		uint32_t urand32() { return static_cast<uint32_t>(irand(INT32_MIN, INT32_MAX)); }
+		// p=[0,100]
+		inline bool iprob(int p) { assert((p >= 0) && (p <= 100)); return irand(0, 99) < p; }
+				
+		inline uint32_t urand32() { return std::uniform_int_distribution<uint32_t>(0, std::numeric_limits<uint32_t>::max())(m_mt);	}
 
-		bool bit() { return irand(0, 1) == 1; }
+		inline bool bit() { return irand(0, 1) == 1; }
 
-		uint8_t byte() { return static_cast<uint8_t>(urand32()); }
+		inline uint8_t byte() { return static_cast<uint8_t>(urand32()); }
 
 		// between [l,h)
-		float frand(float l, float h) { std::uniform_real_distribution<float> d(l, h); return d(m_mt); }
+		float frand(float l, float h) 
+		{ 
+			assert(l <= h);
 
-		float gaussian(float mean, float stddev) { std::normal_distribution<float> d(mean, stddev); return d(m_mt); }
+			if (l >= h)
+				return l;
+
+			std::uniform_real_distribution<float> d(l, h); 
+			float x = d(m_mt); 
+			
+			// paranoia for buggy implementations
+			if (x < l)
+				x = l;
+			else if (x >= h)
+				x = std::nextafter(h, l);
+
+			return x;
+		}
+				
+		// use standard N(0,1), scale manually
+		inline float gaussian(float mean, float stddev) { assert(stddev >= 0.0f); return mean + stddev * m_norm(m_mt); }
 	};
 
 	class priority_queue
@@ -1971,6 +2015,7 @@ namespace basisu
 					r_weight = 0;
 
 					TrainingVectorType firstVec;
+					firstVec.clear();
 					for (uint32_t i = 0; i < node.m_training_vecs.size(); i++)
 					{
 						const TrainingVectorType& v = m_training_vecs[node.m_training_vecs[i]].first;
@@ -2870,6 +2915,25 @@ namespace basisu
 			return *this;
 		}
 
+		// Allocates a w x h image (pitch w) with every pixel set to background, discarding the old contents. Unlike resize(), returns false (leaving
+		// the image unchanged) instead of aborting if the allocation fails.
+		bool try_alloc(uint32_t w, uint32_t h, const color_rgba& background = g_black_color)
+		{
+			// Every pixel index must fit in uint32_t (also keeps (size_t)w * h from wrapping in 32-bit builds).
+			if (((uint64_t)w * h) > UINT32_MAX)
+				return false;
+
+			color_rgba_vec pixels;
+			if (!pixels.try_resize((size_t)w * h))
+				return false;
+			pixels.set_all(background);
+			m_pixels.swap(pixels);
+			m_width = w;
+			m_height = h;
+			m_pitch = w;
+			return true;
+		}
+
 		void init(const uint8_t *pImage, uint32_t width, uint32_t height, uint32_t comps)
 		{
 			assert(comps >= 1 && comps <= 4);
@@ -2885,27 +2949,27 @@ namespace basisu
 
 					if (comps == 1)
 					{
-						dst.ch.r = pSrc[0];
-						dst.ch.g = pSrc[0];
-						dst.ch.b = pSrc[0];
-						dst.ch.a = 255;
+						dst.r = pSrc[0];
+						dst.g = pSrc[0];
+						dst.b = pSrc[0];
+						dst.a = 255;
 					}
 					else if (comps == 2)
 					{
-						dst.ch.r = pSrc[0];
-						dst.ch.g = pSrc[0];
-						dst.ch.b = pSrc[0];
-						dst.ch.a = pSrc[1];
+						dst.r = pSrc[0];
+						dst.g = pSrc[0];
+						dst.b = pSrc[0];
+						dst.a = pSrc[1];
 					}
 					else
 					{
-						dst.ch.r = pSrc[0];
-						dst.ch.g = pSrc[1];
-						dst.ch.b = pSrc[2];
+						dst.r = pSrc[0];
+						dst.g = pSrc[1];
+						dst.b = pSrc[2];
 						if (comps == 4)
-							dst.ch.a = pSrc[3];
+							dst.a = pSrc[3];
 						else
-							dst.ch.a = 255;
+							dst.a = 255;
 					}
 				}
 			}
@@ -2913,6 +2977,9 @@ namespace basisu
 
 		image &fill_box(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const color_rgba &c)
 		{
+			assert((int)w >= 0);
+			assert((int)h >= 0);
+
 			for (uint32_t iy = 0; iy < h; iy++)
 				for (uint32_t ix = 0; ix < w; ix++)
 					set_clipped(x + ix, y + iy, c);
@@ -2921,6 +2988,9 @@ namespace basisu
 
 		image& fill_box_alpha(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const color_rgba& c)
 		{
+			assert((int)w >= 0);
+			assert((int)h >= 0);
+
 			for (uint32_t iy = 0; iy < h; iy++)
 				for (uint32_t ix = 0; ix < w; ix++)
 					set_clipped_alpha(x + ix, y + iy, c);
@@ -3049,36 +3119,64 @@ namespace basisu
 		inline image& set_clipped_alpha(int x, int y, const color_rgba& c)
 		{
 			if ((static_cast<uint32_t>(x) < m_width) && (static_cast<uint32_t>(y) < m_height))
-				(*this)(x, y).m_comps[3] = c.m_comps[3];
+				(*this)(x, y).a = c.a;
 			return *this;
 		}
 
 		// Very straightforward blit with full clipping. Not fast, but it works.
-		image &blit(const image &src, int src_x, int src_y, int src_w, int src_h, int dst_x, int dst_y)
+		image &blit(const image &src, int src_x, int src_y, int src_w, int src_h, int dst_x, int dst_y, bool set_clipped_to_black = false)
 		{
-			for (int y = 0; y < src_h; y++)
+			if (set_clipped_to_black)
 			{
-				const int sy = src_y + y;
-				if (sy < 0)
-					continue;
-				else if (sy >= (int)src.get_height())
-					break;
-
-				for (int x = 0; x < src_w; x++)
+				for (int y = 0; y < src_h; y++)
 				{
-					const int sx = src_x + x;
-					if (sx < 0)
+					const int sy = src_y + y;
+					
+					for (int x = 0; x < src_w; x++)
+					{
+						const int sx = src_x + x;
+						
+						const bool clipped_flag = (sx < 0) || (sx >= (int)src.get_width()) || (sy < 0) || (sy >= (int)src.get_height());
+
+						set_clipped(dst_x + x, dst_y + y, clipped_flag ? g_black_color : src(sx, sy));
+					}
+				}
+			}
+			else
+			{
+				for (int y = 0; y < src_h; y++)
+				{
+					const int sy = src_y + y;
+					if (sy < 0)
 						continue;
-					else if (sx >= (int)src.get_width())
+					else if (sy >= (int)src.get_height())
 						break;
 
-					set_clipped(dst_x + x, dst_y + y, src(sx, sy));
+					for (int x = 0; x < src_w; x++)
+					{
+						const int sx = src_x + x;
+						if (sx < 0)
+							continue;
+						else if (sx >= (int)src.get_width())
+							break;
+
+						set_clipped(dst_x + x, dst_y + y, src(sx, sy));
+					}
 				}
 			}
 
 			return *this;
 		}
 
+		image& blit_clamped(const image& src, int src_x, int src_y, int src_w, int src_h, int dst_x, int dst_y)
+		{
+			for (int y = 0; y < src_h; y++)
+				for (int x = 0; x < src_w; x++)
+					set_clipped(dst_x + x, dst_y + y, src.get_clamped(src_x + x, src_y + y));
+
+			return *this;
+		}
+				
 		const image &extract_block_clamped(color_rgba *pDst, uint32_t src_x, uint32_t src_y, uint32_t w, uint32_t h) const
 		{
 			if (((src_x + w) > m_width) || ((src_y + h) > m_height))
@@ -3142,7 +3240,7 @@ namespace basisu
 		{
 			for (uint32_t y = 0; y < m_height; ++y)
 				for (uint32_t x = 0; x < m_width; ++x)
-					(*this)(x, y).ch.a = a;
+					(*this)(x, y).a = a;
 			return *this;
 		}
 
@@ -3162,10 +3260,10 @@ namespace basisu
 				for (uint32_t x = 0; x < m_width; x++)
 				{
 					color_rgba &c = (*this)(x, y);
-					if ((c.ch.r == 128) && (c.ch.g == 128) && (c.ch.b == 128))
+					if ((c.r == 128) && (c.g == 128) && (c.b == 128))
 						continue;
 
-					vec3F v(c.ch.r, c.ch.g, c.ch.b);
+					vec3F v(c.r, c.g, c.b);
 					v = (v * (2.0f / 255.0f)) - vec3F(1.0f);
 					v.clamp(-1.0f, 1.0f);
 
@@ -3173,7 +3271,7 @@ namespace basisu
 					const float cValidThresh = .077f;
 					if (length < cValidThresh)
 					{
-						c.set(128, 128, 128, c.ch.a);
+						c.set(128, 128, 128, c.a);
 					}
 					else if (fabs(length - 1.0f) > cValidThresh)
 					{
@@ -3183,12 +3281,12 @@ namespace basisu
 						for (uint32_t i = 0; i < 3; i++)
 							c[i] = static_cast<uint8_t>(clamp<float>(floor((v[i] + 1.0f) * 255.0f * .5f + .5f), 0.0f, 255.0f));
 
-						if ((c.ch.g == 128) && (c.ch.r == 128))
+						if ((c.g == 128) && (c.r == 128))
 						{
-							if (c.ch.b < 128)
-								c.ch.b = 0;
+							if (c.b < 128)
+								c.b = 0;
 							else
-								c.ch.b = 255;
+								c.b = 255;
 						}
 					}
 				}
@@ -3199,11 +3297,12 @@ namespace basisu
 		void swap_rb()
 		{
 			for (auto& v : m_pixels)
-				std::swap(v.ch.r, v.ch.b);
+				std::swap(v.r, v.b);
 		}
 
 		void debug_text(uint32_t x_ofs, uint32_t y_ofs, uint32_t x_scale, uint32_t y_scale, const color_rgba &fg, const color_rgba *pBG, bool alpha_only, const char* p, ...);
 				
+		// bilinear filtering
 		vec4F get_filtered_vec4F(float x, float y) const
 		{
 			x -= .5f;
@@ -3250,6 +3349,36 @@ namespace basisu
 		uint32_t m_width, m_height, m_pitch;  // all in pixels
 		color_rgba_vec m_pixels;
 	};
+
+	void draw_line(image& dst, int xs, int ys, int xe, int ye, const color_rgba& color);
+	void draw_circle(image& dst, int cx, int cy, int r, const color_rgba& color);
+
+	inline bool is_solid_block(uint32_t n, const color_rgba* pPixels)
+	{
+		assert(n);
+		
+		if (n <= 1)
+			return true;
+
+		const color_rgba c(pPixels[0]);
+
+		for (uint32_t i = 1; i < n; i++)
+			if (c != pPixels[i])
+				return false;
+
+		return true;
+	}
+
+	inline bool is_alpha_block(uint32_t n, const color_rgba* pPixels)
+	{
+		assert(n);
+
+		for (uint32_t i = 0; i < n; i++)
+			if (pPixels[i][3] != 255)
+				return true;
+
+		return false;
+	}
 
 	// Float images
 
@@ -3342,7 +3471,7 @@ namespace basisu
 				for (uint32_t x = 0; x < width; x++)
 				{
 					const color_rgba &src_pixel = src(x, y);
-					(*this)(x, y).set((float)src_pixel.ch.r * scale[0] + bias[0], (float)src_pixel.ch.g * scale[1] + bias[1], (float)src_pixel.ch.b * scale[2] + bias[2], (float)src_pixel.ch.a * scale[3] + bias[3]);
+					(*this)(x, y).set((float)src_pixel.r * scale[0] + bias[0], (float)src_pixel.g * scale[1] + bias[1], (float)src_pixel.b * scale[2] + bias[2], (float)src_pixel.a * scale[3] + bias[3]);
 				}
 			}
 
@@ -3725,15 +3854,16 @@ namespace basisu
 	};
 
 	extern fast_linear_to_srgb g_fast_linear_to_srgb;
-		
+
 	// Image metrics
-		
+	
 	class image_metrics
 	{
 	public:
-		// TODO: Add ssim
+		uint32_t m_width, m_height;
 		double m_max, m_mean, m_mean_squared, m_rms, m_psnr, m_ssim;
 		bool m_has_neg, m_hf_mag_overflow, m_any_abnormal;
+		uint64_t m_sum_a, m_sum_b;
 
 		image_metrics()
 		{
@@ -3742,6 +3872,8 @@ namespace basisu
 
 		void clear()
 		{
+			m_width = 0;
+			m_height = 0;
 			m_max = 0;
 			m_mean = 0;
 			m_mean_squared = 0;
@@ -3751,10 +3883,23 @@ namespace basisu
 			m_has_neg = false;
 			m_hf_mag_overflow = false;
 			m_any_abnormal = false;
+			m_sum_a = 0;
+			m_sum_b = 0;
 		}
 
-		void print(const char *pPrefix = nullptr)	{ printf("%sMax: %3.3f Mean: %3.3f RMS: %3.3f PSNR: %2.3f dB\n", pPrefix ? pPrefix : "", m_max, m_mean, m_rms, m_psnr);	}
-		void print_hp(const char* pPrefix = nullptr) { printf("%sMax: %3.6f Mean: %3.6f RMS: %3.6f PSNR: %2.6f dB, Any Neg: %u, Half float overflow: %u, Any NaN/Inf: %u\n", pPrefix ? pPrefix : "", m_max, m_mean, m_rms, m_psnr, m_has_neg, m_hf_mag_overflow, m_any_abnormal); }
+		void print(const char *pPrefix = nullptr)	
+		{ 
+			//fmt_printf("{}Max: {3.3} Mean: {3.3} RMS: {3.3} PSNR: {2.3} dB, Sums: {} {}, Dim: {}x{}\n", pPrefix ? pPrefix : "", m_max, m_mean, m_rms, m_psnr, m_sum_a, m_sum_b, m_width, m_height);
+			fmt_printf("{}Max: {3.3} Mean: {3.3} RMS: {3.3} PSNR: {2.3} dB\n", pPrefix ? pPrefix : "", m_max, m_mean, m_rms, m_psnr);
+		}
+
+		void print_hp(const char* pPrefix = nullptr) 
+		{ 
+			//fmt_printf("{}Max: {3.6} Mean: {3.6} RMS: {3.6} PSNR: {2.6} dB, Any Neg: {}, Half float overflow: {}, Any NaN/Inf: {}, Sums: {} {}, Dim: {}x{}\n", 
+			//	pPrefix ? pPrefix : "", m_max, m_mean, m_rms, m_psnr, m_has_neg, m_hf_mag_overflow, m_any_abnormal, m_sum_a, m_sum_b, m_width, m_height); 
+			fmt_printf("{}Max: {3.6} Mean: {3.6} RMS: {3.6} PSNR: {2.6} dB, Any Neg: {}, Half float overflow: {}, Any NaN/Inf: {}\n",
+				pPrefix ? pPrefix : "", m_max, m_mean, m_rms, m_psnr, m_has_neg, m_hf_mag_overflow, m_any_abnormal);
+		}
 
 		void calc(const imagef& a, const imagef& b, uint32_t first_chan = 0, uint32_t total_chans = 0, bool avg_comp_error = true, bool log = false);
 		void calc_half(const imagef& a, const imagef& b, uint32_t first_chan, uint32_t total_chans, bool avg_comp_error);
@@ -3763,8 +3908,102 @@ namespace basisu
 	};
 
 	void print_image_metrics(const image& a, const image& b);
+		
+	const float PSNR_HVS_LOSSLESS_DB = 100000.0f;
+
+	inline double psnr_hvs_calc_psnr(double mseh, double peak)
+	{
+		if (mseh <= 0.0f)
+			return PSNR_HVS_LOSSLESS_DB;
+
+		return 10.0f * std::log10((peak * peak) / mseh);
+	}
+
+	// To match the PSNR-HVS calcs in the Python code, for testing
+	// computes Y of BT.601 "studio swing" / "narrow range" YCbCr
+	inline uint8_t get_psnr_hvs_601_y(const color_rgba& c)
+	{
+		int r = c[0], g = c[1], b = c[2];
+		return (uint8_t)std::round(16.0f + 65.481f * (float)r * (1.0f / 255.0f) + 128.553f * (float)g * (1.0f / 255.0f) + 24.966f * (float)b * (1.0f / 255.0f));
+	}
+
+	inline float get_psnr_hvs_601_yf(const color_rgba& c)
+	{
+		float r = (float)c[0], g = (float)c[1], b = (float)c[2];
+		return (16.0f + (65.481f / 255.0f) * r + (128.553f / 255.0f) * g + (24.966f / 255.0f) * b) * (1.0f / 255.0f);
+	}
+
+	struct psnr_hvs_chan_metrics
+	{
+		double m_mseh_hvs;
+		double m_mseh_hvsm;
+		double m_psnr_hvs;
+		double m_psnr_hvsm;
+	};
+		
+	// if chan<0, computes in narrow range BT.601 Y
+	enum class psnr_hvs_channel_use : int
+	{
+		cUse601Y8Bit = -1,
+		cUse601YFloat = -2
+	};
+	bool psnr_hvs_compute_chan(const image& a, const image& b, int chan, psnr_hvs_chan_metrics& res);
+
+	struct psnr_hvs_metrics
+	{
+		psnr_hvs_chan_metrics m_y_601_8bit;
+		psnr_hvs_chan_metrics m_y_601_float;
+
+		psnr_hvs_chan_metrics m_chan[4];
+
+		psnr_hvs_chan_metrics m_rgb;
+		psnr_hvs_chan_metrics m_rgba;
+
+		bool m_valid;
+
+		psnr_hvs_metrics() { clear(); }
+
+		void clear()
+		{
+			clear_obj(*this);
+		}
+	};
+
+	bool psnr_hvs_compute_metrics(const image& a, const image& b, psnr_hvs_metrics &metrics);
+	void psnr_hvs_print_metrics(const psnr_hvs_metrics& metrics);
+	void print_psnr_hvs_image_metrics(const image& a, const image& b);
 
 	// Image saving/loading/resampling
+
+	// BASISU_USE_WUFFS_LDR_LOADER: 1 = load_png(), load_tga(), load_jpg() and load_qoi() (and everything built on them: load_image(),
+	// the LDR paths of load_image_hdr()) decode with Google's Wuffs (encoder/3rdparty/wuffs-v0.4.c, used under Apache-2.0, compiled by
+	// encoder/3rdparty/basisu_wuffs.cpp). Wuffs' accept/reject decisions and pixels are final: there is no fallback to the older decoders.
+	// 0 = the older built-in decoders (pvpngreader, read_tga(), jpgd, qoi.h). Their source stays in the tree either way (qoi.h is also still
+	// used for writing .QOI). .HDR, .EXR, .DDS/.KTX etc. are never affected.
+#ifndef BASISU_USE_WUFFS_LDR_LOADER
+// EGP omits the bundled Wuffs loader and supplies images through Godot.
+#define BASISU_USE_WUFFS_LDR_LOADER 0
+#endif
+
+#if BASISU_USE_WUFFS_LDR_LOADER
+	// Decode caps, checked from the image header BEFORE any pixel or work buffer is allocated. Override with -D.
+	// Maximum width/height. Default: basist::BASISU_MAX_SUPPORTED_TEXTURE_DIMENSION (16384) = read_tga()'s MAX_TGA_IMAGE_SIZE. (The older pv_png and jpgd loaders accepted up to 32768.)
+#ifndef BASISU_WUFFS_LDR_MAX_DIM
+#define BASISU_WUFFS_LDR_MAX_DIM basist::BASISU_MAX_SUPPORTED_TEXTURE_DIMENSION
+#endif
+	// Largest Wuffs work buffer we allocate: 1 GiB + 64 KiB. This bounds how much a small corrupt/truncated file claiming a huge image can make
+	// the loader allocate (up to 1 GiB of pixels + this much work buffer) before Wuffs finds the data missing. The extra 64 KiB covers PNG's
+	// one filter byte per row, so 8-bit RGBA and 16-bit gray+alpha PNGs load at the full 16384x16384. Tradeoff: images within the dimension
+	// cap whose decode needs more work buffer are rejected - e.g. progressive JPEGs above ~15.4K^2 (4:2:0), ~13.4K^2 (4:2:2), ~10.9K^2 (4:4:4)
+	// or ~9.4K^2 (CMYK/YCCK 4:4:4); 16-bit RGB/RGBA PNGs above ~13.4K^2 / ~11.6K^2. Raise it with -D if needed.
+#ifndef BASISU_WUFFS_LDR_MAX_WORKBUF_BYTES
+#define BASISU_WUFFS_LDR_MAX_WORKBUF_BYTES ((1ULL << 30) + 65536)
+#endif
+
+	// Header-only query (no pixel decode, no size cap): true dimensions of a .PNG/.TGA/.JPG/.QOI file, even one larger than the decode cap.
+	// Only declared when BASISU_USE_WUFFS_LDR_LOADER is 1: define BASISU_USE_WUFFS_LDR_LOADER identically in every TU and in code using the library.
+	bool get_ldr_image_info(const uint8_t* pBuf, size_t buf_size, const char* pExt, uint32_t& width, uint32_t& height);
+#endif
 
 	bool load_png(const uint8_t* pBuf, size_t buf_size, image& img, const char* pFilename = nullptr);
 	bool load_png(const char* pFilename, image& img);
@@ -3773,14 +4012,20 @@ namespace basisu
 	bool load_tga(const char* pFilename, image& img);
 	inline bool load_tga(const std::string &filename, image &img) { return load_tga(filename.c_str(), img); }
 
+	bool load_qoi(const uint8_t *pBuf, size_t buf_size, image &img);
 	bool load_qoi(const char* pFilename, image& img);
 
+	bool load_jpg(const char *pFilename, image& img);
+	bool load_jpg(const uint8_t* pBuf, size_t buf_size, image& img);
+	inline bool load_jpg(const std::string &filename, image &img) { return load_jpg(filename.c_str(), img); }
 	
-	// Currently loads .PNG, .TGA, or .QOI (EGP removes the .JPG decoder)
+	// Currently loads .PNG, .TGA, or .JPG
 	bool load_image(const char* pFilename, image& img);
 	inline bool load_image(const std::string &filename, image &img) { return load_image(filename.c_str(), img); }
 
 	bool is_image_filename_hdr(const char* pFilename);
+
+	void convert_ldr_to_hdr_image(imagef& img, const image& ldr_img, bool ldr_srgb_to_linear, float linear_nit_multiplier = 1.0f, float ldr_black_bias = 0.0f);
 
 	// Supports .HDR and most (but not all) .EXR's (see TinyEXR).
 	bool load_image_hdr(const char* pFilename, imagef& img, bool ldr_srgb_to_linear = true, float linear_nit_multiplier = 1.0f, float ldr_black_bias = 0.0f);
@@ -3797,7 +4042,9 @@ namespace basisu
 		cHITPNGImage = 2,
 		cHITEXRImage = 3,
 		cHITHDRImage = 4,
-		cHITJPGImage = 5
+		cHITJPGImage = 5,
+		cHITQOIImage = 6,
+		cHITRGBA8Image = 7 // plain LDR/SDR image to be upconverted
 	};
 
 	bool load_image_hdr(const void* pMem, size_t mem_size, imagef& img, uint32_t width, uint32_t height, hdr_image_type img_type, bool ldr_srgb_to_linear, float linear_nit_multiplier = 1.0f, float ldr_black_bias = 0.0f);
@@ -3853,6 +4100,9 @@ namespace basisu
 
 	bool save_png(const char* pFilename, const image& img, uint32_t image_save_flags = 0, uint32_t grayscale_comp = 0);
 	inline bool save_png(const std::string &filename, const image &img, uint32_t image_save_flags = 0, uint32_t grayscale_comp = 0) { return save_png(filename.c_str(), img, image_save_flags, grayscale_comp); }
+
+	bool save_qoi(const char* pFilename, const image& img, uint32_t qoi_colorspace = 0);
+	inline bool save_qoi(const std::string& filename, const image& img, uint32_t qoi_colorspace = 0) { return save_qoi(filename.c_str(), img, qoi_colorspace); }
 	
 	bool read_file_to_vec(const char* pFilename, uint8_vec& data);
 	bool read_file_to_data(const char* pFilename, void *pData, size_t len);	
@@ -3864,7 +4114,7 @@ namespace basisu
 	bool image_resample(const image &src, image &dst, bool srgb = false,
 		const char *pFilter = "lanczos4", float filter_scale = 1.0f, 
 		bool wrapping = false,
-		uint32_t first_comp = 0, uint32_t num_comps = 4);
+		uint32_t first_comp = 0, uint32_t num_comps = 4, float filter_scale_y = -1.0f);
 
 	bool image_resample(const imagef& src, imagef& dst, 
 		const char* pFilter = "lanczos4", float filter_scale = 1.0f,
@@ -3915,6 +4165,31 @@ namespace basisu
 	}
 
 	void fill_buffer_with_random_bytes(void *pBuf, size_t size, uint32_t seed = 1);
+
+	// Monte Carlo helper: returns num_samples random floats, every one inside the hard bound
+	// [-half_span, half_span], whose distribution targets a standard deviation of sigma.
+	//
+	// The distribution is a mixture of a scaled uniform "bulk" (k*Uniform[-H,H]) and a pair of
+	// symmetric "tails" placed at +/-(A*H). For small sigma the bulk alone carries the variance;
+	// for large sigma (above the uniform's own variance H^2/3) the tails are added so the target
+	// standard deviation can still be reached without ever exceeding the bound.
+	//
+	//   seed           0 => nondeterministic seed (std::random_device), otherwise deterministic.
+	//   min_tail_prob  minimum probability mass placed in the +/-edge tails (in [0,1]).
+	//   tail_amp_cap   max tail amplitude as a fraction of half_span (in [0,1]).
+	//   fix_tail_count if true, place exactly round(p*num_samples) tail samples instead of
+	//                  drawing each sample's tail/bulk choice randomly (lower-variance count).
+	//   recenter       if true, subtract the realized sample mean afterwards, then re-clamp to
+	//                  [-half_span, half_span].
+	std::vector<float> bounded_samples(
+		size_t num_samples,
+		float half_span,                 // H: hard bound, all returned samples lie in [-H, H]
+		float sigma,                     // target standard deviation (clamped to [0, H])
+		uint32_t seed = 0,
+		float min_tail_prob = 0.0f,
+		float tail_amp_cap = 1.0f,
+		bool fix_tail_count = false,
+		bool recenter = false);
 
 	const uint32_t cPixelBlockWidth = 4;
 	const uint32_t cPixelBlockHeight = 4;
@@ -4220,11 +4495,11 @@ namespace basisu
 			if (new_exp > 15)
 				e = 31;
 			else if (new_exp < -14)
-				m = lrintf((1 << 24) * fabsf(fi.f));
+				m = (int)lrintf((1 << 24) * fabsf(fi.f));
 			else
 			{
 				e = new_exp + 15;
-				m = lrintf(flt_m * (1.0f / ((float)(1 << 13))));
+				m = (int)lrintf(flt_m * (1.0f / ((float)(1 << 13))));
 			}
 		}
 
@@ -4317,7 +4592,218 @@ namespace basisu
 
 		return (basist::half_float)h;
 	}
-								
+
+	bool arith_test();
+
+	void set_image_alpha(image& img, uint32_t a);
+
+	void create_bc7_debug_images(
+		uint32_t width, uint32_t height,
+		const void* pBlocks,
+		const char* pFilename_prefix);
+
+	struct tri2
+	{
+		vec2F p0, p1, p2;
+		vec2F t0, t1, t2;
+		color_rgba c0, c1, c2;
+	};
+
+	// simple non-perspective correct triangle rasterizer with texture mapping, useful for generating randomized test data
+	void draw_tri2(image& dst, const image* pTex, const tri2& tri, bool alpha_blend);
+
+	struct DirectionalKernel
+	{
+		basisu::vector<float> m_data; // row-major, size*size elements
+		int	m_size; // always odd, e.g. 7 means a 7x7 kernel
+	};
+	
+	DirectionalKernel make_directional_kernel(float angle_deg, float sigma_par, float sigma_perp = 0.5f);
+
+	void directional_gaussian_blur(const image& src_img, image& dst_img, float angle_deg, float sigma_par, float sigma_perp = 0.5f);
+
+	void set_num_wasi_threads(uint32_t num_threads);
+	int get_num_hardware_threads();
+
+	bool display_astc_statistics(
+		const vector2D<astc_helpers::astc_block>& blocks,
+		uint32_t block_width, uint32_t block_height, uint32_t image_width, uint32_t image_height, bool verbose);
+
+	bool display_astc_statistics(
+		const vector2D<astc_helpers::log_astc_block>& blocks,
+		uint32_t block_width, uint32_t block_height, uint32_t image_width, uint32_t image_height, bool verbose);
+
+	enum convar_type
+	{
+		cConvarFloat,
+		cConvarInt
+	};
+
+	static inline const char* get_convar_type_string(convar_type t)
+	{
+		switch (t)
+		{
+		case cConvarFloat: return "float";
+		case cConvarInt: return "int";
+		default: assert(0); return "invalid";
+		}
+	}
+
+	// intended for development only
+	class convar;
+	
+	extern basisu::vector<convar*>& get_convars();
+
+	// instances MUST be at global scope, and last forever
+	class convar
+	{
+		std::string m_name;
+		convar_type m_type;
+
+		struct int_t
+		{
+			int m_cur, m_def, m_min, m_max;
+		};
+
+		struct float_t
+		{
+			float m_cur, m_def, m_min, m_max;
+		};
+
+		union
+		{
+			int_t m_int;
+			float_t m_float;
+		};
+
+	public:
+		convar(const char* pName, int def, int min_val, int max_val) : 
+			m_name(pName),
+			m_type(cConvarInt)
+		{
+			m_int.m_cur = def;
+			m_int.m_def = def;
+			m_int.m_min = min_val;
+			m_int.m_max = max_val;
+
+			size_t cur_idx;
+			if (!get_convars().find(this, cur_idx))
+				get_convars().push_back(this);
+		}
+
+		convar(const char* pName, float def, float min_val, float max_val) :
+			m_name(pName),
+			m_type(cConvarFloat)
+		{
+			m_float.m_cur = def;
+			m_float.m_def = def;
+			m_float.m_min = min_val;
+			m_float.m_max = max_val;
+
+			size_t cur_idx;
+			if (!get_convars().find(this, cur_idx))
+				get_convars().push_back(this);
+		}
+
+		~convar()
+		{
+			// do nothing, we assume global convars
+		}
+
+		const std::string& get_name() const { return m_name; }
+
+		std::string get_val_as_string() const 
+		{ 
+			std::string res;
+
+			if (m_type == cConvarFloat)
+			{
+				res = fmt_string("{}", m_float.m_cur);
+			}
+			else if (m_type == cConvarInt)
+			{
+				res = fmt_string("{}", m_int.m_cur);
+			}
+			else
+			{
+				assert(0);
+			}
+
+			return res;
+		}
+
+		convar_type get_type() const { return m_type; }
+
+		void set(float val)
+		{
+			if (m_type != cConvarFloat)
+			{
+				assert(0);
+				return;
+			}
+			m_float.m_cur = clamp<float>(val, m_float.m_min, m_float.m_max);
+		}
+
+		void set(int val)
+		{
+			if (m_type != cConvarInt)
+			{
+				assert(0);
+				return;
+			}
+			m_int.m_cur = clamp<int>(val, m_int.m_min, m_int.m_max);
+		}
+
+		float get_float() const
+		{
+			if (m_type != cConvarFloat)
+			{
+				assert(0);
+				return 0.0f;
+			}
+			return m_float.m_cur;
+		}
+
+		int get_int() const
+		{
+			if (m_type != cConvarInt)
+			{
+				assert(0);
+				return 0;
+			}
+			return m_int.m_cur;
+		}
+
+		void reset()
+		{
+			if (m_type == cConvarInt)
+				m_int.m_cur = m_int.m_def;
+			else
+			{
+				assert(m_type == cConvarFloat);
+				m_float.m_cur = m_float.m_def;
+			}
+		}
+
+		bool get_bool() const
+		{
+			if (m_type == cConvarInt)
+			{
+				return m_int.m_cur != 0;
+			}
+			else
+			{
+				assert(m_type == cConvarFloat);
+				return m_float.m_cur != 0.0f;
+			}
+		}
+	};
+
+	void list_convars();
+	void print_convar(const std::string& name);
+	void reset_convar(const std::string& name);
+	void set_convar(const std::string& name, const std::string &val);
+									
 } // namespace basisu
 
 #include "basisu_math.h"

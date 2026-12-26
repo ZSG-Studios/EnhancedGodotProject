@@ -26,7 +26,7 @@ namespace basisu
 		float g = (1.0f / (sqrtf((float)(2.0f * M_PI * sigma_sqr)))) * pow;
 		return g;
 	}
-		
+
 	// size_x/y should be odd
 	void compute_gaussian_kernel(float *pDst, int size_x, int size_y, float sigma_sqr, uint32_t flags)
 	{
@@ -318,14 +318,14 @@ namespace basisu
 
 		return avg;
 	}
-		
+
 	// Reference: https://ece.uwaterloo.ca/~z70wang/research/ssim/index.html
 	vec4F compute_ssim(const imagef &a, const imagef &b)
 	{
 		imagef axb, a_sq, b_sq, mu1, mu2, mu1_sq, mu2_sq, mu1_mu2, s1_sq, s2_sq, s12, smap, t1, t2, t3;
 
 		const float C1 = 6.50250f, C2 = 58.52250f;
-				
+
 		pow_image(a, a_sq, vec4F(2));
 		pow_image(b, b_sq, vec4F(2));
 		mul_image(a, b, axb, vec4F(1.0f));
@@ -393,8 +393,8 @@ namespace basisu
 			{
 				for (uint32_t x = 0; x < ta.get_width(); x++)
 				{
-					ta(x, y).set(ta(x, y).get_luma(luma_601), ta(x, y).ch.a);
-					tb(x, y).set(tb(x, y).get_luma(luma_601), tb(x, y).ch.a);
+					ta(x, y).set(ta(x, y).get_luma(luma_601), ta(x, y).a);
+					tb(x, y).set(tb(x, y).get_luma(luma_601), tb(x, y).a);
 				}
 			}
 		}

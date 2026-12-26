@@ -1,5 +1,5 @@
 // basisu_frontend.cpp
-// Copyright (C) 2019-2024 Binomial LLC. All Rights Reserved.
+// Copyright (C) 2019-2026 Binomial LLC. All Rights Reserved.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -328,7 +328,7 @@ namespace basisu
 			m_endpoint_cluster_etc_params[i].m_inten_table[0] = endpoints[i].m_inten5;
 			m_endpoint_cluster_etc_params[i].m_inten_table[1] = endpoints[i].m_inten5;
 
-			m_endpoint_cluster_etc_params[i].m_color_unscaled[0].set(endpoints[i].m_color5.ch.r, endpoints[i].m_color5.ch.g, endpoints[i].m_color5.ch.b, 255);
+			m_endpoint_cluster_etc_params[i].m_color_unscaled[0].set(endpoints[i].m_color5.r, endpoints[i].m_color5.g, endpoints[i].m_color5.b, 255);
 			m_endpoint_cluster_etc_params[i].m_color_used[0] = true;
 			m_endpoint_cluster_etc_params[i].m_valid = true;
 		}
@@ -748,7 +748,7 @@ namespace basisu
 				total_perms = 4;
 			else if (m_params.m_compression_level == 1)
 				total_perms = 16;
-			else if (m_params.m_compression_level == BASISU_MAX_COMPRESSION_LEVEL)
+			else if (m_params.m_compression_level == BASISU_MAX_ETC1S_COMPRESSION_LEVEL)
 				total_perms = OPENCL_ENCODE_ETC1S_MAX_PERMS;
 						
 			bool status = opencl_encode_etc1s_blocks(m_params.m_pOpenCL_context, m_etc1_blocks_etc1s.data(), m_params.m_perceptual, total_perms);
@@ -784,7 +784,7 @@ namespace basisu
 							optimizer_params.m_quality = cETCQualityFast;
 						else if (m_params.m_compression_level == 1)
 							optimizer_params.m_quality = cETCQualityMedium;
-						else if (m_params.m_compression_level == BASISU_MAX_COMPRESSION_LEVEL)
+						else if (m_params.m_compression_level == BASISU_MAX_ETC1S_COMPRESSION_LEVEL)
 							optimizer_params.m_quality = cETCQualityUber;
 
 						optimizer_params.m_num_src_pixels = 16;
@@ -846,12 +846,12 @@ namespace basisu
 					blk.get_block_low_high_colors(block_colors, 0);
 				
 					vec6F v;
-					v[0] = block_colors[0].ch.r * (1.0f / 255.0f);
-					v[1] = block_colors[0].ch.g * (1.0f / 255.0f);
-					v[2] = block_colors[0].ch.b * (1.0f / 255.0f);
-					v[3] = block_colors[1].ch.r * (1.0f / 255.0f);
-					v[4] = block_colors[1].ch.g * (1.0f / 255.0f);
-					v[5] = block_colors[1].ch.b * (1.0f / 255.0f);
+					v[0] = block_colors[0].r * (1.0f / 255.0f);
+					v[1] = block_colors[0].g * (1.0f / 255.0f);
+					v[2] = block_colors[0].b * (1.0f / 255.0f);
+					v[3] = block_colors[1].r * (1.0f / 255.0f);
+					v[4] = block_colors[1].g * (1.0f / 255.0f);
+					v[5] = block_colors[1].b * (1.0f / 255.0f);
 				
 					training_vecs[block_index * 2 + 0] = std::make_pair(v, 1);
 					training_vecs[block_index * 2 + 1] = std::make_pair(v, 1);
@@ -871,7 +871,7 @@ namespace basisu
 
 		const uint32_t parent_codebook_size = (m_params.m_max_endpoint_clusters >= 256) ? BASISU_ENDPOINT_PARENT_CODEBOOK_SIZE : 0;
 		uint32_t max_threads = 0;
-		max_threads = m_params.m_multithreaded ? minimum<int>(std::thread::hardware_concurrency(), cMaxCodebookCreationThreads) : 0;
+		max_threads = m_params.m_multithreaded ? minimum<int>(get_num_hardware_threads(), cMaxCodebookCreationThreads) : 0;
 		if (m_params.m_pJob_pool)
 			max_threads = minimum<int>((int)m_params.m_pJob_pool->get_total_threads(), max_threads);
 
@@ -1277,9 +1277,9 @@ namespace basisu
 						pixel_weights[dst_ofs] = 1;
 						dst_ofs++;
 
-						total_r += pBlock_pixels[i].ch.r;
-						total_g += pBlock_pixels[i].ch.g;
-						total_b += pBlock_pixels[i].ch.b;
+						total_r += pBlock_pixels[i].r;
+						total_g += pBlock_pixels[i].g;
+						total_b += pBlock_pixels[i].b;
 					}
 				}
 
@@ -1439,7 +1439,7 @@ namespace basisu
 			uint32_t total_perms = 64;
 			if (m_params.m_compression_level <= 1)
 				total_perms = 16;
-			else if (m_params.m_compression_level == BASISU_MAX_COMPRESSION_LEVEL)
+			else if (m_params.m_compression_level == BASISU_MAX_ETC1S_COMPRESSION_LEVEL)
 				total_perms = OPENCL_ENCODE_ETC1S_MAX_PERMS;
 
 			basisu::vector<etc_block> output_blocks(total_clusters);
@@ -1529,7 +1529,7 @@ namespace basisu
 
 							if (m_params.m_compression_level <= 1)
 								cluster_optimizer_params.m_quality = cETCQualityMedium;
-							else if (m_params.m_compression_level == BASISU_MAX_COMPRESSION_LEVEL)
+							else if (m_params.m_compression_level == BASISU_MAX_ETC1S_COMPRESSION_LEVEL)
 								cluster_optimizer_params.m_quality = cETCQualityUber;
 
 							etc1_optimizer::results cluster_optimizer_results;
@@ -2034,7 +2034,7 @@ namespace basisu
 				const color_rgba& color_unscaled = m_endpoint_cluster_etc_params[cluster0].m_color_unscaled[0];
 				uint32_t inten = m_endpoint_cluster_etc_params[cluster0].m_inten_table[0];
 
-				block_etc5_color_intens[block_index].set(color_unscaled.ch.r, color_unscaled.ch.g, color_unscaled.ch.b, inten);
+				block_etc5_color_intens[block_index].set(color_unscaled.r, color_unscaled.g, color_unscaled.b, inten);
 			}
 
 			bool status = opencl_determine_selectors(m_params.m_pOpenCL_context, block_etc5_color_intens.data(),
@@ -2196,7 +2196,7 @@ namespace basisu
 		debug_printf("Using selector parent codebook size %u\n", parent_codebook_size);
 
 		uint32_t max_threads = 0;
-		max_threads = m_params.m_multithreaded ? minimum<int>(std::thread::hardware_concurrency(), cMaxCodebookCreationThreads) : 0;
+		max_threads = m_params.m_multithreaded ? minimum<int>(get_num_hardware_threads(), cMaxCodebookCreationThreads) : 0;
 		if (m_params.m_pJob_pool)
 			max_threads = minimum<int>((int)m_params.m_pJob_pool->get_total_threads(), max_threads);
 
@@ -2485,7 +2485,7 @@ namespace basisu
 				const etc_block& blk = m_encoded_blocks[i];
 				blk.unpack_color5(block_structs[i].m_etc_color5_inten, blk.get_base5_color(), false);
 
-				block_structs[i].m_etc_color5_inten.ch.a = (uint8_t)blk.get_inten_table(0);
+				block_structs[i].m_etc_color5_inten.a = (uint8_t)blk.get_inten_table(0);
 				block_structs[i].m_first_selector = parent_selector_cluster_offsets[parent_selector_cluster];
 				block_structs[i].m_num_selectors = m_selector_clusters_within_each_parent_cluster[parent_selector_cluster].size_u32();
 			}
@@ -2866,9 +2866,9 @@ namespace basisu
 							assert(success);
 							BASISU_NOTE_UNUSED(success);
 
-							r[subblock_index] = cluster_optimizer_results[0].m_block_color_unscaled.ch.r;
-							g[subblock_index] = cluster_optimizer_results[0].m_block_color_unscaled.ch.g;
-							b[subblock_index] = cluster_optimizer_results[0].m_block_color_unscaled.ch.b;
+							r[subblock_index] = cluster_optimizer_results[0].m_block_color_unscaled.r;
+							g[subblock_index] = cluster_optimizer_results[0].m_block_color_unscaled.g;
+							b[subblock_index] = cluster_optimizer_results[0].m_block_color_unscaled.b;
 
 							color_rgba colors[2] = { color_rgba(r[0], g[0], b[0], 255), color_rgba(r[1], g[1], b[1], 255) };
 
@@ -3067,7 +3067,7 @@ namespace basisu
 						cluster_optimizer_params.m_perceptual = m_params.m_perceptual;
 						cluster_optimizer_params.m_pForce_selectors = &force_selectors[0];
 
-						if (m_params.m_compression_level == BASISU_MAX_COMPRESSION_LEVEL)
+						if (m_params.m_compression_level == BASISU_MAX_ETC1S_COMPRESSION_LEVEL)
 							cluster_optimizer_params.m_quality = cETCQualityUber;
 						else
 							cluster_optimizer_params.m_quality = cETCQualitySlow;
@@ -3378,7 +3378,7 @@ namespace basisu
 		}
 
 		image img;
-		g.unpack(img);
+		g.unpack(img, false);
 
 		save_png(pFilename, img);
 	}

@@ -1,142 +1,112 @@
 diff --git a/thirdparty/basis_universal/encoder/basisu_pvrtc1_4.h b/thirdparty/basis_universal/encoder/basisu_pvrtc1_4.h
-index a9fe6b27aa..4b8ffb0817 100644
+index e6e334530764357b1dd0fd6da3a27d4c0f7f0621..560107b1281ef63083f0b73c79e417d2d8728e90 100644
 --- a/thirdparty/basis_universal/encoder/basisu_pvrtc1_4.h
 +++ b/thirdparty/basis_universal/encoder/basisu_pvrtc1_4.h
-@@ -231,18 +231,7 @@ namespace basisu
+@@ -233,15 +233,7 @@ namespace basisu
  
  		inline void set_to_black()
  		{
--#ifndef __EMSCRIPTEN__
--#ifdef __GNUC__
+-#if defined(__GNUC__) && !defined(__clang__)
 -#pragma GCC diagnostic push
--#pragma GCC diagnostic ignored "-Wclass-memaccess"            
--#endif                          
+-#pragma GCC diagnostic ignored "-Wclass-memaccess"
 -#endif
+-
 -			memset(m_blocks.get_ptr(), 0, m_blocks.size_in_bytes());
--#ifndef __EMSCRIPTEN__
--#ifdef __GNUC__
+-#if defined(__GNUC__) && !defined(__clang__)
 -#pragma GCC diagnostic pop
--#endif                
 -#endif
 +			memset((void *)m_blocks.get_ptr(), 0, m_blocks.size_in_bytes());
  		}
  
  		inline bool get_block_uses_transparent_modulation(uint32_t bx, uint32_t by) const
 diff --git a/thirdparty/basis_universal/transcoder/basisu.h b/thirdparty/basis_universal/transcoder/basisu.h
-index e1f7161141..31b20d2734 100644
+index d4e339e917c396ff9b37b362ddaae3bb2e3f4a70..a5640124cf125dc735a3264fa39121d1376e83f0 100644
 --- a/thirdparty/basis_universal/transcoder/basisu.h
 +++ b/thirdparty/basis_universal/transcoder/basisu.h
-@@ -107,21 +107,8 @@ namespace basisu
+@@ -115,17 +115,8 @@ namespace basisu
  		debug_puts(res.c_str());
  	}
  
--#ifndef __EMSCRIPTEN__
--#ifdef __GNUC__
+-#if defined(__GNUC__) && !defined(__clang__)
 -#pragma GCC diagnostic push
 -#pragma GCC diagnostic ignored "-Wclass-memaccess"            
--#endif                  
 -#endif
 -		
  	template <typename T> inline void clear_obj(T& obj) { memset((void *)&obj, 0, sizeof(obj)); }
  
--#ifndef __EMSCRIPTEN__
--#ifdef __GNUC__
+-#if defined(__GNUC__) && !defined(__clang__)
 -#pragma GCC diagnostic pop
 -#endif                            
--#endif
 -
  	constexpr double cPiD = 3.14159265358979323846264338327950288;
  	constexpr float REALLY_SMALL_FLOAT_VAL = .000000125f;
  	constexpr float SMALL_FLOAT_VAL = .0000125f;
 diff --git a/thirdparty/basis_universal/transcoder/basisu_containers.h b/thirdparty/basis_universal/transcoder/basisu_containers.h
-index 82b78cba62..9ea5917dfb 100644
+index 546ecfe5f1b412124d706f113890f8b56da14407..bf03f3efa778d4d487263a62b8a2bdf67d45b6e2 100644
 --- a/thirdparty/basis_universal/transcoder/basisu_containers.h
 +++ b/thirdparty/basis_universal/transcoder/basisu_containers.h
-@@ -1503,22 +1503,10 @@ namespace basisu
+@@ -1503,18 +1503,10 @@ namespace basisu
  
  			if (BASISU_IS_BITWISE_COPYABLE(T))
  			{
 -
--#ifndef __EMSCRIPTEN__
--#ifdef __GNUC__
+-#if defined(__GNUC__) && !defined(__clang__)
 -#pragma GCC diagnostic push
 -#pragma GCC diagnostic ignored "-Wclass-memaccess"            
--#endif                  
 -#endif
  				if ((m_p) && (other.m_p))
  				{
--					memcpy(m_p, other.m_p, m_size * sizeof(T));
-+					memcpy((void *)m_p, other.m_p, m_size * sizeof(T));
+ 					memcpy((void *)m_p, other.m_p, m_size * sizeof(T));
  				}
--#ifndef __EMSCRIPTEN__
--#ifdef __GNUC__
+-#if defined(__GNUC__) && !defined(__clang__)
 -#pragma GCC diagnostic pop
--#endif                
 -#endif
  			}
  			else
  			{
-@@ -1649,19 +1637,8 @@ namespace basisu
+@@ -1691,15 +1683,8 @@ namespace basisu
  
  			if (BASISU_IS_BITWISE_COPYABLE(T))
  			{
--#ifndef __EMSCRIPTEN__
--#ifdef __GNUC__
+-#if defined(__GNUC__) && !defined(__clang__)
 -#pragma GCC diagnostic push
 -#pragma GCC diagnostic ignored "-Wclass-memaccess"            
--#endif         
 -#endif
  				if ((m_p) && (other.m_p))
  					memcpy((void *)m_p, other.m_p, other.m_size * sizeof(T));
--#ifndef __EMSCRIPTEN__          
--#ifdef __GNUC__
+-#if defined(__GNUC__) && !defined(__clang__)
 -#pragma GCC diagnostic pop
--#endif                            
 -#endif
  			}
  			else
  			{
-@@ -2233,21 +2210,7 @@ namespace basisu
+@@ -2271,17 +2256,7 @@ namespace basisu
  				}
  
  				// Copy "down" the objects to preserve, filling in the empty slots.
 -
--#ifndef __EMSCRIPTEN__
--#ifdef __GNUC__
+-#if defined(__GNUC__) && !defined(__clang__)
 -#pragma GCC diagnostic push
 -#pragma GCC diagnostic ignored "-Wclass-memaccess"            
--#endif
 -#endif
 -
  				memmove((void *)pDst, pSrc, num_to_move * sizeof(T));
 -
--#ifndef __EMSCRIPTEN__
--#ifdef __GNUC__
+-#if defined(__GNUC__) && !defined(__clang__)
 -#pragma GCC diagnostic pop
--#endif            
 -#endif
  			}
  			else
  			{
-@@ -2492,18 +2455,13 @@ namespace basisu
- 		{
- 			if ((sizeof(T) == 1) && (scalar_type<T>::cFlag))
+@@ -2528,10 +2503,9 @@ namespace basisu
  			{
--#ifndef __EMSCRIPTEN__
--#ifdef __GNUC__
-+#if defined(__GNUC__) && !defined(__clang__)
+ #if defined(__GNUC__) && !defined(__clang__)
  #pragma GCC diagnostic push
 -#pragma GCC diagnostic ignored "-Wclass-memaccess"            
--#endif              
 +#pragma GCC diagnostic ignored "-Wclass-memaccess"
  #endif
  				memset(m_p, *reinterpret_cast<const uint8_t*>(&o), m_size);
 -
--#ifndef __EMSCRIPTEN__            
--#ifdef __GNUC__
-+#if defined(__GNUC__) && !defined(__clang__)
+ #if defined(__GNUC__) && !defined(__clang__)
  #pragma GCC diagnostic pop
--#endif                        
  #endif
- 			}
- 			else

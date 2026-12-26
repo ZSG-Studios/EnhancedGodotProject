@@ -1,5 +1,5 @@
 diff --git a/thirdparty/libktx/lib/hashlist.c b/thirdparty/libktx/lib/hashlist.c
-index e34206cee..0242e57c1 100644
+index 62bc978417bd8f4f1d1dba8f5a8658775fe5cf68..3df46795ef743345068555447ae4c82674606492 100644
 --- a/thirdparty/libktx/lib/hashlist.c
 +++ b/thirdparty/libktx/lib/hashlist.c
 @@ -175,12 +175,6 @@ ktxHashList_Destroy(ktxHashList* pHead)
@@ -15,7 +15,7 @@ index e34206cee..0242e57c1 100644
  /**
   * @memberof ktxHashList @public
   * @~English
-@@ -351,10 +345,6 @@ ktxHashList_FindValue(ktxHashList *pHead, const char* key, unsigned int* pValueL
+@@ -354,10 +348,6 @@ ktxHashList_FindValue(ktxHashList *pHead, const char* key, unsigned int* pValueL
          return KTX_INVALID_VALUE;
  }
  
@@ -27,7 +27,7 @@ index e34206cee..0242e57c1 100644
   * @memberof ktxHashList @public
   * @~English
 diff --git a/thirdparty/libktx/lib/miniz_wrapper.cpp b/thirdparty/libktx/lib/miniz_wrapper.cpp
-index bbbd9a802..f38400d24 100644
+index bbbd9a802bedcdc33175da858dc6fd5b6d942aa7..f38400d24a2004451d8af7d4ffb97346d78751da 100644
 --- a/thirdparty/libktx/lib/miniz_wrapper.cpp
 +++ b/thirdparty/libktx/lib/miniz_wrapper.cpp
 @@ -25,15 +25,7 @@
@@ -47,7 +47,7 @@ index bbbd9a802..f38400d24 100644
  // Otherwise we only declare the interfaces and link with the basisu version.
  // This is needed because while miniz is defined as a header in basisu it's
 diff --git a/thirdparty/libktx/lib/texture.c b/thirdparty/libktx/lib/texture.c
-index 14abc418a..0e93b160c 100644
+index afd385ac573340c5e652087ca6091054e292a603..66efadddf73be96a7c2f224742167e9386312560 100644
 --- a/thirdparty/libktx/lib/texture.c
 +++ b/thirdparty/libktx/lib/texture.c
 @@ -17,7 +17,6 @@
@@ -59,7 +59,7 @@ index 14abc418a..0e93b160c 100644
      #undef inline
      #define inline __inline
 diff --git a/thirdparty/libktx/lib/texture1.c b/thirdparty/libktx/lib/texture1.c
-index 7396f051c..bdb4d959b 100644
+index 1dfa88c1879b3be902f10274d15fbfa9ea07fbdc..a2a4597dcbc858b31d87e6523c2b7cf7f39b17bd 100644
 --- a/thirdparty/libktx/lib/texture1.c
 +++ b/thirdparty/libktx/lib/texture1.c
 @@ -16,10 +16,6 @@
@@ -73,7 +73,7 @@ index 7396f051c..bdb4d959b 100644
  #include <stdlib.h>
  #include <string.h>
  
-@@ -320,10 +316,19 @@ ktxTexture1_constructFromStreamAndHeader(ktxTexture1* This, ktxStream* pStream,
+@@ -336,10 +332,19 @@ ktxTexture1_constructFromStreamAndHeader(ktxTexture1* This, ktxStream* pStream,
                      ktx_uint32_t count;
                      char orient[4] = {0, 0, 0, 0};
  
@@ -94,7 +94,7 @@ index 7396f051c..bdb4d959b 100644
                      if (count > This->numDimensions) {
                          // KTX 1 is less strict than KTX2 so there is a chance
 diff --git a/thirdparty/libktx/lib/texture2.c b/thirdparty/libktx/lib/texture2.c
-index a15f35310..f9e1b0bee 100644
+index 1349380a575d79d085f809f8433e0640105e94c3..e161bb0aeb8842158023d7e79694a753e8198291 100644
 --- a/thirdparty/libktx/lib/texture2.c
 +++ b/thirdparty/libktx/lib/texture2.c
 @@ -16,10 +16,6 @@
@@ -106,10 +106,10 @@ index a15f35310..f9e1b0bee 100644
 -#endif
 -
  #include <assert.h>
+ #include <stdint.h>
  #include <stdlib.h>
- #include <string.h>
 diff --git a/thirdparty/libktx/lib/uthash.h b/thirdparty/libktx/lib/uthash.h
-index aa4729027..787684e5b 100644
+index aa4729027cbd531042a38575bae7a88e03144df3..787684e5bf5b690a6f544320135fc4b2900ee9c8 100644
 --- a/thirdparty/libktx/lib/uthash.h
 +++ b/thirdparty/libktx/lib/uthash.h
 @@ -53,6 +53,16 @@ typedef unsigned int uint32_t;

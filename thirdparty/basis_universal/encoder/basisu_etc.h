@@ -76,7 +76,7 @@ namespace basisu
 		// 000 001 010 011 100 101 110 111
 		// 0   1   2   3   -4  -3  -2  -1
 	};
-	
+
 	extern const int g_etc1_inten_tables[cETC1IntenModifierValues][cETC1SelectorValues];
 	extern const uint8_t g_etc1_to_selector_index[cETC1SelectorValues];
 	extern const uint8_t g_selector_index_to_etc1[cETC1SelectorValues];
@@ -92,7 +92,7 @@ namespace basisu
 	{
 		// big endian uint64:
 		// bit ofs:  56  48  40  32  24  16   8   0
-		// byte ofs: b0, b1, b2, b3, b4, b5, b6, b7 
+		// byte ofs: b0, b1, b2, b3, b4, b5, b6, b7
 		union
 		{
 			uint64_t m_uint64;
@@ -275,7 +275,7 @@ namespace basisu
 
 			const uint32_t byte_bit_ofs = bit_index & 7;
 			const uint32_t mask = 1 << byte_bit_ofs;
-						
+
 			const uint32_t lsb = etc1_val & 1;
 			const uint32_t msb = etc1_val >> 1;
 
@@ -482,10 +482,10 @@ namespace basisu
 
 			bool dc = false;
 
-			pBlock_colors[0].set(clamp255(b.ch.r + pInten_table[0], dc), clamp255(b.ch.g + pInten_table[0], dc), clamp255(b.ch.b + pInten_table[0], dc), 255);
-			pBlock_colors[1].set(clamp255(b.ch.r + pInten_table[1], dc), clamp255(b.ch.g + pInten_table[1], dc), clamp255(b.ch.b + pInten_table[1], dc), 255);
-			pBlock_colors[2].set(clamp255(b.ch.r + pInten_table[2], dc), clamp255(b.ch.g + pInten_table[2], dc), clamp255(b.ch.b + pInten_table[2], dc), 255);
-			pBlock_colors[3].set(clamp255(b.ch.r + pInten_table[3], dc), clamp255(b.ch.g + pInten_table[3], dc), clamp255(b.ch.b + pInten_table[3], dc), 255);
+			pBlock_colors[0].set(clamp255(b.r + pInten_table[0], dc), clamp255(b.g + pInten_table[0], dc), clamp255(b.b + pInten_table[0], dc), 255);
+			pBlock_colors[1].set(clamp255(b.r + pInten_table[1], dc), clamp255(b.g + pInten_table[1], dc), clamp255(b.b + pInten_table[1], dc), 255);
+			pBlock_colors[2].set(clamp255(b.r + pInten_table[2], dc), clamp255(b.g + pInten_table[2], dc), clamp255(b.b + pInten_table[2], dc), 255);
+			pBlock_colors[3].set(clamp255(b.r + pInten_table[3], dc), clamp255(b.g + pInten_table[3], dc), clamp255(b.b + pInten_table[3], dc), 255);
 
 			return dc;
 		}
@@ -498,25 +498,25 @@ namespace basisu
 
 			const int* pInten_table = g_etc1_inten_tables[get_inten_table(0)];
 
-			pBlock_colors[0].set(clamp255(b.ch.r + pInten_table[0]), clamp255(b.ch.g + pInten_table[0]), clamp255(b.ch.b + pInten_table[0]), 255);
-			pBlock_colors[1].set(clamp255(b.ch.r + pInten_table[1]), clamp255(b.ch.g + pInten_table[1]), clamp255(b.ch.b + pInten_table[1]), 255);
-			pBlock_colors[2].set(clamp255(b.ch.r + pInten_table[2]), clamp255(b.ch.g + pInten_table[2]), clamp255(b.ch.b + pInten_table[2]), 255);
-			pBlock_colors[3].set(clamp255(b.ch.r + pInten_table[3]), clamp255(b.ch.g + pInten_table[3]), clamp255(b.ch.b + pInten_table[3]), 255);
+			pBlock_colors[0].set(clamp255(b.r + pInten_table[0]), clamp255(b.g + pInten_table[0]), clamp255(b.b + pInten_table[0]), 255);
+			pBlock_colors[1].set(clamp255(b.r + pInten_table[1]), clamp255(b.g + pInten_table[1]), clamp255(b.b + pInten_table[1]), 255);
+			pBlock_colors[2].set(clamp255(b.r + pInten_table[2]), clamp255(b.g + pInten_table[2]), clamp255(b.b + pInten_table[2]), 255);
+			pBlock_colors[3].set(clamp255(b.r + pInten_table[3]), clamp255(b.g + pInten_table[3]), clamp255(b.b + pInten_table[3]), 255);
 		}
 
 		static void get_block_colors_etc1s(color_rgba* pBlock_colors, const color_rgba &base5_color, uint32_t inten_table)
 		{
 			color_rgba b;
-			b.ch.r = (base5_color.ch.r << 3U) | (base5_color.ch.r >> 2U);
-			b.ch.g = (base5_color.ch.g << 3U) | (base5_color.ch.g >> 2U);
-			b.ch.b = (base5_color.ch.b << 3U) | (base5_color.ch.b >> 2U);
-						
+			b.r = (base5_color.r << 3U) | (base5_color.r >> 2U);
+			b.g = (base5_color.g << 3U) | (base5_color.g >> 2U);
+			b.b = (base5_color.b << 3U) | (base5_color.b >> 2U);
+
 			const int* pInten_table = g_etc1_inten_tables[inten_table];
 
-			pBlock_colors[0].set(clamp255(b.ch.r + pInten_table[0]), clamp255(b.ch.g + pInten_table[0]), clamp255(b.ch.b + pInten_table[0]), 255);
-			pBlock_colors[1].set(clamp255(b.ch.r + pInten_table[1]), clamp255(b.ch.g + pInten_table[1]), clamp255(b.ch.b + pInten_table[1]), 255);
-			pBlock_colors[2].set(clamp255(b.ch.r + pInten_table[2]), clamp255(b.ch.g + pInten_table[2]), clamp255(b.ch.b + pInten_table[2]), 255);
-			pBlock_colors[3].set(clamp255(b.ch.r + pInten_table[3]), clamp255(b.ch.g + pInten_table[3]), clamp255(b.ch.b + pInten_table[3]), 255);
+			pBlock_colors[0].set(clamp255(b.r + pInten_table[0]), clamp255(b.g + pInten_table[0]), clamp255(b.b + pInten_table[0]), 255);
+			pBlock_colors[1].set(clamp255(b.r + pInten_table[1]), clamp255(b.g + pInten_table[1]), clamp255(b.b + pInten_table[1]), 255);
+			pBlock_colors[2].set(clamp255(b.r + pInten_table[2]), clamp255(b.g + pInten_table[2]), clamp255(b.b + pInten_table[2]), 255);
+			pBlock_colors[3].set(clamp255(b.r + pInten_table[3]), clamp255(b.g + pInten_table[3]), clamp255(b.b + pInten_table[3]), 255);
 		}
 
 		void get_block_color(color_rgba& color, uint32_t subblock_index, uint32_t selector_index) const
@@ -537,7 +537,7 @@ namespace basisu
 
 			const int* pInten_table = g_etc1_inten_tables[get_inten_table(subblock_index)];
 
-			color.set(clamp255(b.ch.r + pInten_table[selector_index]), clamp255(b.ch.g + pInten_table[selector_index]), clamp255(b.ch.b + pInten_table[selector_index]), 255);
+			color.set(clamp255(b.r + pInten_table[selector_index]), clamp255(b.g + pInten_table[selector_index]), clamp255(b.b + pInten_table[selector_index]), 255);
 		}
 
 		bool get_block_low_high_colors(color_rgba* pBlock_colors, uint32_t subblock_index) const
@@ -560,8 +560,8 @@ namespace basisu
 
 			bool dc = false;
 
-			pBlock_colors[0].set(clamp255(b.ch.r + pInten_table[0], dc), clamp255(b.ch.g + pInten_table[0], dc), clamp255(b.ch.b + pInten_table[0], dc), 255);
-			pBlock_colors[1].set(clamp255(b.ch.r + pInten_table[3], dc), clamp255(b.ch.g + pInten_table[3], dc), clamp255(b.ch.b + pInten_table[3], dc), 255);
+			pBlock_colors[0].set(clamp255(b.r + pInten_table[0], dc), clamp255(b.g + pInten_table[0], dc), clamp255(b.b + pInten_table[0], dc), 255);
+			pBlock_colors[1].set(clamp255(b.r + pInten_table[3], dc), clamp255(b.g + pInten_table[3], dc), clamp255(b.b + pInten_table[3], dc), 255);
 
 			return dc;
 		}
@@ -572,17 +572,17 @@ namespace basisu
 
 			if (!scaled)
 			{
-				b.ch.r = (b.ch.r << 3) | (b.ch.r >> 2);
-				b.ch.g = (b.ch.g << 3) | (b.ch.g >> 2);
-				b.ch.b = (b.ch.b << 3) | (b.ch.b >> 2);
+				b.r = (b.r << 3) | (b.r >> 2);
+				b.g = (b.g << 3) | (b.g >> 2);
+				b.b = (b.b << 3) | (b.b >> 2);
 			}
 
 			const int* pInten_table = g_etc1_inten_tables[inten_table];
 
-			pBlock_colors[0].set(clamp255(b.ch.r + pInten_table[0]), clamp255(b.ch.g + pInten_table[0]), clamp255(b.ch.b + pInten_table[0]), 255);
-			pBlock_colors[1].set(clamp255(b.ch.r + pInten_table[1]), clamp255(b.ch.g + pInten_table[1]), clamp255(b.ch.b + pInten_table[1]), 255);
-			pBlock_colors[2].set(clamp255(b.ch.r + pInten_table[2]), clamp255(b.ch.g + pInten_table[2]), clamp255(b.ch.b + pInten_table[2]), 255);
-			pBlock_colors[3].set(clamp255(b.ch.r + pInten_table[3]), clamp255(b.ch.g + pInten_table[3]), clamp255(b.ch.b + pInten_table[3]), 255);
+			pBlock_colors[0].set(clamp255(b.r + pInten_table[0]), clamp255(b.g + pInten_table[0]), clamp255(b.b + pInten_table[0]), 255);
+			pBlock_colors[1].set(clamp255(b.r + pInten_table[1]), clamp255(b.g + pInten_table[1]), clamp255(b.b + pInten_table[1]), 255);
+			pBlock_colors[2].set(clamp255(b.r + pInten_table[2]), clamp255(b.g + pInten_table[2]), clamp255(b.b + pInten_table[2]), 255);
+			pBlock_colors[3].set(clamp255(b.r + pInten_table[3]), clamp255(b.g + pInten_table[3]), clamp255(b.b + pInten_table[3]), 255);
 		}
 
 		static void get_block_colors4(color_rgba *pBlock_colors, const color_rgba &base_color4, uint32_t inten_table, bool scaled = false)
@@ -591,17 +591,17 @@ namespace basisu
 
 			if (!scaled)
 			{
-				b.ch.r = (b.ch.r << 4) | b.ch.r;
-				b.ch.g = (b.ch.g << 4) | b.ch.g;
-				b.ch.b = (b.ch.b << 4) | b.ch.b;
+				b.r = (b.r << 4) | b.r;
+				b.g = (b.g << 4) | b.g;
+				b.b = (b.b << 4) | b.b;
 			}
 
 			const int* pInten_table = g_etc1_inten_tables[inten_table];
 
-			pBlock_colors[0].set(clamp255(b.ch.r + pInten_table[0]), clamp255(b.ch.g + pInten_table[0]), clamp255(b.ch.b + pInten_table[0]), 255);
-			pBlock_colors[1].set(clamp255(b.ch.r + pInten_table[1]), clamp255(b.ch.g + pInten_table[1]), clamp255(b.ch.b + pInten_table[1]), 255);
-			pBlock_colors[2].set(clamp255(b.ch.r + pInten_table[2]), clamp255(b.ch.g + pInten_table[2]), clamp255(b.ch.b + pInten_table[2]), 255);
-			pBlock_colors[3].set(clamp255(b.ch.r + pInten_table[3]), clamp255(b.ch.g + pInten_table[3]), clamp255(b.ch.b + pInten_table[3]), 255);
+			pBlock_colors[0].set(clamp255(b.r + pInten_table[0]), clamp255(b.g + pInten_table[0]), clamp255(b.b + pInten_table[0]), 255);
+			pBlock_colors[1].set(clamp255(b.r + pInten_table[1]), clamp255(b.g + pInten_table[1]), clamp255(b.b + pInten_table[1]), 255);
+			pBlock_colors[2].set(clamp255(b.r + pInten_table[2]), clamp255(b.g + pInten_table[2]), clamp255(b.b + pInten_table[2]), 255);
+			pBlock_colors[3].set(clamp255(b.r + pInten_table[3]), clamp255(b.g + pInten_table[3]), clamp255(b.b + pInten_table[3]), 255);
 		}
 
 		uint64_t evaluate_etc1_error(const color_rgba* pBlock_pixels, bool perceptual, int subblock_index = -1) const;
@@ -636,9 +636,9 @@ namespace basisu
 
 			set_base5_color(pack_color5(c0_unscaled, false));
 
-			int dr = c1_unscaled.ch.r - c0_unscaled.ch.r;
-			int dg = c1_unscaled.ch.g - c0_unscaled.ch.g;
-			int db = c1_unscaled.ch.b - c0_unscaled.ch.b;
+			int dr = c1_unscaled.r - c0_unscaled.r;
+			int dg = c1_unscaled.g - c0_unscaled.g;
+			int db = c1_unscaled.b - c0_unscaled.b;
 
 			set_delta3_color(pack_delta3(dr, dg, db));
 		}
@@ -646,7 +646,7 @@ namespace basisu
 		void set_block_color5_etc1s(const color_rgba &c_unscaled)
 		{
 			set_diff_bit(true);
-			
+
 			set_base5_color(pack_color5(c_unscaled, false));
 			set_delta3_color(pack_delta3(0, 0, 0));
 		}
@@ -657,9 +657,9 @@ namespace basisu
 
 			set_base5_color(pack_color5(c0_unscaled, false));
 
-			int dr = c1_unscaled.ch.r - c0_unscaled.ch.r;
-			int dg = c1_unscaled.ch.g - c0_unscaled.ch.g;
-			int db = c1_unscaled.ch.b - c0_unscaled.ch.b;
+			int dr = c1_unscaled.r - c0_unscaled.r;
+			int dg = c1_unscaled.g - c0_unscaled.g;
+			int db = c1_unscaled.b - c0_unscaled.b;
 
 			if (((dr < cETC1ColorDeltaMin) || (dr > cETC1ColorDeltaMax)) ||
 				((dg < cETC1ColorDeltaMin) || (dg > cETC1ColorDeltaMax)) ||
@@ -676,14 +676,14 @@ namespace basisu
 			set_diff_bit(true);
 			set_base5_color(pack_color5(c0_unscaled, false));
 
-			int dr = c1_unscaled.ch.r - c0_unscaled.ch.r;
-			int dg = c1_unscaled.ch.g - c0_unscaled.ch.g;
-			int db = c1_unscaled.ch.b - c0_unscaled.ch.b;
-			
+			int dr = c1_unscaled.r - c0_unscaled.r;
+			int dg = c1_unscaled.g - c0_unscaled.g;
+			int db = c1_unscaled.b - c0_unscaled.b;
+
 			dr = clamp<int>(dr, cETC1ColorDeltaMin, cETC1ColorDeltaMax);
 			dg = clamp<int>(dg, cETC1ColorDeltaMin, cETC1ColorDeltaMax);
 			db = clamp<int>(db, cETC1ColorDeltaMin, cETC1ColorDeltaMax);
-						
+
 			set_delta3_color(pack_delta3(dr, dg, db));
 
 			return true;
@@ -719,9 +719,9 @@ namespace basisu
 
 		static bool try_pack_color5_delta3(const color_rgba *pColor5_unscaled)
 		{
-			int dr = pColor5_unscaled[1].ch.r - pColor5_unscaled[0].ch.r;
-			int dg = pColor5_unscaled[1].ch.g - pColor5_unscaled[0].ch.g;
-			int db = pColor5_unscaled[1].ch.b - pColor5_unscaled[0].ch.b;
+			int dr = pColor5_unscaled[1].r - pColor5_unscaled[0].r;
+			int dg = pColor5_unscaled[1].g - pColor5_unscaled[0].g;
+			int db = pColor5_unscaled[1].b - pColor5_unscaled[0].b;
 
 			if ((minimum(dr, dg, db) < cETC1ColorDeltaMin) || (maximum(dr, dg, db) > cETC1ColorDeltaMax))
 				return false;
@@ -745,17 +745,17 @@ namespace basisu
 		{
 			if (color4)
 			{
-				dst.ch.r = src.ch.r | (src.ch.r << 4);
-				dst.ch.g = src.ch.g | (src.ch.g << 4);
-				dst.ch.b = src.ch.b | (src.ch.b << 4);
+				dst.r = src.r | (src.r << 4);
+				dst.g = src.g | (src.g << 4);
+				dst.b = src.b | (src.b << 4);
 			}
 			else
 			{
-				dst.ch.r = (src.ch.r >> 2) | (src.ch.r << 3);
-				dst.ch.g = (src.ch.g >> 2) | (src.ch.g << 3);
-				dst.ch.b = (src.ch.b >> 2) | (src.ch.b << 3);
+				dst.r = (src.r >> 2) | (src.r << 3);
+				dst.g = (src.g >> 2) | (src.g << 3);
+				dst.b = (src.b >> 2) | (src.b << 3);
 			}
-			dst.ch.a = src.ch.a;
+			dst.a = src.a;
 		}
 
 	private:
@@ -785,12 +785,12 @@ namespace basisu
 			return static_cast<uint8_t>(x);
 		}
 	};
-		
+
 	typedef basisu::vector<etc_block> etc_block_vec;
 
 	// Returns false if the unpack fails (could be bogus data or ETC2)
 	bool unpack_etc1(const etc_block& block, color_rgba *pDst, bool preserve_alpha = false);
-		
+
 	enum basis_etc_quality
 	{
 		cETCQualityFast,
@@ -880,15 +880,15 @@ namespace basisu
 			int br, bg, bb;
 			if (m_color4)
 			{
-				br = m_unscaled_color.ch.r | (m_unscaled_color.ch.r << 4);
-				bg = m_unscaled_color.ch.g | (m_unscaled_color.ch.g << 4);
-				bb = m_unscaled_color.ch.b | (m_unscaled_color.ch.b << 4);
+				br = m_unscaled_color.r | (m_unscaled_color.r << 4);
+				bg = m_unscaled_color.g | (m_unscaled_color.g << 4);
+				bb = m_unscaled_color.b | (m_unscaled_color.b << 4);
 			}
 			else
 			{
-				br = (m_unscaled_color.ch.r >> 2) | (m_unscaled_color.ch.r << 3);
-				bg = (m_unscaled_color.ch.g >> 2) | (m_unscaled_color.ch.g << 3);
-				bb = (m_unscaled_color.ch.b >> 2) | (m_unscaled_color.ch.b << 3);
+				br = (m_unscaled_color.r >> 2) | (m_unscaled_color.r << 3);
+				bg = (m_unscaled_color.g >> 2) | (m_unscaled_color.g << 3);
+				bb = (m_unscaled_color.b >> 2) | (m_unscaled_color.b << 3);
 			}
 			return color_rgba((uint8_t)br, (uint8_t)bg, (uint8_t)bb, 255);
 		}
@@ -899,15 +899,15 @@ namespace basisu
 			int br, bg, bb;
 			if (m_color4)
 			{
-				br = m_unscaled_color.ch.r | (m_unscaled_color.ch.r << 4);
-				bg = m_unscaled_color.ch.g | (m_unscaled_color.ch.g << 4);
-				bb = m_unscaled_color.ch.b | (m_unscaled_color.ch.b << 4);
+				br = m_unscaled_color.r | (m_unscaled_color.r << 4);
+				bg = m_unscaled_color.g | (m_unscaled_color.g << 4);
+				bb = m_unscaled_color.b | (m_unscaled_color.b << 4);
 			}
 			else
 			{
-				br = (m_unscaled_color.ch.r >> 2) | (m_unscaled_color.ch.r << 3);
-				bg = (m_unscaled_color.ch.g >> 2) | (m_unscaled_color.ch.g << 3);
-				bb = (m_unscaled_color.ch.b >> 2) | (m_unscaled_color.ch.b << 3);
+				br = (m_unscaled_color.r >> 2) | (m_unscaled_color.r << 3);
+				bg = (m_unscaled_color.g >> 2) | (m_unscaled_color.g << 3);
+				bb = (m_unscaled_color.b >> 2) | (m_unscaled_color.b << 3);
 			}
 			const int* pInten_table = g_etc1_inten_tables[m_inten_table];
 			pBlock_colors[0].set(br + pInten_table[0], bg + pInten_table[0], bb + pInten_table[0], 255);
@@ -1077,13 +1077,13 @@ namespace basisu
 
 		enum { cSolutionsTriedHashBits = 10, cTotalSolutionsTriedHashSize = 1 << cSolutionsTriedHashBits, cSolutionsTriedHashMask = cTotalSolutionsTriedHashSize - 1 };
 		uint8_t m_solutions_tried[cTotalSolutionsTriedHashSize / 8];
-		
+
 		void get_nearby_inten_tables(uint32_t idx, int &first_inten_table, int &last_inten_table)
 		{
 			first_inten_table = maximum<int>(idx - 1, 0);
 			last_inten_table = minimum<int>(cETC1IntenModifierValues, idx + 1);
 		}
-		
+
 		bool check_for_redundant_solution(const etc1_solution_coordinates& coords);
 		bool evaluate_solution_slow(const etc1_solution_coordinates& coords, potential_solution& trial_solution, potential_solution* pBest_solution);
 		bool evaluate_solution_fast(const etc1_solution_coordinates& coords, potential_solution& trial_solution, potential_solution* pBest_solution);
@@ -1105,7 +1105,7 @@ namespace basisu
 	{
 		etc1_optimizer m_optimizer;
 	};
-	
+
 	void pack_etc1_solid_color_init();
 	uint64_t pack_etc1_block_solid_color(etc_block& block, const uint8_t* pColor);
 
@@ -1177,5 +1177,5 @@ namespace basisu
 
 	uint64_t pack_eac_a8(pack_eac_a8_results& results, const uint8_t* pPixels, uint32_t num_pixels, uint32_t base_search_rad, uint32_t mul_search_rad, uint32_t table_mask = UINT32_MAX);
 	void pack_eac_a8(eac_a8_block* pBlock, const uint8_t* pPixels, uint32_t base_search_rad, uint32_t mul_search_rad, uint32_t table_mask = UINT32_MAX);
-		
+
 } // namespace basisu

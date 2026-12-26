@@ -1,8 +1,8 @@
 diff --git a/thirdparty/basis_universal/encoder/basisu_enc.cpp b/thirdparty/basis_universal/encoder/basisu_enc.cpp
-index e9c8a0138..191f0af5b 100644
+index 214121e71cfd8409da1043a43864eb3ce4dcadf1..cce4d5e7c0f46fa8eee9c5d96b992158248c071a 100644
 --- a/thirdparty/basis_universal/encoder/basisu_enc.cpp
 +++ b/thirdparty/basis_universal/encoder/basisu_enc.cpp
-@@ -271,7 +271,7 @@ namespace basisu
+@@ -290,7 +290,7 @@ namespace basisu
  		Sleep(ms);
  	}
  #else
@@ -10,9 +10,9 @@ index e9c8a0138..191f0af5b 100644
 +	void platform_sleep(uint32_t)
  	{
  		// TODO
- 	}
-@@ -448,7 +448,7 @@ namespace basisu
- 		return true;
+ 		BASISU_NOTE_UNUSED(ms);
+@@ -718,7 +718,7 @@ namespace basisu
+ 		return false;
  	}
  
 -	bool load_qoi(const char* pFilename, image& img)
@@ -21,10 +21,10 @@ index e9c8a0138..191f0af5b 100644
  		return false;
  	}
 diff --git a/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp b/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp
-index 028ac3f31..bb9dd5882 100644
+index faac2af333d41cee413826a74427f3628aa7f832..82f284adcde583566aede2c10e6ec9b80ccde139 100644
 --- a/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp
 +++ b/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp
-@@ -2044,7 +2044,7 @@ namespace basisu
+@@ -1786,7 +1786,7 @@ namespace basisu
  	// For cubemap arrays, # of face/layers must be a multiple of 6.
  	// Accepts 2D, 2D mipmapped, 2D array, 2D array mipmapped
  	// and cubemap, cubemap mipmapped, and cubemap array mipmapped.
@@ -33,8 +33,8 @@ index 028ac3f31..bb9dd5882 100644
  	{
  		return false;
  	}
-@@ -2065,7 +2065,7 @@ namespace basisu
- 		return true;
+@@ -1820,7 +1820,7 @@ namespace basisu
+ 		return value;
  	}
  		
 -	bool read_uncompressed_dds_file(const char* pFilename, basisu::vector<image> &ldr_mips,	basisu::vector<imagef>& hdr_mips)

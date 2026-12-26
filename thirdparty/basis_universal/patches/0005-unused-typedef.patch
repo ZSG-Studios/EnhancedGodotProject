@@ -1,12 +1,12 @@
 diff --git a/thirdparty/basis_universal/encoder/basisu_enc.h b/thirdparty/basis_universal/encoder/basisu_enc.h
-index a565803e04..5256d34ad3 100644
+index 88664fff470f39f4450b998e033cbdd476670c0b..1a9c28b5675ffa624ab0f1ec8cf3b03f124efa55 100644
 --- a/thirdparty/basis_universal/encoder/basisu_enc.h
 +++ b/thirdparty/basis_universal/encoder/basisu_enc.h
-@@ -2164,10 +2164,9 @@ namespace basisu
+@@ -2223,10 +2223,9 @@ namespace basisu
  		uint32_t max_threads, job_pool *pJob_pool,
  		bool even_odd_input_pairs_equal)
  	{
--		typedef bit_hasher<typename Quantizer::training_vec_type> training_vec_bit_hasher;
+-		//typedef bit_hasher<typename Quantizer::training_vec_type> training_vec_bit_hasher;
 -
  		// rg 6/24/2025 - Cross platform determinism
  #if 0

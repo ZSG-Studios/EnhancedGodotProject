@@ -43,10 +43,10 @@ namespace basisu
 		// Basic sanity check min_new_capacity
 		if (!can_fit_into_size_t((uint64_t)min_new_capacity * element_size))
 		{
-			assert(0);
-			
 			if (nofail_flag)
 				return false;
+			
+			assert(0);
 
 			container_abort("elemental_vector::increase_capacity: requesting too many elements\n");
 		}
@@ -75,10 +75,10 @@ namespace basisu
 
 			if (!can_fit_into_size_t(new_capacity_u64))
 			{
-				assert(0);
-
 				if (nofail_flag)
 					return false;
+
+				assert(0);
 
 				container_abort("elemental_vector::increase_capacity: vector too large\n");
 			}
@@ -88,10 +88,10 @@ namespace basisu
 
 		if (!can_fit_into_size_t(desired_size_u64))
 		{
-			assert(0);
-
 			if (nofail_flag)
 				return false;
+
+			assert(0);
 
 			container_abort("elemental_vector::increase_capacity: vector too large\n");
 		}
@@ -106,10 +106,11 @@ namespace basisu
 			void* new_p = realloc(m_p, desired_size);
 			if (!new_p)
 			{
-				assert(0);
-
+				fprintf(stderr, "elemental_vector::increase_capacity: Allocation failed!\n");
 				if (nofail_flag)
 					return false;
+
+				assert(0);
 
 				container_abort("elemental_vector::increase_capacity: realloc() failed allocating %zu bytes", desired_size);
 			}
@@ -130,9 +131,11 @@ namespace basisu
 			void* new_p = malloc(desired_size);
 			if (!new_p)
 			{
-				assert(0);
+				fprintf(stderr, "elemental_vector::increase_capacity: Allocation failed!\n");
 				if (nofail_flag)
 					return false;
+
+				assert(0);
 
 				container_abort("elemental_vector::increase_capacity: malloc() failed allocating %zu bytes", desired_size);
 			}

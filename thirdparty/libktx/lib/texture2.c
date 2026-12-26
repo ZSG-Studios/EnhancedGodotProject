@@ -17,6 +17,7 @@
  */
 
 #include <assert.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -244,24 +245,36 @@ ktx_uint32_t e5b9g9r9_ufloat_comparator[e5b9g9r9_bdbwordcount] = {
  * @param[in] This   pointer the ktxFormatSize to initialize.
  * @param[in] pDFD   pointer to the DFD whose data to use.
  *
- * @return    KTX_TRUE on success, otherwise KTX_FALSE.
+ * @return           KTX_SUCCESS on success, other KTX_* enum values on error.
+ *
+ * @exception KTX_FILE_DATA_ERROR
+ *                   Provided DFD is inconsistent with the KTX specification.
+ * @exception KTX_UNSUPPORTED_TEXTURE_TYPE
+ *                   DFD not successfully interpreted by @c interpretDFD.
  */
-bool
+KTX_error_code
 ktxFormatSize_initFromDfd(ktxFormatSize* This, ktx_uint32_t* pDfd)
 {
+    const uint32_t sizeof_dfdTotalSize = sizeof(uint32_t);
+    const uint32_t sizeof_BDFDHeader = KHR_DFD_SIZEFOR_DESCRIPTORBLOCKSIZE;
+    const uint32_t sizeof_BDFD = sizeof(uint32_t) * KHR_DF_WORD_SAMPLESTART;
+    const uint32_t sizeof_BDFDSample = sizeof(uint32_t) * KHR_DF_WORD_SAMPLEWORDS;
+
     uint32_t* pBdb = pDfd + 1;
     // pDfd[0] contains totalSize in bytes, check if it has at least
-    // KHR_DFD_SIZEFOR_DESCRIPTORBLOCKSIZE bytes
-    if (pDfd[0] < KHR_DFD_SIZEFOR_DESCRIPTORBLOCKSIZE || *pBdb != 0) {
+    // sizeof(BDFD header) + sizeof(pDfd[0]) bytes
+    if (pDfd[0] < (sizeof_dfdTotalSize + sizeof_BDFDHeader) || *pBdb != 0) {
         // Either decriptorType or vendorId is not 0
-        return false;
+        return KTX_FILE_DATA_ERROR;
     }
+
     // Iterate through all block descriptors and check if sum of their sizes
     // is equal to the totalSize in pDfd[0]
     uint32_t descriptorSize = pDfd[0] - sizeof(uint32_t);
     while(descriptorSize > KHR_DFD_SIZEFOR_DESCRIPTORBLOCKSIZE) {
         uint32_t descriptorBlockSize = KHR_DFDVAL(pBdb, DESCRIPTORBLOCKSIZE);
-        if (descriptorBlockSize <= descriptorSize) {
+        // A zero-sized block would never advance the loop.
+        if (descriptorBlockSize != 0 && descriptorBlockSize <= descriptorSize) {
             descriptorSize -= descriptorBlockSize;
             pBdb += descriptorBlockSize / sizeof(uint32_t);
         } else {
@@ -269,7 +282,7 @@ ktxFormatSize_initFromDfd(ktxFormatSize* This, ktx_uint32_t* pDfd)
         }
     }
     if (descriptorSize != 0) {
-        return false;
+        return KTX_FILE_DATA_ERROR;
     }
 
     // reset pBdb pointer to the first block descriptor
@@ -277,7 +290,18 @@ ktxFormatSize_initFromDfd(ktxFormatSize* This, ktx_uint32_t* pDfd)
 
     // Check the DFD is of the expected version.
     if (KHR_DFDVAL(pBdb, VERSIONNUMBER) != KHR_DF_VERSIONNUMBER_1_3) {
-        return false;
+        return KTX_FILE_DATA_ERROR;
+    }
+
+    // This is essential to avoid heap-buffer-overflow accesses which are UB!
+    if (pDfd[0] < (sizeof_dfdTotalSize + sizeof_BDFD)) {
+        return KTX_FILE_DATA_ERROR;  // Invalid DFD: Missing or partial basic DFD block
+    }
+
+    // Equivalent to:
+    // pDfd[0] < (KHR_DF_WORD_SAMPLESTART + 1 + KHR_DF_WORD_SAMPLEWORDS) * sizeof(ktx_uint32_t)
+    if (pDfd[0] < (sizeof_dfdTotalSize + sizeof_BDFD + sizeof_BDFDSample)) {
+        return KTX_FILE_DATA_ERROR;  // Invalid DFD: Missing or partial basic DFD sample
     }
 
     // DFD has supported type and version. Process it.
@@ -286,8 +310,13 @@ ktxFormatSize_initFromDfd(ktxFormatSize* This, ktx_uint32_t* pDfd)
     This->blockDepth = KHR_DFDVAL(pBdb, TEXELBLOCKDIMENSION2) + 1;
     if (KHR_DFDVAL(pBdb, BYTESPLANE0) == 0) {
         // The DFD uses the deprecated way of indicating a supercompressed
-        // texture. Reconstruct the original values.
-        reconstructDFDBytesPlanesFromSamples(pDfd);
+        // texture. Reconstruct the original values. This fails when the
+        // samples end past byte 255, a texel block size that bytesPlane0
+        // cannot hold and no valid format has. Storing only its low 8 bits
+        // would give a wrong size, or 0, which would make the level
+        // alignment 0 for ktxTexture2_GetDataSizeUncompressed to divide by.
+        if (!reconstructDFDBytesPlanesFromSamples(pDfd))
+            return KTX_FILE_DATA_ERROR;
     }
     This->blockSizeInBits = KHR_DFDVAL(pBdb, BYTESPLANE0) * 8;
     // Account for ETC1S with possible second slice.
@@ -305,9 +334,7 @@ ktxFormatSize_initFromDfd(ktxFormatSize* This, ktx_uint32_t* pDfd)
         if (KHR_DFDVAL(pBdb, MODEL) == KHR_DF_MODEL_PVRTC) {
             This->minBlocksX = This->minBlocksY = 2;
         }
-    } else {
-        // An uncompressed format.
-
+    } else { // non-supercompressed format.
         // Special case depth & depth stencil formats
         if (KHR_DFDSVAL(pBdb, 0, CHANNELID) == KHR_DF_CHANNEL_RGBSDA_DEPTH) {
             if (KHR_DFDSAMPLECOUNT(pBdb) == 1) {
@@ -317,7 +344,7 @@ ktxFormatSize_initFromDfd(ktxFormatSize* This, ktx_uint32_t* pDfd)
                 This->flags |= KTX_FORMAT_SIZE_DEPTH_BIT;
                 This->flags |= KTX_FORMAT_SIZE_PACKED_BIT;
             } else {
-                return false;
+                return KTX_FILE_DATA_ERROR;
             }
         } else if (KHR_DFDSVAL(pBdb, 0, CHANNELID) == KHR_DF_CHANNEL_RGBSDA_STENCIL) {
             This->flags |= KTX_FORMAT_SIZE_STENCIL_BIT;
@@ -339,7 +366,7 @@ ktxFormatSize_initFromDfd(ktxFormatSize* This, ktx_uint32_t* pDfd)
             result = interpretDFD(pDfd, &rgba[0], &rgba[1], &rgba[2], &rgba[3],
                                   &wordBytes);
             if (result >= i_UNSUPPORTED_ERROR_BIT)
-                return false;
+                return KTX_UNSUPPORTED_TEXTURE_TYPE;
             if (result & i_PACKED_FORMAT_BIT)
                 This->flags |= KTX_FORMAT_SIZE_PACKED_BIT;
             if (result & i_COMPRESSED_FORMAT_BIT)
@@ -348,7 +375,7 @@ ktxFormatSize_initFromDfd(ktxFormatSize* This, ktx_uint32_t* pDfd)
                 This->flags |= KTX_FORMAT_SIZE_YUVSDA_BIT;
         }
     }
-    return true;
+    return KTX_SUCCESS;
 }
 
 /**
@@ -445,9 +472,13 @@ ktxTexture2_construct(ktxTexture2* This,
 #ifdef _DEBUG
         // If this fires, an unsupported format or incorrect DFD
         // has crept into vk2dfd.
-        assert(ktxFormatSize_initFromDfd(&formatSize, This->pDfd));
+        assert(ktxFormatSize_initFromDfd(&formatSize, This->pDfd) == KTX_SUCCESS);
 #else
-        (void)ktxFormatSize_initFromDfd(&formatSize, This->pDfd);
+        result = ktxFormatSize_initFromDfd(&formatSize, This->pDfd);
+        if (result != KTX_SUCCESS) {
+          result = KTX_UNSUPPORTED_TEXTURE_TYPE;
+          goto cleanup;
+        }
 #endif
 
     } else {
@@ -456,19 +487,19 @@ ktxTexture2_construct(ktxTexture2* This,
         if (!This->pDfd)
             return KTX_OUT_OF_MEMORY;
         memcpy(This->pDfd, createInfo->pDfd, *createInfo->pDfd);
-        if (!ktxFormatSize_initFromDfd(&formatSize, This->pDfd)) {
+        result = ktxFormatSize_initFromDfd(&formatSize, This->pDfd);
+        if (result != KTX_SUCCESS) {
             result = KTX_UNSUPPORTED_TEXTURE_TYPE;
             goto cleanup;
         }
     }
 
     result =  ktxTexture_construct(ktxTexture(This), createInfo, &formatSize);
-
     if (result != KTX_SUCCESS)
-        return result;
+        goto cleanup;
     result = ktxTexture2_constructCommon(This, createInfo->numLevels);
     if (result != KTX_SUCCESS)
-        goto cleanup;;
+        goto cleanup;
 
     This->vkFormat = createInfo->vkFormat;
 
@@ -520,6 +551,8 @@ cleanup:
  * @~English
  * @brief Construct a ktxTexture by copying a source ktxTexture.
  *
+ * See ktxTexture2_CreateCopy() for what is copied.
+ *
  * @param[in] This pointer to a ktxTexture2-sized block of memory to
  *                 initialize.
  * @param[in] orig pointer to the source texture to copy.
@@ -527,11 +560,25 @@ cleanup:
  * @return      KTX_SUCCESS on success, other KTX_* enum values on error.
  *
  * @exception KTX_OUT_OF_MEMORY Not enough memory for the texture data.
+ * @exception KTX_FILE_UNEXPECTED_EOF
+ *                              The image data of @p orig had to be loaded
+ *                              and its source does not have all of it.
+ *                              Loading can also fail with the other errors
+ *                              of ktxTexture2_LoadImageData().
  */
 KTX_error_code
 ktxTexture2_constructCopy(ktxTexture2* This, ktxTexture2* orig)
 {
     KTX_error_code result;
+
+    // Load before taking any snapshot: inflation changes dataSize and the
+    // supercompression state. A successful load also closes the stream so
+    // the copy cannot share an active stream with orig.
+    if (!orig->pData && ktxTexture_isActiveStream((ktxTexture*)orig)) {
+        result = ktxTexture2_LoadImageData(orig, NULL, 0);
+        if (result != KTX_SUCCESS)
+            return result;
+    }
 
     memcpy(This, orig, sizeof(ktxTexture2));
     // Zero all the pointers to make error handling easier
@@ -546,9 +593,6 @@ ktxTexture2_constructCopy(ktxTexture2* This, ktxTexture2* orig)
                     (ktxTexture_protected*)malloc(sizeof(ktxTexture_protected));
     if (!This->_protected)
         return KTX_OUT_OF_MEMORY;
-    // Must come before memcpy of _protected so as to close an active stream.
-    if (!orig->pData && ktxTexture_isActiveStream((ktxTexture*)orig))
-        ktxTexture2_LoadImageData(orig, NULL, 0);
     memcpy(This->_protected, orig->_protected, sizeof(ktxTexture_protected));
 
     ktx_size_t privateSize = sizeof(ktxTexture2_private)
@@ -595,12 +639,18 @@ ktxTexture2_constructCopy(ktxTexture2* This, ktxTexture2* orig)
     // since this constructor will be mostly be used when transcoding
     // supercompressed images, it is probably not too big a deal to make
     // a copy of the data.
-    This->pData = (ktx_uint8_t*)malloc(This->dataSize);
-    if (This->pData == NULL) {
-        result = KTX_OUT_OF_MEMORY;
-        goto cleanup;
+    //
+    // A texture without image data, created with
+    // KTX_TEXTURE_CREATE_NO_STORAGE or whose data was loaded into a buffer
+    // of the caller, gives a copy without image data.
+    if (orig->pData != NULL) {
+        This->pData = (ktx_uint8_t*)malloc(This->dataSize);
+        if (This->pData == NULL) {
+            result = KTX_OUT_OF_MEMORY;
+            goto cleanup;
+        }
+        memcpy(This->pData, orig->pData, orig->dataSize);
     }
-    memcpy(This->pData, orig->pData, orig->dataSize);
     return KTX_SUCCESS;
 
 cleanup:
@@ -678,6 +728,7 @@ ktxTexture2_constructFromStreamAndHeader(ktxTexture2* This, ktxStream* pStream,
     ktxStream* stream;
     struct BDFD* pBDFD;
     ktx_size_t levelIndexSize;
+    ktx_size_t fileSize;
 
     assert(pHeader != NULL && pStream != NULL);
 
@@ -744,6 +795,29 @@ ktxTexture2_constructFromStreamAndHeader(ktxTexture2* This, ktxStream* pStream,
     result = stream->read(stream, &private->_levelIndex, levelIndexSize);
     if (result != KTX_SUCCESS)
         goto cleanup;
+
+    // Check that the data the header and level index declare is within the
+    // file, before memory is allocated for it. The size of a pipe, such as
+    // stdin, is not known. Skip the check then; the reads still fail at EOF.
+    if (stream->getsize(stream, &fileSize) == KTX_SUCCESS) {
+        const ktxIndexEntry32* dfd = &pHeader->dataFormatDescriptor;
+        const ktxIndexEntry32* kvd = &pHeader->keyValueData;
+        const ktxIndexEntry64* sgd = &pHeader->supercompressionGlobalData;
+        if ((ktx_uint64_t)dfd->byteOffset + dfd->byteLength > fileSize ||
+            (ktx_uint64_t)kvd->byteOffset + kvd->byteLength > fileSize ||
+            sgd->byteOffset > fileSize || sgd->byteLength > fileSize - sgd->byteOffset) {
+            result = KTX_FILE_UNEXPECTED_EOF;
+            goto cleanup;
+        }
+        for (ktx_uint32_t level = 0; level < This->numLevels; level++) {
+            const ktxLevelIndexEntry* entry = &private->_levelIndex[level];
+            if (entry->byteOffset > fileSize || entry->byteLength > fileSize - entry->byteOffset) {
+                result = KTX_FILE_UNEXPECTED_EOF;
+                goto cleanup;
+            }
+        }
+    }
+
     // Rebase index to start of data and save file offset.
     private->_firstLevelFileOffset
                     = private->_levelIndex[This->numLevels-1].byteOffset;
@@ -758,6 +832,19 @@ ktxTexture2_constructFromStreamAndHeader(ktxTexture2* This, ktxStream* pStream,
     }
     if (result != KTX_SUCCESS)
         goto cleanup;
+
+    // Level 0 is the last level in the data and dataSize ends with it, so no
+    // level may end after it. An overflowing level 0 end fails for level 0.
+    ktx_uint64_t dataEnd = private->_levelIndex[0].byteOffset
+                           + private->_levelIndex[0].byteLength;
+    for (ktx_uint32_t level = 0; level < This->numLevels; level++) {
+        if (private->_levelIndex[level].byteOffset > dataEnd ||
+            private->_levelIndex[level].byteLength
+                    > dataEnd - private->_levelIndex[level].byteOffset) {
+            result = KTX_FILE_DATA_ERROR;
+            goto cleanup;
+        }
+    }
 
     // Read DFD
     if (pHeader->dataFormatDescriptor.byteOffset == 0 || pHeader->dataFormatDescriptor.byteLength < 16) {
@@ -781,6 +868,13 @@ ktxTexture2_constructFromStreamAndHeader(ktxTexture2* This, ktxStream* pStream,
         result = KTX_FILE_DATA_ERROR;
         goto cleanup;
     }
+
+    // Before doing any access on pDfd, make use of the extensive checks in ktxFormatSize_initFromDfd
+    result = ktxFormatSize_initFromDfd(&This->_protected->_formatSize, This->pDfd);
+    if (result != KTX_SUCCESS) {
+        goto cleanup;
+    }
+
     pBDFD = (struct BDFD*)(This->pDfd + 1);
     if (pBDFD->descriptorBlockSize < 24 || (pBDFD->descriptorBlockSize - 24) % 16 != 0) {
         // BDFD has invalid size
@@ -808,13 +902,12 @@ ktxTexture2_constructFromStreamAndHeader(ktxTexture2* This, ktxStream* pStream,
           goto cleanup;
     }
 
-    if (!ktxFormatSize_initFromDfd(&This->_protected->_formatSize, This->pDfd)) {
-        result = KTX_UNSUPPORTED_TEXTURE_TYPE;
-        goto cleanup;
-    }
     This->isCompressed = (This->_protected->_formatSize.flags & KTX_FORMAT_SIZE_COMPRESSED_BIT);
 
     if (This->supercompressionScheme == KTX_SS_BASIS_LZ && pBDFD->model != KHR_DF_MODEL_ETC1S) {
+        result = KTX_FILE_DATA_ERROR;
+        goto cleanup;
+    } else if (This->supercompressionScheme == KTX_SS_UASTC_HDR_6x6_INTERMEDIATE && pBDFD->model != KHR_DF_MODEL_UASTC_HDR_6x6) {
         result = KTX_FILE_DATA_ERROR;
         goto cleanup;
     }
@@ -870,6 +963,28 @@ ktxTexture2_constructFromStreamAndHeader(ktxTexture2* This, ktxStream* pStream,
             result = KTX_FILE_DATA_ERROR;
             goto cleanup;
         }
+    }
+    switch (pBDFD->model) {
+      // The blocks of these models are 16 bytes. Their readers, such as the
+      // UASTC transcoders and the ASTC decoder, find the images by the
+      // block size from the DFD and read 16-byte blocks wherever that
+      // lands, misaligned or past the data for any other size.
+      case KHR_DF_MODEL_UASTC:
+      case KHR_DF_MODEL_UASTC_HDR_4x4:
+      case KHR_DF_MODEL_UASTC_HDR_6x6:
+      case KHR_DF_MODEL_ASTC:
+      case KHR_DF_MODEL_BC2:
+      case KHR_DF_MODEL_BC3:
+      case KHR_DF_MODEL_BC5:
+      case KHR_DF_MODEL_BC6H:
+      case KHR_DF_MODEL_BC7:
+        if (This->_protected->_formatSize.blockSizeInBits != 128) {
+            result = KTX_FILE_DATA_ERROR;
+            goto cleanup;
+        }
+        break;
+      default:
+        break;
     }
 
     This->_private->_requiredLevelAlignment
@@ -991,6 +1106,7 @@ ktxTexture2_constructFromStreamAndHeader(ktxTexture2* This, ktxStream* pStream,
     if (pHeader->supercompressionGlobalData.byteLength > 0) {
         switch (This->supercompressionScheme) {
           case KTX_SS_BASIS_LZ:
+          case KTX_SS_UASTC_HDR_6x6_INTERMEDIATE:
             break;
           case KTX_SS_NONE:
           case KTX_SS_ZSTD:
@@ -1032,6 +1148,10 @@ ktxTexture2_constructFromStreamAndHeader(ktxTexture2* This, ktxStream* pStream,
         goto cleanup;
     } else if (This->supercompressionScheme == KTX_SS_BASIS_LZ) {
         // SGD is required for BasisLZ
+        result = KTX_FILE_DATA_ERROR;
+        goto cleanup;
+    } else if (This->supercompressionScheme == KTX_SS_UASTC_HDR_6x6_INTERMEDIATE) {
+        // SGD is required for UASTC HDR6x6 Intermediate
         result = KTX_FILE_DATA_ERROR;
         goto cleanup;
     }
@@ -1093,8 +1213,12 @@ ktxTexture2_constructFromStream(ktxTexture2* This, ktxStream* pStream,
 
     // Read header.
     result = pStream->read(pStream, &header, KTX2_HEADER_SIZE);
-    if (result != KTX_SUCCESS)
+    if (result != KTX_SUCCESS) {
+        // The texture does not own the stream yet, so destruct it here as
+        // the later failures do through the texture's destructor.
+        pStream->destruct(pStream);
         return result;
+    }
 
 #if IS_BIG_ENDIAN
     // byte swap the header
@@ -1225,19 +1349,26 @@ ktxTexture2_constructFromMemory(ktxTexture2* This,
 /**
  * @memberof ktxTexture2 @private
  * @~English
- * @brief Destruct a ktxTexture2, freeing and internal memory.
+ * @brief Free the memory associated with the ktxTexture2 contents
  *
- * @param[in] This pointer to a ktxTexture2-sized block of memory to
- *                 initialize.
+ * @param[in] This pointer to the ktxTexture2 whose texture contents are to be
+ *                 freed.
  */
 void
 ktxTexture2_destruct(ktxTexture2* This)
 {
-    if (This->pDfd) free(This->pDfd);
+    if (This->pDfd) {
+      free(This->pDfd);
+      This->pDfd = NULL;
+    }
     if (This->_private) {
       ktx_uint8_t* sgd = This->_private->_supercompressionGlobalData;
-      if (sgd) free(sgd);
+      if (sgd) {
+        free(sgd);
+        This->_private->_supercompressionGlobalData = NULL;
+      }
       free(This->_private);
+      This->_private = NULL;
     }
     ktxTexture_destruct(ktxTexture(This));
 }
@@ -1322,6 +1453,13 @@ ktxTexture2_Create(const ktxTextureCreateInfo* const createInfo,
  * The address of the newly created ktxTexture2 is written to the location
  * pointed at by @p newTex.
  *
+ * If @p orig was created from a KTX source without its image data being
+ * loaded, the image data is first loaded into @p orig, as by
+ * ktxTexture2_LoadImageData(), and the copy fails if that fails. A texture
+ * without image data, created with @c KTX_TEXTURE_CREATE_NO_STORAGE or
+ * whose data was loaded into a buffer provided by the caller, gives a copy
+ * without image data.
+ *
  * @param[in]     orig   pointer to the texture to copy.
  * @param[in,out] newTex pointer to a location in which store the address of
  *                       the newly created texture.
@@ -1329,6 +1467,11 @@ ktxTexture2_Create(const ktxTextureCreateInfo* const createInfo,
  * @return      KTX_SUCCESS on success, other KTX_* enum values on error.
  *
  * @exception KTX_OUT_OF_MEMORY Not enough memory for the texture data.
+ * @exception KTX_FILE_UNEXPECTED_EOF
+ *                              The image data of @p orig had to be loaded
+ *                              and its source does not have all of it.
+ *                              Loading can also fail with the other errors
+ *                              of ktxTexture2_LoadImageData().
  */
  KTX_error_code
  ktxTexture2_CreateCopy(ktxTexture2* orig, ktxTexture2** newTex)
@@ -2035,8 +2178,53 @@ ktxTexture2_NeedsTranscoding(ktxTexture2* This)
         return true;
     else if (KHR_DFDVAL(This->pDfd + 1, MODEL) == KHR_DF_MODEL_UASTC)
         return true;
+    else if (KHR_DFDVAL(This->pDfd + 1, MODEL) == KHR_DF_MODEL_UASTC_HDR_6x6)
+        return true;
     else
         return false;
+}
+
+/**
+ * @memberof ktxTexture2
+ * @~English
+ * @brief Query if the images require transcoding or can be used directly format.
+ *
+ * @param[in]     This     pointer to the ktxTexture2 object of interest.
+ */
+ktx_bool_t
+ktxTexture2_IsTranscodable(ktxTexture2* This)
+{
+    if (ktxTexture2_NeedsTranscoding(This))
+        return true;
+    else if (KHR_DFDVAL(This->pDfd + 1, MODEL) == KHR_DF_MODEL_UASTC_HDR_4x4)
+        return true;
+    else
+        return false;
+}
+
+/**
+ * @memberof ktxTexture2
+ * @~English
+ * @brief Query if the images are in an HDR format.
+ *
+ * @param[in]     This     pointer to the ktxTexture2 object of interest.
+ */
+ktx_bool_t
+ktxTexture2_IsHDR(ktxTexture2* This)
+{
+    khr_df_model_e model = KHR_DFDVAL(This->pDfd + 1, MODEL);
+
+    const uint32_t *pBdb = This->pDfd + 1;
+    uint32_t numSamples = KHR_DFDSAMPLECOUNT(pBdb);
+    for (uint32_t sample = 0; sample < numSamples; ++sample) {
+        khr_df_sample_datatype_qualifiers_e qualifiers = (khr_df_sample_datatype_qualifiers_e)KHR_DFDSVAL(pBdb, sample, QUALIFIERS);
+        if (qualifiers & KHR_DF_SAMPLE_DATATYPE_FLOAT) return true;
+    }
+
+    return (model == KHR_DF_MODEL_BC6H
+         || model == KHR_DF_MODEL_UASTC_HDR_4x4
+         || model == KHR_DF_MODEL_UASTC_HDR_6x6
+         );
 }
 
 #if KTX_FEATURE_WRITE
@@ -2124,6 +2312,7 @@ ktxTexture2_GetDataSizeUncompressed(ktxTexture2* This)
 {
     switch (This->supercompressionScheme) {
       case KTX_SS_BASIS_LZ:
+      case KTX_SS_UASTC_HDR_6x6_INTERMEDIATE:
       case KTX_SS_NONE:
         return This->dataSize;
       case KTX_SS_ZSTD:
@@ -2143,6 +2332,9 @@ ktxTexture2_GetDataSizeUncompressed(ktxTexture2* This)
                                                   uncompressedLevelSize);
                 uncompressedSize += uncompressedLevelSize;
             }
+
+            // Level 0 is the last level in the file so no data after it and no
+            // need for padding.
             uncompressedSize += levelIndex[0].uncompressedByteLength;
             return uncompressedSize;
       }
@@ -2397,9 +2589,9 @@ ktxTexture2_IterateLoadLevelFaces(ktxTexture2* This, PFNKTXITERCB iterCb,
         if (This->supercompressionScheme == KTX_SS_ZSTD) {
             levelSize =
                 ZSTD_decompressDCtx(dctx, uncompressedDataBuf,
-                                  uncompressedDataSize,
-                                  dataBuf,
-                                  levelSize);
+                                    uncompressedDataSize,
+                                    dataBuf,
+                                    levelSize);
             if (ZSTD_isError(levelSize)) {
                 ZSTD_ErrorCode error = ZSTD_getErrorCode(levelSize);
                 switch(error) {
@@ -2425,10 +2617,12 @@ ktxTexture2_IterateLoadLevelFaces(ktxTexture2* This, PFNKTXITERCB iterCb,
             //nindex[level].uncompressedByteLength = nindex[level].byteLength =
                                                                 //levelByteLength;
         } else if (This->supercompressionScheme == KTX_SS_ZLIB) {
+            ktx_size_t sizeInOut = uncompressedDataSize;
             result = ktxUncompressZLIBInt(uncompressedDataBuf,
-                                            &uncompressedDataSize,
-                                            dataBuf,
-                                            levelSize);
+                                          &sizeInOut,
+                                          dataBuf,
+                                          levelSize);
+            levelSize = sizeInOut;
             if (result != KTX_SUCCESS)
                 return result;
         }
@@ -2492,6 +2686,7 @@ ktxTexture2_IterateLoadLevelFaces(ktxTexture2* This, PFNKTXITERCB iterCb,
 
     // No further need for this.
     stream->destruct(stream);
+    stream->data.file = NULL;  // So that destruct is not invoked again
     This->_private->_firstLevelFileOffset = 0;
 cleanup:
     free(dataBuf);
@@ -2531,6 +2726,9 @@ typedef enum {
  *
  * The texture's levelIndex, dataSize, DFD  and supercompressionScheme will
  * all be updated after successful inflation to reflect the inflated data.
+ *
+ * If the load fails, an internally allocated buffer is freed, so the
+ * texture is left without image data.
  *
  * @param[in] This pointer to the ktxTexture object of interest.
  * @param[in] pBuffer pointer to the buffer in which to load the image data.
@@ -2593,8 +2791,10 @@ ktxTexture2_loadImageDataInt(ktxTexture2* This,
     if (doInflate) {
         // Create buffer to hold deflated data.
         pDeflatedData = malloc(This->dataSize);
-        if (pDeflatedData == NULL)
-            return KTX_OUT_OF_MEMORY;
+        if (pDeflatedData == NULL) {
+            result = KTX_OUT_OF_MEMORY;
+            goto cleanup;
+        }
         pReadBuf = pDeflatedData;
     } else {
         pReadBuf = pDest;
@@ -2622,13 +2822,8 @@ ktxTexture2_loadImageDataInt(ktxTexture2* This,
             result = ktxTexture2_inflateZLIBInt(This, pDeflatedData, pDest,
                                                 outputDataCapacity);
         }
-        if (result != KTX_SUCCESS) {
-            if (pBuffer == NULL) {
-                free(This->pData);
-                This->pData = 0;
-            }
+        if (result != KTX_SUCCESS)
             goto cleanup;
-        }
     }
 
     if (IS_BIG_ENDIAN) {
@@ -2658,10 +2853,17 @@ ktxTexture2_loadImageDataInt(ktxTexture2* This,
 
     // No further need for stream or file offset.
     prtctd->_stream.destruct(&prtctd->_stream);
+    prtctd->_stream.data.file = NULL;
     private->_firstLevelFileOffset = 0;
 
 cleanup:
     free(pDeflatedData);
+    // Leave the texture as it was, without image data and with its stream,
+    // when the load fails.
+    if (result != KTX_SUCCESS && pBuffer == NULL) {
+        free(This->pData);
+        This->pData = NULL;
+    }
 
     return result;
 }
@@ -2680,6 +2882,9 @@ cleanup:
  *
  * The texture's levelIndex, dataSize, DFD  and supercompressionScheme will
  * all be updated after successful inflation to reflect the inflated data.
+ *
+ * If the load fails, an internally allocated buffer is freed, so the
+ * texture is left without image data.
  *
  * @param[in] This pointer to the ktxTexture object of interest.
  * @param[in] pBuffer pointer to the buffer in which to load the image data.
@@ -2714,6 +2919,9 @@ ktxTexture2_LoadImageData(ktxTexture2* This,
  *
  * The data is loaded into the provided buffer or to an internally allocated
  * buffer, if @p pBuffer is @c NULL.
+ *
+ * If the load fails, an internally allocated buffer is freed, so the
+ * texture is left without image data.
  *
  * @param[in] This pointer to the ktxTexture object of interest.
  * @param[in] pBuffer pointer to the buffer in which to load the image data.
@@ -2817,7 +3025,7 @@ ktxTexture2_inflateZstdInt(ktxTexture2* This, ktx_uint8_t* pDeflatedData,
                 result = KTX_DECOMPRESS_CHECKSUM_ERROR;
                 goto cleanup;
               case ZSTD_error_memory_allocation:
-                result =  KTX_OUT_OF_MEMORY;
+                result = KTX_OUT_OF_MEMORY;
                 goto cleanup;
              default:
                 result = KTX_FILE_DATA_ERROR;
@@ -2833,10 +3041,23 @@ ktxTexture2_inflateZstdInt(ktxTexture2* This, ktx_uint8_t* pDeflatedData,
         nindex[level].byteOffset = levelOffset;
         nindex[level].uncompressedByteLength = nindex[level].byteLength =
                                                             levelByteLength;
-        ktx_size_t paddedLevelByteLength
-              = _KTX_PADN(uncompressedLevelAlignment, levelByteLength);
+
+        // Level 0 is the last level in the file so no data after it and no need
+        // for padding.
+        ktx_size_t paddedLevelByteLength = level == 0 ? levelByteLength :
+          _KTX_PADN(uncompressedLevelAlignment, levelByteLength);
+
         inflatedByteLength += paddedLevelByteLength;
         levelOffset += paddedLevelByteLength;
+
+        // It could be that the remaing buffer capacity is sufficient for
+        // ZSTD_decompressDCtx but NOT for the padded data!
+        if (inflatedDataCapacity < paddedLevelByteLength) {
+            result = KTX_DECOMPRESS_LENGTH_ERROR; // inflatedDataCapacity too small.
+            goto cleanup;
+        }
+
+        // The check above insures that this substraction is safe
         inflatedDataCapacity -= paddedLevelByteLength;
     }
 
@@ -2878,8 +3099,9 @@ ktxTexture2_inflateZLIBInt(ktxTexture2* This, ktx_uint8_t* pDeflatedData,
                             This->numLevels * sizeof(ktxLevelIndexEntry);
     uint64_t levelOffset = 0;
     ktxLevelIndexEntry* cindex = This->_private->_levelIndex;
-    ktxLevelIndexEntry* nindex;
+    ktxLevelIndexEntry* nindex = NULL;
     ktx_uint32_t uncompressedLevelAlignment;
+    ktx_error_code_e result = KTX_SUCCESS;
 
     if (pDeflatedData == NULL)
         return KTX_INVALID_VALUE;
@@ -2900,27 +3122,38 @@ ktxTexture2_inflateZLIBInt(ktxTexture2* This, ktx_uint8_t* pDeflatedData,
     ktx_size_t inflatedByteLength = 0;
     for (int32_t level = This->numLevels - 1; level >= 0; level--) {
         size_t levelByteLength = inflatedDataCapacity;
-        KTX_error_code result = ktxUncompressZLIBInt(pInflatedData + levelOffset,
-                                                    &levelByteLength,
-                                                    &pDeflatedData[cindex[level].byteOffset],
-                                                    cindex[level].byteLength);
+        result = ktxUncompressZLIBInt(pInflatedData + levelOffset, &levelByteLength,
+                                      &pDeflatedData[cindex[level].byteOffset],
+                                      cindex[level].byteLength);
         if (result != KTX_SUCCESS) {
-            free(nindex);
-            return result;
+            goto cleanup;
         }
 
         if (This->_private->_levelIndex[level].uncompressedByteLength != levelByteLength) {
-            free(nindex);
-            return KTX_DECOMPRESS_LENGTH_ERROR;
+            result = KTX_DECOMPRESS_LENGTH_ERROR;
+            goto cleanup;
         }
 
         nindex[level].byteOffset = levelOffset;
         nindex[level].uncompressedByteLength = nindex[level].byteLength =
                                                             levelByteLength;
-        ktx_size_t paddedLevelByteLength
-              = _KTX_PADN(uncompressedLevelAlignment, levelByteLength);
+
+        // Level 0 is the last level in the file so no data after it and no need
+        // for padding.
+        ktx_size_t paddedLevelByteLength = level == 0 ? levelByteLength :
+          _KTX_PADN(uncompressedLevelAlignment, levelByteLength);
+
         inflatedByteLength += paddedLevelByteLength;
         levelOffset += paddedLevelByteLength;
+
+        // It could be that the remaining buffer capacity is sufficient for
+        // ktxUncompressZLIBInt but NOT for the padded data!
+        if (inflatedDataCapacity < paddedLevelByteLength) {
+            result = KTX_DECOMPRESS_LENGTH_ERROR;  // inflatedDataCapacity too small.
+            goto cleanup;
+        }
+
+        // The check above insures that this substraction is safe (inflatedDataCapacity is size_t)
         inflatedDataCapacity -= paddedLevelByteLength;
     }
 
@@ -2929,10 +3162,11 @@ ktxTexture2_inflateZLIBInt(ktxTexture2* This, ktx_uint8_t* pDeflatedData,
     This->dataSize = inflatedByteLength;
     This->supercompressionScheme = KTX_SS_NONE;
     memcpy(cindex, nindex, levelIndexByteLength); // Update level index
-    free(nindex);
     This->_private->_requiredLevelAlignment = uncompressedLevelAlignment;
 
-    return KTX_SUCCESS;
+cleanup:
+    if (nindex) free(nindex);
+    return result;
 }
 
 #if !KTX_FEATURE_WRITE
@@ -3026,6 +3260,8 @@ struct ktxTexture_vtbl ktxTexture2_vtbl = {
     (PFNKTEXITERATELEVELS)ktxTexture2_IterateLevels,
     (PFNKTEXITERATELOADLEVELFACES)ktxTexture2_IterateLoadLevelFaces,
     (PFNKTEXNEEDSTRANSCODING)ktxTexture2_NeedsTranscoding,
+    (PFNKTEXISTRANSCODABLE)ktxTexture2_IsTranscodable,
+    (PFNKTEXISHDR)ktxTexture2_IsHDR,
     (PFNKTEXLOADIMAGEDATA)ktxTexture2_LoadImageData,
     (PFNKTEXSETIMAGEFROMMEMORY)ktxTexture2_SetImageFromMemory,
     (PFNKTEXSETIMAGEFROMSTDIOSTREAM)ktxTexture2_SetImageFromStdioStream,
