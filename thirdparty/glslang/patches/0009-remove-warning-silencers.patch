@@ -1,8 +1,7 @@
 diff --git a/thirdparty/glslang/glslang/Include/Common.h b/thirdparty/glslang/glslang/Include/Common.h
-index 0c1426053..c3f9e8dd3 100644
 --- a/thirdparty/glslang/glslang/Include/Common.h
 +++ b/thirdparty/glslang/glslang/Include/Common.h
-@@ -89,8 +89,6 @@ std::string to_string(const T& val) {
+@@ -95,8 +95,6 @@
  
  /* windows only pragma */
  #ifdef _MSC_VER
@@ -12,62 +11,58 @@ index 0c1426053..c3f9e8dd3 100644
  #endif
  
 diff --git a/thirdparty/glslang/glslang/MachineIndependent/preprocessor/Pp.cpp b/thirdparty/glslang/glslang/MachineIndependent/preprocessor/Pp.cpp
-index 90270367f..2543011c3 100644
 --- a/thirdparty/glslang/glslang/MachineIndependent/preprocessor/Pp.cpp
 +++ b/thirdparty/glslang/glslang/MachineIndependent/preprocessor/Pp.cpp
-@@ -77,10 +77,6 @@ TORT (INCLUDING NEGLIGENCE), STRICT LIABILITY OR OTHERWISE, EVEN IF
+@@ -76,10 +76,6 @@
+ TORT (INCLUDING NEGLIGENCE), STRICT LIABILITY OR OTHERWISE, EVEN IF
  NVIDIA HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  \****************************************************************************/
- 
+-
 -#ifndef _CRT_SECURE_NO_WARNINGS
 -#define _CRT_SECURE_NO_WARNINGS
 -#endif
--
- #include <sstream>
+ 
  #include <cstdlib>
  #include <cstring>
 diff --git a/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpAtom.cpp b/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpAtom.cpp
-index 06c2333ef..aa23fe70d 100644
 --- a/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpAtom.cpp
 +++ b/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpAtom.cpp
-@@ -76,10 +76,6 @@ TORT (INCLUDING NEGLIGENCE), STRICT LIABILITY OR OTHERWISE, EVEN IF
+@@ -75,10 +75,6 @@
+ TORT (INCLUDING NEGLIGENCE), STRICT LIABILITY OR OTHERWISE, EVEN IF
  NVIDIA HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  \****************************************************************************/
- 
+-
 -#ifndef _CRT_SECURE_NO_WARNINGS
 -#define _CRT_SECURE_NO_WARNINGS
 -#endif
--
+ 
  #include <cassert>
  #include <cstdlib>
- #include <cstring>
 diff --git a/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpScanner.cpp b/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpScanner.cpp
-index dd6bc4b2e..4657d5cff 100644
 --- a/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpScanner.cpp
 +++ b/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpScanner.cpp
-@@ -80,10 +80,6 @@ TORT (INCLUDING NEGLIGENCE), STRICT LIABILITY OR OTHERWISE, EVEN IF
+@@ -79,10 +79,6 @@
+ TORT (INCLUDING NEGLIGENCE), STRICT LIABILITY OR OTHERWISE, EVEN IF
  NVIDIA HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  \****************************************************************************/
- 
+-
 -#ifndef _CRT_SECURE_NO_WARNINGS
 -#define _CRT_SECURE_NO_WARNINGS
 -#endif
--
+ 
  #include <cstdlib>
  #include <cstring>
- 
 diff --git a/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpTokens.cpp b/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpTokens.cpp
-index 472df78f1..8ebbb25cd 100644
 --- a/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpTokens.cpp
 +++ b/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpTokens.cpp
-@@ -82,10 +82,6 @@ NVIDIA HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+@@ -81,10 +81,6 @@
+ //
  // For recording and playing back the stream of tokens in a macro definition.
  //
- 
+-
 -#ifndef _CRT_SECURE_NO_WARNINGS
 -#define _CRT_SECURE_NO_WARNINGS
 -#endif
--
+ 
  #include <cassert>
  #include <cstdlib>
- #include <cstring>

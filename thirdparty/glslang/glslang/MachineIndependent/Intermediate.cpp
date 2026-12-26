@@ -46,9 +46,11 @@
 #include "propagateNoContraction.h"
 
 #include <cfloat>
+#include <cmath>
 #include <limits>
 #include <utility>
 #include <tuple>
+#include <type_traits>
 
 namespace glslang {
 
@@ -403,15 +405,24 @@ TIntermTyped* TIntermediate::addUnaryMath(TOperator op, TIntermTyped* child,
     case EOpConstructBFloat16: newType = EbtBFloat16; break;
     case EOpConstructFloatE4M3: newType = EbtFloatE4M3; break;
     case EOpConstructFloatE5M2: newType = EbtFloatE5M2; break;
+    case EOpConstructFloatE2M1: newType = EbtFloatE2M1; break;
+    case EOpConstructFloatE3M2: newType = EbtFloatE3M2; break;
+    case EOpConstructFloatE2M3: newType = EbtFloatE2M3; break;
+    case EOpConstructFloatUE8M0: newType = EbtFloatUE8M0; break;
+    case EOpConstructFloatMXINT8: newType = EbtFloatMXINT8; break;
     default: break; // some compilers want this
     }
 
     if (newType != EbtVoid) {
-        child = addConversion(op, TType(newType, EvqTemporary, child->getVectorSize(),
-                                                               child->getMatrixCols(),
-                                                               child->getMatrixRows(),
-                                                               child->isVector()),
-                              child);
+        TType newTType(newType, EvqTemporary, child->getVectorSize(), child->getMatrixCols(), child->getMatrixRows(), child->isVector());
+        if (child->getType().isLongVector()) {
+            newTType.shallowCopy(child->getType());
+            newTType.setBasicType(newType);
+            newTType.makeTemporary();
+            newTType.getQualifier().clear();
+        }
+
+        child = addConversion(op, newTType, child);
         if (child == nullptr)
             return nullptr;
     }
@@ -435,7 +446,12 @@ TIntermTyped* TIntermediate::addUnaryMath(TOperator op, TIntermTyped* child,
         case EOpConstructFloat16:
         case EOpConstructBFloat16:
         case EOpConstructFloatE5M2:
-        case EOpConstructFloatE4M3: {
+        case EOpConstructFloatE4M3:
+        case EOpConstructFloatE2M1:
+        case EOpConstructFloatE3M2:
+        case EOpConstructFloatE2M3:
+        case EOpConstructFloatUE8M0:
+        case EOpConstructFloatMXINT8: {
             TIntermUnary* unary_node = child->getAsUnaryNode();
             if (unary_node != nullptr)
                 unary_node->updatePrecision();
@@ -548,6 +564,11 @@ bool TIntermediate::isConversionAllowed(TOperator op, TIntermTyped* node) const
     switch (node->getBasicType()) {
     case EbtVoid:
         return false;
+    case EbtFunction:
+        // function names can only be passed as arguments to the built-ins that take one
+        if (op == EOpFunctionCall)
+            break;
+        return false;
     case EbtAtomicUint:
     case EbtSampler:
     case EbtAccStruct:
@@ -565,6 +586,12 @@ bool TIntermediate::isConversionAllowed(TOperator op, TIntermTyped* node) const
             node->getAsOperator() != nullptr && node->getAsOperator()->getOp() == EOpConstructTextureSampler)
             break;
 
+        // ARB_bindless_texture makes samplers and images l-values, so they can be
+        // initialized and assigned, which is what carries them in and out of functions.
+        if (op == EOpAssign && node->getBasicType() == EbtSampler &&
+            IsRequestedExtension(E_GL_ARB_bindless_texture))
+            break;
+
         // otherwise, opaque types can't even be operated on, let alone converted
         return false;
     default:
@@ -579,6 +606,11 @@ bool TIntermediate::buildConvertOp(TBasicType dst, TBasicType src, TOperator& ne
     // (bfloat16_t,fp8) <-> bool not supported
     if (((src == EbtBFloat16 || src == EbtFloatE5M2 || src == EbtFloatE4M3) && dst == EbtBool) ||
         ((dst == EbtBFloat16 || dst == EbtFloatE5M2 || dst == EbtFloatE4M3) && src == EbtBool)) {
+        return false;
+    }
+
+    // Microscaling values can only be converted to other floating-point types at run time.
+    if ((isTypeOcpMicroscalingFloat(dst) && src != dst) || (isTypeOcpMicroscalingFloat(src) && !isTypeFloat(dst))) {
         return false;
     }
 
@@ -617,7 +649,8 @@ TIntermTyped* TIntermediate::createConversion(TBasicType convertTo, TIntermTyped
                                   node->getBasicType() == EbtFloat ||
                                   node->getBasicType() == EbtDouble ||
                                   node->getBasicType() == EbtFloatE5M2 ||
-                                  node->getBasicType() == EbtFloatE4M3);
+                                  node->getBasicType() == EbtFloatE4M3 ||
+                                  isTypeOcpMicroscalingFloat(node->getBasicType()));
 
     if (((convertTo == EbtInt8 || convertTo == EbtUint8) && ! convertFromIntTypes) ||
         ((node->getBasicType() == EbtInt8 || node->getBasicType() == EbtUint8) && ! convertToIntTypes)) {
@@ -647,6 +680,12 @@ TIntermTyped* TIntermediate::createConversion(TBasicType convertTo, TIntermTyped
     }
 
     TType newType(convertTo, EvqTemporary, node->getVectorSize(), node->getMatrixCols(), node->getMatrixRows());
+    if (node->getType().isLongVector()) {
+        newType.shallowCopy(node->getType());
+        newType.setBasicType(convertTo);
+        newType.makeTemporary();
+        newType.getQualifier().clear();
+    }
     newNode = addUnaryNode(newOp, node, node->getLoc(), newType);
 
     if (node->getAsConstantUnion()) {
@@ -837,11 +876,22 @@ TIntermTyped* TIntermediate::addConversion(TOperator op, const TType& type, TInt
     if (type.isArray() || node->getType().isArray())
         return nullptr;
 
+    // A sampler or image converts to nothing but its own type, and identical types have
+    // already returned above. Only in bindless mode, so HLSL keeps its own rules.
+    if ((type.getBasicType() == EbtSampler || node->getBasicType() == EbtSampler) &&
+        IsRequestedExtension(E_GL_ARB_bindless_texture))
+        return nullptr;
+
     // Reject implicit conversions to cooperative matrix types
     if (node->getType().isCoopMat() &&
         op != EOpConstructCooperativeMatrixNV &&
         op != EOpConstructCooperativeMatrixKHR &&
         op != glslang::EOpCompositeConstructCoopMatQCOM)
+        return nullptr;
+
+    // Cooperative-vector matrix types do not have conversions or
+    // constructors.
+    if (type.isCoopVecMatEXT() || node->getType().isCoopVecMatEXT())
         return nullptr;
 
     if (node->getType().isTensorLayoutNV() ||
@@ -861,20 +911,28 @@ TIntermTyped* TIntermediate::addConversion(TOperator op, const TType& type, TInt
     // Explicit conversions (unary operations)
     //
     case EOpConstructBool:
-    case EOpConstructFloat:
     case EOpConstructInt:
     case EOpConstructUint:
-    case EOpConstructDouble:
-    case EOpConstructFloat16:
-    case EOpConstructBFloat16:
-    case EOpConstructFloatE5M2:
-    case EOpConstructFloatE4M3:
     case EOpConstructInt8:
     case EOpConstructUint8:
     case EOpConstructInt16:
     case EOpConstructUint16:
     case EOpConstructInt64:
     case EOpConstructUint64:
+        if (isTypeOcpMicroscalingFloat(node->getBasicType()))
+            return nullptr;
+        break;
+    case EOpConstructFloat:
+    case EOpConstructDouble:
+    case EOpConstructFloat16:
+    case EOpConstructBFloat16:
+    case EOpConstructFloatE5M2:
+    case EOpConstructFloatE4M3:
+    case EOpConstructFloatE2M1:
+    case EOpConstructFloatE3M2:
+    case EOpConstructFloatE2M3:
+    case EOpConstructFloatUE8M0:
+    case EOpConstructFloatMXINT8:
     case EOpConstructSaturated:
         break;
 
@@ -979,6 +1037,11 @@ TIntermTyped* TIntermediate::addConversion(TOperator op, const TType& type, TInt
     case EOpConstructBFloat16:
     case EOpConstructFloatE5M2:
     case EOpConstructFloatE4M3:
+    case EOpConstructFloatE2M1:
+    case EOpConstructFloatE3M2:
+    case EOpConstructFloatE2M3:
+    case EOpConstructFloatUE8M0:
+    case EOpConstructFloatMXINT8:
         canPromoteConstant = true;
         break;
     case EOpConstructFloat16:
@@ -1286,6 +1349,10 @@ bool TIntermediate::isFPPromotion(TBasicType from, TBasicType to) const
         case EbtBFloat16:
         case EbtFloatE5M2:
         case EbtFloatE4M3:
+        case EbtFloatE2M1:
+        case EbtFloatE3M2:
+        case EbtFloatE2M3:
+        case EbtFloatMXINT8:
         case EbtFloat16:
         case EbtFloat:
             return true;
@@ -1378,7 +1445,8 @@ bool TIntermediate::isIntegralConversion(TBasicType from, TBasicType to) const
 
 bool TIntermediate::isFPConversion(TBasicType from, TBasicType to) const
 {
-    if (to == EbtFloat && (from == EbtFloat16 || from == EbtBFloat16 || from == EbtFloatE5M2 || from == EbtFloatE4M3)) {
+    if (to == EbtFloat && (from == EbtFloat16 || from == EbtBFloat16 || from == EbtFloatE5M2 || from == EbtFloatE4M3 ||
+                           from == EbtFloatE2M1 || from == EbtFloatE3M2 || from == EbtFloatE2M3 || from == EbtFloatMXINT8)) {
         return true;
     } else {
         return false;
@@ -1512,7 +1580,7 @@ bool TIntermediate::canImplicitlyPromote(TBasicType from, TBasicType to, TOperat
                 }
             default:
                 return false;
-        }        
+        }
     } else {
         switch (to) {
         case EbtDouble:
@@ -1526,15 +1594,19 @@ bool TIntermediate::canImplicitlyPromote(TBasicType from, TBasicType to, TOperat
             case EbtInt16:
             case EbtUint16:
                 return (version >= 400 || numericFeatures.contains(TNumericFeatures::gpu_shader_fp64)) &&
-                                         (numericFeatures.contains(TNumericFeatures::nv_gpu_shader5_types) || 
+                                         (numericFeatures.contains(TNumericFeatures::nv_gpu_shader5_types) ||
                                           numericFeatures.contains(TNumericFeatures::gpu_shader_int16));
             case EbtFloat16:
                 return (version >= 400 || numericFeatures.contains(TNumericFeatures::gpu_shader_fp64)) &&
-                                        (numericFeatures.contains(TNumericFeatures::nv_gpu_shader5_types) || 
+                                        (numericFeatures.contains(TNumericFeatures::nv_gpu_shader5_types) ||
                                         numericFeatures.contains(TNumericFeatures::gpu_shader_half_float));
             case EbtBFloat16:
             case EbtFloatE5M2:
             case EbtFloatE4M3:
+            case EbtFloatE2M1:
+            case EbtFloatE3M2:
+            case EbtFloatE2M3:
+            case EbtFloatMXINT8:
                 return true;
             case EbtInt8:
             case EbtUint8:
@@ -1560,6 +1632,10 @@ bool TIntermediate::canImplicitlyPromote(TBasicType from, TBasicType to, TOperat
             case EbtBFloat16:
             case EbtFloatE5M2:
             case EbtFloatE4M3:
+            case EbtFloatE2M1:
+            case EbtFloatE3M2:
+            case EbtFloatE2M3:
+            case EbtFloatMXINT8:
                 return true;
             case EbtInt8:
             case EbtUint8:
@@ -1570,7 +1646,7 @@ bool TIntermediate::canImplicitlyPromote(TBasicType from, TBasicType to, TOperat
         case EbtUint:
             switch (from) {
             case EbtInt:
-                return version >= 400 || getSource() == EShSourceHlsl || 
+                return version >= 400 || getSource() == EShSourceHlsl ||
 						IsRequestedExtension(E_GL_ARB_gpu_shader5) ||
 						numericFeatures.contains(TNumericFeatures::nv_gpu_shader5_types);
             case EbtBool:
@@ -1632,6 +1708,10 @@ bool TIntermediate::canImplicitlyPromote(TBasicType from, TBasicType to, TOperat
                 return numericFeatures.contains(TNumericFeatures::gpu_shader_int16);
             case EbtFloatE5M2:
             case EbtFloatE4M3:
+            case EbtFloatE2M1:
+            case EbtFloatE3M2:
+            case EbtFloatE2M3:
+            case EbtFloatMXINT8:
                 return true;
             default:
                 break;
@@ -1641,6 +1721,19 @@ bool TIntermediate::canImplicitlyPromote(TBasicType from, TBasicType to, TOperat
             switch (from) {
             case EbtFloatE5M2:
             case EbtFloatE4M3:
+            case EbtFloatE2M1:
+            case EbtFloatE3M2:
+            case EbtFloatE2M3:
+            case EbtFloatMXINT8:
+                return true;
+            default:
+                break;
+            }
+            return false;
+        case EbtFloatE4M3:
+        case EbtFloatE5M2:
+            switch (from) {
+            case EbtFloatE2M1:
                 return true;
             default:
                 break;
@@ -1770,8 +1863,8 @@ std::tuple<TBasicType, TBasicType> TIntermediate::getConversionDestinationType(T
     TBasicType res0 = EbtNumTypes;
     TBasicType res1 = EbtNumTypes;
 
-    if ((isEsProfile() && 
-        (version < 310 || !numericFeatures.contains(TNumericFeatures::shader_implicit_conversions))) || 
+    if ((isEsProfile() &&
+        (version < 310 || !numericFeatures.contains(TNumericFeatures::shader_implicit_conversions))) ||
         version == 110)
         return std::make_tuple(res0, res1);
 
@@ -1857,7 +1950,7 @@ TOperator TIntermediate::mapTypeToConstructorOp(const TType& type) const
     if (type.isCoopMatKHR())
         return EOpConstructCooperativeMatrixKHR;
 
-    if (type.isCoopVecNV())
+    if (type.isCoopVecOrLongVector())
         return EOpConstructCooperativeVectorNV;
 
     switch (type.getBasicType()) {
@@ -2122,6 +2215,51 @@ TOperator TIntermediate::mapTypeToConstructorOp(const TType& type) const
         case 2: op = EOpConstructFloatE4M3Vec2;  break;
         case 3: op = EOpConstructFloatE4M3Vec3;  break;
         case 4: op = EOpConstructFloatE4M3Vec4;  break;
+        default: break; // some compilers want this
+        }
+        break;
+    case EbtFloatE2M1:
+        switch (type.getVectorSize()) {
+        case 1: op = EOpConstructFloatE2M1;  break;
+        case 2: op = EOpConstructFloatE2M1Vec2;  break;
+        case 3: op = EOpConstructFloatE2M1Vec3;  break;
+        case 4: op = EOpConstructFloatE2M1Vec4;  break;
+        default: break; // some compilers want this
+        }
+        break;
+    case EbtFloatE3M2:
+        switch (type.getVectorSize()) {
+        case 1: op = EOpConstructFloatE3M2;  break;
+        case 2: op = EOpConstructFloatE3M2Vec2;  break;
+        case 3: op = EOpConstructFloatE3M2Vec3;  break;
+        case 4: op = EOpConstructFloatE3M2Vec4;  break;
+        default: break; // some compilers want this
+        }
+        break;
+    case EbtFloatE2M3:
+        switch (type.getVectorSize()) {
+        case 1: op = EOpConstructFloatE2M3;  break;
+        case 2: op = EOpConstructFloatE2M3Vec2;  break;
+        case 3: op = EOpConstructFloatE2M3Vec3;  break;
+        case 4: op = EOpConstructFloatE2M3Vec4;  break;
+        default: break; // some compilers want this
+        }
+        break;
+    case EbtFloatUE8M0:
+        switch (type.getVectorSize()) {
+        case 1: op = EOpConstructFloatUE8M0;  break;
+        case 2: op = EOpConstructFloatUE8M0Vec2;  break;
+        case 3: op = EOpConstructFloatUE8M0Vec3;  break;
+        case 4: op = EOpConstructFloatUE8M0Vec4;  break;
+        default: break; // some compilers want this
+        }
+        break;
+    case EbtFloatMXINT8:
+        switch (type.getVectorSize()) {
+        case 1: op = EOpConstructFloatMXINT8;  break;
+        case 2: op = EOpConstructFloatMXINT8Vec2;  break;
+        case 3: op = EOpConstructFloatMXINT8Vec3;  break;
+        case 4: op = EOpConstructFloatMXINT8Vec4;  break;
         default: break; // some compilers want this
         }
         break;
@@ -2535,7 +2673,7 @@ TIntermConstantUnion* TIntermediate::addConstantUnion(bool b, const TSourceLoc& 
 
 TIntermConstantUnion* TIntermediate::addConstantUnion(double d, TBasicType baseType, const TSourceLoc& loc, bool literal) const
 {
-    assert(baseType == EbtFloat || baseType == EbtDouble || baseType == EbtFloat16 || baseType == EbtBFloat16 || baseType == EbtFloatE5M2 || baseType == EbtFloatE4M3);
+    assert(isTypeFloat(baseType));
 
     if (isEsProfile() && (baseType == EbtFloat || baseType == EbtFloat16)) {
         int exponent = 0;
@@ -2713,11 +2851,92 @@ void TIntermBranch::updatePrecision(TPrecisionQualifier parentPrecision)
     }
 }
 
+struct TInvertYTraverser : public TIntermTraverser {
+    TInvertYTraverser(TIntermediate& inter)
+        : TIntermTraverser(true, false, false),
+          intermediate(inter) {}
+
+    bool visitAggregate(TVisit visit, TIntermAggregate* node) override
+    {
+        if (visit != EvPreVisit || node->getOp() != EOpSequence)
+            return true;
+
+        TIntermSequence& seq = node->getSequence();
+        for (size_t i = 0; i < seq.size(); ++i) {
+            TIntermBinary* assign = seq[i]->getAsBinaryNode();
+
+            if (!assign || assign->getOp() != EOpAssign)
+                continue;
+
+            const bool isPositionBuiltIn =
+                (assign->getLeft()->getType().getQualifier().builtIn == EbvPosition);
+            if (!isPositionBuiltIn)
+                continue;
+
+            // Skip step 3 of a prior transformation: rhs is our
+            // anonymous temp (id==0, EvqTemporary)
+            TIntermSymbol* rhsSym = assign->getRight()->getAsSymbolNode();
+            if (rhsSym && rhsSym->getId() == 0 && rhsSym->getName().empty())
+                continue;
+
+            const TSourceLoc& loc = assign->getLoc();
+            TIntermTyped* lhs = assign->getLeft();
+            TIntermTyped* rhs = assign->getRight();
+
+            TType tempType(EbtVoid);
+            tempType.shallowCopy(rhs->getType());
+            tempType.getQualifier().storage = EvqTemporary;
+            tempType.getQualifier().builtIn  = EbvNone;
+
+            TIntermAggregate* replacement = nullptr;
+
+            TIntermTyped* tempSym = intermediate.addSymbol(tempType, loc);
+            TIntermTyped* tmpRHS =
+                intermediate.addAssign(EOpAssign, tempSym, rhs, loc);
+            replacement =
+                intermediate.growAggregate(replacement, tmpRHS, loc);
+
+            TIntermTyped* tempSymL = intermediate.addSymbol(tempType, loc);
+            TIntermTyped* tempSymR = intermediate.addSymbol(tempType, loc);
+            TIntermTyped* index    = intermediate.addConstantUnion(1, loc);
+            TIntermTyped* lhsY     =
+                intermediate.addIndex(EOpIndexDirect, tempSymL, index, loc);
+            TIntermTyped* rhsY     =
+                intermediate.addIndex(EOpIndexDirect, tempSymR, index, loc);
+            const TType compType(rhs->getType(), 0);
+            lhsY->setType(compType);
+            rhsY->setType(compType);
+            TIntermTyped* yNeg =
+                intermediate.addUnaryMath(EOpNegative, rhsY, loc);
+            TIntermTyped* tmpYNeg =
+                intermediate.addAssign(EOpAssign, lhsY, yNeg, loc);
+            replacement =
+                intermediate.growAggregate(replacement, tmpYNeg);
+
+            TIntermTyped* tempSymFinal = intermediate.addSymbol(tempType, loc);
+            TIntermTyped* tmpLHS = intermediate.addAssign(EOpAssign, lhs, tempSymFinal, loc);
+            replacement = intermediate.growAggregate(replacement, tmpLHS);
+
+            replacement->setOperator(EOpSequence);
+            seq[i] = replacement;
+        }
+        return true;
+    }
+
+    TIntermediate& intermediate;
+};
+
+void TIntermediate::invertPositions(TIntermNode* root)
+{
+    TInvertYTraverser traverser(*this);
+    root->traverse(&traverser);
+}
+
 //
 // This is to be executed after the final root is put on top by the parsing
 // process.
 //
-bool TIntermediate::postProcess(TIntermNode* root, EShLanguage /*language*/)
+bool TIntermediate::postProcess(TIntermNode* root, EShLanguage language)
 {
     if (root == nullptr)
         return true;
@@ -2729,6 +2948,13 @@ bool TIntermediate::postProcess(TIntermNode* root, EShLanguage /*language*/)
 
     // Propagate 'noContraction' label in backward from 'precise' variables.
     glslang::PropagateNoContraction(*this);
+
+    if (invertY && getSource() == EShSourceGlsl &&
+        (language == EShLangVertex ||
+         language == EShLangGeometry ||
+         language == EShLangTessEvaluation)) {
+        invertPositions(root);
+    }
 
     switch (textureSamplerTransformMode) {
     case EShTexSampTransKeep:
@@ -3162,14 +3388,17 @@ bool TIntermediate::promoteBinary(TIntermBinary& node)
     node.setType(left->getType());
     node.getWritableType().getQualifier().clear();
 
+    // Cooperative-vector matrix values only support exact-type assignment.
+    if (left->getType().isCoopVecMatEXT() || right->getType().isCoopVecMatEXT())
+        return op == EOpAssign && left->getType() == right->getType();
+
     // Composite and opaque types don't having pending operator changes, e.g.,
     // array, structure, and samplers.  Just establish final type and correctness.
     if (left->isArray() || left->getBasicType() == EbtStruct || left->getBasicType() == EbtSampler) {
         switch (op) {
         case EOpEqual:
         case EOpNotEqual:
-            if (left->getBasicType() == EbtSampler) {
-                // can't compare samplers
+            if (left->getBasicType() == EbtSampler || left->getType().containsCoopVecMatEXT()) {
                 return false;
             } else {
                 // Promote to conditional
@@ -3234,6 +3463,16 @@ bool TIntermediate::promoteBinary(TIntermBinary& node)
             break;
         }
     }
+
+    const bool hasCoopMat = left->getType().isCoopMat() || right->getType().isCoopMat();
+    const bool hasLimitedFloatCoopMat =
+        (left->getType().isCoopMat() &&
+         (left->getType().containsBFloat16() || left->getType().contains8BitFloat())) ||
+        (right->getType().isCoopMat() &&
+         (right->getType().containsBFloat16() || right->getType().contains8BitFloat()));
+
+    if (hasLimitedFloatCoopMat && op != EOpAssign)
+        return false;
 
     // Do general type checks against individual operands (comparing left and right is coming up, checking mixed shapes after that)
     switch (op) {
@@ -3375,7 +3614,7 @@ bool TIntermediate::promoteBinary(TIntermBinary& node)
         break;
     }
 
-    if (left->getType().isCoopMat() || right->getType().isCoopMat()) {
+    if (hasCoopMat) {
         // Operations on two cooperative matrices must have identical types
         if (left->getType().isCoopMat() && right->getType().isCoopMat() &&
             left->getType() != right->getType()) {
@@ -3454,12 +3693,25 @@ bool TIntermediate::promoteBinary(TIntermBinary& node)
         return false;
     }
 
+    bool vectorAndLongVectorMatch = TType::vectorAndLongVectorMatch(left->getType(), right->getType());
+
     // Finish handling the case, for all ops, where both operands are scalars.
     if (left->isScalar() && right->isScalar())
         return true;
 
     // Finish handling the case, for all ops, where there are two vectors of different sizes
     if (left->isVector() && right->isVector() && left->getVectorSize() != right->getVectorSize() && right->getVectorSize() > 1)
+        return false;
+
+    // Finish handling the case, for all ops, where there are two vectors of different sizes
+    if (left->getType().isLongVector() && right->getType().isLongVector() && !left->getType().sameLongVectorShape(right->getType()))
+        return false;
+
+    // Finish handling the case, for all ops, where a long vector is mixed with a vector or matrix of a
+    // different shape. A long vector is not isVector(), so it would otherwise be treated as a scalar below.
+    if (((left->getType().isLongVector() && (right->isVector() || right->isMatrix())) ||
+         (right->getType().isLongVector() && (left->isVector() || left->isMatrix()))) &&
+        !vectorAndLongVectorMatch)
         return false;
 
     //
@@ -3495,7 +3747,7 @@ bool TIntermediate::promoteBinary(TIntermBinary& node)
             node.setOp(op = EOpMatrixTimesMatrix);
             node.setType(TType(basicType, EvqTemporary, 0, right->getMatrixCols(), left->getMatrixRows()));
         } else if (! left->isMatrix() && ! right->isMatrix()) {
-            if (left->isVector() && right->isVector()) {
+            if ((left->isVector() && right->isVector()) || vectorAndLongVectorMatch) {
                 ; // leave as component product
             } else if (left->isVector() || right->isVector()) {
                 node.setOp(op = EOpVectorTimesScalar);
@@ -3526,7 +3778,7 @@ bool TIntermediate::promoteBinary(TIntermBinary& node)
                 return false;
             node.setOp(op = EOpMatrixTimesMatrixAssign);
         } else if (!left->isMatrix() && !right->isMatrix()) {
-            if (left->isVector() && right->isVector()) {
+            if ((left->isVector() && right->isVector()) || vectorAndLongVectorMatch) {
                 // leave as component product
             } else if (left->isVector() || right->isVector()) {
                 if (! left->isVector())
@@ -3547,7 +3799,8 @@ bool TIntermediate::promoteBinary(TIntermBinary& node)
         break;
 
     case EOpAssign:
-        if (left->getVectorSize() != right->getVectorSize() || left->getMatrixCols() != right->getMatrixCols() || left->getMatrixRows() != right->getMatrixRows())
+        if ((left->getVectorSize() != right->getVectorSize() || left->getMatrixCols() != right->getMatrixCols() || left->getMatrixRows() != right->getMatrixRows()) &&
+            !vectorAndLongVectorMatch)
             return false;
         [[fallthrough]];
 
@@ -3574,7 +3827,7 @@ bool TIntermediate::promoteBinary(TIntermBinary& node)
             return false;
         if (left->isVector() && right->isVector() && left->getVectorSize() != right->getVectorSize())
             return false;
-        if (right->isVector() || right->isMatrix()) {
+        if ((right->isVector() || right->isMatrix()) && !vectorAndLongVectorMatch) {
             node.getWritableType().shallowCopy(right->getType());
             node.getWritableType().getQualifier().makeTemporary();
         }
@@ -3775,6 +4028,22 @@ void TIntermTyped::propagatePrecision(TPrecisionQualifier newPrecision)
     }
 }
 
+// Converting a floating-point value that is out of range of the integer
+// type (or NaN) is undefined behavior in C++, so saturate instead.
+template<typename IntType, typename SrcType>
+static IntType ConvertConstant(SrcType value)
+{
+    if constexpr (std::is_floating_point_v<SrcType> && std::is_integral_v<IntType>) {
+        if (std::isnan(value))
+            return 0;
+        if (value <= static_cast<SrcType>(std::numeric_limits<IntType>::min()))
+            return std::numeric_limits<IntType>::min();
+        if (value >= static_cast<SrcType>(std::numeric_limits<IntType>::max()))
+            return std::numeric_limits<IntType>::max();
+    }
+    return static_cast<IntType>(value);
+}
+
 TIntermTyped* TIntermediate::promoteConstantUnion(TBasicType promoteTo, TIntermConstantUnion* node) const
 {
     const TConstUnionArray& rightUnionArray = node->getConstArray();
@@ -3784,7 +4053,7 @@ TIntermTyped* TIntermediate::promoteConstantUnion(TBasicType promoteTo, TIntermC
 
     for (int i=0; i < size; i++) {
 
-#define PROMOTE(Set, CType, Get) leftUnionArray[i].Set(static_cast<CType>(rightUnionArray[i].Get()))
+#define PROMOTE(Set, CType, Get) leftUnionArray[i].Set(ConvertConstant<CType>(rightUnionArray[i].Get()))
 #define PROMOTE_TO_BOOL(Get) leftUnionArray[i].setBConst(rightUnionArray[i].Get() != 0)
 
 #define TO_ALL(Get)   \
@@ -3792,6 +4061,11 @@ TIntermTyped* TIntermediate::promoteConstantUnion(TBasicType promoteTo, TIntermC
         case EbtBFloat16: PROMOTE(setDConst, double, Get); break; \
         case EbtFloatE5M2: PROMOTE(setDConst, double, Get); break; \
         case EbtFloatE4M3: PROMOTE(setDConst, double, Get); break; \
+        case EbtFloatE2M1: PROMOTE(setDConst, double, Get); break; \
+        case EbtFloatE3M2: PROMOTE(setDConst, double, Get); break; \
+        case EbtFloatE2M3: PROMOTE(setDConst, double, Get); break; \
+        case EbtFloatUE8M0: PROMOTE(setDConst, double, Get); break; \
+        case EbtFloatMXINT8: PROMOTE(setDConst, double, Get); break; \
         case EbtFloat16: PROMOTE(setDConst, double, Get); break; \
         case EbtFloat: PROMOTE(setDConst, double, Get); break; \
         case EbtDouble: PROMOTE(setDConst, double, Get); break; \
@@ -3816,6 +4090,11 @@ TIntermTyped* TIntermediate::promoteConstantUnion(TBasicType promoteTo, TIntermC
         case EbtBFloat16: TO_ALL(getDConst); break;
         case EbtFloatE5M2: TO_ALL(getDConst); break;
         case EbtFloatE4M3: TO_ALL(getDConst); break;
+        case EbtFloatE2M1: TO_ALL(getDConst); break;
+        case EbtFloatE3M2: TO_ALL(getDConst); break;
+        case EbtFloatE2M3: TO_ALL(getDConst); break;
+        case EbtFloatUE8M0: TO_ALL(getDConst); break;
+        case EbtFloatMXINT8: TO_ALL(getDConst); break;
         case EbtDouble: TO_ALL(getDConst); break;
         case EbtInt8: TO_ALL(getI8Const); break;
         case EbtInt16: TO_ALL(getI16Const); break;

@@ -1,11 +1,12 @@
 diff --git a/thirdparty/volk/volk.c b/thirdparty/volk/volk.c
-index e4959392a..cbabe24be 100644
 --- a/thirdparty/volk/volk.c
 +++ b/thirdparty/volk/volk.c
-@@ -43,17 +43,6 @@ extern "C" {
+@@ -41,17 +41,6 @@
+ #else
+ extern "C" {
  #endif
- #endif
- 
+-#endif
+-
 -#if defined(__GNUC__)
 -#    define VOLK_DISABLE_GCC_PEDANTIC_WARNINGS \
 -		_Pragma("GCC diagnostic push") \
@@ -15,13 +16,34 @@ index e4959392a..cbabe24be 100644
 -#else
 -#    define VOLK_DISABLE_GCC_PEDANTIC_WARNINGS
 -#    define VOLK_RESTORE_GCC_PEDANTIC_WARNINGS
--#endif
--
+ #endif
+ 
  static void* loadedModule = NULL;
- static VkInstance loadedInstance = VK_NULL_HANDLE;
- static VkDevice loadedDevice = VK_NULL_HANDLE;
-@@ -116,9 +105,10 @@ VkResult volkInitialize(void)
+@@ -109,16 +98,18 @@
+ 	if (!module)
+ 		return VK_ERROR_INITIALIZATION_FAILED;
+ 
+-	vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)dlsym(module, "vkGetInstanceProcAddr");
++	void* symbol = dlsym(module, "vkGetInstanceProcAddr");
++	memcpy(&vkGetInstanceProcAddr, &symbol, sizeof(symbol));
+ #elif defined(__ANDROID__)
+ 	void* module = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
+ 	if (!module)
  		module = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+ 	if (!module)
+ 		return VK_ERROR_INITIALIZATION_FAILED;
+-	VOLK_DISABLE_GCC_PEDANTIC_WARNINGS
+-	vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)dlsym(module, "vkGetInstanceProcAddr");
+-	VOLK_RESTORE_GCC_PEDANTIC_WARNINGS
++	// EGP: ISO C has no conversion from the object pointer dlsym returns to a
++	// function pointer (-Wpedantic); copy the representation, as POSIX allows.
++	void* symbol = dlsym(module, "vkGetInstanceProcAddr");
++	memcpy(&vkGetInstanceProcAddr, &symbol, sizeof(symbol));
+ #else
+ 	int flags = RTLD_NOW | RTLD_LOCAL;
+ #ifdef VOLK_USE_DEEPBIND
+@@ -129,9 +120,10 @@
+ 		module = dlopen("libvulkan.so", flags);
  	if (!module)
  		return VK_ERROR_INITIALIZATION_FAILED;
 -	VOLK_DISABLE_GCC_PEDANTIC_WARNINGS

@@ -1,16 +1,15 @@
 diff --git a/thirdparty/glslang/glslang/Include/Common.h b/thirdparty/glslang/glslang/Include/Common.h
-index c3f9e8dd3..c5519ec6f 100644
 --- a/thirdparty/glslang/glslang/Include/Common.h
 +++ b/thirdparty/glslang/glslang/Include/Common.h
-@@ -87,11 +87,6 @@ std::string to_string(const T& val) {
- #define strdup _strdup
- #endif
- 
+@@ -91,11 +91,6 @@
+     #define GLSLANG_PRINTF_FORMAT(fmt, args) __attribute__((format(printf, fmt, args)))
+ #else
+     #define GLSLANG_PRINTF_FORMAT(fmt, args)
+-#endif
+-
 -/* windows only pragma */
 -#ifdef _MSC_VER
 -    #pragma warning(disable : 4201) // nameless union
--#endif
--
+ #endif
+ 
  // Allow compilation to WASI which does not support threads yet.
- #ifdef __wasi__ 
- #define DISABLE_THREAD_SUPPORT

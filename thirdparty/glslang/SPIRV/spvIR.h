@@ -79,7 +79,7 @@ POTENTIALLY_UNUSED
 const MemorySemanticsMask MemorySemanticsAllMemory =
                 (MemorySemanticsMask)(MemorySemanticsMask::UniformMemory |
                                       MemorySemanticsMask::WorkgroupMemory |
-                                      MemorySemanticsMask::AtomicCounterMemory | 
+                                      MemorySemanticsMask::AtomicCounterMemory |
                                       MemorySemanticsMask::ImageMemory);
 
 struct IdImmediate {
@@ -189,6 +189,11 @@ public:
         operands[idx] = immediate;
     }
 
+    void clearOperands() {
+        operands.clear();
+        idOperand.clear();
+    }
+
     void addStringOperand(const char* str)
     {
         unsigned int word = 0;
@@ -222,6 +227,7 @@ public:
     }
     Id getResultId() const { return resultId; }
     Id getTypeId() const { return typeId; }
+    void setTypeId(Id tId) { typeId = tId; }
     Id getIdOperand(int op) const {
         assert(idOperand[op]);
         return operands[op];
@@ -379,6 +385,7 @@ public:
         case Op::OpReturn:
         case Op::OpReturnValue:
         case Op::OpUnreachable:
+        case Op::OpAbortKHR:
             return true;
         default:
             return false;
@@ -473,6 +480,10 @@ public:
     Id getReturnType() const { return functionInstruction.getTypeId(); }
     Id getFuncId() const { return functionInstruction.getResultId(); }
     Id getFuncTypeId() const { return functionInstruction.getIdOperand(1); }
+    void setFunctionControl(FunctionControlMask functionControl)
+    {
+        functionInstruction.setImmediateOperand(0, static_cast<unsigned>(functionControl));
+    }
     void setReturnPrecision(Decoration precision)
     {
         if (precision == Decoration::RelaxedPrecision)
@@ -573,7 +584,8 @@ public:
     }
     StorageClass getStorageClass(Id typeId) const
     {
-        assert(idToInstruction[typeId]->getOpCode() == spv::Op::OpTypePointer);
+        assert(idToInstruction[typeId]->getOpCode() == spv::Op::OpTypePointer ||
+               idToInstruction[typeId]->getOpCode() == spv::Op::OpTypeUntypedPointerKHR);
         return (StorageClass)idToInstruction[typeId]->getImmediateOperand(0);
     }
 

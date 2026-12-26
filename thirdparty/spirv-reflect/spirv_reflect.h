@@ -55,6 +55,20 @@ VERSION HISTORY
   #define SPV_REFLECT_DEPRECATED(msg_str)
 #endif
 
+#if defined(SPIRV_REFLECT_SHARED)
+  #if defined(_WIN32)
+    #if defined(SPIRV_REFLECT_IMPLEMENTATION)
+      #define SPV_REFLECT_API   __declspec(dllexport)
+    #else
+      #define SPV_REFLECT_API   __declspec(dllimport)
+    #endif
+  #else
+    #define SPV_REFLECT_API     __attribute__((visibility("default")))
+  #endif
+#else
+  #define SPV_REFLECT_API
+#endif
+
 /*! @enum SpvReflectResult
 
 */
@@ -118,6 +132,7 @@ typedef enum SpvReflectTypeFlagBits {
   SPV_REFLECT_TYPE_FLAG_EXTERNAL_SAMPLED_IMAGE          = 0x00040000,
   SPV_REFLECT_TYPE_FLAG_EXTERNAL_BLOCK                  = 0x00080000,
   SPV_REFLECT_TYPE_FLAG_EXTERNAL_ACCELERATION_STRUCTURE = 0x00100000,
+  SPV_REFLECT_TYPE_FLAG_EXTERNAL_TENSOR_ARM             = 0x00200000,
   SPV_REFLECT_TYPE_FLAG_EXTERNAL_MASK                   = 0x00FF0000,
   SPV_REFLECT_TYPE_FLAG_STRUCT                          = 0x10000000,
   SPV_REFLECT_TYPE_FLAG_ARRAY                           = 0x20000000,
@@ -285,7 +300,8 @@ typedef enum SpvReflectDescriptorType {
   SPV_REFLECT_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC     =  8,        // = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC
   SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC     =  9,        // = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC
   SPV_REFLECT_DESCRIPTOR_TYPE_INPUT_ATTACHMENT           = 10,        // = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT
-  SPV_REFLECT_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR = 1000150000 // = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR
+  SPV_REFLECT_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR = 1000150000, // = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR
+  SPV_REFLECT_DESCRIPTOR_TYPE_TENSOR_ARM                 = 1000460000  // = VK_DESCRIPTOR_TYPE_TENSOR_ARM
 } SpvReflectDescriptorType;
 
 /*! @enum SpvReflectShaderStageFlagBits
@@ -385,6 +401,13 @@ typedef struct SpvReflectBindingArrayTraits {
   uint32_t                          dims[SPV_REFLECT_MAX_ARRAY_DIMS];
 } SpvReflectBindingArrayTraits;
 
+typedef struct SpvReflectTensorTraits {
+  // 0 if the tensor is unranked, ~0 if the rank is not an OpConstant
+  uint32_t                          rank;
+  // All 0 if the tensor is not shaped, ~0 for a dimension that is not an OpConstant
+  uint32_t                          dims[SPV_REFLECT_MAX_ARRAY_DIMS];
+} SpvReflectTensorTraits;
+
 /*! @struct SpvReflectTypeDescription
     @brief Information about an OpType* instruction
 */
@@ -404,6 +427,7 @@ typedef struct SpvReflectTypeDescription {
     SpvReflectNumericTraits         numeric;
     SpvReflectImageTraits           image;
     SpvReflectArrayTraits           array;
+    SpvReflectTensorTraits          tensor;
   } traits;
 
   // If underlying type is a struct (ex. array of structs)
@@ -524,8 +548,31 @@ typedef struct SpvReflectDescriptorSet {
 } SpvReflectDescriptorSet;
 
 typedef enum SpvReflectExecutionModeValue {
-  SPV_REFLECT_EXECUTION_MODE_SPEC_CONSTANT = 0xFFFFFFFF // specialization constant
+  SPV_REFLECT_EXECUTION_MODE_SPEC_CONSTANT = (int)0xFFFFFFFF // specialization constant
 } SpvReflectExecutionModeValue;
+
+/*! @struct SpvReflectEntryPointResourceHeapAccess
+    @brief One distinct resource-heap access pattern (OpUntypedAccessChainKHR
+           element type + stride) reachable from this entry point.
+*/
+typedef struct SpvReflectEntryPointResourceHeapAccess {
+  const char*                       heap_name;
+  uint32_t                          runtime_array_type_id;
+  uint32_t                          stride;  // UINT32_MAX when not specified by shader (e.g. ArrayStride from OpConstantSizeOfEXT) or could not be resolved
+  SpvReflectDescriptorType          descriptor_type;
+  SpvReflectTypeDescription*        type_description;
+} SpvReflectEntryPointResourceHeapAccess;
+
+/*! @struct SpvReflectEntryPointSamplerHeapAccess
+    @brief One distinct sampler-heap access pattern reachable from this entry
+           point (usually at most one).
+*/
+typedef struct SpvReflectEntryPointSamplerHeapAccess {
+  const char*                       heap_name;
+  uint32_t                          runtime_array_type_id;
+  uint32_t                          stride;  // UINT32_MAX when not specified by shader (e.g. ArrayStride from OpConstantSizeOfEXT) or could not be resolved
+  SpvReflectTypeDescription*        type_description;
+} SpvReflectEntryPointSamplerHeapAccess;
 
 /*! @struct SpvReflectEntryPoint
 
@@ -562,7 +609,28 @@ typedef struct SpvReflectEntryPoint {
   } local_size;
   uint32_t                          invocations; // valid for geometry
   uint32_t                          output_vertices; // valid for geometry, tesselation
+
+  // SPV_EXT_descriptor_heap: distinct heap access patterns reachable from this
+  // entry point's static call graph. Each entry corresponds to a unique
+  // (heap variable, OpUntypedAccessChainKHR Data Type) pair.
+  uint32_t                                resource_heap_access_count;
+  SpvReflectEntryPointResourceHeapAccess* resource_heap_accesses;
+  uint32_t                                sampler_heap_access_count;
+  SpvReflectEntryPointSamplerHeapAccess*  sampler_heap_accesses;
 } SpvReflectEntryPoint;
+
+/*! @struct SpvReflectGraphEntryPoint
+    @brief An OpGraphEntryPointARM (SPV_ARM_graph)
+*/
+typedef struct SpvReflectGraphEntryPoint {
+  const char*                       name;
+  uint32_t                          id; // OpGraphARM
+
+  uint32_t                          input_count;
+  SpvReflectDescriptorBinding**     inputs;
+  uint32_t                          output_count;
+  SpvReflectDescriptorBinding**     outputs;
+} SpvReflectGraphEntryPoint;
 
 /*! @struct SpvReflectCapability
 
@@ -628,6 +696,8 @@ typedef struct SpvReflectShaderModule {
   SpvReflectBlockVariable*          push_constant_blocks;                             // Uses value(s) from first entry point
   uint32_t                          spec_constant_count;                              // Uses value(s) from first entry point
   SpvReflectSpecializationConstant* spec_constants;                                   // Uses value(s) from first entry point
+  uint32_t                          graph_entry_point_count;
+  SpvReflectGraphEntryPoint*        graph_entry_points;
 
   struct Internal {
     SpvReflectModuleFlags           module_flags;
@@ -653,6 +723,7 @@ extern "C" {
  @return           SPV_REFLECT_RESULT_SUCCESS on success.
 
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectCreateShaderModule(
   size_t                   size,
   const void*              p_code,
@@ -668,6 +739,7 @@ SpvReflectResult spvReflectCreateShaderModule(
  @return           SPV_REFLECT_RESULT_SUCCESS on success.
 
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectCreateShaderModule2(
   SpvReflectModuleFlags    flags,
   size_t                   size,
@@ -676,6 +748,7 @@ SpvReflectResult spvReflectCreateShaderModule2(
 );
 
 SPV_REFLECT_DEPRECATED("renamed to spvReflectCreateShaderModule")
+SPV_REFLECT_API
 SpvReflectResult spvReflectGetShaderModule(
   size_t                   size,
   const void*              p_code,
@@ -688,6 +761,7 @@ SpvReflectResult spvReflectGetShaderModule(
  @param  p_module  Pointer to an instance of SpvReflectShaderModule.
 
 */
+SPV_REFLECT_API
 void spvReflectDestroyShaderModule(SpvReflectShaderModule* p_module);
 
 
@@ -697,6 +771,7 @@ void spvReflectDestroyShaderModule(SpvReflectShaderModule* p_module);
  @return           Returns the size of the SPIR-V in bytes
 
 */
+SPV_REFLECT_API
 uint32_t spvReflectGetCodeSize(const SpvReflectShaderModule* p_module);
 
 
@@ -706,6 +781,7 @@ uint32_t spvReflectGetCodeSize(const SpvReflectShaderModule* p_module);
  @return           Returns a const pointer to the compiled SPIR-V bytecode.
 
 */
+SPV_REFLECT_API
 const uint32_t* spvReflectGetCode(const SpvReflectShaderModule* p_module);
 
 /*! @fn spvReflectGetEntryPoint
@@ -715,7 +791,21 @@ const uint32_t* spvReflectGetCode(const SpvReflectShaderModule* p_module);
  @return              Returns a const pointer to the requested entry point,
                       or NULL if it's not found.
 */
+SPV_REFLECT_API
 const SpvReflectEntryPoint* spvReflectGetEntryPoint(
+  const SpvReflectShaderModule* p_module,
+  const char*                   entry_point
+);
+
+/*! @fn spvReflectGetGraphEntryPoint
+
+ @param  p_module     Pointer to an instance of SpvReflectShaderModule.
+ @param  entry_point  Name of the requested graph entry point.
+ @return              Returns a const pointer to the requested graph entry point,
+                      or NULL if it's not found.
+*/
+SPV_REFLECT_API
+const SpvReflectGraphEntryPoint* spvReflectGetGraphEntryPoint(
   const SpvReflectShaderModule* p_module,
   const char*                   entry_point
 );
@@ -738,6 +828,7 @@ const SpvReflectEntryPoint* spvReflectGetEntryPoint(
                       failure.
 
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectEnumerateDescriptorBindings(
   const SpvReflectShaderModule*  p_module,
   uint32_t*                      p_count,
@@ -764,6 +855,7 @@ SpvReflectResult spvReflectEnumerateDescriptorBindings(
                       failure.
 
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectEnumerateEntryPointDescriptorBindings(
   const SpvReflectShaderModule* p_module,
   const char*                   entry_point,
@@ -789,6 +881,7 @@ SpvReflectResult spvReflectEnumerateEntryPointDescriptorBindings(
                    failure.
 
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectEnumerateDescriptorSets(
   const SpvReflectShaderModule* p_module,
   uint32_t*                     p_count,
@@ -815,6 +908,7 @@ SpvReflectResult spvReflectEnumerateDescriptorSets(
                      failure.
 
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectEnumerateEntryPointDescriptorSets(
   const SpvReflectShaderModule* p_module,
   const char*                   entry_point,
@@ -842,6 +936,7 @@ SpvReflectResult spvReflectEnumerateEntryPointDescriptorSets(
                        failure.
 
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectEnumerateInterfaceVariables(
   const SpvReflectShaderModule* p_module,
   uint32_t*                     p_count,
@@ -867,6 +962,7 @@ SpvReflectResult spvReflectEnumerateInterfaceVariables(
                        failure.
 
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectEnumerateEntryPointInterfaceVariables(
   const SpvReflectShaderModule* p_module,
   const char*                   entry_point,
@@ -894,6 +990,7 @@ SpvReflectResult spvReflectEnumerateEntryPointInterfaceVariables(
                        failure.
 
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectEnumerateInputVariables(
   const SpvReflectShaderModule* p_module,
   uint32_t*                     p_count,
@@ -919,6 +1016,7 @@ SpvReflectResult spvReflectEnumerateInputVariables(
                        failure.
 
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectEnumerateEntryPointInputVariables(
   const SpvReflectShaderModule* p_module,
   const char*                   entry_point,
@@ -946,6 +1044,7 @@ SpvReflectResult spvReflectEnumerateEntryPointInputVariables(
                        failure.
 
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectEnumerateOutputVariables(
   const SpvReflectShaderModule* p_module,
   uint32_t*                     p_count,
@@ -971,6 +1070,7 @@ SpvReflectResult spvReflectEnumerateOutputVariables(
                        failure.
 
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectEnumerateEntryPointOutputVariables(
   const SpvReflectShaderModule* p_module,
   const char*                   entry_point,
@@ -999,12 +1099,14 @@ SpvReflectResult spvReflectEnumerateEntryPointOutputVariables(
                     failure.
 
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectEnumeratePushConstantBlocks(
   const SpvReflectShaderModule* p_module,
   uint32_t*                     p_count,
   SpvReflectBlockVariable**     pp_blocks
 );
 SPV_REFLECT_DEPRECATED("renamed to spvReflectEnumeratePushConstantBlocks")
+SPV_REFLECT_API
 SpvReflectResult spvReflectEnumeratePushConstants(
   const SpvReflectShaderModule* p_module,
   uint32_t*                     p_count,
@@ -1031,6 +1133,7 @@ SpvReflectResult spvReflectEnumeratePushConstants(
                     failure.
 
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectEnumerateEntryPointPushConstantBlocks(
   const SpvReflectShaderModule* p_module,
   const char*                   entry_point,
@@ -1052,6 +1155,7 @@ SpvReflectResult spvReflectEnumerateEntryPointPushConstantBlocks(
  @return               If successful, returns SPV_REFLECT_RESULT_SUCCESS.
                        Otherwise, the error code indicates the cause of the failure.
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectEnumerateSpecializationConstants(
   const SpvReflectShaderModule*      p_module,
   uint32_t*                          p_count,
@@ -1080,6 +1184,7 @@ SpvReflectResult spvReflectEnumerateSpecializationConstants(
                          no guarantees about which binding will be returned.
 
 */
+SPV_REFLECT_API
 const SpvReflectDescriptorBinding* spvReflectGetDescriptorBinding(
   const SpvReflectShaderModule* p_module,
   uint32_t                      binding_number,
@@ -1112,6 +1217,7 @@ const SpvReflectDescriptorBinding* spvReflectGetDescriptorBinding(
                          no guarantees about which binding will be returned.
 
 */
+SPV_REFLECT_API
 const SpvReflectDescriptorBinding* spvReflectGetEntryPointDescriptorBinding(
   const SpvReflectShaderModule* p_module,
   const char*                   entry_point,
@@ -1137,6 +1243,7 @@ const SpvReflectDescriptorBinding* spvReflectGetEntryPointDescriptorBinding(
                      error results are written to *pResult.
 
 */
+SPV_REFLECT_API
 const SpvReflectDescriptorSet* spvReflectGetDescriptorSet(
   const SpvReflectShaderModule* p_module,
   uint32_t                      set_number,
@@ -1160,6 +1267,7 @@ const SpvReflectDescriptorSet* spvReflectGetDescriptorSet(
                      error results are written to *pResult.
 
 */
+SPV_REFLECT_API
 const SpvReflectDescriptorSet* spvReflectGetEntryPointDescriptorSet(
   const SpvReflectShaderModule* p_module,
   const char*                   entry_point,
@@ -1168,7 +1276,7 @@ const SpvReflectDescriptorSet* spvReflectGetEntryPointDescriptorSet(
 );
 
 
-/* @fn spvReflectGetInputVariableByLocation
+/*! @fn spvReflectGetInputVariableByLocation
 
  @param  p_module  Pointer to an instance of SpvReflectShaderModule.
  @param  location  The "location" value of the requested input variable.
@@ -1188,19 +1296,21 @@ const SpvReflectDescriptorSet* spvReflectGetEntryPointDescriptorSet(
 @note
 
 */
+SPV_REFLECT_API
 const SpvReflectInterfaceVariable* spvReflectGetInputVariableByLocation(
   const SpvReflectShaderModule* p_module,
   uint32_t                      location,
   SpvReflectResult*             p_result
 );
 SPV_REFLECT_DEPRECATED("renamed to spvReflectGetInputVariableByLocation")
+SPV_REFLECT_API
 const SpvReflectInterfaceVariable* spvReflectGetInputVariable(
   const SpvReflectShaderModule* p_module,
   uint32_t                      location,
   SpvReflectResult*             p_result
 );
 
-/* @fn spvReflectGetEntryPointInputVariableByLocation
+/*! @fn spvReflectGetEntryPointInputVariableByLocation
 
  @param  p_module    Pointer to an instance of SpvReflectShaderModule.
  @param  entry_point The entry point to get the input variable from.
@@ -1221,6 +1331,7 @@ const SpvReflectInterfaceVariable* spvReflectGetInputVariable(
 @note
 
 */
+SPV_REFLECT_API
 const SpvReflectInterfaceVariable* spvReflectGetEntryPointInputVariableByLocation(
   const SpvReflectShaderModule* p_module,
   const char*                   entry_point,
@@ -1228,7 +1339,7 @@ const SpvReflectInterfaceVariable* spvReflectGetEntryPointInputVariableByLocatio
   SpvReflectResult*             p_result
 );
 
-/* @fn spvReflectGetInputVariableBySemantic
+/*! @fn spvReflectGetInputVariableBySemantic
 
  @param  p_module  Pointer to an instance of SpvReflectShaderModule.
  @param  semantic  The "semantic" value of the requested input variable.
@@ -1249,13 +1360,14 @@ const SpvReflectInterfaceVariable* spvReflectGetEntryPointInputVariableByLocatio
 @note
 
 */
+SPV_REFLECT_API
 const SpvReflectInterfaceVariable* spvReflectGetInputVariableBySemantic(
   const SpvReflectShaderModule* p_module,
   const char*                   semantic,
   SpvReflectResult*             p_result
 );
 
-/* @fn spvReflectGetEntryPointInputVariableBySemantic
+/*! @fn spvReflectGetEntryPointInputVariableBySemantic
 
  @param  p_module  Pointer to an instance of SpvReflectShaderModule.
  @param  entry_point The entry point to get the input variable from.
@@ -1277,6 +1389,7 @@ const SpvReflectInterfaceVariable* spvReflectGetInputVariableBySemantic(
 @note
 
 */
+SPV_REFLECT_API
 const SpvReflectInterfaceVariable* spvReflectGetEntryPointInputVariableBySemantic(
   const SpvReflectShaderModule* p_module,
   const char*                   entry_point,
@@ -1284,7 +1397,7 @@ const SpvReflectInterfaceVariable* spvReflectGetEntryPointInputVariableBySemanti
   SpvReflectResult*             p_result
 );
 
-/* @fn spvReflectGetOutputVariableByLocation
+/*! @fn spvReflectGetOutputVariableByLocation
 
  @param  p_module  Pointer to an instance of SpvReflectShaderModule.
  @param  location  The "location" value of the requested output variable.
@@ -1304,19 +1417,21 @@ const SpvReflectInterfaceVariable* spvReflectGetEntryPointInputVariableBySemanti
 @note
 
 */
+SPV_REFLECT_API
 const SpvReflectInterfaceVariable* spvReflectGetOutputVariableByLocation(
   const SpvReflectShaderModule*  p_module,
   uint32_t                       location,
   SpvReflectResult*              p_result
 );
 SPV_REFLECT_DEPRECATED("renamed to spvReflectGetOutputVariableByLocation")
+SPV_REFLECT_API
 const SpvReflectInterfaceVariable* spvReflectGetOutputVariable(
   const SpvReflectShaderModule*  p_module,
   uint32_t                       location,
   SpvReflectResult*              p_result
 );
 
-/* @fn spvReflectGetEntryPointOutputVariableByLocation
+/*! @fn spvReflectGetEntryPointOutputVariableByLocation
 
  @param  p_module     Pointer to an instance of SpvReflectShaderModule.
  @param  entry_point  The entry point to get the output variable from.
@@ -1337,6 +1452,7 @@ const SpvReflectInterfaceVariable* spvReflectGetOutputVariable(
 @note
 
 */
+SPV_REFLECT_API
 const SpvReflectInterfaceVariable* spvReflectGetEntryPointOutputVariableByLocation(
   const SpvReflectShaderModule*  p_module,
   const char*                    entry_point,
@@ -1344,7 +1460,7 @@ const SpvReflectInterfaceVariable* spvReflectGetEntryPointOutputVariableByLocati
   SpvReflectResult*              p_result
 );
 
-/* @fn spvReflectGetOutputVariableBySemantic
+/*! @fn spvReflectGetOutputVariableBySemantic
 
  @param  p_module  Pointer to an instance of SpvReflectShaderModule.
  @param  semantic  The "semantic" value of the requested output variable.
@@ -1365,13 +1481,14 @@ const SpvReflectInterfaceVariable* spvReflectGetEntryPointOutputVariableByLocati
 @note
 
 */
+SPV_REFLECT_API
 const SpvReflectInterfaceVariable* spvReflectGetOutputVariableBySemantic(
   const SpvReflectShaderModule*  p_module,
   const char*                    semantic,
   SpvReflectResult*              p_result
 );
 
-/* @fn spvReflectGetEntryPointOutputVariableBySemantic
+/*! @fn spvReflectGetEntryPointOutputVariableBySemantic
 
  @param  p_module  Pointer to an instance of SpvReflectShaderModule.
  @param  entry_point  The entry point to get the output variable from.
@@ -1393,6 +1510,7 @@ const SpvReflectInterfaceVariable* spvReflectGetOutputVariableBySemantic(
 @note
 
 */
+SPV_REFLECT_API
 const SpvReflectInterfaceVariable* spvReflectGetEntryPointOutputVariableBySemantic(
   const SpvReflectShaderModule*  p_module,
   const char*                    entry_point,
@@ -1417,12 +1535,14 @@ const SpvReflectInterfaceVariable* spvReflectGetEntryPointOutputVariableBySemant
                    error results are written to *pResult.
 
 */
+SPV_REFLECT_API
 const SpvReflectBlockVariable* spvReflectGetPushConstantBlock(
   const SpvReflectShaderModule*  p_module,
   uint32_t                       index,
   SpvReflectResult*              p_result
 );
 SPV_REFLECT_DEPRECATED("renamed to spvReflectGetPushConstantBlock")
+SPV_REFLECT_API
 const SpvReflectBlockVariable* spvReflectGetPushConstant(
   const SpvReflectShaderModule*  p_module,
   uint32_t                       index,
@@ -1448,6 +1568,7 @@ const SpvReflectBlockVariable* spvReflectGetPushConstant(
                       error results are written to *pResult.
 
 */
+SPV_REFLECT_API
 const SpvReflectBlockVariable* spvReflectGetEntryPointPushConstantBlock(
   const SpvReflectShaderModule*  p_module,
   const char*                    entry_point,
@@ -1478,6 +1599,7 @@ const SpvReflectBlockVariable* spvReflectGetEntryPointPushConstantBlock(
                              Otherwise, the error code indicates the cause of
                              the failure.
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectChangeDescriptorBindingNumbers(
   SpvReflectShaderModule*            p_module,
   const SpvReflectDescriptorBinding* p_binding,
@@ -1485,6 +1607,7 @@ SpvReflectResult spvReflectChangeDescriptorBindingNumbers(
   uint32_t                           new_set_number
 );
 SPV_REFLECT_DEPRECATED("Renamed to spvReflectChangeDescriptorBindingNumbers")
+SPV_REFLECT_API
 SpvReflectResult spvReflectChangeDescriptorBindingNumber(
   SpvReflectShaderModule*            p_module,
   const SpvReflectDescriptorBinding* p_descriptor_binding,
@@ -1514,6 +1637,7 @@ SpvReflectResult spvReflectChangeDescriptorBindingNumber(
                          Otherwise, the error code indicates the cause of
                          the failure.
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectChangeDescriptorSetNumber(
   SpvReflectShaderModule*        p_module,
   const SpvReflectDescriptorSet* p_set,
@@ -1537,6 +1661,7 @@ SpvReflectResult spvReflectChangeDescriptorSetNumber(
                            the failure.
 
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectChangeInputVariableLocation(
   SpvReflectShaderModule*            p_module,
   const SpvReflectInterfaceVariable* p_input_variable,
@@ -1561,6 +1686,7 @@ SpvReflectResult spvReflectChangeInputVariableLocation(
                            the failure.
 
 */
+SPV_REFLECT_API
 SpvReflectResult spvReflectChangeOutputVariableLocation(
   SpvReflectShaderModule*             p_module,
   const SpvReflectInterfaceVariable*  p_output_variable,
@@ -1574,6 +1700,7 @@ SpvReflectResult spvReflectChangeOutputVariableLocation(
  @return Returns string of source language specified in \a source_lang.
          The caller must not free the memory associated with this string.
 */
+SPV_REFLECT_API
 const char* spvReflectSourceLanguage(SpvSourceLanguage source_lang);
 
 /*! @fn spvReflectBlockVariableTypeName
@@ -1582,6 +1709,7 @@ const char* spvReflectSourceLanguage(SpvSourceLanguage source_lang);
  @return Returns string of block variable's type description type name
          or NULL if p_var is NULL.
 */
+SPV_REFLECT_API
 const char* spvReflectBlockVariableTypeName(
   const SpvReflectBlockVariable* p_var
 );

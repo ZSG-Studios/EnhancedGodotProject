@@ -1,9 +1,8 @@
 diff --git a/thirdparty/glslang/SPIRV/disassemble.cpp b/thirdparty/glslang/SPIRV/disassemble.cpp
-index 33f145cea..43f08f5c5 100644
 --- a/thirdparty/glslang/SPIRV/disassemble.cpp
 +++ b/thirdparty/glslang/SPIRV/disassemble.cpp
-@@ -872,8 +872,6 @@ static const char* NonSemanticShaderDebugInfo100GetDebugNames(unsigned entrypoin
-         case NonSemanticShaderDebugInfo100DebugTypeMatrix:                      return "DebugTypeMatrix";
+@@ -932,8 +932,6 @@
+         case NonSemanticShaderDebugInfoDebugTypeCooperativeMatrixKHR:        return "DebugTypeCooperativeMatrixKHR";
          default:                                                                return "Bad";
      }
 -
@@ -12,10 +11,9 @@ index 33f145cea..43f08f5c5 100644
  
  void Disassemble(std::ostream& out, const std::vector<unsigned int>& stream)
 diff --git a/thirdparty/glslang/SPIRV/spvIR.h b/thirdparty/glslang/SPIRV/spvIR.h
-index f3d1a8c34..bc93ef8d1 100644
 --- a/thirdparty/glslang/SPIRV/spvIR.h
 +++ b/thirdparty/glslang/SPIRV/spvIR.h
-@@ -337,7 +337,6 @@ public:
+@@ -343,7 +343,6 @@
              default:
                  return nullptr;
          }
@@ -24,10 +22,9 @@ index f3d1a8c34..bc93ef8d1 100644
  
      // Change this block into a canonical dead merge block.  Delete instructions
 diff --git a/thirdparty/glslang/glslang/MachineIndependent/Intermediate.cpp b/thirdparty/glslang/glslang/MachineIndependent/Intermediate.cpp
-index 869b27b88..d0cc8c68f 100644
 --- a/thirdparty/glslang/glslang/MachineIndependent/Intermediate.cpp
 +++ b/thirdparty/glslang/glslang/MachineIndependent/Intermediate.cpp
-@@ -1658,8 +1658,6 @@ bool TIntermediate::canImplicitlyPromote(TBasicType from, TBasicType to, TOperat
+@@ -1751,8 +1751,6 @@
              return false;
          }
      }
@@ -37,10 +34,9 @@ index 869b27b88..d0cc8c68f 100644
  
  static bool canSignedIntTypeRepresentAllUnsignedValues(TBasicType sintType, TBasicType uintType)
 diff --git a/thirdparty/glslang/glslang/MachineIndependent/ParseHelper.cpp b/thirdparty/glslang/glslang/MachineIndependent/ParseHelper.cpp
-index 3c567b22a..62c51c8d6 100644
 --- a/thirdparty/glslang/glslang/MachineIndependent/ParseHelper.cpp
 +++ b/thirdparty/glslang/glslang/MachineIndependent/ParseHelper.cpp
-@@ -589,7 +589,8 @@ TIntermTyped* TParseContext::handleBracketDereference(const TSourceLoc& loc, TIn
+@@ -619,7 +619,8 @@
      if (base->getType().getQualifier().isFrontEndConstant() && index->getQualifier().isFrontEndConstant()) {
          // both base and index are front-end constants
          checkIndex(loc, base->getType(), indexValue);
@@ -50,7 +46,7 @@ index 3c567b22a..62c51c8d6 100644
      }
  
      // at least one of base and index is not a front-end constant variable...
-@@ -623,7 +624,7 @@ TIntermTyped* TParseContext::handleBracketDereference(const TSourceLoc& loc, TIn
+@@ -653,7 +654,7 @@
                  error(loc, "", "[", "array index out of range '%lld'", static_cast<long long>(indexValue));
                  indexValue = std::numeric_limits<int>::max() - 1;
              }
@@ -60,19 +56,18 @@ index 3c567b22a..62c51c8d6 100644
              if (base->getQualifier().builtIn == EbvClipDistance &&
                  indexValue >= resources.maxClipDistances) {
 diff --git a/thirdparty/glslang/glslang/MachineIndependent/SymbolTable.cpp b/thirdparty/glslang/glslang/MachineIndependent/SymbolTable.cpp
-index fd8a690f2..d15c1a903 100644
 --- a/thirdparty/glslang/glslang/MachineIndependent/SymbolTable.cpp
 +++ b/thirdparty/glslang/glslang/MachineIndependent/SymbolTable.cpp
-@@ -44,6 +44,8 @@
+@@ -43,6 +43,8 @@
+ //
  
  #include "SymbolTable.h"
- 
-+#include <limits>
 +
++#include <limits>
+ 
  namespace glslang {
  
- //
-@@ -358,7 +360,8 @@ void TSymbolTableLevel::setFunctionExtensionsCallback(const char* name, std::fun
+@@ -1009,7 +1011,8 @@
              TSymbol* symbol = candidate->second;
  
              auto exts = func(candidateName.c_str());
@@ -83,10 +78,9 @@ index fd8a690f2..d15c1a903 100644
              break;
          ++candidate;
 diff --git a/thirdparty/glslang/glslang/MachineIndependent/glslang_tab.cpp b/thirdparty/glslang/glslang/MachineIndependent/glslang_tab.cpp
-index 5843bebbf..b9fbce6cd 100644
 --- a/thirdparty/glslang/glslang/MachineIndependent/glslang_tab.cpp
 +++ b/thirdparty/glslang/glslang/MachineIndependent/glslang_tab.cpp
-@@ -13032,24 +13032,6 @@ yyerrlab:
+@@ -13880,24 +13880,6 @@
    goto yyerrlab1;
  
  
@@ -112,10 +106,9 @@ index 5843bebbf..b9fbce6cd 100644
  | yyerrlab1 -- common code for both syntax error and YYERROR.  |
  `-------------------------------------------------------------*/
 diff --git a/thirdparty/glslang/glslang/MachineIndependent/iomapper.cpp b/thirdparty/glslang/glslang/MachineIndependent/iomapper.cpp
-index 02e9ccf67..7fc9efeb9 100644
 --- a/thirdparty/glslang/glslang/MachineIndependent/iomapper.cpp
 +++ b/thirdparty/glslang/glslang/MachineIndependent/iomapper.cpp
-@@ -325,7 +325,7 @@ struct TResolverUniformAdaptor {
+@@ -297,7 +297,7 @@
                  }
  
                  if (ent.symbol->getQualifier().hasBinding()) {
@@ -124,7 +117,7 @@ index 02e9ccf67..7fc9efeb9 100644
                          if (idx == ent.stage || uniformVarMap[idx] == nullptr)
                              continue;
                          auto entKey2 = uniformVarMap[idx]->find(entKey.first);
-@@ -343,7 +343,7 @@ struct TResolverUniformAdaptor {
+@@ -315,7 +315,7 @@
                      error = true;
                  }
                  if (ent.symbol->getQualifier().hasSet()) {
