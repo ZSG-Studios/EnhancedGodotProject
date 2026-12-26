@@ -85,14 +85,20 @@ LATER = (
      "runtime_tag_start runtime_tag_restore runtime_tag_capture runtime_tag_retirement"),
     ("authoring_edits", "authoring_edits", "documents document_history inspector prefab_edits prefab_inspector",
      "history_branch prefab_inspector"),
+    ("references", "references",
+     "documents document_history scene_operations inspector prefab_edits prefab_inspector authoring_reference "
+     "authoring_availability authoring_selection authoring_publication cell_lifecycle level_transition fixed_step type_registry "
+     "component_store component_snapshot checkpoint",
+     "authoring_reference authoring_selection authoring_availability prefab_reselection "
+     "authoring_ancestry authoring_publication"),
 )
 LATER_ARCHIVE_TARGETS = {
     "observers", "component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
-    "tags", "prefab", "parity", "runtime_tags", "authoring_edits",
+    "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references",
 }
 TAG_CHECKPOINT_TARGETS = {
     "session", "continuity", "transition", "mutations", "observers", "component_switches", "roundtrip", "tags",
-    "runtime", "dedicated", "dedicated_lifecycle", "runtime_tags",
+    "runtime", "dedicated", "dedicated_lifecycle", "runtime_tags", "references",
 }
 TAG_CHECKPOINT_UNITS = ("tag_snapshot", "sparse_tags")
 EXTRA_HEADERS = {
@@ -101,7 +107,8 @@ EXTRA_HEADERS = {
     "authoring_storage": (WORLD / "scene_operations.h", FIXTURES / "storage_workloads.h",
                           FIXTURES / "storage_workload_cases.h", FIXTURES / "document_migration_cases.h"),
     "dedicated_lifecycle": (WORLD / "field_migration.h", WORLD / "component_state.h",
-                            FIXTURES / "dedicated_runtime_cases.h", FIXTURES / "dedicated_bootstrap_cases.h"),
+                            FIXTURES / "dedicated_runtime_cases.h", FIXTURES / "dedicated_bootstrap_cases.h",
+                            FIXTURES / "dedicated_tag_success_cases.h"),
     "roundtrip": (
         WORLD / "transform.h", WORLD / "component_state.h", WORLD / "world_runtime.h", WORLD / "lifecycle.h",
         FIXTURES / "authoring_snapshot_cases.h", FIXTURES / "history_reopen_cases.h",
@@ -125,6 +132,16 @@ EXTRA_HEADERS = {
     "authoring_edits": (
         WORLD / "field_migration.h", WORLD / "scene_operations.h",
         FIXTURES / "history_branch_cases.h", FIXTURES / "prefab_inspector_cases.h",
+        FIXTURES / "prefab_definition_cases.h",
+    ),
+    "references": (
+        WORLD / "field_migration.h", WORLD / "component_state.h", WORLD / "world_runtime.h",
+        WORLD / "lifecycle.h", WORLD / "system_graph.h",
+        FIXTURES / "authoring_reference_cases.h", FIXTURES / "authoring_selection_cases.h",
+        FIXTURES / "authoring_availability_cases.h", FIXTURES / "cell_cases.h",
+        FIXTURES / "prefab_reselection_cases.h", FIXTURES / "authoring_ancestry_cases.h",
+        FIXTURES / "authoring_publication_cases.h", FIXTURES / "authoring_epoch_cases.h",
+        FIXTURES / "prefab_inspector_cases.h",
         FIXTURES / "prefab_definition_cases.h",
     ),
 }
@@ -195,7 +212,7 @@ class NativeWorldGraphTests(unittest.TestCase):
         if graph("roundtrip") in included:
             self.assertLess(included.index(graph("")), included.index(graph("roundtrip")))
         planned_tail = [graph(name) for name in (
-            "roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits",
+            "roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references",
         )]
         self.assertEqual(included[-len(planned_tail):], planned_tail, "incorrect standalone World tail")
         return included
@@ -278,14 +295,19 @@ class NativeWorldGraphTests(unittest.TestCase):
         elif path.stem == "dedicated_lifecycle":
             names = suites.split()
             headers = [f"{name}_cases.h" for name in names]
+            headers.append("dedicated_tag_success_cases.h")
             self.assertEqual(re.findall(CPP_INCLUDE, code, re.M), headers)
+            self.function(cpp(FIXTURES / headers[-1]), "run_dedicated_tag_success_cases")
             expected = []
             for name, header in zip(names, headers):
                 self.function(cpp(FIXTURES / header), f"run_{name}_cases")
                 label = name.removeprefix("dedicated_")
+                condition = f"!::run_{name}_cases()"
+                if name == "dedicated_bootstrap":
+                    condition += " || !::run_dedicated_tag_success_cases()"
                 expected.append(f"""
                     try {{
-                        if (!::run_{name}_cases()) {{
+                        if ({condition}) {{
                             std::cerr << "native_world_dedicated_lifecycle: {label}: FAIL\\n";
                             return EXIT_FAILURE;
                         }}
@@ -311,7 +333,11 @@ class NativeWorldGraphTests(unittest.TestCase):
                 expected_calls = [(f"{name}_passed", name) for name in suites.split()]
                 if path.stem == "prefab":
                     expected_calls = [("edit_passed", "prefab_edit"), ("definition_passed", "prefab_definition")]
-                self.assertEqual(calls, expected_calls)
+                if path.stem == "references":
+                    self.assertEqual([name for _, name in calls], suites.split())
+                    self.assertEqual(len({variable for variable, _ in calls}), len(calls))
+                else:
+                    self.assertEqual(calls, expected_calls)
                 self.assertIn("run_cases()", self.function(code, "run_suite"))
                 outcome = r"\s*&&\s*".join(variable for variable, _ in calls)
             self.assertRegex(main, rf"return\s+{outcome}\s*[?]\s*(?:0|EXIT_SUCCESS)"
@@ -353,7 +379,13 @@ class NativeWorldGraphTests(unittest.TestCase):
         declared.extend(EXTRA_HEADERS.get(suffix, ()))
         if suffix in TAG_CHECKPOINT_TARGETS:
             declared.append(WORLD / "runtime_tag_policy.h")
-        self.entries(body, "add_headerfiles", declared)
+        declared_files = self.entries(body, "add_headerfiles", declared)
+        if suffix == "references":
+            self.assertEqual(
+                [path for path in declared_files if path.is_relative_to(FIXTURES)],
+                [path for path in declared if path.is_relative_to(FIXTURES)],
+                "incorrect references fixture header order",
+            )
         dependencies = re.findall(r'\badd_deps\s*\(\s*"([^"]+)"\s*\)', body)
         self.assertEqual(len(dependencies), len(re.findall(r"\badd_deps\s*\(", body)),
                          "expected literal standalone archive dependency")
@@ -361,7 +393,7 @@ class NativeWorldGraphTests(unittest.TestCase):
         self.assertFalse(set(files).intersection(inherited), "archive sources must not be compiled twice")
         headers = self.headers([*files, *inherited])
         self.assertTrue(set(declared) <= headers)
-        if suffix in {"roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits"}:
+        if suffix in {"roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references"}:
             self.assertEqual(headers, set(declared) | {unit.with_suffix(".h") for unit in inherited})
         for implementation in [*implementations, *inherited]:
             self.assertIn(implementation.with_suffix(".h"), headers)

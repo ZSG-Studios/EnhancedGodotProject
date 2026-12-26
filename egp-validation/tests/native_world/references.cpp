@@ -1,0 +1,38 @@
+#include "authoring_reference_cases.h"
+#include "authoring_selection_cases.h"
+#include "authoring_availability_cases.h"
+#include "prefab_reselection_cases.h"
+#include "authoring_ancestry_cases.h"
+#include "authoring_publication_cases.h"
+
+#include <cstdlib>
+#include <iostream>
+
+namespace {
+
+bool run_suite(const char *name, bool (*run_cases)()) {
+	try {
+		const bool passed = run_cases();
+		std::cout << "native_world_references: " << name << ": " << (passed ? "PASS" : "FAIL") << '\n';
+		return passed;
+	} catch (...) {
+		std::cout << "native_world_references: " << name << ": FAIL (unexpected exception)\n";
+		return false;
+	}
+}
+
+} // namespace
+
+int main() {
+	const bool reference_passed = run_suite("authoring_reference", ::run_authoring_reference_cases);
+	const bool selection_passed = run_suite("authoring_selection", ::run_authoring_selection_cases);
+	const bool availability_passed = run_suite("authoring_availability", ::run_authoring_availability_cases);
+	const bool reselection_passed = run_suite("prefab_reselection", ::run_prefab_reselection_cases);
+	const bool ancestry_passed = run_suite("authoring_ancestry", ::run_authoring_ancestry_cases);
+	const bool publication_passed = run_suite("authoring_publication", ::run_authoring_publication_cases);
+
+	return reference_passed && selection_passed && availability_passed && reselection_passed
+			&& ancestry_passed && publication_passed
+			? EXIT_SUCCESS
+			: EXIT_FAILURE;
+}

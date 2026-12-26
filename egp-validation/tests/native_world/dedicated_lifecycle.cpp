@@ -1,5 +1,6 @@
 #include "dedicated_runtime_cases.h"
 #include "dedicated_bootstrap_cases.h"
+#include "dedicated_tag_success_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -18,7 +19,7 @@ int main() {
 	std::cout << "native_world_dedicated_lifecycle: runtime: PASS\n";
 
 	try {
-		if (!::run_dedicated_bootstrap_cases()) {
+		if (!::run_dedicated_bootstrap_cases() || !::run_dedicated_tag_success_cases()) {
 			std::cerr << "native_world_dedicated_lifecycle: bootstrap: FAIL\n";
 			return EXIT_FAILURE;
 		}

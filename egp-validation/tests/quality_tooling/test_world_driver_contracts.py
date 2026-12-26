@@ -25,6 +25,16 @@ SUITES["runtime_tags"] = (
     "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
 )
 SUITES["authoring_edits"] = ("history_branch", "prefab_inspector")
+SUITES["references"] = (
+    "authoring_reference", "authoring_selection", "authoring_availability",
+    "prefab_reselection", "authoring_ancestry", "authoring_publication",
+)
+REFERENCE_LOCALS = ("reference", "selection", "availability", "reselection", "ancestry", "publication")
+REFERENCE_PUBLICATION_WRAPPER = """
+    const bool publication_passed = egp::native_world_test::authoring_publication_cases::publication_provenance();
+    const bool epoch_passed = ::run_authoring_epoch_cases();
+    return publication_passed && epoch_passed;
+"""
 TABLE_DRIVERS = {"systems", "authoring", "continuity", "transition", "roundtrip", "tags"}
 
 
@@ -85,7 +95,12 @@ class WorldDriverContractTests(unittest.TestCase):
                 return all_passed ? 0 : 1;
             """)
         else:
-            locals_ = tuple(name.removeprefix("prefab_") if driver == "prefab" else name for name in suites)
+            if driver == "references":
+                locals_ = REFERENCE_LOCALS
+            elif driver == "prefab":
+                locals_ = tuple(name.removeprefix("prefab_") for name in suites)
+            else:
+                locals_ = suites
             calls = "".join(
                 f'const bool {local}_passed = run_suite("{name}", ::run_{name}_cases);'
                 for name, local in zip(suites, locals_, strict=True)
@@ -347,18 +362,56 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "required assertion"):
                     self.assert_roundtrip_header(suite, original.replace(statement, "true", 1))
 
+    def test_references_publication_requires_both_nested_results(self):
+        self.assert_aggregate("references", graph.source(graph.FIXTURES / "references.cpp"))
+        publication = graph.cpp(graph.FIXTURES / "authoring_publication_cases.h")
+        self.assertEqual(re.findall(graph.CPP_INCLUDE, publication, re.M).count("authoring_epoch_cases.h"), 1)
+        wrapper = "run_authoring_publication_cases"
+        self.assert_body(publication, wrapper, REFERENCE_PUBLICATION_WRAPPER)
+        for before, after in (
+            ("::run_authoring_epoch_cases()", "true"),
+            ("publication_passed && epoch_passed", "publication_passed"),
+            ("publication_passed && epoch_passed", "epoch_passed"),
+            ("publication_passed && epoch_passed", "publication_passed || epoch_passed"),
+        ):
+            with self.subTest(altered=before, replacement=after):
+                self.assertIn(before, publication)
+                with self.assertRaisesRegex(AssertionError, "control flow"):
+                    self.assert_body(publication.replace(before, after, 1), wrapper, REFERENCE_PUBLICATION_WRAPPER)
+
+    def test_references_rejects_any_missing_call_or_result(self):
+        driver = graph.source(graph.FIXTURES / "references.cpp")
+        self.assert_aggregate("references", driver)
+        for suite, local in zip(SUITES["references"], REFERENCE_LOCALS, strict=True):
+            entry = f'const bool {local}_passed = run_suite("{suite}", ::run_{suite}_cases);'
+            with self.subTest(suite=suite, missing="call"):
+                self.assertIn(entry, driver)
+                with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                    self.assert_aggregate("references", driver.replace(entry, "", 1))
+            with self.subTest(suite=suite, missing="result"):
+                if local == "reference":
+                    result = driver.replace("return reference_passed && ", "return ", 1)
+                else:
+                    result = re.sub(rf"\s+&&\s+{local}_passed\b", "", driver, count=1)
+                self.assertNotEqual(driver, result)
+                with self.assertRaisesRegex(AssertionError, "control flow"):
+                    self.assert_aggregate("references", result)
+
     def assert_dedicated_lifecycle(self, code):
         code = without_comments(code)
         self.assertNotRegex(code, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
-        suites = ("runtime", "bootstrap")
+        guards = (
+            ("runtime", "!::run_dedicated_runtime_cases()"),
+            ("bootstrap", "!::run_dedicated_bootstrap_cases() || !::run_dedicated_tag_success_cases()"),
+        )
         self.assertEqual(
             [name for name in re.findall(graph.CPP_INCLUDE, code, re.M) if name.endswith("_cases.h")],
-            [f"dedicated_{suite}_cases.h" for suite in suites],
+            ["dedicated_runtime_cases.h", "dedicated_bootstrap_cases.h", "dedicated_tag_success_cases.h"],
             "dedicated lifecycle suite headers",
         )
         blocks = "".join(f"""
             try {{
-                if (!::run_dedicated_{suite}_cases()) {{
+                if ({guard}) {{
                     std::cerr << "native_world_dedicated_lifecycle: {suite}: FAIL\\n";
                     return EXIT_FAILURE;
                 }}
@@ -367,7 +420,7 @@ class WorldDriverContractTests(unittest.TestCase):
                 return EXIT_FAILURE;
             }}
             std::cout << "native_world_dedicated_lifecycle: {suite}: PASS\\n";
-        """ for suite in suites)
+        """ for suite, guard in guards)
         self.assert_body(code, "main", blocks + "return EXIT_SUCCESS;")
 
     def test_bounded_storage_and_dedicated_lifecycle_fixtures(self):
@@ -391,7 +444,24 @@ class WorldDriverContractTests(unittest.TestCase):
         bootstrap_header = graph.FIXTURES / "dedicated_bootstrap_cases.h"
         self.assertTrue((graph.ROOT / bootstrap_header).is_file(), f"missing fixture: {bootstrap_header}")
         bootstrap = graph.cpp(bootstrap_header)
-        graph_check.function(bootstrap, "run_dedicated_bootstrap_cases")
+        self.assert_body(bootstrap, "run_dedicated_bootstrap_cases", """
+            using namespace egp::native_world_test::dedicated_bootstrap_cases;
+            return check_failed_admission() && check_session({}) && check_session(4) && check_inner_tag_failure();
+        """)
+        inner_failure = graph_check.function(bootstrap, "check_inner_tag_failure")
+        self.assertRegex(inner_failure, r"\brun_dedicated\(")
+        self.assertIn("DedicatedExit::StartupFailed", inner_failure)
+        positive = graph.cpp(graph.FIXTURES / "dedicated_tag_success_cases.h")
+        self.assert_body(positive, "run_dedicated_tag_success_cases", """
+            return egp::native_world_test::dedicated_tag_success_cases::check_seed_pair();
+        """)
+        pair = graph_check.function(positive, "check_seed_pair")
+        self.assertRegex(
+            pair,
+            r"(?s)\brejected = run_dedicated\([^;]+\);.*?rejected == DedicatedExit::StartupFailed"
+            r".*?config\.tags->seeds\.pop_back\(\);.*?\baccepted = run_dedicated\([^;]+\);"
+            r".*?accepted == DedicatedExit::Clean",
+        )
         stepped = graph_check.function(header, "check_stepped_session")
         self.assertEqual(
             re.findall(r"\bruntime\.advance\(([^()]*)\)", stepped),
@@ -404,7 +474,8 @@ class WorldDriverContractTests(unittest.TestCase):
         original = graph.source(graph.FIXTURES / "dedicated_lifecycle.cpp")
         call = "::run_dedicated_runtime_cases()"
         bootstrap = "::run_dedicated_bootstrap_cases()"
-        bootstrap_guard = f"if (!{bootstrap})"
+        tag_success = "::run_dedicated_tag_success_cases()"
+        bootstrap_guard = f"if (!{bootstrap} || !{tag_success})"
         bootstrap_failure = r'std::cerr << "native_world_dedicated_lifecycle: bootstrap: FAIL\n";'
         runtime_pass = r'std::cout << "native_world_dedicated_lifecycle: runtime: PASS\n";'
         for before, after in (
@@ -417,7 +488,11 @@ class WorldDriverContractTests(unittest.TestCase):
             (bootstrap, "true"),
             (bootstrap, f"{bootstrap} && {bootstrap}"),
             (bootstrap, f"/* {bootstrap} */ true"),
-            (bootstrap_guard, f"if ({bootstrap})"),
+            (f"!{bootstrap} || ", ""),
+            (f" || !{tag_success}", ""),
+            (tag_success, "true"),
+            (bootstrap_guard, f"if ({bootstrap} || !{tag_success})"),
+            (bootstrap_guard, f"if (!{bootstrap} && !{tag_success})"),
             (runtime_pass, runtime_pass + " return EXIT_SUCCESS;"),
             (bootstrap_failure, bootstrap_failure.replace("std::cerr", "std::cout")),
             ('bootstrap: FAIL (unexpected exception)', 'bootstrap: PASS'),

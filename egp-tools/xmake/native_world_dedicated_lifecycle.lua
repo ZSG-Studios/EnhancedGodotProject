@@ -43,6 +43,7 @@ target("egp-world-dedicated-lifecycle")
         path.join(world, "component_store.h"),
         path.join(world, "component_state.h"),
         path.join(fixtures, "dedicated_runtime_cases.h"),
+        path.join(fixtures, "dedicated_tag_success_cases.h"),
         path.join(fixtures, "dedicated_bootstrap_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")

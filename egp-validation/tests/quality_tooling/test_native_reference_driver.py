@@ -1,0 +1,263 @@
+"""Source-only dispatch and no-op regressions for egp-world-references."""
+
+import re
+import unittest
+
+import test_native_world_graph as graph
+import test_world_driver_contracts as contracts
+
+
+CASES = {
+    "authoring_reference": ("loaded_identity_and_generation", "retired_and_reconciled", "reused_authoring_key"),
+    "authoring_selection": ("loaded_selection",),
+    "authoring_availability": ("check_loaded_and_unloaded", "check_explicit_retirement"),
+    "prefab_reselection": ("check_branch",),
+    "authoring_ancestry": ("exact_sibling_ancestry",),
+    "authoring_publication": ("publication_provenance",),
+}
+
+
+class NativeReferenceDriverTests(unittest.TestCase):
+    def assert_driver(self, source):
+        source = contracts.without_comments(source)
+        self.assertNotRegex(source, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
+        self.assertEqual(
+            re.findall(graph.CPP_INCLUDE, source, re.M),
+            [f"{suite}_cases.h" for suite in CASES],
+        )
+        self.assertEqual(re.findall(r"::run_(\w+)_cases\b", source), list(CASES))
+        bindings = re.findall(
+            r'const bool (\w+) = run_suite\("(\w+)", ::run_(\w+)_cases\);', source
+        )
+        self.assertEqual([(label, wrapper) for _, label, wrapper in bindings], [(name, name) for name in CASES])
+        self.assertEqual(len({local for local, _, _ in bindings}), len(CASES))
+        calls = " ".join(
+            f'const bool {local} = run_suite("{label}", ::run_{wrapper}_cases);'
+            for local, label, wrapper in bindings
+        )
+        outcome = " && ".join(local for local, _, _ in bindings)
+        self.assert_body(source, "main", f"{calls} return {outcome} ? EXIT_SUCCESS : EXIT_FAILURE;")
+        self.assert_body(source, "run_suite", r"""
+            try {
+                const bool passed = run_cases();
+                std::cout << "native_world_references: " << name << ": " << (passed ? "PASS" : "FAIL") << '\n';
+                return passed;
+            } catch (...) {
+                std::cout << "native_world_references: " << name << ": FAIL (unexpected exception)\n";
+                return false;
+            }
+        """)
+
+    def assert_body(self, source, function, expected):
+        actual = graph.NativeWorldGraphTests().function(source, function)
+        self.assertEqual(contracts.tokens(actual), contracts.tokens(expected))
+
+    def assert_case_header(self, suite, source):
+        source = contracts.without_comments(source)
+        wrapper = f"run_{suite}_cases"
+        namespace = f"egp::native_world_test::{suite}_cases"
+        self.assertEqual(re.findall(r"(?m)^inline bool (run_\w+_cases)\(\)\s*\{", source), [wrapper])
+        self.assertRegex(source, rf"(?m)^namespace {namespace}\s*\{{")
+        if suite == "authoring_publication":
+            self.assert_body(source, wrapper, contracts.REFERENCE_PUBLICATION_WRAPPER)
+            self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M).count("authoring_epoch_cases.h"), 1)
+        else:
+            body = graph.NativeWorldGraphTests().function(source, wrapper)
+            names = re.findall(r"\b(\w+)\(\)", body)
+            self.assertEqual(names, list(CASES[suite]), "wrapper must dispatch each real fixture case once")
+        for case in CASES[suite]:
+            case_body = graph.NativeWorldGraphTests().function(source, case)
+            self.assertRegex(case_body, r"\bcheck\s*\(", "fixture case must retain an assertion")
+
+    def test_driver_requires_all_six_results_in_order(self):
+        self.assert_driver(graph.source(graph.FIXTURES / "references.cpp"))
+
+    def test_driver_rejects_stale_order_and_exception_success(self):
+        source = graph.source(graph.FIXTURES / "references.cpp")
+        for before, after in (
+            ("return false;", "return true;"),
+            (': FAIL (unexpected exception)', ': PASS'),
+            (" && availability_passed", ""),
+            ("::run_authoring_availability_cases", "::run_authoring_selection_cases"),
+        ):
+            with self.subTest(altered=before):
+                self.assertIn(before, source)
+                with self.assertRaises(AssertionError):
+                    self.assert_driver(source.replace(before, after, 1))
+
+        calls = re.compile(r"(?m)^(\s*const bool reference_passed[^\n]*\n)(\s*const bool selection_passed[^\n]*\n)")
+        swapped, count = calls.subn(r"\2\1", source)
+        self.assertEqual(count, 1)
+        with self.assertRaises(AssertionError):
+            self.assert_driver(swapped)
+
+    def test_driver_rejects_stale_or_reordered_reselection(self):
+        source = graph.source(graph.FIXTURES / "references.cpp")
+        dispatch = re.search(
+            r'(?m)^[ \t]*const bool (\w+) = run_suite\("prefab_reselection", ::run_prefab_reselection_cases\);$',
+            source,
+        )
+        self.assertIsNotNone(dispatch, "missing independent prefab reselection dispatch")
+        binding = dispatch[0]
+        outcome = f" && {dispatch[1]}"
+        previous = next(line for line in source.splitlines() if "const bool availability_passed" in line)
+        swapped = source.replace(binding, previous, 1).replace(previous, binding, 1)
+        for before, after in (
+            (binding, ""),
+            (binding, f"// {binding}"),
+            (binding, f"{binding}\n{binding}"),
+            (outcome, ""),
+            ("return passed;", "return true;"),
+        ):
+            with self.subTest(altered=before, replacement=after):
+                self.assertIn(before, source)
+                with self.assertRaises(AssertionError):
+                    self.assert_driver(source.replace(before, after, 1))
+        self.assertNotEqual(swapped, source)
+        with self.assertRaises(AssertionError):
+            self.assert_driver(swapped)
+
+    def test_selection_keeps_production_adapter_and_read_only_assertions(self):
+        source = graph.cpp(graph.FIXTURES / "authoring_selection_cases.h")
+        functions = graph.NativeWorldGraphTests()
+        read_only = " ".join(functions.function(source, "select_read_only").split())
+        for expression in (
+            "selection.select_loaded(publisher, levels, ticket, reference, expected_prior, absence)",
+            "result == expected && (resolved ? current && current != prior : current == prior)",
+            "before.matches(*world)",
+            "levels.capture() == checkpoint",
+            "world->retired_ids() == retired",
+            "cells->active(fixture::west) == west_active && cells->active(fixture::east) == east_active",
+            "history.current().activation_snapshot() == records && history.current().revision() == draft_revision",
+            "history.revision() == revision && history.undo_count() == undo && history.redo_count() == redo",
+        ):
+            self.assertIn(expression, read_only)
+        selection = " ".join(functions.function(source, "loaded_selection").split())
+        for expression in (
+            "selected->row.id == reference->id",
+            "!(selected->target.key < key) && !(key < selected->target.key)",
+            'selected->row.pin.revision == 2 && selected->row.label == "Selected child"',
+            "selected->row.membership.cell == reference->cell",
+            "publisher.publish(ticket)",
+            "select_read_only(selection, publisher, host, levels, 0, *reference, selected, Decision::Unavailable)",
+            "select_read_only(selection, publisher, host, levels, ticket, *reference, reselected, Decision::Unavailable)",
+            "PrefabSelectionError::BindingMismatch",
+            "Decision::Unavailable, &unloaded",
+            "Decision::Unloaded, &unloaded",
+            "levels.cells()->activate(cell_ticket)",
+            "Decision::Unavailable, &stale_deletion",
+            "Decision::Deleted, &deletion",
+            "selection.clear(); return check(!selection.current()",
+        ):
+            self.assertIn(expression, selection)
+
+    def test_ancestry_and_publication_headers_are_mandatory(self):
+        driver = graph.source(graph.FIXTURES / "references.cpp")
+        self.assert_driver(driver)
+        for suite in ("authoring_ancestry", "authoring_publication"):
+            include = f'#include "{suite}_cases.h"'
+            with self.subTest(suite=suite):
+                self.assertIn(include, driver)
+                with self.assertRaises(AssertionError):
+                    self.assert_driver(driver.replace(include, "", 1))
+
+    def assert_ancestry_and_publication_cases(self, ancestry, publication):
+        graph_check = graph.NativeWorldGraphTests()
+        body = " ".join(graph_check.function(ancestry, "exact_sibling_ancestry").split())
+        for observation in (
+            "world.reparent(live_leaf, right_parent, Preserve::Local)",
+            "world.reparent(left_parent, right_parent, Preserve::Local)",
+            "publisher.publish(ticket)",
+            "publisher.resolve(host, levels, ticket)",
+            "selection.select_loaded(publisher, levels, ticket, *leaf, expected_prior)",
+            "issued && !observe_authoring_availability(*issued, *leaf)",
+            "select_issued(prior) == AuthoringSelectionResult{ Decision::Unavailable }",
+            "select_issued(prior) == AuthoringSelectionResult{ Decision::Resolved }",
+            "selection.current() == prior && exact_row(prior) && before.matches(world)",
+            "world.reparent(left_parent, r, Preserve::Local)",
+            "selection.current() != prior && exact_row(selection.current())",
+        ):
+            self.assertIn(observation, body)
+
+        body = " ".join(graph_check.function(publication, "publication_provenance").split())
+        for observation in (
+            "first_publisher.publish(first_ticket)",
+            "!first_publisher.resolve(first, foreign_levels, first_ticket)",
+            "!second_publisher.publish(blocked) && levels.world() && before_failure.matches(*levels.world())",
+            "!second_publisher.publish(stale) && !second_publisher.resolve(second, levels, stale)",
+            "second_publisher.publish(second_ticket)",
+            "second_selection.select_loaded(second_publisher, levels, second_ticket, *second_ref, second_view)",
+            "second_selection.current() != second_view",
+            "first_publisher.publish(again)",
+            "!second_publisher.resolve(second, levels, second_ticket)",
+        ):
+            self.assertIn(observation, body)
+
+        helper = " ".join(graph_check.function(publication, "resolves").split())
+        for observation in (
+            "publisher.resolve(host, levels, ticket)",
+            "&receipt->host != &host || receipt->revision != host.revision()",
+            "&receipt->levels != &levels || receipt->ticket != ticket",
+            "observe_authoring_availability(*receipt, reference)",
+            "resolve_authoring_reference(host, reference, *observation) == ReferenceDecision::Resolved",
+        ):
+            self.assertIn(observation, helper)
+
+    def test_ancestry_and_publication_require_real_operations(self):
+        ancestry = graph.cpp(graph.FIXTURES / "authoring_ancestry_cases.h")
+        publication = graph.cpp(graph.FIXTURES / "authoring_publication_cases.h")
+        self.assert_ancestry_and_publication_cases(ancestry, publication)
+        for before in (
+            "world.reparent(live_leaf, right_parent, Preserve::Local)",
+            "world.reparent(left_parent, right_parent, Preserve::Local)",
+        ):
+            with self.subTest(stale=before), self.assertRaises(AssertionError):
+                self.assert_ancestry_and_publication_cases(ancestry.replace(before, "true", 1), publication)
+        for before in ("second_publisher.publish(second_ticket)", "publisher.resolve(host, levels, ticket)"):
+            with self.subTest(stale=before), self.assertRaises(AssertionError):
+                self.assert_ancestry_and_publication_cases(ancestry, publication.replace(before, "true", 1))
+
+    def assert_epoch_case(self, source):
+        declarations = re.findall(r"(?m)^inline bool (run_\w+_cases)\(\)\s*\{", source)
+        self.assertEqual(declarations, ["run_authoring_epoch_cases"])
+        self.assertNotIn("native_world_references:", source)
+        body = " ".join(graph.NativeWorldGraphTests().function(source, "run_authoring_epoch_cases").split())
+        for observation in (
+            "publisher.publish(issued)",
+            "world.restore(records) && world.snapshot() == records && world.epoch() != issued",
+            "!world.alive(child) && world.alive(world.find(target->id)) && host.revision() == revision",
+            "!levels.cells()->valid() && !observe_authoring_availability(*receipt, *target)",
+            "!publisher.resolve(host, levels, issued) && !publisher.resolve(host, levels, restored_epoch)",
+            "fresh != issued && fresh != restored_epoch && publisher.publish(fresh)",
+            "levels.world()->epoch() == fresh && host.revision() == revision",
+            "receipt->ticket == fresh && receipt->revision == revision && resolves(*receipt)",
+        ):
+            self.assertIn(observation, body)
+
+    def test_publication_epoch_uses_real_restore_and_republication(self):
+        epoch = graph.cpp(graph.FIXTURES / "authoring_epoch_cases.h")
+        self.assert_epoch_case(epoch)
+        for before in (
+            "world.restore(records)", "!observe_authoring_availability(*receipt, *target)", "publisher.publish(fresh)"
+        ):
+            with self.subTest(stale=before):
+                self.assertIn(before, epoch)
+                with self.assertRaises(AssertionError):
+                    self.assert_epoch_case(epoch.replace(before, "true", 1))
+
+    def test_real_wrappers_reject_stale_no_op_cases(self):
+        for suite, cases in CASES.items():
+            with self.subTest(suite=suite):
+                source = contracts.without_comments(
+                    graph.source(graph.FIXTURES / f"{suite}_cases.h")
+                )
+                self.assert_case_header(suite, source)
+                for function in (f"run_{suite}_cases", *cases):
+                    with self.subTest(no_op=function):
+                        body = graph.NativeWorldGraphTests().function(source, function)
+                        with self.assertRaises(AssertionError):
+                            self.assert_case_header(suite, source.replace(body, "\n\treturn true;\n", 1))
+
+
+if __name__ == "__main__":
+    unittest.main()
