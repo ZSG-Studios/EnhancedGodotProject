@@ -428,7 +428,32 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     ROOT = Path(__file__).resolve().parents[3]
     WORLD = "egp-engine/core/egp_world/"
     FIXTURES = "egp-validation/tests/native_world/"
+    # Checkpoint ownership adds two direct units. The World archive stays unchanged.
+    TAG_UNITS = ("tag_snapshot", "sparse_tags")
+    TAG_CLOSURES = {
+        "session": (22, 22),
+        "continuity": (26, 26),
+        "transition": (18, 18),
+        "mutations": (19, 19),
+        "observers": (16, 18),
+        "component_switches": (20, 22),
+        "roundtrip": (17, 19),
+    }
+    TABLE_DRIVERS = {"continuity", "transition", "roundtrip", "tags"}
     CONTRACTS = {
+        **{
+            suffix: (
+                tuple(source.removesuffix(".cpp") for source in EXPECTED[f"egp-world-{suffix}"][0]
+                      if source != f"{suffix}.cpp"),
+                suites,
+                (),
+            )
+            for suffix, suites in (
+                ("session", ("standalone", "tick", "checkpoint", "frame", "play")),
+                ("continuity", ("survival", "level", "restore_clock", "hierarchy", "viewport")),
+                ("transition", ("level_handoff", "clock_handoff", "shutdown", "reservation")),
+            )
+        },
         "mutations": (
             (
                 "world", "fixed_step", "query", "change_set", "documents",
@@ -494,6 +519,21 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("world", "scheduler"),
         ),
 
+        "tags": (
+            (
+                "tag_snapshot", "sparse_tags", "type_registry", "component_store",
+                "component_snapshot", "checkpoint", "state_delta", "change_stream",
+                "change_set", "query",
+            ),
+            ("tag_snapshot", "tag_lifetime", "tag_checkpoint", "tag_delta"),
+            ("world", "scheduler"),
+        ),
+        "prefab": (
+            ("documents", "document_history", "inspector", "prefab_edits"),
+            ("prefab_edit", "prefab_definition"),
+            ("world", "scheduler"),
+        ),
+
     }
     ENTRY = r'path\.join\((world|root|fixtures),\s*"([^"\r\n]+\.cpp)"\)'
 
@@ -534,7 +574,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def assert_sources(self, suffix, body):
         units, _, inherited = self.CONTRACTS[suffix]
-        if suffix in {"dedicated_lifecycle", "roundtrip"}:
+        if suffix in {"dedicated_lifecycle", "roundtrip", "tags", "prefab"}:
             self.assertIn(
                 f'local fixtures = path.join(root, "{self.FIXTURES.rstrip("/")}")',
                 self.graph(suffix),
@@ -544,6 +584,11 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ["egp-world"] if inherited else [],
         )
         sources = self.compiled_paths(body)
+        if suffix in self.TAG_CLOSURES:
+            direct, effective = self.TAG_CLOSURES[suffix]
+            self.assertEqual(len(sources), direct, "tag-aware direct compile count")
+            self.assertEqual(len(sources) + len(inherited), effective, "tag-aware effective compile count")
+            units = (*units, *self.TAG_UNITS)
         expected = [f"{self.WORLD}{unit}.cpp" for unit in units]
         expected.append(f"{self.FIXTURES}{suffix}.cpp")
         if suffix == "authoring_storage":
@@ -572,7 +617,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertEqual(events, expected)
             return markers
 
-        if suffix == "roundtrip":
+        if suffix in self.TABLE_DRIVERS:
             _, suites, _ = self.CONTRACTS[suffix]
             table = re.search(r"(?ms)^constexpr Suite suites\[\] = \{\n(.*?)^\};", driver)
             self.assertIsNotNone(table)
@@ -590,7 +635,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 r'std::cout\s*<<\s*"([^"\n]+)"\s*<<\s*suite\.name\s*<<\s*": "\s*<<\s*result',
                 driver,
             )
-            self.assertEqual(outputs, ["native_world_roundtrip: "])
+            self.assertEqual(outputs, [f"native_world_{suffix}: "])
             return [f"{outputs[0]}{label}: PASS" for label, _ in entries]
 
 
@@ -630,6 +675,44 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 with self.subTest(target=suffix, replacement=replacement), self.assertRaises(AssertionError):
                     self.assert_sources(suffix, body.replace(entry, replacement, 1))
 
+    def test_tags_and_prefab_reject_unrelated_target_inputs(self):
+        for suffix, unrelated in (("tags", "observers"), ("prefab", "authoring_storage")):
+            body = self.graph_target(suffix)
+            other_body = self.graph_target(unrelated)
+            other_driver = self.read(f"{self.FIXTURES}{unrelated}.cpp")
+            with self.subTest(target=suffix), self.assertRaises(AssertionError):
+                self.assert_sources(suffix, other_body)
+            with self.subTest(target=suffix), self.assertRaises(AssertionError):
+                self.assert_markers(suffix, other_driver)
+            # Equal compile counts still cannot substitute an unrelated unit.
+            source = self.CONTRACTS[suffix][0][0]
+            replacement = self.CONTRACTS[unrelated][0][0]
+            self.assertNotIn(replacement, self.CONTRACTS[suffix][0])
+            changed = body.replace(f'"{source}.cpp"', f'"{replacement}.cpp"', 1)
+            self.assertNotEqual(body, changed)
+            with self.subTest(target=suffix), self.assertRaises(AssertionError):
+                self.assert_sources(suffix, changed)
+
+
+    def test_tag_targets_reject_stale_and_duplicate_compile_inputs(self):
+        for suffix in self.TAG_CLOSURES:
+            body = self.graph_target(suffix)
+            tag, sparse = (f'path.join(world, "{unit}.cpp"),' for unit in self.TAG_UNITS)
+            self.assertEqual(body.count(tag), 1)
+            self.assertEqual(body.count(sparse), 1)
+            stale = body.replace(tag, "", 1).replace(sparse, "", 1)
+            variants = {
+                "old_count": stale,
+                "missing_tag_snapshot": body.replace(tag, "", 1),
+                "missing_sparse_tags": body.replace(sparse, "", 1),
+                "duplicate_tag_snapshot": body.replace(tag, f"{tag}\n{tag}", 1),
+                "duplicate_sparse_tags": body.replace(sparse, f"{sparse}\n{sparse}", 1),
+                "same_count_duplicate_instead_of_sparse": body.replace(sparse, tag, 1),
+            }
+            for defect, changed in variants.items():
+                with self.subTest(target=suffix, defect=defect), self.assertRaises(AssertionError):
+                    self.assert_sources(suffix, changed)
+
     def test_new_targets_reject_missing_duplicate_or_reordered_markers(self):
         for suffix, (_, suites, _) in self.CONTRACTS.items():
             driver = self.read(f"{self.FIXTURES}{suffix}.cpp")
@@ -650,7 +733,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                         self.assert_markers(suffix, changed)
                 continue
 
-            if suffix == "roundtrip":
+            if suffix in self.TABLE_DRIVERS:
                 first, second = (f'{{ "{name}", ::run_{name}_cases }},' for name in suites[:2])
             else:
                 first = f'run_suite("{suites[0]}", ::run_{suites[0]}_cases)'
@@ -690,12 +773,12 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         helper = re.search(r"(?ms)^local function world_target\(\)\n(.*?)^end$", archive_graph)
         self.assertIsNotNone(helper)
         self.assert_compile_settings(helper[1] + archive, binary=False)
-        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip"):
+        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip", "tags", "prefab"):
             with self.subTest(target=suffix):
                 self.assert_compile_settings(self.graph_target(suffix), binary=True)
 
     def test_archive_targets_reject_missing_or_conflicting_flags(self):
-        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip"):
+        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip", "tags", "prefab"):
             body = self.graph_target(suffix)
             for old, replacement in (
                 ('set_languages("cxx23")', 'set_languages("cxx20")'),
@@ -708,7 +791,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                     self.assert_compile_settings(body.replace(old, replacement, 1), binary=True)
 
     def test_archive_drivers_require_all_fixture_wrappers(self):
-        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip"):
+        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip", "tags", "prefab"):
             _, suites, _ = self.CONTRACTS[suffix]
             if suffix == "dedicated_lifecycle":
                 suites = ("dedicated_runtime", "dedicated_bootstrap")

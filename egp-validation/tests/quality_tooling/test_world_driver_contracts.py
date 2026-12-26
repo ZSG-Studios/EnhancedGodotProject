@@ -19,7 +19,9 @@ SUITES["editor_input"] = ("editor_session", "manipulation", "viewport_controller
 SUITES["mutations"] = ("structural", "timer", "change_stream", "scene_operation")
 SUITES["observers"] = ("read_frame", "component_validation", "change_stream")
 SUITES["authoring_storage"] = ("storage_workload", "document_migration")
-TABLE_DRIVERS = {"systems", "authoring", "continuity", "transition", "roundtrip"}
+SUITES["tags"] = ("tag_snapshot", "tag_lifetime", "tag_checkpoint", "tag_delta")
+SUITES["prefab"] = ("prefab_edit", "prefab_definition")
+TABLE_DRIVERS = {"systems", "authoring", "continuity", "transition", "roundtrip", "tags"}
 
 
 def without_comments(code):
@@ -79,11 +81,12 @@ class WorldDriverContractTests(unittest.TestCase):
                 return all_passed ? 0 : 1;
             """)
         else:
+            locals_ = tuple(name.removeprefix("prefab_") if driver == "prefab" else name for name in suites)
             calls = "".join(
-                f'const bool {name}_passed = run_suite("{name}", ::run_{name}_cases);'
-                for name in suites
+                f'const bool {local}_passed = run_suite("{name}", ::run_{name}_cases);'
+                for name, local in zip(suites, locals_, strict=True)
             )
-            outcome = " && ".join(f"{name}_passed" for name in suites)
+            outcome = " && ".join(f"{local}_passed" for local in locals_)
             success, failure = ("0", "1") if driver == "extended" else ("EXIT_SUCCESS", "EXIT_FAILURE")
             self.assert_body(code, "main", f"{calls} return {outcome} ? {success} : {failure};")
             result_stream, exception_stream = (
@@ -106,6 +109,23 @@ class WorldDriverContractTests(unittest.TestCase):
         for driver in SUITES:
             with self.subTest(driver=driver):
                 self.assert_aggregate(driver, graph.source(graph.FIXTURES / f"{driver}.cpp"))
+
+    def test_tags_and_prefab_match_their_graph_entries_and_wrappers(self):
+        graph_check = graph.NativeWorldGraphTests()
+        for driver in ("tags", "prefab"):
+            with self.subTest(driver=driver):
+                graph_path = graph.graph(driver)
+                target = f"egp-world-{driver}"
+                target_body = graph_check.targets(driver, [target])[target]
+                expected_headers = [f"{suite}_cases.h" for suite in SUITES[driver]]
+                fixture_paths = re.findall(r'path\.join\(fixtures,\s*"([^"]+)"\)', target_body)
+                self.assertEqual(fixture_paths, [f"{driver}.cpp", *expected_headers], graph_path.as_posix())
+                for suite, header in zip(SUITES[driver], expected_headers, strict=True):
+                    path = graph.FIXTURES / header
+                    code = graph.cpp(path)
+                    wrappers = re.findall(r"(?m)^inline bool (run_\w+_cases)\(\)\s*\{", code)
+                    self.assertEqual(wrappers, [f"run_{suite}_cases"], path.as_posix())
+                    graph_check.function(code, f"run_{suite}_cases")
 
     def test_component_feature_and_switch_headers_match_the_driver(self):
         feature_drivers = {
@@ -313,6 +333,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("component_switches", 'const bool switch_store_passed = run_suite("switch_store", ::run_switch_store_cases);'),
             ("authoring_storage", 'const bool storage_workload_passed = run_suite("storage_workload", ::run_storage_workload_cases);'),
             ("roundtrip", '{ "registry_identity", ::run_registry_identity_cases },'),
+            ("tags", '{ "tag_delta", ::run_tag_delta_cases },'),
+            ("prefab", 'const bool definition_passed = run_suite("prefab_definition", ::run_prefab_definition_cases);'),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")
             self.assertIn(entry, original)
@@ -359,6 +381,10 @@ class WorldDriverContractTests(unittest.TestCase):
             ("authoring_storage", "return false;", "return true;"),
             ("roundtrip", "all_passed = all_passed && passed;", "all_passed = passed;"),
             ("roundtrip", 'result = "FAIL (unexpected exception)";', 'result = "PASS";'),
+            ("tags", "all_passed = all_passed && passed;", "all_passed = passed;"),
+            ("tags", 'result = "FAIL (unexpected exception)";', 'result = "PASS";'),
+            ("prefab", "edit_passed && definition_passed", "definition_passed"),
+            ("prefab", "native_world_prefab: ", "native_world_tags: "),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")
             self.assertIn(before, original)

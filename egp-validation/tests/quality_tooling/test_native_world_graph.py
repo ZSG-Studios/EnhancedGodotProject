@@ -75,10 +75,19 @@ LATER = (
      "documents document_history field_migration document_migration scene_operations inspector physics_pose "
      "component_store type_registry checkpoint component_snapshot fixed_step read_frame system_graph",
      "authoring_snapshot history_reopen physics_pose registry_identity"),
+    ("tags", "tags", "type_registry component_store component_snapshot checkpoint state_delta change_stream change_set query",
+     "tag_snapshot tag_lifetime tag_checkpoint tag_delta"),
+    ("prefab", "prefab", "documents document_history inspector prefab_edits",
+     "prefab_edit prefab_definition"),
 )
 LATER_ARCHIVE_TARGETS = {
     "observers", "component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
+    "tags", "prefab",
 }
+TAG_CHECKPOINT_TARGETS = {
+    "session", "continuity", "transition", "mutations", "observers", "component_switches", "roundtrip", "tags",
+}
+TAG_CHECKPOINT_UNITS = ("tag_snapshot", "sparse_tags")
 EXTRA_HEADERS = {
     "component_features": (WORLD / "documents.h",),
     "component_switches": (WORLD / "component_state.h",),
@@ -92,6 +101,14 @@ EXTRA_HEADERS = {
         FIXTURES / "physics_pose_cases.h", FIXTURES / "registry_identity_cases.h",
         FIXTURES / "document_migration_cases.h",
     ),
+    "tags": (
+        WORLD / "component_state.h", WORLD / "world_runtime.h", WORLD / "fixed_step.h",
+        WORLD / "lifecycle.h", WORLD / "system_graph.h",
+        FIXTURES / "tag_snapshot_cases.h", FIXTURES / "tag_lifetime_cases.h",
+        FIXTURES / "tag_checkpoint_cases.h", FIXTURES / "tag_delta_cases.h",
+    ),
+    "prefab": (WORLD / "field_migration.h", WORLD / "scene_operations.h",
+               FIXTURES / "prefab_edit_cases.h", FIXTURES / "prefab_definition_cases.h"),
 }
 LUA_ROOTS = {"world": WORLD, "root": Path(), "fixtures": FIXTURES}
 LUA_ENTRY = r'path\.join\((world|root|fixtures),\s*"([^"]+)"\)'
@@ -151,9 +168,17 @@ class NativeWorldGraphTests(unittest.TestCase):
             'raise("Select one isolated graph") end '
             'includes("egp-tools/xmake/native_profiles.lua") return end'
         )
-        self.assertNotRegex(" ".join(before_world.split()).replace(profile_route, ""), r"\bincludes\(")
+        profile_with_plan = profile_route.replace(
+            'includes("egp-tools/xmake/native_profiles.lua")',
+            'includes("egp-tools/xmake/native_profiles.lua") includes("egp-tools/xmake/native_product_plan.lua")',
+        )
+        before_world = " ".join(before_world.split()).replace(profile_with_plan, "", 1).replace(profile_route, "", 1)
+        self.assertNotRegex(before_world, r"\bincludes\(")
         if graph("roundtrip") in included:
             self.assertLess(included.index(graph("")), included.index(graph("roundtrip")))
+        planned_tail = [graph(name) for name in ("roundtrip", "tags", "prefab")]
+        if any(path in included for path in planned_tail[1:]):
+            self.assertEqual(included[-3:], planned_tail, "tags and prefab must follow roundtrip in the standalone tail")
         return included
 
     def targets(self, suffix, names):
@@ -257,7 +282,10 @@ class NativeWorldGraphTests(unittest.TestCase):
                 outcome = "all_passed"
             else:
                 calls = re.findall(r'const bool (\w+) = run_suite\("([^"]+)"', main)
-                self.assertEqual(calls, [(f"{name}_passed", name) for name in suites.split()])
+                expected_calls = [(f"{name}_passed", name) for name in suites.split()]
+                if path.stem == "prefab":
+                    expected_calls = [("edit_passed", "prefab_edit"), ("definition_passed", "prefab_definition")]
+                self.assertEqual(calls, expected_calls)
                 self.assertIn("run_cases()", self.function(code, "run_suite"))
                 outcome = r"\s*&&\s*".join(variable for variable, _ in calls)
             self.assertRegex(main, rf"return\s+{outcome}\s*[?]\s*(?:0|EXIT_SUCCESS)"
@@ -280,9 +308,15 @@ class NativeWorldGraphTests(unittest.TestCase):
     def binary(self, row, body, inherited=()):
         suffix, driver, units, suites = row
         driver_path = (WORLD if suffix == "dedicated" else FIXTURES) / f"{driver}.cpp"
-        implementations = [WORLD / f"{unit}.cpp" for unit in units.split()]
+        stems = units.split()
+        if suffix in TAG_CHECKPOINT_TARGETS:
+            stems.extend(TAG_CHECKPOINT_UNITS)
+        if suffix in TAG_CHECKPOINT_TARGETS or suffix == "prefab":
+            self.assertNotRegex(lua(graph(suffix)),
+                                r"(?i)jolt|\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires|includes|import)\s*\(")
+        implementations = [WORLD / f"{unit}.cpp" for unit in stems]
         self.assertRegex(body, r'\bset_kind\("binary"\)')
-        if suffix == "mutations" or suffix in LATER_ARCHIVE_TARGETS:
+        if suffix in TAG_CHECKPOINT_TARGETS or suffix in LATER_ARCHIVE_TARGETS:
             self.assertEqual(re.findall(r"\bset_default\s*\(\s*(\w+)\s*\)", body), ["false"],
                              f"{target_name(suffix)} must stay non-default")
         expected_files = [*implementations, driver_path]
@@ -299,10 +333,8 @@ class NativeWorldGraphTests(unittest.TestCase):
         self.assertFalse(set(files).intersection(inherited), "archive sources must not be compiled twice")
         headers = self.headers([*files, *inherited])
         self.assertTrue(set(declared) <= headers)
-        if suffix == "roundtrip":
+        if suffix in {"roundtrip", "tags", "prefab"}:
             self.assertEqual(headers, set(declared) | {unit.with_suffix(".h") for unit in inherited})
-            self.assertNotRegex(lua(graph(suffix)),
-                                r"\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires|includes|import)\s*\(")
         for implementation in [*implementations, *inherited]:
             self.assertIn(implementation.with_suffix(".h"), headers)
         self.driver(driver_path, suites)

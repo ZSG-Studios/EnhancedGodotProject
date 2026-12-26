@@ -27,6 +27,8 @@ target("egp-world-session")
         path.join(world, "document_history.cpp"),
         path.join(world, "presentation.cpp"),
         path.join(world, "checkpoint.cpp"),
+        path.join(world, "tag_snapshot.cpp"),
+        path.join(world, "sparse_tags.cpp"),
         path.join(world, "standalone.cpp"),
         path.join(world, "tick_schedule.cpp"),
         path.join(world, "play_session.cpp"),
@@ -48,6 +50,8 @@ target("egp-world-session")
         path.join(world, "document_history.h"),
         path.join(world, "presentation.h"),
         path.join(world, "checkpoint.h"),
+        path.join(world, "tag_snapshot.h"),
+        path.join(world, "sparse_tags.h"),
         path.join(world, "standalone.h"),
         path.join(world, "tick_schedule.h"),
         path.join(world, "play_session.h"))

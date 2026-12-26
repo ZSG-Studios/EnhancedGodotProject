@@ -24,6 +24,8 @@ target("egp-world-transition")
         path.join(world, "cell_lifecycle.cpp"),
         path.join(world, "level_transition.cpp"),
         path.join(world, "checkpoint.cpp"),
+        path.join(world, "tag_snapshot.cpp"),
+        path.join(world, "sparse_tags.cpp"),
         path.join(world, "component_snapshot.cpp"),
         path.join(world, "runtime_restore.cpp"),
         path.join(root, "egp-validation/tests/native_world/transition.cpp"))
@@ -41,6 +43,8 @@ target("egp-world-transition")
         path.join(world, "cell_lifecycle.h"),
         path.join(world, "level_transition.h"),
         path.join(world, "checkpoint.h"),
+        path.join(world, "tag_snapshot.h"),
+        path.join(world, "sparse_tags.h"),
         path.join(world, "component_snapshot.h"),
         path.join(world, "runtime_restore.h"))
     if is_plat("linux") then

@@ -42,7 +42,8 @@ class NativeRoundtripGraphTests(unittest.TestCase):
         self.assertNotRegex(world_graph.lua(fragment),
                             r"\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires|includes|import)\s*\(")
 
-        units = [world_graph.WORLD / f"{name}.cpp" for name in DIRECT_UNITS.split()]
+        units = [world_graph.WORLD / f"{name}.cpp"
+                 for name in (*DIRECT_UNITS.split(), *world_graph.TAG_CHECKPOINT_UNITS)]
         source_paths = [*units, world_graph.FIXTURES / "roundtrip.cpp"]
         declared = [unit.with_suffix(".h") for unit in units]
         declared.extend(world_graph.WORLD / f"{name}.h" for name in SUPPORT_HEADERS.split())
