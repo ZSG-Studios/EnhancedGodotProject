@@ -876,6 +876,18 @@ bool ProjectSettings::has_setting(const String &p_var) const {
 	return props.has(p_var);
 }
 
+// Convert retired EGP server names on load, including feature-specific overrides.
+static void migrate_legacy_physics_engine(const String &p_key, Variant &r_value) {
+	if (r_value.get_type() != Variant::STRING || !p_key.begins_with("physics/")) {
+		return;
+	}
+	const String key = p_key.get_slicec('.', 0);
+	if ((key == "physics/2d/physics_engine" && String(r_value) == "Box2D") ||
+			(key == "physics/3d/physics_engine" && String(r_value) == "Box3D")) {
+		r_value = "Jolt Physics";
+	}
+}
+
 Error ProjectSettings::_load_settings_binary(const String &p_path) {
 	Error err;
 	Ref<FileAccess> f = FileAccess::open(p_path, FileAccess::READ, &err);
@@ -906,6 +918,7 @@ Error ProjectSettings::_load_settings_binary(const String &p_path) {
 		ERR_CONTINUE_MSG(d.size() > INT32_MAX, vformat("Property value is too large to decode: '%s'.", key));
 		err = decode_variant(value, d.ptr(), static_cast<int>(d.size()), nullptr, true);
 		ERR_CONTINUE_MSG(err != OK, vformat("Error decoding property: '%s'.", key));
+		migrate_legacy_physics_engine(key, value);
 		set(key, value);
 	}
 
@@ -954,11 +967,9 @@ Error ProjectSettings::_load_settings_text(const String &p_path) {
 				config_version = value;
 				ERR_FAIL_COND_V_MSG(config_version > CONFIG_VERSION, ERR_FILE_CANT_OPEN, vformat("Can't open project at '%s', its `config_version` (%d) is from a more recent and incompatible version of the engine. Expected config version: %d.", p_path, config_version, CONFIG_VERSION));
 			} else {
-				if (section.is_empty()) {
-					set(assign, value);
-				} else {
-					set(section + "/" + assign, value);
-				}
+				const String key = section.is_empty() ? assign : section + "/" + assign;
+				migrate_legacy_physics_engine(key, value);
+				set(key, value);
 			}
 		} else if (!next_tag.name.is_empty()) {
 			section = next_tag.name;

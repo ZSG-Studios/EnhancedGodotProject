@@ -31,8 +31,6 @@
 #include "test_main.h"
 
 #include "core/config/engine.h"
-#include "core/extension/gdextension_manager.h"
-#include "core/io/file_access.h"
 #include "core/input/input.h"
 #include "core/input/input_map.h"
 #include "core/io/dir_access.h"
@@ -68,12 +66,10 @@
 
 #ifndef PHYSICS_2D_DISABLED
 #include "servers/physics_2d/physics_server_2d.h"
-#include "servers/physics_2d/physics_server_2d_dummy.h"
 #include "servers/physics_2d/physics_server_2d_manager.h"
 #endif // PHYSICS_2D_DISABLED
 #ifndef PHYSICS_3D_DISABLED
 #include "servers/physics_3d/physics_server_3d.h"
-#include "servers/physics_3d/physics_server_3d_dummy.h"
 #include "servers/physics_3d/physics_server_3d_manager.h"
 #include "tests/servers/recording_3d_physics_server.h"
 #endif // PHYSICS_3D_DISABLED
@@ -95,24 +91,6 @@ int test_main(int argc, char *argv[]) {
 	DisplayServerMock::register_mock_driver();
 
 	WorkerThreadPool::get_singleton()->init();
-
-#ifndef PHYSICS_3D_DISABLED
-	// Internal backend tests opt into one physical, matching production extension.
-	// Loading a project or selecting a backend by label alone is not sufficient.
-	const String physics_extension = OS::get_singleton()->get_environment("EGP_TEST_PHYSICS3D_EXTENSION");
-	const String physics_backend = OS::get_singleton()->get_environment("EGP_TEST_PHYSICS3D_BACKEND");
-	if (!physics_extension.is_empty() || !physics_backend.is_empty()) {
-		ERR_FAIL_COND_V_MSG(physics_backend != "Box3D" || !physics_extension.is_absolute_path() || !FileAccess::exists(physics_extension), ERR_INVALID_PARAMETER,
-				"Internal PhysicsServer3D tests require an absolute matching extension descriptor and EGP_TEST_PHYSICS3D_BACKEND=Box3D.");
-		GDExtensionManager *extensions = GDExtensionManager::get_singleton();
-		const GDExtensionManager::LoadStatus status = extensions->load_extension(physics_extension);
-		ERR_FAIL_COND_V_MSG(status != GDExtensionManager::LOAD_STATUS_OK && status != GDExtensionManager::LOAD_STATUS_ALREADY_LOADED, ERR_CANT_OPEN,
-				"The explicitly requested production physics extension failed to load.");
-		ERR_FAIL_COND_V_MSG(PhysicsServer3DManager::get_singleton()->find_server_id(physics_backend) < 0, ERR_UNAVAILABLE,
-				"The requested production physics backend was not registered by its extension.");
-		print_line("EGP_INTERNAL_PHYSICS3D_REGISTERED backend=" + physics_backend + " extension=" + physics_extension);
-	}
-#endif // PHYSICS_3D_DISABLED
 
 	{
 		const String test_path = TestUtils::get_temp_path("");
@@ -232,27 +210,15 @@ struct GodotTestCaseListener : public doctest::IReporter {
 				// Only the explicit recording-fixture case uses a test double.
 				physics_server_3d = memnew(TestPhysicsServer3D::RecordingServer);
 			} else {
-				const String requested_backend = OS::get_singleton()->get_environment("EGP_TEST_PHYSICS3D_BACKEND");
-				if (name.contains("[PhysicsServer3D][Generic6DOFJoint3D]") && !requested_backend.is_empty()) {
-					physics_server_3d = PhysicsServer3DManager::get_singleton()->new_server(requested_backend);
-					if (physics_server_3d) {
-						print_line("EGP_INTERNAL_PHYSICS3D_INSTANCE backend=" + requested_backend + " class=" + physics_server_3d->get_class());
-					}
-				} else {
-					physics_server_3d = PhysicsServer3DManager::get_singleton()->new_default_server();
-				}
-				if (!physics_server_3d) {
-					physics_server_3d = memnew(PhysicsServer3DDummy);
-				}
+				physics_server_3d = PhysicsServer3DManager::get_singleton()->new_server(PhysicsServer3DManager::JOLT_PHYSICS_NAME);
+				CRASH_COND_MSG(!physics_server_3d, "SceneTree tests require the Jolt Physics 3D server.");
 			}
 			physics_server_3d->init();
 #endif // PHYSICS_3D_DISABLED
 
 #ifndef PHYSICS_2D_DISABLED
-			physics_server_2d = PhysicsServer2DManager::get_singleton()->new_default_server();
-			if (!physics_server_2d) {
-				physics_server_2d = memnew(PhysicsServer2DDummy);
-			}
+			physics_server_2d = PhysicsServer2DManager::get_singleton()->new_server("Jolt Physics");
+			CRASH_COND_MSG(!physics_server_2d, "SceneTree tests require the Jolt Physics 2D server.");
 			physics_server_2d->init();
 #endif // PHYSICS_2D_DISABLED
 

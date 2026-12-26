@@ -254,6 +254,29 @@ static Dictionary get_all_settings() {
 	return settings;
 }
 
+TEST_CASE("[ProjectSettings] Loading legacy physics engines selects Jolt and preserves other settings") {
+	TestProjectStateGuard project_state_guard;
+	const String path = TestUtils::get_temp_path("legacy_physics.godot");
+	Ref<FileAccess> file = FileAccess::open(path, FileAccess::WRITE);
+	REQUIRE_OR_RETURN(file.is_valid(), "The project file opened.");
+	file->store_string("config_version=5\n\n[physics]\n\n"
+			"2d/physics_engine=\"Box2D\"\n"
+			"3d/physics_engine=\"Box3D\"\n"
+			"2d/physics_engine.windows=\"Dummy\"\n"
+			"3d/physics_engine.linux=\"Box3D\"\n"
+			"box_2d/pixels_per_meter=50\n");
+	file->close();
+
+	ProjectSettings *settings = ProjectSettings::get_singleton();
+	REQUIRE_OR_RETURN(settings->load_custom(path) == OK, "The legacy settings loaded.");
+	CHECK(String(settings->get_setting("physics/2d/physics_engine")) == "Jolt Physics");
+	CHECK(String(settings->get_setting("physics/3d/physics_engine")) == "Jolt Physics");
+	CHECK(String(settings->get_setting("physics/2d/physics_engine.windows")) == "Dummy");
+	CHECK(String(settings->get_setting("physics/3d/physics_engine.linux")) == "Jolt Physics");
+	// Jolt migrates this separately when it registers its settings.
+	CHECK(int(settings->get_setting("physics/box_2d/pixels_per_meter")) == 50);
+}
+
 TEST_CASE("[ProjectSettings] TestProjectStateGuard undoes ProjectSettings::setup() on a test folder") {
 	// GLTF's and DDS's init() point res:// at a temporary folder and call setup() there. A project.godot in that folder
 	// is loaded, with any settings it holds. The guard must put every setting, res:// and the Compression levels
