@@ -14,6 +14,8 @@ CASES = {
     "prefab_reselection": ("check_branch",),
     "authoring_ancestry": ("exact_sibling_ancestry",),
     "authoring_publication": ("publication_provenance",),
+    "resume_publication": ("resumed_epoch_provenance",),
+    "edited_resume": ("edited_dormant_generation",),
 }
 
 
@@ -61,6 +63,8 @@ class NativeReferenceDriverTests(unittest.TestCase):
         if suite == "authoring_publication":
             self.assert_body(source, wrapper, contracts.REFERENCE_PUBLICATION_WRAPPER)
             self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M).count("authoring_epoch_cases.h"), 1)
+        elif suite in {"resume_publication", "edited_resume"}:
+            self.assert_body(source, wrapper, f"return {namespace}::{CASES[suite][0]}();")
         else:
             body = graph.NativeWorldGraphTests().function(source, wrapper)
             names = re.findall(r"\b(\w+)\(\)", body)
@@ -69,7 +73,7 @@ class NativeReferenceDriverTests(unittest.TestCase):
             case_body = graph.NativeWorldGraphTests().function(source, case)
             self.assertRegex(case_body, r"\bcheck\s*\(", "fixture case must retain an assertion")
 
-    def test_driver_requires_all_six_results_in_order(self):
+    def test_driver_requires_all_eight_results_in_order(self):
         self.assert_driver(graph.source(graph.FIXTURES / "references.cpp"))
 
     def test_driver_rejects_stale_order_and_exception_success(self):
@@ -116,6 +120,43 @@ class NativeReferenceDriverTests(unittest.TestCase):
         self.assertNotEqual(swapped, source)
         with self.assertRaises(AssertionError):
             self.assert_driver(swapped)
+
+    def test_resume_dispatches_and_results_are_required_in_order(self):
+        source = graph.source(graph.FIXTURES / "references.cpp")
+        self.assert_driver(source)
+        for previous, suite in (
+            ("authoring_publication", "resume_publication"),
+            ("resume_publication", "edited_resume"),
+        ):
+            calls = re.compile(
+                rf'(?m)^([ \t]*const bool \w+ = run_suite\("{previous}", ::run_{previous}_cases\);\n)'
+                rf'([ \t]*const bool (\w+) = run_suite\("{suite}", ::run_{suite}_cases\);\n)'
+            )
+            match = calls.search(source)
+            self.assertIsNotNone(match, f"{suite} must follow {previous}")
+            omitted_result, count = re.subn(rf"\s*&&\s*{re.escape(match[3])}\b", "", source)
+            self.assertEqual(count, 1)
+            for defect, changed in (
+                ("omitted include", source.replace(f'#include "{suite}_cases.h"', "", 1)),
+                ("omitted dispatch", source.replace(match[2], "", 1)),
+                ("reordered dispatch", calls.sub(r"\2\1", source, count=1)),
+                ("ignored result", omitted_result),
+            ):
+                with self.subTest(suite=suite, defect=defect):
+                    self.assertNotEqual(changed, source)
+                    with self.assertRaises(AssertionError):
+                        self.assert_driver(changed)
+
+    def test_resume_publication_wrapper_returns_the_real_case_result(self):
+        source = graph.cpp(graph.FIXTURES / "resume_publication_cases.h")
+        suite = "resume_publication"
+        self.assert_case_header(suite, source)
+        call = "egp::native_world_test::resume_publication_cases::resumed_epoch_provenance();"
+        before = f"return {call}"
+        self.assertEqual(source.count(before), 1)
+        for after in (f"{call} return true;", f"{call} return {call}"):
+            with self.subTest(replacement=after), self.assertRaises(AssertionError):
+                self.assert_case_header(suite, source.replace(before, after, 1))
 
     def test_selection_keeps_production_adapter_and_read_only_assertions(self):
         source = graph.cpp(graph.FIXTURES / "authoring_selection_cases.h")

@@ -51,7 +51,8 @@ ACTIVE = (
     ("transition", "transition",
      BASE + " fixed_step system_graph tick_schedule world_runtime lifecycle type_registry component_store documents "
      "cell_lifecycle level_transition checkpoint component_snapshot runtime_restore cell_move",
-     "level_handoff clock_handoff shutdown reservation restored_transfer cell_recovery cell_move cell_resume"),
+     "level_handoff clock_handoff shutdown reservation restored_transfer cell_recovery cell_move cell_resume "
+     "cell_move_owner cell_save_proposal"),
 )
 LATER = (
     ("editor_input", "editor_input",
@@ -97,7 +98,7 @@ LATER = (
      "authoring_availability authoring_selection authoring_publication cell_lifecycle level_transition fixed_step type_registry "
      "component_store component_snapshot checkpoint",
      "authoring_reference authoring_selection authoring_availability prefab_reselection "
-     "authoring_ancestry authoring_publication"),
+     "authoring_ancestry authoring_publication resume_publication edited_resume"),
     ("discard", "authoring_discard", "documents document_history field_migration document_migration inspector",
      "authoring_discard authoring_discard_rejection authoring_discard_panel authoring_budget "
      "scene_role_history scene_role_migration"),
@@ -133,7 +134,9 @@ EXTRA_HEADERS = {
     "continuity": (WORLD / "cell_resume.h",),
     "transition": (WORLD / "cell_resume.h", FIXTURES / "restored_transfer_cases.h",
                    FIXTURES / "cell_cases.h", FIXTURES / "cell_recovery_cases.h",
-                   FIXTURES / "cell_move_cases.h", FIXTURES / "cell_resume_cases.h"),
+                   FIXTURES / "cell_move_cases.h", FIXTURES / "cell_resume_cases.h",
+                   WORLD / "cell_move_owner.h", WORLD / "cell_save_proposal.h",
+                   FIXTURES / "cell_move_owner_cases.h", FIXTURES / "cell_save_proposal_cases.h"),
     "dedicated": (WORLD / "cooked_scene.h", WORLD / "document_history.h"),
     "component_features": (WORLD / "documents.h",),
     "component_switches": (WORLD / "component_state.h", WORLD / "cell_resume.h"),
@@ -174,12 +177,15 @@ EXTRA_HEADERS = {
     "references": (
         WORLD / "field_migration.h", WORLD / "component_state.h", WORLD / "world_runtime.h",
         WORLD / "lifecycle.h", WORLD / "system_graph.h", WORLD / "cell_resume.h",
+        WORLD / "authoring_image.h", WORLD / "authoring_record.h", WORLD / "document_migration.h",
         FIXTURES / "authoring_reference_cases.h", FIXTURES / "authoring_selection_cases.h",
         FIXTURES / "authoring_availability_cases.h", FIXTURES / "cell_cases.h",
         FIXTURES / "prefab_reselection_cases.h", FIXTURES / "authoring_ancestry_cases.h",
-        FIXTURES / "authoring_publication_cases.h", FIXTURES / "authoring_epoch_cases.h",
-        FIXTURES / "prefab_inspector_cases.h",
-        FIXTURES / "prefab_definition_cases.h",
+        FIXTURES / "authoring_publication_cases.h", FIXTURES / "resume_publication_cases.h",
+        FIXTURES / "edited_resume_cases.h", FIXTURES / "authoring_epoch_cases.h",
+        FIXTURES / "prefab_inspector_cases.h", FIXTURES / "prefab_definition_cases.h",
+        FIXTURES / "scene_role_record_cases.h", FIXTURES / "authoring_image_cases.h",
+        FIXTURES / "authoring_snapshot_cases.h", FIXTURES / "document_migration_cases.h",
     ),
     "discard": (
         WORLD / "scene_operations.h", WORLD / "authoring_image.h", WORLD / "authoring_record.h",
@@ -569,24 +575,26 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.binary(row, swapped)
 
     def test_updated_graphs_reject_missing_or_extra_fixture_headers(self):
-        fixtures = {
-            "session": "standalone_physics_cases.h",
-            "transition": "cell_resume_cases.h",
-            "dedicated_lifecycle": "dedicated_physics_cases.h",
-            "runtime_tags": "participant_debt_cases.h",
-            "discard": "scene_role_migration_cases.h",
-            "record": "scene_role_observation.h",
-        }
-        for row in ACTIVE + LATER:
-            suffix = row[0]
-            if suffix not in fixtures:
-                continue
+        fixtures = (
+            ("session", "standalone_physics_cases.h"),
+            ("transition", "cell_resume_cases.h"),
+            ("transition", "cell_move_owner_cases.h"),
+            ("transition", "cell_save_proposal_cases.h"),
+            ("dedicated_lifecycle", "dedicated_physics_cases.h"),
+            ("runtime_tags", "participant_debt_cases.h"),
+            ("references", "resume_publication_cases.h"),
+            ("references", "edited_resume_cases.h"),
+            ("discard", "scene_role_migration_cases.h"),
+            ("record", "scene_role_observation.h"),
+        )
+        rows = {row[0]: row for row in ACTIVE + LATER}
+        for suffix, header in fixtures:
+            row = rows[suffix]
             name = target_name(suffix)
             body = self.targets(suffix, [name])[name]
             archive = ()
             if suffix in LATER_ARCHIVE_TARGETS:
                 archive = tuple(WORLD / f"{unit}.cpp" for unit in BASE.split())
-            header = fixtures[suffix]
             declaration = (
                 rf',\s*path\.join\((?:root|fixtures), "(?:{FIXTURES.as_posix()}/)?{re.escape(header)}"\)'
             )
@@ -595,7 +603,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             extra_header = f',\n        path.join(root, "{FIXTURES.as_posix()}/negative_cases.h")'
             extra = re.sub(declaration, lambda match: match[0] + extra_header, body)
             for mutation, changed in (("omitted", omitted), ("extra", extra)):
-                with self.subTest(target=suffix, mutation=mutation):
+                with self.subTest(target=suffix, header=header, mutation=mutation):
                     with self.assertRaisesRegex(AssertionError, "add_headerfiles"):
                         self.binary(row, changed, archive)
 

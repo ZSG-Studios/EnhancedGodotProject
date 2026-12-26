@@ -4,6 +4,8 @@
 #include "prefab_reselection_cases.h"
 #include "authoring_ancestry_cases.h"
 #include "authoring_publication_cases.h"
+#include "resume_publication_cases.h"
+#include "edited_resume_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -30,9 +32,11 @@ int main() {
 	const bool reselection_passed = run_suite("prefab_reselection", ::run_prefab_reselection_cases);
 	const bool ancestry_passed = run_suite("authoring_ancestry", ::run_authoring_ancestry_cases);
 	const bool publication_passed = run_suite("authoring_publication", ::run_authoring_publication_cases);
+	const bool resume_publication_passed = run_suite("resume_publication", ::run_resume_publication_cases);
+	const bool edited_resume_passed = run_suite("edited_resume", ::run_edited_resume_cases);
 
 	return reference_passed && selection_passed && availability_passed && reselection_passed
-			&& ancestry_passed && publication_passed
+			&& ancestry_passed && publication_passed && resume_publication_passed && edited_resume_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

@@ -19,7 +19,7 @@ SUITES["editor_input"] = (
 )
 TRANSITION_SUITES = (
     "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery",
-    "cell_move", "cell_resume",
+    "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
 )
 SUITES["transition"] = TRANSITION_SUITES
 SESSION_SUITES = (
@@ -46,6 +46,7 @@ SUITES["authoring_discard"] = (
 SUITES["references"] = (
     "authoring_reference", "authoring_selection", "authoring_availability",
     "prefab_reselection", "authoring_ancestry", "authoring_publication",
+    "resume_publication", "edited_resume",
 )
 RECORD_SUITES = (
     "authoring_record", "authoring_json_writer", "scene_export",
@@ -54,7 +55,10 @@ RECORD_SUITES = (
 SCENE_ROLE_SUITES = ("scene_role", "scene_role_membership")
 SUITES["authoring_record"] = RECORD_SUITES
 SUITES["scene_roles"] = SCENE_ROLE_SUITES
-REFERENCE_LOCALS = ("reference", "selection", "availability", "reselection", "ancestry", "publication")
+REFERENCE_LOCALS = (
+    "reference", "selection", "availability", "reselection", "ancestry", "publication",
+    "resume_publication", "edited_resume",
+)
 REFERENCE_PUBLICATION_WRAPPER = """
     const bool publication_passed = egp::native_world_test::authoring_publication_cases::publication_provenance();
     const bool epoch_passed = ::run_authoring_epoch_cases();
@@ -826,6 +830,31 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "control flow"):
                     self.assert_aggregate("references", result)
 
+    def test_references_resume_calls_follow_publication_independently(self):
+        code = graph.source(graph.FIXTURES / "references.cpp")
+        self.assert_aggregate("references", code)
+        self.assertEqual(
+            re.findall(graph.CPP_INCLUDE, code, re.M), [f"{suite}_cases.h" for suite in SUITES["references"]]
+        )
+        for previous, suite in (("authoring_publication", "resume_publication"), ("resume_publication", "edited_resume")):
+            with self.subTest(suite=suite):
+                first, second = (f'run_suite("{name}", ::run_{name}_cases)' for name in (previous, suite))
+                self.assertEqual(code.count(first), 1)
+                self.assertEqual(code.count(second), 1)
+                swapped = code.replace(first, "PREVIOUS_SUITE", 1).replace(second, first, 1)
+                with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                    self.assert_aggregate("references", swapped.replace("PREVIOUS_SUITE", second, 1))
+
+                previous_result = "publication" if previous == "authoring_publication" else previous
+                skipped = code.replace(second, f"{previous_result}_passed && {second}", 1)
+                with self.assertRaisesRegex(AssertionError, "main control flow"):
+                    self.assert_aggregate("references", skipped)
+
+                include = f'#include "{suite}_cases.h"'
+                self.assertEqual(code.count(include), 1)
+                with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
+                    self.assert_aggregate("references", code.replace(include, "", 1))
+
     def assert_dedicated_lifecycle(self, code):
         code = without_comments(code)
         self.assertNotRegex(code, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
@@ -1038,11 +1067,11 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
                     self.assert_aggregate(driver, swapped.replace("PREVIOUS_SUITE", second, 1))
 
-    def test_transition_requires_move_then_resume_and_every_result(self):
+    def test_transition_requires_the_ordered_tail_and_every_result(self):
         code = graph.source(graph.FIXTURES / "transition.cpp")
         self.assert_aggregate("transition", code)
         self.assertEqual(re.findall(graph.CPP_INCLUDE, code, re.M), [f"{suite}_cases.h" for suite in TRANSITION_SUITES])
-        for previous, suite in (("cell_recovery", "cell_move"), ("cell_move", "cell_resume")):
+        for previous, suite in zip(TRANSITION_SUITES[5:-1], TRANSITION_SUITES[6:], strict=True):
             with self.subTest(suite=suite):
                 header = f"{suite}_cases.h"
                 fixture = graph.cpp(graph.FIXTURES / header)
@@ -1079,6 +1108,10 @@ class WorldDriverContractTests(unittest.TestCase):
             ("transition", '{ "cell_recovery", ::run_cell_recovery_cases },'),
             ("transition", '{ "cell_move", ::run_cell_move_cases },'),
             ("transition", '{ "cell_resume", ::run_cell_resume_cases },'),
+            ("transition", '{ "cell_move_owner", ::run_cell_move_owner_cases },'),
+            ("transition", '{ "cell_save_proposal", ::run_cell_save_proposal_cases },'),
+            ("references", 'const bool resume_publication_passed = run_suite("resume_publication", ::run_resume_publication_cases);'),
+            ("references", 'const bool edited_resume_passed = run_suite("edited_resume", ::run_edited_resume_cases);'),
             ("mutations", 'const bool structural_passed = run_suite("structural", ::run_structural_cases);'),
             ("mutations", 'const bool scene_role_deletion_passed = run_suite("scene_role_deletion", ::run_scene_role_deletion_cases);'),
             ("observers", 'const bool read_frame_passed = run_suite("read_frame", ::run_read_frame_cases);'),

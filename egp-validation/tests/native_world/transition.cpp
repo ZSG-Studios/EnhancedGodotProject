@@ -6,6 +6,8 @@
 #include "cell_recovery_cases.h"
 #include "cell_move_cases.h"
 #include "cell_resume_cases.h"
+#include "cell_move_owner_cases.h"
+#include "cell_save_proposal_cases.h"
 
 #include <iostream>
 
@@ -25,6 +27,8 @@ constexpr Suite suites[] = {
 	{ "cell_recovery", ::run_cell_recovery_cases },
 	{ "cell_move", ::run_cell_move_cases },
 	{ "cell_resume", ::run_cell_resume_cases },
+	{ "cell_move_owner", ::run_cell_move_owner_cases },
+	{ "cell_save_proposal", ::run_cell_save_proposal_cases },
 };
 
 } // namespace

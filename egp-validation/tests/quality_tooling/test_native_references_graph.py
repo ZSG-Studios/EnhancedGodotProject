@@ -10,7 +10,7 @@ import test_native_world_graph as world_graph
 TARGET = "egp-world-references"
 SUITES = (
     "authoring_reference authoring_selection authoring_availability prefab_reselection "
-    "authoring_ancestry authoring_publication"
+    "authoring_ancestry authoring_publication resume_publication edited_resume"
 )
 DIRECT_UNITS = (
     "documents document_history scene_operations inspector prefab_edits prefab_inspector "
@@ -18,9 +18,16 @@ DIRECT_UNITS = (
     "cell_lifecycle level_transition "
     "fixed_step type_registry component_store component_snapshot sparse_tags tag_snapshot checkpoint"
 )
-SUPPORT_HEADERS = "field_migration component_state world_runtime runtime_tag_policy lifecycle system_graph cell_resume"
+SUPPORT_HEADERS = (
+    "field_migration component_state world_runtime runtime_tag_policy lifecycle system_graph cell_resume "
+    "authoring_image authoring_record document_migration"
+)
 EPOCH_HEADER = "authoring_epoch_cases.h"
-HELPER_HEADERS = ("cell_cases.h", EPOCH_HEADER, "prefab_inspector_cases.h", "prefab_definition_cases.h")
+TRAILING_HEADERS = (
+    EPOCH_HEADER, "prefab_inspector_cases.h", "prefab_definition_cases.h",
+    "scene_role_record_cases.h", "authoring_image_cases.h", "authoring_snapshot_cases.h",
+    "document_migration_cases.h",
+)
 PUBLICATION_FIXTURE = world_graph.FIXTURES / "authoring_publication_cases.h"
 ARCHIVE_UNITS = ("world.cpp", "scheduler.cpp")
 DRIVER = world_graph.FIXTURES / "references.cpp"
@@ -39,7 +46,7 @@ class NativeReferencesGraphTests(unittest.TestCase):
         with patch.object(world_graph, "cpp", side_effect=lambda path: code if path == DRIVER else read_cpp(path)):
             self.graph.driver(DRIVER, SUITES)
 
-    def test_driver_requires_six_suites_in_order(self):
+    def test_driver_requires_eight_suites_in_order(self):
         driver = world_graph.cpp(DRIVER)
         self.assert_driver_contract(driver)
         wrapper = self.graph.function(driver, "run_suite")
@@ -80,10 +87,13 @@ class NativeReferencesGraphTests(unittest.TestCase):
         sources = [*units, DRIVER]
         headers = [unit.with_suffix(".h") for unit in units]
         headers.extend(world_graph.WORLD / f"{name}.h" for name in SUPPORT_HEADERS.split())
-        headers.extend(world_graph.FIXTURES / f"{name}_cases.h" for name in SUITES.split())
-        headers.extend(world_graph.FIXTURES / name for name in HELPER_HEADERS)
-        self.graph.entries(body, "add_files", sources)
-        self.graph.entries(body, "add_headerfiles", headers)
+        fixture_names = [f"{name}_cases.h" for name in SUITES.split()]
+        fixture_names.insert(3, "cell_cases.h")
+        fixtures = [world_graph.FIXTURES / name for name in (*fixture_names, *TRAILING_HEADERS)]
+        headers.extend(fixtures)
+        self.assertEqual(self.graph.entries(body, "add_files", sources), sources)
+        declared = self.graph.entries(body, "add_headerfiles", headers)
+        self.assertEqual([path for path in declared if path.is_relative_to(world_graph.FIXTURES)], fixtures)
 
         base = self.graph.targets("", ["egp-world", "egp-world-headless"])["egp-world"]
         self.assertRegex(base, r'\bset_kind\("static"\)')
@@ -101,25 +111,25 @@ class NativeReferencesGraphTests(unittest.TestCase):
         body = self.graph.targets("references", [TARGET])[TARGET]
         self.assert_fragment_contract(body)
 
-    def test_old_four_suite_driver_and_graph_rejected(self):
+    def test_historical_drivers_and_old_graph_rejected(self):
         driver = world_graph.cpp(DRIVER)
         body = self.graph.targets("references", [TARGET])[TARGET]
-        old_driver = driver
-        for suite in ("ancestry", "publication"):
-            header = f'#include "authoring_{suite}_cases.h"\n'
-            self.assertEqual(old_driver.count(header), 1)
-            old_driver = old_driver.replace(header, "", 1)
-            old_driver, count = re.subn(
-                rf'^\s*const bool {suite}_passed = run_suite\("authoring_{suite}", ::run_authoring_{suite}_cases\);\n',
-                "\n",
-                old_driver,
-                flags=re.M,
-            )
-            self.assertEqual(count, 1)
-        self.assertIn("&& ancestry_passed && publication_passed", old_driver)
-        old_driver = old_driver.replace("&& ancestry_passed && publication_passed", "", 1)
-        with self.assertRaises(AssertionError):
-            self.assert_driver_contract(old_driver)
+        for kept in (4, 6):
+            old_driver = driver
+            for suite in SUITES.split()[kept:]:
+                header = f'#include "{suite}_cases.h"\n'
+                self.assertEqual(old_driver.count(header), 1)
+                old_driver = old_driver.replace(header, "", 1)
+                dispatch = re.search(
+                    rf'^([ \t]*const bool (\w+) = run_suite\("{suite}", ::run_{suite}_cases\);\n)',
+                    old_driver, re.M,
+                )
+                self.assertIsNotNone(dispatch)
+                old_driver = old_driver.replace(dispatch[1], "", 1)
+                old_driver, count = re.subn(rf"\s*&&\s*{dispatch[2]}\b", "", old_driver)
+                self.assertEqual(count, 1)
+            with self.subTest(historical_suite_count=kept), self.assertRaises(AssertionError):
+                self.assert_driver_contract(old_driver)
 
         old_body = body
         for declaration in (
@@ -133,6 +143,21 @@ class NativeReferencesGraphTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.assert_fragment_contract(old_body)
 
+    def test_resume_dispatches_and_independent_results_are_required(self):
+        driver = world_graph.cpp(DRIVER)
+        resume, edited = (
+            next(line for line in driver.splitlines() if f'run_suite("{suite}",' in line)
+            for suite in ("resume_publication", "edited_resume")
+        )
+        adjacent = f"{resume}\n{edited}"
+        self.assertIn(adjacent, driver)
+        for line in (resume, edited):
+            result = line.split()[2]
+            with self.subTest(result=result), self.assertRaises(AssertionError):
+                self.assert_driver_contract(driver.replace(f"&& {result}", "", 1))
+        with self.assertRaises(AssertionError):
+            self.assert_driver_contract(driver.replace(adjacent, f"{edited}\n{resume}", 1))
+
     def test_missing_resolver_cross_target_and_duplicate_provider_rejected(self):
         body = self.graph.targets("references", [TARGET])[TARGET]
         resolver = 'path.join(world, "authoring_reference.cpp"),'
@@ -142,6 +167,8 @@ class NativeReferencesGraphTests(unittest.TestCase):
             ("omitted resolver", resolver, ""),
             ("omitted publisher", 'path.join(world, "authoring_publication.cpp"),', ""),
             ("omitted epoch header", f'path.join(fixtures, "{EPOCH_HEADER}"),', ""),
+            ("omitted resume header", 'path.join(fixtures, "resume_publication_cases.h"),', ""),
+            ("omitted edited header", 'path.join(fixtures, "edited_resume_cases.h"),', ""),
             ("cross-target dependency", dependency, dependency + '\n    add_deps("egp-world-authoring-edits")'),
             ("duplicated provider", provider, f"{provider}\n        {provider}"),
             ("direct archive recompile", provider, f'{provider}\n        path.join(world, "world.cpp"),'),

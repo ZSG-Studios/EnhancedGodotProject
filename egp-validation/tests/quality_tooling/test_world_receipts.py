@@ -507,6 +507,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ('world', "cell_resume.h"),
         ('root', "egp-validation/tests/native_world/cell_move_cases.h"),
         ('root', "egp-validation/tests/native_world/cell_resume_cases.h"),
+        ('world', "cell_move_owner.h"),
+        ('world', "cell_save_proposal.h"),
+        ('root', "egp-validation/tests/native_world/cell_move_owner_cases.h"),
+        ('root', "egp-validation/tests/native_world/cell_save_proposal_cases.h"),
     )
     DISCARD_HEADERS = (
         ("world", "documents.h"),
@@ -531,9 +535,19 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     )
     REFERENCES_HEADERS = (
         ('world', "authoring_publication.h"),
+        ('world', "cell_resume.h"),
+        ('world', "authoring_image.h"),
+        ('world', "authoring_record.h"),
+        ('world', "document_migration.h"),
         ('fixtures', "authoring_ancestry_cases.h"),
         ('fixtures', "authoring_publication_cases.h"),
+        ('fixtures', "resume_publication_cases.h"),
+        ('fixtures', "edited_resume_cases.h"),
         ('fixtures', "authoring_epoch_cases.h"),
+        ('fixtures', "scene_role_record_cases.h"),
+        ('fixtures', "authoring_image_cases.h"),
+        ('fixtures', "authoring_snapshot_cases.h"),
+        ('fixtures', "document_migration_cases.h"),
     )
     CONTRACTS = {
         "runtime": (
@@ -571,7 +585,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             tuple(source.removesuffix(".cpp") for source in EXPECTED["egp-world-transition"][0]
                   if source != "transition.cpp") + ("cell_move",),
             ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer",
-             "cell_recovery", "cell_move", "cell_resume"),
+             "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal"),
             (),
         ),
         "editor_input": (
@@ -690,6 +704,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             (
                 "authoring_reference", "authoring_selection", "authoring_availability",
                 "prefab_reselection", "authoring_ancestry", "authoring_publication",
+                "resume_publication", "edited_resume",
             ),
             ("world", "scheduler"),
         ),
@@ -1227,17 +1242,19 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             'path.join(world, "authoring_availability.cpp"),',
             'path.join(world, "authoring_selection.cpp"),',
             'path.join(world, "authoring_publication.cpp"),',
-            *(f'path.join({group}, "{header}"),' for group, header in self.REFERENCES_HEADERS),
+            *(f'path.join({group}, "{header}")' for group, header in self.REFERENCES_HEADERS),
             'add_deps("egp-world")',
         ):
             self.assertEqual(body.count(entry), 1)
             with self.subTest(entry=entry), self.assertRaises(AssertionError):
                 self.assert_sources("references", body.replace(entry, "", 1))
 
-    def test_references_rejects_stale_four_suite_driver_and_partial_success(self):
+    def test_references_rejects_stale_drivers_and_partial_success(self):
         driver = self.read(self.driver("references"))
         stale = driver
         for suite, binding in (
+            ("resume_publication", "resume_publication_passed"),
+            ("edited_resume", "edited_resume_passed"),
             ("authoring_ancestry", "ancestry_passed"),
             ("authoring_publication", "publication_passed"),
         ):
@@ -1250,8 +1267,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             for entry in (call, operand):
                 with self.subTest(entry=entry), self.assertRaises(AssertionError):
                     self.assert_markers("references", driver.replace(entry, "", 1))
-        with self.assertRaises(AssertionError):
-            self.assert_markers("references", stale)
+            if suite in {"edited_resume", "authoring_publication"}:
+                with self.subTest(removed_through=suite), self.assertRaises(AssertionError):
+                    self.assert_markers("references", stale)
 
     def test_tags_and_prefab_reject_unrelated_target_inputs(self):
         for suffix, unrelated in (("tags", "observers"), ("prefab", "authoring_storage")):
@@ -1517,6 +1535,12 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("transition",
              '{ "cell_resume", ::run_cell_resume_cases },',
              " && passed"),
+            ("transition",
+             '{ "cell_move_owner", ::run_cell_move_owner_cases },',
+             " && passed"),
+            ("transition",
+             '{ "cell_save_proposal", ::run_cell_save_proposal_cases },',
+             " && passed"),
         ):
             driver = self.read(self.driver(target))
             for fragment in (entry, required_result):
@@ -1525,6 +1549,28 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 ("missing", driver.replace(entry, "", 1)),
                 ("duplicate", driver.replace(entry, f"{entry}\n{entry}", 1)),
                 ("ignored", driver.replace(required_result, "", 1)),
+            ):
+                with self.subTest(target=target, defect=defect), self.assertRaises(AssertionError):
+                    self.assert_markers(target, changed)
+
+    def test_ownership_and_publication_reject_reordered_or_mismatched_calls(self):
+        for target, suites in (
+            ("transition", ("cell_move_owner", "cell_save_proposal")),
+            ("references", ("resume_publication", "edited_resume")),
+        ):
+            driver = self.read(self.driver(target))
+            if target in self.TABLE_DRIVERS:
+                calls = [f'{{ "{suite}", ::run_{suite}_cases }},' for suite in suites]
+            else:
+                calls = [f'run_suite("{suite}", ::run_{suite}_cases)' for suite in suites]
+            first, second = calls
+            self.assertEqual(driver.count(first), 1)
+            self.assertEqual(driver.count(second), 1)
+            swapped = driver.replace(first, "FIRST_NEW_SUITE", 1).replace(second, first, 1)
+            mismatched = second.replace(f"::run_{suites[1]}_cases", f"::run_{suites[0]}_cases")
+            for defect, changed in (
+                ("reordered", swapped.replace("FIRST_NEW_SUITE", second, 1)),
+                ("mismatched", driver.replace(second, mismatched, 1)),
             ):
                 with self.subTest(target=target, defect=defect), self.assertRaises(AssertionError):
                     self.assert_markers(target, changed)

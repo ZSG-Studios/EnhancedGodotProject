@@ -56,7 +56,11 @@ target("egp-world-transition")
         path.join(root, "egp-validation/tests/native_world/cell_recovery_cases.h"),
         path.join(world, "cell_move.h"),
         path.join(root, "egp-validation/tests/native_world/cell_move_cases.h"),
-        path.join(root, "egp-validation/tests/native_world/cell_resume_cases.h"))
+        path.join(root, "egp-validation/tests/native_world/cell_resume_cases.h"),
+        path.join(world, "cell_move_owner.h"),
+        path.join(world, "cell_save_proposal.h"),
+        path.join(root, "egp-validation/tests/native_world/cell_move_owner_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/cell_save_proposal_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

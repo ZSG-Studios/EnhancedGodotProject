@@ -60,6 +60,9 @@ target("egp-world-references")
         path.join(world, "runtime_tag_policy.h"),
         path.join(world, "lifecycle.h"),
         path.join(world, "system_graph.h"),
+        path.join(world, "authoring_image.h"),
+        path.join(world, "authoring_record.h"),
+        path.join(world, "document_migration.h"),
         path.join(fixtures, "authoring_reference_cases.h"),
         path.join(fixtures, "authoring_selection_cases.h"),
         path.join(fixtures, "authoring_availability_cases.h"),
@@ -67,9 +70,15 @@ target("egp-world-references")
         path.join(fixtures, "prefab_reselection_cases.h"),
         path.join(fixtures, "authoring_ancestry_cases.h"),
         path.join(fixtures, "authoring_publication_cases.h"),
+        path.join(fixtures, "resume_publication_cases.h"),
+        path.join(fixtures, "edited_resume_cases.h"),
         path.join(fixtures, "authoring_epoch_cases.h"),
         path.join(fixtures, "prefab_inspector_cases.h"),
-        path.join(fixtures, "prefab_definition_cases.h"))
+        path.join(fixtures, "prefab_definition_cases.h"),
+        path.join(fixtures, "scene_role_record_cases.h"),
+        path.join(fixtures, "authoring_image_cases.h"),
+        path.join(fixtures, "authoring_snapshot_cases.h"),
+        path.join(fixtures, "document_migration_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")
