@@ -30,6 +30,7 @@ class ReadFrame {
 public:
 	using Ptr = std::shared_ptr<const ReadFrame>;
 
+	// Requires the exact registry instance returned by scene.types().
 	static Ptr capture(CheckpointScene &scene, const TypeRegistry &registry,
 			const FixedStep &clock, const std::vector<TypeId> &reads);
 	static Ptr capture(const WorldRuntime &runtime, const std::vector<TypeId> &reads);
@@ -65,6 +66,7 @@ struct ReadSystem {
 };
 
 // One synchronous, dependency-free stage. Rebuild projections at each barrier.
+// Reject foreign registries before dispatch, even for built-in reads.
 // Producers may only read their frame and return ordinary scheduler commands.
 [[nodiscard]] bool run_read_stage(CheckpointScene &scene, const TypeRegistry &registry,
 		const FixedStep &clock, Scheduler &scheduler, Phase phase, std::vector<ReadSystem> systems);

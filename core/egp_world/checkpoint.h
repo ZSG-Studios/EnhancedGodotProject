@@ -29,6 +29,8 @@ public:
 	CheckpointScene(const CheckpointScene &) = delete;
 	CheckpointScene &operator=(const CheckpointScene &) = delete;
 
+	// The same registry governs every replacement state.
+	const TypeRegistry &types() const noexcept { return registry; }
 	World &world() { return active->world; }
 	ComponentStore &components() { return active->components.store(); }
 

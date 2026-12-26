@@ -12,7 +12,10 @@ namespace egp {
 
 ReadFrame::Ptr ReadFrame::capture(CheckpointScene &scene, const TypeRegistry &registry,
 		const FixedStep &clock, const std::vector<TypeId> &reads) {
-	return collect(scene.world(), scene.components(), registry, clock, reads);
+	if (&registry != &scene.types()) {
+		return nullptr;
+	}
+	return collect(scene.world(), scene.components(), scene.types(), clock, reads);
 }
 
 ReadFrame::Ptr ReadFrame::capture(const WorldRuntime &runtime, const std::vector<TypeId> &reads) {
@@ -118,13 +121,13 @@ std::optional<std::vector<ReadOwner>> ReadFrame::query(const std::vector<TypeId>
 
 bool run_read_stage(CheckpointScene &scene, const TypeRegistry &registry, const FixedStep &clock,
 		Scheduler &scheduler, Phase phase, std::vector<ReadSystem> systems) {
-	if (systems.empty() || systems.size() > SystemGraph::max_systems) {
+	if (&registry != &scene.types() || systems.empty() || systems.size() > SystemGraph::max_systems) {
 		return false;
 	}
 	std::vector<SystemDeclaration> declarations;
 	declarations.reserve(systems.size());
 	for (auto &system : systems) {
-		auto frame = ReadFrame::capture(scene, registry, clock, system.reads);
+		auto frame = ReadFrame::capture(scene, scene.types(), clock, system.reads);
 		if (!frame || !system.produce) {
 			return false;
 		}
@@ -135,7 +138,7 @@ bool run_read_stage(CheckpointScene &scene, const TypeRegistry &registry, const 
 		declarations.push_back({ { phase, system.producer, std::move(job) },
 				std::move(system.reads), std::move(system.writes), {} });
 	}
-	SystemGraph graph(registry, std::move(declarations));
+	SystemGraph graph(scene.types(), std::move(declarations));
 	return graph.status() == GraphStatus::Ready && graph.stages().size() == 1 && graph.run(scene.world(), scheduler);
 }
 
