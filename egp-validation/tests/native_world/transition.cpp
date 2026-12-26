@@ -2,6 +2,7 @@
 #include "clock_handoff_cases.h"
 #include "shutdown_cases.h"
 #include "reservation_cases.h"
+#include "restored_transfer_cases.h"
 
 #include <iostream>
 
@@ -17,6 +18,7 @@ constexpr Suite suites[] = {
 	{ "clock_handoff", ::run_clock_handoff_cases },
 	{ "shutdown", ::run_shutdown_cases },
 	{ "reservation", ::run_reservation_cases },
+	{ "restored_transfer", ::run_restored_transfer_cases },
 };
 
 } // namespace

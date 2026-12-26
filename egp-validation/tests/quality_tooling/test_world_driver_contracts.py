@@ -654,6 +654,42 @@ class WorldDriverContractTests(unittest.TestCase):
             return 0;
         """)
 
+    def test_transition_requires_restored_transfer_after_reservation(self):
+        suites = ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer")
+        self.assertEqual(SUITES["transition"], suites)
+        driver = graph.source(graph.FIXTURES / "transition.cpp")
+        self.assert_aggregate("transition", driver)
+        self.assertEqual(re.findall(graph.CPP_INCLUDE, driver, re.M), [f"{suite}_cases.h" for suite in suites])
+
+        fixture = graph.cpp(graph.FIXTURES / "restored_transfer_cases.h")
+        self.assertEqual(
+            re.findall(r"(?m)^inline bool (run_\w+_cases)\(\)\s*\{", fixture),
+            ["run_restored_transfer_cases"],
+        )
+        self.assert_body(fixture, "run_restored_transfer_cases", """
+            using egp::native_world_test::restored_transfer_cases::exercise;
+            const auto serial = exercise(1);
+            const auto parallel = exercise(2);
+            return serial && parallel && *serial == *parallel;
+        """)
+
+        include = '#include "restored_transfer_cases.h"'
+        with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
+            self.assert_aggregate("transition", driver.replace(include, "", 1))
+
+        reservation, restored = (f'{{ "{suite}", ::run_{suite}_cases }},' for suite in suites[-2:])
+        swapped = driver.replace(reservation, "RESERVATION_SLOT", 1).replace(restored, reservation, 1)
+        swapped = swapped.replace("RESERVATION_SLOT", restored, 1)
+        with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+            self.assert_aggregate("transition", swapped)
+
+        outcome = "all_passed = all_passed && passed;"
+        ignored = driver.replace(
+            outcome, "all_passed = all_passed && (suite.run == ::run_restored_transfer_cases || passed);", 1
+        )
+        with self.assertRaisesRegex(AssertionError, "control flow"):
+            self.assert_aggregate("transition", ignored)
+
     def test_missing_and_duplicate_suites_fail(self):
         for driver, entry in (
             ("runtime", 'const bool history_passed = run_suite("history", ::run_history_cases);'),
@@ -661,6 +697,7 @@ class WorldDriverContractTests(unittest.TestCase):
             ("editor_input", 'const bool frame_delivery_passed = run_suite("frame_delivery", ::run_frame_delivery_cases);'),
             ("editor_input", 'const bool multi_edit_passed = run_suite("multi_edit", ::run_multi_edit_cases);'),
             ("transition", '{ "reservation", ::run_reservation_cases },'),
+            ("transition", '{ "restored_transfer", ::run_restored_transfer_cases },'),
             ("mutations", 'const bool structural_passed = run_suite("structural", ::run_structural_cases);'),
             ("observers", 'const bool read_frame_passed = run_suite("read_frame", ::run_read_frame_cases);'),
             ("component_features", 'const bool timeline_passed = run_suite("timeline", ::run_timeline_cases);'),

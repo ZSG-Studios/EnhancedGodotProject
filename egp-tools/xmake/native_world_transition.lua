@@ -47,7 +47,8 @@ target("egp-world-transition")
         path.join(world, "tag_snapshot.h"),
         path.join(world, "sparse_tags.h"),
         path.join(world, "component_snapshot.h"),
-        path.join(world, "runtime_restore.h"))
+        path.join(world, "runtime_restore.h"),
+        path.join(root, "egp-validation/tests/native_world/restored_transfer_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

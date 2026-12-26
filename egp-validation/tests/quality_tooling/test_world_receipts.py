@@ -510,7 +510,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             for suffix, suites in (
                 ("session", ("standalone", "tick", "checkpoint", "frame", "play")),
                 ("continuity", ("survival", "level", "restore_clock", "hierarchy", "viewport")),
-                ("transition", ("level_handoff", "clock_handoff", "shutdown", "reservation")),
+                ("transition", ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer")),
             )
         },
         "mutations": (
@@ -1093,6 +1093,21 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertEqual(body.count(entry), 1)
             with self.subTest(header=header), self.assertRaises(AssertionError):
                 self.assert_sources("roundtrip", body.replace(entry, "", 1))
+
+    def test_transition_rejects_missing_duplicate_or_moved_final_marker(self):
+        driver = self.read(self.driver("transition"))
+        reservation = '{ "reservation", ::run_reservation_cases },'
+        restored = '{ "restored_transfer", ::run_restored_transfer_cases },'
+        self.assertEqual(driver.count(reservation), 1)
+        self.assertEqual(driver.count(restored), 1)
+        moved = driver.replace(reservation, "RESERVATION_SUITE", 1).replace(restored, reservation, 1)
+        for defect, changed in (
+            ("omitted", driver.replace(restored, "", 1)),
+            ("duplicated", driver.replace(restored, f"{restored}\n{restored}", 1)),
+            ("moved", moved.replace("RESERVATION_SUITE", restored, 1)),
+        ):
+            with self.subTest(defect=defect), self.assertRaises(AssertionError):
+                self.assert_markers("transition", changed)
 
     def test_roundtrip_rejects_duplicate_dispatch_or_success_on_failure(self):
         driver = self.read(f"{self.FIXTURES}roundtrip.cpp")

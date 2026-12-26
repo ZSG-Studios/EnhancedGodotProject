@@ -45,7 +45,7 @@ ACTIVE = (
     ("transition", "transition",
      BASE + " fixed_step system_graph tick_schedule world_runtime lifecycle type_registry component_store documents "
      "cell_lifecycle level_transition checkpoint component_snapshot runtime_restore",
-     "level_handoff clock_handoff shutdown reservation"),
+     "level_handoff clock_handoff shutdown reservation restored_transfer"),
 )
 LATER = (
     ("editor_input", "editor_input",
@@ -105,6 +105,7 @@ TAG_CHECKPOINT_TARGETS = {
 }
 TAG_CHECKPOINT_UNITS = ("tag_snapshot", "sparse_tags")
 EXTRA_HEADERS = {
+    "transition": (FIXTURES / "restored_transfer_cases.h",),
     "component_features": (WORLD / "documents.h",),
     "component_switches": (WORLD / "component_state.h",),
     "authoring_storage": (WORLD / "scene_operations.h", FIXTURES / "storage_workloads.h",
