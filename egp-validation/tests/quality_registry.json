@@ -276,9 +276,9 @@
         "egp-tools/xmake/dependencies/provenance.py",
         "egp-tools/xmake/dependencies/engine-lists.json",
         "egp-tools/xmake/dependencies/runner.py",
+        "egp-tools/xmake/dependencies/acquire.py",
         "egp-tools/xmake/dependencies/recipes/audio.py",
-        "egp-tools/xmake/dependencies/recipes/optional.py",
-        "egp-tools/xmake/dependencies/recipes/physics.py"
+        "egp-tools/xmake/dependencies/recipes/optional.py"
       ],
       "requirements": {
         "tools": [
@@ -861,10 +861,11 @@
         "egp-tools/xmake/dependencies/tests/test_adapter_flag_argv.lua",
         "egp-tools/xmake/dependencies/adapter.lua",
         "egp-tools/xmake/dependencies/runner.py",
+        "egp-tools/xmake/dependencies/acquire.py",
+        "egp-engine/xmake/warnings.lua",
         "egp-tools/xmake/dependencies/provenance.py",
         "egp-tools/xmake/dependencies/recipes/audio.py",
-        "egp-tools/xmake/dependencies/recipes/optional.py",
-        "egp-tools/xmake/dependencies/recipes/physics.py"
+        "egp-tools/xmake/dependencies/recipes/optional.py"
       ],
       "requirements": {
         "tools": [
@@ -962,6 +963,9 @@
       "inputs": [
         "egp-tools/xmake/dependencies/tests/test_vendor_patches.py",
         "egp-tools/xmake/dependencies/runner.py",
+        "egp-tools/xmake/dependencies/provenance.py",
+        "egp-tools/xmake/dependencies/acquire.py",
+        "egp-tools/xmake/dependencies/recipes/audio.py",
         "egp-tools/xmake/dependencies/recipes/optional.py",
         "egp-tools/xmake/dependencies/patches/fastnoise2/0001-no-warning-suppression.patch"
       ],
@@ -1645,6 +1649,56 @@
         "artifacts": []
       },
       "env": {}
+    },
+    {
+      "id": "n0-registry-inputs",
+      "owner": "EGP-AUDIT-VALIDATION",
+      "kind": "source-check",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "argv": [
+        "{python}",
+        "-B",
+        "{source}/egp-validation/tests/quality_tooling/test_registry_n0.py",
+        "--host",
+        "{host}",
+        "--output",
+        "{output}",
+        "-v"
+      ],
+      "inputs": [
+        "egp-engine/xmake/warnings.lua",
+        "egp-tools/xmake/dependencies/acquire.py",
+        "egp-tools/xmake/dependencies/adapter.lua",
+        "egp-tools/xmake/dependencies/engine-lists.json",
+        "egp-tools/xmake/dependencies/inventory.py",
+        "egp-tools/xmake/dependencies/patches/fastnoise2/0001-no-warning-suppression.patch",
+        "egp-tools/xmake/dependencies/provenance.py",
+        "egp-tools/xmake/dependencies/recipes/audio.py",
+        "egp-tools/xmake/dependencies/recipes/optional.py",
+        "egp-tools/xmake/dependencies/runner.py",
+        "egp-tools/xmake/dependencies/tests/test_adapter_flag_argv.lua",
+        "egp-tools/xmake/dependencies/tests/test_adapter_flag_argv.py",
+        "egp-tools/xmake/dependencies/tests/test_inventory_refresh.py",
+        "egp-tools/xmake/dependencies/tests/test_vendor_patches.py",
+        "egp-validation/tests/host_identity.py",
+        "egp-validation/tests/quality_tooling/fixtures.json",
+        "egp-validation/tests/quality_tooling/quality_fixtures.py",
+        "egp-validation/tests/quality_tooling/test_registry_n0.py",
+        "egp-validation/tests/run_quality_registry.py"
+      ],
+      "requirements": {
+        "tools": [
+          "python"
+        ],
+        "artifacts": []
+      },
+      "env": {},
+      "notes": [
+        "Four tests for the repaired declarations, missing inputs and evidence invalidation. Synthetic child receipts stay under the assigned output."
+      ]
     }
   ]
 }
