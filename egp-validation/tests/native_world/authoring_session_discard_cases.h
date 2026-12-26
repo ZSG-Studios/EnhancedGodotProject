@@ -193,13 +193,36 @@ inline bool run() {
 		return false;
 	}
 	const auto second_epoch = editor.runtime().epoch();
-	return check(second_epoch && second_epoch != first_epoch && editor.runtime().snapshot() == *expected &&
+	if (!check(second_epoch && second_epoch != first_epoch && editor.runtime().snapshot() == *expected &&
 						!editor.conflict_view() && !editor.discard_conflict(reopened_conflict, 0) &&
-						!editor.stop_play(first_epoch) && editor.stop_play(second_epoch) && !editor.playing() &&
-						editor.runtime().epoch() == 0 && !editor.conflict_view() &&
-						!editor.discard_conflict(reopened_conflict, 0) &&
+						!editor.stop_play(first_epoch) && editor.playing(),
+				"restart uses a new epoch and refuses the previous epoch and conflict list")) {
+		return false;
+	}
+
+	// The same undo is eligible immediately after Stop, with no intervening History change.
+	if (!check(!editor.undo(7) && editor.playing() && editor.runtime().epoch() == second_epoch &&
+						editor.runtime().snapshot() == *expected &&
 						fixture::retained_state(editor.history(), 7, 6, 2, 0, fixture::migrated),
-			"restart uses a new epoch and neither Play nor Stop revives the old conflict list");
+				"Play blocks an eligible undo without changing the simulation or repaired History") ||
+			!check(editor.stop_play(second_epoch) && !editor.playing() &&
+							editor.runtime().epoch() == 0 && !editor.conflict_view() &&
+							!editor.discard_conflict(reopened_conflict, 0) &&
+							fixture::retained_state(editor.history(), 7, 6, 2, 0, fixture::migrated) && editor.undo(7),
+					"Stop preserves revision 7 and permits the identical undo")) {
+		return false;
+	}
+
+	const auto after_stop = editor.conflict_view();
+	if (!check(after_stop != reopened_conflict && partial_state(editor, after_stop, 8, 1, 1) &&
+						!editor.start_play() && !editor.playing() && editor.runtime().epoch() == 0 &&
+						editor.conflict_view() == after_stop && partial_state(editor, after_stop, 8, 1, 1),
+				"failed Play at revision 8 preserves the fresh unsupported-field view and pending redo")) {
+		return false;
+	}
+	return check(editor.redo(8) && !editor.conflict_view() &&
+					fixture::retained_state(editor.history(), 9, 6, 2, 0, fixture::migrated),
+			"redo after failed Play restores the repaired scene at revision 9");
 }
 
 } // namespace egp::native_world_test::authoring_session_discard_cases
