@@ -23,6 +23,8 @@ target("egp-world-runtime")
         path.join(world, "fixed_step.cpp"),
         path.join(world, "system_graph.cpp"),
         path.join(world, "world_runtime.cpp"),
+        path.join(world, "tag_snapshot.cpp"),
+        path.join(world, "sparse_tags.cpp"),
         path.join(world, "component_snapshot.cpp"),
         path.join(world, "document_history.cpp"),
         path.join(world, "presentation.cpp"),
@@ -40,6 +42,9 @@ target("egp-world-runtime")
         path.join(world, "fixed_step.h"),
         path.join(world, "system_graph.h"),
         path.join(world, "world_runtime.h"),
+        path.join(world, "runtime_tag_policy.h"),
+        path.join(world, "tag_snapshot.h"),
+        path.join(world, "sparse_tags.h"),
         path.join(world, "component_snapshot.h"),
         path.join(world, "document_history.h"),
         path.join(world, "presentation.h"))

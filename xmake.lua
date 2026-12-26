@@ -41,6 +41,9 @@ if os.getenv("EGP_NATIVE_WORLD_ONLY") == "1" then
     includes("egp-tools/xmake/native_world_roundtrip.lua")
     includes("egp-tools/xmake/native_world_tags.lua")
     includes("egp-tools/xmake/native_world_prefab.lua")
+    includes("egp-tools/xmake/native_world_parity.lua")
+    includes("egp-tools/xmake/native_world_runtime_tags.lua")
+    includes("egp-tools/xmake/native_world_authoring_edits.lua")
     return
 end
 

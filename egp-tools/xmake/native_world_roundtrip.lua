@@ -42,6 +42,7 @@ target("egp-world-roundtrip")
         path.join(world, "component_store.h"),
         path.join(world, "type_registry.h"),
         path.join(world, "checkpoint.h"),
+        path.join(world, "runtime_tag_policy.h"),
         path.join(world, "tag_snapshot.h"),
         path.join(world, "sparse_tags.h"),
         path.join(world, "component_snapshot.h"),

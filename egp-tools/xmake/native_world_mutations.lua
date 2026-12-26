@@ -43,6 +43,7 @@ target("egp-world-mutations")
         path.join(world, "change_stream.h"),
         path.join(world, "state_delta.h"),
         path.join(world, "checkpoint.h"),
+        path.join(world, "runtime_tag_policy.h"),
         path.join(world, "tag_snapshot.h"),
         path.join(world, "sparse_tags.h"),
         path.join(world, "component_snapshot.h"),

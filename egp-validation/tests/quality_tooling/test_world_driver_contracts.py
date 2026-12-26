@@ -9,7 +9,7 @@ import test_native_world_graph as graph
 SUITES = {
     driver: tuple(suites.split())
     for _, driver, _, suites in graph.ACTIVE + graph.LATER
-    if suites and driver != "dedicated_lifecycle"
+    if suites and driver not in {"dedicated_lifecycle", "parity"}
 }
 # Check the driver even before the continuity target is activated in the root graph.
 SUITES.setdefault("continuity", ("survival", "level", "restore_clock", "hierarchy", "viewport"))
@@ -21,6 +21,10 @@ SUITES["observers"] = ("read_frame", "component_validation", "change_stream")
 SUITES["authoring_storage"] = ("storage_workload", "document_migration")
 SUITES["tags"] = ("tag_snapshot", "tag_lifetime", "tag_checkpoint", "tag_delta")
 SUITES["prefab"] = ("prefab_edit", "prefab_definition")
+SUITES["runtime_tags"] = (
+    "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
+)
+SUITES["authoring_edits"] = ("history_branch", "prefab_inspector")
 TABLE_DRIVERS = {"systems", "authoring", "continuity", "transition", "roundtrip", "tags"}
 
 
@@ -109,6 +113,133 @@ class WorldDriverContractTests(unittest.TestCase):
         for driver in SUITES:
             with self.subTest(driver=driver):
                 self.assert_aggregate(driver, graph.source(graph.FIXTURES / f"{driver}.cpp"))
+
+    def test_next_aggregate_drivers_bind_real_wrappers(self):
+        for driver in ("runtime_tags", "authoring_edits"):
+            for suite in SUITES[driver]:
+                with self.subTest(driver=driver, suite=suite):
+                    header = without_comments(graph.source(graph.FIXTURES / f"{suite}_cases.h"))
+                    wrappers = re.findall(r"(?m)^inline bool (run_\w+_cases)\(\)\s*\{", header)
+                    self.assertEqual(wrappers, [f"run_{suite}_cases"])
+
+    def test_next_aggregate_drivers_reject_swapped_and_wrong_invocations(self):
+        for driver in ("runtime_tags", "authoring_edits"):
+            first, second = SUITES[driver][:2]
+            original = graph.source(graph.FIXTURES / f"{driver}.cpp")
+            first_entry, second_entry = (
+                f'const bool {suite}_passed = run_suite("{suite}", ::run_{suite}_cases);'
+                for suite in (first, second)
+            )
+            self.assertIn(first_entry, original)
+            self.assertIn(second_entry, original)
+            swapped = original.replace(first_entry, "FIRST_SUITE", 1)
+            swapped = swapped.replace(second_entry, first_entry, 1).replace("FIRST_SUITE", second_entry, 1)
+            wrong_call = original.replace(f"::run_{first}_cases", f"::run_{second}_cases", 1)
+            for control, changed in (("swapped", swapped), ("wrong invocation", wrong_call)):
+                with self.subTest(driver=driver, control=control):
+                    self.assertNotEqual(changed, original)
+                    with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                        self.assert_aggregate(driver, changed)
+
+    def assert_scheduler_parity(self, driver, fixture, oracle):
+        driver, fixture, oracle = map(without_comments, (driver, fixture, oracle))
+        self.assertNotRegex(driver, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
+        self.assertEqual(re.findall(graph.CPP_INCLUDE, driver, re.M), ["scheduler_parity_cases.h"])
+        self.assertEqual(len(re.findall(r"\brun_scheduler_parity_cases\s*\(", driver)), 1)
+        status_prefix = "native_world_parity: scheduler_parity: "
+        hash_prefix = "scheduler parity: attached hashes "
+        self.assertEqual(driver.count(f'"{status_prefix}"'), 1)
+        self.assertNotIn(status_prefix, fixture)
+        self.assertIn("oracle_cases.h", re.findall(graph.CPP_INCLUDE, fixture, re.M))
+        for prefix in (hash_prefix, "scheduler parity: reference hashes"):
+            self.assertNotIn(prefix, driver)
+            self.assertEqual(fixture.count(prefix), 1)
+        self.assert_body(driver, "main", rf"""
+            try {{
+                const bool passed = ::run_scheduler_parity_cases();
+                std::cout << "{status_prefix}" << (passed ? "PASS" : "FAIL") << '\n';
+                return passed ? EXIT_SUCCESS : EXIT_FAILURE;
+            }} catch (...) {{
+                std::cout << "{status_prefix}FAIL (unexpected exception)\n";
+                return EXIT_FAILURE;
+            }}
+        """)
+        self.assert_body(fixture, "run_scheduler_parity_cases", rf"""
+            using egp::scheduler_parity_cases::exercise;
+            std::uint64_t serial{{}}, left{{}}, right{{}};
+            if (!exercise(1, 0, serial) || !exercise(2, 0, left) || !exercise(2, 1, right)) {{
+                std::cerr << "native_world: attached probe return order, outputs, hash or lifetime mismatch\n";
+                return false;
+            }}
+            egp::oracle_test_detail::CheckpointHashes reference{{}};
+            if (!egp::oracle_test_detail::run_trace(1, false, reference)) {{
+                return false;
+            }}
+            if (serial != reference[1] || left != reference[1] || right != reference[1]) {{
+                std::cerr << "native_world: attached probe hash differs from oracle checkpoint\n";
+                return false;
+            }}
+            std::cout << "{hash_prefix}" << serial << ' ' << left << ' ' << right << '\n';
+            std::cout << "scheduler parity: reference hashes";
+            for (const auto hash : reference) {{
+                std::cout << ' ' << hash;
+            }}
+            std::cout << '\n';
+            return true;
+        """)
+        exercise = graph.NativeWorldGraphTests().function(fixture, "exercise")
+        self.assertEqual(len(re.findall(r"\bhash\s*=\s*world->state_hash\(\)\s*;", exercise)), 1)
+        self.assertRegex(exercise, r"\bworld->state_hash\(\)\s*==\s*hash\b")
+        self.assertRegex(oracle, r"\busing CheckpointHashes\s*=\s*std::array<std::uint64_t,\s*7>\s*;")
+        trace = graph.NativeWorldGraphTests().function(oracle, "run_trace")
+        self.assertEqual(
+            re.findall(r"\bhashes\[(\d+)\]\s*=\s*world\.state_hash\(\)\s*;", trace),
+            [str(index) for index in range(7)],
+            "ordered reference checkpoint measurements",
+        )
+
+    def test_scheduler_parity_requires_hash_evidence_and_driver_status(self):
+        driver = graph.source(graph.FIXTURES / "parity.cpp")
+        fixture = graph.source(graph.FIXTURES / "scheduler_parity_cases.h")
+        oracle = graph.source(graph.FIXTURES / "oracle_cases.h")
+        self.assert_scheduler_parity(driver, fixture, oracle)
+
+        status = next(line for line in driver.splitlines() if '(passed ? "PASS" : "FAIL")' in line)
+        attached = next(line for line in fixture.splitlines() if "scheduler parity: attached hashes " in line)
+        reference = next(line for line in fixture.splitlines() if "scheduler parity: reference hashes" in line)
+        output_start = fixture.index(attached)
+        reference_start = fixture.index(reference, output_start)
+        output_end = fixture.index("\n\treturn true;", reference_start)
+        output = fixture[output_start:output_end]
+        reversed_output = fixture[reference_start:output_end] + "\n" + fixture[output_start:reference_start]
+        for source, before, after in (
+            ("driver", status, ""),
+            ("driver", status, status + "\n" + status),
+            ("driver", "::run_scheduler_parity_cases()", "::run_ordering_cases()"),
+            ("driver", "return EXIT_FAILURE;", "return EXIT_SUCCESS;"),
+            ("fixture", attached, ""),
+            ("fixture", reference, ""),
+            ("fixture", output, reversed_output),
+            ("fixture", "run_trace(1, false, reference)", "run_trace(2, true, reference)"),
+            ("fixture", "for (const auto hash : reference)", "for (const auto hash : { reference[0] })"),
+            ("fixture", '#include "oracle_cases.h"', ""),
+            ("oracle", "hashes[6] = world.state_hash();", ""),
+            ("oracle", "hashes[6] = world.state_hash();", "hashes[5] = world.state_hash();"),
+            ("fixture", "<< serial << ' ' << left", "<< left << ' ' << serial"),
+            ("fixture", "exercise(2, 1, right)", "exercise(2, 0, right)"),
+            ("fixture", " || right != reference[1]", ""),
+            ("fixture", "hash = world->state_hash();", "hash = 1;"),
+        ):
+            with self.subTest(source=source, altered=before):
+                actual = {"driver": driver, "fixture": fixture, "oracle": oracle}[source]
+                self.assertIn(before, actual)
+                changed = actual.replace(before, after, 1)
+                with self.assertRaises(AssertionError):
+                    self.assert_scheduler_parity(
+                        changed if source == "driver" else driver,
+                        changed if source == "fixture" else fixture,
+                        changed if source == "oracle" else oracle,
+                    )
 
     def test_tags_and_prefab_match_their_graph_entries_and_wrappers(self):
         graph_check = graph.NativeWorldGraphTests()
@@ -334,6 +465,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("authoring_storage", 'const bool storage_workload_passed = run_suite("storage_workload", ::run_storage_workload_cases);'),
             ("roundtrip", '{ "registry_identity", ::run_registry_identity_cases },'),
             ("tags", '{ "tag_delta", ::run_tag_delta_cases },'),
+            ("runtime_tags", 'const bool runtime_tag_retirement_passed = run_suite("runtime_tag_retirement", ::run_runtime_tag_retirement_cases);'),
+            ("authoring_edits", 'const bool prefab_inspector_passed = run_suite("prefab_inspector", ::run_prefab_inspector_cases);'),
             ("prefab", 'const bool definition_passed = run_suite("prefab_definition", ::run_prefab_definition_cases);'),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")
@@ -383,6 +516,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("roundtrip", 'result = "FAIL (unexpected exception)";', 'result = "PASS";'),
             ("tags", "all_passed = all_passed && passed;", "all_passed = passed;"),
             ("tags", 'result = "FAIL (unexpected exception)";', 'result = "PASS";'),
+            ("runtime_tags", "runtime_tag_capture_passed && runtime_tag_retirement_passed", "runtime_tag_capture_passed"),
+            ("authoring_edits", "history_branch_passed && prefab_inspector_passed", "history_branch_passed"),
             ("prefab", "edit_passed && definition_passed", "definition_passed"),
             ("prefab", "native_world_prefab: ", "native_world_tags: "),
         ):

@@ -440,7 +440,25 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         "roundtrip": (17, 19),
     }
     TABLE_DRIVERS = {"continuity", "transition", "roundtrip", "tags"}
+    RUNTIME_POLICY_TARGETS = {"runtime", "dedicated", "dedicated_lifecycle", "runtime_tags"}
     CONTRACTS = {
+        "runtime": (
+            (
+                "world", "scheduler", "type_registry", "query", "lifecycle", "component_store",
+                "change_set", "documents", "transform", "fixed_step", "system_graph", "world_runtime",
+                "tag_snapshot", "sparse_tags", "component_snapshot", "document_history", "presentation",
+            ),
+            ("runtime", "history", "component_snapshot", "presentation"),
+            (),
+        ),
+        "dedicated": (
+            (
+                "standalone", "documents", "world_runtime", "tag_snapshot", "sparse_tags", "world",
+                "scheduler", "fixed_step", "lifecycle", "system_graph", "type_registry", "component_store",
+            ),
+            (),  # The single success line contains measured hashes, not suite markers.
+            (),
+        ),
         **{
             suffix: (
                 tuple(source.removesuffix(".cpp") for source in EXPECTED[f"egp-world-{suffix}"][0]
@@ -503,7 +521,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         "dedicated_lifecycle": (
             (
                 "dedicated_runtime", "dedicated_bootstrap", "standalone", "documents", "world_runtime",
-                "fixed_step", "lifecycle", "system_graph", "type_registry", "component_store",
+                "tag_snapshot", "sparse_tags", "fixed_step", "lifecycle", "system_graph", "type_registry", "component_store",
             ),
             ("runtime", "bootstrap"),
             ("world", "scheduler"),
@@ -534,11 +552,30 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("world", "scheduler"),
         ),
 
+        "parity": (("lifecycle",), ("scheduler_parity",), ("world", "scheduler")),
+        "runtime_tags": (
+            (
+                "type_registry", "lifecycle", "component_store", "component_snapshot", "fixed_step",
+                "system_graph", "tag_snapshot", "sparse_tags", "world_runtime", "checkpoint", "runtime_restore",
+            ),
+            ("runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement"),
+            ("world", "scheduler"),
+        ),
+        "authoring_edits": (
+            ("documents", "document_history", "inspector", "prefab_edits", "prefab_inspector"),
+            ("history_branch", "prefab_inspector"),
+            ("world", "scheduler"),
+        ),
     }
     ENTRY = r'path\.join\((world|root|fixtures),\s*"([^"\r\n]+\.cpp)"\)'
 
     def read(self, relative):
         return (self.ROOT / relative).read_text(encoding="utf-8")
+
+    def driver(self, suffix):
+        if suffix == "dedicated":
+            return f"{self.WORLD}dedicated_main.cpp"
+        return f"{self.FIXTURES}{suffix}.cpp"
 
     def graph(self, suffix):
         return self.read(f"egp-tools/xmake/native_world_{suffix}.lua")
@@ -574,7 +611,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def assert_sources(self, suffix, body):
         units, _, inherited = self.CONTRACTS[suffix]
-        if suffix in {"dedicated_lifecycle", "roundtrip", "tags", "prefab"}:
+        if suffix in {"dedicated_lifecycle", "roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits"}:
             self.assertIn(
                 f'local fixtures = path.join(root, "{self.FIXTURES.rstrip("/")}")',
                 self.graph(suffix),
@@ -590,7 +627,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertEqual(len(sources) + len(inherited), effective, "tag-aware effective compile count")
             units = (*units, *self.TAG_UNITS)
         expected = [f"{self.WORLD}{unit}.cpp" for unit in units]
-        expected.append(f"{self.FIXTURES}{suffix}.cpp")
+        expected.append(self.driver(suffix))
         if suffix == "authoring_storage":
             expected.append(f"{self.FIXTURES}storage_workloads.cpp")
         if inherited:
@@ -598,10 +635,48 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             sources.extend(self.compiled_paths(archive))
             expected.extend(f"{self.WORLD}{unit}.cpp" for unit in inherited)
         self.assertCountEqual(sources, expected)
+        if suffix in self.RUNTIME_POLICY_TARGETS:
+            policy = 'path.join(world, "runtime_tag_policy.h")'
+            headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
+            self.assertIsNotNone(headers)
+            self.assertEqual(headers[1].count(policy), 1, "runtime tag policy header")
+            self.assertTrue((self.ROOT / self.WORLD / "runtime_tag_policy.h").is_file())
         for source in sources:
             self.assertTrue((self.ROOT / source).is_file(), source)
 
+    def assert_parity_trace_source(self, header):
+        outputs = re.findall(r"(?m)^[ \t]*(std::cout[^;]*;)", header)
+        self.assertEqual(outputs, [
+            r'''std::cout << "scheduler parity: attached hashes " << serial << ' ' << left << ' ' << right << '\n';''',
+            'std::cout << "scheduler parity: reference hashes";',
+            "std::cout << ' ' << hash;",
+            r"std::cout << '\n';",
+        ])
+        self.assertRegex(header, r"serial != reference\[1\] \|\| left != reference\[1\] \|\| right != reference\[1\]")
+        self.assertIn("for (const auto hash : reference)", header)
+
     def assert_markers(self, suffix, driver):
+        if suffix == "parity":
+            calls = re.findall(r"::run_([a-z_]+)_cases\(\)", driver)
+            self.assertEqual(calls, ["scheduler_parity"])
+            outputs = re.findall(r"(?m)^[ \t]*(std::cout[^;]*;)", driver)
+            self.assertEqual(outputs, [
+                r'''std::cout << "native_world_parity: scheduler_parity: " << (passed ? "PASS" : "FAIL") << '\n';''',
+                r'''std::cout << "native_world_parity: scheduler_parity: FAIL (unexpected exception)\n";''',
+            ])
+            self.assertIn("return passed ? EXIT_SUCCESS : EXIT_FAILURE;", driver)
+            self.assert_parity_trace_source(self.read(f"{self.FIXTURES}scheduler_parity_cases.h"))
+            return ["native_world_parity: scheduler_parity: PASS"]
+
+        if suffix == "dedicated":
+            outputs = re.findall(r"(?m)^\s*std::cout[^;]*;", driver)
+            self.assertEqual(len(outputs), 1)
+            self.assertEqual(" ".join(outputs[0].split()),
+                             r'''std::cout << "egp_dedicated: PASS workers=1,2 ticks=3 events=5 attached_hash=" << serial->attached_hash << " detached_hash=" << serial->detached_hash << '\n';''')
+            self.assertRegex(driver, r"if \(\*serial != \*parallel\)")
+            # Exact numeric stdout belongs to the reviewed native observation.
+            return []
+
         if suffix == "dedicated_lifecycle":
             _, suites, _ = self.CONTRACTS[suffix]
             calls = re.findall(r"(?<![\w:])::run_dedicated_([a-z_]+)_cases\(\)", driver)
@@ -655,7 +730,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     def test_new_targets_exact_ordered_pass_markers(self):
         for suffix, (_, suites, _) in self.CONTRACTS.items():
             with self.subTest(target=suffix):
-                driver = self.read(f"{self.FIXTURES}{suffix}.cpp")
+                driver = self.read(self.driver(suffix))
                 self.assertEqual(
                     self.assert_markers(suffix, driver),
                     [f"native_world_{suffix}: {suite}: PASS" for suite in suites],
@@ -715,7 +790,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def test_new_targets_reject_missing_duplicate_or_reordered_markers(self):
         for suffix, (_, suites, _) in self.CONTRACTS.items():
-            driver = self.read(f"{self.FIXTURES}{suffix}.cpp")
+            driver = self.read(self.driver(suffix))
+            if suffix in {"parity", "dedicated"}:
+                continue  # These emit numeric output and use separate source controls.
             if suffix == "dedicated_lifecycle":
                 runtime = r'std::cout << "native_world_dedicated_lifecycle: runtime: PASS\n";'
                 bootstrap = r'std::cout << "native_world_dedicated_lifecycle: bootstrap: PASS\n";'
@@ -750,6 +827,36 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                     self.assert_markers(suffix, changed)
 
 
+    def test_measured_output_contracts_reject_missing_status_and_moved_values(self):
+        for suffix, old, replacement in (
+            ("parity", '"native_world_parity: scheduler_parity: "', '"native_world_parity: "'),
+            ("dedicated", "serial->attached_hash", "serial->detached_hash"),
+        ):
+            driver = self.read(self.driver(suffix))
+            self.assertEqual(driver.count(old), 1)
+            with self.subTest(target=suffix), self.assertRaises(AssertionError):
+                self.assert_markers(suffix, driver.replace(old, replacement, 1))
+        header = self.read(f"{self.FIXTURES}scheduler_parity_cases.h")
+        for old in (
+            '"scheduler parity: attached hashes "',
+            "<< serial",
+            '"scheduler parity: reference hashes"',
+            "for (const auto hash : reference)",
+            "left != reference[1]",
+        ):
+            self.assertEqual(header.count(old), 1)
+            with self.subTest(trace=old), self.assertRaises(AssertionError):
+                self.assert_parity_trace_source(header.replace(old, "", 1))
+
+    def test_runtime_policy_header_is_required_exactly_once(self):
+        entry = 'path.join(world, "runtime_tag_policy.h"),'
+        for suffix in sorted(self.RUNTIME_POLICY_TARGETS):
+            body = self.graph_target(suffix)
+            self.assertEqual(body.count(entry), 1)
+            for replacement in ("", f"{entry}\n{entry}"):
+                with self.subTest(target=suffix, replacement=replacement), self.assertRaises(AssertionError):
+                    self.assert_sources(suffix, body.replace(entry, replacement, 1))
+
     def assert_compile_settings(self, body, *, binary):
         declarations = {
             "set_default": ["false"],
@@ -773,12 +880,14 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         helper = re.search(r"(?ms)^local function world_target\(\)\n(.*?)^end$", archive_graph)
         self.assertIsNotNone(helper)
         self.assert_compile_settings(helper[1] + archive, binary=False)
-        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip", "tags", "prefab"):
+        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
+                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "runtime", "dedicated"):
             with self.subTest(target=suffix):
                 self.assert_compile_settings(self.graph_target(suffix), binary=True)
 
     def test_archive_targets_reject_missing_or_conflicting_flags(self):
-        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip", "tags", "prefab"):
+        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
+                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "runtime", "dedicated"):
             body = self.graph_target(suffix)
             for old, replacement in (
                 ('set_languages("cxx23")', 'set_languages("cxx20")'),
@@ -791,11 +900,12 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                     self.assert_compile_settings(body.replace(old, replacement, 1), binary=True)
 
     def test_archive_drivers_require_all_fixture_wrappers(self):
-        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip", "tags", "prefab"):
+        for suffix in ("component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
+                       "tags", "prefab", "parity", "runtime_tags", "authoring_edits"):
             _, suites, _ = self.CONTRACTS[suffix]
             if suffix == "dedicated_lifecycle":
                 suites = ("dedicated_runtime", "dedicated_bootstrap")
-            driver = self.read(f"{self.FIXTURES}{suffix}.cpp")
+            driver = self.read(self.driver(suffix))
             headers = re.findall(r'(?m)^#include "([a-z_]+_cases\.h)"$', driver)
             self.assertEqual(headers, [f"{suite}_cases.h" for suite in suites])
             for suite, header in zip(suites, headers, strict=True):

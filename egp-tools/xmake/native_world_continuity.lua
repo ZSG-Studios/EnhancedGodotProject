@@ -55,6 +55,7 @@ target("egp-world-continuity")
         path.join(world, "presentation.h"),
         path.join(world, "cell_lifecycle.h"),
         path.join(world, "checkpoint.h"),
+        path.join(world, "runtime_tag_policy.h"),
         path.join(world, "tag_snapshot.h"),
         path.join(world, "sparse_tags.h"),
         path.join(world, "tick_schedule.h"),

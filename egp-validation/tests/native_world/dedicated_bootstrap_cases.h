@@ -109,6 +109,57 @@ inline bool check_failed_admission() {
 					"failed third acquisition unwinds only successful providers in reverse order before any control");
 }
 
+inline bool check_inner_tag_failure() {
+	const auto draft = fixture_draft();
+	const auto scene = draft.activation_snapshot();
+	if (!check(scene && scene->size() == 1 && scene->front().id == 1 && draft.id(root) == StableId{ 1 },
+				"tag rollback requires one valid authored root and no second owner")) {
+		return false;
+	}
+
+	unsigned ticks = 0;
+	unsigned controls = 0;
+	RuntimeConfig config;
+	config.systems = {
+		{ { Phase::Simulate, 1, [&](const Snapshot &) { ++ticks; return Commands{}; } }, {}, {}, {} },
+	};
+	// Both seeds fit. The first succeeds before the second references a missing owner.
+	constexpr TagId marked{ 41 };
+	config.tags = RuntimeTags{ { { marked }, 2 }, { { marked, 1 }, { marked, 2 } } };
+	const DedicatedControl control = [&] {
+		++controls;
+		return DedicatedStop{};
+	};
+	const auto expected = full_trace();
+	Trace bootstrap;
+	const auto result = run_dedicated(draft, root, config, stubs(bootstrap), control);
+	if (!check(result == DedicatedExit::StartupFailed && bootstrap == expected && controls == 0 && ticks == 0,
+				"invalid inner tag seed releases every provider in reverse before control or simulation")) {
+		return false;
+	}
+
+	// The bootstrap owns its runtime. Repeat directly to inspect the closed session
+	// between coordinator calls, without reentering it from a provider callback.
+	Trace direct;
+	{
+		std::vector<std::string> required(provider_ids.begin(), provider_ids.end());
+		DedicatedRuntime runtime(std::move(required), stubs(direct));
+		if (!check(!runtime.start(draft, root, config) && direct == expected && !runtime.running() &&
+							!runtime.world() && !runtime.outcome() && !runtime.clean_exit() && !runtime.advance(1),
+					"inner failure closes the session and hides the World and clock before start returns")) {
+			return false;
+		}
+		runtime.stop();
+		runtime.stop();
+		if (!check(!runtime.start(draft, root, std::move(config)) && direct == expected,
+					"stopped providers cannot be reacquired after inner failure")) {
+			return false;
+		}
+	}
+	return check(direct == expected && ticks == 0 && controls == 0,
+			"repeated stop and destruction cannot release twice or dispatch work");
+}
+
 inline bool check_session(std::optional<std::size_t> fail_stop) {
 	const auto draft = fixture_draft();
 	Trace trace;
@@ -155,5 +206,5 @@ inline bool check_session(std::optional<std::size_t> fail_stop) {
 
 inline bool run_dedicated_bootstrap_cases() {
 	using namespace egp::native_world_test::dedicated_bootstrap_cases;
-	return check_failed_admission() && check_session({}) && check_session(4);
+	return check_failed_admission() && check_session({}) && check_session(4) && check_inner_tag_failure();
 }

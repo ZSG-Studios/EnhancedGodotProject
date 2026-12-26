@@ -49,6 +49,7 @@ class NativeRoundtripGraphTests(unittest.TestCase):
         declared.extend(world_graph.WORLD / f"{name}.h" for name in SUPPORT_HEADERS.split())
         declared.extend(world_graph.FIXTURES / f"{name}_cases.h" for name in SUITES.split())
         declared.append(world_graph.FIXTURES / "document_migration_cases.h")
+        declared.append(world_graph.WORLD / "runtime_tag_policy.h")
         self.graph.entries(body, "add_files", source_paths)
         self.graph.entries(body, "add_headerfiles", declared)
 

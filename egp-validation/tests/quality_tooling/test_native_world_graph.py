@@ -79,13 +79,20 @@ LATER = (
      "tag_snapshot tag_lifetime tag_checkpoint tag_delta"),
     ("prefab", "prefab", "documents document_history inspector prefab_edits",
      "prefab_edit prefab_definition"),
+    ("parity", "parity", "lifecycle", "scheduler_parity"),
+    ("runtime_tags", "runtime_tags",
+     "type_registry lifecycle component_store component_snapshot fixed_step system_graph world_runtime checkpoint runtime_restore",
+     "runtime_tag_start runtime_tag_restore runtime_tag_capture runtime_tag_retirement"),
+    ("authoring_edits", "authoring_edits", "documents document_history inspector prefab_edits prefab_inspector",
+     "history_branch prefab_inspector"),
 )
 LATER_ARCHIVE_TARGETS = {
     "observers", "component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
-    "tags", "prefab",
+    "tags", "prefab", "parity", "runtime_tags", "authoring_edits",
 }
 TAG_CHECKPOINT_TARGETS = {
     "session", "continuity", "transition", "mutations", "observers", "component_switches", "roundtrip", "tags",
+    "runtime", "dedicated", "dedicated_lifecycle", "runtime_tags",
 }
 TAG_CHECKPOINT_UNITS = ("tag_snapshot", "sparse_tags")
 EXTRA_HEADERS = {
@@ -109,6 +116,17 @@ EXTRA_HEADERS = {
     ),
     "prefab": (WORLD / "field_migration.h", WORLD / "scene_operations.h",
                FIXTURES / "prefab_edit_cases.h", FIXTURES / "prefab_definition_cases.h"),
+    "parity": (FIXTURES / "scheduler_parity_cases.h", FIXTURES / "oracle_cases.h"),
+    "runtime_tags": (
+        WORLD / "component_state.h", WORLD / "tick_schedule.h",
+        FIXTURES / "runtime_tag_start_cases.h", FIXTURES / "runtime_tag_restore_cases.h",
+        FIXTURES / "runtime_tag_capture_cases.h", FIXTURES / "runtime_tag_retirement_cases.h",
+    ),
+    "authoring_edits": (
+        WORLD / "field_migration.h", WORLD / "scene_operations.h",
+        FIXTURES / "history_branch_cases.h", FIXTURES / "prefab_inspector_cases.h",
+        FIXTURES / "prefab_definition_cases.h",
+    ),
 }
 LUA_ROOTS = {"world": WORLD, "root": Path(), "fixtures": FIXTURES}
 LUA_ENTRY = r'path\.join\((world|root|fixtures),\s*"([^"]+)"\)'
@@ -176,9 +194,10 @@ class NativeWorldGraphTests(unittest.TestCase):
         self.assertNotRegex(before_world, r"\bincludes\(")
         if graph("roundtrip") in included:
             self.assertLess(included.index(graph("")), included.index(graph("roundtrip")))
-        planned_tail = [graph(name) for name in ("roundtrip", "tags", "prefab")]
-        if any(path in included for path in planned_tail[1:]):
-            self.assertEqual(included[-3:], planned_tail, "tags and prefab must follow roundtrip in the standalone tail")
+        planned_tail = [graph(name) for name in (
+            "roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits",
+        )]
+        self.assertEqual(included[-len(planned_tail):], planned_tail, "incorrect standalone World tail")
         return included
 
     def targets(self, suffix, names):
@@ -249,6 +268,13 @@ class NativeWorldGraphTests(unittest.TestCase):
                 definition = cpp(FIXTURES / "negative_cases.h") if name == "check_negative_cases" else code
                 self.function(definition, name)
             self.assertIn("negative_cases.h", re.findall(CPP_INCLUDE, code, re.M))
+        elif path.stem == "parity":
+            self.assertEqual(re.findall(CPP_INCLUDE, code, re.M), ["scheduler_parity_cases.h"])
+            self.assertEqual(re.findall(r"\b(run_\w+_cases)\(", main), ["run_scheduler_parity_cases"])
+            self.assertRegex(main, r"const bool passed = ::run_scheduler_parity_cases\(\);")
+            self.assertIn("return passed ? EXIT_SUCCESS : EXIT_FAILURE;", main)
+            self.assertRegex(main, r"catch\s*\(\.\.\.\)\s*\{[^}]*return EXIT_FAILURE;")
+            self.function(cpp(FIXTURES / "scheduler_parity_cases.h"), "run_scheduler_parity_cases")
         elif path.stem == "dedicated_lifecycle":
             names = suites.split()
             headers = [f"{name}_cases.h" for name in names]
@@ -311,7 +337,7 @@ class NativeWorldGraphTests(unittest.TestCase):
         stems = units.split()
         if suffix in TAG_CHECKPOINT_TARGETS:
             stems.extend(TAG_CHECKPOINT_UNITS)
-        if suffix in TAG_CHECKPOINT_TARGETS or suffix == "prefab":
+        if suffix in TAG_CHECKPOINT_TARGETS or suffix in {"prefab", "parity", "authoring_edits"}:
             self.assertNotRegex(lua(graph(suffix)),
                                 r"(?i)jolt|\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires|includes|import)\s*\(")
         implementations = [WORLD / f"{unit}.cpp" for unit in stems]
@@ -325,6 +351,8 @@ class NativeWorldGraphTests(unittest.TestCase):
         files = self.entries(body, "add_files", expected_files)
         declared = [path.with_suffix(".h") for path in implementations]
         declared.extend(EXTRA_HEADERS.get(suffix, ()))
+        if suffix in TAG_CHECKPOINT_TARGETS:
+            declared.append(WORLD / "runtime_tag_policy.h")
         self.entries(body, "add_headerfiles", declared)
         dependencies = re.findall(r'\badd_deps\s*\(\s*"([^"]+)"\s*\)', body)
         self.assertEqual(len(dependencies), len(re.findall(r"\badd_deps\s*\(", body)),
@@ -333,7 +361,7 @@ class NativeWorldGraphTests(unittest.TestCase):
         self.assertFalse(set(files).intersection(inherited), "archive sources must not be compiled twice")
         headers = self.headers([*files, *inherited])
         self.assertTrue(set(declared) <= headers)
-        if suffix in {"roundtrip", "tags", "prefab"}:
+        if suffix in {"roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits"}:
             self.assertEqual(headers, set(declared) | {unit.with_suffix(".h") for unit in inherited})
         for implementation in [*implementations, *inherited]:
             self.assertIn(implementation.with_suffix(".h"), headers)

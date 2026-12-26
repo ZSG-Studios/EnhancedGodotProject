@@ -34,6 +34,7 @@ target("egp-world-observers")
         path.join(world, "type_registry.h"),
         path.join(world, "fixed_step.h"),
         path.join(world, "checkpoint.h"),
+        path.join(world, "runtime_tag_policy.h"),
         path.join(world, "tag_snapshot.h"),
         path.join(world, "sparse_tags.h"),
         path.join(world, "component_snapshot.h"),

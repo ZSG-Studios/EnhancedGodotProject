@@ -43,6 +43,7 @@ target("egp-world-transition")
         path.join(world, "cell_lifecycle.h"),
         path.join(world, "level_transition.h"),
         path.join(world, "checkpoint.h"),
+        path.join(world, "runtime_tag_policy.h"),
         path.join(world, "tag_snapshot.h"),
         path.join(world, "sparse_tags.h"),
         path.join(world, "component_snapshot.h"),

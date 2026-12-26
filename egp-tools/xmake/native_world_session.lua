@@ -50,6 +50,7 @@ target("egp-world-session")
         path.join(world, "document_history.h"),
         path.join(world, "presentation.h"),
         path.join(world, "checkpoint.h"),
+        path.join(world, "runtime_tag_policy.h"),
         path.join(world, "tag_snapshot.h"),
         path.join(world, "sparse_tags.h"),
         path.join(world, "standalone.h"),

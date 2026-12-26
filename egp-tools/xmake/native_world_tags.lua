@@ -37,6 +37,7 @@ target("egp-world-tags")
         path.join(world, "change_set.h"),
         path.join(world, "query.h"),
         path.join(world, "world_runtime.h"),
+        path.join(world, "runtime_tag_policy.h"),
         path.join(world, "fixed_step.h"),
         path.join(world, "lifecycle.h"),
         path.join(world, "system_graph.h"),

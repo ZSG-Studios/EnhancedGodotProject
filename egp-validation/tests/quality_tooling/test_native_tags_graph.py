@@ -12,7 +12,7 @@ DIRECT_UNITS = (
     "tag_snapshot", "sparse_tags", "type_registry", "component_store", "component_snapshot",
     "checkpoint", "state_delta", "change_stream", "change_set", "query",
 )
-SUPPORT_HEADERS = ("component_state", "world_runtime", "fixed_step", "lifecycle", "system_graph")
+SUPPORT_HEADERS = ("component_state", "world_runtime", "runtime_tag_policy", "fixed_step", "lifecycle", "system_graph")
 FIXTURE_HEADERS = tuple(world_graph.FIXTURES / f"{suite}_cases.h" for suite in SUITES)
 DRIVER = world_graph.FIXTURES / "tags.cpp"
 ARCHIVE = tuple(world_graph.WORLD / f"{name}.cpp" for name in ("world", "scheduler"))
@@ -97,6 +97,13 @@ class NativeTagsGraphTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(AssertionError):
                 self.graph.entries(edit, "add_files", self.sources)
 
+
+    def test_closed_headers_reject_missing_or_duplicate_runtime_tag_policy(self):
+        entry = 'path.join(world, "runtime_tag_policy.h"),'
+        self.assertEqual(self.body.count(entry), 1)
+        for defect, replacement in (("missing", ""), ("duplicate", f"{entry}\n{entry}")):
+            with self.subTest(defect=defect), self.assertRaises(AssertionError):
+                self.graph.entries(self.body.replace(entry, replacement, 1), "add_headerfiles", self.declared_headers)
 
 if __name__ == "__main__":
     unittest.main()
