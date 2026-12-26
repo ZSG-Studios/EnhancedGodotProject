@@ -76,6 +76,83 @@ local function check_startup(report, spec, seen, tools, header)
     end
 end
 
+local function count_keys(values)
+    local n = 0
+    for _ in pairs(values) do n = n + 1 end
+    return n
+end
+
+-- The editor's generated translation units still include staged headers.
+-- Check both copies, but never add the staging tree to the compilation list.
+local function check_compression(core, generated, files)
+    local stage = path.join(generated, "compression")
+    local record = path.join(stage, "compression-generation.json")
+    local provider = core.compression_provider
+    if #files == 0 then
+        assert(provider == nil and not os.isfile(record), "Unexpected native compression receipt")
+        return
+    end
+    assert(provider and os.isfile(record), "Missing native compression receipt or provider")
+    local receipt = import("core.base.json").loadfile(record)
+    assert(receipt.name == core.name and receipt.mode == core.mode and receipt.platform == core.platform
+        and receipt.commit.git_hash == core.commit.git_hash and receipt.commit.git_timestamp == core.commit.git_timestamp
+        and receipt.configuration_id == core.configuration_id and receipt.product_enabled == false
+        and receipt.compression_status == "complete" and #receipt.missing_outputs == 0
+        and #receipt.compression_outputs == #files and #receipt.produced_outputs == #files
+        and count_keys(receipt.output_sha256) == #files, "Inconsistent staged compression receipt")
+    local actual = receipt.provider
+    -- Python's stdlib reports a version tuple, zstandard a dotted string.
+    local library = provider.library
+    assert(provider.module and provider.module == actual.module and provider.version
+        and provider.version == actual.version and library and type(library) == type(actual.library),
+        "Mismatched compression provider")
+    if type(library) == "table" then
+        assert(#library > 0 and #library == #actual.library, "Mismatched compression library")
+        for i, part in ipairs(library) do
+            assert(part == actual.library[i], "Mismatched compression library")
+        end
+    else
+        assert(library == actual.library, "Mismatched compression library")
+    end
+    for i, file in ipairs(files) do
+        local physical = path.join(stage, file)
+        assert(receipt.compression_outputs[i] == file and receipt.produced_outputs[i] == file
+            and receipt.output_sha256[file] == core.output_sha256[file] and os.isfile(physical)
+            and hash.sha256(physical):lower() == core.output_sha256[file],
+            "Missing, changed or unordered staged compression output: " .. file)
+    end
+end
+
+local function check_subsets(report, core, generated)
+    local deferred, compressed, present = {}, {}, {}
+    for _, file in ipairs(core.outputs) do
+        local shader = file:match("^(.*%.glsl)%.gen%.h$")
+        local job = file:match("^editor/translations/([%w_]+_translations)%.gen%.%w+$")
+        if file == "core/extension/gdextension_interface_dump.gen.h" then job = "gdextension_interface_dump" end
+        if file == "editor/doc/doc_data_compressed.gen.h" then job = "documentation" end
+        if shader then job = "shader_" .. shader end
+        local written = core.output_sha256[file] ~= nil
+        if job then
+            local group = shader and "shader" or "compression"
+            assert(present[group] == nil or present[group] == written, "Incomplete native subset: " .. group)
+            present[group] = written
+            if not written then
+                local reason = core.deferred_jobs[job]
+                assert(type(reason) == "string" and #reason > 0, "Missing deferred job: " .. job)
+                deferred[job] = reason
+            elseif not shader then
+                table.insert(compressed, file)
+            end
+        else
+            assert(written, "Unexpected deferred core output: " .. file)
+        end
+    end
+    assert(count_keys(deferred) == count_keys(core.deferred_jobs), "Unexpected deferred job")
+    check_compression(core, generated, compressed)
+    report.core_deferred_jobs = deferred
+    report.core_compression_provider = core.compression_provider
+end
+
 local function collect(report, engine, selection, spec, generated, core)
     local graph = import("graph", {rootdir = helpers})
     local legacy = graph.profile()
@@ -211,7 +288,8 @@ local function collect(report, engine, selection, spec, generated, core)
         end
         -- plan() and generate() share the same ordered output inventory.
         -- A generation receipt additionally identifies the exact subset written.
-        if core.generation_status or core.produced_outputs or core.missing_outputs or core.output_sha256 then
+        if core.generation_status or core.produced_outputs or core.missing_outputs or core.output_sha256
+            or core.compression_provider or core.deferred_jobs then
             assert(core.generation_status == "partial" or core.generation_status == "complete",
                 "Native core generation did not finish")
             local produced, missing = core.produced_outputs, core.missing_outputs
@@ -233,6 +311,8 @@ local function collect(report, engine, selection, spec, generated, core)
                 end
             end
             assert(written == #produced and deferred == #missing, "Incomplete core output partition")
+            assert(count_keys(core.output_sha256) == written, "Unexpected core output hashes")
+            check_subsets(report, core, generated)
             report.core_generation_status = core.generation_status
             report.core_configuration_id = core.configuration_id
             report.core_produced_count, report.core_missing_count = written, deferred

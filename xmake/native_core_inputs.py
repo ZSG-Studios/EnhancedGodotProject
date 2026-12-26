@@ -173,11 +173,77 @@ def plan(source: Path, output: Path, selection: dict, commit: dict, inventory: P
     return jobs, opts, receipt
 
 
-def generate(source: Path, output: Path, selection: dict, commit: dict, inventory: Path):
+def _compose(kind, source, output, selection, commit, inventory, jobs, receipt):
+    """Accept only an exact, verified subset of the original plan."""
+    import shutil
+
+    compression = kind == "compression"
+    deferred = receipt["deferred_jobs"]
+    subset = [job for job in jobs if job["name"] in deferred
+              and job["name"].startswith("shader_") == (kind == "shader")]
+    if not subset:
+        return
+    expected = [Path(path).relative_to(output).as_posix() for job in subset for path in job["outputs"]]
+    stage = output / "compression" if compression else output
+    try:
+        if compression:
+            import native_compression_inputs as helper
+        else:
+            import native_shader_inputs as helper
+    except ModuleNotFoundError as exc:
+        if exc.name != f"native_{kind}_inputs":
+            raise
+        for job in subset:
+            deferred[job["name"]] = f"missing {kind} helper"
+        return
+
+    if compression:
+        try:
+            result = helper.generate(source, stage, selection, commit, inventory)
+        except RuntimeError as exc:
+            # The helper wraps a missing fallback provider before creating its leaf.
+            if stage.exists() or not isinstance(exc.__cause__, ImportError) or exc.__cause__.name != "zstandard":
+                raise
+            return
+        if (result["configuration_id"] != receipt["configuration_id"]
+                or result["compression_status"] != "complete" or result["missing_outputs"]):
+            raise ValueError("inconsistent native compression receipt")
+        receipt["compression_provider"] = result["provider"]
+    else:
+        result = helper.generate(source, output, jobs)
+        if result["generation_status"] != "complete":
+            raise ValueError("inconsistent native shader receipt")
+
+    if (result["product_enabled"] is not False or result["produced_outputs"] != expected
+            or set(result["output_sha256"]) != set(expected)):
+        raise ValueError(f"unexpected native {kind} outputs")
+    for name in expected:
+        target = output / name
+        if compression:
+            # Translation C++ includes its staged header by absolute path.
+            # Keep the helper tree intact and materialize the manifest paths.
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with (stage / name).open("rb") as src, target.open("xb") as dest:
+                shutil.copyfileobj(src, dest)
+        with target.open("rb") as file:
+            digest = hashlib.file_digest(file, "sha256").hexdigest()
+        if not target.stat().st_size or digest != result["output_sha256"][name]:
+            raise ValueError(f"invalid native {kind} output: {name}")
+
+    receipt["output_sha256"].update(result["output_sha256"])
+    # The manifest consumes both partitions in original plan order.
+    for job in subset:
+        del deferred[job["name"]]
+    receipt["produced_outputs"] = [p for p in receipt["outputs"] if p in receipt["output_sha256"]]
+    receipt["missing_outputs"] = [p for p in receipt["outputs"] if p not in receipt["output_sha256"]]
+
+
+def generate(source: Path, output: Path, selection: dict, commit: dict, inventory: Path, *, full: bool = False):
     """Generate into a fresh native output leaf or its module-only staging tree.
 
     No comparison cache is loaded or pruned. The plan remains the full list,
     while produced_outputs names only verified files written by this call.
+    Set full=True only in a dedicated single-threaded generator process.
     """
     import generate as gen
 
@@ -242,6 +308,15 @@ def generate(source: Path, output: Path, selection: dict, commit: dict, inventor
         receipt.update(generation_status="failed", failed_job=job["name"])
         record.write_text(json.dumps(receipt, sort_keys=True), encoding="utf-8")
         raise RuntimeError(f"native generation failed: {job['name']}") from error
+
+    if full is True:
+        for kind in ("compression", "shader"):
+            try:
+                _compose(kind, source, output, selection, commit, inventory, jobs, receipt)
+            except (Exception, SystemExit) as error:
+                receipt.update(generation_status="failed", failed_job=kind)
+                record.write_text(json.dumps(receipt, sort_keys=True), encoding="utf-8")
+                raise RuntimeError(f"native generation failed: {kind}") from error
 
     receipt["generation_status"] = "partial" if receipt["missing_outputs"] else "complete"
     record.write_text(json.dumps(receipt, sort_keys=True), encoding="utf-8")
