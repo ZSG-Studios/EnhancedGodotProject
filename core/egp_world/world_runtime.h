@@ -1,0 +1,69 @@
+#pragma once
+
+#include "component_store.h"
+#include "fixed_step.h"
+#include "lifecycle.h"
+#include "system_graph.h"
+
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace egp {
+
+struct RuntimeComponent {
+	StableId owner;
+	TypeId type;
+	ComponentValue value;
+};
+
+struct RuntimeConfig {
+	std::size_t workers = 1;
+	FixedStep::Count duration = 1, max_ticks_per_batch = 1;
+	Snapshot scene;
+	std::vector<TypeDescriptor> types; // Additional to the built-in schema.
+	std::vector<RuntimeComponent> components;
+	std::vector<SystemDeclaration> systems;
+};
+
+// One coordinator, one startup attempt. Jobs may use only the supplied
+// snapshot, never this runtime. Captured dependencies must outlive shutdown.
+class WorldRuntime {
+public:
+	WorldRuntime();
+	WorldRuntime(const WorldRuntime &) = delete;
+	WorldRuntime &operator=(const WorldRuntime &) = delete;
+
+	[[nodiscard]] bool start(RuntimeConfig config);
+	// Invalid elapsed-time accounting rejects the call without dispatch.
+	// A failed dispatch closes the scene because earlier commands can have committed.
+	[[nodiscard]] bool advance(FixedStep::Count elapsed);
+	void stop() noexcept { services.stop(); }
+	bool running() const { return services.state() == Lifecycle::State::Running; }
+
+	// Borrow only between calls. Restore can change epoch during any tick.
+	const World *world() const { return running() ? scene.get() : nullptr; }
+	const ComponentStore *components() const { return running() ? store.get() : nullptr; }
+	const TypeRegistry *registry() const { return running() ? schema.get() : nullptr; }
+	const FixedStep *clock() const { return running() ? timer.get() : nullptr; }
+
+private:
+	bool initialize_schema();
+	bool initialize_world();
+	bool initialize_components();
+	bool initialize_graph();
+	bool initialize_clock();
+	bool initialize_scheduler();
+
+	std::optional<RuntimeConfig> pending;
+	std::unique_ptr<TypeRegistry> schema;
+	std::unique_ptr<World> scene;
+	std::unique_ptr<ComponentStore> store;
+	std::unique_ptr<SystemGraph> graph;
+	std::unique_ptr<FixedStep> timer;
+	std::unique_ptr<Scheduler> pool;
+	// Destroy first so shutdown callbacks can still access every provider.
+	Lifecycle services;
+};
+
+} // namespace egp

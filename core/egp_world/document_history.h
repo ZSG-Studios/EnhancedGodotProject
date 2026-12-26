@@ -1,0 +1,65 @@
+#pragma once
+
+#include "documents.h"
+
+#include <list>
+#include <variant>
+
+namespace egp::documents {
+
+struct Property {
+	Target target;
+	std::optional<Vec3> before;
+	std::optional<Vec3> after;
+};
+
+struct Rename {
+	Pin pin;
+	Object object;
+	std::string label;
+};
+
+struct MoveRoot {
+	Key root;
+	Cell expected;
+	Cell destination;
+};
+
+// Definition-local operation. All instances keep their existing placement paths.
+struct Reparent {
+	Pin pin;
+	Object object;
+	std::optional<Object> before;
+	std::optional<Object> after;
+	Preserve mode;
+};
+
+using Operation = std::variant<Property, Rename, MoveRoot, Reparent>;
+
+// Editor-only history. Each entry owns a complete accepted authoring state.
+// Use History::revision() for every expected argument. It advances once per
+// successful commit, undo or redo. Draft::revision() belongs to the selected
+// draft only and may reset on reconstruction or rewind on undo. Reacquire
+// current() after each transition, as a new branch discards redo entries.
+class History {
+	std::list<Draft> states;
+	std::list<Draft>::iterator cursor;
+	std::size_t depth = 0;
+	std::uint64_t version = 1;
+
+public:
+	explicit History(Draft initial);
+	History(const History &) = delete;
+	History &operator=(const History &) = delete;
+
+	const Draft &current() const { return *cursor; }
+	std::uint64_t revision() const { return version; }
+	std::size_t undo_count() const { return depth; }
+	std::size_t redo_count() const { return states.size() - depth - 1; }
+
+	bool commit(std::uint64_t expected, const std::vector<Operation> &batch);
+	bool undo(std::uint64_t expected);
+	bool redo(std::uint64_t expected);
+};
+
+} // namespace egp::documents

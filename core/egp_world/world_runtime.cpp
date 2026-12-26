@@ -1,0 +1,119 @@
+#include "world_runtime.h"
+
+#include <utility>
+
+namespace egp {
+
+WorldRuntime::WorldRuntime() :
+		services({
+				{ "schema", {}, [this] { return initialize_schema(); }, [this] { schema.reset(); } },
+				{ "world", { "schema" }, [this] { return initialize_world(); }, [this] { scene.reset(); } },
+				{ "components", { "world", "schema" }, [this] { return initialize_components(); }, [this] { store.reset(); } },
+				{ "graph", { "components", "schema" }, [this] { return initialize_graph(); }, [this] { graph.reset(); } },
+				{ "clock", { "graph" }, [this] { return initialize_clock(); }, [this] { timer.reset(); } },
+				{ "scheduler", { "clock" }, [this] { return initialize_scheduler(); }, [this] { pool.reset(); } },
+		}) {}
+
+bool WorldRuntime::start(RuntimeConfig config) {
+	if (services.state() != Lifecycle::State::Ready) {
+		return false;
+	}
+	pending.emplace(std::move(config));
+	const bool started = services.start();
+	pending.reset();
+	return started;
+}
+
+// Each initializer owns its candidate until validation succeeds. Lifecycle
+// unwinds only previously published providers if an initializer fails.
+bool WorldRuntime::initialize_schema() {
+	auto candidate = std::make_unique<TypeRegistry>();
+	for (auto &type : pending->types) {
+		if (candidate->register_type(std::move(type)) != RegistrationResult::Added) {
+			return false;
+		}
+	}
+	if (!candidate->freeze()) {
+		return false;
+	}
+	schema = std::move(candidate);
+	return true;
+}
+
+bool WorldRuntime::initialize_world() {
+	auto candidate = std::make_unique<World>();
+	if (!candidate->epoch() || !candidate->spawn_batch(pending->scene)) {
+		return false;
+	}
+	scene = std::move(candidate);
+	return true;
+}
+
+bool WorldRuntime::initialize_components() {
+	auto candidate = std::make_unique<ComponentStore>(*scene, *schema);
+	for (const auto &row : pending->components) {
+		if (!candidate->insert(scene->find(row.owner), row.type, row.value)) {
+			return false;
+		}
+	}
+	store = std::move(candidate);
+	return true;
+}
+
+bool WorldRuntime::initialize_graph() {
+	auto candidate = std::make_unique<SystemGraph>(*schema, std::move(pending->systems));
+	if (candidate->status() != GraphStatus::Ready) {
+		return false;
+	}
+	graph = std::move(candidate);
+	return true;
+}
+
+bool WorldRuntime::initialize_clock() {
+	auto candidate = std::make_unique<FixedStep>(pending->duration, pending->max_ticks_per_batch);
+	if (!candidate->valid()) {
+		return false;
+	}
+	timer = std::move(candidate);
+	return true;
+}
+
+bool WorldRuntime::initialize_scheduler() {
+	auto candidate = std::make_unique<Scheduler>(pending->workers);
+	// A partial pool can have started workers but already be stopped.
+	if (!pending->workers || candidate->started() != pending->workers || candidate->joined() != 0) {
+		return false;
+	}
+	pool = std::move(candidate);
+	return true;
+}
+
+bool WorldRuntime::advance(FixedStep::Count elapsed) {
+	if (!running() || !timer->advance(elapsed)) {
+		return false;
+	}
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+	try {
+#endif
+		while (const auto tick = timer->begin_tick()) {
+			if (!graph->run(*scene, *pool)) {
+				stop();
+				return false;
+			}
+			// A restored owner can have the same stable ID and a new epoch.
+			store->prune_stale();
+			if (!timer->complete_tick(tick)) {
+				stop();
+				return false;
+			}
+		}
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+	} catch (...) {
+		stop();
+		return false;
+	}
+#endif
+	return true;
+}
+
+} // namespace egp
