@@ -41,7 +41,8 @@ SUITES["prefab"] = ("prefab_edit", "prefab_definition")
 SUITES["runtime"] = ("runtime", "history", "component_snapshot", "presentation", "live_participant")
 SUITES["runtime_tags"] = (
     "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
-    "restored_participant",
+    "restored_participant", "restored_sequence", "navigation_request", "sequence_epoch",
+    "sequence_sibling", "sequence_reservations",
 )
 SUITES["authoring_edits"] = ("history_branch", "prefab_inspector")
 SUITES["authoring_discard"] = (
@@ -530,28 +531,40 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     require_terminal(source.replace(missing, "", 1))
 
-    def test_runtime_participant_suites_are_last_and_required(self):
-        for driver, previous, participant in (
-            ("runtime_tags", "runtime_tag_retirement", "restored_participant"),
-            ("runtime", "presentation", "live_participant"),
+    def test_runtime_participant_suites_keep_their_positions_and_are_required(self):
+        for driver, previous, participant, count in (
+            ("runtime_tags", "runtime_tag_retirement", "restored_participant", 10),
+            ("runtime", "presentation", "live_participant", 5),
         ):
             with self.subTest(driver=driver):
                 code = graph.source(graph.FIXTURES / f"{driver}.cpp")
                 self.assert_aggregate(driver, code)
                 suites = SUITES[driver]
-                self.assertEqual(len(suites), 5)
-                self.assertEqual(suites[-2:], (previous, participant))
+                self.assertEqual(len(suites), count)
+                self.assertEqual(suites[3:5], (previous, participant))
                 self.assertEqual(re.findall(graph.CPP_INCLUDE, code, re.M), [f"{suite}_cases.h" for suite in suites])
 
                 fixture = graph.cpp(graph.FIXTURES / f"{participant}_cases.h")
                 wrapper = f"run_{participant}_cases"
                 self.assertEqual(re.findall(rf"(?m)^inline bool ({wrapper})\(\)\s*\{{", fixture), [wrapper])
                 if participant == "restored_participant":
-                    self.assert_body(fixture, wrapper, """
+                    expected = """
                         const bool original_passed = egp::native_world_test::restored_participant_cases::run_original_cases();
                         const bool debt_passed = ::run_participant_debt_cases();
                         return original_passed && debt_passed;
-                    """)
+                    """
+                    self.assert_body(fixture, wrapper, expected)
+                    self.assertEqual(re.findall(graph.CPP_INCLUDE, fixture, re.M).count("participant_debt_cases.h"), 1)
+                    for old, replacement in (
+                        ("debt_passed = ::run_participant_debt_cases();", "debt_passed = true;"),
+                        ("return original_passed && debt_passed;", "return original_passed;"),
+                    ):
+                        self.assertEqual(fixture.count(old), 1)
+                        with self.assertRaisesRegex(AssertionError, "control flow"):
+                            self.assert_body(fixture.replace(old, replacement, 1), wrapper, expected)
+                    extra = 'const bool debt_passed = run_suite("participant_debt", ::run_participant_debt_cases);'
+                    with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                        self.assert_aggregate(driver, code.replace("int main() {", f"int main() {{\n\t{extra}", 1))
                 else:
                     graph.NativeWorldGraphTests().function(fixture, wrapper)
 
@@ -571,13 +584,44 @@ class WorldDriverContractTests(unittest.TestCase):
                     ("skipped after earlier failure", code.replace(
                         call, call.replace("= run_suite", f"= {previous}_passed && run_suite"), 1
                     )),
-                    ("swapped final cases", swapped),
+                    ("swapped participant cases", swapped),
                     ("ignored failure", ignored_result),
                 ):
                     with self.subTest(control=control):
                         self.assertNotEqual(changed, code)
                         with self.assertRaises(AssertionError):
                             self.assert_aggregate(driver, changed)
+
+    def test_runtime_tags_restored_tail_calls_are_independent_and_required(self):
+        driver = "runtime_tags"
+        code = graph.source(graph.FIXTURES / "runtime_tags.cpp")
+        self.assert_aggregate(driver, code)
+        suites = SUITES[driver]
+        for previous, suite in zip(suites[4:-1], suites[5:], strict=True):
+            with self.subTest(suite=suite):
+                prior, call = (
+                    f'const bool {name}_passed = run_suite("{name}", ::run_{name}_cases);'
+                    for name in (previous, suite)
+                )
+                include = f'#include "{suite}_cases.h"'
+                for anchor in (prior, call, include):
+                    self.assertEqual(code.count(anchor), 1)
+                swapped = code.replace(prior, "PREVIOUS_SUITE", 1).replace(call, prior, 1)
+                swapped = swapped.replace("PREVIOUS_SUITE", call, 1)
+                ignored, count = re.subn(rf"&&\s+{suite}_passed\b", "", code)
+                self.assertEqual(count, 1)
+                for changed, message in (
+                    (code.replace(include, "", 1), "mandatory suite headers"),
+                    (code.replace(call, "", 1), "mandatory suite entries"),
+                    (code.replace(call, f"{call}\n{call}", 1), "mandatory suite entries"),
+                    (swapped, "mandatory suite entries"),
+                    (code.replace(call, call.replace("= run_suite", f"= {previous}_passed && run_suite"), 1),
+                     "main control flow"),
+                    (ignored, "main control flow"),
+                ):
+                    self.assertNotEqual(changed, code)
+                    with self.assertRaisesRegex(AssertionError, message):
+                        self.assert_aggregate(driver, changed)
 
     def test_next_aggregate_drivers_bind_real_wrappers(self):
         for driver in ("runtime_tags", "authoring_edits"):

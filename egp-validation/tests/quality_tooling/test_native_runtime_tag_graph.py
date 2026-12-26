@@ -2,6 +2,7 @@
 
 import re
 import unittest
+from unittest.mock import patch
 
 import test_native_world_graph as world_graph
 
@@ -23,6 +24,24 @@ SESSION_TRANSITIVE_HEADERS = {
     *(FIXTURES / f"{name}_cases.h" for name in ("standalone", "tick", "checkpoint", "frame", "play")),
 }
 METADATA_REACHABLE_COUNTS = {"dedicated": 19, "dedicated_lifecycle": 25}
+RUNTIME_TAG_PROVIDERS = (
+    "type_registry", "lifecycle", "component_store", "component_snapshot", "fixed_step",
+    "system_graph", "tag_snapshot", "sparse_tags", "world_runtime", "checkpoint", "runtime_restore",
+)
+RESTORED_TAG_PROVIDERS = (
+    "documents", "document_history", "behavior_sequence", "behavior_sequence_state",
+    "restored_sequence", "cell_lifecycle", "level_transition", "navigation_request",
+    "standalone", "standalone_sequence",
+)
+RUNTIME_TAG_FIXTURES = (
+    "runtime_tag_start_cases.h", "runtime_tag_restore_cases.h", "runtime_tag_capture_cases.h",
+    "runtime_tag_retirement_cases.h", "restored_participant_cases.h", "participant_debt_cases.h",
+)
+RESTORED_TAG_FIXTURES = (
+    "restored_sequence_cases.h", "navigation_request_cases.h", "sequence_epoch_cases.h",
+    "sequence_sibling_cases.h", "sequence_reservations_cases.h",
+)
+RUNTIME_TAG_HELPERS = ("sequence_resume_cases.h", "cell_cases.h")
 
 
 class NativeRuntimeTagGraphTests(unittest.TestCase):
@@ -82,6 +101,75 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             self.assertEqual(len(closure), METADATA_REACHABLE_COUNTS[suffix])
             self.assertTrue(closure.isdisjoint(WORLD / f"{stem}.h" for stem in SEQUENCE_PROVIDERS))
         return inherited, closure, declared
+
+    def check_runtime_tags(self, body):
+        direct = [WORLD / f"{stem}.cpp" for stem in (*RUNTIME_TAG_PROVIDERS, *RESTORED_TAG_PROVIDERS)]
+        direct.append(FIXTURES / "runtime_tags.cpp")
+        declared = [WORLD / name for name in (
+            "type_registry.h", "lifecycle.h", "component_store.h", "component_snapshot.h",
+            "fixed_step.h", "system_graph.h", "tag_snapshot.h", "sparse_tags.h", "world_runtime.h",
+            "physics_participant.h", "checkpoint.h", "runtime_restore.h", "component_state.h",
+            "runtime_tag_policy.h", "tick_schedule.h",
+            *(f"{stem}.h" for stem in RESTORED_TAG_PROVIDERS),
+            "behavior_player.h", "cell_resume.h", "cooked_scene.h", "field_migration.h", "scene_operations.h",
+        )]
+        declared.extend(FIXTURES / name for name in (
+            *RUNTIME_TAG_FIXTURES, *RESTORED_TAG_FIXTURES, *RUNTIME_TAG_HELPERS,
+        ))
+
+        self.assertEqual(self.graph.entries(body, "add_files", direct), direct)
+        headers = self.graph.entries(body, "add_headerfiles", declared)
+        self.assertEqual(headers, declared)
+        self.assertEqual(re.findall(r'\badd_deps\s*\(\s*"([^"]+)"\s*\)', body), ["egp-world"])
+        self.assertEqual(len(re.findall(r"\badd_deps\s*\(", body)), 1)
+        self.assertEqual(re.findall(r"\bset_default\s*\(\s*(\w+)\s*\)", body), ["false"])
+        self.assertEqual(self.archive, [WORLD / "world.cpp", WORLD / "scheduler.cpp"])
+        self.assertTrue(set(direct).isdisjoint(self.archive))
+        reachable = self.graph.headers([*direct, *self.archive])
+        self.assertEqual(reachable, set(headers) | {WORLD / "world.h", WORLD / "scheduler.h"})
+        self.assertEqual((len(direct), len(self.archive), len(headers), len(reachable)), (22, 2, 43, 45))
+
+    def test_runtime_tags_has_exact_restored_providers_and_reachable_fixtures(self):
+        self.check_runtime_tags(self.target_body("runtime_tags"))
+
+    def test_runtime_tags_rejects_missing_duplicate_or_reordered_restored_inputs(self):
+        body = self.target_body("runtime_tags")
+        self.check_runtime_tags(body)
+        provider_paths = [f'path.join(world, "{stem}.cpp")' for stem in RESTORED_TAG_PROVIDERS]
+        fixture_paths = [f'path.join(fixtures, "{name}")' for name in (*RESTORED_TAG_FIXTURES, *RUNTIME_TAG_HELPERS)]
+        for path in (*provider_paths, *fixture_paths, 'path.join(world, "runtime_tag_policy.h")'):
+            self.assertEqual(body.count(path), 1)
+            match = re.search(rf"{re.escape(path)},?", body)
+            self.assertIsNotNone(match)
+            original = match[0]
+            for replacement in ("", f"{path}, {original}"):
+                with self.subTest(path=path, replacement=replacement), self.assertRaises(AssertionError):
+                    self.check_runtime_tags(body.replace(original, replacement, 1))
+        archive_overlap = body.replace(provider_paths[0], 'path.join(world, "world.cpp")', 1)
+        with self.assertRaises(AssertionError):
+            self.check_runtime_tags(archive_overlap)
+        for first, second in (provider_paths[:2], fixture_paths[:2]):
+            with self.subTest(first=first, second=second):
+                swapped = re.sub(re.escape(first) + "|" + re.escape(second),
+                                 lambda match: second if match[0] == first else first, body)
+                self.assertNotEqual(swapped, body)
+                with self.assertRaises(AssertionError):
+                    self.check_runtime_tags(swapped)
+
+    def test_runtime_tags_rejects_declared_fixture_missing_from_include_tree(self):
+        body = self.target_body("runtime_tags")
+        driver = FIXTURES / "runtime_tags.cpp"
+        read_cpp = world_graph.cpp
+        source = read_cpp(driver)
+        self.check_runtime_tags(body)
+        include = '#include "sequence_reservations_cases.h"'
+        self.assertEqual(source.count(include), 1)
+        without_fixture = source.replace(include, "", 1)
+        def read_without_fixture(path):
+            return without_fixture if path == driver else read_cpp(path)
+
+        with patch.object(world_graph, "cpp", side_effect=read_without_fixture), self.assertRaises(AssertionError):
+            self.check_runtime_tags(body)
 
     def test_three_runtime_graphs_link_both_tag_providers(self):
         for suffix, count in NEW_RUNTIME_TARGETS.items():

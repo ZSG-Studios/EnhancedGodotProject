@@ -94,8 +94,11 @@ LATER = (
      "prefab_edit prefab_definition"),
     ("parity", "parity", "lifecycle", "scheduler_parity"),
     ("runtime_tags", "runtime_tags",
-     "type_registry lifecycle component_store component_snapshot fixed_step system_graph world_runtime checkpoint runtime_restore",
-     "runtime_tag_start runtime_tag_restore runtime_tag_capture runtime_tag_retirement restored_participant"),
+     "type_registry lifecycle component_store component_snapshot fixed_step system_graph world_runtime checkpoint runtime_restore "
+     "documents document_history behavior_sequence behavior_sequence_state restored_sequence cell_lifecycle level_transition "
+     "navigation_request standalone standalone_sequence",
+     "runtime_tag_start runtime_tag_restore runtime_tag_capture runtime_tag_retirement restored_participant "
+     "restored_sequence navigation_request sequence_epoch sequence_sibling sequence_reservations"),
     ("authoring_edits", "authoring_edits", "documents document_history inspector prefab_edits prefab_inspector",
      "history_branch prefab_inspector"),
     ("references", "references",
@@ -190,6 +193,12 @@ EXTRA_HEADERS = {
         FIXTURES / "runtime_tag_start_cases.h", FIXTURES / "runtime_tag_restore_cases.h",
         FIXTURES / "runtime_tag_capture_cases.h", FIXTURES / "runtime_tag_retirement_cases.h",
         FIXTURES / "restored_participant_cases.h", FIXTURES / "participant_debt_cases.h",
+        WORLD / "behavior_player.h", WORLD / "cell_resume.h", WORLD / "cooked_scene.h",
+        WORLD / "field_migration.h", WORLD / "scene_operations.h",
+        FIXTURES / "restored_sequence_cases.h", FIXTURES / "navigation_request_cases.h",
+        FIXTURES / "sequence_epoch_cases.h", FIXTURES / "sequence_sibling_cases.h",
+        FIXTURES / "sequence_reservations_cases.h", FIXTURES / "sequence_resume_cases.h",
+        FIXTURES / "cell_cases.h",
     ),
     "authoring_edits": (
         WORLD / "field_migration.h", WORLD / "scene_operations.h",
@@ -496,6 +505,9 @@ class NativeWorldGraphTests(unittest.TestCase):
         if suffix in {"runtime", "session"}:
             after_checkpoint = stems.index("checkpoint") + 1
             stems[after_checkpoint:after_checkpoint] = TAG_CHECKPOINT_UNITS
+        elif suffix == "runtime_tags":
+            before_runtime = stems.index("world_runtime")
+            stems[before_runtime:before_runtime] = TAG_CHECKPOINT_UNITS
         elif suffix in TAG_CHECKPOINT_TARGETS:
             stems.extend(TAG_CHECKPOINT_UNITS)
         if suffix in TAG_CHECKPOINT_TARGETS or suffix in {
@@ -514,6 +526,8 @@ class NativeWorldGraphTests(unittest.TestCase):
         files = self.entries(body, "add_files", expected_files)
         if suffix == "runtime":
             self.assertEqual(files, expected_files, "incorrect Runtime source order")
+        if suffix == "runtime_tags":
+            self.assertEqual(files, expected_files, "incorrect Runtime Tags source order")
         declared = [path.with_suffix(".h") for path in implementations]
         behavior_metadata_targets = {"dedicated", "dedicated_lifecycle"}
         if suffix in behavior_metadata_targets:
@@ -553,6 +567,10 @@ class NativeWorldGraphTests(unittest.TestCase):
             includes = re.findall(r"(?m)^\s*add_includedirs\((.*)\)\s*$", body)
             self.assertEqual(includes, ["engine"], "expected only the engine include root")
             self.assertEqual(len(re.findall(r"\badd_includedirs\s*\(", lua(graph(suffix)))), len(includes))
+        if suffix == "runtime_tags":
+            suite_headers = [FIXTURES / f"{suite}_cases.h" for suite in suites.split()]
+            self.assertEqual([path for path in declared_files if path in suite_headers], suite_headers,
+                             "incorrect Runtime Tags suite header order")
         if suffix == "references":
             self.assertEqual(
                 [path for path in declared_files if path.is_relative_to(FIXTURES)],
@@ -686,6 +704,22 @@ class NativeWorldGraphTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "incorrect Session fixture header order"):
             self.binary(row, reordered)
 
+    def test_runtime_tags_rejects_removed_or_reordered_providers(self):
+        row = next(row for row in LATER if row[0] == "runtime_tags")
+        body = self.targets("runtime_tags", ["egp-world-runtime-tags"])["egp-world-runtime-tags"]
+        archive = tuple(WORLD / f"{unit}.cpp" for unit in BASE.split())
+        restored = 'path.join(world, "restored_sequence.cpp"),'
+        navigation = 'path.join(world, "navigation_request.cpp"),'
+        for declaration in (restored, navigation):
+            self.assertEqual(body.count(declaration), 1)
+            with self.subTest(provider=declaration), self.assertRaisesRegex(AssertionError, "add_files"):
+                self.binary(row, body.replace(declaration, "", 1), archive)
+        pair = rf"({re.escape(restored)})(.*?)({re.escape(navigation)})"
+        reordered, count = re.subn(pair, r"\3\2\1", body, flags=re.S)
+        self.assertEqual(count, 1)
+        with self.assertRaisesRegex(AssertionError, "incorrect Runtime Tags source order"):
+            self.binary(row, reordered, archive)
+
     def test_updated_graphs_reject_missing_or_extra_fixture_headers(self):
         fixtures = (
             ("session", "standalone_physics_cases.h"),
@@ -714,6 +748,11 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("transition", "successor_proposal_cases.h"),
             ("dedicated_lifecycle", "dedicated_physics_cases.h"),
             ("runtime_tags", "participant_debt_cases.h"),
+            ("runtime_tags", "restored_sequence_cases.h"),
+            ("runtime_tags", "navigation_request_cases.h"),
+            ("runtime_tags", "sequence_epoch_cases.h"),
+            ("runtime_tags", "sequence_sibling_cases.h"),
+            ("runtime_tags", "sequence_reservations_cases.h"),
             ("references", "resume_publication_cases.h"),
             ("references", "edited_resume_cases.h"),
             ("references", "replacement_sibling_cases.h"),

@@ -15,20 +15,28 @@ DRIVER = FIXTURES / "runtime_tags.cpp"
 SUITES = (
     "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
     "restored_participant",
+    "restored_sequence", "navigation_request", "sequence_epoch", "sequence_sibling", "sequence_reservations",
 )
 RUNTIME_UNITS = (
     "type_registry", "lifecycle", "component_store", "component_snapshot", "fixed_step",
     "system_graph", "tag_snapshot", "sparse_tags", "world_runtime",
 )
 RESTORE_UNITS = ("checkpoint", "runtime_restore")
-DIRECT = tuple(WORLD / f"{unit}.cpp" for unit in RUNTIME_UNITS + RESTORE_UNITS) + (DRIVER,)
+CONTINUATION_UNITS = (
+    "documents", "document_history", "behavior_sequence", "behavior_sequence_state", "restored_sequence",
+    "cell_lifecycle", "level_transition", "navigation_request", "standalone", "standalone_sequence",
+)
+DIRECT = tuple(WORLD / f"{unit}.cpp" for unit in RUNTIME_UNITS + RESTORE_UNITS + CONTINUATION_UNITS) + (DRIVER,)
 ARCHIVE = (WORLD / "world.cpp", WORLD / "scheduler.cpp")
 FIXTURE_HEADERS = tuple(FIXTURES / f"{suite}_cases.h" for suite in SUITES)
 DEBT_HEADER = FIXTURES / "participant_debt_cases.h"
 HEADERS = tuple(WORLD / f"{unit}.h" for unit in (
     *RUNTIME_UNITS, "physics_participant", *RESTORE_UNITS,
     "component_state", "runtime_tag_policy", "tick_schedule",
-)) + FIXTURE_HEADERS + (DEBT_HEADER,)
+    *CONTINUATION_UNITS, "behavior_player", "cell_resume", "cooked_scene", "field_migration", "scene_operations",
+)) + FIXTURE_HEADERS[:5] + (DEBT_HEADER,) + FIXTURE_HEADERS[5:] + (
+    FIXTURES / "sequence_resume_cases.h", FIXTURES / "cell_cases.h",
+)
 ARCHIVE_HEADERS = tuple(path.with_suffix(".h") for path in ARCHIVE)
 ENTRY = r'path\.join\((?:world|root|fixtures),\s*"[^"\r\n]+"\)'
 INCLUDE = r'^\s*#\s*include\s*"([^"]+)"'
@@ -73,7 +81,9 @@ class RuntimeTagsTargetTests(unittest.TestCase):
         self.assertEqual(self.paths(archive, "add_files"), ARCHIVE)
         self.assertEqual(self.paths(target, "add_files"), DIRECT)
         self.assertEqual(self.paths(target, "add_headerfiles"), HEADERS)
-        self.assertEqual(len(set(DIRECT + ARCHIVE)), 14)
+        self.assertEqual(len(DIRECT), 22)
+        self.assertEqual(len(set(DIRECT + ARCHIVE)), 24)
+        self.assertEqual(len(set(HEADERS)), 43)
 
         for setting in (
             'set_default(false)', 'set_languages("cxx23")', 'set_exceptions("cxx")',
@@ -133,7 +143,9 @@ class RuntimeTagsTargetTests(unittest.TestCase):
                 self.assertIsNotNone(header, f"{source}: missing include {name}")
                 self.assertTrue(header.is_relative_to(WORLD) or header.is_relative_to(FIXTURES))
                 pending.append(header)
-        self.assertCountEqual(visited.difference(DIRECT + ARCHIVE), HEADERS + ARCHIVE_HEADERS)
+        reached = visited.difference(DIRECT + ARCHIVE)
+        self.assertEqual(len(reached), 45)
+        self.assertCountEqual(reached, HEADERS + ARCHIVE_HEADERS)
 
     def test_required_wrappers_and_ordered_markers(self):
         self.assert_driver(read(DRIVER))
@@ -391,6 +403,52 @@ class RuntimeTagsTargetTests(unittest.TestCase):
                 self.assertEqual(driver.count(before), 1)
                 with self.assertRaises(AssertionError):
                     self.assert_driver(driver.replace(before, after, 1))
+
+    def test_rejects_missing_duplicate_or_reordered_continuation_paths(self):
+        graph, archive = read(GRAPH), read(BASE_GRAPH)
+        self.assert_graph(graph, archive)
+        for first, second in (
+            ('path.join(world, "behavior_sequence.cpp")', 'path.join(world, "behavior_sequence_state.cpp")'),
+            ('path.join(fixtures, "restored_sequence_cases.h")', 'path.join(fixtures, "participant_debt_cases.h")'),
+            ('path.join(fixtures, "sequence_resume_cases.h")', 'path.join(fixtures, "cell_cases.h")'),
+        ):
+            self.assertEqual(graph.count(first), 1)
+            self.assertEqual(graph.count(second), 1)
+            swapped = graph.replace(first, "__FIRST_PATH__", 1).replace(second, first, 1)
+            for defect, changed in (
+                ("missing", re.sub(r",\s*" + re.escape(first), "", graph, count=1)),
+                ("duplicate", graph.replace(first, f"{first},\n{first}", 1)),
+                ("reordered", swapped.replace("__FIRST_PATH__", second, 1)),
+            ):
+                with self.subTest(path=first, defect=defect):
+                    self.assertNotEqual(changed, graph)
+                    with self.assertRaises(AssertionError):
+                        self.assert_graph(changed, archive)
+
+    def test_rejects_missing_duplicate_reordered_ignored_or_wrong_continuation_results(self):
+        driver = read(DRIVER)
+        self.assert_driver(driver)
+        previous = "restored_participant"
+        for suite in SUITES[5:]:
+            wrapper = f"::run_{suite}_cases"
+            call = f'run_suite("{suite}", {wrapper})'
+            declaration = f"const bool {suite}_passed = {call};"
+            prior = f'const bool {previous}_passed = run_suite("{previous}", ::run_{previous}_cases);'
+            swapped = driver.replace(prior, "__PRIOR_SUITE__", 1).replace(declaration, prior, 1)
+            for defect, changed in (
+                ("missing", driver.replace(declaration, "", 1)),
+                ("duplicate", driver.replace(declaration, f"{declaration}\n{declaration}", 1)),
+                ("reordered", swapped.replace("__PRIOR_SUITE__", declaration, 1)),
+                ("wrong wrapper", driver.replace(wrapper, f"::run_{previous}_cases", 1)),
+                ("result forced true", driver.replace(call, f"({call}, true)", 1)),
+                ("omitted from exit", re.sub(rf"\s+&&\s*{suite}_passed\b", "", driver, count=1)),
+            ):
+                with self.subTest(suite=suite, defect=defect):
+                    self.assertNotEqual(changed, driver)
+                    with self.assertRaises(AssertionError):
+                        self.assert_driver(changed)
+            previous = suite
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,6 +3,11 @@
 #include "runtime_tag_capture_cases.h"
 #include "runtime_tag_retirement_cases.h"
 #include "restored_participant_cases.h"
+#include "restored_sequence_cases.h"
+#include "navigation_request_cases.h"
+#include "sequence_epoch_cases.h"
+#include "sequence_sibling_cases.h"
+#include "sequence_reservations_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -28,8 +33,15 @@ int main() {
 	const bool runtime_tag_capture_passed = run_suite("runtime_tag_capture", ::run_runtime_tag_capture_cases);
 	const bool runtime_tag_retirement_passed = run_suite("runtime_tag_retirement", ::run_runtime_tag_retirement_cases);
 	const bool restored_participant_passed = run_suite("restored_participant", ::run_restored_participant_cases);
+	const bool restored_sequence_passed = run_suite("restored_sequence", ::run_restored_sequence_cases);
+	const bool navigation_request_passed = run_suite("navigation_request", ::run_navigation_request_cases);
+	const bool sequence_epoch_passed = run_suite("sequence_epoch", ::run_sequence_epoch_cases);
+	const bool sequence_sibling_passed = run_suite("sequence_sibling", ::run_sequence_sibling_cases);
+	const bool sequence_reservations_passed = run_suite("sequence_reservations", ::run_sequence_reservations_cases);
 
 	return runtime_tag_start_passed && runtime_tag_restore_passed && runtime_tag_capture_passed && runtime_tag_retirement_passed && restored_participant_passed
+			&& restored_sequence_passed && navigation_request_passed && sequence_epoch_passed
+			&& sequence_sibling_passed && sequence_reservations_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

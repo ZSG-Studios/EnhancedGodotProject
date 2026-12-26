@@ -497,6 +497,15 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     }
     TABLE_DRIVERS = {"continuity", "transition", "roundtrip", "tags"}
     RUNTIME_POLICY_TARGETS = {"runtime", "dedicated", "dedicated_lifecycle", "runtime_tags"}
+    RESTORED_TAG_UNITS = (
+        "documents", "document_history", "behavior_sequence", "behavior_sequence_state", "restored_sequence",
+        "cell_lifecycle", "level_transition", "navigation_request", "standalone", "standalone_sequence",
+    )
+    RUNTIME_TAGS_EXTRA_HEADERS = (
+        "physics_participant", "component_state", "runtime_tag_policy", "tick_schedule",
+        "behavior_player", "cell_resume", "cooked_scene", "field_migration", "scene_operations",
+    )
+    RUNTIME_TAGS_HELPERS = ("participant_debt", "sequence_resume", "cell")
     ROUNDTRIP_IMAGE_HEADERS = (
         ("world", "authoring_image.h"),
         ("fixtures", "authoring_image_cases.h"),
@@ -725,10 +734,11 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             (
                 "type_registry", "lifecycle", "component_store", "component_snapshot", "fixed_step",
                 "system_graph", "tag_snapshot", "sparse_tags", "world_runtime", "checkpoint", "runtime_restore",
-            ),
+            ) + RESTORED_TAG_UNITS,
             (
                 "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
-                "restored_participant",
+                "restored_participant", "restored_sequence", "navigation_request", "sequence_epoch",
+                "sequence_sibling", "sequence_reservations",
             ),
             ("world", "scheduler"),
         ),
@@ -910,6 +920,20 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertEqual(headers[1].count(behavior), 1)
             self.assertRegex(headers[1], r'path\.join\(world, "standalone\.h"\),\s*' + re.escape(behavior))
             self.assertTrue((self.ROOT / self.WORLD / "behavior_player.h").is_file())
+        if suffix == "runtime_tags":
+            self.assertEqual(sources, expected)
+            headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
+            self.assertIsNotNone(headers)
+            declared = re.findall(r'path\.join\((world|fixtures), "([^"]+\.h)"\)', headers[1])
+            suites = self.CONTRACTS[suffix][1]
+            expected_headers = [
+                *(("world", f"{name}.h") for name in (*units, *self.RUNTIME_TAGS_EXTRA_HEADERS)),
+                *(("fixtures", f"{name}_cases.h") for name in (*suites, *self.RUNTIME_TAGS_HELPERS)),
+            ]
+            self.assertCountEqual(declared, expected_headers)
+            for group, header in declared:
+                directory = self.WORLD if group == "world" else self.FIXTURES
+                self.assertTrue((self.ROOT / directory / header).is_file(), header)
         if suffix == "transition":
             headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
             self.assertIsNotNone(headers)
@@ -920,8 +944,12 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 self.assertTrue((self.ROOT / relative).is_file(), relative)
         if inherited:
             archive = self.target(self.read("egp-tools/xmake/native_world.lua"), "egp-world")
-            sources.extend(self.compiled_paths(archive))
-            expected.extend(f"{self.WORLD}{unit}.cpp" for unit in inherited)
+            archive_sources = self.compiled_paths(archive)
+            expected_archive = [f"{self.WORLD}{unit}.cpp" for unit in inherited]
+            if suffix == "runtime_tags":
+                self.assertEqual(archive_sources, expected_archive)
+            sources.extend(archive_sources)
+            expected.extend(expected_archive)
         self.assertCountEqual(sources, expected)
         if suffix in self.RUNTIME_POLICY_TARGETS:
             policy = 'path.join(world, "runtime_tag_policy.h")'
@@ -1021,13 +1049,13 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         stream = r"\(passed\s*\?\s*std::cout\s*:\s*std::cerr\)" if split_stream else r"std::cout"
         prefixes = re.findall(rf'{stream}\s*<<\s*"([^"]+)"\s*<<\s*name\s*<<\s*": "', driver)
         self.assertEqual(prefixes, [self.marker_prefix(suffix)])
-        if suffix == "record" or split_stream:
+        if suffix in {"record", "runtime_tags"} or split_stream:
             error_stream = "std::cerr" if split_stream else "std::cout"
             self.assertIn(f'{error_stream} << "{self.marker_prefix(suffix)}" << name << ": FAIL (unexpected exception)',
                           driver)
             self.assertRegex(driver, r'catch \(\.\.\.\)\s*\{[^}]+return false;')
         self.assertIn('passed ? "PASS" : "FAIL"', driver)
-        if suffix == "editor_input":
+        if suffix in {"editor_input", "runtime_tags"}:
             self.assertEqual(driver.count("const bool passed = run_cases();"), 1)
             self.assertEqual(driver.count("return passed;"), 1)
         actual = re.findall(r'\brun_suite\("([^"]+)",\s*::run_([a-z_]+)_cases\)', driver)
@@ -1268,19 +1296,49 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 with self.subTest(suite=suite, omitted=call), self.assertRaises(AssertionError):
                     self.assert_session_cooked_wrapper(suite, fixture.replace(call, "", 1))
 
-    def test_runtime_tags_requires_final_participant_marker_and_result(self):
+    def test_runtime_tags_requires_restored_results_and_rejects_reordering(self):
         driver = self.read(self.driver("runtime_tags"))
-        call = 'run_suite("restored_participant", ::run_restored_participant_cases)'
-        binding = f"const bool restored_participant_passed = {call};"
-        self.assertEqual(driver.count(binding), 1)
-        self.assertEqual(driver.count(" && restored_participant_passed"), 1)
-        for defect, changed in (
-            ("missing case", driver.replace(binding, "", 1)),
-            ("duplicate case", driver.replace(binding, f"{binding} {call};", 1)),
-            ("missing result", driver.replace(" && restored_participant_passed", "", 1)),
-        ):
-            with self.subTest(defect=defect), self.assertRaises(AssertionError):
-                self.assert_markers("runtime_tags", changed)
+        for result in ("return passed;", "return false;"):
+            self.assertEqual(driver.count(result), 1)
+            with self.subTest(forced_success=result), self.assertRaises(AssertionError):
+                self.assert_markers("runtime_tags", driver.replace(result, "return true;", 1))
+        previous = None
+        for suite in self.CONTRACTS["runtime_tags"][1][4:]:
+            call = f'run_suite("{suite}", ::run_{suite}_cases)'
+            binding = f"const bool {suite}_passed = {call};"
+            self.assertEqual(driver.count(binding), 1)
+            ignored, count = re.subn(rf"\s*&&\s*{suite}_passed\b", "", driver)
+            self.assertEqual(count, 1)
+            mutations = {
+                "omitted": driver.replace(binding, "", 1),
+                "duplicated": driver.replace(binding, f"{binding}\n{call};", 1),
+                "ignored result": ignored,
+            }
+            if previous is not None:
+                swapped = driver.replace(previous, "PREVIOUS_SUITE", 1).replace(binding, previous, 1)
+                mutations["swapped"] = swapped.replace("PREVIOUS_SUITE", binding, 1)
+            for defect, changed in mutations.items():
+                with self.subTest(suite=suite, defect=defect), self.assertRaises(AssertionError):
+                    self.assert_markers("runtime_tags", changed)
+            previous = binding
+
+    def test_runtime_tags_rejects_bad_restored_providers_and_helpers(self):
+        body = self.graph_target("runtime_tags")
+        entries = [f'path.join(world, "{unit}.cpp"),' for unit in self.RESTORED_TAG_UNITS]
+        for entry in entries:
+            self.assertEqual(body.count(entry), 1)
+            for replacement in ("", f"{entry}\n{entry}"):
+                with self.subTest(entry=entry, replacement=replacement), self.assertRaises(AssertionError):
+                    self.assert_sources("runtime_tags", body.replace(entry, replacement, 1))
+        for first, second in zip(entries[:-1], entries[1:], strict=True):
+            swapped = body.replace(first, "FIRST_PROVIDER", 1).replace(second, first, 1)
+            with self.subTest(swapped=(first, second)), self.assertRaises(AssertionError):
+                self.assert_sources("runtime_tags", swapped.replace("FIRST_PROVIDER", second, 1))
+        for suite in (*self.CONTRACTS["runtime_tags"][1][5:], *self.RUNTIME_TAGS_HELPERS):
+            entry = f'path.join(fixtures, "{suite}_cases.h")'
+            self.assertEqual(body.count(entry), 1)
+            with self.subTest(omitted=suite), self.assertRaises(AssertionError):
+                self.assert_sources("runtime_tags", body.replace(entry, "", 1))
 
     def test_scene_roles_rejects_archive_omission_and_bad_failure_stream(self):
         body = self.graph_target("scene_roles")
