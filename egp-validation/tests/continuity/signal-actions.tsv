@@ -1,0 +1,39 @@
+scenario_id	variant	seq	step_id	operation	actor	tick_rule	typed_payload	baseline_expectation	successor_expectation
+r0-successor.demo-wasm-signal-recovery	local-mission	1	start	Start	session	control:0	-	Ready starts one local expedition at Pad	Running once; tick 0; zero recovered; West Array active; drone phases 0 and 64
+r0-successor.demo-wasm-signal-recovery	local-mission	2	duplicate-start	Start	session	control:1	-	No mapped duplicate-start input	Reject or idempotent result; no additional world, clocks or actors
+r0-successor.demo-wasm-signal-recovery	local-mission	3	pad-too-early	Interact	rover	sim:1	-	E out of range leaves recovery unchanged	Zero recovered; West Array active; no collection
+r0-successor.demo-wasm-signal-recovery	local-mission	4	seed-view	SelectView	view	sim:2	mode=Overview	Field overview is a presentation control in the comparison	Overview binds the same committed snapshot; first two drone updates are observable
+r0-successor.demo-wasm-signal-recovery	local-mission	5	drive-west	Drive	rover	next-until:WestArray	target_x_m=-16;target_z_m=10;radius_m=2.5;max_ticks=600	Local drive approaches the marked ring	No teleport; end with zero axes inside West Array range
+r0-successor.demo-wasm-signal-recovery	local-mission	6	collect-west	Interact	rover	next	-	Collect West Array in range	Recovered flags 100; count 1; Survey Lab active
+r0-successor.demo-wasm-signal-recovery	local-mission	7	repeat-west	Interact	rover	next	-	Repeat away from active Survey Lab is refused	Count 1 and no additional collection
+r0-successor.demo-wasm-signal-recovery	local-mission	8	rover-view	SelectView	view	next	mode=Rover	Field view change does not change mission state	Capture matched rover view; view action introduces no mission or flight mutation
+r0-successor.demo-wasm-signal-recovery	local-mission	9	pause	Pause	session	control:after-rover-view	-	No mapped global pause input; the calibration modal is distinct	Paused with closed rig; retain committed tick and snapshot
+r0-successor.demo-wasm-signal-recovery	local-mission	10	paused-interact	Interact	rover	control:pause+1	-	No equivalent paused action	Ignored; no queued interaction; snapshot unchanged
+r0-successor.demo-wasm-signal-recovery	local-mission	11	resume	Resume	session	control:pause+4	-	No mapped global resume input	Three intervening control intervals show no tick, drone, rover, mission or run-time advance; resume once
+r0-successor.demo-wasm-signal-recovery	local-mission	12	resume-sample	Observe	trace	next	-	No equivalent pause/resume transition	Exactly one next step; no buffered interaction; flags 100
+r0-successor.demo-wasm-signal-recovery	local-mission	13	drive-north-early	Drive	rover	next-until:NorthMast	target_x_m=-12;target_z_m=-22;radius_m=2.5;max_ticks=600	Local drive can reach an inactive station	No teleport; end with zero axes inside North Mast range
+r0-successor.demo-wasm-signal-recovery	local-mission	14	north-too-early	Interact	rover	next	-	Inactive station cannot replace Survey Lab	Count 1; Survey Lab stays active
+r0-successor.demo-wasm-signal-recovery	local-mission	15	drive-lab	Drive	rover	next-until:SurveyLab	target_x_m=16;target_z_m=-5;radius_m=2.5;max_ticks=600	Local drive approaches Survey Lab	No teleport; end with zero axes inside Survey Lab range
+r0-successor.demo-wasm-signal-recovery	local-mission	16	open-lab	Interact	rover	next	-	Survey Lab opens the rig before collecting	Waiting; rig tick 0; count 1
+r0-successor.demo-wasm-signal-recovery	local-mission	17	modal-drive	Drive	rover	rig:1	axis_x=1;axis_z=0;duration_ticks=1	Rig suppresses the player drive command	No player-commanded displacement; rig advances
+r0-successor.demo-wasm-signal-recovery	local-mission	18	cancel-lab	CancelCalibration	rover	rig:2	-	Escape closes the local rig	Closed and uncalibrated; count 1
+r0-successor.demo-wasm-signal-recovery	local-mission	19	reopen-for-miss	Interact	rover	next	-	Opening resets the rig and gate	Waiting; fresh rig tick 0
+r0-successor.demo-wasm-signal-recovery	local-mission	20	miss-pulse	Pulse	rover	rig:30	-	C fires puck into predicted blocked gate window	InFlight followed by Missed within 120 rig ticks; no calibration or recovery
+r0-successor.demo-wasm-signal-recovery	local-mission	21	miss-observed	Observe	trace	first-within:Missed:120	-	Record blocked contact and false calibration	Capture gate/puck, outcome and unchanged count
+r0-successor.demo-wasm-signal-recovery	local-mission	22	cancel-after-miss	CancelCalibration	rover	next	-	Local modal can be closed and reset	Closed and uncalibrated
+r0-successor.demo-wasm-signal-recovery	local-mission	23	reopen-for-catch	Interact	rover	next	-	Opening resets the rig and gate	Waiting; fresh rig tick 0
+r0-successor.demo-wasm-signal-recovery	local-mission	24	catch-pulse	Pulse	rover	rig:80	-	C fires puck into predicted clear gate window	Receiver catches puck within 120 rig ticks; calibrated and modal closed
+r0-successor.demo-wasm-signal-recovery	local-mission	25	catch-observed	Observe	trace	first-within:CalibratedClosed:120	-	Record receiver contact and latch	Calibrated; count 1 until a new interact
+r0-successor.demo-wasm-signal-recovery	local-mission	26	collect-lab	Interact	rover	next	-	Collect Survey Lab after calibration	Flags 110; count 2; North Mast active
+r0-successor.demo-wasm-signal-recovery	local-mission	27	drive-north	Drive	rover	next-until:NorthMast	target_x_m=-12;target_z_m=-22;radius_m=2.5;max_ticks=600	Local drive approaches North Mast	No teleport; end with zero axes inside North Mast range
+r0-successor.demo-wasm-signal-recovery	local-mission	28	collect-north	Interact	rover	next	-	Collect North Mast in range	Flags 111; count 3; Pad active; completion false
+r0-successor.demo-wasm-signal-recovery	local-mission	29	drive-pad	Drive	rover	next-until:Pad	target_x_m=0;target_z_m=22;radius_m=2.5;max_ticks=600	Return to the landing pad	No teleport; end with zero axes inside Pad range; completion false
+r0-successor.demo-wasm-signal-recovery	local-mission	30	complete	Interact	rover	next	-	Pad interaction completes the mission	Complete once; zero commanded velocity; run time freezes
+r0-successor.demo-wasm-signal-recovery	local-mission	31	repeat-complete	Interact	rover	next	-	Completed mission ignores another interact	No extra collection or completion event
+r0-successor.demo-wasm-signal-recovery	local-mission	32	stop	Stop	session	control:after-repeat-complete	-	Exit detaches the local tick and releases rig resources	Stopped once; no late ticks, actions or outcomes; balance opening resource counts
+r0-successor.demo-wasm-signal-recovery	local-mission	33	repeat-stop	Stop	session	control:stop+1	-	No mapped repeated stop input	Idempotent; no second teardown; same resource counts
+r0-successor.demo-wasm-signal-recovery	stop-while-paused	1	start	Start	session	control:0	-	Ready starts one local expedition at Pad	Running once; initial resource counts recorded
+r0-successor.demo-wasm-signal-recovery	stop-while-paused	2	overview	SelectView	view	sim:2	mode=Overview	Field overview is a presentation control	Drone presentation is live; record phases and owned resources
+r0-successor.demo-wasm-signal-recovery	stop-while-paused	3	pause	Pause	session	control:after-overview	-	No mapped global pause input	Paused at committed boundary; capture tick and snapshot
+r0-successor.demo-wasm-signal-recovery	stop-while-paused	4	stop-paused	Stop	session	control:pause+4	-	Exit detaches tick and releases rig; no pause equivalent	No intervening tick; stop without resume; balanced resources and no late outcomes
+r0-successor.demo-wasm-signal-recovery	stop-while-paused	5	repeat-stop	Stop	session	control:stop-paused+1	-	No mapped repeated stop input	Idempotent stop; same counters
