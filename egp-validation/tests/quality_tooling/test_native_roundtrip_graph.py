@@ -3,16 +3,21 @@
 from pathlib import Path
 import re
 import unittest
+from unittest.mock import patch
 
 import test_native_world_graph as world_graph
 
 
-SUITES = "authoring_snapshot history_reopen physics_pose registry_identity"
+SUITES = (
+    "authoring_snapshot history_reopen physics_pose registry_identity "
+    "authoring_image authoring_image_conflict"
+)
+IMAGE_WRAPPERS = {"authoring_image": "run", "authoring_image_conflict": "roundtrip_conflicts"}
 DIRECT_UNITS = (
     "documents document_history field_migration document_migration scene_operations inspector "
     "physics_pose component_store type_registry checkpoint component_snapshot fixed_step read_frame system_graph"
 )
-SUPPORT_HEADERS = "transform component_state world_runtime lifecycle"
+SUPPORT_HEADERS = "transform component_state world_runtime lifecycle authoring_image"
 TARGET = "egp-world-roundtrip"
 
 
@@ -20,7 +25,7 @@ class NativeRoundtripGraphTests(unittest.TestCase):
     def setUp(self):
         self.graph = world_graph.NativeWorldGraphTests()
 
-    def test_driver_and_fixture_order(self):
+    def assert_driver_and_fixture_order(self):
         driver = world_graph.FIXTURES / "roundtrip.cpp"
         code = world_graph.cpp(driver)
         self.assertEqual(re.findall(world_graph.CPP_INCLUDE, code, re.M),
@@ -30,11 +35,60 @@ class NativeRoundtripGraphTests(unittest.TestCase):
         self.assertEqual(main.count("suite.run()"), 1)
         self.assertIn('catch (...)', main)
         self.assertIn('"native_world_roundtrip: "', main)
+        self.assertRegex(main, r'catch\s*\(\.\.\.\)\s*\{\s*result = "FAIL \(unexpected exception\)";')
+        for suite, helper in IMAGE_WRAPPERS.items():
+            fixture = world_graph.cpp(world_graph.FIXTURES / f"{suite}_cases.h")
+            wrapper = self.graph.function(fixture, f"run_{suite}_cases")
+            self.assertEqual(
+                wrapper.strip(),
+                f"return egp::native_world_test::{suite}_cases::{helper}();",
+            )
+            self.graph.function(fixture, helper)
 
-    def test_declared_sources_headers_and_archive(self):
+    def test_driver_and_fixture_order(self):
+        self.assert_driver_and_fixture_order()
+
+    def assert_rejects_fixture_mutation(self, path, original, replacement):
+        read = world_graph.cpp
+        self.assertEqual(read(path).count(original), 1)
+
+        def mutated(candidate):
+            source = read(candidate)
+            return source.replace(original, replacement, 1) if candidate == path else source
+
+        with patch.object(world_graph, "cpp", side_effect=mutated):
+            with self.assertRaises(AssertionError):
+                self.assert_driver_and_fixture_order()
+
+    def test_rejects_removed_duplicate_or_reordered_image_dispatch_and_ignored_failure(self):
+        driver = world_graph.FIXTURES / "roundtrip.cpp"
+        image = '{ "authoring_image", ::run_authoring_image_cases },'
+        conflict = '{ "authoring_image_conflict", ::run_authoring_image_conflict_cases },'
+        ordered = f"{image}\n\t{conflict}"
+        for original, replacement in (
+            (image, ""),
+            (conflict, ""),
+            (image, f"{image}\n\t{image}"),
+            (ordered, f"{conflict}\n\t{image}"),
+            ("all_passed = all_passed && passed;", "all_passed = true;"),
+        ):
+            with self.subTest(original=original, replacement=replacement):
+                self.assert_rejects_fixture_mutation(driver, original, replacement)
+
+    def test_rejects_bypassed_image_fixture_wrappers(self):
+        for suite, helper in IMAGE_WRAPPERS.items():
+            path = world_graph.FIXTURES / f"{suite}_cases.h"
+            with self.subTest(suite=suite, bypass="wrapper"):
+                self.assert_rejects_fixture_mutation(
+                    path, f"return egp::native_world_test::{suite}_cases::{helper}();", "return true;",
+                )
+            with self.subTest(suite=suite, bypass="case"):
+                body = self.graph.function(world_graph.cpp(path), helper)
+                self.assert_rejects_fixture_mutation(path, body, "\n\treturn true;\n")
+
+    def assert_declared_sources_headers_and_archive(self, body):
         fragment = world_graph.graph("roundtrip")
         self.assertTrue((world_graph.ROOT / fragment).is_file(), f"Missing fragment: {fragment}")
-        body = self.graph.targets("roundtrip", [TARGET])[TARGET]
         self.assertRegex(body, r'\bset_kind\("binary"\)')
         self.assertEqual(re.findall(r"\bset_default\s*\(\s*(\w+)\s*\)", body), ["false"])
         self.assertEqual(re.findall(r'\badd_deps\s*\(\s*"([^"]+)"\s*\)', body), ["egp-world"])
@@ -50,18 +104,43 @@ class NativeRoundtripGraphTests(unittest.TestCase):
         declared.extend(world_graph.FIXTURES / f"{name}_cases.h" for name in SUITES.split())
         declared.append(world_graph.FIXTURES / "document_migration_cases.h")
         declared.append(world_graph.WORLD / "runtime_tag_policy.h")
-        self.graph.entries(body, "add_files", source_paths)
-        self.graph.entries(body, "add_headerfiles", declared)
+        direct_paths = self.graph.entries(body, "add_files", source_paths)
+        declared_paths = self.graph.entries(body, "add_headerfiles", declared)
 
         base = self.graph.targets("", ["egp-world", "egp-world-headless"])["egp-world"]
         self.assertRegex(base, r'\bset_kind\("static"\)')
         archive = [world_graph.WORLD / name for name in ("world.cpp", "scheduler.cpp")]
-        self.graph.entries(base, "add_files", archive)
-        self.assertFalse(set(source_paths).intersection(archive))
-        headers = self.graph.headers(source_paths + archive)
-        self.assertEqual(headers, set(declared) | {unit.with_suffix(".h") for unit in archive})
-        for file in [*source_paths, *archive, *headers]:
+        archive_paths = self.graph.entries(base, "add_files", archive)
+        archive_headers = {unit.with_suffix(".h") for unit in archive_paths}
+        self.assertEqual(self.graph.headers(archive_paths), archive_headers)
+        self.assertFalse(set(direct_paths).intersection(archive_paths))
+        self.assertFalse(set(declared_paths).intersection(archive_headers))
+        self.assertEqual(len(direct_paths), 17)
+        self.assertEqual(len(declared_paths), 29)
+        units = direct_paths + archive_paths
+        self.assertEqual(len(units), 19)
+        headers = self.graph.headers(units)
+        self.assertEqual(len(headers), 31)
+        self.assertEqual(headers, set(declared_paths) | archive_headers)
+        for file in [*units, *headers]:
             self.assertNotRegex(file.as_posix(), r"(?i)(?:jolt|services?|provider)")
+
+    def test_declared_sources_headers_and_archive(self):
+        self.assert_declared_sources_headers_and_archive(self.graph.targets("roundtrip", [TARGET])[TARGET])
+
+    def test_rejects_dropped_image_header_declarations(self):
+        body = self.graph.targets("roundtrip", [TARGET])[TARGET]
+        for group, header in (
+            ("world", "authoring_image.h"),
+            ("fixtures", "authoring_image_cases.h"),
+            ("fixtures", "authoring_image_conflict_cases.h"),
+        ):
+            with self.subTest(header=header):
+                entry = f'path.join({group}, "{header}")'
+                mutated, count = re.subn(rf",\s*{re.escape(entry)}", "", body)
+                self.assertEqual(count, 1)
+                with self.assertRaisesRegex(AssertionError, re.escape(header)):
+                    self.assert_declared_sources_headers_and_archive(mutated)
 
     def test_root_include_follows_archive_when_activated(self):
         root = world_graph.lua(Path("xmake.lua"))

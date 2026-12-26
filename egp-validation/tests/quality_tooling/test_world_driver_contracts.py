@@ -311,6 +311,10 @@ class WorldDriverContractTests(unittest.TestCase):
             """,
             "physics_pose": "return egp::native_world_test::physics_pose_cases::check_publication();",
             "registry_identity": "return egp::native_world_test::registry_identity_cases::exercise();",
+            "authoring_image": "return egp::native_world_test::authoring_image_cases::run();",
+            "authoring_image_conflict": (
+                "return egp::native_world_test::authoring_image_conflict_cases::roundtrip_conflicts();"
+            ),
         }
         required = {
             "authoring_snapshot": (
@@ -334,14 +338,31 @@ class WorldDriverContractTests(unittest.TestCase):
                 "run_read_stage(scene, registry, clock, scheduler, Phase::Prepare, { reader })",
                 "dispatched == 1 && observed",
             ),
+            "authoring_image": (
+                "const auto reopened = decode_authoring(*image)",
+                "const auto encoded_again = encode_authoring(*reopened)",
+            ),
+            "authoring_image_conflict": (
+                "conflict_state(reopened->current())",
+                "conflict_state(second->current()) && conflict_state(reopened->current())",
+            ),
         }
-        self.assert_body(code, f"run_{suite}_cases", wrappers[suite])
+        wrapper = f"run_{suite}_cases"
+        self.assertEqual(
+            re.findall(rf"(?m)^inline bool ({wrapper})\(\)\s*\{{", code),
+            [wrapper],
+            f"{suite}: one exact wrapper declaration",
+        )
+        self.assert_body(code, wrapper, wrappers[suite])
         normalized = " " + " ".join(tokens(code)) + " "
         for statement in required[suite]:
             self.assertIn(" " + " ".join(tokens(statement)) + " ", normalized, f"{suite}: required assertion")
 
     def test_roundtrip_uses_the_actual_fixture_wrappers(self):
-        suites = ("authoring_snapshot", "history_reopen", "physics_pose", "registry_identity")
+        suites = (
+            "authoring_snapshot", "history_reopen", "physics_pose", "registry_identity",
+            "authoring_image", "authoring_image_conflict",
+        )
         self.assertEqual(SUITES["roundtrip"], suites, "roundtrip suite order")
         graph.NativeWorldGraphTests().driver(graph.FIXTURES / "roundtrip.cpp", " ".join(suites))
         for suite in suites:
@@ -355,12 +376,39 @@ class WorldDriverContractTests(unittest.TestCase):
             ("history_reopen", "!reopened->commit_bound_scene(1, *foreign)"),
             ("physics_pose", "!replace_physics_frame(world, 3, bindings, frame) && unchanged()"),
             ("registry_identity", "dispatched == 0 && unchanged()"),
+            ("authoring_image", "encode_authoring(*reopened)"),
+            ("authoring_image_conflict", "conflict_state(second->current())"),
         ):
             original = graph.source(graph.FIXTURES / f"{suite}_cases.h")
             self.assertIn(statement, original)
             with self.subTest(suite=suite):
                 with self.assertRaisesRegex(AssertionError, "required assertion"):
                     self.assert_roundtrip_header(suite, original.replace(statement, "true", 1))
+
+    def test_roundtrip_image_headers_and_order_are_mandatory(self):
+        driver = graph.source(graph.FIXTURES / "roundtrip.cpp")
+        self.assert_aggregate("roundtrip", driver)
+        image_suites = ("authoring_image", "authoring_image_conflict")
+        for suite in image_suites:
+            include = f'#include "{suite}_cases.h"'
+            self.assertEqual(driver.count(include), 1)
+            header = graph.source(graph.FIXTURES / f"{suite}_cases.h")
+            signature = f"run_{suite}_cases()"
+            with self.subTest(suite=suite):
+                with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
+                    self.assert_aggregate("roundtrip", driver.replace(include, "", 1))
+                for replacement in ("inline int", "static bool"):
+                    with self.assertRaisesRegex(AssertionError, "one exact wrapper declaration"):
+                        self.assert_roundtrip_header(
+                            suite, header.replace(f"inline bool {signature}", f"{replacement} {signature}", 1)
+                        )
+
+        first, second = (f'{{ "{suite}", ::run_{suite}_cases }},' for suite in image_suites)
+        self.assertLess(driver.index(first), driver.index(second))
+        reordered = driver.replace(first, "FIRST_SUITE", 1).replace(second, first, 1)
+        reordered = reordered.replace("FIRST_SUITE", second, 1)
+        with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+            self.assert_aggregate("roundtrip", reordered)
 
     def test_references_publication_requires_both_nested_results(self):
         self.assert_aggregate("references", graph.source(graph.FIXTURES / "references.cpp"))
@@ -539,6 +587,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("component_switches", 'const bool switch_store_passed = run_suite("switch_store", ::run_switch_store_cases);'),
             ("authoring_storage", 'const bool storage_workload_passed = run_suite("storage_workload", ::run_storage_workload_cases);'),
             ("roundtrip", '{ "registry_identity", ::run_registry_identity_cases },'),
+            ("roundtrip", '{ "authoring_image", ::run_authoring_image_cases },'),
+            ("roundtrip", '{ "authoring_image_conflict", ::run_authoring_image_conflict_cases },'),
             ("tags", '{ "tag_delta", ::run_tag_delta_cases },'),
             ("runtime_tags", 'const bool runtime_tag_retirement_passed = run_suite("runtime_tag_retirement", ::run_runtime_tag_retirement_cases);'),
             ("authoring_edits", 'const bool prefab_inspector_passed = run_suite("prefab_inspector", ::run_prefab_inspector_cases);'),
@@ -588,6 +638,7 @@ class WorldDriverContractTests(unittest.TestCase):
             ("authoring_storage", "storage_workload_passed && document_migration_passed", "document_migration_passed"),
             ("authoring_storage", "return false;", "return true;"),
             ("roundtrip", "all_passed = all_passed && passed;", "all_passed = passed;"),
+            ("roundtrip", "passed = suite.run();", "passed = all_passed && suite.run();"),
             ("roundtrip", 'result = "FAIL (unexpected exception)";', 'result = "PASS";'),
             ("tags", "all_passed = all_passed && passed;", "all_passed = passed;"),
             ("tags", 'result = "FAIL (unexpected exception)";', 'result = "PASS";'),

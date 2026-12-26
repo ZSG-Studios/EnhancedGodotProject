@@ -2,6 +2,8 @@
 #include "history_reopen_cases.h"
 #include "physics_pose_cases.h"
 #include "registry_identity_cases.h"
+#include "authoring_image_cases.h"
+#include "authoring_image_conflict_cases.h"
 
 #include <iostream>
 
@@ -17,6 +19,8 @@ constexpr Suite suites[] = {
 	{ "history_reopen", ::run_history_reopen_cases },
 	{ "physics_pose", ::run_physics_pose_cases },
 	{ "registry_identity", ::run_registry_identity_cases },
+	{ "authoring_image", ::run_authoring_image_cases },
+	{ "authoring_image_conflict", ::run_authoring_image_conflict_cases },
 };
 
 } // namespace

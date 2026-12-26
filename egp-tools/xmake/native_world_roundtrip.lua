@@ -52,11 +52,14 @@ target("egp-world-roundtrip")
         path.join(world, "system_graph.h"),
         path.join(world, "world_runtime.h"),
         path.join(world, "lifecycle.h"),
+        path.join(world, "authoring_image.h"),
         path.join(fixtures, "authoring_snapshot_cases.h"),
         path.join(fixtures, "history_reopen_cases.h"),
         path.join(fixtures, "document_migration_cases.h"),
         path.join(fixtures, "physics_pose_cases.h"),
-        path.join(fixtures, "registry_identity_cases.h"))
+        path.join(fixtures, "registry_identity_cases.h"),
+        path.join(fixtures, "authoring_image_cases.h"),
+        path.join(fixtures, "authoring_image_conflict_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

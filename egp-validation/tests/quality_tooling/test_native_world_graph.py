@@ -74,7 +74,7 @@ LATER = (
     ("roundtrip", "roundtrip",
      "documents document_history field_migration document_migration scene_operations inspector physics_pose "
      "component_store type_registry checkpoint component_snapshot fixed_step read_frame system_graph",
-     "authoring_snapshot history_reopen physics_pose registry_identity"),
+     "authoring_snapshot history_reopen physics_pose registry_identity authoring_image authoring_image_conflict"),
     ("tags", "tags", "type_registry component_store component_snapshot checkpoint state_delta change_stream change_set query",
      "tag_snapshot tag_lifetime tag_checkpoint tag_delta"),
     ("prefab", "prefab", "documents document_history inspector prefab_edits",
@@ -112,7 +112,9 @@ EXTRA_HEADERS = {
     "roundtrip": (
         WORLD / "transform.h", WORLD / "component_state.h", WORLD / "world_runtime.h", WORLD / "lifecycle.h",
         FIXTURES / "authoring_snapshot_cases.h", FIXTURES / "history_reopen_cases.h",
+        WORLD / "authoring_image.h",
         FIXTURES / "physics_pose_cases.h", FIXTURES / "registry_identity_cases.h",
+        FIXTURES / "authoring_image_cases.h", FIXTURES / "authoring_image_conflict_cases.h",
         FIXTURES / "document_migration_cases.h",
     ),
     "tags": (

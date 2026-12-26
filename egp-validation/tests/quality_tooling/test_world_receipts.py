@@ -441,6 +441,11 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     }
     TABLE_DRIVERS = {"continuity", "transition", "roundtrip", "tags"}
     RUNTIME_POLICY_TARGETS = {"runtime", "dedicated", "dedicated_lifecycle", "runtime_tags"}
+    ROUNDTRIP_IMAGE_HEADERS = (
+        ("world", "authoring_image.h"),
+        ("fixtures", "authoring_image_cases.h"),
+        ("fixtures", "authoring_image_conflict_cases.h"),
+    )
     REFERENCES_HEADERS = (
         ('world', "authoring_publication.h"),
         ('fixtures', "authoring_ancestry_cases.h"),
@@ -539,7 +544,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "type_registry", "checkpoint", "component_snapshot", "fixed_step",
                 "read_frame", "system_graph",
             ),
-            ("authoring_snapshot", "history_reopen", "physics_pose", "registry_identity"),
+            (
+                "authoring_snapshot", "history_reopen", "physics_pose", "registry_identity",
+                "authoring_image", "authoring_image_conflict",
+            ),
             ("world", "scheduler"),
         ),
 
@@ -651,9 +659,11 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             expected.append(f"{self.FIXTURES}storage_workloads.cpp")
         if suffix == "references":
             self.assertCountEqual(sources, expected)
+        if suffix in {"references", "roundtrip"}:
+            required_headers = self.REFERENCES_HEADERS if suffix == "references" else self.ROUNDTRIP_IMAGE_HEADERS
             headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
             self.assertIsNotNone(headers)
-            for group, header in self.REFERENCES_HEADERS:
+            for group, header in required_headers:
                 self.assertEqual(headers[1].count(f'path.join({group}, "{header}")'), 1)
                 directory = self.WORLD if group == "world" else self.FIXTURES
                 self.assertTrue((self.ROOT / directory / header).is_file(), header)
@@ -993,6 +1003,33 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                     wrappers = re.findall(r"(?m)^inline bool (run_[a-z_]+_cases)\(\)\s*\{", fixture)
                     self.assertEqual(wrappers, [f"run_{suite}_cases"])
 
+
+    def test_roundtrip_requires_both_image_suites_and_headers(self):
+        driver = self.read(self.driver("roundtrip"))
+        rows = (
+            '{ "authoring_image", ::run_authoring_image_cases },',
+            '{ "authoring_image_conflict", ::run_authoring_image_conflict_cases },',
+        )
+        stale_driver = driver
+        for row in rows:
+            self.assertEqual(driver.count(row), 1)
+            stale_driver = stale_driver.replace(row, "", 1)
+            label = row.split('"')[1]
+            for replacement in ("", row.replace(f'"{label}"', '"unreviewed_label"')):
+                with self.subTest(label=label, replacement=replacement), self.assertRaises(AssertionError):
+                    self.assert_markers("roundtrip", driver.replace(row, replacement, 1))
+        with self.assertRaises(AssertionError):
+            self.assert_markers("roundtrip", stale_driver)
+        reordered = driver.replace(rows[0], "FIRST_IMAGE_SUITE", 1).replace(rows[1], rows[0], 1)
+        with self.assertRaises(AssertionError):
+            self.assert_markers("roundtrip", reordered.replace("FIRST_IMAGE_SUITE", rows[1], 1))
+
+        body = self.graph_target("roundtrip")
+        for group, header in self.ROUNDTRIP_IMAGE_HEADERS:
+            entry = f'path.join({group}, "{header}")'
+            self.assertEqual(body.count(entry), 1)
+            with self.subTest(header=header), self.assertRaises(AssertionError):
+                self.assert_sources("roundtrip", body.replace(entry, "", 1))
 
     def test_roundtrip_rejects_duplicate_dispatch_or_success_on_failure(self):
         driver = self.read(f"{self.FIXTURES}roundtrip.cpp")
