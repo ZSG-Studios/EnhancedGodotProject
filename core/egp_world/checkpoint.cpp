@@ -37,16 +37,29 @@ bool valid_values(const ComponentSnapshot &columns) {
 CheckpointScene::CheckpointScene(TypeRegistry &types, std::uint32_t limit) :
 		registry(types), generation_limit(limit), active(std::make_unique<State>(types, limit)) {}
 
+bool CheckpointScene::configure_tags(const std::vector<TagId> &ids, std::size_t capacity) {
+	if (active->tags) {
+		return false;
+	}
+	active->tags = TagState::create(active->world, registry, ids, capacity);
+	return active->tags != nullptr;
+}
+
 std::optional<WorldCheckpoint> CheckpointScene::capture(std::uint64_t completed_tick) const {
 	auto columns = active->components.capture();
 	if (!active->world.epoch() || !columns || !valid_values(*columns)) {
 		return std::nullopt;
 	}
-	return WorldCheckpoint{ completed_tick, active->world.snapshot(), std::move(*columns), active->world.retired_ids() };
+	WorldCheckpoint result{ completed_tick, active->world.snapshot(), std::move(*columns), active->world.retired_ids() };
+	if (active->tags) {
+		result.tags = active->tags->capture();
+	}
+	return result;
 }
 
 bool CheckpointScene::restore(const WorldCheckpoint &saved, std::uint64_t expected_tick) {
-	if (saved.tick != expected_tick || !registry.frozen() || !valid_values(saved.components)) {
+	if (saved.tick != expected_tick || !registry.frozen() ||
+			saved.tags.has_value() != static_cast<bool>(active->tags) || !valid_values(saved.components)) {
 		return false;
 	}
 
@@ -57,7 +70,17 @@ bool CheckpointScene::restore(const WorldCheckpoint &saved, std::uint64_t expect
 			!replacement->components.restore(saved.components)) {
 		return false;
 	}
+	if (active->tags) {
+		replacement->tags = active->tags->stage(replacement->world, saved.tags);
+		if (!replacement->tags) {
+			return false;
+		}
+	}
 	replacement->tick = saved.tick;
+
+	// All fallible work is complete. Retire the old view at the barrier
+	// while its World still exists, then publish the entire replacement.
+	active->tags.reset();
 	active.swap(replacement);
 	return true;
 }
@@ -74,7 +97,8 @@ std::optional<WorldCheckpoint> capture_runtime_checkpoint(const WorldRuntime &ru
 
 	// WorldRuntime owns a plain store. Read its live rows in the same schema
 	// order as ComponentState::capture without constructing another live store.
-	WorldCheckpoint result{ clock->completed(), world->snapshot(), {}, world->retired_ids() };
+	// This runtime has no tag provider. Preserve the unconfigured state.
+	WorldCheckpoint result{ clock->completed(), world->snapshot(), {}, world->retired_ids(), std::nullopt };
 	for (const auto &type : registry->view()) {
 		const auto rows = store->snapshot(type.id);
 		if (rows.empty()) {

@@ -1,7 +1,9 @@
 #pragma once
 
 #include "component_snapshot.h"
+#include "tag_snapshot.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -17,6 +19,8 @@ struct WorldCheckpoint {
 	ComponentSnapshot components;
 	// Reserved stable IDs only. Cell ownership and reload tickets are separate.
 	std::vector<StableId> retired_ids{};
+	// Absent only for scenes without a tag declaration policy.
+	std::optional<TagSnapshot> tags{};
 
 	bool operator==(const WorldCheckpoint &) const = default;
 };
@@ -34,6 +38,11 @@ public:
 	World &world() { return active->world; }
 	ComponentStore &components() { return active->components.store(); }
 
+	// One successful configuration per scene. Restore uses this same policy.
+	[[nodiscard]] bool configure_tags(const std::vector<TagId> &ids, std::size_t capacity);
+	SparseTags *tags() { return active->tags ? &active->tags->store() : nullptr; }
+	const SparseTags *tags() const { return active->tags ? &active->tags->store() : nullptr; }
+
 	// The caller supplies the committed tick, including zero for initial state.
 	std::optional<WorldCheckpoint> capture(std::uint64_t completed_tick) const;
 	[[nodiscard]] bool restore(const WorldCheckpoint &saved, std::uint64_t expected_tick);
@@ -44,6 +53,7 @@ private:
 	struct State {
 		World world;
 		ComponentState components;
+		std::unique_ptr<TagState> tags; // Release the declaration before its World.
 		std::optional<std::uint64_t> tick;
 
 		State(TypeRegistry &types, std::uint32_t limit) :
