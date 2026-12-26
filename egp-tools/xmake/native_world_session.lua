@@ -57,7 +57,17 @@ target("egp-world-session")
         path.join(world, "standalone.h"),
         path.join(world, "tick_schedule.h"),
         path.join(world, "play_session.h"),
-        path.join(root, "egp-validation/tests/native_world/standalone_physics_cases.h"))
+        path.join(root, "egp-validation/tests/native_world/standalone_physics_cases.h"),
+        path.join(world, "cooked_scene.h"),
+        path.join(world, "authoring_image.h"),
+        path.join(world, "authoring_record.h"),
+        path.join(world, "document_migration.h"),
+        path.join(root, "egp-validation/tests/native_world/authoring_image_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/authoring_snapshot_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/cooked_scene_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/cooked_start_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/document_migration_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/scene_role_record_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

@@ -38,7 +38,7 @@ ACTIVE = (
     ("runtime", "runtime", RUNTIME_START + " checkpoint" + RUNTIME_END,
      "runtime history component_snapshot presentation live_participant"),
     ("session", "session", RUNTIME + " checkpoint standalone tick_schedule play_session",
-     "standalone tick checkpoint frame play standalone_physics"),
+     "standalone tick checkpoint frame play standalone_physics cooked_scene cooked_start"),
     ("dedicated", "dedicated_main",
      "standalone documents world_runtime world scheduler fixed_step lifecycle system_graph type_registry component_store",
      ""),
@@ -119,7 +119,14 @@ PARTICIPANT_TARGETS = {
     "observers", "runtime", "runtime_tags", "session", "transition",
 }
 EXTRA_HEADERS = {
-    "session": (FIXTURES / "standalone_physics_cases.h",),
+    "session": (
+        FIXTURES / "standalone_physics_cases.h",
+        WORLD / "cooked_scene.h", WORLD / "authoring_image.h", WORLD / "authoring_record.h",
+        WORLD / "document_migration.h", FIXTURES / "authoring_image_cases.h",
+        FIXTURES / "authoring_snapshot_cases.h", FIXTURES / "cooked_scene_cases.h",
+        FIXTURES / "cooked_start_cases.h", FIXTURES / "document_migration_cases.h",
+        FIXTURES / "scene_role_record_cases.h",
+    ),
     "runtime": (FIXTURES / "live_participant_cases.h",),
     "transition": (FIXTURES / "restored_transfer_cases.h", FIXTURES / "cell_cases.h",
                    FIXTURES / "cell_recovery_cases.h"),
@@ -191,6 +198,11 @@ EXTRA_HEADERS = {
                     FIXTURES / "scene_role_observation.h", FIXTURES / "scene_role_membership_cases.h"),
 }
 TRANSITIVE_HEADERS = {
+    "session": {
+        WORLD / "component_state.h", WORLD / "field_migration.h", WORLD / "scene_operations.h",
+        FIXTURES / "checkpoint_cases.h", FIXTURES / "frame_cases.h", FIXTURES / "play_cases.h",
+        FIXTURES / "standalone_cases.h", FIXTURES / "tick_cases.h",
+    },
     "editor_input": {
         WORLD / "authoring_image.h", WORLD / "authoring_record.h", WORLD / "scene_operations.h",
         FIXTURES / "authoring_image_cases.h", FIXTURES / "authoring_image_conflict_cases.h",
@@ -416,7 +428,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             local = re.findall(CPP_INCLUDE, code, re.M)
             expected_headers = [f"{name}_cases.h" for name in suites.split()]
             if path.stem in {"authoring_discard", "authoring_record", "editor_input",
-                             "mutations", "scene_roles", "transition"}:
+                             "mutations", "scene_roles", "session", "transition"}:
                 self.assertEqual(local, expected_headers, "incorrect ordered driver headers")
             else:
                 self.assertCountEqual([name for name in local if name.endswith("_cases.h")], expected_headers)
@@ -477,6 +489,10 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.assertEqual(len(re.findall(r"\badd_includedirs\s*\(", lua(graph(suffix)))), len(includes))
         if suffix == "scene_roles":
             self.assertEqual(declared_files, declared, "incorrect scene roles header order")
+        if suffix == "session":
+            appended = list(EXTRA_HEADERS[suffix])
+            self.assertEqual(declared_files[-len(appended):], appended, "incorrect Session fixture header order")
+        if suffix in {"scene_roles", "session"}:
             includes = re.findall(r"(?m)^\s*add_includedirs\((.*)\)\s*$", body)
             self.assertEqual(includes, ["engine"], "expected only the engine include root")
             self.assertEqual(len(re.findall(r"\badd_includedirs\s*\(", lua(graph(suffix)))), len(includes))

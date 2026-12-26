@@ -556,7 +556,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 (),
             )
             for suffix, suites in (
-                ("session", ("standalone", "tick", "checkpoint", "frame", "play", "standalone_physics")),
+                ("session", (
+                    "standalone", "tick", "checkpoint", "frame", "play", "standalone_physics",
+                    "cooked_scene", "cooked_start",
+                )),
                 ("continuity", ("survival", "level", "restore_clock", "hierarchy", "viewport")),
                 ("transition", ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery")),
             )
@@ -985,16 +988,57 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             with self.subTest(old=old, replacement=replacement), self.assertRaises(AssertionError):
                 self.assert_restored_participant_debt(fixture.replace(old, replacement, 1))
 
-    def test_session_and_record_require_their_new_final_cases(self):
-        for target, suite in (("session", "standalone_physics"), ("record", "scene_export")):
+    def test_session_and_record_require_their_new_cases(self):
+        for target, suite in (
+            ("session", "standalone_physics"),
+            ("session", "cooked_scene"),
+            ("session", "cooked_start"),
+            ("record", "scene_export"),
+        ):
             driver = self.read(self.driver(target))
             call = f'run_suite("{suite}", ::run_{suite}_cases)'
             binding = f"const bool {suite}_passed = {call};"
-            operand = f" && {suite}_passed"
+            operands = re.findall(rf"\s+&&\s+{suite}_passed\b", driver)
+            self.assertEqual(len(operands), 1)
+            operand = operands[0]
             for old, replacement in ((binding, ""), (binding, f"{binding} {call};"), (operand, "")):
                 self.assertEqual(driver.count(old), 1)
                 with self.subTest(target=target, replacement=replacement), self.assertRaises(AssertionError):
                     self.assert_markers(target, driver.replace(old, replacement, 1))
+
+    def assert_session_cooked_wrapper(self, suite, fixture):
+        wrappers = re.findall(
+            rf"(?ms)^inline bool run_{suite}_cases\(\)\s*\{{(.*?)^\}}",
+            fixture,
+        )
+        self.assertEqual(len(wrappers), 1)
+        body = wrappers[0].strip()
+        namespace = f"egp::native_world_test::{suite}_cases"
+        if suite == "cooked_scene":
+            self.assertEqual(body, f"return {namespace}::run();")
+            return
+
+        checks = re.findall(r'if \(!([a-z_]+)\(\)\) \{[^{}]*\breturn false;\s*\}', body)
+        self.assertEqual(checks, [
+            "check_independent_sessions", "check_destroyed_role", "check_failure_visibility",
+        ])
+        self.assertEqual(re.findall(r"\breturn (true|false);", body), ["false", "false", "false", "true"])
+        self.assertTrue(body.startswith(f"using namespace {namespace};"))
+        self.assertTrue(body.endswith("return true;"))
+
+    def test_session_cooked_wrappers_reject_omitted_fixture_checks(self):
+        for suite, calls in (
+            ("cooked_scene", ("return egp::native_world_test::cooked_scene_cases::run();",)),
+            ("cooked_start", (
+                "!check_independent_sessions()", "!check_destroyed_role()", "!check_failure_visibility()",
+            )),
+        ):
+            fixture = self.read(f"{self.FIXTURES}{suite}_cases.h")
+            self.assert_session_cooked_wrapper(suite, fixture)
+            for call in calls:
+                self.assertEqual(fixture.count(call), 1)
+                with self.subTest(suite=suite, omitted=call), self.assertRaises(AssertionError):
+                    self.assert_session_cooked_wrapper(suite, fixture.replace(call, "", 1))
 
     def test_runtime_tags_requires_final_participant_marker_and_result(self):
         driver = self.read(self.driver("runtime_tags"))

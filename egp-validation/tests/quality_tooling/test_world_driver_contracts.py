@@ -19,6 +19,10 @@ SUITES["editor_input"] = (
 )
 TRANSITION_SUITES = ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery")
 SUITES["transition"] = TRANSITION_SUITES
+SESSION_SUITES = (
+    "standalone", "tick", "checkpoint", "frame", "play", "standalone_physics", "cooked_scene", "cooked_start",
+)
+SUITES["session"] = SESSION_SUITES
 # Verify both new drivers before their graphs are integrated.
 SUITES["mutations"] = ("structural", "timer", "change_stream", "scene_operation", "scene_role_deletion")
 SUITES["observers"] = ("read_frame", "component_validation", "change_stream")
@@ -289,8 +293,7 @@ class WorldDriverContractTests(unittest.TestCase):
 
     def test_session_physics_and_record_scene_export_are_required_in_order(self):
         for driver, suites, required in (
-            ("session", ("standalone", "tick", "checkpoint", "frame", "play", "standalone_physics"),
-             "standalone_physics"),
+            ("session", SESSION_SUITES, "standalone_physics"),
             ("authoring_record", RECORD_SUITES, "scene_export"),
         ):
             with self.subTest(driver=driver):
@@ -308,6 +311,39 @@ class WorldDriverContractTests(unittest.TestCase):
                 self.assertNotEqual(code, after)
                 with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
                     self.assert_aggregate(driver, after)
+
+    def test_session_requires_both_cooked_cases_after_standalone_physics(self):
+        code = graph.source(graph.FIXTURES / "session.cpp")
+        self.assert_aggregate("session", code)
+        self.assertEqual(re.findall(graph.CPP_INCLUDE, code, re.M), [f"{suite}_cases.h" for suite in SESSION_SUITES])
+        for previous, suite in (("standalone_physics", "cooked_scene"), ("cooked_scene", "cooked_start")):
+            with self.subTest(suite=suite):
+                header = f"{suite}_cases.h"
+                fixture = graph.cpp(graph.FIXTURES / header)
+                wrapper = f"run_{suite}_cases"
+                declaration = rf"(?m)^inline bool {wrapper}\(\)\s*\{{"
+                self.assertEqual(len(re.findall(declaration, fixture)), 1)
+                include = f'#include "{header}"'
+                self.assertEqual(code.count(include), 1)
+                with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
+                    self.assert_aggregate("session", code.replace(include, "", 1))
+
+                first = f'run_suite("{previous}", ::run_{previous}_cases)'
+                second = f'run_suite("{suite}", ::{wrapper})'
+                self.assertEqual(code.count(first), 1)
+                self.assertEqual(code.count(second), 1)
+                swapped = code.replace(first, "PREVIOUS_SUITE", 1).replace(second, first, 1)
+                with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                    self.assert_aggregate("session", swapped.replace("PREVIOUS_SUITE", second, 1))
+
+                short_circuited = code.replace(second, f"{previous}_passed && {second}", 1)
+                with self.assertRaisesRegex(AssertionError, "main control flow"):
+                    self.assert_aggregate("session", short_circuited)
+
+                ignored, count = re.subn(rf"&&\s+{suite}_passed\b", "", code)
+                self.assertEqual(count, 1)
+                with self.assertRaisesRegex(AssertionError, "main control flow"):
+                    self.assert_aggregate("session", ignored)
 
     def test_runtime_participant_suites_are_last_and_required(self):
         for driver, previous, participant in (
@@ -997,6 +1033,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("authoring_record", 'const bool authoring_json_writer_passed = run_suite("authoring_json_writer", ::run_authoring_json_writer_cases);'),
             ("authoring_record", 'const bool scene_export_passed = run_suite("scene_export", ::run_scene_export_cases);'),
             ("session", 'const bool standalone_physics_passed = run_suite("standalone_physics", ::run_standalone_physics_cases);'),
+            ("session", 'const bool cooked_scene_passed = run_suite("cooked_scene", ::run_cooked_scene_cases);'),
+            ("session", 'const bool cooked_start_passed = run_suite("cooked_start", ::run_cooked_start_cases);'),
             ("prefab", 'const bool definition_passed = run_suite("prefab_definition", ::run_prefab_definition_cases);'),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")
