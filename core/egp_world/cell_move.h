@@ -37,7 +37,8 @@ struct CellMoveTicket {
 	bool operator==(const CellMoveTicket &) const = default;
 };
 
-// One resident predecessor and at most one committed move. The coordinator
+// Ordinary preparation admits one move. Only the owning save slot can
+// extend that result once, retaining both outcomes. The coordinator
 // serializes all access at completed ticks. Registry and clock outlive this
 // owner. An Image is an in-memory publication, never a durability guarantee.
 class CellMovePublication {
@@ -71,6 +72,10 @@ public:
 
 private:
 	friend class CellSaveProposal;
+	friend class CellMoveSave;
+
+	[[nodiscard]] std::optional<CellMoveTicket> prepare_successor(const CellMoveRequest &request, bool destination_ready);
+	[[nodiscard]] std::optional<CellMoveTicket> stage(const CellMoveRequest &request, bool destination_ready);
 
 	// Never expose a prepared Image to recover() before publication.
 	[[nodiscard]] Image staged_for_save(CellMoveTicket ticket, const CellSaveIdentity &writer,

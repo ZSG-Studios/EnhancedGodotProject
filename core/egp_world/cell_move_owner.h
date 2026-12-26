@@ -11,7 +11,7 @@ namespace egp {
 
 // One serialized coordinator per save and logical epoch. Keep this slot, its
 // frozen registry and clock alive across transient publisher loss. One fixed
-// writer term and at most one committed move. No durable or global selection.
+// writer term and an optional second move. No durable or global selection.
 class CellMoveSave {
 public:
 	using Image = CellMovePublication::Image;
@@ -74,6 +74,16 @@ public:
 		}
 		// The publisher checks parent generation, tail and both draft revisions.
 		return live->prepare(request, destination_ready);
+	}
+
+	// Opt in to one further move from the exact selected first result.
+	// Look up retries with receipt() first. Neither outcome is evicted.
+	[[nodiscard]] std::optional<CellMoveTicket> prepare_successor(
+			const Image &expected_selected, const CellMoveRequest &next, bool destination_ready) {
+		if (next.identity != scope || !current() || !same_image(expected_selected, selected)) {
+			return {};
+		}
+		return live->prepare_successor(next, destination_ready);
 	}
 
 	[[nodiscard]] bool cancel(CellMoveTicket ticket, const CellSaveIdentity &writer) {

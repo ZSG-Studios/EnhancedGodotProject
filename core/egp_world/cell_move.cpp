@@ -14,7 +14,7 @@ bool CellMoveRequest::operator==(const CellMoveRequest &other) const {
 			source == other.source && destination == other.destination;
 }
 
-// A move changes placement only. Both generations reference the same immutable
+// A move changes placement only. All generations reference the same immutable
 // runtime payload, including live poses, switches and sparse membership.
 struct CellMovePublication::Generation {
 	CellSaveIdentity identity;
@@ -24,16 +24,33 @@ struct CellMovePublication::Generation {
 	std::shared_ptr<const WorldCheckpoint> checkpoint;
 	std::vector<documents::Cell> active_cells;
 	std::vector<TypeDescriptor> types;
-	Image predecessor;
+	// Pin only the original image for inspect_parent(), never a chain.
+	Image original_pin;
 	std::optional<CellMoveRequest> move;
+
+	struct RetainedMove {
+		CellMoveRequest request;
+		CellMoveReceipt receipt;
+	};
+	std::optional<RetainedMove> prior;
+
+	// Only generations produced by a move have an outcome.
+	CellMoveReceipt outcome() const {
+		return { move->operation, number, tail, checkpoint->tick };
+	}
 };
 
 struct CellMovePublication::Pending {
 	CellMoveTicket ticket;
+	Image parent;
 	Image successor;
 	std::unique_ptr<CellLifecycle> cells;
 	std::size_t event_count;
 	std::uint64_t tag_revision;
+
+	bool based_on(const Image &image) const noexcept {
+		return parent == image && !parent.owner_before(image) && !image.owner_before(parent);
+	}
 };
 
 CellMovePublication::CellMovePublication(TypeRegistry &registry, const FixedStep &timer, Image image) :
@@ -64,7 +81,7 @@ std::unique_ptr<CellMovePublication> CellMovePublication::create(TypeRegistry &r
 	const auto types = registry.view();
 	auto image = std::make_shared<const Generation>(Generation{ identity, generation, tail, draft,
 			std::make_shared<const WorldCheckpoint>(checkpoint), { cells.begin(), cells.end() },
-			{ types.begin(), types.end() }, {}, {} });
+			{ types.begin(), types.end() }, {}, {}, {} });
 	return recover(registry, clock, identity, std::move(image), std::move(policy));
 }
 
@@ -103,24 +120,42 @@ CellMovePublication::Image CellMovePublication::staged_for_save(CellMoveTicket t
 	const auto &image = *pending->successor;
 	const World &current_world = resident->world;
 	const auto *current_tags = scene.tags();
-	if (image.predecessor != active || image.move != request || ticket.epoch != current_world.epoch() ||
+	if (!pending->based_on(active) || image.move != request || ticket.epoch != current_world.epoch() ||
 			pending->event_count != current_world.events().size() ||
 			pending->tag_revision != (current_tags ? current_tags->revision() : 0) || !unchanged()) {
 		return {};
 	}
-	prospective = { image.move->operation, image.number, image.tail, image.checkpoint->tick };
+	prospective = image.outcome();
 	return pending->successor;
 }
 
 std::optional<CellMoveReceipt> CellMovePublication::receipt(const CellMoveRequest &request) const {
-	if (!active->move || *active->move != request) {
-		return {};
+	if (active->move == request) {
+		return active->outcome();
 	}
-	return CellMoveReceipt{ request.operation, active->number, active->tail, active->checkpoint->tick };
+	if (active->prior && active->prior->request == request) {
+		return active->prior->receipt;
+	}
+	return {};
 }
 
 std::optional<CellMoveTicket> CellMovePublication::prepare(const CellMoveRequest &request, bool destination_ready) {
-	if (!destination_ready || active->move || request.identity != active->identity || !request.operation ||
+	if (active->move) {
+		return {};
+	}
+	return stage(request, destination_ready);
+}
+
+std::optional<CellMoveTicket> CellMovePublication::prepare_successor(const CellMoveRequest &request, bool destination_ready) {
+	// A changed body can miss receipt lookup but cannot reuse the first ID.
+	if (!active->move || active->prior || request.operation == active->move->operation) {
+		return {};
+	}
+	return stage(request, destination_ready);
+}
+
+std::optional<CellMoveTicket> CellMovePublication::stage(const CellMoveRequest &request, bool destination_ready) {
+	if (!destination_ready || request.identity != active->identity || !request.operation ||
 			request.parent != active->number || request.tail != active->tail ||
 			request.draft_revision != draft().revision() || request.entry_revision != draft().scene().entry.revision ||
 			!request.owner || draft().id(request.root) != request.owner || !draft().member(request.owner) ||
@@ -128,7 +163,8 @@ std::optional<CellMoveTicket> CellMovePublication::prepare(const CellMoveRequest
 		return {};
 	}
 	if (pending) {
-		if (pending->successor->move == request && pending->event_count == world().events().size() &&
+		if (pending->based_on(active) && pending->successor->move == request &&
+				pending->event_count == world().events().size() &&
 				pending->tag_revision == (tags() ? tags()->revision() : 0)) {
 			return pending->ticket;
 		}
@@ -158,10 +194,15 @@ std::optional<CellMoveTicket> CellMovePublication::prepare(const CellMoveRequest
 			return {};
 		}
 	}
+	std::optional<Generation::RetainedMove> prior;
+	if (active->move) {
+		prior.emplace(Generation::RetainedMove{ *active->move, active->outcome() });
+	}
 	auto successor = std::make_shared<const Generation>(Generation{ active->identity, active->number + 1,
-			active->tail + 1, std::move(moved), active->checkpoint, active->active_cells, active->types, active, request });
+			active->tail + 1, std::move(moved), active->checkpoint, active->active_cells, active->types,
+			active->move ? active->original_pin : active, request, std::move(prior) });
 	const CellMoveTicket ticket{ world().epoch(), next };
-	pending = std::make_unique<Pending>(Pending{ ticket, std::move(successor), std::move(candidate),
+	pending = std::make_unique<Pending>(Pending{ ticket, active, std::move(successor), std::move(candidate),
 			world().events().size(), tags() ? tags()->revision() : 0 });
 	++next;
 	return ticket;
@@ -181,13 +222,13 @@ std::optional<CellMoveReceipt> CellMovePublication::publish(CellMoveTicket ticke
 		return {};
 	}
 	auto staged = std::move(pending);
-	if (!destination_ready || current_writer != active->identity || staged->successor->predecessor != active ||
+	if (!destination_ready || current_writer != active->identity || !staged->based_on(active) ||
 			ticket.epoch != world().epoch() || staged->event_count != world().events().size() ||
 			staged->tag_revision != (tags() ? tags()->revision() : 0) || !unchanged()) {
 		return {};
 	}
 	const auto &image = *staged->successor;
-	const CellMoveReceipt result{ image.move->operation, image.number, image.tail, image.checkpoint->tick };
+	const CellMoveReceipt result = image.outcome();
 	// No allocation, callbacks or readers across this coordinator barrier.
 	resident->adopt(*staged->cells);
 	active.swap(staged->successor);
