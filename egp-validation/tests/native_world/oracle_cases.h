@@ -26,42 +26,96 @@ inline bool submit(Scheduler &scheduler, World &world, const Commands &commands)
 	return scheduler.run(world, { { Phase::Prepare, 1, [&commands](const Snapshot &) { return commands; } } });
 }
 
+enum class RouteFailure { None, OrderMismatch, Other };
+
+struct RouteObservation {
+	std::size_t expected_first = 0;
+	std::vector<std::size_t> observed;
+	RouteFailure failure = RouteFailure::Other;
+	std::size_t started = 0;
+	std::size_t joined = 0;
+};
+
 inline bool probe_attached_snapshot(Scheduler &scheduler, World &world, const Snapshot &expected,
-		std::size_t worker_count, bool reverse) {
+		std::size_t worker_count, bool reverse, RouteObservation *observation = nullptr) {
 	std::mutex mutex;
 	std::condition_variable completed;
-	std::array<std::thread::id, 2> workers{};
+	std::array<std::thread::id, 2> workers{}, witnesses{};
 	std::array<bool, 2> matched_view{};
+	std::array<StableId, 2> ids{};
+	std::array<Vec3, 2> positions{};
 	std::vector<std::size_t> completion_order;
-	const std::size_t first = reverse ? 1 : 0;
+	bool timed_out = false;
 
 	const auto probe = [&](std::size_t index, const Snapshot &view) {
 		std::unique_lock<std::mutex> lock(mutex);
 		workers[index] = std::this_thread::get_id();
 		matched_view[index] = view == expected;
-
-		// Bound the wait so a scheduler regression cannot hang the proof.
-		if (index != first && !completed.wait_for(lock, std::chrono::seconds(5),
-								   [&] { return !completion_order.empty(); })) {
+		if (!matched_view[index]) {
 			return Commands{};
 		}
+		const std::size_t first = reverse ? 1 : 0;
+		if (index != first && !completed.wait_for(lock, std::chrono::seconds(5),
+								   [&] { return !completion_order.empty(); })) {
+			timed_out = true;
+			return Commands{};
+		}
+		ids[index] = view[index].id;
+		positions[index] = view[index].local;
+		if (view[index].parent == view[0].id) {
+			const auto &a = view[0].local;
+			const auto &b = view[index].local;
+			positions[index] = { a.x + b.x, a.y + b.y, a.z + b.z };
+		}
+		return Commands{};
+	};
+
+	// A worker can enter its next job only after its probe returned. Sort the
+	// serial witness before probe 1, or stride the two pairs across workers.
+	const std::uint64_t left_witness = worker_count == 1 ? 15 : 30;
+	const auto witness = [&](std::size_t index) {
+		std::lock_guard<std::mutex> lock(mutex);
+		witnesses[index] = std::this_thread::get_id();
 		completion_order.push_back(index);
 		completed.notify_all();
 		return Commands{};
 	};
-
 	const std::vector<Job> jobs{
 		{ Phase::Decide, 10, [&](const Snapshot &view) { return probe(0, view); } },
 		{ Phase::Decide, 20, [&](const Snapshot &view) { return probe(1, view); } },
+		{ Phase::Decide, left_witness, [&](const Snapshot &) { return witness(0); } },
+		{ Phase::Decide, 40, [&](const Snapshot &) { return witness(1); } },
 	};
 	const auto caller = std::this_thread::get_id();
-	return expect(scheduler.run(world, jobs), "dispatch attached snapshot probes") &&
+	const auto journal = world.events();
+	const auto hash = world.state_hash();
+	const bool valid = expect(scheduler.run(world, jobs), "dispatch attached snapshot probes") &&
+			expect(!timed_out, "timed out waiting for the first probe return witness") &&
 			expect(matched_view[0] && matched_view[1], "both probes read the specified attached snapshot") &&
-			expect(completion_order == std::vector<std::size_t>{ first, 1 - first },
-					"snapshot probes reach their completion points in the requested order") &&
-			expect(workers[0] != caller && workers[1] != caller &&
+			expect(workers == witnesses && workers[0] != caller && workers[1] != caller &&
 							(workers[0] != workers[1]) == (worker_count == 2),
-					"snapshot probes execute on the requested number of distinct workers");
+					"each probe and witness must share the expected worker") &&
+			expect(ids == std::array<StableId, 2>{ 1, 2 } &&
+							positions[0] == Vec3{ 2, 0, 0 } && positions[1] == Vec3{ 2, 3, 0 },
+					"attached probes must report A and B with their composed positions") &&
+			expect(world.snapshot() == expected && world.events() == journal && world.state_hash() == hash,
+					"attached probes preserve the snapshot, journal and hash");
+	if (!valid) {
+		return false;
+	}
+
+	// Only the comparison consumes the control expectation. The workers
+	// always follow the requested schedule, including on a rejected trace.
+	const std::size_t first = observation ? observation->expected_first : (reverse ? 1 : 0);
+	const bool ordered = completion_order == std::vector<std::size_t>{ first, 1 - first };
+	if (observation) {
+		observation->observed = completion_order;
+		if (!ordered) {
+			observation->failure = RouteFailure::OrderMismatch;
+		}
+		return ordered;
+	}
+	return expect(ordered, "snapshot probes return in the requested order");
 }
 
 inline bool check_phase_order(Scheduler &scheduler, World &world, const Snapshot &expected) {
@@ -100,9 +154,32 @@ inline bool check_phase_order(Scheduler &scheduler, World &world, const Snapshot
 
 using CheckpointHashes = std::array<std::uint64_t, 7>;
 
-inline bool run_trace(std::size_t worker_count, bool reverse, CheckpointHashes &hashes) {
+inline bool run_trace(std::size_t worker_count, bool reverse, CheckpointHashes &hashes, RouteObservation *observation = nullptr) {
+	if (observation) {
+		observation->failure = RouteFailure::Other;
+		observation->observed.clear();
+	}
 	World world;
 	Scheduler scheduler(worker_count);
+	const auto finish = [&](bool passed) {
+		scheduler.stop();
+		const bool joined = expect(scheduler.started() == worker_count && scheduler.joined() == worker_count,
+				"shutdown joins every started worker");
+		if (observation) {
+			observation->started = scheduler.started();
+			observation->joined = scheduler.joined();
+			if (!joined) {
+				observation->failure = RouteFailure::Other;
+			} else if (passed) {
+				observation->failure = RouteFailure::None;
+			}
+		}
+		if (!joined || (!passed && (!observation || observation->failure != RouteFailure::OrderMismatch))) {
+			std::cerr << "native_world oracle: workers=" << worker_count << " first=" << (reverse ? "right" : "left")
+					  << " started=" << scheduler.started() << " joined=" << scheduler.joined() << '\n';
+		}
+		return passed && joined;
+	};
 	constexpr StableId a = 1;
 	constexpr StableId b = 2;
 	constexpr StableId c = 3;
@@ -116,23 +193,24 @@ inline bool run_trace(std::size_t worker_count, bool reverse, CheckpointHashes &
 
 	if (!expect(scheduler.started() == worker_count, "start requested workers") ||
 			!expect(submit(scheduler, world, { Spawn{ { { a, 0, a_pose } } } }), "create A")) {
-		return false;
+		return finish(false);
 	}
 	const Handle a0 = world.find(a);
 	if (!expect(world.snapshot() == Snapshot{ { a, 0, a_pose } } && world.world_position(a0) == a_pose,
 				"A is the only root after its creation")) {
-		return false;
+		return finish(false);
 	}
 	hashes[0] = world.state_hash();
 
 	if (!expect(submit(scheduler, world, { Spawn{ { { b, a, b_local } } } }), "create B under A")) {
-		return false;
+		return finish(false);
 	}
 	const Handle b0 = world.find(b);
 	if (!expect(world.snapshot() == attached && world.parent(b0) == a0 && world.world_position(b0) == b_world,
 				"B composes to the expected world translation") ||
-			!probe_attached_snapshot(scheduler, world, attached, worker_count, reverse)) {
-		return false;
+			!(observation ? probe_attached_snapshot(scheduler, world, attached, worker_count, reverse, observation)
+						  : probe_attached_snapshot(scheduler, world, attached, worker_count, reverse))) {
+		return finish(false);
 	}
 	hashes[1] = world.state_hash();
 	const auto attached_events = world.events();
@@ -143,39 +221,42 @@ inline bool run_trace(std::size_t worker_count, bool reverse, CheckpointHashes &
 						world.find(a) == a0 && world.find(b) == b0 && world.parent(b0) == a0 &&
 						world.world_position(b0) == b_world,
 				"cycle rejection preserves the snapshot, journal, handles and pose")) {
-		return false;
+		return finish(false);
 	}
 	hashes[2] = world.state_hash();
 
 	if (!expect(submit(scheduler, world, { Reparent{ b, 0, Preserve::World } }) &&
 						world.snapshot() == detached && world.find(b) == b0 && world.world_position(b0) == b_world,
 				"detach B without changing its stable identity or world pose")) {
-		return false;
+		return finish(false);
 	}
 	hashes[3] = world.state_hash();
 
 	if (!expect(submit(scheduler, world, { Destroy{ a } }) &&
 						world.snapshot() == Snapshot{ { b, 0, b_world } } && world.find(a) == Handle{},
 				"destroy A and keep B")) {
-		return false;
+		return finish(false);
 	}
 	hashes[4] = world.state_hash();
 
 	if (!expect(submit(scheduler, world, { Spawn{ { { c, 0, c_pose } } } }), "create C")) {
-		return false;
+		return finish(false);
 	}
 	const Handle c0 = world.find(c);
-	const Snapshot saved = world.snapshot();
-	if (!expect(saved == saved_expected && world.id(c0) == c && world.world_position(c0) == c_pose &&
+	if (!expect(world.id(c0) == c && world.world_position(c0) == c_pose &&
 						c0.slot == a0.slot && c0.generation != a0.generation &&
 						!world.alive(a0) && !world.world_position(a0),
 				"C reuses A's slot with a new generation and the old handle cannot resolve")) {
-		return false;
+		return finish(false);
+	}
+	const Snapshot saved = world.snapshot();
+	if (!expect(saved == saved_expected, "saved snapshot contains detached B and replacement C")) {
+		return finish(false);
 	}
 	hashes[5] = world.state_hash();
 
 	if (!expect(submit(scheduler, world, { Restore{ saved } }), "restore saved in-memory state")) {
-		return false;
+		return finish(false);
 	}
 	const Handle b1 = world.find(b);
 	const Handle c1 = world.find(c);
@@ -192,12 +273,27 @@ inline bool run_trace(std::size_t worker_count, bool reverse, CheckpointHashes &
 				"restore keeps the saved logical state and rejects every old handle") ||
 			!expect(world.events() == expected_journal, "committed world events follow the specified order") ||
 			!check_phase_order(scheduler, world, saved_expected)) {
+		return finish(false);
+	}
+
+	return finish(true);
+}
+
+inline bool check_serial_order_control() {
+	const std::vector<std::size_t> left_first{ 0, 1 };
+	CheckpointHashes hashes{};
+	RouteObservation accepted;
+	if (!expect(run_trace(1, false, hashes, &accepted) && accepted.failure == RouteFailure::None &&
+						accepted.observed == left_first && accepted.started == 1 && accepted.joined == 1,
+				"serial control must observe left first and join its worker")) {
 		return false;
 	}
 
-	scheduler.stop();
-	return expect(scheduler.started() == worker_count && scheduler.joined() == worker_count,
-			"shutdown joins every started worker");
+	RouteObservation rejected;
+	rejected.expected_first = 1;
+	return expect(!run_trace(1, false, hashes, &rejected) && rejected.failure == RouteFailure::OrderMismatch &&
+					rejected.observed == left_first && rejected.started == 1 && rejected.joined == 1,
+			"serial control must reject only the mismatched expectation and join its worker");
 }
 
 } // namespace egp::oracle_test_detail
@@ -207,9 +303,15 @@ inline bool run_oracle_cases() {
 	CheckpointHashes single_worker{};
 	CheckpointHashes two_workers{};
 	CheckpointHashes reversed{};
-	return run_trace(1, false, single_worker) &&
-			run_trace(2, false, two_workers) &&
-			run_trace(2, true, reversed) &&
-			expect(single_worker == two_workers && single_worker == reversed,
-					"logical checkpoint hashes match across worker counts and probe completion orders");
+	if (!run_trace(1, false, single_worker) || !run_trace(2, false, two_workers) || !run_trace(2, true, reversed)) {
+		return false;
+	}
+	for (std::size_t i = 0; i < single_worker.size(); ++i) {
+		if (single_worker[i] != two_workers[i] || single_worker[i] != reversed[i]) {
+			std::cerr << "native_world oracle: checkpoint=" << i << " serial=" << single_worker[i]
+					  << " left=" << two_workers[i] << " right=" << reversed[i] << '\n';
+			return false;
+		}
+	}
+	return check_serial_order_control();
 }
