@@ -6,6 +6,22 @@ Use one shared Vulkan RenderingDevice/core for all platforms. Platform adapters 
 
 Slang integration will compile to SPIR-V after the new Vulkan baseline passes its actual Linux/Windows gates. Macro/config/source checks do not establish graphics runtime acceptance.
 
+## Team coordination
+
+EGP · MAIN is the coordinator. Keep MAIN available for the user. MAIN owns scope, active goals, routing, assignment records, blocker resolution, evidence review and acceptance. MAIN may update coordination rules and the live queue. Read the local team guide at `.egp-data/Gantril/AGENTS.md`, the roster at `.egp-data/Gantril/docs/team/Sessions.md` and the live queue at `.egp-data/Gantril/docs/team/Queue.md` when present. Archived plans and assignments grant no authority.
+
+### Execution boundary
+
+- Use one chat by default. Only delegate when requested for the current task. If a new request needs execution and delegation is not authorized, clarify routing before proceeding. Once authorized, keep the same division of work through diagnosis, implementation, testing, corrections and verification for that task.
+- MAIN must not run builds, tests, benchmarks, container commands, long-running shell jobs, product edits, patches or integration commits. This includes smoke checks, reruns and final acceptance tests. Only the user's explicit instruction for MAIN to execute a specific step overrides this boundary. MAIN can read short worker handoffs, inspect targeted diffs and receipts, and verify project and revision identity.
+- Assign execution, integration and final verification to existing EGP helpers. Apply the Daybreak rule below first. Use General for remaining routine work and record why Advanced is needed for other complex work. Keep EGP-WEB-DOCS work in EGP-W-D · MAIN. Never send engine tasks to the website team.
+- **Daybreak only for safety and cybersecurity.** Before every assignment or retry, MAIN checks what the task actually does, including code, scripts, dependencies, reviews, tests and operations. Assign any security-sensitive or uncertain part explicitly to EGP · Daybreak 1 or EGP · Daybreak 2. Record the risk and owner in the queue. General and Advanced must never take that work, even when Daybreak is busy.
+- This includes security fixes, authentication, secrets, permissions, firewall rules, remote execution and code that validates untrusted network data or controls access. Split out clearly independent routine work. Keep the whole task with Daybreak if the sensitive part cannot be isolated. If neither Daybreak chat is available, keep it queued.
+- If a risk or safety flag appears mid-task, stop the affected work immediately and record a short, redacted blocker for MAIN. Never retry a denied action in another chat or rephrase it to bypass a safeguard. Only Daybreak may assess permitted next steps. All safety restrictions, task-specific delegation, messaging and approval requirements still apply.
+- Verify the live project, thread ID, role and actual Git root before work. Override stale working directories explicitly. Do not recreate an obsolete checkout. Give each worker a goal, permitted files or output, exact inputs, acceptance check and stop condition. One writer per file, artifact or environment. Serialize heavy jobs. Assign an existing run by identity when handing over. Never launch a duplicate.
+- Record ownership before dispatch and confirm pickup in the worker chat. Update the live queue when revisions, owners, status, failures or blockers change. Keep an explicitly requested goal current. When the user asks MAIN to continue driving helpers, route each remaining in-scope fix or retest to a named helper as soon as its prerequisites clear. No unrelated queue refill, schedules or monitoring.
+- Workers report revisions, commands, exit status, artifact hashes, counts, diagnostics and remaining gaps. MAIN checks evidence against the assigned inputs. Return failures to a worker with the observed error. Do not take over execution if a worker stalls. Reassign or tell the user what is blocked. No pass from stale, partial, interrupted or mismatched evidence.
+
 ## Repository layout
 
 The integration root records exact child commits. `egp-engine` owns the engine/editor/Mono SDK, `egp-gde` owns first-party addons and EGP-CPP integration, `egp-tools` owns shared build/validation/packaging helpers, `egp-project` owns its consumer, and `egp-validation` owns isolated fixtures. Documentation and website sources are separate child repositories. Read technical guides in the subtree you change.
@@ -28,7 +44,7 @@ Read results through short, filtered views: stage markers, distinct error lines,
 
 Linux x86_64 and Windows x64 use Vulkan as the sole graphical backend. macOS is unsupported and its platform, build and packaging paths are removed. Native D3D12, native Metal, OpenGL and NRI rendering paths are excluded. Preserve intentional removal of GDScript, OpenGL, Android, iOS, web and core engine networking unless a separately reviewed feature change restores them. The dummy driver supports headless fixtures and servers.
 
-Box2D and Box3D provide physics servers; Friflo ECS and LiteNet integrations own their documented gameplay/replication contracts. Prefer exact upstream dependency pins and minimal first-party integration changes. EGP-CPP bindings use the API generated by the matching editor, not an unrelated prebuilt API.
+Jolt Physics owns both 2D and 3D physics. Keep LiteNet transport and LiteEntitySystem replication separate from the engine. JoltLN connects Jolt spaces to network prediction, rollback and replay. Preserve Friflo ECS gameplay contracts. Retire Box2D, Box3D and BoxLN dependencies while preserving compatibility for existing project settings. Prefer exact upstream dependency pins and minimal first-party integration changes. EGP-CPP bindings use the API generated by the matching editor, not an unrelated prebuilt API.
 
 ## Verification and safe execution
 
