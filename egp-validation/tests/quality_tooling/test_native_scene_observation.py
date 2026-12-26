@@ -165,6 +165,34 @@ class NativeSceneComparisonTests(unittest.TestCase):
             replace(self.scene, nodes=(*self.scene.nodes, extra)), ("extra-node", "Other"),
         )
 
+    def test_tree_rejects_extra_authored_task_child(self):
+        # The baseline tree declares only its root_task edge. A second edge
+        # to the same valid sequence is still an extra authored child.
+        tree = replace(self.tree, child_ids=("seq",))
+        result = self.adapter.compare_scene(replace(self.scene, resources=(tree, self.sequence)))
+        self.assertEqual(result.runtime_status, "runtime-pending")
+        self.assertFalse(result.matches, "Tree accepted an extra authored task child")
+
+    def test_extra_unlinked_task_is_reported_separately(self):
+        extra = replace(self.sequence, identity="other-seq")
+        self.assert_comparison(
+            replace(self.scene, resources=(*self.scene.resources, extra)),
+            ("extra-resource", "other-seq"),
+        )
+
+    def test_root_task_cannot_use_a_different_resolved_sequence(self):
+        extra = replace(self.sequence, identity="other-seq")
+        other_root = replace(self.tree, root_task_id=extra.identity)
+        self.assert_comparison(
+            replace(self.scene, resources=(other_root, self.sequence, extra)),
+            ("wrong-root-task-link", "tree"), ("extra-resource", "other-seq"),
+        )
+
+    def test_unspecified_tree_override_metadata_preserves_current_match(self):
+        # The empty-override requirement applies to the sequence record.
+        tree = replace(self.tree, override_names=("fixture-note",))
+        self.assert_comparison(replace(self.scene, resources=(tree, self.sequence)))
+
     def test_pinned_native_mapping_changes_ids_and_links_together(self):
         ids = self.adapter.SceneIdentities("g-native", "p-native", "tree-native", "seq-native")
         mapped = self.adapter.SceneObservation(

@@ -115,8 +115,11 @@ def compare_scene(
             continue
         if resource.role != role:
             issues.append(Issue("wrong-resource-role", identity))
-        if identity == tree and (resource.root_task_id != sequence or sequence not in resources):
-            issues.append(Issue("wrong-root-task-link", identity))
+        if identity == tree:
+            if resource.root_task_id != sequence or sequence not in resources:
+                issues.append(Issue("wrong-root-task-link", identity))
+            if resource.child_ids:
+                issues.append(Issue("extra-tree-child", identity))
         if identity == sequence and (resource.child_ids or resource.override_names or resource.root_task_id is not None):
             issues.append(Issue("nonempty-sequence", identity))
 
