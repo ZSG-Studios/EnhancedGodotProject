@@ -126,6 +126,7 @@ exr_reader *exr_reader_open_memory_ctx_core(exr_context *context,
     return rc == EXR_SUCCESS ? r : NULL;
 }
 
+#if defined(__GNUC__) || defined(__clang__)
 /* Safe C type-identity tokens for the annotated core declarations in
  * exr_reader_decls.h: safecc-compiled definitions emit these 1-byte
  * weak objects themselves, but this plain TU must provide them for
@@ -156,3 +157,4 @@ __attribute__((weak)) char exr_sc_shim_deep_decode_counts
     __asm__("__safec_type_differs_or_defined_without_safe_c.exr_sc_deep_decode_counts.9EBFDA2554CD1896");
 __attribute__((weak)) char exr_sc_shim_deep_decode_samples
     __asm__("__safec_type_differs_or_defined_without_safe_c.exr_sc_deep_decode_samples.FC7A57525B580E27");
+#endif
