@@ -53,12 +53,12 @@
   "sha256": "b5cb7ff7859e7d282d98fc43ab081b0dda5dc659dc3385cf65740c759a7e6a6c",
   "bytes": 1083
  },
- "NuGet.Frameworks/6.12.1": {
+ "NuGet.Frameworks/8.0.1": {
   "repository": "https://github.com/NuGet/NuGet.Client",
-  "commit": "aa7eb9987d28e7169cfabfa484f2fdd22d2b91d2",
+  "commit": "f1bac09ffe15d584a1ff2de4efad15c0944c4ffb",
   "path": "LICENSE.txt",
-  "url": "https://raw.githubusercontent.com/NuGet/NuGet.Client/aa7eb9987d28e7169cfabfa484f2fdd22d2b91d2/LICENSE.txt",
-  "file": "upstream-licenses/NuGet__NuGet.Client@aa7eb9987d28.LICENSE.txt",
+  "url": "https://raw.githubusercontent.com/NuGet/NuGet.Client/f1bac09ffe15d584a1ff2de4efad15c0944c4ffb/LICENSE.txt",
+  "file": "upstream-licenses/NuGet__NuGet.Client@f1bac09ffe15.LICENSE.txt",
   "sha256": "f1e3c903178e459ebd0c25d2dc65ebf11163c0a0d3ae46690943dffd5813040e",
   "bytes": 594
  },
