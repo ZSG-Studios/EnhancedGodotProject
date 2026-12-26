@@ -1,8 +1,17 @@
 diff --git a/thirdparty/misc/fastlz.c b/thirdparty/misc/fastlz.c
-index b4d2dd3c2..f77258da5 100644
 --- a/thirdparty/misc/fastlz.c
 +++ b/thirdparty/misc/fastlz.c
-@@ -261,8 +261,10 @@ static void fastlz_memmove(uint8_t* dest, const uint8_t* src, uint32_t count) {
+@@ -24,9 +24,6 @@
+ #include "fastlz.h"
+
+ #include <stdint.h>
+-
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
+
+ /*
+  * Give hints to the compiler for branch prediction optimization.
+@@ -81,10 +78,13 @@
          break;
        case 3:
          *dest++ = *src++;
@@ -12,15 +21,23 @@ index b4d2dd3c2..f77258da5 100644
 +        /* fall through */
        case 1:
          *dest++ = *src++;
++        /* fall through */
        case 0:
+         break;
+     }
+@@ -504,5 +504,3 @@
+
+   return 0;
+ }
+-
+-#pragma GCC diagnostic pop
 diff --git a/thirdparty/misc/polypartition.cpp b/thirdparty/misc/polypartition.cpp
-index a725125ed..b01664085 100644
 --- a/thirdparty/misc/polypartition.cpp
 +++ b/thirdparty/misc/polypartition.cpp
-@@ -48,10 +48,10 @@ void TPPLPoly::Clear() {
+@@ -44,10 +44,10 @@
    points = NULL;
  }
- 
+
 -void TPPLPoly::Init(long numpoints) {
 +void TPPLPoly::Init(long p_numpoints) {
    Clear();
@@ -29,12 +46,12 @@ index a725125ed..b01664085 100644
 +  this->numpoints = p_numpoints;
 +  points = new TPPLPoint[p_numpoints];
  }
- 
+
  void TPPLPoly::Triangle(TPPLPoint &p1, TPPLPoint &p2, TPPLPoint &p3) {
-@@ -1631,9 +1631,9 @@ bool TPPLPartition::VertexSorter::operator()(long index1, long index2) {
+@@ -1629,9 +1629,9 @@
    return false;
  }
- 
+
 -bool TPPLPartition::ScanLineEdge::IsConvex(const TPPLPoint &p1, const TPPLPoint &p2, const TPPLPoint &p3) const {
 +bool TPPLPartition::ScanLineEdge::IsConvex(const TPPLPoint &a, const TPPLPoint &b, const TPPLPoint &c) const {
    tppl_float tmp;
@@ -44,26 +61,25 @@ index a725125ed..b01664085 100644
      return 1;
    }
 diff --git a/thirdparty/misc/polypartition.h b/thirdparty/misc/polypartition.h
-index c084bdf74..d9aa39518 100644
 --- a/thirdparty/misc/polypartition.h
 +++ b/thirdparty/misc/polypartition.h
-@@ -99,7 +99,7 @@ class TPPLPoly {
+@@ -102,7 +102,7 @@
    void Clear();
- 
+
    // Inits the polygon with numpoints vertices.
 -  void Init(long numpoints);
 +  void Init(long p_numpoints);
- 
+
    // Creates a triangle with points p1, p2, and p3.
    void Triangle(TPPLPoint &p1, TPPLPoint &p2, TPPLPoint &p3);
-@@ -196,7 +196,7 @@ public:
+@@ -199,7 +199,7 @@
      // Determines if the edge is to the left of another edge.
      bool operator<(const ScanLineEdge &other) const;
- 
+
 -    bool IsConvex(const TPPLPoint &p1, const TPPLPoint &p2, const TPPLPoint &p3) const;
 +    bool IsConvex(const TPPLPoint &a, const TPPLPoint &b, const TPPLPoint &c) const;
    };
- 
+
    // Standard helper functions.
 diff --git a/thirdparty/misc/smaz.c b/thirdparty/misc/smaz.c
 index a4d60c7a9..422455a46 100644

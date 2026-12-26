@@ -1,13 +1,12 @@
 diff --git a/thirdparty/misc/smolv.cpp b/thirdparty/misc/smolv.cpp
-index 67b914606..3876d5cf1 100644
 --- a/thirdparty/misc/smolv.cpp
 +++ b/thirdparty/misc/smolv.cpp
-@@ -1158,7 +1158,7 @@ static bool smolv_OpVarRest(SpvOp op, int opsCount)
+@@ -1158,7 +1158,7 @@
  	return kSpirvOpData[op].varrest != 0;
  }
- 
--static bool smolv_OpDebugInfo(SpvOp op, int opsCount)
-+static bool smolv_OpDebugInfo(SpvOp op, int)
+
+-static inline bool smolv_OpDebugInfo(SpvOp op, int opsCount)
++static inline bool smolv_OpDebugInfo(SpvOp op, int)
  {
  	return
  		op == SpvOpSourceContinued ||

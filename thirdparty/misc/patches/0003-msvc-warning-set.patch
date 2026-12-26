@@ -27,183 +27,310 @@ index 553c3ec5a..e38898229 100644
  
          decompressed += destinationPitch;
 diff --git a/thirdparty/misc/fastlz.c b/thirdparty/misc/fastlz.c
-index f77258da5..2f272766d 100644
 --- a/thirdparty/misc/fastlz.c
 +++ b/thirdparty/misc/fastlz.c
-@@ -87,7 +87,7 @@ int fastlz1_compress(const void* input, int length, void* output) {
-   if (FASTLZ_UNLIKELY(length < 4)) {
-     if (length) {
-       /* create literal copy only */
--      *op++ = length - 1;
-+      *op++ = (uint8_t)(length - 1);
-       ip_bound++;
-       while (ip <= ip_bound) *op++ = *ip++;
-       return length + 1;
-@@ -123,7 +123,7 @@ int fastlz1_compress(const void* input, int length, void* output) {
-     htab[hval] = anchor;
- 
-     /* calculate distance to the match */
--    distance = anchor - ref;
-+    distance = (uint32_t)(anchor - ref);
- 
-     /* is this a match? check the first 3 bytes */
-     if (distance == 0 || (distance >= MAX_L1_DISTANCE) || *ref++ != *ip++ ||
-@@ -162,7 +162,7 @@ int fastlz1_compress(const void* input, int length, void* output) {
- 
-     /* if we have copied something, adjust the copy count */
-     if (copy) /* copy is biased, '0' means 1 byte copy */
--      *(op - copy - 1) = copy - 1;
-+      *(op - copy - 1) = (uint8_t)(copy - 1);
-     else
-       /* back, to overwrite the copy count */
-       op--;
-@@ -172,23 +172,23 @@ int fastlz1_compress(const void* input, int length, void* output) {
- 
-     /* length is biased, '1' means a match of 3 bytes */
-     ip -= 3;
--    len = ip - anchor;
-+    len = (uint32_t)(ip - anchor);
- 
-     /* encode the match */
-     if (FASTLZ_UNLIKELY(len > MAX_LEN - 2))
-       while (len > MAX_LEN - 2) {
--        *op++ = (7 << 5) + (distance >> 8);
-+        *op++ = (uint8_t)((7 << 5) + (distance >> 8));
-         *op++ = MAX_LEN - 2 - 7 - 2;
-         *op++ = (distance & 255);
-         len -= MAX_LEN - 2;
-       }
- 
+@@ -24,6 +24,7 @@
+ #include "fastlz.h"
+
+ #include <stdint.h>
++#include <string.h>
+
+ /*
+  * Give hints to the compiler for branch prediction optimization.
+@@ -59,12 +60,10 @@
+ }
+
+ static void fastlz_memcpy(uint8_t* dest, const uint8_t* src, uint32_t count) {
+-  return fastlz_memmove(dest, src, count);
++  fastlz_memmove(dest, src, count);
+ }
+
+ #else
+-
+-#include <string.h>
+
+ static void fastlz_memmove(uint8_t* dest, const uint8_t* src, uint32_t count) {
+   if ((count > 4) && (dest >= src + count)) {
+@@ -97,7 +96,11 @@
+
+ #if defined(FLZ_ARCH64)
+
+-static uint32_t flz_readu32(const void* ptr) { return *(const uint32_t*)ptr; }
++static uint32_t flz_readu32(const void* ptr) {
++  uint32_t value;
++  memcpy(&value, ptr, sizeof(value));
++  return value;
++}
+
+ static uint32_t flz_cmp(const uint8_t* p, const uint8_t* q, const uint8_t* r) {
+   const uint8_t* start = p;
+@@ -108,7 +111,7 @@
+   }
+   while (q < r)
+     if (*p++ != *q++) break;
+-  return p - start;
++  return (uint32_t)(p - start);
+ }
+
+ #endif /* FLZ_ARCH64 */
+@@ -117,14 +120,14 @@
+
+ static uint32_t flz_readu32(const void* ptr) {
+   const uint8_t* p = (const uint8_t*)ptr;
+-  return (p[3] << 24) | (p[2] << 16) | (p[1] << 8) | p[0];
++  return ((uint32_t)p[3] << 24) | ((uint32_t)p[2] << 16) | ((uint32_t)p[1] << 8) | p[0];
+ }
+
+ static uint32_t flz_cmp(const uint8_t* p, const uint8_t* q, const uint8_t* r) {
+   const uint8_t* start = p;
+   while (q < r)
+     if (*p++ != *q++) break;
+-  return p - start;
++  return (uint32_t)(p - start);
+ }
+
+ #endif /* !FLZ_ARCH64 */
+@@ -140,18 +143,16 @@
+ #define HASH_MASK (HASH_SIZE - 1)
+
+ static uint16_t flz_hash(uint32_t v) {
+-  uint32_t h = (v * 2654435769LL) >> (32 - HASH_LOG);
+-  return h & HASH_MASK;
++  uint32_t h = (uint32_t)(((uint64_t)v * 2654435769ULL) >> (32 - HASH_LOG));
++  return (uint16_t)(h & HASH_MASK);
+ }
+
+ /* special case of memcpy: at most MAX_COPY bytes */
+ static void flz_smallcopy(uint8_t* dest, const uint8_t* src, uint32_t count) {
+ #if defined(FLZ_ARCH64)
+   if (count >= 4) {
+-    const uint32_t* p = (const uint32_t*)src;
+-    uint32_t* q = (uint32_t*)dest;
+     while (count > 4) {
+-      *q++ = *p++;
++      memcpy(dest, src, 4);
+       count -= 4;
+       dest += 4;
+       src += 4;
+@@ -163,20 +164,7 @@
+
+ /* special case of memcpy: exactly MAX_COPY bytes */
+ static void flz_maxcopy(void* dest, const void* src) {
+-#if defined(FLZ_ARCH64)
+-  const uint32_t* p = (const uint32_t*)src;
+-  uint32_t* q = (uint32_t*)dest;
+-  *q++ = *p++;
+-  *q++ = *p++;
+-  *q++ = *p++;
+-  *q++ = *p++;
+-  *q++ = *p++;
+-  *q++ = *p++;
+-  *q++ = *p++;
+-  *q++ = *p++;
+-#else
+   fastlz_memcpy(dest, src, MAX_COPY);
+-#endif
+ }
+
+ static uint8_t* flz_literals(uint32_t runs, const uint8_t* src, uint8_t* dest) {
+@@ -188,7 +176,7 @@
+     runs -= MAX_COPY;
+   }
+   if (runs > 0) {
+-    *dest++ = runs - 1;
++    *dest++ = (uint8_t)(runs - 1);
+     flz_smallcopy(dest, src, runs);
+     dest += runs;
+   }
+@@ -199,17 +187,17 @@
+   --distance;
+   if (FASTLZ_UNLIKELY(len > MAX_LEN - 2))
+     while (len > MAX_LEN - 2) {
+-      *op++ = (7 << 5) + (distance >> 8);
++      *op++ = (uint8_t)((7 << 5) + (distance >> 8));
+       *op++ = MAX_LEN - 2 - 7 - 2;
+       *op++ = (distance & 255);
+       len -= MAX_LEN - 2;
+     }
+   if (len < 7) {
+-    *op++ = (len << 5) + (distance >> 8);
++    *op++ = (uint8_t)((len << 5) + (distance >> 8));
+     *op++ = (distance & 255);
+   } else {
+-    *op++ = (7 << 5) + (distance >> 8);
+-    *op++ = len - 7;
++    *op++ = (uint8_t)((7 << 5) + (distance >> 8));
++    *op++ = (uint8_t)(len - 7);
+     *op++ = (distance & 255);
+   }
+   return op;
+@@ -219,6 +207,11 @@
+   if (FASTLZ_UNLIKELY(!(cond))) return 0;
+
+ static int fastlz1_compress(const void* input, int length, void* output) {
++  if (length <= 0) return 0;
++  if (length < 16) {
++    uint8_t* end = flz_literals((uint32_t)length, (const uint8_t*)input, (uint8_t*)output);
++    return (int)(end - (uint8_t*)output);
++  }
+   const uint8_t* ip = (const uint8_t*)input;
+   const uint8_t* ip_start = ip;
+   const uint8_t* ip_bound = ip + length - 4; /* because readU32 */
+@@ -245,8 +238,8 @@
+       seq = flz_readu32(ip) & 0xffffff;
+       hash = flz_hash(seq);
+       ref = ip_start + htab[hash];
+-      htab[hash] = ip - ip_start;
+-      distance = ip - ref;
++      htab[hash] = (uint32_t)(ip - ip_start);
++      distance = (uint32_t)(ip - ref);
+       cmp = FASTLZ_LIKELY(distance < MAX_L1_DISTANCE) ? flz_readu32(ref) & 0xffffff : 0x1000000;
+       if (FASTLZ_UNLIKELY(ip >= ip_limit)) break;
+       ++ip;
+@@ -256,7 +249,7 @@
+     --ip;
+
+     if (FASTLZ_LIKELY(ip > anchor)) {
+-      op = flz_literals(ip - anchor, anchor, op);
++      op = flz_literals((uint32_t)(ip - anchor), anchor, op);
+     }
+
+     uint32_t len = flz_cmp(ref + 3, ip + 3, ip_bound);
+@@ -266,18 +259,18 @@
+     ip += len;
+     seq = flz_readu32(ip);
+     hash = flz_hash(seq & 0xffffff);
+-    htab[hash] = ip++ - ip_start;
++    htab[hash] = (uint32_t)(ip++ - ip_start);
+     seq >>= 8;
+     hash = flz_hash(seq);
+-    htab[hash] = ip++ - ip_start;
++    htab[hash] = (uint32_t)(ip++ - ip_start);
+
+     anchor = ip;
+   }
+
+-  uint32_t copy = (uint8_t*)input + length - anchor;
++  uint32_t copy = (uint32_t)((const uint8_t*)input + length - anchor);
+   op = flz_literals(copy, anchor, op);
+
+-  return op - (uint8_t*)output;
++  return (int)(op - (uint8_t*)output);
+ }
+
+ static int fastlz1_decompress(const void* input, int length, void* output, int maxout) {
+@@ -316,36 +309,36 @@
+     ctrl = *ip++;
+   }
+
+-  return op - (uint8_t*)output;
++  return (int)(op - (uint8_t*)output);
+ }
+
+ static uint8_t* flz2_match(uint32_t len, uint32_t distance, uint8_t* op) {
+   --distance;
+   if (distance < MAX_L2_DISTANCE) {
      if (len < 7) {
 -      *op++ = (len << 5) + (distance >> 8);
 +      *op++ = (uint8_t)((len << 5) + (distance >> 8));
        *op++ = (distance & 255);
      } else {
 -      *op++ = (7 << 5) + (distance >> 8);
--      *op++ = len - 7;
 +      *op++ = (uint8_t)((7 << 5) + (distance >> 8));
-+      *op++ = (uint8_t)(len - 7);
+       for (len -= 7; len >= 255; len -= 255) *op++ = 255;
+-      *op++ = len;
++      *op++ = (uint8_t)(len);
        *op++ = (distance & 255);
      }
- 
-@@ -226,11 +226,11 @@ int fastlz1_compress(const void* input, int length, void* output) {
- 
-   /* if we have copied something, adjust the copy length */
-   if (copy)
--    *(op - copy - 1) = copy - 1;
-+    *(op - copy - 1) = (uint8_t)(copy - 1);
-   else
-     op--;
- 
--  return op - (uint8_t*)output;
-+  return (int)(op - (uint8_t*)output);
- }
- 
- #if defined(FASTLZ_USE_MEMMOVE) && (FASTLZ_USE_MEMMOVE == 0)
-@@ -316,7 +316,7 @@ int fastlz1_decompress(const void* input, int length, void* output,
-     ctrl = *ip++;
-   }
- 
--  return op - (uint8_t*)output;
-+  return (int)(op - (uint8_t*)output);
- }
- 
- int fastlz2_compress(const void* input, int length, void* output) {
-@@ -334,7 +334,7 @@ int fastlz2_compress(const void* input, int length, void* output) {
-   if (FASTLZ_UNLIKELY(length < 4)) {
-     if (length) {
-       /* create literal copy only */
--      *op++ = length - 1;
-+      *op++ = (uint8_t)(length - 1);
-       ip_bound++;
-       while (ip <= ip_bound) *op++ = *ip++;
-       return length + 1;
-@@ -378,7 +378,7 @@ int fastlz2_compress(const void* input, int length, void* output) {
-     htab[hval] = anchor;
- 
-     /* calculate distance to the match */
--    distance = anchor - ref;
-+    distance = (uint32_t)(anchor - ref);
- 
-     /* is this a match? check the first 3 bytes */
-     if (distance == 0 || (distance >= MAX_FARDISTANCE) || *ref++ != *ip++ ||
-@@ -425,7 +425,7 @@ int fastlz2_compress(const void* input, int length, void* output) {
- 
-     /* if we have copied something, adjust the copy count */
-     if (copy) /* copy is biased, '0' means 1 byte copy */
--      *(op - copy - 1) = copy - 1;
-+      *(op - copy - 1) = (uint8_t)(copy - 1);
-     else
-       /* back, to overwrite the copy count */
-       op--;
-@@ -435,34 +435,34 @@ int fastlz2_compress(const void* input, int length, void* output) {
- 
-     /* length is biased, '1' means a match of 3 bytes */
-     ip -= 3;
--    len = ip - anchor;
-+    len = (uint32_t)(ip - anchor);
- 
-     /* encode the match */
-     if (distance < MAX_L2_DISTANCE) {
-       if (len < 7) {
--        *op++ = (len << 5) + (distance >> 8);
-+        *op++ = (uint8_t)((len << 5) + (distance >> 8));
-         *op++ = (distance & 255);
-       } else {
--        *op++ = (7 << 5) + (distance >> 8);
-+        *op++ = (uint8_t)((7 << 5) + (distance >> 8));
-         for (len -= 7; len >= 255; len -= 255) *op++ = 255;
--        *op++ = len;
-+        *op++ = (uint8_t)len;
-         *op++ = (distance & 255);
-       }
+   } else {
+     /* far away, but not yet in the another galaxy... */
+     if (len < 7) {
+       distance -= MAX_L2_DISTANCE;
+-      *op++ = (len << 5) + 31;
++      *op++ = (uint8_t)((len << 5) + 31);
+       *op++ = 255;
+-      *op++ = distance >> 8;
++      *op++ = (uint8_t)(distance >> 8);
+       *op++ = distance & 255;
      } else {
-       /* far away, but not yet in the another galaxy... */
-       if (len < 7) {
-         distance -= MAX_L2_DISTANCE;
--        *op++ = (len << 5) + 31;
-+        *op++ = (uint8_t)((len << 5) + 31);
-         *op++ = 255;
--        *op++ = distance >> 8;
-+        *op++ = (uint8_t)(distance >> 8);
-         *op++ = distance & 255;
-       } else {
-         distance -= MAX_L2_DISTANCE;
-         *op++ = (7 << 5) + 31;
-         for (len -= 7; len >= 255; len -= 255) *op++ = 255;
--        *op++ = len;
-+        *op++ = (uint8_t)len;
-         *op++ = 255;
--        *op++ = distance >> 8;
-+        *op++ = (uint8_t)(distance >> 8);
-         *op++ = distance & 255;
-       }
+       distance -= MAX_L2_DISTANCE;
+       *op++ = (7 << 5) + 31;
+       for (len -= 7; len >= 255; len -= 255) *op++ = 255;
+-      *op++ = len;
++      *op++ = (uint8_t)(len);
+       *op++ = 255;
+-      *op++ = distance >> 8;
++      *op++ = (uint8_t)(distance >> 8);
+       *op++ = distance & 255;
      }
-@@ -501,14 +501,14 @@ int fastlz2_compress(const void* input, int length, void* output) {
- 
-   /* if we have copied something, adjust the copy length */
-   if (copy)
--    *(op - copy - 1) = copy - 1;
-+    *(op - copy - 1) = (uint8_t)(copy - 1);
-   else
-     op--;
- 
+   }
+@@ -353,6 +346,12 @@
+ }
+
+ static int fastlz2_compress(const void* input, int length, void* output) {
++  if (length <= 0) return 0;
++  if (length < 16) {
++    uint8_t* end = flz_literals((uint32_t)length, (const uint8_t*)input, (uint8_t*)output);
++    *(uint8_t*)output |= (1 << 5);
++    return (int)(end - (uint8_t*)output);
++  }
+   const uint8_t* ip = (const uint8_t*)input;
+   const uint8_t* ip_start = ip;
+   const uint8_t* ip_bound = ip + length - 4; /* because readU32 */
+@@ -379,8 +378,8 @@
+       seq = flz_readu32(ip) & 0xffffff;
+       hash = flz_hash(seq);
+       ref = ip_start + htab[hash];
+-      htab[hash] = ip - ip_start;
+-      distance = ip - ref;
++      htab[hash] = (uint32_t)(ip - ip_start);
++      distance = (uint32_t)(ip - ref);
+       cmp = FASTLZ_LIKELY(distance < MAX_FARDISTANCE) ? flz_readu32(ref) & 0xffffff : 0x1000000;
+       if (FASTLZ_UNLIKELY(ip >= ip_limit)) break;
+       ++ip;
+@@ -399,7 +398,7 @@
+     }
+
+     if (FASTLZ_LIKELY(ip > anchor)) {
+-      op = flz_literals(ip - anchor, anchor, op);
++      op = flz_literals((uint32_t)(ip - anchor), anchor, op);
+     }
+
+     uint32_t len = flz_cmp(ref + 3, ip + 3, ip_bound);
+@@ -409,21 +408,21 @@
+     ip += len;
+     seq = flz_readu32(ip);
+     hash = flz_hash(seq & 0xffffff);
+-    htab[hash] = ip++ - ip_start;
++    htab[hash] = (uint32_t)(ip++ - ip_start);
+     seq >>= 8;
+     hash = flz_hash(seq);
+-    htab[hash] = ip++ - ip_start;
++    htab[hash] = (uint32_t)(ip++ - ip_start);
+
+     anchor = ip;
+   }
+
+-  uint32_t copy = (uint8_t*)input + length - anchor;
++  uint32_t copy = (uint32_t)((const uint8_t*)input + length - anchor);
+   op = flz_literals(copy, anchor, op);
+
    /* marker for fastlz2 */
    *(uint8_t*)output |= (1 << 5);
- 
+
 -  return op - (uint8_t*)output;
 +  return (int)(op - (uint8_t*)output);
  }
- 
- int fastlz2_decompress(const void* input, int length, void* output,
-@@ -562,7 +562,7 @@ int fastlz2_decompress(const void* input, int length, void* output,
+
+ static int fastlz2_decompress(const void* input, int length, void* output, int maxout) {
+@@ -476,7 +475,7 @@
      ctrl = *ip++;
    }
- 
+
 -  return op - (uint8_t*)output;
 +  return (int)(op - (uint8_t*)output);
  }
- 
+
  int fastlz_compress(const void* input, int length, void* output) {
 diff --git a/thirdparty/misc/pcg.cpp b/thirdparty/misc/pcg.cpp
 index 914a35387..be54f59c5 100644
@@ -231,19 +358,18 @@ index 914a35387..be54f59c5 100644
  	// Uniformity guarantees that this loop will terminate.  In practice, it
  	// should usually terminate quickly; on average (assuming all bounds are
 diff --git a/thirdparty/misc/polypartition.cpp b/thirdparty/misc/polypartition.cpp
-index b01664085..ebe3faa0e 100644
 --- a/thirdparty/misc/polypartition.cpp
 +++ b/thirdparty/misc/polypartition.cpp
-@@ -121,7 +121,7 @@ TPPLPartition::PartitionVertex::PartitionVertex() :
- 
+@@ -120,7 +120,7 @@
+
  TPPLPoint TPPLPartition::Normalize(const TPPLPoint &p) {
    TPPLPoint r;
--  tppl_float n = sqrt(p.x * p.x + p.y * p.y);
-+  real_t n = static_cast<real_t>(sqrt(p.x * p.x + p.y * p.y));
+-  tppl_float n = tppl_sqrt(p.x * p.x + p.y * p.y);
++  real_t n = static_cast<real_t>(tppl_sqrt(p.x * p.x + p.y * p.y));
    if (n != 0) {
      r = p / n;
    } else {
-@@ -185,8 +185,8 @@ int TPPLPartition::Intersects(TPPLPoint &p11, TPPLPoint &p12, TPPLPoint &p21, TP
+@@ -184,8 +184,8 @@
  // Removes holes from inpolys by merging them with non-holes.
  int TPPLPartition::RemoveHoles(TPPLPolyList *inpolys, TPPLPolyList *outpolys) {
    TPPLPolyList polys;
@@ -253,8 +379,8 @@ index b01664085..ebe3faa0e 100644
 +  long i, i2, holepointindex = 0, polypointindex = 0;
    TPPLPoint holepoint, polypoint, bestpolypoint;
    TPPLPoint linep1, linep2;
-   TPPLPoint v1, v2;
-@@ -546,7 +546,7 @@ int TPPLPartition::ConvexPartition_HM(TPPLPoly *poly, TPPLPolyList *parts) {
+   tppl_float v1dist, v2dist;
+@@ -545,7 +545,7 @@
    TPPLPoly *poly1 = NULL, *poly2 = NULL;
    TPPLPoly newpoly;
    TPPLPoint d1, d2, p1, p2, p3;
@@ -262,8 +388,8 @@ index b01664085..ebe3faa0e 100644
 +  long i11, i12, i21 = 0, i22 = 0, i13, i23, j, k;
    bool isdiagonal;
    long numreflex;
- 
-@@ -701,7 +701,7 @@ int TPPLPartition::Triangulate_OPT(TPPLPoly *poly, TPPLPolyList *triangles) {
+
+@@ -700,7 +700,7 @@
    DPState **dpstates = NULL;
    TPPLPoint p1, p2, p3, p4;
    long bestvertex;
@@ -273,10 +399,18 @@ index b01664085..ebe3faa0e 100644
    DiagonalList diagonals;
    TPPLPoly triangle;
 diff --git a/thirdparty/misc/qoa.h b/thirdparty/misc/qoa.h
-index fdf75f5cb..d85162e95 100644
 --- a/thirdparty/misc/qoa.h
 +++ b/thirdparty/misc/qoa.h
-@@ -390,12 +390,12 @@ unsigned int qoa_encode_frame(const short *sample_data, qoa_desc *qoa, unsigned
+@@ -8,7 +8,7 @@
+
+ -- Data Format
+
+-QOA encodes pulse-code modulated (PCM) audio data with up to 31 channels, 
++QOA encodes pulse-code modulated (PCM) audio data with up to 31 channels,
+ sample rates from 1 up to 16777215 hertz and a bit depth of 16 bits.
+
+ The compression method employed in QOA is lossy; it discards some information
+@@ -390,12 +390,12 @@
  			/* Brute force search for the best scalefactor. Just go through all
  			16 scalefactors, encode all samples for the current slice and
  			meassure the total squared error. */
@@ -290,16 +424,25 @@ index fdf75f5cb..d85162e95 100644
 -			qoa_lms_t best_lms;
 +			qoa_lms_t best_lms = qoa->lms[c];
  			int best_scalefactor = 0;
- 
+
  			for (int sfi = 0; sfi < 16; sfi++) {
-@@ -639,7 +639,7 @@ unsigned int qoa_decode_frame(const unsigned char *bytes, unsigned int size, qoa
+@@ -602,7 +602,7 @@
+ 	unsigned int data_size = frame_size - header_size;
+ 	unsigned int max_total_slices = data_size / 8;
+ 	unsigned int num_slices = (samples + QOA_SLICE_LEN - 1) / QOA_SLICE_LEN;
+-	
++
+ 	if (
+ 		channels != qoa->channels || 
+ 		samplerate != qoa->samplerate ||
+@@ -645,7 +645,7 @@
  				int dequantized = qoa_dequant_tab[scalefactor][quantized];
  				int reconstructed = qoa_clamp_s16(predicted + dequantized);
  				
 -				sample_data[si] = reconstructed;
 +				sample_data[si] = (short)reconstructed;
  				slice <<= 3;
- 
+
  				qoa_lms_update(&qoa->lms[c], reconstructed, dequantized);
 diff --git a/thirdparty/misc/smaz.c b/thirdparty/misc/smaz.c
 index 422455a46..691617328 100644

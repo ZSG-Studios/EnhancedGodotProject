@@ -1,5 +1,4 @@
 diff --git a/thirdparty/misc/polypartition.cpp b/thirdparty/misc/polypartition.cpp
-index 3a8a6efa83..a725125ed0 100644
 --- a/thirdparty/misc/polypartition.cpp
 +++ b/thirdparty/misc/polypartition.cpp
 @@ -26,7 +26,6 @@
@@ -7,10 +6,20 @@ index 3a8a6efa83..a725125ed0 100644
  #include <string.h>
  #include <algorithm>
 -#include <vector>
- 
+
  TPPLPoly::TPPLPoly() {
    hole = false;
-@@ -186,7 +185,7 @@ int TPPLPartition::Intersects(TPPLPoint &p11, TPPLPoint &p12, TPPLPoint &p21, TP
+@@ -70,6 +69,9 @@
+ }
+
+ TPPLPoly &TPPLPoly::operator=(const TPPLPoly &src) {
++  if (this == &src) {
++    return *this;
++  }
+   Clear();
+   hole = src.hole;
+   numpoints = src.numpoints;
+@@ -182,7 +184,7 @@
  // Removes holes from inpolys by merging them with non-holes.
  int TPPLPartition::RemoveHoles(TPPLPolyList *inpolys, TPPLPolyList *outpolys) {
    TPPLPolyList polys;
@@ -19,8 +28,8 @@ index 3a8a6efa83..a725125ed0 100644
    long i, i2, holepointindex, polypointindex;
    TPPLPoint holepoint, polypoint, bestpolypoint;
    TPPLPoint linep1, linep2;
-@@ -198,15 +197,15 @@ int TPPLPartition::RemoveHoles(TPPLPolyList *inpolys, TPPLPolyList *outpolys) {
- 
+@@ -194,15 +196,15 @@
+
    // Check for the trivial case of no holes.
    hasholes = false;
 -  for (iter = inpolys->begin(); iter != inpolys->end(); iter++) {
@@ -39,7 +48,7 @@ index 3a8a6efa83..a725125ed0 100644
      }
      return 1;
    }
-@@ -216,8 +215,8 @@ int TPPLPartition::RemoveHoles(TPPLPolyList *inpolys, TPPLPolyList *outpolys) {
+@@ -212,8 +214,8 @@
    while (1) {
      // Find the hole point with the largest x.
      hasholes = false;
@@ -49,11 +58,11 @@ index 3a8a6efa83..a725125ed0 100644
 +      if (!iter->get().IsHole()) {
          continue;
        }
- 
-@@ -227,8 +226,8 @@ int TPPLPartition::RemoveHoles(TPPLPolyList *inpolys, TPPLPolyList *outpolys) {
+
+@@ -223,8 +225,8 @@
          holepointindex = 0;
        }
- 
+
 -      for (i = 0; i < iter->GetNumPoints(); i++) {
 -        if (iter->GetPoint(i).x > holeiter->GetPoint(holepointindex).x) {
 +      for (i = 0; i < iter->get().GetNumPoints(); i++) {
@@ -61,13 +70,13 @@ index 3a8a6efa83..a725125ed0 100644
            holeiter = iter;
            holepointindex = i;
          }
-@@ -237,24 +236,24 @@ int TPPLPartition::RemoveHoles(TPPLPolyList *inpolys, TPPLPolyList *outpolys) {
+@@ -233,24 +235,24 @@
      if (!hasholes) {
        break;
      }
 -    holepoint = holeiter->GetPoint(holepointindex);
 +    holepoint = holeiter->get().GetPoint(holepointindex);
- 
+
      pointfound = false;
 -    for (iter = polys.begin(); iter != polys.end(); iter++) {
 -      if (iter->IsHole()) {
@@ -93,9 +102,9 @@ index 3a8a6efa83..a725125ed0 100644
 -        polypoint = iter->GetPoint(i);
 +        polypoint = iter->get().GetPoint(i);
          if (pointfound) {
-           v1 = Normalize(polypoint - holepoint);
-           v2 = Normalize(bestpolypoint - holepoint);
-@@ -263,13 +262,13 @@ int TPPLPartition::RemoveHoles(TPPLPolyList *inpolys, TPPLPolyList *outpolys) {
+           v1dist = Distance(holepoint, polypoint);
+           v2dist = Distance(holepoint, bestpolypoint);
+@@ -259,13 +261,13 @@
            }
          }
          pointvisible = true;
@@ -114,10 +123,10 @@ index 3a8a6efa83..a725125ed0 100644
              if (Intersects(holepoint, polypoint, linep1, linep2)) {
                pointvisible = false;
                break;
-@@ -292,18 +291,18 @@ int TPPLPartition::RemoveHoles(TPPLPolyList *inpolys, TPPLPolyList *outpolys) {
+@@ -288,18 +290,18 @@
        return 0;
      }
- 
+
 -    newpoly.Init(holeiter->GetNumPoints() + polyiter->GetNumPoints() + 2);
 +    newpoly.Init(holeiter->get().GetNumPoints() + polyiter->get().GetNumPoints() + 2);
      i2 = 0;
@@ -138,25 +147,25 @@ index 3a8a6efa83..a725125ed0 100644
 +      newpoly[i2] = polyiter->get().GetPoint(i);
        i2++;
      }
- 
-@@ -312,8 +311,8 @@ int TPPLPartition::RemoveHoles(TPPLPolyList *inpolys, TPPLPolyList *outpolys) {
+
+@@ -308,8 +310,8 @@
      polys.push_back(newpoly);
    }
- 
+
 -  for (iter = polys.begin(); iter != polys.end(); iter++) {
 -    outpolys->push_back(*iter);
 +  for (iter = polys.front(); iter; iter = iter->next()) {
 +    outpolys->push_back(iter->get());
    }
- 
+
    return 1;
-@@ -524,13 +523,13 @@ int TPPLPartition::Triangulate_EC(TPPLPoly *poly, TPPLPolyList *triangles) {
- 
+@@ -520,13 +522,13 @@
+
  int TPPLPartition::Triangulate_EC(TPPLPolyList *inpolys, TPPLPolyList *triangles) {
    TPPLPolyList outpolys;
 -  TPPLPolyList::iterator iter;
 +  TPPLPolyList::Element *iter;
- 
+
    if (!RemoveHoles(inpolys, &outpolys)) {
      return 0;
    }
@@ -167,19 +176,19 @@ index 3a8a6efa83..a725125ed0 100644
        return 0;
      }
    }
-@@ -543,7 +542,7 @@ int TPPLPartition::ConvexPartition_HM(TPPLPoly *poly, TPPLPolyList *parts) {
+@@ -539,7 +541,7 @@
    }
- 
+
    TPPLPolyList triangles;
 -  TPPLPolyList::iterator iter1, iter2;
 +  TPPLPolyList::Element *iter1, *iter2;
    TPPLPoly *poly1 = NULL, *poly2 = NULL;
    TPPLPoly newpoly;
    TPPLPoint d1, d2, p1, p2, p3;
-@@ -578,19 +577,19 @@ int TPPLPartition::ConvexPartition_HM(TPPLPoly *poly, TPPLPolyList *parts) {
+@@ -574,19 +576,19 @@
      return 0;
    }
- 
+
 -  for (iter1 = triangles.begin(); iter1 != triangles.end(); iter1++) {
 -    poly1 = &(*iter1);
 +  for (iter1 = triangles.front(); iter1; iter1 = iter1->next()) {
@@ -188,7 +197,7 @@ index 3a8a6efa83..a725125ed0 100644
        d1 = poly1->GetPoint(i11);
        i12 = (i11 + 1) % (poly1->GetNumPoints());
        d2 = poly1->GetPoint(i12);
- 
+
        isdiagonal = false;
 -      for (iter2 = iter1; iter2 != triangles.end(); iter2++) {
 +      for (iter2 = iter1; iter2; iter2 = iter2->next()) {
@@ -197,37 +206,37 @@ index 3a8a6efa83..a725125ed0 100644
          }
 -        poly2 = &(*iter2);
 +        poly2 = &(iter2->get());
- 
+
          for (i21 = 0; i21 < poly2->GetNumPoints(); i21++) {
            if ((d2.x != poly2->GetPoint(i21).x) || (d2.y != poly2->GetPoint(i21).y)) {
-@@ -660,16 +659,16 @@ int TPPLPartition::ConvexPartition_HM(TPPLPoly *poly, TPPLPolyList *parts) {
+@@ -656,16 +658,16 @@
        }
- 
+
        triangles.erase(iter2);
 -      *iter1 = newpoly;
 -      poly1 = &(*iter1);
 +      iter1->get() = newpoly;
 +      poly1 = &(iter1->get());
        i11 = -1;
- 
+
        continue;
      }
    }
- 
+
 -  for (iter1 = triangles.begin(); iter1 != triangles.end(); iter1++) {
 -    parts->push_back(*iter1);
 +  for (iter1 = triangles.front(); iter1; iter1 = iter1->next()) {
 +    parts->push_back(iter1->get());
    }
- 
+
    return 1;
-@@ -677,13 +676,13 @@ int TPPLPartition::ConvexPartition_HM(TPPLPoly *poly, TPPLPolyList *parts) {
- 
+@@ -673,13 +675,13 @@
+
  int TPPLPartition::ConvexPartition_HM(TPPLPolyList *inpolys, TPPLPolyList *parts) {
    TPPLPolyList outpolys;
 -  TPPLPolyList::iterator iter;
 +  TPPLPolyList::Element *iter;
- 
+
    if (!RemoveHoles(inpolys, &outpolys)) {
      return 0;
    }
@@ -238,7 +247,7 @@ index 3a8a6efa83..a725125ed0 100644
        return 0;
      }
    }
-@@ -824,8 +823,8 @@ int TPPLPartition::Triangulate_OPT(TPPLPoly *poly, TPPLPolyList *triangles) {
+@@ -820,8 +822,8 @@
    newdiagonal.index1 = 0;
    newdiagonal.index2 = n - 1;
    diagonals.push_back(newdiagonal);
@@ -249,7 +258,7 @@ index 3a8a6efa83..a725125ed0 100644
      diagonals.pop_front();
      bestvertex = dpstates[diagonal.index2][diagonal.index1].bestvertex;
      if (bestvertex == -1) {
-@@ -873,10 +872,10 @@ void TPPLPartition::UpdateState(long a, long b, long w, long i, long j, DPState2
+@@ -869,10 +871,10 @@
      pairs->push_front(newdiagonal);
      dpstates[a][b].weight = w;
    } else {
@@ -262,16 +271,16 @@ index 3a8a6efa83..a725125ed0 100644
        pairs->pop_front();
      }
      pairs->push_front(newdiagonal);
-@@ -885,7 +884,7 @@ void TPPLPartition::UpdateState(long a, long b, long w, long i, long j, DPState2
- 
+@@ -881,7 +883,7 @@
+
  void TPPLPartition::TypeA(long i, long j, long k, PartitionVertex *vertices, DPState2 **dpstates) {
    DiagonalList *pairs = NULL;
 -  DiagonalList::iterator iter, lastiter;
 +  DiagonalList::Element *iter, *lastiter;
    long top;
    long w;
- 
-@@ -902,23 +901,23 @@ void TPPLPartition::TypeA(long i, long j, long k, PartitionVertex *vertices, DPS
+
+@@ -898,23 +900,23 @@
    }
    if (j - i > 1) {
      pairs = &(dpstates[i][j].pairs);
@@ -302,19 +311,19 @@ index 3a8a6efa83..a725125ed0 100644
        }
      }
    }
-@@ -927,7 +926,7 @@ void TPPLPartition::TypeA(long i, long j, long k, PartitionVertex *vertices, DPS
- 
+@@ -923,7 +925,7 @@
+
  void TPPLPartition::TypeB(long i, long j, long k, PartitionVertex *vertices, DPState2 **dpstates) {
    DiagonalList *pairs = NULL;
 -  DiagonalList::iterator iter, lastiter;
 +  DiagonalList::Element *iter, *lastiter;
    long top;
    long w;
- 
-@@ -946,21 +945,21 @@ void TPPLPartition::TypeB(long i, long j, long k, PartitionVertex *vertices, DPS
+
+@@ -942,21 +944,21 @@
    if (k - j > 1) {
      pairs = &(dpstates[j][k].pairs);
- 
+
 -    iter = pairs->begin();
 -    if ((!pairs->empty()) && (!IsReflex(vertices[i].p, vertices[j].p, vertices[iter->index1].p))) {
 +    iter = pairs->front();
@@ -340,7 +349,7 @@ index 3a8a6efa83..a725125ed0 100644
        }
      } else {
        w++;
-@@ -981,11 +980,11 @@ int TPPLPartition::ConvexPartition_OPT(TPPLPoly *poly, TPPLPolyList *parts) {
+@@ -977,11 +979,11 @@
    DiagonalList diagonals, diagonals2;
    Diagonal diagonal, newdiagonal;
    DiagonalList *pairs = NULL, *pairs2 = NULL;
@@ -353,9 +362,9 @@ index 3a8a6efa83..a725125ed0 100644
 +  List<long> indices;
 +  List<long>::Element *iiter;
    bool ijreal, jkreal;
- 
+
    n = poly->GetNumPoints();
-@@ -1110,35 +1109,35 @@ int TPPLPartition::ConvexPartition_OPT(TPPLPoly *poly, TPPLPolyList *parts) {
+@@ -1106,35 +1108,35 @@
    newdiagonal.index1 = 0;
    newdiagonal.index2 = n - 1;
    diagonals.push_front(newdiagonal);
@@ -400,7 +409,7 @@ index 3a8a6efa83..a725125ed0 100644
                pairs2->pop_back();
              } else {
                break;
-@@ -1153,21 +1152,21 @@ int TPPLPartition::ConvexPartition_OPT(TPPLPoly *poly, TPPLPolyList *parts) {
+@@ -1149,21 +1151,21 @@
          diagonals.push_front(newdiagonal);
        }
      } else {
@@ -428,7 +437,7 @@ index 3a8a6efa83..a725125ed0 100644
                pairs2->pop_front();
              } else {
                break;
-@@ -1197,8 +1196,8 @@ int TPPLPartition::ConvexPartition_OPT(TPPLPoly *poly, TPPLPolyList *parts) {
+@@ -1193,8 +1195,8 @@
    newdiagonal.index1 = 0;
    newdiagonal.index2 = n - 1;
    diagonals.push_front(newdiagonal);
@@ -439,10 +448,10 @@ index 3a8a6efa83..a725125ed0 100644
      diagonals.pop_front();
      if ((diagonal.index2 - diagonal.index1) <= 1) {
        continue;
-@@ -1210,8 +1209,8 @@ int TPPLPartition::ConvexPartition_OPT(TPPLPoly *poly, TPPLPolyList *parts) {
+@@ -1206,8 +1208,8 @@
      indices.push_back(diagonal.index2);
      diagonals2.push_front(diagonal);
- 
+
 -    while (!diagonals2.empty()) {
 -      diagonal = *(diagonals2.begin());
 +    while (!diagonals2.is_empty()) {
@@ -450,7 +459,7 @@ index 3a8a6efa83..a725125ed0 100644
        diagonals2.pop_front();
        if ((diagonal.index2 - diagonal.index1) <= 1) {
          continue;
-@@ -1220,16 +1219,16 @@ int TPPLPartition::ConvexPartition_OPT(TPPLPoly *poly, TPPLPolyList *parts) {
+@@ -1216,16 +1218,16 @@
        jkreal = true;
        pairs = &(dpstates[diagonal.index1][diagonal.index2].pairs);
        if (!vertices[diagonal.index1].isConvex) {
@@ -473,10 +482,10 @@ index 3a8a6efa83..a725125ed0 100644
            jkreal = false;
          }
        }
-@@ -1253,11 +1252,12 @@ int TPPLPartition::ConvexPartition_OPT(TPPLPoly *poly, TPPLPolyList *parts) {
+@@ -1249,11 +1251,12 @@
        indices.push_back(j);
      }
- 
+
 -    std::sort(indices.begin(), indices.end());
 +    //std::sort(indices.begin(), indices.end());
 +    indices.sort();
@@ -489,7 +498,7 @@ index 3a8a6efa83..a725125ed0 100644
        k++;
      }
      parts->push_back(newpoly);
-@@ -1281,7 +1281,7 @@ int TPPLPartition::ConvexPartition_OPT(TPPLPoly *poly, TPPLPolyList *parts) {
+@@ -1277,7 +1280,7 @@
  // "Computational Geometry: Algorithms and Applications"
  // by Mark de Berg, Otfried Cheong, Marc van Kreveld, and Mark Overmars.
  int TPPLPartition::MonotonePartition(TPPLPolyList *inpolys, TPPLPolyList *monotonePolys) {
@@ -498,9 +507,9 @@ index 3a8a6efa83..a725125ed0 100644
    MonotoneVertex *vertices = NULL;
    long i, numvertices, vindex, vindex2, newnumvertices, maxnumvertices;
    long polystartindex, polyendindex;
-@@ -1291,11 +1291,8 @@ int TPPLPartition::MonotonePartition(TPPLPolyList *inpolys, TPPLPolyList *monoto
+@@ -1287,11 +1290,8 @@
    bool error = false;
- 
+
    numvertices = 0;
 -  for (iter = inpolys->begin(); iter != inpolys->end(); iter++) {
 -    if (!iter->Valid()) {
@@ -510,11 +519,11 @@ index 3a8a6efa83..a725125ed0 100644
 +  for (iter = inpolys->front(); iter; iter = iter->next()) {
 +    numvertices += iter->get().GetNumPoints();
    }
- 
+
    maxnumvertices = numvertices * 3;
-@@ -1303,8 +1300,8 @@ int TPPLPartition::MonotonePartition(TPPLPolyList *inpolys, TPPLPolyList *monoto
+@@ -1299,8 +1299,8 @@
    newnumvertices = numvertices;
- 
+
    polystartindex = 0;
 -  for (iter = inpolys->begin(); iter != inpolys->end(); iter++) {
 -    poly = &(*iter);
@@ -523,7 +532,7 @@ index 3a8a6efa83..a725125ed0 100644
      polyendindex = polystartindex + poly->GetNumPoints() - 1;
      for (i = 0; i < poly->GetNumPoints(); i++) {
        vertices[i + polystartindex].p = poly->GetPoint(i);
-@@ -1360,14 +1357,14 @@ int TPPLPartition::MonotonePartition(TPPLPolyList *inpolys, TPPLPolyList *monoto
+@@ -1356,14 +1356,14 @@
    // Note that while set doesn't actually have to be implemented as
    // a tree, complexity requirements for operations are the same as
    // for the balanced binary search tree.
@@ -541,9 +550,9 @@ index 3a8a6efa83..a725125ed0 100644
 -    edgeTreeIterators[i] = edgeTree.end();
 +    edgeTreeIterators[i] = nullptr;
    }
- 
+
    // For each vertex.
-@@ -1387,13 +1384,14 @@ int TPPLPartition::MonotonePartition(TPPLPolyList *inpolys, TPPLPolyList *monoto
+@@ -1383,13 +1383,14 @@
          newedge.p1 = v->p;
          newedge.p2 = vertices[v->next].p;
          newedge.index = vindex;
@@ -554,14 +563,14 @@ index 3a8a6efa83..a725125ed0 100644
 +        edgeTreeIterators[vindex] = edgeTree.insert(newedge);
          helpers[vindex] = vindex;
          break;
- 
+
        case TPPL_VERTEXTYPE_END:
 -        if (edgeTreeIterators[v->previous] == edgeTree.end()) {
 +        if (edgeTreeIterators[v->previous] == edgeTree.back()) {
            error = true;
            break;
          }
-@@ -1412,29 +1410,30 @@ int TPPLPartition::MonotonePartition(TPPLPolyList *inpolys, TPPLPolyList *monoto
+@@ -1408,29 +1409,30 @@
          newedge.p1 = v->p;
          newedge.p2 = v->p;
          edgeIter = edgeTree.lower_bound(newedge);
@@ -591,14 +600,14 @@ index 3a8a6efa83..a725125ed0 100644
 +        edgeTreeIterators[vindex2] = edgeTree.insert(newedge);
          helpers[vindex2] = vindex2;
          break;
- 
+
        case TPPL_VERTEXTYPE_MERGE:
 -        if (edgeTreeIterators[v->previous] == edgeTree.end()) {
 +        if (edgeTreeIterators[v->previous] == edgeTree.back()) {
            error = true;
            break;
          }
-@@ -1452,25 +1451,25 @@ int TPPLPartition::MonotonePartition(TPPLPolyList *inpolys, TPPLPolyList *monoto
+@@ -1447,25 +1449,25 @@
          newedge.p1 = v->p;
          newedge.p2 = v->p;
          edgeIter = edgeTree.lower_bound(newedge);
@@ -620,7 +629,7 @@ index 3a8a6efa83..a725125ed0 100644
 -        helpers[edgeIter->index] = vindex2;
 +        helpers[edgeIter->get().index] = vindex2;
          break;
- 
+
        case TPPL_VERTEXTYPE_REGULAR:
          // If the interior of P lies to the right of v_i.
          if (Below(v->p, vertices[v->previous].p)) {
@@ -629,7 +638,7 @@ index 3a8a6efa83..a725125ed0 100644
              error = true;
              break;
            }
-@@ -1488,27 +1487,28 @@ int TPPLPartition::MonotonePartition(TPPLPolyList *inpolys, TPPLPolyList *monoto
+@@ -1483,27 +1485,28 @@
            newedge.p1 = v2->p;
            newedge.p2 = vertices[v2->next].p;
            newedge.index = vindex2;
@@ -665,8 +674,8 @@ index 3a8a6efa83..a725125ed0 100644
          }
          break;
      }
-@@ -1569,8 +1569,8 @@ int TPPLPartition::MonotonePartition(TPPLPolyList *inpolys, TPPLPolyList *monoto
- 
+@@ -1564,8 +1567,8 @@
+
  // Adds a diagonal to the doubly-connected list of vertices.
  void TPPLPartition::AddDiagonal(MonotoneVertex *vertices, long *numvertices, long index1, long index2,
 -        TPPLVertexType *vertextypes, std::set<ScanLineEdge>::iterator *edgeTreeIterators,
@@ -674,9 +683,9 @@ index 3a8a6efa83..a725125ed0 100644
 +	TPPLVertexType *vertextypes, RBSet<ScanLineEdge>::Element **edgeTreeIterators,
 +	RBSet<ScanLineEdge> *edgeTree, long *helpers) {
    long newindex1, newindex2;
- 
+
    newindex1 = *numvertices;
-@@ -1597,14 +1597,14 @@ void TPPLPartition::AddDiagonal(MonotoneVertex *vertices, long *numvertices, lon
+@@ -1592,14 +1595,14 @@
    vertextypes[newindex1] = vertextypes[index1];
    edgeTreeIterators[newindex1] = edgeTreeIterators[index1];
    helpers[newindex1] = helpers[index1];
@@ -694,14 +703,14 @@ index 3a8a6efa83..a725125ed0 100644
 +    edgeTreeIterators[newindex2]->get().index = newindex2;
    }
  }
- 
-@@ -1830,13 +1830,13 @@ int TPPLPartition::TriangulateMonotone(TPPLPoly *inPoly, TPPLPolyList *triangles
- 
+
+@@ -1825,13 +1828,13 @@
+
  int TPPLPartition::Triangulate_MONO(TPPLPolyList *inpolys, TPPLPolyList *triangles) {
    TPPLPolyList monotone;
 -  TPPLPolyList::iterator iter;
 +  TPPLPolyList::Element *iter;
- 
+
    if (!MonotonePartition(inpolys, &monotone)) {
      return 0;
    }
@@ -713,24 +722,29 @@ index 3a8a6efa83..a725125ed0 100644
      }
    }
 diff --git a/thirdparty/misc/polypartition.h b/thirdparty/misc/polypartition.h
-index e1df6cef9e..c084bdf74c 100644
 --- a/thirdparty/misc/polypartition.h
 +++ b/thirdparty/misc/polypartition.h
-@@ -24,8 +24,9 @@
+@@ -24,12 +24,11 @@
  #ifndef POLYPARTITION_H
  #define POLYPARTITION_H
- 
+
 -#include <list>
 -#include <set>
+-
+-#ifndef tppl_float
+-#define tppl_float double
+-#endif
 +#include "core/math/vector2.h"
 +#include "core/templates/list.h"
 +#include "core/templates/rb_set.h"
- 
- typedef double tppl_float;
- 
-@@ -44,49 +45,7 @@ enum TPPLVertexType {
++
++typedef double tppl_float;
+ #ifndef tppl_sqrt
+ #define tppl_sqrt sqrt
+ #endif
+@@ -49,49 +48,7 @@
  };
- 
+
  // 2D point structure.
 -struct TPPLPoint {
 -  tppl_float x;
@@ -776,12 +790,12 @@ index e1df6cef9e..c084bdf74c 100644
 -  }
 -};
 +typedef Vector2 TPPLPoint;
- 
+
  // Polygon implemented as an array of points with a "hole" flag.
  class TPPLPoly {
-@@ -168,9 +127,9 @@ class TPPLPoly {
+@@ -173,9 +130,9 @@
  };
- 
+
  #ifdef TPPL_ALLOCATOR
 -typedef std::list<TPPLPoly, TPPL_ALLOCATOR(TPPLPoly)> TPPLPolyList;
 +typedef List<TPPLPoly, TPPL_ALLOCATOR(TPPLPoly)> TPPLPolyList;
@@ -789,11 +803,11 @@ index e1df6cef9e..c084bdf74c 100644
 -typedef std::list<TPPLPoly> TPPLPolyList;
 +typedef List<TPPLPoly> TPPLPolyList;
  #endif
- 
+
  class TPPLPartition {
-@@ -209,9 +168,9 @@ public:
+@@ -214,9 +171,9 @@
    };
- 
+
  #ifdef TPPL_ALLOCATOR
 -  typedef std::list<Diagonal, TPPL_ALLOCATOR(Diagonal)> DiagonalList;
 +  typedef List<Diagonal, TPPL_ALLOCATOR(Diagonal)> DiagonalList;
@@ -801,9 +815,9 @@ index e1df6cef9e..c084bdf74c 100644
 -  typedef std::list<Diagonal> DiagonalList;
 +  typedef List<Diagonal> DiagonalList;
  #endif
- 
+
    // Dynamic programming state for minimum-weight triangulation.
-@@ -265,8 +224,8 @@ public:
+@@ -270,8 +227,8 @@
    // Helper functions for MonotonePartition.
    bool Below(TPPLPoint &p1, TPPLPoint &p2);
    void AddDiagonal(MonotoneVertex *vertices, long *numvertices, long index1, long index2,
@@ -811,6 +825,6 @@ index e1df6cef9e..c084bdf74c 100644
 -          std::set<ScanLineEdge> *edgeTree, long *helpers);
 +	  TPPLVertexType *vertextypes, RBSet<ScanLineEdge>::Element **edgeTreeIterators,
 +	  RBSet<ScanLineEdge> *edgeTree, long *helpers);
- 
+
    // Triangulates a monotone polygon, used in Triangulate_MONO.
    int TriangulateMonotone(TPPLPoly *inPoly, TPPLPolyList *triangles);
