@@ -4,13 +4,12 @@
 - **URL**: https://github.com/Auburn/FastNoise2
 - **Vendored Commit**: `c35d6041ce7efc05bc84e26d762f6a38d2dcc71e` (2026-11-05, `Include stdbool.h in the C API header (#211)`)
 - **Local Copy**: `gde-fastnoise2/FastNoise2` in this repository (license preserved in `FastNoise2/LICENSE`)
-- **Transitive Dependency**: Auburn/FastSIMD (fetched by FastNoise2's `src/CMakeLists.txt` via CPM at commit `f7e9ce6fca475731c0a3c115ec29dcfd36886b2a`)
+- **Transitive Dependency**. EGP supplies Auburn/FastSIMD 1.0.0 at `1059f95cfda54910c252a038eb52466253a740cc` through `CPM_FastSIMD_SOURCE`.
 
-For an offline build, retain a clean FastSIMD checkout with its Git metadata
-under `.egp-data/cache/fastsimd/<full-pin>` from the workspace root. CMake
-checks the revision and worktree before using it. An explicit
-`CPM_FastSIMD_SOURCE` still takes precedence. With no cache or source override,
-FastNoise2 uses its upstream pinned fetch.
+The EGP adapter verifies the local exact-commit archive or a clean exact-revision
+checkout before invoking CMake. See the [offline acquisition instructions](../../egp-tools/xmake/dependencies/README.md#fastsimd-acquisition).
+Standalone FastNoise2 CMake builds use the upstream fallback pin in `src/CMakeLists.txt`
+when no source override is provided. The bundled CPM 0.40.2 script is configure-time tooling.
 
 ### Files Inspected Locally
 - `FastNoise2/include/FastNoise/FastNoise.h`: `FastNoise::New<T>()`, `FastNoise::NewFromEncodedNodeTree()`
