@@ -504,6 +504,8 @@ namespace embree
       template<typename Hit>
       __forceinline vbool<K> operator() (const vbool<K>& valid_i, const Hit& hit) const
       {
+        if (unlikely(none(valid_i))) return valid_i;
+
         Scene* scene MAYBE_UNUSED = context->scene;
 
         vfloat<K> u, v, t;
