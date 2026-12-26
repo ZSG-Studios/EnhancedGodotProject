@@ -1181,6 +1181,7 @@ Patches:
 - `0004-msvc-safec-pointer-move.patch` (EGP: preserve Safe C fallback ownership transfer with MSVC)
 - `0005-remove-unused-piz-release-wrapper.patch` (EGP: remove an unused wrapper that requires C23 attribute syntax)
 - `0006-guard-safe-c-link-tokens.patch` (EGP: compile GNU-style Safe C linkage tokens only on compatible compilers)
+- `0007-msvc-jph-bit-scans.patch` (EGP: use native MSVC intrinsics for HTJ2K SIMD bit scans)
 
 
 ## ufbx

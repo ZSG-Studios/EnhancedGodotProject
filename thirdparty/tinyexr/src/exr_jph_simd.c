@@ -17,6 +17,30 @@
 
 #if defined(EXR_X86)
 #include <immintrin.h>
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#endif
+
+/* All callers pass nonzero masks. */
+static inline uint32_t jph_lowest_set_bit(uint32_t mask) {
+#if defined(_MSC_VER) && !defined(__clang__)
+    unsigned long bit = 0;
+    _BitScanForward(&bit, mask);
+    return (uint32_t)bit;
+#else
+    return (uint32_t)__builtin_ctz(mask);
+#endif
+}
+
+static inline uint32_t jph_highest_set_bit(uint32_t mask) {
+#if defined(_MSC_VER) && !defined(__clang__)
+    unsigned long bit = 0;
+    _BitScanReverse(&bit, mask);
+    return (uint32_t)bit;
+#else
+    return 31u - (uint32_t)__builtin_clz(mask);
+#endif
+}
 
 #if defined(__GNUC__) || defined(__clang__)
 #define EXR_TARGET(x) __attribute__((target(x)))
@@ -87,7 +111,7 @@ exr_result jph_validate_forward_stuffing_avx2(
             _mm256_cmpeq_epi8(v, ff));
         if (prev_ff && data[i] > max_after_ff) return EXR_ERROR_CORRUPT;
         while (marks) {
-            uint32_t j = (uint32_t)__builtin_ctz(marks);
+            uint32_t j = jph_lowest_set_bit(marks);
             if (i + (size_t)j + 1u < size &&
                 data[i + (size_t)j + 1u] > max_after_ff)
                 return EXR_ERROR_CORRUPT;
@@ -996,7 +1020,7 @@ static inline void jph_frwd_read_ff_avx2(JphFrwdAvx2 *msp) {
     next_unstuff = flags >> 16u;
     flags = (flags | msp->unstuff) & 0xffffu;
     while (flags) {
-        uint32_t loc = 31u - (uint32_t)__builtin_clz(flags);
+        uint32_t loc = jph_highest_set_bit(flags);
         __m128i t, m, c;
         --bits;
         flags ^= 1u << loc;
@@ -1752,7 +1776,7 @@ int jph_step2_32_dbuf_avx2(uint32_t *__counted_by(buf_count) buf, size_t buf_cou
                 const uint32_t inf = scratch[si + 2u * qn];
                 uint32_t gamma = inf & 0xF0u;
                 const uint32_t emax_src = vns[vi + qn] | vns[vi + qn + 1u] | 2u;
-                const uint32_t emax = 31u - (uint32_t)__builtin_clz(emax_src);
+                const uint32_t emax = jph_highest_set_bit(emax_src);
                 gamma &= gamma - 0x10u;
                 u[qn] = (uint32_t)scratch[si + 2u * qn + 1u] + (gamma ? emax : 1u);
             }
