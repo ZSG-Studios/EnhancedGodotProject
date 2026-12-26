@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cooked_scene.h"
 #include "documents.h"
 #include "physics_participant.h"
 #include "world_runtime.h"
@@ -31,6 +32,13 @@ public:
 	// top-level object. Leave config.scene empty. No authoring data is borrowed
 	// after startup. Dependencies captured by systems must outlive shutdown.
 	[[nodiscard]] bool start(const documents::Draft &draft, const documents::Key &root, RuntimeConfig config);
+	// The closed product supplies the full launch snapshot. Leave config.scene empty.
+	[[nodiscard]] bool start_cooked(const documents::CookedScene &product, RuntimeConfig config);
+	// Borrow only between calls. The product describes launch state, while role()
+	// additionally requires that the assigned entity is still alive.
+	[[nodiscard]] const documents::CookedScene::Data *cooked_scene() const;
+	[[nodiscard]] const documents::CookedNode *role(StableId id) const;
+
 	// Required attachment before the first advance. Failure closes the new session.
 	[[nodiscard]] bool start_with_physics(const documents::Draft &draft, const documents::Key &root,
 			RuntimeConfig config, const PhysicsFactory &make);
@@ -46,6 +54,7 @@ public:
 	const World *world() const { return runtime.world(); }
 
 private:
+	std::optional<documents::CookedScene> cooked;
 	WorldRuntime runtime;
 };
 

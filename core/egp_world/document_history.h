@@ -48,6 +48,7 @@ using Operation = std::variant<Property, Rename, MoveRoot, Reparent, DefinitionL
 class History {
 	friend struct SceneStager;
 	friend struct DocumentMigrationAccess;
+	friend class CookSelection;
 	bool commit_fields(std::uint64_t expected, StableId id, const AuthoredFields &group);
 	// Candidates can outlive a discarded branch or even the originating History.
 	const std::shared_ptr<const int> identity = std::make_shared<const int>(0);
