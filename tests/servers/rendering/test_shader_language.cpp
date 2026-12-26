@@ -35,7 +35,36 @@ TEST_FORCE_LINK(test_shader_language)
 #include "servers/rendering/shader_language.h"
 #include "servers/rendering/shader_types.h"
 
+#include "thirdparty/re-spirv/re-spirv.h"
+
 namespace TestShaderLanguage {
+
+TEST_CASE("[Vulkan] Source extension metadata does not block SPIR-V optimization") {
+	// Minimal compute module. OpSourceExtension contains a string, never an ID.
+	const uint32_t module[] = {
+		0x07230203, 0x00010000, 0, 5, 0,
+		0x00020011, 1, // OpCapability Shader
+		0x0003000e, 0, 1, // OpMemoryModel Logical GLSL450
+		0x0005000f, 5, 3, 0x6e69616d, 0, // OpEntryPoint GLCompute %3 "main"
+		0x00060010, 3, 17, 1, 1, 1, // OpExecutionMode %3 LocalSize 1 1 1
+		0x00030003, 2, 450, // OpSource GLSL 450
+		0x00030004, 0x455f4c47, 0x005458, // OpSourceExtension "GL_EXT"
+		0x00020013, 1, // OpTypeVoid
+		0x00030021, 2, 1, // OpTypeFunction
+		0x00050036, 1, 3, 0, 2, // OpFunction
+		0x000200f8, 4, // OpLabel
+		0x000100fd, // OpReturn
+		0x00010038, // OpFunctionEnd
+	};
+
+	for (bool inline_functions : { false, true }) {
+		respv::Shader shader(module, sizeof(module), inline_functions);
+		REQUIRE_OR_RETURN(!shader.empty(), "Failed to parse shader with source extension.");
+		std::vector<uint8_t> optimized;
+		REQUIRE_OR_RETURN(respv::Optimizer::run(shader, nullptr, 0, optimized), "Shader optimization failed.");
+		CHECK_FALSE(respv::Shader(optimized.data(), optimized.size(), false).empty());
+	}
+}
 
 // Compiles p_code as a spatial shader.
 static Error compile_spatial(ShaderLanguage &r_language, const String &p_code) {

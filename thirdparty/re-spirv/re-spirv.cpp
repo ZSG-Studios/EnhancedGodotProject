@@ -27,6 +27,7 @@ namespace respv {
         switch (pOpCode) {
         case SpvOpUndef:
         case SpvOpSource:
+        case SpvOpSourceExtension:
         case SpvOpName:
         case SpvOpMemberName:
         case SpvOpExtension:
@@ -261,6 +262,7 @@ namespace respv {
     static bool SpvIsIgnored(SpvOp pOpCode) {
         switch (pOpCode) {
         case SpvOpSource:
+        case SpvOpSourceExtension:
         case SpvOpName:
         case SpvOpMemberName:
             return true;
@@ -639,6 +641,7 @@ namespace respv {
         case SpvOpExtension:
         case SpvOpUndef:
         case SpvOpSource:
+        case SpvOpSourceExtension:
         case SpvOpName:
         case SpvOpMemberName:
             rOperandWordStart = 0;
