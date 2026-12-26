@@ -49,7 +49,8 @@ ACTIVE = (
 )
 LATER = (
     ("editor_input", "editor_input",
-     "world documents document_history play_session inspector hierarchy manipulation query change_set transform "
+     "world documents document_history field_migration document_migration play_session inspector hierarchy "
+     "manipulation query change_set transform "
      "presentation viewport_selection viewport_controller editor_session multi_edit",
      "editor_session manipulation viewport_controller frame_delivery multi_edit"),
     ("mutations", "mutations",

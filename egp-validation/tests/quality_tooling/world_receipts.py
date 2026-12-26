@@ -73,7 +73,8 @@ SOURCES = {
         "component_snapshot.cpp", "runtime_restore.cpp", "transition.cpp",
     ),
     "egp-world-editor-input": (
-        "world.cpp", "documents.cpp", "document_history.cpp", "play_session.cpp", "inspector.cpp",
+        "world.cpp", "documents.cpp", "document_history.cpp", "field_migration.cpp", "document_migration.cpp",
+        "play_session.cpp", "inspector.cpp",
         "hierarchy.cpp", "manipulation.cpp", "query.cpp", "change_set.cpp", "transform.cpp",
         "presentation.cpp", "viewport_selection.cpp", "viewport_controller.cpp",
         "editor_session.cpp", "multi_edit.cpp", "editor_input.cpp",

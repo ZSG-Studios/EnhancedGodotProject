@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/egp_world/editor_session.h"
+#include "authoring_session_discard_cases.h"
 
 #include <iostream>
 #include <vector>
@@ -127,5 +128,7 @@ inline bool exercise_session() {
 } // namespace egp::native_world_test::editor_session_cases
 
 inline bool run_editor_session_cases() {
-	return egp::native_world_test::editor_session_cases::exercise_session();
+	const bool session_passed = egp::native_world_test::editor_session_cases::exercise_session();
+	const bool discard_passed = ::run_authoring_session_discard_cases();
+	return session_passed && discard_passed;
 }

@@ -132,6 +132,37 @@ class WorldDriverContractTests(unittest.TestCase):
             with self.subTest(driver=driver):
                 self.assert_aggregate(driver, graph.source(graph.FIXTURES / f"{driver}.cpp"))
 
+    def test_editor_input_requires_discard_inside_the_existing_session_result(self):
+        driver = graph.source(graph.FIXTURES / "editor_input.cpp")
+        self.assert_aggregate("editor_input", driver)
+        session = graph.cpp(graph.FIXTURES / "editor_session_cases.h")
+        self.assertEqual(
+            re.findall(graph.CPP_INCLUDE, session, re.M).count("authoring_session_discard_cases.h"), 1
+        )
+        self.assert_body(session, "run_editor_session_cases", """
+            const bool session_passed = egp::native_world_test::editor_session_cases::exercise_session();
+            const bool discard_passed = ::run_authoring_session_discard_cases();
+            return session_passed && discard_passed;
+        """)
+
+        discard = graph.cpp(graph.FIXTURES / "authoring_session_discard_cases.h")
+        self.assertEqual(
+            re.findall(r"(?m)^inline bool (run_\w+_cases)\(\)\s*\{", discard),
+            ["run_authoring_session_discard_cases"],
+        )
+        expected = "return egp::native_world_test::authoring_session_discard_cases::run();"
+        self.assert_body(discard, "run_authoring_session_discard_cases", expected)
+        with self.assertRaises(AssertionError):
+            self.assert_body(
+                discard.replace(expected, "return true;", 1), "run_authoring_session_discard_cases", expected
+            )
+
+        sixth = 'const bool discard_passed = run_suite("authoring_session_discard", ::run_authoring_session_discard_cases);'
+        extended = driver.replace("int main() {", f"int main() {{\n\t{sixth}", 1)
+        self.assertNotEqual(extended, driver)
+        with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+            self.assert_aggregate("editor_input", extended)
+
     def test_next_aggregate_drivers_bind_real_wrappers(self):
         for driver in ("runtime_tags", "authoring_edits"):
             for suite in SUITES[driver]:

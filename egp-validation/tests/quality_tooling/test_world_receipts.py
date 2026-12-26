@@ -150,7 +150,8 @@ EXPECTED = {
     ),
     "egp-world-editor-input": (
         (
-            "world.cpp", "documents.cpp", "document_history.cpp", "play_session.cpp",
+            "world.cpp", "documents.cpp", "document_history.cpp", "field_migration.cpp",
+            "document_migration.cpp", "play_session.cpp",
             "inspector.cpp", "hierarchy.cpp", "manipulation.cpp", "query.cpp", "change_set.cpp",
             "transform.cpp", "presentation.cpp", "viewport_selection.cpp",
             "viewport_controller.cpp", "editor_session.cpp", "multi_edit.cpp", "editor_input.cpp",
@@ -365,6 +366,19 @@ class WorldReceiptsTest(unittest.TestCase):
                     self.assertEqual(["source_pin_unreviewed"], verdict["differences"])
                     verdict = compare_target(target, NEW, *bind(receipt, pin), reuse_revisions=pin)
                     self.assertEqual("historical_reuse", verdict["status"])
+
+    def test_editor_input_requires_both_migration_units_without_admitting_a_pin(self):
+        receipt = fixture("egp-world-editor-input")
+        self.assertEqual(["source_pin_unreviewed"], self.compare(receipt)["differences"])
+        for source in ("field_migration.cpp", "document_migration.cpp"):
+            with self.subTest(source=source):
+                compile_flags = receipt["compile_flags"].copy()
+                del compile_flags[source]
+                incomplete = {**receipt, "compile_flags": compile_flags}
+                self.assertEqual(
+                    ["source_pin_unreviewed", "compile_sources_mismatch"],
+                    self.compare(incomplete)["differences"],
+                )
 
     def test_later_receipts_reject_wrong_signature_partial_results_and_nonzero_exit(self):
         for target, pin in LATER_PINS.items():
