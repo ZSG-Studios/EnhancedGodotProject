@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/egp_world/scheduler.h"
+#include "core/egp_world/system_graph.h"
 
 #include <array>
 #include <cstdio>
@@ -213,13 +214,89 @@ inline bool check_empty_and_invalid(Scheduler &scheduler, std::size_t workers) {
 					unchanged(), workers, "malformed jobs are rejected before any callback or write");
 }
 
+inline bool check_restore_stages(Scheduler &scheduler, std::size_t workers, bool restore_first, bool second_restore) {
+	Branch branch;
+	const auto hash = branch.world.state_hash();
+	const Snapshot replacement{ { 1, 0, { 7, 0, 0 } }, { 2, 1, { 0, 4, 0 } } };
+	const Snapshot detached{ replacement[0], { 2, 0, { 7, 4, 0 } } };
+	TypeRegistry registry;
+	if (!expect(registry.freeze(), workers, "freeze restore graph schema")) {
+		return false;
+	}
+
+	// Structural commands are checked at the scheduler barrier. No component
+	// access conflict should reject this graph before both callbacks run.
+	const std::uint64_t restore_id = restore_first ? 10 : 20;
+	const std::uint64_t peer_id = restore_first ? 20 : 10;
+	bool retry = false;
+	std::array<unsigned, 4> calls{};
+	std::array<bool, 4> views{};
+	const SystemGraph graph(registry, {
+		{ { Phase::Decide, 40, [&](const Snapshot &view) {
+			++calls[3];
+			views[3] = view == detached;
+			return Commands{};
+		} }, {}, {}, {} },
+		// A smaller producer ID cannot put this reader ahead of its dependencies.
+		{ { Phase::Prepare, 1, [&](const Snapshot &view) {
+			++calls[2];
+			views[2] = view == replacement;
+			return Commands{ Reparent{ 2, 0, Preserve::World } };
+		} }, {}, {}, { restore_id, peer_id } },
+		{ { Phase::Prepare, peer_id, [&](const Snapshot &view) {
+			++calls[1];
+			views[1] = view == initial_records;
+			if (retry) {
+				return Commands{};
+			}
+			return second_restore ? Commands{ Restore{ initial_records } } : Commands{ Destroy{ 2 } };
+		} }, {}, {}, {} },
+		{ { Phase::Prepare, restore_id, [&](const Snapshot &view) {
+			++calls[0];
+			views[0] = view == initial_records;
+			return Commands{ Restore{ replacement } };
+		} }, {}, {}, {} },
+	});
+	const auto &stages = graph.stages();
+	if (!expect(graph.status() == GraphStatus::Ready && stages.size() == 3 &&
+						stages[0].size() == 2 && stages[0][0].producer == 10 && stages[0][1].producer == 20 &&
+						stages[1].size() == 1 && stages[1][0].producer == 1 &&
+						stages[2].size() == 1 && stages[2][0].producer == 40,
+				workers, "restore graph orders peers, same-phase dependent, then Decide") ||
+			!expect(!graph.run(branch.world, scheduler) && calls == std::array<unsigned, 4>{ 1, 1, 0, 0 } &&
+							views[0] && views[1], workers, "mixed restore rejects after both peers and skips later stages") ||
+			!expect(branch.intact() && branch.world.snapshot() == initial_records &&
+							branch.world.events() == initial_events && branch.world.state_hash() == hash,
+					workers, "mixed restore cannot mutate original or replacement IDs in either order")) {
+		return false;
+	}
+
+	// Reuse the graph and pool directly. WorldRuntime closes on a failed dispatch.
+	retry = true;
+	views = {};
+	std::vector<Event> expected = initial_events;
+	expected.push_back({ EventKind::Restored, 0, 0 });
+	expected.push_back({ EventKind::Reparented, 2, 0 });
+	return expect(graph.run(branch.world, scheduler) && calls == std::array<unsigned, 4>{ 2, 2, 1, 1 } &&
+							views == std::array<bool, 4>{ true, true, true, true },
+				   workers, "next graph tick publishes restore to Prepare dependent and detach to Decide") &&
+			expect(branch.world.epoch() != branch.epoch && !branch.world.alive(branch.parent) &&
+							!branch.world.alive(branch.child) && branch.world.snapshot() == detached &&
+							branch.world.world_position(branch.world.find(2)) == Vec3{ 7, 4, 0 } &&
+							branch.world.events() == expected,
+					workers, "next tick restores once and only a fresh dependent mutates the replacement");
+}
+
 inline bool run(std::size_t workers) {
 	Scheduler scheduler(workers);
 	return expect(scheduler.started() == workers, workers, "requested native worker count starts") &&
 			check_empty_and_invalid(scheduler, workers) &&
 			check_command_rejection(scheduler, workers, false) &&
 			check_command_rejection(scheduler, workers, true) &&
-			check_producer_failure(scheduler, workers);
+			check_producer_failure(scheduler, workers) &&
+			check_restore_stages(scheduler, workers, true, false) &&
+			check_restore_stages(scheduler, workers, false, false) &&
+			check_restore_stages(scheduler, workers, true, true);
 }
 
 } // namespace egp::native_world_test::commit_cases
