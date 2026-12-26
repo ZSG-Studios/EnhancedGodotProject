@@ -38,8 +38,24 @@ target("egp-jolt-smoke")
         assert(config.get("mode") == "release" and os.host() == plat and
                ((plat == "windows" and arch == "x64") or (plat == "linux" and arch == "x86_64")),
                "Jolt smoke requires native Windows x64 or Linux x86_64 release")
-        for _, file in ipairs({fixture, path.join(world, "world.cpp"), path.join(world, "fixed_step.cpp"),
-                               path.join(world, "physics_pose.cpp"), path.join(world, "jolt_step.cpp")}) do
+        for _, file in ipairs({fixture,
+                               path.join(world, "world.cpp"),
+                               path.join(world, "fixed_step.cpp"),
+                               path.join(world, "physics_pose.cpp"),
+                               path.join(world, "jolt_step.cpp"),
+                               path.join(world, "jolt_participant.cpp"),
+                               path.join(world, "runtime_restore.cpp"),
+                               path.join(world, "scheduler.cpp"),
+                               path.join(world, "system_graph.cpp"),
+                               path.join(world, "checkpoint.cpp"),
+                               path.join(world, "component_snapshot.cpp"),
+                               path.join(world, "component_store.cpp"),
+                               path.join(world, "type_registry.cpp"),
+                               path.join(world, "tag_snapshot.cpp"),
+                               path.join(world, "sparse_tags.cpp"),
+                               path.join(world, "level_transition.cpp"),
+                               path.join(world, "cell_lifecycle.cpp"),
+                               path.join(world, "documents.cpp")}) do
             assert(os.isfile(file), "Missing Jolt smoke input " .. file)
             target:add("files", file)
         end
@@ -48,7 +64,33 @@ target("egp-jolt-smoke")
         -- cases or the adapter interface. These headers add no translation units.
         for _, header in ipairs({path.join(path.directory(fixture), "jolt_step_cases.h"),
                                  path.join(path.directory(fixture), "jolt_lifetime_cases.h"),
-                                 path.join(world, "jolt_step.h")}) do
+                                 path.join(path.directory(fixture), "jolt_restored_cases.h"),
+                                 path.join(path.directory(fixture), "restored_transfer_cases.h"),
+                                 path.join(world, "jolt_step.h"),
+                                 path.join(world, "jolt_participant.h"),
+                                 path.join(world, "physics_participant.h"),
+                                 path.join(world, "world.h"),
+                                 path.join(world, "fixed_step.h"),
+                                 path.join(world, "physics_pose.h"),
+                                 path.join(world, "transform.h"),
+                                 path.join(world, "runtime_restore.h"),
+                                 path.join(world, "scheduler.h"),
+                                 path.join(world, "system_graph.h"),
+                                 path.join(world, "checkpoint.h"),
+                                 path.join(world, "component_snapshot.h"),
+                                 path.join(world, "component_state.h"),
+                                 path.join(world, "component_store.h"),
+                                 path.join(world, "type_registry.h"),
+                                 path.join(world, "tag_snapshot.h"),
+                                 path.join(world, "sparse_tags.h"),
+                                 path.join(world, "runtime_tag_policy.h"),
+                                 path.join(world, "level_transition.h"),
+                                 path.join(world, "cell_lifecycle.h"),
+                                 path.join(world, "documents.h"),
+                                 path.join(world, "field_migration.h"),
+                                 path.join(world, "tick_schedule.h"),
+                                 path.join(world, "world_runtime.h"),
+                                 path.join(world, "lifecycle.h")}) do
             assert(os.isfile(header), "Missing Jolt smoke header " .. header)
             target:add("headerfiles", header)
         end

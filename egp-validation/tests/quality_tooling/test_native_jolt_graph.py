@@ -18,21 +18,36 @@ FRAGMENT = GRAPHS / "native_jolt_smoke.lua"
 VENDOR = Path("thirdparty/jolt_physics")
 ABI = ["JPH_CROSS_PLATFORM_DETERMINISTIC", "JPH_USE_SSE4_1", "JPH_USE_SSE4_2"]
 ISA = {"linux": ["-msse4.2", "-mpopcnt"], "windows": ["/d2archSSE42"]}
-WORLD_UNITS = ("world.cpp", "fixed_step.cpp", "physics_pose.cpp", "jolt_step.cpp")
+BASE_WORLD_UNITS = ("world.cpp", "fixed_step.cpp", "physics_pose.cpp", "jolt_step.cpp")
+RESTORED_WORLD_UNITS = (
+    "jolt_participant.cpp", "runtime_restore.cpp", "scheduler.cpp", "system_graph.cpp",
+    "checkpoint.cpp", "component_snapshot.cpp", "component_store.cpp", "type_registry.cpp",
+    "tag_snapshot.cpp", "sparse_tags.cpp", "level_transition.cpp", "cell_lifecycle.cpp", "documents.cpp",
+)
+WORLD_UNITS = BASE_WORLD_UNITS + RESTORED_WORLD_UNITS
 DRIVER = Path("egp-validation/tests/native_world/jolt_smoke.cpp")
 WORLD = Path("egp-engine/core/egp_world")
 DIRECT_SOURCES = (DRIVER, *(WORLD / name for name in WORLD_UNITS))
-LIFETIME_HEADER = 'path.join(path.directory(fixture), "jolt_lifetime_cases.h")'
-HEADER_DECLARATIONS = (
-    'path.join(path.directory(fixture), "jolt_step_cases.h")',
-    LIFETIME_HEADER,
-    'path.join(world, "jolt_step.h")',
+FIXTURE_HEADERS = (
+    "jolt_step_cases.h", "jolt_lifetime_cases.h", "jolt_restored_cases.h", "restored_transfer_cases.h",
 )
-LOCAL_HEADERS = {
-    DRIVER.with_name("jolt_step_cases.h"),
-    DRIVER.with_name("jolt_lifetime_cases.h"),
-    *(WORLD / name for name in ("jolt_step.h", "fixed_step.h", "physics_pose.h", "transform.h", "world.h")),
-}
+WORLD_HEADERS = (
+    "jolt_step.h", "jolt_participant.h", "physics_participant.h", "world.h", "fixed_step.h",
+    "physics_pose.h", "transform.h", "runtime_restore.h", "scheduler.h", "system_graph.h",
+    "checkpoint.h", "component_snapshot.h", "component_state.h", "component_store.h",
+    "type_registry.h", "tag_snapshot.h", "sparse_tags.h", "runtime_tag_policy.h",
+    "level_transition.h", "cell_lifecycle.h", "documents.h", "field_migration.h",
+    "tick_schedule.h", "world_runtime.h", "lifecycle.h",
+)
+HEADER_DECLARATIONS = (
+    *(f'path.join(path.directory(fixture), "{name}")' for name in FIXTURE_HEADERS),
+    *(f'path.join(world, "{name}")' for name in WORLD_HEADERS),
+)
+LOCAL_HEADERS = {*(DRIVER.with_name(name) for name in FIXTURE_HEADERS), *(WORLD / name for name in WORLD_HEADERS)}
+JOLT_ONLY = (
+    r"native_jolt_smoke|egp-jolt-smoke|EGP_NATIVE_JOLT_SMOKE_ONLY|EGP_ALLOW_HEAVY_JOLT_BUILD"
+    r"|jolt_(?:step|participant)\.[ch]|jolt_(?:step|lifetime|restored)_cases\.h|thirdparty/jolt_physics"
+)
 
 
 def lua(path):
@@ -57,10 +72,7 @@ class NativeJoltGraphTests(unittest.TestCase):
         for file in [*GRAPHS.glob("native_world*.lua"), GRAPHS / "native_profiles.lua",
                      GRAPHS / "native_product_plan.lua"]:
             with self.subTest(graph=file.name):
-                self.assertNotRegex(
-                    lua(file),
-                    r"native_jolt_smoke|egp-jolt-smoke|EGP_NATIVE_JOLT_SMOKE_ONLY|EGP_ALLOW_HEAVY_JOLT_BUILD",
-                )
+                self.assert_ordinary_graph(lua(file))
         self.assertEqual(re.findall(r'\btarget\("([^"]+)"\)', self.flat), ["egp-jolt-smoke"])
         self.assertEqual(re.findall(r"\bset_default\(([^)]+)\)", self.flat), ["false"])
         self.assertIn('target("egp-jolt-smoke") set_kind("binary") set_default(false)', self.flat)
@@ -69,13 +81,41 @@ class NativeJoltGraphTests(unittest.TestCase):
         self.assertNotRegex(self.flat,
                             r"\b(?:add_deps|add_links|add_syslinks|add_packages|add_requires|includes|os\.runv?)\s*\(")
 
+    def assert_ordinary_graph(self, code):
+        self.assertNotRegex(code, JOLT_ONLY, "isolated Jolt input in ordinary graph")
+
+    def test_ordinary_graph_rejects_isolated_sources_headers_and_route(self):
+        for name in ("native_world.lua", "native_world_runtime_tags.lua", "native_product_plan.lua"):
+            ordinary = lua(GRAPHS / name)
+            self.assert_ordinary_graph(ordinary)
+            for leakage in (
+                'add_files(path.join(world, "jolt_participant.cpp"))',
+                'add_headerfiles(path.join(root, "jolt_restored_cases.h"))',
+                'includes("native_jolt_smoke.lua")',
+            ):
+                with self.subTest(graph=name, leakage=leakage):
+                    with self.assertRaisesRegex(AssertionError, "isolated Jolt input in ordinary graph"):
+                        self.assert_ordinary_graph(ordinary + "\n" + leakage)
+
+    def assert_direct_sources(self, flat):
+        direct = re.search(r'for _, file in ipairs\(\{fixture, (.*?)\}\) do '
+                           r'assert\(os\.isfile\(file\), "[^"]+" \.\. file\) target:add\("files", file\) end', flat)
+        self.assertIsNotNone(direct, "expected guarded direct Jolt sources")
+        expected = ", ".join(f'path.join(world, "{name}")' for name in WORLD_UNITS)
+        self.assertEqual(direct[1], expected, "wrong direct Jolt providers")
+
+    def test_missing_restored_provider_is_rejected(self):
+        for name in RESTORED_WORLD_UNITS:
+            with self.subTest(provider=name):
+                entry = f'path.join(world, "{name}")'
+                self.assertEqual(self.flat.count(entry), 1)
+                omitted = re.sub(r", " + re.escape(entry) + r"(?=[,}])", "", self.flat, count=1)
+                with self.assertRaisesRegex(AssertionError, "wrong direct Jolt providers"):
+                    self.assert_direct_sources(omitted)
+
     def test_direct_inputs_and_toolless_vendor_selection(self):
         self.assertIn(f'local fixture = path.join(root, "{DRIVER.as_posix()}")', self.flat)
-        direct = re.search(r'for _, file in ipairs\(\{fixture, (.*?)\}\) do '
-                           r'assert\(os\.isfile\(file\), "[^"]+" \.\. file\) target:add\("files", file\) end', self.flat)
-        self.assertIsNotNone(direct)
-        expected = ", ".join(f'path.join(world, "{name}")' for name in WORLD_UNITS)
-        self.assertEqual(direct[1], expected)
+        self.assert_direct_sources(self.flat)
         for file in DIRECT_SOURCES:
             self.assertTrue((ROOT / file).is_file(), file.as_posix())
         driver = (ROOT / DRIVER).read_text(encoding="utf-8")
@@ -94,26 +134,27 @@ class NativeJoltGraphTests(unittest.TestCase):
         self.assertNotRegex(self.flat, r"\badd_files\s*\(")
 
     def assert_header_declarations(self, flat):
-        loop = (
-            'for _, header in ipairs({' + ", ".join(HEADER_DECLARATIONS) + '}) do '
-            'assert(os.isfile(header), "Missing Jolt smoke header " .. header) '
-            'target:add("headerfiles", header) end'
-        )
-        self.assertIn(loop, flat, "expected the exact guarded Jolt header inventory")
-        self.assertEqual(flat.count(LIFETIME_HEADER), 1)
+        loop = re.search(r'for _, header in ipairs\(\{(.*?)\}\) do '
+                         r'assert\(os\.isfile\(header\), "Missing Jolt smoke header " \.\. header\) '
+                         r'target:add\("headerfiles", header\) end', flat)
+        self.assertIsNotNone(loop, "expected the exact guarded Jolt header inventory")
+        self.assertEqual(loop[1], ", ".join(HEADER_DECLARATIONS),
+                         "expected the exact guarded Jolt header inventory")
         self.assertEqual(re.findall(r'target:add\("headerfiles", ([^)]+)\)', flat), ["header"])
         self.assertNotRegex(flat, r"\badd_headerfiles\s*\(")
-        self.assertLess(flat.index(loop), flat.index('import("engine_modules"'))
+        self.assertLess(loop.start(), flat.index('import("engine_modules"'))
 
     def test_guarded_headers_match_local_include_closure(self):
         self.assert_header_declarations(self.flat)
         self.assertEqual(world_graph.NativeWorldGraphTests().headers(DIRECT_SOURCES), LOCAL_HEADERS)
 
-    def test_missing_lifetime_header_declaration_is_rejected(self):
-        self.assertEqual(self.flat.count(LIFETIME_HEADER), 1)
-        omitted = self.flat.replace(LIFETIME_HEADER + ", ", "", 1)
-        with self.assertRaisesRegex(AssertionError, "exact guarded Jolt header inventory"):
-            self.assert_header_declarations(omitted)
+    def test_missing_guarded_header_declaration_is_rejected(self):
+        for header in HEADER_DECLARATIONS:
+            with self.subTest(header=header):
+                self.assertEqual(self.flat.count(header), 1)
+                omitted = re.sub(re.escape(header) + r", |, " + re.escape(header), "", self.flat, count=1)
+                with self.assertRaisesRegex(AssertionError, "exact guarded Jolt header inventory"):
+                    self.assert_header_declarations(omitted)
 
     def test_vendor_inventory_matches_portable_solver_tree(self):
         manifest = json.loads((RECIPES / "engine-modules.json").read_text(encoding="utf-8"))

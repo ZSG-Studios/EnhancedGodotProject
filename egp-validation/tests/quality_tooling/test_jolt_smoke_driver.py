@@ -10,6 +10,7 @@ from test_world_driver_contracts import tokens, without_comments
 SMOKE = Path("egp-validation/tests/native_world/jolt_smoke.cpp")
 STEP_CASES = SMOKE.with_name("jolt_step_cases.h")
 LIFETIME = SMOKE.with_name("jolt_lifetime_cases.h")
+RESTORED = SMOKE.with_name("jolt_restored_cases.h")
 ADAPTER = Path("egp-engine/core/egp_world/jolt_step.cpp")
 OWNER = ADAPTER.with_suffix(".h")
 
@@ -89,7 +90,9 @@ class JoltSmokeDriverTests(unittest.TestCase):
         self.assertEqual(body.count(" step . run_and_commit ("), 2, "one step and one deliberate retry site")
 
     def assert_cleanup(self, code):
-        self.assertEqual(without_comments(code).count('#include "jolt_lifetime_cases.h"'), 1)
+        includes = without_comments(code)
+        for header in (LIFETIME, RESTORED):
+            self.assertEqual(includes.count(f'#include "{header.name}"'), 1)
         self.assert_ordered(self.block(code, "bool clear()"),
                             "ids.rbegin()", "bodies.RemoveBody(*it);", "bodies.DestroyBody(*it);",
                             "if (lock.Succeeded()) { clean = false; }",
@@ -97,19 +100,45 @@ class JoltSmokeDriverTests(unittest.TestCase):
         self.assert_ordered(self.block(code, "~Fixture()"), "physics.SetContactListener(nullptr);", "clear();")
         self.assert_ordered(self.block(code, "~Registration()"),
                             "JPH::UnregisterTypes();", "JPH::Factory::sInstance = nullptr;")
-        self.assert_ordered(
-            self.block(code, "int main()"),
-            "if (!JPH::VerifyJoltVersionID() || JPH::Factory::sInstance != nullptr)",
-            'std::cerr << "jolt_smoke registration precondition failed\\n"; return 1;',
-            "JPH::RegisterDefaultAllocator(); { Registration registration;",
-            'if (!free_motion()) { std::cerr << "jolt_smoke free motion failed\\n"; return 1; }',
-            "Fixture collision;",
-            'if (!fall(collision) || !collision.clear()) { std::cerr << '
-            r'"jolt_smoke floor collision or cleanup failed\n"; return 1; } }',
-            "const bool lifetime_passed = run_jolt_lifetime_cases<Fixture>();",
-            r'if (!lifetime_passed) { std::cerr << "jolt_smoke lifetime failed\n"; return 1; } }',
-            r'std::cout << "jolt_smoke passed\n"; return 0;',
-        )
+        expected = r"""
+            if (!JPH::VerifyJoltVersionID() || JPH::Factory::sInstance != nullptr) {
+                std::cerr << "jolt_smoke registration precondition failed\n";
+                return 1;
+            }
+            JPH::RegisterDefaultAllocator();
+            {
+                Registration registration;
+                const bool free_motion_passed = free_motion();
+                if (!free_motion_passed) {
+                    std::cerr << "jolt_smoke free motion failed\n";
+                }
+                bool collision_passed;
+                {
+                    Fixture collision;
+                    collision_passed = fall(collision) && collision.clear();
+                    if (!collision_passed) {
+                        std::cerr << "jolt_smoke floor collision or cleanup failed\n";
+                    }
+                }
+                const bool lifetime_passed = run_jolt_lifetime_cases<Fixture>();
+                if (!lifetime_passed) {
+                    std::cerr << "jolt_smoke lifetime failed\n";
+                }
+                const bool restored_passed = run_jolt_restored_cases<Fixture>();
+                if (restored_passed) {
+                    std::cout << "jolt_smoke restored passed\n";
+                } else {
+                    std::cerr << "jolt_smoke restored failed\n";
+                }
+                if (!free_motion_passed || !collision_passed || !lifetime_passed || !restored_passed) {
+                    return 1;
+                }
+            }
+            std::cout << "jolt_smoke passed\n";
+            return 0;
+        """
+        self.assertEqual(self.block(code, "int main()"), " " + " ".join(tokens(expected)) + " ",
+                         "smoke dispatch, teardown, markers and exit")
 
     def assert_exclusive_lifetime(self, code):
         listener = self.block(code, "class Steps final : public JPH::PhysicsStepListener")
@@ -227,7 +256,7 @@ class JoltSmokeDriverTests(unittest.TestCase):
             (self.assert_cleanup, "bodies.RemoveBody(*it);", "bodies.DestroyBody(*it);"),
             (self.assert_cleanup, "physics.SetContactListener(nullptr);", ""),
             (self.assert_cleanup, "JPH::UnregisterTypes();", "/* JPH::UnregisterTypes(); */"),
-            (self.assert_cleanup, "!fall(collision) || !collision.clear()", "!fall(collision)"),
+            (self.assert_cleanup, "fall(collision) && collision.clear()", "fall(collision)"),
             (self.assert_cleanup, "run_jolt_lifetime_cases<Fixture>()", "true"),
             (self.assert_cleanup, "if (!lifetime_passed)", "if (false)"),
         ):
@@ -236,6 +265,58 @@ class JoltSmokeDriverTests(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     check(code.replace(original, replacement, 1))
 
+
+    def test_joined_smoke_rejects_skipped_restored_dispatch_or_result(self):
+        code = source(SMOKE)
+        self.assert_cleanup(code)
+        call = "run_jolt_restored_cases<Fixture>()"
+        lifetime = "run_jolt_lifetime_cases<Fixture>()"
+        for before, after in (
+            (f'#include "{RESTORED.name}"', ""),
+            (call, "true"),
+            (call, f"lifetime_passed && {call}"),
+            (call, f"({call}, {call})"),
+            (" || !restored_passed", ""),
+            ("jolt_smoke restored failed", "jolt_smoke restored passed"),
+        ):
+            with self.subTest(altered=before):
+                self.assertIn(before, code)
+                with self.assertRaises(AssertionError):
+                    self.assert_cleanup(code.replace(before, after, 1))
+
+        swapped = code.replace(lifetime, "LIFETIME_CALL", 1).replace(call, lifetime, 1)
+        swapped = swapped.replace("LIFETIME_CALL", call, 1)
+        self.assertNotEqual(swapped, code)
+        with self.assertRaises(AssertionError):
+            self.assert_cleanup(swapped)
+
+    def assert_restored_traces(self, code):
+        expected = """
+            using egp::native_world_test::jolt_restored_cases::exercise;
+            using egp::native_world_test::jolt_step_cases::check;
+            const bool serial = check(exercise<Fixture>(1, false), "restored Jolt handoff with one worker");
+            const bool parallel = check(exercise<Fixture>(2, false), "restored Jolt handoff with two workers");
+            const bool removed = check(exercise<Fixture>(2, true), "removed root must stop before the restored step");
+            return serial && parallel && removed;
+        """
+        self.assertEqual(
+            self.block(code, "template <class Fixture> bool run_jolt_restored_cases()"),
+            " " + " ".join(tokens(expected)) + " ",
+            "restored wrapper must evaluate all three traces independently and require every result",
+        )
+
+    def test_restored_traces_require_all_three_results(self):
+        fixture = source(RESTORED)
+        self.assert_restored_traces(fixture)
+        for before, after in (
+            ("exercise<Fixture>(2, true)", "true"),
+            ("check(exercise<Fixture>(2, false)", "serial && check(exercise<Fixture>(2, false)"),
+            ("serial && parallel && removed", "serial && parallel"),
+        ):
+            with self.subTest(altered=before):
+                self.assertIn(before, fixture)
+                with self.assertRaises(AssertionError):
+                    self.assert_restored_traces(fixture.replace(before, after, 1))
 
     def test_source_controls_reject_bypassed_duplicate_admission_checks(self):
         cases = source(LIFETIME)
