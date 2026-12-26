@@ -1,0 +1,62 @@
+[gd_scene load_steps=6 format=3]
+
+[sub_resource type="Environment" id="Environment_baseline"]
+background_mode = 1
+background_color = Color(0.04, 0.04, 0.04, 1)
+ambient_light_source = 2
+ambient_light_color = Color(1, 1, 1, 1)
+ambient_light_sky_contribution = 0.0
+ambient_light_energy = 0.22
+reflected_light_source = 1
+tonemap_mode = 0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_receiver"]
+albedo_color = Color(0.65, 0.65, 0.65, 1)
+roughness = 1.0
+metallic_specular = 0.0
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_receiver"]
+material = SubResource("StandardMaterial3D_receiver")
+size = Vector2(10, 8)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_caster"]
+albedo_color = Color(0.24, 0.38, 0.55, 1)
+roughness = 1.0
+metallic_specular = 0.0
+
+[sub_resource type="BoxMesh" id="BoxMesh_caster"]
+material = SubResource("StandardMaterial3D_caster")
+size = Vector3(1, 1.5, 1)
+
+[node name="ForwardShadow" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_baseline")
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 8, 0)
+keep_aspect = 1
+projection = 1
+current = true
+size = 6.0
+near = 0.1
+far = 14.0
+
+[node name="KeyLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.4472136, 0.8944272, 0, 0, 0, -1, -0.8944272, 0.4472136, 0, 0, 0, 0)
+light_energy = 1.0
+light_angular_distance = 0.0
+light_bake_mode = 0
+shadow_enabled = true
+shadow_bias = 0.03
+shadow_normal_bias = 0.02
+directional_shadow_mode = 0
+
+[node name="Receiver" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("PlaneMesh_receiver")
+
+[node name="Caster" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 0.75, 0)
+cast_shadow = 1
+mesh = SubResource("BoxMesh_caster")
