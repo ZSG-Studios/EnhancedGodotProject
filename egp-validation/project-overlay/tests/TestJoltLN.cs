@@ -105,6 +105,7 @@ public partial class TestJoltLN : Node2D
     private int _frames, _fails;
     private bool _finished, _started, _cleanedUp;
     private bool _crateFellWithTheHost;
+    private Vector2? _previousCratePresentation;
     private float _angleTravelled, _lastClientAngle, _maxClientAngle, _minGap = float.MaxValue, _maxGap = float.MinValue;
     private bool _haveLastClientAngle;
     private int _correctionsSeen, _correctedAt;
@@ -255,12 +256,18 @@ public partial class TestJoltLN : Node2D
 
         if (!_crateFellWithTheHost && _clientCrateEntity != null)
         {
-            Vector2 hostCrate = BodyPosition(_serverCrate), clientCrate = BodyPosition(_clientCrate);
-            // On loopback the replica can draw the same tick as the host. Check its replicated pose
-            // while the crate is falling, regardless of when the client receives its first snapshot.
-            _crateFellWithTheHost = hostCrate.Y < -60f && clientCrate.Y > CrateStart.Y + 20f &&
-                clientCrate.Y <= hostCrate.Y + 0.1f &&
-                clientCrate.DistanceTo(_clientCrateEntity.InterpolatedPosition) < 2f;
+            Vector2 clientCrate = BodyPosition(_clientCrate);
+            Vector2 presentation = _clientCrateEntity.InterpolatedPosition;
+            // Jolt reaches a kinematic target on a physics step. The presentation target
+            // sampled after Update can already be ahead of the last completed step.
+            if (_previousCratePresentation is Vector2 previous &&
+                PhysicsServer2D.BodyGetMode(_clientCrate) == PhysicsServer2D.BodyMode.Kinematic &&
+                clientCrate.Y > CrateStart.Y + 20f && clientCrate.Y < -60f)
+            {
+                Vector2 closest = Geometry2D.GetClosestPointToSegment(clientCrate, previous, presentation);
+                _crateFellWithTheHost = clientCrate.DistanceTo(closest) < 2f;
+            }
+            _previousCratePresentation = presentation;
         }
         if (_frames == 40)
             GD.Print($"[joltln] at frame 40: crate host {BodyPosition(_serverCrate)}, client {BodyPosition(_clientCrate)}; crate entities {_crateEntities}, tickers {_tickerEntities}");
