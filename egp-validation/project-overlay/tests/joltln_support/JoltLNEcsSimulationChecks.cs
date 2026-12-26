@@ -331,7 +331,7 @@ public static class JoltLNEcsSimulationChecks
             entity.RemoveComponent<Correction>();
         }
 
-        public bool Restore(object image)
+        public bool Restore(byte[] image)
         {
             if (!Physics.Restore(image))
             {
