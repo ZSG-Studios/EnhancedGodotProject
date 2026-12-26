@@ -24,6 +24,7 @@ TRANSITION_SUITES = (
 SUITES["transition"] = TRANSITION_SUITES
 SESSION_SUITES = (
     "standalone", "tick", "checkpoint", "frame", "play", "standalone_physics", "cooked_scene", "cooked_start",
+    "cooked_generic", "prefab_play_cook",
 )
 SUITES["session"] = SESSION_SUITES
 # Verify both new drivers before their graphs are integrated.
@@ -315,11 +316,11 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
                     self.assert_aggregate(driver, after)
 
-    def test_session_requires_both_cooked_cases_after_standalone_physics(self):
+    def test_session_requires_the_cooked_cases_after_standalone_physics(self):
         code = graph.source(graph.FIXTURES / "session.cpp")
         self.assert_aggregate("session", code)
         self.assertEqual(re.findall(graph.CPP_INCLUDE, code, re.M), [f"{suite}_cases.h" for suite in SESSION_SUITES])
-        for previous, suite in (("standalone_physics", "cooked_scene"), ("cooked_scene", "cooked_start")):
+        for previous, suite in zip(SESSION_SUITES[5:-1], SESSION_SUITES[6:], strict=True):
             with self.subTest(suite=suite):
                 header = f"{suite}_cases.h"
                 fixture = graph.cpp(graph.FIXTURES / header)
@@ -347,6 +348,33 @@ class WorldDriverContractTests(unittest.TestCase):
                 self.assertEqual(count, 1)
                 with self.assertRaisesRegex(AssertionError, "main control flow"):
                     self.assert_aggregate("session", ignored)
+
+    def test_session_cooked_generic_and_prefab_wrappers_propagate_failure(self):
+        generic = graph.cpp(graph.FIXTURES / "cooked_generic_cases.h")
+        expected = """
+            const bool plain = egp::native_world_test::cooked_generic_cases::exercise(false);
+            const bool physics = egp::native_world_test::cooked_generic_cases::exercise(true);
+            return plain && physics;
+        """
+        self.assert_body(generic, "run_cooked_generic_cases", expected)
+        for before, after in (
+            ("physics = egp::", "physics = plain && egp::"),
+            ("return plain && physics;", "return plain;"),
+            ("return plain && physics;", "return physics;"),
+        ):
+            self.assertEqual(generic.count(before), 1)
+            with self.subTest(altered=before, replacement=after):
+                with self.assertRaisesRegex(AssertionError, "run_cooked_generic_cases control flow"):
+                    self.assert_body(generic.replace(before, after, 1), "run_cooked_generic_cases", expected)
+
+        prefab = graph.cpp(graph.FIXTURES / "prefab_play_cook_cases.h")
+        delegate = "return egp::native_world_test::prefab_play_cook_cases::run();"
+        self.assert_body(prefab, "run_prefab_play_cook_cases", delegate)
+        self.assertEqual(prefab.count(delegate), 1)
+        with self.assertRaises(AssertionError):
+            self.assert_body(
+                prefab.replace(delegate, "return true;", 1), "run_prefab_play_cook_cases", delegate,
+            )
 
     def test_runtime_participant_suites_are_last_and_required(self):
         for driver, previous, participant in (
@@ -1069,6 +1097,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("session", 'const bool standalone_physics_passed = run_suite("standalone_physics", ::run_standalone_physics_cases);'),
             ("session", 'const bool cooked_scene_passed = run_suite("cooked_scene", ::run_cooked_scene_cases);'),
             ("session", 'const bool cooked_start_passed = run_suite("cooked_start", ::run_cooked_start_cases);'),
+            ("session", 'const bool cooked_generic_passed = run_suite("cooked_generic", ::run_cooked_generic_cases);'),
+            ("session", 'const bool prefab_play_cook_passed = run_suite("prefab_play_cook", ::run_prefab_play_cook_cases);'),
             ("prefab", 'const bool definition_passed = run_suite("prefab_definition", ::run_prefab_definition_cases);'),
         ):
             original = graph.source(graph.FIXTURES / f"{driver}.cpp")

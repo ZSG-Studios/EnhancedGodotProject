@@ -35,10 +35,19 @@ end
 table.insert(headers, world .. "component_state.h")
 table.insert(headers, world .. "runtime_tag_policy.h")
 table.insert(headers, world .. "field_migration.h")
-assert(#sources == 13 and #headers == 16)
+table.insert(headers, world .. "cooked_scene.h")
+table.insert(headers, world .. "document_history.h")
+table.insert(headers, world .. "physics_participant.h")
+assert(#sources == 13 and #headers == 19)
 for _, list in ipairs({sources, headers}) do
-    for _, relative in ipairs(list) do expected_inputs[engine .. "/" .. relative] = true end
+    for _, relative in ipairs(list) do
+        local file = engine .. "/" .. relative
+        assert(not expected_inputs[file], "duplicate expected input: " .. relative)
+        expected_inputs[file] = true
+    end
 end
+
+assert(not expected_inputs[engine .. "/" .. world .. "document_history.cpp"])
 
 local absent, expected_missing = {}, {}
 local function omit(relative)
@@ -51,9 +60,10 @@ if case == "missing_world" then
 elseif case == "missing_tag_input" then
     omit(world .. fixture.missing)
 elseif case == "stale_eleven_units" then
-    -- The former tree omitted both implementation pairs and both added headers.
+    -- The legacy projection has 11 source/header pairs plus component_state.h.
     for _, file in ipairs({"tag_snapshot.cpp", "tag_snapshot.h", "sparse_tags.cpp", "sparse_tags.h",
-            "runtime_tag_policy.h", "field_migration.h"}) do
+            "runtime_tag_policy.h", "field_migration.h", "cooked_scene.h", "document_history.h",
+            "physics_participant.h"}) do
         omit(world .. file)
     end
 end
@@ -187,4 +197,23 @@ else
     if #expected_missing > 0 then table.insert(blockers, "missing_inputs") end
     equal_list(report.blockers, blockers)
     equal_list(report.missing_inputs, expected_missing)
+end
+
+-- Reuse the virtual release on each platform. Each missing header alone must
+-- block the plan and report only its own path, with both other headers present.
+if case == "release" then
+    for _, name in ipairs({"cooked_scene.h", "document_history.h", "physics_participant.h"}) do
+        probes, absent, expected_missing, inventory_calls = {}, {}, {}, 0
+        omit(world .. name)
+        local missing = plan.describe({original = engine}, selection, options)
+        assert_inactive(missing)
+        assert(inventory_calls == 1)
+        assert(missing.status == "described" and missing.missing_entry == true and missing.entry == nil)
+        equal_list(missing.required_sources, sources)
+        equal_list(missing.required_headers, headers)
+        for path in pairs(expected_inputs) do assert(probes[path], "missing input probe: " .. path) end
+        equal_list(missing.blockers, {"missing_entry", "unverified_provider_closure",
+            "unverified_platform_link", "missing_inputs"})
+        equal_list(missing.missing_inputs, expected_missing)
+    end
 end

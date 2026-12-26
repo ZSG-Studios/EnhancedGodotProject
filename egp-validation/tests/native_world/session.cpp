@@ -6,6 +6,8 @@
 #include "standalone_physics_cases.h"
 #include "cooked_scene_cases.h"
 #include "cooked_start_cases.h"
+#include "cooked_generic_cases.h"
+#include "prefab_play_cook_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -34,9 +36,12 @@ int main() {
 	const bool standalone_physics_passed = run_suite("standalone_physics", ::run_standalone_physics_cases);
 	const bool cooked_scene_passed = run_suite("cooked_scene", ::run_cooked_scene_cases);
 	const bool cooked_start_passed = run_suite("cooked_start", ::run_cooked_start_cases);
+	const bool cooked_generic_passed = run_suite("cooked_generic", ::run_cooked_generic_cases);
+	const bool prefab_play_cook_passed = run_suite("prefab_play_cook", ::run_prefab_play_cook_cases);
 
 	return standalone_passed && tick_passed && checkpoint_passed && frame_passed && play_passed && standalone_physics_passed
 			&& cooked_scene_passed && cooked_start_passed
+			&& cooked_generic_passed && prefab_play_cook_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

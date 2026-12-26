@@ -487,7 +487,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     # Checkpoint ownership adds two direct units. The World archive stays unchanged.
     TAG_UNITS = ("tag_snapshot", "sparse_tags")
     TAG_CLOSURES = {
-        "session": (22, 22),
+        "session": (23, 23),
         "continuity": (26, 26),
         "transition": (19, 19),
         "mutations": (19, 19),
@@ -554,21 +554,19 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             (),  # The single success line contains measured hashes, not suite markers.
             (),
         ),
-        **{
-            suffix: (
-                tuple(source.removesuffix(".cpp") for source in EXPECTED[f"egp-world-{suffix}"][0]
-                      if source != f"{suffix}.cpp"),
-                suites,
-                (),
-            )
-            for suffix, suites in (
-                ("session", (
-                    "standalone", "tick", "checkpoint", "frame", "play", "standalone_physics",
-                    "cooked_scene", "cooked_start",
-                )),
-                ("continuity", ("survival", "level", "restore_clock", "hierarchy", "viewport")),
-            )
-        },
+        "session": (
+            tuple(source.removesuffix(".cpp") for source in EXPECTED["egp-world-session"][0]
+                  if source != "session.cpp") + ("inspector",),
+            ("standalone", "tick", "checkpoint", "frame", "play", "standalone_physics",
+             "cooked_scene", "cooked_start", "cooked_generic", "prefab_play_cook"),
+            (),
+        ),
+        "continuity": (
+            tuple(source.removesuffix(".cpp") for source in EXPECTED["egp-world-continuity"][0]
+                  if source != "continuity.cpp"),
+            ("survival", "level", "restore_clock", "hierarchy", "viewport"),
+            (),
+        ),
         "transition": (
             tuple(source.removesuffix(".cpp") for source in EXPECTED["egp-world-transition"][0]
                   if source != "transition.cpp") + ("cell_move",),
@@ -1012,6 +1010,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("session", "standalone_physics"),
             ("session", "cooked_scene"),
             ("session", "cooked_start"),
+            ("session", "cooked_generic"),
+            ("session", "prefab_play_cook"),
             ("record", "scene_export"),
         ):
             driver = self.read(self.driver(target))
@@ -1024,6 +1024,48 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 self.assertEqual(driver.count(old), 1)
                 with self.subTest(target=target, replacement=replacement), self.assertRaises(AssertionError):
                     self.assert_markers(target, driver.replace(old, replacement, 1))
+
+    def test_session_rejects_reordered_and_shorter_driver_results(self):
+        driver = self.read(self.driver("session"))
+        bindings = re.findall(r'(?m)^\s*const bool (\w+)_passed = run_suite\([^\n]+\);', driver)
+        suites = self.CONTRACTS["session"][1]
+        self.assertEqual(bindings, list(suites))
+        first, second = (
+            f'run_suite("{suite}", ::run_{suite}_cases)' for suite in suites[-2:]
+        )
+        swapped = driver.replace(first, "FIRST_COOK_SUITE", 1).replace(second, first, 1)
+        swapped = swapped.replace("FIRST_COOK_SUITE", second, 1)
+        with self.assertRaises(AssertionError):
+            self.assert_markers("session", swapped)
+
+        for count in (5, 6, 8, 9):
+            truncated = driver
+            for suite in suites[count:]:
+                truncated = re.sub(
+                    rf'(?m)^\s*const bool {suite}_passed = run_suite\([^\n]+\);', "", truncated
+                )
+                truncated = re.sub(rf"\s+&&\s+{suite}_passed\b", "", truncated)
+            with self.subTest(result_count=count), self.assertRaises(AssertionError):
+                self.assert_markers("session", truncated)
+
+    def test_historical_session_receipt_requires_explicit_reuse(self):
+        target = "egp-world-session"
+        receipt = fixture(target)
+        self.assertEqual(len(receipt["stdout_lines"]), 5)
+        raw, identity = bind(receipt, OLD)
+        self.assertEqual(compare_target(target, NEW, raw, identity), {
+            "status": "incomplete", "differences": ["revision_mismatch"],
+        })
+        self.assertEqual(compare_target(target, NEW, raw, identity, reuse_revisions=OLD)["status"],
+                         "historical_reuse")
+
+    def test_session_requires_inspector_provider(self):
+        body = self.graph_target("session")
+        provider = 'path.join(world, "inspector.cpp"),'
+        self.assertEqual(body.count(provider), 1)
+        for replacement in ("", 'path.join(world, "play_session.cpp"),'):
+            with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
+                self.assert_sources("session", body.replace(provider, replacement, 1))
 
     def assert_session_cooked_wrapper(self, suite, fixture):
         wrappers = re.findall(
