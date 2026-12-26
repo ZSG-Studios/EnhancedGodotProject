@@ -657,7 +657,7 @@
     }
   ],
   "input_sha256": {
-    "thirdparty/README.md": "bc3524c88c2c481f63368b607edaf4236dfe2ad90b847bea862acbe5f3512221",
+    "thirdparty/README.md": "dc57f136e65c72d86c1eb6fffaf6668a14e96f2fd55444370ce5280d86acbf63",
     "thirdparty/accesskit/LICENSE-MIT": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
     "thirdparty/accesskit/LICENSE.chromium": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308",
     "thirdparty/accesskit/include/accesskit.h": "1a99c7a8dac2f5b4fa99ab323d0274ab5a3bbac8bee02220ef941cde4d36af4f",
@@ -1223,7 +1223,7 @@
     "thirdparty/embree/kernels/geometry/instance_array.h": "2704b5f36f653013a119cfec3373deeaa16fa0f1a9b7a98b39a083620c040b03",
     "thirdparty/embree/kernels/geometry/instance_array_intersector.h": "e88b3cf5c4290221a9dfda5d3cc65afb4f713e06ed5b894eba8a79c2af51c498",
     "thirdparty/embree/kernels/geometry/instance_intersector.h": "6f249c27648e7fd3b045d8e2c22918ef7c9605b8c34817528220f2f0ac7b33e7",
-    "thirdparty/embree/kernels/geometry/intersector_epilog.h": "4a7af368a7dbe968f708f16a00bfe353eb6d286a2a2293c93177168102fed52c",
+    "thirdparty/embree/kernels/geometry/intersector_epilog.h": "16e2ecbff26164fd28837dbc50a5e4eaf9b0f2f618c4b9dd3a48f67cb45a0bb6",
     "thirdparty/embree/kernels/geometry/intersector_epilog_sycl.h": "ea894ea441f7958d5a01b4cf4f45d8121c4914af5fb50132210d2295e303d1d7",
     "thirdparty/embree/kernels/geometry/intersector_iterators.h": "78b9664468ec456d91306a2144ea19a5167f2c7972612f24303f6d82317c5376",
     "thirdparty/embree/kernels/geometry/line_intersector.h": "e305430549fdcaf94a9154ae6623a2d52beac2cbcda7f18eef6ef8c2480e14f8",
@@ -1309,6 +1309,7 @@
     "thirdparty/embree/patches/0018-remove-warning-silencers.patch": "524d84fc17224dff5830104703a9c49c1f25f52cd22bbe98b58a54592c35c50c",
     "thirdparty/embree/patches/0019-remove-deprecated-warning-macros.patch": "fc34c2f26692635abf5f46bec05d4009cf40a7e7877574f5ca6abdc036cfd61d",
     "thirdparty/embree/patches/0020-preserve-final-newlines.patch": "9a980e0f265ef866c30dcc4758a6c7061587d22bf0504ab3dd896cee9ae6e3c6",
+    "thirdparty/embree/patches/0021-guard-empty-packet-hit.patch": "2db4f693584d082e3e690b8402230f0a99148eb3f78d03b329328bb065190d55",
     "thirdparty/etcpak/AUTHORS.txt": "1f64568dbc98dd11987a08a5ffc834a139d7cc36773a8f2c99ee09e94b241e6a",
     "thirdparty/etcpak/DecodeRGB.cpp": "754c5f60a2fc91b8fb4dc7c16cd796777216b88399c999473a564b61089509d2",
     "thirdparty/etcpak/DecodeRGB.hpp": "c74077b99755ad7742e83e0dcf5e7e7d75dfe14d4540ec4bea10a122417abfcf",
