@@ -165,6 +165,52 @@ class RegistryN0Tests(unittest.TestCase):
                     self.assertEqual(untouched["source_hashes"], {"unrelated.txt": original_hash})
 
 
+
+class PortableGitInputTests(unittest.TestCase):
+    """Pure source-list controls; no host admission or registered execution."""
+    def rows(self):
+        return {r['id']: r for r in json.loads(REGISTRY_PATH.read_text())['entries']}
+
+    def test_complete_declared_git_import_closure(self):
+        rows = self.rows()
+        lane = 'egp-tools/xmake/managed/'
+        closure = {
+            'tooling-friflo-patch': ('tests/test_friflo_patch.py', 'metadata.py', 'dotnet_contract.py'),
+            'tooling-friflo-patch-source': ('tests/test_patch_source.py', 'tests/test_friflo_patch.py', 'metadata.py', 'dotnet_contract.py'),
+            'tooling-package-cache': ('tests/test_package_cache.py', 'package_cache.py', 'metadata.py', 'dotnet_contract.py'),
+        }
+        for id, paths in closure.items():
+            self.assertEqual(rows[id]['requirements']['tools'], ['python', 'git'])
+            for rel in paths:
+                file = lane + rel
+                self.assertIn(file, rows[id]['inputs'])
+                self.assertTrue((ROOT / file).is_file(), file)
+        for rel in ('metadata.py', 'dotnet_contract.py'):
+            self.assertIn(lane + rel, rows['n0-registry-inputs']['inputs'])
+
+    def test_inert_dependency_changes_affect_exact_consumers(self):
+        rows = self.rows()
+        ids = ('tooling-friflo-patch', 'tooling-friflo-patch-source', 'tooling-package-cache')
+        lane = 'egp-tools/xmake/managed/'
+        inputs = {id: rows[id]['inputs'] for id in ids}
+        inputs['unrelated'] = ['unrelated.py']
+        contents = {p: b'inert source bytes' for paths in inputs.values() for p in paths}
+        def hashes():
+            return {id: {p: hashlib.sha256(contents[p]).hexdigest() for p in paths} for id, paths in inputs.items()}
+        before = hashes()
+        for path, expected in ((lane+'metadata.py', set(ids)), (lane+'dotnet_contract.py', set(ids)),
+                               (lane+'tests/test_friflo_patch.py', set(ids[:2])),
+                               (lane+'package_cache.py', {'tooling-package-cache'})):
+            original = contents[path]
+            contents[path] = b'changed inert dependency'
+            after = hashes()
+            self.assertEqual({id for id in inputs if before[id] != after[id]}, expected)
+            contents[path] = original
+        for path in (lane+'metadata.py', lane+'dotnet_contract.py'):
+            original = contents.pop(path)
+            self.assertEqual({id for id, paths in inputs.items() if any(p not in contents for p in paths)}, set(ids))
+            contents[path] = original
+
 def main():
     # The outer quality executor strips inherited EGP_ variables. An explicit
     # host and output can use its existing {host} and {output} placeholders.

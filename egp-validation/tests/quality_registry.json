@@ -1000,7 +1000,9 @@
       "inputs": [
         "egp-tools/xmake/managed/tests/test_package_cache.py",
         "egp-tools/xmake/managed/package_cache.py",
-        "egp-tools/xmake/managed/third-party-packages.lock.json"
+        "egp-tools/xmake/managed/third-party-packages.lock.json",
+        "egp-tools/xmake/managed/metadata.py",
+        "egp-tools/xmake/managed/dotnet_contract.py"
       ],
       "requirements": {
         "tools": [
@@ -1605,7 +1607,8 @@
       "inputs": [
         "egp-tools/xmake/managed/tests/test_patch_source.py",
         "egp-tools/xmake/managed/metadata.py",
-        "egp-tools/xmake/managed/tests/test_friflo_patch.py"
+        "egp-tools/xmake/managed/tests/test_friflo_patch.py",
+        "egp-tools/xmake/managed/dotnet_contract.py"
       ],
       "requirements": {
         "tools": [
@@ -1718,7 +1721,9 @@
         "egp-tools/xmake/validation/owned_runtime.py",
         "egp-validation/tests/quality_tooling/test_hostguard.py",
         "egp-validation/tests/quality_tooling/test_qc_inputs.py",
-        "egp-validation/tests/quality_tooling/registry.json"
+        "egp-validation/tests/quality_tooling/registry.json",
+        "egp-tools/xmake/managed/metadata.py",
+        "egp-tools/xmake/managed/dotnet_contract.py"
       ],
       "requirements": {
         "tools": [
