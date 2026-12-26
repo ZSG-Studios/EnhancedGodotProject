@@ -40,8 +40,14 @@ static exr_result read_rgba(exr_reader *reader, const char *layer, bool from_mem
 	}
 	const int64_t w = int64_t(header->data_window.max_x) - header->data_window.min_x + 1;
 	const int64_t h = int64_t(header->data_window.max_y) - header->data_window.min_y + 1;
-	// Match Basis Universal's dimension limit before allocating the decoded part.
-	if (w < 1 || h < 1 || w > 65536 || h > 65536 || uint64_t(w * h) > SIZE_MAX / (4 * sizeof(float))) {
+	// The file reader has a 32768-pixel axis limit. The memory reader allows
+	// wider images, but Basis imagef still indexes pixels with uint32_t.
+	const int64_t max_dimension = from_memory ? 65536 : 32768;
+	if (w < 1 || h < 1 || w > max_dimension || h > max_dimension) {
+		return EXR_ERROR_LIMIT_EXCEEDED;
+	}
+	const uint64_t pixel_count = uint64_t(w * h);
+	if (pixel_count > UINT32_MAX || pixel_count > SIZE_MAX / (4 * sizeof(float))) {
 		return EXR_ERROR_LIMIT_EXCEEDED;
 	}
 	int indices[] = { -1, -1, -1, -1 };
@@ -88,7 +94,7 @@ static exr_result read_rgba(exr_reader *reader, const char *layer, bool from_mem
 	if (status != EXR_SUCCESS) {
 		return status;
 	}
-	const size_t pixels = size_t(w * h);
+	const size_t pixels = size_t(pixel_count);
 	if (part.width != w || part.height != h || !part.images) {
 		exr_part_free(nullptr, &part);
 		return EXR_ERROR_CORRUPT;

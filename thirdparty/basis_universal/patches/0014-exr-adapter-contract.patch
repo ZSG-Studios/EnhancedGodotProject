@@ -1,0 +1,54 @@
+diff --git a/thirdparty/basis_universal/encoder/basisu_enc.cpp b/thirdparty/basis_universal/encoder/basisu_enc.cpp
+index a31ea1470..73e3c0c33 100644
+--- a/thirdparty/basis_universal/encoder/basisu_enc.cpp
++++ b/thirdparty/basis_universal/encoder/basisu_enc.cpp
+@@ -4216,7 +4216,7 @@ namespace basisu
+ 		int width = 0, height = 0;
+ 		const char* pErr = nullptr;
+ 		int res = LoadEXRFromMemory(&out_rgba, &width, &height, (const uint8_t*)pMem, mem_size, &pErr);
+-		if (res < 0)
++		if (res != TINYEXR_SUCCESS)
+ 		{
+ 			error_printf("Failed loading .EXR image from memory! (TinyEXR error: %s)\n", pErr ? pErr : "?");
+ 			FreeEXRErrorMessage(pErr);
+@@ -4225,7 +4225,7 @@ namespace basisu
+ 		}
+
+ 		img.resize(width, height);
+-		memcpy((void *)img.get_ptr(), out_rgba, width * height * sizeof(float) * 4);
++		memcpy((void *)img.get_ptr(), out_rgba, static_cast<size_t>(width) * height * sizeof(float) * 4);
+ 		free(out_rgba);
+
+ 		// TODO: detect luminance-only etc.
+@@ -4248,11 +4248,11 @@ namespace basisu
+ 			return false;
+ 		
+ 		float_vec layers[4];
+-		float* image_ptrs[4];
++		unsigned char* image_ptrs[4];
+ 		for (uint32_t c = 0; c < n_chans; c++)
+ 		{
+ 			layers[c].resize(width * height);
+-			image_ptrs[c] = layers[c].get_ptr();
++			image_ptrs[c] = reinterpret_cast<unsigned char*>(layers[c].get_ptr());
+ 		}
+
+ 		// ABGR
+@@ -4294,7 +4294,7 @@ namespace basisu
+ 		InitEXRImage(&image);
+
+ 		image.num_channels = n_chans;
+-		image.images = (unsigned char**)image_ptrs;
++		image.images = image_ptrs;
+ 		image.width = width;
+ 		image.height = height;
+
+@@ -4337,7 +4337,7 @@ namespace basisu
+ 		int ret = SaveEXRImageToFile(&image, &header, pFilename, &pErr_msg);
+ 		if (ret != TINYEXR_SUCCESS) 
+ 		{
+-			error_printf("Save EXR err: %s\n", pErr_msg);
++			error_printf("Save EXR err: %s\n", pErr_msg ? pErr_msg : "?");
+ 			FreeEXRErrorMessage(pErr_msg);
+ 		}
+ 				
