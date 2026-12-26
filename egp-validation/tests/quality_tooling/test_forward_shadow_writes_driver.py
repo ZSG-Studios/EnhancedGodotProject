@@ -10,7 +10,7 @@ from test_world_driver_contracts import tokens, without_comments
 FIXTURES = ROOT / "egp-validation/tests/rendering"
 GRAPH = ROOT / "egp-tools/xmake/forward_shadow_writes.lua"
 ENTRY = "forward_shadow_writes.cpp"
-SUITES = ("writes", "labels", "transfer", "frame")
+SUITES = ("writes", "labels", "transfer", "frame", "coverage", "sample_sites")
 CASE_HEADERS = tuple(f"forward_shadow_{suite}_cases.h" for suite in SUITES)
 TRACE_HEADERS = tuple(f"forward_shadow_{suite}.h" for suite in SUITES)
 HEADERS = tuple(header for pair in zip(CASE_HEADERS, TRACE_HEADERS) for header in pair)
@@ -19,6 +19,8 @@ TRACE_INCLUDES = {
     "labels": ["forward_shadow_writes.h"],
     "transfer": ["forward_shadow_writes.h"],
     "frame": ["forward_shadow_labels.h", "forward_shadow_transfer.h"],
+    "coverage": ["forward_shadow_labels.h"],
+    "sample_sites": [],
 }
 TARGET = "egp-forward-shadow-writes"
 
@@ -125,22 +127,56 @@ class ForwardShadowWritesDriverTests(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     self.assert_driver(source.replace(before, after, 1))
 
+    def test_new_suites_require_independent_calls_and_results(self):
+        source = (FIXTURES / ENTRY).read_text(encoding="utf-8")
+        for suite, previous in (("coverage", "frame"), ("sample_sites", "coverage")):
+            marker = f"forward_shadow_{suite}_cpu"
+            wrapper = f"::run_forward_shadow_{suite}_cases"
+            call = f'run_suite("{marker}", {wrapper})'
+            for before, after in (
+                (marker, f"forward_shadow_{previous}_cpu"),
+                (wrapper, f"::run_forward_shadow_{previous}_cases"),
+                (call, f"{previous}_passed && {call}"),
+                (call, f"({call}, true)"),
+                (call, f"{call}; {call}"),
+                (f"{suite}_passed && " if suite == "coverage" else f" && {suite}_passed", ""),
+            ):
+                with self.subTest(suite=suite, mutation=(before, after)):
+                    self.assertEqual(source.count(before), 1)
+                    with self.assertRaises(AssertionError):
+                        self.assert_driver(source.replace(before, after, 1))
+
     def test_driver_rejects_omitted_or_reordered_suites(self):
         source = (FIXTURES / ENTRY).read_text(encoding="utf-8")
         calls = source.splitlines(keepends=True)
-        label = next(index for index, line in enumerate(calls) if "const bool labels_passed" in line)
-        transfer = next(index for index, line in enumerate(calls) if "const bool transfer_passed" in line)
-        frame = next(index for index, line in enumerate(calls) if "const bool frame_passed" in line)
-        for omitted in (label, frame):
+        positions = [
+            next(i for i, line in enumerate(calls) if f"const bool {suite}_passed" in line)
+            for suite in SUITES
+        ]
+        for omitted in positions:
             with self.subTest(omitted=calls[omitted].strip()):
                 with self.assertRaises(AssertionError):
                     self.assert_driver("".join(calls[:omitted] + calls[omitted + 1:]))
-        for first, second in ((label, transfer), (transfer, frame)):
+        for first, second in zip(positions, positions[1:]):
             with self.subTest(swapped=(calls[first].strip(), calls[second].strip())):
                 reordered = calls.copy()
                 reordered[first], reordered[second] = reordered[second], reordered[first]
                 with self.assertRaises(AssertionError):
                     self.assert_driver("".join(reordered))
+
+    def test_graph_requires_new_header_pairs_in_order(self):
+        source = lua_source(GRAPH)
+        for header in HEADERS[8:]:
+            with self.subTest(header=header):
+                self.assertEqual(source.count(header), 1)
+                with self.assertRaises(AssertionError):
+                    self.assert_graph(source.replace(header, "forward_shadow_covered_frame.h"))
+        swapped = source
+        for left, right in zip(HEADERS[8:10], HEADERS[10:12]):
+            swapped = swapped.replace(left, "@swap@").replace(right, left).replace("@swap@", right)
+        self.assertNotEqual(swapped, source)
+        with self.assertRaises(AssertionError):
+            self.assert_graph(swapped)
 
     def test_graph_rejects_default_build_and_new_dependency(self):
         source = lua_source(GRAPH)
@@ -148,9 +184,9 @@ class ForwardShadowWritesDriverTests(unittest.TestCase):
             ("set_default(false)", "set_default(true)"),
             (f'"{ENTRY}"', '"*.cpp"'),
             ('set_kind("binary")', 'set_kind("binary")\n    add_deps("egp-engine")'),
-            (f'"{CASE_HEADERS[-2]}"', f'"{CASE_HEADERS[0]}"'),
-            (f'"{CASE_HEADERS[-1]}"', f'"{CASE_HEADERS[0]}"'),
-            (f'path.join(fixtures, "{CASE_HEADERS[-1]}"),', ""),
+            (f'"{CASE_HEADERS[2]}"', f'"{CASE_HEADERS[0]}"'),
+            (f'"{CASE_HEADERS[3]}"', f'"{CASE_HEADERS[0]}"'),
+            (f'path.join(fixtures, "{CASE_HEADERS[3]}"),', ""),
         ):
             with self.subTest(before=before):
                 self.assertIn(before, source)
