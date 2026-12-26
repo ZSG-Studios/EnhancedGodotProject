@@ -163,7 +163,7 @@ hb_ot_map_builder_t::add_lookups (hb_ot_map_t  &m,
    * linear search of the substitution records, so don't repeat it per batch
    * of lookup indices. */
   auto lookup_indices = _hb_ot_layout_feature_with_variations_get_lookups (face,
-									   table_tags[table_index],
+									   ot_map_table_tags[table_index],
 									   feature_index,
 									   key.variations_index[table_index]);
   for (unsigned int lookup_index : lookup_indices)

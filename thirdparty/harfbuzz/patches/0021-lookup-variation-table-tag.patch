@@ -1,0 +1,12 @@
+diff --git a/thirdparty/harfbuzz/src/hb-ot-map.cc b/thirdparty/harfbuzz/src/hb-ot-map.cc
+--- a/thirdparty/harfbuzz/src/hb-ot-map.cc
++++ b/thirdparty/harfbuzz/src/hb-ot-map.cc
+@@ -163,7 +163,7 @@
+    * linear search of the substitution records, so don't repeat it per batch
+    * of lookup indices. */
+   auto lookup_indices = _hb_ot_layout_feature_with_variations_get_lookups (face,
+-									   table_tags[table_index],
++									   ot_map_table_tags[table_index],
+ 									   feature_index,
+ 									   key.variations_index[table_index]);
+   for (unsigned int lookup_index : lookup_indices)

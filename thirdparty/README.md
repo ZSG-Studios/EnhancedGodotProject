@@ -485,6 +485,7 @@ Patches:
 - `0018-unused-parameter-as-warning.patch` (EGP: `-Wunused-parameter` is reported as a warning, not an error, under hb.hh's `error "-Wunused"`, so an unused parameter no longer stops the GCC build, see the commit)
 - `0019-hb-unused-only-where-conditional.patch` (EGP: parameters no configuration uses are unnamed; `HB_UNUSED` stays only on names some configuration leaves unused and stands at the front of a declaration or right after its name, see the commit)
 - `0020-gcc-warning-set.patch` (EGP: fixes the GCC warnings the removed ignore lists hid: shadowing parameters renamed, a missing initializer, `>>` in template argument lists, unused parameters, and `-Wmissing-prototypes` moved under `__clang__`, see the commit)
+- `0021-lookup-variation-table-tag.patch` (EGP: use the renamed table-tag array in feature-variation lookup)
 
 ## icu4c
 
