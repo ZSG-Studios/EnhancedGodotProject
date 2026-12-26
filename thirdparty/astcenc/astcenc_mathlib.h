@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // ----------------------------------------------------------------------------
-// Copyright 2011-2025 Arm Limited
+// Copyright 2011-2026 Arm Limited
 //
 // Licensed under the Apache License, Version 2.0 (the "License"); you may not
 // use this file except in compliance with the License. You may obtain a copy
@@ -20,14 +20,16 @@
  * functions used by the codec.
  */
 
-#ifndef ASTC_MATHLIB_H_INCLUDED
+#if !defined(ASTC_MATHLIB_H_INCLUDED)
 #define ASTC_MATHLIB_H_INCLUDED
 
 #include <cassert>
+#include <bit>
 #include <cstdint>
 #include <cmath>
+#include <cstring>
 
-#ifndef ASTCENC_POPCNT
+#if !defined(ASTCENC_POPCNT)
   #if defined(__POPCNT__)
     #define ASTCENC_POPCNT 1
   #else
@@ -35,7 +37,7 @@
   #endif
 #endif
 
-#ifndef ASTCENC_F16C
+#if !defined(ASTCENC_F16C)
   #if defined(__F16C__)
     #define ASTCENC_F16C 1
   #else
@@ -43,20 +45,26 @@
   #endif
 #endif
 
-#ifndef ASTCENC_SSE
+#if !defined(ASTCENC_SSE)
   #if defined(__SSE4_2__)
     #define ASTCENC_SSE 42
   #elif defined(__SSE4_1__)
     #define ASTCENC_SSE 41
-  #elif defined(__SSE2__) || (defined(_M_AMD64) && !defined(_M_ARM64EC))
-    #define ASTCENC_SSE 20
   #else
     #define ASTCENC_SSE 0
   #endif
 #endif
 
-#ifndef ASTCENC_AVX
-  #if defined(__AVX2__)
+#if (ASTCENC_SSE != 0) && (ASTCENC_SSE < 41)
+  #error "The SSE backend requires SSE4.1 or newer"
+#endif
+
+// AVX levels: 1 = AVX, 2 = AVX2, 3 = AVX512
+#if !defined(ASTCENC_AVX)
+  #if defined(__AVX512F__) && defined(__AVX512VBMI__) && defined(__AVX512VNNI__)
+    #define ASTCENC_AVX 3
+    #define ASTCENC_X86_GATHERS 1
+  #elif defined(__AVX2__)
     #define ASTCENC_AVX 2
     #define ASTCENC_X86_GATHERS 1
   #elif defined(__AVX__)
@@ -67,7 +75,7 @@
   #endif
 #endif
 
-#ifndef ASTCENC_NEON
+#if !defined(ASTCENC_NEON)
   #if defined(__aarch64__) || defined(_M_ARM64) || defined(_M_ARM64EC)
     #define ASTCENC_NEON 1
   #else
@@ -75,33 +83,45 @@
   #endif
 #endif
 
-#ifndef ASTCENC_SVE
-  #if defined(__ARM_FEATURE_SVE)
-    #if defined(__ARM_FEATURE_SVE_BITS) && __ARM_FEATURE_SVE_BITS == 256
-      #define ASTCENC_SVE 8
-    // Auto-detected SVE can only assume vector width of 4 is available, but
-    // must also allow for hardware being longer and so all use of intrinsics
-    // must explicitly use predicate masks to limit to 4-wide.
-    #else
-      #define ASTCENC_SVE 4
-    #endif
-    #else
+// SVE levels: 1 = SVE, 2 = SVE2 with BitPerm
+#if !defined(ASTCENC_SVE)
+  #if defined(__ARM_FEATURE_SVE2) && defined(__ARM_FEATURE_SVE2_BITPERM)
+    #define ASTCENC_SVE 2
+  #elif defined(__ARM_FEATURE_SVE)
+    #define ASTCENC_SVE 1
+  #else
     #define ASTCENC_SVE 0
   #endif
 #endif
 
+// SVE width is the number of 32-bit lanes used by the backend
+#if !defined(ASTCENC_SVE_WIDTH)
+  #if ASTCENC_SVE != 0
+    #if defined(__ARM_FEATURE_SVE_BITS) && (__ARM_FEATURE_SVE_BITS == 256)
+      #define ASTCENC_SVE_WIDTH 8
+    #else
+      // Limit explicit intrinsics to four lanes when the hardware vector length is unknown
+      #define ASTCENC_SVE_WIDTH 4
+    #endif
+  #else
+    #define ASTCENC_SVE_WIDTH 0
+  #endif
+#endif
+
 // Force vector-sized SIMD alignment
-#if ASTCENC_AVX || ASTCENC_SVE == 8
+#if ASTCENC_AVX >= 3
+  #define ASTCENC_VECALIGN 64
+#elif ASTCENC_AVX || (ASTCENC_SVE_WIDTH == 8)
   #define ASTCENC_VECALIGN 32
-#elif ASTCENC_SSE || ASTCENC_NEON || ASTCENC_SVE == 4
+#elif ASTCENC_SSE || ASTCENC_NEON || (ASTCENC_SVE_WIDTH == 4)
   #define ASTCENC_VECALIGN 16
 // Use default alignment for non-SIMD builds
 #else
   #define ASTCENC_VECALIGN 0
 #endif
 
-// C++11 states that alignas(0) should be ignored but GCC doesn't do
-// this on some versions, so workaround and avoid emitting alignas(0)
+// C++11 states that alignas(0) should be ignored but GCC doesn't do this on some versions, so
+// workaround and avoid emitting alignas(0)
 #if ASTCENC_VECALIGN > 0
 	#define ASTCENC_ALIGNAS alignas(ASTCENC_VECALIGN)
 #else
@@ -123,15 +143,7 @@
   to future vectorization.
 ============================================================================ */
 
-// Union for manipulation of float bit patterns
-typedef union
-{
-	uint32_t u;
-	int32_t s;
-	float f;
-} if32;
-
-// These are namespaced to avoid colliding with C standard library functions.
+// These are namespaced to avoid colliding with C standard library functions
 namespace astc
 {
 
@@ -151,11 +163,11 @@ static inline float fabs(float v)
 }
 
 /**
- * @brief Test if a float value is a nan.
+ * @brief Test if a float value is a NaN.
  *
- * @param v    The value test.
+ * @param v   The value to test.
  *
- * @return Zero is not a NaN, non-zero otherwise.
+ * @return @c true if the value is a NaN, @c false otherwise.
  */
 static inline bool isnan(float v)
 {
@@ -165,10 +177,12 @@ static inline bool isnan(float v)
 /**
  * @brief Return the minimum of two values.
  *
- * For floats, NaNs are turned into @c q.
+ * For floats, an unordered comparison selects @c q.
  *
- * @param p   The first value to compare.
- * @param q   The second value to compare.
+ * @tparam T   The value type.
+ *
+ * @param  p   The first value to compare.
+ * @param  q   The second value to compare.
  *
  * @return The smallest value.
  */
@@ -181,11 +195,14 @@ static inline T min(T p, T q)
 /**
  * @brief Return the minimum of three values.
  *
- * For floats, NaNs are turned into @c r.
+ * For floats, each pairwise min selects its second operand when the
+ * comparison is unordered.
  *
- * @param p   The first value to compare.
- * @param q   The second value to compare.
- * @param r   The third value to compare.
+ * @tparam T   The value type.
+ *
+ * @param  p   The first value to compare.
+ * @param  q   The second value to compare.
+ * @param  r   The third value to compare.
  *
  * @return The smallest value.
  */
@@ -198,12 +215,15 @@ static inline T min(T p, T q, T r)
 /**
  * @brief Return the minimum of four values.
  *
- * For floats, NaNs are turned into @c s.
+ * For floats, each pairwise min selects its second operand when the
+ * comparison is unordered.
  *
- * @param p   The first value to compare.
- * @param q   The second value to compare.
- * @param r   The third value to compare.
- * @param s   The fourth value to compare.
+ * @tparam T   The value type.
+ *
+ * @param  p   The first value to compare.
+ * @param  q   The second value to compare.
+ * @param  r   The third value to compare.
+ * @param  s   The fourth value to compare.
  *
  * @return The smallest value.
  */
@@ -216,10 +236,12 @@ static inline T min(T p, T q, T r, T s)
 /**
  * @brief Return the maximum of two values.
  *
- * For floats, NaNs are turned into @c q.
+ * For floats, an unordered comparison selects @c q.
  *
- * @param p   The first value to compare.
- * @param q   The second value to compare.
+ * @tparam T   The value type.
+ *
+ * @param  p   The first value to compare.
+ * @param  q   The second value to compare.
  *
  * @return The largest value.
  */
@@ -232,11 +254,14 @@ static inline T max(T p, T q)
 /**
  * @brief Return the maximum of three values.
  *
- * For floats, NaNs are turned into @c r.
+ * For floats, each pairwise max selects its second operand when the
+ * comparison is unordered.
  *
- * @param p   The first value to compare.
- * @param q   The second value to compare.
- * @param r   The third value to compare.
+ * @tparam T   The value type.
+ *
+ * @param  p   The first value to compare.
+ * @param  q   The second value to compare.
+ * @param  r   The third value to compare.
  *
  * @return The largest value.
  */
@@ -249,12 +274,15 @@ static inline T max(T p, T q, T r)
 /**
  * @brief Return the maximum of four values.
  *
- * For floats, NaNs are turned into @c s.
+ * For floats, each pairwise max selects its second operand when the
+ * comparison is unordered.
  *
- * @param p   The first value to compare.
- * @param q   The second value to compare.
- * @param r   The third value to compare.
- * @param s   The fourth value to compare.
+ * @tparam T   The value type.
+ *
+ * @param  p   The first value to compare.
+ * @param  q   The second value to compare.
+ * @param  r   The third value to compare.
+ * @param  s   The fourth value to compare.
  *
  * @return The largest value.
  */
@@ -265,21 +293,22 @@ static inline T max(T p, T q, T r, T s)
 }
 
 /**
- * @brief Clamp a value value between @c mn and @c mx.
+ * @brief Clamp a value between @c mn and @c mx.
  *
  * For floats, NaNs are turned into @c mn.
  *
- * @param v      The value to clamp.
- * @param mn     The min value (inclusive).
- * @param mx     The max value (inclusive).
+ * @tparam T    The value type.
+ *
+ * @param  v    The value to clamp.
+ * @param  mn   The min value (inclusive).
+ * @param  mx   The max value (inclusive).
  *
  * @return The clamped value.
  */
 template<typename T>
 inline T clamp(T v, T mn, T mx)
 {
-	// Do not reorder; correct NaN handling relies on the fact that comparison
-	// with NaN returns false and will fall-though to the "min" value.
+	// Preserve comparison order so NaN falls through to the minimum
 	if (v > mx) return mx;
 	if (v > mn) return v;
 	return mn;
@@ -304,7 +333,7 @@ static inline float clamp1f(float v)
  *
  * NaNs are turned into 0.0f.
  *
- * @param v  The value to clamp.
+ * @param v   The value to clamp.
  *
  * @return The clamped value.
  */
@@ -328,7 +357,7 @@ static inline float flt_rd(float v)
 /**
  * @brief SP float round-to-nearest and convert to integer.
  *
- * @param v   The value to round.
+ * @param v   The nonnegative value to round; halfway cases round upward.
  *
  * @return The rounded value.
  */
@@ -351,39 +380,11 @@ static inline int flt2int_rd(float v)
 }
 
 /**
- * @brief SP float bit-interpreted as an integer.
- *
- * @param v   The value to bitcast.
- *
- * @return The converted value.
- */
-static inline int float_as_int(float v)
-{
-	union { int a; float b; } u;
-	u.b = v;
-	return u.a;
-}
-
-/**
- * @brief Integer bit-interpreted as an SP float.
- *
- * @param v   The value to bitcast.
- *
- * @return The converted value.
- */
-static inline float int_as_float(int v)
-{
-	union { int a; float b; } u;
-	u.a = v;
-	return u.b;
-}
-
-/**
- * @brief Fast approximation of 1.0 / sqrt(val).
+ * @brief Compute the reciprocal square root.
  *
  * @param v   The input value.
  *
- * @return The approximated result.
+ * @return The reciprocal square root.
  */
 static inline float rsqrt(float v)
 {
@@ -391,11 +392,11 @@ static inline float rsqrt(float v)
 }
 
 /**
- * @brief Fast approximation of sqrt(val).
+ * @brief Compute the square root.
  *
  * @param v   The input value.
  *
- * @return The approximated result.
+ * @return The square root.
  */
 static inline float sqrt(float v)
 {
@@ -405,18 +406,73 @@ static inline float sqrt(float v)
 /**
  * @brief Extract mantissa and exponent of a float value.
  *
- * @param      v      The input value.
+ * @param      v      The finite, normalized input value.
  * @param[out] expo   The output exponent.
  *
  * @return The mantissa.
  */
 static inline float frexp(float v, int* expo)
 {
-	if32 p;
-	p.f = v;
-	*expo = ((p.u >> 23) & 0xFF) - 126;
-	p.u = (p.u & 0x807fffff) | 0x3f000000;
-	return p.f;
+	unsigned int iv = std::bit_cast<unsigned int>(v);
+	*expo = ((iv >> 23) & 0xFF) - 126;
+	iv = (iv & 0x807fffff) | 0x3f000000;
+	return std::bit_cast<float>(iv);
+}
+
+/**
+ * @brief Compute the product of two sizes.
+ *
+ * This function is implemented to indicate if overflow has occurred, which may
+ * occur when input values are not trusted. Implementation is obviously slower
+ * than one that does not do this, so don't use for values we know cannot
+ * overflow.
+ *
+ * Overflow signaling is sticky, so calling code can check at the end of a
+ * sequence of multiplies.
+ *
+ * @param         val_a      The first value to multiply.
+ * @param         val_b      The second value to multiply.
+ * @param[in,out] overflow   Did previous or this calculation overflow?
+ *
+ * @return The multiplication result, which may have overflowed.
+ */
+static inline size_t mul_safe(
+	size_t val_a,
+	size_t val_b,
+	bool& overflow
+) {
+	size_t result = val_a * val_b;
+	overflow = overflow || ((val_b != 0) && ((result / val_b) != val_a));
+	return result;
+}
+
+/**
+ * @brief Get the number of blocks along a single axis.
+ *
+ * This function is implemented so that intermediate values will not overflow,
+ * which may occur when input values are not trusted. Implementation is
+ * obviously slower than one that does not do this, so don't use for values
+ * we know cannot overflow.
+ *
+ * @param dim_axis    The axis dimension, in pixels.
+ * @param dim_block   The block dimension, in pixels.
+ *
+ * @return The number of blocks needed in this dimension.
+ */
+static inline size_t get_block_count_safe(
+	size_t dim_axis,
+	size_t dim_block
+) {
+	// Compute number of whole blocks
+	size_t blocks = dim_axis / dim_block;
+
+	// Add in any residual partial block
+	if (dim_axis != (dim_block * blocks))
+	{
+		blocks++;
+	}
+
+	return blocks;
 }
 
 /**
@@ -428,18 +484,20 @@ static inline float frexp(float v, int* expo)
  * platforms. Every PRNG created by this call will therefore return the same
  * sequence of values ...
  *
- * @param state The state structure to initialize.
+ * @param[out] state   The state structure to initialize.
  */
 void rand_init(uint64_t state[2]);
 
 /**
  * @brief Return the next random number from the generator.
  *
- * This RNG is an implementation of the "xoroshoro-128+ 1.0" PRNG, based on the
+ * This RNG is an implementation of the "xoroshiro-128+ 1.0" PRNG, based on the
  * public-domain implementation given by David Blackman & Sebastiano Vigna at
  * http://vigna.di.unimi.it/xorshift/xoroshiro128plus.c
  *
- * @param state The state structure to use/update.
+ * @param[in,out] state   The state structure to use/update.
+ *
+ * @return The next pseudo-random 64-bit unsigned value.
  */
 uint64_t rand(uint64_t state[2]);
 
@@ -449,8 +507,22 @@ uint64_t rand(uint64_t state[2]);
   Softfloat library with fp32 and fp16 conversion functionality.
 ============================================================================ */
 #if (ASTCENC_F16C == 0) && (ASTCENC_NEON == 0)
-	/* narrowing float->float conversions */
+	/**
+	 * @brief Convert a float to a half-precision bit pattern.
+	 *
+	 * @param val   The value to convert.
+	 *
+	 * @return The half-precision bit pattern rounded to nearest, with ties to even.
+	 */
 	uint16_t float_to_sf16(float val);
+
+	/**
+	 * @brief Convert a half-precision bit pattern to a float.
+	 *
+	 * @param val   The half-precision bit pattern.
+	 *
+	 * @return The converted single-precision value.
+	 */
 	float sf16_to_float(uint16_t val);
 #endif
 
@@ -462,43 +534,63 @@ uint64_t rand(uint64_t state[2]);
 /*********************************
   Declaration of line types
 *********************************/
-// parametric line, 2D: The line is given by line = a + b * t.
-
+/** @brief A 2D parametric line, @c a + @c b * @c t. */
 struct line2
 {
+	/** @brief A point on the line. */
 	vfloat4 a;
+
+	/** @brief The line direction vector. */
 	vfloat4 b;
 };
 
-// parametric line, 3D
+/** @brief A 3D parametric line, @c a + @c b * @c t. */
 struct line3
 {
+	/** @brief A point on the line. */
 	vfloat4 a;
+
+	/** @brief The line direction vector. */
 	vfloat4 b;
 };
 
+/** @brief A 4D parametric line, @c a + @c b * @c t. */
 struct line4
 {
+	/** @brief A point on the line. */
 	vfloat4 a;
+
+	/** @brief The line direction vector. */
 	vfloat4 b;
 };
 
-
+/** @brief A 2D line preprocessed for projecting points onto it. */
 struct processed_line2
 {
+	/** @brief The point on the line closest to the origin. */
 	vfloat4 amod;
+
+	/** @brief The unit-length line direction vector. */
 	vfloat4 bs;
 };
 
+/** @brief A 3D line preprocessed for projecting points onto it. */
 struct processed_line3
 {
+	/** @brief The point on the line closest to the origin. */
 	vfloat4 amod;
+
+	/** @brief The unit-length line direction vector. */
 	vfloat4 bs;
 };
 
+/** @brief A 4D line preprocessed for projecting points onto it. */
 struct processed_line4
 {
+	/** @brief The point on the line closest to the origin. */
 	vfloat4 amod;
+
+	/** @brief The unit-length line direction vector. */
 	vfloat4 bs;
 };
 

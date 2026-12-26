@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // ----------------------------------------------------------------------------
-// Copyright 2020-2025 Arm Limited
+// Copyright 2020-2026 Arm Limited
 //
 // Licensed under the Apache License, Version 2.0 (the "License"); you may not
 // use this file except in compliance with the License. You may obtain a copy
@@ -37,7 +37,9 @@
  * Multi-threading can be used two ways.
  *
  *     * An application wishing to process multiple images in parallel can allocate multiple
- *       contexts and assign each context to a thread.
+ *       contexts and assign each context to a thread. Parallel contexts that use the same
+ *       compressor configuration can share read-only data tables by inheriting them from a
+ *       parent context.
  *     * An application wishing to process a single image in using multiple threads can configure
  *       contexts for multi-threaded use, and invoke astcenc_compress/decompress() once per thread
  *       for faster processing. The caller is responsible for creating the worker threads, and
@@ -46,10 +48,10 @@
  * Extended instruction set support
  * ================================
  *
- * This library supports use of extended instruction sets, such as SSE4.1 and AVX2. These are
- * enabled at compile time when building the library. There is no runtime checking in the core
- * library that the instruction sets used are actually available. Checking compatibility is the
- * responsibility of the calling code.
+ * This library supports use of extended instruction sets, such as SSE4.1, AVX2, and AVX-512.
+ * These are enabled at compile time when building the library. There is no runtime checking in
+ * the core library that the instruction sets used are actually available. Checking compatibility
+ * is the responsibility of the calling code.
  *
  * Threading
  * =========
@@ -64,7 +66,7 @@
  *
  *     // Allocate working state given config and thread_count
  *     astcenc_context* my_context;
- *     astcenc_context_alloc(&my_config, thread_count, &my_context);
+ *     astcenc_context_alloc(&my_config, thread_count, &my_context, nullptr);
  *
  *     // Compress each image using these config settings
  *     foreach image:
@@ -88,6 +90,7 @@
  * half-float, or 32-bit float, as indicated by the data_type field.
  *
  * Images can be any dimension; there is no requirement to be a multiple of the ASTC block size.
+ * Images with depth greater than one require a context configured with a 3D block size.
  *
  * Data is always passed in as 4 color components, and accessed as an array of 2D image slices. Data
  * within an image slice is always tightly packed without padding. Addressing looks like this:
@@ -112,14 +115,14 @@
  *         | 4 components | RGBA             | .rgba            |
  *
  * The 1 and 2 component modes recommend sampling from "g" to recover the luminance value as this
- * provide best compatibility with other texture formats where the green component may be stored at
- * higher precision than the others, such as RGB565. For ASTC any of the RGB components can be used;
- * the luminance endpoint component will be returned for all three.
+ * provides the best compatibility with other texture formats where the green component may be
+ * stored at higher precision than the others, such as RGB565. For ASTC any of the RGB components
+ * can be used; the luminance endpoint component will be returned for all three.
  *
  * When using the normal map compression mode ASTC will store normals as a two component X+Y map.
- * Input images must contain unit-length normalized and should be passed in using a two component
+ * Input images must contain unit-length normals and they should be passed in using a two component
  * swizzle. The astcenc command line tool defaults to an RRRG swizzle, but some developers prefer
- * to use GGGR for compatability with BC5n which will work just as well. The Z component can be
+ * to use GGGR for compatibility with BC5n which will work just as well. The Z component can be
  * recovered programmatically in shader code, using knowledge that the vector is unit length and
  * that Z must be positive for a tangent-space normal map.
  *
@@ -161,23 +164,33 @@
  *
  * Using this flag while attempting to decompress an valid image which was created by another
  * compressor, or even another astcenc compressor version or configuration, may result in blocks
- * returning as solid magenta or NaN value error blocks.
+ * returning as solid magenta or NaN value error blocks and reporting @c ASTCENC_ERR_BAD_BLOCK.
  */
 
-#ifndef ASTCENC_INCLUDED
+#if !defined(ASTCENC_INCLUDED)
 #define ASTCENC_INCLUDED
 
-#include <cstddef>
-#include <cstdint>
+#if defined(__cplusplus)
+	#include <cstddef>
+	#include <cstdint>
+
+	#define ASTCENC_EXTERN_C extern "C"
+#else
+	#include <stddef.h>
+	#include <stdint.h>
+	#include <stdbool.h>
+
+	#define ASTCENC_EXTERN_C
+#endif
 
 #if defined(ASTCENC_DYNAMIC_LIBRARY)
 	#if defined(_MSC_VER)
-		#define ASTCENC_PUBLIC extern "C" __declspec(dllexport)
+		#define ASTCENC_PUBLIC ASTCENC_EXTERN_C __declspec(dllexport)
 	#else
-		#define ASTCENC_PUBLIC extern "C" __attribute__ ((visibility ("default")))
+		#define ASTCENC_PUBLIC ASTCENC_EXTERN_C __attribute__ ((visibility ("default")))
 	#endif
 #else
-	#define ASTCENC_PUBLIC
+	#define ASTCENC_PUBLIC ASTCENC_EXTERN_C
 #endif
 
 /* ============================================================================
@@ -217,10 +230,8 @@ enum astcenc_error {
 	ASTCENC_ERR_NOT_IMPLEMENTED,
 	/** @brief The call failed due to an out-of-spec decode mode flag set. */
 	ASTCENC_ERR_BAD_DECODE_MODE,
-#if defined(ASTCENC_DIAGNOSTICS)
-	/** @brief The call failed due to an issue with diagnostic tracing. */
-	ASTCENC_ERR_DTRACE_FAILURE,
-#endif
+	/** @brief A compressed block is invalid or unsupported by the decoding context. */
+	ASTCENC_ERR_BAD_BLOCK,
 };
 
 /**
@@ -241,16 +252,16 @@ enum astcenc_profile {
 static const float ASTCENC_PRE_FASTEST = 0.0f;
 
 /** @brief The fast search preset. */
-static const float ASTCENC_PRE_FAST = 10.0f;
+static const float ASTCENC_PRE_FAST = 20.0f;
 
 /** @brief The medium quality search preset. */
 static const float ASTCENC_PRE_MEDIUM = 60.0f;
 
 /** @brief The thorough quality search preset. */
-static const float ASTCENC_PRE_THOROUGH = 98.0f;
+static const float ASTCENC_PRE_THOROUGH = 95.0f;
 
-/** @brief The thorough quality search preset. */
-static const float ASTCENC_PRE_VERYTHOROUGH = 99.0f;
+/** @brief The very thorough quality search preset. */
+static const float ASTCENC_PRE_VERYTHOROUGH = 98.0f;
 
 /** @brief The exhaustive, highest quality, search preset. */
 static const float ASTCENC_PRE_EXHAUSTIVE = 100.0f;
@@ -282,13 +293,13 @@ enum astcenc_swz
 struct astcenc_swizzle
 {
 	/** @brief The red component selector. */
-	astcenc_swz r;
+	enum astcenc_swz r;
 	/** @brief The green component selector. */
-	astcenc_swz g;
+	enum astcenc_swz g;
 	/** @brief The blue component selector. */
-	astcenc_swz b;
+	enum astcenc_swz b;
 	/** @brief The alpha component selector. */
-	astcenc_swz a;
+	enum astcenc_swz a;
 };
 
 /**
@@ -307,15 +318,15 @@ enum astcenc_type
 /**
  * @brief Function pointer type for compression progress reporting callback.
  */
-extern "C" typedef void (*astcenc_progress_callback)(float);
+ASTCENC_EXTERN_C typedef void (*astcenc_progress_callback)(float);
 
 /**
- * @brief Enable normal map compression.
+ * @brief Enable normal map compression for the linear LDR profile.
  *
- * Input data will be treated a two component normal map, storing X and Y, and the codec will
- * optimize for angular error rather than simple linear PSNR. In this mode the input swizzle should
- * be e.g. rrrg (the default ordering for ASTC normals on the command line) or gggr (the ordering
- * used by BC5n).
+ * Input data will be treated as a two component normal map, storing X and Y. The input swizzle
+ * should be e.g. rrrg (the default ordering for ASTC normals on the command line) or gggr (the
+ * ordering used by BC5n). The scorer accounts for reconstructed Z and peak error.
+ * This mode requires @c ASTCENC_PRF_LDR.
  */
 static const unsigned int ASTCENC_FLG_MAP_NORMAL          = 1 << 0;
 
@@ -391,6 +402,21 @@ static const unsigned int ASTCENC_FLG_SELF_DECOMPRESS_ONLY = 1 << 5;
 static const unsigned int ASTCENC_FLG_MAP_RGBM             = 1 << 6;
 
 /**
+ * @brief Enable LZ-RDO encoding.
+ *
+ * LZ-RDO encoding attempts to produce texture data that is more compressible with LZ-family
+ * codecs such as Zlib/Deflate, LZ4 or Zstd, at some decrease in quality as measured in PSNR.
+ * Spends more encode time to make compressed package sizes smaller.
+ *
+ * The target trade-off between compressed size and quality is configurable in @c lz_rdo_lambda
+ * in the configuration. Larger values will generally result in smaller compressed data but
+ * more visible quality degradation.
+ *
+ * LZ-RDO is currently only supported for LDR data.
+ */
+static const unsigned int ASTCENC_FLG_USE_LZ_RDO           = 1 << 7;
+
+/**
  * @brief The bit mask of all valid flags.
  */
 static const unsigned int ASTCENC_ALL_FLAGS =
@@ -400,7 +426,8 @@ static const unsigned int ASTCENC_ALL_FLAGS =
                               ASTCENC_FLG_USE_PERCEPTUAL |
                               ASTCENC_FLG_USE_DECODE_UNORM8 |
                               ASTCENC_FLG_DECOMPRESS_ONLY |
-                              ASTCENC_FLG_SELF_DECOMPRESS_ONLY;
+                              ASTCENC_FLG_SELF_DECOMPRESS_ONLY |
+                              ASTCENC_FLG_USE_LZ_RDO;
 
 /**
  * @brief The config structure.
@@ -415,7 +442,7 @@ static const unsigned int ASTCENC_ALL_FLAGS =
 struct astcenc_config
 {
 	/** @brief The color profile. */
-	astcenc_profile profile;
+	enum astcenc_profile profile;
 
 	/** @brief The set of set flags. */
 	unsigned int flags;
@@ -482,6 +509,13 @@ struct astcenc_config
 	unsigned int tune_4partition_index_limit;
 
 	/**
+	 * @brief The maximum number of partition indices searched for simple blocks.
+	 *
+	 * Valid values are between 1 and 1024.
+	 */
+	unsigned int tune_simple_block_partition_index_limit;
+
+	/**
 	 * @brief The maximum centile for block modes searched (-blockmodelimit).
 	 *
 	 * Valid values are between 1 and 100.
@@ -543,6 +577,13 @@ struct astcenc_config
 	float tune_mse_overshoot;
 
 	/**
+	 * @brief The error multiplier for perpendicular split search.
+	 *
+	 * The best one-partition fit error must exceed this multiple of the block error target.
+	 */
+	float tune_perp_split_error_factor;
+
+	/**
 	 * @brief The threshold for skipping 3.1/4.1 trials (-2partitionlimitfactor).
 	 *
 	 * This option is further scaled for normal maps, so it skips less often.
@@ -559,61 +600,235 @@ struct astcenc_config
 	/**
 	 * @brief The threshold for skipping two weight planes (-2planelimitcorrelation).
 	 *
-	 * This option is ineffective for normal maps.
+	 * Set to zero to disable two planes. This option is ineffective for normal maps.
 	 */
 	float tune_2plane_early_out_limit_correlation;
 
 	/**
+	 * @brief The relative gain cutoff for dual-plane components (-2planecomponentlimitfactor).
+	 *
+	 * Components are retained when their predicted error reduction is at least this fraction of
+	 * the best predicted reduction. Valid values are between 0 and 1; 0 disables component pruning.
+	 * Ambiguous predictions retain all eligible components. Defaults are 0.95 for blocks with
+	 * 25 to 63 texels, and 0.5 otherwise.
+	 */
+	float tune_2plane_component_limit_factor;
+
+	/**
 	 * @brief The config enable for the mode0 fast-path search.
 	 *
-	 * If this is set to TUNE_MIN_TEXELS_MODE0 or higher then the early-out fast mode0
+	 * If this is set to TUNE_MIN_SEARCH_MODE0 or higher then the early-out fast mode0
 	 * search is enabled. This option is ineffective for 3D block sizes.
 	 */
 	float tune_search_mode0_enable;
 
 	/**
+	 * @brief The LZ RDO quality/size trade-off parameter (-rdo-lambda).
+	 *
+	 * This value only matters when LZ RDO mode is enabled. Large values decrease
+	 * quality (lower PSNR) but result in ASTC data that is more compressible with
+	 * LZ-family codecs like zlib/Deflate, LZ4 or Zstd.
+	 *
+	 * Tuned so meaningful (human-distinguishable) steps are roughly 10 units apart,
+	 * i.e. good values to try are 10, 20, etc. 20-40 are typically completely fine
+	 * for diffuse albedo maps, for normal maps you might want to stick with 10 or
+	 * below depending on your quality targets.
+	 *
+	 * A sensible default value for most content to start experimenting with is 20.
+	 */
+	float lz_rdo_lambda;
+
+	/**
+	 * @brief The endpoint history buffer size used in LZ-RDO optimization (-rdo-endpoints).
+	 *
+	 * Must be at least 1.
+	 */
+	unsigned int tune_lz_rdo_endpoint_history_size;
+
+	/**
+	 * @brief The weights history buffer size used in LZ-RDO optimization (-rdo-weights).
+	 *
+	 * Must be at least 1.
+	 */
+	unsigned int tune_lz_rdo_weight_history_size;
+
+	/**
+	 * @brief The number of consecutive LZ-RDO optimization passes to run when enabled (-rdo-passes).
+	 *
+	 * Must be at least 1.
+	 */
+	unsigned int tune_lz_rdo_num_passes;
+
+	/**
 	 * @brief The progress callback, can be @c nullptr.
 	 *
-	 * If this is specified the codec will peridocially report progress for
+	 * If this is specified the codec will periodically report progress for
 	 * compression as a percentage between 0 and 100. The callback is called from one
 	 * of the compressor threads, so doing significant work in the callback will
 	 * reduce compression performance.
 	 */
 	astcenc_progress_callback progress_callback;
 
-#if defined(ASTCENC_DIAGNOSTICS)
+	/** @brief Extra relative error allowed before the first weight refinement. */
+	float tune_refinement_entry_margin;
+
+	/** @brief Relative error allowance per remaining refinement iteration. */
+	float tune_refinement_iteration_margin;
+
 	/**
-	 * @brief The path to save the diagnostic trace data to.
+	 * @brief The maximum number of final endpoint refinement passes per block.
 	 *
-	 * This option is not part of the public API, and requires special builds
-	 * of the library.
+	 * Zero disables this search, one enables single-value trials, and two adds paired-value trials.
 	 */
-	const char* trace_file_path;
+	unsigned int tune_final_refinement_limit;
+
+	/**
+	 * @brief The maximum number of candidates to refine after a UNORM8 block search.
+	 *
+	 * Valid values are one to eight. One retains only the winner. Larger values enable UNORM8
+	 * weight refinement for multiple candidates with distinct search layouts.
+	 */
+	unsigned int tune_final_candidate_limit;
+
+#if defined(__cplusplus)
+	/**
+	 * @brief Test if the profile uses LDR color.
+	 *
+	 * @return @c true for either LDR profile.
+	 */
+	bool is_ldr() const
+	{
+		return (profile == ASTCENC_PRF_LDR) || (profile == ASTCENC_PRF_LDR_SRGB);
+	}
+
+	/**
+	 * @brief Test if the profile uses HDR color.
+	 *
+	 * @return @c true for either HDR profile.
+	 */
+	bool is_hdr() const
+	{
+		return (profile == ASTCENC_PRF_HDR) || (profile == ASTCENC_PRF_HDR_RGB_LDR_A);
+	}
+
+	/**
+	 * @brief Test if normal map compression is enabled.
+	 *
+	 * @return @c true if normal map compression is enabled.
+	 */
+	bool is_normal_map() const
+	{
+		return (flags & ASTCENC_FLG_MAP_NORMAL) != 0;
+	}
+
+	/**
+	 * @brief Test if RGBM map compression is enabled.
+	 *
+	 * @return @c true if RGBM map compression is enabled.
+	 */
+	bool is_rgbm() const
+	{
+		return (flags & ASTCENC_FLG_MAP_RGBM) != 0;
+	}
+
+	/**
+	 * @brief Test if the configuration requests decode_unorm8 rounding.
+	 *
+	 * @return @c true if the decode_unorm8 flag is set.
+	 */
+	bool uses_decode_unorm8() const
+	{
+		return (flags & ASTCENC_FLG_USE_DECODE_UNORM8) != 0;
+	}
+
+	/**
+	 * @brief Test if RGB errors are weighted by alpha.
+	 *
+	 * @return @c true if alpha weighting is enabled.
+	 */
+	bool uses_alpha_weighting() const
+	{
+		return (flags & ASTCENC_FLG_USE_ALPHA_WEIGHT) != 0;
+	}
+
+	/**
+	 * @brief Test if the configuration requests perceptual error metrics.
+	 *
+	 * @return @c true if the perceptual flag is set.
+	 */
+	bool is_perceptual() const
+	{
+		return (flags & ASTCENC_FLG_USE_PERCEPTUAL) != 0;
+	}
+
+	/**
+	 * @brief Test if the configuration is for a decompress-only context.
+	 *
+	 * @return @c true if compression is disabled.
+	 */
+	bool is_decompress_only() const
+	{
+		return (flags & ASTCENC_FLG_DECOMPRESS_ONLY) != 0;
+	}
+
+	/**
+	 * @brief Test if decompression is limited to images compressed by the same context.
+	 *
+	 * @return @c true if the self-decompression flag is set.
+	 */
+	bool is_self_decompress_only() const
+	{
+		return (flags & ASTCENC_FLG_SELF_DECOMPRESS_ONLY) != 0;
+	}
+
+	/**
+	 * @brief Test if the configuration requests LZ-RDO encoding.
+	 *
+	 * @return @c true if the LZ-RDO flag is set.
+	 */
+	bool uses_lz_rdo() const
+	{
+		return (flags & ASTCENC_FLG_USE_LZ_RDO) != 0;
+	}
 #endif
 };
 
 /**
  * @brief An uncompressed 2D or 3D image.
  *
- * 3D image are passed in as an array of 2D slices. Each slice has identical
+ * 3D images are passed in as an array of 2D slices. Each slice has identical
  * size and color format.
+ *
+ * To select an image region, offset each slice pointer to its first texel, set the dimensions
+ * to the region size, and preserve the source row pitch in @c row_stride. Select a Z region
+ * by passing only the required slice pointers and setting @c dim_z to the selected plane count.
  */
 struct astcenc_image
 {
 	/** @brief The X dimension of the image, in texels. */
-	unsigned int dim_x;
+	size_t dim_x;
 
 	/** @brief The Y dimension of the image, in texels. */
-	unsigned int dim_y;
+	size_t dim_y;
 
 	/** @brief The Z dimension of the image, in texels. */
-	unsigned int dim_z;
+	size_t dim_z;
 
 	/** @brief The data type per component. */
-	astcenc_type data_type;
+	enum astcenc_type data_type;
 
 	/** @brief The array of 2D slices, of length @c dim_z. */
 	void** data;
+
+	/**
+	 * @brief The byte offset between rows, or zero for tightly packed rows.
+	 *
+	 * Applies to both compression input and decompression output. A nonzero stride must be at
+	 * least @c dim_x times four times the component size, and a multiple of the component size.
+	 * Slice pointers must be aligned for the component type. Only the texels within the image
+	 * dimensions are accessed; row padding is left untouched.
+	 */
+	size_t row_stride;
 };
 
 /**
@@ -625,7 +840,7 @@ struct astcenc_image
 struct astcenc_block_info
 {
 	/** @brief The block encoding color profile. */
-	astcenc_profile profile;
+	enum astcenc_profile profile;
 
 	/** @brief The number of texels in the X dimension. */
 	unsigned int block_x;
@@ -639,16 +854,16 @@ struct astcenc_block_info
 	/** @brief The number of texels in the block. */
 	unsigned int texel_count;
 
-	/** @brief True if this block is an error block. */
+	/** @brief @c true if this block is an error block. */
 	bool is_error_block;
 
-	/** @brief True if this block is a constant color block. */
+	/** @brief @c true if this block is a constant color block. */
 	bool is_constant_block;
 
-	/** @brief True if this block is an HDR block. */
+	/** @brief @c true if this block is an HDR block. */
 	bool is_hdr_block;
 
-	/** @brief True if this block uses two weight planes. */
+	/** @brief @c true if this block uses two weight planes. */
 	bool is_dual_plane_block;
 
 	/** @brief The number of partitions if not constant color. */
@@ -701,7 +916,7 @@ struct astcenc_block_info
  * @param      block_y   ASTC block size Y dimension.
  * @param      block_z   ASTC block size Z dimension.
  * @param      quality   Search quality preset / effort level. Either an
- *                       @c ASTCENC_PRE_* value, or a effort level between 0
+ *                       @c ASTCENC_PRE_* value, or an effort level between 0
  *                       and 100. Performance is not linear between 0 and 100.
 
  * @param      flags     A valid set of @c ASTCENC_FLG_* flag bits.
@@ -710,37 +925,47 @@ struct astcenc_block_info
  * @return @c ASTCENC_SUCCESS on success, or an error if the inputs are invalid
  * either individually, or in combination.
  */
-ASTCENC_PUBLIC astcenc_error astcenc_config_init(
-	astcenc_profile profile,
+ASTCENC_PUBLIC enum astcenc_error astcenc_config_init(
+	enum astcenc_profile profile,
 	unsigned int block_x,
 	unsigned int block_y,
 	unsigned int block_z,
 	float quality,
 	unsigned int flags,
-	astcenc_config* config);
+	struct astcenc_config* config);
 
 /**
  * @brief Allocate a new codec context based on a config.
  *
- * This function allocates all of the memory resources and threads needed by the codec. This can be
+ * This function allocates all of the memory resources needed by the codec. This can be
  * slow, so it is recommended that contexts are reused to serially compress or decompress multiple
  * images to amortize setup cost.
+ *
+ * A standalone "root" context can be created by passing @c nullptr for @c parent_context.
+ * Alternatively, a child context, that shares resources with a root context, is created by passing
+ * another context using the same target configuration into @c parent_context. A child will use the
+ * read-only data tables it needs from the ancestor "root" context, rather than creating its own,
+ * which saves a considerable amount of memory per child. You must only free the root context once
+ * all descendant contexts have been freed. When you pass a @c parent_context the config is taken
+ * from the parent, and so @c config must be @c nullptr.
  *
  * Contexts can be allocated to support only decompression using the @c ASTCENC_FLG_DECOMPRESS_ONLY
  * flag when creating the configuration. The compression functions will fail if invoked. For a
  * decompress-only library build the @c ASTCENC_FLG_DECOMPRESS_ONLY flag must be set when creating
  * any context.
  *
- * @param[in]  config         Codec config.
- * @param      thread_count   Thread count to configure for.
- * @param[out] context        Location to store an opaque context pointer.
+ * @param[in]  config           Codec config, must be @c nullptr if a @c parent_context is passed.
+ * @param      thread_count     Thread count to configure for.
+ * @param[out] context          Location to store an opaque context pointer.
+ * @param[in]  parent_context   Optional parent context from which to inherit read-only data tables.
  *
  * @return @c ASTCENC_SUCCESS on success, or an error if context creation failed.
  */
-ASTCENC_PUBLIC astcenc_error astcenc_context_alloc(
-	const astcenc_config* config,
-	unsigned int thread_count,
-	astcenc_context** context);
+ASTCENC_PUBLIC enum astcenc_error astcenc_context_alloc(
+	const struct astcenc_config* config,
+	size_t thread_count,
+	struct astcenc_context** context,
+	const struct astcenc_context* parent_context);
 
 /**
  * @brief Compress an image.
@@ -760,13 +985,13 @@ ASTCENC_PUBLIC astcenc_error astcenc_context_alloc(
  *
  * @return @c ASTCENC_SUCCESS on success, or an error if compression failed.
  */
-ASTCENC_PUBLIC astcenc_error astcenc_compress_image(
-	astcenc_context* context,
-	astcenc_image* image,
-	const astcenc_swizzle* swizzle,
+ASTCENC_PUBLIC enum astcenc_error astcenc_compress_image(
+	struct astcenc_context* context,
+	struct astcenc_image* image,
+	const struct astcenc_swizzle* swizzle,
 	uint8_t* data_out,
 	size_t data_len,
-	unsigned int thread_index);
+	size_t thread_index);
 
 /**
  * @brief Reset the codec state for a new compression.
@@ -781,8 +1006,8 @@ ASTCENC_PUBLIC astcenc_error astcenc_compress_image(
  *
  * @return @c ASTCENC_SUCCESS on success, or an error if reset failed.
  */
-ASTCENC_PUBLIC astcenc_error astcenc_compress_reset(
-	astcenc_context* context);
+ASTCENC_PUBLIC enum astcenc_error astcenc_compress_reset(
+	struct astcenc_context* context);
 
 /**
  * @brief Cancel any pending compression operation.
@@ -795,11 +1020,18 @@ ASTCENC_PUBLIC astcenc_error astcenc_compress_reset(
  *
  * @return @c ASTCENC_SUCCESS on success, or an error if cancellation failed.
  */
-ASTCENC_PUBLIC astcenc_error astcenc_compress_cancel(
-	astcenc_context* context);
+ASTCENC_PUBLIC enum astcenc_error astcenc_compress_cancel(
+	struct astcenc_context* context);
 
 /**
  * @brief Decompress an image.
+ *
+ * Invalid blocks, including HDR encodings decoded with an LDR profile, are decoded as error colors
+ * and reported as @c ASTCENC_ERR_BAD_BLOCK. All assigned blocks are decoded even if an error is
+ * found. Valid image content that matches an error color does not cause a failure.
+ *
+ * For multi-threaded contexts, each call reports errors in the blocks assigned to that thread.
+ * The caller must check the return value from every worker thread to detect all decode errors.
  *
  * @param         context        Codec context.
  * @param[in]     data           Pointer to compressed data.
@@ -810,13 +1042,13 @@ ASTCENC_PUBLIC astcenc_error astcenc_compress_cancel(
  *
  * @return @c ASTCENC_SUCCESS on success, or an error if decompression failed.
  */
-ASTCENC_PUBLIC astcenc_error astcenc_decompress_image(
-	astcenc_context* context,
+ASTCENC_PUBLIC enum astcenc_error astcenc_decompress_image(
+	struct astcenc_context* context,
 	const uint8_t* data,
 	size_t data_len,
-	astcenc_image* image_out,
-	const astcenc_swizzle* swizzle,
-	unsigned int thread_index);
+	struct astcenc_image* image_out,
+	const struct astcenc_swizzle* swizzle,
+	size_t thread_index);
 
 /**
  * @brief Reset the codec state for a new decompression.
@@ -831,8 +1063,8 @@ ASTCENC_PUBLIC astcenc_error astcenc_decompress_image(
  *
  * @return @c ASTCENC_SUCCESS on success, or an error if reset failed.
  */
-ASTCENC_PUBLIC astcenc_error astcenc_decompress_reset(
-	astcenc_context* context);
+ASTCENC_PUBLIC enum astcenc_error astcenc_decompress_reset(
+	struct astcenc_context* context);
 
 /**
  * Free the compressor context.
@@ -840,7 +1072,7 @@ ASTCENC_PUBLIC astcenc_error astcenc_decompress_reset(
  * @param context   The codec context.
  */
 ASTCENC_PUBLIC void astcenc_context_free(
-	astcenc_context* context);
+	struct astcenc_context* context);
 
 /**
  * @brief Provide a high level summary of a block's encoding.
@@ -848,27 +1080,27 @@ ASTCENC_PUBLIC void astcenc_context_free(
  * This feature is primarily useful for codec developers but may be useful for developers building
  * advanced content packaging pipelines.
  *
- * @param context   Codec context.
- * @param data      One block of compressed ASTC data.
- * @param info      The output info structure to populate.
+ * @param      context   Codec context.
+ * @param      data      One block of compressed ASTC data.
+ * @param[out] info      The output info structure to populate.
  *
  * @return @c ASTCENC_SUCCESS if the block was decoded, or an error otherwise. Note that this
  *         function will return success even if the block itself was an error block encoding, as the
  *         decode was correctly handled.
  */
-ASTCENC_PUBLIC astcenc_error astcenc_get_block_info(
-	astcenc_context* context,
+ASTCENC_PUBLIC enum astcenc_error astcenc_get_block_info(
+	struct astcenc_context* context,
 	const uint8_t data[16],
-	astcenc_block_info* info);
+	struct astcenc_block_info* info);
 
 /**
- * @brief Get a printable string for specific status code.
+ * @brief Get a printable string for a specific status code.
  *
  * @param status   The status value.
  *
  * @return A human readable nul-terminated string.
  */
 ASTCENC_PUBLIC const char* astcenc_get_error_string(
-	astcenc_error status);
+	enum astcenc_error status);
 
 #endif

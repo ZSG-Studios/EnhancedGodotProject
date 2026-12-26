@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // ----------------------------------------------------------------------------
-// Copyright 2011-2021 Arm Limited
+// Copyright 2011-2026 Arm Limited
 //
 // Licensed under the Apache License, Version 2.0 (the "License"); you may not
 // use this file except in compliance with the License. You may obtain a copy
@@ -30,70 +30,8 @@ typedef uint16_t sf16;
 typedef uint32_t sf32;
 
 /******************************************
-  helper functions and their lookup tables
+  helper functions
  ******************************************/
-/* count leading zeros functions. Only used when the input is nonzero. */
-
-#if defined(__GNUC__) && (defined(__i386) || defined(__amd64))
-#elif defined(__arm__) && defined(__ARMCC_VERSION)
-#elif defined(__arm__) && defined(__GNUC__)
-#else
-	/* table used for the slow default versions. */
-	static const uint8_t clz_table[256] =
-	{
-		8, 7, 6, 6, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 4,
-		3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
-		2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
-		2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
-		1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-		1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-		1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-		1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-	};
-#endif
-
-/*
-   32-bit count-leading-zeros function: use the Assembly instruction whenever possible. */
-static uint32_t clz32(uint32_t inp)
-{
-	#if defined(__GNUC__) && (defined(__i386) || defined(__amd64))
-		uint32_t bsr;
-		__asm__("bsrl %1, %0": "=r"(bsr):"r"(inp | 1));
-		return 31 - bsr;
-	#else
-		#if defined(__arm__) && defined(__ARMCC_VERSION)
-			return __clz(inp);			/* armcc builtin */
-		#else
-			#if defined(__arm__) && defined(__GNUC__)
-				uint32_t lz;
-				__asm__("clz %0, %1": "=r"(lz):"r"(inp));
-				return lz;
-			#else
-				/* slow default version */
-				uint32_t summa = 24;
-				if (inp >= UINT32_C(0x10000))
-				{
-					inp >>= 16;
-					summa -= 16;
-				}
-				if (inp >= UINT32_C(0x100))
-				{
-					inp >>= 8;
-					summa -= 8;
-				}
-				return summa + clz_table[inp];
-			#endif
-		#endif
-	#endif
-}
 
 /* the five rounding modes that IEEE-754r defines */
 typedef enum
@@ -106,6 +44,14 @@ typedef enum
 } roundmode;
 
 
+/**
+ * @brief Shift an unsigned integer right with rounding.
+ *
+ * @param inp     The integer to shift.
+ * @param shamt   The number of bits to shift.
+ *
+ * @return The shifted integer rounded to nearest, with ties to even.
+ */
 static uint32_t rtne_shift32(uint32_t inp, uint32_t shamt)
 {
 	uint32_t vl1 = UINT32_C(1) << shamt;
@@ -117,6 +63,14 @@ static uint32_t rtne_shift32(uint32_t inp, uint32_t shamt)
 	return inp2;
 }
 
+/**
+ * @brief Shift an unsigned integer right with rounding.
+ *
+ * @param inp     The integer to shift.
+ * @param shamt   The number of bits to shift.
+ *
+ * @return The shifted integer rounded to nearest, with ties away from zero.
+ */
 static uint32_t rtna_shift32(uint32_t inp, uint32_t shamt)
 {
 	uint32_t vl1 = (UINT32_C(1) << shamt) >> 1;
@@ -125,6 +79,14 @@ static uint32_t rtna_shift32(uint32_t inp, uint32_t shamt)
 	return inp;
 }
 
+/**
+ * @brief Shift an unsigned integer right with rounding.
+ *
+ * @param inp     The integer to shift.
+ * @param shamt   The number of bits to shift.
+ *
+ * @return The shifted integer rounded toward positive infinity.
+ */
 static uint32_t rtup_shift32(uint32_t inp, uint32_t shamt)
 {
 	uint32_t vl1 = UINT32_C(1) << shamt;
@@ -134,7 +96,13 @@ static uint32_t rtup_shift32(uint32_t inp, uint32_t shamt)
 	return inp;
 }
 
-/* convert from FP16 to FP32. */
+/**
+ * @brief Convert a half-precision bit pattern to single precision.
+ *
+ * @param inp   The half-precision bit pattern.
+ *
+ * @return The converted single-precision bit pattern.
+ */
 static sf32 sf16_to_sf32(sf16 inp)
 {
 	uint32_t inpx = inp;
@@ -185,12 +153,21 @@ static sf32 sf16_to_sf32(sf16 inp)
 	/* Denormal cases */
 	uint32_t sign = (inpx & 0x8000) << 16;
 	uint32_t mskval = inpx & 0x7FFF;
-	uint32_t leadingzeroes = clz32(mskval);
+	uint32_t leadingzeroes = static_cast<uint32_t>(std::countl_zero(mskval));
 	mskval <<= leadingzeroes;
 	return (mskval >> 8) + ((0x85 - leadingzeroes) << 23) + sign;
 }
 
-/* Conversion routine that converts from FP32 to FP16. It supports denormals and all rounding modes. If a NaN is given as input, it is quietened. */
+/**
+ * @brief Convert a single-precision bit pattern to half precision.
+ *
+ * Denormals are supported, and NaNs are quieted.
+ *
+ * @param inp     The single-precision bit pattern.
+ * @param rmode   The rounding mode.
+ *
+ * @return The converted half-precision bit pattern.
+ */
 static sf16 sf32_to_sf16(sf32 inp, roundmode rmode)
 {
 	/* for each possible sign/exponent combination, store a case index. This gives a 512-byte table */
@@ -395,17 +372,14 @@ static sf16 sf32_to_sf16(sf32 inp, roundmode rmode)
 /* convert from soft-float to native-float */
 float sf16_to_float(uint16_t p)
 {
-	if32 i;
-	i.u = sf16_to_sf32(p);
-	return i.f;
+	return std::bit_cast<float>(sf16_to_sf32(p));
 }
 
 /* convert from native-float to soft-float */
 uint16_t float_to_sf16(float p)
 {
-	if32 i;
-	i.f = p;
-	return sf32_to_sf16(i.u, SF_NEARESTEVEN);
+	unsigned int ip = std::bit_cast<unsigned int>(p);
+	return sf32_to_sf16(ip, SF_NEARESTEVEN);
 }
 
 #endif

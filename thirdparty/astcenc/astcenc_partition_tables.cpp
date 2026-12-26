@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // ----------------------------------------------------------------------------
-// Copyright 2011-2023 Arm Limited
+// Copyright 2011-2026 Arm Limited
 //
 // Licensed under the Apache License, Version 2.0 (the "License"); you may not
 // use this file except in compliance with the License. You may obtain a copy
@@ -18,6 +18,8 @@
 /**
  * @brief Functions for generating partition tables on demand.
  */
+
+#include <utility>
 
 #include "astcenc_internal.h"
 
@@ -46,9 +48,8 @@ static void generate_canonical_partitioning(
 		bit_pattern[i] = 0;
 	}
 
-	// Store a mapping to reorder the raw partitions so that the partitions are ordered such
-	// that the lowest texel index in partition N is smaller than the lowest texel index in
-	// partition N + 1.
+	// Store a mapping to reorder the raw partitions so that they are ordered such that the lowest
+	// texel index in partition N is smaller than the lowest texel index in partition N+1
 	int mapped_index[BLOCK_MAX_PARTITIONS];
 	int map_weight_count = 0;
 
@@ -172,7 +173,7 @@ static uint8_t select_partition(
 	uint8_t seed11 = (rnum >> 26) & 0xF;
 	uint8_t seed12 = ((rnum >> 30) | (rnum << 2)) & 0xF;
 
-	// Squaring all the seeds in order to bias their distribution towards lower values.
+	// Square the seeds to bias their distribution toward lower values
 	seed1 *= seed1;
 	seed2 *= seed2;
 	seed3 *= seed3;
@@ -225,7 +226,7 @@ static uint8_t select_partition(
 	c &= 0x3F;
 	d &= 0x3F;
 
-	// Remove some of the components if we are to output < 4 partitions.
+	// Remove unused components for fewer than four partitions
 	if (partition_count <= 3)
 	{
 		d = 0;
@@ -265,13 +266,13 @@ static uint8_t select_partition(
 /**
  * @brief Generate a single partition info structure.
  *
- * @param[out] bsd                     The block size information.
- * @param      partition_count         The partition count of this partitioning.
- * @param      partition_index         The partition index / seed of this partitioning.
- * @param      partition_remap_index   The remapped partition index of this partitioning.
- * @param[out] pi                      The partition info structure to populate.
+ * @param[in,out] bsd                     The block size information.
+ * @param         partition_count         The partition count of this partitioning.
+ * @param         partition_index         The partition index / seed of this partitioning.
+ * @param         partition_remap_index   The remapped partition index of this partitioning.
+ * @param[out]    pi                      The partition info structure to populate.
  *
- * @return True if this is a useful partition index, False if we can skip it.
+ * @return @c true if this is a useful partition index, @c false if we can skip it.
  */
 static bool generate_one_partition_info_entry(
 	block_size_descriptor& bsd,
@@ -280,6 +281,11 @@ static bool generate_one_partition_info_entry(
 	unsigned int partition_remap_index,
 	partition_info& pi
 ) {
+#if defined(ASTCENC_DECOMPRESS_ONLY)
+	// Suppress unused parameter warning
+	(void)partition_remap_index;
+#endif
+
 	int texels_per_block = bsd.texel_count;
 	bool small_block = texels_per_block < 32;
 
@@ -288,11 +294,11 @@ static bool generate_one_partition_info_entry(
 	// Assign texels to partitions
 	int texel_idx = 0;
 	int counts[BLOCK_MAX_PARTITIONS] { 0 };
-	for (unsigned int z = 0; z < bsd.zdim; z++)
+	for (unsigned int z = 0; z < bsd.dim_z; z++)
 	{
-		for (unsigned int y = 0; y <  bsd.ydim; y++)
+		for (unsigned int y = 0; y <  bsd.dim_y; y++)
 		{
-			for (unsigned int x = 0; x <  bsd.xdim; x++)
+			for (unsigned int x = 0; x <  bsd.dim_x; x++)
 			{
 				uint8_t part = select_partition(partition_index, x, y, z, partition_count, small_block);
 				pi.texels_of_partition[part][counts[part]++] = static_cast<uint8_t>(texel_idx++);
@@ -301,12 +307,20 @@ static bool generate_one_partition_info_entry(
 		}
 	}
 
-	// Fill loop tail so we can overfetch later
+	// When we batch candidates we process quads from all candidates in the batch up to the longest
+	// partition size of any of the candidates in the batch. We don't know the partition counts of
+	// other candidates, so we assume worst case and pad up to rounded-up texel count for the whole
+	// block. No need to re-initialize if a partition is completely empty.
+	size_t texel_count_simd = round_up_to_simd_multiple_vla(bsd.texel_count);
 	for (unsigned int i = 0; i < partition_count; i++)
 	{
 		size_t ptex_count = counts[i];
-		size_t ptex_count_simd = round_up_to_simd_multiple_vla(ptex_count);
-		for (size_t j = ptex_count; j < ptex_count_simd; j++)
+		if (ptex_count == 0)
+		{
+			continue;
+		}
+
+		for (size_t j = ptex_count; j < texel_count_simd; j++)
 		{
 			pi.texels_of_partition[i][j] = pi.texels_of_partition[i][ptex_count - 1];
 		}
@@ -337,11 +351,23 @@ static bool generate_one_partition_info_entry(
 	// Populate the partition index
 	pi.partition_index = static_cast<uint16_t>(partition_index);
 
+	for (unsigned int i = 0; i < BLOCK_MAX_PARTITIONS; i++)
+	{
+		pi.partition_texel_count[i] = static_cast<uint8_t>(counts[i]);
+	}
+
+	// Valid partitionings have texels in all of the requested partitions
+	bool valid = pi.partition_count == partition_count;
+
+#if !defined(ASTCENC_DECOMPRESS_ONLY)
 	// Populate the coverage bitmaps for 2/3/4 partitions
+	unsigned int bitmap_count = partition_count;
 	uint64_t* bitmaps { nullptr };
 	if (partition_count == 2)
 	{
-		bitmaps = bsd.coverage_bitmaps_2[partition_remap_index];
+		// Two partitions only store one bitmap, because second is inverse of the first
+		bitmap_count = 1;
+		bitmaps = &bsd.coverage_bitmaps_2[partition_remap_index];
 	}
 	else if (partition_count == 3)
 	{
@@ -352,18 +378,10 @@ static bool generate_one_partition_info_entry(
 		bitmaps = bsd.coverage_bitmaps_4[partition_remap_index];
 	}
 
-	for (unsigned int i = 0; i < BLOCK_MAX_PARTITIONS; i++)
-	{
-		pi.partition_texel_count[i] = static_cast<uint8_t>(counts[i]);
-	}
-
-	// Valid partitionings have texels in all of the requested partitions
-	bool valid = pi.partition_count == partition_count;
-
 	if (bitmaps)
 	{
 		// Populate the partition coverage bitmap
-		for (unsigned int i = 0; i < partition_count; i++)
+		for (unsigned int i = 0; i < bitmap_count; i++)
 		{
 			bitmaps[i] = 0ULL;
 		}
@@ -372,24 +390,186 @@ static bool generate_one_partition_info_entry(
 		for (unsigned int i = 0; i < texels_to_process; i++)
 		{
 			unsigned int idx = bsd.kmeans_texels[i];
-			bitmaps[pi.partition_of_texel[idx]] |= 1ULL << i;
+			unsigned int partition = pi.partition_of_texel[idx];
+			if (partition < bitmap_count)
+			{
+				bitmaps[partition] |= 1ULL << i;
+			}
 		}
 	}
+#endif
 
 	return valid;
 }
 
-static void build_partition_table_for_one_partition_count(
+#if !defined(ASTCENC_DECOMPRESS_ONLY)
+
+/**
+ * @brief Order useful partitionings by similarity of their partition texel counts.
+ *
+ * Each candidate is followed by the unused candidate with the smallest sum of absolute partition
+ * count differences. For two candidates this also minimizes batched direction iterations. Integer
+ * distances and seed-order tie breaks keep the ordering independent of SIMD width.
+ *
+ * @param[in,out] bsd               The block size information.
+ * @param         partition_count   The number of partitions per candidate.
+ * @param[in,out] ptab              The packed partition table.
+ */
+static void order_partition_table(
+	block_size_descriptor& bsd,
+	unsigned int partition_count,
+	partition_info* ptab
+) {
+	unsigned int count = bsd.partitioning_count_selected[partition_count - 1];
+	if (count == 0)
+	{
+		return;
+	}
+
+	// Start at the lexicographically smallest count vector, breaking ties in seed order
+	unsigned int current = 0;
+	unsigned int first_key = ~0u;
+	for (unsigned int i = 0; i < count; i++)
+	{
+		unsigned int key = 0;
+		for (unsigned int p = 0; p < partition_count; p++)
+		{
+			key = (key << 8) | ptab[i].partition_texel_count[p];
+		}
+
+		if (key < first_key)
+		{
+			first_key = key;
+			current = i;
+		}
+	}
+
+	// Build a nearest-neighbor path using the full count vectors, without SIMD-dependent batches
+	uint16_t order[BLOCK_MAX_PARTITIONINGS];
+	bool is_used[BLOCK_MAX_PARTITIONINGS] {};
+	for (unsigned int i = 0; i < count; i++)
+	{
+		order[i] = static_cast<uint16_t>(current);
+		is_used[current] = true;
+		if (i + 1 == count)
+		{
+			break;
+		}
+
+		unsigned int best_distance = ~0u;
+		unsigned int next = 0;
+		for (unsigned int j = 0; j < count; j++)
+		{
+			if (is_used[j])
+			{
+				continue;
+			}
+
+			unsigned int distance = 0;
+			for (unsigned int p = 0; p < partition_count; p++)
+			{
+				unsigned int a = ptab[current].partition_texel_count[p];
+				unsigned int b = ptab[j].partition_texel_count[p];
+				distance += astc::max(a, b) - astc::min(a, b);
+			}
+
+			if (distance < best_distance)
+			{
+				best_distance = distance;
+				next = j;
+				if (distance == 0)
+				{
+					break;
+				}
+			}
+		}
+
+		current = next;
+	}
+
+	// Preserve seed-order mismatch ties while moving records and coverage bitmaps together
+	uint16_t destinations[BLOCK_MAX_PARTITIONINGS];
+	for (unsigned int i = 0; i < count; i++)
+	{
+		destinations[order[i]] = static_cast<uint16_t>(i);
+		bsd.partitioning_search_indices[partition_count - 2][order[i]] = static_cast<uint16_t>(i);
+	}
+
+	unsigned int bitmap_count = partition_count;
+	if (partition_count == 2)
+	{
+		// Two partitions only store one bitmap, because second is inverse of the first
+		bitmap_count = 1;
+	}
+
+	for (unsigned int i = 0; i < count; i++)
+	{
+		while (destinations[i] != i)
+		{
+			unsigned int target = destinations[i];
+			std::swap(ptab[i], ptab[target]);
+			uint64_t* bitmaps_i;
+			uint64_t* bitmaps_target;
+			if (partition_count == 2)
+			{
+				bitmaps_i = &bsd.coverage_bitmaps_2[i];
+				bitmaps_target = &bsd.coverage_bitmaps_2[target];
+			}
+			else if (partition_count == 3)
+			{
+				bitmaps_i = bsd.coverage_bitmaps_3[i];
+				bitmaps_target = bsd.coverage_bitmaps_3[target];
+			}
+			else
+			{
+				bitmaps_i = bsd.coverage_bitmaps_4[i];
+				bitmaps_target = bsd.coverage_bitmaps_4[target];
+			}
+
+			for (unsigned int p = 0; p < bitmap_count; p++)
+			{
+				std::swap(bitmaps_i[p], bitmaps_target[p]);
+			}
+
+			std::swap(destinations[i], destinations[target]);
+		}
+	}
+
+	for (unsigned int i = 0; i < count; i++)
+	{
+		bsd.partitioning_packed_index[partition_count - 2][ptab[i].partition_index] = static_cast<uint16_t>(i);
+	}
+}
+
+#endif
+
+/**
+ * @brief Count retained partitionings and map their seeds to packed indices.
+ *
+ * @param[in,out] bsd                      The block size information.
+ * @param         can_omit_partitionings   @c true if unused partitionings can be omitted.
+ * @param         partition_count_cutoff   The maximum partition count when omitting partitionings.
+ * @param         partition_count          The number of partitions per candidate.
+ * @param[out]    canonical_patterns       Scratch storage for canonical partition patterns.
+ */
+static void count_partition_table_for_one_partition_count(
 	block_size_descriptor& bsd,
 	bool can_omit_partitionings,
 	unsigned int partition_count_cutoff,
 	unsigned int partition_count,
-	partition_info* ptab,
 	uint64_t* canonical_patterns
 ) {
+	partition_info scratch;
 	unsigned int next_index = 0;
 	bsd.partitioning_count_selected[partition_count - 1] = 0;
 	bsd.partitioning_count_all[partition_count - 1] = 0;
+
+	// Initialize all partitionings to invalid, then overwrite retained entries. This lets
+	// decoding reject partitionings omitted in self-decompress mode before using their packed index
+	for (unsigned int i = 0; i < BLOCK_MAX_PARTITIONINGS; i++)
+	{
+		bsd.partitioning_packed_index[partition_count - 2][i] = BLOCK_BAD_PARTITIONING;
+	}
 
 	// Skip tables larger than config max partition count if we can omit modes
 	if (can_omit_partitionings && (partition_count > partition_count_cutoff))
@@ -402,25 +582,25 @@ static void build_partition_table_for_one_partition_count(
 	//   - Pass 1: Keep non-selected partitionings (skip if in omit mode)
 	unsigned int max_iter = can_omit_partitionings ? 1 : 2;
 
-	// Tracker for things we built in the first iteration
+	// Track partitionings included in the first pass
 	uint8_t build[BLOCK_MAX_PARTITIONINGS] { 0 };
 	for (unsigned int x = 0; x < max_iter; x++)
 	{
 		for (unsigned int i = 0; i < BLOCK_MAX_PARTITIONINGS; i++)
 		{
-			// Don't include things we built in the first pass
+			// Skip partitionings included in the first pass
 			if ((x == 1) && build[i])
 			{
 				continue;
 			}
 
-			bool keep_useful = generate_one_partition_info_entry(bsd, partition_count, i, next_index, ptab[next_index]);
+			bool keep_useful = generate_one_partition_info_entry(bsd, partition_count, i, next_index, scratch);
 			if ((x == 0) && !keep_useful)
 			{
 				continue;
 			}
 
-			generate_canonical_partitioning(bsd.texel_count, ptab[next_index].partition_of_texel, canonical_patterns + next_index * BIT_PATTERN_WORDS);
+			generate_canonical_partitioning(bsd.texel_count, scratch.partition_of_texel, canonical_patterns + next_index * BIT_PATTERN_WORDS);
 			bool keep_canonical = true;
 			for (unsigned int j = 0; j < next_index; j++)
 			{
@@ -457,25 +637,60 @@ static void build_partition_table_for_one_partition_count(
 }
 
 /* See header for documentation. */
-void init_partition_tables(
+bool init_partition_tables(
 	block_size_descriptor& bsd,
 	bool can_omit_partitionings,
 	unsigned int partition_count_cutoff
 ) {
-	partition_info* par_tab2 = bsd.partitionings;
-	partition_info* par_tab3 = par_tab2 + BLOCK_MAX_PARTITIONINGS;
-	partition_info* par_tab4 = par_tab3 + BLOCK_MAX_PARTITIONINGS;
-	partition_info* par_tab1 = par_tab4 + BLOCK_MAX_PARTITIONINGS;
-
-	generate_one_partition_info_entry(bsd, 1, 0, 0, *par_tab1);
 	bsd.partitioning_count_selected[0] = 1;
 	bsd.partitioning_count_all[0] = 1;
 
-	uint64_t* canonical_patterns = new uint64_t[BLOCK_MAX_PARTITIONINGS * BIT_PATTERN_WORDS];
+	// Count retained seeds before allocating the combined partition table
+	aligned_unique_ptr<uint64_t> canonical_patterns(aligned_malloc<uint64_t>(
+		sizeof(uint64_t) * BLOCK_MAX_PARTITIONINGS * BIT_PATTERN_WORDS, ASTCENC_VECALIGN));
+	if (!canonical_patterns)
+	{
+		return false;
+	}
 
-	build_partition_table_for_one_partition_count(bsd, can_omit_partitionings, partition_count_cutoff, 2, par_tab2, canonical_patterns);
-	build_partition_table_for_one_partition_count(bsd, can_omit_partitionings, partition_count_cutoff, 3, par_tab3, canonical_patterns);
-	build_partition_table_for_one_partition_count(bsd, can_omit_partitionings, partition_count_cutoff, 4, par_tab4, canonical_patterns);
+	for (unsigned int par_count = 2; par_count <= BLOCK_MAX_PARTITIONS; par_count++)
+	{
+		count_partition_table_for_one_partition_count(bsd, can_omit_partitionings,
+		                                              partition_count_cutoff, par_count,
+		                                              canonical_patterns.get());
+	}
 
-	delete[] canonical_patterns;
+	unsigned int count = 0;
+	for (unsigned int i = 0; i < BLOCK_MAX_PARTITIONS; i++)
+	{
+		bsd.partitioning_offset[i] = count;
+		count += bsd.partitioning_count_all[i];
+	}
+
+	bsd.partitionings.reset(aligned_malloc<partition_info>(sizeof(partition_info) * count, ASTCENC_VECALIGN));
+	if (!bsd.partitionings)
+	{
+		return false;
+	}
+
+	// Populate only retained entries, preserving the selected and non-selected packed ranges
+	generate_one_partition_info_entry(bsd, 1, 0, 0, bsd.partitionings[0]);
+	for (unsigned int par_count = 2; par_count <= BLOCK_MAX_PARTITIONS; par_count++)
+	{
+		partition_info* table = bsd.partitionings.get() + bsd.partitioning_offset[par_count - 1];
+		for (unsigned int seed = 0; seed < BLOCK_MAX_PARTITIONINGS; seed++)
+		{
+			unsigned int index = bsd.partitioning_packed_index[par_count - 2][seed];
+			if (index != BLOCK_BAD_PARTITIONING)
+			{
+				generate_one_partition_info_entry(bsd, par_count, seed, index, table[index]);
+			}
+		}
+
+#if !defined(ASTCENC_DECOMPRESS_ONLY)
+		order_partition_table(bsd, par_count, table);
+#endif
+	}
+
+	return true;
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // ----------------------------------------------------------------------------
-// Copyright 2011-2025 Arm Limited
+// Copyright 2011-2026 Arm Limited
 //
 // Licensed under the Apache License, Version 2.0 (the "License"); you may not
 // use this file except in compliance with the License. You may obtain a copy
@@ -23,10 +23,9 @@
  * majority of the codec library does not include this.
  */
 
-#ifndef ASTCENC_INTERNAL_ENTRY_INCLUDED
+#if !defined(ASTCENC_INTERNAL_ENTRY_INCLUDED)
 #define ASTCENC_INTERNAL_ENTRY_INCLUDED
 
-#include <atomic>
 #include <condition_variable>
 #include <functional>
 #include <mutex>
@@ -100,26 +99,29 @@ private:
 	/** @brief Lock used for critical section and condition synchronization. */
 	std::mutex m_lock;
 
-	/** @brief True if the current operation is cancelled. */
-	std::atomic<bool> m_is_cancelled;
+	/** @brief @c true if the current operation is cancelled. */
+	bool m_is_cancelled;
 
-	/** @brief True if the stage init() step has been executed. */
+	/** @brief @c true if the stage init() step has been executed. */
 	bool m_init_done;
 
-	/** @brief True if the stage term() step has been executed. */
+	/** @brief @c true if the stage term() step has been executed. */
 	bool m_term_done;
+
+	/** @brief The first error reported for the current stage. */
+	astcenc_error m_status;
 
 	/** @brief Condition variable for tracking stage processing completion. */
 	std::condition_variable m_complete;
 
-	/** @brief Number of tasks started, but not necessarily finished. */
-	std::atomic<unsigned int> m_start_count;
+	/** @brief Number of tasks issued to workers, but not necessarily finished. */
+	size_t m_issued_task_count;
 
 	/** @brief Number of tasks finished. */
-	unsigned int m_done_count;
+	size_t m_done_task_count;
 
-	/** @brief Number of tasks that need to be processed. */
-	unsigned int m_task_count;
+	/** @brief Total number of tasks in the stage. */
+	size_t m_total_task_count;
 
 	/** @brief Progress callback (optional). */
 	astcenc_progress_callback m_callback;
@@ -130,8 +132,14 @@ private:
 	/** @brief Minimum progress before making a callback. */
 	float m_callback_min_diff;
 
-	/** @brief Last progress callback value. */
+	/** @brief Last progress callback value, protected by @c m_callback_lock. */
 	float m_callback_last_value;
+
+	/** @brief Starting percentage for progress report callback. */
+	float m_callback_start_percentage;
+
+	/** @brief Ending percentage for progress report callback. */
+	float m_callback_end_percentage;
 
 public:
 	/** @brief Create a new ParallelManager. */
@@ -148,25 +156,54 @@ public:
 	 */
 	void reset()
 	{
+		// Single-threaded contexts reset on entry while another thread may request cancellation
+		std::lock_guard<std::mutex> lck(m_lock);
+
 		m_init_done = false;
 		m_term_done = false;
 		m_is_cancelled = false;
-		m_start_count = 0;
-		m_done_count = 0;
-		m_task_count = 0;
+		m_status = ASTCENC_SUCCESS;
+		m_issued_task_count = 0;
+		m_done_task_count = 0;
+		m_total_task_count = 0;
 		m_callback = nullptr;
 		m_callback_last_value = 0.0f;
 		m_callback_min_diff = 1.0f;
+		m_callback_start_percentage = 0.0f;
+		m_callback_end_percentage = 100.0f;
 	}
 
 	/**
-	 * @brief Clear the tracker and stop new tasks being assigned.
+	 * @brief Stop new tasks being assigned while preserving outstanding work.
 	 *
 	 * Note, all in-flight tasks in a worker will still complete normally.
+	 *
+	 * @param status   The failure to report, or ASTCENC_SUCCESS for explicit cancellation.
 	 */
-	void cancel()
+	void cancel(astcenc_error status = ASTCENC_SUCCESS)
 	{
+		std::unique_lock<std::mutex> lck(m_lock);
+
+		if (m_status == ASTCENC_SUCCESS)
+		{
+			m_status = status;
+		}
+
 		m_is_cancelled = true;
+		lck.unlock();
+		m_complete.notify_all();
+	}
+
+	/**
+	 * @brief Get the current stage status.
+	 *
+	 * @return The first reported error, or ASTCENC_SUCCESS if none was reported.
+	 */
+	astcenc_error get_status()
+	{
+		std::lock_guard<std::mutex> lck(m_lock);
+
+		return m_status;
 	}
 
 	/**
@@ -178,12 +215,13 @@ public:
 	 * @param init_func   Callable which executes the stage initialization. It must return the
 	 *                    total number of tasks in the stage.
 	 */
-	void init(std::function<unsigned int(void)> init_func)
+	void init(std::function<size_t(void)> init_func)
 	{
 		std::lock_guard<std::mutex> lck(m_lock);
+
 		if (!m_init_done)
 		{
-			m_task_count = init_func();
+			m_total_task_count = init_func();
 			m_init_done = true;
 		}
 	}
@@ -196,15 +234,21 @@ public:
 	 *
 	 * @param task_count   Total number of tasks needing processing.
 	 * @param callback     Function pointer for progress status callbacks.
+	 * @param start_pct    Percentage completion reported when no tasks complete (default: 0).
+	 * @param end_pct      Percentage completion reported when all tasks complete (default: 100).
 	 */
-	void init(unsigned int task_count, astcenc_progress_callback callback)
+	void init(size_t task_count, astcenc_progress_callback callback, float start_pct=0.0f, float end_pct=100.0f)
 	{
 		std::lock_guard<std::mutex> lck(m_lock);
+
 		if (!m_init_done)
 		{
 			m_callback = callback;
-			m_task_count = task_count;
+			m_total_task_count = task_count;
 			m_init_done = true;
+
+			m_callback_start_percentage = start_pct;
+			m_callback_end_percentage = end_pct;
 
 			// Report every 1% or 4096 blocks, whichever is larger, to avoid callback overhead
 			float min_diff = (4096.0f / static_cast<float>(task_count)) * 100.0f;
@@ -222,16 +266,19 @@ public:
 	 *
 	 * @return Task index of the first assigned task; assigned tasks increment from this.
 	 */
-	unsigned int get_task_assignment(unsigned int granule, unsigned int& count)
+	size_t get_task_assignment(size_t granule, size_t& count)
 	{
-		unsigned int base = m_start_count.fetch_add(granule, std::memory_order_relaxed);
-		if (m_is_cancelled || base >= m_task_count)
+		std::lock_guard<std::mutex> lck(m_lock);
+
+		if (m_is_cancelled || (m_issued_task_count >= m_total_task_count))
 		{
 			count = 0;
 			return 0;
 		}
 
-		count = astc::min(m_task_count - base, granule);
+		size_t base = m_issued_task_count;
+		count = astc::min(m_total_task_count - base, granule);
+		m_issued_task_count += count;
 		return base;
 	}
 
@@ -243,64 +290,66 @@ public:
 	 *
 	 * @param count   The number of completed tasks.
 	 */
-	void complete_task_assignment(unsigned int count)
+	void complete_task_assignment(size_t count)
 	{
-		// Note: m_done_count cannot use an atomic without the mutex; this has a race between the
-		// update here and the wait() for other threads
-		unsigned int local_count;
-		float local_last_value;
+		// Update m_done_task_count under the mutex to synchronize with threads entering wait()
+		size_t local_count;
 		{
 			std::unique_lock<std::mutex> lck(m_lock);
-			m_done_count += count;
-			local_count = m_done_count;
-			local_last_value = m_callback_last_value;
-
-			// Ensure the progress bar hits 100%
-			if (m_callback && m_done_count == m_task_count)
-			{
-				std::unique_lock<std::mutex> cblck(m_callback_lock);
-				m_callback(100.0f);
-				m_callback_last_value = 100.0f;
-			}
+			m_done_task_count += count;
+			local_count = m_done_task_count;
 
 			// Notify if nothing left to do
-			if (m_is_cancelled || m_done_count == m_task_count)
+			size_t task_count = m_total_task_count;
+			if (m_is_cancelled)
+			{
+				task_count = m_issued_task_count;
+			}
+
+			if (m_done_task_count == task_count)
 			{
 				lck.unlock();
 				m_complete.notify_all();
 			}
 		}
 
-		// Process progress callback if we have one
+		// Report progress when a callback is registered
 		if (m_callback)
 		{
-			// Initial lockless test - have we progressed enough to emit?
-			float num = static_cast<float>(local_count);
-			float den = static_cast<float>(m_task_count);
-			float this_value =  (num / den) * 100.0f;
-			bool report_test = (this_value - local_last_value) > m_callback_min_diff;
+			// Keep callbacks outside m_lock so a callback can cancel compression
+			std::lock_guard<std::mutex> cblck(m_callback_lock);
 
-			// Recheck under lock, because another thread might report first
+			float num = static_cast<float>(local_count);
+			float den = static_cast<float>(m_total_task_count);
+			float fraction = num / den;
+			float this_value = (1.0f - fraction) * m_callback_start_percentage + fraction * m_callback_end_percentage;
+			bool report_test = (local_count == m_total_task_count) ||
+			                   ((this_value - m_callback_last_value) > m_callback_min_diff);
+
 			if (report_test)
 			{
-				std::unique_lock<std::mutex> cblck(m_callback_lock);
-				bool report_retest = (this_value - m_callback_last_value) > m_callback_min_diff;
-				if (report_retest)
-				{
-					m_callback(this_value);
-					m_callback_last_value = this_value;
-				}
+				m_callback(this_value);
+				m_callback_last_value = this_value;
 			}
 		}
 	}
 
 	/**
-	 * @brief Wait for stage processing to complete.
+	 * @brief Wait for issued tasks to finish, including after cancellation.
 	 */
 	void wait()
 	{
 		std::unique_lock<std::mutex> lck(m_lock);
-		m_complete.wait(lck, [this]{ return m_is_cancelled || m_done_count == m_task_count; });
+
+		m_complete.wait(lck, [this] {
+			size_t task_count = m_total_task_count;
+			if (m_is_cancelled)
+			{
+				task_count = m_issued_task_count;
+			}
+
+			return m_done_task_count == task_count;
+		});
 	}
 
 	/**
@@ -337,6 +386,12 @@ struct astcenc_context
 
 	/** @brief The parallel manager for compression. */
 	ParallelManager manage_compress;
+
+	/** @brief The parallel manager for the LZ-RDO setup pass. */
+	ParallelManager manage_lz_rdo_setup;
+
+	/** @brief The parallel manager for LZ-RDO optimization passes. */
+	ParallelManager manage_lz_rdo_optimize;
 #endif
 
 	/** @brief The parallel manager for decompression. */

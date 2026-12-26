@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // ----------------------------------------------------------------------------
-// Copyright 2011-2023 Arm Limited
+// Copyright 2011-2026 Arm Limited
 //
 // Licensed under the Apache License, Version 2.0 (the "License"); you may not
 // use this file except in compliance with the License. You may obtain a copy
@@ -27,11 +27,11 @@
  *     * Mode: LDR or HDR
  *     * Quantization level
  *     * Channel count: L, LA, RGB, or RGBA
- *     * Endpoint 2 type: Direct color endcode, or scaled from endpoint 1.
+ *     * Endpoint 2 type: Direct color encoding, or scaled from endpoint 1.
  *
  * However, this leaves a number of decisions about exactly how to pack the endpoints open. In
- * particular we need to determine if blue contraction can be used, or/and if delta encoding can be
- * used. If they can be applied these will allow us to maintain higher precision in the endpoints
+ * particular we need to determine if blue contraction, delta encoding, or both can be used. If
+ * they can be applied these will allow us to maintain higher precision in the endpoints
  * without needing additional storage.
  */
 
@@ -43,12 +43,12 @@
 /**
  * @brief Compute the error of an LDR RGB or RGBA encoding.
  *
- * @param uquant0    The original endpoint 0 color.
- * @param uquant1    The original endpoint 1 color.
- * @param quant0     The unpacked quantized endpoint 0 color.
- * @param quant1     The unpacked quantized endpoint 1 color.
+ * @param uquant0   The original endpoint 0 color.
+ * @param uquant1   The original endpoint 1 color.
+ * @param quant0    The unpacked quantized endpoint 0 color.
+ * @param quant1    The unpacked quantized endpoint 1 color.
  *
- * @return The MSE of the encoding.
+ * @return The sum of squared endpoint component errors.
  */
 static float get_rgba_encoding_error(
 	vfloat4 uquant0,
@@ -113,8 +113,7 @@ static inline uint8_t quant_color(
 ) {
 	int index = value * 2;
 
-	// Compute the residual to determine if we should round down or up ties.
-	// Test should be residual >= 0, but empirical testing shows small bias helps.
+	// Break rounding ties using the residual, with an empirically tuned bias toward rounding up
 	float residual = valuef - static_cast<float>(value);
 	if (residual >= -0.1f)
 	{
@@ -140,8 +139,7 @@ static inline vint4 quant_color3(
 ) {
 	vint4 index = value * 2;
 
-	// Compute the residual to determine if we should round down or up ties.
-	// Test should be residual >= 0, but empirical testing shows small bias helps.
+	// Break rounding ties using the residual, with an empirically tuned bias toward rounding up
 	vfloat4 residual = valuef - int_to_float(value);
 	vmask4 mask = residual >= vfloat4(-0.1f);
 	index = select(index, index + 1, mask);
@@ -232,7 +230,7 @@ static void quantize_rgba(
  * @param[out] color1_out    The output quantized color1 endpoint.
  * @param      quant_level   The quantization level to use.
  *
- * @return Returns @c false on failure, @c true on success.
+ * @return @c true on success, @c false on failure.
  */
 static bool try_quantize_rgb_blue_contract(
 	vfloat4 color0,
@@ -257,8 +255,7 @@ static bool try_quantize_rgb_blue_contract(
 	vint4 color0i = quant_color3(quant_level, float_to_int_rtn(color0), color0);
 	vint4 color1i = quant_color3(quant_level, float_to_int_rtn(color1), color1);
 
-	// If color #1 is not larger than color #0 then blue-contraction cannot be used
-	// We must test afterwards because quantization can change the order
+	// Blue-contraction requires color1 > color0, check after quantization which can change order
 	if (hadd_rgb_s(color1i) <= hadd_rgb_s(color0i))
 	{
 		return false;
@@ -280,7 +277,7 @@ static bool try_quantize_rgb_blue_contract(
  * @param[out] color1_out    The output quantized color1 endpoint.
  * @param      quant_level   The quantization level to use.
  *
- * @return Returns @c false on failure, @c true on success.
+ * @return @c true on success, @c false on failure.
  */
 static bool try_quantize_rgba_blue_contract(
 	vfloat4 color0,
@@ -316,7 +313,7 @@ static bool try_quantize_rgba_blue_contract(
  * @param[out] color1_out    The output quantized color1 endpoint.
  * @param      quant_level   The quantization level to use.
  *
- * @return Returns @c false on failure, @c true on success.
+ * @return @c true on success, @c false on failure.
  */
 static bool try_quantize_rgb_delta(
 	vfloat4 color0,
@@ -333,30 +330,31 @@ static bool try_quantize_rgb_delta(
 	// Mask off the top bit
 	vint4 color0b = color0a & 0xFF;
 
-	// Quantize then unquantize in order to get a value that we take differences against
+	// Quantize and unquantize the base before computing the delta
 	vint4 color0be = quant_color3(quant_level, color0b);
 	color0b = color0be | (color0a & 0x100);
 
-	// Get hold of the second value
+	// Convert the second endpoint
 	vint4 color1d = float_to_int_rtn(color1);
 	color1d = lsl<1>(color1d);
 
-	// ... and take differences
-	color1d = color1d - color0b;
+	// Compute the endpoint delta
+	color1d = color1d - (color0b & ~1);
 	color1d.set_lane<3>(0);
 
-	// Check if the difference is too large to be encodable
-	if (any((color1d > vint4(63)) | (color1d < vint4(-64))))
+	// Accept deltas up to one decoded step outside the representable range
+	if (any((color1d > vint4(64)) | (color1d < vint4(-66))))
 	{
 		return false;
 	}
+
+	color1d = clamp(-64, 62, color1d);
 
 	// Insert top bit of the base into the offset
 	color1d = color1d & 0x7F;
 	color1d = color1d | lsr<1>(color0b & 0x100);
 
-	// Then quantize and unquantize; if this causes either top two bits to flip, then encoding fails
-	// since we have then corrupted either the top bit of the base or the sign bit of the offset
+	// Reject quantization that changes either top bit: the base high bit or the delta sign bit
 	vint4 color1de = quant_color3(quant_level, color1d);
 
 	vint4 color_flips = (color1d ^ color1de) & 0xC0;
@@ -375,12 +373,8 @@ static bool try_quantize_rgb_delta(
 		return false;
 	}
 
-	// Check that the offsets produce legitimate sums as well
-	ep0 = ep0 + ep1;
-	if (any((ep0 < vint4(0)) | (ep0 > vint4(0xFF))))
-	{
-		return false;
-	}
+	// Note that "ep0 + ep1" is not required to produce in-range value;
+	// decoder is specified to clamp between 0 and 255
 
 	color0_out = color0be;
 	color1_out = color1de;
@@ -398,7 +392,7 @@ static bool try_quantize_rgb_delta(
  * @param[out] color1_out    The output quantized color1 endpoint.
  * @param      quant_level   The quantization level to use.
  *
- * @return Returns @c false on failure, @c true on success.
+ * @return @c true on success, @c false on failure.
  */
 static bool try_quantize_rgb_delta_blue_contract(
 	vfloat4 color0,
@@ -407,7 +401,7 @@ static bool try_quantize_rgb_delta_blue_contract(
 	vint4& color1_out,
 	quant_method quant_level
 ) {
-	// Note: Switch around endpoint colors already at start
+	// Swap endpoints before blue-contraction
 	std::swap(color0, color1);
 
 	// Apply inverse blue-contraction
@@ -430,30 +424,31 @@ static bool try_quantize_rgb_delta_blue_contract(
 	// Mask off the top bit
 	vint4 color0b = color0a & 0xFF;
 
-	// Quantize then unquantize in order to get a value that we take differences against
+	// Quantize and unquantize the base before computing the delta
 	vint4 color0be = quant_color3(quant_level, color0b);
 	color0b = color0be | (color0a & 0x100);
 
-	// Get hold of the second value
+	// Convert the second endpoint
 	vint4 color1d = float_to_int_rtn(color1);
 	color1d = lsl<1>(color1d);
 
-	// ... and take differences
-	color1d = color1d - color0b;
+	// Compute the endpoint delta
+	color1d = color1d - (color0b & ~1);
 	color1d.set_lane<3>(0);
 
-	// Check if the difference is too large to be encodable
-	if (any((color1d > vint4(63)) | (color1d < vint4(-64))))
+	// Accept deltas up to one decoded step outside the representable range
+	if (any((color1d > vint4(64)) | (color1d < vint4(-66))))
 	{
 		return false;
 	}
+
+	color1d = clamp(-64, 62, color1d);
 
 	// Insert top bit of the base into the offset
 	color1d = color1d & 0x7F;
 	color1d = color1d | lsr<1>(color0b & 0x100);
 
-	// Then quantize and unquantize; if this causes either top two bits to flip, then encoding fails
-	// since we have then corrupted either the top bit of the base or the sign bit of the offset
+	// Reject quantization that changes either top bit: the base high bit or the delta sign bit
 	vint4 color1de = quant_color3(quant_level, color1d);
 
 	vint4 color_flips = (color1d ^ color1de) & 0xC0;
@@ -472,12 +467,8 @@ static bool try_quantize_rgb_delta_blue_contract(
 		return false;
 	}
 
-	// Check that the offsets produce legitimate sums as well
-	ep0 = ep0 + ep1;
-	if (any((ep0 < vint4(0)) | (ep0 > vint4(0xFF))))
-	{
-		return false;
-	}
+	// Note that "ep0 + ep1" is not required to produce in-range value;
+	// decoder is specified to clamp between 0 and 255
 
 	color0_out = color0be;
 	color1_out = color1de;
@@ -491,15 +482,15 @@ static bool try_quantize_rgb_delta_blue_contract(
  * we then unquantize both values as if they contain one extra bit. If the sum of the offsets is
  * non-negative, then we encode a regular delta.
  *
- * This function only compressed the alpha - the other elements in the output array are not touched.
+ * Only the alpha lanes are modified; the existing RGB lanes are preserved.
  *
- * @param      color0        The input unquantized color0 endpoint.
- * @param      color1        The input unquantized color1 endpoint.
- * @param[out] color0_out    The output quantized color0 endpoint; must preserve lane 0/1/2.
- * @param[out] color1_out    The output quantized color1 endpoint; must preserve lane 0/1/2.
- * @param      quant_level   The quantization level to use.
+ * @param         color0        The input unquantized color0 endpoint.
+ * @param         color1        The input unquantized color1 endpoint.
+ * @param[in,out] color0_out    The quantized color0 endpoint; RGB lanes are preserved.
+ * @param[in,out] color1_out    The quantized color1 endpoint; RGB lanes are preserved.
+ * @param         quant_level   The quantization level to use.
  *
- * @return Returns @c false on failure, @c true on success.
+ * @return @c true on success, @c false on failure.
  */
 static bool try_quantize_alpha_delta(
 	vfloat4 color0,
@@ -519,7 +510,7 @@ static bool try_quantize_alpha_delta(
 	a0b |= a0a & 0x100;
 	int a1d = astc::flt2int_rtn(a1);
 	a1d <<= 1;
-	a1d -= a0b;
+	a1d -= a0b & ~1;
 
 	if (a1d > 63 || a1d < -64)
 	{
@@ -530,20 +521,7 @@ static bool try_quantize_alpha_delta(
 	a1d |= (a0b & 0x100) >> 1;
 
 	int a1de = quant_color(quant_level, a1d);
-	int a1du = a1de;
-	if ((a1d ^ a1du) & 0xC0)
-	{
-		return false;
-	}
-
-	a1du &= 0x7F;
-	if (a1du & 0x40)
-	{
-		a1du -= 0x80;
-	}
-
-	a1du += a0b;
-	if (a1du < 0 || a1du > 0x1FF)
+	if ((a1d ^ a1de) & 0xC0)
 	{
 		return false;
 	}
@@ -561,14 +539,12 @@ static bool try_quantize_alpha_delta(
  * we then unquantize both values as if they contain one extra bit. If the sum of the offsets is
  * non-negative, then we encode a regular delta.
  *
- * This function only compressed the alpha - the other elements in the output array are not touched.
- *
  * @param      color0        The input unquantized color0 endpoint.
  * @param      color1        The input unquantized color1 endpoint.
  * @param[out] output        The output endpoints, returned as (l0, l1, a0, a1).
  * @param      quant_level   The quantization level to use.
  *
- * @return Returns @c false on failure, @c true on success.
+ * @return @c true on success, @c false on failure.
  */
 static bool try_quantize_luminance_alpha_delta(
 	vfloat4 color0,
@@ -600,18 +576,22 @@ static bool try_quantize_luminance_alpha_delta(
 	int a1d = astc::flt2int_rtn(a1);
 	l1d <<= 1;
 	a1d <<= 1;
-	l1d -= l0b;
-	a1d -= a0b;
+	l1d -= l0b & ~1;
+	a1d -= a0b & ~1;
 
-	if (l1d > 63 || l1d < -64)
+	// Accept deltas up to one decoded step outside the representable range
+	if ((l1d > 64) || (l1d < -66))
 	{
 		return false;
 	}
 
-	if (a1d > 63 || a1d < -64)
+	if ((a1d > 64) || (a1d < -66))
 	{
 		return false;
 	}
+
+	l1d = astc::clamp(l1d, -64, 62);
+	a1d = astc::clamp(a1d, -64, 62);
 
 	l1d &= 0x7F;
 	a1d &= 0x7F;
@@ -620,41 +600,12 @@ static bool try_quantize_luminance_alpha_delta(
 
 	int l1de = quant_color(quant_level, l1d);
 	int a1de = quant_color(quant_level, a1d);
-	int l1du = l1de;
-	int a1du = a1de;
-
-	if ((l1d ^ l1du) & 0xC0)
+	if ((l1d ^ l1de) & 0xC0)
 	{
 		return false;
 	}
 
-	if ((a1d ^ a1du) & 0xC0)
-	{
-		return false;
-	}
-
-	l1du &= 0x7F;
-	a1du &= 0x7F;
-
-	if (l1du & 0x40)
-	{
-		l1du -= 0x80;
-	}
-
-	if (a1du & 0x40)
-	{
-		a1du -= 0x80;
-	}
-
-	l1du += l0b;
-	a1du += a0b;
-
-	if (l1du < 0 || l1du > 0x1FF)
-	{
-		return false;
-	}
-
-	if (a1du < 0 || a1du > 0x1FF)
+	if ((a1d ^ a1de) & 0xC0)
 	{
 		return false;
 	}
@@ -674,15 +625,13 @@ static bool try_quantize_luminance_alpha_delta(
  * we then unquantize both values as if they contain one extra bit. If the sum of the offsets is
  * non-negative, then we encode a regular delta.
  *
- * This function only compressed the alpha - the other elements in the output array are not touched.
- *
  * @param      color0        The input unquantized color0 endpoint.
  * @param      color1        The input unquantized color1 endpoint.
- * @param[out] color0_out   The output quantized color0 endpoint
- * @param[out] color1_out   The output quantized color1 endpoint
+ * @param[out] color0_out    The output quantized color0 endpoint.
+ * @param[out] color1_out    The output quantized color1 endpoint.
  * @param      quant_level   The quantization level to use.
  *
- * @return Returns @c false on failure, @c true on success.
+ * @return @c true on success, @c false on failure.
  */
 static bool try_quantize_rgba_delta(
 	vfloat4 color0,
@@ -702,15 +651,13 @@ static bool try_quantize_rgba_delta(
  * we then unquantize both values as if they contain one extra bit. If the sum of the offsets is
  * non-negative, then we encode a regular delta.
  *
- * This function only compressed the alpha - the other elements in the output array are not touched.
+ * @param      color0        The input unquantized color0 endpoint.
+ * @param      color1        The input unquantized color1 endpoint.
+ * @param[out] color0_out    The output quantized color0 endpoint.
+ * @param[out] color1_out    The output quantized color1 endpoint.
+ * @param      quant_level   The quantization level to use.
  *
- * @param      color0       The input unquantized color0 endpoint.
- * @param      color1       The input unquantized color1 endpoint.
- * @param[out] color0_out   The output quantized color0 endpoint
- * @param[out] color1_out   The output quantized color1 endpoint
- * @param      quant_level  The quantization level to use.
- *
- * @return Returns @c false on failure, @c true on success.
+ * @return @c true on success, @c false on failure.
  */
 static bool try_quantize_rgba_delta_blue_contract(
 	vfloat4 color0,
@@ -719,7 +666,7 @@ static bool try_quantize_rgba_delta_blue_contract(
 	vint4& color1_out,
 	quant_method quant_level
 ) {
-	// Note that we swap the color0 and color1 ordering for alpha to match RGB blue-contract
+	// Swap alpha endpoints to match RGB blue-contraction
 	return try_quantize_rgb_delta_blue_contract(color0, color1, color0_out, color1_out, quant_level) &&
 	       try_quantize_alpha_delta(color1, color0, color0_out, color1_out, quant_level);
 }
@@ -749,7 +696,9 @@ static void quantize_rgbs(
 	float oldcolorsum = hadd_rgb_s(color) * scale;
 	float newcolorsum = static_cast<float>(ri + gi + bi);
 
-	float scalea = astc::clamp1f(color.lane<3>() * (oldcolorsum + 1e-10f) / (newcolorsum + 1e-10f));
+	// Allow half an output code per RGB channel for truncation in the decoded endpoint
+	float target_sum = color.lane<3>() * (oldcolorsum + 1e-10f) + 1.5f;
+	float scalea = astc::clamp1f(target_sum / (newcolorsum + 1e-10f));
 	int scale_idx = astc::flt2int_rtn(scalea * 256.0f);
 	scale_idx = astc::clamp(scale_idx, 0, 255);
 
@@ -762,11 +711,11 @@ static void quantize_rgbs(
 /**
  * @brief Quantize an LDR RGBA color using scale encoding.
  *
- * @param      color0       The input unquantized color0 alpha endpoint.
- * @param      color1       The input unquantized color1 alpha endpoint.
- * @param      color        The input unquantized color endpoint and scale factor.
- * @param[out] output       The output endpoints, returned as (r0, g0, b0, s, a0, a1).
- * @param      quant_level  The quantization level to use.
+ * @param      color0        The input unquantized color0 alpha endpoint.
+ * @param      color1        The input unquantized color1 alpha endpoint.
+ * @param      color         The input unquantized color endpoint and scale factor.
+ * @param[out] output        The output endpoints, returned as (r0, g0, b0, s, a0, a1).
+ * @param      quant_level   The quantization level to use.
  */
 static void quantize_rgbs_alpha(
 	vfloat4 color0,
@@ -785,7 +734,7 @@ static void quantize_rgbs_alpha(
 }
 
 /**
- * @brief Quantize a LDR L color.
+ * @brief Quantize an LDR L color.
  *
  * @param      color0        The input unquantized color0 endpoint.
  * @param      color1        The input unquantized color1 endpoint.
@@ -801,19 +750,12 @@ static void quantize_luminance(
 	float lum0 = hadd_rgb_s(color0) * (1.0f / 3.0f);
 	float lum1 = hadd_rgb_s(color1) * (1.0f / 3.0f);
 
-	if (lum0 > lum1)
-	{
-		float avg = (lum0 + lum1) * 0.5f;
-		lum0 = avg;
-		lum1 = avg;
-	}
-
 	output[0] = quant_color(quant_level, astc::flt2int_rtn(lum0), lum0);
 	output[1] = quant_color(quant_level, astc::flt2int_rtn(lum1), lum1);
 }
 
 /**
- * @brief Quantize a LDR LA color.
+ * @brief Quantize an LDR LA color.
  *
  * @param      color0        The input unquantized color0 endpoint.
  * @param      color1        The input unquantized color1 endpoint.
@@ -839,54 +781,17 @@ static void quantize_luminance_alpha(
 }
 
 /**
- * @brief Quantize and unquantize a value ensuring top two bits are the same.
+ * @brief Quantize and unquantize a value while preserving selected high bits.
  *
- * @param      quant_level     The quantization level to use.
- * @param      value           The input unquantized value.
- * @param[out] quant_value     The quantized value.
+ * @param      quant_level   The quantization level to use.
+ * @param      value         The input unquantized value.
+ * @param      mask          The mask of high bits to preserve.
+ * @param[out] quant_value   The quantized value in 0-255 range.
  */
-static inline void quantize_and_unquantize_retain_top_two_bits(
+static inline void quantize_retain_high_bits(
 	quant_method quant_level,
 	uint8_t value,
-	uint8_t& quant_value
-) {
-	int perform_loop;
-	uint8_t quantval;
-
-	do
-	{
-		quantval = quant_color(quant_level, value);
-
-		// Perform looping if the top two bits were modified by quant/unquant
-		perform_loop = (value & 0xC0) != (quantval & 0xC0);
-
-		if ((quantval & 0xC0) > (value & 0xC0))
-		{
-			// Quant/unquant rounded UP so that the top two bits changed;
-			// decrement the input in hopes that this will avoid rounding up.
-			value--;
-		}
-		else if ((quantval & 0xC0) < (value & 0xC0))
-		{
-			// Quant/unquant rounded DOWN so that the top two bits changed;
-			// decrement the input in hopes that this will avoid rounding down.
-			value--;
-		}
-	} while (perform_loop);
-
-	quant_value = quantval;
-}
-
-/**
- * @brief Quantize and unquantize a value ensuring top four bits are the same.
- *
- * @param      quant_level     The quantization level to use.
- * @param      value           The input unquantized value.
- * @param[out] quant_value     The quantized value in 0-255 range.
- */
-static inline void quantize_and_unquantize_retain_top_four_bits(
-	quant_method quant_level,
-	uint8_t value,
+	int mask,
 	uint8_t& quant_value
 ) {
 	uint8_t perform_loop;
@@ -895,20 +800,19 @@ static inline void quantize_and_unquantize_retain_top_four_bits(
 	do
 	{
 		quantval = quant_color(quant_level, value);
-		// Perform looping if the top four bits were modified by quant/unquant
-		perform_loop = (value & 0xF0) != (quantval & 0xF0);
+		// Repeat if quantization changed any protected bits
+		perform_loop = (value & mask) != (quantval & mask);
 
-		if ((quantval & 0xF0) > (value & 0xF0))
+		if ((quantval & mask) > (value & mask))
 		{
-			// Quant/unquant rounded UP so that the top four bits changed;
-			// decrement the input value in hopes that this will avoid rounding up.
+			// Rounding up changed protected bits, so try a lower input value
 			value--;
 		}
-		else if ((quantval & 0xF0) < (value & 0xF0))
+		else if ((quantval & mask) < (value & mask))
 		{
-			// Quant/unquant rounded DOWN so that the top four bits changed;
-			// decrement the input value in hopes that this will avoid rounding down.
-			value--;
+			// Quant/unquant rounded down so that the top four bits changed; increment input value
+			// to check if this avoids rounding down
+			value++;
 		}
 	} while (perform_loop);
 
@@ -916,10 +820,10 @@ static inline void quantize_and_unquantize_retain_top_four_bits(
 }
 
 /**
- * @brief Quantize a HDR RGB color using RGB + offset.
+ * @brief Quantize an HDR RGB color using RGB + offset.
  *
  * @param      color         The input unquantized color endpoint and offset.
- * @param[out] output        The output endpoints, returned as packed RGBS with some mode bits.
+ * @param[out] output        The output endpoints, returned as packed RGB+offset with mode bits.
  * @param      quant_level   The quantization level to use.
  */
 static void quantize_hdr_rgbo(
@@ -938,26 +842,32 @@ static void quantize_hdr_rgbo(
 	int majcomp;
 	if (color.lane<0>() > color.lane<1>() && color.lane<0>() > color.lane<2>())
 	{
-		majcomp = 0;			// red is largest component
+		// Red is largest component
+		majcomp = 0;
 	}
 	else if (color.lane<1>() > color.lane<2>())
 	{
-		majcomp = 1;			// green is largest component
+		// Green is largest component
+		majcomp = 1;
 	}
 	else
 	{
-		majcomp = 2;			// blue is largest component
+		// Blue is largest component
+		majcomp = 2;
 	}
 
-	// swap around the red component and the largest component.
+	// Swap red with the largest component
 	switch (majcomp)
 	{
+	// Swap red and green
 	case 1:
 		color = color.swz<1, 0, 2, 3>();
 		break;
+	// Swap red and blue
 	case 2:
 		color = color.swz<2, 1, 0, 3>();
 		break;
+	// No swap
 	default:
 		break;
 	}
@@ -1018,13 +928,16 @@ static void quantize_hdr_rgbo(
 		// Quantize and unquantize R
 		int r_intval = astc::flt2int_rtn(r_base * mode_scale);
 
+		// Saturate after rounding so the base still fits in the mode's field
+		r_intval = astc::min(r_intval, (1 << mode_bits[mode][0]) - 1);
+
 		int r_lowbits = r_intval & 0x3f;
 
 		r_lowbits |= (mode_enc & 3) << 6;
 
 		uint8_t r_quantval;
-		quantize_and_unquantize_retain_top_two_bits(
-		    quant_level, static_cast<uint8_t>(r_lowbits), r_quantval);
+		quantize_retain_high_bits(
+		    quant_level, static_cast<uint8_t>(r_lowbits), 0xC0, r_quantval);
 
 		r_intval = (r_intval & ~0x3f) | (r_quantval & 0x3f);
 		float r_fval = static_cast<float>(r_intval) * mode_rscale;
@@ -1123,10 +1036,10 @@ static void quantize_hdr_rgbo(
 		uint8_t g_quantval;
 		uint8_t b_quantval;
 
-		quantize_and_unquantize_retain_top_four_bits(
-		    quant_level, static_cast<uint8_t>(g_lowbits), g_quantval);
-		quantize_and_unquantize_retain_top_four_bits(
-		    quant_level, static_cast<uint8_t>(b_lowbits), b_quantval);
+		quantize_retain_high_bits(
+		    quant_level, static_cast<uint8_t>(g_lowbits), 0xF0, g_quantval);
+		quantize_retain_high_bits(
+		    quant_level, static_cast<uint8_t>(b_lowbits), 0xF0, b_quantval);
 
 		g_intval = (g_intval & ~0x1f) | (g_quantval & 0x1f);
 		b_intval = (b_intval & ~0x1f) | (b_quantval & 0x1f);
@@ -1134,10 +1047,9 @@ static void quantize_hdr_rgbo(
 		g_fval = static_cast<float>(g_intval) * mode_rscale;
 		b_fval = static_cast<float>(b_intval) * mode_rscale;
 
-		// Recompute the scale value, based on the errors introduced to red, green and blue
+		// Adjust the scale to compensate for RGB quantization error
 
-		// If the error is positive, then the R,G,B errors combined have raised the color
-		// value overall; as such, the scale value needs to be increased.
+		// A positive RGB error raises the reconstructed color, so increase the scale to compensate
 		float rgb_errorsum = (r_fval - color.lane<0>() ) + (r_fval - g_fval - color.lane<1>() ) + (r_fval - b_fval - color.lane<2>() );
 
 		float s_fval = s_base + rgb_errorsum * (1.0f / 3.0f);
@@ -1194,8 +1106,9 @@ static void quantize_hdr_rgbo(
 
 		uint8_t s_quantval;
 
-		quantize_and_unquantize_retain_top_four_bits(
-		    quant_level, static_cast<uint8_t>(s_lowbits), s_quantval);
+		// All five low bits belong to the offset, so top three bits must stay unchanged
+		quantize_retain_high_bits(
+		    quant_level, static_cast<uint8_t>(s_lowbits), 0xE0, s_quantval);
 
 		output[0] = r_quantval;
 		output[1] = g_quantval;
@@ -1235,15 +1148,15 @@ static void quantize_hdr_rgbo(
 
 	for (uint8_t i = 0; i < 4; i++)
 	{
-		quantize_and_unquantize_retain_top_four_bits(
-		    quant_level, static_cast<uint8_t>(encvals[i]), output[i]);
+		quantize_retain_high_bits(
+		    quant_level, static_cast<uint8_t>(encvals[i]), 0xF0, output[i]);
 	}
 
 	return;
 }
 
 /**
- * @brief Quantize a HDR RGB color using direct RGB encoding.
+ * @brief Quantize an HDR RGB color using direct RGB encoding.
  *
  * @param      color0        The input unquantized color0 endpoint.
  * @param      color1        The input unquantized color1 endpoint.
@@ -1256,7 +1169,7 @@ static void quantize_hdr_rgb(
 	uint8_t output[6],
 	quant_method quant_level
 ) {
-	// Note: color*.lane<3> is not used so we can ignore it
+	// Ignore the unused alpha lanes
 	color0 = clamp(0.0f, 65535.0f, color0);
 	color1 = clamp(0.0f, 65535.0f, color1);
 
@@ -1277,17 +1190,20 @@ static void quantize_hdr_rgb(
 		majcomp = 2;
 	}
 
-	// Swizzle the components
+	// Swap red with the largest component
 	switch (majcomp)
 	{
-	case 1:  // red-green swap
+	// Swap red and green
+	case 1:
 		color0 = color0.swz<1, 0, 2, 3>();
 		color1 = color1.swz<1, 0, 2, 3>();
 		break;
-	case 2:  // red-blue swap
+	// Swap red and blue
+	case 2:
 		color0 = color0.swz<2, 1, 0, 3>();
 		color1 = color1.swz<2, 1, 0, 3>();
 		break;
+	// No swap
 	default:
 		break;
 	}
@@ -1303,8 +1219,8 @@ static void quantize_hdr_rgb(
 
 	// Number of bits in the various fields in the various modes
 	static const int mode_bits[8][4] {
-		{9, 7, 6, 7},
-		{9, 8, 6, 6},
+		{ 9, 7, 6, 7},
+		{ 9, 8, 6, 6},
 		{10, 6, 7, 7},
 		{10, 7, 7, 6},
 		{11, 8, 6, 5},
@@ -1313,17 +1229,17 @@ static void quantize_hdr_rgb(
 		{12, 6, 7, 6}
 	};
 
-	// Cutoffs to use for the computed values of a,b,c,d, assuming the
-	// range 0..65535 are LNS values corresponding to fp16.
+	// Cutoffs to use for the computed values of a,b,c,d, assuming the range 0..65535 are LNS values
+	// corresponding to fp16
 	static const float mode_cutoffs[8][4] {
-		{16384, 8192, 8192, 8},	// mode 0: 9,7,6,7
-		{32768, 8192, 4096, 8},	// mode 1: 9,8,6,6
-		{4096, 8192, 4096, 4},	// mode 2: 10,6,7,7
-		{8192, 8192, 2048, 4},	// mode 3: 10,7,7,6
-		{8192, 2048, 512, 2},	// mode 4: 11,8,6,5
-		{2048, 8192, 1024, 2},	// mode 5: 11,6,8,6
-		{2048, 2048, 256, 1},	// mode 6: 12,7,7,5
-		{1024, 2048, 512, 1},	// mode 7: 12,6,7,6
+		{16384, 8192, 8192, 8},  // Mode 0: 9,7,6,7
+		{32768, 8192, 4096, 8},  // Mode 1: 9,8,6,6
+		{ 4096, 8192, 4096, 4},  // Mode 2: 10,6,7,7
+		{ 8192, 8192, 2048, 4},  // Mode 3: 10,7,7,6
+		{ 8192, 2048,  512, 2},  // Mode 4: 11,8,6,5
+		{ 2048, 8192, 1024, 2},  // Mode 5: 11,6,8,6
+		{ 2048, 2048,  256, 1},  // Mode 6: 12,7,7,5
+		{ 1024, 2048,  512, 1},  // Mode 7: 12,6,7,6
 	};
 
 	static const float mode_scales[8] {
@@ -1337,7 +1253,7 @@ static void quantize_hdr_rgb(
 		1.0f / 16.0f,
 	};
 
-	// Scaling factors when going from what was encoded in the mode to 16 bits.
+	// Scaling factors when going from what was encoded in the mode to 16 bits
 	static const float mode_rscales[8] {
 		128.0f,
 		128.0f,
@@ -1349,12 +1265,13 @@ static void quantize_hdr_rgb(
 		16.0f
 	};
 
-	// Try modes one by one, with the highest-precision mode first.
+	uint8_t delta_output[6];
+	bool is_delta_valid = false;
+
+	// Try modes in decreasing precision order
 	for (int mode = 7; mode >= 0; mode--)
 	{
-		// For each mode, test if we can in fact accommodate the computed b, c, and d values.
-		// If we clearly can't, then we skip to the next mode.
-
+		// Skip modes whose ranges cannot contain the computed b, c, and d values
 		float b_cutoff = mode_cutoffs[mode][0];
 		float c_cutoff = mode_cutoffs[mode][1];
 		float d_cutoff = mode_cutoffs[mode][2];
@@ -1371,8 +1288,11 @@ static void quantize_hdr_rgb(
 		int c_intcutoff = 1 << mode_bits[mode][2];
 		int d_intcutoff = 1 << (mode_bits[mode][3] - 1);
 
-		// Quantize and unquantize A, with the assumption that its high bits can be handled safely.
+		// Quantize and unquantize A
 		int a_intval = astc::flt2int_rtn(a_base * mode_scale);
+
+		// Saturate after rounding so the base still fits in the mode's field
+		a_intval = astc::min(a_intval, (1 << mode_bits[mode][0]) - 1);
 		int a_lowbits = a_intval & 0xFF;
 
 		int a_quantval = quant_color(quant_level, a_lowbits);
@@ -1398,8 +1318,8 @@ static void quantize_hdr_rgb(
 
 		uint8_t c_quantval;
 
-		quantize_and_unquantize_retain_top_two_bits(
-		    quant_level, static_cast<uint8_t>(c_lowbits), c_quantval);
+		quantize_retain_high_bits(
+		    quant_level, static_cast<uint8_t>(c_lowbits), 0xC0, c_quantval);
 
 		c_intval = (c_intval & ~0x3F) | (c_quantval & 0x3F);
 		c_fval = static_cast<float>(c_intval) * mode_rscale;
@@ -1466,10 +1386,10 @@ static void quantize_hdr_rgb(
 		uint8_t b0_quantval;
 		uint8_t b1_quantval;
 
-		quantize_and_unquantize_retain_top_two_bits(
-		    quant_level, static_cast<uint8_t>(b0_lowbits), b0_quantval);
-		quantize_and_unquantize_retain_top_two_bits(
-		    quant_level, static_cast<uint8_t>(b1_lowbits), b1_quantval);
+		quantize_retain_high_bits(
+		    quant_level, static_cast<uint8_t>(b0_lowbits), 0xC0, b0_quantval);
+		quantize_retain_high_bits(
+		    quant_level, static_cast<uint8_t>(b1_lowbits), 0xC0, b1_quantval);
 
 		b0_intval = (b0_intval & ~0x3f) | (b0_quantval & 0x3f);
 		b1_intval = (b1_intval & ~0x3f) | (b1_quantval & 0x3f);
@@ -1483,10 +1403,14 @@ static void quantize_hdr_rgb(
 		d0_fval = astc::clamp(d0_fval, -65535.0f, 65535.0f);
 		d1_fval = astc::clamp(d1_fval, -65535.0f, 65535.0f);
 
-		int d0_intval = astc::flt2int_rtn(d0_fval * mode_scale);
-		int d1_intval = astc::flt2int_rtn(d1_fval * mode_scale);
 
-		if (abs(d0_intval) >= d_intcutoff || abs(d1_intval) >= d_intcutoff)
+		// Round signed deltas to nearest, with halfway cases rounding upward
+		int d0_intval = static_cast<int>(astc::flt_rd(d0_fval * mode_scale + 0.5f));
+		int d1_intval = static_cast<int>(astc::flt_rd(d1_fval * mode_scale + 0.5f));
+
+		// The negative limit is inclusive; the positive limit is exclusive
+		if ((d0_intval < -d_intcutoff) || (d0_intval >= d_intcutoff) ||
+		    (d1_intval < -d_intcutoff) || (d1_intval >= d_intcutoff))
 		{
 			continue;
 		}
@@ -1561,10 +1485,10 @@ static void quantize_hdr_rgb(
 		uint8_t d0_quantval;
 		uint8_t d1_quantval;
 
-		quantize_and_unquantize_retain_top_four_bits(
-		    quant_level, static_cast<uint8_t>(d0_lowbits), d0_quantval);
-		quantize_and_unquantize_retain_top_four_bits(
-		    quant_level, static_cast<uint8_t>(d1_lowbits), d1_quantval);
+		quantize_retain_high_bits(
+		    quant_level, static_cast<uint8_t>(d0_lowbits), 0xF0, d0_quantval);
+		quantize_retain_high_bits(
+		    quant_level, static_cast<uint8_t>(d1_lowbits), 0xF0, d1_quantval);
 
 		output[0] = static_cast<uint8_t>(a_quantval);
 		output[1] = c_quantval;
@@ -1572,13 +1496,24 @@ static void quantize_hdr_rgb(
 		output[3] = b1_quantval;
 		output[4] = d0_quantval;
 		output[5] = d1_quantval;
-		return;
+
+		// Clamping negative C can retain more precision than the direct encoding
+		if (c_base >= 0.0f)
+		{
+			return;
+		}
+
+		for (unsigned int i = 0; i < 6; i++)
+		{
+			delta_output[i] = output[i];
+		}
+
+		is_delta_valid = true;
+		break;
 	}
 
-	// If neither of the modes fit we will use a flat representation for storing data, using 8 bits
-	// for red and green, and 7 bits for blue. This gives color accuracy roughly similar to LDR
-	// 4:4:3 which is not at all great but usable. This representation is used if the light color is
-	// more than 4x the color value of the dark color.
+	// Fall back to flat 8-bit red/green and 7-bit blue, with accuracy comparable to LDR 4:4:3. This
+	// handles light endpoints more than 4x the dark endpoint.
 	float vals[6];
 	vals[0] = color0_bak.lane<0>();
 	vals[1] = color1_bak.lane<0>();
@@ -1601,15 +1536,41 @@ static void quantize_hdr_rgb(
 	for (int i = 4; i < 6; i++)
 	{
 		int idx = astc::flt2int_rtn(vals[i] * 1.0f / 512.0f) + 128;
-		quantize_and_unquantize_retain_top_two_bits(
-		    quant_level, static_cast<uint8_t>(idx), output[i]);
+		quantize_retain_high_bits(
+		    quant_level, static_cast<uint8_t>(idx), 0xC0, output[i]);
+	}
+
+	// For negative C, retain the clamped delta encoding if it beats the direct fallback
+	if (is_delta_valid)
+	{
+		vint4 delta0, delta1, direct0, direct1;
+		unpack_color_endpoints(ASTCENC_PRF_HDR, FMT_HDR_RGB, delta_output,
+		                       nullptr, nullptr, delta0, delta1);
+		unpack_color_endpoints(ASTCENC_PRF_HDR, FMT_HDR_RGB, output,
+		                       nullptr, nullptr, direct0, direct1);
+
+		vfloat4 d0 = color0_bak - int_to_float(delta0);
+		vfloat4 d1 = color1_bak - int_to_float(delta1);
+		float delta_error = hadd_rgb_s(d0 * d0 + d1 * d1);
+
+		d0 = color0_bak - int_to_float(direct0);
+		d1 = color1_bak - int_to_float(direct1);
+		float direct_error = hadd_rgb_s(d0 * d0 + d1 * d1);
+
+		if (delta_error <= direct_error)
+		{
+			for (unsigned int i = 0; i < 6; i++)
+			{
+				output[i] = delta_output[i];
+			}
+		}
 	}
 
 	return;
 }
 
 /**
- * @brief Quantize a HDR RGB + LDR A color using direct RGBA encoding.
+ * @brief Quantize an HDR RGB + LDR A color using direct RGBA encoding.
  *
  * @param      color0        The input unquantized color0 endpoint.
  * @param      color1        The input unquantized color1 endpoint.
@@ -1634,7 +1595,7 @@ static void quantize_hdr_rgb_ldr_alpha(
 }
 
 /**
- * @brief Quantize a HDR L color using the large range encoding.
+ * @brief Quantize an HDR L color using the large range encoding.
  *
  * @param      color0        The input unquantized color0 endpoint.
  * @param      color1        The input unquantized color1 endpoint.
@@ -1674,11 +1635,23 @@ static void quantize_hdr_luminance_large_range(
 	lower_v0 = astc::clamp(lower_v0, 0, 255);
 	lower_v1 = astc::clamp(lower_v1, 0, 255);
 
-	// Determine the distance between the point in code-point space and the input value
+	// Quantization can reverse the submode error ranking, so score the quantized endpoints
+	upper_v0 = quant_color(quant_level, upper_v0);
+	upper_v1 = quant_color(quant_level, upper_v1);
+	lower_v0 = quant_color(quant_level, lower_v0);
+	lower_v1 = quant_color(quant_level, lower_v1);
+
 	int upper0_dec = upper_v0 << 8;
 	int upper1_dec = upper_v1 << 8;
-	int lower0_dec = (lower_v1 << 8) + 128;
-	int lower1_dec = (lower_v0 << 8) - 128;
+	int lower0_dec = lower_v0 << 8;
+	int lower1_dec = lower_v1 << 8;
+
+	// Equal quantized values select the upper submode in the decoder
+	if (lower_v0 > lower_v1)
+	{
+		lower0_dec = (lower_v1 << 8) + 128;
+		lower1_dec = (lower_v0 << 8) - 128;
+	}
 
 	int upper0_diff = upper0_dec - ilum0;
 	int upper1_diff = upper1_dec - ilum1;
@@ -1700,20 +1673,19 @@ static void quantize_hdr_luminance_large_range(
 		v1 = lower_v1;
 	}
 
-	// OK; encode
-	output[0] = quant_color(quant_level, v0);
-	output[1] = quant_color(quant_level, v1);
+	output[0] = static_cast<uint8_t>(v0);
+	output[1] = static_cast<uint8_t>(v1);
 }
 
 /**
- * @brief Quantize a HDR L color using the small range encoding.
+ * @brief Quantize an HDR L color using the small range encoding.
  *
  * @param      color0        The input unquantized color0 endpoint.
  * @param      color1        The input unquantized color1 endpoint.
  * @param[out] output        The output endpoints, returned as packed (l0, l1) with mode bits.
  * @param      quant_level   The quantization level to use.
  *
- * @return Returns @c false on failure, @c true on success.
+ * @return @c true on success, @c false on failure.
  */
 static bool try_quantize_hdr_luminance_small_range(
 	vfloat4 color0,
@@ -1810,11 +1782,11 @@ static bool try_quantize_hdr_luminance_small_range(
 }
 
 /**
- * @brief Quantize a HDR A color using either delta or direct RGBA encoding.
+ * @brief Quantize HDR alpha endpoints using delta or direct encoding.
  *
  * @param      alpha0        The input unquantized color0 endpoint.
  * @param      alpha1        The input unquantized color1 endpoint.
- * @param[out] output        The output endpoints, returned as packed RGBA+RGBA pairs with mode bits.
+ * @param[out] output        The packed alpha endpoint pair, including mode bits.
  * @param      quant_level   The quantization level to use.
  */
 static void quantize_hdr_alpha(
@@ -1878,6 +1850,11 @@ static void quantize_hdr_alpha(
 	// Could not encode any of the delta modes; instead encode a flat value
 	val0 = (ialpha0 + 256) >> 9;
 	val1 = (ialpha1 + 256) >> 9;
+
+	// Saturate after rounding so the values still fit in the mode's field
+	val0 = astc::min(val0, 127);
+	val1 = astc::min(val1, 127);
+
 	v6 = val0 | 0x80;
 	v7 = val1 | 0x80;
 
@@ -1888,7 +1865,7 @@ static void quantize_hdr_alpha(
 }
 
 /**
- * @brief Quantize a HDR RGBA color using either delta or direct RGBA encoding.
+ * @brief Quantize an HDR RGBA color using either delta or direct RGBA encoding.
  *
  * @param      color0        The input unquantized color0 endpoint.
  * @param      color1        The input unquantized color1 endpoint.
@@ -1918,11 +1895,11 @@ uint8_t pack_color_endpoints(
 	assert(QUANT_6 <= quant_level && quant_level <= QUANT_256);
 
 	// Clamp colors to a valid LDR range
-	// Note that HDR has a lower max, handled in the conversion functions
+	// Conversion functions handle the lower HDR maximum
 	color0 = clamp(0.0f, 65535.0f, color0);
 	color1 = clamp(0.0f, 65535.0f, color1);
 
-	// Pre-scale the LDR value we need to the 0-255 quantizable range
+	// Scale LDR values to the 0-255 quantization range
 	vfloat4 color0_ldr = color0 * (1.0f  / 257.0f);
 	vfloat4 color1_ldr = color1 * (1.0f  / 257.0f);
 
@@ -1934,7 +1911,7 @@ uint8_t pack_color_endpoints(
 	switch (format)
 	{
 	case FMT_RGB:
-		if (quant_level <= QUANT_160)
+		if (quant_level <= QUANT_192)
 		{
 			if (try_quantize_rgb_delta_blue_contract(color0_ldr, color1_ldr, color0_out, color1_out, quant_level))
 			{
@@ -1963,9 +1940,18 @@ uint8_t pack_color_endpoints(
 			}
 		}
 
-		if (quant_level < QUANT_256)
 		{
-			if (try_quantize_rgb_blue_contract(color0_ldr, color1_ldr, color0_out2, color1_out2, quant_level))
+			// At full precision, only blue-contract endpoints that need ordering adjustments
+			bool is_blue_contract_allowed = quant_level < QUANT_256;
+			if (!is_blue_contract_allowed)
+			{
+				vint4 color0i = float_to_int_rtn(color0_ldr);
+				vint4 color1i = float_to_int_rtn(color1_ldr);
+				is_blue_contract_allowed = hadd_rgb_s(color0i) > hadd_rgb_s(color1i);
+			}
+
+			if (is_blue_contract_allowed &&
+			    try_quantize_rgb_blue_contract(color0_ldr, color1_ldr, color0_out2, color1_out2, quant_level))
 			{
 				vint4 color0_unpack;
 				vint4 color1_unpack;
@@ -1998,7 +1984,6 @@ uint8_t pack_color_endpoints(
 			}
 		}
 
-		// TODO: Can we vectorize this?
 		output[0] = static_cast<uint8_t>(color0_out.lane<0>());
 		output[1] = static_cast<uint8_t>(color1_out.lane<0>());
 		output[2] = static_cast<uint8_t>(color0_out.lane<1>());
@@ -2008,7 +1993,7 @@ uint8_t pack_color_endpoints(
 		break;
 
 	case FMT_RGBA:
-		if (quant_level <= QUANT_160)
+		if (quant_level <= QUANT_192)
 		{
 			if (try_quantize_rgba_delta_blue_contract(color0_ldr, color1_ldr, color0_out, color1_out, quant_level))
 			{
@@ -2037,9 +2022,18 @@ uint8_t pack_color_endpoints(
 			}
 		}
 
-		if (quant_level < QUANT_256)
 		{
-			if (try_quantize_rgba_blue_contract(color0_ldr, color1_ldr, color0_out2, color1_out2, quant_level))
+			// At full precision, only blue-contract endpoints that need ordering adjustments
+			bool is_blue_contract_allowed = quant_level < QUANT_256;
+			if (!is_blue_contract_allowed)
+			{
+				vint4 color0i = float_to_int_rtn(color0_ldr);
+				vint4 color1i = float_to_int_rtn(color1_ldr);
+				is_blue_contract_allowed = hadd_rgb_s(color0i) > hadd_rgb_s(color1i);
+			}
+
+			if (is_blue_contract_allowed &&
+			    try_quantize_rgba_blue_contract(color0_ldr, color1_ldr, color0_out2, color1_out2, quant_level))
 			{
 				vint4 color0_unpack;
 				vint4 color1_unpack;
@@ -2072,7 +2066,6 @@ uint8_t pack_color_endpoints(
 			}
 		}
 
-		// TODO: Can we vectorize this?
 		output[0] = static_cast<uint8_t>(color0_out.lane<0>());
 		output[1] = static_cast<uint8_t>(color1_out.lane<0>());
 		output[2] = static_cast<uint8_t>(color0_out.lane<1>());
@@ -2115,12 +2108,17 @@ uint8_t pack_color_endpoints(
 		break;
 
 	case FMT_LUMINANCE:
+		// A luminance-delta encoding trial is skipped because quality gain is marginal
 		quantize_luminance(color0_ldr, color1_ldr, output, quant_level);
 		retval = FMT_LUMINANCE;
 		break;
 
 	case FMT_LUMINANCE_ALPHA:
-		if (quant_level <= 18)
+		// Preferring delta can be suboptimal, but comparing against direct encoding adds cost for
+		// negligible image quality gains. QUANT_16 L/A endpoint examples:
+		//   Input: (153,153), (153,170); Direct: (153,153), (153,170); Delta: (153,153), (152,165)
+		//   Input: (153,153), (170,153); Direct: (153,153), (170,153); Delta: (153,153), (165,152)
+		if (quant_level <= QUANT_192)
 		{
 			if (try_quantize_luminance_alpha_delta(color0_ldr, color1_ldr, output, quant_level))
 			{

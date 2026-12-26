@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // ----------------------------------------------------------------------------
-// Copyright 2011-2023 Arm Limited
+// Copyright 2011-2026 Arm Limited
 //
 // Licensed under the Apache License, Version 2.0 (the "License"); you may not
 // use this file except in compliance with the License. You may obtain a copy
@@ -38,6 +38,21 @@ static ASTCENC_SIMD_INLINE vint4 uncontract_color(
 	vmask4 mask(true, true, false, false);
 	vint4 bc0 = asr<1>(input + input.lane<2>());
 	return select(input, bc0, mask);
+}
+
+/**
+ * @brief Shift an encoded endpoint using its unsigned bit representation.
+ *
+ * @param val     The original value.
+ * @param shift   The left shift amount.
+ *
+ * @return The shifted value.
+ */
+static ASTCENC_SIMD_INLINE int safe_signed_lsh(int val, int shift)
+{
+	unsigned int uval = std::bit_cast<unsigned int>(val);
+	uval <<= shift;
+	return std::bit_cast<int>(uval);
 }
 
 void rgba_delta_unpack(
@@ -335,47 +350,91 @@ static void hdr_rgbo_unpack(
 	int ohcomp = 1 << mode;
 
 	if (ohcomp & 0x30)
+	{
 		green |= bit0 << 6;
+	}
+
 	if (ohcomp & 0x3A)
+	{
 		green |= bit1 << 5;
+	}
+
 	if (ohcomp & 0x30)
+	{
 		blue |= bit2 << 6;
+	}
+
 	if (ohcomp & 0x3A)
+	{
 		blue |= bit3 << 5;
+	}
 
 	if (ohcomp & 0x3D)
+	{
 		scale |= bit6 << 5;
+	}
+
 	if (ohcomp & 0x2D)
+	{
 		scale |= bit5 << 6;
+	}
+
 	if (ohcomp & 0x04)
+	{
 		scale |= bit4 << 7;
+	}
 
 	if (ohcomp & 0x3B)
+	{
 		red |= bit4 << 6;
+	}
+
 	if (ohcomp & 0x04)
+	{
 		red |= bit3 << 6;
+	}
 
 	if (ohcomp & 0x10)
+	{
 		red |= bit5 << 7;
+	}
+
 	if (ohcomp & 0x0F)
+	{
 		red |= bit2 << 7;
+	}
 
 	if (ohcomp & 0x05)
+	{
 		red |= bit1 << 8;
+	}
+
 	if (ohcomp & 0x0A)
+	{
 		red |= bit0 << 8;
+	}
 
 	if (ohcomp & 0x05)
+	{
 		red |= bit0 << 9;
+	}
+
 	if (ohcomp & 0x02)
+	{
 		red |= bit6 << 9;
+	}
 
 	if (ohcomp & 0x01)
+	{
 		red |= bit3 << 10;
-	if (ohcomp & 0x02)
-		red |= bit5 << 10;
+	}
 
-	// expand to 12 bits.
+	if (ohcomp & 0x02)
+	{
+		red |= bit5 << 10;
+	}
+
+	// Expand to 12 bits
 	static const int shamts[6] { 1, 1, 2, 3, 4, 5 };
 	int shamt = shamts[mode];
 	red <<= shamt;
@@ -383,15 +442,14 @@ static void hdr_rgbo_unpack(
 	blue <<= shamt;
 	scale <<= shamt;
 
-	// on modes 0 to 4, the values stored for "green" and "blue" are differentials,
-	// not absolute values.
+	// For modes 0 to 4, the "green" and "blue" are differentials, not absolute values
 	if (mode != 5)
 	{
 		green = red - green;
 		blue = red - blue;
 	}
 
-	// switch around components.
+	// Undo the swap of red with the largest component
 	int temp;
 	switch (majcomp)
 	{
@@ -413,20 +471,14 @@ static void hdr_rgbo_unpack(
 	int green0 = green - scale;
 	int blue0 = blue - scale;
 
-	// clamp to [0,0xFFF].
-	if (red < 0)
-		red = 0;
-	if (green < 0)
-		green = 0;
-	if (blue < 0)
-		blue = 0;
+	// Clamp to [0,0xFFF]
+	red = astc::max(red, 0);
+	green = astc::max(green, 0);
+	blue = astc::max(blue, 0);
 
-	if (red0 < 0)
-		red0 = 0;
-	if (green0 < 0)
-		green0 = 0;
-	if (blue0 < 0)
-		blue0 = 0;
+	red0 = astc::max(red0, 0);
+	green0 = astc::max(green0, 0);
+	blue0 = astc::max(blue0, 0);
 
 	output0 = vint4(red0 << 4, green0 << 4, blue0 << 4, 0x7800);
 	output1 = vint4(red << 4, green << 4, blue << 4, 0x7800);
@@ -452,7 +504,7 @@ static void hdr_rgb_unpack(
 	int v4 = input[4];
 	int v5 = input[5];
 
-	// extract all the fixed-placement bitfields
+	// Extract all the fixed-placement bitfields
 	int modeval = ((v1 & 0x80) >> 7) | (((v2 & 0x80) >> 7) << 1) | (((v3 & 0x80) >> 7) << 2);
 
 	int majcomp = ((v4 & 0x80) >> 7) | (((v5 & 0x80) >> 7) << 1);
@@ -471,11 +523,11 @@ static void hdr_rgb_unpack(
 	int d0 = v4 & 0x7f;
 	int d1 = v5 & 0x7f;
 
-	// get hold of the number of bits in 'd0' and 'd1'
+	// Determine the number of bits in 'd0' and 'd1'
 	static const int dbits_tab[8] { 7, 6, 7, 6, 5, 6, 5, 6 };
 	int dbits = dbits_tab[modeval];
 
-	// extract six variable-placement bits
+	// Extract six variable-placement bits
 	int bit0 = (v2 >> 6) & 1;
 	int bit1 = (v3 >> 6) & 1;
 	int bit2 = (v4 >> 6) & 1;
@@ -483,30 +535,54 @@ static void hdr_rgb_unpack(
 	int bit4 = (v4 >> 5) & 1;
 	int bit5 = (v5 >> 5) & 1;
 
-	// and prepend the variable-placement bits depending on mode.
-	int ohmod = 1 << modeval;	// one-hot-mode
+	// Prepend the variable-placement bits depending on mode
+
+	// One-hot-mode
+	int ohmod = 1 << modeval;
 	if (ohmod & 0xA4)
+	{
 		a |= bit0 << 9;
+	}
+
 	if (ohmod & 0x8)
+	{
 		a |= bit2 << 9;
-	if (ohmod & 0x50)
-		a |= bit4 << 9;
+	}
 
 	if (ohmod & 0x50)
+	{
+		a |= bit4 << 9;
+	}
+
+	if (ohmod & 0x50)
+	{
 		a |= bit5 << 10;
+	}
+
 	if (ohmod & 0xA0)
+	{
 		a |= bit1 << 10;
+	}
 
 	if (ohmod & 0xC0)
+	{
 		a |= bit2 << 11;
+	}
 
 	if (ohmod & 0x4)
+	{
 		c |= bit1 << 6;
+	}
+
 	if (ohmod & 0xE8)
+	{
 		c |= bit3 << 6;
+	}
 
 	if (ohmod & 0x20)
+	{
 		c |= bit2 << 7;
+	}
 
 	if (ohmod & 0x5B)
 	{
@@ -532,28 +608,29 @@ static void hdr_rgb_unpack(
 		d1 |= bit3 << 6;
 	}
 
-	// sign-extend 'd0' and 'd1'
-	// note: this code assumes that signed right-shift actually sign-fills, not zero-fills.
+	// Sign-extend 'd0' and 'd1', assuing signed right-shift sign-fills
 	int32_t d0x = d0;
 	int32_t d1x = d1;
 	int sx_shamt = 32 - dbits;
-	d0x <<= sx_shamt;
+
+	d0x = safe_signed_lsh(d0x, sx_shamt);
 	d0x >>= sx_shamt;
-	d1x <<= sx_shamt;
+	d1x = safe_signed_lsh(d1x, sx_shamt);
 	d1x >>= sx_shamt;
+
 	d0 = d0x;
 	d1 = d1x;
 
-	// expand all values to 12 bits, with left-shift as needed.
+	// Expand all values to 12 bits, with left-shift as needed
 	int val_shamt = (modeval >> 1) ^ 3;
-	a <<= val_shamt;
-	b0 <<= val_shamt;
-	b1 <<= val_shamt;
-	c <<= val_shamt;
-	d0 <<= val_shamt;
-	d1 <<= val_shamt;
+	a = safe_signed_lsh(a, val_shamt);
+	b0 = safe_signed_lsh(b0, val_shamt);
+	b1 = safe_signed_lsh(b1, val_shamt);
+	c = safe_signed_lsh(c, val_shamt);
+	d0 = safe_signed_lsh(d0, val_shamt);
+	d1 = safe_signed_lsh(d1, val_shamt);
 
-	// then compute the actual color values.
+	// Compute the actual color values
 	int red1 = a;
 	int green1 = a - b0;
 	int blue1 = a - b1;
@@ -561,7 +638,7 @@ static void hdr_rgb_unpack(
 	int green0 = a - b0 - c - d0;
 	int blue0 = a - b1 - c - d1;
 
-	// clamp the color components to [0,2^12 - 1]
+	// Clamp the color components to [0,2^12 - 1]
 	red0 = astc::clamp(red0, 0, 4095);
 	green0 = astc::clamp(green0, 0, 4095);
 	blue0 = astc::clamp(blue0, 0, 4095);
@@ -570,11 +647,12 @@ static void hdr_rgb_unpack(
 	green1 = astc::clamp(green1, 0, 4095);
 	blue1 = astc::clamp(blue1, 0, 4095);
 
-	// switch around the color components
+	// Undo the swap of red with the largest component
 	int temp0, temp1;
 	switch (majcomp)
 	{
-	case 1:					// switch around red and green
+	// Swap red and green
+	case 1:
 		temp0 = red0;
 		temp1 = red1;
 		red0 = green0;
@@ -582,7 +660,8 @@ static void hdr_rgb_unpack(
 		green0 = temp0;
 		green1 = temp1;
 		break;
-	case 2:					// switch around red and blue
+	// Swap red and blue
+	case 2:
 		temp0 = red0;
 		temp1 = red1;
 		red0 = blue0;
@@ -590,7 +669,8 @@ static void hdr_rgb_unpack(
 		blue0 = temp0;
 		blue1 = temp1;
 		break;
-	case 0:					// no switch
+	// No swap
+	case 0:
 		break;
 	}
 
@@ -698,36 +778,38 @@ static void hdr_alpha_unpack(
 	int& output0,
 	int& output1
 ) {
-
 	int v6 = input[0];
 	int v7 = input[1];
 
-	int selector = ((v6 >> 7) & 1) | ((v7 >> 6) & 2);
+	int modeval = ((v6 >> 7) & 1) | ((v7 >> 6) & 2);
 	v6 &= 0x7F;
 	v7 &= 0x7F;
-	if (selector == 3)
+
+	// Directly specified 12-bit alpha values
+	if (modeval == 3)
 	{
 		output0 = v6 << 5;
 		output1 = v7 << 5;
 	}
+	// Packed base + delta alpha values
 	else
 	{
-		v6 |= (v7 << (selector + 1)) & 0x780;
-		v7 &= (0x3f >> selector);
-		v7 ^= 32 >> selector;
-		v7 -= 32 >> selector;
-		v6 <<= (4 - selector);
-		v7 <<= (4 - selector);
-		v7 += v6;
+		// Transfer 1-3 high bits of v7 to make an 8-10 bit base
+		v6 |= (v7 << (modeval + 1)) & 0x780;
 
-		if (v7 < 0)
-		{
-			v7 = 0;
-		}
-		else if (v7 > 0xFFF)
-		{
-			v7 = 0xFFF;
-		}
+		// Extract remaining 4-6 bits and unbias to make signed delta
+		v7 &= (0x3f >> modeval);
+		v7 ^= 32 >> modeval;
+		v7 -= 32 >> modeval;
+
+		// Scale unsigned base to 12 bits
+		v6 = v6 << (4 - modeval);
+
+		// Scale signed delta to 6-10 bits
+		v7 = safe_signed_lsh(v7, 4 - modeval);
+
+		// Clamp computed base+delta value to valid range
+		v7 = astc::clamp(v6 + v7, 0, 0xFFF);
 
 		output0 = v6;
 		output1 = v7;
@@ -759,20 +841,21 @@ static void hdr_rgb_hdr_alpha_unpack(
 }
 
 /* See header for documentation. */
-void unpack_color_endpoints(
+bool unpack_color_endpoints(
 	astcenc_profile decode_mode,
 	int format,
 	const uint8_t* input,
-	bool& rgb_hdr,
-	bool& alpha_hdr,
+	bool* rgb_hdr,
+	bool* alpha_hdr,
 	vint4& output0,
 	vint4& output1
 ) {
 	// Assume no NaNs and LDR endpoints unless set later
-	rgb_hdr = false;
-	alpha_hdr = false;
+	bool is_rgb_hdr = false;
+	bool is_alpha_hdr = false;
 
 	bool alpha_hdr_default = false;
+	bool is_valid = true;
 
 	switch (format)
 	{
@@ -785,13 +868,13 @@ void unpack_color_endpoints(
 		break;
 
 	case FMT_HDR_LUMINANCE_SMALL_RANGE:
-		rgb_hdr = true;
+		is_rgb_hdr = true;
 		alpha_hdr_default = true;
 		hdr_luminance_small_range_unpack(input, output0, output1);
 		break;
 
 	case FMT_HDR_LUMINANCE_LARGE_RANGE:
-		rgb_hdr = true;
+		is_rgb_hdr = true;
 		alpha_hdr_default = true;
 		hdr_luminance_large_range_unpack(input, output0, output1);
 		break;
@@ -822,7 +905,7 @@ void unpack_color_endpoints(
 		break;
 
 	case FMT_HDR_RGB_SCALE:
-		rgb_hdr = true;
+		is_rgb_hdr = true;
 		alpha_hdr_default = true;
 		hdr_rgbo_unpack(input, output0, output1);
 		break;
@@ -844,7 +927,7 @@ void unpack_color_endpoints(
 		break;
 
 	case FMT_HDR_RGB:
-		rgb_hdr = true;
+		is_rgb_hdr = true;
 		alpha_hdr_default = true;
 		hdr_rgb_unpack(input, output0, output1);
 		break;
@@ -866,13 +949,13 @@ void unpack_color_endpoints(
 		break;
 
 	case FMT_HDR_RGB_LDR_ALPHA:
-		rgb_hdr = true;
+		is_rgb_hdr = true;
 		hdr_rgb_ldr_alpha_unpack(input, output0, output1);
 		break;
 
 	case FMT_HDR_RGBA:
-		rgb_hdr = true;
-		alpha_hdr = true;
+		is_rgb_hdr = true;
+		is_alpha_hdr = true;
 		hdr_rgb_hdr_alpha_unpack(input, output0, output1);
 		break;
 	}
@@ -884,13 +967,13 @@ void unpack_color_endpoints(
 		{
 			output0.set_lane<3>(0x7800);
 			output1.set_lane<3>(0x7800);
-			alpha_hdr = true;
+			is_alpha_hdr = true;
 		}
 		else
 		{
 			output0.set_lane<3>(0x00FF);
 			output1.set_lane<3>(0x00FF);
-			alpha_hdr = false;
+			is_alpha_hdr = false;
 		}
 	}
 
@@ -900,12 +983,13 @@ void unpack_color_endpoints(
 	if (decode_mode == ASTCENC_PRF_LDR)
 	{
 		// Error color - HDR endpoint in an LDR encoding
-		if (rgb_hdr || alpha_hdr)
+		if (is_rgb_hdr || is_alpha_hdr)
 		{
+			is_valid = false;
 			output0 = vint4(0xFF, 0x00, 0xFF, 0xFF);
 			output1 = vint4(0xFF, 0x00, 0xFF, 0xFF);
-			rgb_hdr = false;
-			alpha_hdr = false;
+			is_rgb_hdr = false;
+			is_alpha_hdr = false;
 		}
 
 		output0 = output0 * 257;
@@ -917,25 +1001,37 @@ void unpack_color_endpoints(
 	else if (decode_mode == ASTCENC_PRF_LDR_SRGB)
 	{
 		// Error color - HDR endpoint in an LDR encoding
-		if (rgb_hdr || alpha_hdr)
+		if (is_rgb_hdr || is_alpha_hdr)
 		{
+			is_valid = false;
 			output0 = vint4(0xFF, 0x00, 0xFF, 0xFF);
 			output1 = vint4(0xFF, 0x00, 0xFF, 0xFF);
-			rgb_hdr = false;
-			alpha_hdr = false;
+			is_rgb_hdr = false;
+			is_alpha_hdr = false;
 		}
 
 		output0 = lsl<8>(output0) | vint4(0x80);
 		output1 = lsl<8>(output1) | vint4(0x80);
 	}
-	// An HDR profile decode, but may be using linear LDR endpoints
-	// Linear LDR 8-bit endpoints are expanded to 16-bit by replication
-	// HDR endpoints are already 16-bit
+	// An HDR profile decode, but may be using linear LDR endpoints. LDR endpoints are 8-bit and
+	// expanded to 16-bit by replication, HDR endpoints are already 16-bit.
 	else
 	{
-		vmask4 hdr_lanes(rgb_hdr, rgb_hdr, rgb_hdr, alpha_hdr);
+		vmask4 hdr_lanes(is_rgb_hdr, is_rgb_hdr, is_rgb_hdr, is_alpha_hdr);
 		vint4 output_scale = select(vint4(257), vint4(1), hdr_lanes);
 		output0 = output0 * output_scale;
 		output1 = output1 * output_scale;
 	}
+
+	if (rgb_hdr)
+	{
+		*rgb_hdr = is_rgb_hdr;
+	}
+
+	if (alpha_hdr)
+	{
+		*alpha_hdr = is_alpha_hdr;
+	}
+
+	return is_valid;
 }

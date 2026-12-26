@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // ----------------------------------------------------------------------------
-// Copyright 2011-2024 Arm Limited
+// Copyright 2011-2026 Arm Limited
 //
 // Licensed under the Apache License, Version 2.0 (the "License"); you may not
 // use this file except in compliance with the License. You may obtain a copy
@@ -40,10 +40,10 @@
 #include "astcenc_internal.h"
 #include "astcenc_vecmathlib.h"
 
-#include <stdio.h>
 #include <cassert>
 #include <cstring>
 #include <cfloat>
+#include <mutex>
 
 static constexpr unsigned int ANGULAR_STEPS { 32 };
 
@@ -53,23 +53,19 @@ static_assert((ANGULAR_STEPS % ASTCENC_SIMD_WIDTH) == 0,
 static_assert(ANGULAR_STEPS >= 32,
               "ANGULAR_STEPS must be at least max(steps_for_quant_level)");
 
-// Store a reduced sin/cos table for 64 possible weight values; this causes
-// slight quality loss compared to using sin() and cos() directly. Must be 2^N.
+// Store a reduced sin/cos table for 64 possible weight values; this causes slight quality loss
+// compared to using sin() and cos() directly. Must be 2^N.
 static constexpr unsigned int SINCOS_STEPS { 64 };
 
 static const uint8_t steps_for_quant_level[12] {
 	2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32
 };
 
-ASTCENC_ALIGNAS static float sin_table[SINCOS_STEPS][ANGULAR_STEPS];
-ASTCENC_ALIGNAS static float cos_table[SINCOS_STEPS][ANGULAR_STEPS];
+/** @brief Packed Q9 cosine and biased sine values for integer angle accumulation. */
+ASTCENC_ALIGNAS static int32_t sincos_table[SINCOS_STEPS][ANGULAR_STEPS];
 
-#if defined(ASTCENC_DIAGNOSTICS)
-	static bool print_once { true };
-#endif
-
-/* See header for documentation. */
-void prepare_angular_tables()
+/** @brief Initialize the angular alignment lookup tables. */
+static void fill_angular_tables()
 {
 	for (unsigned int i = 0; i < ANGULAR_STEPS; i++)
 	{
@@ -77,19 +73,30 @@ void prepare_angular_tables()
 
 		for (unsigned int j = 0; j < SINCOS_STEPS; j++)
 		{
-			sin_table[j][i] = static_cast<float>(sinf((2.0f * astc::PI / (SINCOS_STEPS - 1.0f)) * angle_step * static_cast<float>(j)));
-			cos_table[j][i] = static_cast<float>(cosf((2.0f * astc::PI / (SINCOS_STEPS - 1.0f)) * angle_step * static_cast<float>(j)));
+			float angle = (2.0f * astc::PI / (SINCOS_STEPS - 1.0f)) * angle_step * static_cast<float>(j);
+			int sin_value = astc::flt2int_rtn((sinf(angle) + 1.0f) * 511.0f);
+			int cos_value = astc::flt2int_rtn((cosf(angle) + 1.0f) * 511.0f) - 511;
+			uint32_t packed = (static_cast<uint32_t>(cos_value) << 16)
+			                | static_cast<uint32_t>(sin_value);
+			sincos_table[j][i] = std::bit_cast<int32_t>(packed);
 		}
 	}
+}
+
+/* See header for documentation. */
+void prepare_angular_tables()
+{
+	static std::once_flag filled;
+	std::call_once(filled, fill_angular_tables);
 }
 
 /**
  * @brief Compute the angular alignment factors and offsets.
  *
- * @param      weight_count              The number of (decimated) weights.
- * @param      dec_weight_ideal_value    The ideal decimated unquantized weight values.
- * @param      max_angular_steps         The maximum number of steps to be tested.
- * @param[out] offsets                   The output angular offsets array.
+ * @param      weight_count             The number of (decimated) weights.
+ * @param      dec_weight_ideal_value   The ideal decimated unquantized weight values.
+ * @param      max_angular_steps        The maximum number of steps to be tested.
+ * @param[out] offsets                  The output angular offsets array.
  */
 static void compute_angular_offsets(
 	unsigned int weight_count,
@@ -119,17 +126,23 @@ static void compute_angular_offsets(
 
 	for (unsigned int i = 0; i < max_angular_steps; i += ASTCENC_SIMD_WIDTH)
 	{
-		vfloat anglesum_x = vfloat::zero();
-		vfloat anglesum_y = vfloat::zero();
+		vint anglesum = vint::zero();
 
 		for (unsigned int j = 0; j < weight_count; j++)
 		{
+			// Worst case 64 biased sin values sum to 65408, so no carry reaches packed cos
 			int isample = isamplev[j];
-			anglesum_x += loada(cos_table[isample] + i);
-			anglesum_y += loada(sin_table[isample] + i);
+			anglesum += vint::loada(sincos_table[isample] + i);
 		}
 
-		vfloat angle = atan2(anglesum_y, anglesum_x);
+		// Convert to floats, and unbias the sin value
+		vfloat anglesum_x = int_to_float(asr<16>(anglesum));
+		vfloat anglesum_y = int_to_float((anglesum & vint(0xFFFF)) - vint(511 * weight_count));
+		vfloat angle = atan2_bounded(anglesum_y, anglesum_x);
+
+		// Suppress NaNs generated if anglesums are both zero
+		angle = select(vfloat::zero(), angle, angle == angle);
+
 		vfloat ofs = angle * mult;
 		storea(ofs, offsets + i);
 	}
@@ -142,16 +155,16 @@ static void compute_angular_offsets(
  * offset, and then compute the resulting error. The cut errors indicate the error that results from
  * forcing samples that should have had one weight value one step up or down.
  *
- * @param      weight_count              The number of (decimated) weights.
- * @param      dec_weight_ideal_value    The ideal decimated unquantized weight values.
- * @param      max_angular_steps         The maximum number of steps to be tested.
- * @param      max_quant_steps           The maximum quantization level to be tested.
- * @param      offsets                   The angular offsets array.
- * @param[out] lowest_weight             Per angular step, the lowest weight.
- * @param[out] weight_span               Per angular step, the span between lowest and highest weight.
- * @param[out] error                     Per angular step, the error.
- * @param[out] cut_low_weight_error      Per angular step, the low weight cut error.
- * @param[out] cut_high_weight_error     Per angular step, the high weight cut error.
+ * @param      weight_count             The number of (decimated) weights.
+ * @param      dec_weight_ideal_value   The ideal decimated unquantized weight values.
+ * @param      max_angular_steps        The maximum number of steps to be tested.
+ * @param      max_quant_steps          The maximum quantization level to be tested.
+ * @param      offsets                  The angular offsets array.
+ * @param[out] lowest_weight            Per angular step, the lowest weight.
+ * @param[out] weight_span              Per angular step, the span between lowest and highest weight.
+ * @param[out] error                    Per angular step, the error.
+ * @param[out] cut_low_weight_error     Per angular step, the low weight cut error.
+ * @param[out] cut_high_weight_error    Per angular step, the high weight cut error.
  */
 static void compute_lowest_and_highest_weight(
 	unsigned int weight_count,
@@ -170,9 +183,8 @@ static void compute_lowest_and_highest_weight(
 
 	vfloat rcp_stepsize = int_to_float(vint::lane_id()) + vfloat(1.0f);
 
-	// Compute minimum/maximum weights in the weight array. Our remapping
-	// is monotonic, so the min/max rounded weights relate to the min/max
-	// unrounded weights in a straightforward way.
+	// Compute minimum/maximum weights in the weight array. Our remapping is monotonic, so the
+	// min/max rounded weights relate to the min/max unrounded weights in a straightforward way.
 	vfloat min_weight(FLT_MAX);
 	vfloat max_weight(-FLT_MAX);
 
@@ -183,8 +195,10 @@ static void compute_lowest_and_highest_weight(
 		lane_id += vint(ASTCENC_SIMD_WIDTH);
 
 		vfloat weights = loada(dec_weight_ideal_value + i);
-		min_weight = min(min_weight, select(min_weight, weights, active));
-		max_weight = max(max_weight, select(max_weight, weights, active));
+
+		// Mask inputs using FLT_MAX rather than existing min/max to break register dependencies
+		min_weight = min(select(vfloat(FLT_MAX), weights, active), min_weight);
+		max_weight = max(select(vfloat(-FLT_MAX), weights, active), max_weight);
 	}
 
 	min_weight = hmin(min_weight);
@@ -193,33 +207,76 @@ static void compute_lowest_and_highest_weight(
 	// Arrays are ANGULAR_STEPS long, so always safe to run full vectors
 	for (unsigned int sp = 0; sp < max_angular_steps; sp += ASTCENC_SIMD_WIDTH)
 	{
-		vfloat errval = vfloat::zero();
-		vfloat cut_low_weight_err = vfloat::zero();
-		vfloat cut_high_weight_err = vfloat::zero();
+		vfloat errval_even = vfloat::zero();
+		vfloat cut_low_weight_err_even = vfloat::zero();
+		vfloat cut_high_weight_err_even = vfloat::zero();
+
+		vfloat errval_odd = vfloat::zero();
+		vfloat cut_low_weight_err_odd = vfloat::zero();
+		vfloat cut_high_weight_err_odd = vfloat::zero();
+
 		vfloat offset = loada(offsets + sp);
 
-		// We know the min and max weight values, so we can figure out
-		// the corresponding indices before we enter the loop.
+		// Compute the minimum and maximum weight indices before the texel loop
 		vfloat minidx = round(min_weight * rcp_stepsize - offset);
 		vfloat maxidx = round(max_weight * rcp_stepsize - offset);
 
-		for (unsigned int j = 0; j < weight_count; j++)
+		// Interleave even and odd weight computation to shorten the three accumulation chains
+		unsigned int j;
+		for (j = 0; (j + 1) < weight_count; j += 2)
 		{
 			vfloat sval = load1(dec_weight_ideal_value + j) * rcp_stepsize - offset;
 			vfloat svalrte = round(sval);
 			vfloat diff = sval - svalrte;
-			errval += diff * diff;
+			errval_even += diff * diff;
 
 			// Accumulate errors for minimum index
 			vmask mask = svalrte == minidx;
-			vfloat accum = cut_low_weight_err + vfloat(1.0f) - vfloat(2.0f) * diff;
-			cut_low_weight_err = select(cut_low_weight_err, accum, mask);
+			vfloat accum = vfloat(0.5f) - diff;
+			cut_low_weight_err_even += select(vfloat::zero(), accum, mask);
 
 			// Accumulate errors for maximum index
 			mask = svalrte == maxidx;
-			accum = cut_high_weight_err + vfloat(1.0f) + vfloat(2.0f) * diff;
-			cut_high_weight_err = select(cut_high_weight_err, accum, mask);
+			accum = vfloat(0.5f) + diff;
+			cut_high_weight_err_even += select(vfloat::zero(), accum, mask);
+
+			sval = load1(dec_weight_ideal_value + j + 1) * rcp_stepsize - offset;
+			svalrte = round(sval);
+			diff = sval - svalrte;
+			errval_odd += diff * diff;
+
+			mask = svalrte == minidx;
+			accum = vfloat(0.5f) - diff;
+			cut_low_weight_err_odd += select(vfloat::zero(), accum, mask);
+
+			mask = svalrte == maxidx;
+			accum = vfloat(0.5f) + diff;
+			cut_high_weight_err_odd += select(vfloat::zero(), accum, mask);
 		}
+
+		if (j < weight_count)
+		{
+			vfloat sval = load1(dec_weight_ideal_value + j) * rcp_stepsize - offset;
+			vfloat svalrte = round(sval);
+			vfloat diff = sval - svalrte;
+			errval_even += diff * diff;
+
+			vmask mask = svalrte == minidx;
+			vfloat accum = vfloat(0.5f) - diff;
+			cut_low_weight_err_even += select(vfloat::zero(), accum, mask);
+
+			mask = svalrte == maxidx;
+			accum = vfloat(0.5f) + diff;
+			cut_high_weight_err_even += select(vfloat::zero(), accum, mask);
+		}
+
+		vfloat errval = errval_even + errval_odd;
+		vfloat cut_low_weight_err = cut_low_weight_err_even + cut_low_weight_err_odd;
+		vfloat cut_high_weight_err = cut_high_weight_err_even + cut_high_weight_err_odd;
+
+		// Rescale errors to full range
+		cut_low_weight_err = cut_low_weight_err * vfloat(2.0f);
+		cut_high_weight_err = cut_high_weight_err * vfloat(2.0f);
 
 		// Write out min weight and weight span; clamp span to a usable range
 		vint span = float_to_int(maxidx - minidx + vfloat(1));
@@ -229,7 +286,7 @@ static void compute_lowest_and_highest_weight(
 		storea(span, weight_span + sp);
 
 		// The cut_(lowest/highest)_weight_error indicate the error that results from  forcing
-		// samples that should have had the weight value one step (up/down).
+		// samples that should have had the weight value one step (up/down)
 		vfloat ssize = 1.0f / rcp_stepsize;
 		vfloat errscale = ssize * ssize;
 		storea(errval * errscale, error + sp);
@@ -243,11 +300,11 @@ static void compute_lowest_and_highest_weight(
 /**
  * @brief The main function for the angular algorithm.
  *
- * @param      weight_count              The number of (decimated) weights.
- * @param      dec_weight_ideal_value    The ideal decimated unquantized weight values.
- * @param      max_quant_level           The maximum quantization level to be tested.
- * @param[out] low_value                 Per angular step, the lowest weight value.
- * @param[out] high_value                Per angular step, the highest weight value.
+ * @param      weight_count             The number of (decimated) weights.
+ * @param      dec_weight_ideal_value   The ideal decimated unquantized weight values.
+ * @param      max_quant_level          The maximum quantization level to be tested.
+ * @param[out] low_value                Per angular step, the lowest weight value.
+ * @param[out] high_value               Per angular step, the highest weight value.
  */
 static void compute_angular_endpoints_for_quant_levels(
 	unsigned int weight_count,
@@ -275,9 +332,13 @@ static void compute_angular_endpoints_for_quant_levels(
 	                                  angular_offsets, lowest_weight, weight_span, error,
 	                                  cut_low_weight_error, cut_high_weight_error);
 
-	// For each quantization level, find the best error terms. Use packed vectors so data-dependent
-	// branches can become selects. This involves some integer to float casts, but the values are
-	// small enough so they never round the wrong way.
+	// Each angular step describes a candidate grid with an inclusive span of N weights. A grid can
+	// be made smaller by discarding the lowest weight, the highest weight, or both. This gives
+	// three candidates using N, N-1, and N-2 quantized weights, respectively. Record the best
+	// candidate found for every resulting weight count.
+	//
+	// Use packed vectors so data-dependent branches can become selects. This involves some integer
+	// to float casts, but the values are small enough so they never round the wrong way.
 	vfloat4 best_results[36];
 
 	// Initialize the array to some safe defaults
@@ -285,11 +346,12 @@ static void compute_angular_endpoints_for_quant_levels(
 	for (unsigned int i = 0; i < (max_quant_steps + 4); i++)
 	{
 		// Lane<0> = Best error
-		// Lane<1> = Best scale; -1 indicates no solution found
-		// Lane<2> = Cut low weight
+		// Lane<1> = Best angular step; -1 indicates no solution found
+		// Lane<2> = 1 if the lowest weight is discarded, 0 otherwise
 		best_results[i] = vfloat4(ERROR_CALC_DEFAULT, -1.0f, 0.0f, 0.0f);
 	}
 
+	// Test each angular step against all three usable weight spans
 	promise(max_angular_steps > 0);
 	for (unsigned int i = 0; i < max_angular_steps; i++)
 	{
@@ -301,46 +363,42 @@ static void compute_angular_endpoints_for_quant_levels(
 		float error_cut_high = error[i] + cut_high_weight_error[i];
 		float error_cut_low_high = error[i] + cut_low_weight_error[i] + cut_high_weight_error[i];
 
-		// Check best error against record N
+		// Keep both end weights, giving an N-weight result
 		vfloat4 best_result = best_results[idx_span];
 		vfloat4 new_result = vfloat4(error[i], i_flt, 0.0f, 0.0f);
 		vmask4 mask = vfloat4(best_result.lane<0>()) > vfloat4(error[i]);
 		best_results[idx_span] = select(best_result, new_result, mask);
 
-		// Check best error against record N-1 with either cut low or cut high
+		// Discard one end weight, giving an N-1 weight result. Pick the cheaper end to discard.
 		best_result = best_results[idx_span - 1];
 
-		new_result = vfloat4(error_cut_low, i_flt, 1.0f, 0.0f);
-		mask = vfloat4(best_result.lane<0>()) > vfloat4(error_cut_low);
-		best_result = select(best_result, new_result, mask);
 
-		new_result = vfloat4(error_cut_high, i_flt, 0.0f, 0.0f);
-		mask = vfloat4(best_result.lane<0>()) > vfloat4(error_cut_high);
+		// Preserve the existing cut-low preference when the errors are equal
+		float error_cut = astc::min(error_cut_low, error_cut_high);
+		float cut_low_flt = static_cast<float>(error_cut == error_cut_low);
+
+		new_result = vfloat4(error_cut, i_flt, cut_low_flt, 0.0f);
+		mask = vfloat4(best_result.lane<0>()) > vfloat4(error_cut);
 		best_results[idx_span - 1] = select(best_result, new_result, mask);
 
-		// Check best error against record N-2 with both cut low and high
+		// Discard both end weights, giving an N-2 weight result
 		best_result = best_results[idx_span - 2];
 		new_result = vfloat4(error_cut_low_high, i_flt, 1.0f, 0.0f);
 		mask = vfloat4(best_result.lane<0>()) > vfloat4(error_cut_low_high);
 		best_results[idx_span - 2] = select(best_result, new_result, mask);
 	}
 
+	// Convert the best candidate for each quantization level back into unquantized endpoints
 	for (unsigned int i = 0; i <= max_quant_level; i++)
 	{
 		unsigned int q = steps_for_quant_level[i];
 		int bsi = static_cast<int>(best_results[q].lane<1>());
 
-		// Did we find anything?
-#if defined(ASTCENC_DIAGNOSTICS)
-		if ((bsi < 0) && print_once)
-		{
-			print_once = false;
-			printf("INFO: Unable to find full encoding within search error limit.\n\n");
-		}
-#endif
-
+		// Not every quant level will product a candidata, so clamp any missing candidate
+		// sentinel to step zero as a safe fallback.
 		bsi = astc::max(0, bsi);
 
+		// If the low weight was discarded then the usable range starts one weight higher
 		float lwi = lowest_weight[bsi] + best_results[q].lane<2>();
 		float hwi = lwi + static_cast<float>(q) - 1.0f;
 
@@ -364,13 +422,16 @@ void compute_angular_endpoints_1plane(
 	float (&low_values)[WEIGHTS_MAX_DECIMATION_MODES][TUNE_MAX_ANGULAR_QUANT + 1] = tmpbuf.weight_low_values1;
 	float (&high_values)[WEIGHTS_MAX_DECIMATION_MODES][TUNE_MAX_ANGULAR_QUANT + 1] = tmpbuf.weight_high_values1;
 
+	// Modes above the angular cutoff use fixed bounds and do not need a search
+	unsigned int max_angular_quant = astc::min(max_weight_quant, TUNE_MAX_ANGULAR_QUANT);
+
 	unsigned int max_decimation_modes = only_always ? bsd.decimation_mode_count_always
 	                                                : bsd.decimation_mode_count_selected;
 	promise(max_decimation_modes > 0);
 	for (unsigned int i = 0; i < max_decimation_modes; i++)
 	{
 		const decimation_mode& dm = bsd.decimation_modes[i];
-		if (!dm.is_ref_1plane(static_cast<quant_method>(max_weight_quant)))
+		if (!dm.is_ref_1plane(static_cast<quant_method>(max_angular_quant)))
 		{
 			continue;
 		}
@@ -435,11 +496,14 @@ void compute_angular_endpoints_2planes(
 	float (&low_values2)[WEIGHTS_MAX_DECIMATION_MODES][TUNE_MAX_ANGULAR_QUANT + 1] = tmpbuf.weight_low_values2;
 	float (&high_values2)[WEIGHTS_MAX_DECIMATION_MODES][TUNE_MAX_ANGULAR_QUANT + 1] = tmpbuf.weight_high_values2;
 
+	// Modes above the angular cutoff use fixed bounds and do not need a search
+	unsigned int max_angular_quant = astc::min(max_weight_quant, TUNE_MAX_ANGULAR_QUANT);
+
 	promise(bsd.decimation_mode_count_selected > 0);
 	for (unsigned int i = 0; i < bsd.decimation_mode_count_selected; i++)
 	{
 		const decimation_mode& dm = bsd.decimation_modes[i];
-		if (!dm.is_ref_2plane(static_cast<quant_method>(max_weight_quant)))
+		if (!dm.is_ref_2plane(static_cast<quant_method>(max_angular_quant)))
 		{
 			continue;
 		}

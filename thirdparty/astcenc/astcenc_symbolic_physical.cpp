@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // ----------------------------------------------------------------------------
-// Copyright 2011-2023 Arm Limited
+// Copyright 2011-2026 Arm Limited
 //
 // Licensed under the Apache License, Version 2.0 (the "License"); you may not
 // use this file except in compliance with the License. You may obtain a copy
@@ -45,9 +45,9 @@ static inline int bitrev8(int p)
  * The stored value is at most 8 bits, but can be stored at an offset of between 0 and 7 bits so may
  * span two separate bytes in memory.
  *
- * @param         bitcount    The number of bits to read.
- * @param         bitoffset   The bit offset to read from, between 0 and 7.
- * @param[in,out] ptr         The data pointer to read from.
+ * @param bitcount    The number of bits to read.
+ * @param bitoffset   The bit offset to read from, between 0 and 7.
+ * @param ptr         The data pointer to read from.
  *
  * @return The read value.
  */
@@ -146,8 +146,7 @@ void symbolic_to_physical(
 
 	unsigned int partition_count = scb.partition_count;
 
-	// Compress the weights.
-	// They are encoded as an ordinary integer-sequence, then bit-reversed
+	// Compress the weights into to a bitreversed ISE stream
 	uint8_t weightbuf[16] { 0 };
 
 	const auto& bm = bsd.get_block_mode(scb.block_mode);
@@ -320,7 +319,7 @@ void physical_to_symbolic(
 		}
 
 		// Additionally, check that the void-extent
-		if (bsd.zdim == 1)
+		if (bsd.is_2d())
 		{
 			// 2D void-extent
 			int rsvbits = read_bits(2, 10, pcb);
@@ -475,6 +474,16 @@ void physical_to_symbolic(
 			}
 		}
 		scb.partition_index = static_cast<uint16_t>(read_bits(10, 13, pcb));
+
+		// Reject blocks selecting a partitioning that is not present in this block size descriptor.
+		// A SELF_DECOMPRESS_ONLY context drops the partitionings its compressor never emits, so a
+		// texture compressed with a different context can reference an inactive entry. This is an
+		// API contract break from the application, and should not happen in valid usage.
+		if (bsd.partitioning_packed_index[partition_count - 2][scb.partition_index] == BLOCK_BAD_PARTITIONING)
+		{
+			scb.block_type = SYM_BTYPE_ERROR;
+			return;
+		}
 	}
 
 	for (int i = 0; i < partition_count; i++)
@@ -535,7 +544,7 @@ void physical_to_symbolic(
 		valuecount_to_decode += vals;
 	}
 
-	// Fetch component for second-plane in the case of dual plane of weights.
+	// Fetch component for second-plane in the case of dual plane of weights
 	scb.plane2_component = -1;
 	if (is_dual_plane)
 	{

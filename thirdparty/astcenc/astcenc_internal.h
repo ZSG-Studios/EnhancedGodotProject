@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // ----------------------------------------------------------------------------
-// Copyright 2011-2024 Arm Limited
+// Copyright 2011-2026 Arm Limited
 //
 // Licensed under the Apache License, Version 2.0 (the "License"); you may not
 // use this file except in compliance with the License. You may obtain a copy
@@ -19,17 +19,18 @@
  * @brief Functions and data declarations.
  */
 
-#ifndef ASTCENC_INTERNAL_INCLUDED
+#if !defined(ASTCENC_INTERNAL_INCLUDED)
 #define ASTCENC_INTERNAL_INCLUDED
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
-#if defined(ASTCENC_DIAGNOSTICS)
-	#include <cstdio>
-#endif
 #include <cstdlib>
 #include <limits>
+#include <memory>
+#include <type_traits>
+#include <new>
 
 #include "astcenc.h"
 #include "astcenc_mathlib.h"
@@ -54,7 +55,7 @@
 		#else
 			#define promise(cond)
 		#endif
-	#else // Assume GCC
+	#else  // Assume GCC
 		#define promise(cond) if (!(cond)) { __builtin_unreachable(); }
 	#endif
 #else
@@ -65,7 +66,12 @@
   Constants
 ============================================================================ */
 #if !defined(ASTCENC_BLOCK_MAX_TEXELS)
-	#define ASTCENC_BLOCK_MAX_TEXELS 216 // A 3D 6x6x6 block
+	// 6x6x6 = 216 live texels. SIMD_WIDTH 16 needs a multiple of 16, so pad to 224.
+	#if ASTCENC_AVX >= 3
+		#define ASTCENC_BLOCK_MAX_TEXELS 224
+	#else
+		#define ASTCENC_BLOCK_MAX_TEXELS 216
+	#endif
 #endif
 
 /** @brief The maximum number of texels a block can support (6x6x6 block). */
@@ -77,7 +83,7 @@ static constexpr unsigned int BLOCK_MAX_COMPONENTS { 4 };
 /** @brief The maximum number of partitions a block can support. */
 static constexpr unsigned int BLOCK_MAX_PARTITIONS { 4 };
 
-/** @brief The number of partitionings, per partition count, suported by the ASTC format. */
+/** @brief The number of partitionings, per partition count, supported by the ASTC format. */
 static constexpr unsigned int BLOCK_MAX_PARTITIONINGS { 1024 };
 
 /** @brief The maximum number of texels used during partition selection for texel clustering. */
@@ -85,6 +91,22 @@ static constexpr uint8_t BLOCK_MAX_KMEANS_TEXELS { 64 };
 
 /** @brief The maximum number of weights a block can support. */
 static constexpr unsigned int BLOCK_MAX_WEIGHTS { 64 };
+
+/**
+ * @brief The maximum number of contributions of weights to texels stored in a decimation_info.
+ *
+ * This is an overestimate because we reserve the worst-case number of texels referenced
+ * by any weight for all weights.
+ *
+ * The maximum actually used for 2D blocks occurs for 12x12 blocks with a 3x3 weight grid,
+ * with 900 contributions total.
+ *
+ * For 3D blocks, the maximum occurs for 6x6x6 blocks with a 3x3x3 weight grid, which has
+ * 1242 contributions.
+ *
+ * Add some extra space for SIMD padding.
+ */
+static constexpr unsigned int BLOCK_MAX_TEXEL_CONTRIBUTIONS { 1242 + ASTCENC_SIMD_WIDTH - 1 };
 
 /** @brief The maximum number of weights a block can support per plane in 2 plane mode. */
 static constexpr unsigned int BLOCK_MAX_WEIGHTS_2PLANE { BLOCK_MAX_WEIGHTS / 2 };
@@ -119,6 +141,9 @@ static constexpr unsigned int WEIGHTS_MAX_DECIMATION_MODES { 87 };
 /** @brief The high default error used to initialize error trackers. */
 static constexpr float ERROR_CALC_DEFAULT { 1e30f };
 
+/** @brief The maximum alpha-scale kernel radius. */
+static constexpr unsigned int ALPHASCALE_MAX_RADIUS { 64 };
+
 /**
  * @brief The minimum tuning setting threshold for the one partition fast path.
  */
@@ -130,6 +155,9 @@ static constexpr float TUNE_MIN_SEARCH_MODE0 { 0.85f };
  * This can be dynamically reduced by the compression quality preset.
  */
 static constexpr unsigned int TUNE_MAX_TRIAL_CANDIDATES { 8 };
+
+/** @brief Maximum number of scored symbolic encodings retained per block. */
+static constexpr unsigned int TUNE_MAX_SCB_CANDIDATES { 8 };
 
 /**
  * @brief The maximum number of candidate partitionings tested for each encoding mode.
@@ -156,8 +184,13 @@ static constexpr unsigned int TUNE_MAX_ANGULAR_QUANT { 7 }; /* QUANT_12 */
 static_assert((BLOCK_MAX_TEXELS % ASTCENC_SIMD_WIDTH) == 0,
               "BLOCK_MAX_TEXELS must be multiple of ASTCENC_SIMD_WIDTH");
 
+#if ASTCENC_AVX >= 3
+static_assert(BLOCK_MAX_TEXELS <= 224,
+              "BLOCK_MAX_TEXELS must not be greater than 224");
+#else
 static_assert(BLOCK_MAX_TEXELS <= 216,
               "BLOCK_MAX_TEXELS must not be greater than 216");
+#endif
 
 static_assert((BLOCK_MAX_WEIGHTS % ASTCENC_SIMD_WIDTH) == 0,
               "BLOCK_MAX_WEIGHTS must be multiple of ASTCENC_SIMD_WIDTH");
@@ -232,8 +265,9 @@ enum quant_method
  *
  * @return   The number of levels used by @c method.
  */
-static inline unsigned int get_quant_level(quant_method method)
-{
+static constexpr unsigned int get_quant_level(
+	quant_method method
+) {
 	switch (method)
 	{
 	case QUANT_2:   return   2;
@@ -276,20 +310,20 @@ struct partition_metrics
 };
 
 /**
- * @brief Computed lines for a a three component analysis.
+ * @brief Computed lines for a three component analysis.
  */
 struct partition_lines3
 {
 	/** @brief Line for uncorrelated chroma. */
 	line3 uncor_line;
 
-	/** @brief Line for correlated chroma, passing though the origin. */
+	/** @brief Line for correlated chroma, passing through the origin. */
 	line3 samec_line;
 
 	/** @brief Post-processed line for uncorrelated chroma. */
 	processed_line3 uncor_pline;
 
-	/** @brief Post-processed line for correlated chroma, passing though the origin. */
+	/** @brief Post-processed line for correlated chroma, passing through the origin. */
 	processed_line3 samec_pline;
 
 	/**
@@ -328,7 +362,12 @@ struct partition_info
 	/** @brief The partition of each texel in the block. */
 	ASTCENC_ALIGNAS uint8_t partition_of_texel[BLOCK_MAX_TEXELS];
 
-	/** @brief The list of texels in each partition. */
+	/**
+	 * @brief The list of texels in each partition.
+	 *
+	 * SIMD padded by duplicating the final texel to a rounded-up full block size because of how
+	 * we batch multiple candidates together.
+	 */
 	ASTCENC_ALIGNAS uint8_t texels_of_partition[BLOCK_MAX_PARTITIONS][BLOCK_MAX_TEXELS];
 };
 
@@ -336,7 +375,7 @@ struct partition_info
  * @brief The weight grid information for a single decimation pattern.
  *
  * ASTC can store one weight per texel, but is also capable of storing lower resolution weight grids
- * that are interpolated during decompression to assign a with to a texel. Storing fewer weights
+ * that are interpolated during decompression to assign a weight to a texel. Storing fewer weights
  * can free up a substantial amount of bits that we can then spend on more useful things, such as
  * more accurate endpoints and weights, or additional partitions.
  *
@@ -363,50 +402,43 @@ struct decimation_info
 	/** @brief The number of stored weights in the Z dimension. */
 	uint8_t weight_z;
 
-	/**
-	 * @brief The number of weights that contribute to each texel.
-	 * Value is between 1 and 4.
-	 */
-	ASTCENC_ALIGNAS uint8_t texel_weight_count[BLOCK_MAX_TEXELS];
+#if !defined(ASTCENC_DECOMPRESS_ONLY)
+	/** @brief Max of the number of texels that each stored weight contributes to over groups of size ASTCENC_SIMD_WIDTH. */
+	uint8_t max_weight_texel_count_simd[(BLOCK_MAX_WEIGHTS + ASTCENC_SIMD_WIDTH - 1) / ASTCENC_SIMD_WIDTH];
 
 	/**
-	 * @brief The weight index of the N weights that are interpolated for each texel.
-	 * Stored transposed to improve vectorization.
+	 * @brief Sum of integer interpolation coefficients for each weight.
 	 */
-	ASTCENC_ALIGNAS uint8_t texel_weights_tr[4][BLOCK_MAX_TEXELS];
+	ASTCENC_ALIGNAS float weight_contrib_sums[BLOCK_MAX_WEIGHTS];
 
 	/**
-	 * @brief The bilinear contribution of the N weights that are interpolated for each texel.
-	 * Value is between 0 and 16, stored transposed to improve vectorization.
+	 * @brief Sum of squared integer interpolation coefficients for each weight.
 	 */
-	ASTCENC_ALIGNAS uint8_t texel_weight_contribs_int_tr[4][BLOCK_MAX_TEXELS];
-
-	/**
-	 * @brief The bilinear contribution of the N weights that are interpolated for each texel.
-	 * Value is between 0 and 1, stored transposed to improve vectorization.
-	 */
-	ASTCENC_ALIGNAS float texel_weight_contribs_float_tr[4][BLOCK_MAX_TEXELS];
-
-	/** @brief The number of texels that each stored weight contributes to. */
-	ASTCENC_ALIGNAS uint8_t weight_texel_count[BLOCK_MAX_WEIGHTS];
+	ASTCENC_ALIGNAS float weight_contrib_squared_sums[BLOCK_MAX_WEIGHTS];
 
 	/**
 	 * @brief The list of texels that use a specific weight index.
 	 * Stored transposed to improve vectorization.
+	 * Indices for a texel start at texel_index * weight_count.
 	 */
-	ASTCENC_ALIGNAS uint8_t weight_texels_tr[BLOCK_MAX_TEXELS][BLOCK_MAX_WEIGHTS];
+	ASTCENC_ALIGNAS uint8_t weight_texels_tr[BLOCK_MAX_TEXEL_CONTRIBUTIONS];
 
 	/**
 	 * @brief The bilinear contribution to the N texels that use each weight.
-	 * Value is between 0 and 1, stored transposed to improve vectorization.
+	 * Integer values are between 0 and 16, stored transposed to improve vectorization.
+	 * Weights for a texel start at texel_index * weight_count.
 	 */
-	ASTCENC_ALIGNAS float weights_texel_contribs_tr[BLOCK_MAX_TEXELS][BLOCK_MAX_WEIGHTS];
+	ASTCENC_ALIGNAS uint8_t weights_texel_contribs_tr[BLOCK_MAX_TEXEL_CONTRIBUTIONS];
+#endif
+
+	/** @brief The weight index of the up to 4 weights that are interpolated for each texel. */
+	ASTCENC_ALIGNAS uint8_t texel_weights[BLOCK_MAX_TEXELS * 4];
 
 	/**
-	 * @brief The bilinear contribution to the Nth texel that uses each weight.
-	 * Value is between 0 and 1, stored transposed to improve vectorization.
+	 * @brief Bilinear contribution of the up to 4 weights that are interpolated for each texel.
+	 * Values are between 0 and 16 inclusive.
 	 */
-	float texel_contrib_for_weight[BLOCK_MAX_TEXELS][BLOCK_MAX_WEIGHTS];
+	ASTCENC_ALIGNAS uint8_t texel_weight_contribs_int[BLOCK_MAX_TEXELS * 4];
 };
 
 /**
@@ -479,6 +511,8 @@ struct decimation_mode
 	 * @brief Test if this mode is active below a given 1 plane weight quant (inclusive).
 	 *
 	 * @param max_weight_quant   The max quant method to test.
+	 *
+	 * @return @c true if the single-plane mode is active at or below @c max_weight_quant.
 	 */
 	bool is_ref_1plane(quant_method max_weight_quant) const
 	{
@@ -500,6 +534,8 @@ struct decimation_mode
 	 * @brief Test if this mode is active below a given 2 plane weight quant (inclusive).
 	 *
 	 * @param max_weight_quant   The max quant method to test.
+	 *
+	 * @return @c true if the dual-plane mode is active at or below @c max_weight_quant.
 	 */
 	bool is_ref_2plane(quant_method max_weight_quant) const
 	{
@@ -507,6 +543,77 @@ struct decimation_mode
 		return (refprec_2planes & mask) != 0;
 	}
 };
+
+/**
+ * @brief Allocate an aligned memory buffer.
+ *
+ * Allocated memory must be freed by aligned_free.
+ *
+ * @tparam T       The buffer element type.
+ *
+ * @param size    The desired buffer size, in bytes.
+ * @param align   The desired buffer alignment; must be 2^N, may be increased
+ *                by the implementation to a minimum allowable alignment.
+ *
+ * @return The memory buffer pointer or @c nullptr on allocation failure.
+ */
+template<typename T>
+T* aligned_malloc(size_t size, size_t align)
+{
+	// Don't allow this to under-align a type
+	size_t min_align = astc::max(alignof(T), sizeof(void*));
+	size_t real_align = astc::max(min_align, align);
+
+	void* ptr = ::operator new(size, std::align_val_t{real_align}, std::nothrow);
+	return static_cast<T*>(ptr);
+}
+
+/**
+ * @brief Free an aligned memory buffer.
+ *
+ * @tparam T   The buffer element type.
+ *
+ * @param ptr     The buffer to free.
+ * @param align   The alignment used when allocating the buffer.
+ */
+template<typename T>
+void aligned_free(T* ptr, size_t align)
+{
+	// Don't allow this to under-align a type
+	size_t min_align = astc::max(alignof(T), sizeof(void*));
+	size_t real_align = astc::max(min_align, align);
+
+	::operator delete(const_cast<typename std::remove_const<T>::type *>(ptr), std::align_val_t{real_align});
+}
+
+/**
+ * @brief Delete an aligned array of trivially destructible elements.
+ *
+ * @tparam T   The array element type.
+ */
+template<typename T>
+struct aligned_deleter
+{
+	/**
+	 * @brief Free the array using its SIMD alignment.
+	 *
+	 * @param ptr   The array to free.
+	 */
+	void operator()(T* ptr) const
+	{
+		static_assert(std::is_trivially_destructible<T>::value,
+		              "Aligned arrays must be trivially destructible");
+		aligned_free(ptr, ASTCENC_VECALIGN);
+	}
+};
+
+/**
+ * @brief Own an array allocated with SIMD alignment.
+ *
+ * @tparam T   The array element type.
+ */
+template<typename T>
+using aligned_unique_ptr = std::unique_ptr<T[], aligned_deleter<T>>;
 
 /**
  * @brief Data tables for a single block size.
@@ -527,16 +634,36 @@ struct decimation_mode
  * efficiently the @c block_mode_packed_index array stores the mapping between physical ID and the
  * actual remapped array index.
  */
-struct block_size_descriptor
+class block_size_descriptor
 {
+public:
+	/**
+	 * @brief Allocate SIMD-aligned descriptor storage without throwing.
+	 *
+	 * @param size   The allocation size in bytes.
+	 *
+	 * @return The storage pointer, or @c nullptr on allocation failure.
+	 */
+	void* operator new(size_t size) noexcept;
+
+	/**
+	 * @brief Free SIMD-aligned descriptor storage.
+	 *
+	 * @param ptr   The storage to free.
+	 */
+	void operator delete(void* ptr) noexcept;
+
+	/** @brief Release the owned decimation and partition tables. */
+	~block_size_descriptor() = default;
+
 	/** @brief The block X dimension, in texels. */
-	uint8_t xdim;
+	uint8_t dim_x;
 
 	/** @brief The block Y dimension, in texels. */
-	uint8_t ydim;
+	uint8_t dim_y;
 
 	/** @brief The block Z dimension, in texels. */
-	uint8_t zdim;
+	uint8_t dim_z;
 
 	/** @brief The block total texel count. */
 	uint8_t texel_count;
@@ -580,7 +707,7 @@ struct block_size_descriptor
 	decimation_mode decimation_modes[WEIGHTS_MAX_DECIMATION_MODES];
 
 	/** @brief The active decimation tables, stored in low indices. */
-	ASTCENC_ALIGNAS decimation_info decimation_tables[WEIGHTS_MAX_DECIMATION_MODES];
+	aligned_unique_ptr<decimation_info> decimation_tables;
 
 	/** @brief The packed block mode array index, or @c BLOCK_BAD_BLOCK_MODE if not active. */
 	uint16_t block_mode_packed_index[WEIGHTS_MAX_BLOCK_MODES];
@@ -588,8 +715,11 @@ struct block_size_descriptor
 	/** @brief The active block modes, stored in low indices. */
 	block_mode block_modes[WEIGHTS_MAX_BLOCK_MODES];
 
-	/** @brief The active partition tables, stored in low indices per-count. */
-	partition_info partitionings[(3 * BLOCK_MAX_PARTITIONINGS) + 1];
+	/** @brief The active partition tables, stored contiguously in partition-count order. */
+	aligned_unique_ptr<partition_info> partitionings;
+
+	/** @brief The offset of each partition table, indexed by partition count minus one. */
+	unsigned int partitioning_offset[BLOCK_MAX_PARTITIONS];
 
 	/**
 	 * @brief The packed partition table array index, or @c BLOCK_BAD_PARTITIONING if not active.
@@ -598,15 +728,25 @@ struct block_size_descriptor
 	 */
 	uint16_t partitioning_packed_index[3][BLOCK_MAX_PARTITIONINGS];
 
+#if !defined(ASTCENC_DECOMPRESS_ONLY)
+	/**
+	 * @brief The packed partition search indices in seed order.
+	 *
+	 * Indexed by partition_count - 2 and the original seed-order packed index. Preserves mismatch
+	 * tie breaks after useful partitionings are reordered by their partition texel counts.
+	 */
+	uint16_t partitioning_search_indices[3][BLOCK_MAX_PARTITIONINGS];
+
 	/** @brief The active texels for k-means partition selection. */
 	uint8_t kmeans_texels[BLOCK_MAX_KMEANS_TEXELS];
 
 	/**
-	 * @brief The canonical 2-partition coverage pattern used during block partition search.
+	 * @brief The first partition's coverage mask used during 2-partition search.
 	 *
+	 * The second partition is the complement within the sampled texels.
 	 * Indexed by remapped index, not physical index.
 	 */
-	uint64_t coverage_bitmaps_2[BLOCK_MAX_PARTITIONINGS][2];
+	uint64_t coverage_bitmaps_2[BLOCK_MAX_PARTITIONINGS];
 
 	/**
 	 * @brief The canonical 3-partition coverage pattern used during block partition search.
@@ -621,6 +761,22 @@ struct block_size_descriptor
 	 * Indexed by remapped index, not physical index.
 	 */
 	uint64_t coverage_bitmaps_4[BLOCK_MAX_PARTITIONINGS][4];
+#endif
+
+#if !defined(ASTCENC_DECOMPRESS_ONLY)
+	/** @brief The weight bits for each block mode, used for LZ-RDO encoding. */
+	uint8_t weight_bits_for_mode[WEIGHTS_MAX_BLOCK_MODES];
+#endif
+
+	/**
+	 * @brief Test whether the block has a single Z slice.
+	 *
+	 * @return @c true if the block is two-dimensional.
+	 */
+	bool is_2d() const
+	{
+		return dim_z == 1;
+	}
 
 	/**
 	 * @brief Get the block mode structure for index @c block_mode.
@@ -677,16 +833,11 @@ struct block_size_descriptor
 	 *
 	 * @param partition_count   The number of partitions we want the table for.
 	 *
-	 * @return The pointer to the table of 1024 entries (for 2/3/4 parts) or 1 entry (for 1 part).
+	 * @return The active partition table, with length given by @c partitioning_count_all.
 	 */
 	const partition_info* get_partition_table(unsigned int partition_count) const
 	{
-		if (partition_count == 1)
-		{
-			partition_count = 5;
-		}
-		unsigned int index = (partition_count - 2) * BLOCK_MAX_PARTITIONINGS;
-		return this->partitionings + index;
+		return this->partitionings.get() + this->partitioning_offset[partition_count - 1];
 	}
 
 	/**
@@ -708,21 +859,6 @@ struct block_size_descriptor
 		assert(packed_index != BLOCK_BAD_PARTITIONING && packed_index < this->partitioning_count_all[partition_count - 1]);
 		auto& result = get_partition_table(partition_count)[packed_index];
 		assert(index == result.partition_index);
-		return result;
-	}
-
-	/**
-	 * @brief Get the partition info structure for a given partition count and seed.
-	 *
-	 * @param partition_count   The number of partitions we want the info for.
-	 * @param packed_index      The raw array offset.
-	 *
-	 * @return The partition info structure.
-	 */
-	const partition_info& get_raw_partition_info(unsigned int partition_count, unsigned int packed_index) const
-	{
-		assert(packed_index != BLOCK_BAD_PARTITIONING && packed_index < this->partitioning_count_all[partition_count - 1]);
-		auto& result = get_partition_table(partition_count)[packed_index];
 		return result;
 	}
 };
@@ -755,6 +891,9 @@ struct image_block
 	/** @brief The input (compress) or output (decompress) data for the alpha color component. */
 	ASTCENC_ALIGNAS float data_a[BLOCK_MAX_TEXELS + ASTCENC_SIMD_WIDTH - 1];
 
+	/** @brief Packed texels, same content as the per-channel data_rgba arrays, different layout. */
+	vfloat4 data_rgba[BLOCK_MAX_TEXELS];
+
 	/** @brief The number of texels in the block. */
 	uint8_t texel_count;
 
@@ -773,8 +912,46 @@ struct image_block
 	/** @brief The relative error significance of the color channels. */
 	vfloat4 channel_weight;
 
-	/** @brief Is this grayscale block where R == G == B for all texels? */
-	bool grayscale;
+	/**
+	 * @brief Requested active channels.
+	 *
+	 * Used to specialize LDR refits based on zero-weight channels. All channels are
+	 * marked active for HDR compression.
+	 */
+	unsigned int active_channel_mask { 0xF };
+
+	/** @brief Do R, G, and B match in every texel? */
+	bool is_grayscale_block;
+
+	/**
+	 * @brief Test whether the block's RGB channels match in every texel.
+	 *
+	 * @return @c true if the block is grayscale.
+	 */
+	bool is_grayscale() const
+	{
+		return is_grayscale_block;
+	}
+
+	/**
+	 * @brief Test whether every channel uses unit error weight.
+	 *
+	 * @return @c true if all four channel weights are 1.0.
+	 */
+	bool is_unit_weight() const
+	{
+		return all(channel_weight == vfloat4(1.0f));
+	}
+
+	/**
+	 * @brief Test if this block supports the L+A specialization.
+	 *
+	 * @return @c true for grayscale RGB data with only R and A requested active.
+	 */
+	bool is_la_block() const
+	{
+		return active_channel_mask == 0x9 && is_grayscale();
+	}
 
 	/** @brief Is the eventual decode using decode_unorm8 rounding? */
 	bool decode_unorm8;
@@ -785,15 +962,6 @@ struct image_block
 	/** @brief Set to 1 if a texel is using HDR alpha endpoints (decompression only). */
 	uint8_t alpha_lns[BLOCK_MAX_TEXELS];
 
-	/** @brief The X position of this block in the input or output image. */
-	unsigned int xpos;
-
-	/** @brief The Y position of this block in the input or output image. */
-	unsigned int ypos;
-
-	/** @brief The Z position of this block in the input or output image. */
-	unsigned int zpos;
-
 	/**
 	 * @brief Get an RGBA texel value from the data.
 	 *
@@ -801,12 +969,9 @@ struct image_block
 	 *
 	 * @return The texel in RGBA component ordering.
 	 */
-	inline vfloat4 texel(unsigned int index) const
+	inline vfloat4 texel(size_t index) const
 	{
-		return vfloat4(data_r[index],
-		               data_g[index],
-		               data_b[index],
-		               data_a[index]);
+		return data_rgba[index];
 	}
 
 	/**
@@ -816,23 +981,27 @@ struct image_block
 	 *
 	 * @return The texel in RGB0 component ordering.
 	 */
-	inline vfloat4 texel3(unsigned int index) const
+	inline vfloat4 texel3(size_t index) const
 	{
-		return vfloat3(data_r[index],
-		               data_g[index],
-		               data_b[index]);
+		return data_rgba[index].swz<0, 1, 2>();
 	}
 
 	/**
-	 * @brief Get the default alpha value for endpoints that don't store it.
+	 * @brief Get opaque alpha in the compressor's source sample domain.
 	 *
-	 * The default depends on whether the alpha endpoint is LDR or HDR.
+	 * HDR uses the input conversion's biased LNS encoding of 1.0.
 	 *
 	 * @return The alpha value in the scaled range used by the compressor.
 	 */
 	inline float get_default_alpha() const
 	{
-		return this->alpha_lns[0] ? static_cast<float>(0x7800) : static_cast<float>(0xFFFF);
+		// LDR
+		if (!alpha_lns[0])
+		{
+			return static_cast<float>(0xFFFF);
+		}
+		// HDR - use 0x7801 to match the rounding in float_to_lns()
+		return static_cast<float>(0x7801);
 	}
 
 	/**
@@ -841,6 +1010,8 @@ struct image_block
 	 * Constant color channels are easier to compress as interpolating between two identical colors
 	 * always returns the same value, irrespective of the weight used. They therefore can be ignored
 	 * for the purposes of weight selection and use of a second weight plane.
+	 *
+	 * @param channel   The color channel index, from 0 (R) to 3 (A).
 	 *
 	 * @return @c true if the channel is constant across the block, @c false otherwise.
 	 */
@@ -852,29 +1023,96 @@ struct image_block
 	}
 
 	/**
-	 * @brief Test if this block is a luminance block with constant 1.0 alpha.
+	 * @brief Test whether the block is grayscale with constant alpha.
+	 *
+	 * @return @c true if the RGB channels match and every texel has the same alpha.
+	 */
+	inline bool is_grayscale_with_const_alpha() const
+	{
+		return is_grayscale() && is_constant_channel(3);
+	}
+
+	/**
+	 * @brief Is this block using HDR RGB values?
+	 *
+	 * @return @c true if HDR RGB.
+	 */
+	inline bool is_hdr_rgb() const
+	{
+		return static_cast<bool>(rgb_lns[0]);
+	}
+
+	/**
+	 * @brief Is this block using HDR alpha values?
+	 *
+	 * @return @c true if HDR alpha.
+	 */
+	inline bool is_hdr_a() const
+	{
+		return static_cast<bool>(alpha_lns[0]);
+	}
+
+	/**
+	 * @brief Test if this block is opaque with constant 1.0 alpha.
+	 *
+	 * @return @c true if the block is an opaque block , @c false otherwise.
+	 */
+	inline bool is_opaque() const
+	{
+		float default_alpha = this->get_default_alpha();
+		return (this->data_min.lane<3>() == default_alpha) &&
+		       (this->data_max.lane<3>() == default_alpha);
+	}
+
+	/**
+	 * @brief Test if this block is a luminance block with opaque alpha.
 	 *
 	 * @return @c true if the block is a luminance block , @c false otherwise.
 	 */
 	inline bool is_luminance() const
 	{
-		float default_alpha = this->get_default_alpha();
-		bool alpha1 = (this->data_min.lane<3>() == default_alpha) &&
-		              (this->data_max.lane<3>() == default_alpha);
-		return this->grayscale && alpha1;
+		return is_grayscale() && is_opaque();
 	}
 
 	/**
-	 * @brief Test if this block is a luminance block with variable alpha.
+	 * @brief Test if this block is a luminance block with translucent alpha.
 	 *
 	 * @return @c true if the block is a luminance + alpha block , @c false otherwise.
 	 */
 	inline bool is_luminancealpha() const
 	{
-		float default_alpha = this->get_default_alpha();
-		bool alpha1 = (this->data_min.lane<3>() == default_alpha) &&
-		              (this->data_max.lane<3>() == default_alpha);
-		return this->grayscale && !alpha1;
+		return is_grayscale() && !is_opaque();
+	}
+
+	/**
+	 * @brief Select the luminance endpoint family for a grayscale block.
+	 *
+	 * @return The base luminance format, or -1 if a color format search is required.
+	 */
+	inline int get_luminance_endpoint_format() const
+	{
+		if (!is_grayscale())
+		{
+			return -1;
+		}
+
+		if (is_opaque())
+		{
+			if (is_hdr_rgb())
+			{
+				return FMT_HDR_LUMINANCE_LARGE_RANGE;
+			}
+
+			return FMT_LUMINANCE;
+		}
+
+		// ASTC has no HDR luminance format with alpha
+		if (!is_hdr_rgb() && !is_hdr_a())
+		{
+			return FMT_LUMINANCE_ALPHA;
+		}
+
+		return -1;
 	}
 };
 
@@ -898,7 +1136,7 @@ struct endpoints
  */
 struct endpoints_and_weights
 {
-	/** @brief True if all active values in weight_error_scale are the same. */
+	/** @brief @c true if all active values in weight_error_scale are the same. */
 	bool is_constant_weight_error_scale;
 
 	/** @brief The color endpoints. */
@@ -966,15 +1204,6 @@ struct ASTCENC_ALIGNAS compression_working_buffers
 	/** @brief Error of the best encoding combination for each block mode. */
 	ASTCENC_ALIGNAS float errors_of_best_combination[WEIGHTS_MAX_BLOCK_MODES];
 
-	/** @brief The best color quant for each block mode. */
-	uint8_t best_quant_levels[WEIGHTS_MAX_BLOCK_MODES];
-
-	/** @brief The best color quant for each block mode if modes are the same and we have spare bits. */
-	uint8_t best_quant_levels_mod[WEIGHTS_MAX_BLOCK_MODES];
-
-	/** @brief The best endpoint format for each partition. */
-	uint8_t best_ep_formats[WEIGHTS_MAX_BLOCK_MODES][BLOCK_MAX_PARTITIONS];
-
 	/** @brief The total bit storage needed for quantized weights for each block mode. */
 	int8_t qwt_bitcounts[WEIGHTS_MAX_BLOCK_MODES];
 
@@ -1006,17 +1235,6 @@ struct ASTCENC_ALIGNAS compression_working_buffers
 	float weight_high_values2[WEIGHTS_MAX_DECIMATION_MODES][TUNE_MAX_ANGULAR_QUANT + 1];
 };
 
-struct dt_init_working_buffers
-{
-	uint8_t weight_count_of_texel[BLOCK_MAX_TEXELS];
-	uint8_t grid_weights_of_texel[BLOCK_MAX_TEXELS][4];
-	uint8_t weights_of_texel[BLOCK_MAX_TEXELS][4];
-
-	uint8_t texel_count_of_weight[BLOCK_MAX_WEIGHTS];
-	uint8_t texels_of_weight[BLOCK_MAX_WEIGHTS][BLOCK_MAX_TEXELS];
-	uint8_t texel_weights_of_weight[BLOCK_MAX_WEIGHTS][BLOCK_MAX_TEXELS];
-};
-
 /**
  * @brief Weight quantization transfer table.
  *
@@ -1041,10 +1259,12 @@ struct quant_and_transfer_table
 
 	/**
 	 * @brief A table of previous-and-next weights, indexed by the current unquantized value.
+	 *
+	 * Entries use 32 bits to support native SIMD integer gathers.
 	 *  * bits 7:0 = previous-index, unquantized
 	 *  * bits 15:8 = next-index, unquantized
 	 */
-	uint16_t prev_next_values[65];
+	int32_t prev_next_values[65];
 };
 
 /** @brief The precomputed quant and transfer table. */
@@ -1098,7 +1318,7 @@ struct symbolic_compressed_block
 	/** @brief The error of the current encoding; valid for @c NONCONST blocks. */
 	float errorval;
 
-	// We can't have both of these at the same time
+	// Constant and nonconstant blocks share this storage
 	union {
 		/** @brief The constant color; valid for @c CONST blocks. */
 		int constant_color[BLOCK_MAX_COMPONENTS];
@@ -1107,7 +1327,10 @@ struct symbolic_compressed_block
 		uint8_t color_values[BLOCK_MAX_PARTITIONS][8];
 	};
 
-	/** @brief The quantized and decimated weights.
+	/** @brief Whether weight refinement left this encoding unchanged. */
+	bool is_weight_refinement_converged { false };
+
+	/** @brief The decimated and unquantized weights.
 	 *
 	 * Weights are stored in the 0-64 unpacked range allowing them to be used
 	 * directly in encoding passes without per-use unpacking. Packing happens
@@ -1118,7 +1341,7 @@ struct symbolic_compressed_block
 	ASTCENC_ALIGNAS uint8_t weights[BLOCK_MAX_WEIGHTS];
 
 	/**
-	 * @brief Get the weight quantization used by this block mode.
+	 * @brief Get the endpoint color quantization used by this block.
 	 *
 	 * @return The quantization level.
 	 */
@@ -1128,11 +1351,94 @@ struct symbolic_compressed_block
 	}
 };
 
+/** @brief A stack-ranked list of distinct symbolic search layouts. */
+class symbolic_compressed_results
+{
+public:
+	/**
+	 * @brief Create an empty list.
+	 *
+	 * @param limit   The number of results to retain.
+	 */
+	explicit symbolic_compressed_results(
+		unsigned int limit
+	) :
+		m_limit(astc::clamp(limit, 1u, TUNE_MAX_SCB_CANDIDATES))
+	{
+	}
+
+	/**
+	 * @brief Get the best error found so far.
+	 *
+	 * @return The best error, or @c ERROR_CALC_DEFAULT if the list is empty.
+	 */
+	float get_best_error() const
+	{
+		if (m_count == 0)
+		{
+			return ERROR_CALC_DEFAULT;
+		}
+
+		return m_entries[m_rank[0]].errorval;
+	}
+
+	/**
+	 * @brief Get the number of stored results.
+	 *
+	 * @return The number of stored results.
+	 */
+	unsigned int get_count() const
+	{
+		return m_count;
+	}
+
+	/**
+	 * @brief Access a stored encoding.
+	 *
+	 * @param index   The index in ascending error order.
+	 *
+	 * @return The selected symbolic encoding.
+	 */
+	symbolic_compressed_block& get_result(
+		unsigned int index
+	) {
+		assert(index < m_count);
+		return m_entries[m_rank[index]];
+	}
+
+	/**
+	 * @brief Retain a scored trial if it improves the shortlist.
+	 *
+	 * @param trial   The scored symbolic encoding.
+	 *
+	 * @return The stored trial, or @c nullptr if it was discarded. Its slot can be reused
+	 *         if the entry is replaced or evicted.
+	 */
+	symbolic_compressed_block* insert_result(
+		const symbolic_compressed_block& trial);
+
+	/** @brief Reorder all retained results by error, preserving ties. */
+	void rerank();
+
+private:
+	/** @brief The maximum number of results for this search. */
+	unsigned int m_limit;
+
+	/** @brief The number of valid entries. */
+	unsigned int m_count { 0 };
+
+	/** @brief The best encoding for each retained layout, stored in a fixed slot. */
+	std::array<symbolic_compressed_block, TUNE_MAX_SCB_CANDIDATES> m_entries;
+
+	/** @brief The occupied slot indices, ordered by ascending error. */
+	std::array<unsigned int, TUNE_MAX_SCB_CANDIDATES> m_rank;
+};
+
 /**
  * @brief Parameter structure for @c compute_pixel_region_variance().
  *
- * This function takes a structure to avoid spilling arguments to the stack on every function
- * invocation, as there are a lot of parameters.
+ * This function takes a structure to avoid spilling arguments to the stack on
+ * every function invocation, as there are a lot of parameters.
  */
 struct pixel_region_args
 {
@@ -1146,25 +1452,25 @@ struct pixel_region_args
 	bool have_z;
 
 	/** @brief The kernel radius for alpha processing. */
-	unsigned int alpha_kernel_radius;
+	size_t alpha_kernel_radius;
 
 	/** @brief The X dimension of the working data to process. */
-	unsigned int size_x;
+	size_t size_x;
 
 	/** @brief The Y dimension of the working data to process. */
-	unsigned int size_y;
+	size_t size_y;
 
 	/** @brief The Z dimension of the working data to process. */
-	unsigned int size_z;
+	size_t size_z;
 
 	/** @brief The X position of first src and dst data in the data set. */
-	unsigned int offset_x;
+	size_t offset_x;
 
 	/** @brief The Y position of first src and dst data in the data set. */
-	unsigned int offset_y;
+	size_t offset_y;
 
 	/** @brief The Z position of first src and dst data in the data set. */
-	unsigned int offset_z;
+	size_t offset_z;
 
 	/** @brief The working memory buffer. */
 	vfloat4 *work_memory;
@@ -1179,28 +1485,23 @@ struct avg_args
 	pixel_region_args arg;
 
 	/** @brief The image X dimensions. */
-	unsigned int img_size_x;
+	size_t img_size_x;
 
 	/** @brief The image Y dimensions. */
-	unsigned int img_size_y;
+	size_t img_size_y;
 
 	/** @brief The image Z dimensions. */
-	unsigned int img_size_z;
+	size_t img_size_z;
 
 	/** @brief The maximum working block dimensions in X and Y dimensions. */
-	unsigned int blk_size_xy;
+	size_t blk_size_xy;
 
 	/** @brief The maximum working block dimensions in Z dimensions. */
-	unsigned int blk_size_z;
+	size_t blk_size_z;
 
 	/** @brief The working block memory size. */
-	unsigned int work_memory_size;
+	size_t work_memory_size;
 };
-
-#if defined(ASTCENC_DIAGNOSTICS)
-/* See astcenc_diagnostic_trace header for details. */
-class TraceLog;
-#endif
 
 /**
  * @brief The astcenc compression context.
@@ -1211,10 +1512,16 @@ struct astcenc_contexti
 	astcenc_config config;
 
 	/** @brief The thread count supported by this context. */
-	unsigned int thread_count;
+	size_t thread_count;
+
+	/** @brief Is this context the owner of @c bsd, or is it a child inheriting it. */
+	bool owns_bsd;
+
+	/** @brief The channels requested active before numerical weight floors are applied. */
+	unsigned int active_channel_mask;
 
 	/** @brief The block size descriptor this context was created with. */
-	block_size_descriptor* bsd;
+	const block_size_descriptor* bsd;
 
 	/*
 	 * Fields below here are not needed in a decompress-only build, but some remain as they are
@@ -1229,18 +1536,14 @@ struct astcenc_contexti
 	compression_working_buffers* working_buffers;
 
 #if !defined(ASTCENC_DECOMPRESS_ONLY)
+	/** @brief LZ-RDO restricted block encodings. Stores blocks encoded with restricted mode set. */
+	uint8_t* lz_rdo_restricted_blocks;
+
+	/** @brief LZ-RDO per-texel importance weights determined during RDO setup pass. bsd->texel_count values per block. */
+	float* lz_rdo_per_texel_weights;
+
 	/** @brief The pixel region and variance worker arguments. */
 	avg_args avg_preprocess_args;
-#endif
-
-#if defined(ASTCENC_DIAGNOSTICS)
-	/**
-	 * @brief The diagnostic trace logger.
-	 *
-	 * Note that this is a singleton, so can only be used in single threaded mode. It only exists
-	 * here so we have a reference to close the file at the end of the capture.
-	 */
-	TraceLog* trace_log;
 #endif
 };
 
@@ -1254,18 +1557,20 @@ struct astcenc_contexti
  * This will also initialize the partition table metadata, which is stored as part of the BSD
  * structure.
  *
- * @param      x_texels                 The number of texels in the block X dimension.
- * @param      y_texels                 The number of texels in the block Y dimension.
- * @param      z_texels                 The number of texels in the block Z dimension.
+ * @param      texels_x                 The number of texels in the block X dimension.
+ * @param      texels_y                 The number of texels in the block Y dimension.
+ * @param      texels_z                 The number of texels in the block Z dimension.
  * @param      can_omit_modes           Can we discard modes and partitionings that astcenc won't use?
  * @param      partition_count_cutoff   The partition count cutoff to use, if we can omit partitionings.
  * @param      mode_cutoff              The block mode percentile cutoff [0-1].
  * @param[out] bsd                      The descriptor to initialize.
+ *
+ * @return @c true on success, or @c false on allocation failure.
  */
-void init_block_size_descriptor(
-	unsigned int x_texels,
-	unsigned int y_texels,
-	unsigned int z_texels,
+bool init_block_size_descriptor(
+	unsigned int texels_x,
+	unsigned int texels_y,
+	unsigned int texels_z,
 	bool can_omit_modes,
 	unsigned int partition_count_cutoff,
 	float mode_cutoff,
@@ -1277,11 +1582,13 @@ void init_block_size_descriptor(
  * Note the @c bsd descriptor must be initialized by calling @c init_block_size_descriptor() before
  * calling this function.
  *
- * @param[out] bsd                      The block size information structure to populate.
- * @param      can_omit_partitionings   True if we can we drop partitionings that astcenc won't use.
- * @param      partition_count_cutoff   The partition count cutoff to use, if we can omit partitionings.
+ * @param[in,out] bsd                      The block size information structure to populate.
+ * @param         can_omit_partitionings   @c true if unused partitionings can be omitted.
+ * @param         partition_count_cutoff   The partition count cutoff to use, if we can omit partitionings.
+ *
+ * @return @c true on success, or @c false on allocation failure.
  */
-void init_partition_tables(
+bool init_partition_tables(
 	block_size_descriptor& bsd,
 	bool can_omit_partitionings,
 	unsigned int partition_count_cutoff);
@@ -1294,33 +1601,40 @@ void init_partition_tables(
  *
  * Returns a dynamically allocated array; caller must free with delete[].
  *
- * @param xdim The block x size.
- * @param ydim The block y size.
+ * @param dim_x   The block x size.
+ * @param dim_y   The block y size.
  *
  * @return The unpacked table.
  */
 const float* get_2d_percentile_table(
-	unsigned int xdim,
-	unsigned int ydim);
+	unsigned int dim_x,
+	unsigned int dim_y);
 
 /**
  * @brief Query if a 2D block size is legal.
  *
- * @return True if legal, false otherwise.
+ * @param dim_x   The block X dimension, in texels.
+ * @param dim_y   The block Y dimension, in texels.
+ *
+ * @return @c true if legal, @c false otherwise.
  */
 bool is_legal_2d_block_size(
-	unsigned int xdim,
-	unsigned int ydim);
+	unsigned int dim_x,
+	unsigned int dim_y);
 
 /**
  * @brief Query if a 3D block size is legal.
  *
- * @return True if legal, false otherwise.
+ * @param dim_x   The block X dimension, in texels.
+ * @param dim_y   The block Y dimension, in texels.
+ * @param dim_z   The block Z dimension, in texels.
+ *
+ * @return @c true if legal, @c false otherwise.
  */
 bool is_legal_3d_block_size(
-	unsigned int xdim,
-	unsigned int ydim,
-	unsigned int zdim);
+	unsigned int dim_x,
+	unsigned int dim_y,
+	unsigned int dim_z);
 
 /* ============================================================================
   Functionality for managing BISE quantization and unquantization.
@@ -1362,6 +1676,18 @@ extern const uint8_t color_uquant_to_scrambled_pquant_tables[17][256];
 extern const uint8_t* color_scrambled_pquant_to_uquant_tables[17];
 
 /**
+ * @brief Get the neighboring stored endpoint values for a color quantization level.
+ *
+ * The low and high byte of each entry are its predecessor and successor. At the limits
+ * the missing neighbor equals the input value.
+ *
+ * @param quant_level   The color quantization level.
+ *
+ * @return The neighbors indexed by the scrambled packed color value.
+ */
+const uint16_t* get_color_value_neighbors(quant_method quant_level);
+
+/**
  * @brief The precomputed quant mode storage table.
  *
  * Indexing by [integer_count/2][bits] gives us the quantization level for a given integer count and
@@ -1395,11 +1721,11 @@ void encode_ise(
  * Note that BISE input strings are not a whole number of bytes in length, and ASTC can start
  * strings at arbitrary bit offsets in the encoded data.
  *
- * @param         quant_level       The BISE alphabet size.
- * @param         character_count   The number of characters in the string.
- * @param         input_data        The packed string.
- * @param[in,out] output_data       The output storage, one byte per character.
- * @param         bit_offset        The starting offset in the output storage.
+ * @param      quant_level       The BISE alphabet size.
+ * @param      character_count   The number of characters in the string.
+ * @param      input_data        The packed string.
+ * @param[out] output_data       The output storage, one byte per character.
+ * @param      bit_offset        The starting offset in the output storage.
  */
 void decode_ise(
 	quant_method quant_level,
@@ -1481,24 +1807,26 @@ void compute_avgs_and_dirs_3_comp_rgb(
 /**
  * @brief Compute averages and dominant directions for each partition in a 4 component texture.
  *
- * @param      pi    The partition info for the current trial.
- * @param      blk   The image block color data to be compressed.
- * @param[out] pm    The output partition metrics.
- *                   - Only pi.partition_count array entries actually get initialized.
- *                   - Direction vectors @c pm.dir are not normalized.
+ * @param      pi            The partition info for the current trial.
+ * @param      blk           The image block color data to be compressed.
+ * @param[out] pm            The output partition metrics.
+ *                           - Only pi.partition_count array entries actually get initialized.
+ *                           - Direction vectors @c pm.dir are not normalized.
+ * @param[out] rgb_metrics   The RGB partition metrics, or @c nullptr to omit.
+ *                           Only initialized for grayscale RGB blocks; alpha lanes are zero.
  */
 void compute_avgs_and_dirs_4_comp(
 	const partition_info& pi,
 	const image_block& blk,
-	partition_metrics pm[BLOCK_MAX_PARTITIONS]);
+	partition_metrics pm[BLOCK_MAX_PARTITIONS],
+	partition_metrics* rgb_metrics = nullptr);
 
 /**
  * @brief Compute the RGB error for uncorrelated and same chroma projections.
  *
- * The output of compute averages and dirs is post processed to define two lines, both of which go
- * through the mean-color-value.  One line has a direction defined by the dominant direction; this
- * is used to assess the error from using an uncorrelated color representation. The other line goes
- * through (0,0,0) and is used to assess the error from using an RGBS color representation.
+ * The uncorrelated line passes through the partition mean color and follows
+ * its dominant direction. The same chroma line passes through (0,0,0) and
+ * follows the partition mean color.
  *
  * This function computes the squared error when using these two representations.
  *
@@ -1516,22 +1844,154 @@ void compute_error_squared_rgb(
 	float& samec_error);
 
 /**
+ * @brief Estimate partition errors for luminance data in candidate quads.
+ *
+ * All candidates have the same partition count. RGB components must be identical
+ * and alpha must be constant; channel weights may differ.
+ *
+ * @param      candidates           The ASTCENC_SIMD_BATCH_WIDTH partition candidates.
+ * @param      blk                  The source luminance image block.
+ * @param      weight_imprecision   The squared weight quantization error estimate.
+ * @param[out] uncor_errors         The uncorrelated-line errors for each candidate.
+ * @param[out] samec_errors         The same-chroma-line errors for each candidate.
+ */
+void compute_partition_errors_luminance_batch(
+	const partition_info* const* candidates,
+	const image_block& blk,
+	float weight_imprecision,
+	float* uncor_errors,
+	float* samec_errors);
+
+#if defined(ASTCENC_HAS_NATIVE_QUAD_OPS)
+
+/**
+ * @brief Estimate partition errors for luminance with alpha in candidate quads.
+ *
+ * All candidates have the same partition count. RGB components must be identical;
+ * channel weights may differ.
+ *
+ * @param      candidates           The ASTCENC_SIMD_BATCH_WIDTH partition candidates.
+ * @param      blk                  The source luminance image block with alpha.
+ * @param      weight_imprecision   The squared weight quantization error estimate.
+ * @param[out] uncor_errors         The uncorrelated-line errors for each candidate.
+ * @param[out] samec_errors         The same-chroma-line errors for each candidate.
+ */
+void compute_partition_errors_luminance_alpha_batch(
+	const partition_info* const* candidates,
+	const image_block& blk,
+	float weight_imprecision,
+	float* uncor_errors,
+	float* samec_errors);
+
+/**
+ * @brief Estimate unweighted partition errors for luminance with alpha in candidate quads.
+ *
+ * All candidates have the same partition count. All four channel weights must be one.
+ * RGB components must be identical.
+ *
+ * @param      candidates           The ASTCENC_SIMD_BATCH_WIDTH partition candidates.
+ * @param      blk                  The source image block.
+ * @param      weight_imprecision   The squared weight quantization error estimate.
+ * @param[out] uncor_errors         The uncorrelated-line errors for each candidate.
+ * @param[out] samec_errors         The same-chroma-line errors for each candidate.
+ */
+void compute_partition_errors_luminance_alpha_batch_unweighted(
+	const partition_info* const* candidates,
+	const image_block& blk,
+	float weight_imprecision,
+	float* uncor_errors,
+	float* samec_errors);
+
+/**
+ * @brief Estimate partition errors for RGB data in candidate quads.
+ *
+ * All candidates have the same partition count.
+ *
+ * @param      candidates           The ASTCENC_SIMD_BATCH_WIDTH partition candidates.
+ * @param      blk                  The source image block.
+ * @param      weight_imprecision   The squared weight quantization error estimate.
+ * @param[out] uncor_errors         The uncorrelated-line errors for each candidate.
+ * @param[out] samec_errors         The same-chroma-line errors for each candidate.
+ */
+void compute_partition_errors_rgb_batch(
+	const partition_info* const* candidates,
+	const image_block& blk,
+	float weight_imprecision,
+	float* uncor_errors,
+	float* samec_errors);
+
+/**
+ * @brief Estimate unweighted partition errors for RGB data in candidate quads.
+ *
+ * All candidates have the same partition count. All four channel weights must be one.
+ *
+ * @param      candidates           The ASTCENC_SIMD_BATCH_WIDTH partition candidates.
+ * @param      blk                  The source image block.
+ * @param      weight_imprecision   The squared weight quantization error estimate.
+ * @param[out] uncor_errors         The uncorrelated-line errors for each candidate.
+ * @param[out] samec_errors         The same-chroma-line errors for each candidate.
+ */
+void compute_partition_errors_rgb_batch_unweighted(
+	const partition_info* const* candidates,
+	const image_block& blk,
+	float weight_imprecision,
+	float* uncor_errors,
+	float* samec_errors);
+
+/**
+ * @brief Estimate partition errors for general RGBA data in candidate quads.
+ *
+ * All candidates have the same partition count.
+ *
+ * @param      candidates           The ASTCENC_SIMD_BATCH_WIDTH partition candidates.
+ * @param      blk                  The source image block.
+ * @param      weight_imprecision   The squared weight quantization error estimate.
+ * @param[out] uncor_errors         The uncorrelated-line errors for each candidate.
+ * @param[out] samec_errors         The same-chroma-line errors for each candidate.
+ */
+void compute_partition_errors_rgba_batch(
+	const partition_info* const* candidates,
+	const image_block& blk,
+	float weight_imprecision,
+	float* uncor_errors,
+	float* samec_errors);
+
+/**
+ * @brief Estimate unweighted partition errors for RGBA data in candidate quads.
+ *
+ * All candidates have the same partition count. All four channel weights must be one.
+ *
+ * @param      candidates           The ASTCENC_SIMD_BATCH_WIDTH partition candidates.
+ * @param      blk                  The source image block.
+ * @param      weight_imprecision   The squared weight quantization error estimate.
+ * @param[out] uncor_errors         The uncorrelated-line errors for each candidate.
+ * @param[out] samec_errors         The same-chroma-line errors for each candidate.
+ */
+void compute_partition_errors_rgba_batch_unweighted(
+	const partition_info* const* candidates,
+	const image_block& blk,
+	float weight_imprecision,
+	float* uncor_errors,
+	float* samec_errors);
+
+#endif
+
+/**
  * @brief Compute the RGBA error for uncorrelated and same chroma projections.
  *
- * The output of compute averages and dirs is post processed to define two lines, both of which go
- * through the mean-color-value.  One line has a direction defined by the dominant direction; this
- * is used to assess the error from using an uncorrelated color representation. The other line goes
- * through (0,0,0,1) and is used to assess the error from using an RGBS color representation.
+ * The uncorrelated line passes through the partition mean color and follows
+ * its dominant direction. The same chroma line passes through (0,0,0,0) and
+ * follows the partition mean color.
  *
  * This function computes the squared error when using these two representations.
  *
- * @param      pi              The partition info for the current trial.
- * @param      blk             The image block color data to be compressed.
- * @param      uncor_plines    Processed uncorrelated partition lines for each partition.
- * @param      samec_plines    Processed same chroma partition lines for each partition.
- * @param[out] line_lengths    The length of each components deviation from the line.
- * @param[out] uncor_error     The cumulative error for using the uncorrelated line.
- * @param[out] samec_error     The cumulative error for using the same chroma line.
+ * @param      pi             The partition info for the current trial.
+ * @param      blk            The image block color data to be compressed.
+ * @param      uncor_plines   Processed uncorrelated partition lines for each partition.
+ * @param      samec_plines   Processed same chroma partition lines for each partition.
+ * @param[out] line_lengths   The length of each partition's uncorrelated projection.
+ * @param[out] uncor_error    The cumulative error for using the uncorrelated line.
+ * @param[out] samec_error    The cumulative error for using the same chroma line.
  */
 void compute_error_squared_rgba(
 	const partition_info& pi,
@@ -1543,19 +2003,44 @@ void compute_error_squared_rgba(
 	float& samec_error);
 
 /**
+ * @brief Compute RGBA projection errors for grayscale RGB data and lines.
+ *
+ * The block must have identical RGB components. The RGB components of each
+ * line's @c bs and @c amod coefficients must also be identical. Same chroma
+ * @c amod must be zero. Channel weights may differ; identical RGB residuals
+ * use the sum of the RGB weights.
+ *
+ * @param      pi             The partition info for the current trial.
+ * @param      blk            The grayscale image block color data.
+ * @param      uncor_plines   Processed uncorrelated partition lines.
+ * @param      samec_plines   Processed same chroma partition lines.
+ * @param[out] line_lengths   The length of each partition's uncorrelated projection.
+ * @param[out] uncor_error    The cumulative uncorrelated line error.
+ * @param[out] samec_error    The cumulative same chroma line error.
+ */
+void compute_error_squared_rgba_grayscale(
+	const partition_info& pi,
+	const image_block& blk,
+	const processed_line4 uncor_plines[BLOCK_MAX_PARTITIONS],
+	const processed_line4 samec_plines[BLOCK_MAX_PARTITIONS],
+	float line_lengths[BLOCK_MAX_PARTITIONS],
+	float& uncor_error,
+	float& samec_error);
+
+/**
  * @brief Find the best set of partitions to trial for a given block.
  *
- * On return the @c best_partitions list will contain the two best partition
- * candidates; one assuming data has uncorrelated chroma and one assuming the
- * data has correlated chroma. The best candidate is returned first in the list.
+ * On return @c best_partitions contains up to @c requested_candidates unique
+ * partitionings, interleaved from the uncorrelated and same chroma rankings.
  *
  * @param      bsd                      The block size information.
  * @param      blk                      The image block color data to compress.
  * @param      partition_count          The number of partitions in the block.
  * @param      partition_search_limit   The number of candidate partition encodings to trial.
  * @param[out] best_partitions          The best partition candidates.
- * @param      requested_candidates     The number of requested partitionings. May return fewer if
- *                                      candidates are not available.
+ * @param      requested_candidates     The maximum number of partitionings to return.
+ * @param      perp_split_search        Whether to try a perpendicular split in a 2D two-partition
+ *                                      search using all texels.
  *
  * @return The actual number of candidates returned.
  */
@@ -1565,7 +2050,8 @@ unsigned int find_best_partition_candidates(
 	unsigned int partition_count,
 	unsigned int partition_search_limit,
 	unsigned int best_partitions[TUNE_MAX_PARTITIONING_CANDIDATES],
-	unsigned int requested_candidates);
+	unsigned int requested_candidates,
+	bool perp_split_search);
 
 /* ============================================================================
   Functionality for managing images and image related data.
@@ -1595,36 +2081,38 @@ static inline vmask4 get_u8_component_mask(
 /**
  * @brief Setup computation of regional averages in an image.
  *
- * This must be done by only a single thread per image, before any thread calls
+ * This must be done by a single thread per image, before any thread calls
  * @c compute_averages().
  *
- * Results are written back into @c img->input_alpha_averages.
+ * The initialized arguments are used by @c compute_averages() to write into
+ * the context's @c input_alpha_averages buffer.
  *
- * @param      img                   The input image data, also holds output data.
+ * @param      img                   The input image data.
  * @param      alpha_kernel_radius   The kernel radius (in pixels) for alpha mods.
  * @param      swz                   Input data component swizzle.
- * @param[out] ag                    The average variance arguments to init.
+ * @param[out] ag                    The regional averaging arguments to initialize.
  *
  * @return The number of tasks in the processing stage.
  */
-unsigned int init_compute_averages(
+size_t init_compute_averages(
 	const astcenc_image& img,
-	unsigned int alpha_kernel_radius,
+	size_t alpha_kernel_radius,
 	const astcenc_swizzle& swz,
 	avg_args& ag);
 
 /**
  * @brief Compute averages for a pixel region.
  *
- * The routine computes both in a single pass, using a summed-area table to decouple the running
- * time from the averaging/variance kernel size.
+ * The routine uses a summed-area table to decouple the running time from the
+ * averaging kernel size.
  *
- * @param[out] ctx   The compressor context storing the output data.
- * @param      arg   The input parameter structure.
+ * @param[in,out] ctx   The compressor context storing the output data.
+ * @param         arg   The input parameter structure.
  */
 void compute_pixel_region_variance(
 	astcenc_contexti& ctx,
 	const pixel_region_args& arg);
+
 /**
  * @brief Load a single image block from the input image.
  *
@@ -1632,9 +2120,9 @@ void compute_pixel_region_variance(
  * @param      img           The input image data.
  * @param[out] blk           The image block to populate.
  * @param      bsd           The block size information.
- * @param      xpos          The block X coordinate in the input image.
- * @param      ypos          The block Y coordinate in the input image.
- * @param      zpos          The block Z coordinate in the input image.
+ * @param      pos_x         The block X coordinate in the input image.
+ * @param      pos_y         The block Y coordinate in the input image.
+ * @param      pos_z         The block Z coordinate in the input image.
  * @param      swz           The swizzle to apply on load.
  */
 void load_image_block(
@@ -1642,9 +2130,9 @@ void load_image_block(
 	const astcenc_image& img,
 	image_block& blk,
 	const block_size_descriptor& bsd,
-	unsigned int xpos,
-	unsigned int ypos,
-	unsigned int zpos,
+	size_t pos_x,
+	size_t pos_y,
+	size_t pos_z,
 	const astcenc_swizzle& swz);
 
 /**
@@ -1657,9 +2145,9 @@ void load_image_block(
  * @param      img           The input image data.
  * @param[out] blk           The image block to populate.
  * @param      bsd           The block size information.
- * @param      xpos          The block X coordinate in the input image.
- * @param      ypos          The block Y coordinate in the input image.
- * @param      zpos          The block Z coordinate in the input image.
+ * @param      pos_x         The block X coordinate in the input image.
+ * @param      pos_y         The block Y coordinate in the input image.
+ * @param      pos_z         The block Z coordinate in the input image.
  * @param      swz           The swizzle to apply on load.
  */
 void load_image_block_fast_ldr(
@@ -1667,29 +2155,29 @@ void load_image_block_fast_ldr(
 	const astcenc_image& img,
 	image_block& blk,
 	const block_size_descriptor& bsd,
-	unsigned int xpos,
-	unsigned int ypos,
-	unsigned int zpos,
+	size_t pos_x,
+	size_t pos_y,
+	size_t pos_z,
 	const astcenc_swizzle& swz);
 
 /**
  * @brief Store a single image block to the output image.
  *
- * @param[out] img    The output image data.
- * @param      blk    The image block to export.
- * @param      bsd    The block size information.
- * @param      xpos   The block X coordinate in the input image.
- * @param      ypos   The block Y coordinate in the input image.
- * @param      zpos   The block Z coordinate in the input image.
- * @param      swz    The swizzle to apply on store.
+ * @param[out] img     The output image data.
+ * @param      blk     The image block to export.
+ * @param      bsd     The block size information.
+ * @param      pos_x   The block X coordinate in the output image.
+ * @param      pos_y   The block Y coordinate in the output image.
+ * @param      pos_z   The block Z coordinate in the output image.
+ * @param      swz     The swizzle to apply on store.
  */
 void store_image_block(
 	astcenc_image& img,
 	const image_block& blk,
 	const block_size_descriptor& bsd,
-	unsigned int xpos,
-	unsigned int ypos,
-	unsigned int zpos,
+	size_t pos_x,
+	size_t pos_y,
+	size_t pos_z,
 	const astcenc_swizzle& swz);
 
 /* ============================================================================
@@ -1703,14 +2191,18 @@ void store_image_block(
  * defines an exact position on the partition color line. We can then use these to assess the error
  * introduced by removing and quantizing the weight grid.
  *
- * @param      blk   The image block color data to compress.
- * @param      pi    The partition info for the current trial.
- * @param[out] ei    The endpoint and weight values.
+ * @param      blk           The image block color data to compress.
+ * @param      pi            The partition info for the current trial.
+ * @param[out] ei            The endpoint and weight values.
+ * @param[out] rgb_metrics   The RGB partition metrics, if computed.
+ *
+ * @return @c true if RGB partition metrics were computed, @c false otherwise.
  */
-void compute_ideal_colors_and_weights_1plane(
+bool compute_ideal_colors_and_weights_1plane(
 	const image_block& blk,
 	const partition_info& pi,
-	endpoints_and_weights& ei);
+	endpoints_and_weights& ei,
+	partition_metrics rgb_metrics[BLOCK_MAX_PARTITIONS]);
 
 /**
  * @brief Compute ideal endpoint colors and weights for 2 planes of weights.
@@ -1719,14 +2211,14 @@ void compute_ideal_colors_and_weights_1plane(
  * defines an exact position on the partition color line. We can then use these to assess the error
  * introduced by removing and quantizing the weight grid.
  *
- * @param      bsd                The block size information.
+ * @param      pi                 The single-partition table entry.
  * @param      blk                The image block color data to compress.
  * @param      plane2_component   The component assigned to plane 2.
  * @param[out] ei1                The endpoint and weight values for plane 1.
  * @param[out] ei2                The endpoint and weight values for plane 2.
  */
 void compute_ideal_colors_and_weights_2planes(
-	const block_size_descriptor& bsd,
+	const partition_info& pi,
 	const image_block& blk,
 	unsigned int plane2_component,
 	endpoints_and_weights& ei1,
@@ -1735,13 +2227,9 @@ void compute_ideal_colors_and_weights_2planes(
 /**
  * @brief Compute the optimal unquantized weights for a decimation table.
  *
- * After computing ideal weights for the case for a complete weight grid, we we want to compute the
- * ideal weights for the case where weights exist only for some texels. We do this with a
- * steepest-descent grid solver which works as follows:
- *
- * First, for each actual weight, perform a weighted averaging of the texels affected by the weight.
- * Then, set step size to <some initial value> and attempt one step towards the original ideal
- * weight if it helps to reduce error.
+ * For each stored weight, first compute a contribution-weighted average of
+ * the ideal texel weights. Then apply one refinement step using the errors
+ * from infilling the reduced weight grid.
  *
  * @param      ei                       The non-decimated endpoints and weights.
  * @param      di                       The selected weight decimation.
@@ -1762,8 +2250,9 @@ void compute_ideal_weights_for_decimation(
  * @param      low_bound                 The lowest weight allowed.
  * @param      high_bound                The highest weight allowed.
  * @param      dec_weight_ideal_value    The ideal weight set.
- * @param[out] dec_weight_quant_uvalue   The output quantized weight as a float.
- * @param[out] dec_weight_uquant         The output quantized weight as encoded int.
+ * @param[out] dec_weight_uquant         The quantized weights in the unquantized 0-64 integer range.
+ * @param[out] dec_weight_scale          The scale applied to the weights to get the float equivalent.
+ * @param[out] dec_weight_bias           The bias applied to the weigths to get the float equivalent.
  * @param      quant_level               The desired weight quant level.
  */
 void compute_quantized_weights_for_decimation(
@@ -1771,8 +2260,9 @@ void compute_quantized_weights_for_decimation(
 	float low_bound,
 	float high_bound,
 	const float* dec_weight_ideal_value,
-	float* dec_weight_quant_uvalue,
 	uint8_t* dec_weight_uquant,
+	float& dec_weight_scale,
+	float& dec_weight_bias,
 	quant_method quant_level);
 
 /**
@@ -1784,14 +2274,18 @@ void compute_quantized_weights_for_decimation(
  *
  * @param eai                       The ideal weights for the full grid.
  * @param di                        The selected weight decimation.
- * @param dec_weight_quant_uvalue   The quantized weights for the decimated grid.
+ * @param dec_weight_uquant         The quantized weights for the decimated grid.
+ * @param dec_weight_scale          The scale factor to be applied to weights.
+ * @param dec_weight_bias           The bias to be applied to weights.
  *
  * @return The accumulated error.
  */
 float compute_error_of_weight_set_1plane(
 	const endpoints_and_weights& eai,
 	const decimation_info& di,
-	const float* dec_weight_quant_uvalue);
+	const uint8_t* dec_weight_uquant,
+	float dec_weight_scale,
+	float dec_weight_bias);
 
 /**
  * @brief Compute the error of a decimated weight set for 2 planes.
@@ -1803,8 +2297,12 @@ float compute_error_of_weight_set_1plane(
  * @param eai1                             The ideal weights for the full grid and plane 1.
  * @param eai2                             The ideal weights for the full grid and plane 2.
  * @param di                               The selected weight decimation.
- * @param dec_weight_quant_uvalue_plane1   The quantized weights for the decimated grid plane 1.
- * @param dec_weight_quant_uvalue_plane2   The quantized weights for the decimated grid plane 2.
+ * @param dec_weight_uquant_plane1         The quantized weights for the decimated grid plane 1.
+ * @param dec_weight_scale1                The scale factor to be applied to weight plane 1.
+ * @param dec_weight_bias1                 The bias to be applied to weight plane 1.
+ * @param dec_weight_uquant_plane2         The quantized weights for the decimated grid plane 2.
+ * @param dec_weight_scale2                The scale factor to be applied to weight plane 2.
+ * @param dec_weight_bias2                 The bias to be applied to weight plane 2.
  *
  * @return The accumulated error.
  */
@@ -1812,8 +2310,12 @@ float compute_error_of_weight_set_2planes(
 	const endpoints_and_weights& eai1,
 	const endpoints_and_weights& eai2,
 	const decimation_info& di,
-	const float* dec_weight_quant_uvalue_plane1,
-	const float* dec_weight_quant_uvalue_plane2);
+	const uint8_t* dec_weight_uquant_plane1,
+	float dec_weight_scale1,
+	float dec_weight_bias1,
+	const uint8_t* dec_weight_uquant_plane2,
+	float dec_weight_scale2,
+	float dec_weight_bias2);
 
 /**
  * @brief Pack a single pair of color endpoints as effectively as possible.
@@ -1824,9 +2326,9 @@ float compute_error_of_weight_set_2planes(
  * @param      color0        The input unquantized color0 endpoint for absolute endpoint pairs.
  * @param      color1        The input unquantized color1 endpoint for absolute endpoint pairs.
  * @param      rgbs_color    The input unquantized RGBS variant endpoint for same chroma endpoints.
- * @param      rgbo_color    The input unquantized RGBS variant endpoint for HDR endpoints.
+ * @param      rgbo_color    The input unquantized RGB+offset variant endpoint for HDR endpoints.
  * @param      format        The desired base format.
- * @param[out] output        The output storage for the quantized colors/
+ * @param[out] output        The output storage for the quantized colors.
  * @param      quant_level   The quantization level requested.
  *
  * @return The actual endpoint mode used.
@@ -1843,23 +2345,25 @@ uint8_t pack_color_endpoints(
 /**
  * @brief Unpack a single pair of encoded endpoints.
  *
- * Endpoints must be unscrambled and converted into the 0-255 range before calling this functions.
+ * Endpoints must be unscrambled and converted into the 0-255 range before calling this function.
  *
  * @param      decode_mode   The decode mode (LDR, HDR, etc).
  * @param      format        The color endpoint mode used.
  * @param      input         The raw array of encoded input integers. The length of this array
  *                           depends on @c format; it can be safely assumed to be large enough.
- * @param[out] rgb_hdr       Is the endpoint using HDR for the RGB channels?
- * @param[out] alpha_hdr     Is the endpoint using HDR for the A channel?
+ * @param[out] rgb_hdr       Is the endpoint using HDR for the RGB channels? May be @c nullptr.
+ * @param[out] alpha_hdr     Is the endpoint using HDR for the A channel? May be @c nullptr.
  * @param[out] output0       The output color for endpoint 0.
  * @param[out] output1       The output color for endpoint 1.
+ *
+ * @return @c true if the endpoint format is supported by the decode profile, @c false otherwise.
  */
-void unpack_color_endpoints(
+bool unpack_color_endpoints(
 	astcenc_profile decode_mode,
 	int format,
 	const uint8_t* input,
-	bool& rgb_hdr,
-	bool& alpha_hdr,
+	bool* rgb_hdr,
+	bool* alpha_hdr,
 	vint4& output0,
 	vint4& output1);
 
@@ -1892,10 +2396,7 @@ void rgba_unpack(
 	vint4& output1);
 
 /**
- * @brief Unpack a set of quantized and decimated weights.
- *
- * TODO: Can we skip this for non-decimated weights now that the @c scb is
- * already storing unquantized weights?
+ * @brief Undecimate a set of weights.
  *
  * @param      bsd              The block size information.
  * @param      scb              The symbolic compressed encoding.
@@ -1922,6 +2423,7 @@ void unpack_weights(
  * @param      pi                            The partition info for the current trial.
  * @param      blk                           The image block color data to compress.
  * @param      ep                            The ideal endpoints.
+ * @param      rgb_metrics                   Precomputed RGB partition metrics, or @c nullptr.
  * @param      qwt_bitcounts                 Bit counts for different quantization methods.
  * @param      qwt_errors                    Errors for different quantization methods.
  * @param      tune_candidate_limit          The max number of candidates to return, may be less.
@@ -1939,6 +2441,7 @@ unsigned int compute_ideal_endpoint_formats(
 	const partition_info& pi,
 	const image_block& blk,
 	const endpoints& ep,
+	const partition_metrics* rgb_metrics,
 	const int8_t* qwt_bitcounts,
 	const float* qwt_errors,
 	unsigned int tune_candidate_limit,
@@ -1954,21 +2457,24 @@ unsigned int compute_ideal_endpoint_formats(
  * @brief For a given 1 plane weight set recompute the endpoint colors.
  *
  * As we quantize and decimate weights the optimal endpoint colors may change slightly, so we must
- * recompute the ideal colors for a specific weight set.
+ * recompute the ideal colors for a specific weight set. The general refit only computes auxiliary
+ * scale and offset models required by the selected endpoint formats.
  *
  * @param         blk                  The image block color data to compress.
  * @param         pi                   The partition info for the current trial.
  * @param         di                   The weight grid decimation table.
  * @param         dec_weights_uquant   The quantized weight set.
- * @param[in,out] ep                   The color endpoints (modifed in place).
- * @param[out]    rgbs_vectors         The RGB+scale vectors for LDR blocks.
- * @param[out]    rgbo_vectors         The RGB+offset vectors for HDR blocks.
+ * @param         formats              The endpoint format selected for each partition.
+ * @param[in,out] ep                   The color endpoints (modified in place).
+ * @param[out]    rgbs_vectors         The RGB+scale vectors for selected LDR scale formats.
+ * @param[out]    rgbo_vectors         The RGB+offset vectors for the selected HDR offset format.
  */
 void recompute_ideal_colors_1plane(
 	const image_block& blk,
 	const partition_info& pi,
 	const decimation_info& di,
 	const uint8_t* dec_weights_uquant,
+	const uint8_t* formats,
 	endpoints& ep,
 	vfloat4 rgbs_vectors[BLOCK_MAX_PARTITIONS],
 	vfloat4 rgbo_vectors[BLOCK_MAX_PARTITIONS]);
@@ -1977,24 +2483,27 @@ void recompute_ideal_colors_1plane(
  * @brief For a given 2 plane weight set recompute the endpoint colors.
  *
  * As we quantize and decimate weights the optimal endpoint colors may change slightly, so we must
- * recompute the ideal colors for a specific weight set.
+ * recompute the ideal colors for a specific weight set. The general refit only computes auxiliary
+ * scale and offset models required by the selected endpoint formats.
  *
  * @param         blk                         The image block color data to compress.
- * @param         bsd                         The block_size descriptor.
+ * @param         pi                          The single-partition table entry.
  * @param         di                          The weight grid decimation table.
  * @param         dec_weights_uquant_plane1   The quantized weight set for plane 1.
  * @param         dec_weights_uquant_plane2   The quantized weight set for plane 2.
- * @param[in,out] ep                          The color endpoints (modifed in place).
- * @param[out]    rgbs_vector                 The RGB+scale color for LDR blocks.
- * @param[out]    rgbo_vector                 The RGB+offset color for HDR blocks.
+ * @param         format                      The selected endpoint format.
+ * @param[in,out] ep                          The color endpoints (modified in place).
+ * @param[out]    rgbs_vector                 The RGB+scale color for selected LDR scale formats.
+ * @param[out]    rgbo_vector                 The RGB+offset color for the selected HDR offset format.
  * @param         plane2_component            The component assigned to plane 2.
  */
 void recompute_ideal_colors_2planes(
 	const image_block& blk,
-	const block_size_descriptor& bsd,
+	const partition_info& pi,
 	const decimation_info& di,
 	const uint8_t* dec_weights_uquant_plane1,
 	const uint8_t* dec_weights_uquant_plane2,
+	int format,
 	endpoints& ep,
 	vfloat4& rgbs_vector,
 	vfloat4& rgbo_vector,
@@ -2042,35 +2551,79 @@ void compute_angular_endpoints_2planes(
 /**
  * @brief Compress an image block into a physical block.
  *
- * @param      ctx      The compressor context and configuration.
- * @param      blk      The image block color data to compress.
- * @param[out] pcb      The physical compressed block output.
- * @param[out] tmpbuf   Preallocated scratch buffers for the compressor.
+ * @param      ctx              The compressor context and configuration.
+ * @param      blk              The image block color data to compress.
+ * @param[out] pcb              The physical compressed block output.
+ * @param[out] restricted_pcb   The physical compressed block output with restricted mode set (@c nullptr if not desired).
+ * @param[out] tmpbuf           Preallocated scratch buffers for the compressor.
  */
 void compress_block(
 	const astcenc_contexti& ctx,
 	const image_block& blk,
 	uint8_t pcb[16],
+	uint8_t* restricted_pcb,
 	compression_working_buffers& tmpbuf);
 
 /**
- * @brief Decompress a symbolic block in to an image block.
+ * @brief Decompress a symbolic block into an image block.
  *
  * @param      decode_mode   The decode mode (LDR, HDR, etc).
  * @param      bsd           The block size information.
- * @param      xpos          The X coordinate of the block in the overall image.
- * @param      ypos          The Y coordinate of the block in the overall image.
- * @param      zpos          The Z coordinate of the block in the overall image.
+ * @param      scb           The symbolic compressed encoding.
  * @param[out] blk           The decompressed image block color data.
+ *
+ * @return @c true if valid for the decode profile, @c false if error colors were generated.
  */
-void decompress_symbolic_block(
+bool decompress_symbolic_block(
 	astcenc_profile decode_mode,
 	const block_size_descriptor& bsd,
-	int xpos,
-	int ypos,
-	int zpos,
 	const symbolic_compressed_block& scb,
 	image_block& blk);
+
+/**
+ * @brief Try adjacent endpoint values with the decoded texel weights held fixed.
+ *
+ * The endpoint formats and quantization levels are preserved. Supports LDR and HDR blocks
+ * scored with squared error.
+ *
+ * @param         config      The compressor configuration.
+ * @param         bsd         The block size descriptor.
+ * @param         pi          The partitioning of the block.
+ * @param         di          The selected weight grid decimation.
+ * @param         blk         The original image block.
+ * @param[in,out] scb         The symbolic block with the endpoints to refine.
+ * @param         is_paired   Whether to try adjacent values in pairs.
+ *
+ * @return @c true if any endpoint value improved its partition's error.
+ */
+bool realign_final_endpoints(
+	const astcenc_config& config,
+	const block_size_descriptor& bsd,
+	const partition_info& pi,
+	const decimation_info& di,
+	const image_block& blk,
+	symbolic_compressed_block& scb,
+	bool is_paired);
+
+/**
+ * @brief Try adjacent weights using UNORM8 decoded error.
+ *
+ * @param         decode_mode   The LDR decode profile.
+ * @param         bm            The selected block mode.
+ * @param         pi            The block partitioning.
+ * @param         di            The selected weight grid decimation.
+ * @param         blk           The original image block.
+ * @param[in,out] scb           The symbolic block with the weights to refine.
+ *
+ * @return @c true if any weight reduced decoded error.
+ */
+bool realign_final_weights_unorm8(
+	astcenc_profile decode_mode,
+	const block_mode& bm,
+	const partition_info& pi,
+	const decimation_info& di,
+	const image_block& blk,
+	symbolic_compressed_block& scb);
 
 /**
  * @brief Compute the error between a symbolic block and the original input data.
@@ -2081,15 +2634,55 @@ void decompress_symbolic_block(
  *
  * @param config   The compressor config.
  * @param bsd      The block size information.
+ * @param di       The selected weight grid decimation.
  * @param scb      The symbolic compressed encoding.
  * @param blk      The original image block color data.
  *
- * @return Returns the computed error, or a negative value if the encoding
+ * @return The computed error, or a negative value if the encoding
  *         should be rejected for any reason.
  */
 float compute_symbolic_block_difference_2plane(
 	const astcenc_config& config,
 	const block_size_descriptor& bsd,
+	const decimation_info& di,
+	const symbolic_compressed_block& scb,
+	const image_block& blk);
+
+/**
+ * @brief Score a normal-map candidate using XY error and squared Z lost to clipping.
+ *
+ * @param config   The compressor configuration.
+ * @param bsd      The block size information.
+ * @param di       The selected weight grid decimation.
+ * @param scb      The symbolic compressed encoding.
+ * @param blk      The original image block.
+ *
+ * @return The combined sample error.
+ */
+float compute_symbolic_block_difference_2plane_nml(
+	const astcenc_config& config,
+	const block_size_descriptor& bsd,
+	const decimation_info& di,
+	const symbolic_compressed_block& scb,
+	const image_block& blk);
+
+/**
+ * @brief Compute unweighted error for a two-plane, single-partition symbolic block.
+ *
+ * All four channel weights must be one. RGBM encodings with a zero M value are rejected.
+ *
+ * @param config   The compressor configuration.
+ * @param bsd      The block size information.
+ * @param di       The selected weight grid decimation.
+ * @param scb      The symbolic compressed encoding.
+ * @param blk      The original image block color data.
+ *
+ * @return The computed error, or a negative value for a rejected RGBM encoding.
+ */
+float compute_symbolic_block_difference_2plane_unweighted(
+	const astcenc_config& config,
+	const block_size_descriptor& bsd,
+	const decimation_info& di,
 	const symbolic_compressed_block& scb,
 	const image_block& blk);
 
@@ -2102,15 +2695,61 @@ float compute_symbolic_block_difference_2plane(
  *
  * @param config   The compressor config.
  * @param bsd      The block size information.
+ * @param pi       The selected partitioning.
+ * @param di       The selected weight grid decimation.
  * @param scb      The symbolic compressed encoding.
  * @param blk      The original image block color data.
  *
- * @return Returns the computed error, or a negative value if the encoding
+ * @return The computed error, or a negative value if the encoding
  *         should be rejected for any reason.
  */
 float compute_symbolic_block_difference_1plane(
 	const astcenc_config& config,
 	const block_size_descriptor& bsd,
+	const partition_info& pi,
+	const decimation_info& di,
+	const symbolic_compressed_block& scb,
+	const image_block& blk);
+
+/**
+ * @brief Score a normal-map candidate using XY error and squared Z lost to clipping.
+ *
+ * @param config   The compressor configuration.
+ * @param bsd      The block size information.
+ * @param pi       The selected partitioning.
+ * @param di       The selected weight grid decimation.
+ * @param scb      The symbolic compressed encoding.
+ * @param blk      The original image block.
+ *
+ * @return The combined sample error.
+ */
+float compute_symbolic_block_difference_1plane_nml(
+	const astcenc_config& config,
+	const block_size_descriptor& bsd,
+	const partition_info& pi,
+	const decimation_info& di,
+	const symbolic_compressed_block& scb,
+	const image_block& blk);
+
+/**
+ * @brief Compute unweighted error for a single-plane symbolic block.
+ *
+ * All four channel weights must be one. RGBM encodings with a zero M value are rejected.
+ *
+ * @param config   The compressor configuration.
+ * @param bsd      The block size information.
+ * @param pi       The selected partitioning.
+ * @param di       The selected weight grid decimation.
+ * @param scb      The symbolic compressed encoding.
+ * @param blk      The original image block color data.
+ *
+ * @return The computed error, or a negative value for a rejected RGBM encoding.
+ */
+float compute_symbolic_block_difference_1plane_unweighted(
+	const astcenc_config& config,
+	const block_size_descriptor& bsd,
+	const partition_info& pi,
+	const decimation_info& di,
 	const symbolic_compressed_block& scb,
 	const image_block& blk);
 
@@ -2119,27 +2758,100 @@ float compute_symbolic_block_difference_1plane(
  *
  * This function is specialized for 1 plane and 1 partition search.
  *
- * In RGBM mode this will reject blocks that attempt to encode a zero M value.
- *
  * @param config   The compressor config.
  * @param bsd      The block size information.
+ * @param pi       The selected partitioning.
+ * @param di       The selected weight grid decimation.
  * @param scb      The symbolic compressed encoding.
  * @param blk      The original image block color data.
  *
- * @return Returns the computed error, or a negative value if the encoding
- *         should be rejected for any reason.
+ * @return The computed error, or ERROR_CALC_DEFAULT for an error block.
  */
 float compute_symbolic_block_difference_1plane_1partition(
 	const astcenc_config& config,
 	const block_size_descriptor& bsd,
+	const partition_info& pi,
+	const decimation_info& di,
 	const symbolic_compressed_block& scb,
 	const image_block& blk);
+
+/**
+ * @brief Score a normal-map candidate using XY error and squared Z lost to clipping.
+ *
+ * @param config   The compressor configuration.
+ * @param bsd      The block size information.
+ * @param pi       The selected partitioning.
+ * @param di       The selected weight grid decimation.
+ * @param scb      The symbolic compressed encoding.
+ * @param blk      The original image block.
+ *
+ * @return The combined sample error.
+ */
+float compute_symbolic_block_difference_1plane_1partition_nml(
+	const astcenc_config& config,
+	const block_size_descriptor& bsd,
+	const partition_info& pi,
+	const decimation_info& di,
+	const symbolic_compressed_block& scb,
+	const image_block& blk);
+
+/**
+ * @brief Compute unweighted error for a single-plane, single-partition symbolic block.
+ *
+ * All four channel weights must be one.
+ *
+ * @param config   The compressor configuration.
+ * @param bsd      The block size information.
+ * @param pi       The selected partitioning.
+ * @param di       The selected weight grid decimation.
+ * @param scb      The symbolic compressed encoding.
+ * @param blk      The original image block color data.
+ *
+ * @return The computed error, or ERROR_CALC_DEFAULT for an error block.
+ */
+float compute_symbolic_block_difference_1plane_1partition_unweighted(
+	const astcenc_config& config,
+	const block_size_descriptor& bsd,
+	const partition_info& pi,
+	const decimation_info& di,
+	const symbolic_compressed_block& scb,
+	const image_block& blk);
+
+/**
+ * @brief Compute weighted single-plane, single-partition LDR error using known endpoints.
+ *
+ * Used by LDR RDO endpoint substitution, with source colors in the UNORM16 range.
+ * The symbolic block must be non-constant and use the provided decimation table.
+ * The decoded endpoints must match its endpoint encoding.
+ *
+ * @param config        The compressor configuration.
+ * @param bsd           The block size information.
+ * @param di            The weight grid decimation table.
+ * @param scb           The symbolic compressed encoding.
+ * @param blk           The original image block color data.
+ * @param ep0           The decoded first endpoint.
+ * @param ep1           The decoded second endpoint.
+ * @param weights       The per-texel importance weights.
+ * @param error_limit   The partial error at which further scoring can be skipped.
+ *
+ * @return The computed error, or a partial error at least @c error_limit.
+ */
+float compute_symbolic_block_difference_1plane_1partition_weighted(
+	const astcenc_config& config,
+	const block_size_descriptor& bsd,
+	const decimation_info& di,
+	const symbolic_compressed_block& scb,
+	const image_block& blk,
+	vint4 ep0,
+	vint4 ep1,
+	const float* weights,
+	float error_limit);
 
 /**
  * @brief Convert a symbolic representation into a binary physical encoding.
  *
  * It is assumed that the symbolic encoding is valid and encodable, or
- * previously flagged as an error block if an error color it to be encoded.
+ * previously flagged as an error block if an error color is to be encoded.
  *
  * @param      bsd   The block size information.
  * @param      scb   The symbolic representation.
@@ -2157,7 +2869,7 @@ void symbolic_to_physical(
  * flagged as an error block if the encoding is invalid.
  *
  * @param      bsd   The block size information.
- * @param      pcb   The physical compresesd block input.
+ * @param      pcb   The physical compressed block input.
  * @param[out] scb   The output symbolic representation.
  */
 void physical_to_symbolic(
@@ -2165,57 +2877,50 @@ void physical_to_symbolic(
 	const uint8_t pcb[16],
 	symbolic_compressed_block& scb);
 
-/* ============================================================================
-Platform-specific functions.
-============================================================================ */
 /**
- * @brief Allocate an aligned memory buffer.
+ * @brief Perform setup calculations for LZ-RDO compression.
  *
- * Allocated memory must be freed by aligned_free.
+ * This is a preparation pass before the main LZ-RDO optimization
+ * that analyzes the image to determine error weights per texel
+ * depending on context. Noisy areas (approximated as those with
+ * significant high-frequency energy) are more visually forgiving
+ * than increased quantization errors in smooth areas or gradients,
+ * which tend to be much more jarring.
  *
- * @param size    The desired buffer size.
- * @param align   The desired buffer alignment; must be 2^N, may be increased
- *                by the implementation to a minimum allowable alignment.
- *
- * @return The memory buffer pointer or nullptr on allocation failure.
+ * @param[in,out] ctx   The compressor context and configuration.
+ * @param[in]     img   The image being compressed.
+ * @param[in]     swz   The component swizzle for compression.
  */
-template<typename T>
-T* aligned_malloc(size_t size, size_t align)
-{
-	void* ptr;
-	int error = 0;
-
-	// Don't allow this to under-align a type
-	size_t min_align = astc::max(alignof(T), sizeof(void*));
-	size_t real_align = astc::max(min_align, align);
-
-#if defined(_WIN32)
-	ptr = _aligned_malloc(size, real_align);
-#else
-	error = posix_memalign(&ptr, real_align, size);
-#endif
-
-	if (error || (!ptr))
-	{
-		return nullptr;
-	}
-
-	return static_cast<T*>(ptr);
-}
+void lz_rdo_setup(
+	astcenc_context& ctx,
+	const astcenc_image& img,
+	const astcenc_swizzle& swz
+);
 
 /**
- * @brief Free an aligned memory buffer.
+ * @brief The main LZ-RDO optimization function.
  *
- * @param ptr   The buffer to free.
+ * This function examines alternative encodings of target blocks
+ * obtained by splicing together endpoint and weight bits from
+ * nearby blocks in several ways. While crude, this often finds
+ * encodings that are much cheaper after subsequent LZ compression
+ * (which can compress the repeated bytes) at a relatively
+ * moderate PSNR decrease.
+ *
+ * @param[in,out] ctx            The compressor context and configuration.
+ * @param[in]     thread_index   Index for the thread doing the work.
+ * @param[in]     img            The image being compressed.
+ * @param[in]     swz            The component swizzle for compression.
+ * @param[in]     init_pct       Initial progress callback percentage.
+ * @param[in,out] data           The current encoding (modified in place).
  */
-template<typename T>
-void aligned_free(T* ptr)
-{
-#if defined(_WIN32)
-	_aligned_free(ptr);
-#else
-	free(ptr);
-#endif
-}
+void lz_rdo_optimize(
+	astcenc_context& ctx,
+	size_t thread_index,
+	astcenc_image& img,
+	const astcenc_swizzle& swz,
+	float init_pct,
+	uint8_t* data
+);
 
 #endif
