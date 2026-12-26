@@ -30,6 +30,10 @@
     #include "tvgGifSaver.h"
 #endif
 
+#ifdef THORVG_PNG_SAVER_SUPPORT
+#include "tvgPngSaver.h"
+#endif
+
 /************************************************************************/
 /* Internal Class Implementation                                        */
 /************************************************************************/
@@ -59,6 +63,12 @@ static SaveModule* _find(FileType type)
 #endif
             break;
         }
+        case FileType::Png: {
+#ifdef THORVG_PNG_SAVER_SUPPORT
+            return new PngSaver;
+#endif
+            break;
+        }
         default: {
             break;
         }
@@ -69,6 +79,10 @@ static SaveModule* _find(FileType type)
     switch(type) {
         case FileType::Gif: {
             format = "GIF";
+            break;
+        }
+        case FileType::Png: {
+            format = "PNG";
             break;
         }
         default: {
@@ -84,7 +98,9 @@ static SaveModule* _find(FileType type)
 static SaveModule* _find(const char* filename)
 {
     auto ext = fileext(filename);
-    if (ext && !strcmp(ext, "gif")) return _find(FileType::Gif);
+    if (!ext) return nullptr;
+    if (!strcmp(ext, "gif")) return _find(FileType::Gif);
+    if (!strcmp(ext, "png")) return _find(FileType::Png);
     return nullptr;
 }
 
@@ -102,18 +118,19 @@ Result Saver::save(Paint* paint, const char* filename, uint32_t quality) noexcep
         return Result::InsufficientCondition;
     }
 
+    auto ret = Result::NonSupport;
+
     if (auto saveModule = _find(filename)) {
-        if (saveModule->save(paint, IMPL->bg, filename, quality)) {
+        ret = saveModule->save(paint, IMPL->bg, filename, quality);
+        if (ret == Result::Success) {
             IMPL->saveModule = saveModule;
             return Result::Success;
         } else {
-            Paint::rel(paint);
             delete(saveModule);
-            return Result::Unknown;
         }
     }
     Paint::rel(paint);
-    return Result::NonSupport;
+    return ret;
 }
 
 Result Saver::background(Paint* paint) noexcept
@@ -145,18 +162,19 @@ Result Saver::save(Animation* animation, const char* filename, uint32_t quality,
         return Result::InsufficientCondition;
     }
 
+    auto ret = Result::NonSupport;
+
     if (auto saveModule = _find(filename)) {
-        if (saveModule->save(animation, IMPL->bg, filename, quality, fps)) {
+        ret = saveModule->save(animation, IMPL->bg, filename, quality, fps);
+        if (ret == Result::Success) {
             IMPL->saveModule = saveModule;
             return Result::Success;
         } else {
-            if (remove) delete(animation);
             delete(saveModule);
-            return Result::Unknown;
         }
     }
     if (remove) delete(animation);
-    return Result::NonSupport;
+    return ret;
 }
 
 Result Saver::sync() noexcept

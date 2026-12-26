@@ -45,7 +45,16 @@ struct TexmapCtx
     float dudx, dvdx;
     float dxdya, dxdyb, dudya, dvdya;
     float xa, xb, ua, va;
+    Point texelOrigin;
+    int quarterTurn;
 };
+
+static inline Point _texelAt(const TexmapCtx& ctx, int x, int y, float xa, float ua, float va)
+{
+    if (ctx.quarterTurn) return {ctx.texelOrigin.x + ctx.quarterTurn * y, ctx.texelOrigin.y - ctx.quarterTurn * x};
+    auto dx = 1 - (xa - x);
+    return {ua + dx * ctx.dudx, va + dx * ctx.dvdx};
+}
 
 static inline uint8_t _modf(float v)
 {
@@ -92,7 +101,7 @@ static void _rasterBlendingPolygonImageSegment(TexmapCtx& ctx, int yStart, int y
     int32_t x1, x2, x, y, iru, irv, px;
     uint8_t ar, ab;
     int32_t vv = 0, uu = 0;
-    float dx, u, v;
+    auto interpolate = !ctx.quarterTurn && ctx.image.filter == FilterMethod::Bilinear;
     uint32_t* buf;
 
     if (yStart < ctx.bbox.yMin) yStart = ctx.bbox.yMin;
@@ -107,9 +116,8 @@ static void _rasterBlendingPolygonImageSegment(TexmapCtx& ctx, int yStart, int y
         //Range allowed
         if ((x2 - x1) >= 1 && (x1 < ctx.bbox.xMax) && (x2 > ctx.bbox.xMin)) {
             //Perform subtexel pre-stepping on UV
-            dx = 1 - (_xa - x1);
-            u = _ua + dx * _dudx;
-            v = _va + dx * _dvdx;
+            auto texel = _texelAt(ctx, x1, y, _xa, _ua, _va);
+            auto u = texel.x, v = texel.y;
             buf = dbuf + ((y * ctx.surface->stride) + x1);
             x = x1;
 
@@ -127,7 +135,7 @@ static void _rasterBlendingPolygonImageSegment(TexmapCtx& ctx, int yStart, int y
 
                 px = *(sbuf + (vv * ctx.image.stride) + uu);
 
-                if (ctx.image.filter == FilterMethod::Bilinear) {
+                if (interpolate) {
                     // horizontal interpolate
                     if (iru < sw) {
                         int px2 = *(sbuf + (vv * ctx.image.stride) + iru);
@@ -151,7 +159,7 @@ static void _rasterBlendingPolygonImageSegment(TexmapCtx& ctx, int yStart, int y
                     if (feather < 255) px = ALPHA_BLEND(px, feather);
                 }
 
-                *buf = INTERPOLATE(ctx.surface->blender(ctx.surface, UNPREMULTIPLY(px), *buf), *buf, MULTIPLY(ctx.opacity, A(px)));
+                *buf = INTERPOLATE(ctx.surface->blender(ctx.surface, UNPREMULTIPLY(px) | 0xff000000, *buf), *buf, MULTIPLY(ctx.opacity, A(px)));
                 ++buf;
 
                 //Step UV horizontally
@@ -186,7 +194,7 @@ static void _rasterPolygonImageSegment32(TexmapCtx& ctx, int yStart, int yEnd, b
     int32_t x1, x2, x, y, iru, irv, px;
     uint8_t ar, ab;
     int32_t vv = 0, uu = 0;
-    float dx, u, v;
+    auto interpolate = !ctx.quarterTurn && ctx.image.filter == FilterMethod::Bilinear;
     uint32_t* buf;
     auto fullOpacity = (ctx.opacity == 255);
 
@@ -207,9 +215,8 @@ static void _rasterPolygonImageSegment32(TexmapCtx& ctx, int yStart, int yEnd, b
         //Range allowed
         if ((x2 - x1) >= 1 && (x1 < ctx.bbox.xMax) && (x2 > ctx.bbox.xMin)) {
             //Perform subtexel pre-stepping on UV
-            dx = 1 - (_xa - x1);
-            u = _ua + dx * _dudx;
-            v = _va + dx * _dvdx;
+            auto texel = _texelAt(ctx, x1, y, _xa, _ua, _va);
+            auto u = texel.x, v = texel.y;
             buf = dbuf + ((y * ctx.surface->stride) + x1);
             x = x1;
 
@@ -229,7 +236,7 @@ static void _rasterPolygonImageSegment32(TexmapCtx& ctx, int yStart, int yEnd, b
 
                 px = *(sbuf + (vv * ctx.image.stride) + uu);
 
-                if (ctx.image.filter == FilterMethod::Bilinear) {
+                if (interpolate) {
                     // horizontal interpolate
                     if (iru < sw) {
                         int px2 = *(sbuf + (vv * ctx.image.stride) + iru);
@@ -294,7 +301,6 @@ static void _rasterPolygonImageSegment8(TexmapCtx& ctx, int yStart, int yEnd, bo
     auto sbuf = ctx.image.buf32;
     auto dbuf = ctx.surface->buf8;
     int32_t x1, x2, x, y;
-    float dx, u, v;
     uint8_t* buf;
     uint8_t px;
 
@@ -310,12 +316,11 @@ static void _rasterPolygonImageSegment8(TexmapCtx& ctx, int yStart, int yEnd, bo
         //Range allowed
         if ((x2 - x1) >= 1 && (x1 < ctx.bbox.xMax) && (x2 > ctx.bbox.xMin)) {
             //Perform subtexel pre-stepping on UV
-            dx = 1 - (_xa - x1);
-            u = _ua + dx * _dudx;
-            v = _va + dx * _dvdx;
+            auto texel = _texelAt(ctx, x1, y, _xa, _ua, _va);
+            auto u = texel.x, v = texel.y;
             buf = dbuf + ((y * ctx.surface->stride) + x1);
             x = x1;
-            //Draw horizontal line
+            // draw horizontal line
             while (x++ < x2) {
                 auto uu = (int) u;
                 auto vv = (int) v;
@@ -342,12 +347,20 @@ static void _rasterPolygonImageSegment8(TexmapCtx& ctx, int yStart, int yEnd, bo
     ctx.va = _va;
 }
 
-static void _rasterPolygonImageSegment(TexmapCtx& ctx, int yStart, int yEnd, bool matting, bool needAA)
+static void _rasterPolygonImageSegment(TexmapCtx& ctx, int yStart, int yEnd, bool compositing, bool blending, bool needAA)
 {
-    if (ctx.surface->channelSize == sizeof(uint32_t)) _rasterPolygonImageSegment32(ctx, yStart, yEnd, matting, needAA);
+    if (compositing) {
+        if (!_matting(ctx.surface)) {
+            _rasterMaskedPolygonImageSegment(ctx, yStart, yEnd, needAA);
+            return;
+        }
+    } else if (blending) {
+        _rasterBlendingPolygonImageSegment(ctx, yStart, yEnd, needAA);
+        return;
+    }
+    if (ctx.surface->channelSize == sizeof(uint32_t)) _rasterPolygonImageSegment32(ctx, yStart, yEnd, compositing, needAA);
     else if (ctx.surface->channelSize == sizeof(uint8_t)) _rasterPolygonImageSegment8(ctx, yStart, yEnd, needAA);
 }
-
 
 /* This mapping algorithm is based on Mikael Kalms's. */
 static void _rasterPolygonImage(TexmapCtx& ctx, Polygon& polygon, bool needAA)
@@ -399,8 +412,12 @@ static void _rasterPolygonImage(TexmapCtx& ctx, Polygon& polygon, bool needAA)
     ctx.dvdx = ((v[2] - v[0]) * (y[1] - y[0]) - (v[1] - v[0]) * (y[2] - y[0])) * denom;
     auto dudy = ((u[1] - u[0]) * (x[2] - x[0]) - (u[2] - u[0]) * (x[1] - x[0])) * denom;
     auto dvdy = ((v[1] - v[0]) * (x[2] - x[0]) - (v[2] - v[0]) * (x[1] - x[0])) * denom;
+    if (ctx.quarterTurn) {
+        ctx.dudx = 0.0f;
+        ctx.dvdx = -ctx.quarterTurn;
+    }
 
-    //Calculate X-slopes along the edges
+    // calculate X-slopes along the edges
     if (y[1] > y[0]) dxdy[0] = (x[1] - x[0]) / (y[1] - y[0]);
     if (y[2] > y[0]) dxdy[1] = (x[2] - x[0]) / (y[2] - y[0]);
     if (y[2] > y[1]) dxdy[2] = (x[2] - x[1]) / (y[2] - y[1]);
@@ -438,14 +455,7 @@ static void _rasterPolygonImage(TexmapCtx& ctx, Polygon& polygon, bool needAA)
             ctx.dxdyb = dxdy[0];
             ctx.xb = x[0] + dy * ctx.dxdyb + (off_y * ctx.dxdyb);
 
-            if (compositing) {
-                if (_matting(ctx.surface)) _rasterPolygonImageSegment(ctx, yi[0], yi[1], true, needAA);
-                else _rasterMaskedPolygonImageSegment(ctx, yi[0], yi[1], needAA);
-            } else if (blending) {
-                _rasterBlendingPolygonImageSegment(ctx, yi[0], yi[1], needAA);
-            } else {
-                _rasterPolygonImageSegment(ctx, yi[0], yi[1], false, needAA);
-            }
+            _rasterPolygonImageSegment(ctx, yi[0], yi[1], compositing, blending, needAA);
             upper = true;
         }
         //Draw lower segment if possibly visible
@@ -459,14 +469,7 @@ static void _rasterPolygonImage(TexmapCtx& ctx, Polygon& polygon, bool needAA)
             // Set right edge X-slope and perform subpixel pre-stepping
             ctx.dxdyb = dxdy[2];
             ctx.xb = x[1] + (1 - (y[1] - yi[1])) * ctx.dxdyb + (off_y * ctx.dxdyb);
-            if (compositing) {
-                if (_matting(ctx.surface)) _rasterPolygonImageSegment(ctx, yi[1], yi[2], true, needAA);
-                else _rasterMaskedPolygonImageSegment(ctx, yi[1], yi[2], needAA);
-            } else if (blending) {
-                _rasterBlendingPolygonImageSegment(ctx, yi[1], yi[2], needAA);
-            } else {
-                _rasterPolygonImageSegment(ctx, yi[1], yi[2], false, needAA);
-            }
+            _rasterPolygonImageSegment(ctx, yi[1], yi[2], compositing, blending, needAA);
         }
     //Longer edge is on the right side
     } else {
@@ -489,14 +492,7 @@ static void _rasterPolygonImage(TexmapCtx& ctx, Polygon& polygon, bool needAA)
             ctx.ua = u[0] + dy * ctx.dudya + (off_y * ctx.dudya);
             ctx.va = v[0] + dy * ctx.dvdya + (off_y * ctx.dvdya);
 
-            if (compositing) {
-                if (_matting(ctx.surface)) _rasterPolygonImageSegment(ctx, yi[0], yi[1], true, needAA);
-                else _rasterMaskedPolygonImageSegment(ctx, yi[0], yi[1], needAA);
-            } else if (blending) {
-                _rasterBlendingPolygonImageSegment(ctx, yi[0], yi[1], needAA);
-            } else {
-                _rasterPolygonImageSegment(ctx, yi[0], yi[1], false, needAA);
-            }
+            _rasterPolygonImageSegment(ctx, yi[0], yi[1], compositing, blending, needAA);
             upper = true;
         }
         //Draw lower segment if possibly visible
@@ -513,14 +509,7 @@ static void _rasterPolygonImage(TexmapCtx& ctx, Polygon& polygon, bool needAA)
             ctx.ua = u[1] + dy * ctx.dudya + (off_y * ctx.dudya);
             ctx.va = v[1] + dy * ctx.dvdya + (off_y * ctx.dvdya);
 
-            if (compositing) {
-                if (_matting(ctx.surface)) _rasterPolygonImageSegment(ctx, yi[1], yi[2], true, needAA);
-                else _rasterMaskedPolygonImageSegment(ctx, yi[1], yi[2], needAA);
-            } else if (blending) {
-                _rasterBlendingPolygonImageSegment(ctx, yi[1], yi[2], needAA);
-            } else {
-                _rasterPolygonImageSegment(ctx, yi[1], yi[2], false, needAA);
-            }
+            _rasterPolygonImageSegment(ctx, yi[1], yi[2], compositing, blending, needAA);
         }
     }
 }
@@ -541,21 +530,26 @@ static void _rasterPolygonImage(TexmapCtx& ctx, Polygon& polygon, bool needAA)
 bool rasterTexmapPolygon(SwSurface* surface, const SwImage& image, const Matrix& transform, const RenderRegion& bbox, uint8_t opacity)
 {
     //Prepare vertices. Shift XY coordinates to match the sub-pixeling technique.
-    TexmapCtx ctx = {surface, image, bbox, opacity, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    TexmapCtx ctx = {surface, image, bbox, opacity, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}, 0};
     Vertex vertices[4];
     vertices[0] = {{0.0f, 0.0f}, {0.0f, 0.0f}};
     vertices[1] = {{float(image.w), 0.0f}, {float(image.w), 0.0f}};
     vertices[2] = {{float(image.w), float(image.h)}, {float(image.w), float(image.h)}};
     vertices[3] = {{0.0f, float(image.h)}, {0.0f, float(image.h)}};
 
-    float ys = FLT_MAX, ye = -1.0f;
-    for (int i = 0; i < 4; i++) {
-        vertices[i].pt *= transform;
-        if (vertices[i].pt.y < ys) ys = vertices[i].pt.y;
-        if (vertices[i].pt.y > ye) ye = vertices[i].pt.y;
+    auto needAA = rightAngle(transform) ? false : true;
+    Matrix mapping = transform;
+    if (tvg::zero(transform.e11) && tvg::zero(transform.e22) && tvg::equal(fabsf(transform.e21), 1.0f) && tvg::equal(transform.e12, -transform.e21) && truncf(transform.e13) == transform.e13 && truncf(transform.e23) == transform.e23) {
+        // An integer-aligned quarter turn maps each destination center to one texel center.
+        ctx.quarterTurn = transform.e21 > 0.0f ? 1 : -1;
+        ctx.texelOrigin = ctx.quarterTurn > 0 ? Point{-transform.e23, transform.e13 - 1} : Point{transform.e23 - 1, -transform.e13};
+        mapping.e11 = mapping.e22 = 0.0f;
+        mapping.e21 = ctx.quarterTurn;
+        mapping.e12 = -ctx.quarterTurn;
+        needAA = false;
     }
 
-    auto needAA = rightAngle(transform) ? false : true;
+    for (int i = 0; i < 4; i++) vertices[i].pt *= mapping;
 
     tvg::Polygon polygon;
 

@@ -20,16 +20,18 @@
  * SOFTWARE.
  */
 
-#ifndef _TVG_SVG_UTIL_H_
-#define _TVG_SVG_UTIL_H_
+#ifndef _TVG_RAW_LOADER_H_
+#define _TVG_RAW_LOADER_H_
 
-#include "tvgCommon.h"
+struct RawLoader : BitmapLoader
+{
+    RawLoader() : BitmapLoader(FileType::Raw) {}
+    ~RawLoader();
 
-void svgUtilReplace(char** dst, const char* src);
-const char* svgUtilSkipWhiteSpace(const char* itr, const char* itrEnd);
-const char* svgUtilUnskipWhiteSpace(const char* itr, const char* itrStart);
-const char* svgUtilSkipWhiteSpaceAndComma(const char* content);
-size_t svgUtilURLDecode(const char *src, char** dst);
-void svgUtilHslToRgb(float h, float s, float l, uint8_t& r, uint8_t& g, uint8_t& b);
+    using Loader::open;
+    bool open(const uint32_t* data, uint32_t stride, uint32_t w, uint32_t h, ColorSpace cs, Ownership owner);
+    bool read() override;
+};
 
-#endif //_TVG_SVG_UTIL_H_
+
+#endif //_TVG_RAW_LOADER_H_

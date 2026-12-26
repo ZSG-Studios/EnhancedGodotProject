@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020 - 2026 ThorVG project. All rights reserved.
+ * Copyright (c) 2026 ThorVG project. All rights reserved.
 
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -20,38 +20,32 @@
  * SOFTWARE.
  */
 
-#include "tvgLoader.h"
-#include "tvgRawLoader.h"
+#ifndef _TVG_INTERPOLATOR_H_
+#define _TVG_INTERPOLATOR_H_
 
-RawLoader::~RawLoader()
+#include "tvgMath.h"
+
+namespace tvg
 {
-    if (owner != Ownership::Borrow) tvg::free(surface.buf32);
-}
 
-bool RawLoader::open(const uint32_t* data, uint32_t p_w, uint32_t p_h, ColorSpace p_cs, Ownership p_owner)
+struct Interpolator
 {
-    if (!Loader::read()) return true;
+    virtual ~Interpolator() = default;
+    virtual float map(float t) = 0;
+};
 
-    if (!data || p_w == 0 || p_h == 0) return false;
-
-    this->w = (float)p_w;
-    this->h = (float)p_h;
-    this->owner = p_owner;
-
-    if (p_owner == Ownership::Copy) {
-        surface.buf32 = tvg::malloc<uint32_t>(sizeof(uint32_t) * p_w * p_h);
-        memcpy((void*)surface.buf32, data, sizeof(uint32_t) * p_w * p_h);
-    } else {
-        surface.buf32 = const_cast<uint32_t*>(data);
-    }
-
-    surface.setup(surface.buf32, p_w, p_w, p_h, sizeof(uint32_t), p_cs);
-    return true;
-}
-
-bool RawLoader::read()
+struct BezierInterpolator : Interpolator
 {
-    Loader::read();
+    BezierInterpolator(const Point& p1, const Point& p2) : p(p1, p2) {}
+    float map(float t) override { return p.map(t); }
+    Bezier::Easing p;
+};
 
-    return true;
-}
+struct HoldInterpolator : Interpolator
+{
+    float map(float t) override { return t < 1.0f ? 0.0f : 1.0f; }
+};
+
+}  // namespace tvg
+
+#endif

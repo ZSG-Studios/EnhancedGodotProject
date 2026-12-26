@@ -20,18 +20,28 @@
  * SOFTWARE.
  */
 
-#ifndef _TVG_RAW_LOADER_H_
-#define _TVG_RAW_LOADER_H_
+#include "tvgArray.h"
 
-struct RawLoader : BitmapLoader
+namespace tvg
 {
-    RawLoader() : BitmapLoader(FileType::Raw) {}
-    ~RawLoader();
 
-    using Loader::open;
-    bool open(const uint32_t* data, uint32_t w, uint32_t h, ColorSpace cs, Ownership owner);
-    bool read() override;
-};
+void* arrayGrow(void* data, uint32_t count, uint32_t& reserved, size_t size)
+{
+    reserved = count + (count + 2) / 2;
+    return tvg::realloc<void>(data, size * reserved);
+}
 
+void* arrayCompact(void* data, uint32_t count, uint32_t& reserved, size_t size)
+{
+    if (count == reserved) return data;
+    if (count == 0) {
+        tvg::free(data);
+        data = nullptr;
+    } else {
+        data = tvg::realloc<void>(data, size * count);
+    }
+    reserved = count;
+    return data;
+}
 
-#endif //_TVG_RAW_LOADER_H_
+}

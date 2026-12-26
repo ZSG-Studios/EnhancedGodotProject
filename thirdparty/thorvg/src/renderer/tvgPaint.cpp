@@ -129,6 +129,7 @@ static bool _compFastTrack(RenderMethod* renderer, Paint* cmpTarget, const Matri
 
 RenderRegion Paint::Impl::bounds()
 {
+    if (!renderer) return {};
     RenderRegion ret;
     PAINT_METHOD(ret, bounds());
     return ret;
@@ -366,7 +367,7 @@ Result Paint::bounds(Point* pt4) noexcept
     return Result::InsufficientCondition;
 }
 
-bool Paint::intersects(int32_t x, int32_t y, int32_t w, int32_t h) noexcept
+TVG_DEPRECATED bool Paint::intersects(int32_t x, int32_t y, int32_t w, int32_t h) noexcept
 {
     return intersects(x, y, w, h, false);
 }

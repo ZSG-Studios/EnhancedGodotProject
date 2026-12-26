@@ -1,8 +1,8 @@
 #!/bin/bash -e
 
-VERSION=1.1.3
-# Uncomment and set a git hash to use specific commit instead of tag.
-#GIT_COMMIT=
+VERSION=1.2.0
+# Keep in sync with the vendored revision. Clear it to use the version tag.
+GIT_COMMIT=50714efbd91e8f9e973adb4468537ca3c616495b
 
 pushd "$(dirname "$0")"
 rm -rf CONTRIBUTORS.md LICENSE inc/ src/ *.zip *.tar.gz tmp/
@@ -66,11 +66,11 @@ cp -rv src/renderer ../src/
 rm -rfv ../src/renderer/gpu_engine
 
 # Enabled embedded loaders: raw, JPEG, PNG, WebP.
-mkdir ../src/loaders
-cp -rv src/loaders/svg src/loaders/raw  ../src/loaders/
-cp -rv src/loaders/external_png ../src/loaders/
-cp -rv src/loaders/external_webp ../src/loaders/
-cp -rv src/loaders/external_jpg ../src/loaders/
+mkdir -p ../src/modules/{jpg,png,webp}
+cp -rv src/modules/svg src/modules/raw ../src/modules/
+for loader in jpg png webp; do
+    cp -rv "src/modules/$loader/external" "../src/modules/$loader/"
+done
 
 popd
 rm -rf tmp

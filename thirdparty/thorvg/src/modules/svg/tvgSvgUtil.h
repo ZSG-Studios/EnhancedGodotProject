@@ -20,44 +20,13 @@
  * SOFTWARE.
  */
 
-#ifndef _TVG_SVG_LOADER_H_
-#define _TVG_SVG_LOADER_H_
+#ifndef _TVG_SVG_UTIL_H_
+#define _TVG_SVG_UTIL_H_
 
-#include "tvgTaskScheduler.h"
-#include "tvgSvgCommon.h"
+#include "tvgCommon.h"
 
-struct SvgLoader : ImageLoader, Task
-{
-    SvgParserContext ctx;
-    string svgPath = "";
-    char* content = nullptr;
-    uint32_t size = 0;
-    Scene* root = nullptr;
+void svgUtilReplace(char** dst, const char* src);
+const char* svgUtilSkipWhiteSpace(const char* itr, const char* itrEnd);
+const char* svgUtilUnskipWhiteSpace(const char* itr, const char* itrStart);
 
-    SvgLoader() : ImageLoader(FileType::Svg) {}
-    ~SvgLoader();
-
-    Result open(const char* path, const LoaderOps& ops) override;
-    Result open(const char* data, uint32_t size, const LoaderOps& ops) override;
-    bool resize(Paint* paint, float w, float h) override;
-    bool read() override;
-    bool close() override;
-
-    const AccessorEntity* access(uint32_t id) override;
-    void access(AccessorCallback& cb) override;
-
-    Paint* paint() override;
-
-private:
-    SvgViewFlag viewFlag = SvgViewFlag::None;
-    AspectRatioAlign align = AspectRatioAlign::XMidYMid;
-    AspectRatioMeetOrSlice meetOrSlice = AspectRatioMeetOrSlice::Meet;
-    Box vbox{};
-
-    Result header();
-    void clear(bool all = true);
-    void run(unsigned tid) override;
-};
-
-
-#endif //_TVG_SVG_LOADER_H_
+#endif //_TVG_SVG_UTIL_H_

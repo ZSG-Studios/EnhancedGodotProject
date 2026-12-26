@@ -105,11 +105,13 @@ static void _luminance(uint8_t& c1, uint8_t& c2, uint8_t& c3, int cl, int l)
 
 uint32_t blendDifference(const SwSurface*, uint32_t s, uint32_t d)
 {
+    auto o = _unpremultiply(d);
+
     auto f = [](uint8_t sc, uint8_t dc) {
-        return static_cast<uint8_t>((sc > dc) ? (sc - dc) : (dc - sc));  //always within [0, 255]
+        return static_cast<uint8_t>((sc > dc) ? (sc - dc) : (dc - sc));
     };
 
-    return JOIN(255, f(C1(s), C1(d)), f(C2(s), C2(d)), f(C3(s), C3(d)));
+    return _premultiply(JOIN(255, f(C1(s), o.r), f(C2(s), o.g), f(C3(s), o.b)), s, o.a);
 }
 
 uint32_t blendExclusion(const SwSurface*, uint32_t s, uint32_t d)
@@ -254,7 +256,7 @@ uint32_t blendHue(const SwSurface* surface, uint32_t s, uint32_t d)
     auto c2 = C2(s);
     auto c3 = C3(s);
     _saturate(c1, c2, c3, o.r, o.g, o.b);
-    _luminance(c1, c2, c3, surface->luma((c1 << 16 | c2 << 8 | c3)), surface->luma((o.r << 16 | o.g << 8 | o.b)));
+    _luminance(c1, c2, c3, surface->luminosity((c1 << 16 | c2 << 8 | c3)), surface->luminosity((o.r << 16 | o.g << 8 | o.b)));
 
     return _premultiply(JOIN(255, c1, c2, c3), s, o.a);
 }
@@ -267,7 +269,7 @@ uint32_t blendSaturation(const SwSurface* surface, uint32_t s, uint32_t d)
     auto c2 = o.g;
     auto c3 = o.b;
     _saturate(c1, c2, c3, C1(s), C2(s), C3(s));
-    _luminance(c1, c2, c3, surface->luma((c1 << 16 | c2 << 8 | c3)), surface->luma((o.r << 16 | o.g << 8 | o.b)));
+    _luminance(c1, c2, c3, surface->luminosity((c1 << 16 | c2 << 8 | c3)), surface->luminosity((o.r << 16 | o.g << 8 | o.b)));
 
     return _premultiply(JOIN(255, c1, c2, c3), s, o.a);
 }
@@ -279,7 +281,7 @@ uint32_t blendColor(const SwSurface* surface, uint32_t s, uint32_t d)
     auto c1 = C1(s);
     auto c2 = C2(s);
     auto c3 = C3(s);
-    _luminance(c1, c2, c3, surface->luma(s), surface->luma((o.r << 16 | o.g << 8 | o.b)));
+    _luminance(c1, c2, c3, surface->luminosity(s), surface->luminosity((o.r << 16 | o.g << 8 | o.b)));
 
     return _premultiply(JOIN(255, c1, c2, c3), s, o.a);
 }
@@ -288,7 +290,7 @@ uint32_t blendLuminosity(const SwSurface* surface, uint32_t s, uint32_t d)
 {
     auto o = _unpremultiply(d);
 
-    _luminance(o.r, o.g, o.b, surface->luma((o.r << 16 | o.g << 8 | o.b)), surface->luma(s));
+    _luminance(o.r, o.g, o.b, surface->luminosity((o.r << 16 | o.g << 8 | o.b)), surface->luminosity(s));
 
     return _premultiply(JOIN(255, o.r, o.g, o.b), s, o.a);
 }

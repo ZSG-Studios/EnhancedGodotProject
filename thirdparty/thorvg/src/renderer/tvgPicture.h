@@ -50,7 +50,7 @@ struct PictureImpl : Picture
     ~PictureImpl()
     {
         LoaderMgr::retrieve(loader);
-        tvg::free(resolver);
+        delete resolver;
         if (vector) vector->unref();
     }
 
@@ -96,6 +96,7 @@ struct PictureImpl : Picture
         this->w = p_w;
         this->h = p_h;
         resizing = true;
+        impl.mark(RenderUpdateFlag::Transform);
     }
 
     Result filterMethod(FilterMethod method)
@@ -126,10 +127,11 @@ struct PictureImpl : Picture
 
     bool bounds(Point* pt4, const Matrix& m, bool)
     {
-        pt4[0] = Point{0.0f, 0.0f} * m;
-        pt4[1] = Point{w, 0.0f} * m;
-        pt4[2] = Point{w, h} * m;
-        pt4[3] = Point{0.0f, h} * m;
+        auto pivot = Point{-origin.x * w, -origin.y * h};
+        pt4[0] = pivot * m;
+        pt4[1] = Point{pivot.x + w, pivot.y} * m;
+        pt4[2] = Point{pivot.x + w, pivot.y + h} * m;
+        pt4[3] = Point{pivot.x, pivot.y + h} * m;
         return true;
     }
 
@@ -154,26 +156,26 @@ struct PictureImpl : Picture
         return newLoader ? load(newLoader) : ret;
     }
 
-    Result load(const uint32_t* p_data, uint32_t p_w, uint32_t p_h, ColorSpace cs, Ownership owner)
+    Result load(const uint32_t* p_data, uint32_t stride, uint32_t p_w, uint32_t p_h, ColorSpace cs, Ownership owner)
     {
-        if (!p_data || p_w <= 0 || p_h <= 0 || cs == ColorSpace::Unknown)  return Result::InvalidArguments;
+        if (!p_data || p_w <= 0 || p_h <= 0 || stride < p_w || cs == ColorSpace::Unknown)  return Result::InvalidArguments;
         if (vector) return Result::InsufficientCondition;
-        auto newLoader = LoaderMgr::loader(p_data, p_w, p_h, cs, owner);
+        auto newLoader = LoaderMgr::loader(p_data, stride, p_w, p_h, cs, owner);
         return newLoader ? load(newLoader) : Result::NonSupport;
     }
 
-    Result set(std::function<bool(Paint* paint, const char* src, void* data)> p_resolver, void* p_data)
+    Result set(std::function<bool(Paint* paint, const char* src, void* data)> p_resolver, void* p_data, bool fallback)
     {
         if (loader) return Result::InsufficientCondition;
 
         if (!p_resolver) {
-            tvg::free(this->resolver);
+            delete this->resolver;
             this->resolver = nullptr;
             return Result::Success;
         }
 
-        if (!this->resolver) this->resolver = tvg::calloc<AssetResolver>(1, sizeof(AssetResolver));
-        *(this->resolver) = {p_resolver, p_data};
+        if (!this->resolver) this->resolver = new AssetResolver;
+        *(this->resolver) = {std::move(p_resolver), p_data, fallback};
         return Result::Success;
     }
 
@@ -294,8 +296,7 @@ struct PictureImpl : Picture
     RenderRegion bounds()
     {
         if (vector) return vector->pImpl->bounds();
-        else if (impl.renderer) return impl.renderer->region(impl.rd);
-        return {};
+        return impl.renderer->region(impl.rd);
     }
 
     Result load(Loader* p_loader)

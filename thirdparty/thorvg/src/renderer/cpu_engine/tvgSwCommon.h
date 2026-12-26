@@ -40,7 +40,7 @@ struct SwSurface;
 
 struct SwPoint
 {
-    int32_t x, y;
+    word_t x, y;
 
     SwPoint& operator-=(const SwPoint& rhs)
     {
@@ -171,8 +171,8 @@ struct SwCell
 {
     int32_t x;
     int32_t cover;
-    long area;
-    SwCell *next;
+    int32_t area;
+    int16_t prev, next;  // none: -1
 };
 
 struct SwFill
@@ -236,6 +236,7 @@ struct SwStroke
     float subPathAngle;
     Point subPathStart;
     float subPathLength;
+    float reach, subPathReach;  // length of the last and the first segment, including curves
     float width;
     float miterlimit;
     SwFill* fill;
@@ -244,7 +245,6 @@ struct SwStroke
     StrokeJoin join;
     bool firstPt;
     bool closedSubPath;
-    bool handleWideStrokes;
 };
 
 struct SwDashStroke
@@ -273,6 +273,8 @@ struct SwShape
 
 struct SwImage
 {
+    enum struct Method : uint8_t {Direct = 0, Scaled, Texmap};
+
     SwOutline*   outline = nullptr;
     SwRle*   rle = nullptr;
     union {
@@ -287,9 +289,55 @@ struct SwImage
 
     uint8_t      channelSize;
     FilterMethod filter;
-    bool direct = false;  // draw image directly (with offset)
-    bool scaled = false;  // draw uniform scaled image
+    Method method = Method::Direct;
     bool alphaIgnored = false;  // If true, the alpha channel can be ignored.
+};
+
+struct SwImageScaler
+{
+    // one entry per destination column. Nearest only uses x.
+    struct Column
+    {
+        uint32_t x;
+        union {
+            uint32_t width;  // clipped downsampling window.
+            uint8_t weight;  // horizontal bilinear weight.
+        };
+    };
+
+    // each scanline or RLE span advances its own cursor.
+    struct Row
+    {
+        const Column* column;
+        const uint32_t* src, *next;
+        union {
+            uint32_t height;
+            uint8_t weight;
+        };
+    };
+
+    Array<Column> columns;
+    const SwImage& image;
+    int32_t xMin;  // destination X of columns[0].
+    uint32_t radius;  // downsampling radius in source pixels. Zero for nearest or bilinear sampling.
+    float scaleY, offsetY;  // scale and offset for mapping destination Y to source Y.
+
+    SwImageScaler(const SwImage& image) : image(image) {}
+
+    bool coord(int32_t pos, float scale, float offset, uint32_t size, float& coord) const
+    {
+        if (image.filter == FilterMethod::Bilinear) {
+            coord = pos * scale + offset - 0.49f;
+            return coord > -0.5f && uint32_t(coord + 0.5f) < size;
+        } else {
+            coord = (pos + 0.5f) * scale + offset;
+            return coord >= 0.0f && coord < size;
+        }
+    }
+
+    void prepare(const Matrix& transform, const RenderRegion& bbox);
+    bool row(int32_t x, int32_t y, Row& row) const;
+    uint32_t sample(Row& row) const;
 };
 
 typedef uint8_t (*SwMask)(uint8_t s, uint8_t d, uint8_t a);                       // src, dst, alpha
@@ -301,7 +349,7 @@ typedef uint8_t (*SwAlpha)(uint8_t*);                                           
 struct SwSurface : RenderSurface
 {
     SwJoin  join;
-    SwAlpha alphas[4];                    // Alpha:0, InvAlpha:1, Luma:2, InvLuma:3
+    SwAlpha alphas[5];                    // Alpha:0, InvAlpha:1, Luma:2, InvLuma:3, Luminosity:4
     SwBlender blender = nullptr;          //blender (optional)
     SwCompositor* compositor = nullptr;   //compositor (optional)
     BlendMethod blendMethod = BlendMethod::Normal;
@@ -312,9 +360,9 @@ struct SwSurface : RenderSurface
         return alphas[idx > 3 ? 0 : idx];   //CompositeMethod has only four Matting methods.
     }
 
-    uint8_t luma(const uint32_t& c) const
+    uint8_t luminosity(const uint32_t& c) const
     {
-        return alphas[2]((uint8_t*)&c);
+        return alphas[4]((uint8_t*)&c);
     }
 
     SwSurface() = default;
@@ -340,8 +388,9 @@ struct SwCompositor : RenderCompositor
 
 struct SwCellPool
 {
-    #define DEFAULT_POOL_SIZE 16368
-
+    // approximately 64 KiB balances memory usage and rendering performance.
+    // TODO: find a better strategy for sizing the pool.
+    static constexpr uint32_t DEFAULT_POOL_SIZE = (64 * 1024 / sizeof(SwCell)) * sizeof(SwCell);
     uint32_t size;
     SwCell* buffer;
 
@@ -517,7 +566,7 @@ void fillReset(SwFill* fill);
 void fillRaster(const SwFill* fill, uint8_t* dst, uint32_t y, uint32_t x, uint32_t len, SwMask maskOp, uint8_t opacity);                                      // composite masking ver.
 void fillRaster(const SwFill* fill, uint8_t* dst, uint32_t y, uint32_t x, uint32_t len, uint8_t* cmp, SwMask maskOp, uint8_t opacity);                        // direct masking ver.
 void fillRaster(const SwFill* fill, uint32_t* dst, uint32_t y, uint32_t x, uint32_t len, SwBlenderA op, uint8_t a);                                           // blending ver.
-void fillRaster(const SwSurface* surface, const SwFill* fill, uint32_t* dst, uint32_t y, uint32_t x, uint32_t len, SwBlenderA op, SwBlender op2, uint8_t a);  // blending + BlendingMethod(op2) ver.
+void fillRaster(const SwSurface* surface, const SwFill* fill, uint32_t* dst, uint32_t y, uint32_t x, uint32_t len, uint8_t a);
 void fillRaster(const SwFill* fill, uint32_t* dst, uint32_t y, uint32_t x, uint32_t len, uint8_t* cmp, SwAlpha alpha, uint8_t csize, uint8_t opacity);        // matting ver.
 
 SwRle* rleRender(SwRle* rle, const SwOutline* outline, const RenderRegion& bbox, SwMpool* mpool, unsigned tid, bool antiAlias);
@@ -537,9 +586,9 @@ void rasterInit();
 Result rasterCompositor(SwSurface* surface);
 bool rasterShape(SwSurface* surface, SwShape* shape, const RenderRegion& bbox, RenderColor& c);
 bool rasterTexmapPolygon(SwSurface* surface, const SwImage& image, const Matrix& transform, const RenderRegion& bbox, uint8_t opacity);
-bool rasterScaledImage(SwSurface* surface, const SwImage& image, const Matrix& transform, const RenderRegion& bbox, uint8_t opacity);
+bool rasterScaledImage(SwSurface* surface, const SwImageScaler& scaler, const RenderRegion& bbox, uint8_t opacity);
 bool rasterDirectImage(SwSurface* surface, const SwImage& image, const RenderRegion& bbox, uint8_t opacity);
-bool rasterScaledRleImage(SwSurface* surface, const SwImage& image, const Matrix& transform, const RenderRegion& bbox, uint8_t opacity);
+bool rasterScaledRleImage(SwSurface* surface, const SwImageScaler& scaler, const RenderRegion& bbox, uint8_t opacity);
 bool rasterDirectRleImage(SwSurface* surface, const SwImage& image, const RenderRegion& bbox, uint8_t opacity);
 bool rasterStroke(SwSurface* surface, SwShape* shape, const RenderRegion& bbox, RenderColor& c);
 bool rasterGradientShape(SwSurface* surface, SwShape* shape, const RenderRegion& bbox, const Fill* fdata, uint8_t opacity);

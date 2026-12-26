@@ -50,16 +50,19 @@ Result Picture::load(const char* p_data, uint32_t size, const char* mimeType, co
     return to<PictureImpl>(this)->load(p_data, size, mimeType, rpath, copy ? Ownership::Copy : Ownership::Borrow);
 }
 
-
-Result Picture::load(const uint32_t* p_data, uint32_t w, uint32_t h, ColorSpace cs, bool copy) noexcept
+TVG_DEPRECATED Result Picture::load(const uint32_t* p_data, uint32_t w, uint32_t h, ColorSpace cs, bool copy) noexcept
 {
-    return to<PictureImpl>(this)->load(p_data, w, h, cs, copy ? Ownership::Copy : Ownership::Borrow);
+    return to<PictureImpl>(this)->load(p_data, w, w, h, cs, copy ? Ownership::Copy : Ownership::Borrow);
 }
 
-
-Result Picture::resolver(std::function<bool(Paint* paint, const char* src, void* data)> func, void* p_data) noexcept
+Result Picture::load(const uint32_t* data, uint32_t stride, uint32_t w, uint32_t h, ColorSpace cs, bool userOwned) noexcept
 {
-    return to<PictureImpl>(this)->set(func, p_data);
+    return to<PictureImpl>(this)->load(data, stride, w, h, cs, userOwned ? Ownership::Borrow : Ownership::Transfer);
+}
+
+Result Picture::resolver(std::function<bool(Paint* paint, const char* src, void* data)> func, void* p_data, bool fallback) noexcept
+{
+    return to<PictureImpl>(this)->set(std::move(func), p_data, fallback);
 }
 
 

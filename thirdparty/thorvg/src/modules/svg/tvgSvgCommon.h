@@ -28,6 +28,7 @@
 #include "tvgInlist.h"
 #include "tvgColor.h"
 #include "tvgAccessor.h"
+#include "tvgLoader.h"
 
 #define STR_AS(A, B) !strcmp((A), (B))
 
@@ -175,7 +176,8 @@ enum struct SvgStyleFlags
     DominantBaseline = 0x800000,
     FontWeight = 0x1000000,
     LetterSpacing = 0x2000000,
-    WordSpacing = 0x4000000
+    WordSpacing = 0x4000000,
+    ImageRendering = 0x8000000
 };
 
 constexpr bool operator&(SvgStyleFlags a, SvgStyleFlags b)
@@ -586,6 +588,7 @@ struct SvgStyleProperty
     bool letterSpacingRelative;
     bool wordSpacingRelative;
     BlendMethod blendMode;
+    FilterMethod imageRendering;
 };
 
 struct SvgNode
@@ -667,6 +670,7 @@ struct SvgParserContext
     SvgNode* cssStyle = nullptr;
     SvgNode* currentGraphicsNode = nullptr;
     Inlist<SvgNodeIdPair> cloneNodes;
+    int cloneCnt = 0;
     Array<SvgNode*> stack;
     Array<SvgStyleGradient*> gradients;
     Array<SvgStyleGradient*> gradientStack; //For stops
@@ -680,6 +684,7 @@ struct SvgParserContext
 
     OpenedTagType openedTag = OpenedTagType::Other;
     bool accessible;  // allow the Accessor to retain the SVG node names
+    const AssetResolver* resolver = nullptr;  // do not free this
 
     void clear(bool all);
 };

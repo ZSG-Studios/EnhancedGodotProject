@@ -7,8 +7,8 @@
 #include <cstdarg>
 
 #define TVG_VERSION_MAJOR 1  // for compile-time checks
-#define TVG_VERSION_MINOR 1  // for compile-time checks
-#define TVG_VERSION_MICRO 3  // for compile-time checks
+#define TVG_VERSION_MINOR 2  // for compile-time checks
+#define TVG_VERSION_MICRO 0  // for compile-time checks
 
 #ifdef TVG_API
     #undef TVG_API
@@ -105,7 +105,7 @@ enum struct Result
     FailedAllocation,      ///< The value returned in case of unsuccessful memory allocation.
     MemoryCorruption,      ///< The value returned in the event of bad memory handling - e.g. failing in pointer releasing or casting
     NonSupport,            ///< The value returned in case of choosing unsupported engine features(options).
-    SystemError,           ///< The value returned when an underlying system operation fails. @note Experimental API
+    SystemError,           ///< The value returned when an underlying system operation fails. @since 1.2
     Unknown = 255          ///< The value returned in all other cases.
 };
 
@@ -144,7 +144,7 @@ enum struct EngineOption : uint8_t
     None = 0,                    /**< No engine options are enabled. This may be used to explicitly disable all optional behaviors. */
     Default = 1 << 0,            /**< Uses the default rendering mode. */
     SmartRender = 1 << 1,        /**< Enables automatic partial (smart) rendering optimizations. */
-    Aliased = 1 << 2             /**< Disables anti-aliased rendering. @note Experimental API */
+    Aliased = 1 << 2             /**< Disables anti-aliased rendering. @since 1.2 */
 };
 
 
@@ -287,7 +287,7 @@ enum struct SceneEffect : uint8_t
     Fill,          ///< Override the scene content color with a given fill information. Param(4) = {color_R(int)[0 - 255], color_G(int)[0 - 255], color_B(int)[0 - 255], opacity(int)[0 - 255]}
     Tint,          ///< Tinting the current scene color with a given black, white color parameters. Param(7) = {black_R(int)[0 - 255], black_G(int)[0 - 255], black_B(int)[0 - 255], white_R(int)[0 - 255], white_G(int)[0 - 255], white_B(int)[0 - 255], intensity(double)[0 - 100]}
     Tritone,       ///< Apply a tritone color effect to the scene using three color parameters for shadows, midtones, and highlights. A blending factor determines the mix between the original color and the tritone colors. Param(9) = {Shadow_R(int)[0 - 255], Shadow_G(int)[0 - 255], Shadow_B(int)[0 - 255], Midtone_R(int)[0 - 255], Midtone_G(int)[0 - 255], Midtone_B(int)[0 - 255], Highlight_R(int)[0 - 255], Highlight_G(int)[0 - 255], Highlight_B(int)[0 - 255], Blend(int)[0 - 255]}
-    MotionBlur     ///< Apply a centered linear motion blur. Param(3) = {distance(double)[>= 0, scene-local units], angle(double)[degrees, clockwise from the positive X axis], quality(int)[0 - 100]} @note Experimental API
+    MotionBlur     ///< Apply a centered linear motion blur. Param(3) = {distance(double)[>= 0, scene-local units], angle(double)[degrees, clockwise from the positive X axis], quality(int)[0 - 100]} @since 1.2
 };
 
 /**
@@ -613,32 +613,9 @@ struct TVG_API Paint
     Result bounds(float* x, float* y, float* w, float* h) noexcept;
 
     /**
-     * @brief Checks whether a given region intersects the filled area of the paint.
-     *
-     * This function determines whether the specified rectangular region—defined by (`x`, `y`, `w`, `h`)—
-     * intersects the geometric fill region of the paint object.
-     *
-     * This is useful for hit-testing purposes, such as detecting whether a user interaction (e.g., touch or click)
-     * occurs within a painted region.
-     *
-     * The paint must be updated in a Canvas beforehand—typically after the Canvas has been
-     * drawn and synchronized.
-     *
-     * @param[in] x The x-coordinate of the top-left corner of the test region.
-     * @param[in] y The y-coordinate of the top-left corner of the test region.
-     * @param[in] w The width of the region to test. Must be greater than 0; defaults to 1.
-     * @param[in] h The height of the region to test. Must be greater than 0; defaults to 1.
-     *
-     * @return @c true if any part of the region intersects the filled area; otherwise, @c false.
-     *
-     * @note To test a single point, set the region size to w = 1, h = 1.
-     * @note For efficiency, an AABB (axis-aligned bounding box) test is performed internally before precise hit detection.
-     * @note This test does not take into account the results of blending or masking.
-     * @note This test does take into account hidden paints as well.
-     * @see Paint::visible() const
-     * @since 1.0
+     * @deprecated Use Paint::intersects(int32_t, int32_t, int32_t, int32_t, bool)
      */
-    bool intersects(int32_t x, int32_t y, int32_t w = 1, int32_t h = 1) noexcept;
+    TVG_DEPRECATED bool intersects(int32_t x, int32_t y, int32_t w = 1, int32_t h = 1) noexcept;
 
     /**
      * @brief Checks whether a given region intersects the filled area of the paint.
@@ -665,7 +642,7 @@ struct TVG_API Paint
      *
      * @see Paint::visible(bool on)
      *
-     * @since Experimental API
+     * @since 1.2
      */
     bool intersects(int32_t x, int32_t y, int32_t w, int32_t h, bool visibleOnly) noexcept;
 
@@ -793,7 +770,7 @@ struct TVG_API Paint
      *
      * ThorVG does not interpret or manage the lifetime of this data.
      *
-     * @note Experimental API
+     * @since 1.2
      */
     void* data = nullptr;
 
@@ -1243,7 +1220,7 @@ struct TVG_API RadialGradient : Fill
  * @warning This class is not designed for inheritance.
  *
  * @note FillSpread options are ignored because the gradient always sweeps a full turn.
- * @note Experimental API
+ * @since 1.2
  */
 struct TVG_API ConicGradient : Fill
 {
@@ -1832,49 +1809,52 @@ struct TVG_API Picture : Paint
     Result origin(float* x, float* y) const noexcept;
 
     /**
-     * @brief Loads raw image data in a specific format from a memory block of the given size.
+     * @deprecated Use Picture::load(const uint32_t*, uint32_t, uint32_t, uint32_t, ColorSpace, bool)
+     */
+    TVG_DEPRECATED Result load(const uint32_t* data, uint32_t w, uint32_t h, ColorSpace cs, bool copy = false) noexcept;
+
+    /**
+     * @brief Loads raw image data from memory.
      *
-     * ThorVG efficiently caches the loaded data, using the provided @p data address as a key
-     * when @p copy is set to @c false. This allows ThorVG to avoid redundant operations
-     * by reusing the previously loaded picture data for the same sharable @p data,
-     * rather than duplicating the load process.
-     *
-     * @param[in] data A pointer to the memory block where the raw image data is stored.
+     * @param[in] data A pointer to the raw image data.
+     * @param[in] stride The number of pixels between the starts of consecutive rows, including padding. Must be at least @p w.
      * @param[in] w The width of the image in pixels.
      * @param[in] h The height of the image in pixels.
      * @param[in] cs Specifies how the 32-bit color values should be interpreted.
-     * @param[in] copy If @c true, the data is copied into the engine's local buffer. If @c false, the data is not copied.
+     * @param[in] userOwned If @c false, ownership of @p data is transferred to ThorVG, which releases the memory when it is no longer needed.
+     *                      If @c true, the caller retains ownership and must keep the memory valid while ThorVG uses it. The default is @c false.
      *
-     * @note If the memory data pointed to by @p data is modified, calling this API will re-upload the updated content to the canvas.
-     * @note @c ColorSpace::XBGR8888 and @c ColorSpace::XRGB8888 overwrite fully covered pixels without alpha blending.
-     *
-     * @since 0.9
+     * @warning Transferred memory must be allocated with malloc() or a compatible allocator.
+     * @since 1.2
      */
-    Result load(const uint32_t* data, uint32_t w, uint32_t h, ColorSpace cs, bool copy = false) noexcept;
+    Result load(const uint32_t* data, uint32_t stride, uint32_t w, uint32_t h, ColorSpace cs, bool userOwned = false) noexcept;
 
     /**
-     * @brief Sets the asset resolver callback for handling external resources (e.g., images and fonts).
+     * @brief Sets the asset resolver callback for external images and fonts.
      *
-     * This callback is invoked when an external asset reference (such as an image source or file path)
-     * is encountered in a Picture object. It allows the user to provide a custom mechanism for loading
-     * or substituting assets, such as loading from an external source or a virtual filesystem.
+     * The callback allows the user to load assets from an external source or a virtual filesystem,
+     * or provide a substitute. By default, it is invoked only when internal resolution fails.
+     * Set @p fallback to @c false to invoke the callback before internal resolution.
      *
      * @param[in] func A user-defined function that handles the resolution of asset paths.
-     *                 @p resolver can return @c true if the asset was successfully resolved by the user, or @c false if it was not.
+     *                 Return @c true if the asset was successfully resolved by the user, or @c false if it was not.
      * @param[in] data A pointer to user-defined data that will be passed to the callback each time it is invoked.
      *                 This can be used to maintain context or access external resources.
+     * @param[in] fallback If @c true, invoke the callback only after internal resolution fails.
+     *                     If @c false, invoke it first and attempt internal resolution only if it returns @c false.
      *
-     * @retval Result::InsufficientCondition If the picture is already loaded.
-     * 
-     * @warning This function must be called before @ref Picture::load()
-     *          Setting the resolver after loading will have no effect on asset resolution for that asset.
-     * @note @p src will be either a font path or a font name. In the case of a font name, @p src will begin with "name:", e.g., "name:FreeSans-Medium".
-     * @note If @c false is returned by @p func, ThorVG will attempt to resolve the resource using its internal resolution mechanism as a fallback.
-     * @note To unset the resolver, pass @c nullptr as the @p func parameter.
+     * @retval Result::InsufficientCondition If the picture is already loaded. The resolver is not changed.
      *
-     * @note Experimental API
+     * @warning This function must be called before @ref Picture::load().
+     * @note Available embedded image and font data is loaded internally without invoking the callback.
+     * @note @p src identifies the asset to resolve, such as an image path, a font path, or a font name.
+     *       Font names are prefixed with "name:" (e.g., "name:FreeSans-Medium") to distinguish them from paths.
+     * @note For fonts, if neither the callback nor internal resolution succeeds, ThorVG attempts to use an available font.
+     * @note To unset the resolver before loading, pass @c nullptr as the @p func parameter.
+     *
+     * @since 1.2
      */
-    Result resolver(std::function<bool(Paint* paint, const char* src, void* data)> func, void* data) noexcept;
+    Result resolver(std::function<bool(Paint* paint, const char* src, void* data)> func, void* data, bool fallback = true) noexcept;
 
     /**
      * @brief Sets the image filtering method for rendering this picture.
@@ -2340,13 +2320,26 @@ struct TVG_API Text : Paint
      *                  following the processed UTF-8 character.
      *
      * @return Result::InsufficientCondition if no font or size has been set yet.
-     * @return Result::InvalidArguments if the given character is invalid or not supported.
+     * @return Result::InvalidArguments if the character or its glyph data is invalid.
      *
      * @see GlyphMetrics
      * @note Currently, ThorVG only supports horizontal text layout.
      * @note Experimental API
      */
     Result metrics(const char* ch, GlyphMetrics& metrics, const char** next = nullptr) const noexcept;
+
+    /**
+     * @brief Retrieves the number of glyphs in the laid-out text.
+     *
+     * @return The number of output glyphs, or zero if text layout is unavailable.
+     *
+     * @note Each displayed Unicode codepoint counts as one glyph, including spaces and missing glyphs.
+     *       Line breaks and characters omitted by ellipsis are excluded.
+     *       Dots added for ellipsis are included.
+     * @see Text::text()
+     * @note Experimental API
+     */
+    uint32_t length() const noexcept;
 
     /**
      * @brief Loads a scalable font data (ttf/otf) from a file.
@@ -2868,6 +2861,7 @@ struct TVG_API Saver
      * @retval Result::Unknown In case an empty paint is to be saved.
      *
      * @note Saving can be asynchronous if the assigned thread number is greater than zero. To guarantee the saving is done, call sync() afterwards.
+     * @note For PNG, the @p quality parameter controls compression effort. A value of @c 0 disables compression, and @c 100 uses the maximum compression effort.
      * @see Saver::sync()
      *
      * @since 0.5

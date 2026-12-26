@@ -184,47 +184,31 @@ void RenderPath::addRect(float x, float y, float w, float h, float rx, float ry,
         newCmds[9] = PathCommand::Close;
         newPts[0] = {x + w, y + ry};  // move
 
-        if (cw) {
-            newCmds[1] = newCmds[3] = newCmds[5] = newCmds[7] = PathCommand::LineTo;
-            newCmds[2] = newCmds[4] = newCmds[6] = newCmds[8] = PathCommand::CubicTo;
+        newCmds[1] = newCmds[3] = newCmds[5] = newCmds[7] = cw ? PathCommand::LineTo : PathCommand::CubicTo;
+        newCmds[2] = newCmds[4] = newCmds[6] = newCmds[8] = cw ? PathCommand::CubicTo : PathCommand::LineTo;
 
-            newPts[1] = {x + w, y + h - ry};  // line
-            newPts[2] = {x + w, y + h - ry + hr.y};
-            newPts[3] = {x + w - rx + hr.x, y + h};
-            newPts[4] = {x + w - rx, y + h};  // cubic
-            newPts[5] = {x + rx, y + h};      // line
-            newPts[6] = {x + rx - hr.x, y + h};
-            newPts[7] = {x, y + h - ry + hr.y};
-            newPts[8] = {x, y + h - ry};  // cubic
-            newPts[9] = {x, y + ry};      // line
-            newPts[10] = {x, y + ry - hr.y};
-            newPts[11] = {x + rx - hr.x, y};
-            newPts[12] = {x + rx, y};      // cubic
-            newPts[13] = {x + w - rx, y};  // line
-            newPts[14] = {x + w - rx + hr.x, y};
-            newPts[15] = {x + w, y + ry - hr.y};
-            newPts[16] = {x + w, y + ry};  // cubic
-        } else {
-            newCmds[1] = newCmds[3] = newCmds[5] = newCmds[7] = PathCommand::CubicTo;
-            newCmds[2] = newCmds[4] = newCmds[6] = newCmds[8] = PathCommand::LineTo;
+        // Reverse the clockwise point order for CCW, keeping the endpoints fixed.
+        static constexpr uint8_t indices[2][16] = {
+            {0, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1},
+            {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}};
+        auto idx = indices[cw];
 
-            newPts[1] = {x + w, y + ry - hr.y};
-            newPts[2] = {x + w - rx + hr.x, y};
-            newPts[3] = {x + w - rx, y};  // cubic
-            newPts[4] = {x + rx, y};      // line
-            newPts[5] = {x + rx - hr.x, y};
-            newPts[6] = {x, y + ry - hr.y};
-            newPts[7] = {x, y + ry};      // cubic
-            newPts[8] = {x, y + h - ry};  // line
-            newPts[9] = {x, y + h - ry + hr.y};
-            newPts[10] = {x + rx - hr.x, y + h};
-            newPts[11] = {x + rx, y + h};      // cubic
-            newPts[12] = {x + w - rx, y + h};  // line
-            newPts[13] = {x + w - rx + hr.x, y + h};
-            newPts[14] = {x + w, y + h - ry + hr.y};
-            newPts[15] = {x + w, y + h - ry};  // cubic
-            newPts[16] = {x + w, y + ry};      // line
-        }
+        newPts[idx[1]] = {x + w, y + h - ry};  // line
+        newPts[idx[2]] = {x + w, y + h - ry + hr.y};
+        newPts[idx[3]] = {x + w - rx + hr.x, y + h};
+        newPts[idx[4]] = {x + w - rx, y + h};  // cubic
+        newPts[idx[5]] = {x + rx, y + h};      // line
+        newPts[idx[6]] = {x + rx - hr.x, y + h};
+        newPts[idx[7]] = {x, y + h - ry + hr.y};
+        newPts[idx[8]] = {x, y + h - ry};  // cubic
+        newPts[idx[9]] = {x, y + ry};      // line
+        newPts[idx[10]] = {x, y + ry - hr.y};
+        newPts[idx[11]] = {x + rx - hr.x, y};
+        newPts[idx[12]] = {x + rx, y};      // cubic
+        newPts[idx[13]] = {x + w - rx, y};  // line
+        newPts[idx[14]] = {x + w - rx + hr.x, y};
+        newPts[idx[15]] = {x + w, y + ry - hr.y};
+        newPts[16] = {x + w, y + ry};  // cubic
 
         this->cmds.count += 10;
         this->pts.count += 17;
@@ -595,9 +579,9 @@ static void _trimPath(const PathCommand* inCmds, uint32_t inCmdsCnt, const Point
     auto _length = [&]() -> float {
         switch (*cmds) {
             case PathCommand::MoveTo: return 0.0f;
-            case PathCommand::LineTo: return tvg::length(*(pts - 1), *pts);
+            case PathCommand::LineTo: return tvg::length(*pts - *(pts - 1));
             case PathCommand::CubicTo: return Bezier{*(pts - 1), *pts, *(pts + 1), *(pts + 2)}.length();
-            case PathCommand::Close: return tvg::length(*(pts - 1), moveTo);
+            case PathCommand::Close: return tvg::length(moveTo - *(pts - 1));
         }
         return 0.0f;
     };
@@ -652,10 +636,9 @@ static void _trimPath(const PathCommand* inCmds, uint32_t inCmdsCnt, const Point
     }
 }
 
-
 static void _trim(const PathCommand* inCmds, uint32_t inCmdsCnt, const Point* inPts, uint32_t inPtsCnt, float begin, float end, bool connect, RenderPath& out)
 {
-    auto totalLength = tvg::length(inCmds, inCmdsCnt, inPts, inPtsCnt);
+    auto totalLength = tvg::length(inCmds, inCmdsCnt, inPts, inPtsCnt, true);
     auto trimStart = begin * totalLength;
     auto trimEnd = end * totalLength;
 

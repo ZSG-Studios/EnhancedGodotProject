@@ -29,6 +29,7 @@
 #include "tvgSvgCommon.h"
 #include "tvgSvgBuilder.h"
 #include "tvgSvgPath.h"
+#include "tvgSvgParser.h"
 #include "tvgSvgUtil.h"
 
 /************************************************************************/
@@ -79,6 +80,8 @@ static void _transformMultiply(const Matrix* mBBox, Matrix* gradTransf)
 
 static LinearGradient* _applyLinearGradientProperty(SvgStyleGradient* g, const Box& vBox, const Box& viewport, int opacity)
 {
+    if (g->stops.empty()) return nullptr;
+
     Fill::ColorStop* stops;
     auto fillGrad = LinearGradient::gen();
     auto isTransform = (g->transform ? true : false);
@@ -96,11 +99,18 @@ static LinearGradient* _applyLinearGradientProperty(SvgStyleGradient* g, const B
         else finalTransform = m;
         fillGrad->linear(g->linear.x1, g->linear.y1, g->linear.x2, g->linear.y2);
     }
+
+    // A non-invertible gradient transform paints nothing, so drop the paint.
+    // TODO: inverse() cannot be used here since it fails for certain values; it should be improved.
+    auto det = (double)finalTransform.e11 * (double)finalTransform.e22 - (double)finalTransform.e12 * (double)finalTransform.e21;
+    if (fabs(det) <= DBL_EPSILON) {
+        delete(fillGrad);
+        return nullptr;
+    }
+
     fillGrad->spread(g->spread);
 
     //Update the stops
-    if (g->stops.count == 0) return fillGrad;
-
     stops = tvg::malloc<Fill::ColorStop>(g->stops.count * sizeof(Fill::ColorStop));
     auto prevOffset = 0.0f;
     for (uint32_t i = 0; i < g->stops.count; ++i) {
@@ -123,6 +133,8 @@ static LinearGradient* _applyLinearGradientProperty(SvgStyleGradient* g, const B
 
 static RadialGradient* _applyRadialGradientProperty(SvgStyleGradient* g, const Box& vBox, const Box& viewport, int opacity)
 {
+    if (g->stops.empty()) return nullptr;
+
     Fill::ColorStop *stops;
     auto fillGrad = RadialGradient::gen();
     auto isTransform = (g->transform ? true : false);
@@ -146,11 +158,18 @@ static RadialGradient* _applyRadialGradientProperty(SvgStyleGradient* g, const B
         else finalTransform = m;
         fillGrad->radial(g->radial.cx, g->radial.cy, g->radial.r, g->radial.fx, g->radial.fy, g->radial.fr);
     }
+
+    // A non-invertible gradient transform paints nothing, so drop the paint.
+    // TODO: inverse() cannot be used here since it fails for certain values; it should be improved.
+    auto det = (double)finalTransform.e11 * (double)finalTransform.e22 - (double)finalTransform.e12 * (double)finalTransform.e21;
+    if (fabs(det) <= DBL_EPSILON) {
+        delete(fillGrad);
+        return nullptr;
+    }
+
     fillGrad->spread(g->spread);
 
     //Update the stops
-    if (g->stops.count == 0) return fillGrad;
-
     stops = tvg::malloc<Fill::ColorStop>(g->stops.count * sizeof(Fill::ColorStop));
     auto prevOffset = 0.0f;
     for (uint32_t i = 0; i < g->stops.count; ++i) {
@@ -314,10 +333,10 @@ static bool _clipperUnion(SvgParserContext& ctx, Paint* content, const SvgNode* 
 
     Paint* unionRegion = nullptr;
     Scene* scene = nullptr;
-    ARRAY_FOREACH(p, clipNode->child) {
+    for (auto& p : clipNode->child) {
         auto child = Shape::gen();
         Paint* clipped = nullptr;
-        if (!_appendClipChild(ctx, *p, child, vBox, svgPath, &clipped)) {
+        if (!_appendClipChild(ctx, p, child, vBox, svgPath, &clipped)) {
             Paint::rel(child);
             continue;
         }
@@ -520,11 +539,14 @@ static void _applyStroke(SvgStyleProperty* style, Shape* vg, const Box& vBox, co
         vg->strokeWidth(0.0f);
     } else if (style->stroke.paint.gradient) {
         auto bBox = style->stroke.paint.gradient->userSpace ? vBox : _bounds(vg);
+        Fill* fill = nullptr;
         if (style->stroke.paint.gradient->type == SvgGradientType::Linear) {
-            vg->strokeFill(_applyLinearGradientProperty(style->stroke.paint.gradient, bBox, viewport, style->stroke.opacity));
+            fill = _applyLinearGradientProperty(style->stroke.paint.gradient, bBox, viewport, style->stroke.opacity);
         } else if (style->stroke.paint.gradient->type == SvgGradientType::Radial) {
-            vg->strokeFill(_applyRadialGradientProperty(style->stroke.paint.gradient, bBox, viewport, style->stroke.opacity));
+            fill = _applyRadialGradientProperty(style->stroke.paint.gradient, bBox, viewport, style->stroke.opacity);
         }
+        if (fill) vg->strokeFill(fill);
+        else vg->strokeWidth(0.0f);
     } else if (style->stroke.paint.url) {
         TVGLOG("SVG", "The stroke's url not supported.");
     } else if (style->stroke.paint.curColor) {
@@ -546,11 +568,13 @@ static Paint* _applyProperty(SvgParserContext& ctx, SvgNode* node, Shape* vg, co
         //Do nothing
     } else if (style->fill.paint.gradient) {
         auto bBox = style->fill.paint.gradient->userSpace ? vBox : _bounds(vg);
+        Fill* fill = nullptr;
         if (style->fill.paint.gradient->type == SvgGradientType::Linear) {
-            vg->fill(_applyLinearGradientProperty(style->fill.paint.gradient, bBox, ctx.parser->global, style->fill.opacity));
+            fill = _applyLinearGradientProperty(style->fill.paint.gradient, bBox, ctx.parser->global, style->fill.opacity);
         } else if (style->fill.paint.gradient->type == SvgGradientType::Radial) {
-            vg->fill(_applyRadialGradientProperty(style->fill.paint.gradient, bBox, ctx.parser->global, style->fill.opacity));
+            fill = _applyRadialGradientProperty(style->fill.paint.gradient, bBox, ctx.parser->global, style->fill.opacity);
         }
+        if (fill) vg->fill(fill);
     } else if (style->fill.paint.pattern) {
         if (auto patternPaint = _applyPatternProperty(ctx, vg, node, style->fill.paint.pattern, vBox, svgPath)) {
             vg->fillRule(style->fill.fillRule);
@@ -653,7 +677,10 @@ static bool _recognizeShape(SvgNode* node, Shape* shape)
 static Paint* _shapeBuildHelper(SvgParserContext& ctx, SvgNode* node, const Box& vBox, const string& svgPath)
 {
     auto shape = Shape::gen();
-    if (!_recognizeShape(node, shape)) return nullptr;
+    if (!_recognizeShape(node, shape)) {
+        Paint::rel(shape);
+        return nullptr;
+    }
     return _applyProperty(ctx, node, shape, vBox, svgPath, false);
 }
 
@@ -682,81 +709,6 @@ static bool _appendClipShape(SvgParserContext&, SvgNode* node, Shape* shape, con
 }
 
 
-enum class imageMimeTypeEncoding
-{
-    base64 = 0x1,
-    utf8 = 0x2
-};
-
-
-constexpr imageMimeTypeEncoding operator|(imageMimeTypeEncoding a, imageMimeTypeEncoding b) {
-    return static_cast<imageMimeTypeEncoding>(static_cast<int>(a) | static_cast<int>(b));
-}
-
-
-constexpr bool operator&(imageMimeTypeEncoding a, imageMimeTypeEncoding b) {
-    return (static_cast<int>(a) & static_cast<int>(b));
-}
-
-
-static constexpr struct
-{
-    const char* name;
-    int sz;
-    imageMimeTypeEncoding encoding;
-} imageMimeTypes[] = {
-    {"jpeg", sizeof("jpeg"), imageMimeTypeEncoding::base64},
-    {"png", sizeof("png"), imageMimeTypeEncoding::base64},
-    {"webp", sizeof("webp"), imageMimeTypeEncoding::base64},
-    {"svg+xml", sizeof("svg+xml"), imageMimeTypeEncoding::base64 | imageMimeTypeEncoding::utf8},
-};
-
-
-static bool _isValidImageMimeTypeAndEncoding(const char** href, const char** mimetype, imageMimeTypeEncoding* encoding) {
-    if (strncasecmp(*href, "image/", sizeof("image/") - 1)) return false;  // not allowed mime type
-    *href += sizeof("image/") - 1;
-
-    //RFC2397 data:[<mediatype>][;base64],<data>
-    //mediatype  := [ type "/" subtype ] *( ";" parameter )
-    //parameter  := attribute "=" value
-    for (unsigned int i = 0; i < sizeof(imageMimeTypes) / sizeof(imageMimeTypes[0]); i++) {
-        if (strncasecmp(*href, imageMimeTypes[i].name, imageMimeTypes[i].sz - 1)) continue;
-        *href += imageMimeTypes[i].sz  - 1;
-        *mimetype = imageMimeTypes[i].name;
-
-        while (**href && **href != ',') {
-            while (**href && **href != ';') ++(*href);
-            if (!**href) return false;
-            ++(*href);
-
-            if (imageMimeTypes[i].encoding & imageMimeTypeEncoding::base64) {
-                if (!strncasecmp(*href, "base64,", sizeof("base64,") - 1)) {
-                    *href += sizeof("base64,") - 1;
-                    *encoding = imageMimeTypeEncoding::base64;
-                    return true; //valid base64
-                }
-            }
-            if (imageMimeTypes[i].encoding & imageMimeTypeEncoding::utf8) {
-                if (!strncasecmp(*href, "utf8,", sizeof("utf8,") - 1)) {
-                    *href += sizeof("utf8,") - 1;
-                    *encoding = imageMimeTypeEncoding::utf8;
-                    return true; //valid utf8
-                }
-            }
-        }
-        //no encoding defined
-        if (**href == ',' && (imageMimeTypes[i].encoding & imageMimeTypeEncoding::utf8)) {
-            ++(*href);
-            *encoding = imageMimeTypeEncoding::utf8;
-            return true; //allow no encoding defined if utf8 expected
-        }
-        return false;
-    }
-    return false;
-}
-
-#include "tvgTaskScheduler.h"
-
 static Paint* _imageBuildHelper(SvgParserContext& ctx, SvgNode* node, const Box& vBox, const string& svgPath)
 {
     if (!node->node.image.href || !strlen(node->node.image.href)) return nullptr;
@@ -766,22 +718,13 @@ static Paint* _imageBuildHelper(SvgParserContext& ctx, SvgNode* node, const Box&
     const char* href = node->node.image.href;
     if (!strncmp(href, "data:", sizeof("data:") - 1)) {
         href += sizeof("data:") - 1;
-        const char* mimetype;
-        imageMimeTypeEncoding encoding;
-        if (!_isValidImageMimeTypeAndEncoding(&href, &mimetype, &encoding)) return nullptr; //not allowed mime type or encoding
-        char *decoded = nullptr;
-        if (encoding == imageMimeTypeEncoding::base64) {
-            auto size = b64Decode(href, strlen(href), &decoded);
-            if (size > UINT32_MAX || picture->load(decoded, static_cast<uint32_t>(size), mimetype) != Result::Success) {
-                tvg::free(decoded);
-                return nullptr;
-            }
-        } else {
-            auto size = svgUtilURLDecode(href, &decoded);
-            if (size > UINT32_MAX || picture->load(decoded, static_cast<uint32_t>(size), mimetype) != Result::Success) {
-                tvg::free(decoded);
-                return nullptr;
-            }
+        char* decoded = nullptr;
+        size_t size;
+        auto mimetype = svgParseImageDataUri(href, &decoded, size);
+        if (!mimetype || size > UINT32_MAX || picture->load(decoded, static_cast<uint32_t>(size), mimetype) != Result::Success) {
+            Paint::rel(picture);
+            tvg::free(decoded);
+            return nullptr;
         }
         ctx.images.push(decoded);
     } else {
@@ -789,16 +732,20 @@ static Paint* _imageBuildHelper(SvgParserContext& ctx, SvgNode* node, const Box&
         //TODO: protect against recursive svg image loading
         //Temporarily disable embedded svg:
         const char *dot = strrchr(href, '.');
-        if (dot && STR_AS(dot, ".svg")) {
-            TVGLOG("SVG", "Embedded svg file is disabled.");
-            return nullptr;
-        }
+        auto svg = dot && STR_AS(dot, ".svg");
         string imagePath = href;
-        if (strncmp(href, "/", 1)) {
+        auto url = !strncasecmp(href, "https://", 8) || !strncasecmp(href, "http://", 7);
+        if (!url && strncmp(href, "/", 1)) {
             auto last = svgPath.find_last_of("/");
             imagePath = svgPath.substr(0, (last == string::npos ? 0 : last + 1)) + imagePath;
         }
-        if (picture->load(imagePath.c_str()) != Result::Success) {
+        auto resolver = ctx.resolver;
+        auto valid = resolver && !resolver->fallback && resolver->func(picture, imagePath.c_str(), resolver->data);
+        if (!valid && !svg && !url) valid = (picture->load(imagePath.c_str()) == Result::Success);
+        if (!valid && resolver && resolver->fallback) valid = resolver->func(picture, imagePath.c_str(), resolver->data);
+        if (!valid) {
+            if (svg) TVGLOG("SVG", "Embedded svg file is disabled.");
+            Paint::rel(picture);
             return nullptr;
         }
     }
@@ -814,6 +761,7 @@ static Paint* _imageBuildHelper(SvgParserContext& ctx, SvgNode* node, const Box&
     }
     if (node->transform) m = *node->transform * m;
     picture->transform(m);
+    picture->filter(node->style->imageRendering);
 
     auto p = _applyFilter(ctx, picture, node, vBox, svgPath);
     p = _applyComposition(ctx, p, node, vBox, svgPath);
@@ -1050,6 +998,22 @@ static void _applyTextBaseline(Text* text, SvgBaseline baseline, Matrix& transfo
     text->transform(transform);
 }
 
+static bool _applyFontFamily(Text* text, const char* family)
+{
+    if (!family || !*family) return false;
+    if (text->font(family) == Result::Success) return true;
+
+    Array<char> name(strlen(family) + 1);
+    bool matched = false;
+    auto p = family;
+    do {
+        p = svgParseFontFamily(p, name.data);
+        if (!p) return false;
+        if (!matched && *name.data) matched = text->font(name.data) == Result::Success;
+    } while (*p++ == ',');
+    return matched;
+}
+
 static Text* _buildText(const SvgTextNode* textNode, SvgXmlSpace xmlSpace, const Matrix* transform, SvgBaseline baseline)
 {
     if (!textNode->text) return nullptr;
@@ -1058,7 +1022,7 @@ static Text* _buildText(const SvgTextNode* textNode, SvgXmlSpace xmlSpace, const
 
     //TODO: handle def values of font and size as used in a system?
     auto size = textNode->fontSize * 0.75f; //1 pt = 1/72; 1 in = 96 px; -> 72/96 = 0.75
-    if (text->font(textNode->fontFamily) != Result::Success) {
+    if (!_applyFontFamily(text, textNode->fontFamily)) {
         text->font(nullptr);         //fallback to any available font
     }
     text->size(size);
@@ -1127,12 +1091,11 @@ static bool _hasPositionedTspan(const SvgNode* node, int depth)
         TVGERR("SVG", "Infinite recursive call - stopped after %d calls! Svg file may be incorrectly formatted.", depth);
         return true;
     }
-    ARRAY_FOREACH(p, node->child)
-    {
-        if ((*p)->type != SvgNodeType::Tspan) continue;
-        auto& textNode = (*p)->node.text;
+    for (auto& p : node->child) {
+        if (p->type != SvgNodeType::Tspan) continue;
+        auto& textNode = p->node.text;
         if (textNode.text) return true;
-        if (_hasPositionedTspan(*p, depth + 1)) return true;
+        if (_hasPositionedTspan(p, depth + 1)) return true;
     }
     return false;
 }
@@ -1143,9 +1106,7 @@ static void _buildTspanScene(SvgParserContext& ctx, const SvgNode* node, Scene* 
         TVGERR("SVG", "Infinite recursive call - stopped after %d calls! Svg file may be incorrectly formatted.", depth);
         return;
     }
-    ARRAY_FOREACH(p, node->child)
-    {
-        auto child = *p;
+    for (auto child : node->child) {
         if (child->type != SvgNodeType::Tspan) continue;
 
         auto textNode = child->node.text;
@@ -1241,8 +1202,7 @@ static Scene* _sceneBuildHelper(SvgParserContext& ctx, const SvgNode* node, cons
     }
     if (!node->style->display || node->style->opacity == 0) return scene;
 
-    ARRAY_FOREACH(p, node->child) {
-        auto child = *p;
+    for (auto child : node->child) {
         Paint* paint = nullptr;
         if (child->type == SvgNodeType::ClipPath || child->type == SvgNodeType::Filter || child->type == SvgNodeType::Pattern) continue;
         if (_isGroupType(child->type)) {
@@ -1285,8 +1245,8 @@ static Paint* _buildBaseTile(SvgParserContext& ctx, SvgNode* patternNode, const 
 {
     Paint* paint = nullptr;
     Scene* tileScene = nullptr;
-    ARRAY_FOREACH(p, patternNode->child) {
-        auto child = _buildPatternChild(ctx, *p, vBox, svgPath);
+    for (auto& p : patternNode->child) {
+        auto child = _buildPatternChild(ctx, p, vBox, svgPath);
         if (!child) continue;
         if (!paint && !tileScene) {
             paint = child;
@@ -1428,43 +1388,22 @@ static void _loadFonts(Array<FontFace>& fonts)
 {
     if (fonts.empty()) return;
 
-    constexpr size_t MAX_SCAN = 40;
-    constexpr size_t KEY_LEN = 10;  // "ttf;base64" / "otf;base64"
+    for (auto& p : fonts) {
+        if (!p.name) continue;
 
-    ARRAY_FOREACH(p, fonts) {
-        if (!p->name) continue;
-
-        size_t shift = 0;
-        const char* type = nullptr;
-        auto limit = (p->srcLen < MAX_SCAN) ? p->srcLen : MAX_SCAN;
-
-        for (size_t i = 0; i + KEY_LEN <= limit; ++i) {
-            if (!memcmp(p->src + i, "ttf;base64", KEY_LEN)) {
-                shift = i + KEY_LEN + 1;  // skip ","
-                type = "ttf";
-                break;
-            }
-            if (!memcmp(p->src + i, "otf;base64", KEY_LEN)) {
-                shift = i + KEY_LEN + 1;
-                type = "otf";
-                break;
-            }
-        }
-        if (type) {
-            auto size = b64Decode(p->src + shift, p->srcLen - shift, &p->decoded);
-            if (size <= UINT32_MAX) Text::load(p->name, p->decoded, static_cast<uint32_t>(size), type);
-        }
+        size_t size;
+        if (auto type = svgParseFontDataUri(p, size); type && size <= UINT32_MAX) Text::load(p.name, p.decoded, static_cast<uint32_t>(size), type);
     }
 }
 
 static bool _hasUserSpaceGradients(SvgParserContext& ctx)
 {
-    ARRAY_FOREACH(p, ctx.gradients) {
-        if ((*p)->userSpace) return true;
+    for (auto& p : ctx.gradients) {
+        if (p->userSpace) return true;
     }
     if (ctx.def) {
-        ARRAY_FOREACH(p, ctx.def->node.defs.gradients) {
-            if ((*p)->userSpace) return true;
+        for (auto& p : ctx.def->node.defs.gradients) {
+            if (p->userSpace) return true;
         }
     }
     return false;
@@ -1485,22 +1424,15 @@ Scene* svgSceneBuild(SvgParserContext& ctx, Box vBox, float w, float h, AspectRa
 
     auto docNode = _sceneBuildHelper(ctx, ctx.doc, vBox, svgPath, false, 0);
 
-    if (!(viewFlag & SvgViewFlag::Viewbox)) {
+    if (docNode && !(viewFlag & SvgViewFlag::Viewbox)) {
         auto prevW = vBox.w, prevH = vBox.h;
         _updateInvalidViewSize(docNode, vBox, w, h, viewFlag);
         if ((!tvg::equal(vBox.w, prevW) || !tvg::equal(vBox.h, prevH)) && _hasUserSpaceGradients(ctx)) {
             Paint::rel(docNode);
-            ARRAY_FOREACH(p, ctx.images) tvg::free(*p);
+            for (auto& p : ctx.images) tvg::free(p);
             ctx.images.clear();
             docNode = _sceneBuildHelper(ctx, ctx.doc, vBox, svgPath, false, 0);
         }
-    }
-
-    if (!tvg::equal(w, vBox.w) || !tvg::equal(h, vBox.h)) {
-        Matrix m = _calculateAspectRatioMatrix(align, meetOrSlice, w, h, vBox);
-        docNode->transform(m);
-    } else if (!tvg::zero(vBox.x) || !tvg::zero(vBox.y)) {
-        docNode->translate(-vBox.x, -vBox.y);
     }
 
     auto viewBoxClip = Shape::gen();
@@ -1508,7 +1440,15 @@ Scene* svgSceneBuild(SvgParserContext& ctx, Box vBox, float w, float h, AspectRa
 
     auto clippingLayer = Scene::gen();
     clippingLayer->clip(viewBoxClip);
-    clippingLayer->add(docNode);
+    if (docNode) {
+        if (!tvg::equal(w, vBox.w) || !tvg::equal(h, vBox.h)) {
+            Matrix m = _calculateAspectRatioMatrix(align, meetOrSlice, w, h, vBox);
+            docNode->transform(m);
+        } else if (!tvg::zero(vBox.x) || !tvg::zero(vBox.y)) {
+            docNode->translate(-vBox.x, -vBox.y);
+        }
+        clippingLayer->add(docNode);
+    }
 
     ctx.doc->node.doc.vbox = vBox;
     ctx.doc->node.doc.w = w;
