@@ -469,7 +469,7 @@ Patches:
 - `0004-truncation-ot-graph.patch` (EGP: real bugs found by MSVC /W4, see the commit)
 - `0005-truncation-cff-aat-api.patch` (EGP: real bugs found by MSVC /W4, see the commit)
 - `0006-msvc-warning-set.patch` (EGP: MSVC /W4 warning set, see the commit)
-- `0008-kerx-unattached-mark-offsets.patch` (EGP: real bug found in review, see the commit)
+- `0008-kerx-unattached-mark-offsets.patch` (EGP: checks the direction-aware attachment distance in a wider integer before changing the existing attachment and offsets)
 - `0009-glyph-array-byte-size.patch` (EGP: real bug found in review, see the commit)
 - `0011-math-connector-overlap-unsigned.patch` (EGP: real bug found in review, see the commit)
 - `0012-instancing-16-bit-overflow.patch` (EGP: real bug found in review, see the commit)
@@ -1028,7 +1028,7 @@ the EGP navigation ownership, filtering, and stepping behavior.
 ## sdl
 
 - Upstream: https://github.com/libsdl-org/SDL
-- Version: 3.4.20 (f00dc919ca35b9756316e86c4777392de442f9b2, 2026)
+- Version: 3.4.22 (4efb4a0d95e8187a77f2574d197e6843e483c5bf, release-3.4.22)
 - License: Zlib
 - Vendored: hidapi 0.14.0, license BSD-3-Clause
 

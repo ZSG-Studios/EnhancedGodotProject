@@ -342,6 +342,8 @@ License: Expat and Apache-2.0
 
 Files: thirdparty/harfbuzz/*
 Comment: HarfBuzz text shaping library
+ Unicode data used to generate HarfBuzz tables is covered by the Unicode
+ License V3 notice below, as specified in upstream COPYING.unicode.
 Copyright: 2010-2022, Google, Inc.
  2015-2020, Ebrahim Byagowi
  2019,2020, Facebook, Inc.
