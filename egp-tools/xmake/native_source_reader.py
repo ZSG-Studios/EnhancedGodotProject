@@ -101,4 +101,3 @@ class LocalReader:
         digest = hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
         if digest != oid: raise ValueError("Blob identity differs")
         return data
-
