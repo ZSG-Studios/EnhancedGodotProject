@@ -88,6 +88,7 @@ target("egp-jolt-smoke")
                                  path.join(world, "sparse_tags.h"),
                                  path.join(world, "runtime_tag_policy.h"),
                                  path.join(world, "level_transition.h"),
+                                 path.join(world, "cell_resume.h"),
                                  path.join(world, "cell_lifecycle.h"),
                                  path.join(world, "documents.h"),
                                  path.join(world, "field_migration.h"),

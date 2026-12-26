@@ -17,7 +17,10 @@ SUITES.setdefault("continuity", ("survival", "level", "restore_clock", "hierarch
 SUITES["editor_input"] = (
     "editor_session", "manipulation", "viewport_controller", "frame_delivery", "multi_edit", "scene_role_play",
 )
-TRANSITION_SUITES = ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery")
+TRANSITION_SUITES = (
+    "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery",
+    "cell_move", "cell_resume",
+)
 SUITES["transition"] = TRANSITION_SUITES
 SESSION_SUITES = (
     "standalone", "tick", "checkpoint", "frame", "play", "standalone_physics", "cooked_scene", "cooked_start",
@@ -1007,6 +1010,35 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
                     self.assert_aggregate(driver, swapped.replace("PREVIOUS_SUITE", second, 1))
 
+    def test_transition_requires_move_then_resume_and_every_result(self):
+        code = graph.source(graph.FIXTURES / "transition.cpp")
+        self.assert_aggregate("transition", code)
+        self.assertEqual(re.findall(graph.CPP_INCLUDE, code, re.M), [f"{suite}_cases.h" for suite in TRANSITION_SUITES])
+        for previous, suite in (("cell_recovery", "cell_move"), ("cell_move", "cell_resume")):
+            with self.subTest(suite=suite):
+                header = f"{suite}_cases.h"
+                fixture = graph.cpp(graph.FIXTURES / header)
+                declaration = rf"(?m)^inline bool run_{suite}_cases\(\)\s*\{{"
+                self.assertEqual(len(re.findall(declaration, fixture)), 1)
+                include = f'#include "{header}"'
+                self.assertEqual(code.count(include), 1)
+                with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
+                    self.assert_aggregate("transition", code.replace(include, "", 1))
+
+                first, second = (f'{{ "{name}", ::run_{name}_cases }},' for name in (previous, suite))
+                self.assertEqual(code.count(first), 1)
+                self.assertEqual(code.count(second), 1)
+                swapped = code.replace(first, "PREVIOUS_SUITE", 1).replace(second, first, 1)
+                with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                    self.assert_aggregate("transition", swapped.replace("PREVIOUS_SUITE", second, 1))
+
+        outcome = "all_passed = all_passed && passed;"
+        self.assertEqual(code.count(outcome), 1)
+        for suite in TRANSITION_SUITES:
+            ignored = f"all_passed = all_passed && (suite.run == ::run_{suite}_cases || passed);"
+            with self.subTest(ignored=suite), self.assertRaisesRegex(AssertionError, "main control flow"):
+                self.assert_aggregate("transition", code.replace(outcome, ignored, 1))
+
     def test_missing_and_duplicate_suites_fail(self):
         for driver, entry in (
             ("runtime", 'const bool history_passed = run_suite("history", ::run_history_cases);'),
@@ -1017,6 +1049,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("transition", '{ "reservation", ::run_reservation_cases },'),
             ("transition", '{ "restored_transfer", ::run_restored_transfer_cases },'),
             ("transition", '{ "cell_recovery", ::run_cell_recovery_cases },'),
+            ("transition", '{ "cell_move", ::run_cell_move_cases },'),
+            ("transition", '{ "cell_resume", ::run_cell_resume_cases },'),
             ("mutations", 'const bool structural_passed = run_suite("structural", ::run_structural_cases);'),
             ("mutations", 'const bool scene_role_deletion_passed = run_suite("scene_role_deletion", ::run_scene_role_deletion_cases);'),
             ("observers", 'const bool read_frame_passed = run_suite("read_frame", ::run_read_frame_cases);'),
@@ -1074,6 +1108,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("transition", "passed = suite.run();", "if (!all_passed) continue; passed = suite.run();"),
             ("transition", "all_passed = all_passed && passed;", "all_passed = passed;"),
             ("transition", "passed = suite.run();", "passed = all_passed && suite.run();"),
+            ("transition", "passed = suite.run();", "if (!all_passed) return 1; passed = suite.run();"),
+            ("transition", "return all_passed ? 0 : 1;", "return 0;"),
             (
                 "transition", "all_passed = all_passed && passed;",
                 "all_passed = all_passed && (suite.run == ::run_cell_recovery_cases || passed);",

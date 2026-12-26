@@ -18,7 +18,7 @@ DIRECT_UNITS = (
     "cell_lifecycle level_transition "
     "fixed_step type_registry component_store component_snapshot sparse_tags tag_snapshot checkpoint"
 )
-SUPPORT_HEADERS = "field_migration component_state world_runtime runtime_tag_policy lifecycle system_graph"
+SUPPORT_HEADERS = "field_migration component_state world_runtime runtime_tag_policy lifecycle system_graph cell_resume"
 EPOCH_HEADER = "authoring_epoch_cases.h"
 HELPER_HEADERS = ("cell_cases.h", EPOCH_HEADER, "prefab_inspector_cases.h", "prefab_definition_cases.h")
 PUBLICATION_FIXTURE = world_graph.FIXTURES / "authoring_publication_cases.h"

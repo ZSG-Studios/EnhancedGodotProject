@@ -49,6 +49,7 @@ target("egp-world-component-switches")
         path.join(world, "documents.h"),
         path.join(world, "cell_lifecycle.h"),
         path.join(world, "level_transition.h"),
+        path.join(world, "cell_resume.h"),
         path.join(world, "read_frame.h"),
         path.join(world, "query.h"),
         path.join(world, "change_set.h"),

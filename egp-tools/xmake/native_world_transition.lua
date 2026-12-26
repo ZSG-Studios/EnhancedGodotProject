@@ -28,6 +28,7 @@ target("egp-world-transition")
         path.join(world, "sparse_tags.cpp"),
         path.join(world, "component_snapshot.cpp"),
         path.join(world, "runtime_restore.cpp"),
+        path.join(world, "cell_move.cpp"),
         path.join(root, "egp-validation/tests/native_world/transition.cpp"))
     add_headerfiles(
         path.join(world, "world.h"),
@@ -43,6 +44,7 @@ target("egp-world-transition")
         path.join(world, "documents.h"),
         path.join(world, "cell_lifecycle.h"),
         path.join(world, "level_transition.h"),
+        path.join(world, "cell_resume.h"),
         path.join(world, "checkpoint.h"),
         path.join(world, "runtime_tag_policy.h"),
         path.join(world, "tag_snapshot.h"),
@@ -51,7 +53,10 @@ target("egp-world-transition")
         path.join(world, "runtime_restore.h"),
         path.join(root, "egp-validation/tests/native_world/restored_transfer_cases.h"),
         path.join(root, "egp-validation/tests/native_world/cell_cases.h"),
-        path.join(root, "egp-validation/tests/native_world/cell_recovery_cases.h"))
+        path.join(root, "egp-validation/tests/native_world/cell_recovery_cases.h"),
+        path.join(world, "cell_move.h"),
+        path.join(root, "egp-validation/tests/native_world/cell_move_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/cell_resume_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

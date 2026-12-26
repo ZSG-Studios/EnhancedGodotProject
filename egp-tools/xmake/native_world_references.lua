@@ -46,6 +46,7 @@ target("egp-world-references")
         path.join(world, "authoring_publication.h"),
         path.join(world, "cell_lifecycle.h"),
         path.join(world, "level_transition.h"),
+        path.join(world, "cell_resume.h"),
         path.join(world, "fixed_step.h"),
         path.join(world, "type_registry.h"),
         path.join(world, "component_store.h"),

@@ -11,7 +11,7 @@ FIXTURES = world_graph.FIXTURES
 POLICY = WORLD / "runtime_tag_policy.h"
 NEW_RUNTIME_TARGETS = {"runtime": 19, "dedicated": 13, "dedicated_lifecycle": 13}
 CHECKPOINT_TARGETS = {
-    "session": 22, "continuity": 26, "transition": 18, "mutations": 19,
+    "session": 22, "continuity": 26, "transition": 19, "mutations": 19,
     "observers": 16, "component_switches": 20, "roundtrip": 17, "tags": 11,
 }
 

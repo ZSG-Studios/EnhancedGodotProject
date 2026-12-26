@@ -49,8 +49,8 @@ ACTIVE = (
      "survival level restore_clock hierarchy viewport"),
     ("transition", "transition",
      BASE + " fixed_step system_graph tick_schedule world_runtime lifecycle type_registry component_store documents "
-     "cell_lifecycle level_transition checkpoint component_snapshot runtime_restore",
-     "level_handoff clock_handoff shutdown reservation restored_transfer cell_recovery"),
+     "cell_lifecycle level_transition checkpoint component_snapshot runtime_restore cell_move",
+     "level_handoff clock_handoff shutdown reservation restored_transfer cell_recovery cell_move cell_resume"),
 )
 LATER = (
     ("editor_input", "editor_input",
@@ -128,10 +128,12 @@ EXTRA_HEADERS = {
         FIXTURES / "scene_role_record_cases.h",
     ),
     "runtime": (FIXTURES / "live_participant_cases.h",),
-    "transition": (FIXTURES / "restored_transfer_cases.h", FIXTURES / "cell_cases.h",
-                   FIXTURES / "cell_recovery_cases.h"),
+    "continuity": (WORLD / "cell_resume.h",),
+    "transition": (WORLD / "cell_resume.h", FIXTURES / "restored_transfer_cases.h",
+                   FIXTURES / "cell_cases.h", FIXTURES / "cell_recovery_cases.h",
+                   FIXTURES / "cell_move_cases.h", FIXTURES / "cell_resume_cases.h"),
     "component_features": (WORLD / "documents.h",),
-    "component_switches": (WORLD / "component_state.h",),
+    "component_switches": (WORLD / "component_state.h", WORLD / "cell_resume.h"),
     "authoring_storage": (WORLD / "scene_operations.h", FIXTURES / "storage_workloads.h",
                           FIXTURES / "storage_workload_cases.h", FIXTURES / "document_migration_cases.h"),
     "dedicated_lifecycle": (WORLD / "field_migration.h", WORLD / "component_state.h",
@@ -167,7 +169,7 @@ EXTRA_HEADERS = {
     ),
     "references": (
         WORLD / "field_migration.h", WORLD / "component_state.h", WORLD / "world_runtime.h",
-        WORLD / "lifecycle.h", WORLD / "system_graph.h",
+        WORLD / "lifecycle.h", WORLD / "system_graph.h", WORLD / "cell_resume.h",
         FIXTURES / "authoring_reference_cases.h", FIXTURES / "authoring_selection_cases.h",
         FIXTURES / "authoring_availability_cases.h", FIXTURES / "cell_cases.h",
         FIXTURES / "prefab_reselection_cases.h", FIXTURES / "authoring_ancestry_cases.h",
@@ -565,6 +567,7 @@ class NativeWorldGraphTests(unittest.TestCase):
     def test_updated_graphs_reject_missing_or_extra_fixture_headers(self):
         fixtures = {
             "session": "standalone_physics_cases.h",
+            "transition": "cell_resume_cases.h",
             "dedicated_lifecycle": "dedicated_physics_cases.h",
             "runtime_tags": "participant_debt_cases.h",
             "discard": "scene_role_migration_cases.h",

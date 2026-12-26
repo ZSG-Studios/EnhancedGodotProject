@@ -489,7 +489,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     TAG_CLOSURES = {
         "session": (22, 22),
         "continuity": (26, 26),
-        "transition": (18, 18),
+        "transition": (19, 19),
         "mutations": (19, 19),
         "observers": (16, 18),
         "component_switches": (20, 22),
@@ -501,6 +501,12 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("world", "authoring_image.h"),
         ("fixtures", "authoring_image_cases.h"),
         ("fixtures", "authoring_image_conflict_cases.h"),
+    )
+    TRANSITION_MOVE_HEADERS = (
+        ('world', "cell_move.h"),
+        ('world', "cell_resume.h"),
+        ('root', "egp-validation/tests/native_world/cell_move_cases.h"),
+        ('root', "egp-validation/tests/native_world/cell_resume_cases.h"),
     )
     DISCARD_HEADERS = (
         ("world", "documents.h"),
@@ -561,9 +567,15 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                     "cooked_scene", "cooked_start",
                 )),
                 ("continuity", ("survival", "level", "restore_clock", "hierarchy", "viewport")),
-                ("transition", ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery")),
             )
         },
+        "transition": (
+            tuple(source.removesuffix(".cpp") for source in EXPECTED["egp-world-transition"][0]
+                  if source != "transition.cpp") + ("cell_move",),
+            ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer",
+             "cell_recovery", "cell_move", "cell_resume"),
+            (),
+        ),
         "editor_input": (
             tuple(source.removesuffix(".cpp") for source in EXPECTED["egp-world-editor-input"][0]
                   if source != "editor_input.cpp"),
@@ -792,6 +804,13 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 self.assertEqual(headers[1].count(f'path.join({group}, "{header}")'), 1)
                 directory = self.WORLD if group == "world" else self.FIXTURES
                 self.assertTrue((self.ROOT / directory / header).is_file(), header)
+        if suffix == "transition":
+            headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
+            self.assertIsNotNone(headers)
+            for group, header in self.TRANSITION_MOVE_HEADERS:
+                self.assertEqual(headers[1].count(f'path.join({group}, "{header}")'), 1)
+                relative = self.WORLD + header if group == "world" else header
+                self.assertTrue((self.ROOT / relative).is_file(), relative)
         if inherited:
             archive = self.target(self.read("egp-tools/xmake/native_world.lua"), "egp-world")
             sources.extend(self.compiled_paths(archive))
@@ -1425,13 +1444,36 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             with self.subTest(defect=defect), self.assertRaises(AssertionError):
                 self.assert_markers("transition", changed)
 
-    def test_play_and_recovery_reject_missing_duplicate_or_ignored_results(self):
+    def test_transition_rejects_missing_or_substituted_move_providers(self):
+        body = self.graph_target("transition")
+        provider = 'path.join(world, "cell_move.cpp"),'
+        self.assertEqual(body.count(provider), 1)
+        for changed in (
+            body.replace(provider, "", 1),
+            body.replace(provider, 'path.join(world, "level_transition.cpp"),', 1),
+            body + '\n    add_deps("egp-world")\n',
+        ):
+            with self.assertRaises(AssertionError):
+                self.assert_sources("transition", changed)
+        for group, header in self.TRANSITION_MOVE_HEADERS:
+            entry = f'path.join({group}, "{header}")'
+            self.assertEqual(body.count(entry), 1)
+            with self.subTest(header=header), self.assertRaises(AssertionError):
+                self.assert_sources("transition", body.replace(entry, "", 1))
+
+    def test_play_and_transition_reject_missing_duplicate_or_ignored_results(self):
         for target, entry, required_result in (
             ("editor_input",
              'run_suite("scene_role_play", ::run_scene_role_play_cases)',
              " && scene_role_play_passed"),
             ("transition",
              '{ "cell_recovery", ::run_cell_recovery_cases },',
+             " && passed"),
+            ("transition",
+             '{ "cell_move", ::run_cell_move_cases },',
+             " && passed"),
+            ("transition",
+             '{ "cell_resume", ::run_cell_resume_cases },',
              " && passed"),
         ):
             driver = self.read(self.driver(target))

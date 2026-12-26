@@ -38,7 +38,7 @@ WORLD_HEADERS = (
     "physics_pose.h", "transform.h", "runtime_restore.h", "scheduler.h", "system_graph.h",
     "checkpoint.h", "component_snapshot.h", "component_state.h", "component_store.h",
     "type_registry.h", "tag_snapshot.h", "sparse_tags.h", "runtime_tag_policy.h",
-    "level_transition.h", "cell_lifecycle.h", "documents.h", "field_migration.h",
+    "level_transition.h", "cell_resume.h", "cell_lifecycle.h", "documents.h", "field_migration.h",
     "tick_schedule.h", "world_runtime.h", "lifecycle.h",
 )
 HEADER_DECLARATIONS = (
