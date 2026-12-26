@@ -12,9 +12,9 @@ This GDExtension module (`gde-fastnoise2`) wraps Auburn/FastNoise2 for Godot 4.8
 - **License**: MIT. [FastNoise2 license](licenses/FastNoise2-LICENSE.txt) preserves the license and copyright text from the pinned checkout.
 
 ### FastSIMD
-- **Project**: FastSIMD (fetched by FastNoise2 CMake via CPM)
+- **Project**: FastSIMD 1.0.0 (EGP pins the source supplied to FastNoise2 via CPM)
 - **URL**: https://github.com/Auburn/FastSIMD
-- **Commit**: `f7e9ce6fca475731c0a3c115ec29dcfd36886b2a`
+- **Commit**: `1059f95cfda54910c252a038eb52466253a740cc`
 - **License**: MIT. [FastSIMD license](licenses/FastSIMD-LICENSE.txt) preserves the license and copyright text from the pinned checkout.
 
 ## Verification Scope
