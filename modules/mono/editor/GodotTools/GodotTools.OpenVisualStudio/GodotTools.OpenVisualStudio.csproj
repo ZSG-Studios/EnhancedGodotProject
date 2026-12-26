@@ -15,6 +15,6 @@
     <AppendRuntimeIdentifierToOutputPath>False</AppendRuntimeIdentifierToOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="EnvDTE" Version="17.8.37221" />
+    <PackageReference Include="EnvDTE" Version="18.13.1091" />
   </ItemGroup>
 </Project>
