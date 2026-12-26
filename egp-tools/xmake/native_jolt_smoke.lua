@@ -55,7 +55,9 @@ target("egp-jolt-smoke")
                                path.join(world, "sparse_tags.cpp"),
                                path.join(world, "level_transition.cpp"),
                                path.join(world, "cell_lifecycle.cpp"),
-                               path.join(world, "documents.cpp")}) do
+                               path.join(world, "documents.cpp"),
+                               path.join(world, "world_runtime.cpp"),
+                               path.join(world, "lifecycle.cpp")}) do
             assert(os.isfile(file), "Missing Jolt smoke input " .. file)
             target:add("files", file)
         end
@@ -65,6 +67,7 @@ target("egp-jolt-smoke")
         for _, header in ipairs({path.join(path.directory(fixture), "jolt_step_cases.h"),
                                  path.join(path.directory(fixture), "jolt_lifetime_cases.h"),
                                  path.join(path.directory(fixture), "jolt_restored_cases.h"),
+                                 path.join(path.directory(fixture), "jolt_live_cases.h"),
                                  path.join(path.directory(fixture), "restored_transfer_cases.h"),
                                  path.join(world, "jolt_step.h"),
                                  path.join(world, "jolt_participant.h"),

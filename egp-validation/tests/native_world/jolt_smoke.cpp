@@ -2,6 +2,7 @@
 #include "jolt_step_cases.h"
 #include "jolt_lifetime_cases.h"
 #include "jolt_restored_cases.h"
+#include "jolt_live_cases.h"
 
 #include <Jolt/Core/Factory.h>
 #include <Jolt/Core/JobSystemSingleThreaded.h>
@@ -201,7 +202,13 @@ int main() {
 		} else {
 			std::cerr << "jolt_smoke restored failed\n";
 		}
-		if (!free_motion_passed || !collision_passed || !lifetime_passed || !restored_passed) {
+		const bool live_passed = run_jolt_live_cases<Fixture>();
+		if (live_passed) {
+			std::cout << "jolt_smoke live passed\n";
+		} else {
+			std::cerr << "jolt_smoke live failed\n";
+		}
+		if (!free_motion_passed || !collision_passed || !lifetime_passed || !restored_passed || !live_passed) {
 			return 1;
 		}
 	}

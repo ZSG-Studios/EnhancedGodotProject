@@ -1,6 +1,7 @@
 """Offline source controls for the real standalone Jolt smoke fixture."""
 
 from pathlib import Path
+import re
 import unittest
 
 from test_native_world_graph import source
@@ -11,6 +12,7 @@ SMOKE = Path("egp-validation/tests/native_world/jolt_smoke.cpp")
 STEP_CASES = SMOKE.with_name("jolt_step_cases.h")
 LIFETIME = SMOKE.with_name("jolt_lifetime_cases.h")
 RESTORED = SMOKE.with_name("jolt_restored_cases.h")
+LIVE = SMOKE.with_name("jolt_live_cases.h")
 ADAPTER = Path("egp-engine/core/egp_world/jolt_step.cpp")
 OWNER = ADAPTER.with_suffix(".h")
 
@@ -90,9 +92,8 @@ class JoltSmokeDriverTests(unittest.TestCase):
         self.assertEqual(body.count(" step . run_and_commit ("), 2, "one step and one deliberate retry site")
 
     def assert_cleanup(self, code):
-        includes = without_comments(code)
-        for header in (LIFETIME, RESTORED):
-            self.assertEqual(includes.count(f'#include "{header.name}"'), 1)
+        includes = re.findall(r'(?m)^#include "([^"]+)"', without_comments(code))
+        self.assertEqual(includes, [header.name for header in (STEP_CASES, LIFETIME, RESTORED, LIVE)])
         self.assert_ordered(self.block(code, "bool clear()"),
                             "ids.rbegin()", "bodies.RemoveBody(*it);", "bodies.DestroyBody(*it);",
                             "if (lock.Succeeded()) { clean = false; }",
@@ -130,7 +131,13 @@ class JoltSmokeDriverTests(unittest.TestCase):
                 } else {
                     std::cerr << "jolt_smoke restored failed\n";
                 }
-                if (!free_motion_passed || !collision_passed || !lifetime_passed || !restored_passed) {
+                const bool live_passed = run_jolt_live_cases<Fixture>();
+                if (live_passed) {
+                    std::cout << "jolt_smoke live passed\n";
+                } else {
+                    std::cerr << "jolt_smoke live failed\n";
+                }
+                if (!free_motion_passed || !collision_passed || !lifetime_passed || !restored_passed || !live_passed) {
                     return 1;
                 }
             }
@@ -317,6 +324,41 @@ class JoltSmokeDriverTests(unittest.TestCase):
                 self.assertIn(before, fixture)
                 with self.assertRaises(AssertionError):
                     self.assert_restored_traces(fixture.replace(before, after, 1))
+
+    def test_smoke_rejects_missing_or_ignored_live_case(self):
+        driver = source(SMOKE)
+        self.assert_cleanup(driver)
+        live = "run_jolt_live_cases<Fixture>()"
+        restored = "run_jolt_restored_cases<Fixture>()"
+        for before, after in (
+            (f'#include "{LIVE.name}"', ""),
+            (live, "true"),
+            (live, f"restored_passed && {live}"),
+            (live, f"({live}, {live})"),
+            (" || !live_passed", ""),
+            ("jolt_smoke live failed", "jolt_smoke live passed"),
+        ):
+            with self.subTest(altered=before, replacement=after):
+                self.assertIn(before, driver)
+                with self.assertRaises(AssertionError):
+                    self.assert_cleanup(driver.replace(before, after, 1))
+
+        reordered = driver.replace(restored, "RESTORED_CALL", 1).replace(live, restored, 1)
+        reordered = reordered.replace("RESTORED_CALL", live, 1)
+        self.assertNotEqual(reordered, driver)
+        with self.assertRaises(AssertionError):
+            self.assert_cleanup(reordered)
+
+    def test_live_wrapper_returns_the_real_fixture_result(self):
+        live = source(LIVE)
+        expected = """
+            return egp::native_world_test::jolt_step_cases::check(
+                egp::native_world_test::jolt_live_cases::exercise<Fixture>(), "live Jolt two-tick batch and shutdown");
+        """
+        self.assertEqual(
+            self.block(live, "template <class Fixture> bool run_jolt_live_cases()"),
+            " " + " ".join(tokens(expected)) + " ",
+        )
 
     def test_source_controls_reject_bypassed_duplicate_admission_checks(self):
         cases = source(LIFETIME)

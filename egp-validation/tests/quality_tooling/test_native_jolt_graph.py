@@ -24,12 +24,14 @@ RESTORED_WORLD_UNITS = (
     "checkpoint.cpp", "component_snapshot.cpp", "component_store.cpp", "type_registry.cpp",
     "tag_snapshot.cpp", "sparse_tags.cpp", "level_transition.cpp", "cell_lifecycle.cpp", "documents.cpp",
 )
-WORLD_UNITS = BASE_WORLD_UNITS + RESTORED_WORLD_UNITS
+LIVE_WORLD_UNITS = ("world_runtime.cpp", "lifecycle.cpp")
+WORLD_UNITS = BASE_WORLD_UNITS + RESTORED_WORLD_UNITS + LIVE_WORLD_UNITS
 DRIVER = Path("egp-validation/tests/native_world/jolt_smoke.cpp")
 WORLD = Path("egp-engine/core/egp_world")
 DIRECT_SOURCES = (DRIVER, *(WORLD / name for name in WORLD_UNITS))
 FIXTURE_HEADERS = (
-    "jolt_step_cases.h", "jolt_lifetime_cases.h", "jolt_restored_cases.h", "restored_transfer_cases.h",
+    "jolt_step_cases.h", "jolt_lifetime_cases.h", "jolt_restored_cases.h", "jolt_live_cases.h",
+    "restored_transfer_cases.h",
 )
 WORLD_HEADERS = (
     "jolt_step.h", "jolt_participant.h", "physics_participant.h", "world.h", "fixed_step.h",
@@ -46,7 +48,7 @@ HEADER_DECLARATIONS = (
 LOCAL_HEADERS = {*(DRIVER.with_name(name) for name in FIXTURE_HEADERS), *(WORLD / name for name in WORLD_HEADERS)}
 JOLT_ONLY = (
     r"native_jolt_smoke|egp-jolt-smoke|EGP_NATIVE_JOLT_SMOKE_ONLY|EGP_ALLOW_HEAVY_JOLT_BUILD"
-    r"|jolt_(?:step|participant)\.[ch]|jolt_(?:step|lifetime|restored)_cases\.h|thirdparty/jolt_physics"
+    r"|jolt_(?:step|participant)\.[ch]|jolt_(?:step|lifetime|restored|live)_cases\.h|thirdparty/jolt_physics"
 )
 
 
@@ -91,6 +93,7 @@ class NativeJoltGraphTests(unittest.TestCase):
             for leakage in (
                 'add_files(path.join(world, "jolt_participant.cpp"))',
                 'add_headerfiles(path.join(root, "jolt_restored_cases.h"))',
+                'add_headerfiles(path.join(root, "jolt_live_cases.h"))',
                 'includes("native_jolt_smoke.lua")',
             ):
                 with self.subTest(graph=name, leakage=leakage):
@@ -104,8 +107,8 @@ class NativeJoltGraphTests(unittest.TestCase):
         expected = ", ".join(f'path.join(world, "{name}")' for name in WORLD_UNITS)
         self.assertEqual(direct[1], expected, "wrong direct Jolt providers")
 
-    def test_missing_restored_provider_is_rejected(self):
-        for name in RESTORED_WORLD_UNITS:
+    def test_missing_participant_provider_is_rejected(self):
+        for name in RESTORED_WORLD_UNITS + LIVE_WORLD_UNITS:
             with self.subTest(provider=name):
                 entry = f'path.join(world, "{name}")'
                 self.assertEqual(self.flat.count(entry), 1)
