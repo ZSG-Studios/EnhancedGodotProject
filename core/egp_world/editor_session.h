@@ -4,6 +4,10 @@
 #include "play_session.h"
 #include "viewport_controller.h"
 
+namespace egp::bridge {
+class EditorPlayOwner;
+}
+
 namespace egp::documents {
 
 struct EditorFrame {
@@ -22,6 +26,12 @@ class EditorSession {
 	std::unique_ptr<World> projection;
 	std::shared_ptr<const EditorFrame> displayed;
 	PlaySession play;
+
+	// One managed gameplay lifetime. No borrowed owner survives shutdown.
+	friend class egp::bridge::EditorPlayOwner;
+	bool play_bound = false;
+	bool start_play_impl();
+	bool stop_play_impl(std::uint64_t epoch);
 
 	bool changed(bool accepted);
 

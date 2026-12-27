@@ -146,6 +146,10 @@ bool EditorSession::commit_drag(const DragId &id) {
 }
 
 bool EditorSession::start_play() {
+	return !play_bound && start_play_impl();
+}
+
+bool EditorSession::start_play_impl() {
 	if (playing()) {
 		return false;
 	}
@@ -159,6 +163,10 @@ bool EditorSession::start_play() {
 }
 
 bool EditorSession::stop_play(std::uint64_t epoch) {
+	return !play_bound && stop_play_impl(epoch);
+}
+
+bool EditorSession::stop_play_impl(std::uint64_t epoch) {
 	if (!play.cancel(epoch)) {
 		return false;
 	}
