@@ -53,17 +53,20 @@ private:
 		// Only LevelTransition can attest an uninterrupted, captured unload.
 		bool resume_qualified = false;
 		bool requires_scalar = false;
+		bool requires_tags = false;
 	};
 
 	World &world;
 	bool resume_origin = true;
+	bool tagged_controller = false;
 	std::uint64_t epoch = 0;
 	Ticket next = 1;
 	std::map<Cell, Group> groups;
 	std::map<StableId, documents::Member> membership;
 
 	Group *request(Ticket ticket);
-	bool reload_scalar_group(const Group &group);
+	bool deactivate_group(Cell cell);
+	bool reload_payload_group(const Group &group);
 	bool available(const Group &group) const;
 };
 

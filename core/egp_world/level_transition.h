@@ -4,6 +4,7 @@
 #include "cell_resume.h"
 #include "fixed_step.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -11,6 +12,9 @@
 #include <vector>
 
 namespace egp {
+
+struct RuntimeTags;
+struct TagPolicy;
 
 namespace documents {
 class AuthoringPublisher;
@@ -29,6 +33,9 @@ public:
 	// Zero rejects admission. One outstanding ticket, scoped to its completed tick.
 	[[nodiscard]] Ticket prepare(const documents::Draft &draft, std::vector<documents::Cell> cells,
 			const ComponentSnapshot &components = {});
+	// Configure and seed only the private candidate, including an empty policy.
+	[[nodiscard]] Ticket prepare_tagged(const documents::Draft &draft, std::vector<documents::Cell> cells,
+			const RuntimeTags &tags, const ComponentSnapshot &components = {});
 	// Opt-in recovery at a completed barrier. Only an empty coordinator may
 	// prepare a saved level. Use the same cancel/publish protocol as prepare.
 	[[nodiscard]] bool deactivate_for_resume(documents::Cell cell);
@@ -39,9 +46,16 @@ public:
 	[[nodiscard]] bool deactivate_for_resume_with_scalar(documents::Cell cell, const TypeDescriptor &scalar);
 	[[nodiscard]] bool activate_for_resume_with_scalar(std::uint64_t expected_epoch, documents::Cell cell,
 			CellLifecycle::Ticket ticket, const TypeDescriptor &scalar);
+	// Configured groups require tagged completion even when no pairs departed.
+	// Null permits no departing components. Otherwise supply the same opaque
+	// descriptor on both calls, independently of which members carry tags.
+	[[nodiscard]] bool deactivate_for_resume_with_tags(documents::Cell cell, const TypeDescriptor *scalar = nullptr);
+	[[nodiscard]] bool activate_for_resume_with_tags(std::uint64_t expected_epoch, documents::Cell cell,
+			CellLifecycle::Ticket ticket, const TypeDescriptor *scalar = nullptr);
 	[[nodiscard]] std::optional<LevelResume> capture_resume() const;
 	[[nodiscard]] Ticket prepare_resume(const LevelResume &saved);
-	// Direct completion applies only to direct prepare and prepare_resume.
+	[[nodiscard]] Ticket prepare_resume_tagged(const LevelResume &saved, const TagPolicy &policy);
+	// Direct completion also covers tagged preparation. Publisher tickets remain private.
 	[[nodiscard]] bool cancel(Ticket ticket);
 	[[nodiscard]] bool publish(Ticket ticket);
 
@@ -50,6 +64,9 @@ public:
 	World *world();
 	ComponentStore *components();
 	CellLifecycle *cells();
+	const SparseTags *tags() const;
+	// Mutate only at a completed barrier with capacity reserved for dormant pairs.
+	[[nodiscard]] bool set_tag(Handle owner, TagId tag, bool present);
 	std::optional<WorldCheckpoint> capture() const;
 
 	// Borrow at a completed barrier only. Settle any staged replacement first.
@@ -58,7 +75,8 @@ public:
 private:
 	friend class documents::AuthoringPublisher;
 	[[nodiscard]] Ticket prepare_for(const documents::AuthoringPublisher *owner, const documents::Draft &draft,
-			std::vector<documents::Cell> cells, const ComponentSnapshot &components);
+			std::vector<documents::Cell> cells, const ComponentSnapshot &components, const RuntimeTags *initial = nullptr);
+	Ticket prepare_resume_impl(const LevelResume &saved, const TagPolicy *policy);
 	[[nodiscard]] bool cancel_for(const documents::AuthoringPublisher *owner, Ticket ticket);
 	[[nodiscard]] bool publish_for(const documents::AuthoringPublisher *owner, Ticket ticket);
 
@@ -71,9 +89,12 @@ private:
 		Level(TypeRegistry &types, const documents::Draft &draft);
 	};
 
-	bool unload_for_resume(documents::Cell cell, bool preserve_pose, const TypeDescriptor *scalar = nullptr);
+	bool unload_for_resume(documents::Cell cell, bool preserve_pose, const TypeDescriptor *scalar = nullptr,
+			bool tagged = false);
+	bool activate_payload(std::uint64_t expected_epoch, documents::Cell cell, CellLifecycle::Ticket ticket,
+			const TypeDescriptor *scalar, bool tagged);
 	static std::optional<LevelResume::Groups> resume_groups(Level &level, const WorldCheckpoint &image,
-			const CellLifecycle::Group *completing = nullptr);
+			const CellLifecycle::Group *completing = nullptr, std::size_t *dormant_count = nullptr);
 	bool at_boundary() const;
 	std::uint64_t active_epoch() const;
 

@@ -1,10 +1,23 @@
 #include "level_transition.h"
 
+#include "runtime_tag_policy.h"
+
 #include <algorithm>
 #include <set>
+#include <span>
 #include <utility>
 
 namespace egp {
+namespace {
+
+// Reserve one removal per live pair and an addition plus removal per dormant pair.
+bool fits_tags(const SparseTags &store, std::size_t live, std::size_t dormant, std::size_t charge = 0) {
+	const auto remaining = UINT64_MAX - store.revision();
+	return live <= store.capacity() && dormant <= store.capacity() - live &&
+			charge <= remaining && live <= remaining - charge && dormant <= (remaining - charge - live) / 2;
+}
+
+} // namespace
 
 LevelTransition::Level::Level(TypeRegistry &types, const documents::Draft &draft) :
 		pinned(draft), scene(types) {}
@@ -25,8 +38,14 @@ LevelTransition::Ticket LevelTransition::prepare(const documents::Draft &draft,
 	return prepare_for(nullptr, draft, std::move(requested), seeds);
 }
 
+LevelTransition::Ticket LevelTransition::prepare_tagged(const documents::Draft &draft,
+		std::vector<documents::Cell> requested, const RuntimeTags &initial, const ComponentSnapshot &seeds) {
+	return prepare_for(nullptr, draft, std::move(requested), seeds, &initial);
+}
+
 LevelTransition::Ticket LevelTransition::prepare_for(const documents::AuthoringPublisher *owner,
-		const documents::Draft &draft, std::vector<documents::Cell> requested, const ComponentSnapshot &seeds) {
+		const documents::Draft &draft, std::vector<documents::Cell> requested, const ComponentSnapshot &seeds,
+		const RuntimeTags *initial) {
 	if (pending || !registry.frozen() || !at_boundary() || requested.empty()) {
 		return 0;
 	}
@@ -38,7 +57,12 @@ LevelTransition::Ticket LevelTransition::prepare_for(const documents::AuthoringP
 	// Never expose a partial activation. The World address remains fixed from
 	// construction through publication, including all component owner handles.
 	auto candidate = std::make_unique<Level>(registry, draft);
+	if (initial && (initial->seeds.size() > initial->policy.capacity ||
+			!candidate->scene.configure_tags(initial->policy.declarations, initial->policy.capacity))) {
+		return 0;
+	}
 	candidate->cells.emplace(candidate->scene.world(), candidate->pinned);
+	candidate->cells->tagged_controller = initial != nullptr;
 	for (const auto cell : requested) {
 		const auto ticket = candidate->cells->prepare(cell);
 		if (!ticket || !candidate->cells->activate(ticket)) {
@@ -61,8 +85,16 @@ LevelTransition::Ticket LevelTransition::prepare_for(const documents::AuthoringP
 			}
 		}
 	}
-	// Apply the checkpoint's finite-value policy before accepting seeded data.
-	if (!seeds.empty() && !scene.capture(clock.completed())) {
+	if (initial) {
+		auto &store = *scene.tags();
+		for (const auto &seed : initial->seeds) {
+			const auto handle = scene.world().find(seed.owner);
+			if (!candidate->cells->member(seed.owner) || store.contains(handle, seed.tag) || !store.add(handle, seed.tag)) {
+				return 0;
+			}
+		}
+	}
+	if ((initial || !seeds.empty()) && !scene.capture(clock.completed())) {
 		return 0;
 	}
 
@@ -74,9 +106,12 @@ LevelTransition::Ticket LevelTransition::prepare_for(const documents::AuthoringP
 }
 
 std::optional<LevelResume::Groups> LevelTransition::resume_groups(Level &level, const WorldCheckpoint &image,
-		const CellLifecycle::Group *completing) {
+		const CellLifecycle::Group *completing, std::size_t *dormant_count) {
 	const auto &controller = *level.cells;
-	if (!controller.valid() || !controller.resume_origin || image.tags) {
+	const auto *store = level.scene.tags();
+	std::size_t dormant = 0;
+	if (!controller.valid() || !controller.resume_origin || controller.tagged_controller != image.tags.has_value() ||
+			controller.tagged_controller != (store != nullptr) || (store && store->stored != store->size())) {
 		return std::nullopt;
 	}
 	const auto authored = level.pinned.activation_snapshot();
@@ -110,6 +145,21 @@ std::optional<LevelResume::Groups> LevelTransition::resume_groups(Level &level, 
 				(group.requires_scalar && !proof->second.valid_scalar(level.scene.types(), level.scene.components()))) {
 			return std::nullopt;
 		}
+		if (group.requires_tags != (group.unloaded && controller.tagged_controller)) {
+			return std::nullopt;
+		}
+		if (group.unloaded) {
+			const auto &saved = proof->second;
+			if (saved.tagged.has_value() != group.requires_tags) {
+				return std::nullopt;
+			}
+			if (saved.tagged) {
+				if (!saved.valid_tags(image) || saved.tagged->size() > store->capacity() - dormant) {
+					return std::nullopt;
+				}
+				dormant += saved.tagged->size();
+			}
+		}
 		for (const auto &row : group.records) {
 			const auto original = expected.find(row.id);
 			const auto member = level.pinned.member(row.id);
@@ -142,8 +192,11 @@ std::optional<LevelResume::Groups> LevelTransition::resume_groups(Level &level, 
 			result.emplace(cell, LevelResume::NeverActivated{});
 		}
 	}
-	if (!expected.empty() || residents != image.records.size()) {
+	if (!expected.empty() || residents != image.records.size() || (store && !fits_tags(*store, store->stored, dormant))) {
 		return std::nullopt;
+	}
+	if (dormant_count) {
+		*dormant_count = dormant;
 	}
 	return result;
 }
@@ -160,17 +213,31 @@ bool LevelTransition::deactivate_for_resume_with_scalar(documents::Cell cell, co
 	return unload_for_resume(cell, true, &scalar);
 }
 
-bool LevelTransition::unload_for_resume(documents::Cell cell, bool preserve_pose, const TypeDescriptor *scalar) {
-	if (pending || !active || !active->cells->active(cell)) {
+bool LevelTransition::deactivate_for_resume_with_tags(documents::Cell cell, const TypeDescriptor *scalar) {
+	return unload_for_resume(cell, true, scalar, true);
+}
+
+bool LevelTransition::unload_for_resume(documents::Cell cell, bool preserve_pose, const TypeDescriptor *scalar, bool tagged) {
+	if (pending || !active || active->cells->tagged_controller != tagged || !active->cells->active(cell)) {
 		return false;
 	}
 	const auto before = capture();
-	if (!before || !resume_groups(*active, *before)) {
+	std::size_t dormant = 0;
+	if (!before || !resume_groups(*active, *before, nullptr, &dormant)) {
 		return false;
 	}
-	auto proof = LevelResume::stage_unload(active->pinned, cell, *before, preserve_pose, scalar);
+	auto proof = LevelResume::stage_unload(active->pinned, cell, *before, preserve_pose, scalar, tagged);
 	if (!proof || (scalar && !proof->valid_scalar(registry, active->scene.components()))) {
 		return false;
+	}
+	auto *membership = active->scene.tags();
+	if (membership) {
+		const auto departing = proof->tagged->size();
+		// The current budget bounds dormant + stored by capacity.
+		if (departing > membership->stored ||
+				!fits_tags(*membership, membership->stored - departing, dormant + departing, departing)) {
+			return false;
+		}
 	}
 	// Allocate before removal. Only a successful transition qualifies this
 	// residency. A later direct unload cannot reuse a stale map entry.
@@ -178,8 +245,12 @@ bool LevelTransition::unload_for_resume(documents::Cell cell, bool preserve_pose
 	const auto entry = staged.insert_or_assign(cell, std::move(*proof)).first;
 	auto &controller = *active->cells;
 	auto &group = controller.groups.at(cell);
-	if (!controller.deactivate(cell)) {
+	if (!controller.deactivate_group(cell)) {
 		return false;
+	}
+	if (membership) {
+		membership->prune_stale();
+		group.requires_tags = true;
 	}
 	if (scalar) {
 		active->scene.components().prune_stale();
@@ -193,32 +264,48 @@ bool LevelTransition::unload_for_resume(documents::Cell cell, bool preserve_pose
 
 bool LevelTransition::activate_for_resume_with_scalar(std::uint64_t expected_epoch, documents::Cell cell,
 		CellLifecycle::Ticket ticket, const TypeDescriptor &scalar) {
-	if (pending || !active || active_epoch() != expected_epoch) {
+	return activate_payload(expected_epoch, cell, ticket, &scalar, false);
+}
+
+bool LevelTransition::activate_for_resume_with_tags(std::uint64_t expected_epoch, documents::Cell cell,
+		CellLifecycle::Ticket ticket, const TypeDescriptor *scalar) {
+	return activate_payload(expected_epoch, cell, ticket, scalar, true);
+}
+
+bool LevelTransition::activate_payload(std::uint64_t expected_epoch, documents::Cell cell,
+		CellLifecycle::Ticket ticket, const TypeDescriptor *scalar, bool tagged) {
+	if (pending || !active || active_epoch() != expected_epoch || active->cells->tagged_controller != tagged) {
 		return false;
 	}
 	auto &controller = *active->cells;
 	const auto it = controller.groups.find(cell);
-	if (it == controller.groups.end() || controller.request(ticket) != &it->second || !it->second.requires_scalar) {
+	if (it == controller.groups.end() || controller.request(ticket) != &it->second ||
+			it->second.requires_tags != tagged || it->second.requires_scalar != (scalar != nullptr)) {
 		return false;
 	}
 	auto &group = it->second;
-	if (const auto before = capture(); !before || !resume_groups(*active, *before, &group)) {
+	std::size_t dormant = 0;
+	if (const auto before = capture(); !before || !resume_groups(*active, *before, &group, &dormant)) {
 		return false;
 	}
 	const auto proof = active->evidence.find(cell);
-	const auto &column = *proof->second.scalar;
-	if (column.type != scalar) {
+	const auto &column = proof->second.scalar;
+	if (column && column->type != *scalar) {
 		return false;
 	}
 
 	// Check capacity for every incoming node without relying on stale cleanup.
 	auto &store = active->scene.components();
-	if (column.rows.size() > store.entries.max_size() - store.entries.size()) {
+	std::span<const ComponentRecord> rows;
+	if (column) {
+		rows = column->rows;
+	}
+	if (rows.size() > store.entries.max_size() - store.entries.size()) {
 		return false;
 	}
 	decltype(store.entries) staged(store.entries.key_comp(), store.entries.get_allocator());
-	for (const auto &row : column.rows) {
-		const auto key = std::make_pair(column.type.id, row.owner);
+	for (const auto &row : rows) {
+		const auto key = std::make_pair(column->type.id, row.owner);
 		const auto existing = store.entries.find(key);
 		if (existing != store.entries.end() && store.world.alive(existing->second.owner)) {
 			return false;
@@ -227,7 +314,16 @@ bool LevelTransition::activate_for_resume_with_scalar(std::uint64_t expected_epo
 			return false;
 		}
 	}
-	if (!controller.reload_scalar_group(group)) {
+	std::optional<SparseTags::Reload> staged_tags;
+	auto *membership = active->scene.tags();
+	if (membership) {
+		const auto &pairs = *proof->second.tagged;
+		// resume_groups counted this exact proof once among all dormant groups.
+		if (!membership->stage_reload(pairs, dormant - pairs.size(), staged_tags.emplace())) {
+			return false;
+		}
+	}
+	if (!controller.reload_payload_group(group)) {
 		return false;
 	}
 
@@ -238,11 +334,15 @@ bool LevelTransition::activate_for_resume_with_scalar(std::uint64_t expected_epo
 	}
 	store.prune_stale();
 	store.entries.merge(staged);
+	if (membership) {
+		membership->publish_reload(*staged_tags);
+	}
 	group.pending = 0;
 	group.unloaded = false;
 	group.live = true;
 	group.resume_qualified = false;
 	group.requires_scalar = false;
+	group.requires_tags = false;
 	group.resume_rows.reset();
 	active->evidence.erase(proof);
 	return true;
@@ -265,16 +365,27 @@ std::optional<LevelResume> LevelTransition::capture_resume() const {
 }
 
 LevelTransition::Ticket LevelTransition::prepare_resume(const LevelResume &saved) {
-	if (active || pending || !registry.frozen() || !at_boundary() || saved.tick() != clock.completed()) {
+	return prepare_resume_impl(saved, nullptr);
+}
+
+LevelTransition::Ticket LevelTransition::prepare_resume_tagged(const LevelResume &saved, const TagPolicy &policy) {
+	return prepare_resume_impl(saved, &policy);
+}
+
+LevelTransition::Ticket LevelTransition::prepare_resume_impl(const LevelResume &saved, const TagPolicy *policy) {
+	if (active || pending || !registry.frozen() || !at_boundary() || saved.tick() != clock.completed() ||
+			saved.world.tags.has_value() != (policy != nullptr)) {
 		return 0;
 	}
 	auto candidate = std::make_unique<Level>(registry, documents::Draft(saved.document));
-	if (!candidate->scene.restore(saved.world, clock.completed())) {
+	if ((policy && !candidate->scene.configure_tags(policy->declarations, policy->capacity)) ||
+			!candidate->scene.restore(saved.world, clock.completed())) {
 		return 0;
 	}
 	// Restore replaces the World. Bind once, at its final address, while the
 	// candidate is still private. No activation or new creation events here.
 	auto &controller = candidate->cells.emplace(candidate->scene.world(), candidate->pinned);
+	controller.tagged_controller = policy != nullptr;
 	if (!controller.valid() || controller.groups.size() != saved.groups.size()) {
 		return 0;
 	}
@@ -287,6 +398,7 @@ LevelTransition::Ticket LevelTransition::prepare_resume(const LevelResume &saved
 		if (const auto *proof = std::get_if<LevelResume::Unload>(&state->second)) {
 			candidate->evidence.emplace(cell, *proof);
 			group.requires_scalar = proof->scalar.has_value();
+			group.requires_tags = proof->tagged.has_value();
 			group.resume_rows = proof->resume_rows;
 			group.unloaded = true;
 			group.resume_qualified = true;
@@ -341,6 +453,35 @@ World *LevelTransition::world() {
 
 ComponentStore *LevelTransition::components() {
 	return active ? &active->scene.components() : nullptr;
+}
+
+const SparseTags *LevelTransition::tags() const {
+	return active ? active->scene.tags() : nullptr;
+}
+
+bool LevelTransition::set_tag(Handle owner, TagId tag, bool present) {
+	if (pending || !active || !active->scene.tags()) {
+		return false;
+	}
+	auto &store = *active->scene.tags();
+	const auto id = active->scene.world().id(owner);
+	if (!id || !active->cells->member(id) || !store.columns.contains(tag)) {
+		return false;
+	}
+	std::size_t dormant = 0;
+	const auto image = capture();
+	if (!image || !resume_groups(*active, *image, nullptr, &dormant)) {
+		return false;
+	}
+	if (store.contains(owner, tag) == present) {
+		return true;
+	}
+	if (!present) {
+		// Removal spends one revision and releases one reserved removal.
+		return store.remove(owner, tag);
+	}
+	return store.stored < store.capacity() && fits_tags(store, store.stored + 1, dormant, 1) &&
+			store.add(owner, tag);
 }
 
 CellLifecycle *LevelTransition::cells() {

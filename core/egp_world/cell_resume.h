@@ -3,12 +3,14 @@
 #include "checkpoint.h"
 #include "documents.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace egp {
 
@@ -27,6 +29,33 @@ class LevelResume final {
 		Members members;
 		std::shared_ptr<const Snapshot> resume_rows;
 		std::optional<ComponentColumn> scalar;
+		// Engaged even for a configured group with no memberships. Declarations
+		// (including empty columns) remain in the resident checkpoint.
+		using TagPair = std::pair<TagId, StableId>;
+		std::optional<std::vector<TagPair>> tagged;
+
+		// Check after removal against a canonical resident capture. The caller
+		// also checks the entire forest against the pinned draft and controller.
+		bool valid_tags(const WorldCheckpoint &resident) const {
+			if (!tagged || !resume_rows || !resident.tags) {
+				return false;
+			}
+			auto column = resident.tags->begin();
+			TagPair previous{};
+			for (const auto &pair : *tagged) {
+				const auto &[tag, owner] = pair;
+				while (column != resident.tags->end() && column->tag < tag) {
+					++column;
+				}
+				if (tag == TagId{} || !owner || pair <= previous || column == resident.tags->end() ||
+						column->tag != tag || !members.count(owner) ||
+						!std::binary_search(resident.retired_ids.begin(), resident.retired_ids.end(), owner)) {
+					return false;
+				}
+				previous = pair;
+			}
+			return true;
+		}
 
 		bool valid_scalar(const TypeRegistry &types, const ComponentStore &store) const {
 			if (!scalar || !resume_rows || scalar->rows.empty() || !types.frozen()) {
@@ -48,7 +77,11 @@ class LevelResume final {
 	};
 
 	static std::optional<Unload> stage_unload(const documents::Draft &pinned, Cell cell,
-			const WorldCheckpoint &before, bool preserve_pose, const TypeDescriptor *scalar = nullptr) {
+			const WorldCheckpoint &before, bool preserve_pose, const TypeDescriptor *scalar = nullptr,
+			bool preserve_tags = false) {
+		if (preserve_tags != before.tags.has_value() || (preserve_tags && !preserve_pose)) {
+			return std::nullopt;
+		}
 		const auto authored = pinned.activation_snapshot();
 		if (!authored || cell == Cell{}) {
 			return std::nullopt;
@@ -116,10 +149,21 @@ class LevelResume final {
 			}
 		}
 		if (before.tags) {
+			auto &pairs = result.tagged.emplace();
+			TagId previous_tag{};
 			for (const auto &column : *before.tags) {
+				if (column.tag <= previous_tag) {
+					return std::nullopt;
+				}
+				previous_tag = column.tag;
+				StableId previous_owner = 0;
 				for (StableId id : column.members) {
-					if (result.members.count(id)) {
+					if (id <= previous_owner) {
 						return std::nullopt;
+					}
+					previous_owner = id;
+					if (result.members.count(id)) {
+						pairs.emplace_back(column.tag, id);
 					}
 				}
 			}

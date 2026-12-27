@@ -38,6 +38,73 @@ SparseTags::SparseTags(World &source, const TypeRegistry &registry, const std::v
 	initialized = true;
 }
 
+bool SparseTags::stage_reload(std::span<const std::pair<TagId, StableId>> pairs,
+		std::size_t other_dormant, Reload &out) const {
+	if (!initialized || other_dormant > limit || pairs.size() > limit - other_dormant) {
+		return false;
+	}
+
+	// Copy only membership and revisions. The active declaration stays claimed.
+	Reload candidate;
+	candidate.columns = columns;
+	candidate.stored = stored;
+	candidate.changes = changes;
+	for (auto &[tag, column] : candidate.columns) {
+		const auto removed = std::erase_if(column.owners, [this](const auto &row) {
+			return !world.alive(row.second);
+		});
+		candidate.stored -= removed;
+		candidate.changes += removed;
+		column.changes += removed;
+	}
+
+	// Pruning spends the removals already reserved by add(). Each incoming or
+	// still dormant pair needs both an addition and its eventual removal.
+	const auto remaining = UINT64_MAX - candidate.changes;
+	if (candidate.stored > limit - other_dormant - pairs.size() || candidate.stored > remaining ||
+			pairs.size() + other_dormant > (remaining - candidate.stored) / 2) {
+		return false;
+	}
+
+	candidate.bindings.reserve(pairs.size());
+	std::pair<TagId, StableId> previous{};
+	for (const auto &pair : pairs) {
+		const auto &[tag, id] = pair;
+		auto column = candidate.columns.find(tag);
+		if (pair <= previous || !id || column == candidate.columns.end() || world.find(id) != Handle{}) {
+			return false;
+		}
+		auto [entry, inserted] = column->second.owners.try_emplace(id, Handle{});
+		if (!inserted) {
+			return false;
+		}
+		candidate.bindings.emplace_back(id, &entry->second);
+		++column->second.changes;
+		++candidate.changes;
+		++candidate.stored;
+		previous = pair;
+	}
+
+	// Swapping maps preserves the binding addresses, including for shared owners.
+	out.columns.swap(candidate.columns);
+	out.bindings.swap(candidate.bindings);
+	out.stored = candidate.stored;
+	out.changes = candidate.changes;
+	return true;
+}
+
+void SparseTags::publish_reload(Reload &staged) noexcept {
+	// World has published the entire validated forest. Only bind fresh handles
+	// and exchange preallocated storage before allowing readers to resume.
+	static_assert(noexcept(columns.swap(staged.columns)));
+	for (const auto &[id, handle] : staged.bindings) {
+		*handle = world.find(id);
+	}
+	columns.swap(staged.columns);
+	stored = staged.stored;
+	changes = staged.changes;
+}
+
 bool SparseTags::contains(Handle owner, TagId tag) const {
 	const auto column = columns.find(tag);
 	const StableId id = world.id(owner);
