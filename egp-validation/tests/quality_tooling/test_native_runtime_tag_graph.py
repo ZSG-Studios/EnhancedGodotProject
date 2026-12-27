@@ -142,7 +142,7 @@ HEARING_TAG_FIXTURES = (
     "hearing_feed_cases.h", "hearing_feed_owner_cases.h", "restored_hearing_combined_cases.h",
 )
 HEARING_TAG_HELPERS = ("restored_hearing_cases.h", "restored_hearing_order_cases.h")
-TERRAIN_SEQUENCE_FIXTURE = "terrain_sequence_cases.h"
+TERRAIN_TAG_FIXTURES = world_graph.TERRAIN_TAG_FIXTURES
 
 
 class NativeRuntimeTagGraphTests(unittest.TestCase):
@@ -287,7 +287,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         declared.extend(FIXTURES / name for name in (
             *RUNTIME_TAG_FIXTURES, *RESTORED_TAG_FIXTURES, *RUNTIME_TAG_HELPERS,
             *CAPTURE_TAG_FIXTURES, SHARING_TAG_FIXTURE, *CAPTURE_TAG_HELPERS,
-            *HEARING_TAG_FIXTURES, *HEARING_TAG_HELPERS, TERRAIN_SEQUENCE_FIXTURE,
+            *HEARING_TAG_FIXTURES, *HEARING_TAG_HELPERS, *TERRAIN_TAG_FIXTURES,
         ))
 
         self.assertEqual(self.graph.entries(body, "add_files", direct), direct)
@@ -300,12 +300,12 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         self.assertTrue(set(direct).isdisjoint(self.archive))
         reachable = self.graph.headers([*direct, *self.archive])
         self.assertEqual(reachable, set(headers) | world_graph.ARCHIVE_HEADERS)
-        self.assertEqual((len(direct), len(self.archive), len(headers), len(reachable)), (28, 2, 62, 65))
+        self.assertEqual((len(direct), len(self.archive), len(headers), len(reachable)), (28, 2, 65, 68))
         driver_headers = re.findall(r'^\s*#\s*include\s*"([^"]+)"', world_graph.cpp(direct[-1]), re.M)
         self.assertEqual(driver_headers, [
             *RUNTIME_TAG_FIXTURES[:-1],  # Participant debt is included through its owning fixture.
             *RESTORED_TAG_FIXTURES, *CAPTURE_TAG_FIXTURES, SHARING_TAG_FIXTURE,
-            *HEARING_TAG_FIXTURES, TERRAIN_SEQUENCE_FIXTURE,
+            *HEARING_TAG_FIXTURES, *TERRAIN_TAG_FIXTURES,
         ])
         self.graph.driver(direct[-1], self.rows["runtime_tags"][-1])
         combined = world_graph.cpp(FIXTURES / "restored_hearing_combined_cases.h")
@@ -326,10 +326,11 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         )]
         hearing_providers = [f'path.join(world, "{stem}.cpp")' for stem in HEARING_TAG_PROVIDERS]
         hearing_headers = [f'path.join(world, "{name}")' for name in HEARING_TAG_HEADERS]
-        hearing_fixtures = [f'path.join(fixtures, "{name}")' for name in (*HEARING_TAG_FIXTURES, *HEARING_TAG_HELPERS, TERRAIN_SEQUENCE_FIXTURE)]
+        hearing_fixtures = [f'path.join(fixtures, "{name}")' for name in (*HEARING_TAG_FIXTURES, *HEARING_TAG_HELPERS)]
+        terrain_fixtures = [f'path.join(fixtures, "{name}")' for name in TERRAIN_TAG_FIXTURES]
         link_headers = [f'path.join(world, "{name}")' for name in ("cell_resume.h", *LINK_CARRIER_HEADERS)]
         for path in (*provider_paths, *fixture_paths, *capture_providers, *capture_headers, *capture_fixtures,
-                     *hearing_providers, *hearing_headers, *hearing_fixtures, *link_headers[1:],
+                     *hearing_providers, *hearing_headers, *hearing_fixtures, *terrain_fixtures, *link_headers[1:],
                      'path.join(world, "runtime_tag_policy.h")'):
             self.assertEqual(body.count(path), 1)
             match = re.search(rf"{re.escape(path)},?", body)
@@ -348,6 +349,8 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
                               *zip(hearing_providers, hearing_providers[1:]),
                               (hearing_providers[-1], 'path.join(fixtures, "runtime_tags.cpp")'),
                               hearing_headers[:2], hearing_fixtures[:2], hearing_fixtures[-2:],
+                              (hearing_fixtures[-1], terrain_fixtures[0]),
+                              *zip(terrain_fixtures, terrain_fixtures[1:]),
                               *zip(link_headers, link_headers[1:])):
             with self.subTest(first=first, second=second):
                 swapped = re.sub(re.escape(first) + "|" + re.escape(second),
@@ -363,7 +366,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         source = read_cpp(driver)
         self.check_runtime_tags(body)
         for fixture in ("sequence_reservations_cases.h", *CAPTURE_TAG_FIXTURES, SHARING_TAG_FIXTURE,
-                        *HEARING_TAG_FIXTURES, TERRAIN_SEQUENCE_FIXTURE):
+                        *HEARING_TAG_FIXTURES, *TERRAIN_TAG_FIXTURES):
             include = f'#include "{fixture}"'
             self.assertEqual(source.count(include), 1)
             without_fixture = source.replace(include, "", 1)

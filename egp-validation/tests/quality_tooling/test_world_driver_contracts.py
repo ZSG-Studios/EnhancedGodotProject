@@ -101,6 +101,7 @@ SUITES["runtime_tags"] = (
     "restored_participant", "restored_sequence", "navigation_request", "sequence_epoch",
     "sequence_sibling", "sequence_reservations", "sequence_capture", "sequence_capture_refusal", "behavior_target",
     "sequence_sharing", *RUNTIME_TAGS_HEARING_SUITES, "terrain_sequence",
+    "terrain_sibling", "terrain_bound_sibling", "terrain_restored",
 )
 SUITES["authoring_edits"] = ("history_branch", "prefab_inspector")
 SUITES["authoring_discard"] = (
@@ -700,7 +701,7 @@ class WorldDriverContractTests(unittest.TestCase):
 
     def test_runtime_participant_suites_keep_their_positions_and_are_required(self):
         for driver, previous, participant, count in (
-            ("runtime_tags", "runtime_tag_retirement", "restored_participant", 18),
+            ("runtime_tags", "runtime_tag_retirement", "restored_participant", 21),
             ("runtime", "presentation", "live_participant", 8),
         ):
             with self.subTest(driver=driver):
@@ -763,7 +764,9 @@ class WorldDriverContractTests(unittest.TestCase):
         for driver, previous, tail, count in (
             ("runtime", "live_participant", ("terrain_identity", "terrain_checkpoint", "terrain_runtime"), 8),
             ("transition", "cell_tag_dormant", ("terrain_transition", "terrain_resume"), 23),
-            ("runtime_tags", "restored_hearing_combined", ("terrain_sequence",), 18),
+            ("runtime_tags", "restored_hearing_combined", (
+                "terrain_sequence", "terrain_sibling", "terrain_bound_sibling", "terrain_restored",
+            ), 21),
         ):
             code = graph.source(graph.FIXTURES / f"{driver}.cpp")
             self.assert_aggregate(driver, code)
@@ -806,6 +809,24 @@ class WorldDriverContractTests(unittest.TestCase):
                         self.assertEqual(code.count(needle), 1)
                         with self.assertRaisesRegex(AssertionError, error):
                             self.assert_aggregate(driver, code.replace(needle, replacement, 1))
+
+    def test_runtime_tags_reports_exceptions_and_attempts_later_checked_results(self):
+        code = graph.source(graph.FIXTURES / "runtime_tags.cpp")
+        self.assert_aggregate("runtime_tags", code)
+        diagnostic = r'": FAIL (unexpected exception)\n"'
+        handler = f'std::cout << "native_world_runtime_tags: " << name << {diagnostic};'
+        for before, after in (
+            (diagnostic, r'": PASS\n"'),
+            (handler, handler + ' throw;'),
+            (handler + "\n\t\treturn false;", handler + "\n\t\treturn true;"),
+            ("(passed ? \"PASS\" : \"FAIL\")", '"PASS"'),
+            ('= run_suite("terrain_bound_sibling", ::run_terrain_bound_sibling_cases);',
+             '= terrain_sibling_passed && run_suite("terrain_bound_sibling", ::run_terrain_bound_sibling_cases);'),
+        ):
+            with self.subTest(replacement=after):
+                self.assertEqual(code.count(before), 1)
+                with self.assertRaisesRegex(AssertionError, "control flow"):
+                    self.assert_aggregate("runtime_tags", code.replace(before, after, 1))
 
     def test_runtime_tags_restored_tail_calls_are_independent_and_required(self):
         driver = "runtime_tags"

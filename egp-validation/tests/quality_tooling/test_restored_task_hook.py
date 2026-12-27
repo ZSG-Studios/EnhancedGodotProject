@@ -10,6 +10,19 @@ from test_forward_shadow_writes import body, compact, require_order
 WORLD = Path(__file__).resolve().parents[3] / "egp-engine" / "core" / "egp_world"
 HEADER = WORLD / "runtime_restore.h"
 IMPLEMENTATION = WORLD / "runtime_restore.cpp"
+PLAIN_FORWARD = "return create_impl(registry, saved, clock, workers, std::move(systems), std::move(policy), nullptr);"
+BOUND_FORWARD = (
+    "return create_impl(registry, saved, clock, workers, std::move(systems), std::move(policy), nullptr, &destination);"
+)
+PRIVATE_TAIL = "std::unique_ptr<RuntimeCompletion> participant, const terrain::GeneratorBinding *destination = nullptr);"
+IDENTITY_GUARD = """
+    if (saved.generator.has_value() != (destination != nullptr) ||
+        (destination && *saved.generator != destination->identity())) { return nullptr; }
+"""
+ALLOCATION = """
+    std::unique_ptr<RestoredRuntime> runtime(
+        destination ? new RestoredRuntime(registry, *destination) : new RestoredRuntime(registry));
+"""
 
 
 class RestoredTaskHookTests(unittest.TestCase):
@@ -47,10 +60,20 @@ class RestoredTaskHookTests(unittest.TestCase):
                 """[[nodiscard]] static std::unique_ptr<RestoredRuntime> create_impl(TypeRegistry &registry,
                     const WorldCheckpoint &saved, std::unique_ptr<FixedStep> &clock, std::size_t workers,
                     std::vector<TickSystem> systems, std::optional<TagPolicy> policy,
-                    std::unique_ptr<RuntimeCompletion> participant);""",
+                """ + PRIVATE_TAIL,
                 "[[nodiscard]] bool attach_behavior(std::unique_ptr<BehaviorBatch> batch);",
                 "std::unique_ptr<RuntimeCompletion> completion;",
                 "std::unique_ptr<BehaviorBatch> behavior;",
+            )
+            self.assertIn(compact("""
+                [[nodiscard]] static std::unique_ptr<RestoredRuntime> create_bound(TypeRegistry &registry,
+                    terrain::GeneratorBinding destination, const WorldCheckpoint &saved, std::unique_ptr<FixedStep> &clock,
+                    std::size_t workers, std::vector<TickSystem> systems, std::optional<TagPolicy> policy = std::nullopt);
+            """), public)
+            require_order(
+                private,
+                "explicit RestoredRuntime(TypeRegistry &registry) : scene(registry) {}",
+                "RestoredRuntime(TypeRegistry &registry, terrain::GeneratorBinding destination) : scene(registry, destination) {}",
             )
             for signature, expected in (
                 ("const FixedStep &clock() const", "return *timer;"),
@@ -75,11 +98,14 @@ class RestoredTaskHookTests(unittest.TestCase):
              "friend class CharacterReceiver; private: friend class RestoredSequence; friend class RuntimeTimers;"),
             ("friend class RuntimeTimers; friend class CharacterReceiver;",
              "friend class CharacterReceiver; friend class RuntimeTimers;"),
-            ("std::unique_ptr<RuntimeCompletion> participant);",
-             "std::unique_ptr<RuntimeCompletion> participant); friend class CharacterReceiver;"),
+            (PRIVATE_TAIL, PRIVATE_TAIL + " friend class CharacterReceiver;"),
+            (PRIVATE_TAIL, PRIVATE_TAIL.replace(" = nullptr", "")),
+            ("create_bound(TypeRegistry &registry, terrain::GeneratorBinding destination,",
+             "create_bound(TypeRegistry &registry, const terrain::GeneratorBinding &destination,"),
+            ("scene(registry, destination) {}", "scene(registry) {}"),
             ("[[nodiscard]] bool advance(FixedStep::Count elapsed);",
              "[[nodiscard]] bool advance(FixedStep::Count elapsed); CharacterReceiver *receiver();"),
-            ("std::unique_ptr<RuntimeCompletion> participant);", "RuntimeCompletion &participant);"),
+            (PRIVATE_TAIL, PRIVATE_TAIL.replace("std::unique_ptr<RuntimeCompletion>", "RuntimeCompletion &")),
             ("[[nodiscard]] bool advance(FixedStep::Count elapsed);",
              "[[nodiscard]] bool advance(FixedStep::Count elapsed); RuntimeCompletion *completion_slot();"),
             ("friend class RestoredSequence;", "friend class RestoredSequence; friend class Standalone;"),
@@ -102,17 +128,35 @@ class RestoredTaskHookTests(unittest.TestCase):
                 auto clock = FixedStep::from_completed(duration, max_ticks_per_batch, saved.tick);
                 return create(registry, saved, clock, workers, std::move(systems), std::move(policy));
             """))
-            self.assertEqual(body(source, "RestoredRuntime::create("), compact("""
-                return create_impl(registry, saved, clock, workers, std::move(systems), std::move(policy), nullptr);
-            """))
+            self.assertEqual(body(source, "RestoredRuntime::create("), compact(PLAIN_FORWARD))
+            self.assertEqual(body(source, "RestoredRuntime::create_bound("), compact(BOUND_FORWARD))
             self.assertNotRegex(source, r'#include"(?:(?:runtime_)?timers)|TimerQueue|RuntimeTimers::')
             factory = body(source, "RestoredRuntime::create_impl(")
             self.assertEqual(factory.count("std::move(clock)"), 1)
+            self.assertEqual(factory.count("newRestoredRuntime("), 2)
+            self.assertEqual(factory.count("saved.generator"), 2)
+            self.assertEqual(factory.count("runtime->scene.restore("), 1)
+            # The nested producer returns its callback result, never the factory candidate.
+            # Account for every other return expression rather than just the terminal spelling.
+            self.assertEqual(
+                re.findall(r"return[^;]*;", factory),
+                ["returnnullptr;"] * 7
+                + [compact("return callback(TickInput{ source->begun(), source->duration(), view });")]
+                + ["returnnullptr;", "returnnullptr;", "returnruntime;"],
+                "factory may return a candidate only after clock handoff",
+            )
+            self.assertNotRegex(factory, r"(?:create(?:_bound|_impl)?|from_checkpoint|GeneratorBinding::make)\(")
+            self.assertTrue(factory.startswith(compact("""
+                if (!registry.frozen() || !clock || !clock->valid() || clock->begun() != clock->completed() ||
+                    clock->completed() != saved.tick || !workers || systems.size() > SystemGraph::max_systems ||
+                    saved.tags.has_value() != policy.has_value()) { return nullptr; }
+            """ + IDENTITY_GUARD + ALLOCATION + """
+                if (policy && !runtime->scene.configure_tags(policy->declarations, policy->capacity)) { return nullptr; }
+                if (!runtime->scene.restore(saved, clock->completed())) { return nullptr; }
+            """)))
+            self.assertTrue(factory.endswith(compact("runtime->timer = std::move(clock); return runtime;")))
             require_order(
                 factory,
-                """if (!registry.frozen() || !clock || !clock->valid() || clock->begun() != clock->completed() ||
-                    clock->completed() != saved.tick || !workers || systems.size() > SystemGraph::max_systems ||
-                    saved.tags.has_value() != policy.has_value()) { return nullptr; }""",
                 "if (!runtime->scene.restore(saved, clock->completed())) { return nullptr; }",
                 """if (participant) {
                     runtime->completion = std::move(participant);
@@ -155,9 +199,29 @@ class RestoredTaskHookTests(unittest.TestCase):
             ("runtime->timer = std::move(clock); return runtime;", "return runtime;"),
             ("return create(registry, saved, clock, workers, std::move(systems), std::move(policy));",
              "return create_impl(registry, saved, clock, workers, std::move(systems), std::move(policy), nullptr);"),
-            ("std::move(policy), nullptr);", "std::move(policy), make_completion());"),
-            ("return create_impl(registry, saved, clock, workers,",
-             "return create_impl(registry, saved, other_clock, workers,"),
+            (PLAIN_FORWARD, PLAIN_FORWARD.replace("nullptr", "make_completion()")),
+            (PLAIN_FORWARD, PLAIN_FORWARD.replace("saved, clock", "saved, other_clock")),
+            (PLAIN_FORWARD, BOUND_FORWARD),
+            (BOUND_FORWARD, PLAIN_FORWARD),
+            (BOUND_FORWARD, BOUND_FORWARD.replace("nullptr, &destination", "make_completion(), &destination")),
+            (BOUND_FORWARD, BOUND_FORWARD.replace("&destination", "&*terrain::GeneratorBinding::make(*saved.generator)")),
+            (IDENTITY_GUARD + ALLOCATION, ALLOCATION + IDENTITY_GUARD),
+            (IDENTITY_GUARD, ""),
+            ("saved.generator.has_value() != (destination != nullptr)", "false"),
+            ("(destination && *saved.generator != destination->identity())", "false"),
+            (ALLOCATION, ALLOCATION.replace("*destination", "*terrain::GeneratorBinding::make(*saved.generator)")),
+            ("new RestoredRuntime(registry, *destination)", "new RestoredRuntime(registry)"),
+            ("if (!runtime->scene.restore(saved, clock->completed())) { return nullptr; }",
+             "if (!runtime->scene.restore(saved, clock->completed())) { " + PLAIN_FORWARD + " }"),
+            ("runtime->completion = std::move(participant);",
+             "runtime->completion = std::move(participant); if (destination) { return (runtime); }"),
+            ("std::vector<SystemDeclaration> declarations;",
+             "if (destination) { return std::move(runtime); } std::vector<SystemDeclaration> declarations;"),
+            ("runtime->pool = std::make_unique<Scheduler>(workers);",
+             "runtime->pool = std::make_unique<Scheduler>(workers); if (destination) { return runtime; }"),
+            ("runtime->timer = std::move(clock); return runtime;",
+             "if (destination) { return std::exchange(runtime, nullptr); } "
+             "runtime->timer = std::move(clock); return runtime;"),
             ("if (participant) {", "if (participant) { runtime->timer = std::move(clock);"),
             ("if (participant) {", "{"),
             ("runtime->completion->bind(runtime->scene.world(), *clock)", "runtime->completion->bind(other, *clock)"),

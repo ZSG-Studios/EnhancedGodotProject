@@ -860,6 +860,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "sequence_sibling", "sequence_reservations", "sequence_capture", "sequence_capture_refusal",
                 "behavior_target", "sequence_sharing", "hearing_feed", "hearing_feed_owner",
                 "restored_hearing_combined", "terrain_sequence",
+                "terrain_sibling", "terrain_bound_sibling", "terrain_restored",
             ),
             ("world", "scheduler"),
         ),
@@ -1101,11 +1102,12 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertEqual(world_headers[-4:], [
                 "behavior_target.h", "hearing.h", "hearing_feed.h", "restored_hearing.h",
             ])
-            self.assertEqual(declared[-10:], [
+            self.assertEqual(declared[-13:], [
                 ("fixtures", f"{name}_cases.h") for name in (
                     "behavior_target", "sequence_sharing", "standalone_sequence", "behavior_sequence",
                     "hearing_feed", "hearing_feed_owner", "restored_hearing_combined",
                     "restored_hearing", "restored_hearing_order", "terrain_sequence",
+                    "terrain_sibling", "terrain_bound_sibling", "terrain_restored",
                 )
             ])
             for group, header in declared:
@@ -1409,7 +1411,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         tails = {
             "runtime": ("terrain_identity", "terrain_checkpoint", "terrain_runtime"),
             "transition": ("terrain_transition", "terrain_resume"),
-            "runtime_tags": ("terrain_sequence",),
+            "runtime_tags": ("terrain_sequence", "terrain_sibling", "terrain_bound_sibling", "terrain_restored"),
         }
         for suffix, tail in tails.items():
             driver = self.read(self.driver(suffix))
@@ -1695,7 +1697,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def test_runtime_tags_rejects_previous_live_driver_shapes(self):
         driver = self.read(self.driver("runtime_tags"))
-        for count in (17, 14, 13, 10):
+        for count in (18, 17, 14, 13, 10):
             stale = driver
             for suite in self.CONTRACTS["runtime_tags"][1][count:]:
                 binding = f'const bool {suite}_passed = run_suite("{suite}", ::run_{suite}_cases);'

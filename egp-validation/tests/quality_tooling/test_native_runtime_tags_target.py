@@ -22,7 +22,13 @@ PRIOR_SUITES = (
 )
 HEARING_SUITES = ("hearing_feed", "hearing_feed_owner", "restored_hearing_combined")
 TERRAIN_SUITE = "terrain_sequence"
-SUITES = PRIOR_SUITES + HEARING_SUITES + (TERRAIN_SUITE,)
+TERRAIN_CONTINUATIONS = (
+    "terrain_sibling",
+    "terrain_bound_sibling",
+    "terrain_restored",
+)
+SUITES = PRIOR_SUITES + HEARING_SUITES + (TERRAIN_SUITE,) + TERRAIN_CONTINUATIONS
+TERRAIN_START = len(PRIOR_SUITES) + len(HEARING_SUITES)
 RUNTIME_UNITS = (
     "type_registry", "lifecycle", "component_store", "component_snapshot", "fixed_step",
     "system_graph", "tag_snapshot", "sparse_tags", "world_runtime",
@@ -61,7 +67,7 @@ HEADERS = tuple(WORLD / f"{unit}.h" for unit in (
     FIXTURES / "sequence_resume_cases.h", FIXTURES / "cell_cases.h",
 ) + FIXTURE_HEADERS[10:len(PRIOR_SUITES)] + (
     FIXTURES / "standalone_sequence_cases.h", FIXTURES / "behavior_sequence_cases.h",
-) + FIXTURE_HEADERS[len(PRIOR_SUITES):-1] + HEARING_HELPERS + FIXTURE_HEADERS[-1:]
+) + FIXTURE_HEADERS[len(PRIOR_SUITES):TERRAIN_START] + HEARING_HELPERS + FIXTURE_HEADERS[TERRAIN_START:]
 WORLD_HEADER = WORLD / "world.h"
 TERRAIN_IDENTITY = WORLD / "terrain_identity.h"
 ARCHIVE_HEADERS = tuple(path.with_suffix(".h") for path in ARCHIVE) + (TERRAIN_IDENTITY,)
@@ -110,7 +116,7 @@ class RuntimeTagsTargetTests(unittest.TestCase):
         self.assertEqual(self.paths(target, "add_headerfiles"), HEADERS)
         self.assertEqual(len(DIRECT), 28)
         self.assertEqual(len(set(DIRECT + ARCHIVE)), 30)
-        self.assertEqual(len(set(HEADERS)), 62)
+        self.assertEqual(len(set(HEADERS)), 65)
 
         for setting in (
             'set_default(false)', 'set_languages("cxx23")', 'set_exceptions("cxx")',
@@ -174,7 +180,7 @@ class RuntimeTagsTargetTests(unittest.TestCase):
 
     def assert_header_closure(self, read_source=read):
         reached = self.reached_headers(DIRECT + ARCHIVE, read_source)
-        self.assertEqual(len(reached), 65)
+        self.assertEqual(len(reached), 68)
         self.assertCountEqual(reached, HEADERS + ARCHIVE_HEADERS)
         self.assertCountEqual(self.reached_headers(ARCHIVE, read_source), ARCHIVE_HEADERS)
         self.assertNotIn(TERRAIN_IDENTITY, HEADERS)
@@ -199,7 +205,7 @@ class RuntimeTagsTargetTests(unittest.TestCase):
                     return mutated if path == WORLD_HEADER else read(path)
 
                 if replacement == '#include "timers.h"':
-                    self.assertEqual(len(self.reached_headers(DIRECT + ARCHIVE, read_mutated)), 65)
+                    self.assertEqual(len(self.reached_headers(DIRECT + ARCHIVE, read_mutated)), 68)
                 with self.assertRaises(AssertionError):
                     self.assert_header_closure(read_mutated)
 
@@ -235,6 +241,36 @@ class RuntimeTagsTargetTests(unittest.TestCase):
         for replacement in (helper, f"{header},\n        {helper}", f"{helper},\n        {header},\n        {header}"):
             with self.subTest(manifest_tail=replacement), self.assertRaises(AssertionError):
                 self.assert_graph(re.sub(tail, lambda _: replacement, graph, count=1), archive)
+
+    def test_rejects_thin_extra_or_reordered_terrain_suffix_headers(self):
+        graph, archive = read(GRAPH), read(BASE_GRAPH)
+        driver = read(DRIVER)
+        previous_suite = TERRAIN_SUITE
+        for suite in TERRAIN_CONTINUATIONS:
+            for source, entry, separator, check in (
+                (graph, 'path.join(fixtures, "{}_cases.h")', ",\n        ",
+                 lambda text: self.assert_graph(text, archive)),
+                (driver, '#include "{}_cases.h"', "\n", self.assert_driver),
+            ):
+                previous = entry.format(previous_suite)
+                current = entry.format(suite)
+                extra = entry.format("terrain_unregistered")
+                self.assertEqual(source.count(previous), 1)
+                self.assertEqual(source.count(current), 1)
+                self.assertNotIn(extra, source)
+                swapped = source.replace(previous, "__PREVIOUS__", 1).replace(current, previous, 1)
+                for defect, mutated in (
+                    ("missing", source.replace(separator + current, "", 1)),
+                    ("extra", source.replace(current, current + separator + extra, 1)),
+                    ("wrong fixture", source.replace(current, extra, 1)),
+                    ("duplicate", source.replace(current, current + separator + current, 1)),
+                    ("reordered", swapped.replace("__PREVIOUS__", current, 1)),
+                ):
+                    with self.subTest(suite=suite, entry=entry, defect=defect):
+                        self.assertNotEqual(mutated, source)
+                        with self.assertRaises(AssertionError):
+                            check(mutated)
+            previous_suite = suite
 
     def test_required_wrappers_and_ordered_markers(self):
         self.assert_driver(read(DRIVER))

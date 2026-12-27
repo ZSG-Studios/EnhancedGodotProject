@@ -105,6 +105,11 @@ LINKED_DRIVER_GROUPS = {
 
 # The required targets have already been wired into the standalone root.
 # Each row names the graph suffix, driver, engine implementation stems and ordered suites.
+TERRAIN_TAG_TAIL = (
+    "terrain_sequence", "terrain_sibling", "terrain_bound_sibling", "terrain_restored",
+)
+TERRAIN_TAG_FIXTURES = tuple(f"{name}_cases.h" for name in TERRAIN_TAG_TAIL)
+
 ACTIVE = (
     ("", "main", "", ""),
     ("extended", "extended", EXTENDED, "registry query lifecycle oracle utility_selection"),
@@ -177,7 +182,7 @@ LATER = (
      "runtime_tag_start runtime_tag_restore runtime_tag_capture runtime_tag_retirement restored_participant "
      "restored_sequence navigation_request sequence_epoch sequence_sibling sequence_reservations "
      "sequence_capture sequence_capture_refusal behavior_target sequence_sharing "
-     "hearing_feed hearing_feed_owner restored_hearing_combined terrain_sequence"),
+     "hearing_feed hearing_feed_owner restored_hearing_combined " + " ".join(TERRAIN_TAG_TAIL)),
     ("authoring_edits", "authoring_edits", "documents document_history inspector prefab_edits prefab_inspector",
      "history_branch prefab_inspector"),
     ("references", "references",
@@ -303,7 +308,7 @@ EXTRA_HEADERS = {
         FIXTURES / "standalone_sequence_cases.h", FIXTURES / "behavior_sequence_cases.h",
         FIXTURES / "hearing_feed_cases.h", FIXTURES / "hearing_feed_owner_cases.h",
         FIXTURES / "restored_hearing_combined_cases.h", FIXTURES / "restored_hearing_cases.h",
-        FIXTURES / "restored_hearing_order_cases.h", FIXTURES / "terrain_sequence_cases.h",
+        FIXTURES / "restored_hearing_order_cases.h", *(FIXTURES / name for name in TERRAIN_TAG_FIXTURES),
     ),
     "authoring_edits": (
         WORLD / "field_migration.h", WORLD / "scene_operations.h",
@@ -1225,7 +1230,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("runtime_tags", "restored_hearing_combined_cases.h"),
             ("runtime_tags", "restored_hearing_cases.h"),
             ("runtime_tags", "restored_hearing_order_cases.h"),
-            ("runtime_tags", "terrain_sequence_cases.h"),
+            *(("runtime_tags", name) for name in TERRAIN_TAG_FIXTURES),
             ("references", "resume_publication_cases.h"),
             ("references", "edited_resume_cases.h"),
             ("references", "replacement_sibling_cases.h"),
