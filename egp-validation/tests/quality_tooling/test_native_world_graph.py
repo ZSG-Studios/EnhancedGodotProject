@@ -145,7 +145,7 @@ LATER = (
      "authoring_discard authoring_discard_rejection authoring_discard_panel authoring_budget "
      "scene_role_history scene_role_migration"),
     ("record", "authoring_record",
-     "documents document_history field_migration document_migration scene_operations inspector authoring_json_writer",
+     "documents document_history field_migration document_migration scene_operations inspector authoring_json_writer lifecycle",
      "authoring_record authoring_json_writer scene_export scene_role_record scene_role_versions scene_role_writer"),
     ("scene_roles", "scene_roles", "documents", "scene_role scene_role_membership"),
 )
@@ -287,13 +287,13 @@ EXTRA_HEADERS = {
         FIXTURES / "document_migration_cases.h",
     ),
     "record": (
-        WORLD / "authoring_image.h", WORLD / "authoring_record.h",
+        WORLD / "authoring_image.h", WORLD / "authoring_record.h", WORLD / "utility_selection.h",
         FIXTURES / "authoring_record_cases.h", FIXTURES / "authoring_json_writer_cases.h",
         FIXTURES / "authoring_image_cases.h", FIXTURES / "authoring_snapshot_cases.h",
         FIXTURES / "document_migration_cases.h", FIXTURES / "scene_export_cases.h",
         FIXTURES / "scene_role_cases.h", FIXTURES / "scene_role_observation.h",
         FIXTURES / "scene_role_record_cases.h", FIXTURES / "scene_role_versions_cases.h",
-        FIXTURES / "scene_role_writer_cases.h",
+        FIXTURES / "scene_role_writer_cases.h", FIXTURES / "utility_data_cases.h",
     ),
     "scene_roles": (WORLD / "field_migration.h", FIXTURES / "scene_role_cases.h",
                     FIXTURES / "scene_role_observation.h", FIXTURES / "scene_role_membership_cases.h"),

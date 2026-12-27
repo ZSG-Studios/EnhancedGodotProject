@@ -4,6 +4,8 @@ from pathlib import Path
 import re
 import unittest
 
+from test_forward_shadow_writes import body, compact
+
 
 ROOT = Path(__file__).resolve().parents[3]
 GRAPH = ROOT / "egp-tools/xmake/native_world_record.lua"
@@ -20,18 +22,21 @@ SCENE_ROLES_INCLUDE = f'includes("{SCENE_ROLES_FRAGMENT}")'
 TARGET = 'target("egp-world-record")'
 PROVIDERS = (
     "documents", "document_history", "field_migration", "document_migration",
-    "scene_operations", "inspector", "authoring_json_writer",
+    "scene_operations", "inspector", "authoring_json_writer", "lifecycle",
 )
 SOURCES = tuple(("world", f"{name}.cpp") for name in PROVIDERS) + (("fixtures", "authoring_record.cpp"),)
 ARCHIVE_SOURCES = (("world", "world.cpp"), ("world", "scheduler.cpp"))
 SCENE_EXPORT_HEADERS = ("scene_export_cases.h", "scene_role_cases.h", "scene_role_observation.h")
 SCENE_ROLE_HEADERS = ("scene_role_record_cases.h", "scene_role_versions_cases.h", "scene_role_writer_cases.h")
-HEADERS = tuple(("world", f"{name}.h") for name in (*PROVIDERS, "authoring_image", "authoring_record")) + tuple(
+HEADERS = tuple(("world", f"{name}.h") for name in (*PROVIDERS, "authoring_image", "authoring_record", "utility_selection")) + tuple(
     ("fixtures", name) for name in (
         "authoring_record_cases.h", "authoring_json_writer_cases.h", "authoring_image_cases.h",
         "authoring_snapshot_cases.h", "document_migration_cases.h", *SCENE_EXPORT_HEADERS, *SCENE_ROLE_HEADERS,
+        "utility_data_cases.h",
     )
 )
+RESULTS = ("authoring_record", "authoring_json_writer", "scene_export",
+           "scene_role_record", "scene_role_versions", "scene_role_writer")
 JOIN = r'path\.join\(\s*(\w+),\s*"([^"]+)"\s*\)'
 
 
@@ -102,6 +107,50 @@ class NativeRecordGraphTests(unittest.TestCase):
                     seen.add(header)
                     pending.append(header)
         self.assertEqual(seen - sources, headers, "Record reachable project headers")
+        self.assertEqual((len(SOURCES), len(ARCHIVE_SOURCES), len(HEADERS), len(headers)), (9, 2, 23, 25))
+
+    def check_record_dispatch(self, driver):
+        driver = compact(driver)
+        calls = "".join(f'const bool {result}_passed = run_suite("{result}", ::run_{result}_cases);'
+                        for result in RESULTS)
+        outcomes = " && ".join(f"{result}_passed" for result in RESULTS)
+        self.assertEqual(body(driver, "int main()"),
+                         compact(f"{calls} return {outcomes} ? EXIT_SUCCESS : EXIT_FAILURE;"))
+        self.assertEqual(body(driver, "bool run_suite("), compact(r"""
+            try {
+                const bool passed = run_cases();
+                std::cout << "native_world_record: " << name << ": " << (passed ? "PASS" : "FAIL") << '\n';
+                return passed;
+            } catch (...) {
+                std::cout << "native_world_record: " << name << ": FAIL (unexpected exception)\n";
+                return false;
+            }
+        """))
+
+    def test_services_data_runs_inside_existing_writer_result(self):
+        driver = read(FIXTURES / "authoring_record.cpp")
+        self.check_record_dispatch(driver)
+        code = compact(read(FIXTURES / "authoring_json_writer_cases.h"))
+        self.assertEqual(code.count(compact('#include "utility_data_cases.h"')), 1)
+        wrapper = body(code, "inline bool run_authoring_json_writer_cases()")
+        self.assertTrue(wrapper.endswith(compact("""
+            const bool writer = invoke(egp::native_world_test::authoring_json_writer_cases::run);
+            const bool lifecycle = invoke(::run_utility_data_cases);
+            if (first) { std::rethrow_exception(first); }
+            return writer && lifecycle;
+        """)))
+        call = 'const bool authoring_json_writer_passed = run_suite("authoring_json_writer", ::run_authoring_json_writer_cases);'
+        for before, after in (
+            (call, ""),
+            (call, call + '\n' + call.replace("authoring_json_writer", "utility_data")),
+            (call, call.replace("::run_authoring_json_writer_cases", "::run_utility_data_cases")),
+            ("&& authoring_json_writer_passed", ""),
+        ):
+            with self.subTest(after=after):
+                self.assertEqual(driver.count(before), 1)
+                with self.assertRaises(AssertionError):
+                    self.check_record_dispatch(driver.replace(before, after, 1))
+
 
     def check_writer_escape_option(self, implementation):
         self.assertRegex(
@@ -212,6 +261,32 @@ class NativeRecordGraphTests(unittest.TestCase):
             ):
                 swapped = graph.replace(first, "RECORD_HEADER", 1).replace(second, first, 1)
                 self.check_graph(swapped.replace("RECORD_HEADER", second, 1))
+
+    def test_data_lifecycle_graph_rejects_missing_extra_duplicate_and_reordered_entries(self):
+        graph = read(GRAPH)
+        self.check_graph(graph)
+        for group, name, prior, command in (
+            ("world", "lifecycle.cpp", "authoring_json_writer.cpp", "add_files"),
+            ("world", "lifecycle.h", "authoring_json_writer.h", "add_headerfiles"),
+            ("world", "utility_selection.h", "authoring_record.h", "add_headerfiles"),
+            ("fixtures", "utility_data_cases.h", "scene_role_writer_cases.h", "add_headerfiles"),
+        ):
+            entry = f'path.join({group}, "{name}")'
+            previous = f'path.join({group}, "{prior}")'
+            self.assertEqual(graph.count(entry), 1)
+            self.assertEqual(graph.count(previous), 1)
+            omitted, count = re.subn(re.escape(entry) + r",|,\s*" + re.escape(entry), "", graph)
+            self.assertEqual(count, 1)
+            reordered = graph.replace(previous, "PRIOR_ENTRY", 1).replace(entry, previous, 1)
+            extra_name = "timers.cpp" if command == "add_files" else "timers.h"
+            for changed in (
+                omitted,
+                graph.replace(entry, f"{entry}, {entry}", 1),
+                graph.replace(entry, f'{entry}, path.join(world, "{extra_name}")', 1),
+                reordered.replace("PRIOR_ENTRY", entry, 1),
+            ):
+                with self.subTest(name=name), self.assertRaisesRegex(AssertionError, f"{command} order and membership"):
+                    self.check_graph(changed)
 
     def test_incomplete_or_cross_target_fragments_are_rejected(self):
         graph = read(GRAPH)

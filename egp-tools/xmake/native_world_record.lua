@@ -21,6 +21,7 @@ target("egp-world-record")
         path.join(world, "scene_operations.cpp"),
         path.join(world, "inspector.cpp"),
         path.join(world, "authoring_json_writer.cpp"),
+        path.join(world, "lifecycle.cpp"),
         path.join(fixtures, "authoring_record.cpp"))
     add_headerfiles(
         path.join(world, "documents.h"),
@@ -30,8 +31,10 @@ target("egp-world-record")
         path.join(world, "scene_operations.h"),
         path.join(world, "inspector.h"),
         path.join(world, "authoring_json_writer.h"),
+        path.join(world, "lifecycle.h"),
         path.join(world, "authoring_image.h"),
         path.join(world, "authoring_record.h"),
+        path.join(world, "utility_selection.h"),
         path.join(fixtures, "authoring_record_cases.h"),
         path.join(fixtures, "authoring_json_writer_cases.h"),
         path.join(fixtures, "authoring_image_cases.h"),
@@ -42,7 +45,8 @@ target("egp-world-record")
         path.join(fixtures, "scene_role_observation.h"),
         path.join(fixtures, "scene_role_record_cases.h"),
         path.join(fixtures, "scene_role_versions_cases.h"),
-        path.join(fixtures, "scene_role_writer_cases.h"))
+        path.join(fixtures, "scene_role_writer_cases.h"),
+        path.join(fixtures, "utility_data_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

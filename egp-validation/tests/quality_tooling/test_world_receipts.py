@@ -582,6 +582,19 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("root", "egp-validation/tests/native_world/cell_tag_empty_cases.h"),
         ("root", "egp-validation/tests/native_world/cell_resume_continuity_cases.h"),
     )
+    RECORD_HEADERS = (
+        *(("world", f"{name}.h") for name in (
+            "documents", "document_history", "field_migration", "document_migration", "scene_operations",
+            "inspector", "authoring_json_writer", "lifecycle", "authoring_image", "authoring_record",
+            "utility_selection",
+        )),
+        *(("fixtures", f"{name}.h") for name in (
+            "authoring_record_cases", "authoring_json_writer_cases", "authoring_image_cases",
+            "authoring_snapshot_cases", "document_migration_cases", "scene_export_cases", "scene_role_cases",
+            "scene_role_observation", "scene_role_record_cases", "scene_role_versions_cases",
+            "scene_role_writer_cases", "utility_data_cases",
+        )),
+    )
     DISCARD_HEADERS = (
         ("world", "documents.h"),
         ("world", "document_history.h"),
@@ -828,7 +841,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         "record": (
             (
                 "documents", "document_history", "field_migration", "document_migration",
-                "scene_operations", "inspector", "authoring_json_writer",
+                "scene_operations", "inspector", "authoring_json_writer", "lifecycle",
             ),
             (
                 "authoring_record", "authoring_json_writer", "scene_export",
@@ -907,8 +920,17 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         expected.append(self.driver(suffix))
         if suffix == "authoring_storage":
             expected.append(f"{self.FIXTURES}storage_workloads.cpp")
-        if suffix in {"references", "discard", "record", "scene_roles"}:
+        if suffix in {"references", "discard", "scene_roles"}:
             self.assertCountEqual(sources, expected)
+        if suffix == "record":
+            self.assertEqual(sources, expected)
+            headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
+            self.assertIsNotNone(headers)
+            declared = re.findall(r'path\.join\((world|fixtures), "([^"]+\.h)"\)', headers[1])
+            self.assertEqual(declared, list(self.RECORD_HEADERS))
+            for group, header in declared:
+                directory = self.WORLD if group == "world" else self.FIXTURES
+                self.assertTrue((self.ROOT / directory / header).is_file(), header)
         if suffix == "discard":
             headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
             self.assertIsNotNone(headers)
@@ -1034,7 +1056,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             archive = self.target(self.read("egp-tools/xmake/native_world.lua"), "egp-world")
             archive_sources = self.compiled_paths(archive)
             expected_archive = [f"{self.WORLD}{unit}.cpp" for unit in inherited]
-            if suffix in {"runtime_tags", "dedicated_lifecycle", "references"}:
+            if suffix in {"runtime_tags", "dedicated_lifecycle", "references", "record"}:
                 self.assertEqual(archive_sources, expected_archive)
             sources.extend(archive_sources)
             expected.extend(expected_archive)
@@ -1603,7 +1625,13 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def test_record_rejects_missing_graph_inputs_and_wrong_driver_output(self):
         body = self.graph_target("record")
-        for entry in ('add_deps("egp-world")', 'path.join(world, "authoring_json_writer.cpp"),'):
+        self.assert_sources("record", body)
+        for entry in (
+            'add_deps("egp-world")',
+            'path.join(world, "authoring_json_writer.cpp"),',
+            'path.join(world, "lifecycle.cpp"),',
+            *(f'path.join({group}, "{header}")' for group, header in self.RECORD_HEADERS),
+        ):
             self.assertEqual(body.count(entry), 1)
             with self.subTest(entry=entry), self.assertRaises(AssertionError):
                 self.assert_sources("record", body.replace(entry, "", 1))
@@ -1627,6 +1655,54 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertNotEqual(changed, driver)
             with self.subTest(driver=changed), self.assertRaises(AssertionError):
                 self.assert_markers("record", changed)
+
+    def test_record_writer_requires_the_lifecycle_trial_after_the_writer(self):
+        fixture = self.read(f"{self.FIXTURES}authoring_json_writer_cases.h")
+        trial = self.read(f"{self.FIXTURES}utility_data_cases.h")
+        writer = "const bool writer = invoke(egp::native_world_test::authoring_json_writer_cases::run);"
+        lifecycle = "const bool lifecycle = invoke(::run_utility_data_cases);"
+
+        def verify(source):
+            self.assertEqual(source.count('#include "utility_data_cases.h"'), 1)
+            wrapper = re.search(r"(?ms)^inline bool run_authoring_json_writer_cases\(\)\s*\{(.*?)^\}", source)
+            self.assertIsNotNone(wrapper)
+            expected = f"""
+                std::exception_ptr first;
+                const auto invoke = [&first](bool (*run)()) {{
+                    try {{
+                        return run();
+                    }} catch (...) {{
+                        if (!first) {{
+                            first = std::current_exception();
+                        }}
+                        return false;
+                    }}
+                }};
+                {writer}
+                {lifecycle}
+                if (first) {{
+                    std::rethrow_exception(first);
+                }}
+                return writer && lifecycle;
+            """
+            self.assertEqual(" ".join(wrapper[1].split()), " ".join(expected.split()))
+
+        verify(fixture)
+        self.assertRegex(trial, r"Lifecycle graph\(std::move\(rows\)\);\s*const bool started = graph.start\(\);")
+        adjacent = rf"{re.escape(writer)}\s+{re.escape(lifecycle)}"
+        reordered, count = re.subn(adjacent, f"{lifecycle}\n{writer}", fixture)
+        self.assertEqual(count, 1)
+        with self.assertRaises(AssertionError):
+            verify(reordered)
+        for old, replacement in (
+            ('#include "utility_data_cases.h"', ""),
+            (lifecycle, "const bool lifecycle = true;"),
+            ("return writer && lifecycle;", "return writer;"),
+            ("std::rethrow_exception(first);", ""),
+        ):
+            self.assertEqual(fixture.count(old), 1)
+            with self.subTest(changed=old), self.assertRaises(AssertionError):
+                verify(fixture.replace(old, replacement, 1))
 
     def test_discard_rejects_omitted_graph_inputs_and_suites(self):
         body = self.graph_target("discard")

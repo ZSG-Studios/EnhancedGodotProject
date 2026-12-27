@@ -2,7 +2,9 @@
 
 #include "authoring_record_cases.h"
 #include "core/egp_world/authoring_json_writer.h"
+#include "utility_data_cases.h"
 
+#include <exception>
 #include <iostream>
 #include <limits>
 #include <string_view>
@@ -121,5 +123,21 @@ inline bool run() {
 } // namespace egp::native_world_test::authoring_json_writer_cases
 
 inline bool run_authoring_json_writer_cases() {
-	return egp::native_world_test::authoring_json_writer_cases::run();
+	std::exception_ptr first;
+	const auto invoke = [&first](bool (*run)()) {
+		try {
+			return run();
+		} catch (...) {
+			if (!first) {
+				first = std::current_exception();
+			}
+			return false;
+		}
+	};
+	const bool writer = invoke(egp::native_world_test::authoring_json_writer_cases::run);
+	const bool lifecycle = invoke(::run_utility_data_cases);
+	if (first) {
+		std::rethrow_exception(first);
+	}
+	return writer && lifecycle;
 }
