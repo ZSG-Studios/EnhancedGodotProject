@@ -41,6 +41,21 @@ Target local_target(const Key &key) {
 	return { key, Component::transform, Field::local, {} };
 }
 
+Proposal begin_proposal(const History &history, const std::vector<HierarchyRow> &rows,
+		StableId selected, StableId reserved_through) {
+	const Draft &draft = history.current();
+	Proposal result{ history.revision(), draft.scene(), {}, {}, std::max(reserved_through, SceneStager::floor(history)), {}, selected, 0 };
+	for (const auto &row : rows) {
+		result.high_water = std::max(result.high_water, row.id);
+		result.ids.emplace(row.key, row.id);
+		const Target target = local_target(row.key);
+		if (const auto value = draft.explicit_value(target)) {
+			result.overrides.emplace(target, *value);
+		}
+	}
+	return result;
+}
+
 // Draft requires exactly the dependency closure. Removing the last instance
 // drops unused definitions from this scene only.
 void prune(Scene &scene) {
@@ -162,15 +177,7 @@ std::optional<SceneCandidate> stage_scene(History &history, std::uint64_t expect
 	if (root == rows.end() && (selected || !insert)) {
 		return {};
 	}
-	Proposal result{ expected, draft.scene(), {}, {}, std::max(reserved_through, SceneStager::floor(history)), {}, selected, 0 };
-	for (const auto &row : rows) {
-		result.high_water = std::max(result.high_water, row.id);
-		result.ids.emplace(row.key, row.id);
-		const Target target = local_target(row.key);
-		if (const auto value = draft.explicit_value(target)) {
-			result.overrides.emplace(target, *value);
-		}
-	}
+	Proposal result = begin_proposal(history, rows, selected, reserved_through);
 	auto &scene = result.scene;
 	auto entry = std::find_if(scene.definitions.begin(), scene.definitions.end(), [&](const Definition &def) {
 		return def.pin.doc == scene.entry.doc;
@@ -242,6 +249,64 @@ std::optional<SceneCandidate> stage_scene(History &history, std::uint64_t expect
 	return SceneStager::finish(history, std::move(result.scene), std::move(result.ids),
 			std::move(result.overrides), result.high_water, std::move(result.records),
 			result.selection_before, result.selection_after);
+}
+
+std::optional<SceneCandidate> stage_behavior_replacement(History &history, std::uint64_t expected,
+		StableId selected, const Key &prior, const Node &replacement, const SceneRoles &roles,
+		StableId reserved_through) {
+	const Draft &draft = history.current();
+	const Scene &source = draft.scene();
+	if (expected != history.revision() || expected == UINT64_MAX || draft.revision() == UINT64_MAX ||
+			source.entry.revision == UINT64_MAX || source.roles || source.definitions.size() != 1 ||
+			!source.definitions.front().placements.empty() || !selected || !prior.path.empty() ||
+			draft.id(prior) != selected || !replacement.parent || roles.nodes.size() != 2) {
+		return {};
+	}
+	// The old leaf must have no authored payload to discard or implicitly
+	// duplicate through History's selection-based retained field handling.
+	if (draft.explicit_value(local_target(prior)) || draft.authored_fields(prior)) {
+		return {};
+	}
+	const auto tree = Inspector(history).hierarchy();
+	if (!tree || !tree->conflicts.empty()) {
+		return {};
+	}
+	const Key player{ source.instance, {}, *replacement.parent };
+	const Key created{ source.instance, {}, replacement.id };
+	const auto parent = draft.id(player);
+	if (!parent || *parent == selected || !draft.member(selected) || !draft.member(*parent)) {
+		return {};
+	}
+	for (const auto &row : tree->rows) {
+		if (row.key.object >= replacement.id || row.parent != (row.id == *parent ? 0 : *parent)) {
+			return {};
+		}
+	}
+	// Match both full keys independently of binding order. Draft validation
+	// checks uniqueness, tree reachability and the root sequence.
+	for (const auto &binding : roles.nodes) {
+		const Key &required = binding.role == SceneNodeRole::scene_root ? player : created;
+		if ((binding.role != SceneNodeRole::scene_root && binding.role != SceneNodeRole::behavior_player) ||
+				binding.key < required || required < binding.key) {
+			return {};
+		}
+	}
+
+	Proposal result = begin_proposal(history, tree->rows, selected, reserved_through);
+	auto &entry = result.scene.definitions.front();
+	++result.scene.entry.revision;
+	entry.pin = result.scene.entry;
+	std::erase_if(entry.nodes, [&](const Node &node) { return node.id == prior.object; });
+	entry.nodes.push_back(replacement);
+	result.scene.roles = roles;
+	result.ids.erase(prior);
+	result.ids.emplace(created, 0);
+	if (!validate(result)) {
+		return {};
+	}
+	const StableId after = result.ids.at(created);
+	return SceneStager::finish(history, std::move(result.scene), std::move(result.ids),
+			std::move(result.overrides), result.high_water, std::move(result.records), selected, after);
 }
 
 bool History::commit_scene(std::uint64_t expected, const SceneCandidate &candidate) {

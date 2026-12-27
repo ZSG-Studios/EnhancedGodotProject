@@ -37,4 +37,11 @@ private:
 [[nodiscard]] std::optional<SceneCandidate> stage_scene(History &history, std::uint64_t expected,
 		StableId selected, const SceneCommand &command, StableId reserved_through = 0);
 
+// Replace a direct entry leaf and author its first behavior binding together.
+// The new stable ID follows both the History floor and reserved_through.
+// Inspect selection_after before commit_bound_scene if a specific ID is required.
+[[nodiscard]] std::optional<SceneCandidate> stage_behavior_replacement(History &history, std::uint64_t expected,
+		StableId selected, const Key &prior, const Node &replacement, const SceneRoles &roles,
+		StableId reserved_through = 0);
+
 } // namespace egp::documents
