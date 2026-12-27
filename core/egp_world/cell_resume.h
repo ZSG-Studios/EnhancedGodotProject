@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cell_link_values.h"
 #include "checkpoint.h"
 #include "documents.h"
 
@@ -29,6 +30,7 @@ class LevelResume final {
 		Members members;
 		std::shared_ptr<const Snapshot> resume_rows;
 		std::optional<ComponentColumn> scalar;
+		std::optional<ComponentColumn> links;
 		// Engaged even for a configured group with no memberships. Declarations
 		// (including empty columns) remain in the resident checkpoint.
 		using TagPair = std::pair<TagId, StableId>;
@@ -78,7 +80,7 @@ class LevelResume final {
 
 	static std::optional<Unload> stage_unload(const documents::Draft &pinned, Cell cell,
 			const WorldCheckpoint &before, bool preserve_pose, const TypeDescriptor *scalar = nullptr,
-			bool preserve_tags = false) {
+			bool preserve_tags = false, const CellLinkPlan *plan = nullptr) {
 		if (preserve_tags != before.tags.has_value() || (preserve_tags && !preserve_pose)) {
 			return std::nullopt;
 		}
@@ -133,13 +135,23 @@ class LevelResume final {
 				return std::nullopt;
 			}
 		}
-		// Only explicitly selected opaque rows may leave the live store.
+		// Keep the declared field separate even when the opaque value is identical.
+		if (plan && scalar && scalar->id == plan->schema.type.id) {
+			return std::nullopt;
+		}
 		if (scalar) {
 			result.scalar = ComponentColumn{ *scalar, {} };
 		}
 		for (const auto &column : before.components) {
 			for (const auto &row : column.rows) {
 				if (!result.members.count(row.owner)) {
+					continue;
+				}
+				if (plan && column.type == plan->schema.type) {
+					if (!result.links) {
+						result.links = ComponentColumn{ column.type, {} };
+					}
+					result.links->rows.push_back(row);
 					continue;
 				}
 				if (!scalar || column.type != *scalar) {
@@ -183,11 +195,13 @@ class LevelResume final {
 	const documents::Checkpoint document;
 	const WorldCheckpoint world;
 	const Groups groups;
+	const std::shared_ptr<const CellLinkPlan> plan;
 
 	// Called after checking the entire controller, pinned expansion and
 	// checkpoint at one completed barrier. Copy to isolate producer storage.
-	LevelResume(const documents::Checkpoint &source, const WorldCheckpoint &saved, const Groups &states) :
-			document(source), world(saved), groups(states) {}
+	LevelResume(const documents::Checkpoint &source, const WorldCheckpoint &saved, const Groups &states,
+			const std::shared_ptr<const CellLinkPlan> &links) :
+			document(source), world(saved), groups(states), plan(links) {}
 
 public:
 	LevelResume(const LevelResume &) = default;

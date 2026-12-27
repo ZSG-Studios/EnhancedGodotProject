@@ -59,6 +59,7 @@ private:
 	World &world;
 	bool resume_origin = true;
 	bool tagged_controller = false;
+	bool linked_controller = false;
 	std::uint64_t epoch = 0;
 	Ticket next = 1;
 	std::map<Cell, Group> groups;

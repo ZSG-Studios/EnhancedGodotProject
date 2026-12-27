@@ -36,6 +36,16 @@ public:
 	// Configure and seed only the private candidate, including an empty policy.
 	[[nodiscard]] Ticket prepare_tagged(const documents::Draft &draft, std::vector<documents::Cell> cells,
 			const RuntimeTags &tags, const ComponentSnapshot &components = {});
+	// Both endpoints must be initially resident. Link policy belongs to the level.
+	[[nodiscard]] Ticket prepare_linked(const documents::Draft &draft, std::vector<documents::Cell> cells,
+			const ComponentSnapshot &components, const CellLinkPlan &plan, const RuntimeTags *initial = nullptr);
+	[[nodiscard]] Ticket prepare_resume_linked(const LevelResume &saved, const CellLinkPlan &expected,
+			const TagPolicy *policy = nullptr);
+	[[nodiscard]] bool deactivate_for_resume_with_links(documents::Cell cell, const TypeDescriptor *scalar = nullptr);
+	[[nodiscard]] bool activate_for_resume_with_links(std::uint64_t expected_epoch, documents::Cell cell,
+			CellLifecycle::Ticket ticket, const TypeDescriptor *scalar = nullptr);
+	[[nodiscard]] CellLinkResult resolve_link(Handle source, TypeId type, documents::Field field) const;
+
 	// Opt-in recovery at a completed barrier. Only an empty coordinator may
 	// prepare a saved level. Use the same cancel/publish protocol as prepare.
 	[[nodiscard]] bool deactivate_for_resume(documents::Cell cell);
@@ -75,13 +85,15 @@ public:
 private:
 	friend class documents::AuthoringPublisher;
 	[[nodiscard]] Ticket prepare_for(const documents::AuthoringPublisher *owner, const documents::Draft &draft,
-			std::vector<documents::Cell> cells, const ComponentSnapshot &components, const RuntimeTags *initial = nullptr);
-	Ticket prepare_resume_impl(const LevelResume &saved, const TagPolicy *policy);
+			std::vector<documents::Cell> cells, const ComponentSnapshot &components, const RuntimeTags *initial = nullptr,
+			const CellLinkPlan *plan = nullptr);
+	Ticket prepare_resume_impl(const LevelResume &saved, const TagPolicy *policy, const CellLinkPlan *expected = nullptr);
 	[[nodiscard]] bool cancel_for(const documents::AuthoringPublisher *owner, Ticket ticket);
 	[[nodiscard]] bool publish_for(const documents::AuthoringPublisher *owner, Ticket ticket);
 
 	struct Level {
 		const documents::Draft pinned;
+		std::shared_ptr<const CellLinkPlan> plan;
 		std::map<documents::Cell, LevelResume::Unload> evidence;
 		CheckpointScene scene;
 		std::optional<CellLifecycle> cells; // Destroy before the World it references.
@@ -90,9 +102,11 @@ private:
 	};
 
 	bool unload_for_resume(documents::Cell cell, bool preserve_pose, const TypeDescriptor *scalar = nullptr,
-			bool tagged = false);
+			bool tagged = false, bool linked = false);
 	bool activate_payload(std::uint64_t expected_epoch, documents::Cell cell, CellLifecycle::Ticket ticket,
-			const TypeDescriptor *scalar, bool tagged);
+			const TypeDescriptor *scalar, bool tagged, bool linked = false);
+	static bool valid_links(const Level &level, const WorldCheckpoint &image, const LevelResume::Groups &states);
+	static bool required_targets(const Level &level, const CellLifecycle::Group *changing = nullptr);
 	static std::optional<LevelResume::Groups> resume_groups(Level &level, const WorldCheckpoint &image,
 			const CellLifecycle::Group *completing = nullptr, std::size_t *dormant_count = nullptr);
 	bool at_boundary() const;

@@ -151,14 +151,15 @@ bool CellLifecycle::cancel(Ticket ticket) {
 
 // Only LevelTransition may enter between staging payloads and binding them.
 bool CellLifecycle::reload_payload_group(const Group &group) {
-	return (group.requires_scalar || group.requires_tags) && group.unloaded && group.resume_qualified && group.resume_rows &&
+	return (linked_controller || group.requires_scalar || group.requires_tags) && group.unloaded &&
+			group.resume_qualified && group.resume_rows &&
 			available(group) && world.reload_cell(*group.resume_rows);
 }
 
 bool CellLifecycle::activate(Ticket ticket) {
 	Group *group = request(ticket);
 	// Recheck after preparation. The coordinator may have published other work.
-	if (!group || group->requires_scalar || group->requires_tags || !available(*group)) {
+	if (!group || (linked_controller && group->unloaded) || group->requires_scalar || group->requires_tags || !available(*group)) {
 		return false;
 	}
 	if (group->resume_rows && (!group->unloaded || !group->resume_qualified)) {
@@ -192,7 +193,7 @@ std::optional<documents::Member> CellLifecycle::member(StableId id) const {
 
 bool CellLifecycle::deactivate(Cell cell) {
 	// Only the level coordinator can preserve memberships across removal.
-	return !tagged_controller && deactivate_group(cell);
+	return !linked_controller && !tagged_controller && deactivate_group(cell);
 }
 
 bool CellLifecycle::deactivate_group(Cell cell) {

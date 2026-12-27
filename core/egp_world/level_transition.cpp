@@ -3,8 +3,8 @@
 #include "runtime_tag_policy.h"
 
 #include <algorithm>
+#include <initializer_list>
 #include <set>
-#include <span>
 #include <utility>
 
 namespace egp {
@@ -43,9 +43,15 @@ LevelTransition::Ticket LevelTransition::prepare_tagged(const documents::Draft &
 	return prepare_for(nullptr, draft, std::move(requested), seeds, &initial);
 }
 
+LevelTransition::Ticket LevelTransition::prepare_linked(const documents::Draft &draft,
+		std::vector<documents::Cell> requested, const ComponentSnapshot &seeds, const CellLinkPlan &plan,
+		const RuntimeTags *initial) {
+	return prepare_for(nullptr, draft, std::move(requested), seeds, initial, &plan);
+}
+
 LevelTransition::Ticket LevelTransition::prepare_for(const documents::AuthoringPublisher *owner,
 		const documents::Draft &draft, std::vector<documents::Cell> requested, const ComponentSnapshot &seeds,
-		const RuntimeTags *initial) {
+		const RuntimeTags *initial, const CellLinkPlan *plan) {
 	if (pending || !registry.frozen() || !at_boundary() || requested.empty()) {
 		return 0;
 	}
@@ -94,7 +100,14 @@ LevelTransition::Ticket LevelTransition::prepare_for(const documents::AuthoringP
 			}
 		}
 	}
-	if ((initial || !seeds.empty()) && !scene.capture(clock.completed())) {
+	if (plan) {
+		candidate->plan = std::make_shared<const CellLinkPlan>(*plan);
+		candidate->cells->linked_controller = true;
+		const auto image = scene.capture(clock.completed());
+		if (!image || !resume_groups(*candidate, *image)) {
+			return 0;
+		}
+	} else if ((initial || !seeds.empty()) && !scene.capture(clock.completed())) {
 		return 0;
 	}
 
@@ -195,10 +208,141 @@ std::optional<LevelResume::Groups> LevelTransition::resume_groups(Level &level, 
 	if (!expected.empty() || residents != image.records.size() || (store && !fits_tags(*store, store->stored, dormant))) {
 		return std::nullopt;
 	}
+	if (controller.linked_controller != bool(level.plan) || (level.plan && !valid_links(level, image, result))) {
+		return std::nullopt;
+	}
 	if (dormant_count) {
 		*dormant_count = dormant;
 	}
 	return result;
+}
+
+// resume_groups already verified every member, parent edge and reservation.
+// Match each row in its current residence before projecting a change.
+bool LevelTransition::valid_links(const Level &level, const WorldCheckpoint &image, const LevelResume::Groups &states) {
+	const auto &plan = *level.plan;
+	const auto &draft = level.pinned;
+	const auto &entry = draft.scene().entry;
+	const auto &type = plan.schema.type;
+	const auto *registered = level.scene.types().find(type.id);
+	if (!level.scene.types().frozen() || !plan.canonical() || plan.entry.doc != entry.doc || plan.entry.revision != entry.revision ||
+			!registered || *registered != type) {
+		return false;
+	}
+	const auto endpoint = [&](const documents::AuthoringReference &ref) {
+		const auto member = draft.member(ref.id);
+		const auto state = states.find(ref.cell);
+		return ref.key.scene == draft.scene().instance && draft.id(ref.key) == ref.id &&
+				member && member->owner == ref.key.scene && member->cell == ref.cell &&
+				state != states.end() && !std::holds_alternative<LevelResume::NeverActivated>(state->second);
+	};
+	std::map<StableId, const ComponentRecord *> rows;
+	const auto collect = [&](const ComponentColumn &column, const LevelResume::Unload *proof) {
+		if (column.type != type || column.rows.empty()) {
+			return false;
+		}
+		StableId previous = 0;
+		for (const auto &row : column.rows) {
+			if (row.owner <= previous || (proof ? !proof->members.count(row.owner) : !level.cells->member(row.owner)) ||
+					!rows.emplace(row.owner, &row).second) {
+				return false;
+			}
+			previous = row.owner;
+		}
+		return true;
+	};
+	for (const auto &column : image.components) {
+		if (column.type.id == type.id && !collect(column, nullptr)) {
+			return false;
+		}
+	}
+	for (const auto &[cell, state] : states) {
+		if (const auto *proof = std::get_if<LevelResume::Unload>(&state)) {
+			if (!proof->resume_rows || proof->resume_rows->size() != proof->rows.size() ||
+					(proof->scalar && proof->scalar->type.id == type.id) ||
+					(proof->links && !collect(*proof->links, proof))) {
+				return false;
+			}
+			// The pose overlay may move roots, never change the returning forest.
+			for (std::size_t i = 0; i < proof->rows.size(); ++i) {
+				const auto &saved = (*proof->resume_rows)[i];
+				const auto &original = proof->rows[i];
+				if (saved.id != original.id || saved.parent != original.parent || (saved.parent && saved != original)) {
+					return false;
+				}
+			}
+		}
+	}
+	if (rows.size() != plan.bindings.size()) {
+		return false;
+	}
+	for (const auto &[source, target] : plan.bindings) {
+		const auto row = rows.find(source.id);
+		if (!endpoint(source) || !endpoint(target) || row == rows.end() ||
+				row->second->value != ComponentValue{ target.id }) {
+			return false;
+		}
+	}
+	return required_targets(level);
+}
+
+// Only a fully staged departure or qualified reload can change residency.
+// Disabled sources still constrain their targets. No recursive traversal.
+bool LevelTransition::required_targets(const Level &level, const CellLifecycle::Group *changing) {
+	if (!level.plan || level.plan->schema.requirement == LinkRequirement::Deferred) {
+		return true;
+	}
+	const auto resident = [&](documents::Cell cell) {
+		const auto &group = level.cells->groups.at(cell);
+		return &group == changing ? !group.live : group.live;
+	};
+	for (const auto &[source, target] : level.plan->bindings) {
+		if (resident(source.cell) && !resident(target.cell)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+CellLinkResult LevelTransition::resolve_link(Handle source, TypeId type, documents::Field field) const {
+	using Failure = CellLinkFailure;
+	if (pending || !active || !active->plan || type != active->plan->schema.type.id || field != active->plan->schema.field) {
+		return Failure::BindingMismatch;
+	}
+	const auto &world = active->scene.world();
+	const auto id = world.id(source);
+	const auto &rows = active->plan->bindings;
+	const auto link = std::lower_bound(rows.begin(), rows.end(), id,
+			[](const CellLinkBinding &row, StableId owner) { return row.source.id < owner; });
+	if (!id || link == rows.end() || link->source.id != id || !active->cells->member(id)) {
+		return Failure::InvalidSource;
+	}
+	const auto &store = active->scene.components();
+	const auto activation = store.activation(source, type);
+	if (!activation || store.find(source, type) != ComponentValue{ link->target.id }) {
+		return Failure::BindingMismatch;
+	}
+	const auto image = capture();
+	const auto states = image ? resume_groups(*active, *image) : std::nullopt;
+	if (!states) {
+		if (active->plan->schema.requirement == LinkRequirement::Required && !world.alive(world.find(link->target.id))) {
+			return Failure::RequiredMissing;
+		}
+		return Failure::Missing;
+	}
+	if (!activation->enabled()) {
+		return Failure::Disabled;
+	}
+	const auto target = world.find(link->target.id);
+	if (world.alive(target)) {
+		return target;
+	}
+	if (active->plan->schema.requirement == LinkRequirement::Required) {
+		return Failure::RequiredMissing;
+	}
+	const auto state = states->find(link->target.cell);
+	return state != states->end() && std::holds_alternative<LevelResume::Unload>(state->second) ?
+			Failure::Unloaded : Failure::Missing;
 }
 
 bool LevelTransition::deactivate_for_resume(documents::Cell cell) {
@@ -217,8 +361,14 @@ bool LevelTransition::deactivate_for_resume_with_tags(documents::Cell cell, cons
 	return unload_for_resume(cell, true, scalar, true);
 }
 
-bool LevelTransition::unload_for_resume(documents::Cell cell, bool preserve_pose, const TypeDescriptor *scalar, bool tagged) {
-	if (pending || !active || active->cells->tagged_controller != tagged || !active->cells->active(cell)) {
+bool LevelTransition::deactivate_for_resume_with_links(documents::Cell cell, const TypeDescriptor *scalar) {
+	return active && unload_for_resume(cell, true, scalar, active->cells->tagged_controller, true);
+}
+
+bool LevelTransition::unload_for_resume(documents::Cell cell, bool preserve_pose, const TypeDescriptor *scalar,
+		bool tagged, bool linked) {
+	if (pending || !active || active->cells->tagged_controller != tagged ||
+			active->cells->linked_controller != linked || !active->cells->active(cell)) {
 		return false;
 	}
 	const auto before = capture();
@@ -226,7 +376,7 @@ bool LevelTransition::unload_for_resume(documents::Cell cell, bool preserve_pose
 	if (!before || !resume_groups(*active, *before, nullptr, &dormant)) {
 		return false;
 	}
-	auto proof = LevelResume::stage_unload(active->pinned, cell, *before, preserve_pose, scalar, tagged);
+	auto proof = LevelResume::stage_unload(active->pinned, cell, *before, preserve_pose, scalar, tagged, active->plan.get());
 	if (!proof || (scalar && !proof->valid_scalar(registry, active->scene.components()))) {
 		return false;
 	}
@@ -245,16 +395,16 @@ bool LevelTransition::unload_for_resume(documents::Cell cell, bool preserve_pose
 	const auto entry = staged.insert_or_assign(cell, std::move(*proof)).first;
 	auto &controller = *active->cells;
 	auto &group = controller.groups.at(cell);
-	if (!controller.deactivate_group(cell)) {
+	if (!required_targets(*active, &group) || !controller.deactivate_group(cell)) {
 		return false;
 	}
 	if (membership) {
 		membership->prune_stale();
 		group.requires_tags = true;
 	}
-	if (scalar) {
+	if (scalar || entry->second.links) {
 		active->scene.components().prune_stale();
-		group.requires_scalar = true;
+		group.requires_scalar = scalar != nullptr;
 	}
 	group.resume_rows = entry->second.resume_rows;
 	active->evidence.swap(staged);
@@ -272,9 +422,15 @@ bool LevelTransition::activate_for_resume_with_tags(std::uint64_t expected_epoch
 	return activate_payload(expected_epoch, cell, ticket, scalar, true);
 }
 
+bool LevelTransition::activate_for_resume_with_links(std::uint64_t expected_epoch, documents::Cell cell,
+		CellLifecycle::Ticket ticket, const TypeDescriptor *scalar) {
+	return active && activate_payload(expected_epoch, cell, ticket, scalar, active->cells->tagged_controller, true);
+}
+
 bool LevelTransition::activate_payload(std::uint64_t expected_epoch, documents::Cell cell,
-		CellLifecycle::Ticket ticket, const TypeDescriptor *scalar, bool tagged) {
-	if (pending || !active || active_epoch() != expected_epoch || active->cells->tagged_controller != tagged) {
+		CellLifecycle::Ticket ticket, const TypeDescriptor *scalar, bool tagged, bool linked) {
+	if (pending || !active || active_epoch() != expected_epoch || active->cells->tagged_controller != tagged ||
+			active->cells->linked_controller != linked) {
 		return false;
 	}
 	auto &controller = *active->cells;
@@ -289,29 +445,38 @@ bool LevelTransition::activate_payload(std::uint64_t expected_epoch, documents::
 		return false;
 	}
 	const auto proof = active->evidence.find(cell);
+	if (!group.unloaded || !group.resume_qualified || !group.resume_rows || proof == active->evidence.end() ||
+			!required_targets(*active, &group)) {
+		return false;
+	}
+	const auto &links = proof->second.links;
 	const auto &column = proof->second.scalar;
-	if (column && column->type != *scalar) {
+	if (column && (!scalar || column->type != *scalar)) {
 		return false;
 	}
 
 	// Check capacity for every incoming node without relying on stale cleanup.
 	auto &store = active->scene.components();
-	std::span<const ComponentRecord> rows;
-	if (column) {
-		rows = column->rows;
-	}
-	if (rows.size() > store.entries.max_size() - store.entries.size()) {
-		return false;
-	}
+	auto remaining = store.entries.max_size() - store.entries.size();
 	decltype(store.entries) staged(store.entries.key_comp(), store.entries.get_allocator());
-	for (const auto &row : rows) {
-		const auto key = std::make_pair(column->type.id, row.owner);
-		const auto existing = store.entries.find(key);
-		if (existing != store.entries.end() && store.world.alive(existing->second.owner)) {
+	for (const auto *payload : { &column, &links }) {
+		if (!*payload) {
+			continue;
+		}
+		const auto &incoming = **payload;
+		if (incoming.rows.size() > remaining) {
 			return false;
 		}
-		if (!staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation }).second) {
-			return false;
+		remaining -= incoming.rows.size();
+		for (const auto &row : incoming.rows) {
+			const auto key = std::make_pair(incoming.type.id, row.owner);
+			const auto existing = store.entries.find(key);
+			if (existing != store.entries.end() && store.world.alive(existing->second.owner)) {
+				return false;
+			}
+			if (!staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation }).second) {
+				return false;
+			}
 		}
 	}
 	std::optional<SparseTags::Reload> staged_tags;
@@ -361,7 +526,7 @@ std::optional<LevelResume> LevelTransition::capture_resume() const {
 	if (!states || !document) {
 		return std::nullopt;
 	}
-	return LevelResume(*document, *image, *states);
+	return LevelResume(*document, *image, *states, active->plan);
 }
 
 LevelTransition::Ticket LevelTransition::prepare_resume(const LevelResume &saved) {
@@ -372,9 +537,16 @@ LevelTransition::Ticket LevelTransition::prepare_resume_tagged(const LevelResume
 	return prepare_resume_impl(saved, &policy);
 }
 
-LevelTransition::Ticket LevelTransition::prepare_resume_impl(const LevelResume &saved, const TagPolicy *policy) {
+LevelTransition::Ticket LevelTransition::prepare_resume_linked(const LevelResume &saved, const CellLinkPlan &expected,
+		const TagPolicy *policy) {
+	return prepare_resume_impl(saved, policy, &expected);
+}
+
+LevelTransition::Ticket LevelTransition::prepare_resume_impl(const LevelResume &saved, const TagPolicy *policy,
+		const CellLinkPlan *expected) {
 	if (active || pending || !registry.frozen() || !at_boundary() || saved.tick() != clock.completed() ||
-			saved.world.tags.has_value() != (policy != nullptr)) {
+			saved.world.tags.has_value() != (policy != nullptr) || bool(saved.plan) != (expected != nullptr) ||
+			(expected && *saved.plan != *expected)) {
 		return 0;
 	}
 	auto candidate = std::make_unique<Level>(registry, documents::Draft(saved.document));
@@ -386,6 +558,8 @@ LevelTransition::Ticket LevelTransition::prepare_resume_impl(const LevelResume &
 	// candidate is still private. No activation or new creation events here.
 	auto &controller = candidate->cells.emplace(candidate->scene.world(), candidate->pinned);
 	controller.tagged_controller = policy != nullptr;
+	candidate->plan = saved.plan;
+	controller.linked_controller = expected != nullptr;
 	if (!controller.valid() || controller.groups.size() != saved.groups.size()) {
 		return 0;
 	}
