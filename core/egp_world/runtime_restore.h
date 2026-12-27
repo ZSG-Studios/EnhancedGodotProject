@@ -18,7 +18,7 @@ namespace egp {
 // The caller retains the clock on failure. No retained mutable clock aliases.
 class RestoredRuntime {
 public:
-	// Both factories require an explicit policy for configured checkpoints,
+	// All factories require an explicit policy for configured checkpoints,
 	// including zero columns. Saved data never selects capacity or declarations.
 	// Resume from saved.tick alone with a fresh unpaused clock. The caller
 	// supplies the time base because WorldCheckpoint holds no timing policy.
@@ -29,6 +29,12 @@ public:
 	// For a live handoff, preserve the matching clock's full time state.
 	[[nodiscard]] static std::unique_ptr<RestoredRuntime> create(TypeRegistry &registry,
 			const WorldCheckpoint &saved, std::unique_ptr<FixedStep> &clock,
+			std::size_t workers, std::vector<TickSystem> systems, std::optional<TagPolicy> policy = std::nullopt);
+
+	// Select the destination independently of the checkpoint. The plain
+	// factories above only accept checkpoints without a generator.
+	[[nodiscard]] static std::unique_ptr<RestoredRuntime> create_bound(TypeRegistry &registry,
+			terrain::GeneratorBinding destination, const WorldCheckpoint &saved, std::unique_ptr<FixedStep> &clock,
 			std::size_t workers, std::vector<TickSystem> systems, std::optional<TagPolicy> policy = std::nullopt);
 
 	RestoredRuntime(const RestoredRuntime &) = delete;
@@ -56,7 +62,7 @@ private:
 	[[nodiscard]] static std::unique_ptr<RestoredRuntime> create_impl(TypeRegistry &registry,
 			const WorldCheckpoint &saved, std::unique_ptr<FixedStep> &clock,
 			std::size_t workers, std::vector<TickSystem> systems, std::optional<TagPolicy> policy,
-			std::unique_ptr<RuntimeCompletion> participant);
+			std::unique_ptr<RuntimeCompletion> participant, const terrain::GeneratorBinding *destination = nullptr);
 
 	// The installer binds the entire batch to this restored World and clock.
 	// Ownership transfers even on refusal. Never reenter during dispatch.
@@ -64,6 +70,8 @@ private:
 
 	explicit RestoredRuntime(TypeRegistry &registry) :
 			scene(registry) {}
+	RestoredRuntime(TypeRegistry &registry, terrain::GeneratorBinding destination) :
+			scene(registry, destination) {}
 
 	void fail();
 	enum class DispatchState { Ready, Binding, Started, Completing };
