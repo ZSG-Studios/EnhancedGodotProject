@@ -4,6 +4,8 @@
 
 #include <initializer_list>
 #include <iostream>
+#include <stdexcept>
+#include <string_view>
 
 namespace egp::native_world_test::delta_cases {
 
@@ -157,9 +159,77 @@ inline bool check_restore() {
 			"empty-to-empty restore still signals a reset");
 }
 
+inline bool check_delta_validation() {
+	const Snapshot before{ { 10, 0, { 2, 0, 0 } }, { 2, 10, { 0, 3, 0 } } };
+	const Snapshot after{ { 2, 10, { 0, 3, 0 } }, { 10, 0, { 7, 0, 0 } } };
+	const PresentationPose child_before{ { 2, 10, { 0, 3, 0 } }, { 2, 3, 0 } };
+	const PresentationPose child_after{ { 2, 10, { 0, 3, 0 } }, { 7, 3, 0 } };
+	const PresentationPose root_before{ { 10, 0, { 2, 0, 0 } }, { 2, 0, 0 } };
+	const PresentationPose root_after{ { 10, 0, { 7, 0, 0 } }, { 7, 0, 0 } };
+
+	const auto retry = [&] {
+		const auto delta = try_diff_snapshots(before, 4, after, 4);
+		return delta && delta->before_epoch == 4 && delta->after_epoch == 4 && !delta->reset() &&
+				matches(*delta, { { 2, child_before, child_after }, { 10, root_before, root_after } });
+	};
+	const auto refused = [&](const Snapshot &left, const Snapshot &right, std::string_view diagnostic) {
+		for (const auto epoch : { 4u, 5u }) {
+			if (try_diff_snapshots(left, 4, right, epoch) || !retry()) {
+				return false;
+			}
+			try {
+				(void)diff_snapshots(left, 4, right, epoch);
+				return false;
+			} catch (const std::invalid_argument &error) {
+				if (diagnostic != error.what() || !retry()) {
+					return false;
+				}
+			}
+		}
+		return true;
+	};
+	const auto either_end = [&](const Snapshot &bad, std::string_view diagnostic) {
+		return refused(bad, after, diagnostic) && refused(before, bad, diagnostic);
+	};
+	constexpr std::string_view invalid_id = "Invalid World snapshot ID";
+	constexpr std::string_view invalid_tree = "Incomplete or cyclic World snapshot";
+	const Snapshot zero{ { 0, 0, {} } };
+	const Snapshot duplicate{ { 3, 0, {} }, { 1, 0, {} }, { 3, 0, { 1, 0, 0 } } };
+	const Snapshot mixed{ { 1, 9, {} }, { 2, 0, {} }, { 2, 0, {} } };
+	const Snapshot missing{ { 2, 10, {} } };
+	const Snapshot self{ { 2, 2, {} } };
+	const Snapshot cycle{ { 3, 1, {} }, { 1, 2, {} }, { 2, 3, {} } };
+	if (!check(either_end(zero, invalid_id), "reject zero ID at either endpoint") ||
+			!check(either_end(duplicate, invalid_id), "reject duplicate ID at either endpoint") ||
+			!check(either_end(mixed, invalid_id), "validate all IDs before resolving parents within one snapshot") ||
+			!check(either_end(missing, invalid_tree), "reject missing parent at either endpoint") ||
+			!check(either_end(self, invalid_tree), "reject self-parent at either endpoint") ||
+			!check(either_end(cycle, invalid_tree), "reject three-node cycle at either endpoint") ||
+			!check(refused(cycle, zero, invalid_tree) && refused(duplicate, missing, invalid_id),
+					"diagnose the before snapshot first regardless of error category")) {
+		return false;
+	}
+
+	const auto initial = try_diff_snapshots({}, 0, before, 4);
+	const auto unchanged = try_diff_snapshots(before, 4, before, 4);
+	const auto reset = try_diff_snapshots(before, 4, before, 5);
+	const auto empty = try_diff_snapshots({}, 4, {}, 5);
+	return check(initial && initial->before_epoch == 0 && initial->after_epoch == 4 && initial->reset() &&
+					matches(*initial, { { 2, {}, child_before }, { 10, {}, root_before } }),
+					"first frame accepts epoch zero and orders additions") &&
+			check(unchanged && unchanged->before_epoch == 4 && unchanged->after_epoch == 4 &&
+					!unchanged->reset() && unchanged->changes.empty(), "valid no-op returns an engaged delta") &&
+			check(reset && reset->before_epoch == 4 && reset->after_epoch == 5 && reset->reset() &&
+					matches(*reset, { { 2, child_before, child_before }, { 10, root_before, root_before } }),
+					"epoch change republishes identical rows") &&
+			check(empty && empty->before_epoch == 4 && empty->after_epoch == 5 && empty->reset() &&
+					empty->changes.empty(), "empty reset remains distinct from refusal and no-op");
+}
+
 } // namespace egp::native_world_test::delta_cases
 
 inline bool run_delta_cases() {
 	return egp::native_world_test::delta_cases::check_same_epoch() &&
-			egp::native_world_test::delta_cases::check_restore();
+			egp::native_world_test::delta_cases::check_restore() &&
+			egp::native_world_test::delta_cases::check_delta_validation();
 }

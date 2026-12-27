@@ -3,6 +3,8 @@
 #include "core/egp_world/presentation.h"
 
 #include <cmath>
+#include <cstddef>
+#include <initializer_list>
 #include <iostream>
 #include <limits>
 #include <type_traits>
@@ -148,6 +150,71 @@ inline bool check_rotation_and_invalid_boundaries() {
 					"invalid epochs, same-epoch tick order and fractions return no frame");
 }
 
+inline bool check_endpoint_retries() {
+	const Snapshot before{ { 1, 0, { 2, 0, 0 } }, { 2, 1, { 1, 0, 0 } } };
+	const Snapshot after{ { 1, 0, { 6, 0, 0 } }, { 2, 1, { 1, 0, 0 } } };
+	const std::vector<LocalBasis> identity;
+	const PresentationInput previous{ before, identity, 7, 10 };
+	const PresentationInput adjacent{ after, identity, 7, 11 };
+	const PresentationInput restored{ after, identity, 8, 0 };
+
+	// Sampling moves both poses. The delta must still describe the committed
+	// parent and the inherited motion of the unchanged child.
+	const auto matches = [&](const Frame &frame, const PresentationInput &current) {
+		const bool reset = current.epoch != previous.epoch;
+		const double parent = reset ? 6.0 : 3.0;
+		if (!frame || frame->epoch != current.epoch || frame->tick != current.tick ||
+				frame->alpha != (reset ? 1.0 : 0.25) || frame->transforms.size() != 2 ||
+				!at(frame, 1, { parent, 0, 0 }) || !at(frame, 2, { parent + 1, 0, 0 }) ||
+				frame->delta.before_epoch != previous.epoch || frame->delta.after_epoch != current.epoch ||
+				frame->delta.reset() != reset || frame->delta.changes.size() != 2) {
+			return false;
+		}
+		for (std::size_t i = 0; i < 2; ++i) {
+			const auto &row = frame->delta.changes[i];
+			if (row.id != before[i].id || !row.before || !row.after ||
+					row.before->record != before[i] || row.after->record != after[i] ||
+					row.before->world != Vec3{ i ? 3.0 : 2.0, 0, 0 } ||
+					row.after->world != Vec3{ i ? 7.0 : 6.0, 0, 0 }) {
+				return false;
+			}
+		}
+		return true;
+	};
+
+	const Frame retained = extract_presentation(adjacent, &previous, 0.25);
+	if (!check(matches(retained, adjacent), "retain the valid interpolated frame before endpoint refusals")) {
+		return false;
+	}
+	const auto reject = [&](const Snapshot &records, const std::vector<LocalBasis> &bases) {
+		for (const auto *current : { &adjacent, &restored }) {
+			const PresentationInput bad_current{ records, bases, current->epoch, current->tick };
+			const PresentationInput bad_previous{ records, bases, previous.epoch, previous.tick };
+			const auto retry = [&] {
+				if (!matches(retained, adjacent)) {
+					return false;
+				}
+				const Frame fresh = extract_presentation(*current, &previous, 0.25);
+				return matches(fresh, *current) && matches(retained, adjacent);
+			};
+			if (extract_presentation(bad_current, &previous, 0.25) || !retry() ||
+					extract_presentation(*current, &bad_previous, 0.25) || !retry()) {
+				return false;
+			}
+		}
+		return true;
+	};
+	// A reset skips interpolation but must still validate the previous basis,
+	// which is invisible to the record-only delta.
+	const std::vector<LocalBasis> invalid_rotation{ { 2, { 0, 0, 0, 0 } } };
+	return check(reject({ { 1, 0, {} }, { 0, 1, {} } }, identity), "reject zero ID on either endpoint and retry") &&
+			check(reject({ { 1, 0, {} }, { 1, 0, {} } }, identity), "reject duplicate ID on either endpoint and retry") &&
+			check(reject({ { 1, 0, {} }, { 2, 3, {} } }, identity), "reject missing parent on either endpoint and retry") &&
+			check(reject({ { 1, 0, {} }, { 2, 2, {} } }, identity), "reject self-cycle on either endpoint and retry") &&
+			check(reject({ { 1, 2, {} }, { 2, 1, {} } }, identity), "reject two-node cycle on either endpoint and retry") &&
+			check(reject(before, invalid_rotation), "reject zero quaternion even on the previous side of a reset");
+}
+
 inline bool check_epoch_reset() {
 	World world;
 	if (!check(world.alive(world.create(1, { 4, 0, 0 })), "seed the restore fixture")) {
@@ -207,5 +274,5 @@ inline bool check_epoch_reset() {
 
 inline bool run_presentation_cases() {
 	using namespace egp::native_world_test::presentation_cases;
-	return check_membership_and_ownership() && check_rotation_and_invalid_boundaries() && check_epoch_reset();
+	return check_membership_and_ownership() && check_rotation_and_invalid_boundaries() && check_epoch_reset() && check_endpoint_retries();
 }
