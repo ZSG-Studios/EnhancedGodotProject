@@ -52,6 +52,7 @@ public:
 private:
 	friend class RestoredSequence;
 	friend class RuntimeTimers;
+	friend class CharacterReceiver;
 	[[nodiscard]] static std::unique_ptr<RestoredRuntime> create_impl(TypeRegistry &registry,
 			const WorldCheckpoint &saved, std::unique_ptr<FixedStep> &clock,
 			std::size_t workers, std::vector<TickSystem> systems, std::optional<TagPolicy> policy,
