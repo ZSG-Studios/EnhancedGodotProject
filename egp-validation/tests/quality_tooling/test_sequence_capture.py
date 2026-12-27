@@ -70,11 +70,13 @@ class SequenceCaptureTests(unittest.TestCase):
                 "if (node.binding.role == documents::SceneNodeRole::behavior_player && "
                 "!keys.emplace(node.id, &node.binding.key).second) { return std::nullopt; } }",
                 "if (keys.size() != inputs->bindings.size()) { return std::nullopt; }",
-                "SequenceCapture result(*cooked); result.continuations.reserve(keys.size());",
+                "using Image = BehaviorSequenceState::Image; "
+                "const auto structure = std::make_shared<const Image>(Image{ checkpoint->records, checkpoint->retired_ids }); "
+                "SequenceCapture result(*cooked); result.continuations.reserve(keys.size()); "
                 "for (const auto &[actor, target] : inputs->bindings) { "
                 "const auto key = keys.find(actor); const auto *owner = sequence_owner(actor); "
                 "if (key == keys.end() || !owner || owner->actor() != world()->find(actor)) { return std::nullopt; }",
-                "auto state = BehaviorSequenceState::capture(*owner); "
+                "auto state = BehaviorSequenceState::capture_bound(*owner, *world(), *clock, structure); "
                 "if (!state || state->tick() != checkpoint->tick) { return std::nullopt; }",
                 "result.continuations.push_back({ actor, *key->second, std::move(*state), target }); keys.erase(key); }",
                 "std::sort(result.continuations.begin(), result.continuations.end(), "
@@ -82,6 +84,10 @@ class SequenceCaptureTests(unittest.TestCase):
                 "return result;",
             )
             self.assertEqual(source.count("returnresult;"), 1)
+            self.assertEqual(source.count("std::make_shared<constImage>("), 1)
+            self.assertEqual(source.count("capture_runtime_checkpoint("), 1)
+            self.assertEqual(source.count("BehaviorSequenceState::capture_bound("), 1)
+            self.assertNotIn("BehaviorSequenceState::capture(", source)
 
         self.reject_edits(
             self.capture_body(), verify,
@@ -93,21 +99,84 @@ class SequenceCaptureTests(unittest.TestCase):
             ("keys.erase(key);", ""),
             ("a.actor < b.actor", "a.actor > b.actor"),
             ("SequenceCapture result(*cooked);", "SequenceCapture result(*cooked); return result;"),
+            ("checkpoint->records, checkpoint->retired_ids", "std::move(checkpoint->records), checkpoint->retired_ids"),
+            ("capture_bound(*owner, *world(), *clock, structure)", "capture(*owner)"),
+            ("capture_bound(*owner, *world(), *clock, structure)",
+             "capture_bound(*owner, *world(), *clock, std::make_shared<const Image>(*structure))"),
+            ("keys.erase(key);", "keys.erase(key); auto copy = capture_runtime_checkpoint(runtime);"),
+            ("keys.erase(key);", "keys.erase(key); auto copy = std::make_shared<const Image>(*structure);"),
+            ("keys.erase(key);", "keys.erase(key); auto copy = BehaviorSequenceState::capture(*owner);"),
         )
 
-        def state_guard(source):
+    def test_shared_state_is_bound_to_live_providers_and_owns_only_structure(self):
+        def eligible(source):
             self.assertEqual(source, compact("""
-                if (player.state != SequenceStatus::Running || player.clock.begun() != player.last ||
-                    player.clock.completed() != player.last || !player.world.alive(player.owner) ||
-                    (player.target && !player.world.alive(*player.target))) { return std::nullopt; }
-                return BehaviorSequenceState(player);
+                return player.state == SequenceStatus::Running && player.clock.begun() == player.last &&
+                       player.clock.completed() == player.last && player.world.alive(player.owner) &&
+                       (!player.target || player.world.alive(*player.target));
             """))
 
+        def bound(source):
+            self.assertEqual(source, compact("""
+                if (!structure || &player.world != &world || &player.clock != &clock || !eligible(player)) {
+                    return std::nullopt;
+                }
+                return BehaviorSequenceState(player, structure);
+            """))
+
+        def owned(source):
+            self.assertEqual(body(source, "struct Image"), compact("""
+                Snapshot records;
+                std::vector<StableId> retired;
+            """))
+            require_order(source, "std::shared_ptr<const Saved> saved;")
+
+        state = self.read("behavior_sequence_state.cpp")
         self.reject_edits(
-            body(self.read("behavior_sequence_state.cpp"), "BehaviorSequenceState::capture("), state_guard,
-            ("player.state != SequenceStatus::Running ||", ""),
-            ("!player.world.alive(player.owner) ||", ""),
-            ("!player.world.alive(*player.target)", "false"),
+            body(state, "BehaviorSequenceState::eligible("), eligible,
+            ("player.state == SequenceStatus::Running &&", ""),
+            ("player.clock.begun() == player.last &&", ""),
+            ("player.clock.completed() == player.last &&", ""),
+            ("player.world.alive(player.owner) &&", ""),
+            ("(!player.target || player.world.alive(*player.target))", "true"),
+        )
+        self.reject_edits(
+            body(state, "BehaviorSequenceState::capture_bound("), bound,
+            ("!structure ||", ""),
+            ("&player.world != &world", "player.world.epoch() != world.epoch()"),
+            ("&player.clock != &clock", "player.clock.completed() != clock.completed()"),
+            ("|| !eligible(player)", ""),
+            ("BehaviorSequenceState(player, structure)", "BehaviorSequenceState(player, std::make_shared<const Image>(*structure))"),
+        )
+        self.reject_edits(
+            self.read("behavior_sequence_state.h"), owned,
+            ("Snapshot records;", "const Snapshot &records;"),
+            ("std::vector<StableId> retired;", "std::span<const StableId> retired;"),
+            ("Snapshot records;", "Snapshot records; std::shared_ptr<const WorldCheckpoint> payload;"),
+            ("std::shared_ptr<const Saved> saved;", "std::weak_ptr<const Saved> saved;"),
+        )
+
+        def saved(source):
+            self.assertEqual(body(source, "struct BehaviorSequenceState::Saved"), compact("""
+                documents::CookedScene product;
+                std::vector<SequenceTrace> events;
+                std::shared_ptr<const Image> structure;
+                std::uint64_t epoch;
+                StableId actor;
+                std::optional<StableId> target;
+                FixedStep::Count duration;
+                FixedStep::Count tick;
+                std::size_t budget;
+            """))
+            require_order(source,
+                          "saved(std::make_shared<const Saved>(Saved{ player.retained, player.events, std::move(structure),",
+                          "return saved ? saved->structure : nullptr;")
+
+        self.reject_edits(
+            state, saved,
+            ("std::shared_ptr<const Image> structure;", "std::weak_ptr<const Image> structure;"),
+            ("std::shared_ptr<const Image> structure;", "const std::shared_ptr<const Image> &structure;"),
+            ("std::move(structure),", "nullptr,"),
         )
 
     def test_registry_policy_and_world_checkpoint_are_complete(self):

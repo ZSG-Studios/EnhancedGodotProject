@@ -46,6 +46,7 @@ RUNTIME_TAG_HELPERS = ("sequence_resume_cases.h", "cell_cases.h")
 CAPTURE_TAG_PROVIDERS = ("sequence_capture", "behavior_player")
 CAPTURE_TAG_HEADERS = ("sequence_capture.h", "behavior_target.h")
 CAPTURE_TAG_FIXTURES = ("sequence_capture_cases.h", "sequence_capture_refusal_cases.h", "behavior_target_cases.h")
+SHARING_TAG_FIXTURE = "sequence_sharing_cases.h"
 CAPTURE_TAG_HELPERS = ("standalone_sequence_cases.h", "behavior_sequence_cases.h")
 
 
@@ -132,7 +133,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         )]
         declared.extend(FIXTURES / name for name in (
             *RUNTIME_TAG_FIXTURES, *RESTORED_TAG_FIXTURES, *RUNTIME_TAG_HELPERS,
-            *CAPTURE_TAG_FIXTURES, *CAPTURE_TAG_HELPERS,
+            *CAPTURE_TAG_FIXTURES, SHARING_TAG_FIXTURE, *CAPTURE_TAG_HELPERS,
         ))
 
         self.assertEqual(self.graph.entries(body, "add_files", direct), direct)
@@ -145,11 +146,11 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         self.assertTrue(set(direct).isdisjoint(self.archive))
         reachable = self.graph.headers([*direct, *self.archive])
         self.assertEqual(reachable, set(headers) | {WORLD / "world.h", WORLD / "scheduler.h"})
-        self.assertEqual((len(direct), len(self.archive), len(headers), len(reachable)), (24, 2, 50, 52))
+        self.assertEqual((len(direct), len(self.archive), len(headers), len(reachable)), (24, 2, 51, 53))
         driver_headers = re.findall(r'^\s*#\s*include\s*"([^"]+)"', world_graph.cpp(direct[-1]), re.M)
         self.assertEqual(driver_headers, [
             *RUNTIME_TAG_FIXTURES[:-1],  # Participant debt is included through its owning fixture.
-            *RESTORED_TAG_FIXTURES, *CAPTURE_TAG_FIXTURES,
+            *RESTORED_TAG_FIXTURES, *CAPTURE_TAG_FIXTURES, SHARING_TAG_FIXTURE,
         ])
 
     def test_runtime_tags_has_exact_restored_providers_and_reachable_fixtures(self):
@@ -162,7 +163,9 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         fixture_paths = [f'path.join(fixtures, "{name}")' for name in (*RESTORED_TAG_FIXTURES, *RUNTIME_TAG_HELPERS)]
         capture_providers = [f'path.join(world, "{stem}.cpp")' for stem in CAPTURE_TAG_PROVIDERS]
         capture_headers = [f'path.join(world, "{name}")' for name in CAPTURE_TAG_HEADERS]
-        capture_fixtures = [f'path.join(fixtures, "{name}")' for name in (*CAPTURE_TAG_FIXTURES, *CAPTURE_TAG_HELPERS)]
+        capture_fixtures = [f'path.join(fixtures, "{name}")' for name in (
+            *CAPTURE_TAG_FIXTURES, SHARING_TAG_FIXTURE, *CAPTURE_TAG_HELPERS,
+        )]
         for path in (*provider_paths, *fixture_paths, *capture_providers, *capture_headers, *capture_fixtures,
                      'path.join(world, "runtime_tag_policy.h")'):
             self.assertEqual(body.count(path), 1)
@@ -176,7 +179,8 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.check_runtime_tags(archive_overlap)
         for first, second in (provider_paths[:2], fixture_paths[:2], capture_providers,
-                              capture_headers, capture_fixtures[:2]):
+                              capture_headers, capture_fixtures[:2],
+                              capture_fixtures[2:4], capture_fixtures[3:5]):
             with self.subTest(first=first, second=second):
                 swapped = re.sub(re.escape(first) + "|" + re.escape(second),
                                  lambda match: second if match[0] == first else first, body)
@@ -190,7 +194,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         read_cpp = world_graph.cpp
         source = read_cpp(driver)
         self.check_runtime_tags(body)
-        for fixture in ("sequence_reservations_cases.h", *CAPTURE_TAG_FIXTURES):
+        for fixture in ("sequence_reservations_cases.h", *CAPTURE_TAG_FIXTURES, SHARING_TAG_FIXTURE):
             include = f'#include "{fixture}"'
             self.assertEqual(source.count(include), 1)
             without_fixture = source.replace(include, "", 1)
@@ -200,6 +204,25 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             with self.subTest(fixture=fixture), patch.object(world_graph, "cpp", side_effect=read_without_fixture):
                 with self.assertRaises(AssertionError):
                     self.check_runtime_tags(body)
+
+    def test_runtime_tags_rejects_sharing_before_behavior_target_in_driver(self):
+        body = self.target_body("runtime_tags")
+        driver = FIXTURES / "runtime_tags.cpp"
+        read_cpp = world_graph.cpp
+        source = read_cpp(driver)
+        self.check_runtime_tags(body)
+        behavior = '#include "behavior_target_cases.h"'
+        sharing = f'#include "{SHARING_TAG_FIXTURE}"'
+        self.assertEqual(source.count(behavior), 1)
+        self.assertEqual(source.count(sharing), 1)
+        reordered = re.sub(re.escape(behavior) + "|" + re.escape(sharing),
+                           lambda match: sharing if match[0] == behavior else behavior, source)
+
+        def read_reordered(path):
+            return reordered if path == driver else read_cpp(path)
+
+        with patch.object(world_graph, "cpp", side_effect=read_reordered), self.assertRaises(AssertionError):
+            self.check_runtime_tags(body)
 
     def test_three_runtime_graphs_link_both_tag_providers(self):
         for suffix, count in NEW_RUNTIME_TARGETS.items():

@@ -86,6 +86,7 @@ target("egp-world-runtime-tags")
         path.join(fixtures, "sequence_capture_cases.h"),
         path.join(fixtures, "sequence_capture_refusal_cases.h"),
         path.join(fixtures, "behavior_target_cases.h"),
+        path.join(fixtures, "sequence_sharing_cases.h"),
         path.join(fixtures, "standalone_sequence_cases.h"),
         path.join(fixtures, "behavior_sequence_cases.h"))
     if is_plat("linux") then

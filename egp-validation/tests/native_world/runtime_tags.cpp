@@ -11,6 +11,7 @@
 #include "sequence_capture_cases.h"
 #include "sequence_capture_refusal_cases.h"
 #include "behavior_target_cases.h"
+#include "sequence_sharing_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -44,11 +45,13 @@ int main() {
 	const bool sequence_capture_passed = run_suite("sequence_capture", ::run_sequence_capture_cases);
 	const bool sequence_capture_refusal_passed = run_suite("sequence_capture_refusal", ::run_sequence_capture_refusal_cases);
 	const bool behavior_target_passed = run_suite("behavior_target", ::run_behavior_target_cases);
+	const bool sequence_sharing_passed = run_suite("sequence_sharing", ::run_sequence_sharing_cases);
 
 	return runtime_tag_start_passed && runtime_tag_restore_passed && runtime_tag_capture_passed && runtime_tag_retirement_passed && restored_participant_passed
 			&& restored_sequence_passed && navigation_request_passed && sequence_epoch_passed
 			&& sequence_sibling_passed && sequence_reservations_passed
 			&& sequence_capture_passed && sequence_capture_refusal_passed && behavior_target_passed
+			&& sequence_sharing_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

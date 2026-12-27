@@ -758,7 +758,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             (
                 "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
                 "restored_participant", "restored_sequence", "navigation_request", "sequence_epoch",
-                "sequence_sibling", "sequence_reservations", "sequence_capture", "sequence_capture_refusal", "behavior_target",
+                "sequence_sibling", "sequence_reservations", "sequence_capture", "sequence_capture_refusal",
+                "behavior_target", "sequence_sharing",
             ),
             ("world", "scheduler"),
         ),
@@ -965,6 +966,11 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 *(("fixtures", f"{name}_cases.h") for name in (*suites, *self.RUNTIME_TAGS_HELPERS)),
             ]
             self.assertCountEqual(declared, expected_headers)
+            self.assertEqual(declared[-4:], [
+                ("fixtures", f"{name}_cases.h") for name in (
+                    "behavior_target", "sequence_sharing", "standalone_sequence", "behavior_sequence",
+                )
+            ])
             for group, header in declared:
                 directory = self.WORLD if group == "world" else self.FIXTURES
                 self.assertTrue((self.ROOT / directory / header).is_file(), header)
@@ -1381,16 +1387,37 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                     self.assert_markers("runtime_tags", changed)
             previous = binding
 
-    def test_runtime_tags_rejects_previous_ten_result_driver(self):
+    def test_runtime_tags_rejects_previous_live_driver_shapes(self):
         driver = self.read(self.driver("runtime_tags"))
-        for suite in self.CONTRACTS["runtime_tags"][1][-3:]:
-            binding = f'const bool {suite}_passed = run_suite("{suite}", ::run_{suite}_cases);'
-            operand = rf"\s*&&\s*{suite}_passed\b"
-            self.assertEqual(driver.count(binding), 1)
-            driver, count = re.subn(operand, "", driver.replace(binding, "", 1))
-            self.assertEqual(count, 1)
-        with self.assertRaises(AssertionError):
-            self.assert_markers("runtime_tags", driver)
+        for count in (13, 10):
+            stale = driver
+            for suite in self.CONTRACTS["runtime_tags"][1][count:]:
+                binding = f'const bool {suite}_passed = run_suite("{suite}", ::run_{suite}_cases);'
+                operand = rf"\s*&&\s*{suite}_passed\b"
+                self.assertEqual(stale.count(binding), 1)
+                stale, removed = re.subn(operand, "", stale.replace(binding, "", 1))
+                self.assertEqual(removed, 1)
+            with self.subTest(outcomes=count), self.assertRaises(AssertionError):
+                self.assert_markers("runtime_tags", stale)
+
+    def test_runtime_tags_sharing_requires_ordered_declaration_and_both_checks(self):
+        body = self.graph_target("runtime_tags")
+        sharing = 'path.join(fixtures, "sequence_sharing_cases.h"),'
+        behavior = 'path.join(fixtures, "behavior_target_cases.h"),'
+        self.assertEqual(body.count(sharing), 1)
+        self.assertEqual(body.count(behavior), 1)
+        swapped = body.replace(behavior, "BEHAVIOR_HEADER", 1).replace(sharing, behavior, 1)
+        for changed in (swapped.replace("BEHAVIOR_HEADER", sharing, 1),
+                        body.replace(sharing, f"{sharing}\n{sharing}", 1)):
+            with self.assertRaises(AssertionError):
+                self.assert_sources("runtime_tags", changed)
+
+        fixture = self.read(f"{self.FIXTURES}sequence_sharing_cases.h")
+        wrapper = re.search(r"(?ms)^inline bool run_sequence_sharing_cases\(\)\s*\{(.*?)^\}", fixture)
+        self.assertIsNotNone(wrapper)
+        self.assertEqual(" ".join(wrapper[1].split()),
+                         "namespace cases = egp::native_world_test::sequence_sharing_cases; "
+                         "return cases::fork_lifetime() && cases::direct_images();")
 
     def test_runtime_tags_rejects_bad_restored_providers_and_helpers(self):
         body = self.graph_target("runtime_tags")

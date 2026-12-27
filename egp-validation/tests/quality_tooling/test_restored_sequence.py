@@ -58,7 +58,9 @@ class RestoredSequenceTests(unittest.TestCase):
 
     def test_batch_matches_the_complete_actor_set_before_resuming(self):
         def check(source):
-            require_order(body(source, "bool restore("), """
+            restore = body(source, "bool restore(")
+            self.assertEqual(source.count("BehaviorSequenceState::Validation"), 1)
+            require_order(restore, """
                 const auto *data = product.get();
                 if (!data || rows.empty() || rows.size() > data->nodes.size()) { return false; }
                 std::map<StableId, const SequenceContinuation *> ordered;
@@ -73,10 +75,11 @@ class RestoredSequenceTests(unittest.TestCase):
                     }
                 }
                 if (required != rows.size()) { return false; }
+                BehaviorSequenceState::Validation validation(world);
                 for (const auto &[id, row] : ordered) {
                     std::optional<Handle> target;
                     if (row->target) { target = world.find(*row->target); }
-                    auto player = row->state.resume(world, clock, product, world.find(id), row->key, target);
+                    auto player = row->state.resume_checked(validation, clock, product, world.find(id), row->key, target);
                     if (!player || player->status() != SequenceStatus::Running) { return false; }
                     owners->players.emplace(id, std::move(player));
                 }
@@ -92,8 +95,125 @@ class RestoredSequenceTests(unittest.TestCase):
                              ("target = world.find(*row->target);",
                               "if (world.alive(world.find(*row->target))) { target = world.find(*row->target); }"),
                              ("world.find(id), row->key, target", "world.find(*row->target), row->key, target"),
-                             ("row->state.resume", "BehaviorSequence::bind"),
-                             ("player->status() != SequenceStatus::Running", "false"))
+                             ("row->state.resume_checked", "BehaviorSequence::bind"),
+                             ("player->status() != SequenceStatus::Running", "false"),
+                             ("BehaviorSequenceState::Validation validation(world);",
+                              "static BehaviorSequenceState::Validation validation(world);"),
+                             ("BehaviorSequenceState::Validation validation(world);\n\t\tfor (const auto &[id, row] : ordered) {",
+                              "for (const auto &[id, row] : ordered) {\n\t\t\tBehaviorSequenceState::Validation validation(world);"),
+                             ("resume_checked(validation, clock, product,", "resume(world, clock, product,"),
+                             ("resume_checked(validation, clock, product,", "resume_checked(other_validation, clock, product,"),
+                             ("if (!player || player->status() != SequenceStatus::Running) {\n\t\t\t\treturn false;",
+                              "if (!player || player->status() != SequenceStatus::Running) {\n\t\t\t\tcontinue;"))
+
+    def test_validation_type_is_private_noncopyable_and_not_saved(self):
+        def check(source):
+            public, separator, private = body(source, "class BehaviorSequenceState").partition("private:")
+            self.assertEqual(separator, "private:")
+            self.assertNotIn("Validation", public)
+            self.assertEqual(body(private, "struct Validation"), compact("""
+                explicit Validation(const World &source) : world(source) {}
+                Validation(const Validation &) = delete;
+                Validation &operator=(const Validation &) = delete;
+                bool matches(const std::shared_ptr<const Image> &candidate);
+
+                const World &world;
+                std::optional<Image> actual;
+                std::set<std::shared_ptr<const Image>, std::owner_less<>> checked;
+            """))
+            self.assertTrue(private.endswith(compact("""
+                std::unique_ptr<BehaviorSequence> resume_checked(Validation &validation, const FixedStep &clock,
+                    const documents::CookedScene &product, Handle actor, const documents::Key &key,
+                    std::optional<Handle> target) const;
+                std::shared_ptr<const Saved> saved;
+            """)))
+
+        self.assert_controls(
+            "behavior_sequence_state.h", check,
+            ("private:", "public:"),
+            ("Validation(const Validation &) = delete;", "Validation(const Validation &) = default;"),
+            ("std::optional<Image> actual;", "static std::optional<Image> actual;"),
+            ("std::owner_less<>", "std::less<>"),
+            ("resume_checked(Validation &validation", "resume_checked(Validation validation"),
+            ("std::shared_ptr<const Saved> saved;", "std::optional<Validation> cached; std::shared_ptr<const Saved> saved;"),
+        )
+
+    def test_only_exact_structural_matches_are_cached_and_each_row_rechecks_identity(self):
+        def check(source):
+            self.assertEqual(body(source, "BehaviorSequenceState::Validation::matches("), compact("""
+                if (!candidate) { return false; }
+                if (checked.contains(candidate)) { return true; }
+                if (!actual) { actual.emplace(Image{ world.snapshot(), world.retired_ids() }); }
+                if (actual->records != candidate->records || actual->retired != candidate->retired) { return false; }
+                checked.insert(candidate);
+                return true;
+            """))
+            self.assertEqual(body(source, "BehaviorSequenceState::resume("), compact("""
+                Validation validation(world);
+                return resume_checked(validation, clock, product, actor, key, target);
+            """))
+            require_order(body(source, "BehaviorSequenceState::resume_checked("), """
+                const World &world = validation.world;
+                if (!saved || !product.get() || !clock.valid() || clock.duration() != saved->duration ||
+                    clock.completed() != saved->tick || clock.begun() != saved->tick ||
+                    clock.scheduled() != saved->tick || clock.remainder() || clock.paused()) {
+                    return nullptr;
+                }
+                const auto &history = world.events();
+                if (world.epoch() <= saved->epoch || history.empty() || history.back().kind != EventKind::Restored ||
+                    !world.alive(actor) || world.id(actor) != saved->actor || target.has_value() != saved->target.has_value() ||
+                    (target && (!world.alive(*target) || world.id(*target) != *saved->target)) ||
+                    !validation.matches(image())) { return nullptr; }
+                const auto &data = *saved->product.get();
+                if (!same_product(data, *product.get())) { return nullptr; }
+            """)
+            self.assertNotIn("Validation", body(source, "struct BehaviorSequenceState::Saved"))
+
+        self.assert_controls(
+            "behavior_sequence_state.cpp", check,
+            ("checked.contains(candidate)", "!checked.empty()"),
+            ("if (!actual) {", "if (true) {"),
+            (" || actual->retired != candidate->retired", ""),
+            ("actual->records != candidate->records || ", ""),
+            ("checked.insert(candidate);", ""),
+            ("if (!actual) {", "checked.insert(candidate); if (!actual) {"),
+            ("!validation.matches(image())", "false"),
+            ("world.id(actor) != saved->actor", "false"),
+            ("if (!same_product(data, *product.get())) {", "if (false) {"),
+        )
+
+    def test_capture_shares_only_structural_image_with_the_attachment_rows(self):
+        def check(source):
+            capture = body(source, "Standalone::capture_sequences() const")
+            self.assertEqual(capture.count("std::make_shared<constImage>"), 1)
+            require_order(capture, """
+                using Image = BehaviorSequenceState::Image;
+                const auto structure = std::make_shared<const Image>(Image{ checkpoint->records, checkpoint->retired_ids });
+                SequenceCapture result(*cooked);
+                result.continuations.reserve(keys.size());
+                for (const auto &[actor, target] : inputs->bindings) {
+                    const auto key = keys.find(actor);
+                    const auto *owner = sequence_owner(actor);
+                    if (key == keys.end() || !owner || owner->actor() != world()->find(actor)) {
+                        return std::nullopt;
+                    }
+                    auto state = BehaviorSequenceState::capture_bound(*owner, *world(), *clock, structure);
+                    if (!state || state->tick() != checkpoint->tick) { return std::nullopt; }
+                    result.continuations.push_back({ actor, *key->second, std::move(*state), target });
+                    keys.erase(key);
+                }
+            """, "result.snapshot = std::move(*checkpoint);")
+
+        self.assert_controls(
+            "sequence_capture.cpp", check,
+            ("const auto structure = std::make_shared<const Image>",
+             "static const auto structure = std::make_shared<const Image>"),
+            ("Image{ checkpoint->records, checkpoint->retired_ids }", "Image{ checkpoint->records, {} }"),
+            ("BehaviorSequenceState::capture_bound(*owner, *world(), *clock, structure)",
+             "BehaviorSequenceState::capture(*owner)"),
+            ("state->tick() != checkpoint->tick", "false"),
+            ("result.snapshot = std::move(*checkpoint);", ""),
+        )
 
     def test_private_attach_transfers_all_or_closes_fresh_runtime(self):
         def check(source):

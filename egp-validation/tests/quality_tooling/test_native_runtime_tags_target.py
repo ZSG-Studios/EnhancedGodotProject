@@ -16,7 +16,7 @@ SUITES = (
     "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
     "restored_participant",
     "restored_sequence", "navigation_request", "sequence_epoch", "sequence_sibling", "sequence_reservations",
-    "sequence_capture", "sequence_capture_refusal", "behavior_target",
+    "sequence_capture", "sequence_capture_refusal", "behavior_target", "sequence_sharing",
 )
 RUNTIME_UNITS = (
     "type_registry", "lifecycle", "component_store", "component_snapshot", "fixed_step",
@@ -90,7 +90,7 @@ class RuntimeTagsTargetTests(unittest.TestCase):
         self.assertEqual(self.paths(target, "add_headerfiles"), HEADERS)
         self.assertEqual(len(DIRECT), 24)
         self.assertEqual(len(set(DIRECT + ARCHIVE)), 26)
-        self.assertEqual(len(set(HEADERS)), 50)
+        self.assertEqual(len(set(HEADERS)), 51)
 
         for setting in (
             'set_default(false)', 'set_languages("cxx23")', 'set_exceptions("cxx")',
@@ -151,7 +151,7 @@ class RuntimeTagsTargetTests(unittest.TestCase):
                 self.assertTrue(header.is_relative_to(WORLD) or header.is_relative_to(FIXTURES))
                 pending.append(header)
         reached = visited.difference(DIRECT + ARCHIVE)
-        self.assertEqual(len(reached), 52)
+        self.assertEqual(len(reached), 53)
         self.assertCountEqual(reached, HEADERS + ARCHIVE_HEADERS)
 
     def test_required_wrappers_and_ordered_markers(self):
@@ -431,7 +431,8 @@ class RuntimeTagsTargetTests(unittest.TestCase):
             ('path.join(fixtures, "sequence_capture_cases.h")', 'path.join(fixtures, "cell_cases.h")'),
             ('path.join(fixtures, "sequence_capture_refusal_cases.h")', 'path.join(fixtures, "sequence_capture_cases.h")'),
             ('path.join(fixtures, "behavior_target_cases.h")', 'path.join(fixtures, "sequence_capture_refusal_cases.h")'),
-            ('path.join(fixtures, "standalone_sequence_cases.h")', 'path.join(fixtures, "behavior_target_cases.h")'),
+            ('path.join(fixtures, "sequence_sharing_cases.h")', 'path.join(fixtures, "behavior_target_cases.h")'),
+            ('path.join(fixtures, "standalone_sequence_cases.h")', 'path.join(fixtures, "sequence_sharing_cases.h")'),
             ('path.join(fixtures, "behavior_sequence_cases.h")', 'path.join(fixtures, "standalone_sequence_cases.h")'),
         ):
             self.assertEqual(graph.count(first), 1)
@@ -446,6 +447,19 @@ class RuntimeTagsTargetTests(unittest.TestCase):
                     self.assertNotEqual(changed, graph)
                     with self.assertRaises(AssertionError):
                         self.assert_graph(changed, archive)
+
+    def test_behavior_target_and_sharing_fail_independently(self):
+        driver = read(DRIVER)
+        pair = r"behavior_target_passed\s*&&\s*sequence_sharing_passed"
+        self.assertEqual(len(re.findall(pair, driver)), 1)
+        for failing, other in (("behavior_target", "sequence_sharing"), ("sequence_sharing", "behavior_target")):
+            for replacement in (
+                f"({failing}_passed || {other}_passed)",
+                f"(!{failing}_passed && {other}_passed)",
+                f"{other}_passed",
+            ):
+                with self.subTest(failing=failing, replacement=replacement), self.assertRaises(AssertionError):
+                    self.assert_driver(re.sub(pair, replacement, driver, count=1))
 
     def test_capture_helpers_keep_the_legacy_policy_link_path(self):
         helper = FIXTURES / "standalone_sequence_cases.h"

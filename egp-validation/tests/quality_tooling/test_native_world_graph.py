@@ -100,7 +100,7 @@ LATER = (
      "navigation_request standalone standalone_sequence sequence_capture behavior_player",
      "runtime_tag_start runtime_tag_restore runtime_tag_capture runtime_tag_retirement restored_participant "
      "restored_sequence navigation_request sequence_epoch sequence_sibling sequence_reservations "
-     "sequence_capture sequence_capture_refusal behavior_target"),
+     "sequence_capture sequence_capture_refusal behavior_target sequence_sharing"),
     ("authoring_edits", "authoring_edits", "documents document_history inspector prefab_edits prefab_inspector",
      "history_branch prefab_inspector"),
     ("references", "references",
@@ -205,6 +205,7 @@ EXTRA_HEADERS = {
         FIXTURES / "sequence_reservations_cases.h", FIXTURES / "sequence_resume_cases.h",
         FIXTURES / "cell_cases.h", FIXTURES / "sequence_capture_cases.h",
         FIXTURES / "sequence_capture_refusal_cases.h", FIXTURES / "behavior_target_cases.h",
+        FIXTURES / "sequence_sharing_cases.h",
         FIXTURES / "standalone_sequence_cases.h", FIXTURES / "behavior_sequence_cases.h",
     ),
     "authoring_edits": (
@@ -846,6 +847,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("runtime_tags", "sequence_capture_cases.h"),
             ("runtime_tags", "sequence_capture_refusal_cases.h"),
             ("runtime_tags", "behavior_target_cases.h"),
+            ("runtime_tags", "sequence_sharing_cases.h"),
             ("runtime_tags", "standalone_sequence_cases.h"),
             ("runtime_tags", "behavior_sequence_cases.h"),
             ("references", "resume_publication_cases.h"),

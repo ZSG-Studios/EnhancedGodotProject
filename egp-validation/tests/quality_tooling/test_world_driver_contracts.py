@@ -45,6 +45,7 @@ SUITES["runtime_tags"] = (
     "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
     "restored_participant", "restored_sequence", "navigation_request", "sequence_epoch",
     "sequence_sibling", "sequence_reservations", "sequence_capture", "sequence_capture_refusal", "behavior_target",
+    "sequence_sharing",
 )
 SUITES["authoring_edits"] = ("history_branch", "prefab_inspector")
 SUITES["authoring_discard"] = (
@@ -535,7 +536,7 @@ class WorldDriverContractTests(unittest.TestCase):
 
     def test_runtime_participant_suites_keep_their_positions_and_are_required(self):
         for driver, previous, participant, count in (
-            ("runtime_tags", "runtime_tag_retirement", "restored_participant", 13),
+            ("runtime_tags", "runtime_tag_retirement", "restored_participant", 14),
             ("runtime", "presentation", "live_participant", 5),
         ):
             with self.subTest(driver=driver):
@@ -670,6 +671,60 @@ class WorldDriverContractTests(unittest.TestCase):
                         self.assertEqual(fixture.count(old), 1)
                         with self.assertRaisesRegex(AssertionError, f"{wrapper} control flow"):
                             self.assert_body(fixture.replace(old, new, 1), wrapper, expected)
+
+    def test_runtime_tags_sharing_requires_both_paths_and_receiver_refusals(self):
+        fixture = graph.cpp(graph.FIXTURES / "sequence_sharing_cases.h")
+        wrapper = "run_sequence_sharing_cases"
+        expected = """
+            namespace cases = egp::native_world_test::sequence_sharing_cases;
+            return cases::fork_lifetime() && cases::direct_images();
+        """
+        self.assert_body(fixture, wrapper, expected)
+        self.assertEqual(
+            re.findall(graph.CPP_INCLUDE, fixture, re.M),
+            ["core/egp_world/sequence_capture.h", "standalone_sequence_cases.h"],
+        )
+        for old, new in (
+            ("cases::fork_lifetime() && ", ""),
+            (" && cases::direct_images()", ""),
+        ):
+            self.assertEqual(fixture.count(old), 1)
+            with self.subTest(altered=old), self.assertRaisesRegex(AssertionError, "control flow"):
+                self.assert_body(fixture.replace(old, new, 1), wrapper, expected)
+
+        functions = graph.NativeWorldGraphTests()
+        guard = "if (!reservation_receivers(registry, *product, *base, *sibling, *second)) { return false; }"
+        comparisons = """
+            return join(registry, product, base, old_slow, old_fast, true) &&
+                join(registry, product, *changed, old_slow, old_fast, false) &&
+                join(registry, product, *changed, *current_slow, *current_fast, true) &&
+                join(registry, product, *changed, *current_slow, old_fast, false);
+        """
+        closure = "return !view && !runtime->running() && !runtime->world() && !runtime->capture();"
+        fresh_receiver = "auto runtime = RestoredRuntime::from_checkpoint(registry, checkpoint, 10, 2, 1, {});"
+
+        def require_receivers(source):
+            direct = functions.function(source, "direct_images")
+            self.assertIn(" ".join(tokens(guard)), " ".join(tokens(direct)))
+            reservations = functions.function(source, "reservation_receivers")
+            self.assertEqual(tokens(reservations)[-len(tokens(comparisons)):], tokens(comparisons))
+            join = functions.function(source, "join")
+            self.assertTrue(tokens(join)[:len(tokens(fresh_receiver))] == tokens(fresh_receiver))
+            self.assertIn(" ".join(tokens(closure)), " ".join(tokens(join)))
+
+        require_receivers(fixture)
+        for old, new in (
+            ("!reservation_receivers(registry, *product, *base, *sibling, *second)", "false"),
+            ("join(registry, product, *changed, old_slow, old_fast, false)", "true"),
+            ("join(registry, product, *changed, *current_slow, *current_fast, true)", "true"),
+            ("join(registry, product, *changed, *current_slow, old_fast, false)",
+             "join(registry, product, *changed, old_slow, old_fast, false)"),
+            (fresh_receiver, "static " + fresh_receiver),
+            (closure, "return !view;"),
+        ):
+            self.assertEqual(fixture.count(old), 1)
+            with self.subTest(altered=old), self.assertRaises(AssertionError):
+                require_receivers(fixture.replace(old, new, 1))
 
     def test_next_aggregate_drivers_bind_real_wrappers(self):
         for driver in ("runtime_tags", "authoring_edits"):
@@ -1839,6 +1894,7 @@ class WorldDriverContractTests(unittest.TestCase):
             ("roundtrip", '{ "authoring_image_conflict", ::run_authoring_image_conflict_cases },'),
             ("tags", '{ "tag_delta", ::run_tag_delta_cases },'),
             ("runtime_tags", 'const bool runtime_tag_retirement_passed = run_suite("runtime_tag_retirement", ::run_runtime_tag_retirement_cases);'),
+            ("runtime_tags", 'const bool sequence_sharing_passed = run_suite("sequence_sharing", ::run_sequence_sharing_cases);'),
             ("authoring_edits", 'const bool prefab_inspector_passed = run_suite("prefab_inspector", ::run_prefab_inspector_cases);'),
             ("authoring_record", 'const bool authoring_record_passed = run_suite("authoring_record", ::run_authoring_record_cases);'),
             ("authoring_record", 'const bool authoring_json_writer_passed = run_suite("authoring_json_writer", ::run_authoring_json_writer_cases);'),
