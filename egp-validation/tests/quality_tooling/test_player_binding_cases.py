@@ -241,6 +241,8 @@ class PlayerBindingCaseTests(unittest.TestCase):
         )
         trip_children = ("character_trip", "character_trip_rejection", "character_trip_history")
         trip_includes = tuple(f'#include "{name}_cases.h"' for name in trip_children)
+        arrival_children = ("character_arrival", "character_arrival_horizon")
+        arrival_includes = tuple(f'#include "{name}_cases.h"' for name in arrival_children)
         suites = (
             "authoring_reference", "authoring_selection", "authoring_availability", "prefab_reselection",
             "authoring_ancestry", "authoring_publication", "resume_publication", "edited_resume",
@@ -251,8 +253,9 @@ class PlayerBindingCaseTests(unittest.TestCase):
         def verify(source):
             self.assertEqual(source.count(compact(include)), 1)
             self.assertEqual(source.count(compact(role_include)), 1)
-            require_order(source, '#include "timed_level_rejection_cases.h"', role_include, *trip_includes, "int main()")
-            for header in trip_includes:
+            require_order(source, '#include "timed_level_rejection_cases.h"', role_include,
+                          *trip_includes, *arrival_includes, "int main()")
+            for header in (*trip_includes, *arrival_includes):
                 self.assertEqual(source.count(compact(header)), 1)
             main = body(source, "int main()")
             calls = re.findall(r'constbool(\w+)=run_suite\("([^"]+)",((?:::)?\w+)\);', main)
@@ -288,6 +291,8 @@ class PlayerBindingCaseTests(unittest.TestCase):
                     ::run_character_trip_cases,
                     ::run_character_trip_rejection_cases,
                     ::run_character_trip_history_cases,
+                    ::run_character_arrival_cases,
+                    ::run_character_arrival_horizon_cases,
                 };
                 for (auto run_case : cases) {
                     try {
@@ -334,4 +339,11 @@ class PlayerBindingCaseTests(unittest.TestCase):
              "::run_character_trip_history_cases, ::run_character_trip_rejection_cases,"),
             ("if (!run_case()) { passed = false; }",
              "if (!run_case() && run_case != ::run_character_trip_history_cases) { passed = false; }"),
+            *((header, "") for header in arrival_includes),
+            *((f"::run_{name}_cases,", "") for name in arrival_children),
+            ("::run_character_arrival_horizon_cases,", "::run_character_arrival_cases,"),
+            ("::run_character_arrival_cases, ::run_character_arrival_horizon_cases,",
+             "::run_character_arrival_horizon_cases, ::run_character_arrival_cases,"),
+            ("if (!run_case()) { passed = false; }",
+             "if (!run_case() && run_case != ::run_character_arrival_horizon_cases) { passed = false; }"),
         )

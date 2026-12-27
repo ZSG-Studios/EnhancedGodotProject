@@ -19,6 +19,7 @@ LINK_BRANCHES = ("cell_link_authoring", "cell_link_value", "cell_link_barrier", 
 TIMED_LEVEL_BRANCHES = ("cell_timer_contrast", "timed_level", "timed_level_rejection")
 AUTHORING_BRANCHES = (*LINK_BRANCHES, *TIMED_LEVEL_BRANCHES)
 TRIP_BRANCHES = ("character_trip", "character_trip_rejection", "character_trip_history")
+ARRIVAL_BRANCHES = ("character_arrival", "character_arrival_horizon")
 TRIP_UNITS = (
     "lifecycle", "system_graph", "world_runtime", "standalone", "runtime_restore", "runtime_timers",
     "structural_batch", "character_receiver", "character_publication",
@@ -29,6 +30,8 @@ TRIP_HEADERS = (
 )
 TRIP_FIXTURES = ("character_receiver_cases.h", "character_authored_donor.h",
                  *(f"{name}_cases.h" for name in TRIP_BRANCHES))
+ARRIVAL_FIXTURES = ("character_arrival_cases.h", "character_arrival_horizon_setup.h",
+                    "character_arrival_horizon_cases.h")
 DRIVER = graph.FIXTURES / "references.cpp"
 FIXTURE = graph.FIXTURES / "player_binding_cases.h"
 MANIFEST = "egp-tools/xmake/native_world_references.lua"
@@ -48,7 +51,7 @@ class PlayerBindingDispatchTest(unittest.TestCase):
             for name in (AUTHORING_BRANCHES if suite == "cell_link_authoring" else (suite,))
         ]
         self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M),
-                         [*includes, *(f"{name}_cases.h" for name in TRIP_BRANCHES)])
+                         [*includes, *(f"{name}_cases.h" for name in (*TRIP_BRANCHES, *ARRIVAL_BRANCHES))])
         main = graph.NativeWorldGraphTests().function(source, "main")
         bindings = re.findall(
             r'const bool (\w+) = run_suite\("(\w+)", ((?:::)?run_\w+)\);', main
@@ -58,7 +61,9 @@ class PlayerBindingDispatchTest(unittest.TestCase):
             for suite in SUITES
         ]
         self.assertEqual([(label, wrapper) for _, label, wrapper in bindings], expected)
-        grouped_calls = " ".join(f"::run_{name}_cases," for name in (*AUTHORING_BRANCHES, *TRIP_BRANCHES))
+        grouped_calls = " ".join(
+            f"::run_{name}_cases," for name in (*AUTHORING_BRANCHES, *TRIP_BRANCHES, *ARRIVAL_BRANCHES)
+        )
         self.assert_function(source, "run_link_authoring", f"""
             bool passed = true;
             std::exception_ptr first_exception;
@@ -109,25 +114,26 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         self.assertIsNotNone(headers)
         files = re.findall(r'path\.join\((\w+), "([^"]+)"\)', units[1])
         declarations = re.findall(r'path\.join\((\w+), "([^"]+)"\)', headers[1])
-        self.assertEqual(len(files), 35)
-        self.assertEqual(len(set(files)), 35)
-        self.assertEqual(files[-7 - len(TRIP_UNITS):], [
+        self.assertEqual(len(files), 36)
+        self.assertEqual(len(set(files)), 36)
+        self.assertEqual(files[-8 - len(TRIP_UNITS):], [
             ("world", "persistent_transfer.cpp"), ("world", "player_travel.cpp"),
             ("world", "player_action.cpp"), ("world", "cell_link.cpp"),
             ("world", "timers.cpp"), ("world", "timed_level.cpp"),
-            *(("world", f"{name}.cpp") for name in TRIP_UNITS), ("fixtures", "references.cpp"),
+            *(("world", f"{name}.cpp") for name in TRIP_UNITS),
+            ("world", "character_arrival.cpp"), ("fixtures", "references.cpp"),
         ])
-        self.assertEqual(len(declarations), 93)
-        self.assertEqual(len(set(declarations)), 93)
-        trip_headers = [("world", f"{name}.h") for name in TRIP_HEADERS]
+        self.assertEqual(len(declarations), 97)
+        self.assertEqual(len(set(declarations)), 97)
+        new_headers = [("world", f"{name}.h") for name in (*TRIP_HEADERS, "character_arrival")]
         start = declarations.index(("world", "document_migration.h")) + 1
-        self.assertEqual(declarations[start:start + len(trip_headers)], trip_headers)
+        self.assertEqual(declarations[start:start + len(new_headers)], new_headers)
         authoring_tail = [
             ("fixtures", "cell_link_inputs.h"),
             *(("fixtures", f"{branch}_cases.h") for branch in AUTHORING_BRANCHES[1:]),
             ("fixtures", "character_authored_source.h"),
             ("fixtures", "character_role_edit_cases.h"),
-            *(("fixtures", name) for name in TRIP_FIXTURES),
+            *(("fixtures", name) for name in (*TRIP_FIXTURES, *ARRIVAL_FIXTURES)),
         ]
         self.assertEqual(declarations[-len(authoring_tail):], authoring_tail)
         for item, previous in (
@@ -164,7 +170,7 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         sources = [graph.LUA_ROOTS[alias] / name for alias, name in files]
         headers = {graph.LUA_ROOTS[alias] / name for alias, name in declarations}
         reachable = checker.headers([*sources, *archive])
-        self.assertEqual(len(reachable), 95)
+        self.assertEqual(len(reachable), 99)
         self.assertEqual(reachable, headers | {unit.with_suffix(".h") for unit in archive})
 
     def test_rejects_omitted_or_misbound_dispatch_and_bad_exit(self):
@@ -230,11 +236,11 @@ class PlayerBindingDispatchTest(unittest.TestCase):
                         self.assert_driver(driver.replace(before, after, 1))
             previous = child
 
-    def test_rejects_missing_or_ignored_trip_children_with_binding_unchanged(self):
+    def test_rejects_missing_or_ignored_trip_and_arrival_children_with_binding_unchanged(self):
         driver = graph.source(DRIVER)
         self.assert_driver(driver)
         previous = TIMED_LEVEL_BRANCHES[-1]
-        for child in TRIP_BRANCHES:
+        for child in (*TRIP_BRANCHES, *ARRIVAL_BRANCHES):
             include = f'#include "{child}_cases.h"'
             call = f"::run_{child}_cases,"
             prior = f"::run_{previous}_cases,"
@@ -274,6 +280,9 @@ class PlayerBindingDispatchTest(unittest.TestCase):
             *(f'path.join(world, "{name}.cpp"),' for name in TRIP_UNITS),
             *(f'path.join(world, "{name}.h"),' for name in TRIP_HEADERS),
             *(f'path.join(fixtures, "{name}")' for name in TRIP_FIXTURES),
+            'path.join(world, "character_arrival.cpp"),',
+            'path.join(world, "character_arrival.h"),',
+            *(f'path.join(fixtures, "{name}")' for name in ARRIVAL_FIXTURES),
         ):
             self.assertEqual(manifest.count(declaration), 1)
             with self.subTest(omitted=declaration), self.assertRaises(AssertionError):

@@ -47,6 +47,7 @@ target("egp-world-references")
         path.join(world, "structural_batch.cpp"),
         path.join(world, "character_receiver.cpp"),
         path.join(world, "character_publication.cpp"),
+        path.join(world, "character_arrival.cpp"),
         path.join(fixtures, "references.cpp"))
     add_headerfiles(
         path.join(world, "documents.h"),
@@ -96,6 +97,7 @@ target("egp-world-references")
         path.join(world, "step_timeline.h"),
         path.join(world, "structural_batch.h"),
         path.join(world, "tick_schedule.h"),
+        path.join(world, "character_arrival.h"),
         path.join(fixtures, "authoring_reference_cases.h"),
         path.join(fixtures, "authoring_selection_cases.h"),
         path.join(fixtures, "authoring_availability_cases.h"),
@@ -141,7 +143,10 @@ target("egp-world-references")
         path.join(fixtures, "character_authored_donor.h"),
         path.join(fixtures, "character_trip_cases.h"),
         path.join(fixtures, "character_trip_rejection_cases.h"),
-        path.join(fixtures, "character_trip_history_cases.h"))
+        path.join(fixtures, "character_trip_history_cases.h"),
+        path.join(fixtures, "character_arrival_cases.h"),
+        path.join(fixtures, "character_arrival_horizon_setup.h"),
+        path.join(fixtures, "character_arrival_horizon_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

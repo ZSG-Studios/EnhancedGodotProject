@@ -66,6 +66,12 @@ CHARACTER_MANIFEST_TAILS = {
     ),
 }
 REFERENCE_TRIP_CHILDREN = ("character_trip", "character_trip_rejection", "character_trip_history")
+REFERENCE_ARRIVAL_CHILDREN = ("character_arrival", "character_arrival_horizon")
+REFERENCE_POST_ROLE_INCLUDES = (*REFERENCE_TRIP_CHILDREN, *REFERENCE_ARRIVAL_CHILDREN)
+REFERENCE_ARRIVAL_FIXTURES = (
+    FIXTURES / "character_arrival_cases.h", FIXTURES / "character_arrival_horizon_setup.h",
+    FIXTURES / "character_arrival_horizon_cases.h",
+)
 REFERENCE_ENGINE_HEADERS = (
     "documents document_history scene_operations inspector prefab_edits prefab_inspector authoring_reference "
     "authoring_availability authoring_selection authoring_publication cell_lifecycle level_transition "
@@ -73,7 +79,8 @@ REFERENCE_ENGINE_HEADERS = (
     "component_snapshot sparse_tags tag_snapshot checkpoint persistent_transfer player_travel player_action "
     "field_migration component_state world_runtime runtime_tag_policy lifecycle system_graph "
     "authoring_image authoring_record document_migration behavior_player character_publication character_receiver "
-    "cooked_scene physics_participant runtime_restore runtime_timers standalone step_timeline structural_batch tick_schedule"
+    "cooked_scene physics_participant runtime_restore runtime_timers standalone step_timeline structural_batch tick_schedule "
+    "character_arrival"
 )
 LINKED_DRIVER_GROUPS = {
     "mutations": ("run_timer_group", ("timer", "character_timer")),
@@ -85,7 +92,7 @@ LINKED_DRIVER_GROUPS = {
     "references": (
         "run_link_authoring",
         ("cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
-         "cell_timer_contrast", "timed_level", "timed_level_rejection", *REFERENCE_TRIP_CHILDREN),
+         "cell_timer_contrast", "timed_level", "timed_level_rejection", *REFERENCE_POST_ROLE_INCLUDES),
     ),
 }
 
@@ -170,7 +177,8 @@ LATER = (
      "documents document_history scene_operations inspector prefab_edits prefab_inspector authoring_reference "
      "authoring_availability authoring_selection authoring_publication cell_lifecycle level_transition fixed_step type_registry "
      "component_store component_snapshot checkpoint persistent_transfer player_travel player_action cell_link timers timed_level "
-     "lifecycle system_graph world_runtime standalone runtime_restore runtime_timers structural_batch character_receiver character_publication",
+     "lifecycle system_graph world_runtime standalone runtime_restore runtime_timers structural_batch character_receiver "
+     "character_publication character_arrival",
      "authoring_reference authoring_selection authoring_availability prefab_reselection "
      "authoring_ancestry authoring_publication resume_publication edited_resume replacement_sibling persistent_transfer "
      "player_travel transition_owner player_binding player_return player_chain player_action "
@@ -314,6 +322,7 @@ EXTRA_HEADERS = {
         FIXTURES / "character_authored_source.h", FIXTURES / "character_role_edit_cases.h",
         FIXTURES / "character_receiver_cases.h", FIXTURES / "character_authored_donor.h",
         *(FIXTURES / f"{name}_cases.h" for name in REFERENCE_TRIP_CHILDREN),
+        *REFERENCE_ARRIVAL_FIXTURES,
     ),
     "discard": (
         WORLD / "scene_operations.h", WORLD / "authoring_image.h", WORLD / "authoring_record.h",
@@ -619,9 +628,9 @@ class NativeWorldGraphTests(unittest.TestCase):
                 position = slot + 1 if path.stem in {"mutations", "references"} else len(expected_headers)
                 if path.stem == "references":
                     expected_headers[position:position] = [
-                        f"{name}_cases.h" for name in children[1:-len(REFERENCE_TRIP_CHILDREN)]
+                        f"{name}_cases.h" for name in children[1:-len(REFERENCE_POST_ROLE_INCLUDES)]
                     ]
-                    expected_headers.extend(f"{name}_cases.h" for name in REFERENCE_TRIP_CHILDREN)
+                    expected_headers.extend(f"{name}_cases.h" for name in REFERENCE_POST_ROLE_INCLUDES)
                 else:
                     expected_headers[position:position] = [f"{name}_cases.h" for name in children[1:]]
             if path.stem in {"authoring_discard", "authoring_record", "editor_input", "extended",
@@ -1137,6 +1146,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("references", "character_receiver_cases.h"),
             ("references", "character_authored_donor.h"),
             *(("references", f"{name}_cases.h") for name in REFERENCE_TRIP_CHILDREN),
+            *(("references", path.name) for path in REFERENCE_ARRIVAL_FIXTURES),
             ("discard", "scene_role_migration_cases.h"),
             ("record", "scene_role_observation.h"),
             ("mutations", "character_timer_cases.h"),

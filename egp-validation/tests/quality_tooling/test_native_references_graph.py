@@ -47,7 +47,11 @@ TRIP_HEADERS = (
 TRIP_SUITES = ("character_trip", "character_trip_rejection", "character_trip_history")
 TRIP_CASE_HEADERS = tuple(f"{suite}_cases.h" for suite in TRIP_SUITES)
 TRIP_FIXTURE_HEADERS = ("character_receiver_cases.h", "character_authored_donor.h", *TRIP_CASE_HEADERS)
-GROUPED_SUITES = (*CELL_LINK_SUITES, *TIMED_SUITES, *TRIP_SUITES)
+ARRIVAL_PROVIDER = "character_arrival"
+ARRIVAL_SUITES = ("character_arrival", "character_arrival_horizon")
+ARRIVAL_CASE_HEADERS = tuple(f"{suite}_cases.h" for suite in ARRIVAL_SUITES)
+ARRIVAL_FIXTURE_HEADERS = (ARRIVAL_CASE_HEADERS[0], "character_arrival_horizon_setup.h", ARRIVAL_CASE_HEADERS[1])
+GROUPED_SUITES = (*CELL_LINK_SUITES, *TIMED_SUITES, *TRIP_SUITES, *ARRIVAL_SUITES)
 LINK_UNIT = world_graph.WORLD / "cell_link.cpp"
 LINK_HEADERS = ("cell_resume.h", "cell_link_values.h", "cell_link.h")
 TRANSFER_UNIT = world_graph.WORLD / "persistent_transfer.cpp"
@@ -78,7 +82,7 @@ class NativeReferencesGraphTests(unittest.TestCase):
         self.assertEqual(
             re.findall(world_graph.CPP_INCLUDE, code, re.M),
             [*(f"{name}_cases.h" for name in suites[:-1]), *LINK_CASE_HEADERS, *TIMED_FIXTURE_HEADERS,
-             ROLE_EDIT_HEADERS[-1], *TRIP_CASE_HEADERS],
+             ROLE_EDIT_HEADERS[-1], *TRIP_CASE_HEADERS, *ARRIVAL_CASE_HEADERS],
         )
         main = self.graph.function(code, "main")
         dispatches = re.findall(
@@ -160,13 +164,15 @@ class NativeReferencesGraphTests(unittest.TestCase):
         providers = [*units, TRANSFER_UNIT, PLAYER_UNIT, ACTION_UNIT]
         timed_units = [world_graph.WORLD / f"{name}.cpp" for name in TIMED_PROVIDERS]
         trip_units = [world_graph.WORLD / f"{name}.cpp" for name in TRIP_PROVIDERS]
-        sources = [*providers, LINK_UNIT, *timed_units, *trip_units, DRIVER]
+        arrival_unit = world_graph.WORLD / f"{ARRIVAL_PROVIDER}.cpp"
+        sources = [*providers, LINK_UNIT, *timed_units, *trip_units, arrival_unit, DRIVER]
         headers = [unit.with_suffix(".h") for unit in providers]
         link_index = headers.index(world_graph.WORLD / "level_transition.h") + 1
         headers[link_index:link_index] = [world_graph.WORLD / name for name in LINK_HEADERS]
         timed_index = headers.index(world_graph.WORLD / "fixed_step.h") + 1
         headers[timed_index:timed_index] = [unit.with_suffix(".h") for unit in timed_units]
         headers.extend(world_graph.WORLD / f"{name}.h" for name in (*SUPPORT_HEADERS.split(), *TRIP_HEADERS))
+        headers.append(arrival_unit.with_suffix(".h"))
         fixture_names = [f"{name}_cases.h" for name in SUITES.split()[:-1]]
         fixture_names.insert(3, "cell_cases.h")
         fixture_names.insert(fixture_names.index("persistent_transfer_cases.h"), TRANSFER_HELPER.name)
@@ -174,7 +180,10 @@ class NativeReferencesGraphTests(unittest.TestCase):
         fixture_names[transfer_end:transfer_end] = [LINK_HELPER_HEADER, ABANDON_HELPER_HEADER]
         cell_link_index = fixture_names.index(CELL_LINK_HEADER)
         fixture_names[cell_link_index:cell_link_index] = ACTION_HELPER_HEADERS
-        fixture_names.extend((*TRAILING_HEADERS, *LINK_FIXTURE_HEADERS, *TIMED_FIXTURE_HEADERS, *ROLE_EDIT_HEADERS, *TRIP_FIXTURE_HEADERS))
+        fixture_names.extend((
+            *TRAILING_HEADERS, *LINK_FIXTURE_HEADERS, *TIMED_FIXTURE_HEADERS, *ROLE_EDIT_HEADERS,
+            *TRIP_FIXTURE_HEADERS, *ARRIVAL_FIXTURE_HEADERS,
+        ))
         fixtures = [world_graph.FIXTURES / name for name in fixture_names]
         headers.extend(fixtures)
         self.assertEqual(self.graph.entries(body, "add_files", sources), sources)
@@ -186,9 +195,9 @@ class NativeReferencesGraphTests(unittest.TestCase):
         archive = [world_graph.WORLD / name for name in ARCHIVE_UNITS]
         self.assertEqual(self.graph.entries(base, "add_files", archive), archive)
         self.assertTrue(set(sources).isdisjoint(archive))
-        self.assertEqual((len(sources), len(archive), len(declared)), (35, 2, 93))
+        self.assertEqual((len(sources), len(archive), len(declared)), (36, 2, 97))
         reachable = self.graph.headers(sources + archive)
-        self.assertEqual(len(reachable), 95)
+        self.assertEqual(len(reachable), 99)
         self.assertEqual(
             reachable,
             set(headers) | {unit.with_suffix(".h") for unit in archive},
@@ -317,7 +326,7 @@ class NativeReferencesGraphTests(unittest.TestCase):
             with self.subTest(order=(following, preceding)), self.assertRaises(AssertionError):
                 self.assert_fragment_contract(body.replace(adjacent, swapped, 1))
 
-    def test_timed_level_role_edit_and_trip_manifest_reject_missing_duplicate_or_reordered_inputs(self):
+    def test_manifest_tails_reject_missing_duplicate_or_reordered_inputs(self):
         body = self.graph.targets("references", [TARGET])[TARGET]
         self.assert_fragment_contract(body)
         sources = [f'path.join(world, "{name}.cpp")' for name in TIMED_PROVIDERS]
@@ -326,9 +335,15 @@ class NativeReferencesGraphTests(unittest.TestCase):
         trip_sources = [f'path.join(world, "{name}.cpp")' for name in TRIP_PROVIDERS]
         trip_headers = [f'path.join(world, "{name}.h")' for name in TRIP_HEADERS]
         trip_fixtures = [f'path.join(fixtures, "{name}")' for name in TRIP_FIXTURE_HEADERS]
-        for entry in (*sources, *headers, *fixtures, *trip_sources, *trip_headers, *trip_fixtures):
+        arrival_unit = f'path.join(world, "{ARRIVAL_PROVIDER}.cpp")'
+        arrival_header = f'path.join(world, "{ARRIVAL_PROVIDER}.h")'
+        arrival_fixtures = [f'path.join(fixtures, "{name}")' for name in ARRIVAL_FIXTURE_HEADERS]
+        for entry in (
+            *sources, *headers, *fixtures, *trip_sources, *trip_headers, *trip_fixtures,
+            arrival_unit, arrival_header, *arrival_fixtures,
+        ):
             self.assertEqual(body.count(entry), 1)
-            if entry == trip_fixtures[-1]:
+            if entry == arrival_fixtures[-1]:
                 declaration = f",\n        {entry}"
                 duplicate = f"{declaration}{declaration}"
             else:
@@ -339,11 +354,12 @@ class NativeReferencesGraphTests(unittest.TestCase):
                 with self.subTest(entry=entry, replacement=replacement), self.assertRaises(AssertionError):
                     self.assert_fragment_contract(body.replace(declaration, replacement, 1))
         for block in (
-            ('path.join(world, "cell_link.cpp")', *sources, *trip_sources, 'path.join(fixtures, "references.cpp")'),
-            ('path.join(world, "document_migration.h")', *trip_headers,
+            ('path.join(world, "cell_link.cpp")', *sources, *trip_sources, arrival_unit,
+             'path.join(fixtures, "references.cpp")'),
+            ('path.join(world, "document_migration.h")', *trip_headers, arrival_header,
              'path.join(fixtures, "authoring_reference_cases.h")'),
             ('path.join(world, "fixed_step.h")', *headers, 'path.join(world, "type_registry.h")'),
-            (f'path.join(fixtures, "{LINK_FIXTURE_HEADERS[-1]}")', *fixtures, *trip_fixtures),
+            (f'path.join(fixtures, "{LINK_FIXTURE_HEADERS[-1]}")', *fixtures, *trip_fixtures, *arrival_fixtures),
         ):
             for first, second in zip(block, block[1:]):
                 adjacent = f"{first},\n        {second}"
@@ -383,19 +399,22 @@ class NativeReferencesGraphTests(unittest.TestCase):
             with self.subTest(skipped=name), self.assertRaises(AssertionError):
                 self.assert_driver_contract(code.replace(entry, "", 1))
 
-        for header in TRIP_CASE_HEADERS:
+        for header in (*TRIP_CASE_HEADERS, *ARRIVAL_CASE_HEADERS):
             include = f'#include "{header}"'
             self.assertEqual(code.count(include), 1)
             with self.subTest(omitted=header), self.assertRaises(AssertionError):
                 self.assert_driver_contract(code.replace(include, "", 1))
-        for first, second in zip(GROUPED_SUITES[-4:-1], TRIP_SUITES, strict=True):
+        tail = (TIMED_SUITES[-1], *TRIP_SUITES, *ARRIVAL_SUITES)
+        for first, second in zip(tail[:-1], tail[1:], strict=True):
             left, right = (f"::run_{name}_cases," for name in (first, second))
             pair = f"{left}\n\t\t{right}"
             self.assertEqual(code.count(pair), 1)
             with self.subTest(order=(second, first)), self.assertRaises(AssertionError):
                 self.assert_driver_contract(code.replace(pair, f"{right}\n\t\t{left}", 1))
         trip = "::run_character_trip_cases,"
-        for added in (trip, "::run_character_authored_donor_cases,"):
+        for added in (
+            trip, "::run_character_arrival_cases,", "::run_character_authored_donor_cases,",
+        ):
             with self.subTest(extra=added), self.assertRaises(AssertionError):
                 self.assert_driver_contract(code.replace(trip, f"{trip}\n\t\t{added}", 1))
 

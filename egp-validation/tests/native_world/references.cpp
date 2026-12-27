@@ -26,6 +26,8 @@
 #include "character_trip_cases.h"
 #include "character_trip_rejection_cases.h"
 #include "character_trip_history_cases.h"
+#include "character_arrival_cases.h"
+#include "character_arrival_horizon_cases.h"
 
 #include <cstdlib>
 #include <exception>
@@ -59,6 +61,8 @@ bool run_link_authoring() {
 		::run_character_trip_cases,
 		::run_character_trip_rejection_cases,
 		::run_character_trip_history_cases,
+		::run_character_arrival_cases,
+		::run_character_arrival_horizon_cases,
 	};
 	for (auto run_case : cases) {
 		try {

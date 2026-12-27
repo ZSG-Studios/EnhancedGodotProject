@@ -503,7 +503,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("character_replacement", "character_replacement_rejection", "character_replacement_slots"),
         ),
     }
-    REFERENCES_TRIP_CASES = ("character_trip", "character_trip_rejection", "character_trip_history")
+    REFERENCES_TRAILING_CASES = (
+        "character_trip", "character_trip_rejection", "character_trip_history",
+        "character_arrival", "character_arrival_horizon",
+    )
     LINKED_GROUPS = {
         "mutations": ("timer", "run_timer_group", ("timer", "character_timer")),
         "component_switches": (
@@ -514,7 +517,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             "cell_link_authoring", "run_link_authoring",
             ("cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
              "cell_timer_contrast", "timed_level", "timed_level_rejection",
-             *REFERENCES_TRIP_CASES),
+             *REFERENCES_TRAILING_CASES),
         ),
         "transition": (
             "cell_tag_dormant", "run_dormant_recovery", ("cell_tag_dormant", "cell_resume_continuity"),
@@ -670,7 +673,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             "runtime_tag_policy", "lifecycle", "system_graph", "authoring_image", "authoring_record",
             "document_migration", "behavior_player", "character_publication", "character_receiver",
             "cooked_scene", "physics_participant", "runtime_restore", "runtime_timers", "standalone",
-            "step_timeline", "structural_batch", "tick_schedule",
+            "step_timeline", "structural_batch", "tick_schedule", "character_arrival",
         )),
         *(("fixtures", f"{name}.h") for name in (
             "authoring_reference_cases", "authoring_selection_cases", "authoring_availability_cases",
@@ -689,7 +692,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             "cell_timer_contrast_cases", "timed_level_cases", "timed_level_rejection_cases",
             "character_authored_source", "character_role_edit_cases", "character_receiver_cases",
             "character_authored_donor", "character_trip_cases", "character_trip_rejection_cases",
-            "character_trip_history_cases",
+            "character_trip_history_cases", "character_arrival_cases",
+            "character_arrival_horizon_setup", "character_arrival_horizon_cases",
         )),
     )
     CONTRACTS = {
@@ -854,7 +858,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "prefab_inspector", "authoring_reference", "authoring_availability", "authoring_selection",
                 "authoring_publication", "cell_lifecycle", "level_transition", "fixed_step", "type_registry", "component_store",
                 "component_snapshot", "sparse_tags", "tag_snapshot", "checkpoint", "persistent_transfer",
-                "player_travel", "player_action", "cell_link", "timers", "timed_level", *REFERENCES_TRIP_UNITS,
+                "player_travel", "player_action", "cell_link", "timers", "timed_level",
+                *REFERENCES_TRIP_UNITS, "character_arrival",
             ),
             (
                 "authoring_reference", "authoring_selection", "authoring_availability",
@@ -1820,6 +1825,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             'path.join(world, "timers.cpp"),',
             'path.join(world, "timed_level.cpp"),',
             *(f'path.join(world, "{unit}.cpp"),' for unit in self.REFERENCES_TRIP_UNITS),
+            'path.join(world, "character_arrival.cpp"),',
             *(f'path.join({group}, "{header}")' for group, header in self.REFERENCES_HEADERS),
             'add_deps("egp-world")',
         ):
@@ -1881,6 +1887,17 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertEqual(driver.count(old), 1)
             with self.subTest(changed=old), self.assertRaises(AssertionError):
                 self.assert_markers("references", driver.replace(old, replacement, 1))
+
+    def test_references_rejects_trip_group_with_unchanged_outer_results(self):
+        driver = self.read(self.driver("references"))
+        self.assert_markers("references", driver)
+        trip_only = driver
+        for name in ("character_arrival", "character_arrival_horizon"):
+            callback = f"::run_{name}_cases,"
+            self.assertEqual(trip_only.count(callback), 1)
+            trip_only = trip_only.replace(callback, "", 1)
+        with self.assertRaises(AssertionError):
+            self.assert_markers("references", trip_only)
 
     def test_linked_groups_require_every_child_and_propagate_failure(self):
         for target, (label, wrapper, children) in self.LINKED_GROUPS.items():
@@ -2243,9 +2260,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 nested = children[1:]
                 trailing = ()
                 if suffix == "references":
-                    # The Trip callbacks join the group, but their headers follow the role edit.
-                    nested = nested[:-len(self.REFERENCES_TRIP_CASES)]
-                    trailing = self.REFERENCES_TRIP_CASES
+                    # The Trip and Arrival callbacks join the group, but their headers follow the role edit.
+                    nested = nested[:-len(self.REFERENCES_TRAILING_CASES)]
+                    trailing = self.REFERENCES_TRAILING_CASES
                 suites = (*suites[:position], *nested, *suites[position:], *trailing)
             expected_headers = [f"{fixture_names.get(suite, suite)}_cases.h" for suite in suites]
             self.assertEqual(headers, expected_headers)

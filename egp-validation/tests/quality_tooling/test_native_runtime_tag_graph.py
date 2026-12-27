@@ -13,7 +13,7 @@ POLICY = WORLD / "runtime_tag_policy.h"
 NEW_RUNTIME_TARGETS = {"runtime": 19, "dedicated": 13, "dedicated_lifecycle": 14}
 CHECKPOINT_TARGETS = {
     "session": 32, "continuity": 26, "transition": 19, "mutations": 19,
-    "observers": 16, "component_switches": 20, "roundtrip": 17, "tags": 11, "references": 35,
+    "observers": 16, "component_switches": 20, "roundtrip": 17, "tags": 11, "references": 36,
 }
 
 LINK_CARRIER_HEADERS = ("cell_link_values.h", "authoring_reference.h")
@@ -27,6 +27,13 @@ TRIP_PROVIDER_HEADERS = (
     "physics_participant.h", "runtime_restore.h", "runtime_timers.h", "standalone.h",
     "step_timeline.h", "structural_batch.h", "tick_schedule.h",
 )
+ARRIVAL_PROVIDER = "character_arrival"
+ARRIVAL_CHILDREN = ("character_arrival", "character_arrival_horizon")
+ARRIVAL_CASE_HEADERS = tuple(f"{name}_cases.h" for name in ARRIVAL_CHILDREN)
+ARRIVAL_SETUP_HEADER = "character_arrival_horizon_setup.h"
+ARRIVAL_FIXTURE_TAIL = (ARRIVAL_CASE_HEADERS[0], ARRIVAL_SETUP_HEADER, ARRIVAL_CASE_HEADERS[1])
+REFERENCES_LATE_PROVIDERS = (*REFERENCE_PROVIDERS, *TRIP_PROVIDERS, ARRIVAL_PROVIDER)
+REFERENCES_PROVIDER_HEADERS = (*TRIP_PROVIDER_HEADERS, f"{ARRIVAL_PROVIDER}.h")
 TRIP_CHILDREN = ("character_trip", "character_trip_rejection", "character_trip_history")
 TRIP_CASE_HEADERS = tuple(f"{name}_cases.h" for name in TRIP_CHILDREN)
 TRIP_FIXTURE_TAIL = ("character_receiver_cases.h", "character_authored_donor.h", *TRIP_CASE_HEADERS)
@@ -34,7 +41,7 @@ TIMED_LEVEL_CHILDREN = ("cell_timer_contrast", "timed_level", "timed_level_rejec
 ROLE_EDIT_HEADERS = ("character_authored_source.h", "character_role_edit_cases.h")
 REFERENCE_LINK_CHILDREN = (
     "cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
-    *TIMED_LEVEL_CHILDREN, *TRIP_CHILDREN,
+    *TIMED_LEVEL_CHILDREN, *TRIP_CHILDREN, *ARRIVAL_CHILDREN,
 )
 LINK_HEADER_BLOCKS = {
     "continuity": LINK_CARRIER_HEADERS,
@@ -60,12 +67,12 @@ LINK_FIXTURE_TAILS = {
         "cell_link_inputs.h", "cell_link_value_cases.h", "cell_link_barrier_cases.h",
         "cell_link_recovery_cases.h", "cell_link_cycle_cases.h",
         *(f"{name}_cases.h" for name in TIMED_LEVEL_CHILDREN),
-        *ROLE_EDIT_HEADERS, *TRIP_FIXTURE_TAIL,
+        *ROLE_EDIT_HEADERS, *TRIP_FIXTURE_TAIL, *ARRIVAL_FIXTURE_TAIL,
     ),
 }
 LINK_COUNTS = {
     "continuity": (0, 30, 38), "component_switches": (2, 29, 36),
-    "transition": (0, 46, 52), "references": (2, 93, 95),
+    "transition": (0, 46, 52), "references": (2, 97, 99),
 }
 
 
@@ -158,7 +165,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         headers.extend(WORLD / name for name in LINK_HEADER_BLOCKS.get(suffix, ()))
         headers.extend(FIXTURES / name for name in LINK_FIXTURE_TAILS.get(suffix, ()))
         if suffix == "references":
-            headers.extend(WORLD / name for name in TRIP_PROVIDER_HEADERS)
+            headers.extend(WORLD / name for name in REFERENCES_PROVIDER_HEADERS)
         if suffix == "session":
             headers.extend(WORLD / name for name in SESSION_PROVIDER_HEADERS)
             headers.extend(FIXTURES / name for name in SESSION_FIXTURE_TAIL)
@@ -202,12 +209,12 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             self.assertEqual(direct, [
                 *(WORLD / f"{stem}.cpp" for stem in ordered_units), FIXTURES / "references.cpp",
             ], "incorrect References source order")
-            tail = [*(WORLD / f"{stem}.cpp" for stem in (*REFERENCE_PROVIDERS, *TRIP_PROVIDERS)),
+            tail = [*(WORLD / f"{stem}.cpp" for stem in REFERENCES_LATE_PROVIDERS),
                     FIXTURES / "references.cpp"]
             self.assertEqual(direct[-len(tail):], tail)
             start = declared.index(WORLD / "document_migration.h") + 1
-            self.assertEqual(declared[start:start + len(TRIP_PROVIDER_HEADERS) + 1], [
-                *(WORLD / name for name in TRIP_PROVIDER_HEADERS), FIXTURES / "authoring_reference_cases.h",
+            self.assertEqual(declared[start:start + len(REFERENCES_PROVIDER_HEADERS) + 1], [
+                *(WORLD / name for name in REFERENCES_PROVIDER_HEADERS), FIXTURES / "authoring_reference_cases.h",
             ])
             self.assertEqual(inherited, [WORLD / "world.cpp", WORLD / "scheduler.cpp"])
             self.assertEqual(closure - set(declared), {WORLD / "world.h", WORLD / "scheduler.h"})
@@ -438,7 +445,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
                 for name in LINK_FIXTURE_TAILS.get(suffix, ())
             )
             provider_block = (
-                *(f'path.join(world, "{stem}.cpp")' for stem in (*REFERENCE_PROVIDERS, *TRIP_PROVIDERS)),
+                *(f'path.join(world, "{stem}.cpp")' for stem in REFERENCES_LATE_PROVIDERS),
                 'path.join(fixtures, "references.cpp")',
             )
             paths = (*header_block[1:], *fixture_block)
@@ -450,11 +457,11 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
                 previous = f'path.join(world, "{CHARACTER_TAIL_BOUNDARIES[suffix]}")'
                 blocks += ((previous, *fixture_block),)
             if suffix == "references":
-                trip_headers = tuple(f'path.join(world, "{name}")' for name in TRIP_PROVIDER_HEADERS)
-                paths += (*provider_block[:-1], *trip_headers)
+                late_headers = tuple(f'path.join(world, "{name}")' for name in REFERENCES_PROVIDER_HEADERS)
+                paths += (*provider_block[:-1], *late_headers)
                 previous = 'path.join(fixtures, "document_migration_cases.h")'
                 blocks += ((previous, *fixture_block), provider_block,
-                           ('path.join(world, "document_migration.h")', *trip_headers,
+                           ('path.join(world, "document_migration.h")', *late_headers,
                             'path.join(fixtures, "authoring_reference_cases.h")'))
             for path in paths:
                 self.assertEqual(body.count(path), 1)
@@ -506,7 +513,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     self.check_inputs(suffix, swapped, count, False)
 
-    def test_references_requires_all_eleven_link_children_in_order(self):
+    def test_references_requires_all_thirteen_link_children_in_order(self):
         driver = world_graph.cpp(FIXTURES / "references.cpp")
         self.assert_reference_link_children(driver)
         entries = [f"::run_{name}_cases," for name in REFERENCE_LINK_CHILDREN]
@@ -522,7 +529,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             with self.subTest(first=first, second=second), self.assertRaises(AssertionError):
                 self.assert_reference_link_children(swapped)
 
-    def test_references_rejects_timed_role_and_trip_headers_missing_from_driver_closure(self):
+    def test_references_rejects_missing_fixture_includes_in_driver_closure(self):
         target = "references"
         manifest = self.target_body(target)
         driver_path = FIXTURES / "references.cpp"
@@ -530,7 +537,10 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         driver = real_cpp(driver_path)
         self.check_inputs(target, manifest, CHECKPOINT_TARGETS[target], True)
         # The history fixture also includes the positive Trip fixture.
-        for name in (*(f"{child}_cases.h" for child in TIMED_LEVEL_CHILDREN), ROLE_EDIT_HEADERS[-1], *TRIP_CASE_HEADERS[1:]):
+        for name in (
+            *(f"{child}_cases.h" for child in TIMED_LEVEL_CHILDREN), ROLE_EDIT_HEADERS[-1],
+            *TRIP_CASE_HEADERS[1:], *ARRIVAL_CASE_HEADERS,
+        ):
             include = f'#include "{name}"'
             self.assertEqual(driver.count(include), 1)
 
@@ -548,8 +558,9 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
 
         def verify(source):
             includes = re.findall(world_graph.CPP_INCLUDE, source, re.M)
-            self.assertEqual(includes[-5:], ["timed_level_rejection_cases.h", ROLE_EDIT_HEADERS[-1], *TRIP_CASE_HEADERS])
-            self.assertTrue(set(includes).isdisjoint((ROLE_EDIT_HEADERS[0], *TRIP_FIXTURE_TAIL[:2])))
+            include_tail = ("timed_level_rejection_cases.h", ROLE_EDIT_HEADERS[-1], *TRIP_CASE_HEADERS, *ARRIVAL_CASE_HEADERS)
+            self.assertEqual(includes[-len(include_tail):], list(include_tail))
+            self.assertTrue(set(includes).isdisjoint((ROLE_EDIT_HEADERS[0], *TRIP_FIXTURE_TAIL[:2], ARRIVAL_SETUP_HEADER)))
             calls = re.findall(r'run_suite\("[^"]+", [:\w]+\)', source)
             self.assertEqual(len(calls), 18)
             self.assertEqual(calls[-2:], [link_call, role_call])
@@ -558,7 +569,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             self.assertRegex(source, r"&& cell_link_authoring_passed && character_role_edit_passed\s*\? EXIT_SUCCESS")
 
         verify(driver)
-        for name in TRIP_CASE_HEADERS:
+        for name in (*TRIP_CASE_HEADERS, *ARRIVAL_CASE_HEADERS):
             include = f'#include "{name}"'
             self.assertEqual(driver.count(include), 1)
             with self.subTest(omitted_include=name), self.assertRaises(AssertionError):

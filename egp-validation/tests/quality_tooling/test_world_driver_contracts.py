@@ -20,10 +20,11 @@ SUITES["editor_input"] = (
 )
 CASE_STEMS = {"export_entry": "scene_export_entry"}
 CHARACTER_TRIP_CHILDREN = ("character_trip", "character_trip_rejection", "character_trip_history")
+REFERENCES_TAIL_CHILDREN = (*CHARACTER_TRIP_CHILDREN, "character_arrival", "character_arrival_horizon")
 LINKED_GROUPS = {
     ("references", "cell_link_authoring"): ("run_link_authoring", (
         "cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
-        "cell_timer_contrast", "timed_level", "timed_level_rejection", *CHARACTER_TRIP_CHILDREN,
+        "cell_timer_contrast", "timed_level", "timed_level_rejection", *REFERENCES_TAIL_CHILDREN,
     )),
     ("transition", "cell_tag_dormant"): ("run_dormant_recovery", (
         "cell_tag_dormant", "cell_resume_continuity",
@@ -47,9 +48,9 @@ def suite_headers(driver):
         if owner == driver:
             position = headers.index(f"{label}_cases.h") + 1 if driver in {"mutations", "references"} else len(headers)
             headers[position:position] = [f"{child}_cases.h" for child in children[1:]
-                                          if child not in CHARACTER_TRIP_CHILDREN]
+                                          if child not in REFERENCES_TAIL_CHILDREN]
     if driver == "references":
-        headers.extend(f"{child}_cases.h" for child in CHARACTER_TRIP_CHILDREN)
+        headers.extend(f"{child}_cases.h" for child in REFERENCES_TAIL_CHILDREN)
     return headers
 SCALAR_COMPONENT_SUITES = (
     "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor",
@@ -1386,11 +1387,13 @@ class WorldDriverContractTests(unittest.TestCase):
                 *((call, "") for call in calls),
                 (calls[0], calls[0] + calls[0]),
                 *((call, replacement) for child, call in zip(children[1:], calls[1:], strict=True)
-                  if driver in {"mutations", "component_switches"} or child in CHARACTER_TRIP_CHILDREN
+                  if driver in {"mutations", "component_switches"} or child in REFERENCES_TAIL_CHILDREN
                   for replacement in (call + call, calls[0])),
                 *((f"{first}\n\t\t{second}", f"{second}\n\t\t{first}")
                   for first, second in zip(calls[:-1], calls[1:], strict=True)),
                 ("if (!run_case())", "if (passed && !run_case())"),
+                *((("if (!run_case()) {\n\t\t\t\tpassed = false;\n\t\t\t}", "run_case();"),)
+                  if driver == "references" else ()),
                 ("if (!run_case()) {\n\t\t\t\tpassed = false;", "if (!run_case()) {\n\t\t\t\tpassed = true;"),
                 ("if (!first_exception)", "if (true)"),
                 ("first_exception = std::current_exception();",
@@ -1402,7 +1405,7 @@ class WorldDriverContractTests(unittest.TestCase):
                     with self.assertRaisesRegex(AssertionError, f"{group} control flow"):
                         self.assert_body(code.replace(before, after, 1), group, expected)
 
-    def test_references_trip_headers_follow_role_and_have_no_separate_dispatch(self):
+    def test_references_trip_and_arrival_headers_follow_role_without_separate_dispatch(self):
         code = graph.source(graph.FIXTURES / "references.cpp")
         self.assert_aggregate("references", code)
         headers = suite_headers("references")
@@ -1417,7 +1420,7 @@ class WorldDriverContractTests(unittest.TestCase):
 
         role_call = 'run_suite("character_role_edit", ::run_character_role_edit_cases);'
         self.assertEqual(code.count(role_call), 1)
-        for child in CHARACTER_TRIP_CHILDREN:
+        for child in REFERENCES_TAIL_CHILDREN:
             with self.subTest(child=child):
                 fixture = graph.cpp(graph.FIXTURES / f"{child}_cases.h")
                 declaration = rf"(?m)^inline bool run_{child}_cases\(\)\s*\{{"
