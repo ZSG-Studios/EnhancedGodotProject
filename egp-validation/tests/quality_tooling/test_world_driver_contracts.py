@@ -76,7 +76,8 @@ TRANSITION_SUITES = (
     "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery",
     "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
     "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal",
-    *SCALAR_COMPONENT_SUITES, *TAGGED_TRANSITION_SUITES, "terrain_transition", "terrain_resume",
+    *SCALAR_COMPONENT_SUITES, *TAGGED_TRANSITION_SUITES, "terrain_transition", "terrain_resume", "cell_move_value",
+    "save_reconstruct", "save_reconstruct_negative", "save_duration",
 )
 SUITES["transition"] = TRANSITION_SUITES
 SESSION_SUITES = (
@@ -824,7 +825,10 @@ class WorldDriverContractTests(unittest.TestCase):
     def test_terrain_results_are_independent_ordered_and_mandatory(self):
         for driver, previous, tail, count in (
             ("runtime", "live_participant", ("terrain_identity", "terrain_checkpoint", "terrain_runtime"), 8),
-            ("transition", "cell_tag_dormant", ("terrain_transition", "terrain_resume"), 23),
+            ("transition", "cell_tag_dormant", (
+                "terrain_transition", "terrain_resume", "cell_move_value",
+                "save_reconstruct", "save_reconstruct_negative", "save_duration",
+            ), 27),
             ("runtime_tags", "restored_hearing_combined", (
                 "terrain_sequence", "terrain_sibling", "terrain_bound_sibling", "terrain_restored",
                 "terrain_shared_sequence",

@@ -98,10 +98,26 @@ class CellSaveProposalTests(unittest.TestCase):
             require_order(body(source, "std::optional<CellMoveTicket> CellMovePublication::stage("),
                           "auto successor = std::make_shared<const Generation>(Generation{ active->identity, active->number + 1,",
                           "active->tail + 1, std::move(moved), active->checkpoint, active->active_cells, active->types, "
-                          "active->move ? active->original_pin : active, request, std::move(prior) }",
+                          "active->move ? active->original_pin : active, request, std::move(prior), active->attempt }",
                           "const CellMoveTicket ticket{ world().epoch(), next };",
                           "pending = std::make_unique<Pending>(Pending{ ticket, active, std::move(successor), std::move(candidate),",
                           "++next; return ticket;")
+            self.assertEqual(body(source, "CellMoveValue::staged("), compact("""
+                if (writer != slot.scope || !slot.current()) { return {}; }
+                CellMoveReceipt prospective{};
+                auto image = slot.live->staged_for_save(ticket, writer, request, prospective);
+                if (!image || image->parent_attempt != slot.selected->attempt || image->outcome() != prospective) {
+                    return {};
+                }
+                return project(slot, image);
+            """))
+            require_order(body(source, "CellMoveValue::selection("),
+                          "const auto &image = slot.selected;",
+                          "if (writer != slot.scope || !image || image->identity != writer || !image->attempt) { return {}; }",
+                          "return CellMoveSelection(writer, image->number, image->tail, image->parent_attempt, image->attempt);")
+            require_order(body(source, "CellMoveValue::project("),
+                          "Data value{ CellMoveSelection(image->identity, image->number, image->tail, "
+                          "image->parent_attempt, image->attempt),")
 
         self.assert_mutations(
             PRODUCER, check,
@@ -110,6 +126,15 @@ class CellSaveProposalTests(unittest.TestCase):
             ("|| request.identity != writer", ""),
             ("!pending->based_on(active) ||", ""),
             ("Pending{ ticket, active,", "Pending{ ticket, active->original_pin,"),
+            ("std::move(prior), active->attempt", "std::move(prior), active->original_pin->attempt"),
+            ("std::move(prior), active->attempt", "std::move(prior), active->number"),
+            ("image->parent_attempt != slot.selected->attempt || ", ""),
+            ("image->parent_attempt != slot.selected->attempt", "image->attempt != slot.selected->attempt"),
+            ("image->parent_attempt != slot.selected->attempt", "image->parent_attempt != slot.selected->parent_attempt"),
+            ("CellMoveSelection(writer, image->number, image->tail, image->parent_attempt, image->attempt)",
+             "CellMoveSelection(writer, image->number, image->tail, image->attempt, image->attempt)"),
+            ("CellMoveSelection(image->identity, image->number, image->tail, image->parent_attempt, image->attempt)",
+             "CellMoveSelection(image->identity, image->number, image->tail, image->parent_attempt, image->number)"),
             ("image.move != request ||", ""),
             ("ticket.epoch != current_world.epoch() ||", ""),
             ("pending->event_count != current_world.events().size() ||", ""),

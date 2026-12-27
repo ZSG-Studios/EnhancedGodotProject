@@ -62,10 +62,12 @@ CHARACTER_TAIL_BOUNDARIES = {
     "mutations": "scene_operations.h",
     "component_switches": "component_state.h",
 }
+TRANSITION_RECONSTRUCTION_RESULTS = ("save_reconstruct", "save_reconstruct_negative", "save_duration")
 LINK_FIXTURE_TAILS = {
     **CHARACTER_FIXTURE_TAILS,
     "transition": ("cell_resume_continuity_cases.h", "cell_link_inputs.h",
-                   "terrain_transition_cases.h", "terrain_resume_cases.h"),
+                   "terrain_transition_cases.h", "terrain_resume_cases.h", "cell_move_value_cases.h",
+                   *(f"{name}_cases.h" for name in TRANSITION_RECONSTRUCTION_RESULTS)),
     "references": (
         "cell_link_inputs.h", "cell_link_value_cases.h", "cell_link_barrier_cases.h",
         "cell_link_recovery_cases.h", "cell_link_cycle_cases.h",
@@ -75,7 +77,7 @@ LINK_FIXTURE_TAILS = {
 }
 LINK_COUNTS = {
     "continuity": (0, 30, 39), "component_switches": (2, 29, 37),
-    "transition": (0, 49, 56), "references": (2, 99, 102),
+    "transition": (0, 54, 61), "references": (2, 99, 102),
 }
 
 
@@ -201,6 +203,8 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         if suffix == "transition":
             self.assertEqual(direct[-3:], [WORLD / "cell_move.cpp", WORLD / "authoring_reference.cpp",
                                            FIXTURES / "transition.cpp"])
+            after_proposal = declared.index(WORLD / "cell_save_proposal.h") + 1
+            self.assertEqual(declared[after_proposal:after_proposal + 1], [WORLD / "cell_move_value.h"])
         self.assertIn(POLICY, closure, "runtime policy must come from the real include tree")
         if suffix in LINK_COUNTS:
             self.assertEqual((len(inherited), len(declared), len(closure)), LINK_COUNTS[suffix])
@@ -468,7 +472,9 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             blocks = (header_block,)
             if suffix == "transition":
                 previous = f'path.join(root, "{(FIXTURES / "cell_tag_empty_cases.h").as_posix()}")'
-                blocks += ((previous, *fixture_block),)
+                value = 'path.join(world, "cell_move_value.h")'
+                paths += (value,)
+                blocks += ((previous, *fixture_block), ('path.join(world, "cell_save_proposal.h")', value))
             if suffix == "component_switches":
                 previous = f'path.join(world, "{CHARACTER_TAIL_BOUNDARIES[suffix]}")'
                 blocks += ((previous, *fixture_block),)
@@ -494,6 +500,23 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
                         self.assertNotEqual(swapped, body)
                         with self.assertRaises(AssertionError):
                             self.check_inputs(suffix, swapped, count, True)
+
+    def test_transition_has_three_independent_reconstruction_results(self):
+        driver = world_graph.cpp(FIXTURES / "transition.cpp")
+        tables = re.findall(r"constexpr Suite suites\[\] = \{(.*?)^\};", driver, re.M | re.S)
+        self.assertEqual(len(tables), 1)
+        rows = [
+            re.fullmatch(r'\s*\{ "([^"]+)", ([\w:]+) \},\s*', line)
+            for line in tables[0].splitlines() if line.strip()
+        ]
+        self.assertTrue(all(rows), "invalid Transition suite row")
+        predecessor = self.rows["transition"][-1].split()[:24]
+        self.assertEqual(len(predecessor), 24)
+        self.assertEqual(predecessor[-1], "cell_move_value")
+        self.assertEqual([row[1] for row in rows], [*predecessor, *TRANSITION_RECONSTRUCTION_RESULTS])
+        self.assertEqual([row[2] for row in rows[-3:]], [
+            f"::run_{name}_cases" for name in TRANSITION_RECONSTRUCTION_RESULTS
+        ])
 
     def assert_reference_link_children(self, source):
         group = re.search(r"(?ms)^bool run_link_authoring\(\) \{(.*?)^\}", source)

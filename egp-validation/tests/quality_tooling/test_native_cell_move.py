@@ -110,7 +110,9 @@ class CellMoveSourceTests(unittest.TestCase):
             require_order(body(source, "struct CellMovePublication::Pending"),
                           "Image parent;", "Image successor;")
             require_order(body(source, "struct CellMovePublication::Generation"),
-                          "Image original_pin;", "std::optional<RetainedMove> prior;")
+                          "Image original_pin;", "std::optional<RetainedMove> prior;",
+                          "std::uint64_t parent_attempt = 0;",
+                          "std::uint64_t attempt = allocate_move_attempt();")
             self.assertEqual(body(source, "bool based_on(const Image &image) const noexcept"), compact(
                 "return parent == image && !parent.owner_before(image) && !image.owner_before(parent);"))
             require_order(body(source, "CellMovePublication::stage("),
@@ -119,7 +121,9 @@ class CellMoveSourceTests(unittest.TestCase):
                           "prior.emplace(Generation::RetainedMove{ *active->move, active->outcome() }); }",
                           "auto successor = std::make_shared<const Generation>(Generation{ active->identity, active->number + 1, "
                           "active->tail + 1, std::move(moved), active->checkpoint, active->active_cells, active->types, "
-                          "active->move ? active->original_pin : active, request, std::move(prior) });")
+                          "active->move ? active->original_pin : active, request, std::move(prior), active->attempt });",
+                          "const CellMoveTicket ticket{ world().epoch(), next };",
+                          "Pending{ ticket, active, std::move(successor), std::move(candidate),")
             self.assertEqual(body(source, "CellMovePublication::publish("), compact(
                 "if (!pending || pending->ticket != ticket) { return {}; } auto staged = std::move(pending); "
                 "if (!destination_ready || current_writer != active->identity || !staged->based_on(active) || "
@@ -135,6 +139,11 @@ class CellMoveSourceTests(unittest.TestCase):
                      ("Image parent;", "const Image &parent;"),
                      ("Image original_pin;", "std::weak_ptr<const Generation> original_pin;"),
                      ("active->move ? active->original_pin : active", "active"),
+                     ("std::move(prior), active->attempt", "std::move(prior)"),
+                     ("std::move(prior), active->attempt", "std::move(prior), active->original_pin->attempt"),
+                     ("std::move(prior), active->attempt", "std::move(prior), active->number"),
+                     ("std::uint64_t attempt = allocate_move_attempt();", "std::uint64_t attempt = parent_attempt;"),
+                     ("Pending{ ticket, active,", "Pending{ ticket, active->original_pin,"),
                      ("*active->move, active->outcome()", "request, active->outcome()"),
                      ("parent == image && !parent.owner_before(image) && !image.owner_before(parent)", "parent == image"),
                      ("if (!pending || pending->ticket != ticket) { return {}; }", "if (!pending) { return {}; }"),

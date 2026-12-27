@@ -594,6 +594,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("root", "egp-validation/tests/native_world/cell_resume_cases.h"),
         ("world", "cell_move_owner.h"),
         ("world", "cell_save_proposal.h"),
+        ("world", "cell_move_value.h"),
         ("root", "egp-validation/tests/native_world/cell_move_owner_cases.h"),
         ("root", "egp-validation/tests/native_world/cell_save_proposal_cases.h"),
         ("root", "egp-validation/tests/native_world/proposal_lifetime_cases.h"),
@@ -612,6 +613,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("root", "egp-validation/tests/native_world/cell_link_inputs.h"),
         ("root", "egp-validation/tests/native_world/terrain_transition_cases.h"),
         ("root", "egp-validation/tests/native_world/terrain_resume_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_move_value_cases.h"),
+        ("root", "egp-validation/tests/native_world/save_reconstruct_cases.h"),
+        ("root", "egp-validation/tests/native_world/save_reconstruct_negative_cases.h"),
+        ("root", "egp-validation/tests/native_world/save_duration_cases.h"),
     )
     RECORD_HEADERS = (
         *(("world", f"{name}.h") for name in (
@@ -754,7 +759,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
              "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
              "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal",
              "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor",
-             "cell_tag_resume", "cell_tag_dormant", "terrain_transition", "terrain_resume"),
+             "cell_tag_resume", "cell_tag_dormant", "terrain_transition", "terrain_resume", "cell_move_value",
+             "save_reconstruct", "save_reconstruct_negative", "save_duration"),
             (),
         ),
         "editor_input": (
@@ -1410,7 +1416,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     def test_terrain_registrations_require_headers_providers_and_ordered_results(self):
         tails = {
             "runtime": ("terrain_identity", "terrain_checkpoint", "terrain_runtime"),
-            "transition": ("terrain_transition", "terrain_resume"),
+            "transition": ("terrain_transition", "terrain_resume", "cell_move_value",
+                           "save_reconstruct", "save_reconstruct_negative", "save_duration"),
             "runtime_tags": ("terrain_sequence", "terrain_sibling", "terrain_bound_sibling", "terrain_restored", "terrain_shared_sequence"),
         }
         for suffix, tail in tails.items():
@@ -1423,6 +1430,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertEqual(re.findall(r'^#include "([^"]+)"$', driver, re.M)[-len(tail):],
                              [f"{name}_cases.h" for name in tail])
             for name, include in zip(tail, includes, strict=True):
+                if suffix == "transition":
+                    self.assertEqual(driver.count(include), 1)
                 header = f"{name}_cases.h" if header_group == "fixtures" else f"{self.FIXTURES}{name}_cases.h"
                 entry = f'path.join({header_group}, "{header}")'
                 self.assertEqual(body.count(entry), 1)
@@ -2458,6 +2467,77 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ):
             with self.subTest(defect=defect), self.assertRaises(AssertionError):
                 self.assert_markers("transition", changed)
+
+    def test_transition_move_value_requires_result_and_unique_headers(self):
+        driver = self.read(self.driver("transition"))
+        self.assert_markers("transition", driver)
+        resume = '{ "terrain_resume", ::run_terrain_resume_cases },'
+        move_value = '{ "cell_move_value", ::run_cell_move_value_cases },'
+        include = '#include "cell_move_value_cases.h"'
+        self.assertEqual(driver.count(resume), 1)
+        self.assertEqual(driver.count(move_value), 1)
+        moved = driver.replace(resume, "RESUME_SUITE", 1).replace(move_value, resume, 1)
+        for defect, changed in (
+            ("omitted result", driver.replace(move_value, "", 1)),
+            ("duplicate result", driver.replace(move_value, f"{move_value}\n{move_value}", 1)),
+            ("reordered result", moved.replace("RESUME_SUITE", move_value, 1)),
+            ("wrong callable", driver.replace(move_value, move_value.replace(
+                "::run_cell_move_value_cases", "::run_terrain_resume_cases"), 1)),
+        ):
+            self.assertNotEqual(driver, changed)
+            with self.subTest(defect=defect), self.assertRaises(AssertionError):
+                self.assert_markers("transition", changed)
+
+        includes = re.findall(r'^#include "([^"]+)"$', driver, re.M)
+        start = includes.index("terrain_resume_cases.h")
+        self.assertEqual(includes[start:start + 2], ["terrain_resume_cases.h", "cell_move_value_cases.h"])
+        self.assertEqual(driver.count(include), 1)
+        body = self.graph_target("transition")
+        self.assert_sources("transition", body)
+        for entry in (
+            'path.join(world, "cell_move_value.h")',
+            f'path.join(root, "{self.FIXTURES}cell_move_value_cases.h")',
+        ):
+            self.assertEqual(body.count(entry), 1)
+            with self.subTest(entry=entry), self.assertRaises(AssertionError):
+                self.assert_sources("transition", body.replace(entry, f"{entry}, {entry}", 1))
+
+    def assert_transition_reconstruction_includes(self, driver):
+        tail = ["cell_move_value_cases.h", "save_reconstruct_cases.h",
+                "save_reconstruct_negative_cases.h", "save_duration_cases.h"]
+        includes = re.findall(r'^#include "([^"]+)"$', driver, re.M)
+        self.assertEqual(includes[-len(tail):], tail)
+        for header in tail:
+            self.assertEqual(includes.count(header), 1)
+
+    def test_transition_reconstruction_requires_each_ordered_include_and_result(self):
+        driver = self.read(self.driver("transition"))
+        body = self.graph_target("transition")
+        self.assert_markers("transition", driver)
+        self.assert_sources("transition", body)
+        self.assert_transition_reconstruction_includes(driver)
+        previous = "cell_move_value"
+        for suite in ("save_reconstruct", "save_reconstruct_negative", "save_duration"):
+            header = f"{suite}_cases.h"
+            include = f'#include "{header}"'
+            declaration = f'path.join(root, "{self.FIXTURES}{header}")'
+            entry = f'{{ "{suite}", ::run_{suite}_cases }},'
+            prior = f'{{ "{previous}", ::run_{previous}_cases }},'
+            for code, anchor, check in (
+                (driver, include, self.assert_transition_reconstruction_includes),
+                (body, declaration, lambda source: self.assert_sources("transition", source)),
+                (driver, entry, lambda source: self.assert_markers("transition", source)),
+            ):
+                self.assertEqual(code.count(anchor), 1)
+                for changed in (code.replace(anchor, "", 1), code.replace(anchor, f"{anchor}\n{anchor}", 1)):
+                    with self.subTest(suite=suite, anchor=anchor), self.assertRaises(AssertionError):
+                        check(changed)
+
+            self.assertEqual(driver.count(prior), 1)
+            moved = driver.replace(prior, "PRIOR_SUITE", 1).replace(entry, prior, 1)
+            with self.subTest(suite=suite, defect="order"), self.assertRaises(AssertionError):
+                self.assert_markers("transition", moved.replace("PRIOR_SUITE", entry, 1))
+            previous = suite
 
     def test_transition_rejects_missing_or_substituted_move_providers(self):
         body = self.graph_target("transition")

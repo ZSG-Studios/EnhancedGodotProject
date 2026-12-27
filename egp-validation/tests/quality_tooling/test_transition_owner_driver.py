@@ -15,7 +15,9 @@ ORIGINAL_SUITES = (
     "cell_tag_resume", "cell_tag_dormant",
 )
 TERRAIN_SUITES = ("terrain_transition", "terrain_resume")
-SUITES = (*ORIGINAL_SUITES, *TERRAIN_SUITES)
+MOVE_VALUE_SUITE = "cell_move_value"
+SAVE_SUITES = ("save_reconstruct", "save_reconstruct_negative", "save_duration")
+SUITES = (*ORIGINAL_SUITES, *TERRAIN_SUITES, MOVE_VALUE_SUITE, *SAVE_SUITES)
 OWNER_ENTRY = '{ "cell_move_owner", ::run_cell_move_owner_cases },'
 RESUME_ENTRY = '{ "cell_resume", ::run_cell_resume_cases },'
 PROPOSAL_ENTRY = '{ "cell_save_proposal", ::run_cell_save_proposal_cases },'
@@ -33,7 +35,7 @@ class TransitionOwnerDriverTests(unittest.TestCase):
     def assert_driver(self, source):
         source = contracts.without_comments(source)
         self.assertNotRegex(source, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
-        includes = (*ORIGINAL_SUITES, "cell_resume_continuity", *TERRAIN_SUITES)
+        includes = (*ORIGINAL_SUITES, "cell_resume_continuity", *TERRAIN_SUITES, MOVE_VALUE_SUITE, *SAVE_SUITES)
         self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M),
                          [f"{suite}_cases.h" for suite in includes])
         table = re.search(r"constexpr Suite suites\[\]\s*=\s*\{(.*?)\};", source, re.S)
@@ -130,6 +132,8 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ("cell_tag_resume", "cell_tag_dormant"),
             ("cell_tag_dormant", "terrain_transition"),
             ("terrain_transition", "terrain_resume"),
+            ("terrain_resume", MOVE_VALUE_SUITE),
+            *zip((MOVE_VALUE_SUITE, *SAVE_SUITES[:-1]), SAVE_SUITES),
         ):
             with self.subTest(suite=suite):
                 before, current = entry(previous, previous), entry(suite, suite)
@@ -158,6 +162,46 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             edits.append((entry, entry.replace(suite_pointer(suite), suite_pointer(wrong))))
         self.reject_edits(self.driver, self.assert_driver, edits)
 
+    def test_move_value_cannot_hide_inside_a_shortened_terrain_tail(self):
+        header = '#include "cell_move_value_cases.h"'
+        terrain_header = '#include "terrain_resume_cases.h"'
+        value = '{ "cell_move_value", ::run_cell_move_value_cases },'
+        terrain = '{ "terrain_resume", ::run_terrain_resume_cases },'
+        self.assert_driver(self.driver)
+        shortened = self.driver.replace(header + "\n", "", 1).replace("\t" + value + "\n", "", 1)
+        self.assertNotEqual(shortened, self.driver)
+        with self.assertRaises(AssertionError):
+            self.assert_driver(shortened)
+        self.reject_edits(self.driver, self.assert_driver, (
+            (header, f"// {header}"),
+            (header, f"{header}\n{header}"),
+            (f"{terrain_header}\n{header}", f"{header}\n{terrain_header}"),
+            (value, value.replace("::run_cell_move_value_cases", "::run_terrain_resume_cases")),
+            (terrain, terrain.replace("::run_terrain_resume_cases", "::run_cell_move_value_cases")),
+            ("bool passed = false;", "if (suite.run == ::run_cell_move_value_cases) { break; } bool passed = false;"),
+            ("all_passed = all_passed && passed;", "if (!passed) { return 1; }"),
+        ))
+
+    def test_save_suffix_is_required_without_gating_later_attempts(self):
+        self.assert_driver(self.driver)
+        shortened = self.driver
+        for suite in SAVE_SUITES:
+            header = f'#include "{suite}_cases.h"'
+            entry = f'{{ "{suite}", {suite_pointer(suite)} }},'
+            shortened = shortened.replace(header + "\n", "", 1).replace("\t" + entry + "\n", "", 1)
+            self.reject_edits(self.driver, self.assert_driver, (
+                (header, f"{header}\n{header}"),
+                (entry, entry.replace(suite_pointer(suite), suite_pointer(MOVE_VALUE_SUITE))),
+            ))
+        with self.assertRaises(AssertionError):
+            self.assert_driver(shortened)
+        caught = 'result = "FAIL (unexpected exception)";'
+        self.reject_edits(self.driver, self.assert_driver, (
+            (caught, "throw;"),
+            (caught, "return 1;"),
+            ("all_passed = all_passed && passed;", "if (!passed) { break; }"),
+        ))
+
     def test_every_suite_runs_after_failure_and_can_fail_the_driver(self):
         for suite in SUITES:
             wrapper = suite_pointer(suite)
@@ -181,7 +225,7 @@ class TransitionOwnerDriverTests(unittest.TestCase):
         caught = 'result = "FAIL (unexpected exception)";'
         for suite in (
             "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor",
-            "cell_tag_resume", "cell_tag_dormant", *TERRAIN_SUITES,
+            "cell_tag_resume", "cell_tag_dormant", *TERRAIN_SUITES, MOVE_VALUE_SUITE, *SAVE_SUITES,
         ):
             with self.subTest(suite=suite):
                 wrapper = suite_pointer(suite)
@@ -221,6 +265,7 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ("cell_component_refusal", "run"),
             ("cell_component_policy", "run"),
             ("terrain_transition", "exercise"),
+            (MOVE_VALUE_SUITE, "run"),
         ):
             with self.subTest(suite=suite):
                 source = graph.cpp(graph.FIXTURES / f"{suite}_cases.h")

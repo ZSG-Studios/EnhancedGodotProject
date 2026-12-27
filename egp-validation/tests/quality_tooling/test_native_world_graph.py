@@ -136,7 +136,8 @@ ACTIVE = (
      "level_handoff clock_handoff shutdown reservation restored_transfer cell_recovery cell_move cell_resume "
      "cell_move_owner cell_save_proposal proposal_lifetime cell_move_successor successor_proposal "
      "cell_pose cell_pose_refusal cell_component cell_component_refusal cell_component_policy cell_component_survivor "
-     "cell_tag_resume cell_tag_dormant terrain_transition terrain_resume"),
+     "cell_tag_resume cell_tag_dormant terrain_transition terrain_resume cell_move_value "
+     "save_reconstruct save_reconstruct_negative save_duration"),
 )
 LATER = (
     ("session_pump", "session_pump_main",
@@ -274,7 +275,7 @@ EXTRA_HEADERS = {
     "transition": (WORLD / "cell_resume.h", FIXTURES / "restored_transfer_cases.h",
                    FIXTURES / "cell_cases.h", FIXTURES / "cell_recovery_cases.h",
                    FIXTURES / "cell_move_cases.h", FIXTURES / "cell_resume_cases.h",
-                   WORLD / "cell_move_owner.h", WORLD / "cell_save_proposal.h",
+                   WORLD / "cell_move_owner.h", WORLD / "cell_save_proposal.h", WORLD / "cell_move_value.h",
                    FIXTURES / "cell_move_owner_cases.h", FIXTURES / "cell_save_proposal_cases.h",
                    FIXTURES / "proposal_lifetime_cases.h", FIXTURES / "cell_move_successor_cases.h",
                    FIXTURES / "successor_proposal_cases.h", FIXTURES / "cell_pose_cases.h",
@@ -283,7 +284,9 @@ EXTRA_HEADERS = {
                    FIXTURES / "cell_component_survivor_cases.h", FIXTURES / "cell_tag_resume_cases.h",
                    FIXTURES / "cell_tag_dormant_cases.h", FIXTURES / "cell_tag_empty_cases.h",
                    FIXTURES / "cell_resume_continuity_cases.h", FIXTURES / "cell_link_inputs.h",
-                   FIXTURES / "terrain_transition_cases.h", FIXTURES / "terrain_resume_cases.h"),
+                   FIXTURES / "terrain_transition_cases.h", FIXTURES / "terrain_resume_cases.h",
+                   FIXTURES / "cell_move_value_cases.h", FIXTURES / "save_reconstruct_cases.h",
+                   FIXTURES / "save_reconstruct_negative_cases.h", FIXTURES / "save_duration_cases.h"),
     "dedicated": (WORLD / "cooked_scene.h", WORLD / "document_history.h"),
     "component_features": (WORLD / "documents.h",),
     "mutations": CHARACTER_MANIFEST_TAILS["mutations"][1:],
@@ -840,7 +843,10 @@ class NativeWorldGraphTests(unittest.TestCase):
         if suffix == "runtime":
             self.assertEqual(declared_files[-4:], list(EXTRA_HEADERS[suffix]), "incorrect Runtime fixture header order")
         if suffix == "transition":
-            self.assertEqual(declared_files[-13:], list(EXTRA_HEADERS[suffix][-13:]),
+            after_proposal = declared_files.index(WORLD / "cell_save_proposal.h") + 1
+            self.assertEqual(declared_files[after_proposal:after_proposal + 1], [WORLD / "cell_move_value.h"],
+                             "incorrect Transition move value header order")
+            self.assertEqual(declared_files[-17:], list(EXTRA_HEADERS[suffix][-17:]),
                              "incorrect Transition tail header order")
         if suffix in {"editor_input", "scene_roles", "session"}:
             includes = re.findall(r"(?m)^\s*add_includedirs\((.*)\)\s*$", body)
@@ -1128,7 +1134,7 @@ class NativeWorldGraphTests(unittest.TestCase):
     def test_transition_rejects_duplicate_or_reordered_tail_headers(self):
         row = next(row for row in ACTIVE if row[0] == "transition")
         body = self.targets("transition", ["egp-world-transition"])["egp-world-transition"]
-        entries = [f'path.join(root, "{path.as_posix()}")' for path in EXTRA_HEADERS["transition"][-13:]]
+        entries = [f'path.join(root, "{path.as_posix()}")' for path in EXTRA_HEADERS["transition"][-17:]]
         for entry in entries:
             self.assertEqual(body.count(entry), 1)
             with self.subTest(header=entry), self.assertRaisesRegex(AssertionError, "add_headerfiles"):
@@ -1246,6 +1252,10 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("transition", "cell_link_inputs.h"),
             ("transition", "terrain_transition_cases.h"),
             ("transition", "terrain_resume_cases.h"),
+            ("transition", "cell_move_value_cases.h"),
+            ("transition", "save_reconstruct_cases.h"),
+            ("transition", "save_reconstruct_negative_cases.h"),
+            ("transition", "save_duration_cases.h"),
             ("runtime", "terrain_identity_cases.h"),
             ("runtime", "terrain_checkpoint_cases.h"),
             ("runtime", "terrain_runtime_cases.h"),

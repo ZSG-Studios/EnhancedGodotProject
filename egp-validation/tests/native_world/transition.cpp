@@ -22,6 +22,10 @@
 #include "cell_resume_continuity_cases.h"
 #include "terrain_transition_cases.h"
 #include "terrain_resume_cases.h"
+#include "cell_move_value_cases.h"
+#include "save_reconstruct_cases.h"
+#include "save_reconstruct_negative_cases.h"
+#include "save_duration_cases.h"
 
 #include <exception>
 #include <iostream>
@@ -81,6 +85,10 @@ constexpr Suite suites[] = {
 	{ "cell_tag_dormant", run_dormant_recovery },
 	{ "terrain_transition", ::run_terrain_transition_cases },
 	{ "terrain_resume", ::run_terrain_resume_cases },
+	{ "cell_move_value", ::run_cell_move_value_cases },
+	{ "save_reconstruct", ::run_save_reconstruct_cases },
+	{ "save_reconstruct_negative", ::run_save_reconstruct_negative_cases },
+	{ "save_duration", ::run_save_duration_cases },
 };
 
 } // namespace

@@ -63,6 +63,7 @@ target("egp-world-transition")
         path.join(root, "egp-validation/tests/native_world/cell_resume_cases.h"),
         path.join(world, "cell_move_owner.h"),
         path.join(world, "cell_save_proposal.h"),
+        path.join(world, "cell_move_value.h"),
         path.join(root, "egp-validation/tests/native_world/cell_move_owner_cases.h"),
         path.join(root, "egp-validation/tests/native_world/cell_save_proposal_cases.h"),
         path.join(root, "egp-validation/tests/native_world/proposal_lifetime_cases.h"),
@@ -80,7 +81,11 @@ target("egp-world-transition")
         path.join(root, "egp-validation/tests/native_world/cell_resume_continuity_cases.h"),
         path.join(root, "egp-validation/tests/native_world/cell_link_inputs.h"),
         path.join(root, "egp-validation/tests/native_world/terrain_transition_cases.h"),
-        path.join(root, "egp-validation/tests/native_world/terrain_resume_cases.h"))
+        path.join(root, "egp-validation/tests/native_world/terrain_resume_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/cell_move_value_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/save_reconstruct_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/save_reconstruct_negative_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/save_duration_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")
