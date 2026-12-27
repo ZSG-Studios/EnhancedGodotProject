@@ -12,6 +12,21 @@ set_objectdir("$(builddir)/$(plat)/$(arch)/$(mode)/.objs/$(target)")
 set_dependir("$(builddir)/$(plat)/$(arch)/$(mode)/.deps/$(target)")
 set_targetdir("$(builddir)/$(plat)/$(arch)/$(mode)/bin")
 
+-- Explicit isolated scalar value fixture; no default product registration.
+local scalar_choice_only = os.getenv("EGP_NATIVE_SCALAR_CHOICE_ONLY")
+if scalar_choice_only ~= nil then
+    if scalar_choice_only ~= "1" then
+        raise("EGP_NATIVE_SCALAR_CHOICE_ONLY must be 1 when set")
+    end
+    if os.getenv("EGP_NATIVE_JOLT_SMOKE_ONLY") == "1"
+        or os.getenv("EGP_NATIVE_PROFILES_ONLY") == "1"
+        or os.getenv("EGP_NATIVE_WORLD_ONLY") == "1" then
+        raise("Select one isolated graph")
+    end
+    includes("egp-tools/xmake/native_guest_scalar_choice.lua")
+    return
+end
+
 if os.getenv("EGP_NATIVE_JOLT_SMOKE_ONLY") == "1" then
     includes("egp-tools/xmake/native_jolt_smoke.lua")
     return

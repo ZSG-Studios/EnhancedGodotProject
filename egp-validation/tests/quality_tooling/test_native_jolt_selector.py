@@ -19,6 +19,39 @@ end'''
 START = 'set_targetdir("$(builddir)/$(plat)/$(arch)/$(mode)/bin")'
 END = 'add_rules("egp.pathmap")'
 
+CHOICE = "EGP_NATIVE_SCALAR_CHOICE_ONLY"
+CHOICE_FRAGMENT = "egp-tools/xmake/native_guest_scalar_choice.lua"
+CHOICE_BRANCH = '''local scalar_choice_only = os.getenv("EGP_NATIVE_SCALAR_CHOICE_ONLY")
+if scalar_choice_only ~= nil then
+    if scalar_choice_only ~= "1" then
+        raise("EGP_NATIVE_SCALAR_CHOICE_ONLY must be 1 when set")
+    end
+    if os.getenv("EGP_NATIVE_JOLT_SMOKE_ONLY") == "1"
+        or os.getenv("EGP_NATIVE_PROFILES_ONLY") == "1"
+        or os.getenv("EGP_NATIVE_WORLD_ONLY") == "1" then
+        raise("Select one isolated graph")
+    end
+    includes("egp-tools/xmake/native_guest_scalar_choice.lua")
+    return
+end'''
+
+
+def strip_optional_scalar_choice_prefix(body: str) -> tuple[str, str]:
+    """Return (exact_prefix_or_empty, stripped_tail), else raise ValueError.
+
+    Input is the selector window after START and before END. Only Lua line
+    comments and surrounding whitespace may vary. No Lua graph is evaluated.
+    Reject choice tokens anywhere except one exact first prefix. Callers must
+    continue validating ALL remaining prior routes, not discard the tail.
+    """
+    body = re.sub(r"--[^\n]*", "", body).strip()
+    prefix = CHOICE_BRANCH if body.startswith(CHOICE_BRANCH) else ""
+    tail = body[len(prefix):].strip()
+    for token in (CHOICE, "scalar_choice_only", "native_guest_scalar_choice", "egp-guest-scalar-choice"):
+        if token in tail:
+            raise ValueError("unexpected or malformed optional choice prefix")
+    return prefix, tail
+
 WORLD_SUFFIXES = (
     "extended", "systems", "runtime", "session", "dedicated", "authoring", "continuity",
     "transition", "editor_input", "mutations", "observers", "component_features", "component_switches",
@@ -42,15 +75,26 @@ def routes(root):
     before, body = root.split(START)
     body, after = body.split(END)
     body = body.strip()
+    prefix, body = strip_optional_scalar_choice_prefix(body)
+    for token in (CHOICE, "scalar_choice_only", "native_guest_scalar_choice"):
+        if token in before + after:
+            raise ValueError("choice selector outside routing window")
     legacy = body.removeprefix(BRANCH).strip()
     for token in (JOLT, HEAVY, "native_jolt_smoke", "egp-jolt-smoke"):
         if token in before + legacy + after:
             raise ValueError("unexpected smoke selector outside its exclusive branch")
-    return legacy, BRANCH + "\n" + legacy
+    return prefix + "\n" + legacy, prefix + "\n" + BRANCH + "\n" + legacy
 
 
 def select(body, fragment, env):
     """Interpret only the literal routing statements up to the product boundary."""
+    prefix, body = strip_optional_scalar_choice_prefix(body)
+    if prefix and env.get(CHOICE) is not None:
+        if env[CHOICE] != "1":
+            return ("invalid_choice",)
+        if any(env.get(key) == "1" for key in (JOLT, WORLD, PROFILES)):
+            return ("conflict",)
+        return (CHOICE_FRAGMENT,)
     active = [True]
     includes = []
     for line in map(str.strip, body.splitlines()):
@@ -102,6 +146,50 @@ class NativeJoltSelectorTests(unittest.TestCase):
         )
         self.assertEqual(declarations, WORLD_TARGETS, "ordinary World target order")
         self.assertEqual(len(declarations), 27)
+
+    def test_actual_old_branch_bytes_and_optional_prefix(self):
+        prefix, tail = strip_optional_scalar_choice_prefix(self.root.split(START)[1].split(END)[0])
+        self.assertEqual(prefix, CHOICE_BRANCH)
+        self.assertTrue(tail.startswith(BRANCH))
+        self.assertEqual(tail.count(BRANCH), 1)
+        self.assertEqual(strip_optional_scalar_choice_prefix(tail), ("", tail))
+        legacy, proposed = routes(self.root.replace(CHOICE_BRANCH, ""))
+        self.assertEqual(select(proposed, self.fragment, {WORLD: "1"}), WORLD_INCLUDES)
+        self.assertNotIn(CHOICE, legacy + proposed)
+
+    def test_choice_literal_absent_invalid_and_all_conflicts(self):
+        self.assertEqual(select(self.proposed, self.fragment, {CHOICE: "1"}), (CHOICE_FRAGMENT,))
+        for value in ("", "0", "true", "01", " 1", "1 "):
+            with self.subTest(value=value):
+                self.assertEqual(select(self.proposed, self.fragment, {CHOICE: value}), ("invalid_choice",))
+        for bits in product("01", repeat=3):
+            env = dict(zip((JOLT, WORLD, PROFILES), bits))
+            absent = select(self.proposed, self.fragment, env)
+            self.assertEqual(select(self.proposed, self.fragment, {**env, CHOICE: None}), absent)
+            expected = ("conflict",) if "1" in bits else (CHOICE_FRAGMENT,)
+            self.assertEqual(select(self.proposed, self.fragment, {**env, CHOICE: "1"}), expected)
+
+    def test_reject_malformed_extra_duplicate_choice_prefix(self):
+        _, tail = strip_optional_scalar_choice_prefix(self.proposed)
+        mutations = (
+            CHOICE_BRANCH * 2,
+            CHOICE_BRANCH.replace('return', ''),
+            CHOICE_BRANCH.replace('~= nil', '== nil'),
+            CHOICE_BRANCH.replace('~= "1"', '== "1"'),
+            CHOICE_BRANCH.replace('or os.getenv("' + WORLD + '") == "1"', ''),
+            CHOICE_BRANCH.replace('or os.getenv("' + PROFILES + '") == "1"', ''),
+            CHOICE_BRANCH.replace('return', 'includes("other.lua")\n    return'),
+            CHOICE_BRANCH.replace('raise("Select one isolated graph")', ''),
+            CHOICE_BRANCH.replace(CHOICE_FRAGMENT, 'other.lua'),
+        )
+        for prefix in mutations:
+            with self.subTest(prefix=prefix), self.assertRaises(ValueError):
+                strip_optional_scalar_choice_prefix(prefix + '\n' + tail)
+        for bad in ('includes("other.lua")\n' + CHOICE_BRANCH + '\n' + tail,
+                    tail + '\n' + CHOICE_BRANCH,
+                    CHOICE_BRANCH + '\n' + tail + '\nincludes("' + CHOICE_FRAGMENT + '")'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                strip_optional_scalar_choice_prefix(bad)
 
     def test_all_eight_routes(self):
         profiles = ("egp-tools/xmake/native_profiles.lua", "egp-tools/xmake/native_product_plan.lua")

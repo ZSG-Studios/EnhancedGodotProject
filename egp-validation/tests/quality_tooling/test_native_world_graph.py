@@ -5,7 +5,7 @@ import re
 import unittest
 from unittest.mock import patch
 
-from test_native_jolt_selector import BRANCH, START, routes
+from test_native_jolt_selector import BRANCH, START, routes, strip_optional_scalar_choice_prefix
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -374,7 +374,7 @@ class NativeWorldGraphTests(unittest.TestCase):
         self.assertLess(route.end(), product)
         routes(root)
         before_targetdir, after_targetdir = root[:route.start()].split(START, 1)
-        leading = after_targetdir.lstrip()
+        _, leading = strip_optional_scalar_choice_prefix(after_targetdir)
         self.assertTrue(leading.startswith(BRANCH), "expected the exclusive leading Jolt selector")
         before_world = before_targetdir + START + "\n" + leading.removeprefix(BRANCH)
         profile_route = (
