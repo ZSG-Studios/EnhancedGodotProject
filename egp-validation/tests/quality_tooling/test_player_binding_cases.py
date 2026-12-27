@@ -241,7 +241,10 @@ class PlayerBindingCaseTests(unittest.TestCase):
         )
         trip_children = ("character_trip", "character_trip_rejection", "character_trip_history")
         trip_includes = tuple(f'#include "{name}_cases.h"' for name in trip_children)
-        arrival_children = ("character_arrival", "character_arrival_horizon")
+        arrival_children = (
+            "character_arrival", "character_arrival_horizon",
+            "character_arrival_marker", "character_arrival_marker_refusal",
+        )
         arrival_includes = tuple(f'#include "{name}_cases.h"' for name in arrival_children)
         suites = (
             "authoring_reference", "authoring_selection", "authoring_availability", "prefab_reselection",
@@ -293,6 +296,8 @@ class PlayerBindingCaseTests(unittest.TestCase):
                     ::run_character_trip_history_cases,
                     ::run_character_arrival_cases,
                     ::run_character_arrival_horizon_cases,
+                    ::run_character_arrival_marker_cases,
+                    ::run_character_arrival_marker_refusal_cases,
                 };
                 for (auto run_case : cases) {
                     try {
@@ -342,8 +347,20 @@ class PlayerBindingCaseTests(unittest.TestCase):
             *((header, "") for header in arrival_includes),
             *((f"::run_{name}_cases,", "") for name in arrival_children),
             ("::run_character_arrival_horizon_cases,", "::run_character_arrival_cases,"),
-            ("::run_character_arrival_cases, ::run_character_arrival_horizon_cases,",
-             "::run_character_arrival_horizon_cases, ::run_character_arrival_cases,"),
-            ("if (!run_case()) { passed = false; }",
-             "if (!run_case() && run_case != ::run_character_arrival_horizon_cases) { passed = false; }"),
+            *(
+                (f"::run_{first}_cases, ::run_{second}_cases,", f"::run_{second}_cases, ::run_{first}_cases,")
+                for first, second in zip(arrival_children, arrival_children[1:])
+            ),
+            *(
+                (f"::run_{name}_cases,", f"::run_{name}_cases, ::run_{name}_cases,")
+                for name in arrival_children[2:]
+            ),
+            *(
+                ("if (!run_case()) { passed = false; }",
+                 f"if (!run_case() && run_case != ::run_{name}_cases) {{ passed = false; }}")
+                for name in arrival_children[1:]
+            ),
+            ("if (!first_exception) { first_exception = std::current_exception(); }",
+             "if (run_case == ::run_character_arrival_marker_refusal_cases) { return passed; } "
+             "if (!first_exception) { first_exception = std::current_exception(); }"),
         )

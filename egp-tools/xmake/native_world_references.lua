@@ -146,7 +146,9 @@ target("egp-world-references")
         path.join(fixtures, "character_trip_history_cases.h"),
         path.join(fixtures, "character_arrival_cases.h"),
         path.join(fixtures, "character_arrival_horizon_setup.h"),
-        path.join(fixtures, "character_arrival_horizon_cases.h"))
+        path.join(fixtures, "character_arrival_horizon_cases.h"),
+        path.join(fixtures, "character_arrival_marker_cases.h"),
+        path.join(fixtures, "character_arrival_marker_refusal_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

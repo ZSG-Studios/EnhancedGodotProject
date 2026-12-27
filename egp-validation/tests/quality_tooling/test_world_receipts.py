@@ -506,6 +506,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     REFERENCES_TRAILING_CASES = (
         "character_trip", "character_trip_rejection", "character_trip_history",
         "character_arrival", "character_arrival_horizon",
+        "character_arrival_marker", "character_arrival_marker_refusal",
     )
     LINKED_GROUPS = {
         "mutations": ("timer", "run_timer_group", ("timer", "character_timer")),
@@ -704,6 +705,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             "character_authored_donor", "character_trip_cases", "character_trip_rejection_cases",
             "character_trip_history_cases", "character_arrival_cases",
             "character_arrival_horizon_setup", "character_arrival_horizon_cases",
+            "character_arrival_marker_cases", "character_arrival_marker_refusal_cases",
         )),
     )
     CONTRACTS = {
@@ -1919,16 +1921,29 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             with self.subTest(changed=old), self.assertRaises(AssertionError):
                 self.assert_markers("references", driver.replace(old, replacement, 1))
 
-    def test_references_rejects_trip_group_with_unchanged_outer_results(self):
+    def test_references_rejects_stale_arrival_groups_with_unchanged_outer_results(self):
         driver = self.read(self.driver("references"))
-        self.assert_markers("references", driver)
-        trip_only = driver
-        for name in ("character_arrival", "character_arrival_horizon"):
-            callback = f"::run_{name}_cases,"
-            self.assertEqual(trip_only.count(callback), 1)
-            trip_only = trip_only.replace(callback, "", 1)
-        with self.assertRaises(AssertionError):
-            self.assert_markers("references", trip_only)
+        markers = self.assert_markers("references", driver)
+        self.assertEqual(len(markers), 18)
+        self.assertEqual(markers[-2:], [
+            "native_world_references: cell_link_authoring: PASS",
+            "native_world_references: character_role_edit: PASS",
+        ])
+        outcomes = r'run_suite\("([^"]+)",'
+        callbacks = r"::run_([a-z_]+)_cases,"
+        self.assertEqual(len(re.findall(callbacks, driver)), 15)
+        arrival = self.REFERENCES_TRAILING_CASES[-4:]
+        for count, omitted in ((14, arrival[-2:-1]), (14, arrival[-1:]),
+                               (13, arrival[-2:]), (11, arrival)):
+            stale = driver
+            for name in omitted:
+                callback = f"::run_{name}_cases,"
+                self.assertEqual(stale.count(callback), 1)
+                stale = stale.replace(callback, "", 1)
+            self.assertEqual(re.findall(outcomes, stale), re.findall(outcomes, driver))
+            self.assertEqual(len(re.findall(callbacks, stale)), count)
+            with self.subTest(nested=count, omitted=omitted), self.assertRaises(AssertionError):
+                self.assert_markers("references", stale)
 
     def test_linked_groups_require_every_child_and_propagate_failure(self):
         for target, (label, wrapper, children) in self.LINKED_GROUPS.items():

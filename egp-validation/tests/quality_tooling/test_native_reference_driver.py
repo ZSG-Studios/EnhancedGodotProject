@@ -36,7 +36,8 @@ LINK_PREFIX = (
 )
 TRIP_BRANCHES = ("character_trip", "character_trip_rejection", "character_trip_history")
 ARRIVAL_BRANCHES = ("character_arrival", "character_arrival_horizon")
-LINK_BRANCHES = (*LINK_PREFIX, *TRIP_BRANCHES, *ARRIVAL_BRANCHES)
+MARKER_BRANCHES = ("character_arrival_marker", "character_arrival_marker_refusal")
+LINK_BRANCHES = (*LINK_PREFIX, *TRIP_BRANCHES, *ARRIVAL_BRANCHES, *MARKER_BRANCHES)
 
 
 def callback(suite):
@@ -54,7 +55,7 @@ class NativeReferenceDriverTests(unittest.TestCase):
         ]
         self.assertEqual(
             re.findall(graph.CPP_INCLUDE, source, re.M),
-            [f"{fixture}_cases.h" for fixture in (*outer_headers, *TRIP_BRANCHES, *ARRIVAL_BRANCHES)],
+            [f"{fixture}_cases.h" for fixture in (*outer_headers, *TRIP_BRANCHES, *ARRIVAL_BRANCHES, *MARKER_BRANCHES)],
         )
         self.assertEqual(
             re.findall(r"::run_(\w+)_cases\b", source),
@@ -318,7 +319,17 @@ class NativeReferenceDriverTests(unittest.TestCase):
         for first, second in zip(LINK_BRANCHES, LINK_BRANCHES[1:]):
             a, b = (f"::run_{name}_cases," for name in (first, second))
             edits.append((f"{a}\n\t\t{b}", f"{b}\n\t\t{a}"))
+        marker_headers = [f'#include "{name}_cases.h"' for name in MARKER_BRANCHES]
+        for header in marker_headers:
+            edits.append((header, f"{header}\n{header}"))
+        marker_boundary = [f'#include "{ARRIVAL_BRANCHES[-1]}_cases.h"', *marker_headers]
+        for first, second in zip(marker_boundary, marker_boundary[1:]):
+            edits.append((f"{first}\n{second}", f"{second}\n{first}"))
         edits.extend((
+            ("for (auto run_case : cases) {",
+             "for (auto run_case : cases) {\n"
+             "\t\tif (run_case == ::run_character_arrival_marker_refusal_cases && first_exception) {\n"
+             "\t\t\tstd::rethrow_exception(first_exception);\n\t\t}"),
             ("if (!run_case())", "if (passed && !run_case())"),
             ("passed = false;", "passed = true;"),
             ("first_exception = std::current_exception();", "return false;"),

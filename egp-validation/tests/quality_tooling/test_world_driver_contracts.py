@@ -28,7 +28,7 @@ EDITOR_COOK_CALLS = (
 )
 CASE_STEMS = {"export_entry": "scene_export_entry"}
 CHARACTER_TRIP_CHILDREN = ("character_trip", "character_trip_rejection", "character_trip_history")
-REFERENCES_TAIL_CHILDREN = (*CHARACTER_TRIP_CHILDREN, "character_arrival", "character_arrival_horizon")
+REFERENCES_TAIL_CHILDREN = (*CHARACTER_TRIP_CHILDREN, "character_arrival", "character_arrival_horizon", "character_arrival_marker", "character_arrival_marker_refusal")
 LINKED_GROUPS = {
     ("references", "cell_link_authoring"): ("run_link_authoring", (
         "cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",

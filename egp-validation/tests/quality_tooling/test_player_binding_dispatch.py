@@ -19,7 +19,10 @@ LINK_BRANCHES = ("cell_link_authoring", "cell_link_value", "cell_link_barrier", 
 TIMED_LEVEL_BRANCHES = ("cell_timer_contrast", "timed_level", "timed_level_rejection")
 AUTHORING_BRANCHES = (*LINK_BRANCHES, *TIMED_LEVEL_BRANCHES)
 TRIP_BRANCHES = ("character_trip", "character_trip_rejection", "character_trip_history")
-ARRIVAL_BRANCHES = ("character_arrival", "character_arrival_horizon")
+ARRIVAL_BRANCHES = (
+    "character_arrival", "character_arrival_horizon",
+    "character_arrival_marker", "character_arrival_marker_refusal",
+)
 TRIP_UNITS = (
     "lifecycle", "system_graph", "world_runtime", "standalone", "runtime_restore", "runtime_timers",
     "structural_batch", "character_receiver", "character_publication",
@@ -31,7 +34,8 @@ TRIP_HEADERS = (
 TRIP_FIXTURES = ("character_receiver_cases.h", "character_authored_donor.h",
                  *(f"{name}_cases.h" for name in TRIP_BRANCHES))
 ARRIVAL_FIXTURES = ("character_arrival_cases.h", "character_arrival_horizon_setup.h",
-                    "character_arrival_horizon_cases.h")
+                    "character_arrival_horizon_cases.h", "character_arrival_marker_cases.h",
+                    "character_arrival_marker_refusal_cases.h")
 DRIVER = graph.FIXTURES / "references.cpp"
 FIXTURE = graph.FIXTURES / "player_binding_cases.h"
 MANIFEST = "egp-tools/xmake/native_world_references.lua"
@@ -123,8 +127,8 @@ class PlayerBindingDispatchTest(unittest.TestCase):
             *(("world", f"{name}.cpp") for name in TRIP_UNITS),
             ("world", "character_arrival.cpp"), ("fixtures", "references.cpp"),
         ])
-        self.assertEqual(len(declarations), 97)
-        self.assertEqual(len(set(declarations)), 97)
+        self.assertEqual(len(declarations), 99)
+        self.assertEqual(len(set(declarations)), 99)
         new_headers = [("world", f"{name}.h") for name in (*TRIP_HEADERS, "character_arrival")]
         start = declarations.index(("world", "document_migration.h")) + 1
         self.assertEqual(declarations[start:start + len(new_headers)], new_headers)
@@ -170,7 +174,7 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         sources = [graph.LUA_ROOTS[alias] / name for alias, name in files]
         headers = {graph.LUA_ROOTS[alias] / name for alias, name in declarations}
         reachable = checker.headers([*sources, *archive])
-        self.assertEqual(len(reachable), 99)
+        self.assertEqual(len(reachable), 101)
         self.assertEqual(reachable, headers | {unit.with_suffix(".h") for unit in archive})
 
     def test_rejects_omitted_or_misbound_dispatch_and_bad_exit(self):
@@ -308,6 +312,15 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         self.assertEqual(manifest.count(ordered), 1)
         with self.assertRaises(AssertionError):
             self.assert_manifest(manifest.replace(ordered, f"{role},\n        {source}", 1))
+
+    def test_marker_manifest_suffix_rejects_reordered_and_duplicate_declarations(self):
+        manifest = graph.source(MANIFEST)
+        marker, refusal = (f'path.join(fixtures, "{name}")' for name in ARRIVAL_FIXTURES[-2:])
+        ordered = f"{marker},\n        {refusal}"
+        self.assertEqual(manifest.count(ordered), 1)
+        for mutated in (f"{refusal},\n        {marker}", f"{marker},\n        {refusal},\n        {refusal}"):
+            with self.subTest(suffix=mutated), self.assertRaises(AssertionError):
+                self.assert_manifest(manifest.replace(ordered, mutated, 1))
 
 
 if __name__ == "__main__":

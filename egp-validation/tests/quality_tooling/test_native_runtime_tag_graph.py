@@ -28,10 +28,12 @@ TRIP_PROVIDER_HEADERS = (
     "step_timeline.h", "structural_batch.h", "tick_schedule.h",
 )
 ARRIVAL_PROVIDER = "character_arrival"
-ARRIVAL_CHILDREN = ("character_arrival", "character_arrival_horizon")
+ARRIVAL_CHILDREN = (
+    "character_arrival", "character_arrival_horizon", "character_arrival_marker", "character_arrival_marker_refusal",
+)
 ARRIVAL_CASE_HEADERS = tuple(f"{name}_cases.h" for name in ARRIVAL_CHILDREN)
 ARRIVAL_SETUP_HEADER = "character_arrival_horizon_setup.h"
-ARRIVAL_FIXTURE_TAIL = (ARRIVAL_CASE_HEADERS[0], ARRIVAL_SETUP_HEADER, ARRIVAL_CASE_HEADERS[1])
+ARRIVAL_FIXTURE_TAIL = (ARRIVAL_CASE_HEADERS[0], ARRIVAL_SETUP_HEADER, *ARRIVAL_CASE_HEADERS[1:])
 REFERENCES_LATE_PROVIDERS = (*REFERENCE_PROVIDERS, *TRIP_PROVIDERS, ARRIVAL_PROVIDER)
 REFERENCES_PROVIDER_HEADERS = (*TRIP_PROVIDER_HEADERS, f"{ARRIVAL_PROVIDER}.h")
 TRIP_CHILDREN = ("character_trip", "character_trip_rejection", "character_trip_history")
@@ -72,7 +74,7 @@ LINK_FIXTURE_TAILS = {
 }
 LINK_COUNTS = {
     "continuity": (0, 30, 38), "component_switches": (2, 29, 36),
-    "transition": (0, 46, 52), "references": (2, 97, 99),
+    "transition": (0, 46, 52), "references": (2, 99, 101),
 }
 
 
@@ -513,7 +515,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     self.check_inputs(suffix, swapped, count, False)
 
-    def test_references_requires_all_thirteen_link_children_in_order(self):
+    def test_references_requires_all_fifteen_link_children_in_order(self):
         driver = world_graph.cpp(FIXTURES / "references.cpp")
         self.assert_reference_link_children(driver)
         entries = [f"::run_{name}_cases," for name in REFERENCE_LINK_CHILDREN]
@@ -550,6 +552,8 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             with self.subTest(fixture=name), patch.object(world_graph, "cpp", side_effect=read_without_fixture):
                 with self.assertRaises(AssertionError):
                     self.check_inputs(target, manifest, CHECKPOINT_TARGETS[target], True)
+                    # Marker fixtures also reach the positive Arrival fixture transitively.
+                    self.assertEqual(world_graph.cpp(driver_path).count(include), 1)
 
     def test_references_requires_the_role_edit_as_its_eighteenth_result(self):
         driver = world_graph.cpp(FIXTURES / "references.cpp")

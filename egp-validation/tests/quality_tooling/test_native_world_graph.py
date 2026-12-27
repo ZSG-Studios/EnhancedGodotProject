@@ -66,11 +66,16 @@ CHARACTER_MANIFEST_TAILS = {
     ),
 }
 REFERENCE_TRIP_CHILDREN = ("character_trip", "character_trip_rejection", "character_trip_history")
-REFERENCE_ARRIVAL_CHILDREN = ("character_arrival", "character_arrival_horizon")
+REFERENCE_ARRIVAL_CHILDREN = (
+    "character_arrival", "character_arrival_horizon",
+    "character_arrival_marker", "character_arrival_marker_refusal",
+)
 REFERENCE_POST_ROLE_INCLUDES = (*REFERENCE_TRIP_CHILDREN, *REFERENCE_ARRIVAL_CHILDREN)
 REFERENCE_ARRIVAL_FIXTURES = (
     FIXTURES / "character_arrival_cases.h", FIXTURES / "character_arrival_horizon_setup.h",
     FIXTURES / "character_arrival_horizon_cases.h",
+    FIXTURES / "character_arrival_marker_cases.h",
+    FIXTURES / "character_arrival_marker_refusal_cases.h",
 )
 REFERENCE_ENGINE_HEADERS = (
     "documents document_history scene_operations inspector prefab_edits prefab_inspector authoring_reference "

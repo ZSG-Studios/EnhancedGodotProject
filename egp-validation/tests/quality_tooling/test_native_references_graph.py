@@ -48,9 +48,12 @@ TRIP_SUITES = ("character_trip", "character_trip_rejection", "character_trip_his
 TRIP_CASE_HEADERS = tuple(f"{suite}_cases.h" for suite in TRIP_SUITES)
 TRIP_FIXTURE_HEADERS = ("character_receiver_cases.h", "character_authored_donor.h", *TRIP_CASE_HEADERS)
 ARRIVAL_PROVIDER = "character_arrival"
-ARRIVAL_SUITES = ("character_arrival", "character_arrival_horizon")
+ARRIVAL_SUITES = (
+    "character_arrival", "character_arrival_horizon",
+    "character_arrival_marker", "character_arrival_marker_refusal",
+)
 ARRIVAL_CASE_HEADERS = tuple(f"{suite}_cases.h" for suite in ARRIVAL_SUITES)
-ARRIVAL_FIXTURE_HEADERS = (ARRIVAL_CASE_HEADERS[0], "character_arrival_horizon_setup.h", ARRIVAL_CASE_HEADERS[1])
+ARRIVAL_FIXTURE_HEADERS = (ARRIVAL_CASE_HEADERS[0], "character_arrival_horizon_setup.h", *ARRIVAL_CASE_HEADERS[1:])
 GROUPED_SUITES = (*CELL_LINK_SUITES, *TIMED_SUITES, *TRIP_SUITES, *ARRIVAL_SUITES)
 LINK_UNIT = world_graph.WORLD / "cell_link.cpp"
 LINK_HEADERS = ("cell_resume.h", "cell_link_values.h", "cell_link.h")
@@ -189,15 +192,17 @@ class NativeReferencesGraphTests(unittest.TestCase):
         self.assertEqual(self.graph.entries(body, "add_files", sources), sources)
         declared = self.graph.entries(body, "add_headerfiles", headers)
         self.assertEqual(declared, headers)
+        last = re.escape(f'path.join(fixtures, "{ARRIVAL_FIXTURE_HEADERS[-1]}")')
+        self.assertRegex(body, rf"{last}\s*\)")
 
         base = self.graph.targets("", ["egp-world", "egp-world-headless"])["egp-world"]
         self.assertRegex(base, r'\bset_kind\("static"\)')
         archive = [world_graph.WORLD / name for name in ARCHIVE_UNITS]
         self.assertEqual(self.graph.entries(base, "add_files", archive), archive)
         self.assertTrue(set(sources).isdisjoint(archive))
-        self.assertEqual((len(sources), len(archive), len(declared)), (36, 2, 97))
+        self.assertEqual((len(sources), len(archive), len(declared)), (36, 2, 99))
         reachable = self.graph.headers(sources + archive)
-        self.assertEqual(len(reachable), 99)
+        self.assertEqual(len(reachable), 101)
         self.assertEqual(
             reachable,
             set(headers) | {unit.with_suffix(".h") for unit in archive},
@@ -367,6 +372,17 @@ class NativeReferencesGraphTests(unittest.TestCase):
                 with self.subTest(order=(second, first)), self.assertRaises(AssertionError):
                     self.assert_fragment_contract(body.replace(adjacent, f"{second},\n        {first}", 1))
 
+    def test_marker_manifest_requires_separator_and_closing_parenthesis(self):
+        body = self.graph.targets("references", [TARGET])[TARGET]
+        self.assert_fragment_contract(body)
+        previous, final = (f'path.join(fixtures, "{name}")' for name in ARRIVAL_FIXTURE_HEADERS[-2:])
+        tail = f"{previous},\n        {final})"
+        self.assertEqual(body.count(tail), 1)
+        for replacement in (f"{previous}\n        {final})", f"{previous},\n        {final},)",
+                            f"{previous},\n        {final}"):
+            with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
+                self.assert_fragment_contract(body.replace(tail, replacement, 1))
+
     def test_role_edit_dispatch_requires_its_include_callback_and_success(self):
         driver = world_graph.cpp(DRIVER)
         self.assert_driver_contract(driver)
@@ -411,6 +427,13 @@ class NativeReferencesGraphTests(unittest.TestCase):
             self.assertEqual(code.count(pair), 1)
             with self.subTest(order=(second, first)), self.assertRaises(AssertionError):
                 self.assert_driver_contract(code.replace(pair, f"{right}\n\t\t{left}", 1))
+        for name in ARRIVAL_SUITES[-2:]:
+            check = "if (!run_case())"
+            self.assertEqual(code.count(check), 1)
+            with self.subTest(ignored=name), self.assertRaises(AssertionError):
+                self.assert_driver_contract(code.replace(
+                    check, f"if (!run_case() && run_case != ::run_{name}_cases)", 1,
+                ))
         trip = "::run_character_trip_cases,"
         for added in (
             trip, "::run_character_arrival_cases,", "::run_character_authored_donor_cases,",
