@@ -10,7 +10,7 @@ import test_native_world_graph as world_graph
 WORLD = world_graph.WORLD
 FIXTURES = world_graph.FIXTURES
 POLICY = WORLD / "runtime_tag_policy.h"
-NEW_RUNTIME_TARGETS = {"runtime": 19, "dedicated": 13, "dedicated_lifecycle": 13}
+NEW_RUNTIME_TARGETS = {"runtime": 19, "dedicated": 13, "dedicated_lifecycle": 14}
 CHECKPOINT_TARGETS = {
     "session": 27, "continuity": 26, "transition": 19, "mutations": 19,
     "observers": 16, "component_switches": 20, "roundtrip": 17, "tags": 11,
@@ -23,7 +23,8 @@ SESSION_TRANSITIVE_HEADERS = {
     *(WORLD / name for name in ("component_state.h", "field_migration.h", "scene_operations.h")),
     *(FIXTURES / f"{name}_cases.h" for name in ("standalone", "tick", "checkpoint", "frame", "play")),
 }
-METADATA_REACHABLE_COUNTS = {"dedicated": 19, "dedicated_lifecycle": 25}
+METADATA_REACHABLE_COUNTS = {"dedicated": 19, "dedicated_lifecycle": 28}
+HEARING_FIXTURES = ("hearing_cases.h", "hearing_refusal_cases.h")
 RUNTIME_TAG_PROVIDERS = (
     "type_registry", "lifecycle", "component_store", "component_snapshot", "fixed_step",
     "system_graph", "tag_snapshot", "sparse_tags", "world_runtime", "checkpoint", "runtime_restore",
@@ -104,6 +105,15 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         if suffix in METADATA_REACHABLE_COUNTS:
             self.assertEqual(len(closure), METADATA_REACHABLE_COUNTS[suffix])
             self.assertTrue(closure.isdisjoint(WORLD / f"{stem}.h" for stem in SEQUENCE_PROVIDERS))
+        if suffix == "dedicated":
+            self.assertNotIn(WORLD / "hearing.cpp", direct)
+            self.assertTrue(closure.isdisjoint({WORLD / "hearing.h", *(FIXTURES / name for name in HEARING_FIXTURES)}))
+        if suffix == "dedicated_lifecycle":
+            self.assertEqual(direct[-2:], [WORLD / "hearing.cpp", FIXTURES / "dedicated_lifecycle.cpp"])
+            self.assertEqual(declared[-2:], [FIXTURES / name for name in HEARING_FIXTURES])
+            self.assertIn(WORLD / "hearing.h", declared)
+            self.assertEqual((len(inherited), len(declared)), (2, 26))
+            self.assertEqual(closure - set(declared), {WORLD / "world.h", WORLD / "scheduler.h"})
         return inherited, closure, declared
 
     def check_runtime_tags(self, body):
@@ -196,6 +206,28 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             with self.subTest(target=suffix):
                 inherited, closure, _ = self.check_inputs(suffix, self.target_body(suffix), count, True)
                 print(f"{suffix}: {count} direct, {len(inherited)} inherited, {len(closure)} reachable headers")
+
+    def test_dedicated_lifecycle_hearing_inputs_are_required_and_ordered(self):
+        suffix = "dedicated_lifecycle"
+        graph = self.target_body(suffix)
+        count = NEW_RUNTIME_TARGETS[suffix]
+        self.check_inputs(suffix, graph, count, True)
+        provider = 'path.join(world, "hearing.cpp")'
+        fixtures = [f'path.join(fixtures, "{name}")' for name in HEARING_FIXTURES]
+        for path in (provider, 'path.join(world, "hearing.h")', *fixtures):
+            self.assertEqual(graph.count(path), 1)
+            original = re.search(rf"{re.escape(path)},?", graph)[0]
+            for replacement in ("", f"{path}, {original}"):
+                with self.subTest(path=path, replacement=replacement), self.assertRaises(AssertionError):
+                    self.check_inputs(suffix, graph.replace(original, replacement, 1), count, True)
+        for first, second in (
+            ('path.join(world, "component_store.cpp")', provider), tuple(fixtures),
+        ):
+            swapped = re.sub(re.escape(first) + "|" + re.escape(second),
+                             lambda match: second if match[0] == first else first, graph)
+            self.assertNotEqual(swapped, graph)
+            with self.subTest(first=first, second=second), self.assertRaises(AssertionError):
+                self.check_inputs(suffix, swapped, count, True)
 
     def test_checkpoint_consumers_resolve_runtime_policy_transitively(self):
         for suffix, count in CHECKPOINT_TARGETS.items():

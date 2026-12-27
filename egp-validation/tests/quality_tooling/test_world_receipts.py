@@ -509,6 +509,16 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     RUNTIME_TAGS_HELPERS = (
         "participant_debt", "sequence_resume", "cell", "standalone_sequence", "behavior_sequence",
     )
+    DEDICATED_LIFECYCLE_FIXTURES = (
+        "dedicated_runtime", "dedicated_bootstrap", "dedicated_tag_success", "dedicated_physics",
+        "hearing", "hearing_refusal",
+    )
+    DEDICATED_LIFECYCLE_HEADERS = (
+        "dedicated_runtime", "dedicated_bootstrap", "standalone", "behavior_player", "cooked_scene",
+        "document_history", "documents", "field_migration", "world_runtime", "physics_participant",
+        "runtime_tag_policy", "tag_snapshot", "sparse_tags", "fixed_step", "lifecycle", "system_graph",
+        "type_registry", "component_store", "component_state", "hearing",
+    )
     ROUNDTRIP_IMAGE_HEADERS = (
         ("world", "authoring_image.h"),
         ("fixtures", "authoring_image_cases.h"),
@@ -701,8 +711,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             (
                 "dedicated_runtime", "dedicated_bootstrap", "standalone", "documents", "world_runtime",
                 "tag_snapshot", "sparse_tags", "fixed_step", "lifecycle", "system_graph", "type_registry", "component_store",
+                "hearing",
             ),
-            ("runtime", "bootstrap", "physics"),
+            ("runtime", "bootstrap", "physics", "hearing", "hearing_refusal"),
             ("world", "scheduler"),
         ),
         "roundtrip": (
@@ -918,6 +929,20 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             for group, header in declared_headers:
                 relative = self.WORLD + header if group == "world" else header
                 self.assertTrue((self.ROOT / relative).is_file(), relative)
+        if suffix == "dedicated_lifecycle":
+            self.assertEqual(sources, expected)
+            headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
+            self.assertIsNotNone(headers)
+            declared = re.findall(r'path\.join\((world|fixtures), "([^"]+\.h)"\)', headers[1])
+            runtime, bootstrap, tag_success, *tail = self.DEDICATED_LIFECYCLE_FIXTURES
+            expected_headers = [
+                *(("world", f"{name}.h") for name in self.DEDICATED_LIFECYCLE_HEADERS),
+                *(("fixtures", f"{name}_cases.h") for name in (runtime, tag_success, bootstrap, *tail)),
+            ]
+            self.assertEqual(declared, expected_headers)
+            for group, header in declared:
+                directory = self.WORLD if group == "world" else self.FIXTURES
+                self.assertTrue((self.ROOT / directory / header).is_file(), header)
         if suffix in {"session", "dedicated", "dedicated_lifecycle"}:
             headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
             self.assertIsNotNone(headers)
@@ -951,7 +976,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             archive = self.target(self.read("egp-tools/xmake/native_world.lua"), "egp-world")
             archive_sources = self.compiled_paths(archive)
             expected_archive = [f"{self.WORLD}{unit}.cpp" for unit in inherited]
-            if suffix == "runtime_tags":
+            if suffix in {"runtime_tags", "dedicated_lifecycle"}:
                 self.assertEqual(archive_sources, expected_archive)
             sources.extend(archive_sources)
             expected.extend(expected_archive)
@@ -1000,31 +1025,35 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
         if suffix == "dedicated_lifecycle":
             _, suites, _ = self.CONTRACTS[suffix]
-            calls = re.findall(r"(?<![\w:])::run_dedicated_([a-z_]+)_cases\(\)", driver)
-            self.assertEqual(calls, ["runtime", "bootstrap", "tag_success", "physics"])
-            events = re.findall(
-                r'(?m)^\s*(?:if\s*\(([^\n]+)\)\s*\{'
-                r'|std::cout\s*<<\s*"([^"\n]+)\\n"\s*;)',
-                driver,
+            conditions = (
+                "!::run_dedicated_runtime_cases()",
+                "!::run_dedicated_bootstrap_cases() || !::run_dedicated_tag_success_cases()",
+                "!::run_dedicated_physics_cases()",
+                "!::run_hearing_cases()",
+                "!::run_hearing_refusal_cases()",
             )
-            markers = [f"native_world_dedicated_lifecycle: {suite}: PASS" for suite in suites]
-            self.assertEqual(events, [
-                ("!::run_dedicated_runtime_cases()", ""),
-                ("", markers[0]),
-                ("!::run_dedicated_bootstrap_cases() || !::run_dedicated_tag_success_cases()", ""),
-                ("", markers[1]),
-                ("!::run_dedicated_physics_cases()", ""),
-                ("", markers[2]),
-            ])
-            for suite, marker in zip(suites, markers, strict=True):
-                self.assertEqual(re.findall(rf"\bbool {suite}_passed\s*=\s*(\w+)\s*;", driver), ["false"])
-                passed = re.escape(f'std::cout << "{marker}\\n";')
-                self.assertRegex(driver, rf'else\s*\{{\s*{passed}\s*{suite}_passed = true;\s*\}}')
-                self.assertEqual(len(re.findall(rf"\b{suite}_passed\s*=", driver)), 2)
+            markers = [f"{self.marker_prefix(suffix)}{suite}: PASS" for suite in suites]
+            blocks = []
+            for suite, condition, marker in zip(suites, conditions, markers, strict=True):
+                prefix = self.marker_prefix(suffix) + suite
+                blocks.append(rf'''
+                    bool {suite}_passed = false;
+                    try {{
+                        if ({condition}) {{
+                            std::cerr << "{prefix}: FAIL\n";
+                        }} else {{
+                            std::cout << "{marker}\n";
+                            {suite}_passed = true;
+                        }}
+                    }} catch (...) {{
+                        std::cerr << "{prefix}: FAIL (unexpected exception)\n";
+                    }}
+                ''')
             results = " && ".join(f"{suite}_passed" for suite in suites)
-            returns = re.findall(r"\breturn\s+([^;]+);", driver)
-            self.assertEqual([" ".join(value.split()) for value in returns],
-                             [f"{results} ? EXIT_SUCCESS : EXIT_FAILURE"])
+            expected = " ".join(blocks) + f" return {results} ? EXIT_SUCCESS : EXIT_FAILURE;"
+            main = re.search(r"(?ms)^int main\(\)\s*\{(.*?)^\}\s*$", driver)
+            self.assertIsNotNone(main)
+            self.assertEqual(" ".join(main[1].split()), " ".join(expected.split()))
             return markers
 
         if suffix in self.TABLE_DRIVERS:
@@ -1654,6 +1683,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 for entry in (
                     runtime, bootstrap, physics, "::run_dedicated_runtime_cases()", "::run_dedicated_bootstrap_cases()",
                     "::run_dedicated_tag_success_cases()", "::run_dedicated_physics_cases()",
+                    "::run_hearing_cases()", "::run_hearing_refusal_cases()",
                 ):
                     self.assertEqual(driver.count(entry), 1)
                     before, after = driver.split(entry, 1)
@@ -1667,6 +1697,20 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                     ("old_single_suite", old_driver),
                     ("reordered", reordered),
                     ("ignored_physics", driver.replace(" && physics_passed", "", 1)),
+                    ("ignored_hearing", driver.replace(" && hearing_passed", "", 1)),
+                    ("ignored_hearing_refusal", driver.replace(" && hearing_refusal_passed", "", 1)),
+                    ("swapped_hearing_calls", driver.replace("::run_hearing_cases()", "FIRST_HEARING", 1)
+                     .replace("::run_hearing_refusal_cases()", "::run_hearing_cases()", 1)
+                     .replace("FIRST_HEARING", "::run_hearing_refusal_cases()", 1)),
+                    ("pass_to_stderr", driver.replace(
+                        'std::cout << "native_world_dedicated_lifecycle: hearing: PASS',
+                        'std::cerr << "native_world_dedicated_lifecycle: hearing: PASS', 1)),
+                    ("fail_to_stdout", driver.replace(
+                        'std::cerr << "native_world_dedicated_lifecycle: hearing_refusal: FAIL',
+                        'std::cout << "native_world_dedicated_lifecycle: hearing_refusal: FAIL', 1)),
+                    ("exception_to_stdout", driver.replace(
+                        'std::cerr << "native_world_dedicated_lifecycle: hearing: FAIL (unexpected exception)',
+                        'std::cout << "native_world_dedicated_lifecycle: hearing: FAIL (unexpected exception)', 1)),
                     ("missing_physics_result", driver.replace("physics_passed = true;", "", 1)),
                     ("missing_bootstrap", driver.replace("!::run_dedicated_bootstrap_cases() || ", "", 1)),
                     ("missing_tag_success", driver.replace(" || !::run_dedicated_tag_success_cases()", "", 1)),
@@ -1694,6 +1738,19 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 with self.subTest(target=suffix, defect=label), self.assertRaises(AssertionError):
                     self.assert_markers(suffix, changed)
 
+
+    def test_dedicated_lifecycle_requires_hearing_manifest_entries(self):
+        body = self.graph_target("dedicated_lifecycle")
+        for entry in (
+            'path.join(world, "hearing.cpp")',
+            'path.join(world, "hearing.h")',
+            'path.join(fixtures, "hearing_cases.h")',
+            'path.join(fixtures, "hearing_refusal_cases.h")',
+            'add_deps("egp-world")',
+        ):
+            self.assertEqual(body.count(entry), 1)
+            with self.subTest(omitted=entry), self.assertRaises(AssertionError):
+                self.assert_sources("dedicated_lifecycle", body.replace(entry, "", 1))
 
     def test_measured_output_contracts_reject_missing_status_and_moved_values(self):
         for suffix, old, replacement in (
@@ -1779,7 +1836,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                        "record", "scene_roles", "session", "mutations", "editor_input", "transition"):
             _, suites, _ = self.CONTRACTS[suffix]
             if suffix == "dedicated_lifecycle":
-                suites = ("dedicated_runtime", "dedicated_bootstrap", "dedicated_tag_success", "dedicated_physics")
+                suites = self.DEDICATED_LIFECYCLE_FIXTURES
             driver = self.read(self.driver(suffix))
             headers = re.findall(r'(?m)^#include "([a-z_]+_cases\.h)"$', driver)
             fixture_names = {"export_entry": "scene_export_entry"} if suffix == "editor_input" else {}

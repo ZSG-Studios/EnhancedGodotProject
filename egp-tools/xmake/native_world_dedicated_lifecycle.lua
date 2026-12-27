@@ -25,6 +25,7 @@ target("egp-world-dedicated-lifecycle")
         path.join(world, "system_graph.cpp"),
         path.join(world, "type_registry.cpp"),
         path.join(world, "component_store.cpp"),
+        path.join(world, "hearing.cpp"),
         path.join(fixtures, "dedicated_lifecycle.cpp"))
     add_headerfiles(
         path.join(world, "dedicated_runtime.h"),
@@ -46,10 +47,13 @@ target("egp-world-dedicated-lifecycle")
         path.join(world, "type_registry.h"),
         path.join(world, "component_store.h"),
         path.join(world, "component_state.h"),
+        path.join(world, "hearing.h"),
         path.join(fixtures, "dedicated_runtime_cases.h"),
         path.join(fixtures, "dedicated_tag_success_cases.h"),
         path.join(fixtures, "dedicated_bootstrap_cases.h"),
-        path.join(fixtures, "dedicated_physics_cases.h"))
+        path.join(fixtures, "dedicated_physics_cases.h"),
+        path.join(fixtures, "hearing_cases.h"),
+        path.join(fixtures, "hearing_refusal_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

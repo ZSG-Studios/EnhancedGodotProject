@@ -2,6 +2,8 @@
 #include "dedicated_bootstrap_cases.h"
 #include "dedicated_tag_success_cases.h"
 #include "dedicated_physics_cases.h"
+#include "hearing_cases.h"
+#include "hearing_refusal_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -43,5 +45,31 @@ int main() {
 		std::cerr << "native_world_dedicated_lifecycle: physics: FAIL (unexpected exception)\n";
 	}
 
-	return runtime_passed && bootstrap_passed && physics_passed ? EXIT_SUCCESS : EXIT_FAILURE;
+	bool hearing_passed = false;
+	try {
+		if (!::run_hearing_cases()) {
+			std::cerr << "native_world_dedicated_lifecycle: hearing: FAIL\n";
+		} else {
+			std::cout << "native_world_dedicated_lifecycle: hearing: PASS\n";
+			hearing_passed = true;
+		}
+	} catch (...) {
+		std::cerr << "native_world_dedicated_lifecycle: hearing: FAIL (unexpected exception)\n";
+	}
+
+	bool hearing_refusal_passed = false;
+	try {
+		if (!::run_hearing_refusal_cases()) {
+			std::cerr << "native_world_dedicated_lifecycle: hearing_refusal: FAIL\n";
+		} else {
+			std::cout << "native_world_dedicated_lifecycle: hearing_refusal: PASS\n";
+			hearing_refusal_passed = true;
+		}
+	} catch (...) {
+		std::cerr << "native_world_dedicated_lifecycle: hearing_refusal: FAIL (unexpected exception)\n";
+	}
+
+	return runtime_passed && bootstrap_passed && physics_passed && hearing_passed && hearing_refusal_passed
+			? EXIT_SUCCESS
+			: EXIT_FAILURE;
 }

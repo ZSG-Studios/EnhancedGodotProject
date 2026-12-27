@@ -83,8 +83,8 @@ LATER = (
      "storage_workload document_migration"),
     ("dedicated_lifecycle", "dedicated_lifecycle",
      "dedicated_runtime dedicated_bootstrap standalone documents world_runtime fixed_step lifecycle system_graph "
-     "type_registry component_store",
-     "dedicated_runtime dedicated_bootstrap dedicated_physics"),
+     "type_registry component_store hearing",
+     "dedicated_runtime dedicated_bootstrap dedicated_physics hearing hearing_refusal"),
     ("roundtrip", "roundtrip",
      "documents document_history field_migration document_migration scene_operations inspector physics_pose "
      "component_store type_registry checkpoint component_snapshot fixed_step read_frame system_graph",
@@ -173,7 +173,8 @@ EXTRA_HEADERS = {
     "dedicated_lifecycle": (WORLD / "field_migration.h", WORLD / "component_state.h",
                             WORLD / "cooked_scene.h", WORLD / "document_history.h",
                             FIXTURES / "dedicated_runtime_cases.h", FIXTURES / "dedicated_bootstrap_cases.h",
-                            FIXTURES / "dedicated_tag_success_cases.h", FIXTURES / "dedicated_physics_cases.h"),
+                            FIXTURES / "dedicated_tag_success_cases.h", FIXTURES / "dedicated_physics_cases.h",
+                            FIXTURES / "hearing_cases.h", FIXTURES / "hearing_refusal_cases.h"),
     "roundtrip": (
         WORLD / "transform.h", WORLD / "component_state.h", WORLD / "world_runtime.h", WORLD / "lifecycle.h",
         FIXTURES / "authoring_snapshot_cases.h", FIXTURES / "history_reopen_cases.h",
@@ -565,6 +566,9 @@ class NativeWorldGraphTests(unittest.TestCase):
         if suffix == "editor_input":
             self.assertEqual(files, expected_files, "incorrect Editor Input source order")
             self.assertEqual(declared_files, declared, "incorrect Editor Input header order")
+        if suffix == "dedicated_lifecycle":
+            self.assertEqual(files[-2:], [WORLD / "hearing.cpp", driver_path])
+            self.assertEqual(declared_files[-2:], list(EXTRA_HEADERS[suffix][-2:]))
         if suffix == "session":
             self.assertEqual(files, expected_files, "incorrect Session source order")
             appended = list(EXTRA_HEADERS[suffix])
@@ -761,6 +765,41 @@ class NativeWorldGraphTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "incorrect Transition pose header order"):
             self.binary(row, reordered)
 
+    def test_dedicated_lifecycle_requires_hearing_wrapper_results(self):
+        contracts = (
+            ("hearing", """
+                namespace cases = egp::native_world_test::hearing_cases;
+                return cases::exercise(cases::Route::Boundary) && cases::exercise(cases::Route::Shared) &&
+                       cases::exercise(cases::Route::Miss) && cases::exercise(cases::Route::Boundary, true) &&
+                       cases::exercise(cases::Route::Failed);
+            """, " && cases::exercise(cases::Route::Failed)"),
+            ("hearing_refusal", """
+                namespace cases = egp::native_world_test::hearing_refusal_cases;
+                const bool registration = cases::registration();
+                const bool retry = cases::retry_and_retain();
+                const bool replaced = cases::replaced_world();
+                const bool individual = cases::cutoff(1, 1024);
+                const bool shared = cases::cutoff(1024, 1);
+                const bool full = cases::cutoff(1024, 1024);
+                return registration && retry && replaced && individual && shared && full;
+            """, " && full"),
+        )
+        for name, expected, omitted in contracts:
+            with self.subTest(wrapper=name):
+                fixture = cpp(FIXTURES / f"{name}_cases.h")
+                wanted = " ".join(expected.split())
+
+                def verify(source):
+                    wrapper = self.function(source, f"run_{name}_cases")
+                    self.assertEqual(" ".join(wrapper.split()), wanted)
+
+                verify(fixture)
+                omission = r"\s+".join(re.escape(token) for token in omitted.split())
+                changed, count = re.subn(omission, "", fixture)
+                self.assertEqual(count, 1)
+                with self.assertRaises(AssertionError):
+                    verify(changed)
+
     def test_updated_graphs_reject_missing_or_extra_fixture_headers(self):
         fixtures = (
             ("session", "standalone_physics_cases.h"),
@@ -790,6 +829,8 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("transition", "cell_pose_cases.h"),
             ("transition", "cell_pose_refusal_cases.h"),
             ("dedicated_lifecycle", "dedicated_physics_cases.h"),
+            ("dedicated_lifecycle", "hearing_cases.h"),
+            ("dedicated_lifecycle", "hearing_refusal_cases.h"),
             ("runtime_tags", "participant_debt_cases.h"),
             ("runtime_tags", "restored_sequence_cases.h"),
             ("runtime_tags", "navigation_request_cases.h"),

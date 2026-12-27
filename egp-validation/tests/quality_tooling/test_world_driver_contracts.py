@@ -1304,12 +1304,15 @@ class WorldDriverContractTests(unittest.TestCase):
             ("runtime", "!::run_dedicated_runtime_cases()"),
             ("bootstrap", "!::run_dedicated_bootstrap_cases() || !::run_dedicated_tag_success_cases()"),
             ("physics", "!::run_dedicated_physics_cases()"),
+            ("hearing", "!::run_hearing_cases()"),
+            ("hearing_refusal", "!::run_hearing_refusal_cases()"),
         )
         self.assertEqual(
             [name for name in re.findall(graph.CPP_INCLUDE, code, re.M) if name.endswith("_cases.h")],
             [
                 "dedicated_runtime_cases.h", "dedicated_bootstrap_cases.h",
                 "dedicated_tag_success_cases.h", "dedicated_physics_cases.h",
+                "hearing_cases.h", "hearing_refusal_cases.h",
             ],
             "dedicated lifecycle suite headers",
         )
@@ -1326,9 +1329,8 @@ class WorldDriverContractTests(unittest.TestCase):
                 std::cerr << "native_world_dedicated_lifecycle: {suite}: FAIL (unexpected exception)\\n";
             }}
         """ for suite, guard in guards)
-        self.assert_body(
-            code, "main", blocks + "return runtime_passed && bootstrap_passed && physics_passed ? EXIT_SUCCESS : EXIT_FAILURE;"
-        )
+        outcome = " && ".join(f"{suite}_passed" for suite, _ in guards)
+        self.assert_body(code, "main", f"{blocks} return {outcome} ? EXIT_SUCCESS : EXIT_FAILURE;")
 
     def test_bounded_storage_and_dedicated_lifecycle_fixtures(self):
         graph_check = graph.NativeWorldGraphTests()
@@ -1389,7 +1391,10 @@ class WorldDriverContractTests(unittest.TestCase):
         bootstrap = "::run_dedicated_bootstrap_cases()"
         tag_success = "::run_dedicated_tag_success_cases()"
         physics = "::run_dedicated_physics_cases()"
-        final_exit = "return runtime_passed && bootstrap_passed && physics_passed ? EXIT_SUCCESS : EXIT_FAILURE;"
+        final_exit = (
+            "return runtime_passed && bootstrap_passed && physics_passed && hearing_passed && hearing_refusal_passed"
+            "\n\t\t\t? EXIT_SUCCESS\n\t\t\t: EXIT_FAILURE;"
+        )
         bootstrap_guard = f"if (!{bootstrap} || !{tag_success})"
         bootstrap_failure = r'std::cerr << "native_world_dedicated_lifecycle: bootstrap: FAIL\n";'
         runtime_pass = r'std::cout << "native_world_dedicated_lifecycle: runtime: PASS\n";'
@@ -1421,14 +1426,67 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "control flow"):
                     self.assert_dedicated_lifecycle(original.replace(before, after, 1))
 
-        first = original.index("bool runtime_passed")
-        second = original.index("bool bootstrap_passed")
-        third = original.index("bool physics_passed")
-        final = original.index(final_exit)
-        for start, middle, end in ((first, second, third), (second, third, final)):
+        suites = ("runtime", "bootstrap", "physics", "hearing", "hearing_refusal")
+        positions = [original.index(f"bool {suite}_passed") for suite in suites] + [original.index(final_exit)]
+        for start, middle, end in zip(positions[:-2], positions[1:-1], positions[2:], strict=True):
             reordered = original[:start] + original[middle:end] + original[start:middle] + original[end:]
             with self.assertRaisesRegex(AssertionError, "control flow"):
                 self.assert_dedicated_lifecycle(reordered)
+
+        for suite in ("hearing", "hearing_refusal"):
+            with self.subTest(suite=suite):
+                include = f'#include "{suite}_cases.h"'
+                self.assertEqual(original.count(include), 1)
+                for replacement in ("", f"{include}\n{include}"):
+                    with self.assertRaisesRegex(AssertionError, "suite headers"):
+                        self.assert_dedicated_lifecycle(original.replace(include, replacement, 1))
+
+                call = f"::run_{suite}_cases()"
+                marker = f"native_world_dedicated_lifecycle: {suite}: "
+                success = f'std::cout << "{marker}PASS\\n";'
+                failure = f'std::cerr << "{marker}FAIL\\n";'
+                exception = f'std::cerr << "{marker}FAIL (unexpected exception)\\n";'
+                for before, after in (
+                    (call, "true"),
+                    (call, f"{call} && {call}"),
+                    (f"if (!{call})", f"if (physics_passed && !{call})"),
+                    (f"bool {suite}_passed = false;", f"bool {suite}_passed = true;"),
+                    (f" && {suite}_passed", ""),
+                    (success, success.replace("std::cout", "std::cerr")),
+                    (failure, failure.replace("std::cerr", "std::cout")),
+                    (exception, exception.replace("std::cerr", "std::cout")),
+                ):
+                    with self.subTest(altered=before, replacement=after):
+                        self.assertEqual(original.count(before), 1)
+                        with self.assertRaisesRegex(AssertionError, "control flow"):
+                            self.assert_dedicated_lifecycle(original.replace(before, after, 1))
+
+    def test_dedicated_hearing_wrappers_propagate_fixture_failures(self):
+        for suite, expected, old, ignored in (
+            ("hearing", """
+                namespace cases = egp::native_world_test::hearing_cases;
+                return cases::exercise(cases::Route::Boundary) && cases::exercise(cases::Route::Shared) &&
+                    cases::exercise(cases::Route::Miss) && cases::exercise(cases::Route::Boundary, true) &&
+                    cases::exercise(cases::Route::Failed);
+            """, "cases::exercise(cases::Route::Failed);", "true;"),
+            ("hearing_refusal", """
+                namespace cases = egp::native_world_test::hearing_refusal_cases;
+                const bool registration = cases::registration();
+                const bool retry = cases::retry_and_retain();
+                const bool replaced = cases::replaced_world();
+                const bool individual = cases::cutoff(1, 1024);
+                const bool shared = cases::cutoff(1024, 1);
+                const bool full = cases::cutoff(1024, 1024);
+                return registration && retry && replaced && individual && shared && full;
+            """, "&& shared && full;", "&& shared;"),
+        ):
+            with self.subTest(suite=suite):
+                evidence = graph.cpp(graph.FIXTURES / f"{suite}_cases.h")
+                wrapper = f"run_{suite}_cases"
+                self.assert_body(evidence, wrapper, expected)
+                self.assertEqual(evidence.count(old), 1)
+                with self.assertRaisesRegex(AssertionError, f"{wrapper} control flow"):
+                    self.assert_body(evidence.replace(old, ignored, 1), wrapper, expected)
 
     def test_headless_driver_returns_failure_for_any_check(self):
         checks = [

@@ -7,10 +7,23 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = ROOT / "egp-validation/tests/native_world"
+ENGINE = ROOT / "egp-engine"
+WORLD = ENGINE / "core/egp_world"
 GRAPH = ROOT / "egp-tools/xmake/native_world_dedicated_lifecycle.lua"
+BASE_GRAPH = GRAPH.with_name("native_world.lua")
 PAIR = "dedicated_tag_success_cases.h"
 BOOTSTRAP = "dedicated_bootstrap_cases.h"
 PHYSICS = "dedicated_physics_cases.h"
+HEARING = ("hearing_cases.h", "hearing_refusal_cases.h")
+DIRECT = (
+    "dedicated_runtime dedicated_bootstrap standalone documents world_runtime tag_snapshot sparse_tags "
+    "fixed_step lifecycle system_graph type_registry component_store hearing"
+).split()
+DECLARED = (
+    "dedicated_runtime dedicated_bootstrap standalone behavior_player cooked_scene document_history documents "
+    "field_migration world_runtime physics_participant runtime_tag_policy tag_snapshot sparse_tags fixed_step "
+    "lifecycle system_graph type_registry component_store component_state hearing"
+).split()
 SEEDS = "config.tags=RuntimeTags{{{marked},2},{{marked,1},{marked,2}}};"
 
 
@@ -90,11 +103,13 @@ class DedicatedPairTests(unittest.TestCase):
 
     def assert_driver(self, source):
         self.assertEqual(re.findall(r'(?m)^#include "([^"]+)"', source),
-                         ["dedicated_runtime_cases.h", BOOTSTRAP, PAIR, PHYSICS])
+                         ["dedicated_runtime_cases.h", BOOTSTRAP, PAIR, PHYSICS, *HEARING])
         outcomes = (
             ("runtime", "!::run_dedicated_runtime_cases()"),
             ("bootstrap", "!::run_dedicated_bootstrap_cases() || !::run_dedicated_tag_success_cases()"),
             ("physics", "!::run_dedicated_physics_cases()"),
+            ("hearing", "!::run_hearing_cases()"),
+            ("hearing_refusal", "!::run_hearing_refusal_cases()"),
         )
         blocks = []
         streams = []
@@ -123,9 +138,11 @@ class DedicatedPairTests(unittest.TestCase):
                          compact("".join(blocks) + f"return {results} ? EXIT_SUCCESS : EXIT_FAILURE;"))
         self.assertEqual(re.findall(r'std::(cout|cerr)\s*<<\s*"([^"]+)"', source), streams)
 
-    def test_driver_propagates_all_three_outcomes(self):
+    def test_driver_propagates_all_five_outcomes(self):
         self.assert_driver(read(FIXTURES / "dedicated_lifecycle.cpp"))
         self.assertTrue(function(read(FIXTURES / PHYSICS), "run_dedicated_physics_cases"))
+        for header in HEARING:
+            self.assertTrue(function(read(FIXTURES / header), f"run_{Path(header).stem}"))
 
     def assert_graph(self, graph):
         source = re.sub(r"(?m)--[^\n]*", "", graph)
@@ -133,15 +150,51 @@ class DedicatedPairTests(unittest.TestCase):
         self.assertEqual([name for name, _ in targets], ["egp-world-dedicated-lifecycle"])
         body = targets[0][1]
         self.assertEqual(re.findall(r'add_deps\("([^"]+)"\)', body), ["egp-world"])
-        for command, suffix, expected in (
-            ("add_files", "cpp", ["dedicated_lifecycle.cpp"]),
-            ("add_headerfiles", "h", ["dedicated_runtime_cases.h", PAIR, BOOTSTRAP, PHYSICS]),
+        self.assertNotRegex(body, r"\b(?:add_packages|add_links|add_syslinks)\(")
+        directories = {"world": WORLD, "fixtures": FIXTURES}
+        parsed = []
+        for command, expected in (
+            ("add_files", [*(WORLD / f"{stem}.cpp" for stem in DIRECT), FIXTURES / "dedicated_lifecycle.cpp"]),
+            ("add_headerfiles", [*(WORLD / f"{stem}.h" for stem in DECLARED),
+                                 *(FIXTURES / header for header in (
+                                     "dedicated_runtime_cases.h", PAIR, BOOTSTRAP, PHYSICS, *HEARING,
+                                 ))]),
         ):
             entries = re.findall(rf"(?ms)^\s*{command}\((.*?)^\s*(?:add_headerfiles\(|if is_plat)", body)
             self.assertEqual(len(entries), 1, command)
-            self.assertEqual(re.findall(rf'path\.join\(fixtures,\s*"([^"]+\.{suffix})"\)', entries[0]),
-                             expected)
+            paths = [directories[alias] / path for alias, path in
+                     re.findall(r'path\.join\((world|fixtures),\s*"([^"]+)"\)', entries[0])]
+            self.assertEqual(paths, expected)
+            parsed.append(paths)
         self.assertIn(f'#include "{BOOTSTRAP}"', read(FIXTURES / PAIR))
+        return parsed
+
+    def test_exact_archive_and_reachable_header_closure(self):
+        direct, declared = self.assert_graph(read(GRAPH))
+        archive = read(BASE_GRAPH).split('target("egp-world")', 1)[1].split("target_end()", 1)[0]
+        self.assertIn('set_kind("static")', archive)
+        units = [WORLD / path for path in re.findall(r'path\.join\(world, "([^"]+\.cpp)"\)', archive)]
+        self.assertEqual(units, [WORLD / "world.cpp", WORLD / "scheduler.cpp"])
+        self.assertEqual((len(direct), len(units), len(declared)), (14, 2, 26))
+        self.assertEqual(len(set(direct + units)), 16)
+        reached = set()
+        pending = direct + units
+        while pending:
+            source = pending.pop()
+            for name in re.findall(r'(?m)^\s*#\s*include "([^"]+)"', read(source)):
+                for candidate in (source.parent / name, ENGINE / name):
+                    try:
+                        read(candidate)
+                    except FileNotFoundError:
+                        continue
+                    break
+                else:
+                    self.fail(f"{source.name}: unresolved local include {name}")
+                if candidate not in reached:
+                    reached.add(candidate)
+                    pending.append(candidate)
+        self.assertEqual(len(reached), 28)
+        self.assertEqual(reached, {*declared, WORLD / "world.h", WORLD / "scheduler.h"})
 
     def test_graph_binds_driver_and_pair_header(self):
         graph = read(GRAPH)
@@ -167,9 +220,53 @@ class DedicatedPairTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 self.assert_graph(changed)
 
+    def test_hearing_paths_cannot_be_omitted_duplicated_or_swapped(self):
+        graph = read(GRAPH)
+        self.assert_graph(graph)
+        for alias, added, prior in (
+            ("world", "hearing.cpp", "component_store.cpp"),
+            ("world", "hearing.h", "component_state.h"),
+            ("fixtures", HEARING[0], PHYSICS),
+            ("fixtures", HEARING[1], HEARING[0]),
+        ):
+            entry = f'path.join({alias}, "{added}")'
+            preceding = f'path.join({alias}, "{prior}")'
+            self.assertEqual(graph.count(entry), 1)
+            self.assertEqual(graph.count(preceding), 1)
+            swapped = graph.replace(preceding, "__PRIOR__", 1).replace(entry, preceding, 1)
+            for changed in (
+                re.sub(r",\s*" + re.escape(entry), "", graph, count=1),
+                graph.replace(entry, f"{entry},\n{entry}", 1),
+                swapped.replace("__PRIOR__", entry, 1),
+            ):
+                with self.subTest(added=added):
+                    self.assertNotEqual(changed, graph)
+                    with self.assertRaises(AssertionError):
+                        self.assert_graph(changed)
+
+    def test_hearing_failures_and_exceptions_remain_independent(self):
+        driver = read(FIXTURES / "dedicated_lifecycle.cpp")
+        self.assert_driver(driver)
+        for suite in ("hearing", "hearing_refusal"):
+            call = f"!::run_{suite}_cases()"
+            for before, after in (
+                (call, "false"),
+                (call, f"physics_passed && {call}"),
+                (f" && {suite}_passed", ""),
+                (f"bool {suite}_passed = false;", f"bool {suite}_passed = true;"),
+                (f'std::cerr << "native_world_dedicated_lifecycle: {suite}: FAIL',
+                 f'std::cout << "native_world_dedicated_lifecycle: {suite}: FAIL'),
+            ):
+                with self.subTest(suite=suite, replacement=after):
+                    self.assertIn(before, driver)
+                    with self.assertRaises(AssertionError):
+                        self.assert_driver(driver.replace(before, after, 1))
+
     def test_mutations_reject_missing_attempts_bad_teardown_and_ignored_failures(self):
         pair = read(FIXTURES / PAIR)
         driver = read(FIXTURES / "dedicated_lifecycle.cpp")
+        self.assert_pair(pair)
+        self.assert_driver(driver)
         for source, old, new, check in (
             (pair, "config.tags->seeds.pop_back();", "", self.assert_pair),
             (pair, "trace == expected && ticks.use_count()", "trace == acquired && ticks.use_count()", self.assert_pair),
