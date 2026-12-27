@@ -54,6 +54,7 @@ private:
 	Count partial = 0;
 	Count budget = 0;
 	bool paused_flag = false;
+	bool require_clean_terminal = false;
 };
 
 } // namespace egp

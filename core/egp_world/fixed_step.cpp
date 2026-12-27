@@ -38,6 +38,11 @@ bool FixedStep::advance(Count elapsed) {
 	}
 
 	const Count next_partial = carry ? fraction - until_next : partial + fraction;
+	// Paired timers need a clean barrier for delivery and capture. A
+	// fraction after scheduling the last ordinal could never finish.
+	if (require_clean_terminal && next_partial && room - whole == static_cast<Count>(carry)) {
+		return false;
+	}
 	// Charge elapsed once, including debt and fractions. Draining a
 	// previously admitted tick with advance(0) consumes no further room.
 	if (elapsed_room) {

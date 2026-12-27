@@ -23,6 +23,17 @@ struct TimerDelivery {
 	bool operator==(const TimerDelivery &) const = default;
 };
 
+// Bind both handles in the receiving World before the delivery tick.
+struct TimerSwitch {
+	TimerDelivery expected;
+	Handle owner;
+	Handle target;
+	TypeDescriptor type;
+	StableId scalar;
+	ComponentSwitch before;
+	bool enabled;
+};
+
 // One immutable in-memory fork. The two halves cannot be selected independently.
 class TimerCheckpoint {
 	friend class RuntimeTimers;
@@ -81,6 +92,11 @@ public:
 	[[nodiscard]] bool cancel(TimerId id) const;
 	std::size_t cancel_owner(StableId owner) const;
 
+	// At a clean barrier, apply the sole current delivery to its target.
+	// Changed and Unchanged consume it for all aliases. Rejected leaves it unread.
+	[[nodiscard]] SwitchResult consume_switch(Standalone &session, const TimerSwitch &request) const;
+	[[nodiscard]] SwitchResult consume_switch(RestoredRuntime &runtime, const TimerSwitch &request) const;
+
 	// After teardown, only previously published, unread values remain drainable.
 	[[nodiscard]] std::optional<std::vector<TimerDelivery>> take_due() const;
 	[[nodiscard]] std::optional<TimerCheckpoint> capture(const Standalone &session) const;
@@ -92,6 +108,8 @@ private:
 	class Completion;
 
 	bool change_step_impl(const RuntimeCompletion *slot, const World *world, FixedStep &clock, FixedStep::Count next) const;
+	SwitchResult consume_switch_impl(const RuntimeCompletion *slot, const World &world, const FixedStep &clock,
+			const TypeRegistry &types, ComponentStore &store, const TimerSwitch &request) const;
 	static bool valid_capacity(std::size_t capacity);
 	static std::optional<RuntimeTimers> attach_impl(Standalone &session, std::optional<std::size_t> capacity,
 			std::optional<std::size_t> max_changes = std::nullopt);

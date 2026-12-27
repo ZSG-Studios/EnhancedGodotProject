@@ -161,6 +161,7 @@ std::optional<RuntimeTimers> RuntimeTimers::attach_impl(Standalone &session, std
 		}
 		RuntimeTimers result(*owner);
 		runtime.completion = std::move(owner);
+		runtime.timer->require_clean_terminal = true;
 		return result;
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
 	} catch (...) {
@@ -230,6 +231,7 @@ std::optional<TimedReceiver> RuntimeTimers::restore_impl(TypeRegistry &registry,
 		}
 		// Only the successful owner transfer permits changing admission state.
 		runtime->timer->elapsed_room = room;
+		runtime->timer->require_clean_terminal = true;
 		return TimedReceiver{ std::move(runtime), std::move(result) };
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
 	} catch (...) {
@@ -330,6 +332,65 @@ bool RuntimeTimers::cancel(TimerId id) const {
 std::size_t RuntimeTimers::cancel_owner(StableId owner) const {
 	const auto state = view.lock();
 	return state && state->at_barrier() ? state->queue->cancel_owner(owner) : 0;
+}
+
+SwitchResult RuntimeTimers::consume_switch(Standalone &session, const TimerSwitch &request) const {
+	auto &runtime = session.runtime;
+	if (!runtime.running() || runtime.dispatch != WorldRuntime::DispatchState::Started) {
+		return SwitchResult::Rejected;
+	}
+	return consume_switch_impl(runtime.completion.get(), *runtime.world(), *runtime.clock(),
+			*runtime.registry(), *runtime.store, request);
+}
+
+SwitchResult RuntimeTimers::consume_switch(RestoredRuntime &runtime, const TimerSwitch &request) const {
+	if (!runtime.running() || runtime.dispatch != RestoredRuntime::DispatchState::Started) {
+		return SwitchResult::Rejected;
+	}
+	return consume_switch_impl(runtime.completion.get(), runtime.scene.world(), runtime.clock(),
+			runtime.scene.types(), runtime.scene.components(), request);
+}
+
+SwitchResult RuntimeTimers::consume_switch_impl(const RuntimeCompletion *slot, const World &world, const FixedStep &clock,
+		const TypeRegistry &types, ComponentStore &store, const TimerSwitch &request) const {
+	const auto state = view.lock();
+	if (!state || !slot || state->slot != slot || state->world != &world || state->clock != &clock ||
+			state->due != deliveries || !state->at_barrier() || !clean(clock) ||
+			!state->queue->at_boundary() || state->queue->tick != state->last) {
+		return SwitchResult::Rejected;
+	}
+
+	// Only bounded receivers account for unread events against capacity.
+	if (state->due->size() != 1 || state->unread != (state->limit ? 1u : 0u)) {
+		return SwitchResult::Rejected;
+	}
+	const auto &batch = state->due->front();
+	if (!batch.tick || batch.tick != state->last || batch.tick != request.expected.tick ||
+			batch.events.size() != 1 || batch.events.front() != request.expected.event) {
+		return SwitchResult::Rejected;
+	}
+	const auto &event = batch.events.front();
+	if (!world.alive(request.owner) || world.find(event.owner) != request.owner ||
+			!world.alive(request.target) || world.find(event.target) != request.target) {
+		return SwitchResult::Rejected;
+	}
+
+	const auto id = request.type.id;
+	const auto *type = types.find(id);
+	const ComponentValue value{ request.scalar };
+	if (!types.frozen() || !type || *type != request.type || type->kind != ValueKind::StableId ||
+			!store.accepts(id, value) || store.find(request.target, id) != value ||
+			store.activation(request.target, id) != request.before) {
+		return SwitchResult::Rejected;
+	}
+
+	// Acknowledge in place. Copying deliveries after the write could allocate.
+	const auto result = store.set_enabled(request.target, id, request.enabled);
+	if (result != SwitchResult::Rejected) {
+		state->due->clear();
+		state->unread = 0;
+	}
+	return result;
 }
 
 std::optional<std::vector<TimerDelivery>> RuntimeTimers::take_due() const {
