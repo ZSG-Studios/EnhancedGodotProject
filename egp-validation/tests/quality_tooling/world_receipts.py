@@ -361,13 +361,24 @@ def compare_target(target, revisions, receipt_bytes, identity, *,
         differences.append("stdout_mismatch")
     if (contract is not None or target in EXPLICIT_STDERR) and receipt.get("stderr_lines") != []:
         differences.append("stderr_missing_or_nonempty")
+    expected_sources = set(SOURCES[target]) if contract is None else contract.compile_sources
+    allowed_imports = IMPORTS if contract is None else contract.imports
+    required_imports = (IMPORTS - {"libm.so.6"}
+                        if contract is None and target in OPTIONAL_LIBM else allowed_imports)
+    differences.extend(_run_metadata_differences(receipt, expected_sources, allowed_imports, required_imports))
+    if differences:
+        return {"status": "incomplete", "differences": differences}
+    return {"status": "fresh" if fresh else "historical_reuse", "differences": []}
+
+
+def _run_metadata_differences(receipt, expected_sources, allowed_imports, required_imports):
+    differences = []
     if not valid_digest(receipt.get("artifact_sha256"), 64):
         differences.append("artifact_digest_missing_or_invalid")
     if not zero(receipt.get("diagnostics")):
         differences.append("missing_or_nonzero_diagnostics")
 
     compiles = receipt.get("compile_flags")
-    expected_sources = set(SOURCES[target]) if contract is None else contract.compile_sources
     if not isinstance(compiles, dict) or compiles.keys() != expected_sources:
         differences.append("compile_sources_mismatch")
     elif any(
@@ -380,15 +391,80 @@ def compare_target(target, revisions, receipt_bytes, identity, *,
         differences.append("link_flags_mismatch")
 
     imports = receipt.get("imports")
-    allowed_imports = IMPORTS if contract is None else contract.imports
-    required_imports = (IMPORTS - {"libm.so.6"}
-                        if contract is None and target in OPTIONAL_LIBM else allowed_imports)
     if (
         not contains_flags(imports, required_imports)
         or not set(imports) <= allowed_imports
         or len(imports) != len(set(imports))
     ):
         differences.append("imports_mismatch")
+    return differences
+
+
+def compare_d_target(target, revisions, receipt_bytes, identity, *,
+                     output_contract_version, reuse_revisions=None):
+    """Check trusted exact D output and ordinary metadata without admitting a receipt."""
+    from world_d_output import (
+        ATTACHED_PREFIX, OUTPUT_CONTRACT_VERSION, PARITY, REFERENCE_PREFIX, compare_d_output,
+    )
+
+    if type(output_contract_version) is not int or output_contract_version != OUTPUT_CONTRACT_VERSION:
+        return failure("unknown_contract_version")
+    if reuse_revisions is not None:
+        return failure("historical_reuse_unsupported")
+    if type(target) is not str or not valid_revisions(revisions):
+        return failure("invalid_expectation")
+    if not isinstance(receipt_bytes, bytes):
+        return failure("receipt_missing_or_invalid")
+    if not isinstance(identity, dict) or not valid_revisions(identity.get("revisions")):
+        return failure("identity_missing_or_invalid")
+    if identity.get("profile") != PROFILE:
+        return failure("identity_profile_mismatch")
+    if identity.get("receipt_sha256") != sha256(receipt_bytes).hexdigest():
+        return failure("receipt_digest_mismatch")
+    if identity["revisions"] != revisions:
+        return failure("revision_mismatch")
+
+    receipt = json_object(receipt_bytes)
+    if receipt is None or type(receipt.get("schema")) is not int or receipt["schema"] != 1:
+        return failure("receipt_missing_or_invalid")
+    if receipt.get("target") != target or receipt.get("profile") != PROFILE:
+        return failure("receipt_target_or_profile_mismatch")
+    if "parity_hashes" in receipt or ("revisions" in receipt and receipt["revisions"] != revisions):
+        return failure("conflicting_observation")
+    if receipt.get("state") != "PASS":
+        return failure("execution_state_mismatch")
+
+    exits = receipt.get("exits")
+    verdict = compare_d_output(
+        {
+            "target": target,
+            "profile": receipt["profile"],
+            "revisions": identity["revisions"],
+            "source_blobs": receipt.get("source_blobs"),
+            "stdout_lines": receipt.get("stdout_lines"),
+            "stderr_lines": receipt.get("stderr_lines"),
+            "run_exit": exits.get("run") if isinstance(exits, dict) else None,
+            "diagnostics": receipt.get("diagnostics"),
+        },
+        contract_version=output_contract_version,
+    )
+    if verdict["status"] != "output_match":
+        return verdict
+
+    differences = []
+    if receipt.get("native_world_only") != "1":
+        differences.append("standalone_selector_mismatch")
+    if not isinstance(exits, dict) or any(not zero(exits.get(stage)) for stage in STAGES):
+        differences.append("missing_or_failed_stage")
+    expected_sources = {path.rsplit("/", 1)[-1] for path in receipt["source_blobs"] if path.endswith(".cpp")}
+    differences.extend(_run_metadata_differences(receipt, expected_sources, IMPORTS, IMPORTS - {"libm.so.6"}))
     if differences:
         return {"status": "incomplete", "differences": differences}
-    return {"status": "fresh" if fresh else "historical_reuse", "differences": []}
+
+    if target == PARITY:
+        attached_line, reference_line, _ = receipt["stdout_lines"]
+        verdict["parity_hashes"] = {
+            "attached": [int(value) for value in attached_line.removeprefix(ATTACHED_PREFIX).split(" ")],
+            "reference": [int(value) for value in reference_line.removeprefix(REFERENCE_PREFIX).split(" ")],
+        }
+    return verdict
