@@ -4,11 +4,16 @@
 #include "runtime_restore.h"
 #include "standalone_sequence.h"
 
+#include <cstddef>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace egp {
+
+struct HearingListener;
+struct RestoredHearing;
 
 // One saved running invocation per authored player. IDs are resolved only
 // in the restored World. Never carry a launch handle across the restore.
@@ -28,12 +33,22 @@ public:
 	[[nodiscard]] static std::optional<RestoredSequence> attach(RestoredRuntime &runtime,
 			const documents::CookedScene &product, const std::vector<SequenceContinuation> &rows);
 
+	// Include restored_hearing.h. Bind fresh receiver listeners before the
+	// first advance. Invalid listener preflight leaves the slot available.
+	[[nodiscard]] static std::optional<RestoredHearing> attach_with_hearing(RestoredRuntime &runtime,
+			const documents::CookedScene &product, const std::vector<SequenceContinuation> &rows,
+			std::span<const HearingListener> listeners, std::size_t shared_budget);
+
 	// The returned observation owns its trace, including all task names.
 	[[nodiscard]] std::optional<SequenceObservation> sequence(StableId id) const;
 
 private:
 	struct Owners;
 	struct Batch;
+	[[nodiscard]] static std::optional<RestoredSequence> attach_impl(RestoredRuntime &runtime,
+			const documents::CookedScene &product, const std::vector<SequenceContinuation> &rows,
+			std::unique_ptr<BehaviorBatch> child);
+
 	explicit RestoredSequence(const std::shared_ptr<Owners> &owners) : view(owners) {}
 	std::weak_ptr<const Owners> view;
 };

@@ -24,6 +24,9 @@ struct Standalone::Sequences final : BehaviorBatch {
 	}
 
 	bool tick() override {
+		if (hearing && !hearing->tick()) {
+			return false;
+		}
 		for (auto &entry : owners) {
 			auto &owner = *entry.second;
 			if (owner.status() == SequenceStatus::Succeeded || owner.status() == SequenceStatus::Cancelled) {
@@ -38,8 +41,17 @@ struct Standalone::Sequences final : BehaviorBatch {
 
 	Sequences *&observer;
 	SequenceInputs inputs{};
+	std::unique_ptr<BehaviorBatch> hearing;
 	std::map<StableId, std::unique_ptr<BehaviorSequence>> owners;
 };
+
+bool Standalone::install_hearing(std::unique_ptr<BehaviorBatch> step) {
+	if (!step || !sequences || sequences->hearing) {
+		return false;
+	}
+	sequences->hearing = std::move(step);
+	return true;
+}
 
 const Standalone::SequenceInputs *Standalone::sequence_inputs() const {
 	return sequences ? &sequences->inputs : nullptr;

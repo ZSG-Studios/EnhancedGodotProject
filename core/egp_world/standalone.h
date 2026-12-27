@@ -6,10 +6,12 @@
 #include "physics_participant.h"
 #include "world_runtime.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -17,7 +19,9 @@
 namespace egp {
 
 class BehaviorSequence;
+class HearingFeed;
 class SequenceCapture;
+struct HearingListener;
 struct SequenceLimit;
 struct SequenceObservation;
 
@@ -63,6 +67,12 @@ public:
 			RuntimeConfig config, std::vector<SequenceLimit> limits);
 	[[nodiscard]] std::optional<SequenceObservation> sequence(StableId id) const;
 	[[nodiscard]] bool cancel_sequence(StableId id);
+
+	// Include hearing_feed.h. Attach once to live sequence players before
+	// advancing. Feed copies expire when this session stops.
+	[[nodiscard]] std::optional<HearingFeed> attach_hearing(std::span<const HearingListener> listeners,
+			std::size_t shared_budget);
+
 	// Include sequence_capture.h. Fork only at a completed, debt-free barrier
 	// with every invocation still running. Refusal leaves the session live.
 	[[nodiscard]] std::optional<SequenceCapture> capture_sequences() const;
@@ -101,6 +111,7 @@ private:
 		std::vector<std::pair<StableId, std::optional<StableId>>> bindings;
 	};
 	[[nodiscard]] bool attach_sequences(SequenceLimits &limits);
+	[[nodiscard]] bool install_hearing(std::unique_ptr<BehaviorBatch> step);
 	const SequenceInputs *sequence_inputs() const;
 	const BehaviorSequence *sequence_owner(StableId id) const;
 	[[nodiscard]] bool start_cooked(const documents::CookedScene &product, RuntimeConfig config, PlayerOps ops);

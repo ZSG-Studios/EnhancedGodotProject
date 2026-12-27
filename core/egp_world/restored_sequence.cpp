@@ -20,6 +20,7 @@ struct RestoredSequence::Owners {
 
 struct RestoredSequence::Batch final : BehaviorBatch {
 	std::shared_ptr<Owners> owners = std::make_shared<Owners>();
+	std::unique_ptr<BehaviorBatch> hearing;
 
 	bool restore(const World &world, const FixedStep &clock, const documents::CookedScene &product,
 			const std::vector<SequenceContinuation> &rows) {
@@ -67,6 +68,9 @@ struct RestoredSequence::Batch final : BehaviorBatch {
 	}
 
 	bool tick() override {
+		if (hearing && !hearing->tick()) {
+			return false;
+		}
 		for (auto &entry : owners->players) {
 			auto &player = *entry.second;
 			if (player.status() == SequenceStatus::Succeeded || player.status() == SequenceStatus::Cancelled) {
@@ -82,6 +86,12 @@ struct RestoredSequence::Batch final : BehaviorBatch {
 
 std::optional<RestoredSequence> RestoredSequence::attach(RestoredRuntime &runtime,
 		const documents::CookedScene &product, const std::vector<SequenceContinuation> &rows) {
+	return attach_impl(runtime, product, rows, nullptr);
+}
+
+std::optional<RestoredSequence> RestoredSequence::attach_impl(RestoredRuntime &runtime,
+		const documents::CookedScene &product, const std::vector<SequenceContinuation> &rows,
+		std::unique_ptr<BehaviorBatch> child) {
 	if (!runtime.running() || runtime.behavior || runtime.dispatch != RestoredRuntime::DispatchState::Ready) {
 		return std::nullopt;
 	}
@@ -91,6 +101,7 @@ std::optional<RestoredSequence> RestoredSequence::attach(RestoredRuntime &runtim
 	{
 		auto batch = std::make_unique<Batch>();
 		if (batch->restore(*runtime.world(), runtime.clock(), product, rows)) {
+			batch->hearing = std::move(child);
 			RestoredSequence observer(batch->owners);
 			if (runtime.attach_behavior(std::move(batch))) {
 				return observer;
@@ -102,6 +113,8 @@ std::optional<RestoredSequence> RestoredSequence::attach(RestoredRuntime &runtim
 		// Discard all private invocations before closing their providers.
 	}
 #endif
+	// A failed restore may leave the child outside the private batch.
+	child.reset();
 	runtime.fail();
 	return std::nullopt;
 }
