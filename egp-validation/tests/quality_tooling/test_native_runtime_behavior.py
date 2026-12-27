@@ -7,7 +7,7 @@ from test_forward_shadow_writes import body, compact, require_order
 
 
 WORLD = Path(__file__).resolve().parents[3] / "egp-engine/core/egp_world"
-ADVANCE = "bool WorldRuntime::advance("
+ADVANCE = "bool WorldRuntime::advance_impl("
 TICK_LOOP = "while (const auto tick = timer->begin_tick())"
 EPOCH = "const auto epoch = completion ? scene->epoch() : 0;"
 GRAPH = """
@@ -42,6 +42,16 @@ COMPLETION = """
     if (completion) {
         dispatch = DispatchState::Callback;
         if (!completion->completed(*scene, *timer, tick) || dispatch == DispatchState::StopRequested) {
+            services.stop();
+            return false;
+        }
+        dispatch = DispatchState::Started;
+    }
+"""
+OBSERVATION = """
+    if (sink) {
+        dispatch = DispatchState::Callback;
+        if (!sink->observe(*scene, *timer, tick) || dispatch == DispatchState::StopRequested) {
             services.stop();
             return false;
         }
@@ -215,12 +225,13 @@ class NativeRuntimeBehaviorTests(unittest.TestCase):
     def check_tick(self, runtime):
         advance = body(runtime, ADVANCE)
         loop = body(advance, TICK_LOOP)
-        self.assertEqual(loop, compact(GRAPH + PRUNE + PHYSICS + BEHAVIOR + ACK + COMPLETION))
+        self.assertEqual(loop, compact(GRAPH + PRUNE + PHYSICS + BEHAVIOR + ACK + COMPLETION + OBSERVATION))
         self.assertEqual(advance.count("behavior->tick()"), 1)
         self.assertEqual(advance.count("timer->begin_tick("), 1)
         self.assertEqual(advance.count("physics->commit("), 1)
         self.assertEqual(advance.count("timer->complete_tick("), 1)
         self.assertEqual(advance.count("completion->completed("), 1)
+        self.assertEqual(advance.count("sink->observe("), 1)
         require_order(
             advance,
             "if (!running() || (dispatch != DispatchState::Ready && dispatch != DispatchState::Started)) { return false; }",
@@ -247,7 +258,7 @@ class NativeRuntimeBehaviorTests(unittest.TestCase):
             ("omit the opted-in epoch fence", GRAPH, GRAPH.replace(" || (completion && scene->epoch() != epoch)", "")),
             ("apply epoch fence on default path", GRAPH, GRAPH.replace("completion && ", "")),
             ("poll before acknowledgement", ACK + COMPLETION, COMPLETION + ACK),
-            ("dispatch after the batch", COMPLETION + "}", "}" + COMPLETION),
+            ("dispatch after the batch", COMPLETION + OBSERVATION + "}", OBSERVATION + "}" + COMPLETION),
             ("dispatch twice", COMPLETION, COMPLETION + COMPLETION),
             ("call completion on default path", COMPLETION, COMPLETION.replace("if (completion)", "if (true)")),
             ("ignore the callback refusal", "!completion->completed(*scene, *timer, tick) ||", ""),
@@ -255,6 +266,24 @@ class NativeRuntimeBehaviorTests(unittest.TestCase):
              COMPLETION.replace(" || dispatch == DispatchState::StopRequested", "")),
             ("skip callback dispatch state", COMPLETION,
              COMPLETION.replace("dispatch = DispatchState::Callback;", "")),
+        ))
+
+    def test_observation_requires_acknowledgement_and_successful_completion(self):
+        runtime = source("world_runtime.cpp")
+        self.reject_changes(runtime, self.check_tick, (
+            ("observe before acknowledgement", ACK + COMPLETION + OBSERVATION, OBSERVATION + ACK + COMPLETION),
+            ("observe before optional completion", COMPLETION + OBSERVATION, OBSERVATION + COMPLETION),
+            ("observe after batch", OBSERVATION + "}", "}" + OBSERVATION),
+            ("observe without opted-in sink", OBSERVATION, OBSERVATION.replace("if (sink)", "if (true)")),
+            ("ignore observer refusal", OBSERVATION,
+             OBSERVATION.replace("!sink->observe(*scene, *timer, tick) ||", "")),
+            ("ignore observer stop request", OBSERVATION,
+             OBSERVATION.replace(" || dispatch == DispatchState::StopRequested", "")),
+            ("observe on wrong clock", OBSERVATION, OBSERVATION.replace("*timer, tick", "other_clock, tick")),
+            ("observe without callback state", OBSERVATION,
+             OBSERVATION.replace("dispatch = DispatchState::Callback;", "")),
+            ("observe twice", OBSERVATION, OBSERVATION + OBSERVATION),
+            ("skip observation", OBSERVATION, ""),
         ))
 
     def test_default_runtime_owns_an_empty_optional_completion_slot(self):

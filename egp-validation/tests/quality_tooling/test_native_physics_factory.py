@@ -25,6 +25,17 @@ COMPLETION = """
     }
 """
 
+OBSERVATION = """
+    if (sink) {
+        dispatch = DispatchState::Callback;
+        if (!sink->observe(*scene, *timer, tick) || dispatch == DispatchState::StopRequested) {
+            services.stop();
+            return false;
+        }
+        dispatch = DispatchState::Started;
+    }
+"""
+
 
 class NativePhysicsFactoryTests(unittest.TestCase):
     @classmethod
@@ -115,6 +126,12 @@ class NativePhysicsFactoryTests(unittest.TestCase):
     def assert_single_tick_and_stop(self, standalone_header, dedicated, runtime):
         self.assertEqual(self.body(standalone_header, f"advance({ELAPSED})"),
                          compact("return runtime.advance(elapsed);"))
+        self.assertEqual(self.body(standalone_header, f"advance_observed({ELAPSED}, CompletedTickSink &sink)"),
+                         compact("return runtime.advance_observed(elapsed, sink);"))
+        self.assertEqual(self.body(runtime, f"WorldRuntime::advance({ELAPSED})"),
+                         compact("return advance_impl(elapsed, nullptr);"))
+        self.assertEqual(self.body(runtime, f"WorldRuntime::advance_observed({ELAPSED}, CompletedTickSink &sink)"),
+                         compact("return advance_impl(elapsed, &sink);"))
         self.assertEqual(self.body(standalone_header, "stop() noexcept"), compact("runtime.stop();"))
         self.assertEqual(self.body(dedicated, f"DedicatedRuntime::advance({ELAPSED})"), compact("""
             if (!running()) { return false; }
@@ -137,7 +154,7 @@ class NativePhysicsFactoryTests(unittest.TestCase):
             "services.stop(); return false;",
         )
         self.assertNotIn(compact("physics->commit("), attach)
-        tick = self.body(runtime, f"WorldRuntime::advance({ELAPSED})")
+        tick = self.body(runtime, f"WorldRuntime::advance_impl({ELAPSED}, CompletedTickSink *sink)")
         self.ordered(
             tick,
             "if (!running() || (dispatch != DispatchState::Ready && dispatch != DispatchState::Started)) "
@@ -167,13 +184,14 @@ class NativePhysicsFactoryTests(unittest.TestCase):
                 }}
                 {ACK}
                 {COMPLETION}
+                {OBSERVATION}
             }}
             """,
             "#if defined(__cpp_exceptions) || defined(_CPPUNWIND) "
             "} catch (...) { services.stop(); return false; } #endif",
         )
         for call in ("timer->begin_tick(", "graph->run(", "physics->commit(", "behavior->tick(",
-                     "timer->complete_tick(", "completion->completed("):
+                     "timer->complete_tick(", "completion->completed(", "sink->observe("):
             self.assertEqual(tick.count(compact(call)), 1)
         self.ordered(
             compact(runtime),
@@ -273,7 +291,12 @@ class NativePhysicsFactoryTests(unittest.TestCase):
             ("completion->completed(*scene, *timer, tick)", "completion->completed(*scene, other_clock, tick)"),
             ("!completion->completed(*scene, *timer, tick) || dispatch == DispatchState::StopRequested",
              "!completion->completed(*scene, *timer, tick)"),
-            (COMPLETION + "}", "}" + COMPLETION),
+            (COMPLETION + OBSERVATION + "}", OBSERVATION + "}" + COMPLETION),
+            (ACK + COMPLETION + OBSERVATION, OBSERVATION + ACK + COMPLETION),
+            (COMPLETION + OBSERVATION, OBSERVATION + COMPLETION),
+            ("return advance_impl(elapsed, nullptr);", "return advance_impl(elapsed, &sink);"),
+            ("return advance_impl(elapsed, &sink);", "return advance_impl(elapsed, nullptr);"),
+            ("return advance_impl(elapsed, &sink);", "advance_impl(elapsed, &sink); return true;"),
         ):
             with self.subTest(before=before):
                 needle = compact(before)
@@ -281,6 +304,14 @@ class NativePhysicsFactoryTests(unittest.TestCase):
                 changed = runtime.replace(needle, compact(after), 1)
                 with self.assertRaises(AssertionError):
                     self.assert_single_tick_and_stop(self.standalone_header, self.dedicated, changed)
+
+        forwarding = "return runtime.advance_observed(elapsed, sink);"
+        self.assertEqual(self.standalone_header.count(forwarding), 1)
+        for after in ("return runtime.advance(elapsed);",
+                      "runtime.advance_observed(elapsed, sink); return true;"):
+            with self.subTest(forwarding=after), self.assertRaises(AssertionError):
+                self.assert_single_tick_and_stop(
+                    self.standalone_header.replace(forwarding, after, 1), self.dedicated, self.runtime)
 
         header = compact(self.runtime_header)
         member = compact("std::unique_ptr<RuntimeCompletion> completion;")

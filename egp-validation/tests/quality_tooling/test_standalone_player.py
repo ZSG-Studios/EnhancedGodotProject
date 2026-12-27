@@ -250,7 +250,7 @@ class StandalonePlayerTests(unittest.TestCase):
                 '{"clock", {"graph"}, [this] { return initialize_clock(); }, [this] { timer.reset(); }}',
                 '{"scheduler", {"clock"}, [this] { return initialize_scheduler(); }, [this] { pool.reset(); physics.reset(); behavior.reset(); completion.reset(); }}',
             )
-            advance = body(source, "bool WorldRuntime::advance(")
+            advance = body(source, "bool WorldRuntime::advance_impl(")
             self.assertEqual(advance.count("behavior->tick()"), 1)
             self.assertEqual(advance.count("completion->completed("), 1)
             require_order(
@@ -295,6 +295,78 @@ class StandalonePlayerTests(unittest.TestCase):
              "!completion->completed(*scene, *timer, tick)"),
             ("!completion->completed(*scene, *timer, tick)", "(completion->completed(*scene, *timer, tick), false)"),
         )
+
+
+    def test_ordinary_and_observed_advance_each_forward_once(self):
+        def runtime_routes(source):
+            self.assertEqual(body(source, "bool WorldRuntime::advance("),
+                             "returnadvance_impl(elapsed,nullptr);")
+            self.assertEqual(body(source, "bool WorldRuntime::advance_observed("),
+                             "returnadvance_impl(elapsed,&sink);")
+            self.assertEqual(source.count("advance_impl("), 3)
+
+        self.check_mutations(RUNTIME, runtime_routes, *(
+            ("return advance_impl(elapsed, nullptr);", "return true;"),
+            ("return advance_impl(elapsed, nullptr);",
+             "advance_impl(elapsed, nullptr); return advance_impl(elapsed, nullptr);"),
+            ("return advance_impl(elapsed, &sink);", "return advance_impl(elapsed, nullptr);"),
+            ("return advance_impl(elapsed, &sink);", "return true;"),
+            ("return advance_impl(elapsed, &sink);",
+             "advance_impl(elapsed, &sink); return advance_impl(elapsed, &sink);"),
+        ))
+
+        def standalone_routes(source):
+            owner = body(source, "class Standalone")
+            self.assertEqual(body(owner, "bool advance(FixedStep::Count elapsed)"),
+                             "returnruntime.advance(elapsed);")
+            self.assertEqual(body(owner, "bool advance_observed(FixedStep::Count elapsed, CompletedTickSink &sink)"),
+                             "returnruntime.advance_observed(elapsed,sink);")
+
+        self.check_mutations(HEADER, standalone_routes, *(
+            ("return runtime.advance(elapsed);", "return true;"),
+            ("return runtime.advance(elapsed);",
+             "runtime.advance(elapsed); return runtime.advance(elapsed);"),
+            ("return runtime.advance_observed(elapsed, sink);", "return runtime.advance(elapsed);"),
+            ("return runtime.advance_observed(elapsed, sink);",
+             "runtime.advance_observed(elapsed, sink); return runtime.advance_observed(elapsed, sink);"),
+        ))
+
+    def test_observation_follows_ack_and_completion_inside_the_tick_loop(self):
+        observer = """if (sink) {
+            dispatch = DispatchState::Callback;
+            if (!sink->observe(*scene, *timer, tick) || dispatch == DispatchState::StopRequested) {
+                services.stop(); return false;
+            }
+            dispatch = DispatchState::Started;
+        }"""
+
+        completion = """if (completion) {
+            dispatch = DispatchState::Callback;
+            if (!completion->completed(*scene, *timer, tick) || dispatch == DispatchState::StopRequested) {
+                services.stop(); return false;
+            }
+            dispatch = DispatchState::Started;
+        }"""
+
+        def verify(source):
+            loop = body(body(source, "bool WorldRuntime::advance_impl("),
+                        "while (const auto tick = timer->begin_tick())")
+            self.assertEqual(source.count("sink->observe("), 1)
+            require_order(loop, "if (!timer->complete_tick(tick)) { stop(); return false; }",
+                          "if (completion) {", "!completion->completed(*scene, *timer, tick)", observer)
+            self.assertTrue(loop.endswith(compact(observer)))
+
+        self.check_mutations(RUNTIME, verify, *(
+            (observer, ""),
+            (observer, observer + observer),
+            ("if (sink) {", "if (sink && completion) {"),
+            ("sink->observe(*scene, *timer, tick)", "sink->observe(*scene, *timer, 0)"),
+            (observer, observer.replace(" || dispatch == DispatchState::StopRequested", "")),
+            (observer, observer.replace("services.stop();", "")),
+            (observer, observer.replace("dispatch = DispatchState::Callback;", "")),
+            (observer, observer.replace("dispatch = DispatchState::Started;", "")),
+            (completion + observer, observer + completion),
+        ))
 
 
 if __name__ == "__main__":

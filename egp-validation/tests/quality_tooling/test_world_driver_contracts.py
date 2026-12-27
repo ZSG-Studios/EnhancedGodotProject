@@ -13,6 +13,8 @@ SUITES = {
 }
 # Check the driver even before the continuity target is activated in the root graph.
 SUITES.setdefault("continuity", ("survival", "level", "restore_clock", "hierarchy", "viewport"))
+SESSION_PUMP_SUITES = ("session_pump", "session_pump_failure", "session_host", "session_host_60", "session_batch", "session_host_terminal", "session_host_batch")
+SUITES.setdefault("session_pump_main", SESSION_PUMP_SUITES)
 # Require the editor-input additions while the xmake inventory is updated independently.
 SUITES["editor_input"] = (
     "editor_session", "manipulation", "viewport_controller", "frame_delivery", "multi_edit", "scene_role_play",
@@ -175,9 +177,9 @@ class WorldDriverContractTests(unittest.TestCase):
             initializers = "\n".join(f"const bool {local} = {call};" for local, call in EDITOR_COOK_CALLS)
             outcome = " && ".join(local for local, _ in EDITOR_COOK_CALLS)
             self.assert_body(code, "run_editor_cook_group", f"{initializers}\nreturn {outcome};")
-        if driver in {"runtime", "transition", "runtime_tags"}:
+        if driver in {"runtime", "transition", "runtime_tags", "session_pump_main"}:
             self.assertEqual(includes, suite_headers(driver), f"ordered {driver} headers")
-        marker_stem = "record" if driver == "authoring_record" else driver
+        marker_stem = {"authoring_record": "record", "session_pump_main": "session_pump"}.get(driver, driver)
         prefix = f'"native_world_{marker_stem}: "'
         if driver in TABLE_DRIVERS:
             table = re.search(r"constexpr Suite suites\[\]\s*=\s*\{(.*?)\};", code, re.S)
@@ -219,7 +221,7 @@ class WorldDriverContractTests(unittest.TestCase):
             self.assert_body(code, "main", f"{calls} return {outcome} ? {success} : {failure};")
             result_stream, exception_stream = (
                 ("(passed ? std::cout : std::cerr)", "std::cerr")
-                if driver in {"editor_input", "scene_roles"}
+                if driver in {"editor_input", "scene_roles", "session_pump_main"}
                 else ("std::cout", "std::cout")
             )
             self.assert_body(code, "run_suite", f"""
@@ -237,6 +239,65 @@ class WorldDriverContractTests(unittest.TestCase):
         for driver in SUITES:
             with self.subTest(driver=driver):
                 self.assert_aggregate(driver, graph.source(graph.FIXTURES / f"{driver}.cpp"))
+
+    def test_session_pump_attempts_all_seven_suites_and_requires_all_results(self):
+        driver = "session_pump_main"
+        self.assertEqual(SUITES[driver], SESSION_PUMP_SUITES)
+        code = graph.source(graph.FIXTURES / f"{driver}.cpp")
+        self.assert_aggregate(driver, code)
+        attempts = [
+            f'const bool {name}_passed = run_suite("{name}", ::run_{name}_cases);'
+            for name in SESSION_PUMP_SUITES
+        ]
+        results = " && ".join(f"{name}_passed" for name in SESSION_PUMP_SUITES)
+        exit_gate = f"return {results} ? EXIT_SUCCESS : EXIT_FAILURE;"
+        mutations = []
+        for index, (name, attempt) in enumerate(zip(SESSION_PUMP_SUITES, attempts, strict=True)):
+            header = f'#include "{name}_cases.h"'
+            fixture = graph.cpp(graph.FIXTURES / f"{name}_cases.h")
+            fixture_tokens = tokens(fixture)
+            wrapper = f"run_{name}_cases"
+            self.assertEqual(fixture_tokens.count(wrapper), 1)
+            offset = fixture_tokens.index(wrapper) - 2
+            declaration = tokens(f"inline bool {wrapper}() {{")
+            self.assertEqual(fixture_tokens[offset:offset + len(declaration)], declaration)
+            replacement = SESSION_PUMP_SUITES[(index + 1) % len(SESSION_PUMP_SUITES)]
+            required = " && ".join(f"{suite}_passed" for suite in SESSION_PUMP_SUITES if suite != name)
+            mutations.extend((
+                (header, ""),
+                (header, f"{header}\n{header}"),
+                (attempt, ""),
+                (attempt, f"{attempt}\n{attempt}"),
+                (attempt, attempt.replace(f"::run_{name}_cases", f"::run_{replacement}_cases")),
+                (attempt, attempt.replace(f'"{name}"', f'"{replacement}"')),
+                (exit_gate, exit_gate.replace(results, required)),
+            ))
+            if index:
+                previous = SESSION_PUMP_SUITES[index - 1]
+                mutations.extend((
+                    (attempt, attempt.replace("= run_suite", f"= {previous}_passed && run_suite")),
+                    (attempt, f"if (!{previous}_passed) {{ return EXIT_FAILURE; }}\n{attempt}"),
+                ))
+                adjacent = f"{attempts[index - 1]}\n\t{attempt}"
+                mutations.append((adjacent, f"{attempt}\n\t{attempts[index - 1]}"))
+        mutations.extend((
+            ('"native_world_session_pump: "', '"native_world_session_pump_main: "'),
+            ("(passed ? std::cout : std::cerr)", "std::cout"),
+            ("std::cerr <<", "std::cout <<"),
+            ('(passed ? "PASS" : "FAIL")', '"PASS"'),
+            ("return passed;", "return true;"),
+            ("return false;", "return true;"),
+            ("return false;", "throw;"),
+            ("catch (...) {", "catch (int) {"),
+            (r'": FAIL (unexpected exception)\n"', r'": PASS\n"'),
+            (exit_gate, "return EXIT_SUCCESS;"),
+            (exit_gate, exit_gate.replace(" && ", " || ")),
+        ))
+        for before, after in mutations:
+            with self.subTest(changed=before, replacement=after):
+                self.assertGreaterEqual(code.count(before), 1)
+                with self.assertRaises(AssertionError):
+                    self.assert_aggregate(driver, code.replace(before, after, 1))
 
     def test_scene_roles_requires_both_cases_after_record(self):
         targets = tuple(SUITES)

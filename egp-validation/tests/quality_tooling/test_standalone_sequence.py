@@ -141,7 +141,7 @@ def check_runtime(source):
         "pool.reset(); physics.reset(); behavior.reset();",
     )
     require_order(
-        body(source, "bool WorldRuntime::advance("),
+        body(source, "bool WorldRuntime::advance_impl("),
         "graph->run(*scene, *pool)", "physics->commit(*scene, tick)",
         """
         if (behavior) {

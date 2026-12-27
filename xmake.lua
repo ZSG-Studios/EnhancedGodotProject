@@ -51,6 +51,7 @@ if os.getenv("EGP_NATIVE_WORLD_ONLY") == "1" then
     includes("egp-tools/xmake/native_world_authoring.lua")
     includes("egp-tools/xmake/native_world_continuity.lua")
     includes("egp-tools/xmake/native_world_transition.lua")
+    includes("egp-tools/xmake/native_world_session_pump.lua")
     includes("egp-tools/xmake/native_world_editor_input.lua")
     includes("egp-tools/xmake/native_world_mutations.lua")
     includes("egp-tools/xmake/native_world_observers.lua")

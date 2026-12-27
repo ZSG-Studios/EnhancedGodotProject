@@ -139,6 +139,13 @@ ACTIVE = (
      "cell_tag_resume cell_tag_dormant terrain_transition terrain_resume"),
 )
 LATER = (
+    ("session_pump", "session_pump_main",
+     "session_pump session_host session_host_60 standalone documents world_runtime tag_snapshot sparse_tags "
+     "fixed_step lifecycle "
+     "system_graph type_registry component_store presentation change_set transform query "
+     "runtime_timers timers runtime_restore checkpoint component_snapshot document_history",
+     "session_pump session_pump_failure session_host session_host_60 "
+     "session_batch session_host_terminal session_host_batch"),
     ("editor_input", "editor_input",
      "world documents document_history field_migration document_migration play_session inspector hierarchy "
      "manipulation query change_set transform "
@@ -205,6 +212,7 @@ LATER = (
     ("scene_roles", "scene_roles", "documents", "scene_role scene_role_membership"),
 )
 LATER_ARCHIVE_TARGETS = {
+    "session_pump",
     "observers", "component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
     "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record", "scene_roles",
 }
@@ -217,6 +225,18 @@ PARTICIPANT_TARGETS = {
     "component_switches", "continuity", "dedicated", "dedicated_lifecycle",
     "observers", "runtime", "runtime_tags", "session", "transition",
 }
+SESSION_PUMP_HEADERS = [
+    WORLD / f"{stem}.h" for stem in (
+        "session_pump", "session_host", "session_host_60", "standalone", "behavior_player", "cooked_scene",
+        "document_history",
+        "documents", "field_migration", "world_runtime", "physics_participant", "runtime_tag_policy",
+        "tag_snapshot", "sparse_tags", "fixed_step", "lifecycle", "system_graph", "type_registry",
+        "component_store", "component_state", "presentation", "change_set", "transform", "query",
+        "session_batch_timers", "runtime_timers", "timers", "step_timeline", "runtime_restore",
+        "tick_schedule", "checkpoint", "component_snapshot", "scene_operations",
+    )
+] + [FIXTURES / f"{stem}_cases.h" for stem in ("session_pump", "session_pump_failure", "session_host", "session_host_60", "session_batch", "session_host_terminal", "session_host_batch")]
+
 EDITOR_COOK_DIRECT_HEADERS = ("cook_cache_cases.h", "cook_cache_prefab_cases.h", "cook_cache_order_cases.h")
 EDITOR_COOK_CACHE_HEADERS = ("cook_cache_prefab_setup.h", *EDITOR_COOK_DIRECT_HEADERS)
 EXTRA_HEADERS = {
@@ -467,6 +487,9 @@ class NativeWorldGraphTests(unittest.TestCase):
         )]
         self.assertEqual(included[-len(planned_tail):], planned_tail, "incorrect standalone World tail")
         self.assertEqual(len(included), len(ACTIVE + LATER), "missing standalone World graph")
+        pump = included.index(graph("session_pump"))
+        self.assertEqual(included[pump - 1:pump + 2],
+                         [graph("transition"), graph("session_pump"), graph("editor_input")])
         return included
 
     def targets(self, suffix, names):
@@ -678,7 +701,8 @@ class NativeWorldGraphTests(unittest.TestCase):
                 else:
                     expected_headers[position:position] = [f"{name}_cases.h" for name in children[1:]]
             if path.stem in {"authoring_discard", "authoring_record", "editor_input", "extended",
-                             "component_switches", "mutations", "runtime", "runtime_tags", "scene_roles", "session", "transition"}:
+                             "component_switches", "mutations", "runtime", "runtime_tags", "scene_roles",
+                             "session", "session_pump_main", "transition"}:
                 self.assertEqual(local, expected_headers, "incorrect ordered driver headers")
             else:
                 self.assertCountEqual([name for name in local if name.endswith("_cases.h")], expected_headers)
@@ -714,7 +738,7 @@ class NativeWorldGraphTests(unittest.TestCase):
         elif suffix in TAG_CHECKPOINT_TARGETS:
             stems.extend(TAG_CHECKPOINT_UNITS)
         if suffix in TAG_CHECKPOINT_TARGETS or suffix in {
-            "editor_input", "prefab", "parity", "authoring_edits", "discard", "record", "scene_roles",
+            "editor_input", "prefab", "parity", "authoring_edits", "discard", "record", "scene_roles", "session_pump",
         }:
             self.assertNotRegex(lua(graph(suffix)),
                                 r"(?i)jolt|\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires|includes|import)\s*\(")
@@ -756,7 +780,14 @@ class NativeWorldGraphTests(unittest.TestCase):
             declared = [WORLD / f"{stem}.h" for stem in REFERENCE_ENGINE_HEADERS.split()] + [
                 path for path in EXTRA_HEADERS[suffix] if path.is_relative_to(FIXTURES)
             ]
+        if suffix == "session_pump":
+            declared = SESSION_PUMP_HEADERS
         declared_files = self.entries(body, "add_headerfiles", declared)
+        if suffix == "session_pump":
+            self.assertEqual(files, expected_files, "incorrect Session Pump source order")
+            self.assertEqual(declared_files, declared, "incorrect Session Pump header order")
+            self.assertEqual(inherited, tuple(WORLD / f"{unit}.cpp" for unit in BASE.split()))
+            self.assertEqual(len({path.name for path in [*files, *inherited]}), 26)
         character_tail = CHARACTER_MANIFEST_TAILS.get(suffix)
         if character_tail:
             self.assertEqual(declared_files[-len(character_tail):], list(character_tail),
@@ -847,7 +878,7 @@ class NativeWorldGraphTests(unittest.TestCase):
                 FIXTURES / "component_snapshot_cases.h", FIXTURES / "presentation_cases.h",
             })
         if suffix in {"roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits",
-                      "references", "discard", "record", "scene_roles"}:
+                      "references", "discard", "record", "scene_roles", "session_pump"}:
             self.assertEqual(headers, set(declared) | ARCHIVE_HEADERS)
         for implementation in [*implementations, *inherited]:
             if implementation == WORLD / "standalone_hearing.cpp":
@@ -1182,6 +1213,13 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("session", "behavior_sequence_cases.h"),
             ("session", "sequence_resume_cases.h"),
             ("session", "standalone_sequence_cases.h"),
+            ("session_pump", "session_pump_cases.h"),
+            ("session_pump", "session_pump_failure_cases.h"),
+            ("session_pump", "session_host_cases.h"),
+            ("session_pump", "session_host_60_cases.h"),
+            ("session_pump", "session_batch_cases.h"),
+            ("session_pump", "session_host_terminal_cases.h"),
+            ("session_pump", "session_host_batch_cases.h"),
             ("editor_input", "editor_cook_cases.h"),
             ("editor_input", "editor_cook_fixture.h"),
             ("editor_input", "editor_reversed_cases.h"),

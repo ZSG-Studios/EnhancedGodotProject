@@ -44,6 +44,7 @@ class RuntimeTimersTests(unittest.TestCase):
         opt_in = "runtime.timer->require_clean_terminal = true;"
 
         def attach(source):
+            self.assertEqual(source.count("runtime.completion"), 2)
             self.assertEqual(source.count("require_clean_terminal"), 1)
             require_order(source, "if (!runtime.running() || runtime.dispatch != WorldRuntime::DispatchState::Ready || "
                           "runtime.completion) { return std::nullopt; }",
@@ -55,6 +56,9 @@ class RuntimeTimersTests(unittest.TestCase):
 
         self.check(PROVIDER, "RuntimeTimers::attach_impl(", attach,
                    ("if (capacity && !valid_capacity(*capacity)) { return std::nullopt; }", ""),
+                   (" || runtime.completion", ""),
+                   ("auto owner = std::make_unique<Completion>();",
+                    "runtime.completion.reset(); auto owner = std::make_unique<Completion>();"),
                    ("owner->state->limit = capacity;", ""),
                    ("owner->bind(*runtime.world(), *runtime.clock())", "owner->bind(*runtime.world(), alternate_clock)"),
                    (opt_in, ""),
@@ -485,6 +489,10 @@ class RuntimeTimersTests(unittest.TestCase):
             ("if (!state->limit || state->queue->pending_count())", "if (true)"),
             ("state->unread += events->size();", "++state->unread;"),
             ("state->unread += events->size();", ""),
+            ("auto events = state->queue->poll();", "state->queue->poll(); auto events = state->queue->poll();"),
+            ("if (!events) { return false; }", "state->last = tick; if (!events) { return false; }"),
+            ("state->world != &world || ", ""),
+            ("state->clock != &clock || ", ""),
             ("if (!events) { return false; }", "if (!events) { return true; }"),
             ("if (!events->empty()) {", "due.clear(); if (!events->empty()) {"),
             ("due.push_back({ tick, std::move(*events) });", "due.push_back({ tick, { events->front() } });"))
@@ -598,7 +606,7 @@ class RuntimeTimersTests(unittest.TestCase):
                    (" || !live(entry)", ""), ("entry.timer.remaining <= elapsed", "entry.timer.remaining < elapsed"))
 
         for file, signature, epoch, world in (
-            ("world_runtime.cpp", "WorldRuntime::advance(", "scene->epoch()", "*scene"),
+            ("world_runtime.cpp", "WorldRuntime::advance_impl(", "scene->epoch()", "*scene"),
             ("runtime_restore.cpp", "RestoredRuntime::advance(", "scene.world().epoch()", "scene.world()"),
         ):
             gate = f"(completion && {epoch} != epoch)"
@@ -609,6 +617,83 @@ class RuntimeTimersTests(unittest.TestCase):
                               "if (!timer->complete_tick(tick)) {", f"completion->completed({world}, *timer, tick)")
             self.check(WORLD / file, signature, verify, (f" || {gate}", ""),
                        (gate, f"({epoch} != epoch)"))
+
+
+    def test_observed_advance_preserves_one_completion_before_each_observation(self):
+        runtime = WORLD / "world_runtime.cpp"
+        shell = WORLD / "standalone.h"
+        self.exact(shell, "bool advance(", "return runtime.advance(elapsed);",
+                   ("runtime.advance(elapsed)", "true"))
+        self.exact(shell, "bool advance_observed(", "return runtime.advance_observed(elapsed, sink);",
+                   ("runtime.advance_observed(elapsed, sink)", "runtime.advance(elapsed)"))
+        self.exact(runtime, "WorldRuntime::advance(", "return advance_impl(elapsed, nullptr);",
+                   ("return advance_impl", "completion.reset(); return advance_impl"))
+        self.exact(runtime, "WorldRuntime::advance_observed(", "return advance_impl(elapsed, &sink);",
+                   ("&sink", "nullptr"),
+                   ("return advance_impl", "completion.reset(); return advance_impl"),
+                   ("return advance_impl", "advance(elapsed); return advance_impl"))
+
+        def callback(owner, call):
+            return f"""
+                if ({owner}) {{
+                    dispatch = DispatchState::Callback;
+                    if (!{call} || dispatch == DispatchState::StopRequested) {{
+                        services.stop();
+                        return false;
+                    }}
+                    dispatch = DispatchState::Started;
+                }}
+            """
+
+        physics = callback("physics", "physics->commit(*scene, tick)")
+        behavior = callback("behavior", "behavior->tick()")
+        complete = "if (!timer->complete_tick(tick)) { stop(); return false; }"
+        delivery = callback("completion", "completion->completed(*scene, *timer, tick)")
+        observation = callback("sink", "sink->observe(*scene, *timer, tick)")
+        expected = """
+            if (!running() || (dispatch != DispatchState::Ready && dispatch != DispatchState::Started)) {
+                return false;
+            }
+            dispatch = DispatchState::Started;
+            if (!timer->advance(elapsed)) { return false; }
+            #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+            try {
+            #endif
+                const auto epoch = completion ? scene->epoch() : 0;
+                while (const auto tick = timer->begin_tick()) {
+                    if (!graph->run(*scene, *pool) || (completion && scene->epoch() != epoch)) {
+                        stop();
+                        return false;
+                    }
+                    store->prune_stale();
+                    if (tags) { tags->store().prune_stale(); }
+        """ + physics + behavior + complete + delivery + observation + """
+                }
+            #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+            } catch (...) { services.stop(); return false; }
+            #endif
+            return true;
+        """
+        self.exact(runtime, "WorldRuntime::advance_impl(", expected,
+                   ("completion ? scene->epoch() : 0", "sink ? scene->epoch() : 0"),
+                   ("scene->epoch() != epoch", "scene->epoch() != scene->epoch()"),
+                   ("stop(); return false; } store->prune_stale();", "stop(); } store->prune_stale();"),
+                   ("dispatch != DispatchState::Started", "dispatch != DispatchState::Callback"),
+                   (physics + behavior, behavior + physics),
+                   (complete, "timer->complete_tick(tick);"),
+                   (complete + delivery, delivery + complete),
+                   (delivery, "completion.reset();" + delivery),
+                   (delivery, delivery + delivery),
+                   (delivery, delivery.replace("return false;", "return true;")),
+                   (delivery, compact(delivery).replace("services.stop();returnfalse;", "")),
+                   (delivery, delivery.replace(" || dispatch == DispatchState::StopRequested", "")),
+                   (delivery + observation, observation + delivery),
+                   (observation, observation + observation),
+                   (observation, observation.replace("if (sink)", "if (sink && completion)")),
+                   (observation, observation.replace("DispatchState::Callback", "DispatchState::Started")),
+                   (observation, observation.replace(" || dispatch == DispatchState::StopRequested", "")),
+                   ("sink->observe(*scene, *timer, tick)", "sink->observe(*scene, *timer, tick - 1)"),
+                   ("catch (...) { services.stop(); return false; }", "catch (...) { return true; }"))
 
 
 if __name__ == "__main__":

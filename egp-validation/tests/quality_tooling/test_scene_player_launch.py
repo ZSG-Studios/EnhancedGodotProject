@@ -178,7 +178,7 @@ class ScenePlayerLaunchTests(unittest.TestCase):
             require_order(body(source, "bool WorldRuntime::initialize_clock()"),
                           "std::make_unique<FixedStep>(pending->config.duration, pending->config.max_ticks_per_batch)",
                           "timer = std::move(candidate);")
-            require_order(body(source, "bool WorldRuntime::advance("),
+            require_order(body(source, "bool WorldRuntime::advance_impl("),
                           "timer->advance(elapsed)", "timer->begin_tick()", "graph->run(*scene, *pool)",
                           "!behavior->tick()", "timer->complete_tick(tick)")
 

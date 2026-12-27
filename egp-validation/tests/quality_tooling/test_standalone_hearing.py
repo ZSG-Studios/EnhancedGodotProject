@@ -106,7 +106,7 @@ class StandaloneHearingTests(unittest.TestCase):
 
     def test_runtime_marks_first_advance_and_unwinds_batch_before_providers(self):
         def check_runtime(source):
-            require_order(body(source, "WorldRuntime::advance("), """
+            require_order(body(source, "WorldRuntime::advance_impl("), """
                 dispatch = DispatchState::Started;
                 if (!timer->advance(elapsed)) { return false; }
             """, "while (const auto tick = timer->begin_tick())",
