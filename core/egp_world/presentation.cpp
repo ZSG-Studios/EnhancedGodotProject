@@ -119,10 +119,13 @@ std::shared_ptr<const PresentationFrame> extract_presentation(const Presentation
 	}
 
 	const Snapshot empty;
-	auto delta = diff_snapshots(previous ? previous->records : empty, previous ? previous->epoch : 0,
+	auto delta = try_diff_snapshots(previous ? previous->records : empty, previous ? previous->epoch : 0,
 			current.records, current.epoch);
+	if (!delta) {
+		return nullptr;
+	}
 	return std::make_shared<const PresentationFrame>(PresentationFrame{
-			current.epoch, current.tick, alpha, std::move(delta), std::move(transforms) });
+			current.epoch, current.tick, alpha, std::move(*delta), std::move(transforms) });
 }
 
 } // namespace egp

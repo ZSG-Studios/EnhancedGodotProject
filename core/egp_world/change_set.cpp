@@ -2,24 +2,29 @@
 
 #include "query.h"
 
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
 #include <stdexcept>
+#endif
 #include <unordered_map>
+#include <utility>
 
 namespace egp {
 namespace {
 
+enum class SnapshotError { None, InvalidId, InvalidHierarchy };
+
 // Resolve each translation once, parent first, even for deep hierarchies
 // whose stable IDs put descendants before their ancestors.
-std::vector<Vec3> world_positions(const SnapshotQuery &rows) {
+SnapshotError world_positions(const SnapshotQuery &rows, std::vector<Vec3> &positions) {
 	std::unordered_map<StableId, std::size_t> indices;
 	indices.reserve(rows.size());
 	for (std::size_t i = 0; i < rows.size(); ++i) {
 		if (!rows[i].id || !indices.emplace(rows[i].id, i).second) {
-			throw std::invalid_argument("Invalid World snapshot ID");
+			return SnapshotError::InvalidId;
 		}
 	}
 
-	std::vector<Vec3> positions(rows.size());
+	positions.resize(rows.size());
 	std::vector<bool> resolved(rows.size());
 	std::vector<std::size_t> path;
 	for (std::size_t i = 0; i < rows.size(); ++i) {
@@ -33,7 +38,7 @@ std::vector<Vec3> world_positions(const SnapshotQuery &rows) {
 			}
 			const auto parent = indices.find(row.parent);
 			if (parent == indices.end() || path.size() == rows.size()) {
-				throw std::invalid_argument("Incomplete or cyclic World snapshot");
+				return SnapshotError::InvalidHierarchy;
 			}
 			path.push_back(node);
 			node = parent->second;
@@ -48,17 +53,23 @@ std::vector<Vec3> world_positions(const SnapshotQuery &rows) {
 			resolved[node] = true;
 		}
 	}
-	return positions;
+	return SnapshotError::None;
 }
 
-} // namespace
-
-ChangeSet diff_snapshots(const Snapshot &before, std::uint64_t before_epoch,
-		const Snapshot &after, std::uint64_t after_epoch) {
+std::optional<ChangeSet> checked_diff(const Snapshot &before, std::uint64_t before_epoch,
+		const Snapshot &after, std::uint64_t after_epoch, SnapshotError &error) {
 	const SnapshotQuery previous(before);
+	std::vector<Vec3> old_positions;
+	error = world_positions(previous, old_positions);
+	if (error != SnapshotError::None) {
+		return std::nullopt;
+	}
 	const SnapshotQuery current(after);
-	const auto old_positions = world_positions(previous);
-	const auto new_positions = world_positions(current);
+	std::vector<Vec3> new_positions;
+	error = world_positions(current, new_positions);
+	if (error != SnapshotError::None) {
+		return std::nullopt;
+	}
 	ChangeSet result{ before_epoch, after_epoch, {} };
 
 	std::size_t i = 0;
@@ -81,5 +92,26 @@ ChangeSet diff_snapshots(const Snapshot &before, std::uint64_t before_epoch,
 	}
 	return result;
 }
+
+} // namespace
+
+std::optional<ChangeSet> try_diff_snapshots(const Snapshot &before, std::uint64_t before_epoch,
+		const Snapshot &after, std::uint64_t after_epoch) {
+	SnapshotError error;
+	return checked_diff(before, before_epoch, after, after_epoch, error);
+}
+
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+ChangeSet diff_snapshots(const Snapshot &before, std::uint64_t before_epoch,
+		const Snapshot &after, std::uint64_t after_epoch) {
+	SnapshotError error;
+	auto result = checked_diff(before, before_epoch, after, after_epoch, error);
+	if (!result) {
+		throw std::invalid_argument(error == SnapshotError::InvalidId ?
+				"Invalid World snapshot ID" : "Incomplete or cyclic World snapshot");
+	}
+	return std::move(*result);
+}
+#endif
 
 } // namespace egp
