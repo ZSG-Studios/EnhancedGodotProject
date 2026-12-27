@@ -1,7 +1,7 @@
 """Portable source checks on retained observer cases.
 
-Run from the integration root with the matched fixtures and providers at their
-ordinary source paths.
+Read the matched fixtures and providers from the checkout containing this
+module, independent of the process working directory.
 """
 
 from pathlib import Path
@@ -9,8 +9,9 @@ import re
 import unittest
 
 
-FIXTURES = Path("egp-validation/tests/native_world")
-WORLD = Path("egp-engine/core/egp_world")
+ROOT = Path(__file__).resolve().parents[3]
+FIXTURES = ROOT / "egp-validation/tests/native_world"
+WORLD = ROOT / "egp-engine/core/egp_world"
 
 
 def compact(value):
