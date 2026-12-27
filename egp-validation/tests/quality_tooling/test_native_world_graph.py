@@ -31,11 +31,14 @@ RUNTIME = RUNTIME_START + RUNTIME_END
 CHANGE_STREAM = "fixed_step query change_set change_stream state_delta checkpoint component_snapshot component_store type_registry"
 
 SESSION_TIMER_UNITS = ("runtime_restore", "timers", "runtime_timers")
-SESSION_TIMER_HEADERS = tuple(WORLD / f"{unit}.h" for unit in SESSION_TIMER_UNITS)
+SESSION_TIMER_HEADERS = (*[WORLD / f"{unit}.h" for unit in SESSION_TIMER_UNITS], WORLD / "step_timeline.h")
 SESSION_TIMER_FIXTURES = (
     FIXTURES / "session_timers_cases.h", FIXTURES / "session_timer_cases.h",
     FIXTURES / "session_timer_rejection_cases.h", FIXTURES / "session_timer_lifetime_cases.h",
-    FIXTURES / "session_timer_limit_cases.h",
+    FIXTURES / "session_timer_limit_cases.h", FIXTURES / "session_timer_rate_cases.h",
+    FIXTURES / "session_timer_live_rate_cases.h", FIXTURES / "session_timer_tick_input_cases.h",
+    FIXTURES / "session_timer_rate_limits_cases.h", FIXTURES / "session_timer_terminal_cases.h",
+    FIXTURES / "session_timer_history_limit_cases.h",
 )
 
 LINK_GRAPH_HEADERS = {
@@ -671,6 +674,9 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.assertEqual(files, expected_files, "incorrect Session source order")
             appended = list(EXTRA_HEADERS[suffix])
             self.assertEqual(declared_files[-len(appended):], appended, "incorrect Session fixture header order")
+            wrapper, *children = SESSION_TIMER_FIXTURES
+            self.assertEqual(re.findall(CPP_INCLUDE, cpp(wrapper), re.M), [child.name for child in children],
+                             "incorrect Session timer wrapper includes")
         if suffix == "transition":
             self.assertEqual(declared_files[-10:], list(EXTRA_HEADERS[suffix][-10:]),
                              "incorrect Transition tail header order")
@@ -868,6 +874,14 @@ class NativeWorldGraphTests(unittest.TestCase):
                 self.assertEqual(count, 1)
                 with self.subTest(order=(second, first)), self.assertRaisesRegex(AssertionError, order_error):
                     self.binary(row, moved)
+
+        terminal, history_limit = [f'path.join(root, "{path.as_posix()}")'
+                                   for path in SESSION_TIMER_FIXTURES[-2:]]
+        pair = rf"({re.escape(terminal)}),(\s*{re.escape(history_limit)})"
+        malformed, count = re.subn(pair, r"\1\2", body)
+        self.assertEqual(count, 1)
+        with self.assertRaisesRegex(AssertionError, "comma-separated literal paths"):
+            self.binary(row, malformed)
 
     def test_runtime_tags_rejects_missing_duplicate_or_reordered_providers(self):
         row = next(row for row in LATER if row[0] == "runtime_tags")

@@ -139,9 +139,79 @@ inline bool check_overflow() {
 			"the final deadline fires once without wrapping simulated duration or tick identity");
 }
 
+inline bool check_empty_queue_horizon() {
+	const Count maximum = (std::numeric_limits<Count>::max)();
+	World world;
+	StepTimeline timeline(world, maximum - 1, 1);
+	const TimelineSnapshot before{ { 1, maximum - 1, 0, {} }, maximum - 1, false, {} };
+	if (!check(complete(timeline, maximum - 1, 1, 1) && timeline.poll() == no_events &&
+						timeline.capture() == before,
+				"settle an empty timeline with exactly one unit left")) {
+		return false;
+	}
+	if (!check(!timeline.change_step(2) && timeline.capture() == before && timeline.changes().empty(),
+				"an empty queue refuses a step that cannot complete and keeps its original history")) {
+		return false;
+	}
+
+	const TimelineSnapshot retried{ { 1, 1, 0, {} }, maximum - 1, false,
+		{ { 1, maximum - 1, maximum - 1, 1 } } };
+	const TimelineSnapshot exhausted{ { 2, 1, 0, {} }, maximum, false, retried.changes };
+	return check(timeline.change_step(1) && timeline.capture() == retried &&
+							complete(timeline, 1, 2, 1) && timeline.poll() == no_events &&
+							timeline.valid() && timeline.capture() == exhausted,
+				   "retry at the last reachable step and capture exact exhausted history");
+}
+
+inline bool check_final_fraction_rejection() {
+	const Count maximum = (std::numeric_limits<Count>::max)();
+	World world;
+	StepTimeline timeline(world, maximum - 3, 1);
+	const TimelineSnapshot before{ { 1, 2, 0, {} }, maximum - 3, false,
+		{ { 1, maximum - 3, maximum - 3, 2 } } };
+	if (!check(complete(timeline, maximum - 3, 1, 1) && timeline.poll() == no_events &&
+						timeline.change_step(2) && timeline.capture() == before,
+				"settle at a legal two-unit rate with three units left") ||
+			!check(!timeline.advance(3) && timeline.capture() == before && timeline.poll() == no_events,
+					"a final fractional advance refuses before changing a clean capture")) {
+		return false;
+	}
+
+	if (!check(timeline.advance(1) && timeline.begin_tick() == 0 && timeline.clock().remainder() == 1 &&
+						!timeline.advance(2) && timeline.clock().remainder() == 1 &&
+						timeline.clock().completed() == 1 && timeline.clock().outstanding() == 0 &&
+						timeline.clock().duration() == 2 && timeline.simulated() == maximum - 3 &&
+						timeline.changes() == before.changes && !timeline.capture() &&
+						timeline.poll() == no_events,
+				"preserve a recoverable fraction when a later input would strand it")) {
+		return false;
+	}
+
+	const TimelineSnapshot settled{ { 2, 2, 0, {} }, maximum - 1, false, before.changes };
+	const TimelineSnapshot exhausted{ { 3, 1, 0, {} }, maximum, false,
+		{ { 1, maximum - 3, maximum - 3, 2 }, { 2, maximum - 1, 2, 1 } } };
+	if (!check(complete(timeline, 1, 2, 1) && timeline.poll() == no_events &&
+						timeline.capture() == settled,
+				"retry only enough elapsed input to settle at the last two-unit barrier") ||
+			!check(timeline.change_step(1) && complete(timeline, 1, 3, 1) && timeline.poll() == no_events &&
+							timeline.valid() && timeline.capture() == exhausted,
+					"a final one-unit step reaches the horizon with a valid capture")) {
+		return false;
+	}
+
+	auto reopened = StepTimeline::restore(world, 1, exhausted);
+	return check(reopened && reopened->valid() && reopened->capture() == exhausted &&
+							!reopened->advance(1) && !reopened->change_step(2) && reopened->begin_tick() == 0 &&
+							reopened->poll() == no_events && reopened->capture() == exhausted,
+				   "reopen the exhausted capture without permitting a successor or altering history");
+}
+
 } // namespace egp::native_world_test::timeline_cases
 
 inline bool run_timeline_cases() {
 	using namespace egp::native_world_test::timeline_cases;
-	return check_five_seconds() && check_pending_rate_rejection() && check_overflow();
+	const bool original = check_five_seconds() && check_pending_rate_rejection() && check_overflow();
+	const bool empty_queue = check_empty_queue_horizon();
+	const bool final_fraction = check_final_fraction_rejection();
+	return original && empty_queue && final_fraction;
 }

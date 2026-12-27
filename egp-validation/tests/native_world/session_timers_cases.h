@@ -4,11 +4,17 @@
 #include "session_timer_rejection_cases.h"
 #include "session_timer_lifetime_cases.h"
 #include "session_timer_limit_cases.h"
+#include "session_timer_rate_cases.h"
+#include "session_timer_live_rate_cases.h"
+#include "session_timer_tick_input_cases.h"
+#include "session_timer_rate_limits_cases.h"
+#include "session_timer_terminal_cases.h"
+#include "session_timer_history_limit_cases.h"
 
 #include <exception>
 
 inline bool run_session_timers_cases() {
-	// Finish all four cases before handing unexpected exceptions to Session.
+	// Finish every case before handing unexpected exceptions to Session.
 	std::exception_ptr first;
 	const auto invoke = [&first](bool (*run)()) {
 		try {
@@ -24,8 +30,14 @@ inline bool run_session_timers_cases() {
 	const bool rejection = invoke(::run_session_timer_rejection_cases);
 	const bool lifetime = invoke(::run_session_timer_lifetime_cases);
 	const bool limit = invoke(::run_session_timer_limit_cases);
+	const bool rate = invoke(::run_session_timer_rate_cases);
+	const bool live_rate = invoke(::run_session_timer_live_rate_cases);
+	const bool tick_input = invoke(::run_session_timer_tick_input_cases);
+	const bool rate_limits = invoke(::run_session_timer_rate_limits_cases);
+	const bool terminal = invoke(::run_session_timer_terminal_cases);
+	const bool history_limit = invoke(::run_session_timer_history_limit_cases);
 	if (first) {
 		std::rethrow_exception(first);
 	}
-	return normal && rejection && lifetime && limit;
+	return normal && rejection && lifetime && limit && rate && live_rate && tick_input && rate_limits && terminal && history_limit;
 }

@@ -82,9 +82,10 @@ class RuntimeTimersTests(unittest.TestCase):
                 auto world = {snapshot};
                 auto timers = state->queue->capture();
                 if (!world || !timers || world->tick != timers->tick) {{ return std::nullopt; }}
-                return TimerCheckpoint(std::move(*world), std::move(*timers));
+                return TimerCheckpoint(std::move(*world), std::move(*timers), state->changes);
             """, (guard, "true"), (" || world->tick != timers->tick", ""),
-                ("state->queue->capture()", "foreign_queue.capture()"))
+                ("state->queue->capture()", "foreign_queue.capture()"),
+                ("std::move(*timers), state->changes", "std::move(*timers), {}"))
 
     def test_restore_validates_typed_tick_and_duration_before_transferring_clock(self):
         for entry, capacity in (("restore", "std::nullopt"), ("restore_bounded", "capacity")):
@@ -93,8 +94,15 @@ class RuntimeTimersTests(unittest.TestCase):
             """, (f"std::move(policy), {capacity}", f"std::move(policy), {'0' if capacity == 'std::nullopt' else 'std::nullopt'}"),
                 ("saved, clock, workers", "saved, alternate_clock, workers"))
 
+        self.exact(PROVIDER, "RuntimeTimers::restore_bounded_with_history(", """
+            return restore_impl(registry, saved, clock, workers, std::move(systems), std::move(policy),
+                capacity, max_changes);
+        """, ("capacity, max_changes", "max_changes, capacity"),
+            ("capacity, max_changes", "capacity, std::nullopt"))
+
         def verify(source):
             self.assertNotIn(compact("std::move(clock)"), source)
+            self.assertNotIn(compact("clock->elapsed_room"), source)
             require_order(source, """
                 if (!clock || !clean(*clock) || saved.world().tick != saved.timers().tick ||
                     clock->completed() != saved.world().tick || clock->duration() != saved.timers().duration) {
@@ -104,12 +112,30 @@ class RuntimeTimersTests(unittest.TestCase):
                 if (capacity && (!valid_capacity(*capacity) || saved.timers().pending.size() > *capacity)) {
                     return std::nullopt;
                 }
+                const auto &changes = saved.image->changes;
+                if (max_changes && (*max_changes > changes.max_size() || changes.size() > *max_changes)) {
+                    return std::nullopt;
+                }
+                std::optional<Count> room;
+                if (!changes.empty()) {
+                    const auto now = step_history_time(saved.timers(), changes);
+                    if (!now) { return std::nullopt; }
+                    room = maximum - *now;
+                    for (const auto &row : saved.timers().pending) {
+                        if (!reachable(row.remaining, clock->duration(), *room / clock->duration())) {
+                            return std::nullopt;
+                        }
+                    }
+                }
                 auto owner = std::make_unique<Completion>(saved.timers());
+                owner->state->changes = changes;
                 owner->state->limit = capacity;
+                owner->state->max_changes = max_changes;
                 RuntimeTimers result(*owner);
                 auto runtime = RestoredRuntime::create_impl(registry, saved.world(), clock, workers,
                     std::move(systems), std::move(policy), std::move(owner));
                 if (!runtime) { return std::nullopt; }
+                runtime->timer->elapsed_room = room;
                 return TimedReceiver{ std::move(runtime), std::move(result) };
             """)
             self.assertIn(compact("} catch (...) { return std::nullopt; }"), source)
@@ -125,6 +151,30 @@ class RuntimeTimersTests(unittest.TestCase):
                    ("saved.timers().pending.size() > *capacity", "saved.timers().last_id > *capacity"),
                    ("pending.size() > *capacity", "pending.size() >= *capacity"),
                    ("owner->state->limit = capacity;", ""),
+                   ("if (!changes.empty())", "if (true)"),
+                   ("if (!now) { return std::nullopt; }", ""),
+                   ("*room / clock->duration()", "maximum"),
+                   ("owner->state->changes = changes;", ""),
+                   ("*max_changes > changes.max_size() || ", ""),
+                   ("changes.size() > *max_changes", "changes.size() >= *max_changes"),
+                   ("const auto &changes = saved.image->changes;",
+                    "const auto changes = saved.image->changes;"),
+                   ("const auto &changes = saved.image->changes; if (max_changes",
+                    "auto copy = saved.image->changes; const auto &changes = saved.image->changes; if (max_changes"),
+                   ("owner->state->max_changes = max_changes;", ""),
+                   ("""owner->state->max_changes = max_changes;
+                       RuntimeTimers result(*owner);
+                       auto runtime = RestoredRuntime::create_impl(registry, saved.world(), clock, workers,
+                           std::move(systems), std::move(policy), std::move(owner));
+                       if (!runtime) { return std::nullopt; }""",
+                    """auto *participant = owner.get();
+                       RuntimeTimers result(*owner);
+                       auto runtime = RestoredRuntime::create_impl(registry, saved.world(), clock, workers,
+                           std::move(systems), std::move(policy), std::move(owner));
+                       if (!runtime) { return std::nullopt; }
+                       participant->state->max_changes = max_changes;"""),
+                   ("runtime->timer->elapsed_room = room;", ""),
+                   ("RuntimeTimers result(*owner);", "clock->elapsed_room = room; RuntimeTimers result(*owner);"),
                    ("} catch (...) { return std::nullopt; }", "} catch (...) { throw; }"))
 
         def bind(source):
@@ -157,6 +207,155 @@ class RuntimeTimersTests(unittest.TestCase):
                    ("if (!runtime->completion->bind(runtime->scene.world(), *clock)) { return nullptr; }",
                     "runtime->completion->bind(runtime->scene.world(), *clock);"),
                    ("} catch (...) { return nullptr; }", "} catch (...) {}"))
+
+    def test_rate_change_preflights_both_live_owners_before_nonthrowing_publication(self):
+        for signature, dispatch, alias in (
+            ("Standalone &session", "WorldRuntime", "auto &runtime = session.runtime;"),
+            ("RestoredRuntime &runtime", "RestoredRuntime", ""),
+        ):
+            self.exact(PROVIDER, f"RuntimeTimers::change_step({signature}, Count next)", f"""
+                {alias}
+                using Dispatch = {dispatch}::DispatchState;
+                return runtime.running() && (runtime.dispatch == Dispatch::Ready || runtime.dispatch == Dispatch::Started) &&
+                    !runtime.physics && !runtime.behavior &&
+                    change_step_impl(runtime.completion.get(), runtime.world(), *runtime.timer, next);
+            """, ("runtime.running() && ", ""), (" || runtime.dispatch == Dispatch::Started", ""),
+                ("!runtime.physics && ", ""), ("!runtime.behavior && ", ""),
+                ("runtime.world(), *runtime.timer", "runtime.world(), foreign_clock"))
+
+        self.exact(PROVIDER, "bool reachable(", """
+            return remaining && 1 + (remaining - 1) / duration <= steps;
+        """, ("1 + (remaining - 1) / duration", "remaining / duration"),
+            ("<= steps", "< steps"))
+        self.exact(PROVIDER, "RuntimeTimers::change_step_impl(", """
+            const auto state = view.lock();
+            if (!state || !next || next == clock.duration() || !state->can_capture(slot, world, &clock)) {
+                return false;
+            }
+            if (state->max_changes && state->changes.size() >= *state->max_changes) { return false; }
+            const auto &queue = *state->queue;
+            const Count tick = clock.completed();
+            if (!queue.at_boundary() || queue.tick != tick || tick == maximum) { return false; }
+            if (!clock.elapsed_room && tick > maximum / clock.duration()) { return false; }
+            const Count now = clock.elapsed_room ? maximum - *clock.elapsed_room : tick * clock.duration();
+            const Count steps = (maximum - now) / next;
+            if (!steps) { return false; }
+            for (const auto &entry : queue.entries) {
+                if (!queue.live(entry) || !reachable(entry.timer.remaining, next, steps) ||
+                    !reachable(entry.timer.remaining, next, maximum - tick)) { return false; }
+            }
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+            try {
+#endif
+                state->changes.push_back({ tick, now, clock.duration(), next });
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+            } catch (...) { return false; }
+#endif
+            clock.elapsed_room = maximum - now;
+            clock.step = next;
+            return true;
+        """, (" || !next || next == clock.duration()", ""),
+            (" || !state->can_capture(slot, world, &clock)", ""),
+            ("state->changes.size() >= *state->max_changes", "state->changes.size() > *state->max_changes"),
+            ("state->changes.size() >= *state->max_changes", "state->queue->pending_count() >= *state->max_changes"),
+            ("if (state->max_changes && state->changes.size() >= *state->max_changes) { return false; }", ""),
+            (" || queue.tick != tick || tick == maximum", ""),
+            ("if (!clock.elapsed_room && tick > maximum / clock.duration()) { return false; }", ""),
+            ("clock.elapsed_room ? maximum - *clock.elapsed_room : tick * clock.duration()", "tick * clock.duration()"),
+            ("if (!steps) { return false; }", ""),
+            ("!queue.live(entry) || ", ""),
+            ("!reachable(entry.timer.remaining, next, steps)", "false"),
+            ("!reachable(entry.timer.remaining, next, maximum - tick)", "false"),
+            ("state->changes.push_back({ tick, now, clock.duration(), next });",
+             "clock.step = next; state->changes.push_back({ tick, now, clock.duration(), next });"),
+            ("} catch (...) { return false; }", "} catch (...) {}"),
+            ("clock.elapsed_room = maximum - now;", ""))
+
+    def test_elapsed_admission_refuses_before_mutating_debt_or_room(self):
+        self.exact(WORLD / "fixed_step.cpp", "bool FixedStep::advance(", """
+            if (!valid() || begun_count != completed_count) { return false; }
+            if (paused_flag) { return true; }
+            const Count whole = elapsed / step;
+            const Count fraction = elapsed % step;
+            const Count until_next = step - partial;
+            const bool carry = fraction >= until_next;
+            const Count room = (std::numeric_limits<Count>::max)() - scheduled_count;
+            if (whole > room || (whole == room && carry)) { return false; }
+            const Count next_partial = carry ? fraction - until_next : partial + fraction;
+            if (elapsed_room) {
+                if (elapsed > *elapsed_room) { return false; }
+                const Count remaining = *elapsed_room - elapsed;
+                if (next_partial && remaining < step - next_partial) { return false; }
+                *elapsed_room = remaining;
+            }
+            partial = next_partial;
+            scheduled_count += whole + (carry ? 1 : 0);
+            budget = limit;
+            return true;
+        """, ("if (paused_flag) { return true; }", ""),
+            ("whole > room || (whole == room && carry)", "whole > room"),
+            ("elapsed > *elapsed_room", "elapsed >= *elapsed_room"),
+            ("const Count remaining = *elapsed_room - elapsed;", "const Count remaining = *elapsed_room - whole * step;"),
+            ("if (elapsed_room) {", "budget = limit; if (elapsed_room) {"),
+            ("if (elapsed > *elapsed_room) { return false; } const Count remaining = *elapsed_room - elapsed;",
+             "const Count remaining = *elapsed_room - elapsed; *elapsed_room = remaining;"),
+            ("remaining < step - next_partial", "remaining <= step - next_partial"),
+            ("step - next_partial", "step - partial"),
+            ("if (next_partial && remaining < step - next_partial) { return false; }", ""),
+            ("if (next_partial && remaining < step - next_partial) { return false; } *elapsed_room = remaining;",
+             "*elapsed_room = remaining; if (next_partial && remaining < step - next_partial) { return false; }"),
+            ("if (elapsed_room) {", "partial = next_partial; if (elapsed_room) {"))
+
+        def layout(source):
+            public, private = source.split("private:", 1)
+            self.assertNotRegex(public, r"RuntimeTimers|elapsed_room")
+            self.assertNotRegex(private, r"public:|protected:")
+            require_order(private, "friend class RuntimeTimers;", "std::optional<Count> elapsed_room;", "Count step;")
+        self.check(WORLD / "fixed_step.h", "class FixedStep", layout,
+                   ("friend class RuntimeTimers;", ""),
+                   ("std::optional<Count> elapsed_room;", "std::optional<Count> elapsed_room = 0;"),
+                   ("std::optional<Count> elapsed_room;", "public: std::optional<Count> elapsed_room;"))
+
+    def test_exact_elapsed_history_is_shared_with_standalone_timeline_restore(self):
+        self.exact(WORLD / "step_timeline.h", "step_history_time(", """
+            using Count = FixedStep::Count;
+            constexpr Count maximum = (std::numeric_limits<Count>::max)();
+            Count tick = 0;
+            Count elapsed = 0;
+            Count duration = changes.empty() ? timers.duration : changes.front().before;
+            for (const StepChange &change : changes) {
+                if (!duration || duration != change.before || !change.after || change.after == duration ||
+                    change.tick < tick || change.tick - tick > (maximum - elapsed) / duration) { return std::nullopt; }
+                elapsed += (change.tick - tick) * duration;
+                if (change.simulated != elapsed) { return std::nullopt; }
+                tick = change.tick;
+                duration = change.after;
+            }
+            if (!duration || duration != timers.duration || timers.tick < tick ||
+                timers.tick - tick > (maximum - elapsed) / duration) { return std::nullopt; }
+            return elapsed + (timers.tick - tick) * duration;
+        """, ("change.tick < tick", "change.tick <= tick"),
+            ("duration != change.before || ", ""),
+            (" || change.tick - tick > (maximum - elapsed) / duration", ""),
+            ("if (change.simulated != elapsed) { return std::nullopt; }", ""),
+            (" || duration != timers.duration", ""),
+            (" || timers.tick - tick > (maximum - elapsed) / duration", ""),
+            ("elapsed + (timers.tick - tick) * duration", "timers.tick * duration"))
+
+        def restore_timeline(source):
+            require_order(source, "if (step_history_time(saved.timers, saved.changes) != saved.simulated) { return nullptr; }",
+                          """for (const auto &item : saved.timers.pending) {
+                              if (!reachable(saved.simulated, saved.timers.duration, item.remaining)) { return nullptr; }
+                          }""",
+                          "FixedStep::from_completed(saved.timers.duration, max_ticks_per_batch, saved.timers.tick)",
+                          "result->timers = TimerQueue::restore(source, *result->step, saved.timers);",
+                          "if (!result->timers) { return nullptr; }",
+                          "result->history = saved.changes;", "if (saved.paused) { result->pause(); }", "return result;")
+        self.check(WORLD / "step_timeline.cpp", "StepTimeline::restore(", restore_timeline,
+                   ("step_history_time(saved.timers, saved.changes) != saved.simulated", "false"),
+                   ("!reachable(saved.simulated, saved.timers.duration, item.remaining)", "false"),
+                   ("result->history = saved.changes;", ""),
+                   ("if (saved.paused) { result->pause(); }", ""))
 
     def test_completed_tick_appends_all_events_and_final_drain_shares_only_values(self):
         self.exact(PROVIDER, "bool completed(", """
@@ -233,12 +432,21 @@ class RuntimeTimersTests(unittest.TestCase):
             if (!state || !state->at_barrier()) { return 0; }
             if (state->limit && (state->unread >= *state->limit ||
                     state->queue->pending_count() >= *state->limit - state->unread)) { return 0; }
+            if (!state->changes.empty()) {
+                const auto &anchor = state->changes.back();
+                const Count horizon = (maximum - anchor.simulated) / anchor.after;
+                const Count used = state->last - anchor.tick;
+                if (used > horizon || delay_ticks > horizon - used) { return 0; }
+            }
             return state->queue->schedule(owner, target, version, cause, delay_ticks);
         """, (" || !state->at_barrier()", ""),
             ("state->unread >= *state->limit ||", ""),
             ("pending_count() >= *state->limit - state->unread", "pending_count() > *state->limit - state->unread"),
             ("*state->limit - state->unread", "*state->limit"),
-            ("return 0; } return state->queue->schedule", "} return state->queue->schedule"),
+            ("return 0; } if (!state->changes.empty())", "} if (!state->changes.empty())"),
+            ("used > horizon || ", ""),
+            ("delay_ticks > horizon - used", "delay_ticks > horizon"),
+            ("(maximum - anchor.simulated) / anchor.after", "maximum / anchor.after"),
             ("schedule(owner, target, version, cause, delay_ticks)", "schedule(owner, owner, version, cause, delay_ticks)"))
         self.exact(PROVIDER, "RuntimeTimers::cancel(", """
             const auto state = view.lock();

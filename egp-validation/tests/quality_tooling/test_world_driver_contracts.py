@@ -404,6 +404,12 @@ class WorldDriverContractTests(unittest.TestCase):
             ("rejection", "session_timer_rejection"),
             ("lifetime", "session_timer_lifetime"),
             ("limit", "session_timer_limit"),
+            ("rate", "session_timer_rate"),
+            ("live_rate", "session_timer_live_rate"),
+            ("tick_input", "session_timer_tick_input"),
+            ("rate_limits", "session_timer_rate_limits"),
+            ("terminal", "session_timer_terminal"),
+            ("history_limit", "session_timer_history_limit"),
         )
         self.assertEqual(re.findall(graph.CPP_INCLUDE, fixture, re.M),
                          [f"{child}_cases.h" for _, child in children])
@@ -440,6 +446,21 @@ class WorldDriverContractTests(unittest.TestCase):
             self.assertEqual(fixture.count(before), 1)
             with self.subTest(replacement=after), self.assertRaisesRegex(AssertionError, "control flow"):
                 self.assert_body(fixture.replace(before, after, 1), wrapper, expected)
+
+    def test_session_timer_terminal_and_history_entries_propagate_fixture_results(self):
+        terminal = graph.cpp(graph.FIXTURES / "session_timer_terminal_cases.h")
+        self.assert_body(terminal, "run_session_timer_terminal_cases",
+                         "return egp::native_world_test::session_timer_terminal_cases::run();")
+        history = graph.cpp(graph.FIXTURES / "session_timer_history_limit_cases.h")
+        self.assert_body(history, "run_session_timer_history_limit_cases", """
+            namespace cases = egp::native_world_test::session_timer_history_limit_cases;
+            const bool zero = cases::exercise(0);
+            const bool one = cases::exercise(1);
+            const bool two = cases::exercise(2);
+            const bool three = cases::exercise(3);
+            const bool ordinary = cases::exercise(std::nullopt);
+            return zero && one && two && three && ordinary;
+        """)
 
     def test_session_cooked_generic_and_prefab_wrappers_propagate_failure(self):
         generic = graph.cpp(graph.FIXTURES / "cooked_generic_cases.h")

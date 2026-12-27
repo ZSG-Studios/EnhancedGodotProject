@@ -192,13 +192,17 @@ class SessionTimerRejectionCasesTests(unittest.TestCase):
         def verify(source):
             private, marker, public = body(source, "class TimerCheckpoint").partition("public:")
             self.assertEqual(marker, "public:")
-            require_order(
-                private,
-                "friend class RuntimeTimers;",
-                "struct Image { WorldCheckpoint world; TimerSnapshot timers; };",
-                "std::shared_ptr<const Image> image;",
-                "TimerCheckpoint(WorldCheckpoint world, TimerSnapshot timers)",
-            )
+            self.assertEqual(private, compact("""
+                friend class RuntimeTimers;
+                struct Image {
+                    WorldCheckpoint world;
+                    TimerSnapshot timers;
+                    std::vector<StepChange> changes;
+                };
+                std::shared_ptr<const Image> image;
+                TimerCheckpoint(WorldCheckpoint world, TimerSnapshot timers, const std::vector<StepChange> &changes) :
+                    image(std::make_shared<const Image>(Image{ std::move(world), std::move(timers), changes })) {}
+            """))
             self.assertEqual(public, compact("""
                 TimerCheckpoint(const TimerCheckpoint &) = default;
                 TimerCheckpoint &operator=(const TimerCheckpoint &) = default;
@@ -209,10 +213,64 @@ class SessionTimerRejectionCasesTests(unittest.TestCase):
         source = compact(PROVIDER.read_text(encoding="utf-8"))
         self.check_mutations(source, verify, (
             ("std::shared_ptr<const Image> image;", "std::shared_ptr<Image> image;"),
-            ("TimerCheckpoint(WorldCheckpoint world, TimerSnapshot timers)",
-             "public: TimerCheckpoint(WorldCheckpoint world, TimerSnapshot timers)"),
+            ("TimerCheckpoint(WorldCheckpoint world, TimerSnapshot timers, const std::vector<StepChange> &changes)",
+             "public: TimerCheckpoint(WorldCheckpoint world, TimerSnapshot timers, const std::vector<StepChange> &changes)"),
+            ("std::vector<StepChange> changes;", ""),
+            ("Image{ std::move(world), std::move(timers), changes }",
+             "Image{ std::move(world), std::move(timers), {} }"),
+            ("Image{ std::move(world), std::move(timers), changes }",
+             "Image{ std::move(world), changes, std::move(timers) }"),
+            ("const TimerSnapshot &timers() const { return image->timers; }",
+             "const TimerSnapshot &timers() const { return image->timers; } "
+             "const std::vector<StepChange> &history() const { return image->changes; }"),
             ("const WorldCheckpoint &world() const", "WorldCheckpoint &world()"),
             ("const TimerSnapshot &timers() const", "TimerSnapshot &timers()"),
+        ))
+
+
+    def test_duration_mismatch_and_unread_delivery_guard_remain_before_use(self):
+        restore_guard = """
+            if (!clock || !clean(*clock) || saved.world().tick != saved.timers().tick ||
+                clock->completed() != saved.world().tick || clock->duration() != saved.timers().duration) {
+                return std::nullopt;
+            }
+        """
+        transfer = """
+            auto runtime = RestoredRuntime::create_impl(registry, saved.world(), clock, workers,
+                std::move(systems), std::move(policy), std::move(owner));
+        """
+        admission = """
+            if (!state || !next || next == clock.duration() || !state->can_capture(slot, world, &clock)) {
+                return false;
+            }
+        """
+
+        def verify(source):
+            restore = body(source, "RuntimeTimers::restore_impl(")
+            self.assertTrue(restore.startswith(compact(restore_guard)))
+            require_order(restore, restore_guard, transfer)
+            self.assertEqual(body(source, "bool can_capture("), compact("""
+                return slot == owner && world == scene && clock == timer && at_barrier() && clean(*clock) && due->empty();
+            """))
+            for signature, guard, capture in (
+                ("RuntimeTimers::capture(const Standalone &session)",
+                 "if (!state || !state->can_capture(runtime.completion.get(), runtime.world(), runtime.clock()))",
+                 "auto world = capture_runtime_checkpoint(runtime);"),
+                ("RuntimeTimers::capture(const RestoredRuntime &runtime)",
+                 "if (!state || !state->can_capture(runtime.completion.get(), runtime.world(), &runtime.clock()))",
+                 "auto world = runtime.capture();"),
+            ):
+                require_order(body(source, signature), guard + " { return std::nullopt; }", capture)
+            require_order(body(source, "RuntimeTimers::change_step_impl("), admission, "state->changes.push_back(")
+
+        self.check_mutations(compact(PROVIDER.with_suffix(".cpp").read_text(encoding="utf-8")), verify, (
+            (" || clock->duration() != saved.timers().duration", ""),
+            (restore_guard, ""),
+            (restore_guard, transfer + restore_guard),
+            ("&& clean(*clock) && due->empty();", "&& clean(*clock);"),
+            (admission, admission.replace(" || !state->can_capture(slot, world, &clock)", "")),
+            ("!state->can_capture(runtime.completion.get(), runtime.world(), runtime.clock())", "false"),
+            ("!state->can_capture(runtime.completion.get(), runtime.world(), &runtime.clock())", "false"),
         ))
 
 

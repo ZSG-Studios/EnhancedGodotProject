@@ -78,6 +78,7 @@ target("egp-world-session")
         path.join(world, "runtime_restore.h"),
         path.join(world, "timers.h"),
         path.join(world, "runtime_timers.h"),
+        path.join(world, "step_timeline.h"),
         path.join(root, "egp-validation/tests/native_world/authoring_image_cases.h"),
         path.join(root, "egp-validation/tests/native_world/authoring_snapshot_cases.h"),
         path.join(root, "egp-validation/tests/native_world/cooked_scene_cases.h"),
@@ -100,7 +101,13 @@ target("egp-world-session")
         path.join(root, "egp-validation/tests/native_world/session_timer_cases.h"),
         path.join(root, "egp-validation/tests/native_world/session_timer_rejection_cases.h"),
         path.join(root, "egp-validation/tests/native_world/session_timer_lifetime_cases.h"),
-        path.join(root, "egp-validation/tests/native_world/session_timer_limit_cases.h"))
+        path.join(root, "egp-validation/tests/native_world/session_timer_limit_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/session_timer_rate_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/session_timer_live_rate_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/session_timer_tick_input_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/session_timer_rate_limits_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/session_timer_terminal_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/session_timer_history_limit_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

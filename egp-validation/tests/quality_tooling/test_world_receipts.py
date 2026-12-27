@@ -604,12 +604,15 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     )
     SESSION_SEQUENCE_UNITS = ("behavior_sequence", "behavior_sequence_state", "standalone_sequence")
     SESSION_TIMER_UNITS = ("runtime_restore", "timers", "runtime_timers")
+    SESSION_TIMER_HEADERS = (*(f"{unit}.h" for unit in SESSION_TIMER_UNITS), "step_timeline.h")
     SESSION_FIXTURE_TAIL = (
         "signal_scene_fixture.h", "signal_start_cases.h", "behavior_player_cases.h",
         "behavior_recovery_cases.h", "standalone_player_cases.h", "standalone_player_failure_cases.h",
         "signal_progress_cases.h", "behavior_sequence_cases.h", "sequence_resume_cases.h",
         "standalone_sequence_cases.h", "session_timers_cases.h", "session_timer_cases.h",
         "session_timer_rejection_cases.h", "session_timer_lifetime_cases.h", "session_timer_limit_cases.h",
+        "session_timer_rate_cases.h", "session_timer_live_rate_cases.h", "session_timer_tick_input_cases.h",
+        "session_timer_rate_limits_cases.h", "session_timer_terminal_cases.h", "session_timer_history_limit_cases.h",
     )
     REFERENCES_HEADERS = (
         *(("world", f"{name}.h") for name in (
@@ -916,16 +919,19 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 self.assertTrue((self.ROOT / directory / header).is_file(), header)
         if suffix == "session":
             self.assertEqual(sources, expected)
-            headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
+            headers = re.search(r"(?ms)^[ \t]*add_headerfiles\((.*?)\)\s*^\s*if is_plat", body)
             self.assertIsNotNone(headers)
-            declared_headers = re.findall(r'path\.join\((world|root), "([^"]+\.h)"\)', headers[1])
-            self.assertEqual(len(declared_headers), 59)
+            entry = r'path\.join\((world|root),\s*"([^"\r\n]+\.h)"\)'
+            self.assertIsNotNone(re.fullmatch(rf"\s*{entry}(?:\s*,\s*{entry})*\s*", headers[1]),
+                                 "Session header entries must be comma-separated")
+            declared_headers = re.findall(entry, headers[1])
+            self.assertEqual(len(declared_headers), 66)
             self.assertEqual(len(set(declared_headers)), len(declared_headers))
             player_position = declared_headers.index(("world", "behavior_player.h"))
             expected_sequence_headers = [("world", f"{unit}.h") for unit in self.SESSION_SEQUENCE_UNITS]
             self.assertEqual(declared_headers[player_position + 1:player_position + 4], expected_sequence_headers)
             timer_position = declared_headers.index(("world", "document_migration.h")) + 1
-            expected_timer_headers = [("world", f"{unit}.h") for unit in self.SESSION_TIMER_UNITS]
+            expected_timer_headers = [("world", header) for header in self.SESSION_TIMER_HEADERS]
             self.assertEqual(declared_headers[timer_position:timer_position + len(expected_timer_headers)],
                              expected_timer_headers)
             for _, header in (*expected_sequence_headers, *expected_timer_headers):
@@ -1404,11 +1410,27 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             swapped = body.replace(first, "FIRST_SEQUENCE_SOURCE", 1).replace(second, first, 1)
             with self.subTest(swapped=(first, second)), self.assertRaises(AssertionError):
                 self.assert_sources("session", swapped.replace("FIRST_SEQUENCE_SOURCE", second, 1))
-        for unit in units:
-            entry = f'path.join(world, "{unit}.h"),'
+        for header in (*(f"{unit}.h" for unit in self.SESSION_SEQUENCE_UNITS), *self.SESSION_TIMER_HEADERS):
+            entry = f'path.join(world, "{header}"),'
             self.assertEqual(body.count(entry), 1)
-            with self.subTest(header=unit), self.assertRaises(AssertionError):
+            with self.subTest(header=header), self.assertRaises(AssertionError):
                 self.assert_sources("session", body.replace(entry, "", 1))
+
+    def test_session_rejects_bad_timer_header_order_and_missing_separator(self):
+        body = self.graph_target("session")
+        terminal, history = (f'path.join(root, "{self.FIXTURES}{name}")'
+                             for name in self.SESSION_FIXTURE_TAIL[-2:])
+        runtime = 'path.join(world, "runtime_timers.h")'
+        timeline = 'path.join(world, "step_timeline.h")'
+        for first, second in ((terminal, history), (runtime, timeline)):
+            self.assertEqual(body.count(first), 1)
+            self.assertEqual(body.count(second), 1)
+            reordered = body.replace(first, "FIRST_HEADER", 1).replace(second, first, 1)
+            with self.subTest(reordered=(first, second)), self.assertRaises(AssertionError):
+                self.assert_sources("session", reordered.replace("FIRST_HEADER", second, 1))
+        self.assertEqual(body.count(terminal + ","), 1)
+        with self.assertRaisesRegex(AssertionError, "comma-separated"):
+            self.assert_sources("session", body.replace(terminal + ",", terminal, 1))
 
     def test_standalone_targets_require_behavior_header(self):
         for target in ("session", "editor_input", "dedicated", "dedicated_lifecycle"):
