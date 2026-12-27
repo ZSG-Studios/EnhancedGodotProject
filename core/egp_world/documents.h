@@ -213,6 +213,9 @@ public:
 	// Owned stable records for runtime startup. Invalid or conflicted drafts
 	// cannot activate, even when the authoring checkpoint can be saved.
 	[[nodiscard]] std::optional<Snapshot> activation_snapshot() const;
+	[[nodiscard]] bool matches_activation(const Snapshot &expected) const {
+		return ready_for_activation() && records == expected;
+	}
 
 	// Single writer at a structural barrier. Neither path retains World handles.
 	bool spawn(World &world) const;

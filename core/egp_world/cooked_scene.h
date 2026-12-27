@@ -59,6 +59,7 @@ public:
 
 private:
 	friend std::optional<CookedScene> cook_entry(const History &, const CookSelection &);
+	friend class SceneCookCache;
 	bool current(const History &history) const {
 		return owner == history.identity && revision == history.revision();
 	}
