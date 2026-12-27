@@ -34,7 +34,7 @@ class ResumeValueTests(unittest.TestCase):
             private, public = body(value, "class LevelResume final").split("public:", 1)
             require_order(private, "friend class LevelTransition;",
                           "struct Unload { Snapshot rows; Members members; "
-                          "std::shared_ptr<const Snapshot> resume_rows; };",
+                          "std::shared_ptr<const Snapshot> resume_rows; std::optional<ComponentColumn> scalar;",
                           "using Groups = std::map<Cell, std::variant<NeverActivated, Resident, Unload>>;",
                           "const documents::Checkpoint document; const WorldCheckpoint world; const Groups groups;",
                           "document(source), world(saved), groups(states) {}")
@@ -46,6 +46,7 @@ class ResumeValueTests(unittest.TestCase):
         self.challenge(self.value, check,
                        ("const WorldCheckpoint world;", "const WorldCheckpoint &world;"),
                        ("std::shared_ptr<const Snapshot> resume_rows;", "const Snapshot *resume_rows;"),
+                       ("std::optional<ComponentColumn> scalar;", "const ComponentColumn *scalar;"),
                        ("groups(states)", "groups()"),
                        ("public:", "public: LevelResume(const WorldCheckpoint &);"),
                        ("return world.tick;", "return 0;"))
@@ -72,8 +73,11 @@ class ResumeValueTests(unittest.TestCase):
                           "result.rows.push_back(original); if (preserve_pose) { live.push_back(row); } expected.erase(it);",
                           "if (!expected.empty()) { return std::nullopt; }",
                           "for (StableId id : before.retired_ids) { if (result.members.count(id)) { return std::nullopt; } }",
-                          "for (const auto &column : before.components)",
-                          "if (result.members.count(row.owner)) { return std::nullopt; }",
+                          "if (scalar) { result.scalar = ComponentColumn{ *scalar, {} }; }",
+                          "for (const auto &column : before.components) { for (const auto &row : column.rows) {",
+                          "if (!result.members.count(row.owner)) { continue; }",
+                          "if (!scalar || column.type != *scalar) { return std::nullopt; }",
+                          "result.scalar->rows.push_back(row);",
                           "if (before.tags)", "for (StableId id : column.members)",
                           "if (result.members.count(id)) { return std::nullopt; }",
                           "if (preserve_pose) { result.resume_rows = std::make_shared<const Snapshot>(std::move(live)); }",
@@ -84,7 +88,8 @@ class ResumeValueTests(unittest.TestCase):
                        ("row != original", "row.id != original.id"),
                        ("row.parent != original.parent ||", ""),
                        ("result.members.count(row.id) || result.members.count(row.parent)", "true"),
-                       ("continue;", "return std::nullopt;"),
+                       ("result.members.count(row.parent)) { return std::nullopt; } continue;",
+                        "result.members.count(row.parent)) { return std::nullopt; } return std::nullopt;"),
                        ("!preserve_pose || row.parent ||", "row.parent ||"),
                        ("|| row.parent ||", "||"),
                        ("result.members.at(row.id).placed_root != row.id", "false"),
@@ -94,8 +99,11 @@ class ResumeValueTests(unittest.TestCase):
                        ("!result.members.count(row.parent)", "false"),
                        ("if (!expected.empty())", "if (false)"),
                        ("before.retired_ids", "std::vector<StableId>{}"),
-                       ("result.members.count(row.owner)", "false"),
-                       ("result.members.count(row.owner)", "true"),
+                       ("!result.members.count(row.owner)", "false"),
+                       ("!result.members.count(row.owner)", "true"),
+                       ("!scalar || column.type != *scalar", "!scalar"),
+                       ("result.scalar->rows.push_back(row);", ""),
+                       ("ComponentColumn{ *scalar, {} }", "ComponentColumn{}"),
                        ("if (before.tags)", "if (false)"))
 
     def test_capture_precedes_removal_and_never_uses_pending(self):
@@ -103,14 +111,18 @@ class ResumeValueTests(unittest.TestCase):
             for name, allowed in (("deactivate_for_resume", "false"), ("deactivate_for_resume_with_pose", "true")):
                 self.assertEqual(body(source, f"bool LevelTransition::{name}("),
                                  compact(f"return unload_for_resume(cell, {allowed});"))
+            self.assertEqual(body(source, "bool LevelTransition::deactivate_for_resume_with_scalar("),
+                             compact("return unload_for_resume(cell, true, &scalar);"))
             remove = body(source, "bool LevelTransition::unload_for_resume(")
             require_order(remove, "if (pending || !active || !active->cells->active(cell)) { return false; }",
                           "const auto before = capture(); if (!before || !resume_groups(*active, *before))"
-                          "{ return false; } auto proof = LevelResume::stage_unload(active->pinned, cell, *before, preserve_pose);"
-                          "if (!proof) { return false; }",
+                          "{ return false; } auto proof = LevelResume::stage_unload(active->pinned, cell, *before, preserve_pose, scalar);"
+                          "if (!proof || (scalar && !proof->valid_scalar(registry, active->scene.components()))) { return false; }",
                           "auto staged = active->evidence;",
                           "const auto entry = staged.insert_or_assign(cell, std::move(*proof)).first;",
-                          "if (!controller.deactivate(cell)) { return false; } group.resume_rows = entry->second.resume_rows;",
+                          "if (!controller.deactivate(cell)) { return false; } "
+                          "if (scalar) { active->scene.components().prune_stale(); group.requires_scalar = true; } "
+                          "group.resume_rows = entry->second.resume_rows;",
                           "active->evidence.swap(staged); group.resume_qualified = true; return true;")
             self.assertEqual(remove.count("deactivate("), 1)
             self.assertEqual(body(source, "LevelTransition::capture_resume()"), compact("""
@@ -131,10 +143,15 @@ class ResumeValueTests(unittest.TestCase):
                        ("unload_for_resume(cell, false)", "unload_for_resume(cell, true)"),
                        ("unload_for_resume(cell, true)", "unload_for_resume(cell, false)"),
                        ("*before, preserve_pose", "*before, true"),
+                       ("unload_for_resume(cell, true, &scalar)", "unload_for_resume(cell, true)"),
+                       ("scalar && !proof->valid_scalar(registry, active->scene.components())", "false"),
+                       ("active->scene.components().prune_stale();", ""),
                        ("group.resume_rows = entry->second.resume_rows;", ""),
-                       ("if (!controller.deactivate(cell)) { return false; } group.resume_rows = entry->second.resume_rows;",
-                        "group.resume_rows = entry->second.resume_rows; if (!controller.deactivate(cell)) { return false; }"),
-                       ("const auto before = capture();", "active->cells->deactivate(cell); const auto before = capture();"),
+                       ("if (!controller.deactivate(cell)) { return false; } if (scalar)",
+                        "if (scalar)"),
+                       ("const auto before = capture(); if (!before || !resume_groups(*active, *before))",
+                        "active->cells->deactivate(cell); const auto before = capture(); "
+                        "if (!before || !resume_groups(*active, *before))"),
                        ("!resume_groups(*active, *before)", "false"),
                        ("if (pending) { return std::nullopt; }", ""),
                        ("active->scene.capture(clock.completed())", "active->scene.capture(clock.begun())"))
@@ -146,11 +163,14 @@ class ResumeValueTests(unittest.TestCase):
                           "if (!authored || authored->size() != controller.membership.size())",
                           "return a.owner == b.owner && a.placed_root == b.placed_root && a.cell == b.cell && a.order == b.order;",
                           "if (!expected.emplace(row.id, row).second)",
-                          "if (group.pending || group.records.empty() || (group.live && group.unloaded) ||"
+                          "if ((group.pending && &group != completing) || group.records.empty() || (group.live && group.unloaded) ||"
                           "group.unloaded != group.resume_qualified) { return std::nullopt; }",
                           "if (group.unloaded && (proof == level.evidence.end() || proof->second.rows != group.records ||"
                           "proof->second.resume_rows != group.resume_rows || "
                           "proof->second.members.size() != group.records.size())) { return std::nullopt; }",
+                          "if (group.requires_scalar != (group.unloaded && proof->second.scalar.has_value()) || "
+                          "(group.requires_scalar && !proof->second.valid_scalar(level.scene.types(), level.scene.components()))) "
+                          "{ return std::nullopt; }",
                           "const auto member = level.pinned.member(row.id);",
                           "if (original == expected.end() || original->second != row || !member || member->cell != cell ||"
                           "current == controller.membership.end() || !same_member(*member, current->second))"
@@ -175,6 +195,9 @@ class ResumeValueTests(unittest.TestCase):
                        ("a.order == b.order", "true"),
                        ("proof->second.rows != group.records", "false"),
                        ("proof->second.resume_rows != group.resume_rows", "false"),
+                       ("group.pending && &group != completing", "false"),
+                       ("group.requires_scalar != (group.unloaded && proof->second.scalar.has_value())", "false"),
+                       ("!proof->second.valid_scalar(level.scene.types(), level.scene.components())", "false"),
                        ("!same_member(*member, saved->second)", "false"),
                        ("member->cell != cell", "false"),
                        ("live->parent != row.parent", "false"),
@@ -199,6 +222,7 @@ class ResumeValueTests(unittest.TestCase):
                     group.live = std::holds_alternative<LevelResume::Resident>(state->second);
                     if (const auto *proof = std::get_if<LevelResume::Unload>(&state->second)) {
                         candidate->evidence.emplace(cell, *proof);
+                        group.requires_scalar = proof->scalar.has_value();
                         group.resume_rows = proof->resume_rows;
                         group.unloaded = true;
                         group.resume_qualified = true;
@@ -219,6 +243,9 @@ class ResumeValueTests(unittest.TestCase):
                        ("controller.groups.size() != saved.groups.size()", "false"),
                        ("std::get_if<LevelResume::Unload>", "std::get_if<LevelResume::Resident>"),
                        ("group.resume_rows = proof->resume_rows;", ""),
+                       ("group.requires_scalar = proof->scalar.has_value();", ""),
+                       ("candidate->evidence.emplace(cell, *proof);", ""),
+                       ("!resume_groups(*candidate, *restored)", "false"),
                        ("*restored != saved.world", "false"),
                        ("pending = std::move(candidate)", "active = std::move(candidate)"),
                        ("pending_owner = nullptr;", ""))
@@ -234,7 +261,7 @@ class ResumeValueTests(unittest.TestCase):
         def check(activate):
             require_order(
                 activate,
-                "if (!group || !available(*group)) { return false; }",
+                "if (!group || group->requires_scalar || !available(*group)) { return false; }",
                 "if (group->resume_rows && (!group->unloaded || !group->resume_qualified)) { return false; }",
                 "const auto &rows = group->resume_rows ? *group->resume_rows : group->records;",
                 "group->unloaded ? world.reload_cell(rows) : world.spawn_batch(group->records)",
@@ -244,6 +271,7 @@ class ResumeValueTests(unittest.TestCase):
             )
 
         self.challenge(body(self.lifecycle, "bool CellLifecycle::activate("), check,
+                       ("group->requires_scalar ||", ""),
                        ("|| !group->resume_qualified", ""),
                        ("world.reload_cell(rows)", "world.reload_cell(group->records)"),
                        ("world.spawn_batch(group->records)", "world.spawn_batch(rows)"),
@@ -261,6 +289,88 @@ class ResumeValueTests(unittest.TestCase):
 
         self.challenge(body(self.lifecycle, "bool CellLifecycle::cancel("), check_cancel,
                        ("group->pending = 0;", "group->pending = 0; group->resume_rows.reset();"))
+
+    def test_dormant_scalar_requires_the_owned_exact_frozen_schema_and_rows(self):
+        def check(validate):
+            self.assertEqual(validate, compact("""
+                if (!scalar || !resume_rows || scalar->rows.empty() || !types.frozen()) { return false; }
+                const auto *type = types.find(scalar->type.id);
+                if (!type || *type != scalar->type || type->kind != ValueKind::StableId) { return false; }
+                StableId previous = 0;
+                for (const auto &row : scalar->rows) {
+                    if (row.owner <= previous || !members.count(row.owner) || !store.accepts(type->id, row.value)) {
+                        return false;
+                    }
+                    previous = row.owner;
+                }
+                return true;
+            """))
+
+        self.challenge(body(self.value, "bool valid_scalar("), check,
+                       ("scalar->rows.empty() ||", ""),
+                       ("|| !types.frozen()", ""),
+                       ("*type != scalar->type", "type->id != scalar->type.id"),
+                       ("|| type->kind != ValueKind::StableId", ""),
+                       ("row.owner <= previous ||", ""),
+                       ("!members.count(row.owner) ||", ""),
+                       ("store.accepts(type->id, row.value)", "true"))
+
+    def test_scalar_commit_checks_exact_group_and_preserves_disabled_payload(self):
+        require_order(self.header, "bool deactivate_for_resume_with_scalar(documents::Cell cell, const TypeDescriptor &scalar);",
+                      "bool activate_for_resume_with_scalar(std::uint64_t expected_epoch, documents::Cell cell, "
+                      "CellLifecycle::Ticket ticket, const TypeDescriptor &scalar);",
+                      "private:", "const TypeDescriptor *scalar = nullptr", "const CellLifecycle::Group *completing = nullptr")
+        store = compact((WORLD / "component_store.h").read_text(encoding="utf-8"))
+        require_order(body(store, "class ComponentStore"), "private:", "friend class LevelTransition;")
+
+        def check(activate):
+            require_order(
+                activate, "if (pending || !active || active_epoch() != expected_epoch) { return false; }",
+                "const auto it = controller.groups.find(cell);",
+                "if (it == controller.groups.end() || controller.request(ticket) != &it->second || "
+                "!it->second.requires_scalar) { return false; }",
+                "auto &group = it->second; const auto before = capture();",
+                "if (!before || !resume_groups(*active, *before, &group)) { return false; }",
+                "const auto proof = active->evidence.find(cell); const auto &column = *proof->second.scalar;",
+                "if (column.type != scalar) { return false; }",
+                "auto staged = store.entries;",
+                "std::erase_if(staged, [&](const auto &item) { return !store.world.alive(item.second.owner); });",
+                "const auto key = std::make_pair(column.type.id, row.owner);",
+                "staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation });",
+                "if (!inserted) { return false; } bindings.emplace_back(row.owner, &entry->second);",
+                "static_assert(noexcept(store.entries.swap(staged)));",
+                "if (!controller.reload_scalar_group(group)) { return false; }",
+                "for (const auto &[id, entry] : bindings) { entry->owner = store.world.find(id); }",
+                "store.entries.swap(staged); group.pending = 0; group.unloaded = false; group.live = true;",
+                "group.resume_qualified = false; group.requires_scalar = false; group.resume_rows.reset(); "
+                "active->evidence.erase(proof); return true;",
+            )
+
+        self.challenge(body(self.transition, "bool LevelTransition::activate_for_resume_with_scalar("), check,
+                       ("active_epoch() != expected_epoch", "false"),
+                       ("controller.request(ticket) != &it->second", "!controller.request(ticket)"),
+                       ("resume_groups(*active, *before, &group)", "resume_groups(*active, *before)"),
+                       ("active->evidence.find(cell)", "active->evidence.begin()"),
+                       ("column.type != scalar", "column.type.id != scalar.id"),
+                       ("row.owner); auto [entry", "StableId{}); auto [entry"),
+                       ("{}, row.value, row.activation", "{}, row.value, ComponentSwitch{ true }"),
+                       ("{}, row.value, row.activation", "{}, StableId{}, row.activation"),
+                       ("!controller.reload_scalar_group(group)", "!controller.activate(ticket)"),
+                       ("entry->owner = store.world.find(id);", ""),
+                       ("active->evidence.erase(proof);", ""))
+
+        def private_reload(source):
+            require_order(body(source, "class CellLifecycle"), "private:",
+                          "bool requires_scalar = false;", "bool reload_scalar_group(const Group &group);")
+            self.assertNotIn(compact("public: bool reload_scalar_group"), source)
+
+        self.challenge(self.lifecycle_header, private_reload,
+                       ("bool reload_scalar_group(const Group &group);",
+                        "public: bool reload_scalar_group(const Group &group); private:"))
+        self.assertEqual(body(self.lifecycle, "bool CellLifecycle::reload_scalar_group("), compact("""
+            return group.requires_scalar && group.unloaded && group.resume_qualified && group.resume_rows &&
+                available(group) && world.reload_cell(*group.resume_rows);
+        """))
 
     def test_only_current_ticket_can_cancel_or_publish(self):
         require_order(self.header, "Ticket prepare_resume(const LevelResume &saved);",

@@ -19,10 +19,12 @@ SUITES["editor_input"] = (
     "editor_cook", "export_entry", "export_launch", "authored_player", "play_restart",
 )
 CASE_STEMS = {"export_entry": "scene_export_entry"}
+SCALAR_COMPONENT_SUITES = ("cell_component", "cell_component_refusal", "cell_component_policy")
 TRANSITION_SUITES = (
     "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery",
     "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
     "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal",
+    *SCALAR_COMPONENT_SUITES,
 )
 SUITES["transition"] = TRANSITION_SUITES
 SESSION_SUITES = (
@@ -1713,6 +1715,23 @@ class WorldDriverContractTests(unittest.TestCase):
             with self.subTest(ignored=suite), self.assertRaisesRegex(AssertionError, "main control flow"):
                 self.assert_aggregate("transition", code.replace(outcome, ignored, 1))
 
+    def test_transition_scalar_components_run_after_failure_and_reject_exceptions(self):
+        code = graph.source(graph.FIXTURES / "transition.cpp")
+        self.assert_aggregate("transition", code)
+        for suite in SCALAR_COMPONENT_SUITES:
+            wrapper = f"::run_{suite}_cases"
+            edits = (
+                ("passed = suite.run();",
+                 f"passed = (suite.run != {wrapper} || all_passed) && suite.run();"),
+                ('result = "FAIL (unexpected exception)";',
+                 f'passed = suite.run == {wrapper}; result = passed ? "PASS" : "FAIL (unexpected exception)";'),
+            )
+            for before, after in edits:
+                with self.subTest(suite=suite, mutation=after):
+                    self.assertEqual(code.count(before), 1)
+                    with self.assertRaisesRegex(AssertionError, "main control flow"):
+                        self.assert_aggregate("transition", code.replace(before, after, 1))
+
     def test_transition_pose_refusal_wrapper_requires_each_independently_evaluated_result(self):
         driver = graph.source(graph.FIXTURES / "transition.cpp")
         entry = '{ "cell_pose_refusal", ::run_cell_pose_refusal_cases },'
@@ -1748,13 +1767,16 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, f"{wrapper} control flow"):
                     self.assert_body(fixture.replace(old, new, 1), wrapper, expected)
 
-    def test_transition_lifetime_successor_and_pose_require_their_own_fixture_results(self):
+    def test_transition_followup_wrappers_require_their_own_fixture_results(self):
         code = graph.source(graph.FIXTURES / "transition.cpp")
         for suite, previous, case in (
             ("proposal_lifetime", "cell_save_proposal", "detached_proposal_lifetime"),
             ("cell_move_successor", "proposal_lifetime", "run"),
             ("successor_proposal", "cell_move_successor", "run"),
             ("cell_pose", "successor_proposal", "run"),
+            ("cell_component", "cell_pose_refusal", "run"),
+            ("cell_component_refusal", "cell_component", "run"),
+            ("cell_component_policy", "cell_component_refusal", "run"),
         ):
             with self.subTest(suite=suite):
                 wrapper = f"run_{suite}_cases"
@@ -1795,6 +1817,7 @@ class WorldDriverContractTests(unittest.TestCase):
             ("transition", '{ "successor_proposal", ::run_successor_proposal_cases },'),
             ("transition", '{ "cell_pose", ::run_cell_pose_cases },'),
             ("transition", '{ "cell_pose_refusal", ::run_cell_pose_refusal_cases },'),
+            *(("transition", f'{{ "{suite}", ::run_{suite}_cases }},') for suite in SCALAR_COMPONENT_SUITES),
             ("references", 'const bool resume_publication_passed = run_suite("resume_publication", ::run_resume_publication_cases);'),
             ("references", 'const bool edited_resume_passed = run_suite("edited_resume", ::run_edited_resume_cases);'),
             ("references", 'const bool replacement_sibling_passed = run_suite("replacement_sibling", ::run_replacement_sibling_cases);'),

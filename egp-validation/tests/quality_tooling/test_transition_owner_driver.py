@@ -11,6 +11,7 @@ SUITES = (
     "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer",
     "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
     "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal",
+    "cell_component", "cell_component_refusal", "cell_component_policy",
 )
 OWNER_ENTRY = '{ "cell_move_owner", ::run_cell_move_owner_cases },'
 RESUME_ENTRY = '{ "cell_resume", ::run_cell_resume_cases },'
@@ -70,6 +71,9 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ("cell_move_successor", "successor_proposal"),
             ("successor_proposal", "cell_pose"),
             ("cell_pose", "cell_pose_refusal"),
+            ("cell_pose_refusal", "cell_component"),
+            ("cell_component", "cell_component_refusal"),
+            ("cell_component_refusal", "cell_component_policy"),
         ):
             with self.subTest(suite=suite):
                 before, current = entry(previous, previous), entry(suite, suite)
@@ -102,6 +106,18 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ("return all_passed ? 0 : 1;", "return 0;"),
         ))
 
+    def test_scalar_component_exceptions_cannot_be_reported_as_success(self):
+        caught = 'result = "FAIL (unexpected exception)";'
+        for suite in ("cell_component", "cell_component_refusal", "cell_component_policy"):
+            with self.subTest(suite=suite):
+                wrapper = f"::run_{suite}_cases"
+                self.reject_edits(self.driver, self.assert_driver, (
+                    (caught, f'passed = suite.run == {wrapper}; result = passed ? "PASS" : "FAIL (unexpected exception)";'),
+                ))
+        self.reject_edits(self.driver, self.assert_driver, (
+            (caught, 'result = "PASS";'),
+        ))
+
     def test_owner_and_latest_wrappers_return_their_fixture_results(self):
         for suite, implementation in (
             ("cell_move_owner", "exercise"),
@@ -110,6 +126,9 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ("cell_move_successor", "run"),
             ("successor_proposal", "run"),
             ("cell_pose", "run"),
+            ("cell_component", "run"),
+            ("cell_component_refusal", "run"),
+            ("cell_component_policy", "run"),
         ):
             with self.subTest(suite=suite):
                 source = graph.cpp(graph.FIXTURES / f"{suite}_cases.h")

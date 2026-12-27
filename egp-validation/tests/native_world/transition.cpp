@@ -13,6 +13,9 @@
 #include "successor_proposal_cases.h"
 #include "cell_pose_cases.h"
 #include "cell_pose_refusal_cases.h"
+#include "cell_component_cases.h"
+#include "cell_component_refusal_cases.h"
+#include "cell_component_policy_cases.h"
 
 #include <iostream>
 
@@ -39,6 +42,9 @@ constexpr Suite suites[] = {
 	{ "successor_proposal", ::run_successor_proposal_cases },
 	{ "cell_pose", ::run_cell_pose_cases },
 	{ "cell_pose_refusal", ::run_cell_pose_refusal_cases },
+	{ "cell_component", ::run_cell_component_cases },
+	{ "cell_component_refusal", ::run_cell_component_refusal_cases },
+	{ "cell_component_policy", ::run_cell_component_policy_cases },
 };
 
 } // namespace

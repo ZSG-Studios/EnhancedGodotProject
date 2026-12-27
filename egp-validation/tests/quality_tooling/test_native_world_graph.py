@@ -55,7 +55,7 @@ ACTIVE = (
      "cell_lifecycle level_transition checkpoint component_snapshot runtime_restore cell_move",
      "level_handoff clock_handoff shutdown reservation restored_transfer cell_recovery cell_move cell_resume "
      "cell_move_owner cell_save_proposal proposal_lifetime cell_move_successor successor_proposal "
-     "cell_pose cell_pose_refusal"),
+     "cell_pose cell_pose_refusal cell_component cell_component_refusal cell_component_policy"),
 )
 LATER = (
     ("editor_input", "editor_input",
@@ -164,7 +164,8 @@ EXTRA_HEADERS = {
                    FIXTURES / "cell_move_owner_cases.h", FIXTURES / "cell_save_proposal_cases.h",
                    FIXTURES / "proposal_lifetime_cases.h", FIXTURES / "cell_move_successor_cases.h",
                    FIXTURES / "successor_proposal_cases.h", FIXTURES / "cell_pose_cases.h",
-                   FIXTURES / "cell_pose_refusal_cases.h"),
+                   FIXTURES / "cell_pose_refusal_cases.h", FIXTURES / "cell_component_cases.h",
+                   FIXTURES / "cell_component_refusal_cases.h", FIXTURES / "cell_component_policy_cases.h"),
     "dedicated": (WORLD / "cooked_scene.h", WORLD / "document_history.h"),
     "component_features": (WORLD / "documents.h",),
     "component_switches": (WORLD / "component_state.h", WORLD / "cell_resume.h"),
@@ -574,8 +575,8 @@ class NativeWorldGraphTests(unittest.TestCase):
             appended = list(EXTRA_HEADERS[suffix])
             self.assertEqual(declared_files[-len(appended):], appended, "incorrect Session fixture header order")
         if suffix == "transition":
-            self.assertEqual(declared_files[-2:], list(EXTRA_HEADERS[suffix][-2:]),
-                             "incorrect Transition pose header order")
+            self.assertEqual(declared_files[-5:], list(EXTRA_HEADERS[suffix][-5:]),
+                             "incorrect Transition tail header order")
         if suffix in {"editor_input", "scene_roles", "session"}:
             includes = re.findall(r"(?m)^\s*add_includedirs\((.*)\)\s*$", body)
             self.assertEqual(includes, ["engine"], "expected only the engine include root")
@@ -751,19 +752,21 @@ class NativeWorldGraphTests(unittest.TestCase):
             with self.subTest(order=(second, first)), self.assertRaisesRegex(AssertionError, "incorrect Runtime Tags source order"):
                 self.binary(row, reordered, archive)
 
-    def test_transition_rejects_duplicate_or_reordered_pose_headers(self):
+    def test_transition_rejects_duplicate_or_reordered_tail_headers(self):
         row = next(row for row in ACTIVE if row[0] == "transition")
         body = self.targets("transition", ["egp-world-transition"])["egp-world-transition"]
-        entries = [f'path.join(root, "{path.as_posix()}")' for path in EXTRA_HEADERS["transition"][-2:]]
+        entries = [f'path.join(root, "{path.as_posix()}")' for path in EXTRA_HEADERS["transition"][-5:]]
         for entry in entries:
             self.assertEqual(body.count(entry), 1)
             with self.subTest(header=entry), self.assertRaisesRegex(AssertionError, "add_headerfiles"):
                 self.binary(row, body.replace(entry, f"{entry},\n        {entry}", 1))
-        first, last = map(re.escape, entries)
-        reordered, count = re.subn(rf"({first})(,\s*)({last})", r"\3\2\1", body)
-        self.assertEqual(count, 1)
-        with self.assertRaisesRegex(AssertionError, "incorrect Transition pose header order"):
-            self.binary(row, reordered)
+        for first, second in zip(entries, entries[1:]):
+            pair = rf"({re.escape(first)})(,\s*)({re.escape(second)})"
+            reordered, count = re.subn(pair, r"\3\2\1", body)
+            self.assertEqual(count, 1)
+            with self.subTest(first=first, second=second):
+                with self.assertRaisesRegex(AssertionError, "incorrect Transition tail header order"):
+                    self.binary(row, reordered)
 
     def test_dedicated_lifecycle_requires_hearing_wrapper_results(self):
         contracts = (
@@ -828,6 +831,9 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("transition", "successor_proposal_cases.h"),
             ("transition", "cell_pose_cases.h"),
             ("transition", "cell_pose_refusal_cases.h"),
+            ("transition", "cell_component_cases.h"),
+            ("transition", "cell_component_refusal_cases.h"),
+            ("transition", "cell_component_policy_cases.h"),
             ("dedicated_lifecycle", "dedicated_physics_cases.h"),
             ("dedicated_lifecycle", "hearing_cases.h"),
             ("dedicated_lifecycle", "hearing_refusal_cases.h"),

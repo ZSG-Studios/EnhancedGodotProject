@@ -559,6 +559,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("root", "egp-validation/tests/native_world/successor_proposal_cases.h"),
         ("root", "egp-validation/tests/native_world/cell_pose_cases.h"),
         ("root", "egp-validation/tests/native_world/cell_pose_refusal_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_component_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_component_refusal_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_component_policy_cases.h"),
     )
     DISCARD_HEADERS = (
         ("world", "documents.h"),
@@ -651,7 +654,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                   if source != "transition.cpp") + ("cell_move",),
             ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer",
              "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
-             "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal"),
+             "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal",
+             "cell_component", "cell_component_refusal", "cell_component_policy"),
             (),
         ),
         "editor_input": (
@@ -1075,6 +1079,27 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 driver,
             )
             self.assertEqual(outputs, [f"native_world_{suffix}: "])
+            if suffix == "transition":
+                self.assertEqual(len(table[1].splitlines()), len(entries))
+                main = re.search(r"(?ms)^int main\(\)\s*\{(.*?)^\}\s*$", driver)
+                self.assertIsNotNone(main)
+                expected = r"""
+                    bool all_passed = true;
+                    for (const Suite &suite : suites) {
+                        bool passed = false;
+                        const char *result;
+                        try {
+                            passed = suite.run();
+                            result = passed ? "PASS" : "FAIL";
+                        } catch (...) {
+                            result = "FAIL (unexpected exception)";
+                        }
+                        std::cout << "native_world_transition: " << suite.name << ": " << result << '\n';
+                        all_passed = all_passed && passed;
+                    }
+                    return all_passed ? 0 : 1;
+                """
+                self.assertEqual(" ".join(main[1].split()), " ".join(expected.split()))
             return [f"{outputs[0]}{label}: PASS" for label, _ in entries]
 
 
@@ -1963,6 +1988,15 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("transition",
              '{ "cell_pose_refusal", ::run_cell_pose_refusal_cases },',
              " && passed"),
+            ("transition",
+             '{ "cell_component", ::run_cell_component_cases },',
+             " && passed"),
+            ("transition",
+             '{ "cell_component_refusal", ::run_cell_component_refusal_cases },',
+             " && passed"),
+            ("transition",
+             '{ "cell_component_policy", ::run_cell_component_policy_cases },',
+             " && passed"),
         ):
             driver = self.read(self.driver(target))
             self.assertEqual(driver.count(entry), 1)
@@ -1976,6 +2010,18 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ):
                 with self.subTest(target=target, defect=defect), self.assertRaises(AssertionError):
                     self.assert_markers(target, changed)
+
+    def test_transition_rejects_false_success_and_missing_failure_markers(self):
+        driver = self.read(self.driver("transition"))
+        for old, replacement in (
+            ("passed = suite.run();", "passed = true; suite.run();"),
+            ('result = passed ? "PASS" : "FAIL";', 'result = passed ? "PASS" : "PASS";'),
+            ('result = "FAIL (unexpected exception)";', 'result = "PASS";'),
+            ("return all_passed ? 0 : 1;", "return all_passed ? 0 : 0;"),
+        ):
+            self.assertEqual(driver.count(old), 1)
+            with self.subTest(changed=old), self.assertRaises(AssertionError):
+                self.assert_markers("transition", driver.replace(old, replacement, 1))
 
     def test_transition_pose_wrappers_propagate_fixture_results(self):
         pose = self.read(f"{self.FIXTURES}cell_pose_cases.h")
@@ -2086,6 +2132,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("transition", ("cell_move_successor", "successor_proposal")),
             ("transition", ("successor_proposal", "cell_pose")),
             ("transition", ("cell_pose", "cell_pose_refusal")),
+            ("transition", ("cell_pose_refusal", "cell_component")),
+            ("transition", ("cell_component", "cell_component_refusal")),
+            ("transition", ("cell_component_refusal", "cell_component_policy")),
             ("references", ("resume_publication", "edited_resume")),
             ("references", ("replacement_sibling", "persistent_transfer")),
             ("references", ("player_travel", "transition_owner")),
