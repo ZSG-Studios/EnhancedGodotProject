@@ -70,6 +70,43 @@ class UtilityTerrainCasesTests(unittest.TestCase):
                 result.minimum = measured.min;
                 result.maximum = measured.max;
                 if (result.mismatches || measured.min != a.min || measured.max != a.max) { return false; }
+                constexpr int edge = side - 1;
+                constexpr int width = side + edge;
+                std::array<float, side * side> neighbor;
+                std::array<float, width * side> reference;
+                constexpr float unwritten = std::bit_cast<float>(std::uint32_t{ 0x7fc00000u });
+                neighbor.fill(unwritten);
+                reference.fill(unwritten);
+                const auto right = sampler->GenUniformGrid2D(
+                    neighbor.data(), float(edge), 0.0f, side, side, 1.0f, 1.0f, 1337);
+                const auto whole = sampler->GenUniformGrid2D(
+                    reference.data(), 0.0f, 0.0f, width, side, 1.0f, 1.0f, 1337);
+                if (!finite_sample(right.min) || !finite_sample(right.max) || !(right.min < right.max) ||
+                        !finite_sample(whole.min) || !finite_sample(whole.max) || !(whole.min < whole.max)) {
+                    return false;
+                }
+                FastNoise::OutputMinMax right_range, whole_range;
+                bool varied_edge = false;
+                bool distinct_offset = false;
+                for (int y = 0; y < side; ++y) {
+                    const int row = y * side;
+                    const float seam = first[row + edge];
+                    if (seam != neighbor[row]) { return false; }
+                    varied_edge |= seam != first[edge];
+                    distinct_offset |= seam != neighbor[row + 1];
+                    for (int x = 0; x < side; ++x) {
+                        const float value = neighbor[row + x];
+                        if (!finite_sample(value) || first[row + x] != reference[y * width + x] ||
+                                value != reference[y * width + edge + x]) { return false; }
+                        right_range << value;
+                    }
+                }
+                for (float value : reference) {
+                    if (!finite_sample(value)) { return false; }
+                    whole_range << value;
+                }
+                if (!varied_edge || !distinct_offset || right_range.min != right.min || right_range.max != right.max ||
+                        whole_range.min != whole.min || whole_range.max != whole.max) { return false; }
                 record(Event::Compared);
                 return true;
             """))
@@ -96,6 +133,41 @@ class UtilityTerrainCasesTests(unittest.TestCase):
             ("first[i] != second[i]", "first[i] != first[i]"),
             ("measured << first[i];", ""),
             ("result.mismatches || measured.min != a.min || measured.max != a.max", "result.mismatches"),
+            ("constexpr int edge = side - 1;", "constexpr int edge = side;"),
+            ("neighbor.data(), float(edge)", "neighbor.data(), 0.0f"),
+            ("neighbor.data(), float(edge), 0.0f", "neighbor.data(), float(edge), 1.0f"),
+            ("reference.data(), 0.0f, 0.0f, width, side", "reference.data(), 1.0f, 0.0f, width, side"),
+            ("constexpr int width = side + edge;", "constexpr int width = side * 2;"),
+            ("float(edge), 0.0f, side, side, 1.0f, 1.0f, 1337",
+             "float(edge), 0.0f, side, side, 1.0f, 1.0f, 1338"),
+            ("0.0f, 0.0f, width, side, 1.0f, 1.0f, 1337",
+             "0.0f, 0.0f, width, side, 0.5f, 1.0f, 1337"),
+            ("0.0f, 0.0f, width, side, 1.0f, 1.0f, 1337",
+             "0.0f, 0.0f, width, side, 1.0f, 1.0f, 1338"),
+            ("0x7fc00000u", "0x00000000u"),
+            ("neighbor.fill(unwritten);", ""),
+            ("reference.fill(unwritten);", ""),
+            ("int y = 0; y < side", "int y = 0; y < side - 1"),
+            ("if (seam != neighbor[row]) { return false; }", ""),
+            ("!varied_edge || !distinct_offset ||", "!distinct_offset ||"),
+            ("distinct_offset |= seam != neighbor[row + 1];", "distinct_offset = true;"),
+            ("int x = 0; x < side", "int x = 0; x < 1"),
+            ("reference[y * width + x]", "reference[y * side + x]"),
+            ("reference[y * width + edge + x]", "reference[y * width + side + x]"),
+            ("first[row + x] != reference[y * width + x] ||", ""),
+            ("|| value != reference[y * width + edge + x]", ""),
+            ("!finite_sample(value) || first[row + x]", "first[row + x]"),
+            ("if (!finite_sample(value)) { return false; }", ""),
+            ("|| !(right.min < right.max)", ""),
+            ("|| !(whole.min < whole.max)", ""),
+            ("right_range << value;", ""),
+            ("whole_range << value;", ""),
+            ("|| right_range.min != right.min", ""),
+            ("|| right_range.max != right.max", ""),
+            ("whole_range.min != whole.min ||", ""),
+            ("|| whole_range.max != whole.max", ""),
+            ("record(Event::Compared); return true;", "return true;"),
+            ("if (!varied_edge || !distinct_offset ||", "record(Event::Compared); if (!varied_edge || !distinct_offset ||"),
         )
 
     def test_registration_is_inert_and_sampling_uses_real_dependencies(self):

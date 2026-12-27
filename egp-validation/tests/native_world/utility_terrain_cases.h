@@ -81,6 +81,52 @@ struct Trial {
 		if (result.mismatches || measured.min != a.min || measured.max != a.max) {
 			return false;
 		}
+
+		// Tiles share x=31. A single wider request checks both interiors
+		// independently of the neighbor's origin and row stride.
+		constexpr int edge = side - 1;
+		constexpr int width = side + edge;
+		std::array<float, side * side> neighbor;
+		std::array<float, width * side> reference;
+		constexpr float unwritten = std::bit_cast<float>(std::uint32_t{ 0x7fc00000u });
+		neighbor.fill(unwritten);
+		reference.fill(unwritten);
+		const auto right = sampler->GenUniformGrid2D(neighbor.data(), float(edge), 0.0f, side, side, 1.0f, 1.0f, 1337);
+		const auto whole = sampler->GenUniformGrid2D(reference.data(), 0.0f, 0.0f, width, side, 1.0f, 1.0f, 1337);
+		if (!finite_sample(right.min) || !finite_sample(right.max) || !(right.min < right.max) ||
+				!finite_sample(whole.min) || !finite_sample(whole.max) || !(whole.min < whole.max)) {
+			return false;
+		}
+		FastNoise::OutputMinMax right_range, whole_range;
+		bool varied_edge = false;
+		bool distinct_offset = false;
+		for (int y = 0; y < side; ++y) {
+			const int row = y * side;
+			const float seam = first[row + edge];
+			if (seam != neighbor[row]) {
+				return false;
+			}
+			varied_edge |= seam != first[edge];
+			distinct_offset |= seam != neighbor[row + 1];
+			for (int x = 0; x < side; ++x) {
+				const float value = neighbor[row + x];
+				if (!finite_sample(value) || first[row + x] != reference[y * width + x] ||
+						value != reference[y * width + edge + x]) {
+					return false;
+				}
+				right_range << value;
+			}
+		}
+		for (float value : reference) {
+			if (!finite_sample(value)) {
+				return false;
+			}
+			whole_range << value;
+		}
+		if (!varied_edge || !distinct_offset || right_range.min != right.min || right_range.max != right.max ||
+				whole_range.min != whole.min || whole_range.max != whole.max) {
+			return false;
+		}
 		record(Event::Compared);
 		return true;
 	}
