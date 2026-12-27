@@ -38,7 +38,9 @@ class CharacterReceiverTests(unittest.TestCase):
             require_order(
                 body(source, "class CharacterReceiver"),
                 "documents::LocalPlayerRecord record() const { return player_record; }",
-                "private:",
+                "private: friend class CharacterTrip;",
+                "FixedStep *trip_clock(const TypeRegistry &types) const;",
+                "enum class Phase { Ready, Held, Applied, Failed };",
                 "TimedReceiver receiver;",
                 "const documents::LocalPlayerRecord player_record;",
                 "const CharacterSchema columns;",
@@ -47,6 +49,8 @@ class CharacterReceiverTests(unittest.TestCase):
                 "const Handle player;",
                 "Handle character;",
                 "StableId current;",
+                "Phase phase = Phase::Ready;",
+                "std::optional<TimerDelivery> output;",
             )
 
         def check_friend(source):
@@ -59,6 +63,9 @@ class CharacterReceiverTests(unittest.TestCase):
         check_header(header)
         self.rejects(header, check_header, (
             ("TimerCheckpoint timed;", "const TimerCheckpoint &timed;"),
+            ("std::optional<TimerDelivery> output;", "std::optional<std::vector<TimerDelivery>> output;"),
+            ("private: friend class CharacterTrip;", "public: friend class CharacterTrip;"),
+            ("enum class Phase { Ready, Held, Applied, Failed };", "enum class Phase { Ready, Held, Applied };"),
             ("const documents::LocalPlayerRecord player_record;", "const documents::LocalPlayerRecord &player_record;"),
             ("documents::LocalPlayerRecord record() const", "const documents::LocalPlayerRecord &record() const"),
         ))
@@ -167,44 +174,65 @@ class CharacterReceiverTests(unittest.TestCase):
              "return owner; if (!owner->barrier()) { return nullptr; }"),
         ))
 
-    def test_acknowledges_once_before_retryable_drain(self):
+    def test_single_claim_is_private_and_vector_drain_remains_public(self):
         def check(source):
-            self.assertEqual(body(source, "bool CharacterReceiver::step_one()"), compact("""
-                if ((phase != Phase::Ready && phase != Phase::AwaitingDrain) || !barrier()) {
-                    return false;
-                }
+            public, separator, private = body(source.split("classRuntimeTimers;", 1)[-1], "class RuntimeTimers").partition("private:")
+            self.assertEqual(separator, "private:")
+            self.assertIn(compact("std::optional<std::vector<TimerDelivery>> take_due() const;"), public)
+            self.assertNotIn("claim_single", public)
+            self.assertNotIn("friendclassCharacterReceiver;", public)
+            self.assertEqual(private.count("claim_single("), 1)
+            self.assertEqual(private.count("friendclassCharacterReceiver;"), 1)
+            self.assertTrue(private.startswith(compact("""
+                friend class CharacterReceiver;
+                [[nodiscard]] bool claim_single(const RestoredRuntime &runtime, const TimerDelivery &expected,
+                        std::optional<TimerDelivery> &out) const noexcept;
+                struct State;
+            """)))
+
+        signature = """[[nodiscard]] bool claim_single(const RestoredRuntime &runtime, const TimerDelivery &expected,
+                       std::optional<TimerDelivery> &out) const noexcept;"""
+        source = self.read("runtime_timers.h")
+        self.rejects(source, check, (
+            ("friend class CharacterReceiver;", "friend class CharacterTrip;"),
+            ("private: friend class CharacterReceiver;", "friend class CharacterReceiver;"),
+            (signature, signature.replace(" noexcept", "")),
+            (signature, signature + signature),
+            ("std::optional<std::vector<TimerDelivery>> take_due() const;",
+             "std::optional<TimerDelivery> take_due() const;"),
+        ))
+
+    def test_acknowledges_once_before_claim_and_only_delivery_enters_held(self):
+        def check(source):
+            self.assertEqual(source, compact("""
+                if (phase != Phase::Ready || !barrier()) { return false; }
                 auto &runtime = *receiver.runtime;
-                if (phase == Phase::Ready) {
-                    const auto before = tick();
-                    if (before >= due.tick || !runtime.advance(runtime.clock().duration()) ||
-                        runtime.dispatch != RestoredRuntime::DispatchState::Started ||
-                        tick() != before + 1 || !barrier()) {
-                        phase = Phase::Failed;
-                        return false;
-                    }
-                    phase = Phase::AwaitingDrain;
-                }
-                output = receiver.timers.take_due();
-                const bool expired = tick() == due.tick;
-                if (!output || (expired && (output->size() != 1 || output->front() != due)) ||
-                    (!expired && !output->empty())) {
+                const auto before = tick();
+                if (before >= due.tick || !runtime.advance(runtime.clock().duration()) ||
+                        runtime.dispatch != RestoredRuntime::DispatchState::Started || tick() != before + 1 ||
+                        !barrier() || !receiver.timers.claim_single(runtime, due, output)) {
                     phase = Phase::Failed;
                     return false;
                 }
-                phase = output->empty() ? Phase::Ready : Phase::Held;
+                phase = output ? Phase::Held : Phase::Ready;
                 return true;
             """))
 
-        source = self.read("character_receiver.cpp")
-        check(source)
+        source = body(self.read("character_receiver.cpp"), "bool CharacterReceiver::step_one()")
         self.rejects(source, check, (
-            ("if (phase == Phase::Ready) {", "if (phase == Phase::Ready || phase == Phase::AwaitingDrain) {"),
+            ("phase != Phase::Ready || !barrier()", "phase == Phase::Applied || !barrier()"),
+            ("|| !runtime.advance(runtime.clock().duration())", ""),
+            ("|| runtime.dispatch != RestoredRuntime::DispatchState::Started", ""),
             ("tick() != before + 1", "tick() < before + 1"),
-            ("phase = Phase::AwaitingDrain; } output = receiver.timers.take_due();",
-             "} output = receiver.timers.take_due(); phase = Phase::AwaitingDrain;"),
-            ("output->front() != due))", "output->front().tick != due.tick))"),
+            ("!barrier() || !receiver.timers.claim_single(runtime, due, output)",
+             "!receiver.timers.claim_single(runtime, due, output) || !barrier()"),
+            ("!receiver.timers.claim_single(runtime, due, output)",
+             "!receiver.timers.claim_single(runtime, due, output) || !receiver.timers.claim_single(runtime, due, output)"),
+            ("!receiver.timers.claim_single(runtime, due, output)", "receiver.timers.take_due().has_value()"),
+            ("phase = Phase::Failed; return false;", "phase = Phase::Ready; return true;"),
+            ("output ? Phase::Held : Phase::Ready", "output ? Phase::Ready : Phase::Held"),
+            ("output ? Phase::Held : Phase::Ready", "Phase::Ready"),
         ))
-
     def test_drain_materializes_before_releasing_credit(self):
         def check(source):
             require_order(
@@ -227,8 +255,8 @@ class CharacterReceiverTests(unittest.TestCase):
     def test_same_tick_collision_retry_and_infallible_publication(self):
         def check(source):
             self.assertEqual(body(source, "bool CharacterReceiver::retry_replace"), compact("""
-                if (phase != Phase::Held || !barrier() || tick() != due.tick || !output || output->size() != 1 ||
-                    output->front() != due || current != due.event.target ||
+                if (phase != Phase::Held || !barrier() || tick() != due.tick || !output || *output != due ||
+                    current != due.event.target ||
                     receiver.runtime->dispatch != RestoredRuntime::DispatchState::Started) {
                     return false;
                 }
@@ -253,13 +281,17 @@ class CharacterReceiverTests(unittest.TestCase):
             )
             self.assertEqual(body(source, "CharacterReceiver::held() const"), compact("""
                 if (phase != Phase::Held) { return std::nullopt; }
-                return output->front();
+                return output;
             """))
 
         source = self.read("character_receiver.cpp")
         check(source)
         self.rejects(source, check, (
             ("tick() != due.tick", "tick() < due.tick"),
+            ("*output != due", "output->tick != due.tick"),
+            ("phase != Phase::Held || !barrier()", "phase == Phase::Failed || !barrier()"),
+            ("output.reset();", ""),
+            ("if (phase != Phase::Held) { return std::nullopt; }", ""),
             ("player, character, fresh, columns.link.id", "character, player, fresh, columns.link.id"),
             ("{ columns.opaque.id }, LeafParticipants::WorldAndComponentsOnly",
              "{ columns.vector.id }, LeafParticipants::WorldAndComponentsOnly"),
