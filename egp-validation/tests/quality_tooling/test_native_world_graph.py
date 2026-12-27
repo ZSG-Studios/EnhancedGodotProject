@@ -38,7 +38,9 @@ SESSION_TIMER_FIXTURES = (
     FIXTURES / "session_timer_limit_cases.h", FIXTURES / "session_timer_rate_cases.h",
     FIXTURES / "session_timer_live_rate_cases.h", FIXTURES / "session_timer_tick_input_cases.h",
     FIXTURES / "session_timer_rate_limits_cases.h", FIXTURES / "session_timer_terminal_cases.h",
-    FIXTURES / "session_timer_history_limit_cases.h",
+    FIXTURES / "session_timer_history_limit_cases.h", FIXTURES / "session_timer_switch_cases.h",
+    FIXTURES / "session_timer_switch_rejection_cases.h", FIXTURES / "session_timer_switch_rate_cases.h",
+    FIXTURES / "session_timer_switch_terminal_cases.h",
 )
 
 LINK_GRAPH_HEADERS = {
@@ -680,8 +682,16 @@ class NativeWorldGraphTests(unittest.TestCase):
             appended = list(EXTRA_HEADERS[suffix])
             self.assertEqual(declared_files[-len(appended):], appended, "incorrect Session fixture header order")
             wrapper, *children = SESSION_TIMER_FIXTURES
-            self.assertEqual(re.findall(CPP_INCLUDE, cpp(wrapper), re.M), [child.name for child in children],
+            code = cpp(wrapper)
+            self.assertEqual(re.findall(CPP_INCLUDE, code, re.M), [child.name for child in children],
                              "incorrect Session timer wrapper includes")
+            timer_cases = self.function(code, "run_session_timers_cases")
+            calls = re.findall(r"\binvoke\s*\(\s*::run_(\w+)\s*\)", timer_cases)
+            self.assertEqual(calls, [child.stem for child in children], "incorrect Session timer wrapper calls")
+            results = re.findall(r"const bool (\w+) = invoke\(", timer_cases)
+            self.assertEqual(len(set(results)), len(children), "expected independent Session timer results")
+            self.assertTrue(" ".join(timer_cases.split()).endswith(f'return {" && ".join(results)};'),
+                            "Session timer wrapper must require every result")
         if suffix == "transition":
             self.assertEqual(declared_files[-10:], list(EXTRA_HEADERS[suffix][-10:]),
                              "incorrect Transition tail header order")
@@ -885,13 +895,14 @@ class NativeWorldGraphTests(unittest.TestCase):
                 with self.subTest(order=(second, first)), self.assertRaisesRegex(AssertionError, order_error):
                     self.binary(row, moved)
 
-        terminal, history_limit = [f'path.join(root, "{path.as_posix()}")'
-                                   for path in SESSION_TIMER_FIXTURES[-2:]]
-        pair = rf"({re.escape(terminal)}),(\s*{re.escape(history_limit)})"
-        malformed, count = re.subn(pair, r"\1\2", body)
-        self.assertEqual(count, 1)
-        with self.assertRaisesRegex(AssertionError, "comma-separated literal paths"):
-            self.binary(row, malformed)
+        timer_tail = [f'path.join(root, "{path.as_posix()}")' for path in SESSION_TIMER_FIXTURES[-6:]]
+        for first, second in zip(timer_tail, timer_tail[1:]):
+            pair = rf"({re.escape(first)}),(\s*{re.escape(second)})"
+            malformed, count = re.subn(pair, r"\1\2", body)
+            self.assertEqual(count, 1)
+            with self.subTest(missing_separator=(first, second)):
+                with self.assertRaisesRegex(AssertionError, "comma-separated literal paths"):
+                    self.binary(row, malformed)
 
     def test_runtime_tags_rejects_missing_duplicate_or_reordered_providers(self):
         row = next(row for row in LATER if row[0] == "runtime_tags")

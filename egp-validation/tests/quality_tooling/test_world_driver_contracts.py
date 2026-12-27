@@ -411,9 +411,20 @@ class WorldDriverContractTests(unittest.TestCase):
             ("rate_limits", "session_timer_rate_limits"),
             ("terminal", "session_timer_terminal"),
             ("history_limit", "session_timer_history_limit"),
+            ("switch_normal", "session_timer_switch"),
+            ("switch_rejection", "session_timer_switch_rejection"),
+            ("switch_rate", "session_timer_switch_rate"),
+            ("switch_terminal", "session_timer_switch_terminal"),
         )
-        self.assertEqual(re.findall(graph.CPP_INCLUDE, fixture, re.M),
-                         [f"{child}_cases.h" for _, child in children])
+        headers = [f"{child}_cases.h" for _, child in children]
+        self.assertEqual(re.findall(graph.CPP_INCLUDE, fixture, re.M), headers)
+        terminal_header = '#include "session_timer_terminal_cases.h"'
+        history_header = '#include "session_timer_history_limit_cases.h"'
+        header_pair = f"{terminal_header}\n{history_header}"
+        self.assertEqual(fixture.count(header_pair), 1)
+        swapped_headers = fixture.replace(header_pair, f"{history_header}\n{terminal_header}", 1)
+        with self.assertRaises(AssertionError):
+            self.assertEqual(re.findall(graph.CPP_INCLUDE, swapped_headers, re.M), headers)
         calls = [f"const bool {result} = invoke(::run_{child}_cases);" for result, child in children]
         outcome = "return " + " && ".join(result for result, _ in children) + ";"
         rethrow = "if (first) { std::rethrow_exception(first); }"
@@ -439,7 +450,11 @@ class WorldDriverContractTests(unittest.TestCase):
                 self.assertEqual(fixture.count(before), 1)
                 with self.subTest(replacement=after), self.assertRaisesRegex(AssertionError, "control flow"):
                     self.assert_body(fixture.replace(before, after, 1), wrapper, expected)
+        terminal_index = children.index(("terminal", "session_timer_terminal"))
+        terminal, history = calls[terminal_index:terminal_index + 2]
         for before, after in (
+            (f"{terminal}\n\t{history}", f"{history}\n\t{terminal}"),
+            (history, history.replace("= invoke", "= lifetime && invoke")),
             (calls[-1], calls[-1].replace("= invoke", "= lifetime && invoke")),
             ("if (!first)", "if (true)"),
             ("std::rethrow_exception(first);", "return false;"),

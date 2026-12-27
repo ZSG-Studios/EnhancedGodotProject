@@ -41,18 +41,26 @@ class RuntimeTimersTests(unittest.TestCase):
                    ("return capacity &&", "return true &&"),
                    *((f" && capacity <= std::vector<{name}>{{}}.max_size()", "") for name in limits))
 
+        opt_in = "runtime.timer->require_clean_terminal = true;"
+
         def attach(source):
+            self.assertEqual(source.count("require_clean_terminal"), 1)
             require_order(source, "if (!runtime.running() || runtime.dispatch != WorldRuntime::DispatchState::Ready || "
                           "runtime.completion) { return std::nullopt; }",
                           "if (capacity && !valid_capacity(*capacity)) { return std::nullopt; }",
                           "auto owner = std::make_unique<Completion>(); owner->state->limit = capacity;",
                           "if (!owner->bind(*runtime.world(), *runtime.clock())) { return std::nullopt; }",
-                          "RuntimeTimers result(*owner); runtime.completion = std::move(owner); return result;")
+                          "RuntimeTimers result(*owner); runtime.completion = std::move(owner); "
+                          f"{opt_in} return result;")
 
         self.check(PROVIDER, "RuntimeTimers::attach_impl(", attach,
                    ("if (capacity && !valid_capacity(*capacity)) { return std::nullopt; }", ""),
                    ("owner->state->limit = capacity;", ""),
-                   ("owner->bind(*runtime.world(), *runtime.clock())", "owner->bind(*runtime.world(), alternate_clock)"))
+                   ("owner->bind(*runtime.world(), *runtime.clock())", "owner->bind(*runtime.world(), alternate_clock)"),
+                   (opt_in, ""),
+                   ("runtime.completion = std::move(owner); " + opt_in,
+                    opt_in + " runtime.completion = std::move(owner);"),
+                   ("if (!owner->bind", opt_in + " if (!owner->bind"))
         self.exact(WORLD / "timers.h", "std::size_t pending_count() const noexcept",
                    "return entries.size();", ("entries.size()", "0"))
 
@@ -100,7 +108,10 @@ class RuntimeTimersTests(unittest.TestCase):
         """, ("capacity, max_changes", "max_changes, capacity"),
             ("capacity, max_changes", "capacity, std::nullopt"))
 
+        opt_in = "runtime->timer->require_clean_terminal = true;"
+
         def verify(source):
+            self.assertEqual(source.count("require_clean_terminal"), 1)
             self.assertNotIn(compact("std::move(clock)"), source)
             self.assertNotIn(compact("clock->elapsed_room"), source)
             require_order(source, """
@@ -136,6 +147,7 @@ class RuntimeTimersTests(unittest.TestCase):
                     std::move(systems), std::move(policy), std::move(owner));
                 if (!runtime) { return std::nullopt; }
                 runtime->timer->elapsed_room = room;
+                runtime->timer->require_clean_terminal = true;
                 return TimedReceiver{ std::move(runtime), std::move(result) };
             """)
             self.assertIn(compact("} catch (...) { return std::nullopt; }"), source)
@@ -174,10 +186,14 @@ class RuntimeTimersTests(unittest.TestCase):
                        if (!runtime) { return std::nullopt; }
                        participant->state->max_changes = max_changes;"""),
                    ("runtime->timer->elapsed_room = room;", ""),
+                   (opt_in, ""),
+                   ("if (!runtime) { return std::nullopt; }", opt_in + " if (!runtime) { return std::nullopt; }"),
+                   ("RuntimeTimers result(*owner);", "clock->require_clean_terminal = true; RuntimeTimers result(*owner);"),
                    ("RuntimeTimers result(*owner);", "clock->elapsed_room = room; RuntimeTimers result(*owner);"),
                    ("} catch (...) { return std::nullopt; }", "} catch (...) { throw; }"))
 
         def bind(source):
+            self.assertNotIn("require_clean_terminal", source)
             require_order(source, """
                 if (state->queue || !world.epoch() || !clean(clock)) { return false; }
                 if (initial) {
@@ -191,9 +207,11 @@ class RuntimeTimersTests(unittest.TestCase):
             """)
         self.check(PROVIDER, "bool bind(", bind, (" || !world.epoch()", ""),
                    (" || initial->duration != clock.duration()", ""),
-                   (" || state->queue->capture() != initial", ""))
+                   (" || state->queue->capture() != initial", ""),
+                   ("if (initial) {", "clock.require_clean_terminal = true; if (initial) {"))
 
         def transfer(source):
+            self.assertNotIn("require_clean_terminal", source)
             self.assertEqual(source.count(compact("std::move(clock)")), 1)
             require_order(source, "if (!runtime->scene.restore(saved, clock->completed())) { return nullptr; }",
                           "runtime->completion = std::move(participant);",
@@ -204,6 +222,7 @@ class RuntimeTimersTests(unittest.TestCase):
                           "runtime->timer = std::move(clock); return runtime;")
         self.check(WORLD / "runtime_restore.cpp", "RestoredRuntime::create_impl(", transfer,
                    ("if (participant) {", "if (participant) { runtime->timer = std::move(clock);"),
+                   ("if (participant) {", "if (participant) { clock->require_clean_terminal = true;"),
                    ("if (!runtime->completion->bind(runtime->scene.world(), *clock)) { return nullptr; }",
                     "runtime->completion->bind(runtime->scene.world(), *clock);"),
                    ("} catch (...) { return nullptr; }", "} catch (...) {}"))
@@ -272,6 +291,9 @@ class RuntimeTimersTests(unittest.TestCase):
             ("clock.elapsed_room = maximum - now;", ""))
 
     def test_elapsed_admission_refuses_before_mutating_debt_or_room(self):
+        terminal = """if (require_clean_terminal && next_partial && room - whole == static_cast<Count>(carry)) {
+            return false;
+        }"""
         self.exact(WORLD / "fixed_step.cpp", "bool FixedStep::advance(", """
             if (!valid() || begun_count != completed_count) { return false; }
             if (paused_flag) { return true; }
@@ -282,6 +304,7 @@ class RuntimeTimersTests(unittest.TestCase):
             const Count room = (std::numeric_limits<Count>::max)() - scheduled_count;
             if (whole > room || (whole == room && carry)) { return false; }
             const Count next_partial = carry ? fraction - until_next : partial + fraction;
+        """ + terminal + """
             if (elapsed_room) {
                 if (elapsed > *elapsed_room) { return false; }
                 const Count remaining = *elapsed_room - elapsed;
@@ -294,6 +317,11 @@ class RuntimeTimersTests(unittest.TestCase):
             return true;
         """, ("if (paused_flag) { return true; }", ""),
             ("whole > room || (whole == room && carry)", "whole > room"),
+            (terminal, ""),
+            ("require_clean_terminal && ", ""),
+            (" && next_partial", ""),
+            ("room - whole == static_cast<Count>(carry)", "room == whole"),
+            (terminal, "partial = next_partial; " + terminal),
             ("elapsed > *elapsed_room", "elapsed >= *elapsed_room"),
             ("const Count remaining = *elapsed_room - elapsed;", "const Count remaining = *elapsed_room - whole * step;"),
             ("if (elapsed_room) {", "budget = limit; if (elapsed_room) {"),
@@ -308,13 +336,86 @@ class RuntimeTimersTests(unittest.TestCase):
 
         def layout(source):
             public, private = source.split("private:", 1)
-            self.assertNotRegex(public, r"RuntimeTimers|elapsed_room")
+            self.assertNotRegex(public, r"RuntimeTimers|elapsed_room|require_clean_terminal")
             self.assertNotRegex(private, r"public:|protected:")
-            require_order(private, "friend class RuntimeTimers;", "std::optional<Count> elapsed_room;", "Count step;")
+            require_order(private, "friend class RuntimeTimers;", "std::optional<Count> elapsed_room;",
+                          "Count step;", "bool require_clean_terminal = false;")
         self.check(WORLD / "fixed_step.h", "class FixedStep", layout,
                    ("friend class RuntimeTimers;", ""),
+                   ("bool require_clean_terminal = false;", "bool require_clean_terminal = true;"),
+                   ("bool require_clean_terminal = false;", "public: bool require_clean_terminal = false;"),
                    ("std::optional<Count> elapsed_room;", "std::optional<Count> elapsed_room = 0;"),
                    ("std::optional<Count> elapsed_room;", "public: std::optional<Count> elapsed_room;"))
+
+    def test_switch_requires_the_same_completed_barrier_before_consuming_delivery(self):
+        for receiver, alias, dispatch, sources in (
+            ("Standalone &session", "auto &runtime = session.runtime;", "WorldRuntime",
+             "*runtime.world(), *runtime.clock(), *runtime.registry(), *runtime.store"),
+            ("RestoredRuntime &runtime", "", "RestoredRuntime",
+             "runtime.scene.world(), runtime.clock(), runtime.scene.types(), runtime.scene.components()"),
+        ):
+            self.exact(PROVIDER, f"RuntimeTimers::consume_switch({receiver},", f"""
+                {alias}
+                if (!runtime.running() || runtime.dispatch != {dispatch}::DispatchState::Started) {{
+                    return SwitchResult::Rejected;
+                }}
+                return consume_switch_impl(runtime.completion.get(), {sources}, request);
+            """, ("!runtime.running() || ", ""),
+                ("DispatchState::Started", "DispatchState::Ready"),
+                ("runtime.completion.get()", "nullptr"))
+
+        self.exact(PROVIDER, "bool at_barrier() const", """
+            return queue && clock->begun() == last && clock->completed() == last;
+        """, ("clock->begun() == last && ", ""), (" && clock->completed() == last", ""))
+
+        self.exact(PROVIDER, "RuntimeTimers::consume_switch_impl(", """
+            const auto state = view.lock();
+            if (!state || !slot || state->slot != slot || state->world != &world || state->clock != &clock ||
+                    state->due != deliveries || !state->at_barrier() || !clean(clock) ||
+                    !state->queue->at_boundary() || state->queue->tick != state->last) {
+                return SwitchResult::Rejected;
+            }
+            if (state->due->size() != 1 || state->unread != (state->limit ? 1u : 0u)) {
+                return SwitchResult::Rejected;
+            }
+            const auto &batch = state->due->front();
+            if (!batch.tick || batch.tick != state->last || batch.tick != request.expected.tick ||
+                    batch.events.size() != 1 || batch.events.front() != request.expected.event) {
+                return SwitchResult::Rejected;
+            }
+            const auto &event = batch.events.front();
+            if (!world.alive(request.owner) || world.find(event.owner) != request.owner ||
+                    !world.alive(request.target) || world.find(event.target) != request.target) {
+                return SwitchResult::Rejected;
+            }
+            const auto id = request.type.id;
+            const auto *type = types.find(id);
+            const ComponentValue value{ request.scalar };
+            if (!types.frozen() || !type || *type != request.type || type->kind != ValueKind::StableId ||
+                    !store.accepts(id, value) || store.find(request.target, id) != value ||
+                    store.activation(request.target, id) != request.before) {
+                return SwitchResult::Rejected;
+            }
+            const auto result = store.set_enabled(request.target, id, request.enabled);
+            if (result != SwitchResult::Rejected) {
+                state->due->clear();
+                state->unread = 0;
+            }
+            return result;
+        """, *((guard, "") for guard in (
+            " || !slot", " || state->slot != slot", " || state->world != &world", " || state->clock != &clock",
+            " || state->due != deliveries", " || !state->at_barrier()", " || !clean(clock)",
+            " || !state->queue->at_boundary()", " || state->queue->tick != state->last",
+            " || state->unread != (state->limit ? 1u : 0u)", " || batch.tick != request.expected.tick",
+            " || batch.events.front() != request.expected.event", " || world.find(event.owner) != request.owner",
+            " || world.find(event.target) != request.target", " || *type != request.type",
+            " || store.find(request.target, id) != value", " || store.activation(request.target, id) != request.before",
+        )), ("state->due->size() != 1", "state->due->empty()"),
+            ("result != SwitchResult::Rejected", "result == SwitchResult::Changed"),
+            ("state->due->clear();", "take_due();"),
+            ("state->unread = 0;", ""),
+            ("const auto &batch = state->due->front();",
+             "state->unread = 0; const auto &batch = state->due->front();"))
 
     def test_exact_elapsed_history_is_shared_with_standalone_timeline_restore(self):
         self.exact(WORLD / "step_timeline.h", "step_history_time(", """

@@ -13,10 +13,12 @@ CHILDREN = (
     "session_timer", "session_timer_rejection", "session_timer_lifetime", "session_timer_limit",
     "session_timer_rate", "session_timer_live_rate", "session_timer_tick_input", "session_timer_rate_limits",
     "session_timer_terminal", "session_timer_history_limit",
+    "session_timer_switch", "session_timer_switch_rejection", "session_timer_switch_rate",
+    "session_timer_switch_terminal",
 )
 RESULTS = (
     "normal", "rejection", "lifetime", "limit", "rate", "live_rate", "tick_input", "rate_limits",
-    "terminal", "history_limit",
+    "terminal", "history_limit", "switch_normal", "switch_rejection", "switch_rate", "switch_terminal",
 )
 INCLUDES = tuple(f'#include "{child}_cases.h"' for child in CHILDREN)
 CALLS = tuple(f"const bool {result} = invoke(::run_{child}_cases);"
@@ -72,13 +74,16 @@ class SessionTimersCasesTests(unittest.TestCase):
                 (OUTCOME, "return " + " && ".join("true" if item == result else item for item in RESULTS) + ";"),
             ))
         mutations.extend((
-            (f"{INCLUDES[0]} {INCLUDES[1]}", f"{INCLUDES[1]} {INCLUDES[0]}"),
+            *((f"{first} {second}", f"{second} {first}")
+              for first, second in zip(INCLUDES[:-1], INCLUDES[1:], strict=True)),
             (OUTCOME, "return normal || rejection || lifetime;"),
             (OUTCOME, 'std::cout << "session_timers"; ' + OUTCOME),
         ))
         self.check_mutations(FIXTURE, self.assert_wrapper, *mutations)
 
     def test_exceptions_are_collected_and_first_is_rethrown_after_all_children(self):
+        terminal_tail = CALLS[RESULTS.index("terminal"):]
+        history_tail = CALLS[RESULTS.index("history_limit"):]
         self.check_mutations(
             FIXTURE, self.assert_wrapper,
             ("return run();", "run(); return true;"),
@@ -90,6 +95,8 @@ class SessionTimersCasesTests(unittest.TestCase):
             (RETHROW, ""),
             (f"{CALLS[-1]} {RETHROW}", f"{RETHROW} {CALLS[-1]}"),
             (f"{CALLS[-2]} {CALLS[-1]} {RETHROW}", f"{RETHROW} {CALLS[-2]} {CALLS[-1]}"),
+            *((" ".join((*tail, RETHROW)), " ".join((RETHROW, *tail)))
+              for tail in (terminal_tail, history_tail)),
             *((call, f"if (first) {{ return false; }} {call}") for call in CALLS[1:]),
             *((call, f"first = {{}}; {call}") for call in CALLS[1:]),
             *((
@@ -119,7 +126,9 @@ class SessionTimersCasesTests(unittest.TestCase):
             else:
                 namespace_alias = ""
                 call = "egp::native_world_test::session_timer_cases::exercise"
-                if stem != "session_timer":
+                if stem == "session_timer_switch":
+                    call = "egp::native_world_test::session_timer_switch_cases::run"
+                elif stem != "session_timer":
                     namespace_alias = f"namespace cases = egp::native_world_test::{stem}_cases;"
                     call = "cases::exercise"
                 expected = (f"{namespace_alias} const bool serial = {call}(1); "

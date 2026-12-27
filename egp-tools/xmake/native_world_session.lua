@@ -107,7 +107,11 @@ target("egp-world-session")
         path.join(root, "egp-validation/tests/native_world/session_timer_tick_input_cases.h"),
         path.join(root, "egp-validation/tests/native_world/session_timer_rate_limits_cases.h"),
         path.join(root, "egp-validation/tests/native_world/session_timer_terminal_cases.h"),
-        path.join(root, "egp-validation/tests/native_world/session_timer_history_limit_cases.h"))
+        path.join(root, "egp-validation/tests/native_world/session_timer_history_limit_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/session_timer_switch_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/session_timer_switch_rejection_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/session_timer_switch_rate_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/session_timer_switch_terminal_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

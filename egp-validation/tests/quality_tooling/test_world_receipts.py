@@ -627,6 +627,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         "session_timer_rejection_cases.h", "session_timer_lifetime_cases.h", "session_timer_limit_cases.h",
         "session_timer_rate_cases.h", "session_timer_live_rate_cases.h", "session_timer_tick_input_cases.h",
         "session_timer_rate_limits_cases.h", "session_timer_terminal_cases.h", "session_timer_history_limit_cases.h",
+        "session_timer_switch_cases.h", "session_timer_switch_rejection_cases.h",
+        "session_timer_switch_rate_cases.h", "session_timer_switch_terminal_cases.h",
     )
     REFERENCES_HEADERS = (
         *(("world", f"{name}.h") for name in (
@@ -949,7 +951,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertIsNotNone(re.fullmatch(rf"\s*{entry}(?:\s*,\s*{entry})*\s*", headers[1]),
                                  "Session header entries must be comma-separated")
             declared_headers = re.findall(entry, headers[1])
-            self.assertEqual(len(declared_headers), 66)
+            self.assertEqual(len(declared_headers), 70)
             self.assertEqual(len(set(declared_headers)), len(declared_headers))
             player_position = declared_headers.index(("world", "behavior_player.h"))
             expected_sequence_headers = [("world", f"{unit}.h") for unit in self.SESSION_SEQUENCE_UNITS]
@@ -1442,19 +1444,21 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def test_session_rejects_bad_timer_header_order_and_missing_separator(self):
         body = self.graph_target("session")
-        terminal, history = (f'path.join(root, "{self.FIXTURES}{name}")'
-                             for name in self.SESSION_FIXTURE_TAIL[-2:])
+        timer_tail = tuple(f'path.join(root, "{self.FIXTURES}session_timer_{name}_cases.h")' for name in (
+            "terminal", "history_limit", "switch", "switch_rejection", "switch_rate", "switch_terminal",
+        ))
         runtime = 'path.join(world, "runtime_timers.h")'
         timeline = 'path.join(world, "step_timeline.h")'
-        for first, second in ((terminal, history), (runtime, timeline)):
+        for first, second in ((runtime, timeline), *zip(timer_tail[:-1], timer_tail[1:], strict=True)):
             self.assertEqual(body.count(first), 1)
             self.assertEqual(body.count(second), 1)
             reordered = body.replace(first, "FIRST_HEADER", 1).replace(second, first, 1)
             with self.subTest(reordered=(first, second)), self.assertRaises(AssertionError):
                 self.assert_sources("session", reordered.replace("FIRST_HEADER", second, 1))
-        self.assertEqual(body.count(terminal + ","), 1)
-        with self.assertRaisesRegex(AssertionError, "comma-separated"):
-            self.assert_sources("session", body.replace(terminal + ",", terminal, 1))
+        for entry in timer_tail[:-1]:
+            self.assertEqual(body.count(entry + ","), 1)
+            with self.subTest(missing_separator=entry), self.assertRaisesRegex(AssertionError, "comma-separated"):
+                self.assert_sources("session", body.replace(entry + ",", entry, 1))
 
     def test_standalone_targets_require_behavior_header(self):
         for target in ("session", "editor_input", "dedicated", "dedicated_lifecycle"):

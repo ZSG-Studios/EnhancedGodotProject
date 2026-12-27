@@ -10,6 +10,10 @@
 #include "session_timer_rate_limits_cases.h"
 #include "session_timer_terminal_cases.h"
 #include "session_timer_history_limit_cases.h"
+#include "session_timer_switch_cases.h"
+#include "session_timer_switch_rejection_cases.h"
+#include "session_timer_switch_rate_cases.h"
+#include "session_timer_switch_terminal_cases.h"
 
 #include <exception>
 
@@ -36,8 +40,12 @@ inline bool run_session_timers_cases() {
 	const bool rate_limits = invoke(::run_session_timer_rate_limits_cases);
 	const bool terminal = invoke(::run_session_timer_terminal_cases);
 	const bool history_limit = invoke(::run_session_timer_history_limit_cases);
+	const bool switch_normal = invoke(::run_session_timer_switch_cases);
+	const bool switch_rejection = invoke(::run_session_timer_switch_rejection_cases);
+	const bool switch_rate = invoke(::run_session_timer_switch_rate_cases);
+	const bool switch_terminal = invoke(::run_session_timer_switch_terminal_cases);
 	if (first) {
 		std::rethrow_exception(first);
 	}
-	return normal && rejection && lifetime && limit && rate && live_rate && tick_input && rate_limits && terminal && history_limit;
+	return normal && rejection && lifetime && limit && rate && live_rate && tick_input && rate_limits && terminal && history_limit && switch_normal && switch_rejection && switch_rate && switch_terminal;
 }

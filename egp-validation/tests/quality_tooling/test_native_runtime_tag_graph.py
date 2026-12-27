@@ -47,12 +47,17 @@ SEQUENCE_PROVIDERS = ("behavior_sequence", "behavior_sequence_state", "standalon
 SEQUENCE_FIXTURES = ("behavior_sequence_cases.h", "sequence_resume_cases.h", "standalone_sequence_cases.h")
 TIMER_PROVIDERS = ("runtime_restore", "timers", "runtime_timers")
 TIMER_HEADERS = (*(f"{stem}.h" for stem in TIMER_PROVIDERS), "step_timeline.h")
+TIMER_SWITCH_FIXTURES = (
+    "session_timer_switch_cases.h", "session_timer_switch_rejection_cases.h",
+    "session_timer_switch_rate_cases.h", "session_timer_switch_terminal_cases.h",
+)
 TIMER_FIXTURES = (
     "session_timers_cases.h", "session_timer_cases.h", "session_timer_rejection_cases.h",
     "session_timer_lifetime_cases.h", "session_timer_limit_cases.h",
     "session_timer_rate_cases.h", "session_timer_live_rate_cases.h",
     "session_timer_tick_input_cases.h", "session_timer_rate_limits_cases.h",
     "session_timer_terminal_cases.h", "session_timer_history_limit_cases.h",
+    *TIMER_SWITCH_FIXTURES,
 )
 SESSION_FIXTURE_TAIL = ("signal_progress_cases.h", *SEQUENCE_FIXTURES, *TIMER_FIXTURES)
 SESSION_TRANSITIVE_HEADERS = {
@@ -154,10 +159,12 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             self.assertEqual(closure - set(declared), {WORLD / "world.h", WORLD / "scheduler.h"})
             self.assertTrue(closure.isdisjoint({WORLD / "runtime_timers.h", WORLD / "step_timeline.h"}))
         if suffix == "session":
-            self.assertEqual(direct[-8:], [
-                *(WORLD / f"{stem}.cpp" for stem in ("behavior_player", *SEQUENCE_PROVIDERS, *TIMER_PROVIDERS)),
-                FIXTURES / "session.cpp",
-            ])
+            ordered_units = units.split()
+            after_checkpoint = ordered_units.index("checkpoint") + 1
+            ordered_units[after_checkpoint:after_checkpoint] = world_graph.TAG_CHECKPOINT_UNITS
+            self.assertEqual(direct, [
+                *(WORLD / f"{stem}.cpp" for stem in ordered_units), FIXTURES / "session.cpp",
+            ], "incorrect Session source order")
             self.assertEqual(declared[-len(SESSION_FIXTURE_TAIL):], [
                 FIXTURES / name for name in SESSION_FIXTURE_TAIL
             ])
@@ -166,7 +173,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
                 *(WORLD / name for name in TIMER_HEADERS),
                 FIXTURES / "authoring_image_cases.h",
             ])
-            self.assertEqual((len(inherited), len(declared), len(closure)), (0, 66, 74))
+            self.assertEqual((len(inherited), len(declared), len(closure)), (0, 70, 78))
             self.assertEqual(closure - set(declared), SESSION_TRANSITIVE_HEADERS)
             driver_headers = re.findall(r'^\s*#\s*include\s*"([^"]+)"', world_graph.cpp(direct[-1]), re.M)
             self.assertEqual([name for name in driver_headers if name in TIMER_FIXTURES], [TIMER_FIXTURES[0]])
@@ -469,8 +476,9 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         body = self.target_body("session")
         count = CHECKPOINT_TARGETS["session"]
         self.check_inputs("session", body, count, True)
+        direct_block = body.split("add_files(", 1)[1].split("add_headerfiles(", 1)[0]
         ordered_blocks = (
-            [f'path.join(world, "{stem}.cpp")' for stem in (SEQUENCE_PROVIDERS[-1], *TIMER_PROVIDERS)],
+            re.findall(r'path\.join\((?:world|root), "[^"]+"\)', direct_block),
             [f'path.join(world, "{name}")' for name in ("document_migration.h", *TIMER_HEADERS)],
             [f'path.join(root, "{(FIXTURES / name).as_posix()}")' for name in (SEQUENCE_FIXTURES[-1], *TIMER_FIXTURES)],
         )
@@ -482,11 +490,38 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
                     self.assertNotEqual(swapped, body)
                     with self.assertRaises(AssertionError):
                         self.check_inputs("session", swapped, count, True)
-        terminal = ordered_blocks[-1][-2]
-        self.assertEqual(body.count(f"{terminal},"), 1)
-        without_separator = body.replace(f"{terminal},", terminal, 1)
-        with self.assertRaisesRegex(AssertionError, "comma-separated literal paths"):
-            self.check_inputs("session", without_separator, count, True)
+        separators = ("session_timer_terminal_cases.h", "session_timer_history_limit_cases.h", *TIMER_SWITCH_FIXTURES[:-1])
+        for name in separators:
+            entry = f'path.join(root, "{(FIXTURES / name).as_posix()}")'
+            self.assertEqual(body.count(f"{entry},"), 1)
+            without_separator = body.replace(f"{entry},", entry, 1)
+            with self.subTest(separator_after=name):
+                with self.assertRaisesRegex(AssertionError, "comma-separated literal paths"):
+                    self.check_inputs("session", without_separator, count, True)
+
+    def test_session_switch_headers_are_reachable_under_the_eighteenth_suite(self):
+        suffix = "session"
+        _, driver, _, suites = self.rows[suffix]
+        self.assertEqual(len(suites.split()), 18)
+        self.assertEqual(suites.split()[-1], "session_timers")
+        self.graph.driver(FIXTURES / f"{driver}.cpp", suites)
+
+        body = self.target_body(suffix)
+        count = CHECKPOINT_TARGETS[suffix]
+        self.check_inputs(suffix, body, count, True)
+        wrapper_path = FIXTURES / TIMER_FIXTURES[0]
+        real_cpp = world_graph.cpp
+        wrapper = real_cpp(wrapper_path)
+        for name in TIMER_SWITCH_FIXTURES:
+            include = f'#include "{name}"'
+            self.assertEqual(wrapper.count(include), 1)
+
+            def read_without_switch(path):
+                return wrapper.replace(include, "", 1) if path == wrapper_path else real_cpp(path)
+
+            with self.subTest(fixture=name), patch.object(world_graph, "cpp", side_effect=read_without_switch):
+                with self.assertRaises(AssertionError):
+                    self.check_inputs(suffix, body, count, True)
 
     def test_runtime_policy_uses_owned_tags_and_checks_restore_presence(self):
         policy = self.graph.headers([POLICY])

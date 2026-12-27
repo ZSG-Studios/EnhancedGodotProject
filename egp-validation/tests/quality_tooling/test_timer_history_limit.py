@@ -96,20 +96,30 @@ class TimerHistoryLimitTests(unittest.TestCase):
         make = "auto owner = std::make_unique<Completion>();"
         policy = "owner->state->limit = capacity; owner->state->max_changes = max_changes;"
         copy = "auto owner = std::make_unique<Completion>(saved.timers()); owner->state->changes = changes;"
+        bind = "if (!owner->bind(*runtime.world(), *runtime.clock())) { return std::nullopt; }"
+        install = "RuntimeTimers result(*owner); runtime.completion = std::move(owner);"
+        live_opt_in = "runtime.timer->require_clean_terminal = true;"
+        restored_opt_in = "runtime->timer->require_clean_terminal = true;"
+        restored_elapsed = "runtime->timer->elapsed_room = room;"
+        transfer_start = "RuntimeTimers result(*owner); auto runtime = RestoredRuntime::create_impl"
 
         def verify(source):
+            self.assertEqual(source.count("require_clean_terminal"), 2)
+            attach = body(source, ATTACH)
+            restore = body(source, RESTORE)
+            self.assertNotIn("elapsed_room", attach)
+            self.assertEqual(restore.count("elapsed_room"), 1)
             require_order(body(source, "struct RuntimeTimers::State"),
                           "std::optional<std::size_t> limit; std::optional<std::size_t> max_changes;",
                           "std::vector<StepChange> changes;")
             require_order(
-                body(source, ATTACH),
+                attach,
                 "if (capacity && !valid_capacity(*capacity)) { return std::nullopt; }",
                 attach_guard, make, policy,
-                "if (!owner->bind(*runtime.world(), *runtime.clock())) { return std::nullopt; }",
-                "RuntimeTimers result(*owner); runtime.completion = std::move(owner); return result;",
+                bind + install + live_opt_in + "return result;",
             )
             require_order(
-                body(source, RESTORE),
+                restore,
                 """if (!clock || !clean(*clock) || saved.world().tick != saved.timers().tick ||
                        clock->completed() != saved.world().tick || clock->duration() != saved.timers().duration) {
                     return std::nullopt;
@@ -123,9 +133,8 @@ class TimerHistoryLimitTests(unittest.TestCase):
                 """RuntimeTimers result(*owner);
                 auto runtime = RestoredRuntime::create_impl(registry, saved.world(), clock, workers,
                     std::move(systems), std::move(policy), std::move(owner));
-                if (!runtime) { return std::nullopt; }
-                runtime->timer->elapsed_room = room;
-                return TimedReceiver{ std::move(runtime), std::move(result) };""",
+                if (!runtime) { return std::nullopt; }""" + restored_elapsed + restored_opt_in +
+                "return TimedReceiver{ std::move(runtime), std::move(result) };",
             )
 
         self.check_mutations(
@@ -143,8 +152,15 @@ class TimerHistoryLimitTests(unittest.TestCase):
              "std::optional<Count> room; if (!changes.empty()) { const auto now = step_history_time(saved.timers(), changes);" + restore_guard),
             (copy + policy, copy + "owner->state->limit = capacity;"),
             (copy + policy, copy + "owner->state->limit = capacity; owner->state->max_changes = changes.size();"),
-            ("RuntimeTimers result(*owner); auto runtime = RestoredRuntime::create_impl",
-             "RuntimeTimers result(*owner); clock->elapsed_room = room; auto runtime = RestoredRuntime::create_impl"),
+            (transfer_start, "RuntimeTimers result(*owner); clock->elapsed_room = room; "
+             "auto runtime = RestoredRuntime::create_impl"),
+            (live_opt_in, ""),
+            (restored_opt_in, ""),
+            (bind + install + live_opt_in, live_opt_in + bind + install),
+            (install + live_opt_in, live_opt_in + install),
+            (restored_elapsed + restored_opt_in, restored_opt_in + restored_elapsed),
+            (transfer_start, "clock->require_clean_terminal = true; " + transfer_start),
+            (restored_opt_in, "clock->require_clean_terminal = true;"),
             ("std::move(systems), std::move(policy), std::move(owner));",
              "std::move(systems), std::move(policy), nullptr);"),
         )
@@ -168,10 +184,13 @@ class TimerHistoryLimitTests(unittest.TestCase):
             for signature in (
                 "bool at_barrier() const", "bool can_capture(", "bool completed(const World &world,",
                 "TimerId RuntimeTimers::schedule(", "bool RuntimeTimers::cancel(", "std::size_t RuntimeTimers::cancel_owner(",
-                "RuntimeTimers::take_due(", "RuntimeTimers::capture(const Standalone &session)",
+                "RuntimeTimers::take_due(", "RuntimeTimers::consume_switch(Standalone &session,",
+                "RuntimeTimers::consume_switch(RestoredRuntime &runtime,", "RuntimeTimers::consume_switch_impl(",
+                "RuntimeTimers::capture(const Standalone &session)",
                 "RuntimeTimers::capture(const RestoredRuntime &runtime)",
             ):
                 self.assertNotIn("max_changes", body(source, signature), signature)
+            self.assertNotIn("elapsed_room", body(source, "RuntimeTimers::consume_switch_impl("))
 
         self.check_mutations(
             self.provider, verify,
@@ -190,6 +209,11 @@ class TimerHistoryLimitTests(unittest.TestCase):
              "return state && !state->max_changes && state->at_barrier() && state->queue->cancel(id);"),
             ("if (!deliveries || (state ? !state->at_barrier() : deliveries->empty()))",
              "if (!deliveries || (state && state->max_changes) || (state ? !state->at_barrier() : deliveries->empty()))"),
+            ("if (state->due->size() != 1 || state->unread != (state->limit ? 1u : 0u))",
+             "if (state->max_changes || state->due->size() != 1 || state->unread != (state->limit ? 1u : 0u))"),
+            ("if (state->due->size() != 1 || state->unread != (state->limit ? 1u : 0u))",
+             "if ((clock.elapsed_room && !*clock.elapsed_room) || state->due->size() != 1 || "
+             "state->unread != (state->limit ? 1u : 0u))"),
             ("auto world = capture_runtime_checkpoint(runtime);",
              "if (state->max_changes) { return std::nullopt; } auto world = capture_runtime_checkpoint(runtime);"),
         )
