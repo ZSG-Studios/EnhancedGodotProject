@@ -28,7 +28,10 @@ CASES = {
 }
 
 
-LINK_BRANCHES = ("cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle")
+LINK_BRANCHES = (
+    "cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
+    "cell_timer_contrast", "timed_level", "timed_level_rejection",
+)
 
 
 class NativeReferenceDriverTests(unittest.TestCase):
@@ -278,8 +281,20 @@ class NativeReferenceDriverTests(unittest.TestCase):
         self.assert_driver(source)
         edits = []
         for name in LINK_BRANCHES:
-            pointer = f"::run_{name}_cases,"
-            edits.extend(((pointer, ""), (pointer, pointer + pointer)))
+            wrapper = f"::run_{name}_cases"
+            pointer = f"{wrapper},"
+            header = f'#include "{name}_cases.h"'
+            edits.extend((
+                (pointer, ""),
+                (pointer, pointer + pointer),
+                (header, ""),
+                (header, f"// {header}"),
+                ("if (!run_case())", f"if (run_case != {wrapper} && !run_case())"),
+                ("if (!run_case())", f"if (!run_case() && run_case != {wrapper})"),
+            ))
+        for first, second in zip(LINK_BRANCHES, LINK_BRANCHES[1:]):
+            a, b = (f"::run_{name}_cases," for name in (first, second))
+            edits.append((f"{a}\n\t\t{b}", f"{b}\n\t\t{a}"))
         edits.extend((
             ("if (!run_case())", "if (passed && !run_case())"),
             ("passed = false;", "passed = true;"),
@@ -287,8 +302,8 @@ class NativeReferenceDriverTests(unittest.TestCase):
             ("std::rethrow_exception(first_exception);", "return passed;"),
             ('run_suite("cell_link_authoring", run_link_authoring)',
              'run_suite("cell_link_authoring", ::run_cell_link_authoring_cases)'),
-            ("::run_cell_link_value_cases,\n\t\t::run_cell_link_barrier_cases,",
-             "::run_cell_link_barrier_cases,\n\t\t::run_cell_link_value_cases,"),
+            ("if (!first_exception)", "if (true)"),
+            ("&& cell_link_authoring_passed", ""),
         ))
         for before, after in edits:
             with self.subTest(replacement=after):

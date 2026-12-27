@@ -36,6 +36,8 @@ target("egp-world-references")
         path.join(world, "player_travel.cpp"),
         path.join(world, "player_action.cpp"),
         path.join(world, "cell_link.cpp"),
+        path.join(world, "timers.cpp"),
+        path.join(world, "timed_level.cpp"),
         path.join(fixtures, "references.cpp"))
     add_headerfiles(
         path.join(world, "documents.h"),
@@ -54,6 +56,8 @@ target("egp-world-references")
         path.join(world, "cell_link_values.h"),
         path.join(world, "cell_link.h"),
         path.join(world, "fixed_step.h"),
+        path.join(world, "timers.h"),
+        path.join(world, "timed_level.h"),
         path.join(world, "type_registry.h"),
         path.join(world, "component_store.h"),
         path.join(world, "component_snapshot.h"),
@@ -107,7 +111,10 @@ target("egp-world-references")
         path.join(fixtures, "cell_link_value_cases.h"),
         path.join(fixtures, "cell_link_barrier_cases.h"),
         path.join(fixtures, "cell_link_recovery_cases.h"),
-        path.join(fixtures, "cell_link_cycle_cases.h"))
+        path.join(fixtures, "cell_link_cycle_cases.h"),
+        path.join(fixtures, "cell_timer_contrast_cases.h"),
+        path.join(fixtures, "timed_level_cases.h"),
+        path.join(fixtures, "timed_level_rejection_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

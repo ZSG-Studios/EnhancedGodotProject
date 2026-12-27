@@ -52,7 +52,8 @@ LINKED_DRIVER_GROUPS = {
     "transition": ("run_dormant_recovery", ("cell_tag_dormant", "cell_resume_continuity")),
     "references": (
         "run_link_authoring",
-        ("cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle"),
+        ("cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
+         "cell_timer_contrast", "timed_level", "timed_level_rejection"),
     ),
 }
 
@@ -136,7 +137,7 @@ LATER = (
     ("references", "references",
      "documents document_history scene_operations inspector prefab_edits prefab_inspector authoring_reference "
      "authoring_availability authoring_selection authoring_publication cell_lifecycle level_transition fixed_step type_registry "
-     "component_store component_snapshot checkpoint persistent_transfer player_travel player_action cell_link",
+     "component_store component_snapshot checkpoint persistent_transfer player_travel player_action cell_link timers timed_level",
      "authoring_reference authoring_selection authoring_availability prefab_reselection "
      "authoring_ancestry authoring_publication resume_publication edited_resume replacement_sibling persistent_transfer "
      "player_travel transition_owner player_binding player_return player_chain player_action cell_link_authoring"),
@@ -272,7 +273,8 @@ EXTRA_HEADERS = {
         FIXTURES / "authoring_snapshot_cases.h", FIXTURES / "document_migration_cases.h",
         FIXTURES / "cell_link_inputs.h", FIXTURES / "cell_link_value_cases.h",
         FIXTURES / "cell_link_barrier_cases.h", FIXTURES / "cell_link_recovery_cases.h",
-        FIXTURES / "cell_link_cycle_cases.h",
+        FIXTURES / "cell_link_cycle_cases.h", FIXTURES / "cell_timer_contrast_cases.h",
+        FIXTURES / "timed_level_cases.h", FIXTURES / "timed_level_rejection_cases.h",
     ),
     "discard": (
         WORLD / "scene_operations.h", WORLD / "authoring_image.h", WORLD / "authoring_record.h",
@@ -576,6 +578,9 @@ class NativeWorldGraphTests(unittest.TestCase):
                 self.assertEqual(local, expected_headers, "incorrect ordered driver headers")
             else:
                 self.assertCountEqual([name for name in local if name.endswith("_cases.h")], expected_headers)
+            if path.stem == "references" and group:
+                self.assertEqual(local[-len(children):], [f"{child}_cases.h" for child in children],
+                                 "incorrect References linked driver header order")
             for name in fixture_names:
                 if not group or name != children[0]:
                     self.function(cpp(FIXTURES / f"{name}_cases.h"), f"run_{name}_cases")
@@ -693,7 +698,12 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.assertEqual([path for path in declared_files if path.is_relative_to(FIXTURES)], fixture_headers,
                              "incorrect Runtime Tags fixture header order")
         if suffix == "references":
-            self.assertEqual(files[-2:], [WORLD / "cell_link.cpp", driver_path])
+            self.assertEqual(files[-4:],
+                             [WORLD / "cell_link.cpp", WORLD / "timers.cpp", WORLD / "timed_level.cpp", driver_path])
+            after_fixed_step = declared_files.index(WORLD / "fixed_step.h") + 1
+            self.assertEqual(declared_files[after_fixed_step:after_fixed_step + 2],
+                             [WORLD / "timers.h", WORLD / "timed_level.h"],
+                             "incorrect References timed provider header order")
             self.assertEqual(
                 [path for path in declared_files if path.is_relative_to(FIXTURES)],
                 [path for path in declared if path.is_relative_to(FIXTURES)],
@@ -1057,6 +1067,9 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("references", "cell_link_barrier_cases.h"),
             ("references", "cell_link_recovery_cases.h"),
             ("references", "cell_link_cycle_cases.h"),
+            ("references", "cell_timer_contrast_cases.h"),
+            ("references", "timed_level_cases.h"),
+            ("references", "timed_level_rejection_cases.h"),
             ("discard", "scene_role_migration_cases.h"),
             ("record", "scene_role_observation.h"),
         )

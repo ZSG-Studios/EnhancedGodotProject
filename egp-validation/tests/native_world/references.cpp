@@ -19,6 +19,9 @@
 #include "cell_link_barrier_cases.h"
 #include "cell_link_recovery_cases.h"
 #include "cell_link_cycle_cases.h"
+#include "cell_timer_contrast_cases.h"
+#include "timed_level_cases.h"
+#include "timed_level_rejection_cases.h"
 
 #include <cstdlib>
 #include <exception>
@@ -46,6 +49,9 @@ bool run_link_authoring() {
 		::run_cell_link_barrier_cases,
 		::run_cell_link_recovery_cases,
 		::run_cell_link_cycle_cases,
+		::run_cell_timer_contrast_cases,
+		::run_timed_level_cases,
+		::run_timed_level_rejection_cases,
 	};
 	for (auto run_case : cases) {
 		try {

@@ -499,7 +499,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     LINKED_GROUPS = {
         "references": (
             "cell_link_authoring", "run_link_authoring",
-            ("cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle"),
+            ("cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
+             "cell_timer_contrast", "timed_level", "timed_level_rejection"),
         ),
         "transition": (
             "cell_tag_dormant", "run_dormant_recovery", ("cell_tag_dormant", "cell_resume_continuity"),
@@ -619,7 +620,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             "documents", "document_history", "scene_operations", "inspector", "prefab_edits",
             "prefab_inspector", "authoring_reference", "authoring_availability", "authoring_selection",
             "authoring_publication", "cell_lifecycle", "level_transition", "cell_resume", "cell_link_values",
-            "cell_link", "fixed_step",
+            "cell_link", "fixed_step", "timers", "timed_level",
             "type_registry", "component_store", "component_snapshot", "sparse_tags", "tag_snapshot",
             "checkpoint", "persistent_transfer", "player_travel", "player_action",
             "field_migration", "component_state", "world_runtime",
@@ -640,6 +641,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             "authoring_snapshot_cases", "document_migration_cases",
             "cell_link_inputs", "cell_link_value_cases", "cell_link_barrier_cases",
             "cell_link_recovery_cases", "cell_link_cycle_cases",
+            "cell_timer_contrast_cases", "timed_level_cases", "timed_level_rejection_cases",
         )),
     )
     CONTRACTS = {
@@ -804,7 +806,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "prefab_inspector", "authoring_reference", "authoring_availability", "authoring_selection",
                 "authoring_publication", "cell_lifecycle", "level_transition", "fixed_step", "type_registry", "component_store",
                 "component_snapshot", "sparse_tags", "tag_snapshot", "checkpoint", "persistent_transfer",
-                "player_travel", "player_action", "cell_link",
+                "player_travel", "player_action", "cell_link", "timers", "timed_level",
             ),
             (
                 "authoring_reference", "authoring_selection", "authoring_availability",
@@ -1682,6 +1684,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             'path.join(world, "player_travel.cpp"),',
             'path.join(world, "player_action.cpp"),',
             'path.join(world, "cell_link.cpp"),',
+            'path.join(world, "timers.cpp"),',
+            'path.join(world, "timed_level.cpp"),',
             *(f'path.join({group}, "{header}")' for group, header in self.REFERENCES_HEADERS),
             'add_deps("egp-world")',
         ):
@@ -1751,10 +1755,11 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 for replacement in ("", f"{entry} {entry}"):
                     with self.subTest(target=target, child=child, replacement=replacement), self.assertRaises(AssertionError):
                         self.assert_markers(target, driver.replace(entry, replacement, 1))
-            first, second = (f"::run_{child}_cases," for child in children[:2])
-            swapped = driver.replace(first, "FIRST_CHILD", 1).replace(second, first, 1)
-            with self.subTest(target=target, defect="reordered"), self.assertRaises(AssertionError):
-                self.assert_markers(target, swapped.replace("FIRST_CHILD", second, 1))
+            for left, right in zip(children[:-1], children[1:], strict=True):
+                first, second = (f"::run_{child}_cases," for child in (left, right))
+                swapped = driver.replace(first, "FIRST_CHILD", 1).replace(second, first, 1)
+                with self.subTest(target=target, reordered=(left, right)), self.assertRaises(AssertionError):
+                    self.assert_markers(target, swapped.replace("FIRST_CHILD", second, 1))
             suffix = " }," if target in self.TABLE_DRIVERS else ")"
             for original, replacement in (
                 ("\n\t\t\t\tpassed = false;", "\n\t\t\t\tpassed = true;"),

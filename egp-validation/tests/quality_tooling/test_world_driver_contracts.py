@@ -22,6 +22,7 @@ CASE_STEMS = {"export_entry": "scene_export_entry"}
 LINKED_GROUPS = {
     ("references", "cell_link_authoring"): ("run_link_authoring", (
         "cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
+        "cell_timer_contrast", "timed_level", "timed_level_rejection",
     )),
     ("transition", "cell_tag_dormant"): ("run_dormant_recovery", (
         "cell_tag_dormant", "cell_resume_continuity",
@@ -1309,11 +1310,17 @@ class WorldDriverContractTests(unittest.TestCase):
                 return passed;
             """
             self.assert_body(code, group, expected)
-            first, second = calls[:2]
+            for child in children:
+                include = f'#include "{child}_cases.h"'
+                self.assertEqual(code.count(include), 1)
+                with self.subTest(group=group, omitted_header=child):
+                    with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
+                        self.assert_aggregate(driver, code.replace(include, "", 1))
             for before, after in (
                 *((call, "") for call in calls),
-                (first, first + first),
-                (f"{first}\n\t\t{second}", f"{second}\n\t\t{first}"),
+                (calls[0], calls[0] + calls[0]),
+                *((f"{first}\n\t\t{second}", f"{second}\n\t\t{first}")
+                  for first, second in zip(calls[:-1], calls[1:], strict=True)),
                 ("if (!run_case())", "if (passed && !run_case())"),
                 ("if (!run_case()) {\n\t\t\t\tpassed = false;", "if (!run_case()) {\n\t\t\t\tpassed = true;"),
                 ("if (!first_exception)", "if (true)"),

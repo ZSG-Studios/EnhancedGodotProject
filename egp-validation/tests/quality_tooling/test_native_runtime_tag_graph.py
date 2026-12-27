@@ -13,26 +13,33 @@ POLICY = WORLD / "runtime_tag_policy.h"
 NEW_RUNTIME_TARGETS = {"runtime": 19, "dedicated": 13, "dedicated_lifecycle": 14}
 CHECKPOINT_TARGETS = {
     "session": 30, "continuity": 26, "transition": 19, "mutations": 19,
-    "observers": 16, "component_switches": 20, "roundtrip": 17, "tags": 11, "references": 24,
+    "observers": 16, "component_switches": 20, "roundtrip": 17, "tags": 11, "references": 26,
 }
 
 LINK_CARRIER_HEADERS = ("cell_link_values.h", "authoring_reference.h")
+REFERENCE_PROVIDERS = ("cell_link", "timers", "timed_level")
+TIMED_LEVEL_CHILDREN = ("cell_timer_contrast", "timed_level", "timed_level_rejection")
+REFERENCE_LINK_CHILDREN = (
+    "cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
+    *TIMED_LEVEL_CHILDREN,
+)
 LINK_HEADER_BLOCKS = {
     "continuity": LINK_CARRIER_HEADERS,
     "component_switches": (*LINK_CARRIER_HEADERS, "document_history.h"),
     "transition": ("document_history.h", "authoring_reference.h", "cell_link_values.h"),
-    "references": ("cell_link_values.h", "cell_link.h"),
+    "references": ("cell_link_values.h", "cell_link.h", "fixed_step.h", "timers.h", "timed_level.h"),
 }
 LINK_FIXTURE_TAILS = {
     "transition": ("cell_resume_continuity_cases.h",),
     "references": (
         "cell_link_inputs.h", "cell_link_value_cases.h", "cell_link_barrier_cases.h",
         "cell_link_recovery_cases.h", "cell_link_cycle_cases.h",
+        *(f"{name}_cases.h" for name in TIMED_LEVEL_CHILDREN),
     ),
 }
 LINK_COUNTS = {
     "continuity": (0, 30, 38), "component_switches": (2, 26, 33),
-    "transition": (0, 46, 52), "references": (2, 70, 72),
+    "transition": (0, 46, 52), "references": (2, 75, 77),
 }
 
 
@@ -103,7 +110,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         session_providers = (*SEQUENCE_PROVIDERS, *TIMER_PROVIDERS) if suffix == "session" else ()
         stems = dict.fromkeys((*units.split(), *world_graph.TAG_CHECKPOINT_UNITS, *session_providers))
         if suffix == "references":
-            stems["cell_link"] = None
+            stems.update(dict.fromkeys(REFERENCE_PROVIDERS))
         expected = [WORLD / f"{unit}.cpp" for unit in stems]
         headers = [unit.with_suffix(".h") for unit in expected]
         headers.extend(world_graph.EXTRA_HEADERS.get(suffix, ()))
@@ -142,8 +149,10 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             tail = [FIXTURES / name for name in LINK_FIXTURE_TAILS[suffix]]
             self.assertEqual(declared[-len(tail):], tail)
         if suffix == "references":
-            self.assertEqual(direct[-2:], [WORLD / "cell_link.cpp", FIXTURES / "references.cpp"])
+            tail = [*(WORLD / f"{stem}.cpp" for stem in REFERENCE_PROVIDERS), FIXTURES / "references.cpp"]
+            self.assertEqual(direct[-len(tail):], tail)
             self.assertEqual(closure - set(declared), {WORLD / "world.h", WORLD / "scheduler.h"})
+            self.assertTrue(closure.isdisjoint({WORLD / "runtime_timers.h", WORLD / "step_timeline.h"}))
         if suffix == "session":
             self.assertEqual(direct[-8:], [
                 *(WORLD / f"{stem}.cpp" for stem in ("behavior_player", *SEQUENCE_PROVIDERS, *TIMER_PROVIDERS)),
@@ -366,14 +375,17 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
                 else f'path.join(fixtures, "{name}")'
                 for name in LINK_FIXTURE_TAILS.get(suffix, ())
             )
-            provider_block = ('path.join(world, "cell_link.cpp")', 'path.join(fixtures, "references.cpp")')
+            provider_block = (
+                *(f'path.join(world, "{stem}.cpp")' for stem in REFERENCE_PROVIDERS),
+                'path.join(fixtures, "references.cpp")',
+            )
             paths = (*header_block[1:], *fixture_block)
             blocks = (header_block,)
             if suffix == "transition":
                 previous = f'path.join(root, "{(FIXTURES / "cell_tag_empty_cases.h").as_posix()}")'
                 blocks += ((previous, *fixture_block),)
             if suffix == "references":
-                paths += provider_block[:1]
+                paths += provider_block[:-1]
                 previous = 'path.join(fixtures, "document_migration_cases.h")'
                 blocks += ((previous, *fixture_block), provider_block)
             for path in paths:
@@ -391,6 +403,49 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
                         self.assertNotEqual(swapped, body)
                         with self.assertRaises(AssertionError):
                             self.check_inputs(suffix, swapped, count, True)
+
+    def assert_reference_link_children(self, source):
+        group = re.search(r"(?ms)^bool run_link_authoring\(\) \{(.*?)^\}", source)
+        self.assertIsNotNone(group)
+        table = re.search(r"(?ms)^[ \t]+bool \(\*const cases\[\]\)\(\) = \{(.*?)^[ \t]+\};", group[1])
+        self.assertIsNotNone(table)
+        expected = tuple(f"::run_{name}_cases" for name in REFERENCE_LINK_CHILDREN)
+        self.assertEqual(tuple(item.strip() for item in table[1].strip().rstrip(",").split(",")), expected)
+        self.assertEqual(re.findall(r'run_suite\("cell_link_authoring", (\w+)\)', source), ["run_link_authoring"])
+
+    def test_references_requires_all_eight_link_children_in_order(self):
+        driver = world_graph.cpp(FIXTURES / "references.cpp")
+        self.assert_reference_link_children(driver)
+        entries = [f"::run_{name}_cases," for name in REFERENCE_LINK_CHILDREN]
+        for entry in entries:
+            self.assertEqual(driver.count(entry), 1)
+            for replacement in ("", f"{entry}\n{entry}"):
+                with self.subTest(entry=entry, replacement=replacement), self.assertRaises(AssertionError):
+                    self.assert_reference_link_children(driver.replace(entry, replacement, 1))
+        for first, second in zip(entries, entries[1:]):
+            swapped = re.sub(re.escape(first) + "|" + re.escape(second),
+                             lambda match: second if match[0] == first else first, driver)
+            self.assertNotEqual(swapped, driver)
+            with self.subTest(first=first, second=second), self.assertRaises(AssertionError):
+                self.assert_reference_link_children(swapped)
+
+    def test_references_rejects_timed_headers_missing_from_driver_closure(self):
+        target = "references"
+        manifest = self.target_body(target)
+        driver_path = FIXTURES / "references.cpp"
+        real_cpp = world_graph.cpp
+        driver = real_cpp(driver_path)
+        self.check_inputs(target, manifest, CHECKPOINT_TARGETS[target], True)
+        for name in TIMED_LEVEL_CHILDREN:
+            include = f'#include "{name}_cases.h"'
+            self.assertEqual(driver.count(include), 1)
+
+            def read_without_fixture(path):
+                return driver.replace(include, "", 1) if path == driver_path else real_cpp(path)
+
+            with self.subTest(fixture=name), patch.object(world_graph, "cpp", side_effect=read_without_fixture):
+                with self.assertRaises(AssertionError):
+                    self.check_inputs(target, manifest, CHECKPOINT_TARGETS[target], True)
 
     def test_session_requires_unique_sequence_providers_and_headers(self):
         body = self.target_body("session")

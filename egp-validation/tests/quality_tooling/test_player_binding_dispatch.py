@@ -16,6 +16,8 @@ SUITES = (
     "cell_link_authoring",
 )
 LINK_BRANCHES = ("cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle")
+TIMED_LEVEL_BRANCHES = ("cell_timer_contrast", "timed_level", "timed_level_rejection")
+AUTHORING_BRANCHES = (*LINK_BRANCHES, *TIMED_LEVEL_BRANCHES)
 DRIVER = graph.FIXTURES / "references.cpp"
 FIXTURE = graph.FIXTURES / "player_binding_cases.h"
 MANIFEST = "egp-tools/xmake/native_world_references.lua"
@@ -30,7 +32,7 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         source = contracts.without_comments(source)
         self.assertNotRegex(source, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
         self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M),
-                         [f"{suite}_cases.h" for suite in (*SUITES[:-1], *LINK_BRANCHES)])
+                         [f"{suite}_cases.h" for suite in (*SUITES[:-1], *AUTHORING_BRANCHES)])
         main = graph.NativeWorldGraphTests().function(source, "main")
         bindings = re.findall(
             r'const bool (\w+) = run_suite\("(\w+)", ((?:::)?run_\w+)\);', main
@@ -39,7 +41,7 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         self.assertEqual([(label, wrapper) for _, label, wrapper in bindings],
                          [*expected, ("cell_link_authoring", "run_link_authoring")])
         group = graph.NativeWorldGraphTests().function(source, "run_link_authoring")
-        self.assertEqual(re.findall(r"::run_(\w+)_cases\b", group), list(LINK_BRANCHES))
+        self.assertEqual(re.findall(r"::run_(\w+)_cases\b", group), list(AUTHORING_BRANCHES))
         self.assertEqual(len({local for local, _, _ in bindings}), len(SUITES))
         calls = " ".join(
             f'const bool {local} = run_suite("{label}", {wrapper});'
@@ -76,18 +78,22 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         self.assertIsNotNone(headers)
         files = re.findall(r'path\.join\((\w+), "([^"]+)"\)', units[1])
         declarations = re.findall(r'path\.join\((\w+), "([^"]+)"\)', headers[1])
-        self.assertEqual(len(files), 24)
-        self.assertEqual(len(set(files)), 24)
-        self.assertEqual(files[-5:], [
+        self.assertEqual(len(files), 26)
+        self.assertEqual(len(set(files)), 26)
+        self.assertEqual(files[-7:], [
             ("world", "persistent_transfer.cpp"), ("world", "player_travel.cpp"),
-            ("world", "player_action.cpp"), ("world", "cell_link.cpp"), ("fixtures", "references.cpp"),
+            ("world", "player_action.cpp"), ("world", "cell_link.cpp"),
+            ("world", "timers.cpp"), ("world", "timed_level.cpp"), ("fixtures", "references.cpp"),
         ])
-        self.assertEqual(declarations[-5:], [
+        authoring_tail = [
             ("fixtures", "cell_link_inputs.h"),
-            *(("fixtures", f"{branch}_cases.h") for branch in LINK_BRANCHES[1:]),
-        ])
+            *(("fixtures", f"{branch}_cases.h") for branch in AUTHORING_BRANCHES[1:]),
+        ]
+        self.assertEqual(declarations[-len(authoring_tail):], authoring_tail)
         for item, previous in (
             (("world", "player_travel.h"), ("world", "persistent_transfer.h")),
+            (("world", "timers.h"), ("world", "fixed_step.h")),
+            (("world", "timed_level.h"), ("world", "timers.h")),
             (("fixtures", "player_binding_cases.h"), ("fixtures", "transition_owner_cases.h")),
             (("fixtures", "player_return_cases.h"), ("fixtures", "player_binding_cases.h")),
             (("fixtures", "player_chain_cases.h"), ("fixtures", "player_return_cases.h")),
@@ -145,6 +151,27 @@ class PlayerBindingDispatchTest(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     self.assert_driver(driver.replace(old, replacement, 1))
 
+    def test_rejects_miswired_timed_level_children_with_binding_unchanged(self):
+        driver = graph.source(DRIVER)
+        self.assert_driver(driver)
+        previous = LINK_BRANCHES[-1]
+        for child in TIMED_LEVEL_BRANCHES:
+            include = f'#include "{child}_cases.h"'
+            call = f"::run_{child}_cases,"
+            prior = f"::run_{previous}_cases,"
+            ordered = f"{prior}\n\t\t{call}"
+            for before, after in (
+                (include, ""),
+                (call, ""),
+                (call, prior),
+                (ordered, f"{call}\n\t\t{prior}"),
+            ):
+                with self.subTest(child=child, before=before, after=after):
+                    self.assertEqual(driver.count(before), 1)
+                    with self.assertRaises(AssertionError):
+                        self.assert_driver(driver.replace(before, after, 1))
+            previous = child
+
     def test_rejects_omitted_fixture_helper_or_manifest_dependencies(self):
         fixture = graph.source(FIXTURE)
         helper = "return egp::native_world_test::player_binding_cases::local_player_handoff();"
@@ -159,6 +186,9 @@ class PlayerBindingDispatchTest(unittest.TestCase):
             'path.join(fixtures, "cell_link_authoring_cases.h"),',
             'path.join(world, "cell_link.cpp"),',
             'path.join(fixtures, "cell_link_barrier_cases.h"),',
+            'path.join(world, "timed_level.cpp"),',
+            'path.join(world, "timers.h"),',
+            'path.join(fixtures, "timed_level_cases.h"),',
         ):
             self.assertEqual(manifest.count(declaration), 1)
             with self.subTest(omitted=declaration), self.assertRaises(AssertionError):

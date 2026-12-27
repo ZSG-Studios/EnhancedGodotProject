@@ -269,6 +269,9 @@ class PlayerBindingCaseTests(unittest.TestCase):
                     ::run_cell_link_barrier_cases,
                     ::run_cell_link_recovery_cases,
                     ::run_cell_link_cycle_cases,
+                    ::run_cell_timer_contrast_cases,
+                    ::run_timed_level_cases,
+                    ::run_timed_level_rejection_cases,
                 };
                 for (auto run_case : cases) {
                     try {
@@ -297,6 +300,7 @@ class PlayerBindingCaseTests(unittest.TestCase):
             ("::run_cell_link_recovery_cases,", ""),
             ("::run_cell_link_cycle_cases,", "::run_cell_link_cycle_cases, ::run_cell_link_cycle_cases,"),
             ("if (!run_case()) { passed = false; }", "if (!run_case()) { return false; }"),
+            ("::run_timed_level_rejection_cases,", ""),
             ("std::rethrow_exception(first_exception);", ""),
             (" && cell_link_authoring_passed", ""),
             (final_call, final_call + "return EXIT_SUCCESS;"),

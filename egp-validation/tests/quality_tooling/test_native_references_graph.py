@@ -31,6 +31,9 @@ CELL_LINK_SUITES = (
 CELL_LINK_HEADER = f"{CELL_LINK_SUITES[0]}_cases.h"
 LINK_CASE_HEADERS = tuple(f"{suite}_cases.h" for suite in CELL_LINK_SUITES[1:])
 LINK_FIXTURE_HEADERS = ("cell_link_inputs.h", *LINK_CASE_HEADERS)
+TIMED_SUITES = ("cell_timer_contrast", "timed_level", "timed_level_rejection")
+TIMED_FIXTURE_HEADERS = tuple(f"{suite}_cases.h" for suite in TIMED_SUITES)
+TIMED_PROVIDERS = ("timers", "timed_level")
 LINK_UNIT = world_graph.WORLD / "cell_link.cpp"
 LINK_HEADERS = ("cell_resume.h", "cell_link_values.h", "cell_link.h")
 TRANSFER_UNIT = world_graph.WORLD / "persistent_transfer.cpp"
@@ -60,7 +63,7 @@ class NativeReferencesGraphTests(unittest.TestCase):
         suites = SUITES.split()
         self.assertEqual(
             re.findall(world_graph.CPP_INCLUDE, code, re.M),
-            [*(f"{name}_cases.h" for name in suites), *LINK_CASE_HEADERS],
+            [*(f"{name}_cases.h" for name in suites), *LINK_CASE_HEADERS, *TIMED_FIXTURE_HEADERS],
         )
         main = self.graph.function(code, "main")
         dispatches = re.findall(
@@ -79,12 +82,12 @@ class NativeReferencesGraphTests(unittest.TestCase):
                       for result, name, callback in dispatches]
         statements.append(f"return {outcome} ? EXIT_SUCCESS : EXIT_FAILURE;")
         self.assertEqual(" ".join(main.split()), " ".join(statements))
-        for name in (*suites, *CELL_LINK_SUITES[1:]):
+        for name in (*suites, *CELL_LINK_SUITES[1:], *TIMED_SUITES):
             fixture = world_graph.cpp(world_graph.FIXTURES / f"{name}_cases.h")
             self.graph.function(fixture, f"run_{name}_cases")
 
         wrapper = self.graph.function(code, "run_link_authoring")
-        cases = " ".join(f"::run_{name}_cases," for name in CELL_LINK_SUITES)
+        cases = " ".join(f"::run_{name}_cases," for name in (*CELL_LINK_SUITES, *TIMED_SUITES))
         expected = f"""
             bool passed = true;
             std::exception_ptr first_exception;
@@ -140,10 +143,13 @@ class NativeReferencesGraphTests(unittest.TestCase):
 
         units = [world_graph.WORLD / f"{unit}.cpp" for unit in DIRECT_UNITS.split()]
         providers = [*units, TRANSFER_UNIT, PLAYER_UNIT, ACTION_UNIT]
-        sources = [*providers, LINK_UNIT, DRIVER]
+        timed_units = [world_graph.WORLD / f"{name}.cpp" for name in TIMED_PROVIDERS]
+        sources = [*providers, LINK_UNIT, *timed_units, DRIVER]
         headers = [unit.with_suffix(".h") for unit in providers]
         link_index = headers.index(world_graph.WORLD / "level_transition.h") + 1
         headers[link_index:link_index] = [world_graph.WORLD / name for name in LINK_HEADERS]
+        timed_index = headers.index(world_graph.WORLD / "fixed_step.h") + 1
+        headers[timed_index:timed_index] = [unit.with_suffix(".h") for unit in timed_units]
         headers.extend(world_graph.WORLD / f"{name}.h" for name in SUPPORT_HEADERS.split())
         fixture_names = [f"{name}_cases.h" for name in SUITES.split()]
         fixture_names.insert(3, "cell_cases.h")
@@ -152,7 +158,7 @@ class NativeReferencesGraphTests(unittest.TestCase):
         fixture_names[transfer_end:transfer_end] = [LINK_HELPER_HEADER, ABANDON_HELPER_HEADER]
         cell_link_index = fixture_names.index(CELL_LINK_HEADER)
         fixture_names[cell_link_index:cell_link_index] = ACTION_HELPER_HEADERS
-        fixture_names.extend((*TRAILING_HEADERS, *LINK_FIXTURE_HEADERS))
+        fixture_names.extend((*TRAILING_HEADERS, *LINK_FIXTURE_HEADERS, *TIMED_FIXTURE_HEADERS))
         fixtures = [world_graph.FIXTURES / name for name in fixture_names]
         headers.extend(fixtures)
         self.assertEqual(self.graph.entries(body, "add_files", sources), sources)
@@ -164,9 +170,9 @@ class NativeReferencesGraphTests(unittest.TestCase):
         archive = [world_graph.WORLD / name for name in ARCHIVE_UNITS]
         self.assertEqual(self.graph.entries(base, "add_files", archive), archive)
         self.assertTrue(set(sources).isdisjoint(archive))
-        self.assertEqual((len(sources), len(archive), len(declared)), (24, 2, 70))
+        self.assertEqual((len(sources), len(archive), len(declared)), (26, 2, 75))
         reachable = self.graph.headers(sources + archive)
-        self.assertEqual(len(reachable), 72)
+        self.assertEqual(len(reachable), 77)
         self.assertEqual(
             reachable,
             set(headers) | {unit.with_suffix(".h") for unit in archive},
@@ -277,13 +283,13 @@ class NativeReferencesGraphTests(unittest.TestCase):
         ):
             for name in names:
                 entry = f'path.join({directory}, "{name}")'
-                declaration = f"{entry}," if name != LINK_FIXTURE_HEADERS[-1] else f",\n        {entry}"
+                declaration = f"{entry},"
                 self.assertEqual(body.count(declaration), 1)
                 with self.subTest(omitted=name), self.assertRaises(AssertionError):
                     self.assert_fragment_contract(body.replace(declaration, "", 1))
 
         for preceding, following in (
-            ('path.join(world, "cell_link.cpp"),', 'path.join(fixtures, "references.cpp")'),
+            ('path.join(world, "player_action.cpp"),', 'path.join(world, "cell_link.cpp"),'),
             ('path.join(world, "cell_link_values.h"),', 'path.join(world, "cell_link.h"),'),
             ('path.join(fixtures, "cell_link_inputs.h"),', 'path.join(fixtures, "cell_link_value_cases.h"),'),
         ):
@@ -295,9 +301,38 @@ class NativeReferencesGraphTests(unittest.TestCase):
             with self.subTest(order=(following, preceding)), self.assertRaises(AssertionError):
                 self.assert_fragment_contract(body.replace(adjacent, swapped, 1))
 
+    def test_timed_level_manifest_rejects_missing_duplicate_or_reordered_inputs(self):
+        body = self.graph.targets("references", [TARGET])[TARGET]
+        self.assert_fragment_contract(body)
+        sources = [f'path.join(world, "{name}.cpp")' for name in TIMED_PROVIDERS]
+        headers = [f'path.join(world, "{name}.h")' for name in TIMED_PROVIDERS]
+        fixtures = [f'path.join(fixtures, "{name}")' for name in TIMED_FIXTURE_HEADERS]
+        for entry in (*sources, *headers, *fixtures):
+            self.assertEqual(body.count(entry), 1)
+            if entry == fixtures[-1]:
+                declaration = f",\n        {entry}"
+                duplicate = f"{declaration}{declaration}"
+            else:
+                declaration = f"{entry},"
+                duplicate = f"{declaration}\n        {declaration}"
+            self.assertEqual(body.count(declaration), 1)
+            for replacement in ("", duplicate):
+                with self.subTest(entry=entry, replacement=replacement), self.assertRaises(AssertionError):
+                    self.assert_fragment_contract(body.replace(declaration, replacement, 1))
+        for block in (
+            ('path.join(world, "cell_link.cpp")', *sources, 'path.join(fixtures, "references.cpp")'),
+            ('path.join(world, "fixed_step.h")', *headers, 'path.join(world, "type_registry.h")'),
+            (f'path.join(fixtures, "{LINK_FIXTURE_HEADERS[-1]}")', *fixtures),
+        ):
+            for first, second in zip(block, block[1:]):
+                adjacent = f"{first},\n        {second}"
+                self.assertEqual(body.count(adjacent), 1)
+                with self.subTest(order=(second, first)), self.assertRaises(AssertionError):
+                    self.assert_fragment_contract(body.replace(adjacent, f"{second},\n        {first}", 1))
+
     def test_linked_wrapper_rejects_missing_reordered_or_ignored_cases(self):
         code = world_graph.cpp(DRIVER)
-        for name in CELL_LINK_SUITES:
+        for name in (*CELL_LINK_SUITES, *TIMED_SUITES):
             entry = f"::run_{name}_cases,"
             self.assertEqual(code.count(entry), 1)
             with self.subTest(skipped=name), self.assertRaises(AssertionError):
@@ -306,6 +341,12 @@ class NativeReferencesGraphTests(unittest.TestCase):
         for before, after in (
             ("::run_cell_link_value_cases,\n\t\t::run_cell_link_barrier_cases,",
              "::run_cell_link_barrier_cases,\n\t\t::run_cell_link_value_cases,"),
+            ("::run_cell_link_cycle_cases,\n\t\t::run_cell_timer_contrast_cases,",
+             "::run_cell_timer_contrast_cases,\n\t\t::run_cell_link_cycle_cases,"),
+            ("::run_cell_timer_contrast_cases,\n\t\t::run_timed_level_cases,",
+             "::run_timed_level_cases,\n\t\t::run_cell_timer_contrast_cases,"),
+            ("::run_timed_level_cases,\n\t\t::run_timed_level_rejection_cases,",
+             "::run_timed_level_rejection_cases,\n\t\t::run_timed_level_cases,"),
             ("passed = false;", "passed = true;"),
             ("std::rethrow_exception(first_exception);", ""),
             ('"cell_link_authoring", run_link_authoring', '"cell_link_authoring", ::run_cell_link_authoring_cases'),
