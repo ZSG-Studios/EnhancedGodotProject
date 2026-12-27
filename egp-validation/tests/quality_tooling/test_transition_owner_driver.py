@@ -11,7 +11,7 @@ SUITES = (
     "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer",
     "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
     "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal",
-    "cell_component", "cell_component_refusal", "cell_component_policy",
+    "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor",
 )
 OWNER_ENTRY = '{ "cell_move_owner", ::run_cell_move_owner_cases },'
 RESUME_ENTRY = '{ "cell_resume", ::run_cell_resume_cases },'
@@ -74,6 +74,7 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ("cell_pose_refusal", "cell_component"),
             ("cell_component", "cell_component_refusal"),
             ("cell_component_refusal", "cell_component_policy"),
+            ("cell_component_policy", "cell_component_survivor"),
         ):
             with self.subTest(suite=suite):
                 before, current = entry(previous, previous), entry(suite, suite)
@@ -108,7 +109,9 @@ class TransitionOwnerDriverTests(unittest.TestCase):
 
     def test_scalar_component_exceptions_cannot_be_reported_as_success(self):
         caught = 'result = "FAIL (unexpected exception)";'
-        for suite in ("cell_component", "cell_component_refusal", "cell_component_policy"):
+        for suite in (
+            "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor",
+        ):
             with self.subTest(suite=suite):
                 wrapper = f"::run_{suite}_cases"
                 self.reject_edits(self.driver, self.assert_driver, (
@@ -169,4 +172,63 @@ class TransitionOwnerDriverTests(unittest.TestCase):
              "const bool barrier = pending && cases::open_tick(types, *clock);"),
             ("const bool barrier = cases::open_tick(types, *clock);",
              "const bool barrier = cases::pending_work(types, *clock);"),
+        ))
+
+    def test_survivor_wrapper_runs_and_requires_both_cleanup_branches(self):
+        source = graph.source(graph.FIXTURES / "cell_component_survivor_cases.h")
+        exercise = "egp::native_world_test::cell_component_survivor_cases::exercise"
+        refusal = f"const bool refusal = {exercise}(true);"
+        success = f"const bool success = {exercise}(false);"
+        required = "return refusal && success;"
+
+        def check(code):
+            self.contract.assert_body(
+                contracts.without_comments(code),
+                "run_cell_component_survivor_cases",
+                f"{refusal} {success} {required}",
+            )
+
+        self.reject_edits(source, check, (
+            (refusal, f"// {refusal}"),
+            (success, ""),
+            (success, success + "\n\t" + success),
+            (f"{refusal}\n\t{success}", f"{success}\n\t{refusal}"),
+            (success, f"const bool success = refusal && {exercise}(false);"),
+            (success, success.replace("(false)", "(true)")),
+            (required, "return refusal;"),
+            (required, "return success;"),
+        ))
+
+    def test_survivor_exercise_requires_direct_and_restored_reentry(self):
+        source = graph.source(graph.FIXTURES / "cell_component_survivor_cases.h")
+        direct = "reenter(donor, *saved, check_refusal)"
+        restored = "reenter(receiver, *saved, check_refusal)"
+
+        def check(code):
+            body = graph.NativeWorldGraphTests().function(contracts.without_comments(code), "exercise")
+            actual = " ".join(contracts.tokens(body))
+            donor_scope_end = contracts.tokens(
+                f"if (!{direct}) {{ return false; }} }} TypeRegistry types;"
+            )
+            receiver_publication = contracts.tokens(f"""
+                LevelTransition receiver(types, *clock);
+                const auto publication = receiver.prepare_resume(saved->proof);
+                return publication && receiver.publish(publication) && receiver.world() &&
+                    receiver.world()->epoch() != saved->west_owner.epoch &&
+                    !receiver.world()->alive(saved->west_owner) && {restored};
+            """)
+            self.assertIn(" ".join(donor_scope_end), actual)
+            self.assertTrue(actual.endswith(" ".join(receiver_publication)))
+            self.assertEqual(contracts.tokens(body).count("reenter"), 2)
+
+        self.reject_edits(source, check, (
+            (direct, "true"),
+            (direct, f"{direct} && false"),
+            (direct, direct.replace("check_refusal", "false")),
+            (restored, "true"),
+            (restored, f"{restored} || true"),
+            (restored, f"{restored} && {restored}"),
+            (restored, restored.replace("receiver", "donor")),
+            (restored, restored.replace("check_refusal", "true")),
+            ("receiver.publish(publication)", "true"),
         ))

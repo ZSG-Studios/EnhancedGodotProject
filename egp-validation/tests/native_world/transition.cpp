@@ -16,6 +16,7 @@
 #include "cell_component_cases.h"
 #include "cell_component_refusal_cases.h"
 #include "cell_component_policy_cases.h"
+#include "cell_component_survivor_cases.h"
 
 #include <iostream>
 
@@ -45,6 +46,7 @@ constexpr Suite suites[] = {
 	{ "cell_component", ::run_cell_component_cases },
 	{ "cell_component_refusal", ::run_cell_component_refusal_cases },
 	{ "cell_component_policy", ::run_cell_component_policy_cases },
+	{ "cell_component_survivor", ::run_cell_component_survivor_cases },
 };
 
 } // namespace

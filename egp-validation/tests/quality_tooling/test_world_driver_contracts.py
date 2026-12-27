@@ -19,7 +19,9 @@ SUITES["editor_input"] = (
     "editor_cook", "export_entry", "export_launch", "authored_player", "play_restart",
 )
 CASE_STEMS = {"export_entry": "scene_export_entry"}
-SCALAR_COMPONENT_SUITES = ("cell_component", "cell_component_refusal", "cell_component_policy")
+SCALAR_COMPONENT_SUITES = (
+    "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor",
+)
 TRANSITION_SUITES = (
     "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery",
     "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
@@ -1847,6 +1849,36 @@ class WorldDriverContractTests(unittest.TestCase):
                 self.assertEqual(fixture.count(delegate), 1)
                 with self.assertRaises(AssertionError):
                     self.assert_body(fixture.replace(delegate, "return true;", 1), wrapper, delegate)
+
+    def test_transition_survivor_requires_independent_refusal_and_success(self):
+        driver = graph.source(graph.FIXTURES / "transition.cpp")
+        entry = '{ "cell_component_survivor", ::run_cell_component_survivor_cases },'
+        self.assertEqual(driver.count(entry), 1)
+        with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+            self.assert_aggregate("transition", driver.replace(entry, entry.replace(
+                "::run_cell_component_survivor_cases", "::run_cell_component_policy_cases",
+            ), 1))
+
+        fixture = graph.cpp(graph.FIXTURES / "cell_component_survivor_cases.h")
+        wrapper = "run_cell_component_survivor_cases"
+        namespace = "egp::native_world_test::cell_component_survivor_cases"
+        refusal = f"const bool refusal = {namespace}::exercise(true);"
+        success = f"const bool success = {namespace}::exercise(false);"
+        outcome = "return refusal && success;"
+        expected = refusal + success + outcome
+        self.assert_body(fixture, wrapper, expected)
+        for old, new in (
+            (refusal, "const bool refusal = true;"),
+            (success, "const bool success = true;"),
+            (success, success.replace("= ", "= refusal && ", 1)),
+            (refusal + "\n\t" + success, success + "\n\t" + refusal),
+            (outcome, "return refusal;"),
+            (outcome, "return success;"),
+        ):
+            with self.subTest(altered=old, replacement=new):
+                self.assertEqual(fixture.count(old), 1)
+                with self.assertRaisesRegex(AssertionError, f"{wrapper} control flow"):
+                    self.assert_body(fixture.replace(old, new, 1), wrapper, expected)
 
     def test_missing_and_duplicate_suites_fail(self):
         for driver, entry in (

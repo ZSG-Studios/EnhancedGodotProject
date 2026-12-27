@@ -562,6 +562,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("root", "egp-validation/tests/native_world/cell_component_cases.h"),
         ("root", "egp-validation/tests/native_world/cell_component_refusal_cases.h"),
         ("root", "egp-validation/tests/native_world/cell_component_policy_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_component_survivor_cases.h"),
     )
     DISCARD_HEADERS = (
         ("world", "documents.h"),
@@ -655,7 +656,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer",
              "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
              "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal",
-             "cell_component", "cell_component_refusal", "cell_component_policy"),
+             "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor"),
             (),
         ),
         "editor_input": (
@@ -2024,6 +2025,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("transition",
              '{ "cell_component_policy", ::run_cell_component_policy_cases },',
              " && passed"),
+            ("transition",
+             '{ "cell_component_survivor", ::run_cell_component_survivor_cases },',
+             " && passed"),
         ):
             driver = self.read(self.driver(target))
             self.assertEqual(driver.count(entry), 1)
@@ -2069,6 +2073,27 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         )
         result = " ".join(wrapper[1].split())
         self.assertTrue(result.endswith(result_checks))
+
+    def assert_transition_survivor_results(self, fixture):
+        wrapper = re.search(r"(?ms)^inline bool run_cell_component_survivor_cases\(\)\s*\{(.*?)^\}", fixture)
+        self.assertIsNotNone(wrapper)
+        exercise = "egp::native_world_test::cell_component_survivor_cases::exercise"
+        self.assertEqual(" ".join(wrapper[1].split()),
+                         f"const bool refusal = {exercise}(true); const bool success = {exercise}(false); "
+                         "return refusal && success;")
+
+    def test_transition_survivor_requires_independent_refusal_and_success(self):
+        fixture = self.read(f"{self.FIXTURES}cell_component_survivor_cases.h")
+        self.assert_transition_survivor_results(fixture)
+        exercise = "egp::native_world_test::cell_component_survivor_cases::exercise"
+        for old, replacement in (
+            (f"{exercise}(true)", "true"),
+            (f"{exercise}(false)", "true"),
+            ("return refusal && success;", "return refusal || success;"),
+        ):
+            self.assertEqual(fixture.count(old), 1)
+            with self.subTest(changed=old), self.assertRaises(AssertionError):
+                self.assert_transition_survivor_results(fixture.replace(old, replacement, 1))
 
     def test_editor_cook_rejects_missing_providers_or_fixture(self):
         body = self.graph_target("editor_input")
@@ -2162,6 +2187,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("transition", ("cell_pose_refusal", "cell_component")),
             ("transition", ("cell_component", "cell_component_refusal")),
             ("transition", ("cell_component_refusal", "cell_component_policy")),
+            ("transition", ("cell_component_policy", "cell_component_survivor")),
             ("references", ("resume_publication", "edited_resume")),
             ("references", ("replacement_sibling", "persistent_transfer")),
             ("references", ("player_travel", "transition_owner")),

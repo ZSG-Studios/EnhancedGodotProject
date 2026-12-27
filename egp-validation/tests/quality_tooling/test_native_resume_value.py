@@ -324,39 +324,83 @@ class ResumeValueTests(unittest.TestCase):
         require_order(body(store, "class ComponentStore"), "private:", "friend class LevelTransition;")
 
         def check(activate):
-            require_order(
-                activate, "if (pending || !active || active_epoch() != expected_epoch) { return false; }",
-                "const auto it = controller.groups.find(cell);",
-                "if (it == controller.groups.end() || controller.request(ticket) != &it->second || "
-                "!it->second.requires_scalar) { return false; }",
-                "auto &group = it->second; const auto before = capture();",
-                "if (!before || !resume_groups(*active, *before, &group)) { return false; }",
-                "const auto proof = active->evidence.find(cell); const auto &column = *proof->second.scalar;",
-                "if (column.type != scalar) { return false; }",
-                "auto staged = store.entries;",
-                "std::erase_if(staged, [&](const auto &item) { return !store.world.alive(item.second.owner); });",
-                "const auto key = std::make_pair(column.type.id, row.owner);",
-                "staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation });",
-                "if (!inserted) { return false; } bindings.emplace_back(row.owner, &entry->second);",
-                "static_assert(noexcept(store.entries.swap(staged)));",
-                "if (!controller.reload_scalar_group(group)) { return false; }",
-                "for (const auto &[id, entry] : bindings) { entry->owner = store.world.find(id); }",
-                "store.entries.swap(staged); group.pending = 0; group.unloaded = false; group.live = true;",
-                "group.resume_qualified = false; group.requires_scalar = false; group.resume_rows.reset(); "
-                "active->evidence.erase(proof); return true;",
-            )
+            self.assertEqual(activate, compact("""
+                if (pending || !active || active_epoch() != expected_epoch) { return false; }
+                auto &controller = *active->cells;
+                const auto it = controller.groups.find(cell);
+                if (it == controller.groups.end() || controller.request(ticket) != &it->second ||
+                        !it->second.requires_scalar) { return false; }
+                auto &group = it->second;
+                if (const auto before = capture(); !before || !resume_groups(*active, *before, &group)) {
+                    return false;
+                }
+                const auto proof = active->evidence.find(cell);
+                const auto &column = *proof->second.scalar;
+                if (column.type != scalar) { return false; }
+                auto &store = active->scene.components();
+                if (column.rows.size() > store.entries.max_size() - store.entries.size()) { return false; }
+                decltype(store.entries) staged(store.entries.key_comp(), store.entries.get_allocator());
+                for (const auto &row : column.rows) {
+                    const auto key = std::make_pair(column.type.id, row.owner);
+                    const auto existing = store.entries.find(key);
+                    if (existing != store.entries.end() && store.world.alive(existing->second.owner)) {
+                        return false;
+                    }
+                    if (!staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation }).second) {
+                        return false;
+                    }
+                }
+                if (!controller.reload_scalar_group(group)) { return false; }
+                for (auto &[key, entry] : staged) {
+                    entry.owner = store.world.find(key.second);
+                }
+                store.prune_stale();
+                store.entries.merge(staged);
+                group.pending = 0;
+                group.unloaded = false;
+                group.live = true;
+                group.resume_qualified = false;
+                group.requires_scalar = false;
+                group.resume_rows.reset();
+                active->evidence.erase(proof);
+                return true;
+            """))
 
         self.challenge(body(self.transition, "bool LevelTransition::activate_for_resume_with_scalar("), check,
                        ("active_epoch() != expected_epoch", "false"),
                        ("controller.request(ticket) != &it->second", "!controller.request(ticket)"),
+                       (" || !it->second.requires_scalar", ""),
+                       ("if (const auto before = capture(); !before || !resume_groups(*active, *before, &group))",
+                        "const auto before = capture(); if (!before || !resume_groups(*active, *before, &group))"),
                        ("resume_groups(*active, *before, &group)", "resume_groups(*active, *before)"),
                        ("active->evidence.find(cell)", "active->evidence.begin()"),
                        ("column.type != scalar", "column.type.id != scalar.id"),
-                       ("row.owner); auto [entry", "StableId{}); auto [entry"),
+                       ("store.entries.max_size() - store.entries.size()", "store.entries.max_size()"),
+                       ("decltype(store.entries) staged(store.entries.key_comp(), store.entries.get_allocator());",
+                        "auto staged = store.entries;"),
+                       ("store.entries.key_comp(), store.entries.get_allocator()", "store.entries.key_comp()"),
+                       ("store.entries.key_comp(), store.entries.get_allocator()", "store.entries.get_allocator()"),
+                       ("std::make_pair(column.type.id, row.owner)", "std::make_pair(column.type.id, row.value)"),
+                       ("store.entries.find(key)", "staged.find(key)"),
+                       (" && store.world.alive(existing->second.owner)", ""),
+                       ("if (existing != store.entries.end() && store.world.alive(existing->second.owner)) "
+                        "{ return false; }", ""),
+                       ("if (!staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation }).second) "
+                        "{ return false; }", "staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation });"),
+                       ("staged.try_emplace(", "store.entries.try_emplace("),
                        ("{}, row.value, row.activation", "{}, row.value, ComponentSwitch{ true }"),
                        ("{}, row.value, row.activation", "{}, StableId{}, row.activation"),
                        ("!controller.reload_scalar_group(group)", "!controller.activate(ticket)"),
-                       ("entry->owner = store.world.find(id);", ""),
+                       ("entry.owner = store.world.find(key.second);", ""),
+                       ("store.world.find(key.second)", "store.world.find(entry.value)"),
+                       ("store.prune_stale();", ""),
+                       ("store.entries.merge(staged);", ""),
+                       ("store.prune_stale(); store.entries.merge(staged);",
+                        "store.entries.merge(staged); store.prune_stale();"),
+                       ("if (!controller.reload_scalar_group(group))",
+                        "store.prune_stale(); if (!controller.reload_scalar_group(group))"),
+                       ("group.pending = 0;", ""),
+                       ("group.requires_scalar = false;", ""),
                        ("active->evidence.erase(proof);", ""))
 
         def private_reload(source):

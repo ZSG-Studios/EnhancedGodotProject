@@ -248,26 +248,25 @@ class ResumeControllerSourceTests(unittest.TestCase):
                 if (it == controller.groups.end() || controller.request(ticket) != &it->second ||
                         !it->second.requires_scalar) { return false; }
                 auto &group = it->second;
-                const auto before = capture();
-                if (!before || !resume_groups(*active, *before, &group)) { return false; }
+                if (const auto before = capture(); !before || !resume_groups(*active, *before, &group)) { return false; }
                 const auto proof = active->evidence.find(cell);
                 const auto &column = *proof->second.scalar;
                 if (column.type != scalar) { return false; }
                 auto &store = active->scene.components();
-                auto staged = store.entries;
-                std::erase_if(staged, [&](const auto &item) { return !store.world.alive(item.second.owner); });
-                std::vector<std::pair<StableId, ComponentStore::Entry *>> bindings;
-                bindings.reserve(column.rows.size());
+                if (column.rows.size() > store.entries.max_size() - store.entries.size()) { return false; }
+                decltype(store.entries) staged(store.entries.key_comp(), store.entries.get_allocator());
                 for (const auto &row : column.rows) {
                     const auto key = std::make_pair(column.type.id, row.owner);
-                    auto [entry, inserted] = staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation });
-                    if (!inserted) { return false; }
-                    bindings.emplace_back(row.owner, &entry->second);
+                    const auto existing = store.entries.find(key);
+                    if (existing != store.entries.end() && store.world.alive(existing->second.owner)) { return false; }
+                    if (!staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation }).second) {
+                        return false;
+                    }
                 }
-                static_assert(noexcept(store.entries.swap(staged)));
                 if (!controller.reload_scalar_group(group)) { return false; }
-                for (const auto &[id, entry] : bindings) { entry->owner = store.world.find(id); }
-                store.entries.swap(staged);
+                for (auto &[key, entry] : staged) { entry.owner = store.world.find(key.second); }
+                store.prune_stale();
+                store.entries.merge(staged);
                 group.pending = 0;
                 group.unloaded = false;
                 group.live = true;
@@ -287,16 +286,41 @@ class ResumeControllerSourceTests(unittest.TestCase):
             ("!it->second.requires_scalar", "false"),
             ("resume_groups(*active, *before, &group)", "resume_groups(*active, *before)"),
             ("column.type != scalar", "column.type.id != scalar.id"),
-            ("auto staged = store.entries;", "auto &staged = store.entries;"),
+            ("if (column.rows.size() > store.entries.max_size() - store.entries.size()) { return false; }", ""),
+            ("store.entries.max_size() - store.entries.size()", "store.entries.max_size()"),
+            ("decltype(store.entries) staged(store.entries.key_comp(), store.entries.get_allocator());",
+             "auto staged = store.entries;"),
+            ("decltype(store.entries) staged(store.entries.key_comp(), store.entries.get_allocator());",
+             "decltype(store.entries) staged(store.entries.key_comp());"),
+            ("if (existing != store.entries.end() && store.world.alive(existing->second.owner)) { return false; }", ""),
+            ("staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation })",
+             "store.entries.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation })"),
             ("staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation })",
              "staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, {} })"),
-            ("if (!inserted) { return false; }", ""),
-            ("bindings.emplace_back(row.owner, &entry->second);", ""),
-            ("static_assert(noexcept(store.entries.swap(staged)));", ""),
+            ("ComponentStore::Entry{ {}, row.value, row.activation }",
+             "ComponentStore::Entry{ {}, StableId{}, row.activation }"),
+            ("!staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation }).second",
+             "(staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation }), false)"),
             ("if (!controller.reload_scalar_group(group)) { return false; }",
-             "if (!controller.reload_scalar_group(group)) { return false; } bindings.reserve(2);"),
-            ("entry->owner = store.world.find(id);", "entry->owner = store.world.find(id); if (!entry->owner) { return false; }"),
+             "store.prune_stale(); if (!controller.reload_scalar_group(group)) { return false; }"),
+            ("!controller.reload_scalar_group(group)", "!controller.activate(ticket)"),
+            ("if (!controller.reload_scalar_group(group)) { return false; }",
+             "if (!controller.reload_scalar_group(group)) { return false; } "
+             "std::vector<StableId> bindings; bindings.reserve(2);"),
+            ("entry.owner = store.world.find(key.second);", "entry.owner = store.world.find(key.first);"),
+            ("entry.owner = store.world.find(key.second);",
+             "entry.owner = store.world.find(key.second); if (!entry.owner) { return false; }"),
+            ("for (auto &[key, entry] : staged) { entry.owner = store.world.find(key.second); } "
+             "store.prune_stale(); store.entries.merge(staged);",
+             "store.entries.merge(staged); for (auto &[key, entry] : staged) { "
+             "entry.owner = store.world.find(key.second); } store.prune_stale();"),
+            ("store.prune_stale(); store.entries.merge(staged);", "store.entries.merge(staged);"),
+            ("store.entries.merge(staged);", "store.entries.swap(staged);"),
+            ("group.pending = 0; group.unloaded = false; group.live = true; "
+             "group.resume_qualified = false; group.requires_scalar = false;",
+             "group.unloaded = false; group.live = true; group.resume_qualified = false; group.requires_scalar = false;"),
             ("group.requires_scalar = false;", ""),
+            ("group.resume_rows.reset(); active->evidence.erase(proof);", "group.resume_rows.reset();"),
         )
         require_order(
             self.transition_header, "private:",
