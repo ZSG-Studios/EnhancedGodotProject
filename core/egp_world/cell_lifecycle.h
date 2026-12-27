@@ -52,6 +52,7 @@ private:
 		bool unloaded = false;
 		// Only LevelTransition can attest an uninterrupted, captured unload.
 		bool resume_qualified = false;
+		bool requires_scalar = false;
 	};
 
 	World &world;
@@ -62,6 +63,7 @@ private:
 	std::map<StableId, documents::Member> membership;
 
 	Group *request(Ticket ticket);
+	bool reload_scalar_group(const Group &group);
 	bool available(const Group &group) const;
 };
 

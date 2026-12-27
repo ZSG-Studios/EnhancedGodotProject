@@ -26,10 +26,29 @@ class LevelResume final {
 		Snapshot rows;
 		Members members;
 		std::shared_ptr<const Snapshot> resume_rows;
+		std::optional<ComponentColumn> scalar;
+
+		bool valid_scalar(const TypeRegistry &types, const ComponentStore &store) const {
+			if (!scalar || !resume_rows || scalar->rows.empty() || !types.frozen()) {
+				return false;
+			}
+			const auto *type = types.find(scalar->type.id);
+			if (!type || *type != scalar->type || type->kind != ValueKind::StableId) {
+				return false;
+			}
+			StableId previous = 0;
+			for (const auto &row : scalar->rows) {
+				if (row.owner <= previous || !members.count(row.owner) || !store.accepts(type->id, row.value)) {
+					return false;
+				}
+				previous = row.owner;
+			}
+			return true;
+		}
 	};
 
 	static std::optional<Unload> stage_unload(const documents::Draft &pinned, Cell cell,
-			const WorldCheckpoint &before, bool preserve_pose) {
+			const WorldCheckpoint &before, bool preserve_pose, const TypeDescriptor *scalar = nullptr) {
 		const auto authored = pinned.activation_snapshot();
 		if (!authored || cell == Cell{}) {
 			return std::nullopt;
@@ -81,13 +100,19 @@ class LevelResume final {
 				return std::nullopt;
 			}
 		}
-		// Reload restores transforms only. Never drop a component
-		// (even a disabled one) or a tag on the assumption it can be recreated.
+		// Only explicitly selected opaque rows may leave the live store.
+		if (scalar) {
+			result.scalar = ComponentColumn{ *scalar, {} };
+		}
 		for (const auto &column : before.components) {
 			for (const auto &row : column.rows) {
-				if (result.members.count(row.owner)) {
+				if (!result.members.count(row.owner)) {
+					continue;
+				}
+				if (!scalar || column.type != *scalar) {
 					return std::nullopt;
 				}
+				result.scalar->rows.push_back(row); // Includes disabled rows and their switch.
 			}
 		}
 		if (before.tags) {

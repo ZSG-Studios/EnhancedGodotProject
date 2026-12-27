@@ -149,10 +149,16 @@ bool CellLifecycle::cancel(Ticket ticket) {
 	return true;
 }
 
+// Only LevelTransition may enter between staging components and binding them.
+bool CellLifecycle::reload_scalar_group(const Group &group) {
+	return group.requires_scalar && group.unloaded && group.resume_qualified && group.resume_rows &&
+			available(group) && world.reload_cell(*group.resume_rows);
+}
+
 bool CellLifecycle::activate(Ticket ticket) {
 	Group *group = request(ticket);
 	// Recheck after preparation. The coordinator may have published other work.
-	if (!group || !available(*group)) {
+	if (!group || group->requires_scalar || !available(*group)) {
 		return false;
 	}
 	if (group->resume_rows && (!group->unloaded || !group->resume_qualified)) {

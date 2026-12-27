@@ -34,6 +34,11 @@ public:
 	[[nodiscard]] bool deactivate_for_resume(documents::Cell cell);
 	// Preserve only placed-root translations for the next successful cell reload.
 	[[nodiscard]] bool deactivate_for_resume_with_pose(documents::Cell cell);
+	// Trusted caller declares one exact StableId schema opaque on both calls.
+	// A link is indistinguishable by kind alone. Never select one as scalar.
+	[[nodiscard]] bool deactivate_for_resume_with_scalar(documents::Cell cell, const TypeDescriptor &scalar);
+	[[nodiscard]] bool activate_for_resume_with_scalar(std::uint64_t expected_epoch, documents::Cell cell,
+			CellLifecycle::Ticket ticket, const TypeDescriptor &scalar);
 	[[nodiscard]] std::optional<LevelResume> capture_resume() const;
 	[[nodiscard]] Ticket prepare_resume(const LevelResume &saved);
 	// Direct completion applies only to direct prepare and prepare_resume.
@@ -66,8 +71,9 @@ private:
 		Level(TypeRegistry &types, const documents::Draft &draft);
 	};
 
-	bool unload_for_resume(documents::Cell cell, bool preserve_pose);
-	static std::optional<LevelResume::Groups> resume_groups(const Level &level, const WorldCheckpoint &image);
+	bool unload_for_resume(documents::Cell cell, bool preserve_pose, const TypeDescriptor *scalar = nullptr);
+	static std::optional<LevelResume::Groups> resume_groups(Level &level, const WorldCheckpoint &image,
+			const CellLifecycle::Group *completing = nullptr);
 	bool at_boundary() const;
 	std::uint64_t active_epoch() const;
 

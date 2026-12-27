@@ -73,7 +73,8 @@ LevelTransition::Ticket LevelTransition::prepare_for(const documents::AuthoringP
 	return pending->scene.world().epoch();
 }
 
-std::optional<LevelResume::Groups> LevelTransition::resume_groups(const Level &level, const WorldCheckpoint &image) {
+std::optional<LevelResume::Groups> LevelTransition::resume_groups(Level &level, const WorldCheckpoint &image,
+		const CellLifecycle::Group *completing) {
 	const auto &controller = *level.cells;
 	if (!controller.valid() || !controller.resume_origin || image.tags) {
 		return std::nullopt;
@@ -96,13 +97,17 @@ std::optional<LevelResume::Groups> LevelTransition::resume_groups(const Level &l
 	LevelResume::Groups result;
 	std::size_t residents = 0;
 	for (const auto &[cell, group] : controller.groups) {
-		if (group.pending || group.records.empty() || (group.live && group.unloaded) ||
+		if ((group.pending && &group != completing) || group.records.empty() || (group.live && group.unloaded) ||
 				group.unloaded != group.resume_qualified) {
 			return std::nullopt;
 		}
 		const auto proof = level.evidence.find(cell);
 		if (group.unloaded && (proof == level.evidence.end() || proof->second.rows != group.records ||
 				proof->second.resume_rows != group.resume_rows || proof->second.members.size() != group.records.size())) {
+			return std::nullopt;
+		}
+		if (group.requires_scalar != (group.unloaded && proof->second.scalar.has_value()) ||
+				(group.requires_scalar && !proof->second.valid_scalar(level.scene.types(), level.scene.components()))) {
 			return std::nullopt;
 		}
 		for (const auto &row : group.records) {
@@ -151,7 +156,11 @@ bool LevelTransition::deactivate_for_resume_with_pose(documents::Cell cell) {
 	return unload_for_resume(cell, true);
 }
 
-bool LevelTransition::unload_for_resume(documents::Cell cell, bool preserve_pose) {
+bool LevelTransition::deactivate_for_resume_with_scalar(documents::Cell cell, const TypeDescriptor &scalar) {
+	return unload_for_resume(cell, true, &scalar);
+}
+
+bool LevelTransition::unload_for_resume(documents::Cell cell, bool preserve_pose, const TypeDescriptor *scalar) {
 	if (pending || !active || !active->cells->active(cell)) {
 		return false;
 	}
@@ -159,8 +168,8 @@ bool LevelTransition::unload_for_resume(documents::Cell cell, bool preserve_pose
 	if (!before || !resume_groups(*active, *before)) {
 		return false;
 	}
-	auto proof = LevelResume::stage_unload(active->pinned, cell, *before, preserve_pose);
-	if (!proof) {
+	auto proof = LevelResume::stage_unload(active->pinned, cell, *before, preserve_pose, scalar);
+	if (!proof || (scalar && !proof->valid_scalar(registry, active->scene.components()))) {
 		return false;
 	}
 	// Allocate before removal. Only a successful transition qualifies this
@@ -172,9 +181,68 @@ bool LevelTransition::unload_for_resume(documents::Cell cell, bool preserve_pose
 	if (!controller.deactivate(cell)) {
 		return false;
 	}
+	if (scalar) {
+		active->scene.components().prune_stale();
+		group.requires_scalar = true;
+	}
 	group.resume_rows = entry->second.resume_rows;
 	active->evidence.swap(staged);
 	group.resume_qualified = true;
+	return true;
+}
+
+bool LevelTransition::activate_for_resume_with_scalar(std::uint64_t expected_epoch, documents::Cell cell,
+		CellLifecycle::Ticket ticket, const TypeDescriptor &scalar) {
+	if (pending || !active || active_epoch() != expected_epoch) {
+		return false;
+	}
+	auto &controller = *active->cells;
+	const auto it = controller.groups.find(cell);
+	if (it == controller.groups.end() || controller.request(ticket) != &it->second || !it->second.requires_scalar) {
+		return false;
+	}
+	auto &group = it->second;
+	const auto before = capture();
+	if (!before || !resume_groups(*active, *before, &group)) {
+		return false;
+	}
+	const auto proof = active->evidence.find(cell);
+	const auto &column = *proof->second.scalar;
+	if (column.type != scalar) {
+		return false;
+	}
+
+	// Stage all map nodes before World publication. Keep the store address
+	// and every unrelated live handle stable across the swap.
+	auto &store = active->scene.components();
+	auto staged = store.entries;
+	std::erase_if(staged, [&](const auto &item) { return !store.world.alive(item.second.owner); });
+	std::vector<std::pair<StableId, ComponentStore::Entry *>> bindings;
+	bindings.reserve(column.rows.size());
+	for (const auto &row : column.rows) {
+		const auto key = std::make_pair(column.type.id, row.owner);
+		auto [entry, inserted] = staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation });
+		if (!inserted) {
+			return false;
+		}
+		bindings.emplace_back(row.owner, &entry->second);
+	}
+	static_assert(noexcept(store.entries.swap(staged)));
+	if (!controller.reload_scalar_group(group)) {
+		return false;
+	}
+	// Each owner belongs to the exact forest just published by reload_cell.
+	for (const auto &[id, entry] : bindings) {
+		entry->owner = store.world.find(id);
+	}
+	store.entries.swap(staged);
+	group.pending = 0;
+	group.unloaded = false;
+	group.live = true;
+	group.resume_qualified = false;
+	group.requires_scalar = false;
+	group.resume_rows.reset();
+	active->evidence.erase(proof);
 	return true;
 }
 
@@ -216,6 +284,7 @@ LevelTransition::Ticket LevelTransition::prepare_resume(const LevelResume &saved
 		group.live = std::holds_alternative<LevelResume::Resident>(state->second);
 		if (const auto *proof = std::get_if<LevelResume::Unload>(&state->second)) {
 			candidate->evidence.emplace(cell, *proof);
+			group.requires_scalar = proof->scalar.has_value();
 			group.resume_rows = proof->resume_rows;
 			group.unloaded = true;
 			group.resume_qualified = true;

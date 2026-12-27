@@ -50,6 +50,7 @@ public:
 
 private:
 	friend class StructuralCommit;
+	friend class LevelTransition; // Preallocate replacement entries before a qualified cell reload.
 
 	struct Entry {
 		Handle owner;
