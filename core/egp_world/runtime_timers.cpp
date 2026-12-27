@@ -2,8 +2,17 @@
 
 #include "standalone.h"
 
+#include <limits>
+
 namespace egp {
 namespace {
+
+using Count = FixedStep::Count;
+constexpr Count maximum = (std::numeric_limits<Count>::max)();
+
+bool reachable(Count remaining, Count duration, Count steps) {
+	return remaining && 1 + (remaining - 1) / duration <= steps;
+}
 
 bool clean(const FixedStep &clock) {
 	return clock.valid() && !clock.paused() && clock.begun() == clock.completed() &&
@@ -25,7 +34,9 @@ bool RuntimeTimers::valid_capacity(std::size_t capacity) {
 
 struct RuntimeTimers::State {
 	std::optional<std::size_t> limit;
+	std::optional<std::size_t> max_changes;
 	std::size_t unread = 0;
+	std::vector<StepChange> changes;
 	const RuntimeCompletion *slot = nullptr;
 	const World *world = nullptr;
 	const FixedStep *clock = nullptr;
@@ -122,7 +133,13 @@ std::optional<RuntimeTimers> RuntimeTimers::attach_bounded(Standalone &session, 
 	return attach_impl(session, capacity);
 }
 
-std::optional<RuntimeTimers> RuntimeTimers::attach_impl(Standalone &session, std::optional<std::size_t> capacity) {
+std::optional<RuntimeTimers> RuntimeTimers::attach_bounded_with_history(Standalone &session,
+		std::size_t capacity, std::size_t max_changes) {
+	return attach_impl(session, capacity, max_changes);
+}
+
+std::optional<RuntimeTimers> RuntimeTimers::attach_impl(Standalone &session, std::optional<std::size_t> capacity,
+		std::optional<std::size_t> max_changes) {
 	auto &runtime = session.runtime;
 	if (!runtime.running() || runtime.dispatch != WorldRuntime::DispatchState::Ready || runtime.completion) {
 		return std::nullopt;
@@ -133,8 +150,12 @@ std::optional<RuntimeTimers> RuntimeTimers::attach_impl(Standalone &session, std
 		if (capacity && !valid_capacity(*capacity)) {
 			return std::nullopt;
 		}
+		if (max_changes && *max_changes > std::vector<StepChange>{}.max_size()) {
+			return std::nullopt;
+		}
 		auto owner = std::make_unique<Completion>();
 		owner->state->limit = capacity;
+		owner->state->max_changes = max_changes;
 		if (!owner->bind(*runtime.world(), *runtime.clock())) {
 			return std::nullopt;
 		}
@@ -160,9 +181,16 @@ std::optional<TimedReceiver> RuntimeTimers::restore_bounded(TypeRegistry &regist
 	return restore_impl(registry, saved, clock, workers, std::move(systems), std::move(policy), capacity);
 }
 
+std::optional<TimedReceiver> RuntimeTimers::restore_bounded_with_history(TypeRegistry &registry,
+		const TimerCheckpoint &saved, std::unique_ptr<FixedStep> &clock, std::size_t workers,
+		std::vector<TickSystem> systems, std::size_t capacity, std::size_t max_changes, std::optional<TagPolicy> policy) {
+	return restore_impl(registry, saved, clock, workers, std::move(systems), std::move(policy), capacity, max_changes);
+}
+
 std::optional<TimedReceiver> RuntimeTimers::restore_impl(TypeRegistry &registry, const TimerCheckpoint &saved,
 		std::unique_ptr<FixedStep> &clock, std::size_t workers, std::vector<TickSystem> systems,
-		std::optional<TagPolicy> policy, std::optional<std::size_t> capacity) {
+		std::optional<TagPolicy> policy, std::optional<std::size_t> capacity,
+		std::optional<std::size_t> max_changes) {
 	if (!clock || !clean(*clock) || saved.world().tick != saved.timers().tick ||
 			clock->completed() != saved.world().tick || clock->duration() != saved.timers().duration) {
 		return std::nullopt;
@@ -173,20 +201,102 @@ std::optional<TimedReceiver> RuntimeTimers::restore_impl(TypeRegistry &registry,
 		if (capacity && (!valid_capacity(*capacity) || saved.timers().pending.size() > *capacity)) {
 			return std::nullopt;
 		}
+		const auto &changes = saved.image->changes;
+		if (max_changes && (*max_changes > changes.max_size() || changes.size() > *max_changes)) {
+			return std::nullopt;
+		}
+		std::optional<Count> room;
+		if (!changes.empty()) {
+			const auto now = step_history_time(saved.timers(), changes);
+			if (!now) {
+				return std::nullopt;
+			}
+			room = maximum - *now;
+			for (const auto &row : saved.timers().pending) {
+				if (!reachable(row.remaining, clock->duration(), *room / clock->duration())) {
+					return std::nullopt;
+				}
+			}
+		}
 		auto owner = std::make_unique<Completion>(saved.timers());
+		owner->state->changes = changes;
 		owner->state->limit = capacity;
+		owner->state->max_changes = max_changes;
 		RuntimeTimers result(*owner);
 		auto runtime = RestoredRuntime::create_impl(registry, saved.world(), clock, workers,
 				std::move(systems), std::move(policy), std::move(owner));
 		if (!runtime) {
 			return std::nullopt;
 		}
+		// Only the successful owner transfer permits changing admission state.
+		runtime->timer->elapsed_room = room;
 		return TimedReceiver{ std::move(runtime), std::move(result) };
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
 	} catch (...) {
 		return std::nullopt;
 	}
 #endif
+}
+
+bool RuntimeTimers::change_step(Standalone &session, Count next) const {
+	auto &runtime = session.runtime;
+	using Dispatch = WorldRuntime::DispatchState;
+	return runtime.running() && (runtime.dispatch == Dispatch::Ready || runtime.dispatch == Dispatch::Started) &&
+			!runtime.physics && !runtime.behavior &&
+			change_step_impl(runtime.completion.get(), runtime.world(), *runtime.timer, next);
+}
+
+bool RuntimeTimers::change_step(RestoredRuntime &runtime, Count next) const {
+	using Dispatch = RestoredRuntime::DispatchState;
+	return runtime.running() && (runtime.dispatch == Dispatch::Ready || runtime.dispatch == Dispatch::Started) &&
+			!runtime.physics && !runtime.behavior &&
+			change_step_impl(runtime.completion.get(), runtime.world(), *runtime.timer, next);
+}
+
+bool RuntimeTimers::change_step_impl(const RuntimeCompletion *slot, const World *world, FixedStep &clock, Count next) const {
+	const auto state = view.lock();
+	if (!state || !next || next == clock.duration() || !state->can_capture(slot, world, &clock)) {
+		return false;
+	}
+	if (state->max_changes && state->changes.size() >= *state->max_changes) {
+		return false;
+	}
+	const auto &queue = *state->queue;
+	const Count tick = clock.completed();
+	if (!queue.at_boundary() || queue.tick != tick || tick == maximum) {
+		return false;
+	}
+
+	// At a clean boundary every admitted unit has been completed. Before
+	// the first change all completed intervals had the original duration.
+	if (!clock.elapsed_room && tick > maximum / clock.duration()) {
+		return false;
+	}
+	const Count now = clock.elapsed_room ? maximum - *clock.elapsed_room : tick * clock.duration();
+	const Count steps = (maximum - now) / next;
+	if (!steps) {
+		return false;
+	}
+	for (const auto &entry : queue.entries) {
+		if (!queue.live(entry) || !reachable(entry.timer.remaining, next, steps) ||
+				!reachable(entry.timer.remaining, next, maximum - tick)) {
+			return false;
+		}
+	}
+
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+	try {
+#endif
+		state->changes.push_back({ tick, now, clock.duration(), next });
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+	} catch (...) {
+		return false;
+	}
+#endif
+	// No replacement or rebinding. Restored graph jobs retain this address.
+	clock.elapsed_room = maximum - now;
+	clock.step = next;
+	return true;
 }
 
 TimerId RuntimeTimers::schedule(StableId owner, StableId target, std::uint32_t version,
@@ -198,6 +308,16 @@ TimerId RuntimeTimers::schedule(StableId owner, StableId target, std::uint32_t v
 	if (state->limit && (state->unread >= *state->limit ||
 			state->queue->pending_count() >= *state->limit - state->unread)) {
 		return 0;
+	}
+	// Deadlines start at the completed tick, even when further elapsed
+	// time has already been admitted as whole debt or a fraction.
+	if (!state->changes.empty()) {
+		const auto &anchor = state->changes.back();
+		const Count horizon = (maximum - anchor.simulated) / anchor.after;
+		const Count used = state->last - anchor.tick;
+		if (used > horizon || delay_ticks > horizon - used) {
+			return 0;
+		}
 	}
 	return state->queue->schedule(owner, target, version, cause, delay_ticks);
 }
@@ -241,7 +361,7 @@ std::optional<TimerCheckpoint> RuntimeTimers::capture(const Standalone &session)
 	if (!world || !timers || world->tick != timers->tick) {
 		return std::nullopt;
 	}
-	return TimerCheckpoint(std::move(*world), std::move(*timers));
+	return TimerCheckpoint(std::move(*world), std::move(*timers), state->changes);
 }
 
 std::optional<TimerCheckpoint> RuntimeTimers::capture(const RestoredRuntime &runtime) const {
@@ -254,7 +374,7 @@ std::optional<TimerCheckpoint> RuntimeTimers::capture(const RestoredRuntime &run
 	if (!world || !timers || world->tick != timers->tick) {
 		return std::nullopt;
 	}
-	return TimerCheckpoint(std::move(*world), std::move(*timers));
+	return TimerCheckpoint(std::move(*world), std::move(*timers), state->changes);
 }
 
 } // namespace egp

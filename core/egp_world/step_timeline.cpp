@@ -15,27 +15,6 @@ bool reachable(Count now, Count duration, Count delay) {
 	return duration && delay && 1 + (delay - 1) / duration <= (maximum - now) / duration;
 }
 
-bool valid_history(const TimelineSnapshot &saved) {
-	Count tick = 0;
-	Count elapsed = 0;
-	Count duration = saved.changes.empty() ? saved.timers.duration : saved.changes.front().before;
-	for (const StepChange &change : saved.changes) {
-		if (!duration || duration != change.before || !change.after || change.after == duration ||
-				change.tick < tick || change.tick - tick > (maximum - elapsed) / duration) {
-			return false;
-		}
-		elapsed += (change.tick - tick) * duration;
-		if (change.simulated != elapsed) {
-			return false;
-		}
-		tick = change.tick;
-		duration = change.after;
-	}
-	return duration && duration == saved.timers.duration && saved.timers.tick >= tick &&
-			saved.timers.tick - tick <= (maximum - elapsed) / duration &&
-			elapsed + (saved.timers.tick - tick) * duration == saved.simulated;
-}
-
 } // namespace
 
 StepTimeline::StepTimeline(const World &source, Count duration, Count max_ticks_per_batch) :
@@ -66,9 +45,12 @@ bool StepTimeline::advance(Count elapsed) {
 		return false;
 	}
 	if (!step->paused()) {
-		// Prior admissions already bounded outstanding and fractional time.
-		const Count room = maximum - simulated() - step->outstanding() * step->duration() - step->remainder();
-		if (elapsed > room) {
+		// Reserve outstanding ticks first. A fraction must still be able to
+		// reach the last complete barrier at the current duration.
+		const Count duration = step->duration();
+		const Count room = maximum - simulated() - step->outstanding() * duration;
+		const Count whole_room = room - room % duration;
+		if (step->remainder() > whole_room || elapsed > whole_room - step->remainder()) {
 			return false;
 		}
 	}
@@ -106,11 +88,14 @@ bool StepTimeline::change_step(Count duration) {
 	if (!duration || !drained() || duration == step->duration()) {
 		return false;
 	}
+	const Count now = simulated();
+	if (duration > maximum - now) {
+		return false;
+	}
 	auto saved = timers->capture();
 	if (!saved) {
 		return false;
 	}
-	const Count now = simulated();
 	for (const auto &item : saved->pending) {
 		if (!reachable(now, duration, item.remaining)) {
 			return false;
@@ -147,7 +132,7 @@ std::optional<TimelineSnapshot> StepTimeline::capture() const {
 
 std::unique_ptr<StepTimeline> StepTimeline::restore(const World &source, Count max_ticks_per_batch,
 		const TimelineSnapshot &saved) {
-	if (!valid_history(saved)) {
+	if (step_history_time(saved.timers, saved.changes) != saved.simulated) {
 		return nullptr;
 	}
 	for (const auto &item : saved.timers.pending) {

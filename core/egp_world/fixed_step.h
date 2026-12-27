@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 namespace egp {
 
@@ -42,7 +43,10 @@ public:
 	bool complete_tick(Count tick);
 
 private:
-	const Count step;
+	friend class RuntimeTimers;
+	// Only rate-changing sessions cap cumulative elapsed admissions.
+	std::optional<Count> elapsed_room;
+	Count step;
 	const Count limit;
 	Count scheduled_count = 0;
 	Count begun_count = 0;

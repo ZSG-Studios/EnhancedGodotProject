@@ -37,7 +37,21 @@ bool FixedStep::advance(Count elapsed) {
 		return false;
 	}
 
-	partial = carry ? fraction - until_next : partial + fraction;
+	const Count next_partial = carry ? fraction - until_next : partial + fraction;
+	// Charge elapsed once, including debt and fractions. Draining a
+	// previously admitted tick with advance(0) consumes no further room.
+	if (elapsed_room) {
+		if (elapsed > *elapsed_room) {
+			return false;
+		}
+		const Count remaining = *elapsed_room - elapsed;
+		// A partial interval must still be able to reach a clean barrier.
+		if (next_partial && remaining < step - next_partial) {
+			return false;
+		}
+		*elapsed_room = remaining;
+	}
+	partial = next_partial;
 	scheduled_count += whole + (carry ? 1 : 0);
 	budget = limit;
 	return true;

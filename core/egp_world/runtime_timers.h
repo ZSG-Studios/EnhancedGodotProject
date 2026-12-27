@@ -1,6 +1,7 @@
 #pragma once
 
 #include "runtime_restore.h"
+#include "step_timeline.h"
 #include "timers.h"
 
 #include <cstddef>
@@ -29,11 +30,12 @@ class TimerCheckpoint {
 	struct Image {
 		WorldCheckpoint world;
 		TimerSnapshot timers;
+		std::vector<StepChange> changes;
 	};
 	std::shared_ptr<const Image> image;
 
-	TimerCheckpoint(WorldCheckpoint world, TimerSnapshot timers) :
-			image(std::make_shared<const Image>(Image{ std::move(world), std::move(timers) })) {}
+	TimerCheckpoint(WorldCheckpoint world, TimerSnapshot timers, const std::vector<StepChange> &changes) :
+			image(std::make_shared<const Image>(Image{ std::move(world), std::move(timers), changes })) {}
 
 public:
 	TimerCheckpoint(const TimerCheckpoint &) = default;
@@ -60,6 +62,20 @@ public:
 			const TimerCheckpoint &saved, std::unique_ptr<FixedStep> &clock, std::size_t workers,
 			std::vector<TickSystem> systems, std::size_t capacity, std::optional<TagPolicy> policy = std::nullopt);
 
+	// Count inherited and new rate changes separately from event capacity.
+	// Zero keeps the original duration. A full history still permits delivery.
+	[[nodiscard]] static std::optional<RuntimeTimers> attach_bounded_with_history(Standalone &session,
+			std::size_t capacity, std::size_t max_changes);
+	[[nodiscard]] static std::optional<TimedReceiver> restore_bounded_with_history(TypeRegistry &registry,
+			const TimerCheckpoint &saved, std::unique_ptr<FixedStep> &clock, std::size_t workers,
+			std::vector<TickSystem> systems, std::size_t capacity, std::size_t max_changes,
+			std::optional<TagPolicy> policy = std::nullopt);
+
+	// Between advances only, with drained output and rate-independent systems.
+	// The next tick uses the new duration. Existing deadlines keep their units.
+	[[nodiscard]] bool change_step(Standalone &session, FixedStep::Count next) const;
+	[[nodiscard]] bool change_step(RestoredRuntime &runtime, FixedStep::Count next) const;
+
 	[[nodiscard]] TimerId schedule(StableId owner, StableId target, std::uint32_t version,
 			std::uint32_t cause, FixedStep::Count delay_ticks) const;
 	[[nodiscard]] bool cancel(TimerId id) const;
@@ -75,11 +91,14 @@ private:
 	struct Batch;
 	class Completion;
 
+	bool change_step_impl(const RuntimeCompletion *slot, const World *world, FixedStep &clock, FixedStep::Count next) const;
 	static bool valid_capacity(std::size_t capacity);
-	static std::optional<RuntimeTimers> attach_impl(Standalone &session, std::optional<std::size_t> capacity);
+	static std::optional<RuntimeTimers> attach_impl(Standalone &session, std::optional<std::size_t> capacity,
+			std::optional<std::size_t> max_changes = std::nullopt);
 	static std::optional<TimedReceiver> restore_impl(TypeRegistry &registry, const TimerCheckpoint &saved,
 			std::unique_ptr<FixedStep> &clock, std::size_t workers, std::vector<TickSystem> systems,
-			std::optional<TagPolicy> policy, std::optional<std::size_t> capacity);
+			std::optional<TagPolicy> policy, std::optional<std::size_t> capacity,
+			std::optional<std::size_t> max_changes = std::nullopt);
 
 	explicit RuntimeTimers(const Completion &owner);
 	std::weak_ptr<State> view;

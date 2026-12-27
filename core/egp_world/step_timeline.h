@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -18,6 +19,33 @@ struct StepChange {
 
 	bool operator==(const StepChange &) const = default;
 };
+
+// Replay boundaries in insertion order, including several changes at one tick.
+// Shared by the standalone timeline and the paired runtime checkpoint.
+inline std::optional<FixedStep::Count> step_history_time(const TimerSnapshot &timers, const std::vector<StepChange> &changes) {
+	using Count = FixedStep::Count;
+	constexpr Count maximum = (std::numeric_limits<Count>::max)();
+	Count tick = 0;
+	Count elapsed = 0;
+	Count duration = changes.empty() ? timers.duration : changes.front().before;
+	for (const StepChange &change : changes) {
+		if (!duration || duration != change.before || !change.after || change.after == duration ||
+				change.tick < tick || change.tick - tick > (maximum - elapsed) / duration) {
+			return std::nullopt;
+		}
+		elapsed += (change.tick - tick) * duration;
+		if (change.simulated != elapsed) {
+			return std::nullopt;
+		}
+		tick = change.tick;
+		duration = change.after;
+	}
+	if (!duration || duration != timers.duration || timers.tick < tick ||
+			timers.tick - tick > (maximum - elapsed) / duration) {
+		return std::nullopt;
+	}
+	return elapsed + (timers.tick - tick) * duration;
+}
 
 struct TimelineSnapshot {
 	TimerSnapshot timers;
