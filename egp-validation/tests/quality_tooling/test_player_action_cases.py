@@ -157,14 +157,19 @@ class PlayerActionCaseTests(unittest.TestCase):
             ("== Result::Stale;", "== Result::Rejected;"),
         )
 
-    def test_all_four_cases_are_exception_isolated_and_mandatory(self):
+    def test_all_five_cases_are_exception_isolated_and_mandatory(self):
         cases = (
             ("handoff", "cases::handoff"),
             ("retired", "cases::retired_target"),
             ("lifetime", "::run_player_action_lifetime_cases"),
             ("schedule", "::run_player_action_schedule_cases"),
+            ("replacement", "::run_player_action_replacement_cases"),
         )
-        headers = ('#include "player_action_lifetime_cases.h"', '#include "player_action_schedule_cases.h"')
+        headers = (
+            '#include "player_action_lifetime_cases.h"',
+            '#include "player_action_schedule_cases.h"',
+            '#include "player_action_replacement_cases.h"',
+        )
         names = [name for name, _ in cases]
         result = f"return {' && '.join(names)};"
         calls = [f"const bool {name} = run({function});" for name, function in cases]
@@ -173,6 +178,7 @@ class PlayerActionCaseTests(unittest.TestCase):
         def verify(source):
             for header in headers:
                 self.assertEqual(source.count(compact(header)), 1)
+            require_order(source, *headers)
             self.assertEqual(body(source, "bool run_player_action_cases()"), compact(
                 "namespace cases = egp::native_world_test::player_action_cases; "
                 f"const auto run = [](bool (*check)()) {{ try {{ return check(); }} {catcher} }}; "
@@ -183,11 +189,15 @@ class PlayerActionCaseTests(unittest.TestCase):
         mutations.extend((
             (catcher, "catch (...) { return true; }"),
             (catcher, "catch (...) { throw; }"),
-            (calls[-2], "const bool lifetime = run(::run_player_action_schedule_cases);"),
+            (calls[2], "const bool lifetime = run(::run_player_action_schedule_cases);"),
+            (headers[-1], f"{headers[-1]}\n{headers[-1]}"),
+            (" ".join(calls[-2:]), " ".join(reversed(calls[-2:]))),
         ))
         for index, ((name, function), call) in enumerate(zip(cases, calls, strict=True)):
             mutations.extend((
                 (call, f"const bool {name} = true;"),
+                (call, ""),
+                (call, f"{call} {call}"),
                 (call, f"const bool {name} = {function}();"),
                 (result, f"return {' && '.join(other for other in names if other != name)};"),
             ))

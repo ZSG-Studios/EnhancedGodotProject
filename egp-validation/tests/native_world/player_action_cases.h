@@ -2,6 +2,7 @@
 
 #include "player_action_lifetime_cases.h"
 #include "player_action_schedule_cases.h"
+#include "player_action_replacement_cases.h"
 #include "player_travel_cases.h"
 #include "core/egp_world/player_action.h"
 
@@ -198,5 +199,6 @@ inline bool run_player_action_cases() {
 	const bool retired = run(cases::retired_target);
 	const bool lifetime = run(::run_player_action_lifetime_cases);
 	const bool schedule = run(::run_player_action_schedule_cases);
-	return handoff && retired && lifetime && schedule;
+	const bool replacement = run(::run_player_action_replacement_cases);
+	return handoff && retired && lifetime && schedule && replacement;
 }

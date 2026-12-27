@@ -591,7 +591,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             "replacement_sibling_cases", "persistent_transfer_fixture", "persistent_transfer_cases",
             "persistent_link_cases", "transfer_abandon_cases", "player_travel_cases", "transition_owner_cases",
             "player_binding_cases", "player_return_cases", "player_chain_cases", "player_action_cases",
-            "player_action_lifetime_cases", "player_action_schedule_cases",
+            "player_action_lifetime_cases", "player_action_schedule_cases", "player_action_replacement_cases",
             "authoring_epoch_cases", "prefab_inspector_cases",
             "prefab_definition_cases", "scene_role_record_cases", "authoring_image_cases",
             "authoring_snapshot_cases", "document_migration_cases",
@@ -1530,21 +1530,24 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assert_references_nested_transfer_results(fixture.replace(returned, "return true;", 1))
 
     def assert_references_player_action_results(self, fixture):
-        for name in ("lifetime", "schedule"):
+        for name in ("lifetime", "schedule", "replacement"):
             header = f"player_action_{name}_cases.h"
             self.assertEqual(fixture.count(f'#include "{header}"'), 1)
             self.assertEqual(fixture.count(f"::run_player_action_{name}_cases"), 1)
         self.assertRegex(
             fixture,
+            r"const bool handoff = run\(cases::handoff\);\s*"
+            r"const bool retired = run\(cases::retired_target\);\s*"
             r"const bool lifetime = run\(::run_player_action_lifetime_cases\);\s*"
             r"const bool schedule = run\(::run_player_action_schedule_cases\);\s*"
-            r"return handoff && retired && lifetime && schedule;",
+            r"const bool replacement = run\(::run_player_action_replacement_cases\);\s*"
+            r"return handoff && retired && lifetime && schedule && replacement;",
         )
 
-    def test_references_requires_nested_player_action_lifetime_and_schedule(self):
+    def test_references_requires_all_nested_player_action_results(self):
         fixture = self.read(f"{self.FIXTURES}player_action_cases.h")
         self.assert_references_player_action_results(fixture)
-        for name in ("lifetime", "schedule"):
+        for name in ("lifetime", "schedule", "replacement"):
             suite = f"player_action_{name}"
             header = self.read(f"{self.FIXTURES}{suite}_cases.h")
             self.assertEqual(re.findall(r"(?m)^inline bool (run_[a-z_]+_cases)\(\)\s*\{", header),
@@ -1557,6 +1560,28 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 self.assertEqual(fixture.count(old), 1)
                 with self.subTest(removed=old), self.assertRaises(AssertionError):
                     self.assert_references_player_action_results(fixture.replace(old, replacement, 1))
+
+    def test_references_rejects_wrong_replacement_order_or_dispatch(self):
+        fixture = self.read(f"{self.FIXTURES}player_action_cases.h")
+        schedule = "const bool schedule = run(::run_player_action_schedule_cases);"
+        replacement = "const bool replacement = run(::run_player_action_replacement_cases);"
+        self.assertEqual(fixture.count(schedule), 1)
+        self.assertEqual(fixture.count(replacement), 1)
+        swapped = fixture.replace(schedule, "SCHEDULE_CALL", 1).replace(replacement, schedule, 1)
+        for defect, changed in (
+            ("reordered", swapped.replace("SCHEDULE_CALL", replacement, 1)),
+            ("wrong wrapper", fixture.replace(replacement, replacement.replace("_replacement_cases", "_schedule_cases"), 1)),
+        ):
+            with self.subTest(defect=defect), self.assertRaises(AssertionError):
+                self.assert_references_player_action_results(changed)
+
+        source = self.read(f"{self.FIXTURES}player_action_replacement_cases.h")
+        wrapper = re.search(r"(?ms)^inline bool run_player_action_replacement_cases\(\)\s*\{(.*?)^\}", source)
+        self.assertIsNotNone(wrapper)
+        exercise = "egp::native_world_test::player_action_replacement_cases::exercise"
+        self.assertEqual(" ".join(wrapper[1].split()),
+                         f"const bool preserved = {exercise}(false); const bool replaced = {exercise}(true); "
+                         "return preserved && replaced;")
 
     def test_tags_and_prefab_reject_unrelated_target_inputs(self):
         for suffix, unrelated in (("tags", "observers"), ("prefab", "authoring_storage")):

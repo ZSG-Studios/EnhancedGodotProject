@@ -220,6 +220,7 @@ EXTRA_HEADERS = {
         FIXTURES / "player_binding_cases.h", FIXTURES / "player_return_cases.h",
         FIXTURES / "player_chain_cases.h", FIXTURES / "player_action_cases.h",
         FIXTURES / "player_action_lifetime_cases.h", FIXTURES / "player_action_schedule_cases.h",
+        FIXTURES / "player_action_replacement_cases.h",
         FIXTURES / "authoring_epoch_cases.h",
         FIXTURES / "prefab_inspector_cases.h", FIXTURES / "prefab_definition_cases.h",
         FIXTURES / "scene_role_record_cases.h", FIXTURES / "authoring_image_cases.h",
@@ -664,14 +665,30 @@ class NativeWorldGraphTests(unittest.TestCase):
 
     def test_references_requires_nested_player_action_results(self):
         action = cpp(FIXTURES / "player_action_cases.h")
-        includes = re.findall(CPP_INCLUDE, action, re.M)
-        wrapper = self.function(action, "run_player_action_cases")
-        nested = ("lifetime", "schedule")
-        self.assertEqual(re.findall(r"::run_player_action_(\w+)_cases\b", wrapper), list(nested))
-        for name in nested:
-            self.assertEqual(includes.count(f"player_action_{name}_cases.h"), 1)
-            self.assertRegex(wrapper, rf"\bconst bool {name} = run\(::run_player_action_{name}_cases\);")
-        self.assertRegex(wrapper, r"\breturn handoff && retired && lifetime && schedule;\s*$")
+
+        def assert_wrapper(source):
+            includes = re.findall(CPP_INCLUDE, source, re.M)
+            wrapper = self.function(source, "run_player_action_cases")
+            nested = ("lifetime", "schedule", "replacement")
+            nested_headers = [f"player_action_{name}_cases.h" for name in nested]
+            self.assertEqual([name for name in includes if name in nested_headers], nested_headers)
+            expected_calls = [("handoff", "cases::handoff"), ("retired", "cases::retired_target")]
+            expected_calls.extend((name, f"::run_player_action_{name}_cases") for name in nested)
+            self.assertEqual(re.findall(r"\bconst bool (\w+) = run\(([\w:]+)\);", wrapper), expected_calls)
+            expected = " ".join(f"const bool {name} = run({call});" for name, call in expected_calls)
+            expected += " return handoff && retired && lifetime && schedule && replacement;"
+            self.assertTrue(" ".join(wrapper.split()).endswith(expected))
+
+        assert_wrapper(action)
+        for missing in (
+            '#include "player_action_replacement_cases.h"',
+            "const bool replacement = run(::run_player_action_replacement_cases);",
+            " && replacement",
+        ):
+            with self.subTest(missing=missing):
+                self.assertEqual(action.count(missing), 1)
+                with self.assertRaises(AssertionError):
+                    assert_wrapper(action.replace(missing, "", 1))
 
     def test_runtime_rejects_checkpoint_source_reordering(self):
         row = next(row for row in ACTIVE if row[0] == "runtime")
@@ -767,6 +784,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("references", "player_action_cases.h"),
             ("references", "player_action_lifetime_cases.h"),
             ("references", "player_action_schedule_cases.h"),
+            ("references", "player_action_replacement_cases.h"),
             ("discard", "scene_role_migration_cases.h"),
             ("record", "scene_role_observation.h"),
         )

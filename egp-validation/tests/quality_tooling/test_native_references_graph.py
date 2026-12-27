@@ -31,7 +31,9 @@ ACTION_UNIT = world_graph.WORLD / "player_action.cpp"
 TRANSFER_HELPER = world_graph.FIXTURES / "persistent_transfer_fixture.h"
 LINK_HELPER_HEADER = "persistent_link_cases.h"
 ABANDON_HELPER_HEADER = "transfer_abandon_cases.h"
-ACTION_HELPER_HEADERS = ("player_action_lifetime_cases.h", "player_action_schedule_cases.h")
+ACTION_HELPER_HEADERS = (
+    "player_action_lifetime_cases.h", "player_action_schedule_cases.h", "player_action_replacement_cases.h",
+)
 TRAILING_HEADERS = (
     EPOCH_HEADER, "prefab_inspector_cases.h", "prefab_definition_cases.h",
     "scene_role_record_cases.h", "authoring_image_cases.h", "authoring_snapshot_cases.h",
@@ -119,9 +121,9 @@ class NativeReferencesGraphTests(unittest.TestCase):
         archive = [world_graph.WORLD / name for name in ARCHIVE_UNITS]
         self.assertEqual(self.graph.entries(base, "add_files", archive), archive)
         self.assertTrue(set(sources).isdisjoint(archive))
-        self.assertEqual((len(sources), len(archive), len(declared)), (23, 2, 61))
+        self.assertEqual((len(sources), len(archive), len(declared)), (23, 2, 62))
         reachable = self.graph.headers(sources + archive)
-        self.assertEqual(len(reachable), 63)
+        self.assertEqual(len(reachable), 64)
         self.assertEqual(
             reachable,
             set(headers) | {unit.with_suffix(".h") for unit in archive},

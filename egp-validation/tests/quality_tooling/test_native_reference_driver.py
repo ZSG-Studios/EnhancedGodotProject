@@ -85,8 +85,9 @@ class NativeReferenceDriverTests(unittest.TestCase):
             )
         elif suite == "player_action":
             includes = re.findall(graph.CPP_INCLUDE, source, re.M)
-            for header in ("player_action_lifetime_cases.h", "player_action_schedule_cases.h"):
-                self.assertEqual(includes.count(header), 1)
+            helpers = ["player_action_lifetime_cases.h", "player_action_schedule_cases.h",
+                       "player_action_replacement_cases.h"]
+            self.assertEqual([header for header in includes if header in helpers], helpers)
             self.assert_body(source, wrapper, f"""
                 namespace cases = {namespace};
                 const auto run = [](bool (*check)()) {{
@@ -100,7 +101,8 @@ class NativeReferenceDriverTests(unittest.TestCase):
                 const bool retired = run(cases::retired_target);
                 const bool lifetime = run(::run_player_action_lifetime_cases);
                 const bool schedule = run(::run_player_action_schedule_cases);
-                return handoff && retired && lifetime && schedule;
+                const bool replacement = run(::run_player_action_replacement_cases);
+                return handoff && retired && lifetime && schedule && replacement;
             """)
         else:
             body = graph.NativeWorldGraphTests().function(source, wrapper)
@@ -223,11 +225,14 @@ class NativeReferenceDriverTests(unittest.TestCase):
                     with self.assertRaises(AssertionError):
                         self.assert_driver(changed)
 
-    def test_player_action_wrapper_evaluates_and_requires_all_four_cases(self):
+    def test_player_action_wrapper_evaluates_and_requires_all_five_cases(self):
         source = graph.cpp(graph.FIXTURES / "player_action_cases.h")
         self.assert_case_header("player_action", source)
-        outcome = "return handoff && retired && lifetime && schedule;"
-        operands = ("handoff", "retired", "lifetime", "schedule")
+        outcome = "return handoff && retired && lifetime && schedule && replacement;"
+        operands = ("handoff", "retired", "lifetime", "schedule", "replacement")
+        schedule = "const bool schedule = run(::run_player_action_schedule_cases);"
+        replacement = "const bool replacement = run(::run_player_action_replacement_cases);"
+        header = '#include "player_action_replacement_cases.h"'
         mutations = [
             (outcome, "return " + " && ".join(name for name in operands if name != omitted) + ";")
             for omitted in operands
@@ -236,10 +241,16 @@ class NativeReferenceDriverTests(unittest.TestCase):
             ("const bool retired = run(cases::retired_target);",
              "const bool retired = handoff && run(cases::retired_target);"),
             ("const bool lifetime = run(::run_player_action_lifetime_cases);", ""),
-            ("const bool schedule = run(::run_player_action_schedule_cases);", ""),
+            (schedule, ""),
+            (replacement, ""),
+            (replacement, f"{replacement}\n\t{replacement}"),
+            (replacement, replacement.replace("= run", "= schedule && run", 1)),
+            (f"{schedule}\n\t{replacement}", f"{replacement}\n\t{schedule}"),
             ("catch (...) {\n\t\t\treturn false;", "catch (...) {\n\t\t\treturn true;"),
             ('#include "player_action_lifetime_cases.h"', ""),
             ('#include "player_action_schedule_cases.h"', ""),
+            (header, ""),
+            (header, f"{header}\n{header}"),
         ))
         for before, after in mutations:
             with self.subTest(altered=before, replacement=after):

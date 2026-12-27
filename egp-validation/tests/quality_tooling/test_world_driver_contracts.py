@@ -1130,7 +1130,7 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     self.assert_body(prefix + signature + " { return true; }", wrapper, expected)
 
-    def test_references_action_requires_lifetime_and_schedule_with_local_failure_isolation(self):
+    def test_references_action_requires_all_five_results_with_local_failure_isolation(self):
         fixture = graph.cpp(graph.FIXTURES / "player_action_cases.h")
         wrapper = "run_player_action_cases"
         expected = """
@@ -1146,27 +1146,35 @@ class WorldDriverContractTests(unittest.TestCase):
             const bool retired = run(cases::retired_target);
             const bool lifetime = run(::run_player_action_lifetime_cases);
             const bool schedule = run(::run_player_action_schedule_cases);
-            return handoff && retired && lifetime && schedule;
+            const bool replacement = run(::run_player_action_replacement_cases);
+            return handoff && retired && lifetime && schedule && replacement;
         """
 
         def require_action(source):
             includes = re.findall(graph.CPP_INCLUDE, source, re.M)
-            for nested in ("lifetime", "schedule"):
-                self.assertEqual(includes.count(f"player_action_{nested}_cases.h"), 1)
+            nested = [f"player_action_{name}_cases.h" for name in ("lifetime", "schedule", "replacement")]
+            self.assertEqual([include for include in includes if include in nested], nested)
             self.assert_body(source, wrapper, expected)
 
         require_action(fixture)
+        replacement_include = '#include "player_action_replacement_cases.h"'
+        replacement_call = "const bool replacement = run(::run_player_action_replacement_cases);"
+        schedule_call = "const bool schedule = run(::run_player_action_schedule_cases);"
+        outcome = "return handoff && retired && lifetime && schedule && replacement;"
         for old, new in (
             ('#include "player_action_lifetime_cases.h"', ""),
             ('#include "player_action_schedule_cases.h"', ""),
+            (replacement_include, ""),
+            (replacement_include, f"{replacement_include}\n{replacement_include}"),
             ("return check();", "return true;"),
             ("} catch (...) {\n\t\t\treturn false;", "} catch (...) {\n\t\t\treturn true;"),
             ("lifetime = run(::run_player_action_lifetime_cases);", "lifetime = retired && run(::run_player_action_lifetime_cases);"),
-            ("schedule = run(::run_player_action_schedule_cases);", "schedule = lifetime && run(::run_player_action_schedule_cases);"),
-            ("return handoff && retired && lifetime && schedule;", "return retired && lifetime && schedule;"),
-            ("return handoff && retired && lifetime && schedule;", "return handoff && lifetime && schedule;"),
-            ("return handoff && retired && lifetime && schedule;", "return handoff && retired && schedule;"),
-            ("return handoff && retired && lifetime && schedule;", "return handoff && retired && lifetime;"),
+            (schedule_call, "const bool schedule = lifetime && run(::run_player_action_schedule_cases);"),
+            (replacement_call, ""),
+            (replacement_call, "const bool replacement = schedule && run(::run_player_action_replacement_cases);"),
+            (f"{schedule_call}\n\t{replacement_call}", f"{replacement_call}\n\t{schedule_call}"),
+            *((outcome, outcome.replace(f" && {name}", "", 1)) for name in ("retired", "lifetime", "schedule", "replacement")),
+            (outcome, outcome.replace("handoff && ", "", 1)),
         ):
             with self.subTest(altered=old, replacement=new):
                 self.assertEqual(fixture.count(old), 1)
@@ -1198,6 +1206,26 @@ class WorldDriverContractTests(unittest.TestCase):
                 self.assertEqual(code.count(original), 1)
                 with self.assertRaisesRegex(AssertionError, "control flow"):
                     self.assert_body(code.replace(original, ignored, 1), f"run_{name}", expected_body)
+
+    def test_references_action_replacement_requires_both_branches(self):
+        fixture = graph.cpp(graph.FIXTURES / "player_action_replacement_cases.h")
+        wrapper = "run_player_action_replacement_cases"
+        expected = """
+            const bool preserved = egp::native_world_test::player_action_replacement_cases::exercise(false);
+            const bool replaced = egp::native_world_test::player_action_replacement_cases::exercise(true);
+            return preserved && replaced;
+        """
+        self.assert_body(fixture, wrapper, expected)
+        for old, new in (
+            ("return preserved && replaced;", "return preserved;"),
+            ("return preserved && replaced;", "return replaced;"),
+            ("const bool replaced = egp::", "const bool replaced = preserved && egp::"),
+            ("::exercise(true);", "::exercise(false);"),
+        ):
+            with self.subTest(altered=old, replacement=new):
+                self.assertEqual(fixture.count(old), 1)
+                with self.assertRaisesRegex(AssertionError, "control flow"):
+                    self.assert_body(fixture.replace(old, new, 1), wrapper, expected)
 
     def test_player_binding_checks_peer_refusal_before_owner_publication(self):
         fixture = graph.cpp(graph.FIXTURES / "player_binding_cases.h")
