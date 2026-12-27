@@ -37,8 +37,7 @@ public:
 	[[nodiscard]] static std::unique_ptr<CharacterReceiver> restore(TypeRegistry &registry,
 			const CharacterCheckpoint &saved, const CharacterSchema &schema, TimerEvent expected, std::size_t workers);
 
-	// A failed drain allocation leaves the acknowledged step awaiting drain.
-	// The next step_one retries only that drain. A held delivery blocks stepping.
+	// Claim once after acknowledgement. A held delivery blocks further steps.
 	[[nodiscard]] bool step_one();
 	[[nodiscard]] bool retry_replace(StableId fresh);
 	[[nodiscard]] std::optional<CharacterCheckpoint> capture() const;
@@ -53,7 +52,7 @@ public:
 private:
 	friend class CharacterTrip;
 	FixedStep *trip_clock(const TypeRegistry &types) const;
-	enum class Phase { Ready, AwaitingDrain, Held, Applied, Failed };
+	enum class Phase { Ready, Held, Applied, Failed };
 
 	CharacterReceiver(TimedReceiver source, documents::LocalPlayerRecord record,
 			const CharacterSchema &schema, TimerDelivery expected);
@@ -68,7 +67,7 @@ private:
 	Handle character;
 	StableId current;
 	Phase phase = Phase::Ready;
-	std::optional<std::vector<TimerDelivery>> output;
+	std::optional<TimerDelivery> output;
 };
 
 } // namespace egp

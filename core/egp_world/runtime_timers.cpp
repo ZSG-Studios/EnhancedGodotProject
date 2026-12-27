@@ -3,6 +3,7 @@
 #include "standalone.h"
 
 #include <limits>
+#include <type_traits>
 
 namespace egp {
 namespace {
@@ -391,6 +392,54 @@ SwitchResult RuntimeTimers::consume_switch_impl(const RuntimeCompletion *slot, c
 		state->unread = 0;
 	}
 	return result;
+}
+
+bool RuntimeTimers::claim_single(const RestoredRuntime &runtime, const TimerDelivery &expected,
+		std::optional<TimerDelivery> &out) const noexcept {
+	if (out || !runtime.running() || runtime.dispatch != RestoredRuntime::DispatchState::Started ||
+			!runtime.timer || !runtime.completion) {
+		return false;
+	}
+	const auto state = view.lock();
+	const auto &clock = runtime.clock();
+	if (!state || state->slot != runtime.completion.get() || state->world != runtime.world() ||
+			state->clock != &clock || !deliveries || state->due != deliveries || state->limit != 1 ||
+			!state->at_barrier() || !clean(clock) || !state->last || state->last > expected.tick) {
+		return false;
+	}
+	const auto &queue = *state->queue;
+	if (&queue.world != state->world || &queue.clock != &clock || !queue.at_boundary() || queue.tick != state->last) {
+		return false;
+	}
+
+	// Silence is valid only while the same live timer is still due on the expected tick.
+	if (state->last < expected.tick) {
+		if (state->unread || !deliveries->empty() || queue.pending_count() != 1) {
+			return false;
+		}
+		const auto &entry = queue.entries.front();
+		const auto remaining = entry.timer.remaining;
+		return queue.live(entry) && entry.timer.event == expected.event && remaining &&
+				1 + (remaining - 1) / clock.duration() == expected.tick - state->last;
+	}
+
+	if (queue.pending_count() || state->unread != 1 || deliveries->size() != 1) {
+		return false;
+	}
+	const auto &batch = deliveries->front();
+	if (batch.tick != state->last || batch.events.size() != 1) {
+		return false;
+	}
+	const TimerDelivery observed{ batch.tick, batch.events.front() };
+	if (observed != expected) {
+		return false;
+	}
+	// Publish the observed value before releasing the sole queue credit.
+	static_assert(std::is_nothrow_copy_constructible_v<TimerDelivery>);
+	out.emplace(observed);
+	deliveries->clear();
+	state->unread = 0;
+	return true;
 }
 
 std::optional<std::vector<TimerDelivery>> RuntimeTimers::take_due() const {

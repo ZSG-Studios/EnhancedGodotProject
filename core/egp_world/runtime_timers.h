@@ -103,6 +103,10 @@ public:
 	[[nodiscard]] std::optional<TimerCheckpoint> capture(const RestoredRuntime &runtime) const;
 
 private:
+	friend class CharacterReceiver;
+	[[nodiscard]] bool claim_single(const RestoredRuntime &runtime, const TimerDelivery &expected,
+			std::optional<TimerDelivery> &out) const noexcept;
+
 	struct State;
 	struct Batch;
 	class Completion;

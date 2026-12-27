@@ -100,35 +100,24 @@ bool CharacterReceiver::barrier() const {
 }
 
 bool CharacterReceiver::step_one() {
-	if ((phase != Phase::Ready && phase != Phase::AwaitingDrain) || !barrier()) {
+	if (phase != Phase::Ready || !barrier()) {
 		return false;
 	}
 	auto &runtime = *receiver.runtime;
-	if (phase == Phase::Ready) {
-		const auto before = tick();
-		if (before >= due.tick || !runtime.advance(runtime.clock().duration()) ||
-				runtime.dispatch != RestoredRuntime::DispatchState::Started || tick() != before + 1 || !barrier()) {
-			phase = Phase::Failed;
-			return false;
-		}
-		phase = Phase::AwaitingDrain;
-	}
-	// take_due constructs the result before releasing the queue credit.
-	// An allocation exception leaves AwaitingDrain intact for a same-tick retry.
-	output = receiver.timers.take_due();
-	const bool expired = tick() == due.tick;
-	if (!output || (expired && (output->size() != 1 || output->front() != due)) ||
-			(!expired && !output->empty())) {
+	const auto before = tick();
+	if (before >= due.tick || !runtime.advance(runtime.clock().duration()) ||
+			runtime.dispatch != RestoredRuntime::DispatchState::Started || tick() != before + 1 || !barrier() ||
+			!receiver.timers.claim_single(runtime, due, output)) {
 		phase = Phase::Failed;
 		return false;
 	}
-	phase = output->empty() ? Phase::Ready : Phase::Held;
+	phase = output ? Phase::Held : Phase::Ready;
 	return true;
 }
 
 bool CharacterReceiver::retry_replace(StableId fresh) {
-	if (phase != Phase::Held || !barrier() || tick() != due.tick || !output || output->size() != 1 ||
-			output->front() != due || current != due.event.target ||
+	if (phase != Phase::Held || !barrier() || tick() != due.tick || !output || *output != due ||
+			current != due.event.target ||
 			receiver.runtime->dispatch != RestoredRuntime::DispatchState::Started) {
 		return false;
 	}
@@ -161,7 +150,7 @@ std::optional<TimerDelivery> CharacterReceiver::held() const {
 	if (phase != Phase::Held) {
 		return std::nullopt;
 	}
-	return output->front();
+	return output;
 }
 
 Handle CharacterReceiver::find(StableId id) const {
