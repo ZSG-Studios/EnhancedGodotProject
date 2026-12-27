@@ -163,3 +163,4 @@ end
 
 -- Explicit compatibility fixture is not a default native-suite dependency.
 includes(path.join(root, "egp-engine/tests/compatibility_test/xmake.lua"))
+includes("utility_terrain.lua")

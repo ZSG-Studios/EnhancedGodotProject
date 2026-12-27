@@ -1,0 +1,191 @@
+#pragma once
+
+#include "core/egp_world/utility_selection.h"
+
+#include <FastNoise/FastNoise.h>
+
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace egp::native_world_test::utility_terrain_cases {
+
+struct Observation {
+	std::string dispatch;
+	std::uint32_t features = 0;
+	float minimum = 0;
+	float maximum = 0;
+	std::size_t compared = 0;
+	std::size_t mismatches = 0;
+};
+
+inline bool finite_sample(float value) {
+	return (std::bit_cast<std::uint32_t>(value) & 0x7f800000u) != 0x7f800000u;
+}
+
+enum class Event { TerrainStart, SamplerStart, Compared, Refused, SamplerStop, TerrainStop };
+
+struct Trial {
+	FastNoise::SmartNode<FastNoise::Simplex> terrain;
+	FastNoise::SmartNode<FastNoise::Simplex> sampler;
+	std::array<Event, 6> trace{};
+	std::size_t count = 0;
+	bool valid = true;
+
+	void record(Event event) {
+		if (count == trace.size()) {
+			valid = false;
+			return;
+		}
+		trace[count++] = event;
+	}
+
+	bool sample(Observation &result) {
+		if (!sampler) {
+			return false;
+		}
+		const auto features = sampler->GetActiveFeatureSet();
+		const char *name = FastSIMD::GetFeatureSetString(features);
+		if (!static_cast<std::uint32_t>(features) || !name || !*name) {
+			return false;
+		}
+		result.features = static_cast<std::uint32_t>(features);
+		result.dispatch = name;
+		constexpr int side = 32;
+		std::array<float, side * side> first{}, second{};
+		// Distinct initial values also expose an unwritten pair of cells.
+		second.fill(1.0f);
+		const auto a = sampler->GenUniformGrid2D(first.data(), 0.0f, 0.0f, side, side, 1.0f, 1.0f, 1337);
+		const auto b = sampler->GenUniformGrid2D(second.data(), 0.0f, 0.0f, side, side, 1.0f, 1.0f, 1337);
+		if (!finite_sample(a.min) || !finite_sample(a.max) || !finite_sample(b.min) || !finite_sample(b.max) ||
+				!(a.min < a.max) || a.min != b.min || a.max != b.max) {
+			return false;
+		}
+		FastNoise::OutputMinMax measured;
+		for (std::size_t i = 0; i < first.size(); ++i) {
+			if (!finite_sample(first[i]) || !finite_sample(second[i]) || first[i] < a.min || first[i] > a.max) {
+				return false;
+			}
+			measured << first[i];
+			++result.compared;
+			if (first[i] != second[i]) {
+				++result.mismatches;
+			}
+		}
+		result.minimum = measured.min;
+		result.maximum = measured.max;
+		if (result.mismatches || measured.min != a.min || measured.max != a.max) {
+			return false;
+		}
+		record(Event::Compared);
+		return true;
+	}
+};
+
+inline bool exercise(bool fail_late, Observation &result) {
+	using Service = Lifecycle::Service;
+	using State = Lifecycle::State;
+	Trial trial;
+	result = {};
+	const UtilitySelection selection{ UtilityPresence::Unresolved, UtilityPresence::Required, UtilityPresence::Unresolved };
+	Service terrain{ "egp_terrain", {}, [&]() {
+		auto node = FastNoise::New<FastNoise::Simplex>();
+		if (!node || !node.unique()) {
+			return false;
+		}
+		node->SetScale(100.0f);
+		trial.terrain = std::move(node);
+		trial.record(Event::TerrainStart);
+		return true;
+	}, [&]() {
+		trial.valid &= !trial.sampler && trial.terrain.unique();
+		trial.terrain.reset();
+		trial.record(Event::TerrainStop);
+	} };
+	Service sampler{ "grid_sampler", { "egp_terrain" }, [&]() {
+		if (!trial.terrain.unique()) {
+			return false;
+		}
+		trial.sampler = trial.terrain;
+		trial.record(Event::SamplerStart);
+		return true;
+	}, [&]() {
+		trial.valid &= trial.sampler && trial.terrain.use_count() == 2;
+		trial.sampler.reset();
+		trial.record(Event::SamplerStop);
+	} };
+
+	// Registration checks use the real callbacks but must acquire nothing.
+	std::vector<Service> services{ sampler };
+	if (check_utilities(selection, services).terrain != UtilityStatus::Missing) {
+		return false;
+	}
+	services.push_back(terrain);
+	services.back().shutdown = {};
+	if (check_utilities(selection, services).terrain != UtilityStatus::Invalid) {
+		return false;
+	}
+	services.back() = terrain;
+	services.push_back(terrain);
+	if (check_utilities(selection, services).terrain != UtilityStatus::Duplicate) {
+		return false;
+	}
+	{
+		Lifecycle duplicate(services);
+		if (duplicate.start() || duplicate.state() != State::Failed) {
+			return false;
+		}
+	}
+	services.pop_back();
+	if (fail_late) {
+		services.push_back({ "comparison", { "grid_sampler" }, [&]() {
+			// This initializer never succeeds. Its temporary reference must die before unwind.
+			auto temporary = trial.sampler;
+			if (temporary.use_count() == 3 && trial.sample(result)) {
+				trial.record(Event::Refused);
+			}
+			return false;
+		}, [&]() { trial.valid = false; } });
+	}
+	const auto checked = check_utilities(selection, services);
+	if (!checked.matches_selected() || checked.terrain != UtilityStatus::Present || trial.count || trial.sample(result)) {
+		return false;
+	}
+	{
+		Lifecycle lifecycle(std::move(services));
+		if (fail_late) {
+			if (lifecycle.start() || lifecycle.state() != State::Failed || trial.count != 6 ||
+					trial.sampler || trial.terrain || trial.sample(result)) {
+				return false;
+			}
+		} else if (!lifecycle.start() || lifecycle.state() != State::Running || !trial.sample(result)) {
+			return false;
+		}
+		lifecycle.stop();
+		lifecycle.stop();
+		if (lifecycle.state() != (fail_late ? State::Failed : State::Stopped) ||
+				trial.sampler || trial.terrain || trial.sample(result) || lifecycle.start()) {
+			return false;
+		}
+	}
+	const std::size_t stop = fail_late ? 4 : 3;
+	return trial.valid && trial.count == stop + 2 && trial.trace[0] == Event::TerrainStart &&
+			trial.trace[1] == Event::SamplerStart && trial.trace[2] == Event::Compared &&
+			(!fail_late || trial.trace[3] == Event::Refused) && trial.trace[stop] == Event::SamplerStop &&
+			trial.trace[stop + 1] == Event::TerrainStop && result.compared == 1024 && !result.mismatches;
+}
+
+} // namespace egp::native_world_test::utility_terrain_cases
+
+inline bool run_utility_terrain_cases() {
+	namespace cases = egp::native_world_test::utility_terrain_cases;
+	cases::Observation normal, rollback;
+	const bool stopped = cases::exercise(false, normal);
+	const bool failed_cleanly = cases::exercise(true, rollback);
+	return stopped && failed_cleanly && normal.dispatch == rollback.dispatch && normal.features == rollback.features &&
+			normal.minimum == rollback.minimum && normal.maximum == rollback.maximum;
+}
