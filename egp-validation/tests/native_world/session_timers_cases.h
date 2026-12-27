@@ -14,6 +14,9 @@
 #include "session_timer_switch_rejection_cases.h"
 #include "session_timer_switch_rate_cases.h"
 #include "session_timer_switch_terminal_cases.h"
+#include "character_receiver_cases.h"
+#include "character_receiver_rejection_cases.h"
+#include "character_receiver_cycle_cases.h"
 
 #include <exception>
 
@@ -44,8 +47,13 @@ inline bool run_session_timers_cases() {
 	const bool switch_rejection = invoke(::run_session_timer_switch_rejection_cases);
 	const bool switch_rate = invoke(::run_session_timer_switch_rate_cases);
 	const bool switch_terminal = invoke(::run_session_timer_switch_terminal_cases);
+	const bool character_receiver = invoke(::run_character_receiver_cases);
+	const bool character_rejection = invoke(::run_character_receiver_rejection_cases);
+	const bool character_cycle = invoke(::run_character_receiver_cycle_cases);
 	if (first) {
 		std::rethrow_exception(first);
 	}
-	return normal && rejection && lifetime && limit && rate && live_rate && tick_input && rate_limits && terminal && history_limit && switch_normal && switch_rejection && switch_rate && switch_terminal;
+	return normal && rejection && lifetime && limit && rate && live_rate && tick_input && rate_limits && terminal && history_limit &&
+			switch_normal && switch_rejection && switch_rate && switch_terminal &&
+			character_receiver && character_rejection && character_cycle;
 }

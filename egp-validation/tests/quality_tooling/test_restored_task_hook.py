@@ -1,6 +1,7 @@
 """Portable source checks for the private restored-runtime participants."""
 
 from pathlib import Path
+import re
 import unittest
 
 from test_forward_shadow_writes import body, compact, require_order
@@ -32,13 +33,17 @@ class RestoredTaskHookTests(unittest.TestCase):
             self.assertTrue(public.startswith("public:"))
             self.assertEqual(public.count("public:"), 1)
             self.assertNotRegex(public, r"attach_behavior|BehaviorBatch|RestoredSequence|CheckpointScene|Scheduler|"
-                                r"RuntimeCompletion|RuntimeTimers|create_impl|completion")
+                                r"RuntimeCompletion|RuntimeTimers|CharacterReceiver|create_impl|completion|(?<!\w)friend")
             self.assertNotRegex(private, r"public:|protected:")
-            self.assertEqual(private.count("friendclass"), 2)
+            self.assertEqual(
+                re.findall(r"(?<!\w)friend[^;{]*(?:;|\{)", private),
+                ["friendclassRestoredSequence;", "friendclassRuntimeTimers;", "friendclassCharacterReceiver;"],
+            )
             require_order(
                 private,
                 "friend class RestoredSequence;",
                 "friend class RuntimeTimers;",
+                "friend class CharacterReceiver;",
                 """[[nodiscard]] static std::unique_ptr<RestoredRuntime> create_impl(TypeRegistry &registry,
                     const WorldCheckpoint &saved, std::unique_ptr<FixedStep> &clock, std::size_t workers,
                     std::vector<TickSystem> systems, std::optional<TagPolicy> policy,
@@ -62,6 +67,18 @@ class RestoredTaskHookTests(unittest.TestCase):
             ("private:", "public:"),
             ("friend class RestoredSequence;", "friend class Standalone;"),
             ("friend class RuntimeTimers;", "friend class Standalone;"),
+            ("friend class CharacterReceiver;", ""),
+            ("friend class CharacterReceiver;", "friend class Standalone;"),
+            ("friend class CharacterReceiver;", "friend class CharacterReceiver; friend struct Standalone;"),
+            ("friend class CharacterReceiver;", "friend class CharacterReceiver; friend void escape(RestoredRuntime &);"),
+            ("private: friend class RestoredSequence; friend class RuntimeTimers; friend class CharacterReceiver;",
+             "friend class CharacterReceiver; private: friend class RestoredSequence; friend class RuntimeTimers;"),
+            ("friend class RuntimeTimers; friend class CharacterReceiver;",
+             "friend class CharacterReceiver; friend class RuntimeTimers;"),
+            ("std::unique_ptr<RuntimeCompletion> participant);",
+             "std::unique_ptr<RuntimeCompletion> participant); friend class CharacterReceiver;"),
+            ("[[nodiscard]] bool advance(FixedStep::Count elapsed);",
+             "[[nodiscard]] bool advance(FixedStep::Count elapsed); CharacterReceiver *receiver();"),
             ("std::unique_ptr<RuntimeCompletion> participant);", "RuntimeCompletion &participant);"),
             ("[[nodiscard]] bool advance(FixedStep::Count elapsed);",
              "[[nodiscard]] bool advance(FixedStep::Count elapsed); RuntimeCompletion *completion_slot();"),

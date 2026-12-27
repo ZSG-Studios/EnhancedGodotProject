@@ -40,6 +40,8 @@ target("egp-world-session")
         path.join(world, "runtime_restore.cpp"),
         path.join(world, "timers.cpp"),
         path.join(world, "runtime_timers.cpp"),
+        path.join(world, "structural_batch.cpp"),
+        path.join(world, "character_receiver.cpp"),
         path.join(root, "egp-validation/tests/native_world/session.cpp"))
     add_headerfiles(
         path.join(world, "world.h"),
@@ -79,6 +81,17 @@ target("egp-world-session")
         path.join(world, "timers.h"),
         path.join(world, "runtime_timers.h"),
         path.join(world, "step_timeline.h"),
+        path.join(world, "structural_batch.h"),
+        path.join(world, "cell_lifecycle.h"),
+        path.join(world, "cell_link_values.h"),
+        path.join(world, "cell_resume.h"),
+        path.join(world, "level_transition.h"),
+        path.join(world, "authoring_reference.h"),
+        path.join(world, "authoring_availability.h"),
+        path.join(world, "authoring_publication.h"),
+        path.join(world, "persistent_transfer.h"),
+        path.join(world, "player_travel.h"),
+        path.join(world, "character_receiver.h"),
         path.join(root, "egp-validation/tests/native_world/authoring_image_cases.h"),
         path.join(root, "egp-validation/tests/native_world/authoring_snapshot_cases.h"),
         path.join(root, "egp-validation/tests/native_world/cooked_scene_cases.h"),
@@ -111,7 +124,10 @@ target("egp-world-session")
         path.join(root, "egp-validation/tests/native_world/session_timer_switch_cases.h"),
         path.join(root, "egp-validation/tests/native_world/session_timer_switch_rejection_cases.h"),
         path.join(root, "egp-validation/tests/native_world/session_timer_switch_rate_cases.h"),
-        path.join(root, "egp-validation/tests/native_world/session_timer_switch_terminal_cases.h"))
+        path.join(root, "egp-validation/tests/native_world/session_timer_switch_terminal_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/character_receiver_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/character_receiver_rejection_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/character_receiver_cycle_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

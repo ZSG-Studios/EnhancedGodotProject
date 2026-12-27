@@ -31,7 +31,14 @@ RUNTIME = RUNTIME_START + RUNTIME_END
 CHANGE_STREAM = "fixed_step query change_set change_stream state_delta checkpoint component_snapshot component_store type_registry"
 
 SESSION_TIMER_UNITS = ("runtime_restore", "timers", "runtime_timers")
-SESSION_TIMER_HEADERS = (*[WORLD / f"{unit}.h" for unit in SESSION_TIMER_UNITS], WORLD / "step_timeline.h")
+SESSION_RECEIVER_UNITS = ("structural_batch", "character_receiver")
+SESSION_TIMER_HEADERS = (
+    *[WORLD / f"{unit}.h" for unit in SESSION_TIMER_UNITS], WORLD / "step_timeline.h",
+    WORLD / "structural_batch.h", WORLD / "cell_lifecycle.h", WORLD / "cell_link_values.h",
+    WORLD / "cell_resume.h", WORLD / "level_transition.h", WORLD / "authoring_reference.h",
+    WORLD / "authoring_availability.h", WORLD / "authoring_publication.h",
+    WORLD / "persistent_transfer.h", WORLD / "player_travel.h", WORLD / "character_receiver.h",
+)
 SESSION_TIMER_FIXTURES = (
     FIXTURES / "session_timers_cases.h", FIXTURES / "session_timer_cases.h",
     FIXTURES / "session_timer_rejection_cases.h", FIXTURES / "session_timer_lifetime_cases.h",
@@ -40,7 +47,8 @@ SESSION_TIMER_FIXTURES = (
     FIXTURES / "session_timer_rate_limits_cases.h", FIXTURES / "session_timer_terminal_cases.h",
     FIXTURES / "session_timer_history_limit_cases.h", FIXTURES / "session_timer_switch_cases.h",
     FIXTURES / "session_timer_switch_rejection_cases.h", FIXTURES / "session_timer_switch_rate_cases.h",
-    FIXTURES / "session_timer_switch_terminal_cases.h",
+    FIXTURES / "session_timer_switch_terminal_cases.h", FIXTURES / "character_receiver_cases.h",
+    FIXTURES / "character_receiver_rejection_cases.h", FIXTURES / "character_receiver_cycle_cases.h",
 )
 
 LINK_GRAPH_HEADERS = {
@@ -80,7 +88,7 @@ ACTIVE = (
     ("runtime", "runtime", RUNTIME_START + " checkpoint" + RUNTIME_END,
      "runtime history component_snapshot presentation live_participant"),
     ("session", "session", RUNTIME + " checkpoint standalone tick_schedule play_session inspector behavior_player "
-     "behavior_sequence behavior_sequence_state standalone_sequence " + " ".join(SESSION_TIMER_UNITS),
+     "behavior_sequence behavior_sequence_state standalone_sequence " + " ".join((*SESSION_TIMER_UNITS, *SESSION_RECEIVER_UNITS)),
      "standalone tick checkpoint frame play standalone_physics cooked_scene cooked_start "
      "cooked_generic prefab_play_cook signal_start behavior_player standalone_player signal_progress "
      "behavior_sequence sequence_resume standalone_sequence session_timers"),
@@ -871,7 +879,8 @@ class NativeWorldGraphTests(unittest.TestCase):
     def test_session_rejects_sequence_provider_and_fixture_drift(self):
         row = next(row for row in ACTIVE if row[0] == "session")
         body = self.targets("session", ["egp-world-session"])["egp-world-session"]
-        for unit in ("behavior_sequence", "behavior_sequence_state", "standalone_sequence", *SESSION_TIMER_UNITS):
+        for unit in ("behavior_sequence", "behavior_sequence_state", "standalone_sequence",
+                     *SESSION_TIMER_UNITS, *SESSION_RECEIVER_UNITS):
             declaration = f'path.join(world, "{unit}.cpp"),'
             self.assertEqual(body.count(declaration), 1)
             for change in ("", f"{declaration}\n        {declaration}"):
@@ -890,7 +899,7 @@ class NativeWorldGraphTests(unittest.TestCase):
     def test_session_rejects_timer_provider_and_header_order_drift(self):
         row = next(row for row in ACTIVE if row[0] == "session")
         body = self.targets("session", ["egp-world-session"])["egp-world-session"]
-        provider_paths = tuple(WORLD / f"{unit}.cpp" for unit in SESSION_TIMER_UNITS)
+        provider_paths = tuple(WORLD / f"{unit}.cpp" for unit in (*SESSION_TIMER_UNITS, *SESSION_RECEIVER_UNITS))
         for paths, order_error in (
             (provider_paths, "incorrect Session source order"),
             (SESSION_TIMER_HEADERS, "incorrect Session fixture header order"),
@@ -916,7 +925,8 @@ class NativeWorldGraphTests(unittest.TestCase):
                 with self.subTest(order=(second, first)), self.assertRaisesRegex(AssertionError, order_error):
                     self.binary(row, moved)
 
-        timer_tail = [f'path.join(root, "{path.as_posix()}")' for path in SESSION_TIMER_FIXTURES[-6:]]
+        terminal = SESSION_TIMER_FIXTURES.index(FIXTURES / "session_timer_terminal_cases.h")
+        timer_tail = [f'path.join(root, "{path.as_posix()}")' for path in SESSION_TIMER_FIXTURES[terminal:]]
         for first, second in zip(timer_tail, timer_tail[1:]):
             pair = rf"({re.escape(first)}),(\s*{re.escape(second)})"
             malformed, count = re.subn(pair, r"\1\2", body)

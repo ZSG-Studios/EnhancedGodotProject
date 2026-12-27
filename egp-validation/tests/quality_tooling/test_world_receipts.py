@@ -487,7 +487,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     # Checkpoint ownership adds two direct units. The World archive stays unchanged.
     TAG_UNITS = ("tag_snapshot", "sparse_tags")
     TAG_CLOSURES = {
-        "session": (30, 30),
+        "session": (32, 32),
         "continuity": (26, 26),
         "transition": (19, 19),
         "mutations": (19, 19),
@@ -631,6 +631,15 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     SESSION_SEQUENCE_UNITS = ("behavior_sequence", "behavior_sequence_state", "standalone_sequence")
     SESSION_TIMER_UNITS = ("runtime_restore", "timers", "runtime_timers")
     SESSION_TIMER_HEADERS = (*(f"{unit}.h" for unit in SESSION_TIMER_UNITS), "step_timeline.h")
+    SESSION_RECEIVER_UNITS = ("structural_batch", "character_receiver")
+    SESSION_RECEIVER_HEADERS = (
+        "structural_batch.h", "cell_lifecycle.h", "cell_link_values.h", "cell_resume.h", "level_transition.h",
+        "authoring_reference.h", "authoring_availability.h", "authoring_publication.h",
+        "persistent_transfer.h", "player_travel.h", "character_receiver.h",
+    )
+    SESSION_RECEIVER_FIXTURES = (
+        "character_receiver_cases.h", "character_receiver_rejection_cases.h", "character_receiver_cycle_cases.h",
+    )
     SESSION_FIXTURE_TAIL = (
         "signal_scene_fixture.h", "signal_start_cases.h", "behavior_player_cases.h",
         "behavior_recovery_cases.h", "standalone_player_cases.h", "standalone_player_failure_cases.h",
@@ -641,6 +650,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         "session_timer_rate_limits_cases.h", "session_timer_terminal_cases.h", "session_timer_history_limit_cases.h",
         "session_timer_switch_cases.h", "session_timer_switch_rejection_cases.h",
         "session_timer_switch_rate_cases.h", "session_timer_switch_terminal_cases.h",
+        *SESSION_RECEIVER_FIXTURES,
     )
     REFERENCES_HEADERS = (
         *(("world", f"{name}.h") for name in (
@@ -693,7 +703,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         "session": (
             tuple(source.removesuffix(".cpp") for source in EXPECTED["egp-world-session"][0]
                   if source != "session.cpp") + ("inspector", "behavior_player")
-            + SESSION_SEQUENCE_UNITS + SESSION_TIMER_UNITS,
+            + SESSION_SEQUENCE_UNITS + SESSION_TIMER_UNITS + SESSION_RECEIVER_UNITS,
             ("standalone", "tick", "checkpoint", "frame", "play", "standalone_physics",
              "cooked_scene", "cooked_start", "cooked_generic", "prefab_play_cook", "signal_start",
              "behavior_player", "standalone_player", "signal_progress", "behavior_sequence",
@@ -975,16 +985,15 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertIsNotNone(re.fullmatch(rf"\s*{entry}(?:\s*,\s*{entry})*\s*", headers[1]),
                                  "Session header entries must be comma-separated")
             declared_headers = re.findall(entry, headers[1])
-            self.assertEqual(len(declared_headers), 70)
+            self.assertEqual(len(declared_headers), 84)
             self.assertEqual(len(set(declared_headers)), len(declared_headers))
             player_position = declared_headers.index(("world", "behavior_player.h"))
             expected_sequence_headers = [("world", f"{unit}.h") for unit in self.SESSION_SEQUENCE_UNITS]
             self.assertEqual(declared_headers[player_position + 1:player_position + 4], expected_sequence_headers)
             timer_position = declared_headers.index(("world", "document_migration.h")) + 1
-            expected_timer_headers = [("world", header) for header in self.SESSION_TIMER_HEADERS]
-            self.assertEqual(declared_headers[timer_position:timer_position + len(expected_timer_headers)],
-                             expected_timer_headers)
-            for _, header in (*expected_sequence_headers, *expected_timer_headers):
+            expected_tail = [("world", header) for header in (*self.SESSION_TIMER_HEADERS, *self.SESSION_RECEIVER_HEADERS)]
+            self.assertEqual(declared_headers[timer_position:timer_position + len(expected_tail)], expected_tail)
+            for _, header in (*expected_sequence_headers, *expected_tail):
                 self.assertTrue((self.ROOT / self.WORLD / header).is_file(), header)
             self.assertEqual(declared_headers[-len(self.SESSION_FIXTURE_TAIL):], [
                 ("root", self.FIXTURES + header) for header in self.SESSION_FIXTURE_TAIL
@@ -1448,9 +1457,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 1,
             ))
 
-    def test_session_rejects_bad_sequence_and_timer_providers(self):
+    def test_session_rejects_bad_sequence_timer_and_receiver_providers(self):
         body = self.graph_target("session")
-        units = (*self.SESSION_SEQUENCE_UNITS, *self.SESSION_TIMER_UNITS)
+        units = (*self.SESSION_SEQUENCE_UNITS, *self.SESSION_TIMER_UNITS, *self.SESSION_RECEIVER_UNITS)
         entries = [f'path.join(world, "{unit}.cpp"),' for unit in units]
         for entry in entries:
             self.assertEqual(body.count(entry), 1)
@@ -1461,7 +1470,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             swapped = body.replace(first, "FIRST_SEQUENCE_SOURCE", 1).replace(second, first, 1)
             with self.subTest(swapped=(first, second)), self.assertRaises(AssertionError):
                 self.assert_sources("session", swapped.replace("FIRST_SEQUENCE_SOURCE", second, 1))
-        for header in (*(f"{unit}.h" for unit in self.SESSION_SEQUENCE_UNITS), *self.SESSION_TIMER_HEADERS):
+        headers = (*(f"{unit}.h" for unit in self.SESSION_SEQUENCE_UNITS),
+                   *self.SESSION_TIMER_HEADERS, *self.SESSION_RECEIVER_HEADERS)
+        for header in headers:
             entry = f'path.join(world, "{header}"),'
             self.assertEqual(body.count(entry), 1)
             with self.subTest(header=header), self.assertRaises(AssertionError):
@@ -1469,18 +1480,23 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def test_session_rejects_bad_timer_header_order_and_missing_separator(self):
         body = self.graph_target("session")
-        timer_tail = tuple(f'path.join(root, "{self.FIXTURES}session_timer_{name}_cases.h")' for name in (
-            "terminal", "history_limit", "switch", "switch_rejection", "switch_rate", "switch_terminal",
+        fixture_names = (
+            "session_timer_terminal_cases.h", "session_timer_history_limit_cases.h", "session_timer_switch_cases.h",
+            "session_timer_switch_rejection_cases.h", "session_timer_switch_rate_cases.h",
+            "session_timer_switch_terminal_cases.h", *self.SESSION_RECEIVER_FIXTURES,
+        )
+        fixture_tail = tuple(f'path.join(root, "{self.FIXTURES}{name}")' for name in fixture_names)
+        provider_tail = tuple(f'path.join(world, "{name}")' for name in (
+            "runtime_timers.h", "step_timeline.h", *self.SESSION_RECEIVER_HEADERS,
         ))
-        runtime = 'path.join(world, "runtime_timers.h")'
-        timeline = 'path.join(world, "step_timeline.h")'
-        for first, second in ((runtime, timeline), *zip(timer_tail[:-1], timer_tail[1:], strict=True)):
+        for first, second in (*zip(provider_tail[:-1], provider_tail[1:], strict=True),
+                              *zip(fixture_tail[:-1], fixture_tail[1:], strict=True)):
             self.assertEqual(body.count(first), 1)
             self.assertEqual(body.count(second), 1)
             reordered = body.replace(first, "FIRST_HEADER", 1).replace(second, first, 1)
             with self.subTest(reordered=(first, second)), self.assertRaises(AssertionError):
                 self.assert_sources("session", reordered.replace("FIRST_HEADER", second, 1))
-        for entry in timer_tail[:-1]:
+        for entry in fixture_tail[:-1]:
             self.assertEqual(body.count(entry + ","), 1)
             with self.subTest(missing_separator=entry), self.assertRaisesRegex(AssertionError, "comma-separated"):
                 self.assert_sources("session", body.replace(entry + ",", entry, 1))

@@ -420,6 +420,9 @@ class WorldDriverContractTests(unittest.TestCase):
             ("switch_rejection", "session_timer_switch_rejection"),
             ("switch_rate", "session_timer_switch_rate"),
             ("switch_terminal", "session_timer_switch_terminal"),
+            ("character_receiver", "character_receiver"),
+            ("character_rejection", "character_receiver_rejection"),
+            ("character_cycle", "character_receiver_cycle"),
         )
         headers = [f"{child}_cases.h" for _, child in children]
         self.assertEqual(re.findall(graph.CPP_INCLUDE, fixture, re.M), headers)
@@ -447,18 +450,34 @@ class WorldDriverContractTests(unittest.TestCase):
             };
         """ + " ".join([*calls, rethrow, outcome])
         self.assert_body(fixture, wrapper, expected)
+        outcome_match = re.search(r"\s+".join(map(re.escape, outcome.split())), fixture)
+        self.assertIsNotNone(outcome_match, "mandatory timer conjunction")
+        actual_outcome = outcome_match[0]
         for (result, _), call in zip(children, calls, strict=True):
+            ignored = "return " + " && ".join(name for name, _ in children if name != result) + ";"
             for before, after in (
                 (call, f"const bool {result} = true;"),
-                (outcome, outcome.replace(f"{result} && ", "").replace(f" && {result};", ";")),
+                (actual_outcome, ignored),
             ):
                 self.assertEqual(fixture.count(before), 1)
                 with self.subTest(replacement=after), self.assertRaisesRegex(AssertionError, "control flow"):
                     self.assert_body(fixture.replace(before, after, 1), wrapper, expected)
         terminal_index = children.index(("terminal", "session_timer_terminal"))
         terminal, history = calls[terminal_index:terminal_index + 2]
+        switch_terminal, receiver, refusal, cycle = calls[-4:]
+        for child in headers[-3:]:
+            include = f'#include "{child}"'
+            self.assertEqual(fixture.count(include), 1)
+            with self.subTest(omitted_header=child), self.assertRaises(AssertionError):
+                self.assertEqual(re.findall(graph.CPP_INCLUDE, fixture.replace(include, "", 1), re.M), headers)
         for before, after in (
             (f"{terminal}\n\t{history}", f"{history}\n\t{terminal}"),
+            *((f"{prior}\n\t{later}", f"{later}\n\t{prior}") for prior, later in (
+                (switch_terminal, receiver), (receiver, refusal), (refusal, cycle),
+            )),
+            (switch_terminal, switch_terminal.replace("= invoke", "= lifetime && invoke")),
+            (receiver, f"{rethrow} {receiver}"),
+            (cycle, f"first = {{}}; {cycle}"),
             (history, history.replace("= invoke", "= lifetime && invoke")),
             (calls[-1], calls[-1].replace("= invoke", "= lifetime && invoke")),
             ("if (!first)", "if (true)"),
