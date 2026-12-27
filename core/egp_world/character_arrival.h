@@ -55,6 +55,7 @@ public:
 
 	[[nodiscard]] bool step_one();
 	std::optional<ArrivalObservation> observation() const;
+	[[nodiscard]] SwitchResult enable_actor_marker(const documents::PlayerActor &expected);
 
 private:
 	friend class CharacterReceiver;
@@ -65,6 +66,8 @@ private:
 	const std::shared_ptr<const documents::History> destination;
 	const std::uint64_t revision;
 	documents::PlayerActor binding;
+	const TypeDescriptor link_type;
+	const TypeDescriptor opaque_type;
 	bool attempted = false;
 	bool complete = false;
 	ArrivalObservation observed;

@@ -63,6 +63,7 @@ private:
 
 	friend class CharacterArrival;
 	bool stage_arrival(CharacterArrival &arrival, TypeRegistry &types, const WorldCheckpoint &image);
+	[[nodiscard]] static SwitchResult enable_arrival_marker(CharacterArrival &arrival, const documents::PlayerActor &expected);
 	static ArrivalState arrival_state(const RestoredRuntime &runtime);
 
 	TimedReceiver receiver;

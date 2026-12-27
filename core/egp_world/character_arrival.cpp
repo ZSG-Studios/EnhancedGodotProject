@@ -97,7 +97,8 @@ bool mapped(const documents::Draft &draft, const documents::PlayerActor &actor,
 } // namespace
 
 CharacterArrival::CharacterArrival(const CharacterTrip &trip, documents::PlayerActor actor) :
-		settled(trip.settled), destination(trip.destination), revision(destination->revision()), binding(std::move(actor)) {}
+		settled(trip.settled), destination(trip.destination), revision(destination->revision()), binding(std::move(actor)),
+		link_type(trip.applied->columns.link), opaque_type(trip.applied->columns.opaque) {}
 
 std::unique_ptr<CharacterArrival> CharacterArrival::continue_arrival(
 		std::unique_ptr<CharacterTrip> &trip, CharacterTrip::Ticket published, TypeRegistry &types) {
@@ -267,6 +268,85 @@ std::optional<ArrivalObservation> CharacterArrival::observation() const {
 		return std::nullopt;
 	}
 	return observed;
+}
+
+SwitchResult CharacterArrival::enable_actor_marker(const documents::PlayerActor &expected) {
+	return CharacterReceiver::enable_arrival_marker(*this, expected);
+}
+
+SwitchResult CharacterReceiver::enable_arrival_marker(CharacterArrival &arrival, const documents::PlayerActor &expected) {
+	if (!arrival.complete || !arrival.current()) {
+		return SwitchResult::Rejected;
+	}
+	auto &runtime = *arrival.runtime;
+	const auto &clock = runtime.clock();
+	if (runtime.dispatch != RestoredRuntime::DispatchState::Started || runtime.completion ||
+			arrival.observed.count != 1 || arrival.observed.tick != clock.completed() ||
+			arrival.observed.delta != clock.duration() || !clock.valid() || clock.paused() ||
+			clock.begun() != clock.completed() || clock.outstanding() || clock.remainder()) {
+		return SwitchResult::Rejected;
+	}
+
+	const auto &binding = arrival.binding;
+	const auto &settled = arrival.settled;
+	if (expected.player.key != binding.player.key || expected.player.value != binding.player.value ||
+			binding.player.key != settled.record.key || binding.player.value != settled.record.value ||
+			expected.id != binding.id || expected.handle != binding.handle ||
+			expected.role.key < binding.role.key || binding.role.key < expected.role.key ||
+			expected.role.identity != binding.role.identity || expected.role.role != binding.role.role ||
+			expected.role.behavior_tree != binding.role.behavior_tree || expected.task != binding.task ||
+			binding.role.role != documents::SceneNodeRole::behavior_player || !binding.role.behavior_tree) {
+		return SwitchResult::Rejected;
+	}
+
+	const auto &draft = arrival.destination->current();
+	const auto selected = documents::capture_authoring_reference(draft, binding.role.key);
+	const auto &roles = draft.scene().roles;
+	if (!selected || selected->id != binding.id || !roles ||
+			std::ranges::count(roles->nodes, documents::SceneNodeRole::scene_root, &documents::SceneNodeBinding::role) != 1) {
+		return SwitchResult::Rejected;
+	}
+	const auto node = std::ranges::find(roles->nodes, documents::SceneNodeRole::scene_root, &documents::SceneNodeBinding::role);
+	const auto root_ref = documents::capture_authoring_reference(draft, node->key);
+	const auto member = draft.member(binding.id);
+	if (!root_ref || !member || member->placed_root != root_ref->id || member->owner != selected->key.scene ||
+			member->owner != root_ref->key.scene || member->cell != selected->cell || member->cell != root_ref->cell) {
+		return SwitchResult::Rejected;
+	}
+	const auto &world = runtime.scene.world();
+	const auto actor = world.find(binding.id);
+	const auto root = world.find(root_ref->id);
+	if (!world.alive(actor) || actor != binding.handle || !world.alive(root)) {
+		return SwitchResult::Rejected;
+	}
+
+	const auto &types = runtime.scene.types();
+	const auto *link = types.find(arrival.link_type.id);
+	const auto *opaque = types.find(arrival.opaque_type.id);
+	if (!types.frozen() || arrival.link_type.id == arrival.opaque_type.id ||
+			!link || *link != arrival.link_type || !opaque || *opaque != arrival.opaque_type) {
+		return SwitchResult::Rejected;
+	}
+	auto &store = runtime.scene.components();
+	const auto linked = store.activation(root, arrival.link_type.id);
+	if (!linked || !linked->enabled() || store.find(root, arrival.link_type.id) != ComponentValue{ binding.id }) {
+		return SwitchResult::Rejected;
+	}
+
+	// The marker payload is opaque. Only the carried character row identifies it.
+	const auto &history = settled.timed.world().components;
+	const auto column = std::ranges::find(history, arrival.opaque_type, &ComponentColumn::type);
+	if (column == history.end()) {
+		return SwitchResult::Rejected;
+	}
+	const auto prior = std::ranges::find(column->rows, settled.character, &ComponentRecord::owner);
+	const auto activation = store.activation(actor, arrival.opaque_type.id);
+	const auto value = store.find(actor, arrival.opaque_type.id);
+	if (prior == column->rows.end() || prior->activation.enabled() || !activation || activation->enabled() ||
+			!value || prior->value != *value) {
+		return SwitchResult::Rejected;
+	}
+	return store.set_enabled(actor, arrival.opaque_type.id, true);
 }
 
 } // namespace egp
