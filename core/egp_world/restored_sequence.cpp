@@ -48,6 +48,7 @@ struct RestoredSequence::Batch final : BehaviorBatch {
 			return false;
 		}
 
+		BehaviorSequenceState::Validation validation(world);
 		for (const auto &[id, row] : ordered) {
 			std::optional<Handle> target;
 			if (row->target) {
@@ -55,7 +56,8 @@ struct RestoredSequence::Batch final : BehaviorBatch {
 			}
 			// resume checks the actual restore event, epoch, snapshot, retired
 			// IDs, clock, graph, key, actor, target and reachable cursor.
-			auto player = row->state.resume(world, clock, product, world.find(id), row->key, target);
+			auto player = row->state.resume_checked(validation, clock, product,
+					world.find(id), row->key, target);
 			if (!player || player->status() != SequenceStatus::Running) {
 				return false;
 			}

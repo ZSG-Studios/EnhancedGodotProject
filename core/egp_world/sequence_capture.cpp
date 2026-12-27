@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <map>
+#include <memory>
 #include <utility>
 
 namespace egp {
@@ -39,6 +40,8 @@ std::optional<SequenceCapture> Standalone::capture_sequences() const {
 		return std::nullopt;
 	}
 
+	using Image = BehaviorSequenceState::Image;
+	const auto structure = std::make_shared<const Image>(Image{ checkpoint->records, checkpoint->retired_ids });
 	SequenceCapture result(*cooked);
 	result.continuations.reserve(keys.size());
 	for (const auto &[actor, target] : inputs->bindings) {
@@ -47,7 +50,7 @@ std::optional<SequenceCapture> Standalone::capture_sequences() const {
 		if (key == keys.end() || !owner || owner->actor() != world()->find(actor)) {
 			return std::nullopt;
 		}
-		auto state = BehaviorSequenceState::capture(*owner);
+		auto state = BehaviorSequenceState::capture_bound(*owner, *world(), *clock, structure);
 		if (!state || state->tick() != checkpoint->tick) {
 			return std::nullopt;
 		}

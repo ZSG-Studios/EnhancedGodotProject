@@ -1,6 +1,7 @@
 #include "behavior_sequence_state.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace egp {
 namespace {
@@ -37,8 +38,7 @@ bool same_product(const documents::CookedScene::Data &a, const documents::Cooked
 struct BehaviorSequenceState::Saved {
 	documents::CookedScene product;
 	std::vector<SequenceTrace> events; // Names borrow the immutable product above.
-	Snapshot rows;
-	std::vector<StableId> retired;
+	std::shared_ptr<const Image> structure;
 	std::uint64_t epoch;
 	StableId actor;
 	std::optional<StableId> target;
@@ -47,20 +47,55 @@ struct BehaviorSequenceState::Saved {
 	std::size_t budget;
 };
 
-BehaviorSequenceState::BehaviorSequenceState(const BehaviorSequence &player) :
+BehaviorSequenceState::BehaviorSequenceState(const BehaviorSequence &player,
+		std::shared_ptr<const Image> structure) :
 		next(player.next), open(player.open),
-		saved(std::make_shared<const Saved>(Saved{ player.retained, player.events, player.world.snapshot(),
-				player.world.retired_ids(), player.world.epoch(), player.world.id(player.owner),
+		saved(std::make_shared<const Saved>(Saved{ player.retained, player.events, std::move(structure),
+				player.world.epoch(), player.world.id(player.owner),
 				player.target ? std::optional<StableId>{ player.world.id(*player.target) } : std::nullopt,
 				player.clock.duration(), player.last, player.limit })) {}
 
+std::shared_ptr<const BehaviorSequenceState::Image> BehaviorSequenceState::image() const {
+	return saved ? saved->structure : nullptr;
+}
+
+bool BehaviorSequenceState::eligible(const BehaviorSequence &player) {
+	return player.state == SequenceStatus::Running && player.clock.begun() == player.last &&
+			player.clock.completed() == player.last && player.world.alive(player.owner) &&
+			(!player.target || player.world.alive(*player.target));
+}
+
 std::optional<BehaviorSequenceState> BehaviorSequenceState::capture(const BehaviorSequence &player) {
-	if (player.state != SequenceStatus::Running || player.clock.begun() != player.last ||
-			player.clock.completed() != player.last || !player.world.alive(player.owner) ||
-			(player.target && !player.world.alive(*player.target))) {
+	if (!eligible(player)) {
 		return std::nullopt;
 	}
-	return BehaviorSequenceState(player);
+	return BehaviorSequenceState(player, std::make_shared<const Image>(
+			Image{ player.world.snapshot(), player.world.retired_ids() }));
+}
+
+std::optional<BehaviorSequenceState> BehaviorSequenceState::capture_bound(const BehaviorSequence &player,
+		const World &world, const FixedStep &clock, const std::shared_ptr<const Image> &structure) {
+	if (!structure || &player.world != &world || &player.clock != &clock || !eligible(player)) {
+		return std::nullopt;
+	}
+	return BehaviorSequenceState(player, structure);
+}
+
+bool BehaviorSequenceState::Validation::matches(const std::shared_ptr<const Image> &candidate) {
+	if (!candidate) {
+		return false;
+	}
+	if (checked.contains(candidate)) {
+		return true;
+	}
+	if (!actual) {
+		actual.emplace(Image{ world.snapshot(), world.retired_ids() });
+	}
+	if (actual->records != candidate->records || actual->retired != candidate->retired) {
+		return false;
+	}
+	checked.insert(candidate);
+	return true;
 }
 
 FixedStep::Count BehaviorSequenceState::tick() const {
@@ -70,6 +105,14 @@ FixedStep::Count BehaviorSequenceState::tick() const {
 std::unique_ptr<BehaviorSequence> BehaviorSequenceState::resume(const World &world, const FixedStep &clock,
 		const documents::CookedScene &product, Handle actor, const documents::Key &key,
 		std::optional<Handle> target) const {
+	Validation validation(world);
+	return resume_checked(validation, clock, product, actor, key, target);
+}
+
+std::unique_ptr<BehaviorSequence> BehaviorSequenceState::resume_checked(Validation &validation, const FixedStep &clock,
+		const documents::CookedScene &product, Handle actor, const documents::Key &key,
+		std::optional<Handle> target) const {
+	const World &world = validation.world;
 	if (!saved || !product.get() || !clock.valid() || clock.duration() != saved->duration ||
 			clock.completed() != saved->tick || clock.begun() != saved->tick ||
 			clock.scheduled() != saved->tick || clock.remainder() || clock.paused()) {
@@ -79,7 +122,7 @@ std::unique_ptr<BehaviorSequence> BehaviorSequenceState::resume(const World &wor
 	if (world.epoch() <= saved->epoch || history.empty() || history.back().kind != EventKind::Restored ||
 			!world.alive(actor) || world.id(actor) != saved->actor || target.has_value() != saved->target.has_value() ||
 			(target && (!world.alive(*target) || world.id(*target) != *saved->target)) ||
-			world.snapshot() != saved->rows || world.retired_ids() != saved->retired) {
+			!validation.matches(image())) {
 		return nullptr;
 	}
 
