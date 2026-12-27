@@ -442,6 +442,27 @@ bool RuntimeTimers::claim_single(const RestoredRuntime &runtime, const TimerDeli
 	return true;
 }
 
+bool RuntimeTimers::can_continue(const RestoredRuntime &runtime) const noexcept {
+	if (!runtime.running() || runtime.dispatch != RestoredRuntime::DispatchState::Started ||
+			!runtime.timer || !runtime.completion) {
+		return false;
+	}
+	const auto state = view.lock();
+	const auto &clock = runtime.clock();
+	if (!state || !deliveries || state->due != deliveries || state->unread ||
+			!state->can_capture(runtime.completion.get(), runtime.world(), &clock)) {
+		return false;
+	}
+	const auto &queue = *state->queue;
+	if (&queue.world != state->world || &queue.clock != &clock || !queue.at_boundary() ||
+			queue.tick != state->last || queue.pending_count()) {
+		return false;
+	}
+
+	// Only rate-changing clocks have a separate elapsed-time horizon.
+	return clock.completed() < maximum && (!clock.elapsed_room || *clock.elapsed_room >= clock.duration());
+}
+
 std::optional<std::vector<TimerDelivery>> RuntimeTimers::take_due() const {
 	const auto state = view.lock();
 	if (!deliveries || (state ? !state->at_barrier() : deliveries->empty())) {

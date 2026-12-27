@@ -111,6 +111,7 @@ private:
 	struct Batch;
 	class Completion;
 
+	[[nodiscard]] bool can_continue(const RestoredRuntime &runtime) const noexcept;
 	bool change_step_impl(const RuntimeCompletion *slot, const World *world, FixedStep &clock, FixedStep::Count next) const;
 	SwitchResult consume_switch_impl(const RuntimeCompletion *slot, const World &world, const FixedStep &clock,
 			const TypeRegistry &types, ComponentStore &store, const TimerSwitch &request) const;

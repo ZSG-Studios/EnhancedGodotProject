@@ -10,6 +10,9 @@
 
 namespace egp {
 
+class CharacterArrival;
+struct ArrivalState;
+
 // Trusted local pairing. Only the pending form starts a CharacterReceiver.
 // A settled pair resumes through the ordinary timer restore path.
 struct CharacterCheckpoint {
@@ -57,6 +60,10 @@ private:
 	CharacterReceiver(TimedReceiver source, documents::LocalPlayerRecord record,
 			const CharacterSchema &schema, TimerDelivery expected);
 	bool barrier() const;
+
+	friend class CharacterArrival;
+	bool stage_arrival(CharacterArrival &arrival, TypeRegistry &types, const WorldCheckpoint &image);
+	static ArrivalState arrival_state(const RestoredRuntime &runtime);
 
 	TimedReceiver receiver;
 	const documents::LocalPlayerRecord player_record;

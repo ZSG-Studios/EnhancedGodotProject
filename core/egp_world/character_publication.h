@@ -8,6 +8,8 @@
 
 namespace egp {
 
+class CharacterArrival;
+
 // A real startup and one paired reopen. Retain stable authoring data and
 // handle values, never references into the running donor or its History.
 class CharacterOrigin {
@@ -61,6 +63,7 @@ public:
 	std::optional<WorldCheckpoint> capture() const;
 
 private:
+	friend class CharacterArrival;
 	CharacterTrip(TypeRegistry &types, FixedStep &clock, const CharacterOrigin &origin,
 			CharacterCheckpoint saved, std::shared_ptr<const documents::History> source,
 			std::shared_ptr<const documents::History> destination);
