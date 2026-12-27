@@ -14,6 +14,7 @@
 namespace egp {
 
 class PhysicsParticipant;
+class RuntimeTimers;
 class Standalone;
 
 // Bound to the runtime's World and clock before the first advance. Called
@@ -22,6 +23,16 @@ class BehaviorBatch {
 public:
 	virtual ~BehaviorBatch() = default;
 	virtual bool tick() = 0;
+};
+
+// Optional coordinator participant. Bind once to the final providers, then
+// observe each acknowledged tick before the next one begins. No reentry.
+// Failure closes the runtime and cannot undo the completed tick.
+class RuntimeCompletion {
+public:
+	virtual ~RuntimeCompletion() = default;
+	virtual bool bind(const World &, const FixedStep &) = 0;
+	virtual bool completed(const World &, const FixedStep &, FixedStep::Count tick) = 0;
 };
 
 struct RuntimeComponent {
@@ -69,6 +80,7 @@ public:
 
 private:
 	friend class Standalone;
+	friend class RuntimeTimers;
 	[[nodiscard]] bool attach_behavior(std::unique_ptr<BehaviorBatch> batch);
 
 	bool initialize_schema();
@@ -88,6 +100,7 @@ private:
 	std::unique_ptr<FixedStep> timer;
 	enum class DispatchState { Ready, Callback, StopRequested, Started };
 	DispatchState dispatch = DispatchState::Ready;
+	std::unique_ptr<RuntimeCompletion> completion;
 	std::unique_ptr<PhysicsParticipant> physics;
 	std::unique_ptr<BehaviorBatch> behavior;
 	std::unique_ptr<Scheduler> pool;

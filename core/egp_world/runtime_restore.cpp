@@ -14,6 +14,13 @@ std::unique_ptr<RestoredRuntime> RestoredRuntime::from_checkpoint(TypeRegistry &
 std::unique_ptr<RestoredRuntime> RestoredRuntime::create(TypeRegistry &registry,
 		const WorldCheckpoint &saved, std::unique_ptr<FixedStep> &clock,
 		std::size_t workers, std::vector<TickSystem> systems, std::optional<TagPolicy> policy) {
+	return create_impl(registry, saved, clock, workers, std::move(systems), std::move(policy), nullptr);
+}
+
+std::unique_ptr<RestoredRuntime> RestoredRuntime::create_impl(TypeRegistry &registry,
+		const WorldCheckpoint &saved, std::unique_ptr<FixedStep> &clock,
+		std::size_t workers, std::vector<TickSystem> systems, std::optional<TagPolicy> policy,
+		std::unique_ptr<RuntimeCompletion> participant) {
 	if (!registry.frozen() || !clock || !clock->valid() || clock->begun() != clock->completed() ||
 			clock->completed() != saved.tick || !workers || systems.size() > SystemGraph::max_systems ||
 			saved.tags.has_value() != policy.has_value()) {
@@ -26,6 +33,23 @@ std::unique_ptr<RestoredRuntime> RestoredRuntime::create(TypeRegistry &registry,
 	}
 	if (!runtime->scene.restore(saved, clock->completed())) {
 		return nullptr;
+	}
+
+	// Keep the participant inside the private candidate even on a failed
+	// bind. Its borrowed scene and the caller's clock both outlive cleanup.
+	if (participant) {
+		runtime->completion = std::move(participant);
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+		try {
+#endif
+			if (!runtime->completion->bind(runtime->scene.world(), *clock)) {
+				return nullptr;
+			}
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+		} catch (...) {
+			return nullptr;
+		}
+#endif
 	}
 
 	std::vector<SystemDeclaration> declarations;
@@ -63,6 +87,7 @@ void RestoredRuntime::fail() {
 	pool.reset();
 	physics.reset();
 	behavior.reset();
+	completion.reset();
 }
 
 bool RestoredRuntime::attach_behavior(std::unique_ptr<BehaviorBatch> batch) {
@@ -103,7 +128,7 @@ std::optional<WorldCheckpoint> RestoredRuntime::capture() const {
 }
 
 bool RestoredRuntime::advance(FixedStep::Count elapsed) {
-	if (!running() || dispatch == DispatchState::Binding) {
+	if (!running() || dispatch == DispatchState::Binding || dispatch == DispatchState::Completing) {
 		return false;
 	}
 	dispatch = DispatchState::Started;
@@ -113,8 +138,9 @@ bool RestoredRuntime::advance(FixedStep::Count elapsed) {
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
 	try {
 #endif
+		const auto epoch = completion ? scene.world().epoch() : 0;
 		while (const auto tick = timer->begin_tick()) {
-			if (!graph->run(scene.world(), *pool)) {
+			if (!graph->run(scene.world(), *pool) || (completion && scene.world().epoch() != epoch)) {
 				fail();
 				return false;
 			}
@@ -133,6 +159,14 @@ bool RestoredRuntime::advance(FixedStep::Count elapsed) {
 			if (!timer->complete_tick(tick)) {
 				fail();
 				return false;
+			}
+			if (completion) {
+				dispatch = DispatchState::Completing;
+				if (!completion->completed(scene.world(), *timer, tick)) {
+					fail();
+					return false;
+				}
+				dispatch = DispatchState::Started;
 			}
 		}
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)

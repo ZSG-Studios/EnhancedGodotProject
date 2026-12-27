@@ -51,6 +51,12 @@ public:
 
 private:
 	friend class RestoredSequence;
+	friend class RuntimeTimers;
+	[[nodiscard]] static std::unique_ptr<RestoredRuntime> create_impl(TypeRegistry &registry,
+			const WorldCheckpoint &saved, std::unique_ptr<FixedStep> &clock,
+			std::size_t workers, std::vector<TickSystem> systems, std::optional<TagPolicy> policy,
+			std::unique_ptr<RuntimeCompletion> participant);
+
 	// The installer binds the entire batch to this restored World and clock.
 	// Ownership transfers even on refusal. Never reenter during dispatch.
 	[[nodiscard]] bool attach_behavior(std::unique_ptr<BehaviorBatch> batch);
@@ -59,14 +65,15 @@ private:
 			scene(registry) {}
 
 	void fail();
-	enum class DispatchState { Ready, Binding, Started };
+	enum class DispatchState { Ready, Binding, Started, Completing };
 	DispatchState dispatch = DispatchState::Ready;
 
-	// Reverse destruction joins workers before releasing physics and behavior, while
+	// Reverse destruction joins workers before releasing participants, while
 	// the scene, clock and job dependencies are still alive.
 	std::unique_ptr<FixedStep> timer;
 	mutable CheckpointScene scene; // CheckpointScene only provides non-const accessors.
 	std::unique_ptr<SystemGraph> graph;
+	std::unique_ptr<RuntimeCompletion> completion;
 	std::unique_ptr<BehaviorBatch> behavior;
 	std::unique_ptr<PhysicsParticipant> physics;
 	std::unique_ptr<Scheduler> pool;

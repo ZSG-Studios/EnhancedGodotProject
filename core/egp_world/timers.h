@@ -65,6 +65,9 @@ public:
 	static std::unique_ptr<TimerQueue> restore(const World &, const FixedStep &&, const TimerSnapshot &) = delete;
 
 private:
+	friend class RuntimeTimers;
+	std::size_t pending_count() const noexcept { return entries.size(); }
+
 	struct Entry {
 		PendingTimer timer;
 		Handle owner;

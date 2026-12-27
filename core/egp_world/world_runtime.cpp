@@ -18,6 +18,7 @@ WorldRuntime::WorldRuntime() :
 					pool.reset();
 					physics.reset();
 					behavior.reset();
+					completion.reset();
 				} },
 		}) {}
 
@@ -171,8 +172,9 @@ bool WorldRuntime::advance(FixedStep::Count elapsed) {
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
 	try {
 #endif
+		const auto epoch = completion ? scene->epoch() : 0;
 		while (const auto tick = timer->begin_tick()) {
-			if (!graph->run(*scene, *pool)) {
+			if (!graph->run(*scene, *pool) || (completion && scene->epoch() != epoch)) {
 				stop();
 				return false;
 			}
@@ -200,6 +202,14 @@ bool WorldRuntime::advance(FixedStep::Count elapsed) {
 			if (!timer->complete_tick(tick)) {
 				stop();
 				return false;
+			}
+			if (completion) {
+				dispatch = DispatchState::Callback;
+				if (!completion->completed(*scene, *timer, tick) || dispatch == DispatchState::StopRequested) {
+					services.stop();
+					return false;
+				}
+				dispatch = DispatchState::Started;
 			}
 		}
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)

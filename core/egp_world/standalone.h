@@ -97,6 +97,7 @@ public:
 	const World *world() const { return runtime.world(); }
 
 private:
+	friend class RuntimeTimers;
 	struct PlayerOps {
 		std::unique_ptr<BehaviorPlayer> (*bind)(const World &, const FixedStep &, const documents::CookedScene &,
 				Handle, const documents::Key &);
