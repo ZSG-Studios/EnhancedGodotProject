@@ -22,6 +22,7 @@
 #include "cell_timer_contrast_cases.h"
 #include "timed_level_cases.h"
 #include "timed_level_rejection_cases.h"
+#include "character_role_edit_cases.h"
 
 #include <cstdlib>
 #include <exception>
@@ -90,13 +91,14 @@ int main() {
 	const bool player_chain_passed = run_suite("player_chain", ::run_player_chain_cases);
 	const bool player_action_passed = run_suite("player_action", ::run_player_action_cases);
 	const bool cell_link_authoring_passed = run_suite("cell_link_authoring", run_link_authoring);
+	const bool character_role_edit_passed = run_suite("character_role_edit", ::run_character_role_edit_cases);
 
 	return reference_passed && selection_passed && availability_passed && reselection_passed
 			&& ancestry_passed && publication_passed && resume_publication_passed && edited_resume_passed
 			&& replacement_sibling_passed && persistent_transfer_passed
 			&& player_travel_passed && transition_owner_passed && player_binding_passed
 			&& player_return_passed && player_chain_passed && player_action_passed
-			&& cell_link_authoring_passed
+			&& cell_link_authoring_passed && character_role_edit_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

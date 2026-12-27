@@ -114,7 +114,9 @@ target("egp-world-references")
         path.join(fixtures, "cell_link_cycle_cases.h"),
         path.join(fixtures, "cell_timer_contrast_cases.h"),
         path.join(fixtures, "timed_level_cases.h"),
-        path.join(fixtures, "timed_level_rejection_cases.h"))
+        path.join(fixtures, "timed_level_rejection_cases.h"),
+        path.join(fixtures, "character_authored_source.h"),
+        path.join(fixtures, "character_role_edit_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

@@ -25,13 +25,19 @@ CASES = {
     "player_chain": ("retained_publisher_chain",),
     "player_action": ("handoff", "retired_target"),
     "cell_link_authoring": ("deferred_selection",),
+    "character_role_edit": ("run",),
 }
 
 
+LINK_SUITE = "cell_link_authoring"
 LINK_BRANCHES = (
     "cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
     "cell_timer_contrast", "timed_level", "timed_level_rejection",
 )
+
+
+def callback(suite):
+    return "run_link_authoring" if suite == LINK_SUITE else f"::run_{suite}_cases"
 
 
 class NativeReferenceDriverTests(unittest.TestCase):
@@ -40,17 +46,20 @@ class NativeReferenceDriverTests(unittest.TestCase):
         self.assertNotRegex(source, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
         self.assertEqual(
             re.findall(graph.CPP_INCLUDE, source, re.M),
-            [f"{suite}_cases.h" for suite in (*CASES, *LINK_BRANCHES[1:])],
+            [
+                f"{fixture}_cases.h"
+                for suite in CASES
+                for fixture in (LINK_BRANCHES if suite == LINK_SUITE else (suite,))
+            ],
         )
         self.assertEqual(
             re.findall(r"::run_(\w+)_cases\b", source),
-            [*LINK_BRANCHES, *tuple(CASES)[:-1]],
+            [*LINK_BRANCHES, *(suite for suite in CASES if suite != LINK_SUITE)],
         )
         bindings = re.findall(
             r'const bool (\w+) = run_suite\("(\w+)", ((?:::)?\w+)\);', source
         )
-        expected = [(name, f"::run_{name}_cases") for name in CASES]
-        expected[-1] = ("cell_link_authoring", "run_link_authoring")
+        expected = [(name, callback(name)) for name in CASES]
         self.assertEqual([(label, wrapper) for _, label, wrapper in bindings], expected)
         self.assertEqual(len({local for local, _, _ in bindings}), len(CASES))
         calls = " ".join(
@@ -106,7 +115,7 @@ class NativeReferenceDriverTests(unittest.TestCase):
             self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M).count("authoring_epoch_cases.h"), 1)
         elif suite in {
             "resume_publication", "edited_resume", "replacement_sibling", "persistent_transfer", "transition_owner",
-            "player_binding", "cell_link_authoring",
+            "player_binding", LINK_SUITE, "character_role_edit",
         }:
             self.assert_body(source, wrapper, f"return {namespace}::{CASES[suite][0]}();")
         elif suite in {"player_travel", "player_return", "player_chain"}:
@@ -181,10 +190,19 @@ class NativeReferenceDriverTests(unittest.TestCase):
                     "return fresh && fresh != prior && fresh->row.id == target->id",
                 ):
                     self.assertIn(" ".join(contracts.tokens(proof)), body)
+            elif suite == "character_role_edit":
+                tokens = " ".join(contracts.tokens(case_body))
+                for proof in (
+                    "stage_behavior_replacement(history, 1, 20, old_actor, node, roles, 39)",
+                    "!history.commit_bound_scene(1, *candidate)",
+                    "history.commit_bound_scene(5, *stale)",
+                    "History::reopen_authoring(*undone)",
+                ):
+                    self.assertIn(" ".join(contracts.tokens(proof)), tokens)
             else:
                 self.assertRegex(case_body, r"\bcheck\s*\(", "fixture case must retain an assertion")
 
-    def test_driver_requires_all_seventeen_results_in_order(self):
+    def test_driver_requires_all_eighteen_results_in_order(self):
         self.assert_driver(graph.source(graph.FIXTURES / "references.cpp"))
 
     def test_driver_rejects_stale_order_and_exception_success(self):
@@ -246,12 +264,13 @@ class NativeReferenceDriverTests(unittest.TestCase):
             ("player_binding", "player_return"),
             ("player_return", "player_chain"),
             ("player_chain", "player_action"),
-            ("player_action", "cell_link_authoring"),
+            ("player_action", LINK_SUITE),
+            (LINK_SUITE, "character_role_edit"),
         ):
-            pointer = "run_link_authoring" if suite == "cell_link_authoring" else f"::run_{suite}_cases"
+            pointer = callback(suite)
             calls = re.compile(
                 rf'(?m)^(?P<previous_call>[ \t]*const bool (?P<previous_result>\w+) = '
-                rf'run_suite\("{previous}", ::run_{previous}_cases\);\n)'
+                rf'run_suite\("{previous}", {re.escape(callback(previous))}\);\n)'
                 rf'(?P<suite_call>[ \t]*const bool (?P<suite_result>\w+) = '
                 rf'run_suite\("{suite}", {re.escape(pointer)}\);\n)'
             )
@@ -304,6 +323,8 @@ class NativeReferenceDriverTests(unittest.TestCase):
              'run_suite("cell_link_authoring", ::run_cell_link_authoring_cases)'),
             ("if (!first_exception)", "if (true)"),
             ("&& cell_link_authoring_passed", ""),
+            ("&& character_role_edit_passed", "|| character_role_edit_passed"),
+            ("::run_timed_level_rejection_cases,", "::run_character_role_edit_cases,"),
         ))
         for before, after in edits:
             with self.subTest(replacement=after):

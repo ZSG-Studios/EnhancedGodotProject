@@ -162,7 +162,8 @@ LATER = (
      "component_store component_snapshot checkpoint persistent_transfer player_travel player_action cell_link timers timed_level",
      "authoring_reference authoring_selection authoring_availability prefab_reselection "
      "authoring_ancestry authoring_publication resume_publication edited_resume replacement_sibling persistent_transfer "
-     "player_travel transition_owner player_binding player_return player_chain player_action cell_link_authoring"),
+     "player_travel transition_owner player_binding player_return player_chain player_action "
+     "cell_link_authoring character_role_edit"),
     ("discard", "authoring_discard", "documents document_history field_migration document_migration inspector",
      "authoring_discard authoring_discard_rejection authoring_discard_panel authoring_budget "
      "scene_role_history scene_role_migration"),
@@ -299,6 +300,7 @@ EXTRA_HEADERS = {
         FIXTURES / "cell_link_barrier_cases.h", FIXTURES / "cell_link_recovery_cases.h",
         FIXTURES / "cell_link_cycle_cases.h", FIXTURES / "cell_timer_contrast_cases.h",
         FIXTURES / "timed_level_cases.h", FIXTURES / "timed_level_rejection_cases.h",
+        FIXTURES / "character_authored_source.h", FIXTURES / "character_role_edit_cases.h",
     ),
     "discard": (
         WORLD / "scene_operations.h", WORLD / "authoring_image.h", WORLD / "authoring_record.h",
@@ -569,8 +571,11 @@ class NativeWorldGraphTests(unittest.TestCase):
             if group:
                 function, children = group
                 slot = labels.index(children[0])
-                expected_slot = 1 if path.stem in CHARACTER_MANIFEST_TAILS else len(labels) - 1
-                self.assertEqual(slot, expected_slot)
+                if path.stem == "references":
+                    self.assertEqual(labels[-2:], [children[0], "character_role_edit"])
+                else:
+                    expected_slot = 1 if path.stem in CHARACTER_MANIFEST_TAILS else len(labels) - 1
+                    self.assertEqual(slot, expected_slot)
                 expected[slot] = (children[0], function)
                 self.linked_driver_group(code, function, children)
             self.assertEqual(found, expected)
@@ -598,7 +603,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             local = re.findall(CPP_INCLUDE, code, re.M)
             expected_headers = [f"{name}_cases.h" for name in fixture_names]
             if group:
-                position = slot + 1 if path.stem == "mutations" else len(expected_headers)
+                position = slot + 1 if path.stem in {"mutations", "references"} else len(expected_headers)
                 expected_headers[position:position] = [f"{name}_cases.h" for name in children[1:]]
             if path.stem in {"authoring_discard", "authoring_record", "editor_input", "extended",
                              "component_switches", "mutations", "runtime_tags", "scene_roles", "session", "transition"}:
@@ -606,7 +611,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             else:
                 self.assertCountEqual([name for name in local if name.endswith("_cases.h")], expected_headers)
             if path.stem == "references" and group:
-                self.assertEqual(local[-len(children):], [f"{child}_cases.h" for child in children],
+                self.assertEqual(local[slot:], expected_headers[slot:],
                                  "incorrect References linked driver header order")
             for name in fixture_names:
                 if not group or name != children[0]:
@@ -1112,6 +1117,8 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("references", "cell_timer_contrast_cases.h"),
             ("references", "timed_level_cases.h"),
             ("references", "timed_level_rejection_cases.h"),
+            ("references", "character_authored_source.h"),
+            ("references", "character_role_edit_cases.h"),
             ("discard", "scene_role_migration_cases.h"),
             ("record", "scene_role_observation.h"),
             ("mutations", "character_timer_cases.h"),

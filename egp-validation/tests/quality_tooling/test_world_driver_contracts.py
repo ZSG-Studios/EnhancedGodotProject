@@ -44,7 +44,7 @@ def suite_headers(driver):
     headers = [f"{CASE_STEMS.get(suite, suite)}_cases.h" for suite in SUITES[driver]]
     for (owner, label), (_, children) in LINKED_GROUPS.items():
         if owner == driver:
-            position = headers.index(f"{label}_cases.h") + 1 if driver == "mutations" else len(headers)
+            position = headers.index(f"{label}_cases.h") + 1 if driver in {"mutations", "references"} else len(headers)
             headers[position:position] = [f"{child}_cases.h" for child in children[1:]]
     return headers
 SCALAR_COMPONENT_SUITES = (
@@ -91,7 +91,7 @@ SUITES["references"] = (
     "resume_publication", "edited_resume",
     "replacement_sibling", "persistent_transfer", "player_travel", "transition_owner",
     "player_binding", "player_return", "player_chain", "player_action",
-    "cell_link_authoring",
+    "cell_link_authoring", "character_role_edit",
 )
 RECORD_SUITES = (
     "authoring_record", "authoring_json_writer", "scene_export",
@@ -105,7 +105,7 @@ REFERENCE_LOCALS = (
     "resume_publication", "edited_resume",
     "replacement_sibling", "persistent_transfer", "player_travel", "transition_owner",
     "player_binding", "player_return", "player_chain", "player_action",
-    "cell_link_authoring",
+    "cell_link_authoring", "character_role_edit",
 )
 REFERENCE_PUBLICATION_WRAPPER = """
     const bool publication_passed = egp::native_world_test::authoring_publication_cases::publication_provenance();
@@ -1321,6 +1321,25 @@ class WorldDriverContractTests(unittest.TestCase):
         fixture = graph.cpp(graph.FIXTURES / "cell_link_authoring_cases.h")
         wrapper = "run_cell_link_authoring_cases"
         expected = "return egp::native_world_test::cell_link_authoring_cases::deferred_selection();"
+        self.assert_body(fixture, wrapper, expected)
+        self.assertEqual(fixture.count(expected), 1)
+        with self.assertRaisesRegex(AssertionError, "Regex matched.*return true"):
+            self.assert_body(fixture.replace(expected, "return true;", 1), wrapper, expected)
+
+    def test_references_role_edit_uses_its_own_fixture_result(self):
+        code = graph.source(graph.FIXTURES / "references.cpp")
+        call = 'run_suite("character_role_edit", ::run_character_role_edit_cases)'
+        self.assertEqual(code.count(call), 1)
+        for changed in (
+            call.replace("::run_character_role_edit_cases", "run_link_authoring"),
+            f"{call}; {call}",
+        ):
+            with self.subTest(call=changed), self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                self.assert_aggregate("references", code.replace(call, changed, 1))
+
+        fixture = graph.cpp(graph.FIXTURES / "character_role_edit_cases.h")
+        wrapper = "run_character_role_edit_cases"
+        expected = "return egp::native_world_test::character_role_edit_cases::run();"
         self.assert_body(fixture, wrapper, expected)
         self.assertEqual(fixture.count(expected), 1)
         with self.assertRaisesRegex(AssertionError, "Regex matched.*return true"):

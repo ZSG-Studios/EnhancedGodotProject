@@ -679,6 +679,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             "cell_link_inputs", "cell_link_value_cases", "cell_link_barrier_cases",
             "cell_link_recovery_cases", "cell_link_cycle_cases",
             "cell_timer_contrast_cases", "timed_level_cases", "timed_level_rejection_cases",
+            "character_authored_source", "character_role_edit_cases",
         )),
     )
     CONTRACTS = {
@@ -850,7 +851,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "prefab_reselection", "authoring_ancestry", "authoring_publication",
                 "resume_publication", "edited_resume", "replacement_sibling", "persistent_transfer",
                 "player_travel", "transition_owner", "player_binding", "player_return", "player_chain", "player_action",
-                "cell_link_authoring",
+                "cell_link_authoring", "character_role_edit",
             ),
             ("world", "scheduler"),
         ),
@@ -1796,6 +1797,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def test_references_requires_authoring_units_and_archive_dependency(self):
         body = self.graph_target("references")
+        self.assert_sources("references", body)
         for entry in (
             'path.join(world, "authoring_reference.cpp"),',
             'path.join(world, "authoring_availability.cpp"),',
@@ -1818,6 +1820,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         driver = self.read(self.driver("references"))
         stale = driver
         for suite, binding in (
+            ("character_role_edit", "character_role_edit_passed"),
             ("cell_link_authoring", "cell_link_authoring_passed"),
             ("player_return", "player_return_passed"),
             ("player_chain", "player_chain_passed"),
@@ -1841,8 +1844,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             for entry in (call, operand):
                 with self.subTest(entry=entry), self.assertRaises(AssertionError):
                     self.assert_markers("references", driver.replace(entry, "", 1))
-            if suite in {"cell_link_authoring", "player_action", "player_binding", "transition_owner", "persistent_transfer",
-                         "edited_resume", "authoring_publication"}:
+            if suite in {"character_role_edit", "cell_link_authoring", "player_action", "player_binding",
+                         "transition_owner", "persistent_transfer", "edited_resume", "authoring_publication"}:
                 with self.subTest(removed_through=suite), self.assertRaises(AssertionError):
                     self.assert_markers("references", stale)
 
@@ -1854,8 +1857,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             r"return egp::native_world_test::cell_link_authoring_cases::deferred_selection\(\);\s*\}",
         )
         driver = self.read(self.driver("references"))
-        self.assertEqual(self.assert_markers("references", driver)[-1],
-                         "native_world_references: cell_link_authoring: PASS")
+        self.assertEqual(self.assert_markers("references", driver)[-2:], [
+            "native_world_references: cell_link_authoring: PASS",
+            "native_world_references: character_role_edit: PASS",
+        ])
         for old, replacement in (
             ("return passed;\n\t} catch", "return true;\n\t} catch"),
             ("return false;", "return true;"),
@@ -2561,6 +2566,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("references", ("player_binding", "player_return")),
             ("references", ("player_chain", "player_action")),
             ("references", ("player_action", "cell_link_authoring")),
+            ("references", ("cell_link_authoring", "character_role_edit")),
         ):
             driver = self.read(self.driver(target))
             if target in self.TABLE_DRIVERS:

@@ -12,7 +12,7 @@ SUITES = (
     "authoring_reference authoring_selection authoring_availability prefab_reselection "
     "authoring_ancestry authoring_publication resume_publication edited_resume "
     "replacement_sibling persistent_transfer player_travel transition_owner "
-    + " ".join((*PLAYER_SERIES, "cell_link_authoring"))
+    + " ".join((*PLAYER_SERIES, "cell_link_authoring", "character_role_edit"))
 )
 DIRECT_UNITS = (
     "documents document_history scene_operations inspector prefab_edits prefab_inspector "
@@ -33,6 +33,7 @@ LINK_CASE_HEADERS = tuple(f"{suite}_cases.h" for suite in CELL_LINK_SUITES[1:])
 LINK_FIXTURE_HEADERS = ("cell_link_inputs.h", *LINK_CASE_HEADERS)
 TIMED_SUITES = ("cell_timer_contrast", "timed_level", "timed_level_rejection")
 TIMED_FIXTURE_HEADERS = tuple(f"{suite}_cases.h" for suite in TIMED_SUITES)
+ROLE_EDIT_HEADERS = ("character_authored_source.h", "character_role_edit_cases.h")
 TIMED_PROVIDERS = ("timers", "timed_level")
 LINK_UNIT = world_graph.WORLD / "cell_link.cpp"
 LINK_HEADERS = ("cell_resume.h", "cell_link_values.h", "cell_link.h")
@@ -63,7 +64,8 @@ class NativeReferencesGraphTests(unittest.TestCase):
         suites = SUITES.split()
         self.assertEqual(
             re.findall(world_graph.CPP_INCLUDE, code, re.M),
-            [*(f"{name}_cases.h" for name in suites), *LINK_CASE_HEADERS, *TIMED_FIXTURE_HEADERS],
+            [*(f"{name}_cases.h" for name in suites[:-1]), *LINK_CASE_HEADERS, *TIMED_FIXTURE_HEADERS,
+             ROLE_EDIT_HEADERS[-1]],
         )
         main = self.graph.function(code, "main")
         dispatches = re.findall(
@@ -71,8 +73,8 @@ class NativeReferencesGraphTests(unittest.TestCase):
         )
         self.assertEqual(
             [(name, callback) for _, name, callback in dispatches],
-            [(name, f"::run_{name}_cases") for name in suites[:-1]]
-            + [("cell_link_authoring", "run_link_authoring")],
+            [(name, "run_link_authoring" if name == "cell_link_authoring" else f"::run_{name}_cases")
+             for name in suites],
         )
         self.assertEqual(len(re.findall(r"\brun_suite\s*\(", main)), len(suites))
         results = [result for result, _, _ in dispatches]
@@ -104,7 +106,7 @@ class NativeReferencesGraphTests(unittest.TestCase):
         """
         self.assertEqual(" ".join(wrapper.split()), " ".join(expected.split()))
 
-    def test_driver_requires_seventeen_suites_in_order(self):
+    def test_driver_requires_eighteen_suites_in_order(self):
         driver = world_graph.cpp(DRIVER)
         self.assert_driver_contract(driver)
         wrapper = self.graph.function(driver, "run_suite")
@@ -151,14 +153,14 @@ class NativeReferencesGraphTests(unittest.TestCase):
         timed_index = headers.index(world_graph.WORLD / "fixed_step.h") + 1
         headers[timed_index:timed_index] = [unit.with_suffix(".h") for unit in timed_units]
         headers.extend(world_graph.WORLD / f"{name}.h" for name in SUPPORT_HEADERS.split())
-        fixture_names = [f"{name}_cases.h" for name in SUITES.split()]
+        fixture_names = [f"{name}_cases.h" for name in SUITES.split()[:-1]]
         fixture_names.insert(3, "cell_cases.h")
         fixture_names.insert(fixture_names.index("persistent_transfer_cases.h"), TRANSFER_HELPER.name)
         transfer_end = fixture_names.index("persistent_transfer_cases.h") + 1
         fixture_names[transfer_end:transfer_end] = [LINK_HELPER_HEADER, ABANDON_HELPER_HEADER]
         cell_link_index = fixture_names.index(CELL_LINK_HEADER)
         fixture_names[cell_link_index:cell_link_index] = ACTION_HELPER_HEADERS
-        fixture_names.extend((*TRAILING_HEADERS, *LINK_FIXTURE_HEADERS, *TIMED_FIXTURE_HEADERS))
+        fixture_names.extend((*TRAILING_HEADERS, *LINK_FIXTURE_HEADERS, *TIMED_FIXTURE_HEADERS, *ROLE_EDIT_HEADERS))
         fixtures = [world_graph.FIXTURES / name for name in fixture_names]
         headers.extend(fixtures)
         self.assertEqual(self.graph.entries(body, "add_files", sources), sources)
@@ -170,9 +172,9 @@ class NativeReferencesGraphTests(unittest.TestCase):
         archive = [world_graph.WORLD / name for name in ARCHIVE_UNITS]
         self.assertEqual(self.graph.entries(base, "add_files", archive), archive)
         self.assertTrue(set(sources).isdisjoint(archive))
-        self.assertEqual((len(sources), len(archive), len(declared)), (26, 2, 75))
+        self.assertEqual((len(sources), len(archive), len(declared)), (26, 2, 77))
         reachable = self.graph.headers(sources + archive)
-        self.assertEqual(len(reachable), 77)
+        self.assertEqual(len(reachable), 79)
         self.assertEqual(
             reachable,
             set(headers) | {unit.with_suffix(".h") for unit in archive},
@@ -187,7 +189,7 @@ class NativeReferencesGraphTests(unittest.TestCase):
     def test_historical_drivers_and_old_graph_rejected(self):
         driver = world_graph.cpp(DRIVER)
         body = self.graph.targets("references", [TARGET])[TARGET]
-        for kept in (4, 6, 8, 9, 10, 11, 12, 13, 14, 15):
+        for kept in (4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 17):
             old_driver = driver
             for suite in SUITES.split()[kept:]:
                 header = f'#include "{suite}_cases.h"\n'
@@ -237,7 +239,7 @@ class NativeReferencesGraphTests(unittest.TestCase):
             ("replacement_sibling", "persistent_transfer"),
             ("player_travel", "transition_owner", "player_binding"),
             PLAYER_SERIES,
-            ("player_action", "cell_link_authoring"),
+            ("player_action", "cell_link_authoring", "character_role_edit"),
         ):
             bindings = [
                 next(line for line in driver.splitlines() if f'run_suite("{suite}",' in line)
@@ -301,12 +303,12 @@ class NativeReferencesGraphTests(unittest.TestCase):
             with self.subTest(order=(following, preceding)), self.assertRaises(AssertionError):
                 self.assert_fragment_contract(body.replace(adjacent, swapped, 1))
 
-    def test_timed_level_manifest_rejects_missing_duplicate_or_reordered_inputs(self):
+    def test_timed_level_and_role_edit_manifest_reject_missing_duplicate_or_reordered_inputs(self):
         body = self.graph.targets("references", [TARGET])[TARGET]
         self.assert_fragment_contract(body)
         sources = [f'path.join(world, "{name}.cpp")' for name in TIMED_PROVIDERS]
         headers = [f'path.join(world, "{name}.h")' for name in TIMED_PROVIDERS]
-        fixtures = [f'path.join(fixtures, "{name}")' for name in TIMED_FIXTURE_HEADERS]
+        fixtures = [f'path.join(fixtures, "{name}")' for name in (*TIMED_FIXTURE_HEADERS, *ROLE_EDIT_HEADERS)]
         for entry in (*sources, *headers, *fixtures):
             self.assertEqual(body.count(entry), 1)
             if entry == fixtures[-1]:
@@ -329,6 +331,30 @@ class NativeReferencesGraphTests(unittest.TestCase):
                 self.assertEqual(body.count(adjacent), 1)
                 with self.subTest(order=(second, first)), self.assertRaises(AssertionError):
                     self.assert_fragment_contract(body.replace(adjacent, f"{second},\n        {first}", 1))
+
+    def test_role_edit_dispatch_requires_its_include_callback_and_success(self):
+        driver = world_graph.cpp(DRIVER)
+        self.assert_driver_contract(driver)
+        header = f'#include "{ROLE_EDIT_HEADERS[-1]}"'
+        call = 'run_suite("character_role_edit", ::run_character_role_edit_cases)'
+        outcome = "&& character_role_edit_passed"
+        for original, replacement in (
+            (header, ""),
+            (header, header + "\n" + header),
+            (call, 'run_suite("character_role_edit", run_link_authoring)'),
+            (call, f"cell_link_authoring_passed && {call}"),
+            (outcome, "&& true"),
+        ):
+            with self.subTest(original=original, replacement=replacement):
+                self.assertEqual(driver.count(original), 1)
+                with self.assertRaises(AssertionError):
+                    self.assert_driver_contract(driver.replace(original, replacement, 1))
+
+        timed, role = (f'#include "{name}"' for name in (TIMED_FIXTURE_HEADERS[-1], ROLE_EDIT_HEADERS[-1]))
+        adjacent = f"{timed}\n{role}"
+        self.assertEqual(driver.count(adjacent), 1)
+        with self.assertRaises(AssertionError):
+            self.assert_driver_contract(driver.replace(adjacent, f"{role}\n{timed}", 1))
 
     def test_linked_wrapper_rejects_missing_reordered_or_ignored_cases(self):
         code = world_graph.cpp(DRIVER)

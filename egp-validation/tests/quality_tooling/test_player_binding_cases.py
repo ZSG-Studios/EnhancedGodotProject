@@ -230,23 +230,32 @@ class PlayerBindingCaseTests(unittest.TestCase):
     def test_references_requires_a_distinct_thirteenth_player_binding_result(self):
         include = '#include "player_binding_cases.h"'
         call = 'const bool player_binding_passed = run_suite("player_binding", ::run_player_binding_cases);'
-        final_call = (
+        link_call = (
             'const bool cell_link_authoring_passed = '
             'run_suite("cell_link_authoring", run_link_authoring);'
+        )
+        role_include = '#include "character_role_edit_cases.h"'
+        role_call = (
+            'const bool character_role_edit_passed = '
+            'run_suite("character_role_edit", ::run_character_role_edit_cases);'
         )
         suites = (
             "authoring_reference", "authoring_selection", "authoring_availability", "prefab_reselection",
             "authoring_ancestry", "authoring_publication", "resume_publication", "edited_resume",
             "replacement_sibling", "persistent_transfer", "player_travel", "transition_owner", "player_binding",
-            "player_return", "player_chain", "player_action", "cell_link_authoring",
+            "player_return", "player_chain", "player_action", "cell_link_authoring", "character_role_edit",
         )
 
         def verify(source):
             self.assertEqual(source.count(compact(include)), 1)
+            self.assertEqual(source.count(compact(role_include)), 1)
+            require_order(source, '#include "timed_level_rejection_cases.h"', role_include, "int main()")
             main = body(source, "int main()")
             calls = re.findall(r'constbool(\w+)=run_suite\("([^"]+)",((?:::)?\w+)\);', main)
-            expected = [(name, f"::run_{name}_cases") for name in suites[:-1]]
-            expected.append(("cell_link_authoring", "run_link_authoring"))
+            expected = [
+                (name, "run_link_authoring" if name == "cell_link_authoring" else f"::run_{name}_cases")
+                for name in suites
+            ]
             self.assertEqual([(name, wrapper) for _, name, wrapper in calls], expected)
             self.assertEqual(len({variable for variable, _, _ in calls}), len(suites))
             tail = "return" + "&&".join(variable for variable, _, _ in calls) + "?EXIT_SUCCESS:EXIT_FAILURE;"
@@ -290,20 +299,25 @@ class PlayerBindingCaseTests(unittest.TestCase):
             (call, ""),
             (call, call.replace("::run_player_binding_cases", "::run_player_travel_cases")),
             (" && player_binding_passed", ""),
-            (final_call, ""),
-            (final_call, final_call + final_call),
-            (final_call, final_call.replace("run_link_authoring", "::run_cell_link_authoring_cases")),
+            (link_call, ""),
+            (link_call, link_call + link_call),
+            (link_call, link_call.replace("run_link_authoring", "::run_cell_link_authoring_cases")),
             (call, call + call),
             (call, call.replace("player_binding_passed", "player_travel_passed")),
-            ('const bool player_action_passed = run_suite("player_action", ::run_player_action_cases);' + final_call,
-             final_call + 'const bool player_action_passed = run_suite("player_action", ::run_player_action_cases);'),
+            ('const bool player_action_passed = run_suite("player_action", ::run_player_action_cases);' + link_call,
+             link_call + 'const bool player_action_passed = run_suite("player_action", ::run_player_action_cases);'),
             ("::run_cell_link_recovery_cases,", ""),
             ("::run_cell_link_cycle_cases,", "::run_cell_link_cycle_cases, ::run_cell_link_cycle_cases,"),
             ("if (!run_case()) { passed = false; }", "if (!run_case()) { return false; }"),
             ("::run_timed_level_rejection_cases,", ""),
             ("std::rethrow_exception(first_exception);", ""),
             (" && cell_link_authoring_passed", ""),
-            (final_call, final_call + "return EXIT_SUCCESS;"),
+            (link_call, link_call + "return EXIT_SUCCESS;"),
+            (role_include, ""),
+            (role_call, ""),
+            (role_call, role_call.replace("::run_character_role_edit_cases", "run_link_authoring")),
+            (link_call + role_call, role_call + link_call),
+            (" && character_role_edit_passed", ""),
             (" ? EXIT_SUCCESS : EXIT_FAILURE", " ? EXIT_FAILURE : EXIT_SUCCESS"),
             (call, "return EXIT_SUCCESS;" + call),
         )

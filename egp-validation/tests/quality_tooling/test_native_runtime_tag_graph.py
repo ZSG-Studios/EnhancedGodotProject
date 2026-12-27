@@ -19,6 +19,7 @@ CHECKPOINT_TARGETS = {
 LINK_CARRIER_HEADERS = ("cell_link_values.h", "authoring_reference.h")
 REFERENCE_PROVIDERS = ("cell_link", "timers", "timed_level")
 TIMED_LEVEL_CHILDREN = ("cell_timer_contrast", "timed_level", "timed_level_rejection")
+ROLE_EDIT_HEADERS = ("character_authored_source.h", "character_role_edit_cases.h")
 REFERENCE_LINK_CHILDREN = (
     "cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
     *TIMED_LEVEL_CHILDREN,
@@ -47,11 +48,12 @@ LINK_FIXTURE_TAILS = {
         "cell_link_inputs.h", "cell_link_value_cases.h", "cell_link_barrier_cases.h",
         "cell_link_recovery_cases.h", "cell_link_cycle_cases.h",
         *(f"{name}_cases.h" for name in TIMED_LEVEL_CHILDREN),
+        *ROLE_EDIT_HEADERS,
     ),
 }
 LINK_COUNTS = {
     "continuity": (0, 30, 38), "component_switches": (2, 29, 36),
-    "transition": (0, 46, 52), "references": (2, 75, 77),
+    "transition": (0, 46, 52), "references": (2, 77, 79),
 }
 
 
@@ -492,15 +494,15 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             with self.subTest(first=first, second=second), self.assertRaises(AssertionError):
                 self.assert_reference_link_children(swapped)
 
-    def test_references_rejects_timed_headers_missing_from_driver_closure(self):
+    def test_references_rejects_timed_and_role_headers_missing_from_driver_closure(self):
         target = "references"
         manifest = self.target_body(target)
         driver_path = FIXTURES / "references.cpp"
         real_cpp = world_graph.cpp
         driver = real_cpp(driver_path)
         self.check_inputs(target, manifest, CHECKPOINT_TARGETS[target], True)
-        for name in TIMED_LEVEL_CHILDREN:
-            include = f'#include "{name}_cases.h"'
+        for name in (*(f"{child}_cases.h" for child in TIMED_LEVEL_CHILDREN), ROLE_EDIT_HEADERS[-1]):
+            include = f'#include "{name}"'
             self.assertEqual(driver.count(include), 1)
 
             def read_without_fixture(path):
@@ -509,6 +511,32 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             with self.subTest(fixture=name), patch.object(world_graph, "cpp", side_effect=read_without_fixture):
                 with self.assertRaises(AssertionError):
                     self.check_inputs(target, manifest, CHECKPOINT_TARGETS[target], True)
+
+    def test_references_requires_the_role_edit_as_its_eighteenth_result(self):
+        driver = world_graph.cpp(FIXTURES / "references.cpp")
+        link_call = 'run_suite("cell_link_authoring", run_link_authoring)'
+        role_call = 'run_suite("character_role_edit", ::run_character_role_edit_cases)'
+
+        def verify(source):
+            includes = re.findall(world_graph.CPP_INCLUDE, source, re.M)
+            self.assertEqual(includes[-2:], ["timed_level_rejection_cases.h", ROLE_EDIT_HEADERS[-1]])
+            self.assertNotIn(ROLE_EDIT_HEADERS[0], includes)
+            calls = re.findall(r'run_suite\("[^"]+", [:\w]+\)', source)
+            self.assertEqual(len(calls), 18)
+            self.assertEqual(calls[-2:], [link_call, role_call])
+            self.assertEqual(len(calls), len(set(calls)))
+            self.assertRegex(source, r"&& cell_link_authoring_passed && character_role_edit_passed\s*\? EXIT_SUCCESS")
+
+        verify(driver)
+        for original, replacement in (
+            (role_call, 'run_suite("character_role_edit", run_link_authoring)'),
+            (" && character_role_edit_passed", ""),
+            ('#include "timed_level_rejection_cases.h"\n#include "character_role_edit_cases.h"',
+             '#include "character_role_edit_cases.h"\n#include "timed_level_rejection_cases.h"'),
+        ):
+            self.assertEqual(driver.count(original), 1)
+            with self.subTest(mutation=original), self.assertRaises(AssertionError):
+                verify(driver.replace(original, replacement, 1))
 
     def test_session_requires_unique_sequence_providers_and_headers(self):
         body = self.target_body("session")

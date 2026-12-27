@@ -13,7 +13,7 @@ SUITES = (
     "resume_publication", "edited_resume", "replacement_sibling", "persistent_transfer",
     "player_travel", "transition_owner", "player_binding",
     "player_return", "player_chain", "player_action",
-    "cell_link_authoring",
+    "cell_link_authoring", "character_role_edit",
 )
 LINK_BRANCHES = ("cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle")
 TIMED_LEVEL_BRANCHES = ("cell_timer_contrast", "timed_level", "timed_level_rejection")
@@ -31,15 +31,21 @@ class PlayerBindingDispatchTest(unittest.TestCase):
     def assert_driver(self, source):
         source = contracts.without_comments(source)
         self.assertNotRegex(source, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
-        self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M),
-                         [f"{suite}_cases.h" for suite in (*SUITES[:-1], *AUTHORING_BRANCHES)])
+        includes = [
+            f"{name}_cases.h"
+            for suite in SUITES
+            for name in (AUTHORING_BRANCHES if suite == "cell_link_authoring" else (suite,))
+        ]
+        self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M), includes)
         main = graph.NativeWorldGraphTests().function(source, "main")
         bindings = re.findall(
             r'const bool (\w+) = run_suite\("(\w+)", ((?:::)?run_\w+)\);', main
         )
-        expected = [(suite, f"::run_{suite}_cases") for suite in SUITES[:-1]]
-        self.assertEqual([(label, wrapper) for _, label, wrapper in bindings],
-                         [*expected, ("cell_link_authoring", "run_link_authoring")])
+        expected = [
+            (suite, "run_link_authoring" if suite == "cell_link_authoring" else f"::run_{suite}_cases")
+            for suite in SUITES
+        ]
+        self.assertEqual([(label, wrapper) for _, label, wrapper in bindings], expected)
         group = graph.NativeWorldGraphTests().function(source, "run_link_authoring")
         self.assertEqual(re.findall(r"::run_(\w+)_cases\b", group), list(AUTHORING_BRANCHES))
         self.assertEqual(len({local for local, _, _ in bindings}), len(SUITES))
@@ -88,8 +94,12 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         authoring_tail = [
             ("fixtures", "cell_link_inputs.h"),
             *(("fixtures", f"{branch}_cases.h") for branch in AUTHORING_BRANCHES[1:]),
+            ("fixtures", "character_authored_source.h"),
+            ("fixtures", "character_role_edit_cases.h"),
         ]
         self.assertEqual(declarations[-len(authoring_tail):], authoring_tail)
+        for item in authoring_tail[-2:]:
+            self.assertEqual(declarations.count(item), 1)
         for item, previous in (
             (("world", "player_travel.h"), ("world", "persistent_transfer.h")),
             (("world", "timers.h"), ("world", "fixed_step.h")),
@@ -112,7 +122,7 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         ):
             self.assertTrue((graph.ROOT / path).is_file(), path)
 
-    def test_live_seventeen_result_dispatch_and_dependencies(self):
+    def test_live_eighteen_result_dispatch_and_dependencies(self):
         self.assert_driver(graph.source(DRIVER))
         self.assert_fixture(graph.source(FIXTURE))
         self.assert_manifest(graph.source(MANIFEST))
@@ -123,6 +133,7 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         previous = 'const bool transition_owner_passed = run_suite("transition_owner", ::run_transition_owner_cases);'
         action = 'const bool player_action_passed = run_suite("player_action", ::run_player_action_cases);'
         cell_link = 'const bool cell_link_authoring_passed = run_suite("cell_link_authoring", run_link_authoring);'
+        role = 'const bool character_role_edit_passed = run_suite("character_role_edit", ::run_character_role_edit_cases);'
         for old, replacement in (
             ('#include "player_binding_cases.h"', ""),
             (binding, ""),
@@ -142,6 +153,13 @@ class PlayerBindingDispatchTest(unittest.TestCase):
             (cell_link, cell_link.replace("= run_suite", "= player_action_passed && run_suite")),
             ("\n\t\t\t&& cell_link_authoring_passed", ""),
             ("\n\t\t\t&& cell_link_authoring_passed", "\n\t\t\t&& true"),
+            ('#include "character_role_edit_cases.h"', ""),
+            (role, ""),
+            (role, role.replace("::run_character_role_edit_cases", "::run_timed_level_rejection_cases")),
+            (f"{cell_link}\n\t{role}", f"{role}\n\t{cell_link}"),
+            (role, role.replace("= run_suite", "= cell_link_authoring_passed && run_suite")),
+            (" && character_role_edit_passed", ""),
+            (" && character_role_edit_passed", " || character_role_edit_passed"),
             (": EXIT_FAILURE;", ": EXIT_SUCCESS;"),
             ("return passed;\n\t} catch (...)", "return true;\n\t} catch (...)"),
             ("return false;", "return true;"),
@@ -189,6 +207,8 @@ class PlayerBindingDispatchTest(unittest.TestCase):
             'path.join(world, "timed_level.cpp"),',
             'path.join(world, "timers.h"),',
             'path.join(fixtures, "timed_level_cases.h"),',
+            'path.join(fixtures, "character_authored_source.h"),',
+            'path.join(fixtures, "character_role_edit_cases.h")',
         ):
             self.assertEqual(manifest.count(declaration), 1)
             with self.subTest(omitted=declaration), self.assertRaises(AssertionError):
@@ -207,6 +227,13 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         )
         with self.assertRaises(AssertionError):
             self.assert_manifest(manifest.replace(ordered, moved, 1))
+
+        source = 'path.join(fixtures, "character_authored_source.h")'
+        role = 'path.join(fixtures, "character_role_edit_cases.h")'
+        ordered = f"{source},\n        {role}"
+        self.assertEqual(manifest.count(ordered), 1)
+        with self.assertRaises(AssertionError):
+            self.assert_manifest(manifest.replace(ordered, f"{role},\n        {source}", 1))
 
 
 if __name__ == "__main__":
