@@ -14,6 +14,18 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import host_identity
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'egp-tools/xmake/validation'))
+import job_storage
+
+# These are unconditional imports for a minimal projection, not optional cleanup tools.
+STORAGE_HELPER = 'egp-tools/xmake/validation/job_storage.py'
+EXECUTOR_PROJECTION_INPUTS = ('egp-validation/tests/run_quality_registry.py',
+    'egp-validation/tests/host_identity.py', STORAGE_HELPER)
+STORAGE_CONSUMERS = frozenset(('egp-validation/tests/run_quality_registry.py',
+    'egp-tools/xmake/validation/matrix.py', 'egp-tools/xmake/validation/native.py',
+    'egp-tools/xmake/build/egp_build.py', 'egp-validation/tests/quality_tooling/test_n0_runner.py',
+    'egp-validation/tests/quality_tooling/test_registry_n0.py',
+    'egp-validation/tests/test_quality_registry.py'))
 
 KINDS = {'source-check', 'native-test', 'product-runtime-gate'}
 TOOLS = {'python', 'xmake', 'powershell', 'dotnet', 'cxx', 'git'}
@@ -89,6 +101,8 @@ def read_registry(path):
         require(isinstance(entry['argv'], list) and entry['argv'] and all(isinstance(x, str) and x and '\x00' not in x for x in entry['argv']), 'argv must be nonempty strings')
         require(entry['argv'][0] in {'{' + x + '}' for x in req['tools']}, 'argv executable must be a declared tool')
         require(isinstance(entry['inputs'], list) and entry['inputs'] and all(isinstance(x, str) and x and not Path(x).is_absolute() and '..' not in Path(x).parts and '\\' not in x for x in entry['inputs']), 'Invalid source inputs')
+        if STORAGE_CONSUMERS.intersection(entry['inputs']):
+            require(STORAGE_HELPER in entry['inputs'], 'Missing unconditional cleanup helper projection input')
         require(isinstance(entry['env'], dict) and all(isinstance(k, str) and re.fullmatch(r'[A-Z][A-Z0-9_]*', k) and isinstance(v, str) and '\x00' not in v for k, v in entry['env'].items()), 'Invalid entry environment')
         allowed = {'source', 'output', 'host', *req['tools'], *('artifact:' + x for x in req['artifacts'])}
         for arg in [*entry['argv'], *entry['env'].values()]:
@@ -159,6 +173,7 @@ def execute(args):
     inputs = json.loads(inputs_path.read_text()) if inputs_path else {}
     inputs_sha256 = digest(inputs_path) if inputs_path else None
     executor_sha256 = digest(Path(__file__))
+    storage_executor_sha256 = digest(Path(job_storage.__file__))
     require(isinstance(inputs, dict) and set(inputs) <= {'tools', 'artifacts'}, 'Invalid inputs manifest')
     tools = {'python': sys.executable, **inputs.get('tools', {})}
     for value in args.tool:
@@ -188,111 +203,116 @@ def execute(args):
             source_hashes[relative] = digest(file)
         prepared.append((entry, artifacts, source_hashes))
     output.mkdir(parents=True, exist_ok=False)
-    receipt = dict(schema=1, run_id=uuid.uuid4().hex, state='PLAN_ONLY' if args.plan else 'WORKING',
-                   source_root=str(source), generated_root=str(data), platform=platform, host=host,
-                   registry=str(registry), registry_sha256=hashlib.sha256(registry_bytes).hexdigest(),
-                   executor_sha256=executor_sha256, tools=tool_receipts, selected=[x['id'] for x in selected], results=[],
-                   inputs_manifest_sha256=inputs_sha256,
-                   scope='Selected process outcomes only; native/product gates are separate')
-    def save():
-        (output / 'result.json').write_text(json.dumps(receipt, indent=2) + '\n')
-    save()
-    for entry, artifacts, source_hashes in prepared:
-        child_output = output / entry['id']
-        child_output.mkdir()
-        values = dict(source=str(source), output=str(child_output), host=host['host_file'], **tools,
-                      **{'artifact:' + name: row['path'] for name, row in artifacts.items()})
-        def expand(value):
-            return TOKEN.sub(lambda match: values[match[1]], value)
-        argv = [expand(x) for x in entry['argv']]
-        row = dict(id=entry['id'], owner=entry['owner'], kind=entry['kind'], argv=argv, cwd=str(source),
-                   output=str(child_output), source_hashes=source_hashes, artifacts=artifacts, state='PLANNED', process_started=False)
-        receipt['results'].append(row)
-        environment = {k: v for k, v in os.environ.items() if not k.startswith('EGP_')}
-        temporary = child_output / 'tmp'
-        environment.update(PYTHONDONTWRITEBYTECODE='1', TMPDIR=str(temporary), TEMP=str(temporary), TMP=str(temporary),
-                           XMAKE_CONFIGDIR=str(child_output / 'xmake-config'), XMAKE_GLOBALDIR=str(child_output / 'xmake-global'))
-        environment.update({k: expand(v) for k, v in entry['env'].items()})
-        binding = git_binding(entry, tools, environment)
-        if binding is not None:
-            row['git_binding'] = binding
-        def changed_inputs():
-            changed = []
-            try:
-                for relative, sha in source_hashes.items():
-                    if digest(physical(source / relative)) != sha:
-                        changed.append(relative)
-                if registry.read_bytes() != registry_bytes:
-                    changed.append(str(registry))
-                if digest(Path(__file__)) != executor_sha256:
-                    changed.append(str(Path(__file__)))
-                if inputs_path and digest(inputs_path) != inputs_sha256:
-                    changed.append(str(inputs_path))
-                if git_binding(entry, tools, environment) != binding:
-                    changed.append('tool:git-lookup')
-                for tool in entry['requirements']['tools']:
-                    if digest(tools[tool]) != tool_receipts[tool]['sha256']:
-                        changed.append('tool:' + tool)
-                for name, identity in artifacts.items():
-                    if artifact_identity(inputs['artifacts'][name]) != identity:
-                        changed.append('artifact:' + name)
-            except (OSError, ValueError, TypeError, KeyError) as error:
-                changed.append(str(error))
-            return changed
-        if not args.plan:
-            changed = changed_inputs()
-            if changed:
-                row.update(state='FAIL', changed_inputs=changed, exit=None)
-                save()
-                continue
-            temporary.mkdir()
-            log = child_output / 'process.log'
-            row.update(state='WORKING', log=str(log))
-            save()
-            try:
-                with log.open('w') as stream:
-                    # On Windows the child gets its own console process group, so an operator's Ctrl+C or
-                    # Ctrl+Break reaches the controller only, as a targeted SIGINT does on POSIX.
-                    group = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == 'nt' else {}
-                    process = subprocess.Popen(argv, cwd=source, env=environment, stdout=stream, stderr=subprocess.STDOUT, shell=False, **group)
-                    row.update(pid=process.pid, process_started=True)
-                    try:
-                        save()
-                        # A wait without a timeout cannot be interrupted on Windows; short waits let the
-                        # interrupt through on both platforms.
-                        while True:
-                            try:
-                                row['exit'] = process.wait(timeout=0.2)
-                                break
-                            except subprocess.TimeoutExpired:
-                                pass
-                    except KeyboardInterrupt:
-                        row.update(state='UNKNOWN', exit=None, next_action='Owner collects existing PID; no automatic restart or termination')
-                        receipt.update(state='UNKNOWN', executed=sum(x['process_started'] for x in receipt['results']),
-                                       failed=sum(x['state'] == 'FAIL' for x in receipt['results']))
-                        save()
-                        return 130
-                row['state'] = 'PASS' if row['exit'] == 0 else 'FAIL'
-                skipped = skipped_tests(log)
-                if skipped:
-                    row.update(state='FAIL', skipped=skipped)
-            except (OSError, ValueError) as error:
-                row.update(state='FAIL', error=str(error), exit=None)
-            try:
-                row['log_sha256'] = digest(log)
-            except OSError as error:
-                row.update(state='FAIL', error=str(error))
-            changed = changed_inputs()
-            if changed:
-                row.update(state='FAIL', changed_inputs=changed)
+    with job_storage.workflow(output) as storage_owner:
+        receipt = dict(schema=1, run_id=uuid.uuid4().hex, state='PLAN_ONLY' if args.plan else 'WORKING',
+                       source_root=str(source), generated_root=str(data), platform=platform, host=host,
+                       registry=str(registry), registry_sha256=hashlib.sha256(registry_bytes).hexdigest(),
+                       executor_sha256=executor_sha256, storage_executor_sha256=storage_executor_sha256, tools=tool_receipts, selected=[x['id'] for x in selected], results=[],
+                       inputs_manifest_sha256=inputs_sha256,
+                       scope='Selected process outcomes only; native/product gates are separate')
+        def save():
+            (output / 'result.json').write_text(json.dumps(receipt, indent=2) + '\n')
         save()
-    if not args.plan:
-        receipt['state'] = 'PASS' if all(x['state'] == 'PASS' for x in receipt['results']) else 'FAIL'
-    receipt.update(executed=sum(x['process_started'] for x in receipt['results']),
-                   failed=sum(x['state'] == 'FAIL' for x in receipt['results']))
-    save()
-    print(json.dumps(dict(state=receipt['state'], executed=receipt['executed'], failed=receipt['failed'], receipt=str(output / 'result.json'))))
-    return 1 if receipt['state'] == 'FAIL' else 0
+        for entry, artifacts, source_hashes in prepared:
+            child_output = output / entry['id']
+            child_output.mkdir()
+            values = dict(source=str(source), output=str(child_output), host=host['host_file'], **tools,
+                          **{'artifact:' + name: row['path'] for name, row in artifacts.items()})
+            def expand(value):
+                return TOKEN.sub(lambda match: values[match[1]], value)
+            argv = [expand(x) for x in entry['argv']]
+            row = dict(id=entry['id'], owner=entry['owner'], kind=entry['kind'], argv=argv, cwd=str(source),
+                       output=str(child_output), source_hashes=source_hashes, artifacts=artifacts, state='PLANNED', process_started=False)
+            receipt['results'].append(row)
+            environment = {k: v for k, v in os.environ.items() if not k.startswith('EGP_')}
+            temporary = child_output / 'tmp'
+            environment.update(PYTHONDONTWRITEBYTECODE='1', TMPDIR=str(temporary), TEMP=str(temporary), TMP=str(temporary),
+                               XMAKE_CONFIGDIR=str(child_output / 'xmake-config'), XMAKE_GLOBALDIR=str(child_output / 'xmake-global'))
+            environment.update({k: expand(v) for k, v in entry['env'].items()})
+            binding = git_binding(entry, tools, environment)
+            if binding is not None:
+                row['git_binding'] = binding
+            def changed_inputs():
+                changed = []
+                try:
+                    for relative, sha in source_hashes.items():
+                        if digest(physical(source / relative)) != sha:
+                            changed.append(relative)
+                    if registry.read_bytes() != registry_bytes:
+                        changed.append(str(registry))
+                    if digest(Path(job_storage.__file__)) != storage_executor_sha256:
+                        changed.append('storage-executor')
+                    if digest(Path(__file__)) != executor_sha256:
+                        changed.append(str(Path(__file__)))
+                    if inputs_path and digest(inputs_path) != inputs_sha256:
+                        changed.append(str(inputs_path))
+                    if git_binding(entry, tools, environment) != binding:
+                        changed.append('tool:git-lookup')
+                    for tool in entry['requirements']['tools']:
+                        if digest(tools[tool]) != tool_receipts[tool]['sha256']:
+                            changed.append('tool:' + tool)
+                    for name, identity in artifacts.items():
+                        if artifact_identity(inputs['artifacts'][name]) != identity:
+                            changed.append('artifact:' + name)
+                except (OSError, ValueError, TypeError, KeyError) as error:
+                    changed.append(str(error))
+                return changed
+            if not args.plan:
+                changed = changed_inputs()
+                if changed:
+                    row.update(state='FAIL', changed_inputs=changed, exit=None)
+                    save()
+                    continue
+                temporary.mkdir()
+                log = child_output / 'process.log'
+                row.update(state='WORKING', log=str(log))
+                save()
+                try:
+                    with log.open('w') as stream:
+                        # On Windows the child gets its own console process group, so an operator's Ctrl+C or
+                        # Ctrl+Break reaches the controller only, as a targeted SIGINT does on POSIX.
+                        group = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == 'nt' else {}
+                        process = subprocess.Popen(argv, cwd=source, env=environment, stdout=stream, stderr=subprocess.STDOUT, shell=False, **group)
+                        row.update(pid=process.pid, process_started=True)
+                        try:
+                            save()
+                            # A wait without a timeout cannot be interrupted on Windows; short waits let the
+                            # interrupt through on both platforms.
+                            while True:
+                                try:
+                                    row['exit'] = process.wait(timeout=0.2)
+                                    break
+                                except subprocess.TimeoutExpired:
+                                    pass
+                        except KeyboardInterrupt:
+                            row.update(state='UNKNOWN', exit=None, next_action='Owner collects existing PID; no automatic restart or termination')
+                            receipt.update(state='UNKNOWN', executed=sum(x['process_started'] for x in receipt['results']),
+                                           failed=sum(x['state'] == 'FAIL' for x in receipt['results']))
+                            save()
+                            return 130
+                    row['state'] = 'PASS' if row['exit'] == 0 else 'FAIL'
+                    skipped = skipped_tests(log)
+                    if skipped:
+                        row.update(state='FAIL', skipped=skipped)
+                except (OSError, ValueError) as error:
+                    row.update(state='FAIL', error=str(error), exit=None)
+                try:
+                    row['log_sha256'] = digest(log)
+                except OSError as error:
+                    row.update(state='FAIL', error=str(error))
+                changed = changed_inputs()
+                if changed:
+                    row.update(state='FAIL', changed_inputs=changed)
+            save()
+        if not args.plan:
+            receipt['state'] = 'PASS' if all(x['state'] == 'PASS' for x in receipt['results']) else 'FAIL'
+        receipt.update(executed=sum(x['process_started'] for x in receipt['results']),
+                       failed=sum(x['state'] == 'FAIL' for x in receipt['results']))
+        save()
+        print(json.dumps(dict(state=receipt['state'], executed=receipt['executed'], failed=receipt['failed'], receipt=str(output / 'result.json'))))
+        code = 1 if receipt['state'] == 'FAIL' else 0
+        storage_owner.complete(code)
+        return code
 
 
 def main():

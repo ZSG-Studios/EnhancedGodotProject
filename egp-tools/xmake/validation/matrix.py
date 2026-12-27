@@ -3,13 +3,15 @@ import argparse,getpass,hashlib,json,os,subprocess,sys,time,signal
 from pathlib import Path
 import re
 import unicodedata
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import job_storage
 
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 LIFECYCLE_POLICY='verbose-stringname-v1'
 CONTROLLERS=('egp-tools/run-test-matrix.ps1','egp-tools/check-test-matrix.ps1','egp-tools/xmake/validation/lifecycle.ps1')
 def controller_sources(root):
- return {**{name:sha(root/name) for name in CONTROLLERS},'executing_adapter':sha(Path(__file__))}
+ return {**{name:sha(root/name) for name in CONTROLLERS},'executing_adapter':sha(Path(__file__)), 'automatic_storage_helper':sha(Path(__file__).with_name('job_storage.py'))}
 def candidate_digest(value):
  if not isinstance(value,str) or re.fullmatch(r'[0-9a-f]{64}',value) is None:
   raise ValueError('Candidate SHA256 must be 64 lowercase hexadecimal characters')
@@ -221,34 +223,36 @@ def main():
  p=argparse.ArgumentParser();p.add_argument('action',choices=['run','qc']);p.add_argument('--root',type=Path,required=True);p.add_argument('--request',type=Path,required=True);a=p.parse_args();root=a.root.resolve();a.request.resolve().relative_to(root/'.egp-data');request=json.loads(a.request.read_text());data=Path(request['data_root']).resolve();data.relative_to(root/'.egp-data');assert data.name=='.egp-data'
  modes=request_modes(request.get('modes'))
  candidate=validate_candidate(request.get('candidate'))
- pwsh=Path(request['pwsh']['path']);assert sha(pwsh)==request['pwsh']['sha256'];manifest=Path(request['manifest']);assert sha(manifest)==request['manifest_sha256'];target=data/'logs'/a.action/request['id'];assert not target.exists(),'Preserve completed/in-flight controller evidence';target.mkdir(parents=True);(target/'request.json').write_bytes(a.request.read_bytes())
- sources=controller_sources(root);(target/'controller-sources.json').write_text(json.dumps(dict(policy=LIFECYCLE_POLICY,sources=sources),indent=2)+'\n')
- argv=[str(pwsh),'-NoProfile','-NonInteractive','-File']
- if a.action=='run':
-  project=Path(request['project']).resolve();project.relative_to(root/'.egp-data/tests');editor=Path(request['editor']['path']);assert sha(editor)==request['editor']['sha256'];argv += [str(root/'egp-tools/run-test-matrix.ps1'),'-ProjectPath',str(project),'-EditorPath',str(editor),'-ManifestPath',str(manifest),'-SkipBuild','-Seed',str(request['seed']),'-Repeat',str(request['repeat']),'-TimeoutSeconds',str(request.get('timeout_seconds',90))]
-  validate_candidate(request['candidate'],project=project,editor=editor,physical=True)
-  # PowerShell array arguments are supplied by a tiny request-bound invocation
-  # script so shell argument splitting cannot change selected IDs or roles.
-  if request.get('require_addon_coverage',True):argv.append('-RequireAddonCoverage')
-  params={'CandidateManifestPath':str(candidate_path(request['candidate']['path'])),'ProjectPath':str(project),'EditorPath':str(editor),'ManifestPath':str(manifest),'SkipBuild':True,'RequireAddonCoverage':request.get('require_addon_coverage',True),'Seed':request['seed'],'Repeat':request['repeat'],'TimeoutSeconds':request.get('timeout_seconds',90),'Case':request.get('cases',[]),'Mode':modes}
- else:
-  argv += [str(root/'egp-tools/check-test-matrix.ps1')];params={'ExpectedCandidateSha256':candidate['sha256'],'SummaryPath':request['summaries'],'Seed':request['seeds'],'Repeat':request['repeat'],'Mode':modes,'ManifestPath':str(manifest),'AllowOptionalSkip':request.get('allow_optional_skip',[])}
- script=target/'invoke.ps1';script.write_text("$ErrorActionPreference='Stop'\n$bound=Get-Content -Raw -LiteralPath '"+str(target/'parameters.json').replace("'","''")+"'|ConvertFrom-Json -AsHashtable\n& '"+argv[4].replace("'","''")+"' @bound\nexit $LASTEXITCODE\n");(target/'parameters.json').write_text(json.dumps(params,indent=2)+'\n');argv=argv[:4]+[str(script)]
- env=dict(os.environ,POWERSHELL_TELEMETRY_OPTOUT='1',DOTNET_EnableDiagnostics='0',DOTNET_EnableDiagnostics_IPC='0',DOTNET_GENERATE_ASPNET_CERTIFICATE='false',DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1',DOTNET_CLI_TELEMETRY_OPTOUT='1',DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER='1',HOME=str(data/'home'),XDG_CONFIG_HOME=str(data/'config'),XDG_CACHE_HOME=str(data/'cache'),XDG_DATA_HOME=str(data/'userdata'))
- log=target/'controller.log';start=time.time();row={'owner':os.environ.get('EGP_BUILD_OWNER') or getpass.getuser(),'command':argv,'parameters':params,'cwd':str(root),'request':str(a.request),'request_sha256':sha(a.request),'expected':'Existing canonical scenario/QC controller terminal0 with requested exact coverage;skips remain dispositions','start':start,'lifecycle_policy':LIFECYCLE_POLICY,'controller_sources':sources,'candidate':candidate}
- with log.open('wb') as stream:
-  code=execute_controller(argv,root,env,stream,int(request.get('controller_timeout_seconds',21600)),row,target/'running.json')
- try:
-  assert controller_sources(root)==sources,'Controller/helper source changed during execution'
-  validate_candidate(request['candidate'],project=project if a.action=='run' else None,editor=editor if a.action=='run' else None,physical=a.action=='run')
- except (OSError,AssertionError,ValueError,TypeError,KeyError) as error:
-  row.update(child_exit=code,source_guard_error=str(error));code=126 if code==126 else 125
- row.update(exit=code,seconds=time.time()-start,log=str(log));(target/'receipt.json').write_text(json.dumps(row,indent=2)+'\n')
- # Commit terminal evidence before a bounded tail read, even if failed cleanup
- # left a writer whose log is still growing. Never read an unbounded transcript.
- try:
-  with log.open('rb') as tail:
-   tail.seek(0,os.SEEK_END);tail.seek(max(0,tail.tell()-16384));text=tail.read(16384).decode(errors='replace')
- except OSError as error:text='Unable to read controller log tail: '+str(error)
- print(text[-7000:]);print('scenario controller exit',code);return code
+ pwsh=Path(request['pwsh']['path']);assert sha(pwsh)==request['pwsh']['sha256'];manifest=Path(request['manifest']);assert sha(manifest)==request['manifest_sha256'];target=data/'logs'/a.action/request['id'];assert not target.exists(),'Preserve completed/in-flight controller evidence';target.mkdir(parents=True)
+ with job_storage.workflow(target) as storage_owner:
+  (target/'request.json').write_bytes(a.request.read_bytes())
+  sources=controller_sources(root);(target/'controller-sources.json').write_text(json.dumps(dict(policy=LIFECYCLE_POLICY,sources=sources),indent=2)+'\n')
+  argv=[str(pwsh),'-NoProfile','-NonInteractive','-File']
+  if a.action=='run':
+   project=Path(request['project']).resolve();project.relative_to(root/'.egp-data/tests');editor=Path(request['editor']['path']);assert sha(editor)==request['editor']['sha256'];argv += [str(root/'egp-tools/run-test-matrix.ps1'),'-ProjectPath',str(project),'-EditorPath',str(editor),'-ManifestPath',str(manifest),'-SkipBuild','-Seed',str(request['seed']),'-Repeat',str(request['repeat']),'-TimeoutSeconds',str(request.get('timeout_seconds',90))]
+   validate_candidate(request['candidate'],project=project,editor=editor,physical=True)
+   # PowerShell array arguments are supplied by a tiny request-bound invocation
+   # script so shell argument splitting cannot change selected IDs or roles.
+   if request.get('require_addon_coverage',True):argv.append('-RequireAddonCoverage')
+   params={'CandidateManifestPath':str(candidate_path(request['candidate']['path'])),'ProjectPath':str(project),'EditorPath':str(editor),'ManifestPath':str(manifest),'SkipBuild':True,'RequireAddonCoverage':request.get('require_addon_coverage',True),'Seed':request['seed'],'Repeat':request['repeat'],'TimeoutSeconds':request.get('timeout_seconds',90),'Case':request.get('cases',[]),'Mode':modes}
+  else:
+   argv += [str(root/'egp-tools/check-test-matrix.ps1')];params={'ExpectedCandidateSha256':candidate['sha256'],'SummaryPath':request['summaries'],'Seed':request['seeds'],'Repeat':request['repeat'],'Mode':modes,'ManifestPath':str(manifest),'AllowOptionalSkip':request.get('allow_optional_skip',[])}
+  script=target/'invoke.ps1';script.write_text("$ErrorActionPreference='Stop'\n$bound=Get-Content -Raw -LiteralPath '"+str(target/'parameters.json').replace("'","''")+"'|ConvertFrom-Json -AsHashtable\n& '"+argv[4].replace("'","''")+"' @bound\nexit $LASTEXITCODE\n");(target/'parameters.json').write_text(json.dumps(params,indent=2)+'\n');argv=argv[:4]+[str(script)]
+  env=dict(os.environ,POWERSHELL_TELEMETRY_OPTOUT='1',DOTNET_EnableDiagnostics='0',DOTNET_EnableDiagnostics_IPC='0',DOTNET_GENERATE_ASPNET_CERTIFICATE='false',DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1',DOTNET_CLI_TELEMETRY_OPTOUT='1',DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER='1',HOME=str(data/'home'),XDG_CONFIG_HOME=str(data/'config'),XDG_CACHE_HOME=str(data/'cache'),XDG_DATA_HOME=str(data/'userdata'))
+  log=target/'controller.log';start=time.time();row={'owner':os.environ.get('EGP_BUILD_OWNER') or getpass.getuser(),'command':argv,'parameters':params,'cwd':str(root),'request':str(a.request),'request_sha256':sha(a.request),'expected':'Existing canonical scenario/QC controller terminal0 with requested exact coverage;skips remain dispositions','start':start,'lifecycle_policy':LIFECYCLE_POLICY,'controller_sources':sources,'candidate':candidate}
+  with log.open('wb') as stream:
+   code=execute_controller(argv,root,env,stream,int(request.get('controller_timeout_seconds',21600)),row,target/'running.json')
+  try:
+   assert controller_sources(root)==sources,'Controller/helper source changed during execution'
+   validate_candidate(request['candidate'],project=project if a.action=='run' else None,editor=editor if a.action=='run' else None,physical=a.action=='run')
+  except (OSError,AssertionError,ValueError,TypeError,KeyError) as error:
+   row.update(child_exit=code,source_guard_error=str(error));code=126 if code==126 else 125
+  row.update(exit=code,seconds=time.time()-start,log=str(log));(target/'receipt.json').write_text(json.dumps(row,indent=2)+'\n')
+  # Commit terminal evidence before a bounded tail read, even if failed cleanup
+  # left a writer whose log is still growing. Never read an unbounded transcript.
+  try:
+   with log.open('rb') as tail:
+    tail.seek(0,os.SEEK_END);tail.seek(max(0,tail.tell()-16384));text=tail.read(16384).decode(errors='replace')
+  except OSError as error:text='Unable to read controller log tail: '+str(error)
+  print(text[-7000:]);print('scenario controller exit',code);storage_owner.complete(code);return code
 if __name__=='__main__':raise SystemExit(main())

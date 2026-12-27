@@ -33,6 +33,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'validation'))
+import job_storage  # noqa: E402
 import core  # noqa: E402
 import receipts  # noqa: E402
 
@@ -111,31 +113,33 @@ def main(argv=None):
             raise SystemExit(f"output root {root} is longer than {limit} characters; vendor builds overflow the path limit")
     logs = Path(settings.logs)
     logs.mkdir(parents=True, exist_ok=True)
-    summary = Path(settings.summary) if settings.summary else logs / f"build-{settings.name}.summary.txt"
-    build = core.Build(settings, platform)
+    with job_storage.workflow(logs) as storage_owner:
+        summary = Path(settings.summary) if settings.summary else logs / f"build-{settings.name}.summary.txt"
+        build = core.Build(settings, platform)
 
-    def say(line):
-        with summary.open("a", encoding="utf-8", newline="\n") as handle:
-            handle.write(line + "\n")
+        def say(line):
+            with summary.open("a", encoding="utf-8", newline="\n") as handle:
+                handle.write(line + "\n")
 
-    core.close_open_stage(summary)
-    stop_on_signals()
-    say(f"BUILD {platform.NAME} {settings.name} stage {settings.stage} started {receipts.utc_iso()}")
-    stages = [settings.stage] if settings.stage != "all" else core.ORDER[core.ORDER.index(settings.first) if settings.first else 0:]
-    try:
-        for stage in stages:
-            if core.run_stage(build, stage, summary) != 0:
-                say(f"BUILD FAILED: {stage}")
-                return 1
-    except (Interrupted, KeyboardInterrupt) as stop:
-        say(f"BUILD INTERRUPTED: {stage} ({type(stop).__name__} {stop})")
-        return 130
-    if settings.warnings == "enforce" and build.warnings:
-        say(f"BUILD FAILED: WARNINGS {build.warnings} (distinct, summed over the stages; see the WARNINGS lines)")
-        return 1
-    if settings.stage == "all":
-        say(f"BUILD OK {receipts.utc_iso()} WARNINGS {build.warnings}")
-    return 0
+        core.close_open_stage(summary)
+        stop_on_signals()
+        say(f"BUILD {platform.NAME} {settings.name} stage {settings.stage} started {receipts.utc_iso()}")
+        stages = [settings.stage] if settings.stage != "all" else core.ORDER[core.ORDER.index(settings.first) if settings.first else 0:]
+        try:
+            for stage in stages:
+                if core.run_stage(build, stage, summary) != 0:
+                    say(f"BUILD FAILED: {stage}")
+                    return 1
+        except (Interrupted, KeyboardInterrupt) as stop:
+            say(f"BUILD INTERRUPTED: {stage} ({type(stop).__name__} {stop})")
+            return 130
+        if settings.warnings == "enforce" and build.warnings:
+            say(f"BUILD FAILED: WARNINGS {build.warnings} (distinct, summed over the stages; see the WARNINGS lines)")
+            return 1
+        if settings.stage == "all":
+            say(f"BUILD OK {receipts.utc_iso()} WARNINGS {build.warnings}")
+        storage_owner.complete(0)
+        return 0
 
 
 if __name__ == "__main__":

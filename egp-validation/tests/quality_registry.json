@@ -210,7 +210,8 @@
       "inputs": [
         "egp-validation/tests/test_quality_registry.py",
         "egp-validation/tests/run_quality_registry.py",
-        "egp-validation/tests/host_identity.py"
+        "egp-validation/tests/host_identity.py",
+        "egp-tools/xmake/validation/job_storage.py"
       ],
       "requirements": {
         "tools": [
@@ -1371,7 +1372,8 @@
         "egp-tools/xmake/remote/windows_resource.py",
         "egp-tools/xmake/validation/lifecycle.ps1",
         "egp-tools/xmake/validation/matrix.py",
-        "egp-tools/xmake/validation/owned_runtime.py"
+        "egp-tools/xmake/validation/owned_runtime.py",
+        "egp-tools/xmake/validation/job_storage.py"
       ],
       "requirements": {
         "tools": [
@@ -1406,7 +1408,8 @@
       ],
       "inputs": [
         "egp-tools/xmake/validation/test_matrix_wrapper_candidate.py",
-        "egp-tools/xmake/validation/matrix.py"
+        "egp-tools/xmake/validation/matrix.py",
+        "egp-tools/xmake/validation/job_storage.py"
       ],
       "requirements": {
         "tools": [
@@ -1723,7 +1726,8 @@
         "egp-validation/tests/quality_tooling/test_qc_inputs.py",
         "egp-validation/tests/quality_tooling/registry.json",
         "egp-tools/xmake/managed/metadata.py",
-        "egp-tools/xmake/managed/dotnet_contract.py"
+        "egp-tools/xmake/managed/dotnet_contract.py",
+        "egp-tools/xmake/validation/job_storage.py"
       ],
       "requirements": {
         "tools": [
