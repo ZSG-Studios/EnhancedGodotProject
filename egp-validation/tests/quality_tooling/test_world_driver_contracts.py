@@ -42,7 +42,7 @@ SUITES["runtime"] = ("runtime", "history", "component_snapshot", "presentation",
 SUITES["runtime_tags"] = (
     "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
     "restored_participant", "restored_sequence", "navigation_request", "sequence_epoch",
-    "sequence_sibling", "sequence_reservations",
+    "sequence_sibling", "sequence_reservations", "sequence_capture", "sequence_capture_refusal", "behavior_target",
 )
 SUITES["authoring_edits"] = ("history_branch", "prefab_inspector")
 SUITES["authoring_discard"] = (
@@ -533,7 +533,7 @@ class WorldDriverContractTests(unittest.TestCase):
 
     def test_runtime_participant_suites_keep_their_positions_and_are_required(self):
         for driver, previous, participant, count in (
-            ("runtime_tags", "runtime_tag_retirement", "restored_participant", 10),
+            ("runtime_tags", "runtime_tag_retirement", "restored_participant", 13),
             ("runtime", "presentation", "live_participant", 5),
         ):
             with self.subTest(driver=driver):
@@ -622,6 +622,52 @@ class WorldDriverContractTests(unittest.TestCase):
                     self.assertNotEqual(changed, code)
                     with self.assertRaisesRegex(AssertionError, message):
                         self.assert_aggregate(driver, changed)
+
+    def test_runtime_tags_capture_tail_wrappers_preserve_required_results(self):
+        for suite, expected, mutations in (
+            ("sequence_capture", """
+                namespace cases = egp::native_world_test::sequence_capture_cases;
+                const bool normal = cases::fork(cases::Route::Normal);
+                const bool loss = cases::fork(cases::Route::Replace);
+                return normal && loss;
+            """, (
+                ("loss = cases::fork(cases::Route::Replace);", "loss = normal && cases::fork(cases::Route::Replace);"),
+                ("return normal && loss;", "return normal;"),
+                ("return normal && loss;", "return loss;"),
+            )),
+            ("sequence_capture_refusal", """
+                namespace cases = egp::native_world_test::sequence_capture_refusal_cases;
+                const bool timing = cases::time_and_shutdown();
+                const bool debt = cases::capped_batch(0);
+                const bool combined = cases::capped_batch(5);
+                const bool receiver = cases::incomplete_or_wrong_target();
+                return timing && debt && combined && receiver;
+            """, (
+                ("receiver = cases::incomplete_or_wrong_target();", "receiver = combined && cases::incomplete_or_wrong_target();"),
+                ("return timing && debt && combined && receiver;", "return debt && combined && receiver;"),
+                ("return timing && debt && combined && receiver;", "return timing && combined && receiver;"),
+                ("return timing && debt && combined && receiver;", "return timing && debt && receiver;"),
+                ("return timing && debt && combined && receiver;", "return timing && debt && combined;"),
+            )),
+            ("behavior_target", """
+                namespace cases = egp::native_world_test::behavior_target_cases;
+                return cases::exercise(cases::Route::Original) && cases::exercise(cases::Route::Swapped) &&
+                    cases::exercise(cases::Route::Disengaged);
+            """, (
+                ("cases::exercise(cases::Route::Original) &&", ""),
+                ("&& cases::exercise(cases::Route::Swapped)", ""),
+                ("&&\n\t\t\tcases::exercise(cases::Route::Disengaged)", ""),
+            )),
+        ):
+            with self.subTest(suite=suite):
+                fixture = graph.cpp(graph.FIXTURES / f"{suite}_cases.h")
+                wrapper = f"run_{suite}_cases"
+                self.assert_body(fixture, wrapper, expected)
+                for old, new in mutations:
+                    with self.subTest(altered=old, replacement=new):
+                        self.assertEqual(fixture.count(old), 1)
+                        with self.assertRaisesRegex(AssertionError, f"{wrapper} control flow"):
+                            self.assert_body(fixture.replace(old, new, 1), wrapper, expected)
 
     def test_next_aggregate_drivers_bind_real_wrappers(self):
         for driver in ("runtime_tags", "authoring_edits"):

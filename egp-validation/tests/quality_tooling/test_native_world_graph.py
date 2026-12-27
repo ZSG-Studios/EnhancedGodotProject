@@ -97,9 +97,10 @@ LATER = (
     ("runtime_tags", "runtime_tags",
      "type_registry lifecycle component_store component_snapshot fixed_step system_graph world_runtime checkpoint runtime_restore "
      "documents document_history behavior_sequence behavior_sequence_state restored_sequence cell_lifecycle level_transition "
-     "navigation_request standalone standalone_sequence",
+     "navigation_request standalone standalone_sequence sequence_capture behavior_player",
      "runtime_tag_start runtime_tag_restore runtime_tag_capture runtime_tag_retirement restored_participant "
-     "restored_sequence navigation_request sequence_epoch sequence_sibling sequence_reservations"),
+     "restored_sequence navigation_request sequence_epoch sequence_sibling sequence_reservations "
+     "sequence_capture sequence_capture_refusal behavior_target"),
     ("authoring_edits", "authoring_edits", "documents document_history inspector prefab_edits prefab_inspector",
      "history_branch prefab_inspector"),
     ("references", "references",
@@ -195,12 +196,14 @@ EXTRA_HEADERS = {
         FIXTURES / "runtime_tag_start_cases.h", FIXTURES / "runtime_tag_restore_cases.h",
         FIXTURES / "runtime_tag_capture_cases.h", FIXTURES / "runtime_tag_retirement_cases.h",
         FIXTURES / "restored_participant_cases.h", FIXTURES / "participant_debt_cases.h",
-        WORLD / "behavior_player.h", WORLD / "cell_resume.h", WORLD / "cooked_scene.h",
-        WORLD / "field_migration.h", WORLD / "scene_operations.h",
+        WORLD / "cell_resume.h", WORLD / "cooked_scene.h", WORLD / "field_migration.h", WORLD / "scene_operations.h",
+        WORLD / "behavior_target.h",
         FIXTURES / "restored_sequence_cases.h", FIXTURES / "navigation_request_cases.h",
         FIXTURES / "sequence_epoch_cases.h", FIXTURES / "sequence_sibling_cases.h",
         FIXTURES / "sequence_reservations_cases.h", FIXTURES / "sequence_resume_cases.h",
-        FIXTURES / "cell_cases.h",
+        FIXTURES / "cell_cases.h", FIXTURES / "sequence_capture_cases.h",
+        FIXTURES / "sequence_capture_refusal_cases.h", FIXTURES / "behavior_target_cases.h",
+        FIXTURES / "standalone_sequence_cases.h", FIXTURES / "behavior_sequence_cases.h",
     ),
     "authoring_edits": (
         WORLD / "field_migration.h", WORLD / "scene_operations.h",
@@ -574,9 +577,9 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.assertEqual(includes, ["engine"], "expected only the engine include root")
             self.assertEqual(len(re.findall(r"\badd_includedirs\s*\(", lua(graph(suffix)))), len(includes))
         if suffix == "runtime_tags":
-            suite_headers = [FIXTURES / f"{suite}_cases.h" for suite in suites.split()]
-            self.assertEqual([path for path in declared_files if path in suite_headers], suite_headers,
-                             "incorrect Runtime Tags suite header order")
+            fixture_headers = [path for path in declared if path.is_relative_to(FIXTURES)]
+            self.assertEqual([path for path in declared_files if path.is_relative_to(FIXTURES)], fixture_headers,
+                             "incorrect Runtime Tags fixture header order")
         if suffix == "references":
             self.assertEqual(
                 [path for path in declared_files if path.is_relative_to(FIXTURES)],
@@ -726,21 +729,23 @@ class NativeWorldGraphTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "incorrect Session fixture header order"):
             self.binary(row, reordered)
 
-    def test_runtime_tags_rejects_removed_or_reordered_providers(self):
+    def test_runtime_tags_rejects_missing_duplicate_or_reordered_providers(self):
         row = next(row for row in LATER if row[0] == "runtime_tags")
         body = self.targets("runtime_tags", ["egp-world-runtime-tags"])["egp-world-runtime-tags"]
         archive = tuple(WORLD / f"{unit}.cpp" for unit in BASE.split())
-        restored = 'path.join(world, "restored_sequence.cpp"),'
-        navigation = 'path.join(world, "navigation_request.cpp"),'
-        for declaration in (restored, navigation):
-            self.assertEqual(body.count(declaration), 1)
-            with self.subTest(provider=declaration), self.assertRaisesRegex(AssertionError, "add_files"):
-                self.binary(row, body.replace(declaration, "", 1), archive)
-        pair = rf"({re.escape(restored)})(.*?)({re.escape(navigation)})"
-        reordered, count = re.subn(pair, r"\3\2\1", body, flags=re.S)
-        self.assertEqual(count, 1)
-        with self.assertRaisesRegex(AssertionError, "incorrect Runtime Tags source order"):
-            self.binary(row, reordered, archive)
+        for first, second in (("restored_sequence", "navigation_request"), ("sequence_capture", "behavior_player")):
+            providers = [f'path.join(world, "{name}.cpp"),' for name in (first, second)]
+            for declaration in providers:
+                self.assertEqual(body.count(declaration), 1)
+                for replacement in ("", f"{declaration}\n        {declaration}"):
+                    with self.subTest(provider=declaration, duplicate=bool(replacement)):
+                        with self.assertRaisesRegex(AssertionError, "add_files"):
+                            self.binary(row, body.replace(declaration, replacement, 1), archive)
+            pair = rf"({re.escape(providers[0])})(.*?)({re.escape(providers[1])})"
+            reordered, count = re.subn(pair, r"\3\2\1", body, flags=re.S)
+            self.assertEqual(count, 1)
+            with self.subTest(order=(second, first)), self.assertRaisesRegex(AssertionError, "incorrect Runtime Tags source order"):
+                self.binary(row, reordered, archive)
 
     def test_transition_rejects_duplicate_or_reordered_pose_headers(self):
         row = next(row for row in ACTIVE if row[0] == "transition")
@@ -791,6 +796,11 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("runtime_tags", "sequence_epoch_cases.h"),
             ("runtime_tags", "sequence_sibling_cases.h"),
             ("runtime_tags", "sequence_reservations_cases.h"),
+            ("runtime_tags", "sequence_capture_cases.h"),
+            ("runtime_tags", "sequence_capture_refusal_cases.h"),
+            ("runtime_tags", "behavior_target_cases.h"),
+            ("runtime_tags", "standalone_sequence_cases.h"),
+            ("runtime_tags", "behavior_sequence_cases.h"),
             ("references", "resume_publication_cases.h"),
             ("references", "edited_resume_cases.h"),
             ("references", "replacement_sibling_cases.h"),

@@ -16,6 +16,7 @@ SUITES = (
     "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
     "restored_participant",
     "restored_sequence", "navigation_request", "sequence_epoch", "sequence_sibling", "sequence_reservations",
+    "sequence_capture", "sequence_capture_refusal", "behavior_target",
 )
 RUNTIME_UNITS = (
     "type_registry", "lifecycle", "component_store", "component_snapshot", "fixed_step",
@@ -26,7 +27,10 @@ CONTINUATION_UNITS = (
     "documents", "document_history", "behavior_sequence", "behavior_sequence_state", "restored_sequence",
     "cell_lifecycle", "level_transition", "navigation_request", "standalone", "standalone_sequence",
 )
-DIRECT = tuple(WORLD / f"{unit}.cpp" for unit in RUNTIME_UNITS + RESTORE_UNITS + CONTINUATION_UNITS) + (DRIVER,)
+CAPTURE_UNITS = ("sequence_capture", "behavior_player")
+DIRECT = tuple(WORLD / f"{unit}.cpp" for unit in (
+    *RUNTIME_UNITS, *RESTORE_UNITS, *CONTINUATION_UNITS, *CAPTURE_UNITS,
+)) + (DRIVER,)
 ARCHIVE = (WORLD / "world.cpp", WORLD / "scheduler.cpp")
 FIXTURE_HEADERS = tuple(FIXTURES / f"{suite}_cases.h" for suite in SUITES)
 DEBT_HEADER = FIXTURES / "participant_debt_cases.h"
@@ -34,8 +38,11 @@ HEADERS = tuple(WORLD / f"{unit}.h" for unit in (
     *RUNTIME_UNITS, "physics_participant", *RESTORE_UNITS,
     "component_state", "runtime_tag_policy", "tick_schedule",
     *CONTINUATION_UNITS, "behavior_player", "cell_resume", "cooked_scene", "field_migration", "scene_operations",
-)) + FIXTURE_HEADERS[:5] + (DEBT_HEADER,) + FIXTURE_HEADERS[5:] + (
+    "sequence_capture", "behavior_target",
+)) + FIXTURE_HEADERS[:5] + (DEBT_HEADER,) + FIXTURE_HEADERS[5:10] + (
     FIXTURES / "sequence_resume_cases.h", FIXTURES / "cell_cases.h",
+) + FIXTURE_HEADERS[10:] + (
+    FIXTURES / "standalone_sequence_cases.h", FIXTURES / "behavior_sequence_cases.h",
 )
 ARCHIVE_HEADERS = tuple(path.with_suffix(".h") for path in ARCHIVE)
 ENTRY = r'path\.join\((?:world|root|fixtures),\s*"[^"\r\n]+"\)'
@@ -81,9 +88,9 @@ class RuntimeTagsTargetTests(unittest.TestCase):
         self.assertEqual(self.paths(archive, "add_files"), ARCHIVE)
         self.assertEqual(self.paths(target, "add_files"), DIRECT)
         self.assertEqual(self.paths(target, "add_headerfiles"), HEADERS)
-        self.assertEqual(len(DIRECT), 22)
-        self.assertEqual(len(set(DIRECT + ARCHIVE)), 24)
-        self.assertEqual(len(set(HEADERS)), 43)
+        self.assertEqual(len(DIRECT), 24)
+        self.assertEqual(len(set(DIRECT + ARCHIVE)), 26)
+        self.assertEqual(len(set(HEADERS)), 50)
 
         for setting in (
             'set_default(false)', 'set_languages("cxx23")', 'set_exceptions("cxx")',
@@ -144,7 +151,7 @@ class RuntimeTagsTargetTests(unittest.TestCase):
                 self.assertTrue(header.is_relative_to(WORLD) or header.is_relative_to(FIXTURES))
                 pending.append(header)
         reached = visited.difference(DIRECT + ARCHIVE)
-        self.assertEqual(len(reached), 45)
+        self.assertEqual(len(reached), 52)
         self.assertCountEqual(reached, HEADERS + ARCHIVE_HEADERS)
 
     def test_required_wrappers_and_ordered_markers(self):
@@ -316,8 +323,14 @@ class RuntimeTagsTargetTests(unittest.TestCase):
                 self.assert_graph(graph.replace(entry, replacement, 1), archive)
         inherited = 'path.join(world, "scheduler.cpp")'
         self.assertEqual(archive.count(inherited), 1)
-        with self.assertRaises(AssertionError):
-            self.assert_graph(graph, archive.replace(inherited, 'path.join(world, "world.cpp")', 1))
+        world = 'path.join(world, "world.cpp")'
+        swapped = archive.replace(world, "__WORLD_SOURCE__", 1).replace(inherited, world, 1)
+        for defect, candidate in (
+            ("duplicate", archive.replace(inherited, world, 1)),
+            ("reordered", swapped.replace("__WORLD_SOURCE__", inherited, 1)),
+        ):
+            with self.subTest(archive=defect), self.assertRaises(AssertionError):
+                self.assert_graph(graph, candidate)
 
     def test_rejects_missing_duplicate_and_reordered_retirement_header(self):
         graph, archive = read(GRAPH), read(BASE_GRAPH)
@@ -411,6 +424,15 @@ class RuntimeTagsTargetTests(unittest.TestCase):
             ('path.join(world, "behavior_sequence.cpp")', 'path.join(world, "behavior_sequence_state.cpp")'),
             ('path.join(fixtures, "restored_sequence_cases.h")', 'path.join(fixtures, "participant_debt_cases.h")'),
             ('path.join(fixtures, "sequence_resume_cases.h")', 'path.join(fixtures, "cell_cases.h")'),
+            ('path.join(world, "sequence_capture.cpp")', 'path.join(world, "behavior_player.cpp")'),
+            ('path.join(world, "behavior_player.cpp")', 'path.join(fixtures, "runtime_tags.cpp")'),
+            ('path.join(world, "sequence_capture.h")', 'path.join(world, "behavior_target.h")'),
+            ('path.join(world, "behavior_target.h")', 'path.join(fixtures, "runtime_tag_start_cases.h")'),
+            ('path.join(fixtures, "sequence_capture_cases.h")', 'path.join(fixtures, "cell_cases.h")'),
+            ('path.join(fixtures, "sequence_capture_refusal_cases.h")', 'path.join(fixtures, "sequence_capture_cases.h")'),
+            ('path.join(fixtures, "behavior_target_cases.h")', 'path.join(fixtures, "sequence_capture_refusal_cases.h")'),
+            ('path.join(fixtures, "standalone_sequence_cases.h")', 'path.join(fixtures, "behavior_target_cases.h")'),
+            ('path.join(fixtures, "behavior_sequence_cases.h")', 'path.join(fixtures, "standalone_sequence_cases.h")'),
         ):
             self.assertEqual(graph.count(first), 1)
             self.assertEqual(graph.count(second), 1)
@@ -424,6 +446,26 @@ class RuntimeTagsTargetTests(unittest.TestCase):
                     self.assertNotEqual(changed, graph)
                     with self.assertRaises(AssertionError):
                         self.assert_graph(changed, archive)
+
+    def test_capture_helpers_keep_the_legacy_policy_link_path(self):
+        helper = FIXTURES / "standalone_sequence_cases.h"
+        for suite in ("sequence_capture", "sequence_capture_refusal"):
+            with self.subTest(suite=suite):
+                self.assertEqual(re.findall(INCLUDE, read(FIXTURES / f"{suite}_cases.h"), re.M).count(helper.name), 1)
+
+        def assert_legacy_policy(source):
+            policy = re.search(r"(?ms)^inline bool policies\(\) \{(.*?)^\}", source)
+            self.assertIsNotNone(policy)
+            self.assertRegex(policy[1], r"legacy\.start_cooked_with_players\([^;]*?\)\s*\|\|\s*!closed\(legacy\)")
+            self.assertIn("metadata.start_cooked(", policy[1])
+
+        source = read(helper)
+        assert_legacy_policy(source)
+        for replacement in ("false", "legacy.start_cooked(*product, settings(1, Route::Normal))"):
+            with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
+                assert_legacy_policy(source.replace(
+                    "legacy.start_cooked_with_players(*product, settings(1, Route::Normal))", replacement, 1,
+                ))
 
     def test_rejects_missing_duplicate_reordered_ignored_or_wrong_continuation_results(self):
         driver = read(DRIVER)
@@ -440,6 +482,7 @@ class RuntimeTagsTargetTests(unittest.TestCase):
                 ("duplicate", driver.replace(declaration, f"{declaration}\n{declaration}", 1)),
                 ("reordered", swapped.replace("__PRIOR_SUITE__", declaration, 1)),
                 ("wrong wrapper", driver.replace(wrapper, f"::run_{previous}_cases", 1)),
+                ("short-circuited", driver.replace(call, f"{previous}_passed && {call}", 1)),
                 ("result forced true", driver.replace(call, f"({call}, true)", 1)),
                 ("omitted from exit", re.sub(rf"\s+&&\s*{suite}_passed\b", "", driver, count=1)),
             ):

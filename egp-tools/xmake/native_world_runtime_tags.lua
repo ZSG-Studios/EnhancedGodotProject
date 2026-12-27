@@ -34,6 +34,8 @@ target("egp-world-runtime-tags")
         path.join(world, "navigation_request.cpp"),
         path.join(world, "standalone.cpp"),
         path.join(world, "standalone_sequence.cpp"),
+        path.join(world, "sequence_capture.cpp"),
+        path.join(world, "behavior_player.cpp"),
         path.join(fixtures, "runtime_tags.cpp"))
     add_headerfiles(
         path.join(world, "type_registry.h"),
@@ -66,6 +68,8 @@ target("egp-world-runtime-tags")
         path.join(world, "cooked_scene.h"),
         path.join(world, "field_migration.h"),
         path.join(world, "scene_operations.h"),
+        path.join(world, "sequence_capture.h"),
+        path.join(world, "behavior_target.h"),
         path.join(fixtures, "runtime_tag_start_cases.h"),
         path.join(fixtures, "runtime_tag_restore_cases.h"),
         path.join(fixtures, "runtime_tag_capture_cases.h"),
@@ -78,7 +82,12 @@ target("egp-world-runtime-tags")
         path.join(fixtures, "sequence_sibling_cases.h"),
         path.join(fixtures, "sequence_reservations_cases.h"),
         path.join(fixtures, "sequence_resume_cases.h"),
-        path.join(fixtures, "cell_cases.h"))
+        path.join(fixtures, "cell_cases.h"),
+        path.join(fixtures, "sequence_capture_cases.h"),
+        path.join(fixtures, "sequence_capture_refusal_cases.h"),
+        path.join(fixtures, "behavior_target_cases.h"),
+        path.join(fixtures, "standalone_sequence_cases.h"),
+        path.join(fixtures, "behavior_sequence_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

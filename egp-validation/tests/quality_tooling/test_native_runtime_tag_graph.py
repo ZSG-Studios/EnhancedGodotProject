@@ -42,6 +42,10 @@ RESTORED_TAG_FIXTURES = (
     "sequence_sibling_cases.h", "sequence_reservations_cases.h",
 )
 RUNTIME_TAG_HELPERS = ("sequence_resume_cases.h", "cell_cases.h")
+CAPTURE_TAG_PROVIDERS = ("sequence_capture", "behavior_player")
+CAPTURE_TAG_HEADERS = ("sequence_capture.h", "behavior_target.h")
+CAPTURE_TAG_FIXTURES = ("sequence_capture_cases.h", "sequence_capture_refusal_cases.h", "behavior_target_cases.h")
+CAPTURE_TAG_HELPERS = ("standalone_sequence_cases.h", "behavior_sequence_cases.h")
 
 
 class NativeRuntimeTagGraphTests(unittest.TestCase):
@@ -103,7 +107,9 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         return inherited, closure, declared
 
     def check_runtime_tags(self, body):
-        direct = [WORLD / f"{stem}.cpp" for stem in (*RUNTIME_TAG_PROVIDERS, *RESTORED_TAG_PROVIDERS)]
+        direct = [WORLD / f"{stem}.cpp" for stem in (
+            *RUNTIME_TAG_PROVIDERS, *RESTORED_TAG_PROVIDERS, *CAPTURE_TAG_PROVIDERS,
+        )]
         direct.append(FIXTURES / "runtime_tags.cpp")
         declared = [WORLD / name for name in (
             "type_registry.h", "lifecycle.h", "component_store.h", "component_snapshot.h",
@@ -112,9 +118,11 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             "runtime_tag_policy.h", "tick_schedule.h",
             *(f"{stem}.h" for stem in RESTORED_TAG_PROVIDERS),
             "behavior_player.h", "cell_resume.h", "cooked_scene.h", "field_migration.h", "scene_operations.h",
+            *CAPTURE_TAG_HEADERS,
         )]
         declared.extend(FIXTURES / name for name in (
             *RUNTIME_TAG_FIXTURES, *RESTORED_TAG_FIXTURES, *RUNTIME_TAG_HELPERS,
+            *CAPTURE_TAG_FIXTURES, *CAPTURE_TAG_HELPERS,
         ))
 
         self.assertEqual(self.graph.entries(body, "add_files", direct), direct)
@@ -127,7 +135,12 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         self.assertTrue(set(direct).isdisjoint(self.archive))
         reachable = self.graph.headers([*direct, *self.archive])
         self.assertEqual(reachable, set(headers) | {WORLD / "world.h", WORLD / "scheduler.h"})
-        self.assertEqual((len(direct), len(self.archive), len(headers), len(reachable)), (22, 2, 43, 45))
+        self.assertEqual((len(direct), len(self.archive), len(headers), len(reachable)), (24, 2, 50, 52))
+        driver_headers = re.findall(r'^\s*#\s*include\s*"([^"]+)"', world_graph.cpp(direct[-1]), re.M)
+        self.assertEqual(driver_headers, [
+            *RUNTIME_TAG_FIXTURES[:-1],  # Participant debt is included through its owning fixture.
+            *RESTORED_TAG_FIXTURES, *CAPTURE_TAG_FIXTURES,
+        ])
 
     def test_runtime_tags_has_exact_restored_providers_and_reachable_fixtures(self):
         self.check_runtime_tags(self.target_body("runtime_tags"))
@@ -137,7 +150,11 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         self.check_runtime_tags(body)
         provider_paths = [f'path.join(world, "{stem}.cpp")' for stem in RESTORED_TAG_PROVIDERS]
         fixture_paths = [f'path.join(fixtures, "{name}")' for name in (*RESTORED_TAG_FIXTURES, *RUNTIME_TAG_HELPERS)]
-        for path in (*provider_paths, *fixture_paths, 'path.join(world, "runtime_tag_policy.h")'):
+        capture_providers = [f'path.join(world, "{stem}.cpp")' for stem in CAPTURE_TAG_PROVIDERS]
+        capture_headers = [f'path.join(world, "{name}")' for name in CAPTURE_TAG_HEADERS]
+        capture_fixtures = [f'path.join(fixtures, "{name}")' for name in (*CAPTURE_TAG_FIXTURES, *CAPTURE_TAG_HELPERS)]
+        for path in (*provider_paths, *fixture_paths, *capture_providers, *capture_headers, *capture_fixtures,
+                     'path.join(world, "runtime_tag_policy.h")'):
             self.assertEqual(body.count(path), 1)
             match = re.search(rf"{re.escape(path)},?", body)
             self.assertIsNotNone(match)
@@ -148,7 +165,8 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         archive_overlap = body.replace(provider_paths[0], 'path.join(world, "world.cpp")', 1)
         with self.assertRaises(AssertionError):
             self.check_runtime_tags(archive_overlap)
-        for first, second in (provider_paths[:2], fixture_paths[:2]):
+        for first, second in (provider_paths[:2], fixture_paths[:2], capture_providers,
+                              capture_headers, capture_fixtures[:2]):
             with self.subTest(first=first, second=second):
                 swapped = re.sub(re.escape(first) + "|" + re.escape(second),
                                  lambda match: second if match[0] == first else first, body)
@@ -162,14 +180,16 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         read_cpp = world_graph.cpp
         source = read_cpp(driver)
         self.check_runtime_tags(body)
-        include = '#include "sequence_reservations_cases.h"'
-        self.assertEqual(source.count(include), 1)
-        without_fixture = source.replace(include, "", 1)
-        def read_without_fixture(path):
-            return without_fixture if path == driver else read_cpp(path)
+        for fixture in ("sequence_reservations_cases.h", *CAPTURE_TAG_FIXTURES):
+            include = f'#include "{fixture}"'
+            self.assertEqual(source.count(include), 1)
+            without_fixture = source.replace(include, "", 1)
+            def read_without_fixture(path):
+                return without_fixture if path == driver else read_cpp(path)
 
-        with patch.object(world_graph, "cpp", side_effect=read_without_fixture), self.assertRaises(AssertionError):
-            self.check_runtime_tags(body)
+            with self.subTest(fixture=fixture), patch.object(world_graph, "cpp", side_effect=read_without_fixture):
+                with self.assertRaises(AssertionError):
+                    self.check_runtime_tags(body)
 
     def test_three_runtime_graphs_link_both_tag_providers(self):
         for suffix, count in NEW_RUNTIME_TARGETS.items():

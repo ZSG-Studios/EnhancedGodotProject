@@ -500,12 +500,15 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     RESTORED_TAG_UNITS = (
         "documents", "document_history", "behavior_sequence", "behavior_sequence_state", "restored_sequence",
         "cell_lifecycle", "level_transition", "navigation_request", "standalone", "standalone_sequence",
+        "sequence_capture", "behavior_player",
     )
     RUNTIME_TAGS_EXTRA_HEADERS = (
         "physics_participant", "component_state", "runtime_tag_policy", "tick_schedule",
-        "behavior_player", "cell_resume", "cooked_scene", "field_migration", "scene_operations",
+        "behavior_target", "cell_resume", "cooked_scene", "field_migration", "scene_operations",
     )
-    RUNTIME_TAGS_HELPERS = ("participant_debt", "sequence_resume", "cell")
+    RUNTIME_TAGS_HELPERS = (
+        "participant_debt", "sequence_resume", "cell", "standalone_sequence", "behavior_sequence",
+    )
     ROUNDTRIP_IMAGE_HEADERS = (
         ("world", "authoring_image.h"),
         ("fixtures", "authoring_image_cases.h"),
@@ -740,7 +743,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             (
                 "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
                 "restored_participant", "restored_sequence", "navigation_request", "sequence_epoch",
-                "sequence_sibling", "sequence_reservations",
+                "sequence_sibling", "sequence_reservations", "sequence_capture", "sequence_capture_refusal", "behavior_target",
             ),
             ("world", "scheduler"),
         ),
@@ -1324,6 +1327,17 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                     self.assert_markers("runtime_tags", changed)
             previous = binding
 
+    def test_runtime_tags_rejects_previous_ten_result_driver(self):
+        driver = self.read(self.driver("runtime_tags"))
+        for suite in self.CONTRACTS["runtime_tags"][1][-3:]:
+            binding = f'const bool {suite}_passed = run_suite("{suite}", ::run_{suite}_cases);'
+            operand = rf"\s*&&\s*{suite}_passed\b"
+            self.assertEqual(driver.count(binding), 1)
+            driver, count = re.subn(operand, "", driver.replace(binding, "", 1))
+            self.assertEqual(count, 1)
+        with self.assertRaises(AssertionError):
+            self.assert_markers("runtime_tags", driver)
+
     def test_runtime_tags_rejects_bad_restored_providers_and_helpers(self):
         body = self.graph_target("runtime_tags")
         entries = [f'path.join(world, "{unit}.cpp"),' for unit in self.RESTORED_TAG_UNITS]
@@ -1336,6 +1350,11 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             swapped = body.replace(first, "FIRST_PROVIDER", 1).replace(second, first, 1)
             with self.subTest(swapped=(first, second)), self.assertRaises(AssertionError):
                 self.assert_sources("runtime_tags", swapped.replace("FIRST_PROVIDER", second, 1))
+        for name in ("sequence_capture", "behavior_target"):
+            entry = f'path.join(world, "{name}.h")'
+            self.assertEqual(body.count(entry), 1)
+            with self.subTest(omitted=name), self.assertRaises(AssertionError):
+                self.assert_sources("runtime_tags", body.replace(entry, "", 1))
         for suite in (*self.CONTRACTS["runtime_tags"][1][5:], *self.RUNTIME_TAGS_HELPERS):
             entry = f'path.join(fixtures, "{suite}_cases.h")'
             self.assertEqual(body.count(entry), 1)
