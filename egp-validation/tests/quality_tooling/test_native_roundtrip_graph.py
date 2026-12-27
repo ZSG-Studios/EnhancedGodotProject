@@ -15,9 +15,17 @@ SUITES = (
 IMAGE_WRAPPERS = {"authoring_image": "run", "authoring_image_conflict": "roundtrip_conflicts"}
 DIRECT_UNITS = (
     "documents document_history field_migration document_migration scene_operations inspector "
-    "physics_pose component_store type_registry checkpoint component_snapshot fixed_step read_frame system_graph"
+    "physics_pose component_store type_registry checkpoint tag_snapshot sparse_tags component_snapshot fixed_step read_frame system_graph"
 )
-SUPPORT_HEADERS = "transform component_state world_runtime lifecycle authoring_image"
+DECLARED_WORLD_HEADERS = (
+    "documents document_history field_migration document_migration scene_operations inspector "
+    "physics_pose transform component_store type_registry checkpoint runtime_tag_policy tag_snapshot sparse_tags "
+    "component_snapshot component_state fixed_step read_frame system_graph world_runtime lifecycle authoring_image"
+)
+DECLARED_FIXTURES = (
+    "authoring_snapshot_cases.h", "history_reopen_cases.h", "document_migration_cases.h", "physics_pose_cases.h",
+    "registry_identity_cases.h", "authoring_image_cases.h", "authoring_image_conflict_cases.h",
+)
 TARGET = "egp-world-roundtrip"
 
 
@@ -96,23 +104,25 @@ class NativeRoundtripGraphTests(unittest.TestCase):
         self.assertNotRegex(world_graph.lua(fragment),
                             r"\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires|includes|import)\s*\(")
 
-        units = [world_graph.WORLD / f"{name}.cpp"
-                 for name in (*DIRECT_UNITS.split(), *world_graph.TAG_CHECKPOINT_UNITS)]
-        source_paths = [*units, world_graph.FIXTURES / "roundtrip.cpp"]
-        declared = [unit.with_suffix(".h") for unit in units]
-        declared.extend(world_graph.WORLD / f"{name}.h" for name in SUPPORT_HEADERS.split())
-        declared.extend(world_graph.FIXTURES / f"{name}_cases.h" for name in SUITES.split())
-        declared.append(world_graph.FIXTURES / "document_migration_cases.h")
-        declared.append(world_graph.WORLD / "runtime_tag_policy.h")
+        source_paths = [world_graph.WORLD / f"{name}.cpp" for name in DIRECT_UNITS.split()]
+        source_paths.append(world_graph.FIXTURES / "roundtrip.cpp")
+        declared = [world_graph.WORLD / f"{name}.h" for name in DECLARED_WORLD_HEADERS.split()]
+        declared.extend(world_graph.FIXTURES / name for name in DECLARED_FIXTURES)
         direct_paths = self.graph.entries(body, "add_files", source_paths)
         declared_paths = self.graph.entries(body, "add_headerfiles", declared)
+        self.assertEqual(direct_paths, source_paths)
+        self.assertEqual(declared_paths, declared)
 
         base = self.graph.targets("", ["egp-world", "egp-world-headless"])["egp-world"]
         self.assertRegex(base, r'\bset_kind\("static"\)')
         archive = [world_graph.WORLD / name for name in ("world.cpp", "scheduler.cpp")]
         archive_paths = self.graph.entries(base, "add_files", archive)
-        archive_headers = {unit.with_suffix(".h") for unit in archive_paths}
+        self.assertEqual(archive_paths, archive)
+        archive_headers = {unit.with_suffix(".h") for unit in archive}
+        archive_headers.add(world_graph.WORLD / "terrain_identity.h")
         self.assertEqual(self.graph.headers(archive_paths), archive_headers)
+        world_includes = re.findall(world_graph.CPP_INCLUDE, world_graph.cpp(world_graph.WORLD / "world.h"), re.M)
+        self.assertEqual(world_includes.count("terrain_identity.h"), 1)
         self.assertFalse(set(direct_paths).intersection(archive_paths))
         self.assertFalse(set(declared_paths).intersection(archive_headers))
         self.assertEqual(len(direct_paths), 17)
@@ -120,7 +130,7 @@ class NativeRoundtripGraphTests(unittest.TestCase):
         units = direct_paths + archive_paths
         self.assertEqual(len(units), 19)
         headers = self.graph.headers(units)
-        self.assertEqual(len(headers), 31)
+        self.assertEqual(len(headers), 32)
         self.assertEqual(headers, set(declared_paths) | archive_headers)
         for file in [*units, *headers]:
             self.assertNotRegex(file.as_posix(), r"(?i)(?:jolt|services?|provider)")
@@ -141,6 +151,22 @@ class NativeRoundtripGraphTests(unittest.TestCase):
                 self.assertEqual(count, 1)
                 with self.assertRaisesRegex(AssertionError, re.escape(header)):
                     self.assert_declared_sources_headers_and_archive(mutated)
+
+    def test_archive_rejects_missing_substituted_or_vendor_terrain_identity(self):
+        body = self.graph.targets("roundtrip", [TARGET])[TARGET]
+        world = world_graph.WORLD / "world.h"
+        include = '#include "terrain_identity.h"'
+        read = world_graph.source
+        self.assertEqual(read(world).count(include), 1)
+        for replacement in ("", '#include "type_registry.h"', '#include "thirdparty/zstd/zstd.h"',
+                            f"{include}\n{include}"):
+            def altered(path):
+                source = read(path)
+                return source.replace(include, replacement, 1) if path == world else source
+
+            with self.subTest(replacement=replacement), patch.object(world_graph, "source", side_effect=altered):
+                with self.assertRaises(AssertionError):
+                    self.assert_declared_sources_headers_and_archive(body)
 
     def test_root_include_follows_archive_when_activated(self):
         root = world_graph.lua(Path("xmake.lua"))

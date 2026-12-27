@@ -7,13 +7,15 @@ import test_native_world_graph as graph
 import test_world_driver_contracts as contracts
 
 
-SUITES = (
+ORIGINAL_SUITES = (
     "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer",
     "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
     "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal",
     "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor",
     "cell_tag_resume", "cell_tag_dormant",
 )
+TERRAIN_SUITES = ("terrain_transition", "terrain_resume")
+SUITES = (*ORIGINAL_SUITES, *TERRAIN_SUITES)
 OWNER_ENTRY = '{ "cell_move_owner", ::run_cell_move_owner_cases },'
 RESUME_ENTRY = '{ "cell_resume", ::run_cell_resume_cases },'
 PROPOSAL_ENTRY = '{ "cell_save_proposal", ::run_cell_save_proposal_cases },'
@@ -31,8 +33,9 @@ class TransitionOwnerDriverTests(unittest.TestCase):
     def assert_driver(self, source):
         source = contracts.without_comments(source)
         self.assertNotRegex(source, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
+        includes = (*ORIGINAL_SUITES, "cell_resume_continuity", *TERRAIN_SUITES)
         self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M),
-                         [f"{suite}_cases.h" for suite in (*SUITES, "cell_resume_continuity")])
+                         [f"{suite}_cases.h" for suite in includes])
         table = re.search(r"constexpr Suite suites\[\]\s*=\s*\{(.*?)\};", source, re.S)
         self.assertIsNotNone(table)
         expected = "".join(f'{{ "{suite}", {suite_pointer(suite)} }},' for suite in SUITES)
@@ -125,6 +128,8 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ("cell_component_policy", "cell_component_survivor"),
             ("cell_component_survivor", "cell_tag_resume"),
             ("cell_tag_resume", "cell_tag_dormant"),
+            ("cell_tag_dormant", "terrain_transition"),
+            ("terrain_transition", "terrain_resume"),
         ):
             with self.subTest(suite=suite):
                 before, current = entry(previous, previous), entry(suite, suite)
@@ -137,6 +142,21 @@ class TransitionOwnerDriverTests(unittest.TestCase):
                     (adjacent, swapped_labels),
                     (f'#include "{suite}_cases.h"', ""),
                 ))
+
+    def test_terrain_callbacks_and_include_tail_are_exact(self):
+        fresh, resume = TERRAIN_SUITES
+        fresh_header = f'#include "{fresh}_cases.h"'
+        resume_header = f'#include "{resume}_cases.h"'
+        tail = f"{fresh_header}\n{resume_header}"
+        edits = [
+            (tail, f"{resume_header}\n{fresh_header}"),
+            (resume_header, f"{resume_header}\n{resume_header}"),
+            (resume_header, f"// {resume_header}"),
+        ]
+        for suite, wrong in ((fresh, resume), (resume, fresh)):
+            entry = f'{{ "{suite}", {suite_pointer(suite)} }},'
+            edits.append((entry, entry.replace(suite_pointer(suite), suite_pointer(wrong))))
+        self.reject_edits(self.driver, self.assert_driver, edits)
 
     def test_every_suite_runs_after_failure_and_can_fail_the_driver(self):
         for suite in SUITES:
@@ -157,11 +177,11 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ("return all_passed ? 0 : 1;", "return 0;"),
         ))
 
-    def test_scalar_and_tag_exceptions_cannot_be_reported_as_success(self):
+    def test_late_exceptions_cannot_be_reported_as_success(self):
         caught = 'result = "FAIL (unexpected exception)";'
         for suite in (
             "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor",
-            "cell_tag_resume", "cell_tag_dormant",
+            "cell_tag_resume", "cell_tag_dormant", *TERRAIN_SUITES,
         ):
             with self.subTest(suite=suite):
                 wrapper = suite_pointer(suite)
@@ -200,6 +220,7 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ("cell_component", "run"),
             ("cell_component_refusal", "run"),
             ("cell_component_policy", "run"),
+            ("terrain_transition", "exercise"),
         ):
             with self.subTest(suite=suite):
                 source = graph.cpp(graph.FIXTURES / f"{suite}_cases.h")
@@ -212,6 +233,31 @@ class TransitionOwnerDriverTests(unittest.TestCase):
                 self.reject_edits(source, check, (
                     (expected, f"{call} return true;"),
                 ))
+
+    def test_terrain_resume_wrapper_attempts_and_requires_all_four_paths(self):
+        source = graph.source(graph.FIXTURES / "terrain_resume_cases.h")
+        attempts = (
+            "const bool plain = cases::exercise(false, false);",
+            "const bool bound = cases::exercise(true, false);",
+            "const bool plain_linked = cases::exercise(false, true);",
+            "const bool bound_linked = cases::exercise(true, true);",
+        )
+        outcome = "return plain && bound && plain_linked && bound_linked;"
+
+        def check(code):
+            self.contract.assert_body(
+                contracts.without_comments(code),
+                "run_terrain_resume_cases",
+                "namespace cases = egp::native_world_test::terrain_resume_cases; "
+                + " ".join((*attempts, outcome)),
+            )
+
+        self.reject_edits(source, check, (
+            *((attempt, "") for attempt in attempts),
+            (attempts[-1], attempts[-1].replace("= cases", "= plain_linked && cases")),
+            (attempts[-1], attempts[-1].replace("(true, true)", "(false, true)")),
+            (outcome, "return plain && bound && plain_linked;"),
+        ))
 
     def test_pose_refusal_wrapper_evaluates_and_requires_all_four_groups(self):
         source = graph.cpp(graph.FIXTURES / "cell_pose_refusal_cases.h")

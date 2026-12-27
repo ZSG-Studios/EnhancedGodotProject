@@ -12,7 +12,7 @@ FIXTURES = world_graph.FIXTURES
 POLICY = WORLD / "runtime_tag_policy.h"
 NEW_RUNTIME_TARGETS = {"runtime": 19, "dedicated": 13, "dedicated_lifecycle": 14}
 CHECKPOINT_TARGETS = {
-    "session": 32, "continuity": 26, "transition": 19, "mutations": 19,
+    "session": 32, "continuity": 26, "transition": 20, "mutations": 19,
     "observers": 16, "component_switches": 20, "roundtrip": 17, "tags": 11, "references": 36,
 }
 
@@ -64,7 +64,8 @@ CHARACTER_TAIL_BOUNDARIES = {
 }
 LINK_FIXTURE_TAILS = {
     **CHARACTER_FIXTURE_TAILS,
-    "transition": ("cell_resume_continuity_cases.h",),
+    "transition": ("cell_resume_continuity_cases.h", "cell_link_inputs.h",
+                   "terrain_transition_cases.h", "terrain_resume_cases.h"),
     "references": (
         "cell_link_inputs.h", "cell_link_value_cases.h", "cell_link_barrier_cases.h",
         "cell_link_recovery_cases.h", "cell_link_cycle_cases.h",
@@ -73,8 +74,8 @@ LINK_FIXTURE_TAILS = {
     ),
 }
 LINK_COUNTS = {
-    "continuity": (0, 30, 38), "component_switches": (2, 29, 36),
-    "transition": (0, 46, 52), "references": (2, 99, 101),
+    "continuity": (0, 30, 39), "component_switches": (2, 29, 37),
+    "transition": (0, 49, 56), "references": (2, 99, 102),
 }
 
 
@@ -106,10 +107,11 @@ TIMER_FIXTURES = (
 )
 SESSION_FIXTURE_TAIL = ("signal_progress_cases.h", *SEQUENCE_FIXTURES, *TIMER_FIXTURES)
 SESSION_TRANSITIVE_HEADERS = {
+    world_graph.TERRAIN_IDENTITY,
     *(WORLD / name for name in ("component_state.h", "field_migration.h", "scene_operations.h")),
     *(FIXTURES / f"{name}_cases.h" for name in ("standalone", "tick", "checkpoint", "frame", "play")),
 }
-METADATA_REACHABLE_COUNTS = {"dedicated": 19, "dedicated_lifecycle": 28}
+METADATA_REACHABLE_COUNTS = {"dedicated": 20, "dedicated_lifecycle": 29}
 HEARING_FIXTURES = ("hearing_cases.h", "hearing_refusal_cases.h")
 RUNTIME_TAG_PROVIDERS = (
     "type_registry", "lifecycle", "component_store", "component_snapshot", "fixed_step",
@@ -140,6 +142,7 @@ HEARING_TAG_FIXTURES = (
     "hearing_feed_cases.h", "hearing_feed_owner_cases.h", "restored_hearing_combined_cases.h",
 )
 HEARING_TAG_HELPERS = ("restored_hearing_cases.h", "restored_hearing_order_cases.h")
+TERRAIN_SEQUENCE_FIXTURE = "terrain_sequence_cases.h"
 
 
 class NativeRuntimeTagGraphTests(unittest.TestCase):
@@ -191,6 +194,13 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         self.assertFalse(set(direct).intersection(inherited), "archive unit repeated in direct sources")
         closure = self.graph.headers([*direct, *inherited])
         self.assertTrue(set(declared) <= closure)
+        self.assertIn(world_graph.TERRAIN_IDENTITY, closure)
+        self.assertNotIn(world_graph.TERRAIN_IDENTITY, declared)
+        if suffix == "runtime":
+            self.assertEqual((len(inherited), len(declared), len(closure)), (0, 24, 32))
+        if suffix == "transition":
+            self.assertEqual(direct[-3:], [WORLD / "cell_move.cpp", WORLD / "authoring_reference.cpp",
+                                           FIXTURES / "transition.cpp"])
         self.assertIn(POLICY, closure, "runtime policy must come from the real include tree")
         if suffix in LINK_COUNTS:
             self.assertEqual((len(inherited), len(declared), len(closure)), LINK_COUNTS[suffix])
@@ -198,7 +208,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             start = declared.index(WORLD / "cell_resume.h") + 1
             self.assertEqual(declared[start:start + len(block)], block)
         if suffix == "mutations":
-            self.assertEqual((len(inherited), len(declared), len(closure)), (0, 20, 32))
+            self.assertEqual((len(inherited), len(declared), len(closure)), (0, 20, 33))
         if suffix in LINK_FIXTURE_TAILS:
             tail = [FIXTURES / name for name in LINK_FIXTURE_TAILS[suffix]]
             if suffix in CHARACTER_TAIL_BOUNDARIES:
@@ -219,7 +229,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
                 *(WORLD / name for name in REFERENCES_PROVIDER_HEADERS), FIXTURES / "authoring_reference_cases.h",
             ])
             self.assertEqual(inherited, [WORLD / "world.cpp", WORLD / "scheduler.cpp"])
-            self.assertEqual(closure - set(declared), {WORLD / "world.h", WORLD / "scheduler.h"})
+            self.assertEqual(closure - set(declared), world_graph.ARCHIVE_HEADERS)
         if suffix == "session":
             ordered_units = units.split()
             after_checkpoint = ordered_units.index("checkpoint") + 1
@@ -235,7 +245,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
                 *(WORLD / name for name in SESSION_PROVIDER_HEADERS),
                 FIXTURES / "authoring_image_cases.h",
             ])
-            self.assertEqual((len(inherited), len(declared), len(closure)), (0, 84, 92))
+            self.assertEqual((len(inherited), len(declared), len(closure)), (0, 84, 93))
             self.assertEqual(closure - set(declared), SESSION_TRANSITIVE_HEADERS)
             driver_headers = re.findall(r'^\s*#\s*include\s*"([^"]+)"', world_graph.cpp(direct[-1]), re.M)
             self.assertEqual([name for name in driver_headers if name in TIMER_FIXTURES], [TIMER_FIXTURES[0]])
@@ -256,7 +266,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             self.assertEqual(declared[-2:], [FIXTURES / name for name in HEARING_FIXTURES])
             self.assertIn(WORLD / "hearing.h", declared)
             self.assertEqual((len(inherited), len(declared)), (2, 26))
-            self.assertEqual(closure - set(declared), {WORLD / "world.h", WORLD / "scheduler.h"})
+            self.assertEqual(closure - set(declared), world_graph.ARCHIVE_HEADERS)
         return inherited, closure, declared
 
     def check_runtime_tags(self, body):
@@ -277,7 +287,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         declared.extend(FIXTURES / name for name in (
             *RUNTIME_TAG_FIXTURES, *RESTORED_TAG_FIXTURES, *RUNTIME_TAG_HELPERS,
             *CAPTURE_TAG_FIXTURES, SHARING_TAG_FIXTURE, *CAPTURE_TAG_HELPERS,
-            *HEARING_TAG_FIXTURES, *HEARING_TAG_HELPERS,
+            *HEARING_TAG_FIXTURES, *HEARING_TAG_HELPERS, TERRAIN_SEQUENCE_FIXTURE,
         ))
 
         self.assertEqual(self.graph.entries(body, "add_files", direct), direct)
@@ -289,14 +299,15 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         self.assertEqual(self.archive, [WORLD / "world.cpp", WORLD / "scheduler.cpp"])
         self.assertTrue(set(direct).isdisjoint(self.archive))
         reachable = self.graph.headers([*direct, *self.archive])
-        self.assertEqual(reachable, set(headers) | {WORLD / "world.h", WORLD / "scheduler.h"})
-        self.assertEqual((len(direct), len(self.archive), len(headers), len(reachable)), (28, 2, 61, 63))
+        self.assertEqual(reachable, set(headers) | world_graph.ARCHIVE_HEADERS)
+        self.assertEqual((len(direct), len(self.archive), len(headers), len(reachable)), (28, 2, 62, 65))
         driver_headers = re.findall(r'^\s*#\s*include\s*"([^"]+)"', world_graph.cpp(direct[-1]), re.M)
         self.assertEqual(driver_headers, [
             *RUNTIME_TAG_FIXTURES[:-1],  # Participant debt is included through its owning fixture.
             *RESTORED_TAG_FIXTURES, *CAPTURE_TAG_FIXTURES, SHARING_TAG_FIXTURE,
-            *HEARING_TAG_FIXTURES,
+            *HEARING_TAG_FIXTURES, TERRAIN_SEQUENCE_FIXTURE,
         ])
+        self.graph.driver(direct[-1], self.rows["runtime_tags"][-1])
         combined = world_graph.cpp(FIXTURES / "restored_hearing_combined_cases.h")
         self.assertEqual(re.findall(r'^\s*#\s*include\s*"([^"]+)"', combined, re.M), list(HEARING_TAG_HELPERS))
 
@@ -315,7 +326,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         )]
         hearing_providers = [f'path.join(world, "{stem}.cpp")' for stem in HEARING_TAG_PROVIDERS]
         hearing_headers = [f'path.join(world, "{name}")' for name in HEARING_TAG_HEADERS]
-        hearing_fixtures = [f'path.join(fixtures, "{name}")' for name in (*HEARING_TAG_FIXTURES, *HEARING_TAG_HELPERS)]
+        hearing_fixtures = [f'path.join(fixtures, "{name}")' for name in (*HEARING_TAG_FIXTURES, *HEARING_TAG_HELPERS, TERRAIN_SEQUENCE_FIXTURE)]
         link_headers = [f'path.join(world, "{name}")' for name in ("cell_resume.h", *LINK_CARRIER_HEADERS)]
         for path in (*provider_paths, *fixture_paths, *capture_providers, *capture_headers, *capture_fixtures,
                      *hearing_providers, *hearing_headers, *hearing_fixtures, *link_headers[1:],
@@ -352,7 +363,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         source = read_cpp(driver)
         self.check_runtime_tags(body)
         for fixture in ("sequence_reservations_cases.h", *CAPTURE_TAG_FIXTURES, SHARING_TAG_FIXTURE,
-                        *HEARING_TAG_FIXTURES):
+                        *HEARING_TAG_FIXTURES, TERRAIN_SEQUENCE_FIXTURE):
             include = f'#include "{fixture}"'
             self.assertEqual(source.count(include), 1)
             without_fixture = source.replace(include, "", 1)

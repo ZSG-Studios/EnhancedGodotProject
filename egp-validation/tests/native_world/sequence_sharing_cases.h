@@ -23,15 +23,18 @@ struct SequenceSharingProbe {
 		return x && y && x.get() == y.get() && !x.owner_before(y) && !y.owner_before(x) &&
 				!x->records.empty() && !x->retired.empty() &&
 				x->records == checkpoint.records && x->retired == checkpoint.retired_ids &&
+				x->generator == checkpoint.generator &&
 				x->records.data() != checkpoint.records.data() && x->retired.data() != checkpoint.retired_ids.data();
 	}
 
-	static bool independent(const BehaviorSequenceState &a, const BehaviorSequenceState &b) {
+	static bool independent(const BehaviorSequenceState &a, const BehaviorSequenceState &b,
+			const WorldCheckpoint &checkpoint) {
 		const auto x = a.image();
 		const auto y = b.image();
 		return x && y && x.get() != y.get() && (x.owner_before(y) || y.owner_before(x)) &&
 				!x->records.empty() && !x->retired.empty() &&
 				x->records == y->records && x->retired == y->retired &&
+				x->generator == y->generator && x->generator == checkpoint.generator &&
 				x->records.data() != y->records.data() && x->retired.data() != y->retired.data();
 	}
 };
@@ -86,7 +89,7 @@ inline bool fork_lifetime() {
 				rows[1].actor != 70 || rows[1].target || rows[1].state.next != 2 ||
 				!Probe::siblings(first->rows()[0].state, first->rows()[1].state, first->checkpoint()) ||
 				!Probe::siblings(second->rows()[0].state, second->rows()[1].state, second->checkpoint()) ||
-				!Probe::independent(first->rows()[0].state, second->rows()[0].state)) {
+				!Probe::independent(first->rows()[0].state, second->rows()[0].state, checkpoint)) {
 			return false;
 		}
 		image = Probe::witness(first->rows()[0].state);
@@ -147,7 +150,8 @@ inline bool direct_resume(const documents::CookedScene &product, const WorldChec
 	World receiver;
 	auto clock = FixedStep::from_completed(10, 2, checkpoint.tick);
 	if (!clock || !receiver.restore_checkpoint(checkpoint.records, checkpoint.retired_ids) ||
-			receiver.snapshot() != checkpoint.records || receiver.retired_ids() != checkpoint.retired_ids) {
+			receiver.snapshot() != checkpoint.records || receiver.retired_ids() != checkpoint.retired_ids ||
+			receiver.generator() != checkpoint.generator) {
 		return false;
 	}
 	const auto actor = receiver.find(70);
@@ -231,8 +235,8 @@ inline bool direct_images() {
 	const auto second = State::capture(*fast);
 	const auto sibling = State::capture(*slow);
 	if (!base || base->records != product->get()->scene || base->retired_ids != std::vector<StableId>{ 200 } ||
-			!first || !second || !sibling || !Probe::independent(*first, *second) ||
-			!Probe::independent(*sibling, *second)) {
+			!first || !second || !sibling || !Probe::independent(*first, *second, *base) ||
+			!Probe::independent(*sibling, *second, *base)) {
 		return false;
 	}
 	const auto weak = Probe::witness(*first);

@@ -194,10 +194,22 @@ class ResumeControllerSourceTests(unittest.TestCase):
                           "if (controller.linked_controller != bool(level.plan) || "
                           "(level.plan && !valid_links(level, image, result))) { return std::nullopt; }",
                           "return result;")
-            require_order(body(source, "LevelTransition::prepare_resume_impl("),
-                          "saved.world.tags.has_value() != (policy != nullptr) || bool(saved.plan) != (expected != nullptr) || "
-                          "(expected && *saved.plan != *expected)) { return 0; }",
-                          "auto candidate = std::make_unique<Level>(registry, documents::Draft(saved.document));",
+            self.assertEqual(body(source, "LevelTransition::prepare_resume_bound("),
+                             compact("return prepare_resume_impl(saved, policy, expected, &destination);"))
+            resume = body(source, "LevelTransition::prepare_resume_impl(")
+            guard = """
+                if (active || pending || !registry.frozen() || !at_boundary() || saved.tick() != clock.completed() ||
+                        saved.world.generator.has_value() != (destination != nullptr) ||
+                        (destination && *saved.world.generator != destination->identity()) ||
+                        saved.world.tags.has_value() != (policy != nullptr) || bool(saved.plan) != (expected != nullptr) ||
+                        (expected && *saved.plan != *expected)) { return 0; }
+            """
+            self.assertTrue(resume.startswith(compact(guard)), "resume ownership and identity must gate admission")
+            require_order(resume,
+                          guard,
+                          "auto candidate = destination ? "
+                          "std::make_unique<Level>(registry, documents::Draft(saved.document), *destination) : "
+                          "std::make_unique<Level>(registry, documents::Draft(saved.document));",
                           "if ((policy && !candidate->scene.configure_tags(policy->declarations, policy->capacity)) || "
                           "!candidate->scene.restore(saved.world, clock.completed())) { return 0; }",
                           "controller.tagged_controller = policy != nullptr;",
@@ -218,6 +230,21 @@ class ResumeControllerSourceTests(unittest.TestCase):
             ("controller.linked_controller != bool(level.plan) ||", ""),
             ("(level.plan && !valid_links(level, image, result))", "false"),
             ("(expected && *saved.plan != *expected)", "false"),
+            ("(destination && *saved.world.generator != destination->identity())", "false"),
+            ("saved.world.generator.has_value() != (destination != nullptr)", "false"),
+            ("*saved.world.generator != destination->identity()",
+             "saved.world.generator->backend != destination->identity().backend"),
+            ("prepare_resume_impl(saved, policy, expected, &destination)",
+             "prepare_resume_impl(saved, nullptr, expected, &destination)"),
+            ("prepare_resume_impl(saved, policy, expected, &destination)",
+             "prepare_resume_impl(saved, policy, nullptr, &destination)"),
+            ("prepare_resume_impl(saved, policy, expected, &destination)",
+             "prepare_resume_impl(saved, policy, expected)"),
+            ("std::make_unique<Level>(registry, documents::Draft(saved.document), *destination)",
+             "std::make_unique<Level>(registry, documents::Draft(saved.document), "
+             "*terrain::GeneratorBinding::make(*saved.world.generator))"),
+            ("auto candidate = destination ? std::make_unique<Level>(registry, documents::Draft(saved.document), *destination)",
+             "auto candidate = saved.world.generator ? std::make_unique<Level>(registry, documents::Draft(saved.document), *destination)"),
             ("return prepare_resume_impl(saved, policy, &expected);", "return prepare_resume_impl(saved, policy);"),
             (" || !controller.resume_origin", ""),
             (" || controller.tagged_controller != image.tags.has_value()", ""),
@@ -593,12 +620,51 @@ class ResumeControllerSourceTests(unittest.TestCase):
         """))
 
     def test_tagged_mode_and_canonical_proof_include_empty_payloads(self):
+        def verify_destination_api(source):
+            require_order(
+                source,
+                "Ticket prepare_bound(terrain::GeneratorBinding destination, const documents::Draft &draft, "
+                "std::vector<documents::Cell> cells, const ComponentSnapshot &components = {}, "
+                "const RuntimeTags *initial = nullptr, const CellLinkPlan *plan = nullptr);",
+                "Ticket prepare_resume_bound(terrain::GeneratorBinding destination, const LevelResume &saved, "
+                "const TagPolicy *policy = nullptr, const CellLinkPlan *expected = nullptr);",
+                "private:",
+                "const CellLinkPlan *plan = nullptr, const terrain::GeneratorBinding *destination = nullptr);",
+                "Ticket prepare_resume_impl(const LevelResume &saved, const TagPolicy *policy, "
+                "const CellLinkPlan *expected = nullptr, const terrain::GeneratorBinding *destination = nullptr);",
+            )
+
+        self.check_mutants(
+            self.transition_header, verify_destination_api,
+            ("const CellLinkPlan *plan = nullptr, const terrain::GeneratorBinding *destination = nullptr);",
+             "const CellLinkPlan *plan, const terrain::GeneratorBinding *destination);"),
+            ("const CellLinkPlan *expected = nullptr, const terrain::GeneratorBinding *destination = nullptr);",
+             "const CellLinkPlan *expected, const terrain::GeneratorBinding *destination);"),
+        )
+
         def verify_entry(source):
+            require_order(source,
+                          "LevelTransition::Level::Level(TypeRegistry &types, const documents::Draft &draft) : "
+                          "pinned(draft), scene(types) {}",
+                          "LevelTransition::Level::Level(TypeRegistry &types, const documents::Draft &draft, "
+                          "terrain::GeneratorBinding binding) : pinned(draft), scene(types, binding) {}")
             self.assertEqual(body(source, "LevelTransition::Ticket LevelTransition::prepare("),
                              compact("return prepare_for(nullptr, draft, std::move(requested), seeds);"))
             self.assertEqual(body(source, "LevelTransition::Ticket LevelTransition::prepare_tagged("),
                              compact("return prepare_for(nullptr, draft, std::move(requested), seeds, &initial);"))
-            require_order(body(source, "LevelTransition::Ticket LevelTransition::prepare_for("),
+            self.assertEqual(body(source, "LevelTransition::prepare_linked("), compact(
+                "return prepare_for(nullptr, draft, std::move(requested), seeds, initial, &plan);"))
+            self.assertEqual(body(source, "LevelTransition::prepare_bound("), compact(
+                "return prepare_for(nullptr, draft, std::move(requested), seeds, initial, plan, &destination);"))
+            prepare = body(source, "LevelTransition::Ticket LevelTransition::prepare_for(")
+            self.assertNotIn("generator()", prepare)
+            self.assertNotIn("GeneratorBinding::make(", prepare)
+            require_order(prepare,
+                          "if (pending || !registry.frozen() || !at_boundary() || requested.empty()) { return 0; }",
+                          "std::sort(requested.begin(), requested.end());",
+                          "if (std::adjacent_find(requested.begin(), requested.end()) != requested.end()) { return 0; }",
+                          "auto candidate = destination ? std::make_unique<Level>(registry, draft, *destination) : "
+                          "std::make_unique<Level>(registry, draft);",
                           "if (initial && (initial->seeds.size() > initial->policy.capacity || "
                           "!candidate->scene.configure_tags(initial->policy.declarations, initial->policy.capacity))) "
                           "{ return 0; }",
@@ -610,6 +676,19 @@ class ResumeControllerSourceTests(unittest.TestCase):
         self.check_mutants(
             self.transition, verify_entry,
             ("seeds, &initial);", "seeds);"),
+            ("seeds, initial, plan, &destination);", "seeds, initial, plan);"),
+            ("seeds, initial, plan, &destination);", "seeds, nullptr, plan, &destination);"),
+            ("seeds, initial, plan, &destination);", "seeds, initial, nullptr, &destination);"),
+            ("seeds, initial, plan, &destination);", "{}, initial, plan, &destination);"),
+            ("seeds, initial, &plan);", "seeds, initial, nullptr);"),
+            ("auto candidate = destination ? std::make_unique<Level>(registry, draft, *destination)",
+             "auto candidate = active ? std::make_unique<Level>(registry, draft, *destination)"),
+            ("std::make_unique<Level>(registry, draft, *destination)",
+             "std::make_unique<Level>(registry, draft)"),
+            ("pinned(draft), scene(types, binding) {}", "pinned(draft), scene(types) {}"),
+            ("auto candidate = destination ? std::make_unique<Level>(registry, draft, *destination)",
+             "auto unused = active->scene.world().generator(); "
+             "auto candidate = destination ? std::make_unique<Level>(registry, draft, *destination)"),
             ("candidate->cells->tagged_controller = initial != nullptr;",
              "candidate->cells->tagged_controller = initial && !initial->seeds.empty();"),
             ("(initial || !seeds.empty()) && !scene.capture(clock.completed())",

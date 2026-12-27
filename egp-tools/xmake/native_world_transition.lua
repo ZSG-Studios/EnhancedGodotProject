@@ -29,6 +29,7 @@ target("egp-world-transition")
         path.join(world, "component_snapshot.cpp"),
         path.join(world, "runtime_restore.cpp"),
         path.join(world, "cell_move.cpp"),
+        path.join(world, "authoring_reference.cpp"),
         path.join(root, "egp-validation/tests/native_world/transition.cpp"))
     add_headerfiles(
         path.join(world, "world.h"),
@@ -76,7 +77,10 @@ target("egp-world-transition")
         path.join(root, "egp-validation/tests/native_world/cell_tag_resume_cases.h"),
         path.join(root, "egp-validation/tests/native_world/cell_tag_dormant_cases.h"),
         path.join(root, "egp-validation/tests/native_world/cell_tag_empty_cases.h"),
-        path.join(root, "egp-validation/tests/native_world/cell_resume_continuity_cases.h"))
+        path.join(root, "egp-validation/tests/native_world/cell_resume_continuity_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/cell_link_inputs.h"),
+        path.join(root, "egp-validation/tests/native_world/terrain_transition_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/terrain_resume_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

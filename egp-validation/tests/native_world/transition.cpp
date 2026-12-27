@@ -20,6 +20,8 @@
 #include "cell_tag_resume_cases.h"
 #include "cell_tag_dormant_cases.h"
 #include "cell_resume_continuity_cases.h"
+#include "terrain_transition_cases.h"
+#include "terrain_resume_cases.h"
 
 #include <exception>
 #include <iostream>
@@ -77,6 +79,8 @@ constexpr Suite suites[] = {
 	{ "cell_component_survivor", ::run_cell_component_survivor_cases },
 	{ "cell_tag_resume", ::run_cell_tag_resume_cases },
 	{ "cell_tag_dormant", run_dormant_recovery },
+	{ "terrain_transition", ::run_terrain_transition_cases },
+	{ "terrain_resume", ::run_terrain_resume_cases },
 };
 
 } // namespace

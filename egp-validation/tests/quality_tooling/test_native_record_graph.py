@@ -84,6 +84,13 @@ class NativeRecordGraphTests(unittest.TestCase):
         self.check_entries(body, "add_files", SOURCES)
         self.check_entries(body, "add_headerfiles", HEADERS)
 
+    def assert_terrain_identity_edge(self, world, identity):
+        includes = r'(?m)^\s*#\s*include\s*([<"][^>"\n]+[>"])'
+        world_paths = re.findall(includes, world)
+        self.assertEqual([path for path in world_paths if "terrain" in path.lower()], ['"terrain_identity.h"'])
+        self.assertFalse(any(re.search(r"fastnoise|fastsimd|vendor", path, re.I) for path in world_paths))
+        self.assertEqual(re.findall(includes, identity), ["<array>", "<cstdint>"])
+
     def test_exact_standalone_record_fragment(self):
         self.check_graph(read(GRAPH))
         archive = lua_code(read(ROOT / "egp-tools/xmake/native_world.lua"))
@@ -95,6 +102,9 @@ class NativeRecordGraphTests(unittest.TestCase):
         sources = {roots[group] / name for group, name in SOURCES + ARCHIVE_SOURCES}
         headers = {roots[group] / name for group, name in HEADERS}
         headers.update((WORLD / name).with_suffix(".h") for _, name in ARCHIVE_SOURCES)
+        identity = WORLD / "terrain_identity.h"
+        self.assert_terrain_identity_edge(read(WORLD / "world.h"), read(identity))
+        headers.add(identity)
         seen = set(sources)
         pending = list(sources)
         while pending:
@@ -107,7 +117,27 @@ class NativeRecordGraphTests(unittest.TestCase):
                     seen.add(header)
                     pending.append(header)
         self.assertEqual(seen - sources, headers, "Record reachable project headers")
-        self.assertEqual((len(SOURCES), len(ARCHIVE_SOURCES), len(HEADERS), len(headers)), (9, 2, 23, 25))
+        self.assertEqual((len(SOURCES), len(ARCHIVE_SOURCES), len(HEADERS), len(headers)), (9, 2, 23, 26))
+
+    def test_terrain_identity_is_only_reached_through_world(self):
+        world = read(WORLD / "world.h")
+        identity = read(WORLD / "terrain_identity.h")
+        edge = '#include "terrain_identity.h"'
+        self.assertEqual(world.count(edge), 1)
+        self.assert_terrain_identity_edge(world, identity)
+        graph = read(GRAPH)
+        explicit = graph.replace('add_headerfiles(', 'add_headerfiles(path.join(world, "terrain_identity.h"), ', 1)
+        self.assertNotEqual(graph, explicit)
+        with self.assertRaisesRegex(AssertionError, "add_headerfiles"):
+            self.check_graph(explicit)
+        for replacement in ("", '#include "other/terrain_identity.h"',
+                            "#include <FastNoise/FastNoise.h>\n" + edge):
+            changed = world.replace(edge, replacement, 1)
+            with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
+                self.assert_terrain_identity_edge(changed, identity)
+        for replacement in ("#include <FastNoise/FastNoise.h>", '#include "terrain_sampler.h"'):
+            with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
+                self.assert_terrain_identity_edge(world, identity.replace("#include <array>", replacement, 1))
 
     def check_record_dispatch(self, driver):
         driver = compact(driver)

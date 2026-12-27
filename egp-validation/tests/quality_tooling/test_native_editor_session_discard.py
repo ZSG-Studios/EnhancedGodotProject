@@ -72,7 +72,7 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
         files, declared = self.assert_graph_inputs(self.target_body())
         self.assertEqual((len(files), len(declared)), (29, 48))
         transitive = {graph.WORLD / name for name in (
-            "authoring_image.h", "authoring_record.h", "scene_operations.h", "prefab_edits.h",
+            "authoring_image.h", "authoring_record.h", "scene_operations.h", "prefab_edits.h", "terrain_identity.h",
         )}
         transitive.update(graph.FIXTURES / name for name in (
             "authoring_image_cases.h", "authoring_image_conflict_cases.h", "authoring_session_discard_cases.h",
@@ -81,7 +81,7 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
             "scene_role_record_cases.h", "viewport_controller_cases.h", "prefab_definition_cases.h",
         ))
         reachable = self.graph.headers(files)
-        self.assertEqual(len(reachable), 65)
+        self.assertEqual(len(reachable), 66)
         self.assertEqual(reachable, set(declared) | transitive)
         conflict = graph.cpp(graph.FIXTURES / "authoring_image_conflict_cases.h")
         migration = graph.cpp(graph.WORLD / "document_migration.cpp")

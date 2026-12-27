@@ -56,7 +56,8 @@ def suite_headers(driver):
     headers = [f"{CASE_STEMS.get(suite, suite)}_cases.h" for suite in SUITES[driver]]
     for (owner, label), (_, children) in LINKED_GROUPS.items():
         if owner == driver:
-            position = headers.index(f"{label}_cases.h") + 1 if driver in {"mutations", "references"} else len(headers)
+            position = (headers.index(f"{label}_cases.h") + 1
+                        if driver in {"mutations", "references", "transition"} else len(headers))
             headers[position:position] = [f"{child}_cases.h" for child in children[1:]
                                           if child not in REFERENCES_TAIL_CHILDREN]
     if driver == "editor_input":
@@ -73,7 +74,7 @@ TRANSITION_SUITES = (
     "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery",
     "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
     "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal",
-    *SCALAR_COMPONENT_SUITES, *TAGGED_TRANSITION_SUITES,
+    *SCALAR_COMPONENT_SUITES, *TAGGED_TRANSITION_SUITES, "terrain_transition", "terrain_resume",
 )
 SUITES["transition"] = TRANSITION_SUITES
 SESSION_SUITES = (
@@ -90,13 +91,16 @@ SUITES["observers"] = ("read_frame", "component_validation", "change_stream")
 SUITES["authoring_storage"] = ("storage_workload", "document_migration")
 SUITES["tags"] = ("tag_snapshot", "tag_lifetime", "tag_checkpoint", "tag_delta")
 SUITES["prefab"] = ("prefab_edit", "prefab_definition")
-SUITES["runtime"] = ("runtime", "history", "component_snapshot", "presentation", "live_participant")
+SUITES["runtime"] = (
+    "runtime", "history", "component_snapshot", "presentation", "live_participant",
+    "terrain_identity", "terrain_checkpoint", "terrain_runtime",
+)
 RUNTIME_TAGS_HEARING_SUITES = ("hearing_feed", "hearing_feed_owner", "restored_hearing_combined")
 SUITES["runtime_tags"] = (
     "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
     "restored_participant", "restored_sequence", "navigation_request", "sequence_epoch",
     "sequence_sibling", "sequence_reservations", "sequence_capture", "sequence_capture_refusal", "behavior_target",
-    "sequence_sharing", *RUNTIME_TAGS_HEARING_SUITES,
+    "sequence_sharing", *RUNTIME_TAGS_HEARING_SUITES, "terrain_sequence",
 )
 SUITES["authoring_edits"] = ("history_branch", "prefab_inspector")
 SUITES["authoring_discard"] = (
@@ -170,6 +174,8 @@ class WorldDriverContractTests(unittest.TestCase):
             initializers = "\n".join(f"const bool {local} = {call};" for local, call in EDITOR_COOK_CALLS)
             outcome = " && ".join(local for local, _ in EDITOR_COOK_CALLS)
             self.assert_body(code, "run_editor_cook_group", f"{initializers}\nreturn {outcome};")
+        if driver in {"runtime", "transition", "runtime_tags"}:
+            self.assertEqual(includes, suite_headers(driver), f"ordered {driver} headers")
         marker_stem = "record" if driver == "authoring_record" else driver
         prefix = f'"native_world_{marker_stem}: "'
         if driver in TABLE_DRIVERS:
@@ -694,8 +700,8 @@ class WorldDriverContractTests(unittest.TestCase):
 
     def test_runtime_participant_suites_keep_their_positions_and_are_required(self):
         for driver, previous, participant, count in (
-            ("runtime_tags", "runtime_tag_retirement", "restored_participant", 17),
-            ("runtime", "presentation", "live_participant", 5),
+            ("runtime_tags", "runtime_tag_retirement", "restored_participant", 18),
+            ("runtime", "presentation", "live_participant", 8),
         ):
             with self.subTest(driver=driver):
                 code = graph.source(graph.FIXTURES / f"{driver}.cpp")
@@ -752,6 +758,54 @@ class WorldDriverContractTests(unittest.TestCase):
                         self.assertNotEqual(changed, code)
                         with self.assertRaises(AssertionError):
                             self.assert_aggregate(driver, changed)
+
+    def test_terrain_results_are_independent_ordered_and_mandatory(self):
+        for driver, previous, tail, count in (
+            ("runtime", "live_participant", ("terrain_identity", "terrain_checkpoint", "terrain_runtime"), 8),
+            ("transition", "cell_tag_dormant", ("terrain_transition", "terrain_resume"), 23),
+            ("runtime_tags", "restored_hearing_combined", ("terrain_sequence",), 18),
+        ):
+            code = graph.source(graph.FIXTURES / f"{driver}.cpp")
+            self.assert_aggregate(driver, code)
+            self.assertEqual(len(SUITES[driver]), count)
+            self.assertEqual(SUITES[driver][-len(tail) - 1:], (previous, *tail))
+            for prior, suite in zip((previous, *tail[:-1]), tail, strict=True):
+                runner = suite_runner(driver, suite)
+                prior_runner = suite_runner(driver, prior)
+                if driver in TABLE_DRIVERS:
+                    before = f'{{ "{prior}", {prior_runner} }},'
+                    call = f'{{ "{suite}", {runner} }},'
+                    result = "all_passed = all_passed && passed;"
+                    masked = f"all_passed = all_passed && (suite.run == {runner} || passed);"
+                    dispatch = "passed = suite.run();"
+                    skipped = f"passed = (suite.run != {runner} || all_passed) && suite.run();"
+                else:
+                    before = f'const bool {prior}_passed = run_suite("{prior}", {prior_runner});'
+                    call = f'const bool {suite}_passed = run_suite("{suite}", {runner});'
+                    result = f"&& {suite}_passed"
+                    masked = ""
+                    dispatch = call
+                    skipped = call.replace("= run_suite", f"= {prior}_passed && run_suite", 1)
+
+                fixture = graph.cpp(graph.FIXTURES / f"{suite}_cases.h")
+                declaration = rf"(?m)^inline bool run_{suite}_cases\(\)\s*\{{"
+                self.assertEqual(len(re.findall(declaration, fixture)), 1)
+                include = f'#include "{suite}_cases.h"'
+                adjacent = f"{before}\n\t{call}"
+                for needle, replacement, error in (
+                    (include, "", "mandatory suite headers"),
+                    (call, "", "mandatory suite entries"),
+                    (call, call + "\n\t" + call, "mandatory suite entries"),
+                    (call, call.replace(runner, prior_runner), "mandatory suite entries"),
+                    (call, call.replace(f'"{suite}"', '"wrong_terrain_result"'), "mandatory suite entries"),
+                    (adjacent, f"{call}\n\t{before}", "mandatory suite entries"),
+                    (dispatch, skipped, "main control flow"),
+                    (result, masked, "main control flow"),
+                ):
+                    with self.subTest(driver=driver, suite=suite, replacement=replacement):
+                        self.assertEqual(code.count(needle), 1)
+                        with self.assertRaisesRegex(AssertionError, error):
+                            self.assert_aggregate(driver, code.replace(needle, replacement, 1))
 
     def test_runtime_tags_restored_tail_calls_are_independent_and_required(self):
         driver = "runtime_tags"

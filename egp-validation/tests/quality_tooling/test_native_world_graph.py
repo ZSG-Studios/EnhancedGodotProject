@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[3]
 GRAPHS = Path("egp-tools/xmake")
 ENGINE = Path("egp-engine")
 WORLD = ENGINE / "core/egp_world"
+TERRAIN_IDENTITY = WORLD / "terrain_identity.h"
+ARCHIVE_HEADERS = {WORLD / "world.h", WORLD / "scheduler.h", TERRAIN_IDENTITY}
 FIXTURES = Path("egp-validation/tests/native_world")
 HEADLESS_CHECKS = (
     "check_world_trace",
@@ -108,7 +110,7 @@ ACTIVE = (
     ("extended", "extended", EXTENDED, "registry query lifecycle oracle utility_selection"),
     ("systems", "systems", SYSTEMS, "component delta document fixed_step system transform commit storage ordering"),
     ("runtime", "runtime", RUNTIME_START + " checkpoint" + RUNTIME_END,
-     "runtime history component_snapshot presentation live_participant"),
+     "runtime history component_snapshot presentation live_participant terrain_identity terrain_checkpoint terrain_runtime"),
     ("session", "session", RUNTIME + " checkpoint standalone tick_schedule play_session inspector behavior_player "
      "behavior_sequence behavior_sequence_state standalone_sequence " + " ".join((*SESSION_TIMER_UNITS, *SESSION_RECEIVER_UNITS)),
      "standalone tick checkpoint frame play standalone_physics cooked_scene cooked_start "
@@ -124,11 +126,11 @@ ACTIVE = (
      "survival level restore_clock hierarchy viewport"),
     ("transition", "transition",
      BASE + " fixed_step system_graph tick_schedule world_runtime lifecycle type_registry component_store documents "
-     "cell_lifecycle level_transition checkpoint component_snapshot runtime_restore cell_move",
+     "cell_lifecycle level_transition checkpoint component_snapshot runtime_restore cell_move authoring_reference",
      "level_handoff clock_handoff shutdown reservation restored_transfer cell_recovery cell_move cell_resume "
      "cell_move_owner cell_save_proposal proposal_lifetime cell_move_successor successor_proposal "
      "cell_pose cell_pose_refusal cell_component cell_component_refusal cell_component_policy cell_component_survivor "
-     "cell_tag_resume cell_tag_dormant"),
+     "cell_tag_resume cell_tag_dormant terrain_transition terrain_resume"),
 )
 LATER = (
     ("editor_input", "editor_input",
@@ -175,7 +177,7 @@ LATER = (
      "runtime_tag_start runtime_tag_restore runtime_tag_capture runtime_tag_retirement restored_participant "
      "restored_sequence navigation_request sequence_epoch sequence_sibling sequence_reservations "
      "sequence_capture sequence_capture_refusal behavior_target sequence_sharing "
-     "hearing_feed hearing_feed_owner restored_hearing_combined"),
+     "hearing_feed hearing_feed_owner restored_hearing_combined terrain_sequence"),
     ("authoring_edits", "authoring_edits", "documents document_history inspector prefab_edits prefab_inspector",
      "history_branch prefab_inspector"),
     ("references", "references",
@@ -227,7 +229,10 @@ EXTRA_HEADERS = {
         FIXTURES / "behavior_sequence_cases.h", FIXTURES / "sequence_resume_cases.h",
         FIXTURES / "standalone_sequence_cases.h", *SESSION_TIMER_FIXTURES,
     ),
-    "runtime": (FIXTURES / "live_participant_cases.h",),
+    "runtime": (
+        FIXTURES / "live_participant_cases.h", FIXTURES / "terrain_identity_cases.h",
+        FIXTURES / "terrain_checkpoint_cases.h", FIXTURES / "terrain_runtime_cases.h",
+    ),
     "editor_input": (
         WORLD / "component_state.h", WORLD / "cooked_scene.h", WORLD / "scene_cook_cache.h",
         WORLD / "editor_cook_selection.h",
@@ -251,7 +256,8 @@ EXTRA_HEADERS = {
                    FIXTURES / "cell_component_refusal_cases.h", FIXTURES / "cell_component_policy_cases.h",
                    FIXTURES / "cell_component_survivor_cases.h", FIXTURES / "cell_tag_resume_cases.h",
                    FIXTURES / "cell_tag_dormant_cases.h", FIXTURES / "cell_tag_empty_cases.h",
-                   FIXTURES / "cell_resume_continuity_cases.h"),
+                   FIXTURES / "cell_resume_continuity_cases.h", FIXTURES / "cell_link_inputs.h",
+                   FIXTURES / "terrain_transition_cases.h", FIXTURES / "terrain_resume_cases.h"),
     "dedicated": (WORLD / "cooked_scene.h", WORLD / "document_history.h"),
     "component_features": (WORLD / "documents.h",),
     "mutations": CHARACTER_MANIFEST_TAILS["mutations"][1:],
@@ -297,7 +303,7 @@ EXTRA_HEADERS = {
         FIXTURES / "standalone_sequence_cases.h", FIXTURES / "behavior_sequence_cases.h",
         FIXTURES / "hearing_feed_cases.h", FIXTURES / "hearing_feed_owner_cases.h",
         FIXTURES / "restored_hearing_combined_cases.h", FIXTURES / "restored_hearing_cases.h",
-        FIXTURES / "restored_hearing_order_cases.h",
+        FIXTURES / "restored_hearing_order_cases.h", FIXTURES / "terrain_sequence_cases.h",
     ),
     "authoring_edits": (
         WORLD / "field_migration.h", WORLD / "scene_operations.h",
@@ -623,6 +629,8 @@ class NativeWorldGraphTests(unittest.TestCase):
                 slot = labels.index(children[0])
                 if path.stem == "references":
                     self.assertEqual(labels[-2:], [children[0], "character_role_edit"])
+                elif path.stem == "transition":
+                    self.assertEqual(slot, 20)
                 else:
                     expected_slot = 1 if path.stem in CHARACTER_MANIFEST_TAILS else len(labels) - 1
                     self.assertEqual(slot, expected_slot)
@@ -655,7 +663,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             if path.stem == "editor_input":
                 expected_headers[7:7] = EDITOR_COOK_DIRECT_HEADERS
             if group:
-                position = slot + 1 if path.stem in {"mutations", "references"} else len(expected_headers)
+                position = slot + 1 if path.stem in {"mutations", "references", "transition"} else len(expected_headers)
                 if path.stem == "references":
                     expected_headers[position:position] = [
                         f"{name}_cases.h" for name in children[1:-len(REFERENCE_POST_ROLE_INCLUDES)]
@@ -664,7 +672,7 @@ class NativeWorldGraphTests(unittest.TestCase):
                 else:
                     expected_headers[position:position] = [f"{name}_cases.h" for name in children[1:]]
             if path.stem in {"authoring_discard", "authoring_record", "editor_input", "extended",
-                             "component_switches", "mutations", "runtime_tags", "scene_roles", "session", "transition"}:
+                             "component_switches", "mutations", "runtime", "runtime_tags", "scene_roles", "session", "transition"}:
                 self.assertEqual(local, expected_headers, "incorrect ordered driver headers")
             else:
                 self.assertCountEqual([name for name in local if name.endswith("_cases.h")], expected_headers)
@@ -718,6 +726,9 @@ class NativeWorldGraphTests(unittest.TestCase):
         if suffix == "runtime_tags":
             self.assertEqual(files, expected_files, "incorrect Runtime Tags source order")
         declared = [path.with_suffix(".h") for path in implementations]
+        if suffix == "transition":
+            self.assertEqual(files[-3:], [WORLD / "cell_move.cpp", WORLD / "authoring_reference.cpp", driver_path])
+            declared.remove(WORLD / "authoring_reference.h")  # Already listed in the linked header block.
         if suffix == "runtime_tags":
             declared.remove(WORLD / "standalone_hearing.h")
         if suffix == "session":
@@ -789,8 +800,10 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.assertEqual(len(set(results)), len(children), "expected independent Session timer results")
             self.assertTrue(" ".join(timer_cases.split()).endswith(f'return {" && ".join(results)};'),
                             "Session timer wrapper must require every result")
+        if suffix == "runtime":
+            self.assertEqual(declared_files[-4:], list(EXTRA_HEADERS[suffix]), "incorrect Runtime fixture header order")
         if suffix == "transition":
-            self.assertEqual(declared_files[-10:], list(EXTRA_HEADERS[suffix][-10:]),
+            self.assertEqual(declared_files[-13:], list(EXTRA_HEADERS[suffix][-13:]),
                              "incorrect Transition tail header order")
         if suffix in {"editor_input", "scene_roles", "session"}:
             includes = re.findall(r"(?m)^\s*add_includedirs\((.*)\)\s*$", body)
@@ -814,20 +827,22 @@ class NativeWorldGraphTests(unittest.TestCase):
         self.assertFalse(set(files).intersection(inherited), "archive sources must not be compiled twice")
         headers = self.headers([*files, *inherited])
         self.assertTrue(set(declared) <= headers)
+        self.assertNotIn(TERRAIN_IDENTITY, declared, "World identity must remain transitive")
+        self.assertIn(TERRAIN_IDENTITY, headers)
         if suffix in TRANSITIVE_HEADERS:
-            self.assertEqual(headers - set(declared), TRANSITIVE_HEADERS[suffix])
+            self.assertEqual(headers - set(declared), TRANSITIVE_HEADERS[suffix] | {TERRAIN_IDENTITY})
         if suffix == "mutations":
             deletion_headers = {FIXTURES / "scene_role_deletion_cases.h", FIXTURES / "scene_role_membership_cases.h"}
             self.assertFalse(deletion_headers - headers, "missing Mutations role-deletion fixture closure")
         if suffix == "runtime":
             self.assertEqual(headers, set(declared) | {
-                WORLD / "component_state.h", WORLD / "field_migration.h", WORLD / "scene_operations.h",
+                TERRAIN_IDENTITY, WORLD / "component_state.h", WORLD / "field_migration.h", WORLD / "scene_operations.h",
                 FIXTURES / "runtime_cases.h", FIXTURES / "history_cases.h",
                 FIXTURES / "component_snapshot_cases.h", FIXTURES / "presentation_cases.h",
             })
         if suffix in {"roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits",
                       "references", "discard", "record", "scene_roles"}:
-            self.assertEqual(headers, set(declared) | {unit.with_suffix(".h") for unit in inherited})
+            self.assertEqual(headers, set(declared) | ARCHIVE_HEADERS)
         for implementation in [*implementations, *inherited]:
             if implementation == WORLD / "standalone_hearing.cpp":
                 self.assertIn("standalone.h", re.findall(CPP_INCLUDE, cpp(implementation), re.M))
@@ -853,6 +868,9 @@ class NativeWorldGraphTests(unittest.TestCase):
         self.assertRegex(base["egp-world"], r'\bset_kind\("static"\)')
         inherited = self.entries(base["egp-world"], "add_files",
                                  [WORLD / f"{unit}.cpp" for unit in BASE.split()])
+        self.assertEqual(self.headers(inherited), ARCHIVE_HEADERS)
+        world_includes = re.findall(CPP_INCLUDE, cpp(WORLD / "world.h"), re.M)
+        self.assertEqual(world_includes.count(TERRAIN_IDENTITY.name), 1)
         self.binary(ACTIVE[0], base["egp-world-headless"], inherited)
         for row in ACTIVE[1:]:
             with self.subTest(target=row[0]):
@@ -1073,7 +1091,7 @@ class NativeWorldGraphTests(unittest.TestCase):
     def test_transition_rejects_duplicate_or_reordered_tail_headers(self):
         row = next(row for row in ACTIVE if row[0] == "transition")
         body = self.targets("transition", ["egp-world-transition"])["egp-world-transition"]
-        entries = [f'path.join(root, "{path.as_posix()}")' for path in EXTRA_HEADERS["transition"][-10:]]
+        entries = [f'path.join(root, "{path.as_posix()}")' for path in EXTRA_HEADERS["transition"][-13:]]
         for entry in entries:
             self.assertEqual(body.count(entry), 1)
             with self.subTest(header=entry), self.assertRaisesRegex(AssertionError, "add_headerfiles"):
@@ -1181,6 +1199,12 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("transition", "cell_tag_dormant_cases.h"),
             ("transition", "cell_tag_empty_cases.h"),
             ("transition", "cell_resume_continuity_cases.h"),
+            ("transition", "cell_link_inputs.h"),
+            ("transition", "terrain_transition_cases.h"),
+            ("transition", "terrain_resume_cases.h"),
+            ("runtime", "terrain_identity_cases.h"),
+            ("runtime", "terrain_checkpoint_cases.h"),
+            ("runtime", "terrain_runtime_cases.h"),
             ("dedicated_lifecycle", "dedicated_physics_cases.h"),
             ("dedicated_lifecycle", "hearing_cases.h"),
             ("dedicated_lifecycle", "hearing_refusal_cases.h"),
@@ -1201,6 +1225,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("runtime_tags", "restored_hearing_combined_cases.h"),
             ("runtime_tags", "restored_hearing_cases.h"),
             ("runtime_tags", "restored_hearing_order_cases.h"),
+            ("runtime_tags", "terrain_sequence_cases.h"),
             ("references", "resume_publication_cases.h"),
             ("references", "edited_resume_cases.h"),
             ("references", "replacement_sibling_cases.h"),

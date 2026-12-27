@@ -102,7 +102,8 @@ target("egp-world-runtime-tags")
         path.join(fixtures, "hearing_feed_owner_cases.h"),
         path.join(fixtures, "restored_hearing_combined_cases.h"),
         path.join(fixtures, "restored_hearing_cases.h"),
-        path.join(fixtures, "restored_hearing_order_cases.h"))
+        path.join(fixtures, "restored_hearing_order_cases.h"),
+        path.join(fixtures, "terrain_sequence_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

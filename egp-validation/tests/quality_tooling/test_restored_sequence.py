@@ -143,8 +143,9 @@ class RestoredSequenceTests(unittest.TestCase):
             self.assertEqual(body(source, "BehaviorSequenceState::Validation::matches("), compact("""
                 if (!candidate) { return false; }
                 if (checked.contains(candidate)) { return true; }
-                if (!actual) { actual.emplace(Image{ world.snapshot(), world.retired_ids() }); }
-                if (actual->records != candidate->records || actual->retired != candidate->retired) { return false; }
+                if (!actual) { actual.emplace(Image{ world.snapshot(), world.retired_ids(), world.generator() }); }
+                if (actual->records != candidate->records || actual->retired != candidate->retired ||
+                        actual->generator != candidate->generator) { return false; }
                 checked.insert(candidate);
                 return true;
             """))
@@ -174,6 +175,8 @@ class RestoredSequenceTests(unittest.TestCase):
             ("checked.contains(candidate)", "!checked.empty()"),
             ("if (!actual) {", "if (true) {"),
             (" || actual->retired != candidate->retired", ""),
+            ("world.retired_ids(), world.generator()", "world.retired_ids()"),
+            ("actual->generator != candidate->generator", "false"),
             ("actual->records != candidate->records || ", ""),
             ("checked.insert(candidate);", ""),
             ("if (!actual) {", "checked.insert(candidate); if (!actual) {"),
@@ -188,7 +191,7 @@ class RestoredSequenceTests(unittest.TestCase):
             self.assertEqual(capture.count("std::make_shared<constImage>"), 1)
             require_order(capture, """
                 using Image = BehaviorSequenceState::Image;
-                const auto structure = std::make_shared<const Image>(Image{ checkpoint->records, checkpoint->retired_ids });
+                const auto structure = std::make_shared<const Image>(Image{ checkpoint->records, checkpoint->retired_ids, checkpoint->generator });
                 SequenceCapture result(*cooked);
                 result.continuations.reserve(keys.size());
                 for (const auto &[actor, target] : inputs->bindings) {
@@ -208,7 +211,8 @@ class RestoredSequenceTests(unittest.TestCase):
             "sequence_capture.cpp", check,
             ("const auto structure = std::make_shared<const Image>",
              "static const auto structure = std::make_shared<const Image>"),
-            ("Image{ checkpoint->records, checkpoint->retired_ids }", "Image{ checkpoint->records, {} }"),
+            ("Image{ checkpoint->records, checkpoint->retired_ids, checkpoint->generator }", "Image{ checkpoint->records, {}, checkpoint->generator }"),
+            ("checkpoint->retired_ids, checkpoint->generator", "checkpoint->retired_ids"),
             ("BehaviorSequenceState::capture_bound(*owner, *world(), *clock, structure)",
              "BehaviorSequenceState::capture(*owner)"),
             ("state->tick() != checkpoint->tick", "false"),

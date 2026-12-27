@@ -12,7 +12,18 @@ SUITES = "history_branch prefab_inspector"
 DRIVER = world_graph.FIXTURES / "authoring_edits.cpp"
 DIRECT_UNITS = ("documents", "document_history", "inspector", "prefab_edits", "prefab_inspector")
 SUPPORT_HEADERS = ("field_migration.h", "scene_operations.h")
-ARCHIVE_UNITS = ("world.cpp", "scheduler.cpp")
+WORLD_HEADER = world_graph.WORLD / "world.h"
+TERRAIN_IDENTITY = world_graph.WORLD / "terrain_identity.h"
+UNITS = tuple(world_graph.WORLD / f"{unit}.cpp" for unit in DIRECT_UNITS)
+SOURCES = (*UNITS, DRIVER)
+DECLARED = (
+    *(unit.with_suffix(".h") for unit in UNITS),
+    *(world_graph.WORLD / name for name in SUPPORT_HEADERS),
+    *(world_graph.FIXTURES / f"{suite}_cases.h" for suite in SUITES.split()),
+    world_graph.FIXTURES / "prefab_definition_cases.h",
+)
+ARCHIVE = tuple(world_graph.WORLD / unit for unit in ("world.cpp", "scheduler.cpp"))
+ARCHIVE_HEADERS = tuple(unit.with_suffix(".h") for unit in ARCHIVE)
 
 
 class NativeAuthoringEditsGraphTests(unittest.TestCase):
@@ -61,24 +72,46 @@ class NativeAuthoringEditsGraphTests(unittest.TestCase):
             r"\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires|includes|import)\s*\(",
         )
 
-        units = [world_graph.WORLD / f"{unit}.cpp" for unit in DIRECT_UNITS]
-        sources = [*units, DRIVER]
-        headers = [unit.with_suffix(".h") for unit in units]
-        headers.extend(world_graph.WORLD / name for name in SUPPORT_HEADERS)
-        headers.extend(world_graph.FIXTURES / f"{suite}_cases.h" for suite in SUITES.split())
-        headers.append(world_graph.FIXTURES / "prefab_definition_cases.h")
-        self.graph.entries(body, "add_files", sources)
-        self.graph.entries(body, "add_headerfiles", headers)
+        self.assertEqual(tuple(self.graph.entries(body, "add_files", SOURCES)), SOURCES, "direct source order")
+        self.assertEqual(tuple(self.graph.entries(body, "add_headerfiles", DECLARED)), DECLARED, "declared header order")
 
         base = self.graph.targets("", ["egp-world", "egp-world-headless"])["egp-world"]
         self.assertRegex(base, r'\bset_kind\("static"\)')
-        archive = [world_graph.WORLD / unit for unit in ARCHIVE_UNITS]
-        self.graph.entries(base, "add_files", archive)
-        self.assertTrue(set(sources).isdisjoint(archive))
-        self.assertEqual(
-            self.graph.headers(sources + archive),
-            set(headers) | {unit.with_suffix(".h") for unit in archive},
-        )
+        self.assertEqual(tuple(self.graph.entries(base, "add_files", ARCHIVE)), ARCHIVE, "archive source order")
+        self.graph.entries(base, "add_headerfiles", ())
+        self.assertTrue(set(SOURCES).isdisjoint(ARCHIVE))
+
+    def assert_quoted_header_closure(self):
+        reached = self.graph.headers(SOURCES + ARCHIVE)
+        self.assertEqual(reached, {*DECLARED, *ARCHIVE_HEADERS, TERRAIN_IDENTITY}, "reachable headers")
+        self.assertEqual(len(reached), 13)
+        terrain_origins = [
+            path
+            for path in (*SOURCES, *ARCHIVE, *sorted(reached))
+            for name in re.findall(world_graph.CPP_INCLUDE, world_graph.cpp(path), re.M)
+            if name == TERRAIN_IDENTITY.name
+        ]
+        self.assertEqual(terrain_origins, [WORLD_HEADER], "expected one terrain identity include from world.h")
+
+    def test_exact_quoted_header_closure(self):
+        self.assert_quoted_header_closure()
+
+    def test_missing_wrong_or_duplicate_terrain_identity_include_is_rejected(self):
+        read_cpp = world_graph.cpp
+        code = read_cpp(WORLD_HEADER)
+        include = f'#include "{TERRAIN_IDENTITY.name}"'
+        self.assertEqual(code.count(include), 1)
+        for label, replacement, error in (
+            ("omitted", "", "reachable headers"),
+            ("wrong", '#include "scheduler.h"', "reachable headers"),
+            ("duplicate", f"{include}\n{include}", "one terrain identity include"),
+        ):
+            changed = code.replace(include, replacement, 1)
+            with self.subTest(change=label), patch.object(
+                world_graph, "cpp", side_effect=lambda path: changed if path == WORLD_HEADER else read_cpp(path)
+            ):
+                with self.assertRaisesRegex(AssertionError, error):
+                    self.assert_quoted_header_closure()
 
 
 if __name__ == "__main__":

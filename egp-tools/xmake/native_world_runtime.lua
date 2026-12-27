@@ -51,7 +51,10 @@ target("egp-world-runtime")
         path.join(world, "component_snapshot.h"),
         path.join(world, "document_history.h"),
         path.join(world, "presentation.h"),
-        path.join(root, "egp-validation/tests/native_world/live_participant_cases.h"))
+        path.join(root, "egp-validation/tests/native_world/live_participant_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/terrain_identity_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/terrain_checkpoint_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/terrain_runtime_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

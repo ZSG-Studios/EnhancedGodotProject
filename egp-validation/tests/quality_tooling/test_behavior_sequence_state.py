@@ -110,7 +110,7 @@ class BehaviorSequenceStateTests(unittest.TestCase):
             self.assertEqual(body(source, "BehaviorSequenceState::capture("), compact("""
                 if (!eligible(player)) { return std::nullopt; }
                 return BehaviorSequenceState(player, std::make_shared<const Image>(
-                        Image{ player.world.snapshot(), player.world.retired_ids() }));
+                        Image{ player.world.snapshot(), player.world.retired_ids(), player.world.generator() }));
             """))
 
         self.assert_controls(STATE, check,
@@ -121,8 +121,10 @@ class BehaviorSequenceStateTests(unittest.TestCase):
                              ("player.state == SequenceStatus::Running && ", ""),
                              ("player.clock.completed() == player.last && ", ""),
                              ("player.world.alive(player.owner)", "true"),
-                             ("Image{ player.world.snapshot(), player.world.retired_ids() }",
-                              "Image{ player.world.snapshot(), {} }"))
+                             ("Image{ player.world.snapshot(), player.world.retired_ids(), player.world.generator() }",
+                              "Image{ player.world.snapshot(), {}, player.world.generator() }"),
+                             ("player.world.retired_ids(), player.world.generator()",
+                              "player.world.retired_ids()"))
 
     def test_batch_capture_shares_one_checkpoint_image_across_bound_siblings(self):
         def check_bound(source):
@@ -138,7 +140,7 @@ class BehaviorSequenceStateTests(unittest.TestCase):
                              ("&player.clock != &clock || ", ""),
                              ("return BehaviorSequenceState(player, structure);", "return capture(player);"))
 
-        allocation = "std::make_shared<const Image>(Image{ checkpoint->records, checkpoint->retired_ids })"
+        allocation = "std::make_shared<const Image>(Image{ checkpoint->records, checkpoint->retired_ids, checkpoint->generator })"
         loop = "for (const auto &[actor, target] : inputs->bindings)"
         binding = "BehaviorSequenceState::capture_bound(*owner, *world(), *clock, structure)"
 
@@ -157,6 +159,7 @@ class BehaviorSequenceStateTests(unittest.TestCase):
         self.assert_controls("sequence_capture.cpp", check_batch,
                              (binding, "BehaviorSequenceState::capture(*owner)"),
                              ("checkpoint->records, checkpoint->retired_ids", "checkpoint->records, {}"),
+                             ("checkpoint->retired_ids, checkpoint->generator", "checkpoint->retired_ids"),
                              (f"{loop} {{", f"{loop} {{ const auto redundant = {allocation};"),
                              (f"{loop} {{", f"{loop} {{ const auto redundant = world()->snapshot();"),
                              (f"{loop} {{", f"{loop} {{ const auto redundant = world()->retired_ids();"),
@@ -169,6 +172,7 @@ class BehaviorSequenceStateTests(unittest.TestCase):
             self.assertEqual(body(source, "struct Image"), compact("""
                 Snapshot records;
                 std::vector<StableId> retired;
+                std::optional<terrain::GeneratorIdentity> generator;
             """))
             require_order(body(source, "struct Validation"),
                           "Validation(const Validation &) = delete;",
@@ -183,7 +187,10 @@ class BehaviorSequenceStateTests(unittest.TestCase):
         self.assert_controls("behavior_sequence_state.h", check_storage,
                              ("std::optional<Image> actual;", "static std::optional<Image> actual;"),
                              ("const World &world;", "static const World &world;"),
-                             ("std::vector<StableId> retired;", "std::size_t retired;"))
+                             ("std::vector<StableId> retired;", "std::size_t retired;"),
+                             ("std::optional<terrain::GeneratorIdentity> generator;", ""),
+                             ("std::optional<terrain::GeneratorIdentity> generator;",
+                              "const std::optional<terrain::GeneratorIdentity> &generator;"))
 
         def check_validation(source):
             self.assertEqual(body(source, "BehaviorSequenceState::image("),
@@ -195,8 +202,9 @@ class BehaviorSequenceStateTests(unittest.TestCase):
             self.assertEqual(body(source, "BehaviorSequenceState::Validation::matches("), compact("""
                 if (!candidate) { return false; }
                 if (checked.contains(candidate)) { return true; }
-                if (!actual) { actual.emplace(Image{ world.snapshot(), world.retired_ids() }); }
-                if (actual->records != candidate->records || actual->retired != candidate->retired) {
+                if (!actual) { actual.emplace(Image{ world.snapshot(), world.retired_ids(), world.generator() }); }
+                if (actual->records != candidate->records || actual->retired != candidate->retired ||
+                        actual->generator != candidate->generator) {
                     return false;
                 }
                 checked.insert(candidate);
@@ -206,6 +214,11 @@ class BehaviorSequenceStateTests(unittest.TestCase):
         self.assert_controls(STATE, check_validation,
                              ("actual->records != candidate->records", "false"),
                              ("actual->retired != candidate->retired", "false"),
+                             ("world.retired_ids(), world.generator()", "world.retired_ids()"),
+                             ("actual->generator != candidate->generator",
+                              "actual->generator.has_value() != candidate->generator.has_value()"),
+                             ("actual->generator != candidate->generator",
+                              "actual->generator && candidate->generator && *actual->generator != *candidate->generator"),
                              ("if (!actual)", "if (true)"),
                              ("if (checked.contains(candidate)) {",
                               "checked.insert(candidate); if (checked.contains(candidate)) {"),
@@ -284,7 +297,7 @@ class BehaviorSequenceStateTests(unittest.TestCase):
             )
 
         construct = "auto player = std::unique_ptr<BehaviorSequence>(new BehaviorSequence(world, clock, saved->product,"
-        rematerialize = "validation.actual.emplace(Image{ world.snapshot(), world.retired_ids() });"
+        rematerialize = "validation.actual.emplace(Image{ world.snapshot(), world.retired_ids(), world.generator() });"
         cache_bypass = """
             if (validation.checked.contains(image())) {
                 auto cached = std::unique_ptr<BehaviorSequence>(new BehaviorSequence(world, clock, saved->product,

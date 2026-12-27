@@ -3,6 +3,7 @@
 from pathlib import Path
 import re
 import unittest
+from unittest.mock import patch
 
 import test_native_world_graph as world_graph
 
@@ -18,6 +19,8 @@ DIRECT = (DOCUMENTS, DRIVER)
 DECLARED = (DOCUMENTS.with_suffix(".h"), MIGRATION, CASES, OBSERVATION, MEMBERSHIP)
 ARCHIVE = tuple(world_graph.WORLD / f"{name}.cpp" for name in ("world", "scheduler"))
 ARCHIVE_HEADERS = tuple(path.with_suffix(".h") for path in ARCHIVE)
+WORLD_HEADER = world_graph.WORLD / "world.h"
+TERRAIN_IDENTITY = world_graph.WORLD / "terrain_identity.h"
 EXTERNAL_LINK = r"\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires|includes|import)\s*\("
 
 
@@ -49,8 +52,37 @@ class NativeSceneRolesGraphTests(unittest.TestCase):
         self.assertNotRegex(archive_setup, r"\badd_deps\s*\(")
         self.assert_graph(self.body, self.archive)
 
+    def assert_quoted_header_closure(self):
+        reached = self.graph.headers(DIRECT + ARCHIVE)
+        self.assertEqual(reached, {*DECLARED, *ARCHIVE_HEADERS, TERRAIN_IDENTITY}, "reachable headers")
+        self.assertEqual(len(reached), 8)
+        terrain_origins = [
+            path
+            for path in (*DIRECT, *ARCHIVE, *sorted(reached))
+            for name in re.findall(world_graph.CPP_INCLUDE, world_graph.cpp(path), re.M)
+            if name == TERRAIN_IDENTITY.name
+        ]
+        self.assertEqual(terrain_origins, [WORLD_HEADER], "expected one terrain identity include from world.h")
+
     def test_exact_quoted_header_closure(self):
-        self.assertEqual(self.graph.headers(DIRECT + ARCHIVE), set(DECLARED) | set(ARCHIVE_HEADERS))
+        self.assert_quoted_header_closure()
+
+    def test_missing_wrong_or_duplicate_terrain_identity_include_is_rejected(self):
+        read_cpp = world_graph.cpp
+        code = read_cpp(WORLD_HEADER)
+        include = f'#include "{TERRAIN_IDENTITY.name}"'
+        self.assertEqual(code.count(include), 1)
+        for label, replacement, error in (
+            ("omitted", "", "reachable headers"),
+            ("wrong", '#include "scheduler.h"', "reachable headers"),
+            ("duplicate", f"{include}\n{include}", "one terrain identity include"),
+        ):
+            changed = code.replace(include, replacement, 1)
+            with self.subTest(change=label), patch.object(
+                world_graph, "cpp", side_effect=lambda path: changed if path == WORLD_HEADER else read_cpp(path)
+            ):
+                with self.assertRaisesRegex(AssertionError, error):
+                    self.assert_quoted_header_closure()
 
     def test_migration_header_supplies_value_types_without_a_link_unit(self):
         self.assertIn("field_migration.h", re.findall(world_graph.CPP_INCLUDE, world_graph.cpp(DOCUMENTS), re.M))

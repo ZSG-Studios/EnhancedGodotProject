@@ -35,14 +35,18 @@ class SequenceSharingCasesTests(unittest.TestCase):
                 return x && y && x.get() == y.get() && !x.owner_before(y) && !y.owner_before(x) &&
                        !x->records.empty() && !x->retired.empty() &&
                        x->records == checkpoint.records && x->retired == checkpoint.retired_ids &&
+                       x->generator == checkpoint.generator &&
                        x->records.data() != checkpoint.records.data() && x->retired.data() != checkpoint.retired_ids.data();
             """))
-            self.assertEqual(body(probe, "static bool independent("), compact("""
+            independent = ("static bool independent(const BehaviorSequenceState &a, const BehaviorSequenceState &b, "
+                           "const WorldCheckpoint &checkpoint)")
+            self.assertEqual(body(probe, independent), compact("""
                 const auto x = a.image();
                 const auto y = b.image();
                 return x && y && x.get() != y.get() && (x.owner_before(y) || y.owner_before(x)) &&
                        !x->records.empty() && !x->retired.empty() &&
                        x->records == y->records && x->retired == y->retired &&
+                       x->generator == y->generator && x->generator == checkpoint.generator &&
                        x->records.data() != y->records.data() && x->retired.data() != y->retired.data();
             """))
 
@@ -58,12 +62,23 @@ class SequenceSharingCasesTests(unittest.TestCase):
             ("x->retired.data() != checkpoint.retired_ids.data()", "true"),
             ("x->records.data() != y->records.data() &&", ""),
             ("x->retired.data() != y->retired.data()", "true"),
+            ("x->retired == checkpoint.retired_ids && x->generator == checkpoint.generator &&",
+             "x->retired == checkpoint.retired_ids &&"),
+            ("x->retired == checkpoint.retired_ids && x->generator == checkpoint.generator &&",
+             "x->retired == checkpoint.retired_ids && !x->generator &&"),
+            ("x->generator == y->generator && x->generator == checkpoint.generator &&",
+             "x->generator == y->generator &&"),
+            ("x->generator == y->generator &&", ""),
+            ("x->generator == y->generator", "x->generator.has_value() == y->generator.has_value()"),
         )
 
     def test_batch_capture_and_detached_continuation_release_independent_images(self):
         def verify(source):
+            fork = body(source, FORK)
+            self.assertEqual(fork.count("capture_sequences("), 2)
+            self.assertEqual(fork.count("->capture("), 2)
             require_order(
-                body(source, FORK),
+                fork,
                 """config.components = { { 20, marker.id, StableId{ 212 }, ComponentSwitch{ false } } };
                    config.tags = RuntimeTags{ policy, { { tag, 20 } } };""",
                 "return Commands{ Spawn{ { { 200, 40, {} } } }, Destroy{ 200 } };",
@@ -77,7 +92,7 @@ class SequenceSharingCasesTests(unittest.TestCase):
                        checkpoint.tags != TagSnapshot{ { tag, { 20 } } } || second->checkpoint() != checkpoint ||""",
                 """!Probe::siblings(first->rows()[0].state, first->rows()[1].state, first->checkpoint()) ||
                    !Probe::siblings(second->rows()[0].state, second->rows()[1].state, second->checkpoint()) ||
-                   !Probe::independent(first->rows()[0].state, second->rows()[0].state)) { return false; }""",
+                   !Probe::independent(first->rows()[0].state, second->rows()[0].state, checkpoint)) { return false; }""",
                 """image = Probe::witness(first->rows()[0].state);
                    const auto other = Probe::witness(second->rows()[0].state);
                    if (other.expired()) { return false; }
@@ -103,10 +118,14 @@ class SequenceSharingCasesTests(unittest.TestCase):
         self.check_mutations(
             verify,
             ("auto second = source.capture_sequences();", "auto second = first;"),
+            ("auto second = source.capture_sequences();",
+             "auto second = source.capture_sequences(); auto extra = source.capture_sequences();"),
             ("checkpoint.retired_ids != std::vector<StableId>{ 200 } ||", ""),
             ("checkpoint.components.empty() ||", ""),
             ("checkpoint.tags != TagSnapshot{ { tag, { 20 } } } ||", ""),
             ("!Probe::siblings(second->rows()[0].state, second->rows()[1].state, second->checkpoint()) ||", ""),
+            ("Probe::independent(first->rows()[0].state, second->rows()[0].state, checkpoint)",
+             "Probe::independent(first->rows()[0].state, second->rows()[0].state, WorldCheckpoint{})"),
             ("second.reset();", ""),
             ("!other.expired() || image.expired()", "!other.expired()"),
             ("++bad[1].state.next;", "++bad[0].state.next;"),
@@ -119,12 +138,18 @@ class SequenceSharingCasesTests(unittest.TestCase):
 
     def test_independent_direct_images_and_later_row_mismatches_on_fresh_receivers(self):
         def verify(source):
+            direct = body(source, DIRECT)
+            self.assertEqual(direct.count("scene.capture("), 3)
+            self.assertEqual(direct.count("State::capture("), 5)
+            receiver = body(source, "inline bool direct_resume(")
+            self.assertEqual(receiver.count("receiver.snapshot()"), 1)
             require_order(
-                body(source, "inline bool direct_resume("),
+                receiver,
                 """World receiver;
                    auto clock = FixedStep::from_completed(10, 2, checkpoint.tick);
                    if (!clock || !receiver.restore_checkpoint(checkpoint.records, checkpoint.retired_ids) ||
-                       receiver.snapshot() != checkpoint.records || receiver.retired_ids() != checkpoint.retired_ids) { return false; }""",
+                       receiver.snapshot() != checkpoint.records || receiver.retired_ids() != checkpoint.retired_ids ||
+                       receiver.generator() != checkpoint.generator) { return false; }""",
                 "const auto owner = state.resume(receiver, *clock, product, actor, fixture::left);",
                 "if (!expected) { return !owner; }",
             )
@@ -145,8 +170,8 @@ class SequenceSharingCasesTests(unittest.TestCase):
                 """auto first = State::capture(*fast); const auto second = State::capture(*fast);
                    const auto sibling = State::capture(*slow);
                    if (!base || base->records != product->get()->scene || base->retired_ids != std::vector<StableId>{ 200 } ||
-                       !first || !second || !sibling || !Probe::independent(*first, *second) ||
-                       !Probe::independent(*sibling, *second)) { return false; }""",
+                       !first || !second || !sibling || !Probe::independent(*first, *second, *base) ||
+                       !Probe::independent(*sibling, *second, *base)) { return false; }""",
                 """const auto weak = Probe::witness(*first);
                    { const auto copy = *first; first.reset(); if (weak.expired() || copy.tick() != 1) { return false; } }
                    if (!weak.expired() || Probe::witness(*second).expired()) { return false; }""",
@@ -175,12 +200,23 @@ class SequenceSharingCasesTests(unittest.TestCase):
         self.check_mutations(
             verify,
             ("receiver.retired_ids() != checkpoint.retired_ids", "false"),
+            ("receiver.generator() != checkpoint.generator", "false"),
+            ("receiver.generator() != checkpoint.generator",
+             "receiver.generator().has_value() != checkpoint.generator.has_value()"),
+            ("const auto owner = state.resume(receiver, *clock, product, actor, fixture::left);",
+             "auto extra = receiver.snapshot(); const auto owner = state.resume(receiver, *clock, product, actor, fixture::left);"),
+            ("Probe::independent(*first, *second, *base)", "Probe::independent(*first, *second, WorldCheckpoint{})"),
+            ("Probe::independent(*sibling, *second, *base)", "Probe::independent(*sibling, *second)"),
             ("auto runtime = RestoredRuntime::from_checkpoint(registry, checkpoint, 10, 2, 1, {});",
              "static auto runtime = RestoredRuntime::from_checkpoint(registry, checkpoint, 10, 2, 1, {});"),
             ("{ 20, fixture::right, slow, 70 }, { 70, fixture::left, fast, {} }",
              "{ 70, fixture::left, fast, {} }, { 20, fixture::right, slow, 70 }"),
             ("!view && !runtime->running() && !runtime->world() && !runtime->capture()", "!view"),
             ("const auto second = State::capture(*fast);", "const auto second = first;"),
+            ("const auto second = State::capture(*fast);",
+             "const auto second = State::capture(*fast); auto extra = State::capture(*fast);"),
+            ("const auto base = scene.capture(clock.completed());",
+             "const auto base = scene.capture(clock.completed()); auto extra = scene.capture(clock.completed());"),
             ("first.reset();", ""),
             ("!weak.expired() || Probe::witness(*second).expired()", "Probe::witness(*second).expired()"),
             ("*moved == *base ||", ""),

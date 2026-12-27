@@ -3,11 +3,14 @@
 from pathlib import Path
 import re
 import unittest
+from unittest.mock import patch
 
 import test_native_world_graph as world_graph
 
 
 TARGET = "egp-world-parity"
+WORLD_HEADER = world_graph.WORLD / "world.h"
+TERRAIN_IDENTITY = world_graph.WORLD / "terrain_identity.h"
 DRIVER = world_graph.FIXTURES / "parity.cpp"
 FIXTURE = world_graph.FIXTURES / "scheduler_parity_cases.h"
 ORACLE = world_graph.FIXTURES / "oracle_cases.h"
@@ -30,8 +33,35 @@ class NativeParityGraphTests(unittest.TestCase):
         self.assertRegex(archive, r'\bset_kind\("static"\)')
         inherited = self.graph.entries(archive, "add_files", ARCHIVE)
         self.assertTrue(set(direct).isdisjoint(inherited))
-        self.assertEqual(self.graph.headers(direct + inherited),
-                         set(declared) | {path.with_suffix(".h") for path in ARCHIVE})
+        self.assertEqual((len(direct), len(declared), len(inherited)), (2, 3, 2))
+        self.assert_terrain_header_closure(direct, declared, inherited)
+
+        original_cpp = world_graph.cpp
+        world = original_cpp(WORLD_HEADER)
+        edge = '#include "terrain_identity.h"'
+        self.assertEqual(world.count(edge), 1)
+        for replacement in ("", '#include "component_state.h"', edge + "\n" + edge):
+            with self.subTest(terrain_include=replacement):
+                mutant = world.replace(edge, replacement, 1)
+                with patch.object(world_graph, "cpp", side_effect=lambda path: mutant if path == WORLD_HEADER else original_cpp(path)):
+                    if "component_state.h" in replacement:
+                        self.assertEqual(len(self.graph.headers(direct + inherited)), 6)
+                    with self.assertRaises(AssertionError):
+                        self.assert_terrain_header_closure(direct, declared, inherited)
+
+        unexpected = self.body.replace("add_headerfiles(", 'add_headerfiles(path.join(world, "terrain_identity.h"),', 1)
+        self.assertNotEqual(unexpected, self.body)
+        with self.assertRaisesRegex(AssertionError, "terrain_identity.h"):
+            self.graph.entries(unexpected, "add_headerfiles", HEADERS)
+
+    def assert_terrain_header_closure(self, direct, declared, inherited):
+        archive_headers = {path.with_suffix(".h") for path in inherited} | {TERRAIN_IDENTITY}
+        self.assertEqual(self.graph.headers(inherited), archive_headers)
+        self.assertNotIn(TERRAIN_IDENTITY, declared)
+        reachable = self.graph.headers(direct + inherited)
+        self.assertEqual(len(reachable), 6)
+        self.assertEqual(reachable, set(declared) | archive_headers)
+        self.assertEqual(re.findall(world_graph.CPP_INCLUDE, world_graph.cpp(WORLD_HEADER), re.M).count(TERRAIN_IDENTITY.name), 1)
 
     def test_lifecycle_unit_is_required(self):
         without_lifecycle, count = re.subn(r'\s*path\.join\(world, "lifecycle\.cpp"\),', "", self.body)

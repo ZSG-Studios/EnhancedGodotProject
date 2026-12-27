@@ -290,21 +290,41 @@ class ResumeValueTests(unittest.TestCase):
                        ("residents != image.records.size()", "false"))
 
     def test_fresh_candidate_restores_before_binding_and_stays_private(self):
-        self.assertEqual(body(self.transition, "LevelTransition::prepare_resume("),
-                         compact("return prepare_resume_impl(saved, nullptr);"))
-        self.assertEqual(body(self.transition, "LevelTransition::prepare_resume_tagged("),
-                         compact("return prepare_resume_impl(saved, &policy);"))
-        self.assertEqual(body(self.transition, "LevelTransition::prepare_resume_linked("),
-                         compact("return prepare_resume_impl(saved, policy, &expected);"))
+        def check_forwarding(source):
+            for entry, arguments in (
+                ("prepare_resume", "saved, nullptr"),
+                ("prepare_resume_tagged", "saved, &policy"),
+                ("prepare_resume_linked", "saved, policy, &expected"),
+                ("prepare_resume_bound", "saved, policy, expected, &destination"),
+            ):
+                self.assertEqual(body(source, f"LevelTransition::{entry}("),
+                                 compact(f"return prepare_resume_impl({arguments});"))
+
+        self.challenge(
+            self.transition, check_forwarding,
+            ("prepare_resume_impl(saved, nullptr);",
+             "prepare_resume_impl(saved, nullptr, nullptr, &destination);"),
+            ("prepare_resume_impl(saved, &policy);", "prepare_resume_impl(saved, nullptr);"),
+            ("prepare_resume_impl(saved, policy, &expected);", "prepare_resume_impl(saved, policy);"),
+            ("prepare_resume_impl(saved, policy, expected, &destination);",
+             "prepare_resume_impl(saved, policy, expected);"),
+            ("prepare_resume_impl(saved, policy, expected, &destination);",
+             "prepare_resume_impl(saved, nullptr, expected, &destination);"),
+            ("prepare_resume_impl(saved, policy, expected, &destination);",
+             "prepare_resume_impl(saved, policy, nullptr, &destination);"),
+        )
 
         def check(prepare):
             self.assertEqual(prepare, compact("""
                 if (active || pending || !registry.frozen() || !at_boundary() || saved.tick() != clock.completed() ||
+                        saved.world.generator.has_value() != (destination != nullptr) ||
+                        (destination && *saved.world.generator != destination->identity()) ||
                         saved.world.tags.has_value() != (policy != nullptr) || bool(saved.plan) != (expected != nullptr) ||
                         (expected && *saved.plan != *expected)) {
                     return 0;
                 }
-                auto candidate = std::make_unique<Level>(registry, documents::Draft(saved.document));
+                auto candidate = destination ? std::make_unique<Level>(registry, documents::Draft(saved.document), *destination) :
+                        std::make_unique<Level>(registry, documents::Draft(saved.document));
                 if ((policy && !candidate->scene.configure_tags(policy->declarations, policy->capacity)) ||
                         !candidate->scene.restore(saved.world, clock.completed())) { return 0; }
                 auto &controller = candidate->cells.emplace(candidate->scene.world(), candidate->pinned);
@@ -337,6 +357,18 @@ class ResumeValueTests(unittest.TestCase):
         self.challenge(body(self.transition, "LevelTransition::prepare_resume_impl("), check,
                        ("active || pending", "pending"),
                        ("saved.tick() != clock.completed()", "false"),
+                       ("saved.world.generator.has_value() != (destination != nullptr)", "false"),
+                       ("saved.world.generator.has_value() != (destination != nullptr)",
+                        "saved.world.generator.has_value() && !destination"),
+                       ("(destination && *saved.world.generator != destination->identity())", "false"),
+                       ("destination && *saved.world.generator != destination->identity()",
+                        "destination && saved.world.generator->backend != destination->identity().backend"),
+                       ("auto candidate = destination ?", "auto candidate = saved.world.generator ?"),
+                       ("documents::Draft(saved.document), *destination)",
+                        "documents::Draft(saved.document), *terrain::GeneratorBinding::make(*saved.world.generator))"),
+                       ("if (active || pending || !registry.frozen()",
+                        "auto unused = std::make_unique<Level>(registry, documents::Draft(saved.document)); "
+                        "if (active || pending || !registry.frozen()"),
                        ("controller.groups.size() != saved.groups.size()", "false"),
                        ("std::get_if<LevelResume::Unload>", "std::get_if<LevelResume::Resident>"),
                        ("group.resume_rows = proof->resume_rows;", ""),

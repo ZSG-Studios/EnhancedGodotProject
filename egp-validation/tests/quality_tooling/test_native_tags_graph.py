@@ -2,6 +2,7 @@
 
 import re
 import unittest
+from unittest.mock import patch
 
 import test_native_world_graph as world_graph
 
@@ -12,7 +13,11 @@ DIRECT_UNITS = (
     "tag_snapshot", "sparse_tags", "type_registry", "component_store", "component_snapshot",
     "checkpoint", "state_delta", "change_stream", "change_set", "query",
 )
-SUPPORT_HEADERS = ("component_state", "world_runtime", "runtime_tag_policy", "fixed_step", "lifecycle", "system_graph")
+DECLARED_WORLD_HEADERS = (
+    "tag_snapshot", "sparse_tags", "type_registry", "component_store", "component_snapshot", "component_state",
+    "checkpoint", "state_delta", "change_stream", "change_set", "query", "world_runtime", "runtime_tag_policy",
+    "fixed_step", "lifecycle", "system_graph",
+)
 FIXTURE_HEADERS = tuple(world_graph.FIXTURES / f"{suite}_cases.h" for suite in SUITES)
 DRIVER = world_graph.FIXTURES / "tags.cpp"
 ARCHIVE = tuple(world_graph.WORLD / f"{name}.cpp" for name in ("world", "scheduler"))
@@ -25,7 +30,7 @@ class NativeTagsGraphTests(unittest.TestCase):
         self.body = self.graph.targets("tags", [TARGET])[TARGET]
         self.sources = [world_graph.WORLD / f"{name}.cpp" for name in DIRECT_UNITS] + [DRIVER]
         self.declared_headers = (
-            [world_graph.WORLD / f"{name}.h" for name in (*DIRECT_UNITS, *SUPPORT_HEADERS)]
+            [world_graph.WORLD / f"{name}.h" for name in DECLARED_WORLD_HEADERS]
             + list(FIXTURE_HEADERS)
         )
 
@@ -41,17 +46,42 @@ class NativeTagsGraphTests(unittest.TestCase):
             r"\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires|includes|import)\s*\(",
         )
 
-    def test_closed_inputs_and_archive(self):
+    def assert_closed_inputs_and_archive(self):
         sources = self.graph.entries(self.body, "add_files", self.sources)
         headers = self.graph.entries(self.body, "add_headerfiles", self.declared_headers)
         archive = self.graph.targets("", ["egp-world", "egp-world-headless"])["egp-world"]
         self.assertRegex(archive, r'\bset_kind\("static"\)')
         archive_sources = self.graph.entries(archive, "add_files", ARCHIVE)
+        self.assertEqual(sources, self.sources)
+        self.assertEqual(headers, self.declared_headers)
+        self.assertEqual(archive_sources, list(ARCHIVE))
+        archive_headers = {unit.with_suffix(".h") for unit in ARCHIVE} | {world_graph.WORLD / "terrain_identity.h"}
         self.assertTrue(set(sources).isdisjoint(archive_sources), "duplicated archive unit")
-        self.assertEqual(
-            self.graph.headers(sources + archive_sources),
-            set(headers) | {unit.with_suffix(".h") for unit in ARCHIVE},
-        )
+        self.assertTrue(set(headers).isdisjoint(archive_headers), "duplicated inherited header")
+        self.assertEqual(self.graph.headers(archive_sources), archive_headers)
+        world_includes = re.findall(world_graph.CPP_INCLUDE, world_graph.cpp(world_graph.WORLD / "world.h"), re.M)
+        self.assertEqual(world_includes.count("terrain_identity.h"), 1)
+        reached = self.graph.headers(sources + archive_sources)
+        self.assertEqual(len(reached), 23)
+        self.assertEqual(reached, set(headers) | archive_headers)
+
+    def test_closed_inputs_and_archive(self):
+        self.assert_closed_inputs_and_archive()
+
+    def test_archive_rejects_missing_substituted_or_vendor_terrain_identity(self):
+        world = world_graph.WORLD / "world.h"
+        include = '#include "terrain_identity.h"'
+        read = world_graph.source
+        self.assertEqual(read(world).count(include), 1)
+        for replacement in ("", '#include "type_registry.h"', '#include "thirdparty/zstd/zstd.h"',
+                            f"{include}\n{include}"):
+            def altered(path):
+                source = read(path)
+                return source.replace(include, replacement, 1) if path == world else source
+
+            with self.subTest(replacement=replacement), patch.object(world_graph, "source", side_effect=altered):
+                with self.assertRaises(AssertionError):
+                    self.assert_closed_inputs_and_archive()
 
     def test_binary_is_inactive_and_has_only_the_world_dependency(self):
         self.assert_standalone(self.fragment, self.body)

@@ -5,8 +5,9 @@ import json
 from pathlib import Path
 import re
 import unittest
+from unittest.mock import patch
 
-from test_native_jolt_selector import BRANCH, START, routes
+from test_native_jolt_selector import BRANCH, CHOICE_BRANCH, END, START, routes, strip_optional_scalar_choice_prefix
 import test_native_world_graph as world_graph
 
 
@@ -46,7 +47,11 @@ HEADER_DECLARATIONS = (
     *(f'path.join(path.directory(fixture), "{name}")' for name in FIXTURE_HEADERS),
     *(f'path.join(world, "{name}")' for name in WORLD_HEADERS),
 )
-LOCAL_HEADERS = {*(DRIVER.with_name(name) for name in FIXTURE_HEADERS), *(WORLD / name for name in WORLD_HEADERS)}
+LOCAL_HEADERS = {
+    *(DRIVER.with_name(name) for name in FIXTURE_HEADERS),
+    *(WORLD / name for name in WORLD_HEADERS),
+    WORLD / "terrain_identity.h",
+}
 JOLT_ONLY = (
     r"native_jolt_smoke|egp-jolt-smoke|EGP_NATIVE_JOLT_SMOKE_ONLY|EGP_ALLOW_HEAVY_JOLT_BUILD"
     r"|jolt_(?:step|participant)\.[ch]|jolt_(?:step|lifetime|restored|live)_cases\.h|thirdparty/jolt_physics"
@@ -69,9 +74,24 @@ class NativeJoltGraphTests(unittest.TestCase):
             'raise("Jolt smoke requires a separate standalone graph") end'
         ))
         root = lua(ROOT / "xmake.lua")
-        routes(root)
-        self.assertTrue(root.split(START, 1)[1].lstrip().startswith(BRANCH),
-                        "expected the exclusive leading Jolt selector")
+        self.assert_leading_jolt(root)
+        # Exercise both allowed layouts against the same remaining selector window.
+        before, window = root.split(START)
+        window, after = window.split(END)
+        _, tail = strip_optional_scalar_choice_prefix(window)
+        plain = before + START + "\n" + tail + "\n" + END + after
+        self.assert_leading_jolt(plain)
+        for name, replacement in (
+            ("missing", ""),
+            ("arbitrary prefix", 'includes("other.lua")\n' + BRANCH),
+            ("duplicate", BRANCH + "\n" + BRANCH),
+            ("reordered", BRANCH + "\n" + CHOICE_BRANCH),
+            ("unguarded scalar", CHOICE_BRANCH.replace('~= "1"', '== "1"') + "\n" + BRANCH),
+            ("combined", BRANCH.replace(' then', ' or os.getenv("EGP_NATIVE_WORLD_ONLY") == "1" then')),
+            ("fallthrough", BRANCH.replace("    return\n", "")),
+        ):
+            with self.subTest(selector=name), self.assertRaises((AssertionError, ValueError)):
+                self.assert_leading_jolt(plain.replace(BRANCH, replacement, 1))
         for file in [*GRAPHS.glob("native_world*.lua"), GRAPHS / "native_profiles.lua",
                      GRAPHS / "native_product_plan.lua"]:
             with self.subTest(graph=file.name):
@@ -83,6 +103,12 @@ class NativeJoltGraphTests(unittest.TestCase):
                          r'assert\(os\.getenv\("EGP_ALLOW_HEAVY_JOLT_BUILD"\) == "1", "[^"]+"\) end\) target_end\(\)$')
         self.assertNotRegex(self.flat,
                             r"\b(?:add_deps|add_links|add_syslinks|add_packages|add_requires|includes|os\.runv?)\s*\(")
+
+    def assert_leading_jolt(self, root):
+        routes(root)
+        window = root.split(START, 1)[1].split(END, 1)[0]
+        _, tail = strip_optional_scalar_choice_prefix(window)
+        self.assertTrue(tail.startswith(BRANCH + "\n"), "expected the exclusive leading Jolt selector")
 
     def assert_ordinary_graph(self, code):
         self.assertNotRegex(code, JOLT_ONLY, "isolated Jolt input in ordinary graph")
@@ -148,9 +174,35 @@ class NativeJoltGraphTests(unittest.TestCase):
         self.assertNotRegex(flat, r"\badd_headerfiles\s*\(")
         self.assertLess(loop.start(), flat.index('import("engine_modules"'))
 
+    def assert_local_header_closure(self):
+        self.assertEqual(world_graph.NativeWorldGraphTests().headers(DIRECT_SOURCES), LOCAL_HEADERS)
+
     def test_guarded_headers_match_local_include_closure(self):
         self.assert_header_declarations(self.flat)
-        self.assertEqual(world_graph.NativeWorldGraphTests().headers(DIRECT_SOURCES), LOCAL_HEADERS)
+        self.assert_local_header_closure()
+
+    def test_terrain_identity_is_required_through_world_header(self):
+        world_header = WORLD / "world.h"
+        read_source = world_graph.source
+        source = read_source(world_header)
+        include = '#include "terrain_identity.h"'
+        self.assertEqual(source.count(include), 1)
+        self.assert_local_header_closure()
+        for replacement in ("", '#include "utility_selection.h"'):
+            with self.subTest(replacement=replacement):
+                changed = source.replace(include, replacement, 1)
+                with patch.object(world_graph, "source", side_effect=lambda path: (
+                    changed if path == world_header else read_source(path)
+                )):
+                    with self.assertRaisesRegex(AssertionError, "terrain_identity"):
+                        self.assert_local_header_closure()
+
+    def test_transitive_terrain_identity_is_not_a_guarded_declaration(self):
+        anchor = 'path.join(world, "world.h")'
+        self.assertEqual(self.flat.count(anchor), 1)
+        explicit = self.flat.replace(anchor, anchor + ', path.join(world, "terrain_identity.h")', 1)
+        with self.assertRaisesRegex(AssertionError, "exact guarded Jolt header inventory"):
+            self.assert_header_declarations(explicit)
 
     def test_missing_guarded_header_declaration_is_rejected(self):
         for header in HEADER_DECLARATIONS:

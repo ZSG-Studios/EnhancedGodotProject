@@ -21,7 +21,8 @@ PRIOR_SUITES = (
     "sequence_capture", "sequence_capture_refusal", "behavior_target", "sequence_sharing",
 )
 HEARING_SUITES = ("hearing_feed", "hearing_feed_owner", "restored_hearing_combined")
-SUITES = PRIOR_SUITES + HEARING_SUITES
+TERRAIN_SUITE = "terrain_sequence"
+SUITES = PRIOR_SUITES + HEARING_SUITES + (TERRAIN_SUITE,)
 RUNTIME_UNITS = (
     "type_registry", "lifecycle", "component_store", "component_snapshot", "fixed_step",
     "system_graph", "tag_snapshot", "sparse_tags", "world_runtime",
@@ -60,8 +61,10 @@ HEADERS = tuple(WORLD / f"{unit}.h" for unit in (
     FIXTURES / "sequence_resume_cases.h", FIXTURES / "cell_cases.h",
 ) + FIXTURE_HEADERS[10:len(PRIOR_SUITES)] + (
     FIXTURES / "standalone_sequence_cases.h", FIXTURES / "behavior_sequence_cases.h",
-) + FIXTURE_HEADERS[len(PRIOR_SUITES):] + HEARING_HELPERS
-ARCHIVE_HEADERS = tuple(path.with_suffix(".h") for path in ARCHIVE)
+) + FIXTURE_HEADERS[len(PRIOR_SUITES):-1] + HEARING_HELPERS + FIXTURE_HEADERS[-1:]
+WORLD_HEADER = WORLD / "world.h"
+TERRAIN_IDENTITY = WORLD / "terrain_identity.h"
+ARCHIVE_HEADERS = tuple(path.with_suffix(".h") for path in ARCHIVE) + (TERRAIN_IDENTITY,)
 ENTRY = r'path\.join\((?:world|root|fixtures),\s*"[^"\r\n]+"\)'
 INCLUDE = r'^\s*#\s*include\s*"([^"]+)"'
 
@@ -107,7 +110,7 @@ class RuntimeTagsTargetTests(unittest.TestCase):
         self.assertEqual(self.paths(target, "add_headerfiles"), HEADERS)
         self.assertEqual(len(DIRECT), 28)
         self.assertEqual(len(set(DIRECT + ARCHIVE)), 30)
-        self.assertEqual(len(set(HEADERS)), 61)
+        self.assertEqual(len(set(HEADERS)), 62)
 
         for setting in (
             'set_default(false)', 'set_languages("cxx23")', 'set_exceptions("cxx")',
@@ -150,15 +153,15 @@ class RuntimeTagsTargetTests(unittest.TestCase):
     def test_exact_graph_and_archive(self):
         self.assert_graph(read(GRAPH), read(BASE_GRAPH))
 
-    def test_listed_headers_match_actual_local_include_closure(self):
-        pending = list(DIRECT + ARCHIVE)
+    def reached_headers(self, units, read_source):
+        pending = list(units)
         visited = set()
         while pending:
             source = pending.pop()
             if source in visited:
                 continue
             visited.add(source)
-            for name in re.findall(INCLUDE, read(source), re.M):
+            for name in re.findall(INCLUDE, read_source(source), re.M):
                 self.assertNotIn("\\", name)
                 self.assertFalse(Path(name).is_absolute())
                 self.assertNotIn("..", Path(name).parts)
@@ -167,9 +170,71 @@ class RuntimeTagsTargetTests(unittest.TestCase):
                 self.assertIsNotNone(header, f"{source}: missing include {name}")
                 self.assertTrue(header.is_relative_to(WORLD) or header.is_relative_to(FIXTURES))
                 pending.append(header)
-        reached = visited.difference(DIRECT + ARCHIVE)
-        self.assertEqual(len(reached), 63)
+        return visited.difference(units)
+
+    def assert_header_closure(self, read_source=read):
+        reached = self.reached_headers(DIRECT + ARCHIVE, read_source)
+        self.assertEqual(len(reached), 65)
         self.assertCountEqual(reached, HEADERS + ARCHIVE_HEADERS)
+        self.assertCountEqual(self.reached_headers(ARCHIVE, read_source), ARCHIVE_HEADERS)
+        self.assertNotIn(TERRAIN_IDENTITY, HEADERS)
+        self.assertEqual(re.findall(INCLUDE, read_source(WORLD_HEADER), re.M).count(TERRAIN_IDENTITY.name), 1)
+        self.assertCountEqual(
+            re.findall(r'^\s*#\s*include\s*([<"][^>"\r\n]+[>"])', read_source(TERRAIN_IDENTITY), re.M),
+            ["<array>", "<cstdint>"],
+        )
+
+    def test_listed_headers_match_actual_local_include_closure(self):
+        self.assert_header_closure()
+
+    def test_rejects_terrain_identity_omission_substitution_and_vendor_edge(self):
+        world = read(WORLD_HEADER)
+        edge = '#include "terrain_identity.h"'
+        self.assertEqual(world.count(edge), 1)
+        for replacement in ("", '#include "timers.h"', f"{edge}\n{edge}"):
+            with self.subTest(replacement=replacement):
+                mutated = world.replace(edge, replacement, 1)
+
+                def read_mutated(path):
+                    return mutated if path == WORLD_HEADER else read(path)
+
+                if replacement == '#include "timers.h"':
+                    self.assertEqual(len(self.reached_headers(DIRECT + ARCHIVE, read_mutated)), 65)
+                with self.assertRaises(AssertionError):
+                    self.assert_header_closure(read_mutated)
+
+        def read_with_vendor(path):
+            source = read(path)
+            return source + "\n#include <FastNoise/FastNoise.h>\n" if path == TERRAIN_IDENTITY else source
+
+        with self.assertRaises(AssertionError):
+            self.assert_header_closure(read_with_vendor)
+
+    def test_rejects_terrain_identity_as_a_direct_declaration(self):
+        graph = read(GRAPH)
+        self.assertEqual(graph.count("add_headerfiles("), 1)
+        explicit = graph.replace("add_headerfiles(", 'add_headerfiles(path.join(world, "terrain_identity.h"),', 1)
+        with self.assertRaises(AssertionError):
+            self.assert_graph(explicit, read(BASE_GRAPH))
+
+    def test_terrain_sequence_header_follows_the_hearing_driver_and_manifest_tails(self):
+        driver = read(DRIVER)
+        preceding = '#include "restored_hearing_combined_cases.h"'
+        include = f'#include "{TERRAIN_SUITE}_cases.h"'
+        tail = f"{preceding}\n{include}"
+        self.assertEqual(driver.count(tail), 1)
+        for replacement in (preceding, f"{include}\n{preceding}", f"{tail}\n{include}"):
+            with self.subTest(driver_tail=replacement), self.assertRaises(AssertionError):
+                self.assert_driver(driver.replace(tail, replacement, 1))
+
+        graph, archive = read(GRAPH), read(BASE_GRAPH)
+        helper = 'path.join(fixtures, "restored_hearing_order_cases.h")'
+        header = f'path.join(fixtures, "{TERRAIN_SUITE}_cases.h")'
+        tail = rf"{re.escape(helper)},\s*{re.escape(header)}"
+        self.assertEqual(len(re.findall(tail, graph)), 1)
+        for replacement in (helper, f"{header},\n        {helper}", f"{helper},\n        {header},\n        {header}"):
+            with self.subTest(manifest_tail=replacement), self.assertRaises(AssertionError):
+                self.assert_graph(re.sub(tail, lambda _: replacement, graph, count=1), archive)
 
     def test_required_wrappers_and_ordered_markers(self):
         self.assert_driver(read(DRIVER))

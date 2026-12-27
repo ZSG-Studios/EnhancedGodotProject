@@ -168,15 +168,15 @@ class ScenePlayerLaunchTests(unittest.TestCase):
 
         def check_runtime(source):
             require_order(body(source, "bool WorldRuntime::initialize_clock()"),
-                          "std::make_unique<FixedStep>(pending->duration, pending->max_ticks_per_batch)",
+                          "std::make_unique<FixedStep>(pending->config.duration, pending->config.max_ticks_per_batch)",
                           "timer = std::move(candidate);")
             require_order(body(source, "bool WorldRuntime::advance("),
                           "timer->advance(elapsed)", "timer->begin_tick()", "graph->run(*scene, *pool)",
                           "!behavior->tick()", "timer->complete_tick(tick)")
 
         self.assert_controls(RUNTIME, check_runtime,
-                             ("std::make_unique<FixedStep>(pending->duration, pending->max_ticks_per_batch)",
-                              "FixedStep::from_completed(pending->duration, pending->max_ticks_per_batch, 1)"),
+                             ("std::make_unique<FixedStep>(pending->config.duration, pending->config.max_ticks_per_batch)",
+                              "FixedStep::from_completed(pending->config.duration, pending->config.max_ticks_per_batch, 1)"),
                              ("!behavior->tick()", "false"))
 
         def check_player(source):
@@ -193,15 +193,45 @@ class ScenePlayerLaunchTests(unittest.TestCase):
                              ("last = current;", "last = 0;"))
 
 
+    def test_only_direct_bound_start_forwards_a_generator(self):
+        def check(source):
+            self.assertEqual(body(source, "bool WorldRuntime::start(RuntimeConfig config)"),
+                             compact("return start_impl({ std::move(config), std::nullopt });"))
+            self.assertEqual(body(source, "bool WorldRuntime::start_bound(RuntimeConfig config, "
+                                          "terrain::GeneratorBinding binding)"),
+                             compact("return start_impl({ std::move(config), std::move(binding) });"))
+            self.assertEqual(body(source, "bool WorldRuntime::start_impl(Startup startup)"), compact("""
+                if (services.state() != Lifecycle::State::Ready) { return false; }
+                pending.emplace(std::move(startup));
+                const bool started = services.start();
+                pending.reset();
+                return started;
+            """))
+
+        self.assert_controls(RUNTIME, check,
+                             ("std::move(config), std::nullopt",
+                              "std::move(config), terrain::GeneratorBinding::make(terrain::current_identity())"),
+                             ("std::move(config), std::move(binding)", "std::move(config), std::nullopt"),
+                             ("services.state() != Lifecycle::State::Ready", "false"),
+                             ("pending.emplace(std::move(startup));", "pending.emplace();"),
+                             ("const bool started = services.start();\n\tpending.reset();",
+                              "pending.reset();\n\tconst bool started = services.start();"),
+                             ("pending.reset();", ""),
+                             ("return started;", "return true;"))
+
     def test_fresh_world_and_tick_state_refuse_stale_handles(self):
         def check_runtime(source):
             require_order(body(source, "bool WorldRuntime::initialize_world()"),
-                          "auto candidate = std::make_unique<World>();",
-                          "if (!candidate->epoch() || !candidate->spawn_batch(pending->scene)) { return false; }",
+                          "auto candidate = pending->binding ? std::make_unique<World>(*pending->binding)"
+                          " : std::make_unique<World>();",
+                          "if (!candidate->epoch() || !candidate->spawn_batch(pending->config.scene)) { return false; }",
                           "scene = std::move(candidate);")
 
         self.assert_controls(RUNTIME, check_runtime,
-                             ("!candidate->epoch() || ", ""))
+                             ("pending->binding ?", "!pending->binding ?"),
+                             ("std::make_unique<World>(*pending->binding)", "std::make_unique<World>()"),
+                             ("!candidate->epoch() || ", ""),
+                             ("!candidate->spawn_batch(pending->config.scene)", "false"))
 
         def check_world(source):
             require_order(source, "World::World(std::uint32_t limit) : current_epoch(allocate_epoch())")

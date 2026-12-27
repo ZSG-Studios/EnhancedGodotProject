@@ -15,6 +15,7 @@
 #include "hearing_feed_cases.h"
 #include "hearing_feed_owner_cases.h"
 #include "restored_hearing_combined_cases.h"
+#include "terrain_sequence_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -52,13 +53,14 @@ int main() {
 	const bool hearing_feed_passed = run_suite("hearing_feed", ::run_hearing_feed_cases);
 	const bool hearing_feed_owner_passed = run_suite("hearing_feed_owner", ::run_hearing_feed_owner_cases);
 	const bool restored_hearing_combined_passed = run_suite("restored_hearing_combined", ::run_restored_hearing_combined_cases);
+	const bool terrain_sequence_passed = run_suite("terrain_sequence", ::run_terrain_sequence_cases);
 
 	return runtime_tag_start_passed && runtime_tag_restore_passed && runtime_tag_capture_passed && runtime_tag_retirement_passed && restored_participant_passed
 			&& restored_sequence_passed && navigation_request_passed && sequence_epoch_passed
 			&& sequence_sibling_passed && sequence_reservations_passed
 			&& sequence_capture_passed && sequence_capture_refusal_passed && behavior_target_passed
 			&& sequence_sharing_passed
-			&& hearing_feed_passed && hearing_feed_owner_passed && restored_hearing_combined_passed
+			&& hearing_feed_passed && hearing_feed_owner_passed && restored_hearing_combined_passed && terrain_sequence_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

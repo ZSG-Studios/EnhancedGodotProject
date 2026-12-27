@@ -2,6 +2,7 @@
 
 import re
 import unittest
+from unittest.mock import patch
 
 import test_native_world_graph as world_graph
 
@@ -73,6 +74,8 @@ TRAILING_HEADERS = (
 )
 PUBLICATION_FIXTURE = world_graph.FIXTURES / "authoring_publication_cases.h"
 ARCHIVE_UNITS = ("world.cpp", "scheduler.cpp")
+WORLD_HEADER = world_graph.WORLD / "world.h"
+TERRAIN_IDENTITY = world_graph.WORLD / "terrain_identity.h"
 DRIVER = world_graph.FIXTURES / "references.cpp"
 
 
@@ -201,11 +204,14 @@ class NativeReferencesGraphTests(unittest.TestCase):
         self.assertEqual(self.graph.entries(base, "add_files", archive), archive)
         self.assertTrue(set(sources).isdisjoint(archive))
         self.assertEqual((len(sources), len(archive), len(declared)), (36, 2, 99))
+        world_includes = re.findall(world_graph.CPP_INCLUDE, world_graph.cpp(WORLD_HEADER), re.M)
+        self.assertEqual(world_includes.count(TERRAIN_IDENTITY.name), 1,
+                         "world.h must declare exactly one terrain identity include")
         reachable = self.graph.headers(sources + archive)
-        self.assertEqual(len(reachable), 101)
+        self.assertEqual(len(reachable), 102)
         self.assertEqual(
             reachable,
-            set(headers) | {unit.with_suffix(".h") for unit in archive},
+            set(headers) | {unit.with_suffix(".h") for unit in archive} | {TERRAIN_IDENTITY},
         )
 
     def test_isolated_fragment_and_archive(self):
@@ -213,6 +219,21 @@ class NativeReferencesGraphTests(unittest.TestCase):
         self.assertNotRegex(world_graph.lua(fragment), r"\b(?:includes|import)\s*\(")
         body = self.graph.targets("references", [TARGET])[TARGET]
         self.assert_fragment_contract(body)
+
+    def test_world_terrain_identity_edge_is_mandatory(self):
+        target = self.graph.targets("references", [TARGET])[TARGET]
+        self.assert_fragment_contract(target)
+        read = world_graph.cpp
+        world = read(WORLD_HEADER)
+        include = '#include "terrain_identity.h"'
+        self.assertEqual(world.count(include), 1)
+        for replacement in ("", include + "\n" + include):
+            with self.subTest(replacement=replacement):
+                changed = world.replace(include, replacement, 1)
+                with patch.object(world_graph, "cpp",
+                                  side_effect=lambda path: changed if path == WORLD_HEADER else read(path)):
+                    with self.assertRaisesRegex(AssertionError, "exactly one terrain identity include"):
+                        self.assert_fragment_contract(target)
 
     def test_historical_drivers_and_old_graph_rejected(self):
         driver = world_graph.cpp(DRIVER)

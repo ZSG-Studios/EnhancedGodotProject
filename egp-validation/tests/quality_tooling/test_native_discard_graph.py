@@ -41,6 +41,13 @@ class NativeDiscardGraphTests(unittest.TestCase):
     def setUp(self):
         self.graph = world_graph.NativeWorldGraphTests()
 
+    def assert_terrain_identity_edge(self, world, identity):
+        includes = r'(?m)^\s*#\s*include\s*([<"][^>"\n]+[>"])'
+        world_paths = re.findall(includes, world)
+        self.assertEqual([path for path in world_paths if "terrain" in path.lower()], ['"terrain_identity.h"'])
+        self.assertFalse(any(re.search(r"fastnoise|fastsimd|vendor", path, re.I) for path in world_paths))
+        self.assertEqual(re.findall(includes, identity), ["<array>", "<cstdint>"])
+
     def assert_fragment_contract(self, body):
         self.assertEqual(re.findall(r'\bset_kind\("([^"]+)"\)', body), ["binary"])
         self.assertEqual(re.findall(r"\bset_default\s*\(\s*(\w+)\s*\)", body), ["false"])
@@ -54,10 +61,11 @@ class NativeDiscardGraphTests(unittest.TestCase):
         self.assertRegex(base, r'\bset_kind\("static"\)')
         archive = self.graph.entries(base, "add_files", ARCHIVE)
         self.assertTrue(set(direct).isdisjoint(archive))
-        self.assertEqual(
-            self.graph.headers(direct + archive),
-            set(HEADERS) | {unit.with_suffix(".h") for unit in archive},
-        )
+        identity = world_graph.WORLD / "terrain_identity.h"
+        self.assert_terrain_identity_edge(world_graph.cpp(world_graph.WORLD / "world.h"), world_graph.cpp(identity))
+        reachable = self.graph.headers(direct + archive)
+        self.assertEqual(reachable, set(HEADERS) | {unit.with_suffix(".h") for unit in archive} | {identity})
+        self.assertEqual((len(direct), len(archive), len(declared), len(reachable)), (6, 2, 19, 22))
 
     def assert_driver_contract(self, code):
         self.assertEqual(re.findall(world_graph.CPP_INCLUDE, code, re.M), list(FIXTURE_HEADERS))
@@ -91,6 +99,26 @@ class NativeDiscardGraphTests(unittest.TestCase):
         for replacement in ("", provider + '\n        path.join(world, "world.cpp"),'):
             with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
                 self.assert_fragment_contract(body.replace(provider, replacement, 1))
+
+    def test_terrain_identity_is_only_reached_through_world(self):
+        world = world_graph.cpp(world_graph.WORLD / "world.h")
+        identity = world_graph.cpp(world_graph.WORLD / "terrain_identity.h")
+        edge = '#include "terrain_identity.h"'
+        self.assertEqual(world.count(edge), 1)
+        self.assert_terrain_identity_edge(world, identity)
+        graph = self.graph.targets("discard", [TARGET])[TARGET]
+        explicit = graph.replace('add_headerfiles(', 'add_headerfiles(path.join(world, "terrain_identity.h"), ', 1)
+        self.assertNotEqual(graph, explicit)
+        with self.assertRaisesRegex(AssertionError, "add_headerfiles"):
+            self.assert_fragment_contract(explicit)
+        for replacement in ("", '#include "other/terrain_identity.h"',
+                            "#include <FastNoise/FastNoise.h>\n" + edge):
+            changed = world.replace(edge, replacement, 1)
+            with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
+                self.assert_terrain_identity_edge(changed, identity)
+        for replacement in ("#include <FastNoise/FastNoise.h>", '#include "terrain_sampler.h"'):
+            with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
+                self.assert_terrain_identity_edge(world, identity.replace("#include <array>", replacement, 1))
 
     def test_role_headers_are_required_in_order(self):
         body = self.graph.targets("discard", [TARGET])[TARGET]

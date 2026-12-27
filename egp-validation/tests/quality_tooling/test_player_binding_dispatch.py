@@ -2,6 +2,7 @@
 
 import re
 import unittest
+from unittest.mock import patch
 
 import test_native_world_graph as graph
 import test_world_driver_contracts as contracts
@@ -173,9 +174,40 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         self.assertEqual(checker.entries(base, "add_files", archive), archive)
         sources = [graph.LUA_ROOTS[alias] / name for alias, name in files]
         headers = {graph.LUA_ROOTS[alias] / name for alias, name in declarations}
-        reachable = checker.headers([*sources, *archive])
-        self.assertEqual(len(reachable), 101)
-        self.assertEqual(reachable, headers | {unit.with_suffix(".h") for unit in archive})
+        self.assert_reachable_headers(checker.headers([*sources, *archive]), headers, archive)
+
+    def assert_reachable_headers(self, reachable, declarations, archive):
+        identity = graph.WORLD / "terrain_identity.h"
+        self.assertNotIn(identity, declarations)
+        implicit = {unit.with_suffix(".h") for unit in archive} | {identity}
+        self.assertEqual(reachable, declarations | implicit)
+        self.assertEqual(len(reachable), 102)
+
+    def test_rejects_omitting_world_terrain_identity_include(self):
+        files, declarations = self.assert_manifest(graph.source(MANIFEST))
+        sources = [graph.LUA_ROOTS[alias] / name for alias, name in files]
+        headers = {graph.LUA_ROOTS[alias] / name for alias, name in declarations}
+        archive = [graph.WORLD / name for name in ("world.cpp", "scheduler.cpp")]
+        checker = graph.NativeWorldGraphTests()
+        inputs = [*sources, *archive]
+        reachable = checker.headers(inputs)
+        self.assert_reachable_headers(reachable, headers, archive)
+
+        world = graph.WORLD / "world.h"
+        include = '#include "terrain_identity.h"'
+        source = graph.cpp
+        self.assertEqual(re.findall(graph.CPP_INCLUDE, source(world), re.M).count("terrain_identity.h"), 1)
+        self.assertEqual(source(world).count(include), 1)
+
+        def without_identity(path):
+            code = source(path)
+            return code.replace(include, "", 1) if path == world else code
+
+        with patch.object(graph, "cpp", side_effect=without_identity):
+            altered = checker.headers(inputs)
+        self.assertEqual(altered, reachable - {graph.WORLD / "terrain_identity.h"})
+        with self.assertRaisesRegex(AssertionError, "terrain_identity"):
+            self.assert_reachable_headers(altered, headers, archive)
 
     def test_rejects_omitted_or_misbound_dispatch_and_bad_exit(self):
         driver = graph.source(DRIVER)

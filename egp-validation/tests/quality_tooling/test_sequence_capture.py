@@ -71,7 +71,7 @@ class SequenceCaptureTests(unittest.TestCase):
                 "!keys.emplace(node.id, &node.binding.key).second) { return std::nullopt; } }",
                 "if (keys.size() != inputs->bindings.size()) { return std::nullopt; }",
                 "using Image = BehaviorSequenceState::Image; "
-                "const auto structure = std::make_shared<const Image>(Image{ checkpoint->records, checkpoint->retired_ids }); "
+                "const auto structure = std::make_shared<const Image>(Image{ checkpoint->records, checkpoint->retired_ids, checkpoint->generator }); "
                 "SequenceCapture result(*cooked); result.continuations.reserve(keys.size()); "
                 "for (const auto &[actor, target] : inputs->bindings) { "
                 "const auto key = keys.find(actor); const auto *owner = sequence_owner(actor); "
@@ -88,6 +88,7 @@ class SequenceCaptureTests(unittest.TestCase):
             self.assertEqual(source.count("capture_runtime_checkpoint("), 1)
             self.assertEqual(source.count("BehaviorSequenceState::capture_bound("), 1)
             self.assertNotIn("BehaviorSequenceState::capture(", source)
+            self.assertNotIn("->generator()", source)
 
         self.reject_edits(
             self.capture_body(), verify,
@@ -100,10 +101,13 @@ class SequenceCaptureTests(unittest.TestCase):
             ("a.actor < b.actor", "a.actor > b.actor"),
             ("SequenceCapture result(*cooked);", "SequenceCapture result(*cooked); return result;"),
             ("checkpoint->records, checkpoint->retired_ids", "std::move(checkpoint->records), checkpoint->retired_ids"),
+            ("checkpoint->retired_ids, checkpoint->generator", "checkpoint->retired_ids"),
+            ("checkpoint->generator", "world()->generator()"),
             ("capture_bound(*owner, *world(), *clock, structure)", "capture(*owner)"),
             ("capture_bound(*owner, *world(), *clock, structure)",
              "capture_bound(*owner, *world(), *clock, std::make_shared<const Image>(*structure))"),
             ("keys.erase(key);", "keys.erase(key); auto copy = capture_runtime_checkpoint(runtime);"),
+            ("keys.erase(key);", "keys.erase(key); auto identity = world()->generator();"),
             ("keys.erase(key);", "keys.erase(key); auto copy = std::make_shared<const Image>(*structure);"),
             ("keys.erase(key);", "keys.erase(key); auto copy = BehaviorSequenceState::capture(*owner);"),
         )
@@ -128,6 +132,7 @@ class SequenceCaptureTests(unittest.TestCase):
             self.assertEqual(body(source, "struct Image"), compact("""
                 Snapshot records;
                 std::vector<StableId> retired;
+                std::optional<terrain::GeneratorIdentity> generator;
             """))
             require_order(source, "std::shared_ptr<const Saved> saved;")
 
@@ -152,6 +157,7 @@ class SequenceCaptureTests(unittest.TestCase):
             self.read("behavior_sequence_state.h"), owned,
             ("Snapshot records;", "const Snapshot &records;"),
             ("std::vector<StableId> retired;", "std::span<const StableId> retired;"),
+            ("std::optional<terrain::GeneratorIdentity> generator;", ""),
             ("Snapshot records;", "Snapshot records; std::shared_ptr<const WorldCheckpoint> payload;"),
             ("std::shared_ptr<const Saved> saved;", "std::weak_ptr<const Saved> saved;"),
         )

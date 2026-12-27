@@ -489,7 +489,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     TAG_CLOSURES = {
         "session": (32, 32),
         "continuity": (26, 26),
-        "transition": (19, 19),
+        "transition": (20, 20),
         "mutations": (19, 19),
         "observers": (16, 18),
         "component_switches": (20, 22),
@@ -609,6 +609,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("root", "egp-validation/tests/native_world/cell_tag_dormant_cases.h"),
         ("root", "egp-validation/tests/native_world/cell_tag_empty_cases.h"),
         ("root", "egp-validation/tests/native_world/cell_resume_continuity_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_link_inputs.h"),
+        ("root", "egp-validation/tests/native_world/terrain_transition_cases.h"),
+        ("root", "egp-validation/tests/native_world/terrain_resume_cases.h"),
     )
     RECORD_HEADERS = (
         *(("world", f"{name}.h") for name in (
@@ -716,7 +719,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "checkpoint", "tag_snapshot", "sparse_tags", "component_snapshot", "document_history",
                 "presentation",
             ),
-            ("runtime", "history", "component_snapshot", "presentation", "live_participant"),
+            ("runtime", "history", "component_snapshot", "presentation", "live_participant",
+             "terrain_identity", "terrain_checkpoint", "terrain_runtime"),
             (),
         ),
         "dedicated": (
@@ -745,12 +749,12 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ),
         "transition": (
             tuple(source.removesuffix(".cpp") for source in EXPECTED["egp-world-transition"][0]
-                  if source != "transition.cpp") + ("cell_move",),
+                  if source != "transition.cpp") + ("cell_move", "authoring_reference"),
             ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer",
              "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
              "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal",
              "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor",
-             "cell_tag_resume", "cell_tag_dormant"),
+             "cell_tag_resume", "cell_tag_dormant", "terrain_transition", "terrain_resume"),
             (),
         ),
         "editor_input": (
@@ -855,7 +859,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "restored_participant", "restored_sequence", "navigation_request", "sequence_epoch",
                 "sequence_sibling", "sequence_reservations", "sequence_capture", "sequence_capture_refusal",
                 "behavior_target", "sequence_sharing", "hearing_feed", "hearing_feed_owner",
-                "restored_hearing_combined",
+                "restored_hearing_combined", "terrain_sequence",
             ),
             ("world", "scheduler"),
         ),
@@ -966,7 +970,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             direct, effective = self.TAG_CLOSURES[suffix]
             self.assertEqual(len(sources), direct, "tag-aware direct compile count")
             self.assertEqual(len(sources) + len(inherited), effective, "tag-aware effective compile count")
-            tag_position = units.index("checkpoint") + 1 if suffix == "session" else len(units)
+            tag_position = units.index("checkpoint") + 1 if suffix in {"session", "transition"} else len(units)
             units = (*units[:tag_position], *self.TAG_UNITS, *units[tag_position:])
         expected = [f"{self.WORLD}{unit}.cpp" for unit in units]
         expected.append(self.driver(suffix))
@@ -1097,17 +1101,35 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertEqual(world_headers[-4:], [
                 "behavior_target.h", "hearing.h", "hearing_feed.h", "restored_hearing.h",
             ])
-            self.assertEqual(declared[-9:], [
+            self.assertEqual(declared[-10:], [
                 ("fixtures", f"{name}_cases.h") for name in (
                     "behavior_target", "sequence_sharing", "standalone_sequence", "behavior_sequence",
                     "hearing_feed", "hearing_feed_owner", "restored_hearing_combined",
-                    "restored_hearing", "restored_hearing_order",
+                    "restored_hearing", "restored_hearing_order", "terrain_sequence",
                 )
             ])
             for group, header in declared:
                 directory = self.WORLD if group == "world" else self.FIXTURES
                 self.assertTrue((self.ROOT / directory / header).is_file(), header)
+        if suffix == "runtime":
+            self.assertEqual(sources, expected)
+            manifest = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
+            self.assertIsNotNone(manifest)
+            declared = re.findall(r'path\.join\((world|root), "([^"]+\.h)"\)', manifest[1])
+            engine_headers = []
+            for unit in units:
+                if unit == "checkpoint":
+                    engine_headers.append(("world", "physics_participant.h"))
+                engine_headers.append(("world", f"{unit}.h"))
+                if unit == "checkpoint":
+                    engine_headers.append(("world", "runtime_tag_policy.h"))
+            fixture_headers = [("root", f"{self.FIXTURES}{name}_cases.h")
+                               for name in self.CONTRACTS[suffix][1][4:]]
+            self.assertEqual(declared, [*engine_headers, *fixture_headers])
+            for group, header in declared:
+                self.assertTrue((self.ROOT / (self.WORLD + header if group == "world" else header)).is_file())
         if suffix == "transition":
+            self.assertEqual(sources, expected)
             headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
             self.assertIsNotNone(headers)
             declared_headers = re.findall(r'path\.join\((world|root), "([^"]+\.h)"\)', headers[1])
@@ -1265,8 +1287,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertEqual(entries, [(suite, self.case_callable(suffix, suite)) for suite in suites])
             calls = re.findall(r"(?<![\w:])::run_([a-z_]+)_cases\b", driver)
             if suffix in self.LINKED_GROUPS:
-                _, _, children = self.LINKED_GROUPS[suffix]
-                self.assertEqual(calls, [*children, *suites[:-1]])
+                label, _, children = self.LINKED_GROUPS[suffix]
+                self.assertEqual(calls, [*children, *(suite for suite in suites if suite != label)])
             else:
                 self.assertEqual(calls, list(suites))
             self.assertEqual(len(re.findall(r"\bsuite\.run\(\)", driver)), 1)
@@ -1362,7 +1384,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 with self.subTest(target=suffix, replacement=replacement), self.assertRaises(AssertionError):
                     self.assert_sources(suffix, body.replace(entry, replacement, 1))
 
-    def test_runtime_requires_checkpoint_and_final_live_participant_result(self):
+    def test_runtime_requires_checkpoint_and_fifth_live_participant_result(self):
         body = self.graph_target("runtime")
         checkpoint = 'path.join(world, "checkpoint.cpp"),'
         self.assertEqual(body.count(checkpoint), 1)
@@ -1382,6 +1404,49 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ):
             with self.subTest(defect=defect), self.assertRaises(AssertionError):
                 self.assert_markers("runtime", changed)
+
+    def test_terrain_registrations_require_headers_providers_and_ordered_results(self):
+        tails = {
+            "runtime": ("terrain_identity", "terrain_checkpoint", "terrain_runtime"),
+            "transition": ("terrain_transition", "terrain_resume"),
+            "runtime_tags": ("terrain_sequence",),
+        }
+        for suffix, tail in tails.items():
+            driver = self.read(self.driver(suffix))
+            self.assert_markers(suffix, driver)
+            body = self.graph_target(suffix)
+            self.assert_sources(suffix, body)
+            header_group = "fixtures" if suffix == "runtime_tags" else "root"
+            includes = [f'#include "{name}_cases.h"' for name in tail]
+            self.assertEqual(re.findall(r'^#include "([^"]+)"$', driver, re.M)[-len(tail):],
+                             [f"{name}_cases.h" for name in tail])
+            for name, include in zip(tail, includes, strict=True):
+                header = f"{name}_cases.h" if header_group == "fixtures" else f"{self.FIXTURES}{name}_cases.h"
+                entry = f'path.join({header_group}, "{header}")'
+                self.assertEqual(body.count(entry), 1)
+                with self.subTest(target=suffix, header=name), self.assertRaises(AssertionError):
+                    self.assert_sources(suffix, body.replace(entry, "", 1))
+                if suffix == "transition":
+                    call = f'{{ "{name}", ::run_{name}_cases }},'
+                    mutations = (driver.replace(call, "", 1), driver.replace(call, f"{call}\n{call}", 1))
+                else:
+                    call = f'const bool {name}_passed = run_suite("{name}", ::run_{name}_cases);'
+                    operand = f"&& {name}_passed"
+                    self.assertEqual(driver.count(operand), 1)
+                    mutations = (driver.replace(call, "", 1), driver.replace(operand, "", 1))
+                self.assertEqual(driver.count(call), 1)
+                for changed in mutations:
+                    with self.subTest(target=suffix, result=name), self.assertRaises(AssertionError):
+                        self.assert_markers(suffix, changed)
+
+        transition = self.graph_target("transition")
+        provider = 'path.join(world, "authoring_reference.cpp"),'
+        preceding = 'path.join(world, "cell_move.cpp"),'
+        self.assertEqual(transition.count(provider), 1)
+        reordered = transition.replace(preceding, "MOVE_PROVIDER", 1).replace(provider, preceding, 1)
+        for changed in (transition.replace(provider, "", 1), reordered.replace("MOVE_PROVIDER", provider, 1)):
+            with self.assertRaises(AssertionError):
+                self.assert_sources("transition", changed)
 
     def assert_restored_participant_debt(self, fixture):
         include = '#include "participant_debt_cases.h"'
@@ -1630,7 +1695,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def test_runtime_tags_rejects_previous_live_driver_shapes(self):
         driver = self.read(self.driver("runtime_tags"))
-        for count in (14, 13, 10):
+        for count in (17, 14, 13, 10):
             stale = driver
             for suite in self.CONTRACTS["runtime_tags"][1][count:]:
                 binding = f'const bool {suite}_passed = run_suite("{suite}", ::run_{suite}_cases);'

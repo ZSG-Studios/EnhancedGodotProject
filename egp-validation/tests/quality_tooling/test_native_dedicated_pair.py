@@ -3,6 +3,7 @@
 from pathlib import Path
 import re
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -169,7 +170,7 @@ class DedicatedPairTests(unittest.TestCase):
         self.assertIn(f'#include "{BOOTSTRAP}"', read(FIXTURES / PAIR))
         return parsed
 
-    def test_exact_archive_and_reachable_header_closure(self):
+    def assert_exact_archive_and_reachable_header_closure(self):
         direct, declared = self.assert_graph(read(GRAPH))
         archive = read(BASE_GRAPH).split('target("egp-world")', 1)[1].split("target_end()", 1)[0]
         self.assertIn('set_kind("static")', archive)
@@ -193,8 +194,27 @@ class DedicatedPairTests(unittest.TestCase):
                 if candidate not in reached:
                     reached.add(candidate)
                     pending.append(candidate)
-        self.assertEqual(len(reached), 28)
-        self.assertEqual(reached, {*declared, WORLD / "world.h", WORLD / "scheduler.h"})
+        self.assertEqual(len(reached), 29)
+        self.assertEqual(reached, {*declared, WORLD / "world.h", WORLD / "scheduler.h", WORLD / "terrain_identity.h"})
+        world_includes = re.findall(r'(?m)^\s*#\s*include "([^"]+)"', read(WORLD / "world.h"))
+        self.assertEqual(world_includes.count("terrain_identity.h"), 1)
+
+    def test_exact_archive_and_reachable_header_closure(self):
+        self.assert_exact_archive_and_reachable_header_closure()
+
+    def test_rejects_missing_substituted_or_duplicate_terrain_identity_include(self):
+        world_header = WORLD / "world.h"
+        include = '#include "terrain_identity.h"'
+        original_read = read
+        self.assertEqual(original_read(world_header).count(include), 1)
+        for replacement in ("", '#include "type_registry.h"', f"{include}\n{include}"):
+            def read_mutated(path):
+                source = original_read(path)
+                return source.replace(include, replacement, 1) if path == world_header else source
+
+            with self.subTest(replacement=replacement), patch(__name__ + ".read", side_effect=read_mutated):
+                with self.assertRaises(AssertionError):
+                    self.assert_exact_archive_and_reachable_header_closure()
 
     def test_graph_binds_driver_and_pair_header(self):
         graph = read(GRAPH)
