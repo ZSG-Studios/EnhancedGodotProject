@@ -1,11 +1,29 @@
 #include "cell_move.h"
+#include "cell_move_value.h"
 
 #include <algorithm>
+#include <atomic>
 #include <set>
 #include <utility>
 #include <vector>
 
 namespace egp {
+namespace {
+
+// A fresh ID belongs to the generation, even across repeated captures.
+// Zero permanently closes projection on exhaustion without changing moves.
+std::uint64_t allocate_move_attempt() {
+	static std::atomic<std::uint64_t> next{ 1 };
+	auto id = next.load(std::memory_order_relaxed);
+	while (id != 0) {
+		if (next.compare_exchange_weak(id, id + 1, std::memory_order_relaxed)) {
+			return id;
+		}
+	}
+	return 0;
+}
+
+} // namespace
 
 bool CellMoveRequest::operator==(const CellMoveRequest &other) const {
 	return identity == other.identity && operation == other.operation && parent == other.parent &&
@@ -33,6 +51,8 @@ struct CellMovePublication::Generation {
 		CellMoveReceipt receipt;
 	};
 	std::optional<RetainedMove> prior;
+	std::uint64_t parent_attempt = 0;
+	std::uint64_t attempt = allocate_move_attempt();
 
 	// Only generations produced by a move have an outcome.
 	CellMoveReceipt outcome() const {
@@ -200,7 +220,7 @@ std::optional<CellMoveTicket> CellMovePublication::stage(const CellMoveRequest &
 	}
 	auto successor = std::make_shared<const Generation>(Generation{ active->identity, active->number + 1,
 			active->tail + 1, std::move(moved), active->checkpoint, active->active_cells, active->types,
-			active->move ? active->original_pin : active, request, std::move(prior) });
+			active->move ? active->original_pin : active, request, std::move(prior), active->attempt });
 	const CellMoveTicket ticket{ world().epoch(), next };
 	pending = std::make_unique<Pending>(Pending{ ticket, active, std::move(successor), std::move(candidate),
 			world().events().size(), tags() ? tags()->revision() : 0 });
@@ -233,6 +253,52 @@ std::optional<CellMoveReceipt> CellMovePublication::publish(CellMoveTicket ticke
 	resident->adopt(*staged->cells);
 	active.swap(staged->successor);
 	return result;
+}
+
+std::optional<CellMoveSelection> CellMoveValue::selection(const CellMoveSave &slot, const CellSaveIdentity &writer) {
+	const auto &image = slot.selected;
+	if (writer != slot.scope || !image || image->identity != writer || !image->attempt) {
+		return {};
+	}
+	return CellMoveSelection(writer, image->number, image->tail, image->parent_attempt, image->attempt);
+}
+
+std::optional<CellMoveValue> CellMoveValue::project(const CellMoveSave &slot, const CellMoveSave::Image &image) {
+	const auto &clock = slot.clock;
+	if (!image || !image->attempt || !image->checkpoint || image->identity != slot.scope ||
+			!clock.valid() || clock.paused() || clock.remainder() || clock.outstanding() ||
+			clock.begun() != clock.completed() || clock.completed() != image->checkpoint->tick) {
+		return {};
+	}
+	Data value{ CellMoveSelection(image->identity, image->number, image->tail, image->parent_attempt, image->attempt),
+		clock.duration(), *image->checkpoint, image->draft, image->active_cells, image->types, slot.policy, {} };
+	if (image->prior) {
+		value.outcomes.push_back({ image->prior->request, image->prior->receipt });
+	}
+	if (image->move) {
+		value.outcomes.push_back({ *image->move, image->outcome() });
+	}
+	return CellMoveValue(std::move(value));
+}
+
+std::optional<CellMoveValue> CellMoveValue::selected(const CellMoveSave &slot, const CellSaveIdentity &writer) {
+	if (!selection(slot, writer)) {
+		return {};
+	}
+	return project(slot, slot.selected);
+}
+
+std::optional<CellMoveValue> CellMoveValue::staged(const CellMoveSave &slot, CellMoveTicket ticket,
+		const CellSaveIdentity &writer, const CellMoveRequest &request) {
+	if (writer != slot.scope || !slot.current()) {
+		return {};
+	}
+	CellMoveReceipt prospective{};
+	auto image = slot.live->staged_for_save(ticket, writer, request, prospective);
+	if (!image || image->parent_attempt != slot.selected->attempt || image->outcome() != prospective) {
+		return {};
+	}
+	return project(slot, image);
 }
 
 } // namespace egp

@@ -129,6 +129,7 @@ public:
 
 private:
 	friend class CellSaveProposal;
+	friend class CellMoveValue;
 
 	TypeRegistry &registry;
 	const FixedStep &clock;

@@ -72,6 +72,7 @@ public:
 
 private:
 	friend class CellSaveProposal;
+	friend class CellMoveValue;
 	friend class CellMoveSave;
 
 	[[nodiscard]] std::optional<CellMoveTicket> prepare_successor(const CellMoveRequest &request, bool destination_ready);
