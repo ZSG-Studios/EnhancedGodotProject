@@ -216,15 +216,20 @@ class StandalonePlayerTests(unittest.TestCase):
                 source,
                 '{"world", {"schema"}, [this] { return initialize_world(); }, [this] { scene.reset(); }}',
                 '{"clock", {"graph"}, [this] { return initialize_clock(); }, [this] { timer.reset(); }}',
-                '{"scheduler", {"clock"}, [this] { return initialize_scheduler(); }, [this] { pool.reset(); physics.reset(); behavior.reset(); }}',
+                '{"scheduler", {"clock"}, [this] { return initialize_scheduler(); }, [this] { pool.reset(); physics.reset(); behavior.reset(); completion.reset(); }}',
             )
             advance = body(source, "bool WorldRuntime::advance(")
             self.assertEqual(advance.count("behavior->tick()"), 1)
+            self.assertEqual(advance.count("completion->completed("), 1)
             require_order(
                 advance,
                 "if (!timer->advance(elapsed)) { return false; }",
+                "const auto epoch = completion ? scene->epoch() : 0;",
                 "while (const auto tick = timer->begin_tick()) {",
-                "if (!graph->run(*scene, *pool)) { stop(); return false; }",
+            )
+            require_order(
+                body(advance, "while (const auto tick = timer->begin_tick())"),
+                "if (!graph->run(*scene, *pool) || (completion && scene->epoch() != epoch)) { stop(); return false; }",
                 "store->prune_stale();",
                 "if (!physics->commit(*scene, tick) || dispatch == DispatchState::StopRequested)",
                 """if (behavior) {
@@ -232,16 +237,31 @@ class StandalonePlayerTests(unittest.TestCase):
                     if (!behavior->tick() || dispatch == DispatchState::StopRequested) { services.stop(); return false; }
                     dispatch = DispatchState::Started;
                 }
-                if (!timer->complete_tick(tick)) { stop(); return false; }""",
+                if (!timer->complete_tick(tick)) { stop(); return false; }
+                if (completion) {
+                    dispatch = DispatchState::Callback;
+                    if (!completion->completed(*scene, *timer, tick) || dispatch == DispatchState::StopRequested) {
+                        services.stop(); return false;
+                    }
+                    dispatch = DispatchState::Started;
+                }""",
             )
 
         self.check_mutations(
             RUNTIME, verify_runtime,
             ("pool.reset(); physics.reset(); behavior.reset();", "pool.reset(); physics.reset();"),
+            ("behavior.reset(); completion.reset();", "completion.reset(); behavior.reset();"),
+            ("behavior.reset(); completion.reset();", "behavior.reset();"),
             ('{ "scheduler", { "clock" }', '{ "scheduler", { "graph" }'),
             ("while (const auto tick = timer->begin_tick())", "while (const auto tick = behavior_clock->begin_tick())"),
             ("!behavior->tick() || dispatch == DispatchState::StopRequested", "!behavior->tick()"),
             ("if (behavior) {", "if (behavior) { behavior->tick();"),
+            ("(completion && scene->epoch() != epoch)", "(scene->epoch() != epoch)"),
+            ("if (!timer->complete_tick(tick)) {", "if (completion) { completion->completed(*scene, *timer, tick); } "
+             "if (!timer->complete_tick(tick)) {"),
+            ("!completion->completed(*scene, *timer, tick) || dispatch == DispatchState::StopRequested",
+             "!completion->completed(*scene, *timer, tick)"),
+            ("!completion->completed(*scene, *timer, tick)", "(completion->completed(*scene, *timer, tick), false)"),
         )
 
 

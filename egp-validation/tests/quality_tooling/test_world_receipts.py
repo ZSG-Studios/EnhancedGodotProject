@@ -487,7 +487,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     # Checkpoint ownership adds two direct units. The World archive stays unchanged.
     TAG_UNITS = ("tag_snapshot", "sparse_tags")
     TAG_CLOSURES = {
-        "session": (27, 27),
+        "session": (30, 30),
         "continuity": (26, 26),
         "transition": (19, 19),
         "mutations": (19, 19),
@@ -591,11 +591,13 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("fixtures", "document_migration_cases.h"),
     )
     SESSION_SEQUENCE_UNITS = ("behavior_sequence", "behavior_sequence_state", "standalone_sequence")
-    SESSION_PLAYER_HEADERS = (
+    SESSION_TIMER_UNITS = ("runtime_restore", "timers", "runtime_timers")
+    SESSION_FIXTURE_TAIL = (
         "signal_scene_fixture.h", "signal_start_cases.h", "behavior_player_cases.h",
         "behavior_recovery_cases.h", "standalone_player_cases.h", "standalone_player_failure_cases.h",
         "signal_progress_cases.h", "behavior_sequence_cases.h", "sequence_resume_cases.h",
-        "standalone_sequence_cases.h",
+        "standalone_sequence_cases.h", "session_timers_cases.h", "session_timer_cases.h",
+        "session_timer_rejection_cases.h", "session_timer_lifetime_cases.h", "session_timer_limit_cases.h",
     )
     REFERENCES_HEADERS = (
         *(("world", f"{name}.h") for name in (
@@ -643,11 +645,12 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ),
         "session": (
             tuple(source.removesuffix(".cpp") for source in EXPECTED["egp-world-session"][0]
-                  if source != "session.cpp") + ("inspector", "behavior_player") + SESSION_SEQUENCE_UNITS,
+                  if source != "session.cpp") + ("inspector", "behavior_player")
+            + SESSION_SEQUENCE_UNITS + SESSION_TIMER_UNITS,
             ("standalone", "tick", "checkpoint", "frame", "play", "standalone_physics",
              "cooked_scene", "cooked_start", "cooked_generic", "prefab_play_cook", "signal_start",
              "behavior_player", "standalone_player", "signal_progress", "behavior_sequence",
-             "sequence_resume", "standalone_sequence"),
+             "sequence_resume", "standalone_sequence", "session_timers"),
             (),
         ),
         "continuity": (
@@ -878,7 +881,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             direct, effective = self.TAG_CLOSURES[suffix]
             self.assertEqual(len(sources), direct, "tag-aware direct compile count")
             self.assertEqual(len(sources) + len(inherited), effective, "tag-aware effective compile count")
-            units = (*units, *self.TAG_UNITS)
+            tag_position = units.index("checkpoint") + 1 if suffix == "session" else len(units)
+            units = (*units[:tag_position], *self.TAG_UNITS, *units[tag_position:])
         expected = [f"{self.WORLD}{unit}.cpp" for unit in units]
         expected.append(self.driver(suffix))
         if suffix == "authoring_storage":
@@ -896,24 +900,25 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 directory = self.WORLD if group == "world" else self.FIXTURES
                 self.assertTrue((self.ROOT / directory / header).is_file(), header)
         if suffix == "session":
+            self.assertEqual(sources, expected)
             headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
             self.assertIsNotNone(headers)
             declared_headers = re.findall(r'path\.join\((world|root), "([^"]+\.h)"\)', headers[1])
-            self.assertEqual(len(declared_headers), 51)
+            self.assertEqual(len(declared_headers), 59)
             self.assertEqual(len(set(declared_headers)), len(declared_headers))
-            final_units = ("inspector", "behavior_player", *self.SESSION_SEQUENCE_UNITS)
-            self.assertEqual(sources[-(len(final_units) + 1):], [
-                *(self.WORLD + f"{unit}.cpp" for unit in final_units), self.driver(suffix),
-            ])
             player_position = declared_headers.index(("world", "behavior_player.h"))
             expected_sequence_headers = [("world", f"{unit}.h") for unit in self.SESSION_SEQUENCE_UNITS]
             self.assertEqual(declared_headers[player_position + 1:player_position + 4], expected_sequence_headers)
-            for _, header in expected_sequence_headers:
+            timer_position = declared_headers.index(("world", "document_migration.h")) + 1
+            expected_timer_headers = [("world", f"{unit}.h") for unit in self.SESSION_TIMER_UNITS]
+            self.assertEqual(declared_headers[timer_position:timer_position + len(expected_timer_headers)],
+                             expected_timer_headers)
+            for _, header in (*expected_sequence_headers, *expected_timer_headers):
                 self.assertTrue((self.ROOT / self.WORLD / header).is_file(), header)
-            self.assertEqual(declared_headers[-len(self.SESSION_PLAYER_HEADERS):], [
-                ("root", self.FIXTURES + header) for header in self.SESSION_PLAYER_HEADERS
+            self.assertEqual(declared_headers[-len(self.SESSION_FIXTURE_TAIL):], [
+                ("root", self.FIXTURES + header) for header in self.SESSION_FIXTURE_TAIL
             ])
-            for header in self.SESSION_PLAYER_HEADERS:
+            for header in self.SESSION_FIXTURE_TAIL:
                 self.assertTrue((self.ROOT / self.FIXTURES / header).is_file(), header)
         if suffix == "references":
             self.assertEqual(sources, expected)
@@ -1131,15 +1136,20 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         stream = r"\(passed\s*\?\s*std::cout\s*:\s*std::cerr\)" if split_stream else r"std::cout"
         prefixes = re.findall(rf'{stream}\s*<<\s*"([^"]+)"\s*<<\s*name\s*<<\s*": "', driver)
         self.assertEqual(prefixes, [self.marker_prefix(suffix)])
-        if suffix in {"record", "runtime_tags", "references"} or split_stream:
+        if suffix in {"record", "runtime_tags", "references", "session"} or split_stream:
             error_stream = "std::cerr" if split_stream else "std::cout"
             self.assertIn(f'{error_stream} << "{self.marker_prefix(suffix)}" << name << ": FAIL (unexpected exception)',
                           driver)
             self.assertRegex(driver, r'catch \(\.\.\.\)\s*\{[^}]+return false;')
         self.assertIn('passed ? "PASS" : "FAIL"', driver)
-        if suffix in {"editor_input", "runtime_tags", "references"}:
+        if suffix in {"editor_input", "runtime_tags", "references", "session"}:
             self.assertEqual(driver.count("const bool passed = run_cases();"), 1)
             self.assertEqual(driver.count("return passed;"), 1)
+        if suffix == "session":
+            self.assertEqual(re.findall(r"(?m)^[ \t]*(std::cout[^;]*;)", driver), [
+                r"""std::cout << "native_world_session: " << name << ": " << (passed ? "PASS" : "FAIL") << '\n';""",
+                r'''std::cout << "native_world_session: " << name << ": FAIL (unexpected exception)\n";''',
+            ])
         actual = re.findall(r'\brun_suite\("([^"]+)",\s*::run_([a-z_]+)_cases\)', driver)
         wrapper_names = {"export_entry": "scene_export_entry"} if suffix == "editor_input" else {}
         self.assertEqual(actual, [(suite, wrapper_names.get(suite, suite)) for suite in suites])
@@ -1242,6 +1252,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("session", "behavior_sequence"),
             ("session", "sequence_resume"),
             ("session", "standalone_sequence"),
+            ("session", "session_timers"),
             ("record", "scene_export"),
         ):
             driver = self.read(self.driver(target))
@@ -1269,7 +1280,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             with self.subTest(swapped=(left, right)), self.assertRaises(AssertionError):
                 self.assert_markers("session", swapped)
 
-        for count in (5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16):
+        for count in (5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17):
             truncated = driver
             for suite in suites[count:]:
                 truncated = re.sub(
@@ -1278,6 +1289,19 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 truncated = re.sub(rf"\s+&&\s+{suite}_passed\b", "", truncated)
             with self.subTest(result_count=count), self.assertRaises(AssertionError):
                 self.assert_markers("session", truncated)
+
+    def test_session_timer_reports_failure_and_exception(self):
+        driver = self.read(self.driver("session"))
+        for old, replacement in (
+            ('passed ? "PASS" : "FAIL"', 'passed ? "PASS" : "PASS"'),
+            (': FAIL (unexpected exception)', ': PASS'),
+            (r"""<< '\n';""", r"""<< ' ';"""),
+            ("return passed;", "return true;"),
+            ("return false;", "return true;"),
+        ):
+            self.assertEqual(driver.count(old), 1)
+            with self.subTest(changed=old), self.assertRaises(AssertionError):
+                self.assert_markers("session", driver.replace(old, replacement, 1))
 
     def test_historical_session_receipt_requires_explicit_reuse(self):
         target = "egp-world-session"
@@ -1296,7 +1320,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         self.assertEqual(body.count(provider), 1)
         with self.assertRaises(AssertionError):
             self.assert_sources("session", body.replace(provider, "", 1))
-        for header in self.SESSION_PLAYER_HEADERS:
+        for header in self.SESSION_FIXTURE_TAIL:
             entry = f'path.join(root, "{self.FIXTURES}{header}")'
             self.assertEqual(body.count(entry), 1)
             with self.subTest(header=header), self.assertRaises(AssertionError):
@@ -1308,9 +1332,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 1,
             ))
 
-    def test_session_rejects_bad_sequence_providers(self):
+    def test_session_rejects_bad_sequence_and_timer_providers(self):
         body = self.graph_target("session")
-        entries = [f'path.join(world, "{unit}.cpp"),' for unit in self.SESSION_SEQUENCE_UNITS]
+        units = (*self.SESSION_SEQUENCE_UNITS, *self.SESSION_TIMER_UNITS)
+        entries = [f'path.join(world, "{unit}.cpp"),' for unit in units]
         for entry in entries:
             self.assertEqual(body.count(entry), 1)
             for replacement in ("", f"{entry}\n{entry}"):
@@ -1320,7 +1345,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             swapped = body.replace(first, "FIRST_SEQUENCE_SOURCE", 1).replace(second, first, 1)
             with self.subTest(swapped=(first, second)), self.assertRaises(AssertionError):
                 self.assert_sources("session", swapped.replace("FIRST_SEQUENCE_SOURCE", second, 1))
-        for unit in self.SESSION_SEQUENCE_UNITS:
+        for unit in units:
             entry = f'path.join(world, "{unit}.h"),'
             self.assertEqual(body.count(entry), 1)
             with self.subTest(header=unit), self.assertRaises(AssertionError):

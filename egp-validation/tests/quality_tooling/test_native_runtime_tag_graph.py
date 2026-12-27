@@ -12,13 +12,18 @@ FIXTURES = world_graph.FIXTURES
 POLICY = WORLD / "runtime_tag_policy.h"
 NEW_RUNTIME_TARGETS = {"runtime": 19, "dedicated": 13, "dedicated_lifecycle": 14}
 CHECKPOINT_TARGETS = {
-    "session": 27, "continuity": 26, "transition": 19, "mutations": 19,
+    "session": 30, "continuity": 26, "transition": 19, "mutations": 19,
     "observers": 16, "component_switches": 20, "roundtrip": 17, "tags": 11,
 }
 
 
 SEQUENCE_PROVIDERS = ("behavior_sequence", "behavior_sequence_state", "standalone_sequence")
 SEQUENCE_FIXTURES = ("behavior_sequence_cases.h", "sequence_resume_cases.h", "standalone_sequence_cases.h")
+TIMER_PROVIDERS = ("runtime_restore", "timers", "runtime_timers")
+TIMER_FIXTURES = (
+    "session_timers_cases.h", "session_timer_cases.h", "session_timer_rejection_cases.h",
+    "session_timer_lifetime_cases.h", "session_timer_limit_cases.h",
+)
 SESSION_TRANSITIVE_HEADERS = {
     *(WORLD / name for name in ("component_state.h", "field_migration.h", "scene_operations.h")),
     *(FIXTURES / f"{name}_cases.h" for name in ("standalone", "tick", "checkpoint", "frame", "play")),
@@ -71,13 +76,13 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
 
     def check_inputs(self, suffix, body, direct_count, explicit_policy):
         _, driver, units, _ = self.rows[suffix]
-        sequence = SEQUENCE_PROVIDERS if suffix == "session" else ()
-        stems = dict.fromkeys((*units.split(), *world_graph.TAG_CHECKPOINT_UNITS, *sequence))
+        session_providers = (*SEQUENCE_PROVIDERS, *TIMER_PROVIDERS) if suffix == "session" else ()
+        stems = dict.fromkeys((*units.split(), *world_graph.TAG_CHECKPOINT_UNITS, *session_providers))
         expected = [WORLD / f"{unit}.cpp" for unit in stems]
         headers = [unit.with_suffix(".h") for unit in expected]
         headers.extend(world_graph.EXTRA_HEADERS.get(suffix, ()))
         if suffix == "session":
-            headers.extend(FIXTURES / name for name in ("signal_progress_cases.h", *SEQUENCE_FIXTURES))
+            headers.extend(FIXTURES / name for name in ("signal_progress_cases.h", *SEQUENCE_FIXTURES, *TIMER_FIXTURES))
         if suffix in METADATA_REACHABLE_COUNTS:
             headers.append(WORLD / "behavior_player.h")
         if suffix in world_graph.PARTICIPANT_TARGETS:
@@ -100,15 +105,25 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         self.assertTrue(set(declared) <= closure)
         self.assertIn(POLICY, closure, "runtime policy must come from the real include tree")
         if suffix == "session":
-            self.assertEqual(direct[-5:], [
-                *(WORLD / f"{stem}.cpp" for stem in ("behavior_player", *SEQUENCE_PROVIDERS)),
+            self.assertEqual(direct[-8:], [
+                *(WORLD / f"{stem}.cpp" for stem in ("behavior_player", *SEQUENCE_PROVIDERS, *TIMER_PROVIDERS)),
                 FIXTURES / "session.cpp",
             ])
-            self.assertEqual(declared[-4:], [
-                FIXTURES / name for name in ("signal_progress_cases.h", *SEQUENCE_FIXTURES)
+            self.assertEqual(declared[-9:], [
+                FIXTURES / name for name in ("signal_progress_cases.h", *SEQUENCE_FIXTURES, *TIMER_FIXTURES)
             ])
-            self.assertEqual((len(inherited), len(declared), len(closure)), (0, 51, 59))
+            timer_start = declared.index(WORLD / "document_migration.h") + 1
+            self.assertEqual(declared[timer_start:timer_start + len(TIMER_PROVIDERS) + 1], [
+                *(WORLD / f"{stem}.h" for stem in TIMER_PROVIDERS),
+                FIXTURES / "authoring_image_cases.h",
+            ])
+            self.assertEqual((len(inherited), len(declared), len(closure)), (0, 59, 67))
             self.assertEqual(closure - set(declared), SESSION_TRANSITIVE_HEADERS)
+            driver_headers = re.findall(r'^\s*#\s*include\s*"([^"]+)"', world_graph.cpp(direct[-1]), re.M)
+            self.assertEqual([name for name in driver_headers if name in TIMER_FIXTURES], [TIMER_FIXTURES[0]])
+            self.assertEqual(driver_headers[-2:], [SEQUENCE_FIXTURES[-1], TIMER_FIXTURES[0]])
+            wrapper = world_graph.cpp(FIXTURES / TIMER_FIXTURES[0])
+            self.assertEqual(re.findall(r'^\s*#\s*include\s*"([^"]+)"', wrapper, re.M), list(TIMER_FIXTURES[1:]))
         if suffix in METADATA_REACHABLE_COUNTS:
             self.assertEqual(len(closure), METADATA_REACHABLE_COUNTS[suffix])
             self.assertTrue(closure.isdisjoint(WORLD / f"{stem}.h" for stem in SEQUENCE_PROVIDERS))
@@ -301,8 +316,9 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         count = CHECKPOINT_TARGETS["session"]
         self.check_inputs("session", body, count, True)
         paths = [
-            *(f'path.join(world, "{stem}.{ext}")' for stem in SEQUENCE_PROVIDERS for ext in ("cpp", "h")),
-            *(f'path.join(root, "{(FIXTURES / name).as_posix()}")' for name in SEQUENCE_FIXTURES),
+            *(f'path.join(world, "{stem}.{ext}")' for stem in (*SEQUENCE_PROVIDERS, *TIMER_PROVIDERS)
+              for ext in ("cpp", "h")),
+            *(f'path.join(root, "{(FIXTURES / name).as_posix()}")' for name in (*SEQUENCE_FIXTURES, *TIMER_FIXTURES)),
             'path.join(world, "runtime_tag_policy.h")',
         ]
         for path in paths:
@@ -311,6 +327,24 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             for replacement in ("", f"{path}, {original}"):
                 with self.subTest(path=path, replacement=replacement), self.assertRaises(AssertionError):
                     self.check_inputs("session", body.replace(original, replacement, 1), count, True)
+
+    def test_session_requires_ordered_timer_declarations(self):
+        body = self.target_body("session")
+        count = CHECKPOINT_TARGETS["session"]
+        self.check_inputs("session", body, count, True)
+        ordered_blocks = (
+            [f'path.join(world, "{stem}.cpp")' for stem in (SEQUENCE_PROVIDERS[-1], *TIMER_PROVIDERS)],
+            [f'path.join(world, "{stem}.h")' for stem in ("document_migration", *TIMER_PROVIDERS)],
+            [f'path.join(root, "{(FIXTURES / name).as_posix()}")' for name in (SEQUENCE_FIXTURES[-1], *TIMER_FIXTURES)],
+        )
+        for block in ordered_blocks:
+            for first, second in zip(block, block[1:]):
+                with self.subTest(first=first, second=second):
+                    swapped = re.sub(re.escape(first) + "|" + re.escape(second),
+                                     lambda match: second if match[0] == first else first, body)
+                    self.assertNotEqual(swapped, body)
+                    with self.assertRaises(AssertionError):
+                        self.check_inputs("session", swapped, count, True)
 
     def test_runtime_policy_uses_owned_tags_and_checks_restore_presence(self):
         policy = self.graph.headers([POLICY])

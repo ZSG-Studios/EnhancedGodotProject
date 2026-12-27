@@ -13,6 +13,17 @@ def compact(code):
 ARGS = "const documents::Draft &draft, const documents::Key &root, RuntimeConfig config"
 FACTORY_ARGS = ARGS + ", const PhysicsFactory &make"
 ELAPSED = "FixedStep::Count elapsed"
+ACK = "if (!timer->complete_tick(tick)) { stop(); return false; }"
+COMPLETION = """
+    if (completion) {
+        dispatch = DispatchState::Callback;
+        if (!completion->completed(*scene, *timer, tick) || dispatch == DispatchState::StopRequested) {
+            services.stop();
+            return false;
+        }
+        dispatch = DispatchState::Started;
+    }
+"""
 
 
 class NativePhysicsFactoryTests(unittest.TestCase):
@@ -23,6 +34,7 @@ class NativePhysicsFactoryTests(unittest.TestCase):
         cls.standalone = source(WORLD / "standalone.cpp")
         cls.dedicated = source(WORLD / "dedicated_runtime.cpp")
         cls.runtime = source(WORLD / "world_runtime.cpp")
+        cls.runtime_header = source(WORLD / "world_runtime.h")
 
     def body(self, code, signature):
         parts = tokens(without_comments(code))
@@ -128,17 +140,59 @@ class NativePhysicsFactoryTests(unittest.TestCase):
         tick = self.body(runtime, f"WorldRuntime::advance({ELAPSED})")
         self.ordered(
             tick,
-            "while (const auto tick = timer->begin_tick()) {",
-            "if (!graph->run(*scene, *pool)) { stop(); return false; }",
-            "store->prune_stale();",
-            "if (physics) { dispatch = DispatchState::Callback; "
-            "if (!physics->commit(*scene, tick) || dispatch == DispatchState::StopRequested) { "
-            "services.stop(); return false; } dispatch = DispatchState::Started; }",
-            "if (!timer->complete_tick(tick))",
+            "if (!running() || (dispatch != DispatchState::Ready && dispatch != DispatchState::Started)) "
+            "{ return false; }",
+            "dispatch = DispatchState::Started; if (!timer->advance(elapsed)) { return false; }",
+            f"""
+            const auto epoch = completion ? scene->epoch() : 0;
+            while (const auto tick = timer->begin_tick()) {{
+                if (!graph->run(*scene, *pool) || (completion && scene->epoch() != epoch)) {{
+                    stop(); return false;
+                }}
+                store->prune_stale();
+                if (tags) {{ tags->store().prune_stale(); }}
+                if (physics) {{
+                    dispatch = DispatchState::Callback;
+                    if (!physics->commit(*scene, tick) || dispatch == DispatchState::StopRequested) {{
+                        services.stop(); return false;
+                    }}
+                    dispatch = DispatchState::Started;
+                }}
+                if (behavior) {{
+                    dispatch = DispatchState::Callback;
+                    if (!behavior->tick() || dispatch == DispatchState::StopRequested) {{
+                        services.stop(); return false;
+                    }}
+                    dispatch = DispatchState::Started;
+                }}
+                {ACK}
+                {COMPLETION}
+            }}
+            """,
+            "#if defined(__cpp_exceptions) || defined(_CPPUNWIND) "
+            "} catch (...) { services.stop(); return false; } #endif",
         )
-        for call in ("timer->begin_tick(", "physics->commit(", "timer->complete_tick("):
+        for call in ("timer->begin_tick(", "graph->run(", "physics->commit(", "behavior->tick(",
+                     "timer->complete_tick(", "completion->completed("):
             self.assertEqual(tick.count(compact(call)), 1)
-        self.assertIn(compact("pool.reset(); physics.reset();"), compact(runtime))
+        self.ordered(
+            compact(runtime),
+            '{ "clock", { "graph" }, [this] { return initialize_clock(); }, [this] { timer.reset(); } }',
+            '{ "scheduler", { "clock" }, [this] { return initialize_scheduler(); }, [this] { '
+            'pool.reset(); physics.reset(); behavior.reset(); completion.reset(); } }',
+        )
+
+    def assert_private_completion(self, header):
+        declaration = self.body(header, "class WorldRuntime")
+        public, private = declaration.split(compact("private:"), 1)
+        self.assertNotIn("completion", public)
+        self.assertNotIn("RuntimeCompletion", public)
+        self.ordered(
+            private, "friend class RuntimeTimers;",
+            "std::unique_ptr<World> scene;", "std::unique_ptr<FixedStep> timer;",
+            "std::unique_ptr<RuntimeCompletion> completion;", "std::unique_ptr<PhysicsParticipant> physics;",
+            "std::unique_ptr<BehaviorBatch> behavior;", "std::unique_ptr<Scheduler> pool;", "Lifecycle services;",
+        )
 
     def test_typed_headers_and_fixture_callsites(self):
         participant = compact(source(WORLD / "physics_participant.h"))
@@ -169,6 +223,7 @@ class NativePhysicsFactoryTests(unittest.TestCase):
 
     def test_wrappers_forward_one_batch_and_release_session_before_providers(self):
         self.assert_single_tick_and_stop(self.standalone_header, self.dedicated, self.runtime)
+        self.assert_private_completion(self.runtime_header)
 
     def test_rejects_factory_lifecycle_mutations(self):
         cases = (
@@ -201,6 +256,38 @@ class NativePhysicsFactoryTests(unittest.TestCase):
         )
         with self.assertRaises(AssertionError):
             self.assert_single_tick_and_stop(self.standalone_header, reversed_stop, self.runtime)
+
+    def test_rejects_runtime_owner_order_and_identity_mutations(self):
+        runtime = compact(self.runtime)
+        for before, after in (
+            ("completion ? scene->epoch() : 0", "scene->epoch()"),
+            (" || (completion && scene->epoch() != epoch)", ""),
+            ("!graph->run(*scene, *pool) ||", "false ||"),
+            ("physics->bind(*scene, *timer)", "physics->bind(other_world, *timer)"),
+            ("physics->commit(*scene, tick)", "physics->commit(other_world, tick)"),
+            ("physics->commit(*scene, tick) || dispatch == DispatchState::StopRequested",
+             "physics->commit(*scene, tick)"),
+            ("pool.reset(); physics.reset();", "physics.reset(); pool.reset();"),
+            ("behavior.reset(); completion.reset();", "completion.reset(); behavior.reset();"),
+            (ACK + COMPLETION, COMPLETION + ACK),
+            ("completion->completed(*scene, *timer, tick)", "completion->completed(*scene, other_clock, tick)"),
+            ("!completion->completed(*scene, *timer, tick) || dispatch == DispatchState::StopRequested",
+             "!completion->completed(*scene, *timer, tick)"),
+            (COMPLETION + "}", "}" + COMPLETION),
+        ):
+            with self.subTest(before=before):
+                needle = compact(before)
+                self.assertEqual(runtime.count(needle), 1)
+                changed = runtime.replace(needle, compact(after), 1)
+                with self.assertRaises(AssertionError):
+                    self.assert_single_tick_and_stop(self.standalone_header, self.dedicated, changed)
+
+        header = compact(self.runtime_header)
+        member = compact("std::unique_ptr<RuntimeCompletion> completion;")
+        self.assertEqual(header.count(member), 1)
+        exposed = header.replace(member, "").replace(compact("private:"), f"{member} {compact('private:')}", 1)
+        with self.assertRaises(AssertionError):
+            self.assert_private_completion(exposed)
 
 
 if __name__ == "__main__":

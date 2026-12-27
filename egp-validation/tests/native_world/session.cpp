@@ -15,6 +15,7 @@
 #include "behavior_sequence_cases.h"
 #include "sequence_resume_cases.h"
 #include "standalone_sequence_cases.h"
+#include "session_timers_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -52,12 +53,14 @@ int main() {
 	const bool behavior_sequence_passed = run_suite("behavior_sequence", ::run_behavior_sequence_cases);
 	const bool sequence_resume_passed = run_suite("sequence_resume", ::run_sequence_resume_cases);
 	const bool standalone_sequence_passed = run_suite("standalone_sequence", ::run_standalone_sequence_cases);
+	const bool session_timers_passed = run_suite("session_timers", ::run_session_timers_cases);
 
 	return standalone_passed && tick_passed && checkpoint_passed && frame_passed && play_passed && standalone_physics_passed
 			&& cooked_scene_passed && cooked_start_passed
 			&& cooked_generic_passed && prefab_play_cook_passed && signal_start_passed
 			&& behavior_player_passed && standalone_player_passed && signal_progress_passed
 			&& behavior_sequence_passed && sequence_resume_passed && standalone_sequence_passed
+			&& session_timers_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

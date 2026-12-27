@@ -30,6 +30,14 @@ RUNTIME_END = " component_snapshot document_history presentation"
 RUNTIME = RUNTIME_START + RUNTIME_END
 CHANGE_STREAM = "fixed_step query change_set change_stream state_delta checkpoint component_snapshot component_store type_registry"
 
+SESSION_TIMER_UNITS = ("runtime_restore", "timers", "runtime_timers")
+SESSION_TIMER_HEADERS = tuple(WORLD / f"{unit}.h" for unit in SESSION_TIMER_UNITS)
+SESSION_TIMER_FIXTURES = (
+    FIXTURES / "session_timers_cases.h", FIXTURES / "session_timer_cases.h",
+    FIXTURES / "session_timer_rejection_cases.h", FIXTURES / "session_timer_lifetime_cases.h",
+    FIXTURES / "session_timer_limit_cases.h",
+)
+
 # The required targets have already been wired into the standalone root.
 # Each row names the graph suffix, driver, engine implementation stems and ordered suites.
 ACTIVE = (
@@ -39,10 +47,10 @@ ACTIVE = (
     ("runtime", "runtime", RUNTIME_START + " checkpoint" + RUNTIME_END,
      "runtime history component_snapshot presentation live_participant"),
     ("session", "session", RUNTIME + " checkpoint standalone tick_schedule play_session inspector behavior_player "
-     "behavior_sequence behavior_sequence_state standalone_sequence",
+     "behavior_sequence behavior_sequence_state standalone_sequence " + " ".join(SESSION_TIMER_UNITS),
      "standalone tick checkpoint frame play standalone_physics cooked_scene cooked_start "
      "cooked_generic prefab_play_cook signal_start behavior_player standalone_player signal_progress "
-     "behavior_sequence sequence_resume standalone_sequence"),
+     "behavior_sequence sequence_resume standalone_sequence session_timers"),
     ("dedicated", "dedicated_main",
      "standalone documents world_runtime world scheduler fixed_step lifecycle system_graph type_registry component_store",
      ""),
@@ -139,7 +147,7 @@ EXTRA_HEADERS = {
     "session": (
         FIXTURES / "standalone_physics_cases.h",
         WORLD / "cooked_scene.h", WORLD / "authoring_image.h", WORLD / "authoring_record.h",
-        WORLD / "document_migration.h", FIXTURES / "authoring_image_cases.h",
+        WORLD / "document_migration.h", *SESSION_TIMER_HEADERS, FIXTURES / "authoring_image_cases.h",
         FIXTURES / "authoring_snapshot_cases.h", FIXTURES / "cooked_scene_cases.h",
         FIXTURES / "cooked_start_cases.h", FIXTURES / "document_migration_cases.h",
         FIXTURES / "scene_role_record_cases.h", FIXTURES / "cooked_generic_cases.h",
@@ -148,7 +156,7 @@ EXTRA_HEADERS = {
         FIXTURES / "behavior_recovery_cases.h", FIXTURES / "standalone_player_cases.h",
         FIXTURES / "standalone_player_failure_cases.h", FIXTURES / "signal_progress_cases.h",
         FIXTURES / "behavior_sequence_cases.h", FIXTURES / "sequence_resume_cases.h",
-        FIXTURES / "standalone_sequence_cases.h",
+        FIXTURES / "standalone_sequence_cases.h", *SESSION_TIMER_FIXTURES,
     ),
     "runtime": (FIXTURES / "live_participant_cases.h",),
     "editor_input": (
@@ -551,6 +559,8 @@ class NativeWorldGraphTests(unittest.TestCase):
         declared = [path.with_suffix(".h") for path in implementations]
         if suffix == "runtime_tags":
             declared.remove(WORLD / "standalone_hearing.h")
+        if suffix == "session":
+            declared = [header for header in declared if header not in SESSION_TIMER_HEADERS]
         behavior_metadata_targets = {"dedicated", "dedicated_lifecycle"}
         if suffix in behavior_metadata_targets:
             after_standalone = declared.index(WORLD / "standalone.h") + 1
@@ -740,7 +750,7 @@ class NativeWorldGraphTests(unittest.TestCase):
     def test_session_rejects_sequence_provider_and_fixture_drift(self):
         row = next(row for row in ACTIVE if row[0] == "session")
         body = self.targets("session", ["egp-world-session"])["egp-world-session"]
-        for unit in ("behavior_sequence", "behavior_sequence_state", "standalone_sequence"):
+        for unit in ("behavior_sequence", "behavior_sequence_state", "standalone_sequence", *SESSION_TIMER_UNITS):
             declaration = f'path.join(world, "{unit}.cpp"),'
             self.assertEqual(body.count(declaration), 1)
             for change in ("", f"{declaration}\n        {declaration}"):
@@ -755,6 +765,35 @@ class NativeWorldGraphTests(unittest.TestCase):
         self.assertEqual(count, 1)
         with self.assertRaisesRegex(AssertionError, "incorrect Session fixture header order"):
             self.binary(row, reordered)
+
+    def test_session_rejects_timer_provider_and_header_order_drift(self):
+        row = next(row for row in ACTIVE if row[0] == "session")
+        body = self.targets("session", ["egp-world-session"])["egp-world-session"]
+        provider_paths = tuple(WORLD / f"{unit}.cpp" for unit in SESSION_TIMER_UNITS)
+        for paths, order_error in (
+            (provider_paths, "incorrect Session source order"),
+            (SESSION_TIMER_HEADERS, "incorrect Session fixture header order"),
+            (SESSION_TIMER_FIXTURES, "incorrect Session fixture header order"),
+        ):
+            entries = [
+                f'path.join(world, "{path.name}")' if path.is_relative_to(WORLD)
+                else f'path.join(root, "{path.as_posix()}")'
+                for path in paths
+            ]
+            if paths != provider_paths:
+                for entry in entries:
+                    self.assertEqual(body.count(entry), 1)
+                    omitted = re.sub(re.escape(entry) + ",?", "", body, count=1)
+                    duplicated = body.replace(entry, f"{entry},\n        {entry}", 1)
+                    for changed in (omitted, duplicated):
+                        with self.subTest(header=entry), self.assertRaisesRegex(AssertionError, "add_headerfiles"):
+                            self.binary(row, changed)
+            for first, second in zip(entries, entries[1:]):
+                pair = rf"({re.escape(first)})(,\s*)({re.escape(second)})"
+                moved, count = re.subn(pair, r"\3\2\1", body)
+                self.assertEqual(count, 1)
+                with self.subTest(order=(second, first)), self.assertRaisesRegex(AssertionError, order_error):
+                    self.binary(row, moved)
 
     def test_runtime_tags_rejects_missing_duplicate_or_reordered_providers(self):
         row = next(row for row in LATER if row[0] == "runtime_tags")

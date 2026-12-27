@@ -37,6 +37,9 @@ target("egp-world-session")
         path.join(world, "behavior_sequence.cpp"),
         path.join(world, "behavior_sequence_state.cpp"),
         path.join(world, "standalone_sequence.cpp"),
+        path.join(world, "runtime_restore.cpp"),
+        path.join(world, "timers.cpp"),
+        path.join(world, "runtime_timers.cpp"),
         path.join(root, "egp-validation/tests/native_world/session.cpp"))
     add_headerfiles(
         path.join(world, "world.h"),
@@ -72,6 +75,9 @@ target("egp-world-session")
         path.join(world, "authoring_image.h"),
         path.join(world, "authoring_record.h"),
         path.join(world, "document_migration.h"),
+        path.join(world, "runtime_restore.h"),
+        path.join(world, "timers.h"),
+        path.join(world, "runtime_timers.h"),
         path.join(root, "egp-validation/tests/native_world/authoring_image_cases.h"),
         path.join(root, "egp-validation/tests/native_world/authoring_snapshot_cases.h"),
         path.join(root, "egp-validation/tests/native_world/cooked_scene_cases.h"),
@@ -89,7 +95,12 @@ target("egp-world-session")
         path.join(root, "egp-validation/tests/native_world/signal_progress_cases.h"),
         path.join(root, "egp-validation/tests/native_world/behavior_sequence_cases.h"),
         path.join(root, "egp-validation/tests/native_world/sequence_resume_cases.h"),
-        path.join(root, "egp-validation/tests/native_world/standalone_sequence_cases.h"))
+        path.join(root, "egp-validation/tests/native_world/standalone_sequence_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/session_timers_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/session_timer_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/session_timer_rejection_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/session_timer_lifetime_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/session_timer_limit_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

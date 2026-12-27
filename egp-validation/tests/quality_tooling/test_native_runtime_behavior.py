@@ -9,7 +9,13 @@ from test_forward_shadow_writes import body, compact, require_order
 WORLD = Path(__file__).resolve().parents[3] / "egp-engine/core/egp_world"
 ADVANCE = "bool WorldRuntime::advance("
 TICK_LOOP = "while (const auto tick = timer->begin_tick())"
-GRAPH = "if (!graph->run(*scene, *pool)) { stop(); return false; }"
+EPOCH = "const auto epoch = completion ? scene->epoch() : 0;"
+GRAPH = """
+    if (!graph->run(*scene, *pool) || (completion && scene->epoch() != epoch)) {
+        stop();
+        return false;
+    }
+"""
 PRUNE = "store->prune_stale(); if (tags) { tags->store().prune_stale(); }"
 PHYSICS = """
     if (physics) {
@@ -32,6 +38,17 @@ BEHAVIOR = """
     }
 """
 ACK = "if (!timer->complete_tick(tick)) { stop(); return false; }"
+COMPLETION = """
+    if (completion) {
+        dispatch = DispatchState::Callback;
+        if (!completion->completed(*scene, *timer, tick) || dispatch == DispatchState::StopRequested) {
+            services.stop();
+            return false;
+        }
+        dispatch = DispatchState::Started;
+    }
+"""
+CLEANUP = "pool.reset(); physics.reset(); behavior.reset(); completion.reset();"
 
 
 def source(name):
@@ -97,15 +114,18 @@ class NativeRuntimeBehaviorTests(unittest.TestCase):
     def check_tick(self, runtime):
         advance = body(runtime, ADVANCE)
         loop = body(advance, TICK_LOOP)
-        self.assertEqual(loop, compact(GRAPH + PRUNE + PHYSICS + BEHAVIOR + ACK))
+        self.assertEqual(loop, compact(GRAPH + PRUNE + PHYSICS + BEHAVIOR + ACK + COMPLETION))
         self.assertEqual(advance.count("behavior->tick()"), 1)
+        self.assertEqual(advance.count("timer->begin_tick("), 1)
+        self.assertEqual(advance.count("physics->commit("), 1)
         self.assertEqual(advance.count("timer->complete_tick("), 1)
+        self.assertEqual(advance.count("completion->completed("), 1)
         require_order(
             advance,
             "if (!running() || (dispatch != DispatchState::Ready && dispatch != DispatchState::Started)) { return false; }",
             "dispatch = DispatchState::Started;",
             "if (!timer->advance(elapsed)) { return false; }",
-            TICK_LOOP, "catch (...) { services.stop(); return false; }", "return true;",
+            EPOCH, TICK_LOOP, "catch (...) { services.stop(); return false; }", "return true;",
         )
 
     def test_behavior_runs_once_after_prerequisites_and_before_ack(self):
@@ -119,6 +139,55 @@ class NativeRuntimeBehaviorTests(unittest.TestCase):
              "catch (...) { return true; }"),
             ("ignore requested stop", BEHAVIOR, BEHAVIOR.replace(" || dispatch == DispatchState::StopRequested", "")),
         ))
+
+    def test_completion_is_opt_in_and_runs_once_after_each_acknowledgement(self):
+        self.reject_changes(source("world_runtime.cpp"), self.check_tick, (
+            ("read epoch on default path", EPOCH, "const auto epoch = scene->epoch();"),
+            ("omit the opted-in epoch fence", GRAPH, GRAPH.replace(" || (completion && scene->epoch() != epoch)", "")),
+            ("apply epoch fence on default path", GRAPH, GRAPH.replace("completion && ", "")),
+            ("poll before acknowledgement", ACK + COMPLETION, COMPLETION + ACK),
+            ("dispatch after the batch", COMPLETION + "}", "}" + COMPLETION),
+            ("dispatch twice", COMPLETION, COMPLETION + COMPLETION),
+            ("call completion on default path", COMPLETION, COMPLETION.replace("if (completion)", "if (true)")),
+            ("ignore the callback refusal", "!completion->completed(*scene, *timer, tick) ||", ""),
+            ("ignore a completion stop request", COMPLETION,
+             COMPLETION.replace(" || dispatch == DispatchState::StopRequested", "")),
+            ("skip callback dispatch state", COMPLETION,
+             COMPLETION.replace("dispatch = DispatchState::Callback;", "")),
+        ))
+
+    def test_default_runtime_owns_an_empty_optional_completion_slot(self):
+        def verify(header):
+            require_order(
+                body(header, "class RuntimeCompletion"),
+                "virtual ~RuntimeCompletion() = default;",
+                "virtual bool bind(const World &, const FixedStep &) = 0;",
+                "virtual bool completed(const World &, const FixedStep &, FixedStep::Count tick) = 0;",
+            )
+            public, separator, private = body(header, "class WorldRuntime").partition("private:")
+            self.assertEqual(separator, "private:")
+            self.assertNotIn("RuntimeCompletion", public)
+            require_order(
+                private, "friend class RuntimeTimers;",
+                "std::unique_ptr<FixedStep> timer;",
+                "std::unique_ptr<RuntimeCompletion> completion;",
+                "std::unique_ptr<PhysicsParticipant> physics;",
+                "std::unique_ptr<BehaviorBatch> behavior;",
+                "std::unique_ptr<Scheduler> pool;",
+                "Lifecycle services;",
+            )
+            self.assertNotIn('#include"runtime_timers.h"', header)
+
+        self.reject_changes(source("world_runtime.h"), verify, (
+            ("create an eager participant", "std::unique_ptr<RuntimeCompletion> completion;",
+             "std::unique_ptr<RuntimeCompletion> completion = make_completion();"),
+            ("remove the owned completion slot",
+             "std::unique_ptr<RuntimeCompletion> completion; std::unique_ptr<PhysicsParticipant> physics;",
+             "std::unique_ptr<PhysicsParticipant> physics;"),
+            ("import the concrete timer", "class RuntimeTimers; class Standalone;",
+             '#include "runtime_timers.h" class RuntimeTimers; class Standalone;'),
+        ))
+        self.assertNotIn("completion", body(source("world_runtime.cpp"), "bool WorldRuntime::start("))
 
     def check_stop(self, runtime):
         self.assertEqual(
@@ -144,19 +213,24 @@ class NativeRuntimeBehaviorTests(unittest.TestCase):
             '{ "world", { "schema" }, [this] { return initialize_world(); }, [this] { scene.reset(); } }',
             '{ "clock", { "graph" }, [this] { return initialize_clock(); }, [this] { timer.reset(); } }',
             '{ "scheduler", { "clock" }, [this] { return initialize_scheduler(); }, '
-            '[this] { pool.reset(); physics.reset(); behavior.reset(); } }',
+            f"[this] {{ {CLEANUP} }} }}",
         )
         self.assertEqual(runtime.count("behavior.reset();"), 1)
+        self.assertEqual(runtime.count("completion.reset();"), 1)
 
     def test_runtime_releases_batch_before_its_borrowed_services(self):
         self.reject_changes(source("world_runtime.cpp"), self.check_teardown, (
             ("release after clock",
              'timer.reset(); } }, { "scheduler", { "clock" }, [this] { return initialize_scheduler(); }, '
-             '[this] { pool.reset(); physics.reset(); behavior.reset(); } }',
+             f"[this] {{ {CLEANUP} }} }}",
              'timer.reset(); behavior.reset(); } }, { "scheduler", { "clock" }, '
-             '[this] { return initialize_scheduler(); }, [this] { pool.reset(); physics.reset(); } }'),
-            ("release workers after the batch", "pool.reset(); physics.reset(); behavior.reset();",
-             "behavior.reset(); pool.reset(); physics.reset();"),
+             '[this] { return initialize_scheduler(); }, [this] { pool.reset(); physics.reset(); completion.reset(); } }'),
+            ("release workers after the batch", CLEANUP,
+             "behavior.reset(); pool.reset(); physics.reset(); completion.reset();"),
+            ("release completion before behavior", CLEANUP,
+             "pool.reset(); physics.reset(); completion.reset(); behavior.reset();"),
+            ("omit explicit completion cleanup", CLEANUP,
+             "pool.reset(); physics.reset(); behavior.reset();"),
         ))
         require_order(
             source("world_runtime.h"), "std::unique_ptr<BehaviorBatch> behavior;", "Lifecycle services;",

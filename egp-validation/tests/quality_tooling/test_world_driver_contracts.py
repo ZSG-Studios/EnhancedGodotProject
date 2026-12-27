@@ -35,6 +35,7 @@ SESSION_SUITES = (
     "cooked_generic", "prefab_play_cook",
     "signal_start", "behavior_player", "standalone_player",
     "signal_progress", "behavior_sequence", "sequence_resume", "standalone_sequence",
+    "session_timers",
 )
 SUITES["session"] = SESSION_SUITES
 # Verify both new drivers before their graphs are integrated.
@@ -372,6 +373,51 @@ class WorldDriverContractTests(unittest.TestCase):
                 self.assertEqual(count, 1)
                 with self.assertRaisesRegex(AssertionError, "main control flow"):
                     self.assert_aggregate("session", ignored)
+
+    def test_session_timers_attempts_all_children_before_reporting_failure(self):
+        fixture = graph.cpp(graph.FIXTURES / "session_timers_cases.h")
+        wrapper = "run_session_timers_cases"
+        children = (
+            ("normal", "session_timer"),
+            ("rejection", "session_timer_rejection"),
+            ("lifetime", "session_timer_lifetime"),
+            ("limit", "session_timer_limit"),
+        )
+        self.assertEqual(re.findall(graph.CPP_INCLUDE, fixture, re.M),
+                         [f"{child}_cases.h" for _, child in children])
+        calls = [f"const bool {result} = invoke(::run_{child}_cases);" for result, child in children]
+        outcome = "return " + " && ".join(result for result, _ in children) + ";"
+        rethrow = "if (first) { std::rethrow_exception(first); }"
+        expected = """
+            std::exception_ptr first;
+            const auto invoke = [&first](bool (*run)()) {
+                try {
+                    return run();
+                } catch (...) {
+                    if (!first) {
+                        first = std::current_exception();
+                    }
+                    return false;
+                }
+            };
+        """ + " ".join([*calls, rethrow, outcome])
+        self.assert_body(fixture, wrapper, expected)
+        for (result, _), call in zip(children, calls, strict=True):
+            for before, after in (
+                (call, f"const bool {result} = true;"),
+                (outcome, outcome.replace(f"{result} && ", "").replace(f" && {result};", ";")),
+            ):
+                self.assertEqual(fixture.count(before), 1)
+                with self.subTest(replacement=after), self.assertRaisesRegex(AssertionError, "control flow"):
+                    self.assert_body(fixture.replace(before, after, 1), wrapper, expected)
+        for before, after in (
+            (calls[-1], calls[-1].replace("= invoke", "= lifetime && invoke")),
+            ("if (!first)", "if (true)"),
+            ("std::rethrow_exception(first);", "return false;"),
+        ):
+            self.assertEqual(fixture.count(before), 1)
+            with self.subTest(replacement=after), self.assertRaisesRegex(AssertionError, "control flow"):
+                self.assert_body(fixture.replace(before, after, 1), wrapper, expected)
 
     def test_session_cooked_generic_and_prefab_wrappers_propagate_failure(self):
         generic = graph.cpp(graph.FIXTURES / "cooked_generic_cases.h")
@@ -2026,6 +2072,7 @@ class WorldDriverContractTests(unittest.TestCase):
             ("session", 'const bool behavior_sequence_passed = run_suite("behavior_sequence", ::run_behavior_sequence_cases);'),
             ("session", 'const bool sequence_resume_passed = run_suite("sequence_resume", ::run_sequence_resume_cases);'),
             ("session", 'const bool standalone_sequence_passed = run_suite("standalone_sequence", ::run_standalone_sequence_cases);'),
+            ("session", 'const bool session_timers_passed = run_suite("session_timers", ::run_session_timers_cases);'),
             ("session", 'const bool behavior_player_passed = run_suite("behavior_player", ::run_behavior_player_cases);'),
             ("session", 'const bool standalone_player_passed = run_suite("standalone_player", ::run_standalone_player_cases);'),
             ("prefab", 'const bool definition_passed = run_suite("prefab_definition", ::run_prefab_definition_cases);'),
