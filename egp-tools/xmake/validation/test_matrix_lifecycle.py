@@ -159,10 +159,17 @@ class MatrixLifecycleTests(unittest.TestCase):
         self.assertEqual(argv.count('--verbose'), 1)
         self.assertEqual([x for x in argv if x != '--verbose'], ['--headless', '--rendering-method', 'dummy', '--rendering-driver', 'dummy', '--audio-driver', 'Dummy', '--max-fps', '120', '--log-file', 'fixture.engine.log'])
     def test_adapter_records_complete_source_closure(self):
-        module = load('matrix_adapter', ROOT / 'egp-tools/xmake/validation/matrix.py')
+        adapter_path = ROOT / 'egp-tools/xmake/validation/matrix.py'
+        module = load('matrix_adapter', adapter_path)
         sources = module.controller_sources(ROOT)
-        self.assertEqual(sources['egp-tools/xmake/validation/lifecycle.ps1'], sha(HELPER))
-        self.assertEqual(len(sources), 4)
+        expected = {
+            'egp-tools/run-test-matrix.ps1': sha(RUNNER),
+            'egp-tools/check-test-matrix.ps1': sha(QC),
+            'egp-tools/xmake/validation/lifecycle.ps1': sha(HELPER),
+            'executing_adapter': sha(adapter_path),
+            'automatic_storage_helper': sha(adapter_path.with_name('job_storage.py')),
+        }
+        self.assertEqual(sources, expected)
     def test_readiness_and_single_scene_reject_lifecycle_false_green(self):
         # The fake editor is a Python script: on Linux an executable with a #! line, on Windows a .cmd that runs
         # the same script with this Python (CreateProcessW starts a .cmd through cmd.exe, inside the runtime Job).

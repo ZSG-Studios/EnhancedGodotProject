@@ -251,7 +251,15 @@ selected("no -pthread", function(_, group, files)
         if arg == "-pthread" then table.remove(args, i); break end
     end
 end)
-assert(negatives == 43)
+selected("missing selected desktop source bridge/provider/editor_document_host", function(_, _, files)
+    assert(files[4] == base .. "/core/egp_world/bridge/provider/editor_document_host.cpp")
+    table.remove(files, 4)
+end)
+reject("windows", true, "editor", "editor_document_host.cpp: duplicate selected desktop source", function(_, _, files)
+    assert(files[4] == base .. "/core/egp_world/bridge/provider/editor_document_host.cpp")
+    files[#files + 1] = files[4]
+end)
+assert(negatives == 45)
 
 
 -- Each option trial starts with the unchanged 30-provider fixture. Collect all
@@ -372,3 +380,33 @@ for _, sample in ipairs({
 end
 assert(#profile_misses == 0, table.concat(profile_misses, "\n"))
 assert(profile_refusals == 4)
+
+-- Check that the selected binary uses the final macro state for threads and
+-- internal tests, including restoration after an earlier override.
+local profile_order_positives, profile_order_negatives = 0, 0
+for _, plat in ipairs({"linux", "windows"}) do
+    local prefix = plat == "windows" and "/" or "-"
+    local function profile_order(name, overrides, restore, expected)
+        for _, repair in ipairs({false, true}) do
+            local engine, _, _, main = fixture(plat, true, "editor")
+            local args = table.join(main, overrides, repair and {restore} or {})
+            engine.argv[base .. "/main/main.cpp"] = args
+            local ok, failure = pcall(run, engine)
+            local label = plat .. " " .. name
+            if repair then
+                assert(ok, label .. ": " .. tostring(failure))
+                profile_order_positives = profile_order_positives + 1
+            else
+                local message = tostring(failure)
+                assert(not ok and message:find("egp-engine main.cpp", 1, true)
+                    and message:find(expected, 1, true), label .. ": " .. message)
+                profile_order_negatives = profile_order_negatives + 1
+            end
+        end
+    end
+    profile_order("threads undef then restored", {prefix .. "U", "THREADS_ENABLED"},
+        prefix .. "DTHREADS_ENABLED", "incorrect selected desktop profile defines")
+    profile_order("tests value zero then removed", {prefix .. "DTESTS_ENABLED=0"},
+        prefix .. "UTESTS_ENABLED", "incorrect selected desktop profile defines")
+end
+assert(profile_order_positives == 4 and profile_order_negatives == 4)

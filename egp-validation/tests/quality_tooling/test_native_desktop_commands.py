@@ -30,8 +30,14 @@ class NativeDesktopCommandTests(unittest.TestCase):
 
         manifest = PROVIDERS.read_text(encoding="utf-8-sig")
         files = re.findall(r'"(core/egp_world/[a-z0-9_/]+\.cpp)"', manifest)
-        if len(files) != 30 or len(set(files)) != 30:
-            raise AssertionError("Expected 30 distinct selected desktop provider files")
+        if len(files) != 31 or len(set(files)) != 31:
+            raise AssertionError("Expected 31 distinct selected desktop provider files")
+        if files[2:5] != [
+            "core/egp_world/bridge/provider/editor_mixed.cpp",
+            "core/egp_world/bridge/provider/editor_document_host.cpp",
+            "core/egp_world/change_set.cpp",
+        ]:
+            raise AssertionError("Expected editor_document_host.cpp after editor_mixed.cpp")
         cls.program = (
             f"local provider_files = {lua_literal(files)}\n"
             + CHECKER.read_text(encoding="utf-8-sig")
