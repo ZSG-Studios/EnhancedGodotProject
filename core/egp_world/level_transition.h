@@ -33,6 +33,10 @@ public:
 	// Zero rejects admission. One outstanding ticket, scoped to its completed tick.
 	[[nodiscard]] Ticket prepare(const documents::Draft &draft, std::vector<documents::Cell> cells,
 			const ComponentSnapshot &components = {});
+	// Explicit destination only. The active level supplies no generator defaults.
+	[[nodiscard]] Ticket prepare_bound(terrain::GeneratorBinding destination, const documents::Draft &draft,
+			std::vector<documents::Cell> cells, const ComponentSnapshot &components = {},
+			const RuntimeTags *initial = nullptr, const CellLinkPlan *plan = nullptr);
 	// Configure and seed only the private candidate, including an empty policy.
 	[[nodiscard]] Ticket prepare_tagged(const documents::Draft &draft, std::vector<documents::Cell> cells,
 			const RuntimeTags &tags, const ComponentSnapshot &components = {});
@@ -65,6 +69,9 @@ public:
 	[[nodiscard]] std::optional<LevelResume> capture_resume() const;
 	[[nodiscard]] Ticket prepare_resume(const LevelResume &saved);
 	[[nodiscard]] Ticket prepare_resume_tagged(const LevelResume &saved, const TagPolicy &policy);
+	// The independent destination binding must match the saved World exactly.
+	[[nodiscard]] Ticket prepare_resume_bound(terrain::GeneratorBinding destination, const LevelResume &saved,
+			const TagPolicy *policy = nullptr, const CellLinkPlan *expected = nullptr);
 	// Direct completion also covers tagged preparation. Publisher tickets remain private.
 	[[nodiscard]] bool cancel(Ticket ticket);
 	[[nodiscard]] bool publish(Ticket ticket);
@@ -88,8 +95,9 @@ private:
 			const documents::Draft &draft, const WorldCheckpoint &image, documents::Cell cell);
 	[[nodiscard]] Ticket prepare_for(const documents::AuthoringPublisher *owner, const documents::Draft &draft,
 			std::vector<documents::Cell> cells, const ComponentSnapshot &components, const RuntimeTags *initial = nullptr,
-			const CellLinkPlan *plan = nullptr);
-	Ticket prepare_resume_impl(const LevelResume &saved, const TagPolicy *policy, const CellLinkPlan *expected = nullptr);
+			const CellLinkPlan *plan = nullptr, const terrain::GeneratorBinding *destination = nullptr);
+	Ticket prepare_resume_impl(const LevelResume &saved, const TagPolicy *policy, const CellLinkPlan *expected = nullptr,
+			const terrain::GeneratorBinding *destination = nullptr);
 	[[nodiscard]] bool cancel_for(const documents::AuthoringPublisher *owner, Ticket ticket);
 	[[nodiscard]] bool publish_for(const documents::AuthoringPublisher *owner, Ticket ticket);
 
@@ -101,6 +109,7 @@ private:
 		std::optional<CellLifecycle> cells; // Destroy before the World it references.
 
 		Level(TypeRegistry &types, const documents::Draft &draft);
+		Level(TypeRegistry &types, const documents::Draft &draft, terrain::GeneratorBinding binding);
 	};
 
 	bool unload_for_resume(documents::Cell cell, bool preserve_pose, const TypeDescriptor *scalar = nullptr,

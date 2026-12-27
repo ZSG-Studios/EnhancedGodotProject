@@ -41,7 +41,8 @@ std::optional<SequenceCapture> Standalone::capture_sequences() const {
 	}
 
 	using Image = BehaviorSequenceState::Image;
-	const auto structure = std::make_shared<const Image>(Image{ checkpoint->records, checkpoint->retired_ids });
+	const auto structure = std::make_shared<const Image>(
+			Image{ checkpoint->records, checkpoint->retired_ids, checkpoint->generator });
 	SequenceCapture result(*cooked);
 	result.continuations.reserve(keys.size());
 	for (const auto &[actor, target] : inputs->bindings) {

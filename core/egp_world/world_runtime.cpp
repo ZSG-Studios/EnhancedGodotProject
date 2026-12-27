@@ -34,10 +34,18 @@ void WorldRuntime::stop() noexcept {
 }
 
 bool WorldRuntime::start(RuntimeConfig config) {
+	return start_impl({ std::move(config), std::nullopt });
+}
+
+bool WorldRuntime::start_bound(RuntimeConfig config, terrain::GeneratorBinding binding) {
+	return start_impl({ std::move(config), std::move(binding) });
+}
+
+bool WorldRuntime::start_impl(Startup startup) {
 	if (services.state() != Lifecycle::State::Ready) {
 		return false;
 	}
-	pending.emplace(std::move(config));
+	pending.emplace(std::move(startup));
 	const bool started = services.start();
 	pending.reset();
 	return started;
@@ -47,7 +55,7 @@ bool WorldRuntime::start(RuntimeConfig config) {
 // unwinds only previously published providers if an initializer fails.
 bool WorldRuntime::initialize_schema() {
 	auto candidate = std::make_unique<TypeRegistry>();
-	for (auto &type : pending->types) {
+	for (auto &type : pending->config.types) {
 		if (candidate->register_type(std::move(type)) != RegistrationResult::Added) {
 			return false;
 		}
@@ -60,8 +68,8 @@ bool WorldRuntime::initialize_schema() {
 }
 
 bool WorldRuntime::initialize_world() {
-	auto candidate = std::make_unique<World>();
-	if (!candidate->epoch() || !candidate->spawn_batch(pending->scene)) {
+	auto candidate = pending->binding ? std::make_unique<World>(*pending->binding) : std::make_unique<World>();
+	if (!candidate->epoch() || !candidate->spawn_batch(pending->config.scene)) {
 		return false;
 	}
 	scene = std::move(candidate);
@@ -70,7 +78,7 @@ bool WorldRuntime::initialize_world() {
 
 bool WorldRuntime::initialize_components() {
 	auto candidate = std::make_unique<ComponentStore>(*scene, *schema);
-	for (const auto &row : pending->components) {
+	for (const auto &row : pending->config.components) {
 		if (!candidate->insert(scene->find(row.owner), row.type, row.value, row.activation)) {
 			return false;
 		}
@@ -80,10 +88,10 @@ bool WorldRuntime::initialize_components() {
 }
 
 bool WorldRuntime::initialize_tags() {
-	if (!pending->tags) {
+	if (!pending->config.tags) {
 		return true;
 	}
-	const auto &config = *pending->tags;
+	const auto &config = *pending->config.tags;
 	if (config.seeds.size() > config.policy.capacity) {
 		return false;
 	}
@@ -104,7 +112,7 @@ bool WorldRuntime::initialize_tags() {
 }
 
 bool WorldRuntime::initialize_graph() {
-	auto candidate = std::make_unique<SystemGraph>(*schema, std::move(pending->systems));
+	auto candidate = std::make_unique<SystemGraph>(*schema, std::move(pending->config.systems));
 	if (candidate->status() != GraphStatus::Ready) {
 		return false;
 	}
@@ -113,7 +121,7 @@ bool WorldRuntime::initialize_graph() {
 }
 
 bool WorldRuntime::initialize_clock() {
-	auto candidate = std::make_unique<FixedStep>(pending->duration, pending->max_ticks_per_batch);
+	auto candidate = std::make_unique<FixedStep>(pending->config.duration, pending->config.max_ticks_per_batch);
 	if (!candidate->valid()) {
 		return false;
 	}
@@ -122,9 +130,9 @@ bool WorldRuntime::initialize_clock() {
 }
 
 bool WorldRuntime::initialize_scheduler() {
-	auto candidate = std::make_unique<Scheduler>(pending->workers);
+	auto candidate = std::make_unique<Scheduler>(pending->config.workers);
 	// A partial pool can have started workers but already be stopped.
-	if (!pending->workers || candidate->started() != pending->workers || candidate->joined() != 0) {
+	if (!pending->config.workers || candidate->started() != pending->config.workers || candidate->joined() != 0) {
 		return false;
 	}
 	pool = std::move(candidate);

@@ -2,6 +2,7 @@
 
 #include "component_snapshot.h"
 #include "tag_snapshot.h"
+#include "world.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -21,6 +22,8 @@ struct WorldCheckpoint {
 	std::vector<StableId> retired_ids{};
 	// Absent only for scenes without a tag declaration policy.
 	std::optional<TagSnapshot> tags{};
+	// Absent for a plain World. Restore requires the receiver's own selection.
+	std::optional<terrain::GeneratorIdentity> generator{};
 
 	bool operator==(const WorldCheckpoint &) const = default;
 };
@@ -30,6 +33,7 @@ struct WorldCheckpoint {
 class CheckpointScene {
 public:
 	explicit CheckpointScene(TypeRegistry &registry, std::uint32_t generation_limit = UINT32_MAX);
+	explicit CheckpointScene(TypeRegistry &registry, terrain::GeneratorBinding binding, std::uint32_t generation_limit = UINT32_MAX);
 	CheckpointScene(const CheckpointScene &) = delete;
 	CheckpointScene &operator=(const CheckpointScene &) = delete;
 
@@ -58,6 +62,8 @@ private:
 
 		State(TypeRegistry &types, std::uint32_t limit) :
 				world(limit), components(world, types) {}
+		State(TypeRegistry &types, terrain::GeneratorBinding binding, std::uint32_t limit) :
+				world(binding, limit), components(world, types) {}
 	};
 
 	TypeRegistry &registry;

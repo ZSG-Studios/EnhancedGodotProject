@@ -6,6 +6,7 @@
 #include "runtime_tag_policy.h"
 #include "system_graph.h"
 #include "tag_snapshot.h"
+#include "world.h"
 
 #include <memory>
 #include <optional>
@@ -61,7 +62,10 @@ public:
 	WorldRuntime(const WorldRuntime &) = delete;
 	WorldRuntime &operator=(const WorldRuntime &) = delete;
 
+	// Authored launchers forward RuntimeConfig after substituting their own
+	// scene rows. Only a direct caller can select a generator for its rows.
 	[[nodiscard]] bool start(RuntimeConfig config);
+	[[nodiscard]] bool start_bound(RuntimeConfig config, terrain::GeneratorBinding binding);
 	// Transfers ownership even on refusal. Attach once after start and before
 	// the first advance. Failed binding or commit closes the runtime.
 	[[nodiscard]] bool attach_physics(std::unique_ptr<PhysicsParticipant> participant);
@@ -83,6 +87,12 @@ private:
 	friend class RuntimeTimers;
 	[[nodiscard]] bool attach_behavior(std::unique_ptr<BehaviorBatch> batch);
 
+	struct Startup {
+		RuntimeConfig config;
+		std::optional<terrain::GeneratorBinding> binding;
+	};
+	[[nodiscard]] bool start_impl(Startup startup);
+
 	bool initialize_schema();
 	bool initialize_world();
 	bool initialize_components();
@@ -91,7 +101,7 @@ private:
 	bool initialize_clock();
 	bool initialize_scheduler();
 
-	std::optional<RuntimeConfig> pending;
+	std::optional<Startup> pending;
 	std::unique_ptr<TypeRegistry> schema;
 	std::unique_ptr<World> scene;
 	std::unique_ptr<ComponentStore> store;

@@ -70,7 +70,7 @@ std::optional<BehaviorSequenceState> BehaviorSequenceState::capture(const Behavi
 		return std::nullopt;
 	}
 	return BehaviorSequenceState(player, std::make_shared<const Image>(
-			Image{ player.world.snapshot(), player.world.retired_ids() }));
+			Image{ player.world.snapshot(), player.world.retired_ids(), player.world.generator() }));
 }
 
 std::optional<BehaviorSequenceState> BehaviorSequenceState::capture_bound(const BehaviorSequence &player,
@@ -89,9 +89,10 @@ bool BehaviorSequenceState::Validation::matches(const std::shared_ptr<const Imag
 		return true;
 	}
 	if (!actual) {
-		actual.emplace(Image{ world.snapshot(), world.retired_ids() });
+		actual.emplace(Image{ world.snapshot(), world.retired_ids(), world.generator() });
 	}
-	if (actual->records != candidate->records || actual->retired != candidate->retired) {
+	if (actual->records != candidate->records || actual->retired != candidate->retired ||
+			actual->generator != candidate->generator) {
 		return false;
 	}
 	checked.insert(candidate);

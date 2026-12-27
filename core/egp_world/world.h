@@ -1,5 +1,7 @@
 #pragma once
 
+#include "terrain_identity.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -8,6 +10,28 @@
 #include <vector>
 
 namespace egp {
+
+namespace terrain {
+
+// A bound World can only be constructed for the exact supported recipe.
+class GeneratorBinding {
+public:
+	[[nodiscard]] static constexpr std::optional<GeneratorBinding> make(GeneratorIdentity identity) noexcept;
+	[[nodiscard]] constexpr const GeneratorIdentity &identity() const noexcept { return recipe; }
+
+private:
+	explicit constexpr GeneratorBinding(GeneratorIdentity identity) noexcept : recipe(identity) {}
+	GeneratorIdentity recipe;
+};
+
+constexpr std::optional<GeneratorBinding> GeneratorBinding::make(GeneratorIdentity identity) noexcept {
+	if (identity != current_identity()) {
+		return std::nullopt;
+	}
+	return GeneratorBinding(identity);
+}
+
+} // namespace terrain
 
 using StableId = std::uint64_t;
 
@@ -69,9 +93,11 @@ using Snapshot = std::vector<Record>;
 class World {
 public:
 	explicit World(std::uint32_t generation_limit = UINT32_MAX);
+	explicit World(terrain::GeneratorBinding binding, std::uint32_t generation_limit = UINT32_MAX);
 	World(const World &) = delete;
 	World &operator=(const World &) = delete;
 
+	[[nodiscard]] const std::optional<terrain::GeneratorIdentity> &generator() const noexcept { return generator_identity; }
 	std::uint64_t epoch() const { return current_epoch; }
 	std::size_t size() const { return state.entities.size(); }
 	bool alive(Handle h) const;
@@ -92,6 +118,8 @@ public:
 	bool destroy(Handle h); // Detach or remove children first.
 
 	Snapshot snapshot() const;
+	// Both row-only restore paths are plain-only. Bound Worlds require
+	// CheckpointScene to match the saved generator before replacing rows.
 	// A bare snapshot starts a fresh epoch without prior ID reservations.
 	bool restore(const Snapshot &records);
 	// Checkpoints also carry destroyed and unloaded IDs in strictly ascending order.
@@ -121,6 +149,9 @@ private:
 		std::set<StableId> retired_ids;
 	};
 
+	friend class CheckpointScene;
+	bool restore_rows(const Snapshot &records, const std::vector<StableId> &reservations);
+
 	// Only the controller holding the pinned group may reclaim unloaded IDs.
 	friend class StructuralCommit;
 	friend class CellLifecycle;
@@ -132,6 +163,7 @@ private:
 
 	std::uint64_t current_epoch;
 	const std::uint32_t generation_limit;
+	std::optional<terrain::GeneratorIdentity> generator_identity{};
 	Storage state;
 	std::vector<Event> journal;
 };

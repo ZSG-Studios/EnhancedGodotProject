@@ -22,6 +22,9 @@ bool fits_tags(const SparseTags &store, std::size_t live, std::size_t dormant, s
 LevelTransition::Level::Level(TypeRegistry &types, const documents::Draft &draft) :
 		pinned(draft), scene(types) {}
 
+LevelTransition::Level::Level(TypeRegistry &types, const documents::Draft &draft, terrain::GeneratorBinding binding) :
+		pinned(draft), scene(types, binding) {}
+
 LevelTransition::LevelTransition(TypeRegistry &types, FixedStep &timer) :
 		registry(types), clock(timer) {}
 
@@ -49,9 +52,15 @@ LevelTransition::Ticket LevelTransition::prepare_linked(const documents::Draft &
 	return prepare_for(nullptr, draft, std::move(requested), seeds, initial, &plan);
 }
 
+LevelTransition::Ticket LevelTransition::prepare_bound(terrain::GeneratorBinding destination, const documents::Draft &draft,
+		std::vector<documents::Cell> requested, const ComponentSnapshot &seeds,
+		const RuntimeTags *initial, const CellLinkPlan *plan) {
+	return prepare_for(nullptr, draft, std::move(requested), seeds, initial, plan, &destination);
+}
+
 LevelTransition::Ticket LevelTransition::prepare_for(const documents::AuthoringPublisher *owner,
 		const documents::Draft &draft, std::vector<documents::Cell> requested, const ComponentSnapshot &seeds,
-		const RuntimeTags *initial, const CellLinkPlan *plan) {
+		const RuntimeTags *initial, const CellLinkPlan *plan, const terrain::GeneratorBinding *destination) {
 	if (pending || !registry.frozen() || !at_boundary() || requested.empty()) {
 		return 0;
 	}
@@ -62,7 +71,8 @@ LevelTransition::Ticket LevelTransition::prepare_for(const documents::AuthoringP
 
 	// Never expose a partial activation. The World address remains fixed from
 	// construction through publication, including all component owner handles.
-	auto candidate = std::make_unique<Level>(registry, draft);
+	auto candidate = destination ? std::make_unique<Level>(registry, draft, *destination) :
+			std::make_unique<Level>(registry, draft);
 	if (initial && (initial->seeds.size() > initial->policy.capacity ||
 			!candidate->scene.configure_tags(initial->policy.declarations, initial->policy.capacity))) {
 		return 0;
@@ -542,14 +552,22 @@ LevelTransition::Ticket LevelTransition::prepare_resume_linked(const LevelResume
 	return prepare_resume_impl(saved, policy, &expected);
 }
 
+LevelTransition::Ticket LevelTransition::prepare_resume_bound(terrain::GeneratorBinding destination, const LevelResume &saved,
+		const TagPolicy *policy, const CellLinkPlan *expected) {
+	return prepare_resume_impl(saved, policy, expected, &destination);
+}
+
 LevelTransition::Ticket LevelTransition::prepare_resume_impl(const LevelResume &saved, const TagPolicy *policy,
-		const CellLinkPlan *expected) {
+		const CellLinkPlan *expected, const terrain::GeneratorBinding *destination) {
 	if (active || pending || !registry.frozen() || !at_boundary() || saved.tick() != clock.completed() ||
+			saved.world.generator.has_value() != (destination != nullptr) ||
+			(destination && *saved.world.generator != destination->identity()) ||
 			saved.world.tags.has_value() != (policy != nullptr) || bool(saved.plan) != (expected != nullptr) ||
 			(expected && *saved.plan != *expected)) {
 		return 0;
 	}
-	auto candidate = std::make_unique<Level>(registry, documents::Draft(saved.document));
+	auto candidate = destination ? std::make_unique<Level>(registry, documents::Draft(saved.document), *destination) :
+			std::make_unique<Level>(registry, documents::Draft(saved.document));
 	if ((policy && !candidate->scene.configure_tags(policy->declarations, policy->capacity)) ||
 			!candidate->scene.restore(saved.world, clock.completed())) {
 		return 0;

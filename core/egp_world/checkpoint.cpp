@@ -37,6 +37,9 @@ bool valid_values(const ComponentSnapshot &columns) {
 CheckpointScene::CheckpointScene(TypeRegistry &types, std::uint32_t limit) :
 		registry(types), generation_limit(limit), active(std::make_unique<State>(types, limit)) {}
 
+CheckpointScene::CheckpointScene(TypeRegistry &types, terrain::GeneratorBinding binding, std::uint32_t limit) :
+		registry(types), generation_limit(limit), active(std::make_unique<State>(types, binding, limit)) {}
+
 bool CheckpointScene::configure_tags(const std::vector<TagId> &ids, std::size_t capacity) {
 	if (active->tags) {
 		return false;
@@ -51,6 +54,7 @@ std::optional<WorldCheckpoint> CheckpointScene::capture(std::uint64_t completed_
 		return std::nullopt;
 	}
 	WorldCheckpoint result{ completed_tick, active->world.snapshot(), std::move(*columns), active->world.retired_ids() };
+	result.generator = active->world.generator();
 	if (active->tags) {
 		result.tags = active->tags->capture();
 	}
@@ -58,15 +62,25 @@ std::optional<WorldCheckpoint> CheckpointScene::capture(std::uint64_t completed_
 }
 
 bool CheckpointScene::restore(const WorldCheckpoint &saved, std::uint64_t expected_tick) {
-	if (saved.tick != expected_tick || !registry.frozen() ||
+	const auto &expected = active->world.generator();
+	if (saved.tick != expected_tick || !registry.frozen() || saved.generator != expected ||
 			saved.tags.has_value() != static_cast<bool>(active->tags) || !valid_values(saved.components)) {
 		return false;
 	}
 
 	// ComponentState binds its store to a specific World address. Restore into
 	// that final address first, then resolve every owner in the new epoch.
-	auto replacement = std::make_unique<State>(registry, generation_limit);
-	if (!replacement->world.restore_checkpoint(saved.records, saved.retired_ids) ||
+	std::unique_ptr<State> replacement;
+	if (expected) {
+		const auto binding = terrain::GeneratorBinding::make(*expected);
+		if (!binding) {
+			return false;
+		}
+		replacement = std::make_unique<State>(registry, *binding, generation_limit);
+	} else {
+		replacement = std::make_unique<State>(registry, generation_limit);
+	}
+	if (!replacement->world.restore_rows(saved.records, saved.retired_ids) ||
 			!replacement->components.restore(saved.components)) {
 		return false;
 	}
@@ -98,6 +112,7 @@ std::optional<WorldCheckpoint> capture_runtime_checkpoint(const WorldRuntime &ru
 	// WorldRuntime owns a plain store. Read its live rows in the same schema
 	// order as ComponentState::capture without constructing another live store.
 	WorldCheckpoint result{ clock->completed(), world->snapshot(), {}, world->retired_ids() };
+	result.generator = world->generator();
 	for (const auto &type : registry->view()) {
 		const auto rows = store->snapshot(type.id);
 		if (rows.empty()) {

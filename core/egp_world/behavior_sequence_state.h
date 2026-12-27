@@ -32,10 +32,11 @@ private:
 	friend class RestoredSequence;
 	friend struct SequenceSharingProbe;
 
-	// Detached rows retain structure alone, independent of checkpoint payloads.
+	// Detached rows share structure and generator identity without component or tag payloads.
 	struct Image {
 		Snapshot records;
 		std::vector<StableId> retired;
+		std::optional<terrain::GeneratorIdentity> generator;
 	};
 	struct Saved;
 	BehaviorSequenceState(const BehaviorSequence &player, std::shared_ptr<const Image> structure);

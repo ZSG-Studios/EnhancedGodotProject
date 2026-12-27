@@ -67,6 +67,10 @@ Vec3 translated(Vec3 origin, Vec3 local) {
 
 World::World(std::uint32_t limit) : current_epoch(allocate_epoch()), generation_limit(limit) {}
 
+World::World(terrain::GeneratorBinding binding, std::uint32_t limit) : World(limit) {
+	generator_identity.emplace(binding.identity());
+}
+
 bool World::alive(Handle h) const {
 	if (h.epoch == 0 || h.epoch != current_epoch || h.slot >= state.slots.size()) {
 		return false;
@@ -429,6 +433,10 @@ bool World::restore(const Snapshot &records) {
 }
 
 bool World::restore_checkpoint(const Snapshot &records, const std::vector<StableId> &reservations) {
+	return !generator_identity && restore_rows(records, reservations);
+}
+
+bool World::restore_rows(const Snapshot &records, const std::vector<StableId> &reservations) {
 	Storage replacement;
 	// Validate canonical order before inserting. append rejects a live ID
 	// overlapping the staged reservations before anything reaches this World.
