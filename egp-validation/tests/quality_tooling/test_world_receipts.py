@@ -500,7 +500,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     RESTORED_TAG_UNITS = (
         "documents", "document_history", "behavior_sequence", "behavior_sequence_state", "restored_sequence",
         "cell_lifecycle", "level_transition", "navigation_request", "standalone", "standalone_sequence",
-        "sequence_capture", "behavior_player",
+        "sequence_capture", "behavior_player", "hearing", "hearing_feed",
+        "standalone_hearing", "restored_hearing",
     )
     RUNTIME_TAGS_EXTRA_HEADERS = (
         "physics_participant", "component_state", "runtime_tag_policy", "tick_schedule",
@@ -508,6 +509,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     )
     RUNTIME_TAGS_HELPERS = (
         "participant_debt", "sequence_resume", "cell", "standalone_sequence", "behavior_sequence",
+        "restored_hearing", "restored_hearing_order",
     )
     DEDICATED_LIFECYCLE_FIXTURES = (
         "dedicated_runtime", "dedicated_bootstrap", "dedicated_tag_success", "dedicated_physics",
@@ -761,7 +763,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
                 "restored_participant", "restored_sequence", "navigation_request", "sequence_epoch",
                 "sequence_sibling", "sequence_reservations", "sequence_capture", "sequence_capture_refusal",
-                "behavior_target", "sequence_sharing",
+                "behavior_target", "sequence_sharing", "hearing_feed", "hearing_feed_owner",
+                "restored_hearing_combined",
             ),
             ("world", "scheduler"),
         ),
@@ -965,13 +968,20 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             declared = re.findall(r'path\.join\((world|fixtures), "([^"]+\.h)"\)', headers[1])
             suites = self.CONTRACTS[suffix][1]
             expected_headers = [
-                *(("world", f"{name}.h") for name in (*units, *self.RUNTIME_TAGS_EXTRA_HEADERS)),
+                *(("world", f"{name}.h") for name in (*units, *self.RUNTIME_TAGS_EXTRA_HEADERS)
+                  if name != "standalone_hearing"),
                 *(("fixtures", f"{name}_cases.h") for name in (*suites, *self.RUNTIME_TAGS_HELPERS)),
             ]
             self.assertCountEqual(declared, expected_headers)
-            self.assertEqual(declared[-4:], [
+            world_headers = [header for group, header in declared if group == "world"]
+            self.assertEqual(world_headers[-4:], [
+                "behavior_target.h", "hearing.h", "hearing_feed.h", "restored_hearing.h",
+            ])
+            self.assertEqual(declared[-9:], [
                 ("fixtures", f"{name}_cases.h") for name in (
                     "behavior_target", "sequence_sharing", "standalone_sequence", "behavior_sequence",
+                    "hearing_feed", "hearing_feed_owner", "restored_hearing_combined",
+                    "restored_hearing", "restored_hearing_order",
                 )
             ])
             for group, header in declared:
@@ -1392,7 +1402,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def test_runtime_tags_rejects_previous_live_driver_shapes(self):
         driver = self.read(self.driver("runtime_tags"))
-        for count in (13, 10):
+        for count in (14, 13, 10):
             stale = driver
             for suite in self.CONTRACTS["runtime_tags"][1][count:]:
                 binding = f'const bool {suite}_passed = run_suite("{suite}", ::run_{suite}_cases);'
@@ -1434,7 +1444,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             swapped = body.replace(first, "FIRST_PROVIDER", 1).replace(second, first, 1)
             with self.subTest(swapped=(first, second)), self.assertRaises(AssertionError):
                 self.assert_sources("runtime_tags", swapped.replace("FIRST_PROVIDER", second, 1))
-        for name in ("sequence_capture", "behavior_target"):
+        for name in ("sequence_capture", "behavior_target", "hearing", "hearing_feed", "restored_hearing"):
             entry = f'path.join(world, "{name}.h")'
             self.assertEqual(body.count(entry), 1)
             with self.subTest(omitted=name), self.assertRaises(AssertionError):

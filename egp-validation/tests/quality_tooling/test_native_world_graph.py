@@ -97,10 +97,12 @@ LATER = (
     ("runtime_tags", "runtime_tags",
      "type_registry lifecycle component_store component_snapshot fixed_step system_graph world_runtime checkpoint runtime_restore "
      "documents document_history behavior_sequence behavior_sequence_state restored_sequence cell_lifecycle level_transition "
-     "navigation_request standalone standalone_sequence sequence_capture behavior_player",
+     "navigation_request standalone standalone_sequence sequence_capture behavior_player "
+     "hearing hearing_feed standalone_hearing restored_hearing",
      "runtime_tag_start runtime_tag_restore runtime_tag_capture runtime_tag_retirement restored_participant "
      "restored_sequence navigation_request sequence_epoch sequence_sibling sequence_reservations "
-     "sequence_capture sequence_capture_refusal behavior_target sequence_sharing"),
+     "sequence_capture sequence_capture_refusal behavior_target sequence_sharing "
+     "hearing_feed hearing_feed_owner restored_hearing_combined"),
     ("authoring_edits", "authoring_edits", "documents document_history inspector prefab_edits prefab_inspector",
      "history_branch prefab_inspector"),
     ("references", "references",
@@ -208,6 +210,9 @@ EXTRA_HEADERS = {
         FIXTURES / "sequence_capture_refusal_cases.h", FIXTURES / "behavior_target_cases.h",
         FIXTURES / "sequence_sharing_cases.h",
         FIXTURES / "standalone_sequence_cases.h", FIXTURES / "behavior_sequence_cases.h",
+        FIXTURES / "hearing_feed_cases.h", FIXTURES / "hearing_feed_owner_cases.h",
+        FIXTURES / "restored_hearing_combined_cases.h", FIXTURES / "restored_hearing_cases.h",
+        FIXTURES / "restored_hearing_order_cases.h",
     ),
     "authoring_edits": (
         WORLD / "field_migration.h", WORLD / "scene_operations.h",
@@ -492,7 +497,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             local = re.findall(CPP_INCLUDE, code, re.M)
             expected_headers = [f"{name}_cases.h" for name in fixture_names]
             if path.stem in {"authoring_discard", "authoring_record", "editor_input",
-                             "mutations", "scene_roles", "session", "transition"}:
+                             "mutations", "runtime_tags", "scene_roles", "session", "transition"}:
                 self.assertEqual(local, expected_headers, "incorrect ordered driver headers")
             else:
                 self.assertCountEqual([name for name in local if name.endswith("_cases.h")], expected_headers)
@@ -539,6 +544,8 @@ class NativeWorldGraphTests(unittest.TestCase):
         if suffix == "runtime_tags":
             self.assertEqual(files, expected_files, "incorrect Runtime Tags source order")
         declared = [path.with_suffix(".h") for path in implementations]
+        if suffix == "runtime_tags":
+            declared.remove(WORLD / "standalone_hearing.h")
         behavior_metadata_targets = {"dedicated", "dedicated_lifecycle"}
         if suffix in behavior_metadata_targets:
             after_standalone = declared.index(WORLD / "standalone.h") + 1
@@ -584,6 +591,10 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.assertEqual(includes, ["engine"], "expected only the engine include root")
             self.assertEqual(len(re.findall(r"\badd_includedirs\s*\(", lua(graph(suffix)))), len(includes))
         if suffix == "runtime_tags":
+            hearing_start = declared_files.index(WORLD / "behavior_target.h") + 1
+            self.assertEqual(declared_files[hearing_start:hearing_start + 3],
+                             [WORLD / "hearing.h", WORLD / "hearing_feed.h", WORLD / "restored_hearing.h"],
+                             "incorrect Runtime Tags hearing header order")
             fixture_headers = [path for path in declared if path.is_relative_to(FIXTURES)]
             self.assertEqual([path for path in declared_files if path.is_relative_to(FIXTURES)], fixture_headers,
                              "incorrect Runtime Tags fixture header order")
@@ -615,7 +626,11 @@ class NativeWorldGraphTests(unittest.TestCase):
                       "references", "discard", "record", "scene_roles"}:
             self.assertEqual(headers, set(declared) | {unit.with_suffix(".h") for unit in inherited})
         for implementation in [*implementations, *inherited]:
-            self.assertIn(implementation.with_suffix(".h"), headers)
+            if implementation == WORLD / "standalone_hearing.cpp":
+                self.assertIn("standalone.h", re.findall(CPP_INCLUDE, cpp(implementation), re.M))
+                self.assertIn(WORLD / "standalone.h", headers)
+            else:
+                self.assertIn(implementation.with_suffix(".h"), headers)
         self.driver(driver_path, suites)
         if suffix in {"authoring_storage", "dedicated_lifecycle"}:
             self.assertRegex(cpp(driver_path), r"(?m)^int main\(\)\s*\{")
@@ -740,7 +755,11 @@ class NativeWorldGraphTests(unittest.TestCase):
         row = next(row for row in LATER if row[0] == "runtime_tags")
         body = self.targets("runtime_tags", ["egp-world-runtime-tags"])["egp-world-runtime-tags"]
         archive = tuple(WORLD / f"{unit}.cpp" for unit in BASE.split())
-        for first, second in (("restored_sequence", "navigation_request"), ("sequence_capture", "behavior_player")):
+        pairs = (
+            ("restored_sequence", "navigation_request"), ("sequence_capture", "behavior_player"),
+            ("hearing", "hearing_feed"), ("standalone_hearing", "restored_hearing"),
+        )
+        for first, second in pairs:
             providers = [f'path.join(world, "{name}.cpp"),' for name in (first, second)]
             for declaration in providers:
                 self.assertEqual(body.count(declaration), 1)
@@ -852,6 +871,11 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("runtime_tags", "sequence_sharing_cases.h"),
             ("runtime_tags", "standalone_sequence_cases.h"),
             ("runtime_tags", "behavior_sequence_cases.h"),
+            ("runtime_tags", "hearing_feed_cases.h"),
+            ("runtime_tags", "hearing_feed_owner_cases.h"),
+            ("runtime_tags", "restored_hearing_combined_cases.h"),
+            ("runtime_tags", "restored_hearing_cases.h"),
+            ("runtime_tags", "restored_hearing_order_cases.h"),
             ("references", "resume_publication_cases.h"),
             ("references", "edited_resume_cases.h"),
             ("references", "replacement_sibling_cases.h"),

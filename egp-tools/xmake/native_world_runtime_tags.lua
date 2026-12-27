@@ -36,6 +36,10 @@ target("egp-world-runtime-tags")
         path.join(world, "standalone_sequence.cpp"),
         path.join(world, "sequence_capture.cpp"),
         path.join(world, "behavior_player.cpp"),
+        path.join(world, "hearing.cpp"),
+        path.join(world, "hearing_feed.cpp"),
+        path.join(world, "standalone_hearing.cpp"),
+        path.join(world, "restored_hearing.cpp"),
         path.join(fixtures, "runtime_tags.cpp"))
     add_headerfiles(
         path.join(world, "type_registry.h"),
@@ -70,6 +74,9 @@ target("egp-world-runtime-tags")
         path.join(world, "scene_operations.h"),
         path.join(world, "sequence_capture.h"),
         path.join(world, "behavior_target.h"),
+        path.join(world, "hearing.h"),
+        path.join(world, "hearing_feed.h"),
+        path.join(world, "restored_hearing.h"),
         path.join(fixtures, "runtime_tag_start_cases.h"),
         path.join(fixtures, "runtime_tag_restore_cases.h"),
         path.join(fixtures, "runtime_tag_capture_cases.h"),
@@ -88,7 +95,12 @@ target("egp-world-runtime-tags")
         path.join(fixtures, "behavior_target_cases.h"),
         path.join(fixtures, "sequence_sharing_cases.h"),
         path.join(fixtures, "standalone_sequence_cases.h"),
-        path.join(fixtures, "behavior_sequence_cases.h"))
+        path.join(fixtures, "behavior_sequence_cases.h"),
+        path.join(fixtures, "hearing_feed_cases.h"),
+        path.join(fixtures, "hearing_feed_owner_cases.h"),
+        path.join(fixtures, "restored_hearing_combined_cases.h"),
+        path.join(fixtures, "restored_hearing_cases.h"),
+        path.join(fixtures, "restored_hearing_order_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

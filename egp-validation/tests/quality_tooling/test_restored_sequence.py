@@ -215,9 +215,75 @@ class RestoredSequenceTests(unittest.TestCase):
             ("result.snapshot = std::move(*checkpoint);", ""),
         )
 
+    def test_optional_facade_transfers_abstract_child_without_default_hearing_dependencies(self):
+        def check_isolation(source):
+            self.assertNotRegex(source, r'#include[<"][^">]*hearing[^">]*[">]')
+            for concrete in ("HearingFeedOwner", "RestoredHearingStep", "Hearing::bind"):
+                self.assertNotIn(concrete, source)
+
+        def check_header(source):
+            check_isolation(source)
+            require_order(source, "#include <cstddef>", "#include <span>",
+                          "struct HearingListener;", "struct RestoredHearing;")
+            public, separator, private = body(source, "class RestoredSequence").partition("private:")
+            self.assertEqual(separator, "private:")
+            require_order(public, """
+                [[nodiscard]] static std::optional<RestoredSequence> attach(RestoredRuntime &runtime,
+                    const documents::CookedScene &product, const std::vector<SequenceContinuation> &rows);
+                [[nodiscard]] static std::optional<RestoredHearing> attach_with_hearing(RestoredRuntime &runtime,
+                    const documents::CookedScene &product, const std::vector<SequenceContinuation> &rows,
+                    std::span<const HearingListener> listeners, std::size_t shared_budget);
+            """)
+            self.assertNotIn("attach_impl(", public)
+            require_order(private, """
+                [[nodiscard]] static std::optional<RestoredSequence> attach_impl(RestoredRuntime &runtime,
+                    const documents::CookedScene &product, const std::vector<SequenceContinuation> &rows,
+                    std::unique_ptr<BehaviorBatch> child);
+            """)
+
+        def check_default(source):
+            check_isolation(source)
+            self.assertEqual(body(source, "RestoredSequence::attach("),
+                             compact("return attach_impl(runtime, product, rows, nullptr);"))
+            require_order(source, """
+                std::optional<RestoredSequence> RestoredSequence::attach_impl(RestoredRuntime &runtime,
+                    const documents::CookedScene &product, const std::vector<SequenceContinuation> &rows,
+                    std::unique_ptr<BehaviorBatch> child)
+            """)
+
+        def check_opt_in(source):
+            require_order(body(source, "RestoredSequence::attach_with_hearing("),
+                          "auto feed = owner->feed();",
+                          "auto step = std::make_unique<RestoredHearingStep>(world, clock, std::move(*owner));",
+                          "auto sequences = attach_impl(runtime, product, rows, std::move(step));",
+                          "if (sequences) { return RestoredHearing{ std::move(*sequences), std::move(feed) }; }")
+
+        self.assert_controls(
+            "restored_sequence.h", check_header,
+            ('#include "runtime_restore.h"', '#include "runtime_restore.h"\n#include "restored_hearing.h"'),
+            ("struct HearingListener;", ""),
+            ("std::span<const HearingListener> listeners", "std::span<HearingListener> listeners"),
+            ("private:", "public:"),
+            ("std::unique_ptr<BehaviorBatch> child", "BehaviorBatch *child"),
+        )
+        self.assert_controls(
+            OWNER, check_default,
+            ('#include "restored_sequence.h"', '#include "restored_sequence.h"\n#include "hearing_feed.h"'),
+            ("return attach_impl(runtime, product, rows, nullptr);",
+             "return attach_impl(runtime, product, rows, HearingFeedOwner{});"),
+            ("return attach_impl(runtime, product, rows, nullptr);", "return std::nullopt;"),
+            ("std::unique_ptr<BehaviorBatch> child", "std::shared_ptr<BehaviorBatch> child"),
+        )
+        self.assert_controls(
+            "restored_hearing.cpp", check_opt_in,
+            ("attach_impl(runtime, product, rows, std::move(step))", "attach(runtime, product, rows)"),
+            ("attach_impl(runtime, product, rows, std::move(step))", "attach_impl(runtime, product, rows, nullptr)"),
+            ("if (sequences) {", "if (true) {"),
+        )
+
     def test_private_attach_transfers_all_or_closes_fresh_runtime(self):
         def check(source):
-            self.assertEqual(body(source, "RestoredSequence::attach("), compact("""
+            self.assertEqual(body(source, "RestoredSequence::attach_impl("), compact("""
                 if (!runtime.running() || runtime.behavior || runtime.dispatch != RestoredRuntime::DispatchState::Ready) {
                     return std::nullopt;
                 }
@@ -227,6 +293,7 @@ class RestoredSequenceTests(unittest.TestCase):
                 {
                     auto batch = std::make_unique<Batch>();
                     if (batch->restore(*runtime.world(), runtime.clock(), product, rows)) {
+                        batch->hearing = std::move(child);
                         RestoredSequence observer(batch->owners);
                         if (runtime.attach_behavior(std::move(batch))) {
                             return observer;
@@ -236,6 +303,7 @@ class RestoredSequenceTests(unittest.TestCase):
                 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
                 catch (...) {}
                 #endif
+                child.reset();
                 runtime.fail();
                 return std::nullopt;
             """))
@@ -246,6 +314,13 @@ class RestoredSequenceTests(unittest.TestCase):
                              ("return std::nullopt;\n\t}\n#if", "runtime.fail(); return std::nullopt;\n\t}\n#if"),
                              ("batch->restore(*runtime.world(), runtime.clock(), product, rows)", "true"),
                              ("if (runtime.attach_behavior(std::move(batch))) {", "if (true) {"),
+                             ("batch->hearing = std::move(child);", ""),
+                             ("if (batch->restore(*runtime.world(), runtime.clock(), product, rows)) {\n\t\t\t"
+                              "batch->hearing = std::move(child);",
+                              "batch->hearing = std::move(child);\n\t\t"
+                              "if (batch->restore(*runtime.world(), runtime.clock(), product, rows)) {"),
+                             ("child.reset();", ""),
+                             ("child.reset();\n\truntime.fail();", "runtime.fail();\n\tchild.reset();"),
                              ("runtime.fail();", ""),
                              ("catch (...) {", "catch (...) { return std::nullopt;"))
 
@@ -278,7 +353,10 @@ class RestoredSequenceTests(unittest.TestCase):
                     if (entry.second->status() == SequenceStatus::Running) { (void)entry.second->cancel(); }
                 }
             """))
-            self.assertEqual(body(source, "bool tick() override"), compact("""
+            batch = body(source, "struct RestoredSequence::Batch")
+            self.assertEqual(batch.count("std::unique_ptr<BehaviorBatch>hearing;"), 1)
+            self.assertEqual(body(batch, "bool tick() override"), compact("""
+                if (hearing && !hearing->tick()) { return false; }
                 for (auto &entry : owners->players) {
                     auto &player = *entry.second;
                     if (player.status() == SequenceStatus::Succeeded || player.status() == SequenceStatus::Cancelled) {
@@ -290,6 +368,14 @@ class RestoredSequenceTests(unittest.TestCase):
             """))
 
         self.assert_controls(OWNER, check_owner,
+                             ("std::unique_ptr<BehaviorBatch> hearing;", "std::shared_ptr<BehaviorBatch> hearing;"),
+                             ("if (hearing && !hearing->tick()) {\n\t\t\treturn false;\n\t\t}", ""),
+                             ("if (hearing && !hearing->tick()) {\n\t\t\treturn false;",
+                              "if (hearing && !hearing->tick()) {\n\t\t\treturn true;"),
+                             ("if (hearing && !hearing->tick()) {\n\t\t\treturn false;\n\t\t}\n"
+                              "\t\tfor (auto &entry : owners->players) {",
+                              "for (auto &entry : owners->players) {\n\t\t\t"
+                              "if (hearing && !hearing->tick()) { return false; }"),
                              ("(void)entry.second->cancel();", ""),
                              ("entry.second->status() == SequenceStatus::Running", "true"),
                              (" || player.status() == SequenceStatus::Cancelled", ""),

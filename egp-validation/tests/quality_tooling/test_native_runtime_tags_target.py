@@ -4,6 +4,8 @@ from pathlib import Path
 import re
 import unittest
 
+from test_forward_shadow_writes import body, compact
+
 
 ROOT = Path(__file__).resolve().parents[3]
 ENGINE = Path("egp-engine")
@@ -12,12 +14,14 @@ FIXTURES = Path("egp-validation/tests/native_world")
 GRAPH = Path("egp-tools/xmake/native_world_runtime_tags.lua")
 BASE_GRAPH = GRAPH.with_name("native_world.lua")
 DRIVER = FIXTURES / "runtime_tags.cpp"
-SUITES = (
+PRIOR_SUITES = (
     "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
     "restored_participant",
     "restored_sequence", "navigation_request", "sequence_epoch", "sequence_sibling", "sequence_reservations",
     "sequence_capture", "sequence_capture_refusal", "behavior_target", "sequence_sharing",
 )
+HEARING_SUITES = ("hearing_feed", "hearing_feed_owner", "restored_hearing_combined")
+SUITES = PRIOR_SUITES + HEARING_SUITES
 RUNTIME_UNITS = (
     "type_registry", "lifecycle", "component_store", "component_snapshot", "fixed_step",
     "system_graph", "tag_snapshot", "sparse_tags", "world_runtime",
@@ -28,22 +32,34 @@ CONTINUATION_UNITS = (
     "cell_lifecycle", "level_transition", "navigation_request", "standalone", "standalone_sequence",
 )
 CAPTURE_UNITS = ("sequence_capture", "behavior_player")
+HEARING_UNITS = ("hearing", "hearing_feed", "standalone_hearing", "restored_hearing")
 DIRECT = tuple(WORLD / f"{unit}.cpp" for unit in (
-    *RUNTIME_UNITS, *RESTORE_UNITS, *CONTINUATION_UNITS, *CAPTURE_UNITS,
+    *RUNTIME_UNITS, *RESTORE_UNITS, *CONTINUATION_UNITS, *CAPTURE_UNITS, *HEARING_UNITS,
 )) + (DRIVER,)
 ARCHIVE = (WORLD / "world.cpp", WORLD / "scheduler.cpp")
 FIXTURE_HEADERS = tuple(FIXTURES / f"{suite}_cases.h" for suite in SUITES)
 DEBT_HEADER = FIXTURES / "participant_debt_cases.h"
+HEARING_HELPERS = tuple(FIXTURES / f"{stem}_cases.h" for stem in ("restored_hearing", "restored_hearing_order"))
+COMBINED_HEADER = FIXTURES / "restored_hearing_combined_cases.h"
+COMBINED_CALLS = (
+    "const bool forked = attempt(::run_restored_hearing_cases);",
+    "const bool retry = isolated(cases::retry_and_isolation);",
+    "const bool cursor = with_registry(cases::invalid_cursor);",
+    "const bool graph = with_registry(cases::failed_dispatch);",
+    "const bool order = attempt(::run_restored_hearing_order_cases);",
+)
+COMBINED_RESULT = "return forked && retry && cursor && graph && order;"
+COMBINED_RETHROW = "if (failure) { std::rethrow_exception(failure); }"
 HEADERS = tuple(WORLD / f"{unit}.h" for unit in (
     *RUNTIME_UNITS, "physics_participant", *RESTORE_UNITS,
     "component_state", "runtime_tag_policy", "tick_schedule",
     *CONTINUATION_UNITS, "behavior_player", "cell_resume", "cooked_scene", "field_migration", "scene_operations",
-    "sequence_capture", "behavior_target",
+    "sequence_capture", "behavior_target", "hearing", "hearing_feed", "restored_hearing",
 )) + FIXTURE_HEADERS[:5] + (DEBT_HEADER,) + FIXTURE_HEADERS[5:10] + (
     FIXTURES / "sequence_resume_cases.h", FIXTURES / "cell_cases.h",
-) + FIXTURE_HEADERS[10:] + (
+) + FIXTURE_HEADERS[10:len(PRIOR_SUITES)] + (
     FIXTURES / "standalone_sequence_cases.h", FIXTURES / "behavior_sequence_cases.h",
-)
+) + FIXTURE_HEADERS[len(PRIOR_SUITES):] + HEARING_HELPERS
 ARCHIVE_HEADERS = tuple(path.with_suffix(".h") for path in ARCHIVE)
 ENTRY = r'path\.join\((?:world|root|fixtures),\s*"[^"\r\n]+"\)'
 INCLUDE = r'^\s*#\s*include\s*"([^"]+)"'
@@ -88,9 +104,9 @@ class RuntimeTagsTargetTests(unittest.TestCase):
         self.assertEqual(self.paths(archive, "add_files"), ARCHIVE)
         self.assertEqual(self.paths(target, "add_files"), DIRECT)
         self.assertEqual(self.paths(target, "add_headerfiles"), HEADERS)
-        self.assertEqual(len(DIRECT), 24)
-        self.assertEqual(len(set(DIRECT + ARCHIVE)), 26)
-        self.assertEqual(len(set(HEADERS)), 51)
+        self.assertEqual(len(DIRECT), 28)
+        self.assertEqual(len(set(DIRECT + ARCHIVE)), 30)
+        self.assertEqual(len(set(HEADERS)), 59)
 
         for setting in (
             'set_default(false)', 'set_languages("cxx23")', 'set_exceptions("cxx")',
@@ -151,7 +167,7 @@ class RuntimeTagsTargetTests(unittest.TestCase):
                 self.assertTrue(header.is_relative_to(WORLD) or header.is_relative_to(FIXTURES))
                 pending.append(header)
         reached = visited.difference(DIRECT + ARCHIVE)
-        self.assertEqual(len(reached), 53)
+        self.assertEqual(len(reached), 61)
         self.assertCountEqual(reached, HEADERS + ARCHIVE_HEADERS)
 
     def test_required_wrappers_and_ordered_markers(self):
@@ -165,6 +181,70 @@ class RuntimeTagsTargetTests(unittest.TestCase):
                     re.findall(r"(?m)^inline bool (run_[a-z_]+_cases)\(\)\s*\{", read(header)),
                     wrappers,
                 )
+
+    def assert_combined_hearing_wrapper(self, source):
+        self.assertEqual(tuple(re.findall(INCLUDE, source, re.M)), tuple(path.name for path in HEARING_HELPERS))
+        wrapper = body(compact(source), "inline bool run_restored_hearing_combined_cases()")
+        prefix = compact("""
+            namespace cases = egp::native_world_test::restored_hearing_cases;
+            namespace capture = egp::native_world_test::sequence_capture_cases;
+            std::exception_ptr failure;
+        """)
+        attempt = "const auto attempt = [&](auto run)"
+        isolated = "const auto isolated = [&](auto check)"
+        with_registry = "const auto with_registry = [&](auto check)"
+        self.assertEqual(body(wrapper, attempt), compact("""
+            try { return run(); }
+            catch (...) { if (!failure) { failure = std::current_exception(); } return false; }
+        """))
+        self.assertEqual(body(wrapper, isolated), compact("""
+            return attempt([&] {
+                egp::Standalone donor;
+                if (!capture::launch(donor, capture::Route::Normal)) { return false; }
+                const auto image = donor.capture_sequences();
+                donor.stop();
+                return image && check(*image);
+            });
+        """))
+        self.assertEqual(body(wrapper, with_registry), compact("""
+            return isolated([&](const egp::SequenceCapture &image) {
+                egp::TypeRegistry types;
+                return types.register_type(capture::marker) == egp::RegistrationResult::Added &&
+                       types.register_type(capture::unused) == egp::RegistrationResult::Added &&
+                       types.freeze() && check(types, image);
+            });
+        """))
+        helpers = "".join(compact(signature) + "{" + body(wrapper, signature) + "};"
+                          for signature in (attempt, isolated, with_registry))
+        suffix = compact("".join((*COMBINED_CALLS, COMBINED_RETHROW, COMBINED_RESULT)))
+        self.assertEqual(wrapper, prefix + helpers + suffix)
+
+    def test_combined_hearing_requires_all_five_independent_checks(self):
+        source = read(COMBINED_HEADER)
+        self.assert_combined_hearing_wrapper(source)
+        rethrow = "if (failure) {\n\t\tstd::rethrow_exception(failure);\n\t}"
+        mutations = []
+        for result, call in zip(("forked", "retry", "cursor", "graph", "order"), COMBINED_CALLS, strict=True):
+            mutations.extend((
+                (call, ""),
+                (call, f"{call} if (!{result}) {{ return false; }}"),
+                (COMBINED_RESULT, COMBINED_RESULT.replace(result, "true")),
+            ))
+        mutations.extend((
+            (COMBINED_CALLS[1], "const bool retry = forked && isolated(cases::retry_and_isolation);"),
+            (COMBINED_CALLS[4] + "\n\t" + rethrow, rethrow + "\n\t" + COMBINED_CALLS[4]),
+            (rethrow, ""),
+            ("return attempt([&] {", "return [&] {"),
+            ("return isolated([&](const egp::SequenceCapture &image) {", "return [&] {"),
+            ("return image && check(*image);", "return image && !failure && check(*image);"),
+            ("types.freeze() && check(types, image)", "types.freeze() && !failure && check(types, image)"),
+            ("failure = std::current_exception();", "std::rethrow_exception(std::current_exception());"),
+        ))
+        for before, after in mutations:
+            with self.subTest(original=before, replacement=after):
+                self.assertEqual(source.count(before), 1)
+                with self.assertRaises(AssertionError):
+                    self.assert_combined_hearing_wrapper(source.replace(before, after, 1))
 
     def assert_public_participant(self, neutral, restore, fixture):
         self.assertRegex(neutral, r"(?m)^class PhysicsParticipant\s*\{")

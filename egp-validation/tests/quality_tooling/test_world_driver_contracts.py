@@ -43,11 +43,12 @@ SUITES["authoring_storage"] = ("storage_workload", "document_migration")
 SUITES["tags"] = ("tag_snapshot", "tag_lifetime", "tag_checkpoint", "tag_delta")
 SUITES["prefab"] = ("prefab_edit", "prefab_definition")
 SUITES["runtime"] = ("runtime", "history", "component_snapshot", "presentation", "live_participant")
+RUNTIME_TAGS_HEARING_SUITES = ("hearing_feed", "hearing_feed_owner", "restored_hearing_combined")
 SUITES["runtime_tags"] = (
     "runtime_tag_start", "runtime_tag_restore", "runtime_tag_capture", "runtime_tag_retirement",
     "restored_participant", "restored_sequence", "navigation_request", "sequence_epoch",
     "sequence_sibling", "sequence_reservations", "sequence_capture", "sequence_capture_refusal", "behavior_target",
-    "sequence_sharing",
+    "sequence_sharing", *RUNTIME_TAGS_HEARING_SUITES,
 )
 SUITES["authoring_edits"] = ("history_branch", "prefab_inspector")
 SUITES["authoring_discard"] = (
@@ -540,7 +541,7 @@ class WorldDriverContractTests(unittest.TestCase):
 
     def test_runtime_participant_suites_keep_their_positions_and_are_required(self):
         for driver, previous, participant, count in (
-            ("runtime_tags", "runtime_tag_retirement", "restored_participant", 14),
+            ("runtime_tags", "runtime_tag_retirement", "restored_participant", 17),
             ("runtime", "presentation", "live_participant", 5),
         ):
             with self.subTest(driver=driver):
@@ -629,6 +630,20 @@ class WorldDriverContractTests(unittest.TestCase):
                     self.assertNotEqual(changed, code)
                     with self.assertRaisesRegex(AssertionError, message):
                         self.assert_aggregate(driver, changed)
+
+    def test_runtime_tags_hearing_dispatch_binds_real_wrappers(self):
+        code = graph.source(graph.FIXTURES / "runtime_tags.cpp")
+        self.assert_aggregate("runtime_tags", code)
+        for suite in RUNTIME_TAGS_HEARING_SUITES:
+            with self.subTest(suite=suite):
+                fixture = graph.cpp(graph.FIXTURES / f"{suite}_cases.h")
+                declaration = rf"(?m)^inline bool run_{suite}_cases\(\)\s*\{{"
+                self.assertEqual(len(re.findall(declaration, fixture)), 1)
+                call = f'run_suite("{suite}", ::run_{suite}_cases)'
+                self.assertEqual(code.count(call), 1)
+                redirected = call.replace(f"::run_{suite}_cases", "::run_sequence_sharing_cases")
+                with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                    self.assert_aggregate("runtime_tags", code.replace(call, redirected, 1))
 
     def test_runtime_tags_capture_tail_wrappers_preserve_required_results(self):
         for suite, expected, mutations in (
@@ -1948,6 +1963,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("tags", '{ "tag_delta", ::run_tag_delta_cases },'),
             ("runtime_tags", 'const bool runtime_tag_retirement_passed = run_suite("runtime_tag_retirement", ::run_runtime_tag_retirement_cases);'),
             ("runtime_tags", 'const bool sequence_sharing_passed = run_suite("sequence_sharing", ::run_sequence_sharing_cases);'),
+            *(("runtime_tags", f'const bool {suite}_passed = run_suite("{suite}", ::run_{suite}_cases);')
+              for suite in RUNTIME_TAGS_HEARING_SUITES),
             ("authoring_edits", 'const bool prefab_inspector_passed = run_suite("prefab_inspector", ::run_prefab_inspector_cases);'),
             ("authoring_record", 'const bool authoring_record_passed = run_suite("authoring_record", ::run_authoring_record_cases);'),
             ("authoring_record", 'const bool authoring_json_writer_passed = run_suite("authoring_json_writer", ::run_authoring_json_writer_cases);'),
