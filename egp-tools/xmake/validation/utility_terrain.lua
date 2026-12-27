@@ -17,7 +17,10 @@ target("egp-test-utility-terrain")
     add_includedirs(engine)
     add_files(path.join(world, "lifecycle.cpp"), path.join(fixtures, "utility_terrain.cpp"))
     add_headerfiles(path.join(world, "lifecycle.h"), path.join(world, "utility_selection.h"),
-                    path.join(fixtures, "utility_terrain_cases.h"))
+                    path.join(world, "terrain_sampler.h"), path.join(world, "terrain_service.h"),
+                    path.join(fixtures, "utility_terrain_cases.h"),
+                    path.join(fixtures, "terrain_service_selection_cases.h"),
+                    path.join(fixtures, "terrain_service_refusal_cases.h"))
     if is_plat("windows") then
         set_runtimes("MT")
         add_cxxflags("/Zc:preprocessor", "/permissive-", "/utf-8", {tools = "cl"})
