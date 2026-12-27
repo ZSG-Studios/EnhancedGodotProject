@@ -126,6 +126,76 @@ inline bool check_success_order() {
 	return true;
 }
 
+inline bool check_running_destruction() {
+	// Keep callback state alive beyond the owner, including the worker join witness.
+	Services services;
+	const Trace startup{ "+world", "+baseline", "+scheduler" };
+	const Trace shutdown{ "+world", "+baseline", "+scheduler", "-scheduler", "-baseline", "-world" };
+	services.trace.reserve(shutdown.size());
+	{
+		auto registrations = services.registrations();
+		Lifecycle lifecycle({ std::move(registrations[0]), std::move(registrations[1]), std::move(registrations[2]) });
+		if (!check(lifecycle.start() && lifecycle.state() == State::Running && services.trace == startup &&
+							services.world && services.snapshot && services.scheduler &&
+							services.scheduler->started() == 1 && services.scheduler->joined() == 0,
+					"all providers and one unjoined worker remain live until scope exit")) {
+			return false;
+		}
+	}
+	return check(services.trace == shutdown && services.released(),
+			"destruction alone joins the worker and releases each service once in reverse order");
+}
+
+inline bool check_dependent_shutdown(bool fail) {
+	struct ShutdownFailure {};
+	Services services;
+	const Snapshot rows{ { 1, 0, {} }, { 2, 1, {} } };
+	const Trace startup{ "+world", "+scheduler", "+baseline" };
+	const Trace shutdown{ "+world", "+scheduler", "+baseline", "-baseline", "-scheduler", "-world" };
+	services.trace.reserve(shutdown.size());
+	const State terminal = fail ? State::Failed : State::Stopped;
+	unsigned calls = 0;
+	bool before_join = false;
+	bool threw = false;
+	const auto live = [&] {
+		return services.world && services.snapshot == rows && services.world->snapshot() == rows &&
+				services.scheduler && services.scheduler->started() == 1 && services.scheduler->joined() == 0;
+	};
+	const auto released = [&] {
+		return calls == 1 && before_join && threw == fail && services.trace == shutdown && services.released();
+	};
+	{
+		auto registrations = services.registrations();
+		registrations[2].dependencies.push_back("scheduler");
+		auto &baseline = registrations[2].shutdown;
+		baseline = [&, cleanup = std::move(baseline)] {
+			++calls;
+			before_join = live();
+			cleanup();
+			if (fail) {
+				threw = true;
+				throw ShutdownFailure{};
+			}
+		};
+		Lifecycle lifecycle({ std::move(registrations[0]), std::move(registrations[1]), std::move(registrations[2]) });
+		if (!check(lifecycle.start() && lifecycle.state() == State::Running && services.trace == startup && live(),
+					"baseline observes the committed child before shutdown")) {
+			return false;
+		}
+		lifecycle.stop();
+		if (!check(lifecycle.state() == terminal && released(),
+					"dependent shutdown reports its outcome and still joins before World release")) {
+			return false;
+		}
+		lifecycle.stop();
+		if (!check(!lifecycle.start() && lifecycle.state() == terminal && released(),
+					"stop and retry preserve the dependent shutdown outcome")) {
+			return false;
+		}
+	}
+	return check(released(), "destruction preserves the completed unwind");
+}
+
 inline bool check_rollback() {
 	Services services;
 	auto registrations = services.registrations(true);
@@ -145,7 +215,8 @@ inline bool check_rollback() {
 			return false;
 		}
 	}
-	return check(services.trace == expected && services.released(), "destruction after rollback invokes no callbacks");
+	return check(services.trace == expected && services.released(), "destruction after rollback invokes no callbacks") &&
+			check_dependent_shutdown(false) && check_dependent_shutdown(true);
 }
 
 inline bool check_invalid_graph() {
@@ -162,5 +233,6 @@ inline bool check_invalid_graph() {
 
 inline bool run_lifecycle_cases() {
 	namespace cases = egp::native_world_test::lifecycle_cases;
-	return cases::check_success_order() && cases::check_rollback() && cases::check_invalid_graph();
+	return cases::check_success_order() && cases::check_rollback() && cases::check_invalid_graph() &&
+			cases::check_running_destruction();
 }

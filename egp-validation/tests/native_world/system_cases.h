@@ -48,6 +48,18 @@ inline bool check_rejections(const TypeRegistry &registry) {
 		{ { Phase::Prepare, 1, probe }, {}, {}, { 2 } },
 		{ { Phase::Prepare, 2, probe }, {}, {}, { 1 } },
 	});
+	// A single edge against the phase barrier is invalid even without a reciprocal edge.
+	const SystemGraph backward(registry, {
+		{ { Phase::Publish, 2, probe }, {}, {}, {} },
+		{ { Phase::Prepare, 1, probe }, {}, {}, { 2 } },
+		prefix,
+	});
+	const SystemGraph forward(registry, {
+		{ { Phase::Publish, 2, probe }, {}, {}, { 1 } },
+		{ { Phase::Prepare, 1, probe }, {}, {}, {} },
+		prefix,
+	});
+	const auto &stages = forward.stages();
 	const SystemGraph same_stage_conflict(registry, { reader, prefix, writer });
 	const SystemGraph later_stage_conflict(registry, {
 		reader, independent, prefix,
@@ -59,9 +71,16 @@ inline bool check_rejections(const TypeRegistry &registry) {
 	});
 
 	return rejects(cycle, GraphStatus::Cycle, "cycle rejects the graph before dispatch, including the valid earlier phase") &&
+			rejects(backward, GraphStatus::InvalidDependency, "Prepare cannot depend on Publish") &&
 			rejects(same_stage_conflict, GraphStatus::Conflict, "unordered writer and reader in one stage are rejected") &&
 			rejects(later_stage_conflict, GraphStatus::Conflict, "an unrelated dependency does not order a reader and writer in different stages") &&
-			rejects(write_conflict, GraphStatus::Conflict, "unordered writers of the same type are rejected");
+			rejects(write_conflict, GraphStatus::Conflict, "unordered writers of the same type are rejected") &&
+			check(forward.status() == GraphStatus::Ready && stages.size() == 3 &&
+							stages[0].size() == 1 && stages[0][0].producer == 90 &&
+							stages[1].size() == 1 && stages[1][0].producer == 1 &&
+							stages[2].size() == 1 && stages[2][0].producer == 2 &&
+							forward.run(world, scheduler) && calls.load() == 3,
+					"Publish after Prepare runs in phase order despite reversed registration");
 }
 
 inline bool check_ordered(const TypeRegistry &registry, World &world, std::size_t workers, bool reverse_registration) {
