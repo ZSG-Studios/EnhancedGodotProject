@@ -544,6 +544,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("root", "egp-validation/tests/native_world/proposal_lifetime_cases.h"),
         ("root", "egp-validation/tests/native_world/cell_move_successor_cases.h"),
         ("root", "egp-validation/tests/native_world/successor_proposal_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_pose_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_pose_refusal_cases.h"),
     )
     DISCARD_HEADERS = (
         ("world", "documents.h"),
@@ -636,7 +638,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                   if source != "transition.cpp") + ("cell_move",),
             ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer",
              "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
-             "proposal_lifetime", "cell_move_successor", "successor_proposal"),
+             "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal"),
             (),
         ),
         "editor_input": (
@@ -1879,6 +1881,12 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("transition",
              '{ "successor_proposal", ::run_successor_proposal_cases },',
              " && passed"),
+            ("transition",
+             '{ "cell_pose", ::run_cell_pose_cases },',
+             " && passed"),
+            ("transition",
+             '{ "cell_pose_refusal", ::run_cell_pose_refusal_cases },',
+             " && passed"),
         ):
             driver = self.read(self.driver(target))
             self.assertEqual(driver.count(entry), 1)
@@ -1892,6 +1900,26 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ):
                 with self.subTest(target=target, defect=defect), self.assertRaises(AssertionError):
                     self.assert_markers(target, changed)
+
+    def test_transition_pose_wrappers_propagate_fixture_results(self):
+        pose = self.read(f"{self.FIXTURES}cell_pose_cases.h")
+        self.assertRegex(
+            pose,
+            r"(?m)^inline bool run_cell_pose_cases\(\) \{\s*"
+            r"return egp::native_world_test::cell_pose_cases::run\(\);\s*\}$",
+        )
+        refusal = self.read(f"{self.FIXTURES}cell_pose_refusal_cases.h")
+        wrapper = re.search(r"(?ms)^inline bool run_cell_pose_refusal_cases\(\) \{(.*?)^\}", refusal)
+        self.assertIsNotNone(wrapper)
+        result_checks = (
+            "const bool hierarchy = cases::hierarchy(types, *clock); "
+            "const bool payload = cases::root_payload(types, *clock); "
+            "const bool pending = cases::pending_work(types, *clock); "
+            "const bool barrier = cases::open_tick(types, *clock); "
+            "return hierarchy && payload && pending && barrier;"
+        )
+        result = " ".join(wrapper[1].split())
+        self.assertTrue(result.endswith(result_checks))
 
     def test_editor_cook_rejects_missing_providers_or_fixture(self):
         body = self.graph_target("editor_input")
@@ -1980,6 +2008,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("transition", ("cell_move_owner", "cell_save_proposal")),
             ("transition", ("proposal_lifetime", "cell_move_successor")),
             ("transition", ("cell_move_successor", "successor_proposal")),
+            ("transition", ("successor_proposal", "cell_pose")),
+            ("transition", ("cell_pose", "cell_pose_refusal")),
             ("references", ("resume_publication", "edited_resume")),
             ("references", ("replacement_sibling", "persistent_transfer")),
             ("references", ("player_travel", "transition_owner")),

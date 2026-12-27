@@ -16,6 +16,8 @@ class ResumeValueTests(unittest.TestCase):
             compact((WORLD / name).read_text(encoding="utf-8"))
             for name in ("cell_resume.h", "level_transition.h", "level_transition.cpp", "authoring_publication.cpp")
         )
+        cls.lifecycle_header = compact((WORLD / "cell_lifecycle.h").read_text(encoding="utf-8"))
+        cls.lifecycle = compact((WORLD / "cell_lifecycle.cpp").read_text(encoding="utf-8"))
 
     def challenge(self, source, verify, *changes):
         verify(source)
@@ -31,7 +33,8 @@ class ResumeValueTests(unittest.TestCase):
         def check(value):
             private, public = body(value, "class LevelResume final").split("public:", 1)
             require_order(private, "friend class LevelTransition;",
-                          "struct Unload { Snapshot rows; Members members; };",
+                          "struct Unload { Snapshot rows; Members members; "
+                          "std::shared_ptr<const Snapshot> resume_rows; };",
                           "using Groups = std::map<Cell, std::variant<NeverActivated, Resident, Unload>>;",
                           "const documents::Checkpoint document; const WorldCheckpoint world; const Groups groups;",
                           "document(source), world(saved), groups(states) {}")
@@ -42,11 +45,12 @@ class ResumeValueTests(unittest.TestCase):
 
         self.challenge(self.value, check,
                        ("const WorldCheckpoint world;", "const WorldCheckpoint &world;"),
+                       ("std::shared_ptr<const Snapshot> resume_rows;", "const Snapshot *resume_rows;"),
                        ("groups(states)", "groups()"),
                        ("public:", "public: LevelResume(const WorldCheckpoint &);"),
                        ("return world.tick;", "return 0;"))
 
-    def test_unload_requires_exact_live_draft_rows_before_removal(self):
+    def test_unload_separates_authored_rows_from_opt_in_root_pose(self):
         def check(stage):
             require_order(stage, "const auto authored = pinned.activation_snapshot();",
                           "if (!authored || cell == Cell{}) { return std::nullopt; }",
@@ -55,35 +59,59 @@ class ResumeValueTests(unittest.TestCase):
                           "if (member->cell == cell && !expected.emplace(row.id, row).second)",
                           "if (member->cell == cell) { result.members.emplace(row.id, *member); }",
                           "if (expected.empty()) { return std::nullopt; }",
-                          "for (const auto &row : before.records)",
-                          "if (result.members.count(row.id) || result.members.count(row.parent))",
-                          "if (row != it->second || (row.parent && !result.members.count(row.parent)))"
-                          "{ return std::nullopt; } result.rows.push_back(row); expected.erase(it);",
+                          "Snapshot live;", "for (const auto &row : before.records)",
+                          "const auto it = expected.find(row.id);",
+                          "if (it == expected.end()) { "
+                          "if (result.members.count(row.id) || result.members.count(row.parent)) "
+                          "{ return std::nullopt; } continue; }",
+                          "const auto &original = it->second;",
+                          "if (row.parent != original.parent || (row.parent && !result.members.count(row.parent))) "
+                          "{ return std::nullopt; }",
+                          "if (row != original && (!preserve_pose || row.parent || "
+                          "result.members.at(row.id).placed_root != row.id)) { return std::nullopt; }",
+                          "result.rows.push_back(original); if (preserve_pose) { live.push_back(row); } expected.erase(it);",
                           "if (!expected.empty()) { return std::nullopt; }",
                           "for (StableId id : before.retired_ids) { if (result.members.count(id)) { return std::nullopt; } }",
                           "for (const auto &column : before.components)",
                           "if (result.members.count(row.owner)) { return std::nullopt; }",
                           "if (before.tags)", "for (StableId id : column.members)",
-                          "if (result.members.count(id)) { return std::nullopt; }", "return result;")
+                          "if (result.members.count(id)) { return std::nullopt; }",
+                          "if (preserve_pose) { result.resume_rows = std::make_shared<const Snapshot>(std::move(live)); }",
+                          "return result;")
 
         self.challenge(body(self.value, "static std::optional<Unload> stage_unload("), check,
                        ("member->owner != pinned.scene().instance", "false"),
-                       ("row != it->second", "row.id != it->second.id"),
+                       ("row != original", "row.id != original.id"),
+                       ("row.parent != original.parent ||", ""),
+                       ("result.members.count(row.id) || result.members.count(row.parent)", "true"),
+                       ("continue;", "return std::nullopt;"),
+                       ("!preserve_pose || row.parent ||", "row.parent ||"),
+                       ("|| row.parent ||", "||"),
+                       ("result.members.at(row.id).placed_root != row.id", "false"),
+                       ("result.rows.push_back(original)", "result.rows.push_back(row)"),
+                       ("live.push_back(row)", "live.push_back(original)"),
+                       ("std::make_shared<const Snapshot>(std::move(live))", "std::make_shared<const Snapshot>(result.rows)"),
                        ("!result.members.count(row.parent)", "false"),
                        ("if (!expected.empty())", "if (false)"),
                        ("before.retired_ids", "std::vector<StableId>{}"),
                        ("result.members.count(row.owner)", "false"),
+                       ("result.members.count(row.owner)", "true"),
                        ("if (before.tags)", "if (false)"))
 
     def test_capture_precedes_removal_and_never_uses_pending(self):
         def check(source):
-            remove = body(source, "bool LevelTransition::deactivate_for_resume(")
+            for name, allowed in (("deactivate_for_resume", "false"), ("deactivate_for_resume_with_pose", "true")):
+                self.assertEqual(body(source, f"bool LevelTransition::{name}("),
+                                 compact(f"return unload_for_resume(cell, {allowed});"))
+            remove = body(source, "bool LevelTransition::unload_for_resume(")
             require_order(remove, "if (pending || !active || !active->cells->active(cell)) { return false; }",
                           "const auto before = capture(); if (!before || !resume_groups(*active, *before))"
-                          "{ return false; } auto proof = LevelResume::stage_unload(active->pinned, cell, *before);"
+                          "{ return false; } auto proof = LevelResume::stage_unload(active->pinned, cell, *before, preserve_pose);"
                           "if (!proof) { return false; }",
-                          "staged.insert_or_assign(cell, std::move(*proof));",
-                          "if (!controller.deactivate(cell)) { return false; } active->evidence.swap(staged);")
+                          "auto staged = active->evidence;",
+                          "const auto entry = staged.insert_or_assign(cell, std::move(*proof)).first;",
+                          "if (!controller.deactivate(cell)) { return false; } group.resume_rows = entry->second.resume_rows;",
+                          "active->evidence.swap(staged); group.resume_qualified = true; return true;")
             self.assertEqual(remove.count("deactivate("), 1)
             self.assertEqual(body(source, "LevelTransition::capture_resume()"), compact("""
                 if (pending) { return std::nullopt; }
@@ -100,6 +128,12 @@ class ResumeValueTests(unittest.TestCase):
             """))
 
         self.challenge(self.transition, check,
+                       ("unload_for_resume(cell, false)", "unload_for_resume(cell, true)"),
+                       ("unload_for_resume(cell, true)", "unload_for_resume(cell, false)"),
+                       ("*before, preserve_pose", "*before, true"),
+                       ("group.resume_rows = entry->second.resume_rows;", ""),
+                       ("if (!controller.deactivate(cell)) { return false; } group.resume_rows = entry->second.resume_rows;",
+                        "group.resume_rows = entry->second.resume_rows; if (!controller.deactivate(cell)) { return false; }"),
                        ("const auto before = capture();", "active->cells->deactivate(cell); const auto before = capture();"),
                        ("!resume_groups(*active, *before)", "false"),
                        ("if (pending) { return std::nullopt; }", ""),
@@ -115,6 +149,7 @@ class ResumeValueTests(unittest.TestCase):
                           "if (group.pending || group.records.empty() || (group.live && group.unloaded) ||"
                           "group.unloaded != group.resume_qualified) { return std::nullopt; }",
                           "if (group.unloaded && (proof == level.evidence.end() || proof->second.rows != group.records ||"
+                          "proof->second.resume_rows != group.resume_rows || "
                           "proof->second.members.size() != group.records.size())) { return std::nullopt; }",
                           "const auto member = level.pinned.member(row.id);",
                           "if (original == expected.end() || original->second != row || !member || member->cell != cell ||"
@@ -139,6 +174,7 @@ class ResumeValueTests(unittest.TestCase):
                        ("a.placed_root == b.placed_root", "true"),
                        ("a.order == b.order", "true"),
                        ("proof->second.rows != group.records", "false"),
+                       ("proof->second.resume_rows != group.resume_rows", "false"),
                        ("!same_member(*member, saved->second)", "false"),
                        ("member->cell != cell", "false"),
                        ("live->parent != row.parent", "false"),
@@ -163,6 +199,7 @@ class ResumeValueTests(unittest.TestCase):
                     group.live = std::holds_alternative<LevelResume::Resident>(state->second);
                     if (const auto *proof = std::get_if<LevelResume::Unload>(&state->second)) {
                         candidate->evidence.emplace(cell, *proof);
+                        group.resume_rows = proof->resume_rows;
                         group.unloaded = true;
                         group.resume_qualified = true;
                     }
@@ -181,9 +218,49 @@ class ResumeValueTests(unittest.TestCase):
                        ("saved.tick() != clock.completed()", "false"),
                        ("controller.groups.size() != saved.groups.size()", "false"),
                        ("std::get_if<LevelResume::Unload>", "std::get_if<LevelResume::Resident>"),
+                       ("group.resume_rows = proof->resume_rows;", ""),
                        ("*restored != saved.world", "false"),
                        ("pending = std::move(candidate)", "active = std::move(candidate)"),
                        ("pending_owner = nullptr;", ""))
+
+    def test_pose_is_consumed_only_by_successful_qualified_reload(self):
+        self.challenge(
+            self.lifecycle_header,
+            lambda source: require_order(body(source, "struct Group"), "Snapshot records;",
+                                         "std::shared_ptr<const Snapshot> resume_rows;", "Ticket pending = 0;"),
+            ("std::shared_ptr<const Snapshot> resume_rows;", "Snapshot *resume_rows;"),
+        )
+
+        def check(activate):
+            require_order(
+                activate,
+                "if (!group || !available(*group)) { return false; }",
+                "if (group->resume_rows && (!group->unloaded || !group->resume_qualified)) { return false; }",
+                "const auto &rows = group->resume_rows ? *group->resume_rows : group->records;",
+                "group->unloaded ? world.reload_cell(rows) : world.spawn_batch(group->records)",
+                "if (!published) { return false; }",
+                "group->unloaded = false; group->live = true; group->resume_qualified = false; "
+                "group->resume_rows.reset(); return true;",
+            )
+
+        self.challenge(body(self.lifecycle, "bool CellLifecycle::activate("), check,
+                       ("|| !group->resume_qualified", ""),
+                       ("world.reload_cell(rows)", "world.reload_cell(group->records)"),
+                       ("world.spawn_batch(group->records)", "world.spawn_batch(rows)"),
+                       ("group->resume_rows.reset();", ""),
+                       ("if (!published) { return false; }",
+                        "if (!published) { group->resume_rows.reset(); return false; }"))
+        def check_cancel(cancel):
+            self.assertNotIn("resume_rows", cancel)
+            self.assertEqual(cancel, compact("""
+                Group *group = request(ticket);
+                if (!group) { return false; }
+                group->pending = 0;
+                return true;
+            """))
+
+        self.challenge(body(self.lifecycle, "bool CellLifecycle::cancel("), check_cancel,
+                       ("group->pending = 0;", "group->pending = 0; group->resume_rows.reset();"))
 
     def test_only_current_ticket_can_cancel_or_publish(self):
         require_order(self.header, "Ticket prepare_resume(const LevelResume &saved);",

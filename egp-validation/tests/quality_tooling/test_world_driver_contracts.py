@@ -22,7 +22,7 @@ CASE_STEMS = {"export_entry": "scene_export_entry"}
 TRANSITION_SUITES = (
     "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery",
     "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
-    "proposal_lifetime", "cell_move_successor", "successor_proposal",
+    "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal",
 )
 SUITES["transition"] = TRANSITION_SUITES
 SESSION_SUITES = (
@@ -1609,12 +1609,48 @@ class WorldDriverContractTests(unittest.TestCase):
             with self.subTest(ignored=suite), self.assertRaisesRegex(AssertionError, "main control flow"):
                 self.assert_aggregate("transition", code.replace(outcome, ignored, 1))
 
-    def test_transition_lifetime_and_successor_require_their_own_fixture_results(self):
+    def test_transition_pose_refusal_wrapper_requires_each_independently_evaluated_result(self):
+        driver = graph.source(graph.FIXTURES / "transition.cpp")
+        entry = '{ "cell_pose_refusal", ::run_cell_pose_refusal_cases },'
+        self.assertEqual(driver.count(entry), 1)
+        with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+            self.assert_aggregate("transition", driver.replace(entry, '{ "cell_pose_refusal", ::run_cell_pose_cases },', 1))
+
+        fixture = graph.cpp(graph.FIXTURES / "cell_pose_refusal_cases.h")
+        wrapper = "run_cell_pose_refusal_cases"
+        expected = """
+            namespace cases = egp::native_world_test::cell_pose_refusal_cases;
+            egp::TypeRegistry types;
+            auto clock = egp::FixedStep::from_completed(10, 2, 7);
+            if (!clock || types.register_type(cases::base::marker) != egp::RegistrationResult::Added || !types.freeze()) {
+                return false;
+            }
+            const bool hierarchy = cases::hierarchy(types, *clock);
+            const bool payload = cases::root_payload(types, *clock);
+            const bool pending = cases::pending_work(types, *clock);
+            const bool barrier = cases::open_tick(types, *clock);
+            return hierarchy && payload && pending && barrier;
+        """
+        self.assert_body(fixture, wrapper, expected)
+        outcome = "return hierarchy && payload && pending && barrier;"
+        for old, new in (
+            ("barrier = cases::open_tick(types, *clock);", "barrier = pending && cases::open_tick(types, *clock);"),
+            ("barrier = cases::open_tick(types, *clock);", "barrier = true;"),
+            (outcome, outcome.replace("hierarchy && ", "", 1)),
+            *((outcome, outcome.replace(f" && {case}", "", 1)) for case in ("payload", "pending", "barrier")),
+        ):
+            with self.subTest(altered=old, replacement=new):
+                self.assertEqual(fixture.count(old), 1)
+                with self.assertRaisesRegex(AssertionError, f"{wrapper} control flow"):
+                    self.assert_body(fixture.replace(old, new, 1), wrapper, expected)
+
+    def test_transition_lifetime_successor_and_pose_require_their_own_fixture_results(self):
         code = graph.source(graph.FIXTURES / "transition.cpp")
         for suite, previous, case in (
             ("proposal_lifetime", "cell_save_proposal", "detached_proposal_lifetime"),
             ("cell_move_successor", "proposal_lifetime", "run"),
             ("successor_proposal", "cell_move_successor", "run"),
+            ("cell_pose", "successor_proposal", "run"),
         ):
             with self.subTest(suite=suite):
                 wrapper = f"run_{suite}_cases"
@@ -1653,6 +1689,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("transition", '{ "proposal_lifetime", ::run_proposal_lifetime_cases },'),
             ("transition", '{ "cell_move_successor", ::run_cell_move_successor_cases },'),
             ("transition", '{ "successor_proposal", ::run_successor_proposal_cases },'),
+            ("transition", '{ "cell_pose", ::run_cell_pose_cases },'),
+            ("transition", '{ "cell_pose_refusal", ::run_cell_pose_refusal_cases },'),
             ("references", 'const bool resume_publication_passed = run_suite("resume_publication", ::run_resume_publication_cases);'),
             ("references", 'const bool edited_resume_passed = run_suite("edited_resume", ::run_edited_resume_cases);'),
             ("references", 'const bool replacement_sibling_passed = run_suite("replacement_sibling", ::run_replacement_sibling_cases);'),

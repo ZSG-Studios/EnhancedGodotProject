@@ -10,7 +10,7 @@ import test_world_driver_contracts as contracts
 SUITES = (
     "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer",
     "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
-    "proposal_lifetime", "cell_move_successor", "successor_proposal",
+    "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal",
 )
 OWNER_ENTRY = '{ "cell_move_owner", ::run_cell_move_owner_cases },'
 RESUME_ENTRY = '{ "cell_resume", ::run_cell_resume_cases },'
@@ -60,7 +60,7 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ('#include "cell_save_proposal_cases.h"', ""),
         ))
 
-    def test_lifetime_successor_and_successor_proposal_are_the_last_three_entries(self):
+    def test_followup_results_are_independent_and_in_order(self):
         def entry(label, suite):
             return f'{{ "{label}", ::run_{suite}_cases }},'
 
@@ -68,6 +68,8 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ("cell_save_proposal", "proposal_lifetime"),
             ("proposal_lifetime", "cell_move_successor"),
             ("cell_move_successor", "successor_proposal"),
+            ("successor_proposal", "cell_pose"),
+            ("cell_pose", "cell_pose_refusal"),
         ):
             with self.subTest(suite=suite):
                 before, current = entry(previous, previous), entry(suite, suite)
@@ -107,6 +109,7 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ("proposal_lifetime", "detached_proposal_lifetime"),
             ("cell_move_successor", "run"),
             ("successor_proposal", "run"),
+            ("cell_pose", "run"),
         ):
             with self.subTest(suite=suite):
                 source = graph.cpp(graph.FIXTURES / f"{suite}_cases.h")
@@ -119,3 +122,32 @@ class TransitionOwnerDriverTests(unittest.TestCase):
                 self.reject_edits(source, check, (
                     (expected, f"{call} return true;"),
                 ))
+
+    def test_pose_refusal_wrapper_evaluates_and_requires_all_four_groups(self):
+        source = graph.cpp(graph.FIXTURES / "cell_pose_refusal_cases.h")
+
+        def check(code):
+            self.contract.assert_body(code, "run_cell_pose_refusal_cases", """
+                namespace cases = egp::native_world_test::cell_pose_refusal_cases;
+                egp::TypeRegistry types;
+                auto clock = egp::FixedStep::from_completed(10, 2, 7);
+                if (!clock || types.register_type(cases::base::marker) != egp::RegistrationResult::Added || !types.freeze()) {
+                    return false;
+                }
+                const bool hierarchy = cases::hierarchy(types, *clock);
+                const bool payload = cases::root_payload(types, *clock);
+                const bool pending = cases::pending_work(types, *clock);
+                const bool barrier = cases::open_tick(types, *clock);
+                return hierarchy && payload && pending && barrier;
+            """)
+
+        self.reject_edits(source, check, (
+            ("&& payload && pending && barrier;", "&& pending && barrier;"),
+            ("&& payload && pending && barrier;", "&& payload && barrier;"),
+            ("&& payload && pending && barrier;", "&& payload && pending;"),
+            ("return hierarchy &&", "return true &&"),
+            ("const bool barrier = cases::open_tick(types, *clock);",
+             "const bool barrier = pending && cases::open_tick(types, *clock);"),
+            ("const bool barrier = cases::open_tick(types, *clock);",
+             "const bool barrier = cases::pending_work(types, *clock);"),
+        ))

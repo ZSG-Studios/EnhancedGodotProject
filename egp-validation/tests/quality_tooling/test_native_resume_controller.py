@@ -15,6 +15,8 @@ class ResumeControllerSourceTests(unittest.TestCase):
         cls.lifecycle = compact((ENGINE / "cell_lifecycle.cpp").read_text(encoding="utf-8"))
         cls.header = compact((ENGINE / "cell_lifecycle.h").read_text(encoding="utf-8"))
         cls.transition = compact((ENGINE / "level_transition.cpp").read_text(encoding="utf-8"))
+        cls.resume = compact((ENGINE / "cell_resume.h").read_text(encoding="utf-8"))
+        cls.world = compact((ENGINE / "world.h").read_text(encoding="utf-8"))
         cls.move = compact((ENGINE / "cell_move.cpp").read_text(encoding="utf-8"))
 
     def check_mutants(self, source, verify, *mutants):
@@ -31,13 +33,16 @@ class ResumeControllerSourceTests(unittest.TestCase):
             self.assertEqual(body(source, "bool CellLifecycle::activate("), compact("""
                 Group *group = request(ticket);
                 if (!group || !available(*group)) { return false; }
+                if (group->resume_rows && (!group->unloaded || !group->resume_qualified)) { return false; }
+                const auto &rows = group->resume_rows ? *group->resume_rows : group->records;
                 const bool published = group->records.empty() ||
-                    (group->unloaded ? world.reload_cell(group->records) : world.spawn_batch(group->records));
+                    (group->unloaded ? world.reload_cell(rows) : world.spawn_batch(group->records));
                 if (!published) { return false; }
                 group->pending = 0;
                 group->unloaded = false;
                 group->live = true;
                 group->resume_qualified = false;
+                group->resume_rows.reset();
                 return true;
             """))
             self.assertEqual(body(source, "bool CellLifecycle::deactivate("), compact("""
@@ -50,7 +55,9 @@ class ResumeControllerSourceTests(unittest.TestCase):
                 return true;
             """))
             for entry in ("CellLifecycle::prepare(", "bool CellLifecycle::cancel("):
-                self.assertNotIn("resume_qualified", body(source, entry))
+                operation = body(source, entry)
+                self.assertNotIn("resume_qualified", operation)
+                self.assertNotIn("resume_rows", operation)
 
         self.check_mutants(
             self.lifecycle, verify,
@@ -61,6 +68,12 @@ class ResumeControllerSourceTests(unittest.TestCase):
              "group.resume_qualified = false; if (!group.records.empty() && !world.unload_cell(group.records)) { return false; }"),
             ("it->second.pending = next++;", "it->second.resume_qualified = false; it->second.pending = next++;"),
             ("group->pending = 0; return true;", "group->pending = 0; group->resume_qualified = false; return true;"),
+            ("group->resume_rows.reset();", ""),
+            ("world.reload_cell(rows)", "world.reload_cell(group->records)"),
+            ("if (!published) { return false; }", "group->resume_rows.reset(); if (!published) { return false; }"),
+            ("group->pending = 0; return true;", "group->pending = 0; group->resume_rows.reset(); return true;"),
+            ("if (group->resume_rows && (!group->unloaded || !group->resume_qualified)) { return false; }", ""),
+            ("if (!group || !available(*group)) { return false; }", "if (!group) { return false; }"),
         )
 
     def test_resume_checks_current_group_provenance_even_at_same_tick(self):
@@ -72,21 +85,40 @@ class ResumeControllerSourceTests(unittest.TestCase):
                           "group.unloaded != group.resume_qualified) { return std::nullopt; }",
                           "const auto proof = level.evidence.find(cell);",
                           "if (group.unloaded && (proof == level.evidence.end() || proof->second.rows != group.records || "
+                          "proof->second.resume_rows != group.resume_rows || "
                           "proof->second.members.size() != group.records.size())) { return std::nullopt; }")
-            qualify = body(source, "bool LevelTransition::deactivate_for_resume(")
-            require_order(qualify,
-                          "if (pending || !active || !active->cells->active(cell)) { return false; }",
-                          "auto proof = LevelResume::stage_unload(active->pinned, cell, *before);",
-                          "if (!proof) { return false; }",
-                          "if (!controller.deactivate(cell)) { return false; }",
-                          "active->evidence.swap(staged);", "group.resume_qualified = true;")
-            self.assertEqual(qualify.count("resume_qualified"), 1)
+            for entry, flag in (("deactivate_for_resume", "false"), ("deactivate_for_resume_with_pose", "true")):
+                self.assertEqual(body(source, f"bool LevelTransition::{entry}("),
+                                 compact(f"return unload_for_resume(cell, {flag});"))
+            qualify = body(source, "bool LevelTransition::unload_for_resume(")
+            self.assertEqual(qualify, compact("""
+                          if (pending || !active || !active->cells->active(cell)) { return false; }
+                          const auto before = capture();
+                          if (!before || !resume_groups(*active, *before)) { return false; }
+                          auto proof = LevelResume::stage_unload(active->pinned, cell, *before, preserve_pose);
+                          if (!proof) { return false; }
+                          auto staged = active->evidence;
+                          const auto entry = staged.insert_or_assign(cell, std::move(*proof)).first;
+                          auto &controller = *active->cells;
+                          auto &group = controller.groups.at(cell);
+                          if (!controller.deactivate(cell)) { return false; }
+                          group.resume_rows = entry->second.resume_rows;
+                          active->evidence.swap(staged);
+                          group.resume_qualified = true;
+                          return true;
+            """))
+            self.assertEqual(body(source, "bool LevelTransition::at_boundary()"),
+                             compact("return clock.valid() && clock.begun() == clock.completed();"))
+            require_order(body(source, "LevelTransition::capture()"),
+                          "if (!active || !at_boundary() || !active->cells->valid()) { return std::nullopt; }",
+                          "return active->scene.capture(clock.completed());")
             require_order(body(source, "LevelTransition::capture_resume("),
                           "if (pending) { return std::nullopt; }",
                           "const auto states = resume_groups(*active, *image);")
             require_order(body(source, "LevelTransition::prepare_resume("),
                           "if (const auto *proof = std::get_if<LevelResume::Unload>(&state->second)) { "
-                          "candidate->evidence.emplace(cell, *proof); group.unloaded = true; group.resume_qualified = true; }",
+                          "candidate->evidence.emplace(cell, *proof); group.resume_rows = proof->resume_rows; "
+                          "group.unloaded = true; group.resume_qualified = true; }",
                           "if (!restored || *restored != saved.world || !resume_groups(*candidate, *restored)) { return 0; }",
                           "pending = std::move(candidate);")
 
@@ -99,6 +131,85 @@ class ResumeControllerSourceTests(unittest.TestCase):
              "group.resume_qualified = true; if (!controller.deactivate(cell)) { return false; }"),
             ("if (pending) { return std::nullopt; }", ""),
             ("*restored != saved.world || !resume_groups(*candidate, *restored)", "*restored != saved.world"),
+            ("return unload_for_resume(cell, false);", "return unload_for_resume(cell, true);"),
+            ("return unload_for_resume(cell, true);", "return unload_for_resume(cell, false);"),
+            (" || proof->second.resume_rows != group.resume_rows", ""),
+            ("group.resume_rows = proof->resume_rows;", ""),
+            ("group.resume_rows = entry->second.resume_rows;", ""),
+            ("const auto entry = staged.insert_or_assign(cell, std::move(*proof)).first;", ""),
+            ("clock.begun() == clock.completed()", "true"),
+        )
+
+    def test_pose_allows_only_selected_parentless_root_translations(self):
+        def verify(source):
+            require_order(body(source, "struct Record"),
+                          "StableId id; StableId parent; Vec3 local;",
+                          "return id == other.id && parent == other.parent && local == other.local;")
+            qualify = body(source, "static std::optional<Unload> stage_unload(")
+            self.assertEqual(qualify, compact("""
+                const auto authored = pinned.activation_snapshot();
+                if (!authored || cell == Cell{}) { return std::nullopt; }
+                Unload result;
+                std::map<StableId, Record> expected;
+                for (const auto &row : *authored) {
+                    const auto member = pinned.member(row.id);
+                    if (!member || member->owner != pinned.scene().instance) { return std::nullopt; }
+                    if (member->cell == cell && !expected.emplace(row.id, row).second) { return std::nullopt; }
+                    if (member->cell == cell) { result.members.emplace(row.id, *member); }
+                }
+                if (expected.empty()) { return std::nullopt; }
+                Snapshot live;
+                for (const auto &row : before.records) {
+                    const auto it = expected.find(row.id);
+                    if (it == expected.end()) {
+                        if (result.members.count(row.id) || result.members.count(row.parent)) { return std::nullopt; }
+                        continue;
+                    }
+                    const auto &original = it->second;
+                    if (row.parent != original.parent || (row.parent && !result.members.count(row.parent))) {
+                        return std::nullopt;
+                    }
+                    if (row != original && (!preserve_pose || row.parent || result.members.at(row.id).placed_root != row.id)) {
+                        return std::nullopt;
+                    }
+                    result.rows.push_back(original);
+                    if (preserve_pose) { live.push_back(row); }
+                    expected.erase(it);
+                }
+                if (!expected.empty()) { return std::nullopt; }
+                for (StableId id : before.retired_ids) {
+                    if (result.members.count(id)) { return std::nullopt; }
+                }
+                for (const auto &column : before.components) {
+                    for (const auto &row : column.rows) {
+                        if (result.members.count(row.owner)) { return std::nullopt; }
+                    }
+                }
+                if (before.tags) {
+                    for (const auto &column : *before.tags) {
+                        for (StableId id : column.members) {
+                            if (result.members.count(id)) { return std::nullopt; }
+                        }
+                    }
+                }
+                if (preserve_pose) { result.resume_rows = std::make_shared<const Snapshot>(std::move(live)); }
+                return result;
+            """))
+
+        self.check_mutants(
+            self.world + self.resume, verify,
+            ("row.parent != original.parent || ", ""),
+            ("!preserve_pose || row.parent ||", "!preserve_pose ||"),
+            (" || result.members.at(row.id).placed_root != row.id", ""),
+            ("if (row != original && (!preserve_pose ||", "if (row != original && ("),
+            ("continue; } const auto &original = it->second;", "return std::nullopt; } const auto &original = it->second;"),
+            ("if (result.members.count(row.owner))", "if (true)"),
+            ("for (StableId id : column.members) { if (result.members.count(id))",
+             "for (StableId id : column.members) { if (true)"),
+            ("result.rows.push_back(original);", "result.rows.push_back(row);"),
+            ("if (preserve_pose) { result.resume_rows =", "if (true) { result.resume_rows ="),
+            ("if (expected.empty()) { return std::nullopt; } Snapshot live;",
+             "if (expected.empty() || !before.components.empty()) { return std::nullopt; } Snapshot live;"),
         )
 
     def test_ordinary_origin_and_resident_adoption_are_distinct(self):
