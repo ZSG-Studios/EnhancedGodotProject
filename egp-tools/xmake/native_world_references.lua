@@ -35,6 +35,7 @@ target("egp-world-references")
         path.join(world, "persistent_transfer.cpp"),
         path.join(world, "player_travel.cpp"),
         path.join(world, "player_action.cpp"),
+        path.join(world, "cell_link.cpp"),
         path.join(fixtures, "references.cpp"))
     add_headerfiles(
         path.join(world, "documents.h"),
@@ -50,6 +51,8 @@ target("egp-world-references")
         path.join(world, "cell_lifecycle.h"),
         path.join(world, "level_transition.h"),
         path.join(world, "cell_resume.h"),
+        path.join(world, "cell_link_values.h"),
+        path.join(world, "cell_link.h"),
         path.join(world, "fixed_step.h"),
         path.join(world, "type_registry.h"),
         path.join(world, "component_store.h"),
@@ -99,7 +102,12 @@ target("egp-world-references")
         path.join(fixtures, "scene_role_record_cases.h"),
         path.join(fixtures, "authoring_image_cases.h"),
         path.join(fixtures, "authoring_snapshot_cases.h"),
-        path.join(fixtures, "document_migration_cases.h"))
+        path.join(fixtures, "document_migration_cases.h"),
+        path.join(fixtures, "cell_link_inputs.h"),
+        path.join(fixtures, "cell_link_value_cases.h"),
+        path.join(fixtures, "cell_link_barrier_cases.h"),
+        path.join(fixtures, "cell_link_recovery_cases.h"),
+        path.join(fixtures, "cell_link_cycle_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

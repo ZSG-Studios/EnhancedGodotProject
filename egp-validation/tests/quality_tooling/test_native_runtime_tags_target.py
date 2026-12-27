@@ -53,7 +53,8 @@ COMBINED_RETHROW = "if (failure) { std::rethrow_exception(failure); }"
 HEADERS = tuple(WORLD / f"{unit}.h" for unit in (
     *RUNTIME_UNITS, "physics_participant", *RESTORE_UNITS,
     "component_state", "runtime_tag_policy", "tick_schedule",
-    *CONTINUATION_UNITS, "behavior_player", "cell_resume", "cooked_scene", "field_migration", "scene_operations",
+    *CONTINUATION_UNITS, "behavior_player", "cell_resume", "cell_link_values", "authoring_reference",
+    "cooked_scene", "field_migration", "scene_operations",
     "sequence_capture", "behavior_target", "hearing", "hearing_feed", "restored_hearing",
 )) + FIXTURE_HEADERS[:5] + (DEBT_HEADER,) + FIXTURE_HEADERS[5:10] + (
     FIXTURES / "sequence_resume_cases.h", FIXTURES / "cell_cases.h",
@@ -106,7 +107,7 @@ class RuntimeTagsTargetTests(unittest.TestCase):
         self.assertEqual(self.paths(target, "add_headerfiles"), HEADERS)
         self.assertEqual(len(DIRECT), 28)
         self.assertEqual(len(set(DIRECT + ARCHIVE)), 30)
-        self.assertEqual(len(set(HEADERS)), 59)
+        self.assertEqual(len(set(HEADERS)), 61)
 
         for setting in (
             'set_default(false)', 'set_languages("cxx23")', 'set_exceptions("cxx")',
@@ -167,7 +168,7 @@ class RuntimeTagsTargetTests(unittest.TestCase):
                 self.assertTrue(header.is_relative_to(WORLD) or header.is_relative_to(FIXTURES))
                 pending.append(header)
         reached = visited.difference(DIRECT + ARCHIVE)
-        self.assertEqual(len(reached), 61)
+        self.assertEqual(len(reached), 63)
         self.assertCountEqual(reached, HEADERS + ARCHIVE_HEADERS)
 
     def test_required_wrappers_and_ordered_markers(self):
@@ -508,6 +509,8 @@ class RuntimeTagsTargetTests(unittest.TestCase):
             ('path.join(world, "behavior_player.cpp")', 'path.join(fixtures, "runtime_tags.cpp")'),
             ('path.join(world, "sequence_capture.h")', 'path.join(world, "behavior_target.h")'),
             ('path.join(world, "behavior_target.h")', 'path.join(fixtures, "runtime_tag_start_cases.h")'),
+            ('path.join(world, "cell_link_values.h")', 'path.join(world, "authoring_reference.h")'),
+            ('path.join(world, "authoring_reference.h")', 'path.join(world, "cooked_scene.h")'),
             ('path.join(fixtures, "sequence_capture_cases.h")', 'path.join(fixtures, "cell_cases.h")'),
             ('path.join(fixtures, "sequence_capture_refusal_cases.h")', 'path.join(fixtures, "sequence_capture_cases.h")'),
             ('path.join(fixtures, "behavior_target_cases.h")', 'path.join(fixtures, "sequence_capture_refusal_cases.h")'),

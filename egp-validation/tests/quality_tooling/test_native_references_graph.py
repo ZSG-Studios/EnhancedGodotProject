@@ -2,7 +2,6 @@
 
 import re
 import unittest
-from unittest.mock import patch
 
 import test_native_world_graph as world_graph
 
@@ -22,11 +21,18 @@ DIRECT_UNITS = (
     "fixed_step type_registry component_store component_snapshot sparse_tags tag_snapshot checkpoint"
 )
 SUPPORT_HEADERS = (
-    "field_migration component_state world_runtime runtime_tag_policy lifecycle system_graph cell_resume "
+    "field_migration component_state world_runtime runtime_tag_policy lifecycle system_graph "
     "authoring_image authoring_record document_migration"
 )
 EPOCH_HEADER = "authoring_epoch_cases.h"
-CELL_LINK_HEADER = "cell_link_authoring_cases.h"
+CELL_LINK_SUITES = (
+    "cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
+)
+CELL_LINK_HEADER = f"{CELL_LINK_SUITES[0]}_cases.h"
+LINK_CASE_HEADERS = tuple(f"{suite}_cases.h" for suite in CELL_LINK_SUITES[1:])
+LINK_FIXTURE_HEADERS = ("cell_link_inputs.h", *LINK_CASE_HEADERS)
+LINK_UNIT = world_graph.WORLD / "cell_link.cpp"
+LINK_HEADERS = ("cell_resume.h", "cell_link_values.h", "cell_link.h")
 TRANSFER_UNIT = world_graph.WORLD / "persistent_transfer.cpp"
 PLAYER_UNIT = world_graph.WORLD / "player_travel.cpp"
 ACTION_UNIT = world_graph.WORLD / "player_action.cpp"
@@ -51,13 +57,49 @@ class NativeReferencesGraphTests(unittest.TestCase):
         self.graph = world_graph.NativeWorldGraphTests()
 
     def assert_driver_contract(self, code):
+        suites = SUITES.split()
         self.assertEqual(
             re.findall(world_graph.CPP_INCLUDE, code, re.M),
-            [f"{name}_cases.h" for name in SUITES.split()],
+            [*(f"{name}_cases.h" for name in suites), *LINK_CASE_HEADERS],
         )
-        read_cpp = world_graph.cpp
-        with patch.object(world_graph, "cpp", side_effect=lambda path: code if path == DRIVER else read_cpp(path)):
-            self.graph.driver(DRIVER, SUITES)
+        main = self.graph.function(code, "main")
+        dispatches = re.findall(
+            r'const bool (\w+) = run_suite\("([^"]+)", ([\w:]+)\);', main,
+        )
+        self.assertEqual(
+            [(name, callback) for _, name, callback in dispatches],
+            [(name, f"::run_{name}_cases") for name in suites[:-1]]
+            + [("cell_link_authoring", "run_link_authoring")],
+        )
+        self.assertEqual(len(re.findall(r"\brun_suite\s*\(", main)), len(suites))
+        results = [result for result, _, _ in dispatches]
+        self.assertEqual(len(set(results)), len(suites))
+        outcome = " && ".join(results)
+        statements = [f'const bool {result} = run_suite("{name}", {callback});'
+                      for result, name, callback in dispatches]
+        statements.append(f"return {outcome} ? EXIT_SUCCESS : EXIT_FAILURE;")
+        self.assertEqual(" ".join(main.split()), " ".join(statements))
+        for name in (*suites, *CELL_LINK_SUITES[1:]):
+            fixture = world_graph.cpp(world_graph.FIXTURES / f"{name}_cases.h")
+            self.graph.function(fixture, f"run_{name}_cases")
+
+        wrapper = self.graph.function(code, "run_link_authoring")
+        cases = " ".join(f"::run_{name}_cases," for name in CELL_LINK_SUITES)
+        expected = f"""
+            bool passed = true;
+            std::exception_ptr first_exception;
+            bool (*const cases[])() = {{ {cases} }};
+            for (auto run_case : cases) {{
+                try {{
+                    if (!run_case()) {{ passed = false; }}
+                }} catch (...) {{
+                    if (!first_exception) {{ first_exception = std::current_exception(); }}
+                }}
+            }}
+            if (first_exception) {{ std::rethrow_exception(first_exception); }}
+            return passed;
+        """
+        self.assertEqual(" ".join(wrapper.split()), " ".join(expected.split()))
 
     def test_driver_requires_seventeen_suites_in_order(self):
         driver = world_graph.cpp(DRIVER)
@@ -98,8 +140,10 @@ class NativeReferencesGraphTests(unittest.TestCase):
 
         units = [world_graph.WORLD / f"{unit}.cpp" for unit in DIRECT_UNITS.split()]
         providers = [*units, TRANSFER_UNIT, PLAYER_UNIT, ACTION_UNIT]
-        sources = [*providers, DRIVER]
+        sources = [*providers, LINK_UNIT, DRIVER]
         headers = [unit.with_suffix(".h") for unit in providers]
+        link_index = headers.index(world_graph.WORLD / "level_transition.h") + 1
+        headers[link_index:link_index] = [world_graph.WORLD / name for name in LINK_HEADERS]
         headers.extend(world_graph.WORLD / f"{name}.h" for name in SUPPORT_HEADERS.split())
         fixture_names = [f"{name}_cases.h" for name in SUITES.split()]
         fixture_names.insert(3, "cell_cases.h")
@@ -108,26 +152,21 @@ class NativeReferencesGraphTests(unittest.TestCase):
         fixture_names[transfer_end:transfer_end] = [LINK_HELPER_HEADER, ABANDON_HELPER_HEADER]
         cell_link_index = fixture_names.index(CELL_LINK_HEADER)
         fixture_names[cell_link_index:cell_link_index] = ACTION_HELPER_HEADERS
-        fixture_names.extend(TRAILING_HEADERS)
+        fixture_names.extend((*TRAILING_HEADERS, *LINK_FIXTURE_HEADERS))
         fixtures = [world_graph.FIXTURES / name for name in fixture_names]
         headers.extend(fixtures)
         self.assertEqual(self.graph.entries(body, "add_files", sources), sources)
         declared = self.graph.entries(body, "add_headerfiles", headers)
-        transfer_index = declared.index(TRANSFER_UNIT.with_suffix(".h"))
-        self.assertEqual(
-            declared[transfer_index:transfer_index + 3],
-            [unit.with_suffix(".h") for unit in (TRANSFER_UNIT, PLAYER_UNIT, ACTION_UNIT)],
-        )
-        self.assertEqual([path for path in declared if path.is_relative_to(world_graph.FIXTURES)], fixtures)
+        self.assertEqual(declared, headers)
 
         base = self.graph.targets("", ["egp-world", "egp-world-headless"])["egp-world"]
         self.assertRegex(base, r'\bset_kind\("static"\)')
         archive = [world_graph.WORLD / name for name in ARCHIVE_UNITS]
         self.assertEqual(self.graph.entries(base, "add_files", archive), archive)
         self.assertTrue(set(sources).isdisjoint(archive))
-        self.assertEqual((len(sources), len(archive), len(declared)), (23, 2, 63))
+        self.assertEqual((len(sources), len(archive), len(declared)), (24, 2, 70))
         reachable = self.graph.headers(sources + archive)
-        self.assertEqual(len(reachable), 65)
+        self.assertEqual(len(reachable), 72)
         self.assertEqual(
             reachable,
             set(headers) | {unit.with_suffix(".h") for unit in archive},
@@ -149,7 +188,7 @@ class NativeReferencesGraphTests(unittest.TestCase):
                 self.assertEqual(old_driver.count(header), 1)
                 old_driver = old_driver.replace(header, "", 1)
                 dispatch = re.search(
-                    rf'^([ \t]*const bool (\w+) = run_suite\("{suite}", ::run_{suite}_cases\);\n)',
+                    rf'^([ \t]*const bool (\w+) = run_suite\("{suite}", (?:::run_{suite}_cases|run_link_authoring)\);\n)',
                     old_driver, re.M,
                 )
                 self.assertIsNotNone(dispatch)
@@ -229,6 +268,51 @@ class NativeReferencesGraphTests(unittest.TestCase):
                 self.assertIn(adjacent, body)
                 with self.subTest(order=(second, first)), self.assertRaises(AssertionError):
                     self.assert_fragment_contract(body.replace(adjacent, f"{second}\n        {first}", 1))
+
+    def test_linked_manifest_requires_ordered_provider_and_fixture_inputs(self):
+        body = self.graph.targets("references", [TARGET])[TARGET]
+        for directory, names in (
+            ("world", (LINK_UNIT.name, *LINK_HEADERS[1:])),
+            ("fixtures", LINK_FIXTURE_HEADERS),
+        ):
+            for name in names:
+                entry = f'path.join({directory}, "{name}")'
+                declaration = f"{entry}," if name != LINK_FIXTURE_HEADERS[-1] else f",\n        {entry}"
+                self.assertEqual(body.count(declaration), 1)
+                with self.subTest(omitted=name), self.assertRaises(AssertionError):
+                    self.assert_fragment_contract(body.replace(declaration, "", 1))
+
+        for preceding, following in (
+            ('path.join(world, "cell_link.cpp"),', 'path.join(fixtures, "references.cpp")'),
+            ('path.join(world, "cell_link_values.h"),', 'path.join(world, "cell_link.h"),'),
+            ('path.join(fixtures, "cell_link_inputs.h"),', 'path.join(fixtures, "cell_link_value_cases.h"),'),
+        ):
+            adjacent = f"{preceding}\n        {following}"
+            self.assertEqual(body.count(adjacent), 1)
+            first = preceding.rstrip(",")
+            second = following.rstrip(",")
+            swapped = f"{second},\n        {first}" + ("," if following.endswith(",") else "")
+            with self.subTest(order=(following, preceding)), self.assertRaises(AssertionError):
+                self.assert_fragment_contract(body.replace(adjacent, swapped, 1))
+
+    def test_linked_wrapper_rejects_missing_reordered_or_ignored_cases(self):
+        code = world_graph.cpp(DRIVER)
+        for name in CELL_LINK_SUITES:
+            entry = f"::run_{name}_cases,"
+            self.assertEqual(code.count(entry), 1)
+            with self.subTest(skipped=name), self.assertRaises(AssertionError):
+                self.assert_driver_contract(code.replace(entry, "", 1))
+
+        for before, after in (
+            ("::run_cell_link_value_cases,\n\t\t::run_cell_link_barrier_cases,",
+             "::run_cell_link_barrier_cases,\n\t\t::run_cell_link_value_cases,"),
+            ("passed = false;", "passed = true;"),
+            ("std::rethrow_exception(first_exception);", ""),
+            ('"cell_link_authoring", run_link_authoring', '"cell_link_authoring", ::run_cell_link_authoring_cases'),
+        ):
+            self.assertEqual(code.count(before), 1)
+            with self.subTest(changed=before), self.assertRaises(AssertionError):
+                self.assert_driver_contract(code.replace(before, after, 1))
 
     def test_missing_resolver_cross_target_and_duplicate_provider_rejected(self):
         body = self.graph.targets("references", [TARGET])[TARGET]

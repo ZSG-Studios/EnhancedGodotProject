@@ -496,6 +496,15 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         "roundtrip": (17, 19),
     }
     TABLE_DRIVERS = {"continuity", "transition", "roundtrip", "tags"}
+    LINKED_GROUPS = {
+        "references": (
+            "cell_link_authoring", "run_link_authoring",
+            ("cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle"),
+        ),
+        "transition": (
+            "cell_tag_dormant", "run_dormant_recovery", ("cell_tag_dormant", "cell_resume_continuity"),
+        ),
+    }
     RUNTIME_POLICY_TARGETS = {"runtime", "dedicated", "dedicated_lifecycle", "runtime_tags"}
     RESTORED_TAG_UNITS = (
         "documents", "document_history", "behavior_sequence", "behavior_sequence_state", "restored_sequence",
@@ -506,6 +515,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     RUNTIME_TAGS_EXTRA_HEADERS = (
         "physics_participant", "component_state", "runtime_tag_policy", "tick_schedule",
         "behavior_target", "cell_resume", "cooked_scene", "field_migration", "scene_operations",
+        "cell_link_values", "authoring_reference",
     )
     RUNTIME_TAGS_HELPERS = (
         "participant_debt", "sequence_resume", "cell", "standalone_sequence", "behavior_sequence",
@@ -543,7 +553,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         *(("world", f"{name}.h") for name in (
             "world", "scheduler", "fixed_step", "system_graph", "tick_schedule", "world_runtime",
             "physics_participant", "lifecycle", "type_registry", "component_store", "documents",
-            "cell_lifecycle", "level_transition", "cell_resume", "checkpoint", "runtime_tag_policy",
+            "cell_lifecycle", "level_transition", "cell_resume", "document_history", "authoring_reference",
+            "cell_link_values", "checkpoint", "runtime_tag_policy",
             "tag_snapshot", "sparse_tags", "component_snapshot", "runtime_restore",
         )),
         ("root", "egp-validation/tests/native_world/restored_transfer_cases.h"),
@@ -568,6 +579,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("root", "egp-validation/tests/native_world/cell_tag_resume_cases.h"),
         ("root", "egp-validation/tests/native_world/cell_tag_dormant_cases.h"),
         ("root", "egp-validation/tests/native_world/cell_tag_empty_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_resume_continuity_cases.h"),
     )
     DISCARD_HEADERS = (
         ("world", "documents.h"),
@@ -603,7 +615,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         *(("world", f"{name}.h") for name in (
             "documents", "document_history", "scene_operations", "inspector", "prefab_edits",
             "prefab_inspector", "authoring_reference", "authoring_availability", "authoring_selection",
-            "authoring_publication", "cell_lifecycle", "level_transition", "cell_resume", "fixed_step",
+            "authoring_publication", "cell_lifecycle", "level_transition", "cell_resume", "cell_link_values",
+            "cell_link", "fixed_step",
             "type_registry", "component_store", "component_snapshot", "sparse_tags", "tag_snapshot",
             "checkpoint", "persistent_transfer", "player_travel", "player_action",
             "field_migration", "component_state", "world_runtime",
@@ -622,6 +635,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             "authoring_epoch_cases", "prefab_inspector_cases",
             "prefab_definition_cases", "scene_role_record_cases", "authoring_image_cases",
             "authoring_snapshot_cases", "document_migration_cases",
+            "cell_link_inputs", "cell_link_value_cases", "cell_link_barrier_cases",
+            "cell_link_recovery_cases", "cell_link_cycle_cases",
         )),
     )
     CONTRACTS = {
@@ -786,7 +801,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "prefab_inspector", "authoring_reference", "authoring_availability", "authoring_selection",
                 "authoring_publication", "cell_lifecycle", "level_transition", "fixed_step", "type_registry", "component_store",
                 "component_snapshot", "sparse_tags", "tag_snapshot", "checkpoint", "persistent_transfer",
-                "player_travel", "player_action",
+                "player_travel", "player_action", "cell_link",
             ),
             (
                 "authoring_reference", "authoring_selection", "authoring_availability",
@@ -983,6 +998,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ]
             self.assertCountEqual(declared, expected_headers)
             world_headers = [header for group, header in declared if group == "world"]
+            linked_position = world_headers.index("cell_resume.h") + 1
+            self.assertEqual(world_headers[linked_position:linked_position + 2],
+                             ["cell_link_values.h", "authoring_reference.h"])
             self.assertEqual(world_headers[-4:], [
                 "behavior_target.h", "hearing.h", "hearing_feed.h", "restored_hearing.h",
             ])
@@ -1008,7 +1026,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             archive = self.target(self.read("egp-tools/xmake/native_world.lua"), "egp-world")
             archive_sources = self.compiled_paths(archive)
             expected_archive = [f"{self.WORLD}{unit}.cpp" for unit in inherited]
-            if suffix in {"runtime_tags", "dedicated_lifecycle"}:
+            if suffix in {"runtime_tags", "dedicated_lifecycle", "references"}:
                 self.assertEqual(archive_sources, expected_archive)
             sources.extend(archive_sources)
             expected.extend(expected_archive)
@@ -1033,7 +1051,44 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         self.assertRegex(header, r"serial != reference\[1\] \|\| left != reference\[1\] \|\| right != reference\[1\]")
         self.assertIn("for (const auto hash : reference)", header)
 
+    def case_callable(self, target, suite):
+        if target in self.LINKED_GROUPS:
+            label, wrapper, _ = self.LINKED_GROUPS[target]
+            if suite == label:
+                return wrapper
+        if target == "editor_input" and suite == "export_entry":
+            return "::run_scene_export_entry_cases"
+        return f"::run_{suite}_cases"
+
+    def assert_linked_group(self, target, driver):
+        _, wrapper, cases = self.LINKED_GROUPS[target]
+        bodies = re.findall(rf"(?ms)^bool {wrapper}\(\) \{{(.*?)^\}}", driver)
+        declared_cases = " ".join(f"::run_{case}_cases," for case in cases)
+        expected = f"""
+            bool passed = true;
+            std::exception_ptr first_exception;
+            bool (*const cases[])() = {{ {declared_cases} }};
+            for (auto run_case : cases) {{
+                try {{
+                    if (!run_case()) {{
+                        passed = false;
+                    }}
+                }} catch (...) {{
+                    if (!first_exception) {{
+                        first_exception = std::current_exception();
+                    }}
+                }}
+            }}
+            if (first_exception) {{
+                std::rethrow_exception(first_exception);
+            }}
+            return passed;
+        """
+        self.assertEqual([" ".join(body.split()) for body in bodies], [" ".join(expected.split())])
+
     def assert_markers(self, suffix, driver):
+        if suffix in self.LINKED_GROUPS:
+            self.assert_linked_group(suffix, driver)
         if suffix == "parity":
             calls = re.findall(r"::run_([a-z_]+)_cases\(\)", driver)
             self.assertEqual(calls, ["scheduler_parity"])
@@ -1092,10 +1147,14 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             _, suites, _ = self.CONTRACTS[suffix]
             table = re.search(r"(?ms)^constexpr Suite suites\[\] = \{\n(.*?)^\};", driver)
             self.assertIsNotNone(table)
-            entries = re.findall(r'(?m)^\s*\{ "([a-z_]+)", ::run_([a-z_]+)_cases \},\s*$', table[1])
-            self.assertEqual(entries, [(suite, suite) for suite in suites])
+            entries = re.findall(r'(?m)^\s*\{ "([a-z_]+)", ((?:::)?run_[a-z_]+) \},\s*$', table[1])
+            self.assertEqual(entries, [(suite, self.case_callable(suffix, suite)) for suite in suites])
             calls = re.findall(r"(?<![\w:])::run_([a-z_]+)_cases\b", driver)
-            self.assertEqual(calls, list(suites))
+            if suffix in self.LINKED_GROUPS:
+                _, _, children = self.LINKED_GROUPS[suffix]
+                self.assertEqual(calls, [*children, *suites[:-1]])
+            else:
+                self.assertEqual(calls, list(suites))
             self.assertEqual(len(re.findall(r"\bsuite\.run\(\)", driver)), 1)
             self.assertRegex(driver, r"for \(const Suite &suite : suites\)")
             self.assertIn('result = passed ? "PASS" : "FAIL";', driver)
@@ -1144,15 +1203,15 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         self.assertIn('passed ? "PASS" : "FAIL"', driver)
         if suffix in {"editor_input", "runtime_tags", "references", "session"}:
             self.assertEqual(driver.count("const bool passed = run_cases();"), 1)
-            self.assertEqual(driver.count("return passed;"), 1)
+            reporter = driver.split("bool run_link_authoring()", 1)[0] if suffix == "references" else driver
+            self.assertEqual(reporter.count("return passed;"), 1)
         if suffix == "session":
             self.assertEqual(re.findall(r"(?m)^[ \t]*(std::cout[^;]*;)", driver), [
                 r"""std::cout << "native_world_session: " << name << ": " << (passed ? "PASS" : "FAIL") << '\n';""",
                 r'''std::cout << "native_world_session: " << name << ": FAIL (unexpected exception)\n";''',
             ])
-        actual = re.findall(r'\brun_suite\("([^"]+)",\s*::run_([a-z_]+)_cases\)', driver)
-        wrapper_names = {"export_entry": "scene_export_entry"} if suffix == "editor_input" else {}
-        self.assertEqual(actual, [(suite, wrapper_names.get(suite, suite)) for suite in suites])
+        actual = re.findall(r'\brun_suite\("([^"]+)",\s*((?:::)?run_[a-z_]+)\)', driver)
+        self.assertEqual(actual, [(suite, self.case_callable(suffix, suite)) for suite in suites])
         if split_stream or suffix in {"references", "discard", "record", "runtime_tags", "runtime", "session", "mutations"}:
             bindings = re.findall(r'const bool (\w+) = run_suite\(', driver)
             self.assertEqual(len(set(bindings)), len(suites))
@@ -1473,7 +1532,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             swapped = body.replace(first, "FIRST_PROVIDER", 1).replace(second, first, 1)
             with self.subTest(swapped=(first, second)), self.assertRaises(AssertionError):
                 self.assert_sources("runtime_tags", swapped.replace("FIRST_PROVIDER", second, 1))
-        for name in ("sequence_capture", "behavior_target", "hearing", "hearing_feed", "restored_hearing"):
+        for name in ("sequence_capture", "behavior_target", "hearing", "hearing_feed", "restored_hearing",
+                     "cell_link_values", "authoring_reference"):
             entry = f'path.join(world, "{name}.h")'
             self.assertEqual(body.count(entry), 1)
             with self.subTest(omitted=name), self.assertRaises(AssertionError):
@@ -1599,6 +1659,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             'path.join(world, "persistent_transfer.cpp"),',
             'path.join(world, "player_travel.cpp"),',
             'path.join(world, "player_action.cpp"),',
+            'path.join(world, "cell_link.cpp"),',
             *(f'path.join({group}, "{header}")' for group, header in self.REFERENCES_HEADERS),
             'add_deps("egp-world")',
         ):
@@ -1625,7 +1686,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("authoring_publication", "publication_passed"),
         ):
             include = f'#include "{suite}_cases.h"\n'
-            call = f'\tconst bool {binding} = run_suite("{suite}", ::run_{suite}_cases);\n'
+            call = f'\tconst bool {binding} = run_suite("{suite}", {self.case_callable("references", suite)});\n'
             operand = f"&& {binding}"
             for entry in (include, call, operand):
                 self.assertEqual(driver.count(entry), 1)
@@ -1649,7 +1710,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         self.assertEqual(self.assert_markers("references", driver)[-1],
                          "native_world_references: cell_link_authoring: PASS")
         for old, replacement in (
-            ("return passed;", "return true;"),
+            ("return passed;\n\t} catch", "return true;\n\t} catch"),
             ("return false;", "return true;"),
             ("&& cell_link_authoring_passed", ""),
             (": EXIT_FAILURE;", ": EXIT_SUCCESS;"),
@@ -1657,6 +1718,31 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertEqual(driver.count(old), 1)
             with self.subTest(changed=old), self.assertRaises(AssertionError):
                 self.assert_markers("references", driver.replace(old, replacement, 1))
+
+    def test_linked_groups_require_every_child_and_propagate_failure(self):
+        for target, (label, wrapper, children) in self.LINKED_GROUPS.items():
+            driver = self.read(self.driver(target))
+            self.assert_markers(target, driver)
+            for child in children:
+                entry = f"::run_{child}_cases,"
+                self.assertEqual(driver.count(entry), 1)
+                for replacement in ("", f"{entry} {entry}"):
+                    with self.subTest(target=target, child=child, replacement=replacement), self.assertRaises(AssertionError):
+                        self.assert_markers(target, driver.replace(entry, replacement, 1))
+            first, second = (f"::run_{child}_cases," for child in children[:2])
+            swapped = driver.replace(first, "FIRST_CHILD", 1).replace(second, first, 1)
+            with self.subTest(target=target, defect="reordered"), self.assertRaises(AssertionError):
+                self.assert_markers(target, swapped.replace("FIRST_CHILD", second, 1))
+            suffix = " }," if target in self.TABLE_DRIVERS else ")"
+            for original, replacement in (
+                ("\n\t\t\t\tpassed = false;", "\n\t\t\t\tpassed = true;"),
+                ("std::rethrow_exception(first_exception);", ""),
+                ("first_exception = std::current_exception();", "throw;"),
+                (wrapper + suffix, f"::run_{label}_cases" + suffix),
+            ):
+                self.assertEqual(driver.count(original), 1)
+                with self.subTest(target=target, original=original), self.assertRaises(AssertionError):
+                    self.assert_markers(target, driver.replace(original, replacement, 1))
 
     def assert_references_nested_transfer_results(self, fixture):
         for suite, diagnostic in (
@@ -1955,6 +2041,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             driver = self.read(self.driver(suffix))
             headers = re.findall(r'(?m)^#include "([a-z_]+_cases\.h)"$', driver)
             fixture_names = {"export_entry": "scene_export_entry"} if suffix == "editor_input" else {}
+            if suffix in self.LINKED_GROUPS:
+                _, _, children = self.LINKED_GROUPS[suffix]
+                suites = (*suites[:-1], *children)
             expected_headers = [f"{fixture_names.get(suite, suite)}_cases.h" for suite in suites]
             self.assertEqual(headers, expected_headers)
             for suite, header in zip(suites, headers, strict=True):
@@ -2094,7 +2183,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
              '{ "cell_tag_resume", ::run_cell_tag_resume_cases },',
              " && passed"),
             ("transition",
-             '{ "cell_tag_dormant", ::run_cell_tag_dormant_cases },',
+             '{ "cell_tag_dormant", run_dormant_recovery },',
              " && passed"),
         ):
             driver = self.read(self.driver(target))
@@ -2294,14 +2383,14 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ):
             driver = self.read(self.driver(target))
             if target in self.TABLE_DRIVERS:
-                calls = [f'{{ "{suite}", ::run_{suite}_cases }},' for suite in suites]
+                calls = [f'{{ "{suite}", {self.case_callable(target, suite)} }},' for suite in suites]
             else:
-                calls = [f'run_suite("{suite}", ::run_{suite}_cases)' for suite in suites]
+                calls = [f'run_suite("{suite}", {self.case_callable(target, suite)})' for suite in suites]
             first, second = calls
             self.assertEqual(driver.count(first), 1)
             self.assertEqual(driver.count(second), 1)
             swapped = driver.replace(first, "FIRST_NEW_SUITE", 1).replace(second, first, 1)
-            mismatched = second.replace(f"::run_{suites[1]}_cases", f"::run_{suites[0]}_cases")
+            mismatched = second.replace(self.case_callable(target, suites[1]), self.case_callable(target, suites[0]))
             for defect, changed in (
                 ("reordered", swapped.replace("FIRST_NEW_SUITE", second, 1)),
                 ("mismatched", driver.replace(second, mismatched, 1)),

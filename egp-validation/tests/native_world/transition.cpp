@@ -19,7 +19,9 @@
 #include "cell_component_survivor_cases.h"
 #include "cell_tag_resume_cases.h"
 #include "cell_tag_dormant_cases.h"
+#include "cell_resume_continuity_cases.h"
 
+#include <exception>
 #include <iostream>
 
 namespace {
@@ -28,6 +30,30 @@ struct Suite {
 	const char *name;
 	bool (*run)();
 };
+
+bool run_dormant_recovery() {
+	bool passed = true;
+	std::exception_ptr first_exception;
+	bool (*const cases[])() = {
+		::run_cell_tag_dormant_cases,
+		::run_cell_resume_continuity_cases,
+	};
+	for (auto run_case : cases) {
+		try {
+			if (!run_case()) {
+				passed = false;
+			}
+		} catch (...) {
+			if (!first_exception) {
+				first_exception = std::current_exception();
+			}
+		}
+	}
+	if (first_exception) {
+		std::rethrow_exception(first_exception);
+	}
+	return passed;
+}
 
 constexpr Suite suites[] = {
 	{ "level_handoff", ::run_level_handoff_cases },
@@ -50,7 +76,7 @@ constexpr Suite suites[] = {
 	{ "cell_component_policy", ::run_cell_component_policy_cases },
 	{ "cell_component_survivor", ::run_cell_component_survivor_cases },
 	{ "cell_tag_resume", ::run_cell_tag_resume_cases },
-	{ "cell_tag_dormant", ::run_cell_tag_dormant_cases },
+	{ "cell_tag_dormant", run_dormant_recovery },
 };
 
 } // namespace

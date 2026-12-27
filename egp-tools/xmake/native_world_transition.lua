@@ -45,6 +45,9 @@ target("egp-world-transition")
         path.join(world, "cell_lifecycle.h"),
         path.join(world, "level_transition.h"),
         path.join(world, "cell_resume.h"),
+        path.join(world, "document_history.h"),
+        path.join(world, "authoring_reference.h"),
+        path.join(world, "cell_link_values.h"),
         path.join(world, "checkpoint.h"),
         path.join(world, "runtime_tag_policy.h"),
         path.join(world, "tag_snapshot.h"),
@@ -72,7 +75,8 @@ target("egp-world-transition")
         path.join(root, "egp-validation/tests/native_world/cell_component_survivor_cases.h"),
         path.join(root, "egp-validation/tests/native_world/cell_tag_resume_cases.h"),
         path.join(root, "egp-validation/tests/native_world/cell_tag_dormant_cases.h"),
-        path.join(root, "egp-validation/tests/native_world/cell_tag_empty_cases.h"))
+        path.join(root, "egp-validation/tests/native_world/cell_tag_empty_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/cell_resume_continuity_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

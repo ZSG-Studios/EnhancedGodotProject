@@ -19,6 +19,28 @@ SUITES["editor_input"] = (
     "editor_cook", "export_entry", "export_launch", "authored_player", "play_restart",
 )
 CASE_STEMS = {"export_entry": "scene_export_entry"}
+LINKED_GROUPS = {
+    ("references", "cell_link_authoring"): ("run_link_authoring", (
+        "cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
+    )),
+    ("transition", "cell_tag_dormant"): ("run_dormant_recovery", (
+        "cell_tag_dormant", "cell_resume_continuity",
+    )),
+}
+SUITE_CALL = graph.SUITE_CALL.replace("::(run_", "((?:::)?run_")
+
+
+def suite_runner(driver, suite):
+    group = LINKED_GROUPS.get((driver, suite))
+    return group[0] if group else f"::run_{CASE_STEMS.get(suite, suite)}_cases"
+
+
+def suite_headers(driver):
+    headers = [f"{CASE_STEMS.get(suite, suite)}_cases.h" for suite in SUITES[driver]]
+    for (owner, _), (_, children) in LINKED_GROUPS.items():
+        if owner == driver:
+            headers.extend(f"{child}_cases.h" for child in children[1:])
+    return headers
 SCALAR_COMPONENT_SUITES = (
     "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor",
 )
@@ -106,17 +128,17 @@ class WorldDriverContractTests(unittest.TestCase):
     def assert_aggregate(self, driver, code):
         code = without_comments(code)
         suites = SUITES[driver]
-        bindings = [(name, CASE_STEMS.get(name, name)) for name in suites]
+        bindings = [(name, suite_runner(driver, name)) for name in suites]
         self.assertNotRegex(code, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
         found = [
             (name or item, call or function)
-            for name, call, item, function in re.findall(graph.SUITE_CALL, code)
+            for name, call, item, function in re.findall(SUITE_CALL, code)
         ]
-        self.assertEqual(found, [(name, f"run_{stem}_cases") for name, stem in bindings], "mandatory suite entries")
+        self.assertEqual(found, bindings, "mandatory suite entries")
         includes = re.findall(graph.CPP_INCLUDE, code, re.M)
         self.assertCountEqual(
             [path for path in includes if path.endswith("_cases.h")],
-            [f"{stem}_cases.h" for _, stem in bindings],
+            suite_headers(driver),
             "mandatory suite headers",
         )
         marker_stem = "record" if driver == "authoring_record" else driver
@@ -126,7 +148,7 @@ class WorldDriverContractTests(unittest.TestCase):
             self.assertIsNotNone(table, "mandatory suite table")
             self.assertEqual(
                 tokens(table[1]),
-                tokens("".join(f'{{ "{name}", ::run_{stem}_cases }},' for name, stem in bindings)),
+                tokens("".join(f'{{ "{name}", {runner} }},' for name, runner in bindings)),
                 "literal suite table",
             )
             self.assert_body(code, "main", f"""
@@ -153,8 +175,8 @@ class WorldDriverContractTests(unittest.TestCase):
             else:
                 locals_ = suites
             calls = "".join(
-                f'const bool {local}_passed = run_suite("{name}", ::run_{stem}_cases);'
-                for (name, stem), local in zip(bindings, locals_, strict=True)
+                f'const bool {local}_passed = run_suite("{name}", {runner});'
+                for (name, runner), local in zip(bindings, locals_, strict=True)
             )
             outcome = " && ".join(f"{local}_passed" for local in locals_)
             success, failure = ("0", "1") if driver == "extended" else ("EXIT_SUCCESS", "EXIT_FAILURE")
@@ -1179,7 +1201,7 @@ class WorldDriverContractTests(unittest.TestCase):
         driver = graph.source(graph.FIXTURES / "references.cpp")
         self.assert_aggregate("references", driver)
         for suite, local in zip(SUITES["references"], REFERENCE_LOCALS, strict=True):
-            entry = f'const bool {local}_passed = run_suite("{suite}", ::run_{suite}_cases);'
+            entry = f'const bool {local}_passed = run_suite("{suite}", {suite_runner("references", suite)});'
             with self.subTest(suite=suite, missing="call"):
                 self.assertIn(entry, driver)
                 with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
@@ -1197,12 +1219,12 @@ class WorldDriverContractTests(unittest.TestCase):
         code = graph.source(graph.FIXTURES / "references.cpp")
         self.assert_aggregate("references", code)
         self.assertEqual(
-            re.findall(graph.CPP_INCLUDE, code, re.M), [f"{suite}_cases.h" for suite in SUITES["references"]]
+            re.findall(graph.CPP_INCLUDE, code, re.M), suite_headers("references")
         )
         suites = SUITES["references"]
         for previous, suite in zip(suites[5:-1], suites[6:], strict=True):
             with self.subTest(suite=suite):
-                first, second = (f'run_suite("{name}", ::run_{name}_cases)' for name in (previous, suite))
+                first, second = (f'run_suite("{name}", {suite_runner("references", name)})' for name in (previous, suite))
                 self.assertEqual(code.count(first), 1)
                 self.assertEqual(code.count(second), 1)
                 swapped = code.replace(first, "PREVIOUS_SUITE", 1).replace(second, first, 1)
@@ -1221,10 +1243,11 @@ class WorldDriverContractTests(unittest.TestCase):
 
     def test_references_cell_link_authoring_requires_the_deferred_selection_result(self):
         code = graph.source(graph.FIXTURES / "references.cpp")
-        call = 'run_suite("cell_link_authoring", ::run_cell_link_authoring_cases)'
+        call = 'run_suite("cell_link_authoring", run_link_authoring)'
         self.assertEqual(code.count(call), 1)
         for changed in (
-            call.replace("::run_cell_link_authoring_cases", "::run_player_action_cases"),
+            call.replace("run_link_authoring", "::run_cell_link_authoring_cases"),
+            call.replace("run_link_authoring", "::run_player_action_cases"),
             f"{call}; {call}",
         ):
             with self.subTest(call=changed), self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
@@ -1237,6 +1260,50 @@ class WorldDriverContractTests(unittest.TestCase):
         self.assertEqual(fixture.count(expected), 1)
         with self.assertRaisesRegex(AssertionError, "Regex matched.*return true"):
             self.assert_body(fixture.replace(expected, "return true;", 1), wrapper, expected)
+
+    def test_linked_groups_attempt_all_children_and_propagate_failure(self):
+        for (driver, _), (group, children) in LINKED_GROUPS.items():
+            code = graph.source(graph.FIXTURES / f"{driver}.cpp")
+            calls = [f"::run_{child}_cases," for child in children]
+            expected = """
+                bool passed = true;
+                std::exception_ptr first_exception;
+                bool (*const cases[])() = {
+            """ + " ".join(calls) + """
+                };
+                for (auto run_case : cases) {
+                    try {
+                        if (!run_case()) {
+                            passed = false;
+                        }
+                    } catch (...) {
+                        if (!first_exception) {
+                            first_exception = std::current_exception();
+                        }
+                    }
+                }
+                if (first_exception) {
+                    std::rethrow_exception(first_exception);
+                }
+                return passed;
+            """
+            self.assert_body(code, group, expected)
+            first, second = calls[:2]
+            for before, after in (
+                *((call, "") for call in calls),
+                (first, first + first),
+                (f"{first}\n\t\t{second}", f"{second}\n\t\t{first}"),
+                ("if (!run_case())", "if (passed && !run_case())"),
+                ("if (!run_case()) {\n\t\t\t\tpassed = false;", "if (!run_case()) {\n\t\t\t\tpassed = true;"),
+                ("if (!first_exception)", "if (true)"),
+                ("first_exception = std::current_exception();",
+                 "first_exception = std::current_exception(); return false;"),
+                ("std::rethrow_exception(first_exception);", "return passed;"),
+            ):
+                with self.subTest(group=group, altered=before, replacement=after):
+                    self.assertEqual(code.count(before), 1)
+                    with self.assertRaisesRegex(AssertionError, f"{group} control flow"):
+                        self.assert_body(code.replace(before, after, 1), group, expected)
 
     def test_references_persistent_transfer_requires_nested_link_and_abandon_outcomes(self):
         transfer = graph.cpp(graph.FIXTURES / "persistent_transfer_cases.h")
@@ -1651,7 +1718,7 @@ class WorldDriverContractTests(unittest.TestCase):
         suites = TRANSITION_SUITES
         driver = graph.source(graph.FIXTURES / "transition.cpp")
         self.assert_aggregate("transition", driver)
-        self.assertEqual(re.findall(graph.CPP_INCLUDE, driver, re.M), [f"{suite}_cases.h" for suite in suites])
+        self.assertEqual(re.findall(graph.CPP_INCLUDE, driver, re.M), suite_headers("transition"))
 
         fixture = graph.cpp(graph.FIXTURES / "restored_transfer_cases.h")
         self.assertEqual(
@@ -1696,7 +1763,7 @@ class WorldDriverContractTests(unittest.TestCase):
                 code = graph.source(graph.FIXTURES / f"{driver}.cpp")
                 self.assert_aggregate(driver, code)
                 headers = re.findall(graph.CPP_INCLUDE, code, re.M)
-                self.assertEqual(headers, [f"{CASE_STEMS.get(suite, suite)}_cases.h" for suite in SUITES[driver]])
+                self.assertEqual(headers, suite_headers(driver))
                 stem = CASE_STEMS.get(added, added)
                 header = f"{stem}_cases.h"
                 fixture = graph.cpp(graph.FIXTURES / header)
@@ -1829,7 +1896,7 @@ class WorldDriverContractTests(unittest.TestCase):
     def test_transition_requires_the_ordered_tail_and_every_result(self):
         code = graph.source(graph.FIXTURES / "transition.cpp")
         self.assert_aggregate("transition", code)
-        self.assertEqual(re.findall(graph.CPP_INCLUDE, code, re.M), [f"{suite}_cases.h" for suite in TRANSITION_SUITES])
+        self.assertEqual(re.findall(graph.CPP_INCLUDE, code, re.M), suite_headers("transition"))
         for previous, suite in zip(TRANSITION_SUITES[5:-1], TRANSITION_SUITES[6:], strict=True):
             with self.subTest(suite=suite):
                 header = f"{suite}_cases.h"
@@ -1841,7 +1908,7 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
                     self.assert_aggregate("transition", code.replace(include, "", 1))
 
-                first, second = (f'{{ "{name}", ::run_{name}_cases }},' for name in (previous, suite))
+                first, second = (f'{{ "{name}", {suite_runner("transition", name)} }},' for name in (previous, suite))
                 self.assertEqual(code.count(first), 1)
                 self.assertEqual(code.count(second), 1)
                 swapped = code.replace(first, "PREVIOUS_SUITE", 1).replace(second, first, 1)
@@ -1851,7 +1918,7 @@ class WorldDriverContractTests(unittest.TestCase):
         outcome = "all_passed = all_passed && passed;"
         self.assertEqual(code.count(outcome), 1)
         for suite in TRANSITION_SUITES:
-            ignored = f"all_passed = all_passed && (suite.run == ::run_{suite}_cases || passed);"
+            ignored = f'all_passed = all_passed && (suite.run == {suite_runner("transition", suite)} || passed);'
             with self.subTest(ignored=suite), self.assertRaisesRegex(AssertionError, "main control flow"):
                 self.assert_aggregate("transition", code.replace(outcome, ignored, 1))
 
@@ -1859,7 +1926,7 @@ class WorldDriverContractTests(unittest.TestCase):
         code = graph.source(graph.FIXTURES / "transition.cpp")
         self.assert_aggregate("transition", code)
         for suite in (*SCALAR_COMPONENT_SUITES, *TAGGED_TRANSITION_SUITES):
-            wrapper = f"::run_{suite}_cases"
+            wrapper = suite_runner("transition", suite)
             edits = (
                 ("passed = suite.run();",
                  f"passed = (suite.run != {wrapper} || all_passed) && suite.run();"),
@@ -1966,11 +2033,12 @@ class WorldDriverContractTests(unittest.TestCase):
     def test_transition_tagged_wrappers_require_empty_and_dormant_results(self):
         driver = graph.source(graph.FIXTURES / "transition.cpp")
         for suite, wrong in zip(TAGGED_TRANSITION_SUITES, reversed(TAGGED_TRANSITION_SUITES), strict=True):
-            entry = f'{{ "{suite}", ::run_{suite}_cases }},'
+            runner = suite_runner("transition", suite)
+            entry = f'{{ "{suite}", {runner} }},'
             self.assertEqual(driver.count(entry), 1)
             with self.subTest(suite=suite), self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
                 self.assert_aggregate("transition", driver.replace(entry, entry.replace(
-                    f"::run_{suite}_cases", f"::run_{wrong}_cases",
+                    runner, suite_runner("transition", wrong),
                 ), 1))
 
         resume = graph.cpp(graph.FIXTURES / "cell_tag_resume_cases.h")
@@ -2033,7 +2101,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("transition", '{ "successor_proposal", ::run_successor_proposal_cases },'),
             ("transition", '{ "cell_pose", ::run_cell_pose_cases },'),
             ("transition", '{ "cell_pose_refusal", ::run_cell_pose_refusal_cases },'),
-            *(("transition", f'{{ "{suite}", ::run_{suite}_cases }},') for suite in (*SCALAR_COMPONENT_SUITES, *TAGGED_TRANSITION_SUITES)),
+            *(("transition", f'{{ "{suite}", {suite_runner("transition", suite)} }},')
+              for suite in (*SCALAR_COMPONENT_SUITES, *TAGGED_TRANSITION_SUITES)),
             ("references", 'const bool resume_publication_passed = run_suite("resume_publication", ::run_resume_publication_cases);'),
             ("references", 'const bool edited_resume_passed = run_suite("edited_resume", ::run_edited_resume_cases);'),
             ("references", 'const bool replacement_sibling_passed = run_suite("replacement_sibling", ::run_replacement_sibling_cases);'),

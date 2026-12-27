@@ -28,26 +28,55 @@ CASES = {
 }
 
 
+LINK_BRANCHES = ("cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle")
+
+
 class NativeReferenceDriverTests(unittest.TestCase):
     def assert_driver(self, source):
         source = contracts.without_comments(source)
         self.assertNotRegex(source, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
         self.assertEqual(
             re.findall(graph.CPP_INCLUDE, source, re.M),
-            [f"{suite}_cases.h" for suite in CASES],
+            [f"{suite}_cases.h" for suite in (*CASES, *LINK_BRANCHES[1:])],
         )
-        self.assertEqual(re.findall(r"::run_(\w+)_cases\b", source), list(CASES))
+        self.assertEqual(
+            re.findall(r"::run_(\w+)_cases\b", source),
+            [*LINK_BRANCHES, *tuple(CASES)[:-1]],
+        )
         bindings = re.findall(
-            r'const bool (\w+) = run_suite\("(\w+)", ::run_(\w+)_cases\);', source
+            r'const bool (\w+) = run_suite\("(\w+)", ((?:::)?\w+)\);', source
         )
-        self.assertEqual([(label, wrapper) for _, label, wrapper in bindings], [(name, name) for name in CASES])
+        expected = [(name, f"::run_{name}_cases") for name in CASES]
+        expected[-1] = ("cell_link_authoring", "run_link_authoring")
+        self.assertEqual([(label, wrapper) for _, label, wrapper in bindings], expected)
         self.assertEqual(len({local for local, _, _ in bindings}), len(CASES))
         calls = " ".join(
-            f'const bool {local} = run_suite("{label}", ::run_{wrapper}_cases);'
+            f'const bool {local} = run_suite("{label}", {wrapper});'
             for local, label, wrapper in bindings
         )
         outcome = " && ".join(local for local, _, _ in bindings)
         self.assert_body(source, "main", f"{calls} return {outcome} ? EXIT_SUCCESS : EXIT_FAILURE;")
+        branches = "".join(f"::run_{name}_cases," for name in LINK_BRANCHES)
+        self.assert_body(source, "run_link_authoring", f"""
+            bool passed = true;
+            std::exception_ptr first_exception;
+            bool (*const cases[])() = {{ {branches} }};
+            for (auto run_case : cases) {{
+                try {{
+                    if (!run_case()) {{
+                        passed = false;
+                    }}
+                }} catch (...) {{
+                    if (!first_exception) {{
+                        first_exception = std::current_exception();
+                    }}
+                }}
+            }}
+            if (first_exception) {{
+                std::rethrow_exception(first_exception);
+            }}
+            return passed;
+        """)
         self.assert_body(source, "run_suite", r"""
             try {
                 const bool passed = run_cases();
@@ -216,11 +245,12 @@ class NativeReferenceDriverTests(unittest.TestCase):
             ("player_chain", "player_action"),
             ("player_action", "cell_link_authoring"),
         ):
+            pointer = "run_link_authoring" if suite == "cell_link_authoring" else f"::run_{suite}_cases"
             calls = re.compile(
                 rf'(?m)^(?P<previous_call>[ \t]*const bool (?P<previous_result>\w+) = '
                 rf'run_suite\("{previous}", ::run_{previous}_cases\);\n)'
                 rf'(?P<suite_call>[ \t]*const bool (?P<suite_result>\w+) = '
-                rf'run_suite\("{suite}", ::run_{suite}_cases\);\n)'
+                rf'run_suite\("{suite}", {re.escape(pointer)}\);\n)'
             )
             match = calls.search(source)
             self.assertIsNotNone(match, f"{suite} must follow {previous}")
@@ -242,6 +272,29 @@ class NativeReferenceDriverTests(unittest.TestCase):
                     self.assertNotEqual(changed, source)
                     with self.assertRaises(AssertionError):
                         self.assert_driver(changed)
+
+    def test_link_group_requires_all_branches_even_after_failure(self):
+        source = graph.source(graph.FIXTURES / "references.cpp")
+        self.assert_driver(source)
+        edits = []
+        for name in LINK_BRANCHES:
+            pointer = f"::run_{name}_cases,"
+            edits.extend(((pointer, ""), (pointer, pointer + pointer)))
+        edits.extend((
+            ("if (!run_case())", "if (passed && !run_case())"),
+            ("passed = false;", "passed = true;"),
+            ("first_exception = std::current_exception();", "return false;"),
+            ("std::rethrow_exception(first_exception);", "return passed;"),
+            ('run_suite("cell_link_authoring", run_link_authoring)',
+             'run_suite("cell_link_authoring", ::run_cell_link_authoring_cases)'),
+            ("::run_cell_link_value_cases,\n\t\t::run_cell_link_barrier_cases,",
+             "::run_cell_link_barrier_cases,\n\t\t::run_cell_link_value_cases,"),
+        ))
+        for before, after in edits:
+            with self.subTest(replacement=after):
+                self.assertEqual(source.count(before), 1)
+                with self.assertRaises(AssertionError):
+                    self.assert_driver(source.replace(before, after, 1))
 
     def test_cell_link_rejects_missing_refusal_completion_or_reselection(self):
         suite = "cell_link_authoring"

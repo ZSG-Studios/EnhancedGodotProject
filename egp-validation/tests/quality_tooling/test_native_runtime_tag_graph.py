@@ -13,7 +13,26 @@ POLICY = WORLD / "runtime_tag_policy.h"
 NEW_RUNTIME_TARGETS = {"runtime": 19, "dedicated": 13, "dedicated_lifecycle": 14}
 CHECKPOINT_TARGETS = {
     "session": 30, "continuity": 26, "transition": 19, "mutations": 19,
-    "observers": 16, "component_switches": 20, "roundtrip": 17, "tags": 11,
+    "observers": 16, "component_switches": 20, "roundtrip": 17, "tags": 11, "references": 24,
+}
+
+LINK_CARRIER_HEADERS = ("cell_link_values.h", "authoring_reference.h")
+LINK_HEADER_BLOCKS = {
+    "continuity": LINK_CARRIER_HEADERS,
+    "component_switches": (*LINK_CARRIER_HEADERS, "document_history.h"),
+    "transition": ("document_history.h", "authoring_reference.h", "cell_link_values.h"),
+    "references": ("cell_link_values.h", "cell_link.h"),
+}
+LINK_FIXTURE_TAILS = {
+    "transition": ("cell_resume_continuity_cases.h",),
+    "references": (
+        "cell_link_inputs.h", "cell_link_value_cases.h", "cell_link_barrier_cases.h",
+        "cell_link_recovery_cases.h", "cell_link_cycle_cases.h",
+    ),
+}
+LINK_COUNTS = {
+    "continuity": (0, 30, 38), "component_switches": (2, 26, 33),
+    "transition": (0, 46, 52), "references": (2, 70, 72),
 }
 
 
@@ -78,9 +97,13 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         _, driver, units, _ = self.rows[suffix]
         session_providers = (*SEQUENCE_PROVIDERS, *TIMER_PROVIDERS) if suffix == "session" else ()
         stems = dict.fromkeys((*units.split(), *world_graph.TAG_CHECKPOINT_UNITS, *session_providers))
+        if suffix == "references":
+            stems["cell_link"] = None
         expected = [WORLD / f"{unit}.cpp" for unit in stems]
         headers = [unit.with_suffix(".h") for unit in expected]
         headers.extend(world_graph.EXTRA_HEADERS.get(suffix, ()))
+        headers.extend(WORLD / name for name in LINK_HEADER_BLOCKS.get(suffix, ()))
+        headers.extend(FIXTURES / name for name in LINK_FIXTURE_TAILS.get(suffix, ()))
         if suffix == "session":
             headers.extend(FIXTURES / name for name in ("signal_progress_cases.h", *SEQUENCE_FIXTURES, *TIMER_FIXTURES))
         if suffix in METADATA_REACHABLE_COUNTS:
@@ -104,6 +127,17 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         closure = self.graph.headers([*direct, *inherited])
         self.assertTrue(set(declared) <= closure)
         self.assertIn(POLICY, closure, "runtime policy must come from the real include tree")
+        if suffix in LINK_COUNTS:
+            self.assertEqual((len(inherited), len(declared), len(closure)), LINK_COUNTS[suffix])
+            block = [WORLD / name for name in LINK_HEADER_BLOCKS[suffix]]
+            start = declared.index(WORLD / "cell_resume.h") + 1
+            self.assertEqual(declared[start:start + len(block)], block)
+        if suffix in LINK_FIXTURE_TAILS:
+            tail = [FIXTURES / name for name in LINK_FIXTURE_TAILS[suffix]]
+            self.assertEqual(declared[-len(tail):], tail)
+        if suffix == "references":
+            self.assertEqual(direct[-2:], [WORLD / "cell_link.cpp", FIXTURES / "references.cpp"])
+            self.assertEqual(closure - set(declared), {WORLD / "world.h", WORLD / "scheduler.h"})
         if suffix == "session":
             self.assertEqual(direct[-8:], [
                 *(WORLD / f"{stem}.cpp" for stem in ("behavior_player", *SEQUENCE_PROVIDERS, *TIMER_PROVIDERS)),
@@ -149,7 +183,8 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             "physics_participant.h", "checkpoint.h", "runtime_restore.h", "component_state.h",
             "runtime_tag_policy.h", "tick_schedule.h",
             *(f"{stem}.h" for stem in RESTORED_TAG_PROVIDERS),
-            "behavior_player.h", "cell_resume.h", "cooked_scene.h", "field_migration.h", "scene_operations.h",
+            "behavior_player.h", "cell_resume.h", *LINK_CARRIER_HEADERS,
+            "cooked_scene.h", "field_migration.h", "scene_operations.h",
             *CAPTURE_TAG_HEADERS, *HEARING_TAG_HEADERS,
         )]
         declared.extend(FIXTURES / name for name in (
@@ -168,7 +203,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         self.assertTrue(set(direct).isdisjoint(self.archive))
         reachable = self.graph.headers([*direct, *self.archive])
         self.assertEqual(reachable, set(headers) | {WORLD / "world.h", WORLD / "scheduler.h"})
-        self.assertEqual((len(direct), len(self.archive), len(headers), len(reachable)), (28, 2, 59, 61))
+        self.assertEqual((len(direct), len(self.archive), len(headers), len(reachable)), (28, 2, 61, 63))
         driver_headers = re.findall(r'^\s*#\s*include\s*"([^"]+)"', world_graph.cpp(direct[-1]), re.M)
         self.assertEqual(driver_headers, [
             *RUNTIME_TAG_FIXTURES[:-1],  # Participant debt is included through its owning fixture.
@@ -194,8 +229,9 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         hearing_providers = [f'path.join(world, "{stem}.cpp")' for stem in HEARING_TAG_PROVIDERS]
         hearing_headers = [f'path.join(world, "{name}")' for name in HEARING_TAG_HEADERS]
         hearing_fixtures = [f'path.join(fixtures, "{name}")' for name in (*HEARING_TAG_FIXTURES, *HEARING_TAG_HELPERS)]
+        link_headers = [f'path.join(world, "{name}")' for name in ("cell_resume.h", *LINK_CARRIER_HEADERS)]
         for path in (*provider_paths, *fixture_paths, *capture_providers, *capture_headers, *capture_fixtures,
-                     *hearing_providers, *hearing_headers, *hearing_fixtures,
+                     *hearing_providers, *hearing_headers, *hearing_fixtures, *link_headers[1:],
                      'path.join(world, "runtime_tag_policy.h")'):
             self.assertEqual(body.count(path), 1)
             match = re.search(rf"{re.escape(path)},?", body)
@@ -213,7 +249,8 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
                               (capture_providers[-1], hearing_providers[0]),
                               *zip(hearing_providers, hearing_providers[1:]),
                               (hearing_providers[-1], 'path.join(fixtures, "runtime_tags.cpp")'),
-                              hearing_headers[:2], hearing_fixtures[:2], hearing_fixtures[-2:]):
+                              hearing_headers[:2], hearing_fixtures[:2], hearing_fixtures[-2:],
+                              *zip(link_headers, link_headers[1:])):
             with self.subTest(first=first, second=second):
                 swapped = re.sub(re.escape(first) + "|" + re.escape(second),
                                  lambda match: second if match[0] == first else first, body)
@@ -310,6 +347,43 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
                 inherited, closure, declared = self.check_inputs(suffix, self.target_body(suffix), count, suffix == "session")
                 print(f"{suffix}: {count} direct, {len(inherited)} inherited, {len(closure)} reachable headers"
                       f"{', policy not explicitly declared' if POLICY not in declared else ''}")
+
+    def test_linked_checkpoint_consumers_reject_declaration_drift(self):
+        for suffix, headers in LINK_HEADER_BLOCKS.items():
+            body = self.target_body(suffix)
+            count = CHECKPOINT_TARGETS[suffix]
+            self.check_inputs(suffix, body, count, True)
+            header_block = tuple(f'path.join(world, "{name}")' for name in ("cell_resume.h", *headers))
+            fixture_block = tuple(
+                f'path.join(root, "{(FIXTURES / name).as_posix()}")' if suffix == "transition"
+                else f'path.join(fixtures, "{name}")'
+                for name in LINK_FIXTURE_TAILS.get(suffix, ())
+            )
+            provider_block = ('path.join(world, "cell_link.cpp")', 'path.join(fixtures, "references.cpp")')
+            paths = (*header_block[1:], *fixture_block)
+            blocks = (header_block,)
+            if suffix == "transition":
+                previous = f'path.join(root, "{(FIXTURES / "cell_tag_empty_cases.h").as_posix()}")'
+                blocks += ((previous, *fixture_block),)
+            if suffix == "references":
+                paths += provider_block[:1]
+                previous = 'path.join(fixtures, "document_migration_cases.h")'
+                blocks += ((previous, *fixture_block), provider_block)
+            for path in paths:
+                self.assertEqual(body.count(path), 1)
+                original = re.search(rf"{re.escape(path)},?", body)[0]
+                for replacement in ("", f"{path}, {original}"):
+                    with self.subTest(target=suffix, path=path, replacement=replacement):
+                        with self.assertRaises(AssertionError):
+                            self.check_inputs(suffix, body.replace(original, replacement, 1), count, True)
+            for block in blocks:
+                for first, second in zip(block, block[1:]):
+                    with self.subTest(target=suffix, first=first, second=second):
+                        swapped = re.sub(re.escape(first) + "|" + re.escape(second),
+                                         lambda match: second if match[0] == first else first, body)
+                        self.assertNotEqual(swapped, body)
+                        with self.assertRaises(AssertionError):
+                            self.check_inputs(suffix, swapped, count, True)
 
     def test_session_requires_unique_sequence_providers_and_headers(self):
         body = self.target_body("session")

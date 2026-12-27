@@ -2,7 +2,6 @@
 
 import re
 import unittest
-from unittest.mock import patch
 
 import test_native_world_graph as graph
 import test_world_driver_contracts as contracts
@@ -20,14 +19,61 @@ RESUME_ENTRY = '{ "cell_resume", ::run_cell_resume_cases },'
 PROPOSAL_ENTRY = '{ "cell_save_proposal", ::run_cell_save_proposal_cases },'
 
 
+def suite_pointer(suite):
+    return "run_dormant_recovery" if suite == "cell_tag_dormant" else f"::run_{suite}_cases"
+
+
 class TransitionOwnerDriverTests(unittest.TestCase):
     def setUp(self):
         self.driver = graph.source(graph.FIXTURES / "transition.cpp")
         self.contract = contracts.WorldDriverContractTests()
 
     def assert_driver(self, source):
-        with patch.dict(contracts.SUITES, transition=SUITES):
-            self.contract.assert_aggregate("transition", source)
+        source = contracts.without_comments(source)
+        self.assertNotRegex(source, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
+        self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M),
+                         [f"{suite}_cases.h" for suite in (*SUITES, "cell_resume_continuity")])
+        table = re.search(r"constexpr Suite suites\[\]\s*=\s*\{(.*?)\};", source, re.S)
+        self.assertIsNotNone(table)
+        expected = "".join(f'{{ "{suite}", {suite_pointer(suite)} }},' for suite in SUITES)
+        self.assertEqual(contracts.tokens(table[1]), contracts.tokens(expected))
+        branches = "::run_cell_tag_dormant_cases, ::run_cell_resume_continuity_cases,"
+        self.contract.assert_body(source, "run_dormant_recovery", f"""
+            bool passed = true;
+            std::exception_ptr first_exception;
+            bool (*const cases[])() = {{ {branches} }};
+            for (auto run_case : cases) {{
+                try {{
+                    if (!run_case()) {{
+                        passed = false;
+                    }}
+                }} catch (...) {{
+                    if (!first_exception) {{
+                        first_exception = std::current_exception();
+                    }}
+                }}
+            }}
+            if (first_exception) {{
+                std::rethrow_exception(first_exception);
+            }}
+            return passed;
+        """)
+        self.contract.assert_body(source, "main", r"""
+            bool all_passed = true;
+            for (const Suite &suite : suites) {
+                bool passed = false;
+                const char *result;
+                try {
+                    passed = suite.run();
+                    result = passed ? "PASS" : "FAIL";
+                } catch (...) {
+                    result = "FAIL (unexpected exception)";
+                }
+                std::cout << "native_world_transition: " << suite.name << ": " << result << '\n';
+                all_passed = all_passed && passed;
+            }
+            return all_passed ? 0 : 1;
+        """)
 
     def reject_edits(self, source, check, edits):
         check(source)
@@ -65,7 +111,7 @@ class TransitionOwnerDriverTests(unittest.TestCase):
 
     def test_followup_results_are_independent_and_in_order(self):
         def entry(label, suite):
-            return f'{{ "{label}", ::run_{suite}_cases }},'
+            return f'{{ "{label}", {suite_pointer(suite)} }},'
 
         for previous, suite in (
             ("cell_save_proposal", "proposal_lifetime"),
@@ -94,7 +140,7 @@ class TransitionOwnerDriverTests(unittest.TestCase):
 
     def test_every_suite_runs_after_failure_and_can_fail_the_driver(self):
         for suite in SUITES:
-            wrapper = f"::run_{suite}_cases"
+            wrapper = suite_pointer(suite)
             with self.subTest(suite=suite):
                 self.reject_edits(self.driver, self.assert_driver, (
                     (
@@ -118,12 +164,29 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             "cell_tag_resume", "cell_tag_dormant",
         ):
             with self.subTest(suite=suite):
-                wrapper = f"::run_{suite}_cases"
+                wrapper = suite_pointer(suite)
                 self.reject_edits(self.driver, self.assert_driver, (
                     (caught, f'passed = suite.run == {wrapper}; result = passed ? "PASS" : "FAIL (unexpected exception)";'),
                 ))
         self.reject_edits(self.driver, self.assert_driver, (
             (caught, 'result = "PASS";'),
+        ))
+
+    def test_dormant_group_requires_both_branches_even_after_failure(self):
+        dormant = "::run_cell_tag_dormant_cases,"
+        continuity = "::run_cell_resume_continuity_cases,"
+        ordered = f"{dormant}\n\t\t{continuity}"
+        self.reject_edits(self.driver, self.assert_driver, (
+            (dormant, ""),
+            (continuity, ""),
+            (continuity, continuity + continuity),
+            (ordered, f"{continuity}\n\t\t{dormant}"),
+            ("if (!run_case())", "if (passed && !run_case())"),
+            ("passed = false;\n\t\t\t}", "passed = true;\n\t\t\t}"),
+            ("first_exception = std::current_exception();", "return false;"),
+            ("std::rethrow_exception(first_exception);", "return passed;"),
+            ('{ "cell_tag_dormant", run_dormant_recovery },', '{ "cell_tag_dormant", ::run_cell_tag_dormant_cases },'),
+            ('#include "cell_resume_continuity_cases.h"', ""),
         ))
 
     def test_owner_and_latest_wrappers_return_their_fixture_results(self):

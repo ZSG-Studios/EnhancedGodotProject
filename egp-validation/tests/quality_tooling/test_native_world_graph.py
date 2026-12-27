@@ -38,6 +38,21 @@ SESSION_TIMER_FIXTURES = (
     FIXTURES / "session_timer_limit_cases.h",
 )
 
+LINK_GRAPH_HEADERS = {
+    "continuity": ("cell_link_values.h", "authoring_reference.h"),
+    "component_switches": ("cell_link_values.h", "authoring_reference.h", "document_history.h"),
+    "runtime_tags": ("cell_link_values.h", "authoring_reference.h"),
+    "transition": ("document_history.h", "authoring_reference.h", "cell_link_values.h"),
+    "references": ("cell_link_values.h", "cell_link.h"),
+}
+LINKED_DRIVER_GROUPS = {
+    "transition": ("run_dormant_recovery", ("cell_tag_dormant", "cell_resume_continuity")),
+    "references": (
+        "run_link_authoring",
+        ("cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle"),
+    ),
+}
+
 # The required targets have already been wired into the standalone root.
 # Each row names the graph suffix, driver, engine implementation stems and ordered suites.
 ACTIVE = (
@@ -118,7 +133,7 @@ LATER = (
     ("references", "references",
      "documents document_history scene_operations inspector prefab_edits prefab_inspector authoring_reference "
      "authoring_availability authoring_selection authoring_publication cell_lifecycle level_transition fixed_step type_registry "
-     "component_store component_snapshot checkpoint persistent_transfer player_travel player_action",
+     "component_store component_snapshot checkpoint persistent_transfer player_travel player_action cell_link",
      "authoring_reference authoring_selection authoring_availability prefab_reselection "
      "authoring_ancestry authoring_publication resume_publication edited_resume replacement_sibling persistent_transfer "
      "player_travel transition_owner player_binding player_return player_chain player_action cell_link_authoring"),
@@ -180,7 +195,8 @@ EXTRA_HEADERS = {
                    FIXTURES / "cell_pose_refusal_cases.h", FIXTURES / "cell_component_cases.h",
                    FIXTURES / "cell_component_refusal_cases.h", FIXTURES / "cell_component_policy_cases.h",
                    FIXTURES / "cell_component_survivor_cases.h", FIXTURES / "cell_tag_resume_cases.h",
-                   FIXTURES / "cell_tag_dormant_cases.h", FIXTURES / "cell_tag_empty_cases.h"),
+                   FIXTURES / "cell_tag_dormant_cases.h", FIXTURES / "cell_tag_empty_cases.h",
+                   FIXTURES / "cell_resume_continuity_cases.h"),
     "dedicated": (WORLD / "cooked_scene.h", WORLD / "document_history.h"),
     "component_features": (WORLD / "documents.h",),
     "component_switches": (WORLD / "component_state.h", WORLD / "cell_resume.h"),
@@ -251,6 +267,9 @@ EXTRA_HEADERS = {
         FIXTURES / "prefab_inspector_cases.h", FIXTURES / "prefab_definition_cases.h",
         FIXTURES / "scene_role_record_cases.h", FIXTURES / "authoring_image_cases.h",
         FIXTURES / "authoring_snapshot_cases.h", FIXTURES / "document_migration_cases.h",
+        FIXTURES / "cell_link_inputs.h", FIXTURES / "cell_link_value_cases.h",
+        FIXTURES / "cell_link_barrier_cases.h", FIXTURES / "cell_link_recovery_cases.h",
+        FIXTURES / "cell_link_cycle_cases.h",
     ),
     "discard": (
         WORLD / "scene_operations.h", WORLD / "authoring_image.h", WORLD / "authoring_record.h",
@@ -433,6 +452,33 @@ class NativeWorldGraphTests(unittest.TestCase):
         self.assertNotRegex(match[1], r"^\s*return (?:true|false|0|1);\s*$")
         return match[1]
 
+    def linked_driver_group(self, code, function, children):
+        cases = " ".join(f"::run_{child}_cases," for child in children)
+        expected = f"""
+            bool passed = true;
+            std::exception_ptr first_exception;
+            bool (*const cases[])() = {{ {cases} }};
+            for (auto run_case : cases) {{
+                try {{
+                    if (!run_case()) {{
+                        passed = false;
+                    }}
+                }} catch (...) {{
+                    if (!first_exception) {{
+                        first_exception = std::current_exception();
+                    }}
+                }}
+            }}
+            if (first_exception) {{
+                std::rethrow_exception(first_exception);
+            }}
+            return passed;
+        """
+        self.assertEqual(" ".join(self.function(code, function).split()), " ".join(expected.split()),
+                         "incorrect linked driver group")
+        for child in children:
+            self.function(cpp(FIXTURES / f"{child}_cases.h"), f"run_{child}_cases")
+
     def driver(self, path, suites):
         code = cpp(path)
         main = self.function(code, "main")
@@ -482,13 +528,21 @@ class NativeWorldGraphTests(unittest.TestCase):
             expected.append(f"return {outcome} ? EXIT_SUCCESS : EXIT_FAILURE;")
             self.assertEqual(" ".join(main.split()), " ".join(" ".join(expected).split()))
         elif suites:
+            suite_call = SUITE_CALL.replace(r"::(run_\w+)", r"((?:::)?run_\w+)")
             found = [(name or item, call or function)
-                     for name, call, item, function in re.findall(SUITE_CALL, code)]
+                     for name, call, item, function in re.findall(suite_call, code)]
             labels = suites.split()
             aliases = {"export_entry": "scene_export_entry"} if path.stem == "editor_input" else {}
             fixture_names = [aliases.get(label, label) for label in labels]
-            self.assertEqual(found, [(label, f"run_{fixture}_cases")
-                                     for label, fixture in zip(labels, fixture_names, strict=True)])
+            expected = [(label, f"::run_{fixture}_cases")
+                        for label, fixture in zip(labels, fixture_names, strict=True)]
+            group = LINKED_DRIVER_GROUPS.get(path.stem)
+            if group:
+                function, children = group
+                self.assertEqual(labels[-1], children[0])
+                expected[-1] = (children[0], function)
+                self.linked_driver_group(code, function, children)
+            self.assertEqual(found, expected)
             if "suites[]" in code:
                 self.assertRegex(main, r"for\s*\([^)]*:\s*suites\)")
                 self.assertIn("suite.run()", main)
@@ -512,13 +566,16 @@ class NativeWorldGraphTests(unittest.TestCase):
                                    r"\s*:\s*(?:1|EXIT_FAILURE);")
             local = re.findall(CPP_INCLUDE, code, re.M)
             expected_headers = [f"{name}_cases.h" for name in fixture_names]
+            if group:
+                expected_headers.extend(f"{name}_cases.h" for name in children[1:])
             if path.stem in {"authoring_discard", "authoring_record", "editor_input", "extended",
                              "mutations", "runtime_tags", "scene_roles", "session", "transition"}:
                 self.assertEqual(local, expected_headers, "incorrect ordered driver headers")
             else:
                 self.assertCountEqual([name for name in local if name.endswith("_cases.h")], expected_headers)
-            for name, function in found:
-                self.function(cpp(FIXTURES / f"{aliases.get(name, name)}_cases.h"), function)
+            for name in fixture_names:
+                if not group or name != children[0]:
+                    self.function(cpp(FIXTURES / f"{name}_cases.h"), f"run_{name}_cases")
         else:
             self.assertEqual(re.findall(r"\brun\((\d+)\)", main), ["1", "2"])
             self.assertRegex(main, r"if\s*\(\*serial != \*parallel\)")
@@ -562,6 +619,8 @@ class NativeWorldGraphTests(unittest.TestCase):
         declared = [path.with_suffix(".h") for path in implementations]
         if suffix == "runtime_tags":
             declared.remove(WORLD / "standalone_hearing.h")
+        if suffix == "references":
+            declared.remove(WORLD / "cell_link.h")
         if suffix == "session":
             declared = [header for header in declared if header not in SESSION_TIMER_HEADERS]
         behavior_metadata_targets = {"dedicated", "dedicated_lifecycle"}
@@ -569,11 +628,19 @@ class NativeWorldGraphTests(unittest.TestCase):
             after_standalone = declared.index(WORLD / "standalone.h") + 1
             declared.insert(after_standalone, WORLD / "behavior_player.h")
         declared.extend(EXTRA_HEADERS.get(suffix, ()))
+        link_headers = [WORLD / header for header in LINK_GRAPH_HEADERS.get(suffix, ())]
+        if link_headers:
+            after_resume = declared.index(WORLD / "cell_resume.h") + 1
+            declared[after_resume:after_resume] = link_headers
         if suffix in TAG_CHECKPOINT_TARGETS:
             declared.append(WORLD / "runtime_tag_policy.h")
         if suffix in PARTICIPANT_TARGETS:
             declared.append(WORLD / "physics_participant.h")
         declared_files = self.entries(body, "add_headerfiles", declared)
+        if link_headers:
+            after_resume = declared_files.index(WORLD / "cell_resume.h") + 1
+            self.assertEqual(declared_files[after_resume:after_resume + len(link_headers)], link_headers,
+                             "incorrect linked header order")
         if suffix in behavior_metadata_targets or suffix == "session":
             after_standalone = declared_files.index(WORLD / "standalone.h") + 1
             self.assertEqual(declared_files[after_standalone:after_standalone + 1],
@@ -605,7 +672,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             appended = list(EXTRA_HEADERS[suffix])
             self.assertEqual(declared_files[-len(appended):], appended, "incorrect Session fixture header order")
         if suffix == "transition":
-            self.assertEqual(declared_files[-9:], list(EXTRA_HEADERS[suffix][-9:]),
+            self.assertEqual(declared_files[-10:], list(EXTRA_HEADERS[suffix][-10:]),
                              "incorrect Transition tail header order")
         if suffix in {"editor_input", "scene_roles", "session"}:
             includes = re.findall(r"(?m)^\s*add_includedirs\((.*)\)\s*$", body)
@@ -620,6 +687,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.assertEqual([path for path in declared_files if path.is_relative_to(FIXTURES)], fixture_headers,
                              "incorrect Runtime Tags fixture header order")
         if suffix == "references":
+            self.assertEqual(files[-2:], [WORLD / "cell_link.cpp", driver_path])
             self.assertEqual(
                 [path for path in declared_files if path.is_relative_to(FIXTURES)],
                 [path for path in declared if path.is_relative_to(FIXTURES)],
@@ -826,7 +894,7 @@ class NativeWorldGraphTests(unittest.TestCase):
     def test_transition_rejects_duplicate_or_reordered_tail_headers(self):
         row = next(row for row in ACTIVE if row[0] == "transition")
         body = self.targets("transition", ["egp-world-transition"])["egp-world-transition"]
-        entries = [f'path.join(root, "{path.as_posix()}")' for path in EXTRA_HEADERS["transition"][-9:]]
+        entries = [f'path.join(root, "{path.as_posix()}")' for path in EXTRA_HEADERS["transition"][-10:]]
         for entry in entries:
             self.assertEqual(body.count(entry), 1)
             with self.subTest(header=entry), self.assertRaisesRegex(AssertionError, "add_headerfiles"):
@@ -933,6 +1001,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("transition", "cell_tag_resume_cases.h"),
             ("transition", "cell_tag_dormant_cases.h"),
             ("transition", "cell_tag_empty_cases.h"),
+            ("transition", "cell_resume_continuity_cases.h"),
             ("dedicated_lifecycle", "dedicated_physics_cases.h"),
             ("dedicated_lifecycle", "hearing_cases.h"),
             ("dedicated_lifecycle", "hearing_refusal_cases.h"),
@@ -969,6 +1038,11 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("references", "player_action_schedule_cases.h"),
             ("references", "player_action_replacement_cases.h"),
             ("references", "cell_link_authoring_cases.h"),
+            ("references", "cell_link_inputs.h"),
+            ("references", "cell_link_value_cases.h"),
+            ("references", "cell_link_barrier_cases.h"),
+            ("references", "cell_link_recovery_cases.h"),
+            ("references", "cell_link_cycle_cases.h"),
             ("discard", "scene_role_migration_cases.h"),
             ("record", "scene_role_observation.h"),
         )

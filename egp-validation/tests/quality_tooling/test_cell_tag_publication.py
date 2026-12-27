@@ -50,21 +50,27 @@ class CellTagPublicationTests(unittest.TestCase):
                     }
                 }
             """, "(store && !fits_tags(*store, store->stored, dormant))",
+                          "if (controller.linked_controller != bool(level.plan) || (level.plan && !valid_links(level, image, result))) {",
                           "if (dormant_count) { *dormant_count = dormant; }")
             require_order(body(source, "LevelTransition::unload_for_resume("),
-                          "active->cells->tagged_controller != tagged",
+                          "active->cells->tagged_controller != tagged || active->cells->linked_controller != linked",
                           "!resume_groups(*active, *before, nullptr, &dormant)",
-                          "LevelResume::stage_unload(active->pinned, cell, *before, preserve_pose, scalar, tagged)",
+                          "LevelResume::stage_unload(active->pinned, cell, *before, preserve_pose, scalar, tagged, active->plan.get())",
                           "departing > membership->stored || !fits_tags(*membership, membership->stored - departing, dormant + departing, departing)",
-                          "auto staged = active->evidence;", "!controller.deactivate_group(cell)",
+                          "auto staged = active->evidence;",
+                          "staged.insert_or_assign(cell, std::move(*proof))",
+                          "if (!required_targets(*active, &group) || !controller.deactivate_group(cell)) { return false; }",
                           "if (membership) { membership->prune_stale(); group.requires_tags = true; }",
                           "active->evidence.swap(staged);", "group.resume_qualified = true;")
             require_order(body(source, "LevelTransition::prepare_resume_impl("),
-                          "saved.world.tags.has_value() != (policy != nullptr)",
+                          "saved.world.tags.has_value() != (policy != nullptr) || bool(saved.plan) != (expected != nullptr) || (expected && *saved.plan != *expected)",
+                          "std::make_unique<Level>(registry, documents::Draft(saved.document))",
                           "candidate->scene.configure_tags(policy->declarations, policy->capacity)",
                           "!candidate->scene.restore(saved.world, clock.completed())",
                           "candidate->cells.emplace(candidate->scene.world(), candidate->pinned)",
                           "controller.tagged_controller = policy != nullptr;",
+                          "candidate->plan = saved.plan;",
+                          "controller.linked_controller = expected != nullptr;",
                           "candidate->evidence.emplace(cell, *proof);",
                           "group.requires_tags = proof->tagged.has_value();",
                           "!restored || *restored != saved.world || !resume_groups(*candidate, *restored)",
@@ -77,6 +83,13 @@ class CellTagPublicationTests(unittest.TestCase):
                              ("*dormant_count = dormant;", "*dormant_count = 0;"),
                              ("membership->stored - departing, dormant + departing, departing",
                               "membership->stored - departing, departing, departing"),
+                             ("scalar, tagged, active->plan.get());", "scalar, tagged, nullptr);"),
+                             ("!required_targets(*active, &group) || !controller.deactivate_group(cell)",
+                              "!controller.deactivate_group(cell)"),
+                             ("(expected && *saved.plan != *expected)", "false"),
+                             ("candidate->plan = saved.plan;", ""),
+                             ("controller.linked_controller = expected != nullptr;",
+                              "controller.linked_controller = false;"),
                              ("controller.tagged_controller = policy != nullptr;", "controller.tagged_controller = false;"),
                              ("group.requires_tags = proof->tagged.has_value();", "group.requires_tags = false;"),
                              ("|| !resume_groups(*candidate, *restored)", ""))
@@ -85,16 +98,33 @@ class CellTagPublicationTests(unittest.TestCase):
         def check(source):
             self.assertEqual(body(source, "LevelTransition::activate_for_resume_with_tags("),
                              compact("return activate_payload(expected_epoch, cell, ticket, scalar, true);"))
+            self.assertEqual(body(source, "LevelTransition::activate_for_resume_with_links("),
+                             compact("return active && activate_payload(expected_epoch, cell, ticket, scalar, active->cells->tagged_controller, true);"))
             reload = body(source, "LevelTransition::activate_payload(")
             for call in ("stage_reload(", "reload_payload_group(", "publish_reload("):
                 self.assertEqual(reload.count(call), 1)
             require_order(reload,
-                          "pending || !active || active_epoch() != expected_epoch || active->cells->tagged_controller != tagged",
+                          """
+                if (pending || !active || active_epoch() != expected_epoch || active->cells->tagged_controller != tagged ||
+                        active->cells->linked_controller != linked) { return false; }
+            """,
                           "controller.request(ticket) != &it->second || it->second.requires_tags != tagged",
                           "!resume_groups(*active, *before, &group, &dormant)",
-                          "if (column && column->type != *scalar) { return false; }",
-                          "rows.size() > store.entries.max_size() - store.entries.size()",
-                          "staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation })")
+                          """
+                if (!group.unloaded || !group.resume_qualified || !group.resume_rows || proof == active->evidence.end() ||
+                        !required_targets(*active, &group)) { return false; }
+                const auto &links = proof->second.links;
+                const auto &column = proof->second.scalar;
+                if (column && (!scalar || column->type != *scalar)) { return false; }
+            """,
+                          "auto remaining = store.entries.max_size() - store.entries.size();",
+                          "for (const auto *payload : { &column, &links }) {",
+                          "if (incoming.rows.size() > remaining) { return false; }",
+                          "remaining -= incoming.rows.size();",
+                          "const auto key = std::make_pair(incoming.type.id, row.owner);",
+                          "if (existing != store.entries.end() && store.world.alive(existing->second.owner)) { return false; }",
+                          "if (!staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation }).second) { return false; }",
+                          "std::optional<SparseTags::Reload> staged_tags;")
             self.assertTrue(reload.endswith(compact("""
                 std::optional<SparseTags::Reload> staged_tags;
                 auto *membership = active->scene.tags();
@@ -124,6 +154,14 @@ class CellTagPublicationTests(unittest.TestCase):
                              ("activate_payload(expected_epoch, cell, ticket, scalar, true)",
                               "activate_payload(expected_epoch, cell, ticket, scalar, false)"),
                              ("it->second.requires_tags != tagged || ", ""),
+                             ("activate_payload(expected_epoch, cell, ticket, scalar, active->cells->tagged_controller, true);",
+                              "activate_payload(expected_epoch, cell, ticket, scalar, false, true);"),
+                             ("!required_targets(*active, &group))", "false)"),
+                             ("!scalar || column->type != *scalar", "column->type != *scalar"),
+                             ("{ &column, &links }", "{ &column }"),
+                             ("remaining -= incoming.rows.size();", ""),
+                             ("incoming.type.id, row.owner", "scalar->id, row.owner"),
+                             ("{}, row.value, row.activation", "{}, row.value, {}"),
                              ("!resume_groups(*active, *before, &group, &dormant)", "!resume_groups(*active, *before)"),
                              ("dormant - pairs.size()", "0"),
                              ("dormant - pairs.size()", "dormant"),
@@ -174,18 +212,24 @@ class CellTagPublicationTests(unittest.TestCase):
     def test_tagged_controller_blocks_raw_payload_bypass(self):
         def check(source):
             self.assertEqual(body(source, "CellLifecycle::reload_payload_group("), compact("""
-                return (group.requires_scalar || group.requires_tags) && group.unloaded && group.resume_qualified &&
-                       group.resume_rows && available(group) && world.reload_cell(*group.resume_rows);
+                return (linked_controller || group.requires_scalar || group.requires_tags) && group.unloaded &&
+                       group.resume_qualified && group.resume_rows &&
+                       available(group) && world.reload_cell(*group.resume_rows);
             """))
             require_order(body(source, "CellLifecycle::activate("),
-                          "if (!group || group->requires_scalar || group->requires_tags || !available(*group)) { return false; }")
+                          "if (!group || (linked_controller && group->unloaded) || group->requires_scalar || group->requires_tags || !available(*group)) { return false; }",
+                          "group->unloaded ? world.reload_cell(rows) : world.spawn_batch(group->records)")
             self.assertEqual(body(source, "CellLifecycle::deactivate(Cell cell)"),
-                             compact("return !tagged_controller && deactivate_group(cell);"))
+                             compact("return !linked_controller && !tagged_controller && deactivate_group(cell);"))
 
         self.assert_controls(WORLD / "cell_lifecycle.cpp", check,
                              ("group.requires_scalar || group.requires_tags", "group.requires_scalar"),
+                             ("linked_controller || group.requires_scalar", "group.requires_scalar"),
                              ("|| group->requires_tags ||", "||"),
-                             ("!tagged_controller && deactivate_group(cell)", "deactivate_group(cell)"))
+                             ("(linked_controller && group->unloaded)", "linked_controller"),
+                             ("(linked_controller && group->unloaded) || ", ""),
+                             ("!linked_controller && !tagged_controller", "!linked_controller"),
+                             ("!linked_controller && !tagged_controller", "!tagged_controller"))
 
     def test_fixture_keeps_one_other_dormant_pair_when_reloading_two_pairs(self):
         def check(source):

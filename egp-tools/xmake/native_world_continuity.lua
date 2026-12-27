@@ -63,6 +63,8 @@ target("egp-world-continuity")
         path.join(world, "runtime_restore.h"),
         path.join(world, "level_transition.h"),
         path.join(world, "cell_resume.h"),
+        path.join(world, "cell_link_values.h"),
+        path.join(world, "authoring_reference.h"),
         path.join(world, "inspector.h"),
         path.join(world, "hierarchy.h"),
         path.join(world, "viewport_selection.h"))

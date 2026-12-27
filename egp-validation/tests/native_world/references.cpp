@@ -15,8 +15,13 @@
 #include "player_chain_cases.h"
 #include "player_action_cases.h"
 #include "cell_link_authoring_cases.h"
+#include "cell_link_value_cases.h"
+#include "cell_link_barrier_cases.h"
+#include "cell_link_recovery_cases.h"
+#include "cell_link_cycle_cases.h"
 
 #include <cstdlib>
+#include <exception>
 #include <iostream>
 
 namespace {
@@ -30,6 +35,33 @@ bool run_suite(const char *name, bool (*run_cases)()) {
 		std::cout << "native_world_references: " << name << ": FAIL (unexpected exception)\n";
 		return false;
 	}
+}
+
+bool run_link_authoring() {
+	bool passed = true;
+	std::exception_ptr first_exception;
+	bool (*const cases[])() = {
+		::run_cell_link_authoring_cases,
+		::run_cell_link_value_cases,
+		::run_cell_link_barrier_cases,
+		::run_cell_link_recovery_cases,
+		::run_cell_link_cycle_cases,
+	};
+	for (auto run_case : cases) {
+		try {
+			if (!run_case()) {
+				passed = false;
+			}
+		} catch (...) {
+			if (!first_exception) {
+				first_exception = std::current_exception();
+			}
+		}
+	}
+	if (first_exception) {
+		std::rethrow_exception(first_exception);
+	}
+	return passed;
 }
 
 } // namespace
@@ -51,7 +83,7 @@ int main() {
 	const bool player_return_passed = run_suite("player_return", ::run_player_return_cases);
 	const bool player_chain_passed = run_suite("player_chain", ::run_player_chain_cases);
 	const bool player_action_passed = run_suite("player_action", ::run_player_action_cases);
-	const bool cell_link_authoring_passed = run_suite("cell_link_authoring", ::run_cell_link_authoring_cases);
+	const bool cell_link_authoring_passed = run_suite("cell_link_authoring", run_link_authoring);
 
 	return reference_passed && selection_passed && availability_passed && reselection_passed
 			&& ancestry_passed && publication_passed && resume_publication_passed && edited_resume_passed

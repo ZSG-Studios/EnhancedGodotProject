@@ -69,6 +69,8 @@ target("egp-world-runtime-tags")
         path.join(world, "standalone_sequence.h"),
         path.join(world, "behavior_player.h"),
         path.join(world, "cell_resume.h"),
+        path.join(world, "cell_link_values.h"),
+        path.join(world, "authoring_reference.h"),
         path.join(world, "cooked_scene.h"),
         path.join(world, "field_migration.h"),
         path.join(world, "scene_operations.h"),

@@ -15,6 +15,7 @@ SUITES = (
     "player_return", "player_chain", "player_action",
     "cell_link_authoring",
 )
+LINK_BRANCHES = ("cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle")
 DRIVER = graph.FIXTURES / "references.cpp"
 FIXTURE = graph.FIXTURES / "player_binding_cases.h"
 MANIFEST = "egp-tools/xmake/native_world_references.lua"
@@ -29,16 +30,19 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         source = contracts.without_comments(source)
         self.assertNotRegex(source, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
         self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M),
-                         [f"{suite}_cases.h" for suite in SUITES])
-        self.assertEqual(re.findall(r"::run_(\w+)_cases\b", source), list(SUITES))
+                         [f"{suite}_cases.h" for suite in (*SUITES[:-1], *LINK_BRANCHES)])
+        main = graph.NativeWorldGraphTests().function(source, "main")
         bindings = re.findall(
-            r'const bool (\w+) = run_suite\("(\w+)", ::run_(\w+)_cases\);', source
+            r'const bool (\w+) = run_suite\("(\w+)", ((?:::)?run_\w+)\);', main
         )
+        expected = [(suite, f"::run_{suite}_cases") for suite in SUITES[:-1]]
         self.assertEqual([(label, wrapper) for _, label, wrapper in bindings],
-                         [(suite, suite) for suite in SUITES])
+                         [*expected, ("cell_link_authoring", "run_link_authoring")])
+        group = graph.NativeWorldGraphTests().function(source, "run_link_authoring")
+        self.assertEqual(re.findall(r"::run_(\w+)_cases\b", group), list(LINK_BRANCHES))
         self.assertEqual(len({local for local, _, _ in bindings}), len(SUITES))
         calls = " ".join(
-            f'const bool {local} = run_suite("{label}", ::run_{wrapper}_cases);'
+            f'const bool {local} = run_suite("{label}", {wrapper});'
             for local, label, wrapper in bindings
         )
         outcome = " && ".join(local for local, _, _ in bindings)
@@ -72,11 +76,15 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         self.assertIsNotNone(headers)
         files = re.findall(r'path\.join\((\w+), "([^"]+)"\)', units[1])
         declarations = re.findall(r'path\.join\((\w+), "([^"]+)"\)', headers[1])
-        self.assertEqual(len(files), 23)
-        self.assertEqual(len(set(files)), 23)
-        self.assertEqual(files[-4:], [
+        self.assertEqual(len(files), 24)
+        self.assertEqual(len(set(files)), 24)
+        self.assertEqual(files[-5:], [
             ("world", "persistent_transfer.cpp"), ("world", "player_travel.cpp"),
-            ("world", "player_action.cpp"), ("fixtures", "references.cpp"),
+            ("world", "player_action.cpp"), ("world", "cell_link.cpp"), ("fixtures", "references.cpp"),
+        ])
+        self.assertEqual(declarations[-5:], [
+            ("fixtures", "cell_link_inputs.h"),
+            *(("fixtures", f"{branch}_cases.h") for branch in LINK_BRANCHES[1:]),
         ])
         for item, previous in (
             (("world", "player_travel.h"), ("world", "persistent_transfer.h")),
@@ -108,7 +116,7 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         binding = 'const bool player_binding_passed = run_suite("player_binding", ::run_player_binding_cases);'
         previous = 'const bool transition_owner_passed = run_suite("transition_owner", ::run_transition_owner_cases);'
         action = 'const bool player_action_passed = run_suite("player_action", ::run_player_action_cases);'
-        cell_link = 'const bool cell_link_authoring_passed = run_suite("cell_link_authoring", ::run_cell_link_authoring_cases);'
+        cell_link = 'const bool cell_link_authoring_passed = run_suite("cell_link_authoring", run_link_authoring);'
         for old, replacement in (
             ('#include "player_binding_cases.h"', ""),
             (binding, ""),
@@ -120,18 +128,22 @@ class PlayerBindingDispatchTest(unittest.TestCase):
             (" && player_action_passed", ""),
             ('#include "cell_link_authoring_cases.h"', ""),
             (cell_link, ""),
-            (cell_link, cell_link.replace("::run_cell_link_authoring_cases", "::run_player_action_cases")),
+            (cell_link, cell_link.replace("run_link_authoring", "::run_cell_link_authoring_cases")),
+            (cell_link, cell_link.replace("run_link_authoring", "::run_player_action_cases")),
+            ('#include "cell_link_cycle_cases.h"', ""),
+            ("::run_cell_link_cycle_cases,", "::run_cell_link_recovery_cases,"),
             (f"{action}\n\t{cell_link}", f"{cell_link}\n\t{action}"),
             (cell_link, cell_link.replace("= run_suite", "= player_action_passed && run_suite")),
             ("\n\t\t\t&& cell_link_authoring_passed", ""),
             ("\n\t\t\t&& cell_link_authoring_passed", "\n\t\t\t&& true"),
             (": EXIT_FAILURE;", ": EXIT_SUCCESS;"),
-            ("return passed;", "return true;"),
+            ("return passed;\n\t} catch (...)", "return true;\n\t} catch (...)"),
             ("return false;", "return true;"),
         ):
-            self.assertEqual(driver.count(old), 1)
-            with self.subTest(mutation=old), self.assertRaises(AssertionError):
-                self.assert_driver(driver.replace(old, replacement, 1))
+            with self.subTest(mutation=old):
+                self.assertEqual(driver.count(old), 1)
+                with self.assertRaises(AssertionError):
+                    self.assert_driver(driver.replace(old, replacement, 1))
 
     def test_rejects_omitted_fixture_helper_or_manifest_dependencies(self):
         fixture = graph.source(FIXTURE)
@@ -145,6 +157,8 @@ class PlayerBindingDispatchTest(unittest.TestCase):
             'path.join(world, "player_travel.h"),',
             'path.join(fixtures, "player_binding_cases.h"),',
             'path.join(fixtures, "cell_link_authoring_cases.h"),',
+            'path.join(world, "cell_link.cpp"),',
+            'path.join(fixtures, "cell_link_barrier_cases.h"),',
         ):
             self.assertEqual(manifest.count(declaration), 1)
             with self.subTest(omitted=declaration), self.assertRaises(AssertionError):

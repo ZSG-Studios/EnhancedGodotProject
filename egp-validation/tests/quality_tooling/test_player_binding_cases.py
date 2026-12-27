@@ -232,7 +232,7 @@ class PlayerBindingCaseTests(unittest.TestCase):
         call = 'const bool player_binding_passed = run_suite("player_binding", ::run_player_binding_cases);'
         final_call = (
             'const bool cell_link_authoring_passed = '
-            'run_suite("cell_link_authoring", ::run_cell_link_authoring_cases);'
+            'run_suite("cell_link_authoring", run_link_authoring);'
         )
         suites = (
             "authoring_reference", "authoring_selection", "authoring_availability", "prefab_reselection",
@@ -244,18 +244,42 @@ class PlayerBindingCaseTests(unittest.TestCase):
         def verify(source):
             self.assertEqual(source.count(compact(include)), 1)
             main = body(source, "int main()")
-            calls = re.findall(r'constbool(\w+)=run_suite\("([^"]+)",::run_(\w+)_cases\);', main)
-            self.assertEqual([(name, wrapper) for _, name, wrapper in calls], [(name, name) for name in suites])
+            calls = re.findall(r'constbool(\w+)=run_suite\("([^"]+)",((?:::)?\w+)\);', main)
+            expected = [(name, f"::run_{name}_cases") for name in suites[:-1]]
+            expected.append(("cell_link_authoring", "run_link_authoring"))
+            self.assertEqual([(name, wrapper) for _, name, wrapper in calls], expected)
+            self.assertEqual(len({variable for variable, _, _ in calls}), len(suites))
             tail = "return" + "&&".join(variable for variable, _, _ in calls) + "?EXIT_SUCCESS:EXIT_FAILURE;"
             self.assertEqual(len(re.findall(r"(?:^|[;{}])return", main)), 1)
             declarations = "".join(
-                f'constbool{variable}=run_suite("{name}",::run_{wrapper}_cases);'
+                f'constbool{variable}=run_suite("{name}",{wrapper});'
                 for variable, name, wrapper in calls
             )
             self.assertEqual(main, declarations + tail)
             require_order(body(source, "bool run_suite("),
+                          'std::cout << "native_world_references: " << name << ": "',
                           "(passed ? \"PASS\" : \"FAIL\")", "return passed;",
-                          "catch (...) {", "return false;")
+                          "catch (...) {", '": FAIL (unexpected exception)\\n";', "return false;")
+            self.assertEqual(body(source, "bool run_link_authoring()"), compact("""
+                bool passed = true;
+                std::exception_ptr first_exception;
+                bool (*const cases[])() = {
+                    ::run_cell_link_authoring_cases,
+                    ::run_cell_link_value_cases,
+                    ::run_cell_link_barrier_cases,
+                    ::run_cell_link_recovery_cases,
+                    ::run_cell_link_cycle_cases,
+                };
+                for (auto run_case : cases) {
+                    try {
+                        if (!run_case()) { passed = false; }
+                    } catch (...) {
+                        if (!first_exception) { first_exception = std::current_exception(); }
+                    }
+                }
+                if (first_exception) { std::rethrow_exception(first_exception); }
+                return passed;
+            """))
 
         self.check_mutations(
             self.driver, verify,
@@ -264,6 +288,16 @@ class PlayerBindingCaseTests(unittest.TestCase):
             (call, call.replace("::run_player_binding_cases", "::run_player_travel_cases")),
             (" && player_binding_passed", ""),
             (final_call, ""),
+            (final_call, final_call + final_call),
+            (final_call, final_call.replace("run_link_authoring", "::run_cell_link_authoring_cases")),
+            (call, call + call),
+            (call, call.replace("player_binding_passed", "player_travel_passed")),
+            ('const bool player_action_passed = run_suite("player_action", ::run_player_action_cases);' + final_call,
+             final_call + 'const bool player_action_passed = run_suite("player_action", ::run_player_action_cases);'),
+            ("::run_cell_link_recovery_cases,", ""),
+            ("::run_cell_link_cycle_cases,", "::run_cell_link_cycle_cases, ::run_cell_link_cycle_cases,"),
+            ("if (!run_case()) { passed = false; }", "if (!run_case()) { return false; }"),
+            ("std::rethrow_exception(first_exception);", ""),
             (" && cell_link_authoring_passed", ""),
             (final_call, final_call + "return EXIT_SUCCESS;"),
             (" ? EXIT_SUCCESS : EXIT_FAILURE", " ? EXIT_FAILURE : EXIT_SUCCESS"),
