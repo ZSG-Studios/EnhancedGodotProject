@@ -1,5 +1,6 @@
 """Offline contract for the independent Transition results."""
 
+import re
 import unittest
 from unittest.mock import patch
 
@@ -12,6 +13,7 @@ SUITES = (
     "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
     "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal",
     "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor",
+    "cell_tag_resume", "cell_tag_dormant",
 )
 OWNER_ENTRY = '{ "cell_move_owner", ::run_cell_move_owner_cases },'
 RESUME_ENTRY = '{ "cell_resume", ::run_cell_resume_cases },'
@@ -75,6 +77,8 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ("cell_component", "cell_component_refusal"),
             ("cell_component_refusal", "cell_component_policy"),
             ("cell_component_policy", "cell_component_survivor"),
+            ("cell_component_survivor", "cell_tag_resume"),
+            ("cell_tag_resume", "cell_tag_dormant"),
         ):
             with self.subTest(suite=suite):
                 before, current = entry(previous, previous), entry(suite, suite)
@@ -107,10 +111,11 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             ("return all_passed ? 0 : 1;", "return 0;"),
         ))
 
-    def test_scalar_component_exceptions_cannot_be_reported_as_success(self):
+    def test_scalar_and_tag_exceptions_cannot_be_reported_as_success(self):
         caught = 'result = "FAIL (unexpected exception)";'
         for suite in (
             "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor",
+            "cell_tag_resume", "cell_tag_dormant",
         ):
             with self.subTest(suite=suite):
                 wrapper = f"::run_{suite}_cases"
@@ -231,4 +236,82 @@ class TransitionOwnerDriverTests(unittest.TestCase):
             (restored, restored.replace("receiver", "donor")),
             (restored, restored.replace("check_refusal", "true")),
             ("receiver.publish(publication)", "true"),
+        ))
+
+
+    def test_tag_resume_requires_both_reentries_and_configured_empty_recovery(self):
+        source = graph.source(graph.FIXTURES / "cell_tag_resume_cases.h")
+        tags_only = "const bool tags_only = cases::round_trip(false);"
+        with_scalar = "const bool with_scalar = cases::round_trip(true);"
+        empty_header = '#include "cell_tag_empty_cases.h"'
+        empty = "const bool empty = ::run_cell_tag_empty_cases();"
+        outcome = "return tags_only && with_scalar && empty;"
+        direct = "if (!direct(scalar, saved) || !saved) { return false; }"
+        restored = "!receiver.world()->alive(saved->west_owner) && reenter(receiver, *saved, scalar, false)"
+
+        def check(code):
+            code = contracts.without_comments(code)
+            includes = re.findall(graph.CPP_INCLUDE, code, re.M)
+            self.assertEqual(includes.count("cell_tag_empty_cases.h"), 1, "configured-empty fixture include")
+            self.contract.assert_body(code, "run_cell_tag_resume_cases", f"""
+                namespace cases = egp::native_world_test::cell_tag_resume_cases;
+                {tags_only} {with_scalar} {empty} {outcome}
+            """)
+            function = graph.NativeWorldGraphTests().function(code, "round_trip")
+            body = " ".join(contracts.tokens(function))
+            for required in (direct, restored):
+                self.assertIn(" ".join(contracts.tokens(required)), body)
+
+        self.reject_edits(source, check, (
+            (tags_only, f"// {tags_only}"),
+            (with_scalar, ""),
+            (with_scalar, with_scalar.replace("= cases", "= tags_only && cases")),
+            (with_scalar, with_scalar.replace("true", "false")),
+            (empty_header, ""),
+            (empty_header, f"{empty_header}\n{empty_header}"),
+            (empty, ""),
+            (empty, f"// {empty}"),
+            (empty, empty + "\n\t" + empty),
+            (empty, "const bool empty = true;"),
+            (empty, empty.replace("= ::", "= with_scalar && ::")),
+            (f"{with_scalar}\n\t{empty}", f"{empty}\n\t{with_scalar}"),
+            (outcome, "return tags_only && with_scalar;"),
+            (outcome, "return tags_only && empty;"),
+            (outcome, "return with_scalar && empty;"),
+            (outcome, "return tags_only;"),
+            (outcome, "return with_scalar;"),
+            ("!direct(scalar, saved)", "false"),
+            ("reenter(receiver, *saved, scalar, false)", "true"),
+        ))
+
+    def test_dormant_tag_requires_save_restore_and_both_cell_activations(self):
+        source = graph.source(graph.FIXTURES / "cell_tag_dormant_cases.h")
+        first = "!level.activate_for_resume_with_tags(epoch, east, first)"
+        last = "!level.activate_for_resume_with_tags(epoch, north, last)"
+        outcome = "return saved && cases::restart(*saved);"
+
+        def check(code):
+            code = contracts.without_comments(code)
+            self.contract.assert_body(code, "run_cell_tag_dormant_cases", f"""
+                namespace cases = egp::native_world_test::cell_tag_dormant_cases;
+                const auto saved = cases::save();
+                {outcome}
+            """)
+            function = graph.NativeWorldGraphTests().function(code, "restart")
+            body = " ".join(contracts.tokens(function))
+            for required in (
+                f"if ({first} || !level.capture_resume()",
+                f"|| {last}) {{ return false; }}",
+                "return level.capture() == saved.complete && level.capture_resume()",
+            ):
+                self.assertIn(" ".join(contracts.tokens(required)), body)
+
+        self.reject_edits(source, check, (
+            ("const auto saved = cases::save();", "// const auto saved = cases::save();"),
+            (outcome, "return saved.has_value();"),
+            (outcome, "return cases::restart(*saved);"),
+            (first, "false"),
+            (last, "false"),
+            (last, last.replace("north", "east")),
+            ("return level.capture() == saved.complete &&", "return"),
         ))

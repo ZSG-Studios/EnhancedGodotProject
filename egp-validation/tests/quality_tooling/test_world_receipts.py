@@ -565,6 +565,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         ("root", "egp-validation/tests/native_world/cell_component_refusal_cases.h"),
         ("root", "egp-validation/tests/native_world/cell_component_policy_cases.h"),
         ("root", "egp-validation/tests/native_world/cell_component_survivor_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_tag_resume_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_tag_dormant_cases.h"),
+        ("root", "egp-validation/tests/native_world/cell_tag_empty_cases.h"),
     )
     DISCARD_HEADERS = (
         ("world", "documents.h"),
@@ -659,7 +662,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer",
              "cell_recovery", "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
              "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal",
-             "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor"),
+             "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor",
+             "cell_tag_resume", "cell_tag_dormant"),
             (),
         ),
         "editor_input": (
@@ -2061,6 +2065,12 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("transition",
              '{ "cell_component_survivor", ::run_cell_component_survivor_cases },',
              " && passed"),
+            ("transition",
+             '{ "cell_tag_resume", ::run_cell_tag_resume_cases },',
+             " && passed"),
+            ("transition",
+             '{ "cell_tag_dormant", ::run_cell_tag_dormant_cases },',
+             " && passed"),
         ):
             driver = self.read(self.driver(target))
             self.assertEqual(driver.count(entry), 1)
@@ -2127,6 +2137,32 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertEqual(fixture.count(old), 1)
             with self.subTest(changed=old), self.assertRaises(AssertionError):
                 self.assert_transition_survivor_results(fixture.replace(old, replacement, 1))
+
+    def test_transition_tag_resume_requires_nested_empty_result(self):
+        fixture = self.read(f"{self.FIXTURES}cell_tag_resume_cases.h")
+        include = '#include "cell_tag_empty_cases.h"'
+        call = "::run_cell_tag_empty_cases()"
+        result = "return tags_only && with_scalar && empty;"
+
+        def verify(source):
+            self.assertEqual(source.count(include), 1)
+            wrapper = re.search(r"(?ms)^inline bool run_cell_tag_resume_cases\(\)\s*\{(.*?)^\}", source)
+            self.assertIsNotNone(wrapper)
+            self.assertEqual(" ".join(wrapper[1].split()),
+                             "namespace cases = egp::native_world_test::cell_tag_resume_cases; "
+                             "const bool tags_only = cases::round_trip(false); "
+                             "const bool with_scalar = cases::round_trip(true); "
+                             f"const bool empty = {call}; {result}")
+
+        verify(fixture)
+        for old, replacement in (
+            (include, ""),
+            (call, "true"),
+            (result, "return tags_only && with_scalar;"),
+        ):
+            self.assertEqual(fixture.count(old), 1)
+            with self.subTest(changed=old), self.assertRaises(AssertionError):
+                verify(fixture.replace(old, replacement, 1))
 
     def test_editor_cook_rejects_missing_providers_or_fixture(self):
         body = self.graph_target("editor_input")
@@ -2221,6 +2257,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("transition", ("cell_component", "cell_component_refusal")),
             ("transition", ("cell_component_refusal", "cell_component_policy")),
             ("transition", ("cell_component_policy", "cell_component_survivor")),
+            ("transition", ("cell_component_survivor", "cell_tag_resume")),
+            ("transition", ("cell_tag_resume", "cell_tag_dormant")),
             ("references", ("resume_publication", "edited_resume")),
             ("references", ("replacement_sibling", "persistent_transfer")),
             ("references", ("player_travel", "transition_owner")),

@@ -3,6 +3,7 @@
 from pathlib import Path
 import re
 import unittest
+from unittest.mock import patch
 
 from test_native_jolt_selector import BRANCH, START, routes
 
@@ -55,7 +56,8 @@ ACTIVE = (
      "cell_lifecycle level_transition checkpoint component_snapshot runtime_restore cell_move",
      "level_handoff clock_handoff shutdown reservation restored_transfer cell_recovery cell_move cell_resume "
      "cell_move_owner cell_save_proposal proposal_lifetime cell_move_successor successor_proposal "
-     "cell_pose cell_pose_refusal cell_component cell_component_refusal cell_component_policy cell_component_survivor"),
+     "cell_pose cell_pose_refusal cell_component cell_component_refusal cell_component_policy cell_component_survivor "
+     "cell_tag_resume cell_tag_dormant"),
 )
 LATER = (
     ("editor_input", "editor_input",
@@ -168,7 +170,8 @@ EXTRA_HEADERS = {
                    FIXTURES / "successor_proposal_cases.h", FIXTURES / "cell_pose_cases.h",
                    FIXTURES / "cell_pose_refusal_cases.h", FIXTURES / "cell_component_cases.h",
                    FIXTURES / "cell_component_refusal_cases.h", FIXTURES / "cell_component_policy_cases.h",
-                   FIXTURES / "cell_component_survivor_cases.h"),
+                   FIXTURES / "cell_component_survivor_cases.h", FIXTURES / "cell_tag_resume_cases.h",
+                   FIXTURES / "cell_tag_dormant_cases.h", FIXTURES / "cell_tag_empty_cases.h"),
     "dedicated": (WORLD / "cooked_scene.h", WORLD / "document_history.h"),
     "component_features": (WORLD / "documents.h",),
     "component_switches": (WORLD / "component_state.h", WORLD / "cell_resume.h"),
@@ -479,6 +482,8 @@ class NativeWorldGraphTests(unittest.TestCase):
                 self.assertRegex(main, r"for\s*\([^)]*:\s*suites\)")
                 self.assertIn("suite.run()", main)
                 self.assertIn("all_passed = all_passed && passed;", main)
+                if path.stem == "transition":
+                    self.assertIn('std::cout << "native_world_transition: " << suite.name << ": " << result', main)
                 outcome = "all_passed"
             else:
                 calls = re.findall(r'const bool (\w+) = run_suite\("([^"]+)"', main)
@@ -584,7 +589,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             appended = list(EXTRA_HEADERS[suffix])
             self.assertEqual(declared_files[-len(appended):], appended, "incorrect Session fixture header order")
         if suffix == "transition":
-            self.assertEqual(declared_files[-6:], list(EXTRA_HEADERS[suffix][-6:]),
+            self.assertEqual(declared_files[-9:], list(EXTRA_HEADERS[suffix][-9:]),
                              "incorrect Transition tail header order")
         if suffix in {"editor_input", "scene_roles", "session"}:
             includes = re.findall(r"(?m)^\s*add_includedirs\((.*)\)\s*$", body)
@@ -776,7 +781,7 @@ class NativeWorldGraphTests(unittest.TestCase):
     def test_transition_rejects_duplicate_or_reordered_tail_headers(self):
         row = next(row for row in ACTIVE if row[0] == "transition")
         body = self.targets("transition", ["egp-world-transition"])["egp-world-transition"]
-        entries = [f'path.join(root, "{path.as_posix()}")' for path in EXTRA_HEADERS["transition"][-6:]]
+        entries = [f'path.join(root, "{path.as_posix()}")' for path in EXTRA_HEADERS["transition"][-9:]]
         for entry in entries:
             self.assertEqual(body.count(entry), 1)
             with self.subTest(header=entry), self.assertRaisesRegex(AssertionError, "add_headerfiles"):
@@ -788,6 +793,29 @@ class NativeWorldGraphTests(unittest.TestCase):
             with self.subTest(first=first, second=second):
                 with self.assertRaisesRegex(AssertionError, "incorrect Transition tail header order"):
                     self.binary(row, reordered)
+
+    def test_transition_requires_both_tagged_results(self):
+        driver = FIXTURES / "transition.cpp"
+        code = cpp(driver)
+        suites = next(row[-1] for row in ACTIVE if row[0] == "transition")
+        self.driver(driver, suites)
+        resume, dormant = (
+            next(line for line in code.splitlines() if f'{{ "{name}",' in line)
+            for name in ("cell_tag_resume", "cell_tag_dormant")
+        )
+        for old, new in (
+            (resume, ""),
+            (dormant, ""),
+            (f"{resume}\n{dormant}", f"{dormant}\n{resume}"),
+            ('<< suite.name <<', '<< "tagged" <<'),
+            ("all_passed = all_passed && passed;", "all_passed = all_passed;"),
+        ):
+            with self.subTest(original=old):
+                self.assertEqual(code.count(old), 1)
+                changed = code.replace(old, new, 1)
+                with patch(__name__ + ".cpp", side_effect=lambda path, read=cpp: changed if path == driver else read(path)):
+                    with self.assertRaises(AssertionError):
+                        self.driver(driver, suites)
 
     def test_dedicated_lifecycle_requires_hearing_wrapper_results(self):
         contracts = (
@@ -856,6 +884,9 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("transition", "cell_component_refusal_cases.h"),
             ("transition", "cell_component_policy_cases.h"),
             ("transition", "cell_component_survivor_cases.h"),
+            ("transition", "cell_tag_resume_cases.h"),
+            ("transition", "cell_tag_dormant_cases.h"),
+            ("transition", "cell_tag_empty_cases.h"),
             ("dedicated_lifecycle", "dedicated_physics_cases.h"),
             ("dedicated_lifecycle", "hearing_cases.h"),
             ("dedicated_lifecycle", "hearing_refusal_cases.h"),

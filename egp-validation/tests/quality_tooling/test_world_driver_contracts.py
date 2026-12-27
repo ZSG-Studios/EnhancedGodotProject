@@ -22,11 +22,12 @@ CASE_STEMS = {"export_entry": "scene_export_entry"}
 SCALAR_COMPONENT_SUITES = (
     "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor",
 )
+TAGGED_TRANSITION_SUITES = ("cell_tag_resume", "cell_tag_dormant")
 TRANSITION_SUITES = (
     "level_handoff", "clock_handoff", "shutdown", "reservation", "restored_transfer", "cell_recovery",
     "cell_move", "cell_resume", "cell_move_owner", "cell_save_proposal",
     "proposal_lifetime", "cell_move_successor", "successor_proposal", "cell_pose", "cell_pose_refusal",
-    *SCALAR_COMPONENT_SUITES,
+    *SCALAR_COMPONENT_SUITES, *TAGGED_TRANSITION_SUITES,
 )
 SUITES["transition"] = TRANSITION_SUITES
 SESSION_SUITES = (
@@ -1808,10 +1809,10 @@ class WorldDriverContractTests(unittest.TestCase):
             with self.subTest(ignored=suite), self.assertRaisesRegex(AssertionError, "main control flow"):
                 self.assert_aggregate("transition", code.replace(outcome, ignored, 1))
 
-    def test_transition_scalar_components_run_after_failure_and_reject_exceptions(self):
+    def test_transition_component_and_tag_suites_run_after_failure_and_reject_exceptions(self):
         code = graph.source(graph.FIXTURES / "transition.cpp")
         self.assert_aggregate("transition", code)
-        for suite in SCALAR_COMPONENT_SUITES:
+        for suite in (*SCALAR_COMPONENT_SUITES, *TAGGED_TRANSITION_SUITES):
             wrapper = f"::run_{suite}_cases"
             edits = (
                 ("passed = suite.run();",
@@ -1916,6 +1917,52 @@ class WorldDriverContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, f"{wrapper} control flow"):
                     self.assert_body(fixture.replace(old, new, 1), wrapper, expected)
 
+    def test_transition_tagged_wrappers_require_empty_and_dormant_results(self):
+        driver = graph.source(graph.FIXTURES / "transition.cpp")
+        for suite, wrong in zip(TAGGED_TRANSITION_SUITES, reversed(TAGGED_TRANSITION_SUITES), strict=True):
+            entry = f'{{ "{suite}", ::run_{suite}_cases }},'
+            self.assertEqual(driver.count(entry), 1)
+            with self.subTest(suite=suite), self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                self.assert_aggregate("transition", driver.replace(entry, entry.replace(
+                    f"::run_{suite}_cases", f"::run_{wrong}_cases",
+                ), 1))
+
+        resume = graph.cpp(graph.FIXTURES / "cell_tag_resume_cases.h")
+        wrapper = "run_cell_tag_resume_cases"
+        expected = """
+            namespace cases = egp::native_world_test::cell_tag_resume_cases;
+            const bool tags_only = cases::round_trip(false);
+            const bool with_scalar = cases::round_trip(true);
+            const bool empty = ::run_cell_tag_empty_cases();
+            return tags_only && with_scalar && empty;
+        """
+        self.assert_body(resume, wrapper, expected)
+        self.assertEqual(re.findall(graph.CPP_INCLUDE, resume, re.M).count("cell_tag_empty_cases.h"), 1)
+        for before, after in (
+            ("::run_cell_tag_empty_cases()", "true"),
+            ("::run_cell_tag_empty_cases()", "with_scalar && ::run_cell_tag_empty_cases()"),
+            ("return tags_only && with_scalar && empty;", "return tags_only && with_scalar;"),
+        ):
+            self.assertEqual(resume.count(before), 1)
+            with self.subTest(replacement=after), self.assertRaisesRegex(AssertionError, "control flow"):
+                self.assert_body(resume.replace(before, after, 1), wrapper, expected)
+
+        empty = graph.cpp(graph.FIXTURES / "cell_tag_empty_cases.h")
+        self.assert_body(empty, "run_cell_tag_empty_cases",
+                         "return egp::native_world_test::cell_tag_empty_cases::recover();")
+        dormant = graph.cpp(graph.FIXTURES / "cell_tag_dormant_cases.h")
+        expected = """
+            namespace cases = egp::native_world_test::cell_tag_dormant_cases;
+            const auto saved = cases::save();
+            return saved && cases::restart(*saved);
+        """
+        self.assert_body(dormant, "run_cell_tag_dormant_cases", expected)
+        restart = "return saved && cases::restart(*saved);"
+        self.assertEqual(dormant.count(restart), 1)
+        with self.assertRaisesRegex(AssertionError, "control flow"):
+            self.assert_body(dormant.replace(restart, "return saved.has_value();", 1),
+                             "run_cell_tag_dormant_cases", expected)
+
     def test_missing_and_duplicate_suites_fail(self):
         for driver, entry in (
             ("runtime", 'const bool history_passed = run_suite("history", ::run_history_cases);'),
@@ -1940,7 +1987,7 @@ class WorldDriverContractTests(unittest.TestCase):
             ("transition", '{ "successor_proposal", ::run_successor_proposal_cases },'),
             ("transition", '{ "cell_pose", ::run_cell_pose_cases },'),
             ("transition", '{ "cell_pose_refusal", ::run_cell_pose_refusal_cases },'),
-            *(("transition", f'{{ "{suite}", ::run_{suite}_cases }},') for suite in SCALAR_COMPONENT_SUITES),
+            *(("transition", f'{{ "{suite}", ::run_{suite}_cases }},') for suite in (*SCALAR_COMPONENT_SUITES, *TAGGED_TRANSITION_SUITES)),
             ("references", 'const bool resume_publication_passed = run_suite("resume_publication", ::run_resume_publication_cases);'),
             ("references", 'const bool edited_resume_passed = run_suite("edited_resume", ::run_edited_resume_cases);'),
             ("references", 'const bool replacement_sibling_passed = run_suite("replacement_sibling", ::run_replacement_sibling_cases);'),
