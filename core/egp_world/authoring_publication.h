@@ -2,6 +2,10 @@
 
 #include "authoring_availability.h"
 
+namespace egp {
+class CharacterTrip;
+}
+
 namespace egp::documents {
 
 // Use at editor structural barriers. Both owners outlive this publisher.
@@ -24,6 +28,9 @@ public:
 			LevelTransition &levels, Ticket ticket) const;
 
 private:
+	friend class egp::CharacterTrip;
+	[[nodiscard]] Ticket publish_resident(std::uint64_t revision, const WorldCheckpoint &image, Cell cell);
+
 	struct Record {
 		std::uint64_t revision;
 		Pin entry;

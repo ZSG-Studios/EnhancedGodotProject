@@ -84,6 +84,8 @@ public:
 
 private:
 	friend class documents::AuthoringPublisher;
+	[[nodiscard]] Ticket prepare_resident_for(const documents::AuthoringPublisher *owner,
+			const documents::Draft &draft, const WorldCheckpoint &image, documents::Cell cell);
 	[[nodiscard]] Ticket prepare_for(const documents::AuthoringPublisher *owner, const documents::Draft &draft,
 			std::vector<documents::Cell> cells, const ComponentSnapshot &components, const RuntimeTags *initial = nullptr,
 			const CellLinkPlan *plan = nullptr);

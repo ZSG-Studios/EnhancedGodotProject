@@ -51,6 +51,8 @@ public:
 	std::vector<ComponentRow> rows(TypeId type) const;
 
 private:
+	friend class CharacterTrip;
+	FixedStep *trip_clock(const TypeRegistry &types) const;
 	enum class Phase { Ready, AwaitingDrain, Held, Applied, Failed };
 
 	CharacterReceiver(TimedReceiver source, documents::LocalPlayerRecord record,
