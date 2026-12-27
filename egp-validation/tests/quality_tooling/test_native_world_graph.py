@@ -107,6 +107,7 @@ LINKED_DRIVER_GROUPS = {
 # Each row names the graph suffix, driver, engine implementation stems and ordered suites.
 TERRAIN_TAG_TAIL = (
     "terrain_sequence", "terrain_sibling", "terrain_bound_sibling", "terrain_restored",
+    "terrain_shared_sequence",
 )
 TERRAIN_TAG_FIXTURES = tuple(f"{name}_cases.h" for name in TERRAIN_TAG_TAIL)
 

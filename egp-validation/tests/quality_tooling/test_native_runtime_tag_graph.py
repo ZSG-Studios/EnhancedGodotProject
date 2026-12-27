@@ -300,7 +300,7 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         self.assertTrue(set(direct).isdisjoint(self.archive))
         reachable = self.graph.headers([*direct, *self.archive])
         self.assertEqual(reachable, set(headers) | world_graph.ARCHIVE_HEADERS)
-        self.assertEqual((len(direct), len(self.archive), len(headers), len(reachable)), (28, 2, 65, 68))
+        self.assertEqual((len(direct), len(self.archive), len(headers), len(reachable)), (28, 2, 66, 69))
         driver_headers = re.findall(r'^\s*#\s*include\s*"([^"]+)"', world_graph.cpp(direct[-1]), re.M)
         self.assertEqual(driver_headers, [
             *RUNTIME_TAG_FIXTURES[:-1],  # Participant debt is included through its owning fixture.

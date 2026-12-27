@@ -119,11 +119,21 @@ class CookedSceneTests(unittest.TestCase):
         cases = fixture.read_text(encoding="utf-8")
 
         def handoff(consumer, tests):
-            require_order(body(compact(consumer), "bool Standalone::start_cooked("),
+            signature = (
+                "bool Standalone::start_cooked(const documents::CookedScene &product, RuntimeConfig config, "
+                "PlayerOps ops, const terrain::GeneratorBinding *destination)"
+            )
+            start = body(compact(consumer), signature)
+            require_order(start,
                           "if (running() || !config.scene.empty() || !product.get()) { return false; }",
                           "auto candidate = product; const auto &data = *candidate.get();",
-                          "if (!runtime.start(std::move(config)))",
+                          "config.scene = data.scene;",
+                          "const bool started = destination ? runtime.start_bound(std::move(config), *destination) "
+                          ": runtime.start(std::move(config)); if (!started) { return false; }",
                           "cooked.emplace(std::move(candidate)); return true;")
+            self.assertEqual(start.count("runtime.start("), 1)
+            self.assertEqual(start.count("runtime.start_bound("), 1)
+            self.assertNotIn("snapshot(", start)
             require_order(body(compact(tests), "inline bool check_independent_sessions()"),
                           "{ auto cooked = cook_v2_fixture();",
                           "const auto destination = std::move(*cooked);",
@@ -136,8 +146,16 @@ class CookedSceneTests(unittest.TestCase):
                           "if (!first || !second || !roles_visible(serial) || !roles_visible(parallel) ||")
 
         handoff(startup, cases)
-        with self.assertRaises(AssertionError):
-            handoff(startup.replace("auto candidate = product;", "const auto &candidate = product;"), cases)
+        for original, replacement in (
+            ("auto candidate = product;", "const auto &candidate = product;"),
+            ("std::move(config), *destination", "std::move(config), terrain::current_identity()"),
+            ("destination ? runtime.start_bound", "true ? runtime.start_bound"),
+            ("if (!started) {", "if (!started && !runtime.start(std::move(config))) {"),
+            ("config.scene = data.scene;", "config.scene = data.scene; auto copy = runtime.world()->snapshot();"),
+        ):
+            self.assertEqual(startup.count(original), 1)
+            with self.subTest(changed=original), self.assertRaises(AssertionError):
+                handoff(startup.replace(original, replacement, 1), cases)
         with self.assertRaises(AssertionError):
             handoff(startup, cases.replace("std::move(*cooked)", "*cooked"))
         with self.assertRaises(AssertionError):

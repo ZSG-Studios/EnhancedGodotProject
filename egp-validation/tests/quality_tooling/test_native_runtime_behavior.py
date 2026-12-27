@@ -49,6 +49,19 @@ COMPLETION = """
     }
 """
 CLEANUP = "pool.reset(); physics.reset(); behavior.reset(); completion.reset();"
+COOKED_ARGUMENTS = "const documents::CookedScene &product, RuntimeConfig config"
+COOKED_START = f"bool Standalone::start_cooked({COOKED_ARGUMENTS})"
+COOKED_PRIVATE = (
+    f"bool Standalone::start_cooked({COOKED_ARGUMENTS}, PlayerOps ops, "
+    "const terrain::GeneratorBinding *destination)"
+)
+COOKED_DISPATCH = (
+    "const bool started = destination ? runtime.start_bound(std::move(config), *destination) : "
+    "runtime.start(std::move(config));"
+)
+WORLD_SELECTION = (
+    "auto candidate = pending->binding ? std::make_unique<World>(*pending->binding) : std::make_unique<World>();"
+)
 
 
 def source(name):
@@ -97,19 +110,107 @@ class NativeRuntimeBehaviorTests(unittest.TestCase):
             "virtual ~BehaviorBatch() = default;", "virtual bool tick() = 0;",
         )
 
-        standalone = source("standalone.cpp")
+    def check_cooked_start(self, standalone):
         self.assertEqual(
-            body(standalone, "bool Standalone::start_cooked(const documents::CookedScene &product, RuntimeConfig config)"),
+            body(standalone, COOKED_START),
             compact("return start_cooked(product, std::move(config), {});"),
         )
+        cooked = body(standalone, COOKED_PRIVATE)
         require_order(
-            body(standalone, "bool Standalone::start_cooked(const documents::CookedScene &product, RuntimeConfig config, PlayerOps ops)"),
-            "if (!runtime.start(std::move(config))) { return false; }",
+            cooked,
+            "if (running() || !config.scene.empty() || !product.get()) { return false; }",
+            "auto candidate = product;",
+            "if (!found_root) { return false; }",
+            "config.scene = data.scene;",
+            COOKED_DISPATCH,
+            "if (!started) { return false; }",
+            "if (!live || !live->alive(live->find(node.id))) { stop(); return false; }",
             "if (ops.bind)",
             "if (!attach_players(candidate, ops)) { stop(); return false; }",
             "catch (...) { stop(); return false; }",
             "cooked.emplace(std::move(candidate));",
+            "return true;",
         )
+        self.assertEqual(cooked.count("runtime.start("), 1)
+        self.assertEqual(cooked.count("runtime.start_bound("), 1)
+        self.assertEqual(cooked.count("destination"), 2)
+        for sequence_dependency in (
+            'standalone_sequence.h', 'Standalone::start_sequences(', 'attach_sequences(',
+            'start_cooked_with_sequences', 'capture_sequences(', 'BehaviorSequence', 'SequenceLimits',
+        ):
+            self.assertNotIn(sequence_dependency, standalone)
+
+    def test_cooked_start_selects_one_runtime_route_before_attachment(self):
+        self.reject_changes(source("standalone.cpp"), self.check_cooked_start, (
+            ("drop the explicit binding", COOKED_DISPATCH, "const bool started = runtime.start(std::move(config));"),
+            ("try plain startup after bound refusal", "if (!started) { return false; }",
+             "if (!started && !runtime.start(std::move(config))) { return false; }"),
+            ("ignore startup refusal", "if (!started) { return false; }", ""),
+            ("select startup before populating the scene", "config.scene = data.scene;" + COOKED_DISPATCH,
+             COOKED_DISPATCH + "config.scene = data.scene;"),
+            ("retain the caller binding", "cooked.emplace(std::move(candidate));",
+             "saved_binding = destination; cooked.emplace(std::move(candidate));"),
+            ("link to the optional sequence implementation", "if (ops.bind)",
+             "attach_sequences(limits); if (ops.bind)"),
+            ("import optional sequence header", '#include "standalone.h"',
+             '#include "standalone.h"\n#include "standalone_sequence.h"'),
+        ))
+
+        def check_header(header):
+            public, separator, private = body(header, "class Standalone").partition("private:")
+            self.assertEqual(separator, "private:")
+            self.assertIn(compact(
+                f"bool start_cooked({COOKED_ARGUMENTS}, PlayerOps ops, "
+                "const terrain::GeneratorBinding *destination = nullptr);"
+            ), private)
+            self.assertNotIn("PlayerOpsops", public)
+            self.assertEqual(
+                body(public, "bool start_cooked_with_players("),
+                compact("return start_cooked(product, std::move(config), { &Player::bind, &Player::tick });"),
+            )
+            self.assertNotIn('standalone_sequence.h', header)
+
+        self.reject_changes(source("standalone.h"), check_header, (
+            ("remove the plain default", "*destination = nullptr);", "*destination);"),
+            ("import the optional header", "class Standalone", '#include "standalone_sequence.h"\nclass Standalone'),
+        ))
+
+    def check_runtime_start(self, runtime):
+        self.assertEqual(
+            body(runtime, "bool WorldRuntime::start(RuntimeConfig config)"),
+            compact("return start_impl({ std::move(config), std::nullopt });"),
+        )
+        self.assertEqual(
+            body(runtime, "bool WorldRuntime::start_bound(RuntimeConfig config, terrain::GeneratorBinding binding)"),
+            compact("return start_impl({ std::move(config), std::move(binding) });"),
+        )
+        self.assertEqual(body(runtime, "bool WorldRuntime::start_impl(Startup startup)"), compact("""
+            if (services.state() != Lifecycle::State::Ready) { return false; }
+            pending.emplace(std::move(startup));
+            const bool started = services.start();
+            pending.reset();
+            return started;
+        """))
+        self.assertEqual(body(runtime, "bool WorldRuntime::initialize_world()"), compact(WORLD_SELECTION + """
+            if (!candidate->epoch() || !candidate->spawn_batch(pending->config.scene)) { return false; }
+            scene = std::move(candidate);
+            return true;
+        """))
+        for dependency in ("standalone_sequence.h", "BehaviorSequence", "attach_sequences("):
+            self.assertNotIn(dependency, runtime)
+
+    def test_runtime_uses_the_selected_world_path_once(self):
+        self.reject_changes(source("world_runtime.cpp"), self.check_runtime_start, (
+            ("drop the binding in the typed entry", "std::move(config), std::move(binding)",
+             "std::move(config), std::nullopt"),
+            ("make legacy startup use a binding", "std::move(config), std::nullopt",
+             "std::move(config), current_binding()"),
+            ("publish a duplicate startup attempt", "pending.emplace(std::move(startup));",
+             "pending.emplace(std::move(startup)); services.start();"),
+            ("construct a plain World on the bound path", WORLD_SELECTION,
+             "auto candidate = std::make_unique<World>();"),
+            ("swallow startup refusal", "pending.reset(); return started;", "pending.reset(); return true;"),
+        ))
 
     def check_tick(self, runtime):
         advance = body(runtime, ADVANCE)

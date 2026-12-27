@@ -860,7 +860,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "sequence_sibling", "sequence_reservations", "sequence_capture", "sequence_capture_refusal",
                 "behavior_target", "sequence_sharing", "hearing_feed", "hearing_feed_owner",
                 "restored_hearing_combined", "terrain_sequence",
-                "terrain_sibling", "terrain_bound_sibling", "terrain_restored",
+                "terrain_sibling", "terrain_bound_sibling", "terrain_restored", "terrain_shared_sequence",
             ),
             ("world", "scheduler"),
         ),
@@ -1102,12 +1102,12 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             self.assertEqual(world_headers[-4:], [
                 "behavior_target.h", "hearing.h", "hearing_feed.h", "restored_hearing.h",
             ])
-            self.assertEqual(declared[-13:], [
+            self.assertEqual(declared[-14:], [
                 ("fixtures", f"{name}_cases.h") for name in (
                     "behavior_target", "sequence_sharing", "standalone_sequence", "behavior_sequence",
                     "hearing_feed", "hearing_feed_owner", "restored_hearing_combined",
                     "restored_hearing", "restored_hearing_order", "terrain_sequence",
-                    "terrain_sibling", "terrain_bound_sibling", "terrain_restored",
+                    "terrain_sibling", "terrain_bound_sibling", "terrain_restored", "terrain_shared_sequence",
                 )
             ])
             for group, header in declared:
@@ -1411,7 +1411,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         tails = {
             "runtime": ("terrain_identity", "terrain_checkpoint", "terrain_runtime"),
             "transition": ("terrain_transition", "terrain_resume"),
-            "runtime_tags": ("terrain_sequence", "terrain_sibling", "terrain_bound_sibling", "terrain_restored"),
+            "runtime_tags": ("terrain_sequence", "terrain_sibling", "terrain_bound_sibling", "terrain_restored", "terrain_shared_sequence"),
         }
         for suffix, tail in tails.items():
             driver = self.read(self.driver(suffix))
@@ -1449,6 +1449,28 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         for changed in (transition.replace(provider, "", 1), reordered.replace("MOVE_PROVIDER", provider, 1)):
             with self.assertRaises(AssertionError):
                 self.assert_sources("transition", changed)
+
+    def test_runtime_tags_shared_sequence_requires_recovery_and_checked_startup(self):
+        fixture = self.read(f"{self.FIXTURES}terrain_shared_sequence_cases.h")
+
+        def verify(source):
+            bodies = re.findall(r"(?ms)^inline bool run_terrain_shared_sequence_cases\(\) \{(.*?)^\}", source)
+            expected = (
+                "namespace cases = egp::native_world_test::terrain_shared_sequence_cases; "
+                "const bool recovery = cases::exercise(); "
+                "const bool startup = cases::checked_startup(); return recovery && startup;"
+            )
+            self.assertEqual([" ".join(body.split()) for body in bodies], [expected])
+
+        verify(fixture)
+        for original, replacement in (
+            ("const bool recovery = cases::exercise();", "const bool recovery = true;"),
+            ("const bool startup = cases::checked_startup();", "const bool startup = true;"),
+            ("return recovery && startup;", "return recovery;"),
+        ):
+            self.assertEqual(fixture.count(original), 1)
+            with self.subTest(removed=original), self.assertRaises(AssertionError):
+                verify(fixture.replace(original, replacement, 1))
 
     def assert_restored_participant_debt(self, fixture):
         include = '#include "participant_debt_cases.h"'
@@ -1697,7 +1719,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
 
     def test_runtime_tags_rejects_previous_live_driver_shapes(self):
         driver = self.read(self.driver("runtime_tags"))
-        for count in (18, 17, 14, 13, 10):
+        for count in (21, 18, 17, 14, 13, 10):
             stale = driver
             for suite in self.CONTRACTS["runtime_tags"][1][count:]:
                 binding = f'const bool {suite}_passed = run_suite("{suite}", ::run_{suite}_cases);'

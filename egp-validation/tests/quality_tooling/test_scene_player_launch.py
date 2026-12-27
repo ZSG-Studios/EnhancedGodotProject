@@ -131,14 +131,22 @@ class ScenePlayerLaunchTests(unittest.TestCase):
                       "std::optional<documents::CookedScene> cooked;")
 
         def check_start(source):
-            require_order(body(source, "bool Standalone::start_cooked(const documents::CookedScene &product, RuntimeConfig config, PlayerOps ops)"),
+            require_order(body(source, "bool Standalone::start_cooked(const documents::CookedScene &product,"
+                                       " RuntimeConfig config, PlayerOps ops,"
+                                       " const terrain::GeneratorBinding *destination)"),
                           "auto candidate = product;",
-                          "if (!runtime.start(std::move(config))) { return false; }",
+                          "config.scene = data.scene;",
+                          "const bool started = destination ? runtime.start_bound(std::move(config), *destination)"
+                          " : runtime.start(std::move(config));",
+                          "if (!started) { return false; }",
                           "if (!attach_players(candidate, ops)) { stop(); return false; }",
                           "cooked.emplace(std::move(candidate));", "return true;")
 
         self.assert_controls(STANDALONE, check_start,
                              ("auto candidate = product;", "const auto &candidate = product;"),
+                             ("runtime.start_bound(std::move(config), *destination)",
+                              "runtime.start_bound(std::move(config), {})"),
+                             ("if (!started) {\n\t\treturn false;", "if (!started) {\n\t\treturn true;"),
                              ("cooked.emplace(std::move(candidate));", ""))
         self.assert_controls("behavior_player.h",
                              lambda source: require_order(source, "const documents::CookedScene retained;",

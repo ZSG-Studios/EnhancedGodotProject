@@ -101,7 +101,7 @@ SUITES["runtime_tags"] = (
     "restored_participant", "restored_sequence", "navigation_request", "sequence_epoch",
     "sequence_sibling", "sequence_reservations", "sequence_capture", "sequence_capture_refusal", "behavior_target",
     "sequence_sharing", *RUNTIME_TAGS_HEARING_SUITES, "terrain_sequence",
-    "terrain_sibling", "terrain_bound_sibling", "terrain_restored",
+    "terrain_sibling", "terrain_bound_sibling", "terrain_restored", "terrain_shared_sequence",
 )
 SUITES["authoring_edits"] = ("history_branch", "prefab_inspector")
 SUITES["authoring_discard"] = (
@@ -701,7 +701,7 @@ class WorldDriverContractTests(unittest.TestCase):
 
     def test_runtime_participant_suites_keep_their_positions_and_are_required(self):
         for driver, previous, participant, count in (
-            ("runtime_tags", "runtime_tag_retirement", "restored_participant", 21),
+            ("runtime_tags", "runtime_tag_retirement", "restored_participant", 22),
             ("runtime", "presentation", "live_participant", 8),
         ):
             with self.subTest(driver=driver):
@@ -766,7 +766,8 @@ class WorldDriverContractTests(unittest.TestCase):
             ("transition", "cell_tag_dormant", ("terrain_transition", "terrain_resume"), 23),
             ("runtime_tags", "restored_hearing_combined", (
                 "terrain_sequence", "terrain_sibling", "terrain_bound_sibling", "terrain_restored",
-            ), 21),
+                "terrain_shared_sequence",
+            ), 22),
         ):
             code = graph.source(graph.FIXTURES / f"{driver}.cpp")
             self.assert_aggregate(driver, code)
@@ -827,6 +828,32 @@ class WorldDriverContractTests(unittest.TestCase):
                 self.assertEqual(code.count(before), 1)
                 with self.assertRaisesRegex(AssertionError, "control flow"):
                     self.assert_aggregate("runtime_tags", code.replace(before, after, 1))
+
+    def test_shared_terrain_result_requires_checked_startup_and_recovery(self):
+        fixture = graph.cpp(graph.FIXTURES / "terrain_shared_sequence_cases.h")
+        wrapper = "run_terrain_shared_sequence_cases"
+        expected = """
+            namespace cases = egp::native_world_test::terrain_shared_sequence_cases;
+            const bool recovery = cases::exercise();
+            const bool startup = cases::checked_startup();
+            return recovery && startup;
+        """
+        self.assert_body(fixture, wrapper, expected)
+        startup = graph.NativeWorldGraphTests().function(fixture, "checked_startup")
+        self.assertIn("failed.start_cooked_with_sequences_bound(*binding, *product, rejected.config(), { { 70, 2 }, { 20, 0 } })",
+                      startup)
+        self.assertIn("return closed() && !failed.advance(10) && closed();", startup)
+        for before, after in (
+            ("const bool recovery = cases::exercise();", "const bool recovery = true;"),
+            ("const bool startup = cases::checked_startup();", "const bool startup = true;"),
+            ("const bool startup = cases::checked_startup();", "const bool startup = recovery && cases::checked_startup();"),
+            ("return recovery && startup;", "return recovery;"),
+            ("return recovery && startup;", "return startup;"),
+        ):
+            with self.subTest(replacement=after):
+                self.assertEqual(fixture.count(before), 1)
+                with self.assertRaisesRegex(AssertionError, f"{wrapper} control flow"):
+                    self.assert_body(fixture.replace(before, after, 1), wrapper, expected)
 
     def test_runtime_tags_restored_tail_calls_are_independent_and_required(self):
         driver = "runtime_tags"

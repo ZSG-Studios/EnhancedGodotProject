@@ -141,12 +141,18 @@ class EditorCookSelectionTests(unittest.TestCase):
             start = body(source, "bool Standalone::start_cooked(")
             self.assertNotIn("cook_entry(", start)
             require_order(start, "auto candidate = product;", "const auto &data = *candidate.get();",
-                          "config.scene = data.scene;", "if (!runtime.start(std::move(config)))",
+                          "config.scene = data.scene;",
+                          "const bool started = destination ? runtime.start_bound(std::move(config), *destination) "
+                          ": runtime.start(std::move(config)); if (!started) { return false; }",
                           "cooked.emplace(std::move(candidate)); return true;")
+            plain = body(source, "bool Standalone::start_cooked(const documents::CookedScene &product, RuntimeConfig config)")
+            self.assertEqual(plain, compact("return start_cooked(product, std::move(config), {});"))
 
         self.check_mutations("standalone.cpp", verify,
                              ("auto candidate = product;", "auto candidate = previous;"),
-                             ("config.scene = data.scene;", "config.scene = cook_entry(history, entry)->get()->scene;"))
+                             ("config.scene = data.scene;", "config.scene = cook_entry(history, entry)->get()->scene;"),
+                             ("return start_cooked(product, std::move(config), {});",
+                              "return start_cooked(product, std::move(config), {}, &destination);"))
 
 
 if __name__ == "__main__":

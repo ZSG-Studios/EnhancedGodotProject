@@ -26,6 +26,7 @@ TERRAIN_CONTINUATIONS = (
     "terrain_sibling",
     "terrain_bound_sibling",
     "terrain_restored",
+    "terrain_shared_sequence",
 )
 SUITES = PRIOR_SUITES + HEARING_SUITES + (TERRAIN_SUITE,) + TERRAIN_CONTINUATIONS
 TERRAIN_START = len(PRIOR_SUITES) + len(HEARING_SUITES)
@@ -116,7 +117,7 @@ class RuntimeTagsTargetTests(unittest.TestCase):
         self.assertEqual(self.paths(target, "add_headerfiles"), HEADERS)
         self.assertEqual(len(DIRECT), 28)
         self.assertEqual(len(set(DIRECT + ARCHIVE)), 30)
-        self.assertEqual(len(set(HEADERS)), 65)
+        self.assertEqual(len(set(HEADERS)), 66)
 
         for setting in (
             'set_default(false)', 'set_languages("cxx23")', 'set_exceptions("cxx")',
@@ -180,7 +181,7 @@ class RuntimeTagsTargetTests(unittest.TestCase):
 
     def assert_header_closure(self, read_source=read):
         reached = self.reached_headers(DIRECT + ARCHIVE, read_source)
-        self.assertEqual(len(reached), 68)
+        self.assertEqual(len(reached), 69)
         self.assertCountEqual(reached, HEADERS + ARCHIVE_HEADERS)
         self.assertCountEqual(self.reached_headers(ARCHIVE, read_source), ARCHIVE_HEADERS)
         self.assertNotIn(TERRAIN_IDENTITY, HEADERS)
@@ -205,7 +206,7 @@ class RuntimeTagsTargetTests(unittest.TestCase):
                     return mutated if path == WORLD_HEADER else read(path)
 
                 if replacement == '#include "timers.h"':
-                    self.assertEqual(len(self.reached_headers(DIRECT + ARCHIVE, read_mutated)), 68)
+                    self.assertEqual(len(self.reached_headers(DIRECT + ARCHIVE, read_mutated)), 69)
                 with self.assertRaises(AssertionError):
                     self.assert_header_closure(read_mutated)
 

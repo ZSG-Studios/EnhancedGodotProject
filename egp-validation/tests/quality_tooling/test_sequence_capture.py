@@ -240,16 +240,25 @@ class SequenceCaptureTests(unittest.TestCase):
                           "batch->inputs.policy = std::move(launch.policy);",
                           "batch->inputs.bindings.emplace_back(limit.actor, limit.target);",
                           "if (!runtime.attach_behavior(std::move(batch))) { return false; }", "sequences = view;")
-            require_order(body(source, "Standalone::start_cooked_with_sequences("),
+            for entry, binding in (("start_cooked_with_sequences", "nullptr"),
+                                   ("start_cooked_with_sequences_bound", "&destination")):
+                self.assertEqual(body(source, f"Standalone::{entry}("), compact(
+                    f"return start_sequences(product, std::move(config), players_requested, {binding});"
+                ))
+            require_order(body(source, "Standalone::start_sequences("),
                           "SequenceLimits limits{ players_requested, config.max_ticks_per_batch, std::nullopt };",
                           "if (config.tags) { limits.policy = config.tags->policy; }",
-                          "if (!start_cooked(product, std::move(config)))")
+                          "if (!start_cooked(product, std::move(config), {}, destination)) { return false; }",
+                          "if (attach_sequences(limits)) { return true; }",
+                          "stop(); return false; }", "stop(); return false;")
 
         self.reject_edits(
             self.read("standalone_sequence.cpp"), lifetime,
             ("observer = nullptr;", ""),
             ("batch->inputs.bindings.emplace_back(limit.actor, limit.target);", ""),
             ("limits.policy = config.tags->policy;", ""),
+            ("players_requested, &destination);", "players_requested, nullptr);"),
+            ("start_cooked(product, std::move(config), {}, destination)", "start_cooked(product, std::move(config))"),
             ("sequences = view;", ""),
         )
 

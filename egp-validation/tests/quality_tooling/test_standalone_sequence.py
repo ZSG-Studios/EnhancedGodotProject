@@ -55,13 +55,31 @@ def check_attachment(source):
         return true;
         """,
     )
-    require_order(
-        body(source, "bool Standalone::start_cooked_with_sequences("),
-        "if (!start_cooked(product, std::move(config))) { return false; }",
-        "if (attach_sequences(limits)) { return true; }",
-        "stop(); return false; }",
-        "stop(); return false;",
-    )
+    for entry, binding in (("start_cooked_with_sequences", "nullptr"),
+                           ("start_cooked_with_sequences_bound", "&destination")):
+        if body(source, f"bool Standalone::{entry}(") != compact(
+            f"return start_sequences(product, std::move(config), players_requested, {binding});"
+        ):
+            raise AssertionError(f"{entry} must forward only its own destination selection")
+    startup = body(source, "bool Standalone::start_sequences(")
+    if startup != compact("""
+        SequenceLimits limits{ players_requested, config.max_ticks_per_batch, std::nullopt };
+        if (config.tags) { limits.policy = config.tags->policy; }
+        if (!start_cooked(product, std::move(config), {}, destination)) { return false; }
+        #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+        try {
+        #endif
+            if (attach_sequences(limits)) { return true; }
+        #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+        } catch (...) {
+            stop();
+            return false;
+        }
+        #endif
+        stop();
+        return false;
+    """):
+        raise AssertionError("shared startup must stop only after a new attachment fails")
 
 
 def check_batch(source):
@@ -142,19 +160,47 @@ def check_metadata_source(header, implementation):
     for token in ("standalone_sequence.h", "behavior_sequence.h", "BehaviorSequence::"):
         if token in header or token in implementation:
             raise AssertionError(f"ordinary Standalone pulls in {token}")
-    if any(name in implementation for name in ("attach_sequences(", "start_cooked_with_sequences(", "cancel_sequence(")):
+    if any(name in implementation for name in (
+        "attach_sequences(", "start_sequences(", "start_cooked_with_sequences(",
+        "start_cooked_with_sequences_bound(", "cancel_sequence(",
+    )):
         raise AssertionError("ordinary Standalone refers to optional sequence entry points")
-    require_order(header, "struct Sequences;", "Sequences *sequences = nullptr;", "WorldRuntime runtime;")
+    require_order(
+        header,
+        "bool start_cooked_with_sequences_bound(terrain::GeneratorBinding destination, "
+        "const documents::CookedScene &product, RuntimeConfig config, std::vector<SequenceLimit> limits);",
+        "private:",
+        "bool start_sequences(const documents::CookedScene &product, RuntimeConfig config, "
+        "const std::vector<SequenceLimit> &players_requested, const terrain::GeneratorBinding *destination);",
+        "bool start_cooked(const documents::CookedScene &product, RuntimeConfig config, PlayerOps ops, "
+        "const terrain::GeneratorBinding *destination = nullptr);",
+        "Sequences *sequences = nullptr;", "WorldRuntime runtime;",
+    )
+    require_order(header, "struct Sequences;")
     require_order(
         body(implementation, "bool Standalone::start_cooked(const documents::CookedScene &product, RuntimeConfig config)"),
         "return start_cooked(product, std::move(config), {});",
     )
+    startup = body(implementation, "bool Standalone::start_cooked(const documents::CookedScene &product, "
+                   "RuntimeConfig config, PlayerOps ops, const terrain::GeneratorBinding *destination)")
     require_order(
-        body(implementation, "bool Standalone::start_cooked(const documents::CookedScene &product, RuntimeConfig config, PlayerOps ops)"),
+        startup,
         "if (running() || !config.scene.empty() || !product.get()) { return false; }",
-        "if (!runtime.start(std::move(config))) { return false; }",
-        "if (ops.bind)", "attach_players(candidate, ops)", "cooked.emplace(std::move(candidate));",
+        "auto candidate = product; const auto &data = *candidate.get(); bool found_root = false;",
+        "row->id != node.id || node.member.owner != data.instance || node.member.placed_root != data.root",
+        "if (found_root || node.id != data.root || row->parent) { return false; }",
+        "if (!found_root) { return false; }",
+        "config.scene = data.scene;",
+        "const bool started = destination ? runtime.start_bound(std::move(config), *destination) : "
+        "runtime.start(std::move(config)); if (!started) { return false; }",
+        "if (!live || !live->alive(live->find(node.id))) { stop(); return false; }",
+        "if (ops.bind)", "if (!attach_players(candidate, ops)) { stop(); return false; }",
+        "cooked.emplace(std::move(candidate)); return true;",
     )
+    if any(startup.count(call) != 1 for call in ("runtime.start(", "runtime.start_bound(")):
+        raise AssertionError("cooked startup cannot retry with a different binding")
+    if any(token in startup for token in ("GeneratorBinding::make(", "current_identity(", "->generator()", "snapshot(")):
+        raise AssertionError("cooked startup must not infer identity or capture an additional image")
 
 
 class StandaloneSequence(unittest.TestCase):
@@ -175,8 +221,12 @@ class StandaloneSequence(unittest.TestCase):
             ("target = live->find(*limit.target);", ""),
             ("if (!runtime.attach_behavior(std::move(batch))) { return false; } sequences = view;",
              "sequences = view; if (!runtime.attach_behavior(std::move(batch))) { return false; }"),
-            ("if (!start_cooked(product, std::move(config))) { return false; }",
-             "if (!start_cooked(product, std::move(config))) { stop(); return false; }"),
+            ("if (!start_cooked(product, std::move(config), {}, destination)) { return false; }",
+             "if (!start_cooked(product, std::move(config), {}, destination)) { stop(); return false; }"),
+            ("players_requested, nullptr);", "players_requested, &destination);"),
+            ("players_requested, &destination);", "players_requested, nullptr);"),
+            ("start_cooked(product, std::move(config), {}, destination)", "start_cooked(product, std::move(config))"),
+            ("#endif stop(); return false;", "#endif return false;"),
         ))
 
     def test_batch_preserves_historical_identity_and_owns_trace_copies(self):
@@ -217,7 +267,14 @@ class StandaloneSequence(unittest.TestCase):
     def test_legacy_and_metadata_only_paths_do_not_pull_sequence_provider(self):
         header = load(WORLD / "standalone.h")
         implementation = load(WORLD / "standalone.cpp")
-        check_metadata_source(header, implementation)
+        self.check_mutations(implementation, lambda source: check_metadata_source(header, source), (
+            ("const bool started = destination ?", "const bool started = !destination ?"),
+            ("runtime.start_bound(std::move(config), *destination)", "runtime.start(std::move(config))"),
+            ("if (!started) { return false; }", "if (!started) { return runtime.start(std::move(config)); }"),
+            ("config.scene = data.scene;", "auto inferred = terrain::GeneratorBinding::make(terrain::current_identity()); "
+             "config.scene = data.scene;"),
+            ("if (!found_root) { return false; }", ""),
+        ))
         with self.assertRaises(AssertionError):
             check_metadata_source(header + '#include"standalone_sequence.h"', implementation)
         with self.assertRaises(AssertionError):

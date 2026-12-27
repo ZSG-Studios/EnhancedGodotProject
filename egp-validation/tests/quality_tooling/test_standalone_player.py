@@ -12,6 +12,11 @@ HEADER = WORLD / "standalone.h"
 RUNTIME = WORLD / "world_runtime.cpp"
 RUNTIME_HEADER = WORLD / "world_runtime.h"
 COOKED_START = "bool Standalone::start_cooked(const documents::CookedScene &product, RuntimeConfig config"
+PRIVATE_COOKED_START = COOKED_START + ", PlayerOps ops, const terrain::GeneratorBinding *destination)"
+START_ROUTE = (
+    "const bool started = destination ? runtime.start_bound(std::move(config), *destination)"
+    " : runtime.start(std::move(config));"
+)
 OPT_IN = "bool start_cooked_with_players(const documents::CookedScene &product, RuntimeConfig config)"
 
 
@@ -30,8 +35,13 @@ class StandalonePlayerTests(unittest.TestCase):
 
     def test_cooked_launch_validates_every_binding_before_publication(self):
         def verify(source):
+            cooked_start = body(source, PRIVATE_COOKED_START)
+            for token in ("runtime.start(", "runtime.start_bound(", "config.scene=", "returntrue;"):
+                self.assertEqual(cooked_start.count(token), 1, token)
+            self.assertEqual(cooked_start.count("destination"), 2)
+            self.assertNotIn("snapshot", cooked_start)
             require_order(
-                body(source, COOKED_START + ", PlayerOps ops)"),
+                cooked_start,
                 "if (running() || !config.scene.empty() || !product.get()) { return false; }",
                 """auto candidate = product; const auto &data = *candidate.get();
                 bool found_root = false;
@@ -46,7 +56,7 @@ class StandalonePlayerTests(unittest.TestCase):
                     }
                 }
                 if (!found_root) { return false; }""",
-                "config.scene = data.scene; if (!runtime.start(std::move(config))) { return false; }",
+                "config.scene = data.scene;" + START_ROUTE + "if (!started) { return false; }",
                 """const World *live = runtime.world();
                 for (const auto &node : data.nodes) {
                     if (!live || !live->alive(live->find(node.id))) { stop(); return false; }
@@ -64,6 +74,15 @@ class StandalonePlayerTests(unittest.TestCase):
             ("|| node.member.placed_root != data.root", ""),
             ("|| row->parent", ""),
             ("if (!found_root) { return false; }", ""),
+            (START_ROUTE, "const bool started = runtime.start(std::move(config));"),
+            (START_ROUTE, START_ROUTE.replace("*destination", "{}")),
+            (START_ROUTE, START_ROUTE.replace(
+                "destination ?", "destination == nullptr ?")),
+            ("if (!started) { return false; }",
+             "if (!started && !runtime.start(std::move(config))) { return false; }"),
+            ("if (!started) { return false; }", "if (!started) { return true; }"),
+            (START_ROUTE, START_ROUTE + "saved_destination = destination;"),
+            (START_ROUTE, START_ROUTE + "const auto snapshot = runtime.world()->snapshot();"),
             ("!live || !live->alive(live->find(node.id))", "!live"),
             ("if (ops.bind) {", "if (true) {"),
             ("if (!attach_players(candidate, ops)) { stop(); return false; }",
@@ -140,6 +159,14 @@ class StandalonePlayerTests(unittest.TestCase):
         def verify_header(source):
             declaration = "template <typename Player = BehaviorPlayer> requires std::is_same_v<Player, BehaviorPlayer>"
             self.assertIn(compact(declaration + " [[nodiscard]] " + OPT_IN), source)
+            standalone = body(source, "class Standalone")
+            private_cooked = compact(
+                "[[nodiscard]] bool start_cooked(const documents::CookedScene &product, RuntimeConfig config,"
+                " PlayerOps ops, const terrain::GeneratorBinding *destination = nullptr);"
+            )
+            self.assertEqual(standalone.count(private_cooked), 1)
+            before_cooked = standalone.partition(private_cooked)[0]
+            self.assertRegex(before_cooked, r"private:(?:(?!public:|protected:).)*$")
             opt_in = body(source, OPT_IN)
             self.assertEqual(opt_in, compact(
                 "return start_cooked(product, std::move(config), { &Player::bind, &Player::tick });"))
@@ -152,6 +179,9 @@ class StandalonePlayerTests(unittest.TestCase):
             ("{ &Player::bind, &Player::tick }", "{}"),
             ("{ &Player::bind, &Player::tick }", "{ &BehaviorPlayer::bind, &BehaviorPlayer::tick }"),
             ("requires std::is_same_v<Player, BehaviorPlayer>", ""),
+            ("const terrain::GeneratorBinding *destination = nullptr);",
+             "const terrain::GeneratorBinding *destination);"),
+            ("private: friend class RuntimeTimers;", "public: friend class RuntimeTimers;"),
             ("return runtime.advance(elapsed);", "auto step = &BehaviorPlayer::tick; return runtime.advance(elapsed);"),
             ("void stop() noexcept { runtime.stop(); }",
              "void stop() noexcept { auto bind = &BehaviorPlayer::bind; runtime.stop(); }"),
@@ -163,12 +193,14 @@ class StandalonePlayerTests(unittest.TestCase):
             self.assertNotIn("BehaviorPlayer::", source)
             self.assertNotIn("->tick()", source)
             self.assertNotIn('behavior_player.cpp', source)
+            self.assertNotRegex(source, r"start_sequences|start_cooked_with_sequences|attach_sequences|BehaviorSequence")
 
         self.check_mutations(
             STANDALONE, verify_standalone,
             ("return start_cooked(product, std::move(config), {});",
              "return start_cooked_with_players(product, std::move(config));"),
             ("std::invoke(ops.step, *it->second)", "it->second->tick()"),
+            (START_ROUTE, START_ROUTE + "if (!attach_sequences(limits)) { return false; }"),
             ("ops.bind(*live, *clock, product,", "BehaviorPlayer::bind(*live, *clock, product,"),
         )
 
