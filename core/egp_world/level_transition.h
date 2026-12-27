@@ -32,6 +32,8 @@ public:
 	// Opt-in recovery at a completed barrier. Only an empty coordinator may
 	// prepare a saved level. Use the same cancel/publish protocol as prepare.
 	[[nodiscard]] bool deactivate_for_resume(documents::Cell cell);
+	// Preserve only placed-root translations for the next successful cell reload.
+	[[nodiscard]] bool deactivate_for_resume_with_pose(documents::Cell cell);
 	[[nodiscard]] std::optional<LevelResume> capture_resume() const;
 	[[nodiscard]] Ticket prepare_resume(const LevelResume &saved);
 	// Direct completion applies only to direct prepare and prepare_resume.
@@ -64,6 +66,7 @@ private:
 		Level(TypeRegistry &types, const documents::Draft &draft);
 	};
 
+	bool unload_for_resume(documents::Cell cell, bool preserve_pose);
 	static std::optional<LevelResume::Groups> resume_groups(const Level &level, const WorldCheckpoint &image);
 	bool at_boundary() const;
 	std::uint64_t active_epoch() const;

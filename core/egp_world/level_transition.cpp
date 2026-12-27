@@ -102,7 +102,7 @@ std::optional<LevelResume::Groups> LevelTransition::resume_groups(const Level &l
 		}
 		const auto proof = level.evidence.find(cell);
 		if (group.unloaded && (proof == level.evidence.end() || proof->second.rows != group.records ||
-				proof->second.members.size() != group.records.size())) {
+				proof->second.resume_rows != group.resume_rows || proof->second.members.size() != group.records.size())) {
 			return std::nullopt;
 		}
 		for (const auto &row : group.records) {
@@ -144,6 +144,14 @@ std::optional<LevelResume::Groups> LevelTransition::resume_groups(const Level &l
 }
 
 bool LevelTransition::deactivate_for_resume(documents::Cell cell) {
+	return unload_for_resume(cell, false);
+}
+
+bool LevelTransition::deactivate_for_resume_with_pose(documents::Cell cell) {
+	return unload_for_resume(cell, true);
+}
+
+bool LevelTransition::unload_for_resume(documents::Cell cell, bool preserve_pose) {
 	if (pending || !active || !active->cells->active(cell)) {
 		return false;
 	}
@@ -151,19 +159,20 @@ bool LevelTransition::deactivate_for_resume(documents::Cell cell) {
 	if (!before || !resume_groups(*active, *before)) {
 		return false;
 	}
-	auto proof = LevelResume::stage_unload(active->pinned, cell, *before);
+	auto proof = LevelResume::stage_unload(active->pinned, cell, *before, preserve_pose);
 	if (!proof) {
 		return false;
 	}
 	// Allocate before removal. Only a successful transition qualifies this
 	// residency. A later direct unload cannot reuse a stale map entry.
 	auto staged = active->evidence;
-	staged.insert_or_assign(cell, std::move(*proof));
+	const auto entry = staged.insert_or_assign(cell, std::move(*proof)).first;
 	auto &controller = *active->cells;
 	auto &group = controller.groups.at(cell);
 	if (!controller.deactivate(cell)) {
 		return false;
 	}
+	group.resume_rows = entry->second.resume_rows;
 	active->evidence.swap(staged);
 	group.resume_qualified = true;
 	return true;
@@ -207,6 +216,7 @@ LevelTransition::Ticket LevelTransition::prepare_resume(const LevelResume &saved
 		group.live = std::holds_alternative<LevelResume::Resident>(state->second);
 		if (const auto *proof = std::get_if<LevelResume::Unload>(&state->second)) {
 			candidate->evidence.emplace(cell, *proof);
+			group.resume_rows = proof->resume_rows;
 			group.unloaded = true;
 			group.resume_qualified = true;
 		}

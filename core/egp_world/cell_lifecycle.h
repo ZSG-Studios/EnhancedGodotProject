@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -44,6 +45,8 @@ private:
 
 	struct Group {
 		Snapshot records;
+		// One immutable override shared with the qualified unload evidence.
+		std::shared_ptr<const Snapshot> resume_rows;
 		Ticket pending = 0;
 		bool live = false;
 		bool unloaded = false;

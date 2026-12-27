@@ -5,7 +5,9 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
+#include <utility>
 #include <variant>
 
 namespace egp {
@@ -23,10 +25,11 @@ class LevelResume final {
 	struct Unload {
 		Snapshot rows;
 		Members members;
+		std::shared_ptr<const Snapshot> resume_rows;
 	};
 
 	static std::optional<Unload> stage_unload(const documents::Draft &pinned, Cell cell,
-			const WorldCheckpoint &before) {
+			const WorldCheckpoint &before, bool preserve_pose) {
 		const auto authored = pinned.activation_snapshot();
 		if (!authored || cell == Cell{}) {
 			return std::nullopt;
@@ -48,6 +51,7 @@ class LevelResume final {
 		if (expected.empty()) {
 			return std::nullopt;
 		}
+		Snapshot live;
 		for (const auto &row : before.records) {
 			const auto it = expected.find(row.id);
 			if (it == expected.end()) {
@@ -56,10 +60,17 @@ class LevelResume final {
 				}
 				continue;
 			}
-			if (row != it->second || (row.parent && !result.members.count(row.parent))) {
+			const auto &original = it->second;
+			if (row.parent != original.parent || (row.parent && !result.members.count(row.parent))) {
 				return std::nullopt;
 			}
-			result.rows.push_back(row);
+			if (row != original && (!preserve_pose || row.parent || result.members.at(row.id).placed_root != row.id)) {
+				return std::nullopt;
+			}
+			result.rows.push_back(original);
+			if (preserve_pose) {
+				live.push_back(row);
+			}
 			expected.erase(it);
 		}
 		if (!expected.empty()) {
@@ -70,7 +81,7 @@ class LevelResume final {
 				return std::nullopt;
 			}
 		}
-		// Reload currently restores authored rows only. Never drop a component
+		// Reload restores transforms only. Never drop a component
 		// (even a disabled one) or a tag on the assumption it can be recreated.
 		for (const auto &column : before.components) {
 			for (const auto &row : column.rows) {
@@ -87,6 +98,9 @@ class LevelResume final {
 					}
 				}
 			}
+		}
+		if (preserve_pose) {
+			result.resume_rows = std::make_shared<const Snapshot>(std::move(live));
 		}
 		return result;
 	}

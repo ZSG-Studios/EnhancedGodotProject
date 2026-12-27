@@ -155,7 +155,11 @@ bool CellLifecycle::activate(Ticket ticket) {
 	if (!group || !available(*group)) {
 		return false;
 	}
-	const bool published = group->records.empty() || (group->unloaded ? world.reload_cell(group->records) : world.spawn_batch(group->records));
+	if (group->resume_rows && (!group->unloaded || !group->resume_qualified)) {
+		return false;
+	}
+	const auto &rows = group->resume_rows ? *group->resume_rows : group->records;
+	const bool published = group->records.empty() || (group->unloaded ? world.reload_cell(rows) : world.spawn_batch(group->records));
 	if (!published) {
 		return false;
 	}
@@ -163,6 +167,7 @@ bool CellLifecycle::activate(Ticket ticket) {
 	group->unloaded = false;
 	group->live = true;
 	group->resume_qualified = false;
+	group->resume_rows.reset();
 	return true;
 }
 
