@@ -28,6 +28,9 @@ documents::AuthoringImage builtin_document() {
 	image.revision = 1;
 	image.high_water = 100;
 	image.bindings = { { { instance, {}, player }, 19 }, { { instance, {}, root }, 71 } };
+#if defined(EGP_TEST_EDITOR_DATA_V2_WITHOUT_ROLES)
+	image.version = 2;
+#endif
 	return image;
 }
 
