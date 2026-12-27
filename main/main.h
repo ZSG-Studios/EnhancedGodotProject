@@ -33,6 +33,17 @@
 #include "core/os/thread.h"
 #include "core/typedefs.h"
 
+#ifdef EGP_SELECTED_DESKTOP
+#pragma push_macro("Status")
+#undef Status
+#include <cstdint>
+namespace egp::bridge {
+class PlayOwner;
+class EditorLaunchInput;
+enum class Status : std::uint32_t;
+}
+#endif
+
 template <typename T>
 class Vector;
 
@@ -57,6 +68,13 @@ class Main {
 	static uint32_t frame;
 	static bool force_redraw_requested;
 	static int iterating;
+#ifdef EGP_SELECTED_DESKTOP
+	static egp::bridge::PlayOwner *selected_commands;
+	static uint64_t selected_run;
+	static bool selected_busy;
+	static bool selected_end_pending;
+	static bool iteration_impl(egp::bridge::Status *pass);
+#endif
 
 public:
 	static bool is_cmdline_tool();
@@ -78,12 +96,23 @@ public:
 	static int start();
 
 	static bool iteration();
+#ifdef EGP_SELECTED_DESKTOP
+	[[nodiscard]] static egp::bridge::Status begin_selected(egp::bridge::PlayOwner &commands,
+			const egp::bridge::EditorLaunchInput &input) noexcept;
+	[[nodiscard]] static bool desktop_iteration(egp::bridge::Status &status);
+	[[nodiscard]] static bool end_selected_for(egp::bridge::PlayOwner &commands, uint64_t id) noexcept;
+	static void end_selected() noexcept;
+#endif
 	static void force_redraw();
 
 	static bool is_iterating();
 
 	static void cleanup(bool p_force = false);
 };
+
+#ifdef EGP_SELECTED_DESKTOP
+#pragma pop_macro("Status")
+#endif
 
 // Test main override is for the testing behavior.
 #define TEST_MAIN_OVERRIDE \

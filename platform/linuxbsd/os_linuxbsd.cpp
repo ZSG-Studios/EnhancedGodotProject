@@ -38,6 +38,9 @@
 #include "core/profiling/profiling.h"
 #include "core/string/regex.h"
 #include "main/main.h"
+#ifdef EGP_SELECTED_DESKTOP
+#include "editor_mixed.h"
+#endif
 #include "servers/display/display_server.h"
 #include "servers/rendering/rendering_server.h"
 
@@ -973,6 +976,9 @@ String OS_LinuxBSD::get_system_dir(SystemDir p_dir, bool) const {
 
 void OS_LinuxBSD::run() {
 	if (!main_loop) {
+#ifdef EGP_SELECTED_DESKTOP
+		Main::end_selected();
+#endif
 		return;
 	}
 
@@ -992,11 +998,29 @@ void OS_LinuxBSD::run() {
 			joypad_sdl->process_events();
 		}
 #endif
+#ifdef EGP_SELECTED_DESKTOP
+#pragma push_macro("Status")
+#undef Status
+		egp::bridge::Status status{};
+		const bool exit = Main::desktop_iteration(status);
+		if (status != egp::bridge::Status::Ok) {
+			if (exit && get_exit_code() == EXIT_SUCCESS) {
+				set_exit_code(EXIT_FAILURE);
+			}
+			ERR_PRINT("Selected desktop update returned status " + itos(static_cast<int>(status)) + ".");
+		}
+#pragma pop_macro("Status")
+		if (exit) {
+#else
 		if (Main::iteration()) {
+#endif
 			break;
 		}
 	}
 
+#ifdef EGP_SELECTED_DESKTOP
+	Main::end_selected();
+#endif
 	main_loop->finalize();
 }
 

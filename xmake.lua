@@ -21,6 +21,12 @@ option("egp_engine_tests")
     set_description("Opt-in existing internal test variant; isolated engine-tests output, no automatic test execution")
 option_end()
 
+option("egp_selected_desktop")
+    set_default(false)
+    set_description("Isolated editor with guarded World providers")
+option_end()
+
+local selected_desktop = has_config("egp_selected_desktop")
 local helper_root = path.join(engine_lane, "xmake")
 target("egp-engine-contract")
     set_kind("phony")
@@ -87,6 +93,9 @@ target("egp-engine-generated")
 target_end()
 
 includes(path.join(helper_root, "vendors.lua"))
+if selected_desktop then
+    includes(path.join(helper_root, "main_providers.lua"))
+end
 
 target("egp-engine")
     set_kind("binary")
@@ -97,12 +106,20 @@ target("egp-engine")
     set_languages("c17", "cxx17")
     set_symbols("none")
     add_deps("egp-engine-generated")
+    if selected_desktop then
+        add_deps("egp-selected-world-objects")
+        add_defines("EGP_SELECTED_DESKTOP")
+        if is_plat("linux") then add_ldflags("-pthread", {force = true}) end
+    end
     on_load(function (target)
         local graph = import("graph", {rootdir = helper_root})
         local config = import("core.project.config")
         local p = graph.layout(target)
         graph.graphics()
         local vendors = import("vendor", {rootdir = helper_root})
+        if selected_desktop then
+            target:add("includedirs", path.join(p.source, "core/egp_world/bridge/caller"))
+        end
         local groups = vendors.groups(p, target:plat(), graph.architecture(target), config.get("mode") or "debug")
         local ordered_groups=table.keys(groups)
         table.sort(ordered_groups)

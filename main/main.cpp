@@ -29,6 +29,9 @@
 /**************************************************************************/
 
 #include "main.h"
+#ifdef EGP_SELECTED_DESKTOP
+#include "editor_mixed.h"
+#endif
 
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
@@ -4657,6 +4660,106 @@ uint32_t Main::frame = 0;
 bool Main::force_redraw_requested = false;
 int Main::iterating = 0;
 
+#ifdef EGP_SELECTED_DESKTOP
+egp::bridge::PlayOwner *Main::selected_commands = nullptr;
+uint64_t Main::selected_run = 0;
+bool Main::selected_busy = false;
+bool Main::selected_end_pending = false;
+
+egp::bridge::Status Main::begin_selected(egp::bridge::PlayOwner &commands,
+		const egp::bridge::EditorLaunchInput &input) noexcept {
+	using egp::bridge::Status;
+	if (selected_commands || selected_busy || is_iterating()) {
+		return Status::Refused;
+	}
+	selected_busy = true;
+	const auto status = egp::bridge::begin_editor_launch(commands, input, OS::get_singleton()->get_ticks_usec());
+	const auto id = commands.selected_id();
+	egp::bridge::Info initial{};
+	const bool ready = status == Status::Ok && id && commands.observe(initial) == Status::NoSample &&
+			!initial.last_update && !initial.live.completed;
+	selected_busy = false;
+	const bool cancelled = selected_end_pending;
+	selected_end_pending = false;
+	if (status != Status::Ok) {
+		return status;
+	}
+	if (!ready || cancelled) {
+		if (id) {
+			(void)commands.stop_selected(id);
+		}
+		return cancelled ? Status::Closed : Status::Failed;
+	}
+	selected_run = id;
+	selected_commands = &commands;
+	return Status::Ok;
+}
+
+bool Main::end_selected_for(egp::bridge::PlayOwner &commands, uint64_t id) noexcept {
+	if (!id) {
+		// A completed host end permits handback. A stopped loop alone does not.
+		return !selected_busy && !selected_end_pending && !selected_commands && !selected_run &&
+				!commands.selected_id() && !commands.play_epoch();
+	}
+	if (selected_commands != &commands || selected_run != id || commands.selected_id() != id) {
+		return false;
+	}
+	if (selected_busy) {
+		// Retain the project until the outer pass releases the exact borrow.
+		end_selected();
+		return false;
+	}
+	if (commands.stop_selected(id) != egp::bridge::Status::Ok) {
+		return false;
+	}
+	selected_commands = nullptr;
+	selected_run = 0;
+	selected_end_pending = false;
+	return true;
+}
+
+void Main::end_selected() noexcept {
+	if (selected_busy) {
+		selected_end_pending = true;
+		return;
+	}
+	selected_end_pending = false;
+	auto *commands = selected_commands;
+	const auto id = selected_run;
+	selected_commands = nullptr;
+	selected_run = 0;
+	// Only the project owns terminal shutdown. Never stop a replacement run.
+	if (commands && commands->selected_id() == id) {
+		(void)commands->stop_selected(id);
+	}
+}
+
+bool Main::desktop_iteration(egp::bridge::Status &status) {
+	using egp::bridge::Status;
+	if (selected_busy || is_iterating()) {
+		status = Status::Refused;
+		return false;
+	}
+	status = Status::Ok;
+	if (!selected_commands) {
+		return iteration();
+	}
+	selected_busy = true;
+	Status pass = Status::Ok;
+	const bool exit = iteration_impl(&pass);
+	selected_busy = false;
+	if (pass == Status::Ok && selected_commands->selected_id() != selected_run) {
+		pass = selected_commands->selected_id() ? Status::Stale : Status::Closed;
+	}
+	status = pass;
+	const bool leave = exit || pass != Status::Ok;
+	if (leave || selected_end_pending) {
+		end_selected();
+	}
+	return leave;
+}
+#endif
+
 bool Main::is_iterating() {
 	return iterating > 0;
 }
@@ -4670,11 +4773,36 @@ static uint64_t navigation_process_max = 0;
 // will terminate the program. In case of failure, the OS exit code needs
 // to be set explicitly here (defaults to EXIT_SUCCESS).
 bool Main::iteration() {
+#ifdef EGP_SELECTED_DESKTOP
+	// Legacy iterating drops before movie, delay and editor callbacks.
+	const bool nested = selected_busy;
+	selected_busy = true;
+	const bool exit = iteration_impl(nullptr);
+	selected_busy = nested;
+	if (!nested && selected_end_pending) {
+		end_selected();
+	}
+	return exit;
+}
+
+bool Main::iteration_impl(egp::bridge::Status *pass) {
+#endif
 	GodotProfileZone("Main::iteration");
 	GodotProfileZoneGroupedFirst(_profile_zone, "prepare");
 	iterating++;
 
 	const uint64_t ticks = OS::get_singleton()->get_ticks_usec();
+#ifdef EGP_SELECTED_DESKTOP
+	if (pass) {
+		using egp::bridge::Status;
+		*pass = selected_commands->selected_id() == selected_run ?
+				selected_commands->outer_update_us(ticks) : Status::Stale;
+		if (*pass != Status::Ok) {
+			--iterating;
+			return true;
+		}
+	}
+#endif
 	Engine::get_singleton()->_frame_ticks = ticks;
 	main_timer_sync.set_cpu_ticks_usec(ticks);
 	main_timer_sync.set_fixed_fps(fixed_fps);
@@ -4974,6 +5102,9 @@ void Main::force_redraw() {
  */
 void Main::cleanup(bool p_force) {
 	Thread::make_main_thread();
+#ifdef EGP_SELECTED_DESKTOP
+	end_selected();
+#endif
 
 	GodotProfileZone("cleanup");
 	OS::get_singleton()->benchmark_begin_measure("Shutdown", "Main::Cleanup");

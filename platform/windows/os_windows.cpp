@@ -49,6 +49,9 @@
 #include "drivers/windows/net_socket_winsock.h"
 #include "drivers/windows/thread_windows.h"
 #include "main/main.h"
+#ifdef EGP_SELECTED_DESKTOP
+#include "editor_mixed.h"
+#endif
 #include "servers/rendering/rendering_server.h"
 #include "servers/text/text_server.h"
 
@@ -2388,6 +2391,9 @@ String OS_Windows::get_processor_name() const {
 
 void OS_Windows::run() {
 	if (!main_loop) {
+#ifdef EGP_SELECTED_DESKTOP
+		Main::end_selected();
+#endif
 		return;
 	}
 
@@ -2397,11 +2403,26 @@ void OS_Windows::run() {
 		GodotProfileFrameMark;
 		GodotProfileZone("OS_Windows::run");
 		DisplayServer::get_singleton()->process_events(); // get rid of pending events
+#ifdef EGP_SELECTED_DESKTOP
+		egp::bridge::Status status{};
+		const bool exit = Main::desktop_iteration(status);
+		if (status != egp::bridge::Status::Ok) {
+			if (exit && get_exit_code() == EXIT_SUCCESS) {
+				set_exit_code(EXIT_FAILURE);
+			}
+			ERR_PRINT("Selected desktop update returned status " + itos(static_cast<int>(status)) + ".");
+		}
+		if (exit) {
+#else
 		if (Main::iteration()) {
+#endif
 			break;
 		}
 	}
 
+#ifdef EGP_SELECTED_DESKTOP
+	Main::end_selected();
+#endif
 	main_loop->finalize();
 }
 

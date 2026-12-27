@@ -23,6 +23,11 @@ function layout(target)
     original = path.absolute(original)
     local buildroot = config.get("builddir") or path.join(workspace, ".egp-data/build/xmake")
     local variant=config.get("egp_engine_tests") and "engine-tests" or profile().directory
+    if config.get("egp_selected_desktop") then
+        assert(profile().name == "editor" and profile().tools and not config.get("egp_engine_tests"),
+            "Selected desktop requires the editor profile without internal tests")
+        variant = "engine-selected-desktop"
+    end
     local base = path.join(path.absolute(buildroot), target:plat(), target:arch(), config.get("mode") or "debug", variant)
     return {workspace = workspace, original = original, source = path.join(base, "source"), generated = path.join(base, "source"), bin = path.join(base, "bin"), base = base}
 end
