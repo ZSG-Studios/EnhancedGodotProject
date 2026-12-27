@@ -204,6 +204,8 @@ PARTICIPANT_TARGETS = {
     "component_switches", "continuity", "dedicated", "dedicated_lifecycle",
     "observers", "runtime", "runtime_tags", "session", "transition",
 }
+EDITOR_COOK_DIRECT_HEADERS = ("cook_cache_cases.h", "cook_cache_prefab_cases.h", "cook_cache_order_cases.h")
+EDITOR_COOK_CACHE_HEADERS = ("cook_cache_prefab_setup.h", *EDITOR_COOK_DIRECT_HEADERS)
 EXTRA_HEADERS = {
     "extended": (WORLD / "utility_selection.h", FIXTURES / "utility_selection_cases.h"),
     "session": (
@@ -222,11 +224,13 @@ EXTRA_HEADERS = {
     ),
     "runtime": (FIXTURES / "live_participant_cases.h",),
     "editor_input": (
-        WORLD / "component_state.h", WORLD / "cooked_scene.h", WORLD / "editor_cook_selection.h",
+        WORLD / "component_state.h", WORLD / "cooked_scene.h", WORLD / "scene_cook_cache.h",
+        WORLD / "editor_cook_selection.h",
         WORLD / "scene_export_entry.h", WORLD / "scene_player_launch.h",
         WORLD / "physics_participant.h", WORLD / "runtime_tag_policy.h",
         FIXTURES / "editor_cook_cases.h", FIXTURES / "editor_reversed_cases.h",
         FIXTURES / "editor_cook_fixture.h", FIXTURES / "cooked_scene_cases.h",
+        *(FIXTURES / name for name in EDITOR_COOK_CACHE_HEADERS),
         FIXTURES / "scene_export_entry_cases.h", FIXTURES / "export_launch_cases.h",
         FIXTURES / "authored_player_cases.h", FIXTURES / "play_restart_cases.h",
     ),
@@ -356,6 +360,7 @@ TRANSITIVE_HEADERS = {
     },
     "editor_input": {
         WORLD / "authoring_image.h", WORLD / "authoring_record.h", WORLD / "scene_operations.h",
+        WORLD / "prefab_edits.h", FIXTURES / "prefab_definition_cases.h",
         FIXTURES / "authoring_image_cases.h", FIXTURES / "authoring_image_conflict_cases.h",
         FIXTURES / "authoring_session_discard_cases.h", FIXTURES / "authoring_snapshot_cases.h",
         FIXTURES / "document_migration_cases.h", FIXTURES / "editor_session_cases.h",
@@ -589,6 +594,24 @@ class NativeWorldGraphTests(unittest.TestCase):
             fixture_names = [aliases.get(label, label) for label in labels]
             expected = [(label, f"::run_{fixture}_cases")
                         for label, fixture in zip(labels, fixture_names, strict=True)]
+            if path.stem == "editor_input":
+                self.assertEqual(labels[6], "editor_cook")
+                expected[6] = ("editor_cook", "run_editor_cook_group")
+                cook_group = self.function(code, "run_editor_cook_group")
+                self.assertEqual(" ".join(cook_group.split()), " ".join("""
+                    const bool uncached = ::run_editor_cook_cases();
+                    const bool setup = ::run_cook_cache_prefab_setup();
+                    const bool cache = ::run_cook_cache_cases();
+                    const bool prefab = ::run_cook_cache_prefab_cases();
+                    const bool order = ::run_cook_cache_order_cases();
+                    return uncached && setup && cache && prefab && order;
+                """.split()), "incorrect Editor Input cook group")
+                setup_header = EDITOR_COOK_CACHE_HEADERS[0]
+                prefab_case = cpp(FIXTURES / "cook_cache_prefab_cases.h")
+                self.assertEqual(re.findall(CPP_INCLUDE, prefab_case, re.M).count(setup_header), 1)
+                self.function(cpp(FIXTURES / setup_header), "run_cook_cache_prefab_setup")
+                for header in EDITOR_COOK_DIRECT_HEADERS:
+                    self.function(cpp(FIXTURES / header), f"run_{Path(header).stem}")
             group = LINKED_DRIVER_GROUPS.get(path.stem)
             if group:
                 function, children = group
@@ -624,6 +647,8 @@ class NativeWorldGraphTests(unittest.TestCase):
                                    r"\s*:\s*(?:1|EXIT_FAILURE);")
             local = re.findall(CPP_INCLUDE, code, re.M)
             expected_headers = [f"{name}_cases.h" for name in fixture_names]
+            if path.stem == "editor_input":
+                expected_headers[7:7] = EDITOR_COOK_DIRECT_HEADERS
             if group:
                 position = slot + 1 if path.stem in {"mutations", "references"} else len(expected_headers)
                 if path.stem == "references":
@@ -865,6 +890,60 @@ class NativeWorldGraphTests(unittest.TestCase):
             wrapper,
             r"if\s*\(\s*!\s*egp::native_world_test::editor_cook_cases::run\(\)\s*\)\s*\{[^{}]*return false;",
         )
+
+    def test_editor_cook_cache_declarations_are_required_and_ordered(self):
+        row = next(row for row in LATER if row[0] == "editor_input")
+        name = target_name(row[0])
+        body = self.targets(row[0], [name])[name]
+        cache = 'path.join(world, "scene_cook_cache.h")'
+        headers = [cache, *(f'path.join(root, "{(FIXTURES / header).as_posix()}")'
+                            for header in EDITOR_COOK_CACHE_HEADERS)]
+        self.binary(row, body)
+        for header in headers:
+            self.assertEqual(body.count(f"{header},"), 1)
+            with self.subTest(omitted=header), self.assertRaisesRegex(AssertionError, "add_headerfiles"):
+                self.binary(row, body.replace(f"{header},", "", 1))
+        pairs = [(cache, 'path.join(world, "editor_cook_selection.h")'), *zip(headers[1:], headers[2:])]
+        for first, second in pairs:
+            pattern = rf"({re.escape(first)})(,\s*)({re.escape(second)})"
+            reordered, count = re.subn(pattern, r"\3\2\1", body)
+            self.assertEqual(count, 1)
+            with self.subTest(reordered=first):
+                with self.assertRaisesRegex(AssertionError, "incorrect Editor Input header order"):
+                    self.binary(row, reordered)
+
+    def test_editor_cook_cache_group_requires_every_include_call_and_result(self):
+        driver = FIXTURES / "editor_input.cpp"
+        code = cpp(driver)
+        suites = next(row[-1] for row in LATER if row[0] == "editor_input")
+        self.driver(driver, suites)
+        calls = (
+            "const bool uncached = ::run_editor_cook_cases();",
+            "const bool setup = ::run_cook_cache_prefab_setup();",
+            "const bool cache = ::run_cook_cache_cases();",
+            "const bool prefab = ::run_cook_cache_prefab_cases();",
+            "const bool order = ::run_cook_cache_order_cases();",
+        )
+        conjunction = "return uncached && setup && cache && prefab && order;"
+        mutations = [
+            *((f'#include "{header}"', "") for header in EDITOR_COOK_DIRECT_HEADERS),
+            *((call, "") for call in calls),
+            *((conjunction, conjunction.replace(operand, "", 1)) for operand in
+              ("uncached && ", "setup && ", "cache && ", "prefab && ", " && order")),
+            (calls[1], calls[1] + "\n\t" + calls[1]),
+            (f"{calls[1]}\n\t{calls[2]}", f"{calls[2]}\n\t{calls[1]}"),
+            (calls[1], calls[1].replace("= ::", "= uncached && ::")),
+            (conjunction, conjunction.replace(" && ", " || ", 1)),
+            ('run_suite("editor_cook", run_editor_cook_group)',
+             'run_suite("editor_cook", ::run_editor_cook_cases)'),
+        ]
+        for original, replacement in mutations:
+            self.assertEqual(code.count(original), 1)
+            changed = code.replace(original, replacement, 1)
+            with self.subTest(original=original, replacement=replacement):
+                with patch(__name__ + ".cpp", side_effect=lambda path, read=cpp: changed if path == driver else read(path)):
+                    with self.assertRaises(AssertionError):
+                        self.driver(driver, suites)
 
     def test_references_requires_nested_player_action_results(self):
         action = cpp(FIXTURES / "player_action_cases.h")

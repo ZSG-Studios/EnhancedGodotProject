@@ -18,6 +18,14 @@ SUITES["editor_input"] = (
     "editor_session", "manipulation", "viewport_controller", "frame_delivery", "multi_edit", "scene_role_play",
     "editor_cook", "export_entry", "export_launch", "authored_player", "play_restart",
 )
+EDITOR_COOK_HEADERS = ("cook_cache_cases.h", "cook_cache_prefab_cases.h", "cook_cache_order_cases.h")
+EDITOR_COOK_CALLS = (
+    ("uncached", "::run_editor_cook_cases()"),
+    ("setup", "::run_cook_cache_prefab_setup()"),
+    ("cache", "::run_cook_cache_cases()"),
+    ("prefab", "::run_cook_cache_prefab_cases()"),
+    ("order", "::run_cook_cache_order_cases()"),
+)
 CASE_STEMS = {"export_entry": "scene_export_entry"}
 CHARACTER_TRIP_CHILDREN = ("character_trip", "character_trip_rejection", "character_trip_history")
 REFERENCES_TAIL_CHILDREN = (*CHARACTER_TRIP_CHILDREN, "character_arrival", "character_arrival_horizon")
@@ -38,6 +46,8 @@ SUITE_CALL = graph.SUITE_CALL.replace("::(run_", "((?:::)?run_")
 
 
 def suite_runner(driver, suite):
+    if (driver, suite) == ("editor_input", "editor_cook"):
+        return "run_editor_cook_group"
     group = LINKED_GROUPS.get((driver, suite))
     return group[0] if group else f"::run_{CASE_STEMS.get(suite, suite)}_cases"
 
@@ -49,6 +59,9 @@ def suite_headers(driver):
             position = headers.index(f"{label}_cases.h") + 1 if driver in {"mutations", "references"} else len(headers)
             headers[position:position] = [f"{child}_cases.h" for child in children[1:]
                                           if child not in REFERENCES_TAIL_CHILDREN]
+    if driver == "editor_input":
+        position = headers.index("editor_cook_cases.h") + 1
+        headers[position:position] = EDITOR_COOK_HEADERS
     if driver == "references":
         headers.extend(f"{child}_cases.h" for child in REFERENCES_TAIL_CHILDREN)
     return headers
@@ -152,6 +165,11 @@ class WorldDriverContractTests(unittest.TestCase):
             suite_headers(driver),
             "mandatory suite headers",
         )
+        if driver == "editor_input":
+            self.assertEqual(includes, suite_headers(driver), "ordered Editor Input headers")
+            initializers = "\n".join(f"const bool {local} = {call};" for local, call in EDITOR_COOK_CALLS)
+            outcome = " && ".join(local for local, _ in EDITOR_COOK_CALLS)
+            self.assert_body(code, "run_editor_cook_group", f"{initializers}\nreturn {outcome};")
         marker_stem = "record" if driver == "authoring_record" else driver
         prefix = f'"native_world_{marker_stem}: "'
         if driver in TABLE_DRIVERS:
@@ -1938,9 +1956,8 @@ class WorldDriverContractTests(unittest.TestCase):
                 if driver == "transition":
                     first, second = (f'{{ "{suite}", ::run_{suite}_cases }},' for suite in (previous, added))
                 else:
-                    previous_stem = CASE_STEMS.get(previous, previous)
-                    first = f'run_suite("{previous}", ::run_{previous_stem}_cases)'
-                    second = f'run_suite("{added}", ::run_{stem}_cases)'
+                    first = f'run_suite("{previous}", {suite_runner(driver, previous)})'
+                    second = f'run_suite("{added}", {suite_runner(driver, added)})'
                 self.assertEqual(code.count(first), 1)
                 self.assertEqual(code.count(second), 1)
                 swapped = code.replace(first, "PREVIOUS_SUITE", 1).replace(second, first, 1)
@@ -1955,6 +1972,32 @@ class WorldDriverContractTests(unittest.TestCase):
                     skipped = code.replace(second, f"{previous}_passed && {second}", 1)
                     with self.assertRaisesRegex(AssertionError, "main control flow"):
                         self.assert_aggregate(driver, skipped)
+
+    def test_editor_cook_group_requires_every_independent_child(self):
+        code = graph.source(graph.FIXTURES / "editor_input.cpp")
+        self.assert_aggregate("editor_input", code)
+        statements = [f"const bool {local} = {call};" for local, call in EDITOR_COOK_CALLS]
+        outcome = " && ".join(local for local, _ in EDITOR_COOK_CALLS)
+        edits = [(f'#include "{header}"', "") for header in EDITOR_COOK_HEADERS]
+        for statement, (local, call) in zip(statements, EDITOR_COOK_CALLS, strict=True):
+            edits.extend((
+                (statement, ""),
+                (statement, f"{statement} {statement}"),
+                (statement, statement.replace(call, f"false && {call}")),
+                (outcome, " && ".join(other for other, _ in EDITOR_COOK_CALLS if other != local)),
+            ))
+        first, second = statements[:2]
+        edits.extend((
+            (f"{first}\n\t{second}", f"{second}\n\t{first}"),
+            (outcome, outcome.replace("&&", "||", 1)),
+            ('run_suite("editor_cook", run_editor_cook_group)',
+             'run_suite("editor_cook", ::run_editor_cook_cases)'),
+        ))
+        for before, after in edits:
+            with self.subTest(before=before, after=after):
+                self.assertEqual(code.count(before), 1)
+                with self.assertRaises(AssertionError):
+                    self.assert_aggregate("editor_input", code.replace(before, after, 1))
 
     def test_editor_cook_wrapper_propagates_its_fixture_failure(self):
         fixture = graph.cpp(graph.FIXTURES / "editor_cook_cases.h")
@@ -2247,7 +2290,7 @@ class WorldDriverContractTests(unittest.TestCase):
             ("editor_input", 'const bool frame_delivery_passed = run_suite("frame_delivery", ::run_frame_delivery_cases);'),
             ("editor_input", 'const bool multi_edit_passed = run_suite("multi_edit", ::run_multi_edit_cases);'),
             ("editor_input", 'const bool scene_role_play_passed = run_suite("scene_role_play", ::run_scene_role_play_cases);'),
-            ("editor_input", 'const bool editor_cook_passed = run_suite("editor_cook", ::run_editor_cook_cases);'),
+            ("editor_input", 'const bool editor_cook_passed = run_suite("editor_cook", run_editor_cook_group);'),
             ("editor_input", 'const bool export_entry_passed = run_suite("export_entry", ::run_scene_export_entry_cases);'),
             ("editor_input", 'const bool export_launch_passed = run_suite("export_launch", ::run_export_launch_cases);'),
             ("editor_input", 'const bool authored_player_passed = run_suite("authored_player", ::run_authored_player_cases);'),
@@ -2367,8 +2410,8 @@ class WorldDriverContractTests(unittest.TestCase):
                 '= multi_edit_passed && run_suite("scene_role_play", ::run_scene_role_play_cases);',
             ),
             (
-                "editor_input", '= run_suite("editor_cook", ::run_editor_cook_cases);',
-                '= scene_role_play_passed && run_suite("editor_cook", ::run_editor_cook_cases);',
+                "editor_input", '= run_suite("editor_cook", run_editor_cook_group);',
+                '= scene_role_play_passed && run_suite("editor_cook", run_editor_cook_group);',
             ),
             ("editor_input", ": EXIT_FAILURE;", ": EXIT_SUCCESS;"),
             ("editor_input", "std::cerr <<", "std::cout <<"),

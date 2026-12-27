@@ -224,16 +224,17 @@ class SceneExportEntryCaseTests(unittest.TestCase):
             ("return false; } return true;", "return true; } return true;"),
         )
 
+        predecessor = 'const bool editor_cook_passed = run_suite("editor_cook", run_editor_cook_group);'
+        export_call = 'const bool export_entry_passed = run_suite("export_entry", ::run_scene_export_entry_cases);'
+
         def verify_driver(source):
             self.assertIn(compact('#include "scene_export_entry_cases.h"'), source)
             main = body(source, "int main()")
-            call = compact('const bool export_entry_passed = run_suite("export_entry", ::run_scene_export_entry_cases);')
+            call = compact(export_call)
             self.assertEqual(main.count(call), 1)
             before, after = main.split(call)
             self.assertEqual(before.count("run_suite("), 7)
-            self.assertTrue(before.endswith(compact(
-                'const bool editor_cook_passed = run_suite("editor_cook", ::run_editor_cook_cases);'
-            )))
+            self.assertTrue(before.endswith(compact(predecessor)))
             required_results = compact("""return editor_session_passed && manipulation_passed &&
                 viewport_controller_passed && frame_delivery_passed && multi_edit_passed &&
                 scene_role_play_passed && editor_cook_passed && export_entry_passed""")
@@ -248,9 +249,9 @@ class SceneExportEntryCaseTests(unittest.TestCase):
              '= editor_cook_passed && run_suite("export_entry", ::run_scene_export_entry_cases)'),
             ("&& export_entry_passed", ""),
             ("&& export_entry_passed", "|| export_entry_passed"),
-            ('const bool export_entry_passed = run_suite("export_entry", ::run_scene_export_entry_cases);',
-             'run_suite("extra", ::run_editor_cook_cases); '
-             'const bool export_entry_passed = run_suite("export_entry", ::run_scene_export_entry_cases);'),
+            (export_call, 'run_suite("extra", ::run_editor_cook_cases); ' + export_call),
+            (predecessor, predecessor.replace("run_editor_cook_group", "::run_editor_cook_cases")),
+            (predecessor + export_call, export_call + predecessor),
         )
 
 

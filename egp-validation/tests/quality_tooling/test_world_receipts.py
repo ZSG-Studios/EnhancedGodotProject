@@ -559,14 +559,24 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         "tag_snapshot", "sparse_tags", "system_graph", "fixed_step", "scheduler",
     )
     EDITOR_COOK_EXTRA_HEADERS = (
-        "component_state", "cooked_scene", "editor_cook_selection", "scene_export_entry", "scene_player_launch",
+        "component_state", "cooked_scene", "scene_cook_cache", "editor_cook_selection",
+        "scene_export_entry", "scene_player_launch",
         "physics_participant", "runtime_tag_policy",
     )
     EDITOR_COOK_FIXTURES = (
         "editor_cook_cases", "editor_reversed_cases", "editor_cook_fixture",
-        "cooked_scene_cases", "scene_export_entry_cases", "export_launch_cases",
+        "cooked_scene_cases", "cook_cache_prefab_setup", "cook_cache_cases",
+        "cook_cache_prefab_cases", "cook_cache_order_cases", "scene_export_entry_cases", "export_launch_cases",
         "authored_player_cases", "play_restart_cases",
     )
+    COOK_CHILDREN = (
+        ("uncached", "editor_cook_cases"),
+        ("setup", "cook_cache_prefab_setup"),
+        ("cache", "cook_cache_cases"),
+        ("prefab", "cook_cache_prefab_cases"),
+        ("order", "cook_cache_order_cases"),
+    )
+    COOK_DIRECT_HEADERS = ("cook_cache_cases.h", "cook_cache_prefab_cases.h", "cook_cache_order_cases.h")
     TRANSITION_HEADERS = (
         *(("world", f"{name}.h") for name in (
             "world", "scheduler", "fixed_step", "system_graph", "tick_schedule", "world_runtime",
@@ -1137,8 +1147,11 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             label, wrapper, _ = self.LINKED_GROUPS[target]
             if suite == label:
                 return wrapper
-        if target == "editor_input" and suite == "export_entry":
-            return "::run_scene_export_entry_cases"
+        if target == "editor_input":
+            if suite == "editor_cook":
+                return "run_editor_cook_group"
+            if suite == "export_entry":
+                return "::run_scene_export_entry_cases"
         return f"::run_{suite}_cases"
 
     def assert_linked_group(self, target, driver):
@@ -1167,7 +1180,25 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         """
         self.assertEqual([" ".join(body.split()) for body in bodies], [" ".join(expected.split())])
 
+    def assert_editor_cook_group(self, driver):
+        bodies = re.findall(r"(?ms)^bool run_editor_cook_group\(\) \{(.*?)^\}", driver)
+        calls = [f"const bool {result} = ::run_{child}();" for result, child in self.COOK_CHILDREN]
+        outcome = " && ".join(result for result, _ in self.COOK_CHILDREN)
+        expected = " ".join([*calls, f"return {outcome};"])
+        self.assertEqual([" ".join(body.split()) for body in bodies], [expected])
+
+        includes = re.findall(r'^#include "([^"]+)"$', driver, re.M)
+        self.assertIn("editor_cook_cases.h", includes)
+        start = includes.index("editor_cook_cases.h")
+        self.assertEqual(includes[start:start + 5],
+                         ["editor_cook_cases.h", *self.COOK_DIRECT_HEADERS, "scene_export_entry_cases.h"])
+        for header in self.COOK_DIRECT_HEADERS:
+            self.assertEqual(includes.count(header), 1)
+        self.assertNotIn("cook_cache_prefab_setup.h", includes)
+
     def assert_markers(self, suffix, driver):
+        if suffix == "editor_input":
+            self.assert_editor_cook_group(driver)
         if suffix in self.LINKED_GROUPS:
             self.assert_linked_group(suffix, driver)
         if suffix == "parity":
@@ -2264,6 +2295,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                     nested = nested[:-len(self.REFERENCES_TRAILING_CASES)]
                     trailing = self.REFERENCES_TRAILING_CASES
                 suites = (*suites[:position], *nested, *suites[position:], *trailing)
+            if suffix == "editor_input":
+                position = suites.index("editor_cook") + 1
+                cache_suites = tuple(header.removesuffix("_cases.h") for header in self.COOK_DIRECT_HEADERS)
+                suites = (*suites[:position], *cache_suites, *suites[position:])
             expected_headers = [f"{fixture_names.get(suite, suite)}_cases.h" for suite in suites]
             self.assertEqual(headers, expected_headers)
             for suite, header in zip(suites, headers, strict=True):
@@ -2343,7 +2378,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
              'run_suite("scene_role_play", ::run_scene_role_play_cases)',
              " && scene_role_play_passed"),
             ("editor_input",
-             'run_suite("editor_cook", ::run_editor_cook_cases)',
+             'run_suite("editor_cook", run_editor_cook_group)',
              " && editor_cook_passed"),
             ("editor_input",
              'run_suite("export_entry", ::run_scene_export_entry_cases)',
@@ -2502,6 +2537,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         body = self.graph_target("editor_input")
         for entry in (
             *(f'path.join(world, "{unit}.cpp")' for unit in self.EDITOR_COOK_UNITS),
+            'path.join(world, "scene_cook_cache.h")',
             'path.join(world, "scene_export_entry.h")',
             'path.join(world, "scene_player_launch.h")',
             *(f'path.join(root, "{self.FIXTURES}{name}.h")' for name in self.EDITOR_COOK_FIXTURES),
@@ -2513,22 +2549,48 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
     def test_editor_cook_rejects_wrong_callable_order_or_forced_success(self):
         driver = self.read(self.driver("editor_input"))
         play = 'run_suite("scene_role_play", ::run_scene_role_play_cases)'
-        cook = 'run_suite("editor_cook", ::run_editor_cook_cases)'
+        cook = 'run_suite("editor_cook", run_editor_cook_group)'
         self.assertEqual(driver.count(play), 1)
         self.assertEqual(driver.count(cook), 1)
         swapped = driver.replace(play, "PLAY_SUITE", 1).replace(cook, play, 1)
         for defect, changed in (
             ("reordered", swapped.replace("PLAY_SUITE", cook, 1)),
             ("wrong callable", driver.replace(cook, 'run_suite("editor_cook", ::run_scene_role_play_cases)', 1)),
+            ("uncached only", driver.replace(cook, 'run_suite("editor_cook", ::run_editor_cook_cases)', 1)),
             ("forced success", driver.replace("return passed;", "return true;", 1)),
         ):
             self.assertNotEqual(driver, changed)
             with self.subTest(defect=defect), self.assertRaises(AssertionError):
                 self.assert_markers("editor_input", changed)
 
+    def test_editor_cook_group_requires_each_ordered_child_and_result(self):
+        driver = self.read(self.driver("editor_input"))
+        for result, child in self.COOK_CHILDREN:
+            call = f"const bool {result} = ::run_{child}();"
+            self.assertEqual(driver.count(call), 1)
+            for replacement in ("", f"const bool {result} = true;"):
+                with self.subTest(child=child, replacement=replacement), self.assertRaises(AssertionError):
+                    self.assert_markers("editor_input", driver.replace(call, replacement, 1))
+        for header in self.COOK_DIRECT_HEADERS:
+            include = f'#include "{header}"'
+            self.assertEqual(driver.count(include), 1)
+            with self.subTest(header=header), self.assertRaises(AssertionError):
+                self.assert_markers("editor_input", driver.replace(include, "", 1))
+
+        first, second = (f"const bool {result} = ::run_{child}();" for result, child in self.COOK_CHILDREN[:2])
+        original = f"{first}\n\t{second}"
+        for old, new in (
+            (original, f"{second}\n\t{first}"),
+            ("&& cache && prefab", "&& prefab"),
+            ("&& prefab && order;", "&& prefab || order;"),
+        ):
+            self.assertEqual(driver.count(old), 1)
+            with self.subTest(changed=old), self.assertRaises(AssertionError):
+                self.assert_markers("editor_input", driver.replace(old, new, 1))
+
     def test_editor_export_rejects_reordered_prefix_and_wrong_wrapper(self):
         driver = self.read(self.driver("editor_input"))
-        prefix = 'run_suite("editor_cook", ::run_editor_cook_cases)'
+        prefix = 'run_suite("editor_cook", run_editor_cook_group)'
         export = 'run_suite("export_entry", ::run_scene_export_entry_cases)'
         self.assertEqual(driver.count(prefix), 1)
         self.assertEqual(driver.count(export), 1)

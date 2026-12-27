@@ -26,6 +26,9 @@ MIGRATIONS = ("field_migration", "document_migration")
 SESSION_CALL = "egp::native_world_test::editor_session_cases::exercise_session()"
 DISCARD_CALL = "::run_authoring_session_discard_cases()"
 DISCARD_INCLUDE = '#include "authoring_session_discard_cases.h"'
+COOK_DIRECT_HEADERS = ("cook_cache_cases.h", "cook_cache_prefab_cases.h", "cook_cache_order_cases.h")
+COOK_DECLARATIONS = ("cook_cache_prefab_setup.h", *COOK_DIRECT_HEADERS)
+COOK_CALL = 'const bool editor_cook_passed = run_suite("editor_cook", run_editor_cook_group);'
 
 
 class NativeEditorSessionDiscardTests(unittest.TestCase):
@@ -39,12 +42,12 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
         units = [graph.WORLD / f"{stem}.cpp" for stem in ENGINE_STEMS]
         headers = [path.with_suffix(".h") for path in units]
         headers.extend(graph.WORLD / name for name in (
-            "component_state.h", "cooked_scene.h", "editor_cook_selection.h", "scene_export_entry.h",
+            "component_state.h", "cooked_scene.h", "scene_cook_cache.h", "editor_cook_selection.h", "scene_export_entry.h",
             "scene_player_launch.h", "physics_participant.h", "runtime_tag_policy.h",
         ))
         headers.extend(graph.FIXTURES / name for name in (
             "editor_cook_cases.h", "editor_reversed_cases.h", "editor_cook_fixture.h",
-            "cooked_scene_cases.h", "scene_export_entry_cases.h", "export_launch_cases.h",
+            "cooked_scene_cases.h", *COOK_DECLARATIONS, "scene_export_entry_cases.h", "export_launch_cases.h",
             "authored_player_cases.h", "play_restart_cases.h",
         ))
         self.assertNotRegex(body, r"\b(?:add_deps|add_links|add_syslinks|add_packages|includes|import)\s*\(")
@@ -67,18 +70,18 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
 
     def test_exact_direct_inputs_reach_discard_migration_and_role_play_headers(self):
         files, declared = self.assert_graph_inputs(self.target_body())
-        self.assertEqual((len(files), len(declared)), (29, 43))
+        self.assertEqual((len(files), len(declared)), (29, 48))
         transitive = {graph.WORLD / name for name in (
-            "authoring_image.h", "authoring_record.h", "scene_operations.h",
+            "authoring_image.h", "authoring_record.h", "scene_operations.h", "prefab_edits.h",
         )}
         transitive.update(graph.FIXTURES / name for name in (
             "authoring_image_cases.h", "authoring_image_conflict_cases.h", "authoring_session_discard_cases.h",
             "authoring_snapshot_cases.h", "document_migration_cases.h", "editor_session_cases.h",
             "frame_delivery_cases.h", "manipulation_cases.h", "multi_edit_cases.h", "scene_role_play_cases.h",
-            "scene_role_record_cases.h", "viewport_controller_cases.h",
+            "scene_role_record_cases.h", "viewport_controller_cases.h", "prefab_definition_cases.h",
         ))
         reachable = self.graph.headers(files)
-        self.assertEqual(len(reachable), 58)
+        self.assertEqual(len(reachable), 65)
         self.assertEqual(reachable, set(declared) | transitive)
         conflict = graph.cpp(graph.FIXTURES / "authoring_image_conflict_cases.h")
         migration = graph.cpp(graph.WORLD / "document_migration.cpp")
@@ -90,15 +93,53 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
         for name in ("standalone.cpp", "behavior_player.cpp", "behavior_player.h", "editor_cook_selection.h",
                      "scene_export_entry.h", "scene_player_launch.h", "editor_reversed_cases.h",
                      "scene_export_entry_cases.h", "export_launch_cases.h", "authored_player_cases.h",
-                     "play_restart_cases.h"):
+                     "play_restart_cases.h", "scene_cook_cache.h", *COOK_DECLARATIONS):
             with self.subTest(name=name):
-                base = "root" if name.endswith("_cases.h") else "world"
+                base = "root" if name.endswith("_cases.h") or name in COOK_DECLARATIONS else "world"
                 path = (graph.FIXTURES / name).as_posix() if base == "root" else name
                 entry = f'path.join({base}, "{path}")'
                 self.assertEqual(body.count(entry), 1)
                 modified = re.sub(rf"{re.escape(entry)},?\s*", "", body, count=1)
                 with self.assertRaisesRegex(AssertionError, re.escape(name)):
                     self.assert_graph_inputs(modified)
+
+    def test_cook_fixture_declarations_reject_swap_and_duplicate(self):
+        target = self.target_body()
+        first, second = (
+            f'path.join(root, "{(graph.FIXTURES / name).as_posix()}"),'
+            for name in COOK_DECLARATIONS[:2]
+        )
+        adjacent = f"{first}\n        {second}"
+        self.assertEqual(target.count(adjacent), 1)
+        for replacement in (f"{second}\n        {first}", f"{first}\n        {adjacent}"):
+            with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
+                self.assert_graph_inputs(target.replace(adjacent, replacement, 1))
+
+    def test_cook_group_occupies_the_existing_seventh_marker(self):
+        def verify(source):
+            driver = contracts.without_comments(source)
+            includes = re.findall(graph.CPP_INCLUDE, driver, re.M)
+            self.assertEqual(includes[6:10], ["editor_cook_cases.h", *COOK_DIRECT_HEADERS])
+            for header in COOK_DIRECT_HEADERS:
+                self.assertEqual(includes.count(header), 1)
+            self.assertNotIn(COOK_DECLARATIONS[0], includes)
+            main = self.graph.function(driver, "main")
+            self.assertEqual(re.findall(r'run_suite\("(\w+)"', main), SUITES.split())
+            self.assertEqual(main.count(COOK_CALL), 1)
+            self.assertRegex(main, r"&&\s*editor_cook_passed\s*&&")
+
+        source = graph.source(DRIVER)
+        verify(source)
+        edits = [(f'#include "{name}"', "") for name in COOK_DIRECT_HEADERS]
+        edits.extend((
+            (COOK_CALL, COOK_CALL.replace("run_editor_cook_group", "::run_editor_cook_cases")),
+            ("&& editor_cook_passed", ""),
+        ))
+        for before, after in edits:
+            with self.subTest(before=before):
+                self.assertEqual(source.count(before), 1)
+                with self.assertRaises(AssertionError):
+                    verify(source.replace(before, after, 1))
 
     def test_migration_sources_and_declarations_are_required(self):
         body = self.target_body()
@@ -122,7 +163,7 @@ class NativeEditorSessionDiscardTests(unittest.TestCase):
 
     def test_editor_cook_and_export_entry_run_independently_and_are_required(self):
         source = graph.source(DRIVER)
-        call = 'const bool editor_cook_passed = run_suite("editor_cook", ::run_editor_cook_cases);'
+        call = COOK_CALL
         prior = 'const bool scene_role_play_passed = run_suite("scene_role_play", ::run_scene_role_play_cases);'
         export = 'const bool export_entry_passed = run_suite("export_entry", ::run_scene_export_entry_cases);'
         ordered = f"{prior}\n\t{call}"
