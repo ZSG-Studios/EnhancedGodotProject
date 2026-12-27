@@ -122,6 +122,7 @@ private:
 	};
 
 	// Only the controller holding the pinned group may reclaim unloaded IDs.
+	friend class StructuralCommit;
 	friend class CellLifecycle;
 	bool unload_cell(const Snapshot &records);
 	bool reload_cell(const Snapshot &records);

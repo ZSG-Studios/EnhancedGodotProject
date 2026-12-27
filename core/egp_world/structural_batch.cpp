@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 #include <utility>
 
 namespace egp {
@@ -111,6 +112,89 @@ BatchResult StructuralCommit::commit(World &world, ComponentStore &store,
 	}
 	store.entries.merge(staged);
 	return result;
+}
+
+Handle StructuralCommit::replace_leaf_impl(World &world, ComponentStore &store, const LeafReplacement &request) {
+	const auto player = world.id(request.player);
+	const auto old = world.id(request.character);
+	const auto next = request.replacement;
+	auto &state = world.state;
+	if (!player || !old || player == old || !next || state.entities.contains(next) ||
+			state.retired_ids.contains(next) || !state.entities.at(old).children.empty()) {
+		return {};
+	}
+
+	const auto link = store.entries.find({ request.character_link, player });
+	if (link == store.entries.end() || link->second.owner != request.player ||
+			!link->second.activation.enabled() || link->second.value != ComponentValue{ old }) {
+		return {};
+	}
+	const std::set<TypeId> opaque(request.opaque_types.begin(), request.opaque_types.end());
+	if (opaque.size() != request.opaque_types.size()) {
+		return {};
+	}
+	std::set<TypeId> carry(request.carry_types.begin(), request.carry_types.end());
+	if (carry.size() != request.carry_types.size()) {
+		return {};
+	}
+
+	// Check disabled rows as well. An unresolved reference to the proposed
+	// ID must not silently acquire the new character as its target.
+	decltype(store.entries) staged;
+	for (const auto &[key, entry] : store.entries) {
+		const auto [type, owner] = key;
+		if (world.id(entry.owner) != owner || owner == next) {
+			return {};
+		}
+		if (const auto *target = std::get_if<StableId>(&entry.value); target && !opaque.contains(type)) {
+			if (owner == old || *target == next || (*target == old && key != link->first)) {
+				return {};
+			}
+		}
+		if (owner == old) {
+			if (!carry.erase(type)) {
+				return {};
+			}
+			staged.emplace(std::make_pair(type, next), entry);
+		}
+	}
+	if (!carry.empty()) {
+		return {};
+	}
+
+	// Reserve both events and the old slot's possible return before append.
+	// Spawn allocates its own nodes before committing, with the old leaf
+	// still live. Its slot therefore cannot be mistaken for the new one.
+	const auto &leaf = state.entities.at(old);
+	const Snapshot spawn{ { next, leaf.parent, leaf.local } };
+	std::set<StableId> retirement{ old };
+	if (world.journal.max_size() - world.journal.size() < 2 || state.retired_ids.size() == state.retired_ids.max_size()) {
+		return {};
+	}
+	if (request.character.generation < world.generation_limit && state.available.empty()) {
+		state.available.reserve(1);
+	}
+	auto &events = world.journal;
+	if (events.capacity() - events.size() < 2) {
+		const auto growth = std::min(events.capacity() / 2, events.max_size() - events.capacity());
+		events.reserve(std::max(events.size() + 2, events.capacity() + growth));
+	}
+	if (!world.spawn_batch(spawn)) {
+		return {};
+	}
+
+	// No further allocation, callbacks or refusal. A nonempty free list
+	// lost one slot to spawn, so release_leaf always has space if needed.
+	const Handle fresh = world.find(next);
+	state.retired_ids.merge(retirement);
+	world.release_leaf(old);
+	for (auto &[key, entry] : staged) {
+		entry.owner = fresh;
+		store.entries.erase({ key.first, old });
+	}
+	store.entries.merge(staged);
+	std::get<StableId>(link->second.value) = next;
+	return fresh;
 }
 
 } // namespace egp
