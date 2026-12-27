@@ -85,6 +85,12 @@ local function add(group, file, selected)
     elseif group:name() == "egp-engine-vendor-freetype" and profile.debug_features then
         flags[#flags + 1] = "-DFT_CONFIG_OPTION_ERROR_STRINGS"
     end
+    if group:name() == "egp-engine" or group:name() == "egp-selected-world-objects" then
+        local prefix = platform == "windows" and "/D" or "-D"
+        table.insert(flags, prefix .. "THREADS_ENABLED")
+        if profile.tools then table.insert(flags, prefix .. "TOOLS_ENABLED") end
+        if tests_enabled then table.insert(flags, prefix .. "TESTS_ENABLED") end
+    end
     if selected then
         local option = platform == "windows" and "/" or "-"
         flags = table.join(flags, {option .. "D", "EGP_SELECTED_DESKTOP", option .. 'I"' .. caller .. '"'})
@@ -95,7 +101,6 @@ local function add(group, file, selected)
         if group:name() == "egp-selected-world-objects" then
             flags = table.join(flags, {
                 platform == "windows" and "/EHs-c-" or "-pthread",
-                option .. "DTOOLS_ENABLED", option .. "DTHREADS_ENABLED",
                 platform == "windows" and "/DWINDOWS_ENABLED" or "-DLINUXBSD_ENABLED",
                 platform == "windows" and "/std:c++latest" or "-std=gnu++23",
             })
@@ -119,6 +124,10 @@ local function fixture(plat, selected, name)
     local vendor = target("egp-engine-vendor-freetype", "object")
     local group = target("egp-selected-world-objects", "object")
     local main = add(engine, base .. "/main/main.cpp", selected)
+    if profile.tools then
+        add(engine, base .. "/editor/editor_node.cpp", selected)
+        add(engine, base .. "/editor/run/editor_run_bar.cpp", selected)
+    end
     local vendor_flags = add(vendor, base .. "/thirdparty/freetype/example.cpp", false)
     local files = group.batches[1].sourcefiles
     for _, file in ipairs(provider_files) do add(group, base .. "/" .. file, selected) end
@@ -323,3 +332,43 @@ option_pair("Linux authored quoted caller root", "linux", true, "editor",
 
 assert(#mismatches == 0, table.concat(mismatches, "\n"))
 assert(option_positives == 15 and option_negatives == 15)
+
+-- Strike the declared tools macro from the actual editor caller sample, or
+-- override it later in argv while leaving the earlier definition present.
+local profile_misses = {}
+local profile_refusals = 0
+for _, sample in ipairs({
+    {"linux", "editor/editor_node.cpp", "-"},
+    {"windows", "editor/run/editor_run_bar.cpp", "/"},
+}) do
+    for _, omit in ipairs({true, false}) do
+        local engine = fixture(sample[1], true, "editor")
+        local args = engine.argv[base .. "/" .. sample[2]]
+        local define = sample[3] .. "DTOOLS_ENABLED"
+        local position
+        for index, value in ipairs(args) do
+            if value == define then
+                assert(not position, "duplicate modeled TOOLS_ENABLED")
+                position = index
+            end
+        end
+        assert(position, "selected editor requires TOOLS_ENABLED in its positive sample")
+        if omit then
+            table.remove(args, position)
+        else
+            table.insert(args, sample[3] .. "UTOOLS_ENABLED")
+        end
+        local ok, failure = pcall(run, engine)
+        if ok then
+            profile_misses[#profile_misses + 1] = sample[1] .. " " .. sample[2] ..
+                (omit and " accepted absent TOOLS_ENABLED" or " accepted late TOOLS_ENABLED undef")
+        else
+            local message = tostring(failure)
+            assert(message:find(path.filename(sample[2]), 1, true), message)
+            assert(message:find("incorrect selected desktop profile defines", 1, true), message)
+            profile_refusals = profile_refusals + 1
+        end
+    end
+end
+assert(#profile_misses == 0, table.concat(profile_misses, "\n"))
+assert(profile_refusals == 4)
