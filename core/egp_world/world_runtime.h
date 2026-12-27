@@ -18,6 +18,14 @@ class PhysicsParticipant;
 class RuntimeTimers;
 class Standalone;
 
+// Borrowed for one advance on the coordinator. Copy any needed values now.
+// No reentry or retained references. Refusal closes the runtime after commit.
+class CompletedTickSink {
+public:
+	virtual ~CompletedTickSink() = default;
+	virtual bool observe(const World &world, const FixedStep &clock, FixedStep::Count tick) = 0;
+};
+
 // Bound to the runtime's World and clock before the first advance. Called
 // once per open tick on the coordinator. False terminates the session.
 class BehaviorBatch {
@@ -72,6 +80,8 @@ public:
 	// Invalid elapsed-time accounting rejects the call without dispatch.
 	// A failed dispatch closes the scene because earlier commands can have committed.
 	[[nodiscard]] bool advance(FixedStep::Count elapsed);
+	// Observe each acknowledged tick after optional completion, before the next tick.
+	[[nodiscard]] bool advance_observed(FixedStep::Count elapsed, CompletedTickSink &sink);
 	void stop() noexcept;
 	bool running() const { return services.state() == Lifecycle::State::Running; }
 
@@ -85,6 +95,7 @@ public:
 private:
 	friend class Standalone;
 	friend class RuntimeTimers;
+	[[nodiscard]] bool advance_impl(FixedStep::Count elapsed, CompletedTickSink *sink);
 	[[nodiscard]] bool attach_behavior(std::unique_ptr<BehaviorBatch> batch);
 
 	struct Startup {

@@ -170,6 +170,14 @@ bool WorldRuntime::attach_behavior(std::unique_ptr<BehaviorBatch> batch) {
 }
 
 bool WorldRuntime::advance(FixedStep::Count elapsed) {
+	return advance_impl(elapsed, nullptr);
+}
+
+bool WorldRuntime::advance_observed(FixedStep::Count elapsed, CompletedTickSink &sink) {
+	return advance_impl(elapsed, &sink);
+}
+
+bool WorldRuntime::advance_impl(FixedStep::Count elapsed, CompletedTickSink *sink) {
 	if (!running() || (dispatch != DispatchState::Ready && dispatch != DispatchState::Started)) {
 		return false;
 	}
@@ -214,6 +222,14 @@ bool WorldRuntime::advance(FixedStep::Count elapsed) {
 			if (completion) {
 				dispatch = DispatchState::Callback;
 				if (!completion->completed(*scene, *timer, tick) || dispatch == DispatchState::StopRequested) {
+					services.stop();
+					return false;
+				}
+				dispatch = DispatchState::Started;
+			}
+			if (sink) {
+				dispatch = DispatchState::Callback;
+				if (!sink->observe(*scene, *timer, tick) || dispatch == DispatchState::StopRequested) {
 					services.stop();
 					return false;
 				}

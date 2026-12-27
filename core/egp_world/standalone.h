@@ -92,6 +92,9 @@ public:
 	// One batch per call, in the same units as config.duration. Zero elapsed
 	// drains existing debt. On failure check running() before retrying.
 	[[nodiscard]] bool advance(FixedStep::Count elapsed) { return runtime.advance(elapsed); }
+	[[nodiscard]] bool advance_observed(FixedStep::Count elapsed, CompletedTickSink &sink) {
+		return runtime.advance_observed(elapsed, sink);
+	}
 	bool running() const { return runtime.running(); }
 	void stop() noexcept { runtime.stop(); }
 
