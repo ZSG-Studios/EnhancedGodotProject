@@ -202,8 +202,7 @@ bool LevelTransition::activate_for_resume_with_scalar(std::uint64_t expected_epo
 		return false;
 	}
 	auto &group = it->second;
-	const auto before = capture();
-	if (!before || !resume_groups(*active, *before, &group)) {
+	if (const auto before = capture(); !before || !resume_groups(*active, *before, &group)) {
 		return false;
 	}
 	const auto proof = active->evidence.find(cell);
@@ -212,30 +211,33 @@ bool LevelTransition::activate_for_resume_with_scalar(std::uint64_t expected_epo
 		return false;
 	}
 
-	// Stage all map nodes before World publication. Keep the store address
-	// and every unrelated live handle stable across the swap.
+	// Check capacity for every incoming node without relying on stale cleanup.
 	auto &store = active->scene.components();
-	auto staged = store.entries;
-	std::erase_if(staged, [&](const auto &item) { return !store.world.alive(item.second.owner); });
-	std::vector<std::pair<StableId, ComponentStore::Entry *>> bindings;
-	bindings.reserve(column.rows.size());
+	if (column.rows.size() > store.entries.max_size() - store.entries.size()) {
+		return false;
+	}
+	decltype(store.entries) staged(store.entries.key_comp(), store.entries.get_allocator());
 	for (const auto &row : column.rows) {
 		const auto key = std::make_pair(column.type.id, row.owner);
-		auto [entry, inserted] = staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation });
-		if (!inserted) {
+		const auto existing = store.entries.find(key);
+		if (existing != store.entries.end() && store.world.alive(existing->second.owner)) {
 			return false;
 		}
-		bindings.emplace_back(row.owner, &entry->second);
+		if (!staged.try_emplace(key, ComponentStore::Entry{ {}, row.value, row.activation }).second) {
+			return false;
+		}
 	}
-	static_assert(noexcept(store.entries.swap(staged)));
 	if (!controller.reload_scalar_group(group)) {
 		return false;
 	}
-	// Each owner belongs to the exact forest just published by reload_cell.
-	for (const auto &[id, entry] : bindings) {
-		entry->owner = store.world.find(id);
+
+	// The published forest contains every owner. Stale generations cannot
+	// revive, so pruning leaves disjoint keys for equal-allocator node transfer.
+	for (auto &[key, entry] : staged) {
+		entry.owner = store.world.find(key.second);
 	}
-	store.entries.swap(staged);
+	store.prune_stale();
+	store.entries.merge(staged);
 	group.pending = 0;
 	group.unloaded = false;
 	group.live = true;
