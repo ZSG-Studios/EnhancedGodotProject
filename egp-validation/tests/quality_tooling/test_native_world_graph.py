@@ -161,6 +161,11 @@ LATER = (
     ("observers", "observers",
      CHANGE_STREAM + " read_frame system_graph world_runtime lifecycle",
      "read_frame component_validation change_stream"),
+    ("session_observer", "session_observer_main",
+     "dedicated_runtime standalone documents world_runtime tag_snapshot sparse_tags fixed_step lifecycle "
+     "system_graph type_registry component_store presentation change_set transform query runtime_timers timers "
+     "runtime_restore checkpoint component_snapshot",
+     "session_multitick session_observer_edge"),
     ("component_features", "component_features",
      "sparse_tags type_registry step_timeline timers fixed_step component_store component_buffer field_migration",
      "sparse_tag timeline component_buffer field_migration"),
@@ -213,6 +218,7 @@ LATER = (
     ("scene_roles", "scene_roles", "documents", "scene_role scene_role_membership"),
 )
 LATER_ARCHIVE_TARGETS = {
+    "session_observer",
     "session_pump",
     "observers", "component_features", "component_switches", "authoring_storage", "dedicated_lifecycle", "roundtrip",
     "tags", "prefab", "parity", "runtime_tags", "authoring_edits", "references", "discard", "record", "scene_roles",
@@ -390,6 +396,13 @@ EXTRA_HEADERS = {
     "scene_roles": (WORLD / "field_migration.h", FIXTURES / "scene_role_cases.h",
                     FIXTURES / "scene_role_observation.h", FIXTURES / "scene_role_membership_cases.h"),
 }
+SESSION_OBSERVER_HEADERS = [WORLD / f"{stem}.h" for stem in (
+    "dedicated_runtime standalone behavior_player cooked_scene document_history documents field_migration "
+    "world_runtime physics_participant runtime_tag_policy tag_snapshot sparse_tags fixed_step lifecycle "
+    "system_graph type_registry component_store component_state presentation change_set transform query "
+    "runtime_timers timers step_timeline runtime_restore tick_schedule checkpoint component_snapshot"
+).split()] + [FIXTURES / f"{name}_cases.h" for name in ("session_multitick", "session_observer_edge")]
+
 TRANSITIVE_HEADERS = {
     "extended": {FIXTURES / "registry_cases.h", FIXTURES / "query_cases.h",
                  FIXTURES / "lifecycle_cases.h", FIXTURES / "oracle_cases.h"},
@@ -493,6 +506,10 @@ class NativeWorldGraphTests(unittest.TestCase):
         pump = included.index(graph("session_pump"))
         self.assertEqual(included[pump - 1:pump + 2],
                          [graph("transition"), graph("session_pump"), graph("editor_input")])
+        observer = included.index(graph("session_observer"))
+        self.assertEqual(included[observer - 1:observer + 2],
+                         [graph("observers"), graph("session_observer"), graph("component_features")])
+        self.assertEqual(observer, 13, "incorrect Session Observer root slot")
         return included
 
     def targets(self, suffix, names):
@@ -590,6 +607,26 @@ class NativeWorldGraphTests(unittest.TestCase):
                 definition = cpp(FIXTURES / "negative_cases.h") if name == "check_negative_cases" else code
                 self.function(definition, name)
             self.assertIn("negative_cases.h", re.findall(CPP_INCLUDE, code, re.M))
+        elif path.stem == "session_observer_main":
+            names = suites.split()
+            headers = [f"{name}_cases.h" for name in names]
+            self.assertEqual(re.findall(CPP_INCLUDE, code, re.M), headers)
+            self.assertRegex(
+                code, r"(?m)^#if !defined\(__cpp_exceptions\) && !defined\(_CPPUNWIND\)\n#error ",
+            )
+            self.assertEqual(" ".join(main.split()), (
+                "const Result multitick = attempt(run_session_multitick_cases); "
+                "const Result edges = attempt(run_session_observer_edge_cases); "
+                'report("session_multitick", multitick); report("session_observer_edge", edges); '
+                "return multitick == Result::Passed && edges == Result::Passed ? EXIT_SUCCESS : EXIT_FAILURE;"
+            ))
+            attempt = re.search(r"(?ms)^Result attempt\(bool \(\*run\)\(\)\) noexcept \{(.*?)^\}", code)
+            self.assertIsNotNone(attempt, "missing observer attempt wrapper")
+            self.assertEqual(" ".join(attempt[1].split()),
+                             "try { return run() ? Result::Passed : Result::Failed; } "
+                             "catch (...) { return Result::Threw; }")
+            for name, header in zip(names, headers, strict=True):
+                self.function(cpp(FIXTURES / header), f"run_{name}_cases")
         elif path.stem == "parity":
             self.assertEqual(re.findall(CPP_INCLUDE, code, re.M), ["scheduler_parity_cases.h"])
             self.assertEqual(re.findall(r"\b(run_\w+_cases)\(", main), ["run_scheduler_parity_cases"])
@@ -741,7 +778,7 @@ class NativeWorldGraphTests(unittest.TestCase):
         elif suffix in TAG_CHECKPOINT_TARGETS:
             stems.extend(TAG_CHECKPOINT_UNITS)
         if suffix in TAG_CHECKPOINT_TARGETS or suffix in {
-            "editor_input", "prefab", "parity", "authoring_edits", "discard", "record", "scene_roles", "session_pump",
+            "editor_input", "prefab", "parity", "authoring_edits", "discard", "record", "scene_roles", "session_pump", "session_observer",
         }:
             self.assertNotRegex(lua(graph(suffix)),
                                 r"(?i)jolt|\b(?:add_links|add_syslinks|add_linkdirs|add_packages|add_requires|includes|import)\s*\(")
@@ -785,7 +822,24 @@ class NativeWorldGraphTests(unittest.TestCase):
             ]
         if suffix == "session_pump":
             declared = SESSION_PUMP_HEADERS
+        if suffix == "session_observer":
+            declared = SESSION_OBSERVER_HEADERS
         declared_files = self.entries(body, "add_headerfiles", declared)
+        if suffix == "session_observer":
+            self.assertEqual(files, expected_files, "incorrect Session Observer source order")
+            self.assertEqual(declared_files, declared, "incorrect Session Observer header order")
+            self.assertEqual(inherited, tuple(WORLD / f"{unit}.cpp" for unit in BASE.split()))
+            for setting, argument in (("set_languages", '"cxx23"'), ("set_exceptions", '"cxx"'),
+                                      ("add_includedirs", "engine")):
+                self.assertEqual(re.findall(rf"\b{setting}\s*\(([^()]*)\)", body), [argument])
+            archive = lua(graph(""))
+            settings = self.lua_function(archive, "local function world_target()")
+            self.assertIn('set_languages("cxx23")', settings)
+            self.assertIn('set_exceptions("cxx")', settings)
+            self.assertIn("world_target()", self.targets("", ["egp-world", "egp-world-headless"])["egp-world"])
+            self.assertIn('add_cxxflags("-pthread")', body)
+            self.assertIn('add_ldflags("-pthread")', body)
+            self.assertIn('set_runtimes(is_mode("debug") and "MDd" or "MD")', body)
         if suffix == "session_pump":
             self.assertEqual(files, expected_files, "incorrect Session Pump source order")
             self.assertEqual(declared_files, declared, "incorrect Session Pump header order")
@@ -884,7 +938,7 @@ class NativeWorldGraphTests(unittest.TestCase):
                 FIXTURES / "component_snapshot_cases.h", FIXTURES / "presentation_cases.h",
             })
         if suffix in {"roundtrip", "tags", "prefab", "parity", "runtime_tags", "authoring_edits",
-                      "references", "discard", "record", "scene_roles", "session_pump"}:
+                      "references", "discard", "record", "scene_roles", "session_pump", "session_observer"}:
             self.assertEqual(headers, set(declared) | ARCHIVE_HEADERS)
         for implementation in [*implementations, *inherited]:
             if implementation == WORLD / "standalone_hearing.cpp":
@@ -1219,6 +1273,8 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("session", "behavior_sequence_cases.h"),
             ("session", "sequence_resume_cases.h"),
             ("session", "standalone_sequence_cases.h"),
+            ("session_observer", "session_multitick_cases.h"),
+            ("session_observer", "session_observer_edge_cases.h"),
             ("session_pump", "session_pump_cases.h"),
             ("session_pump", "session_pump_failure_cases.h"),
             ("session_pump", "session_host_cases.h"),

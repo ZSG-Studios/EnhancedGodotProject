@@ -62,7 +62,17 @@ PUMP_SUFFIX = "session_pump"
 PUMP_FRAGMENT = "egp-tools/xmake/native_world_session_pump.lua"
 PUMP_TARGET = "egp-world-session-pump"
 PUMP_SLOT = PRE_PUMP_WORLD_SUFFIXES.index("transition") + 1
-WORLD_SUFFIXES = (*PRE_PUMP_WORLD_SUFFIXES[:PUMP_SLOT], PUMP_SUFFIX, *PRE_PUMP_WORLD_SUFFIXES[PUMP_SLOT:])
+PRE_OBSERVER_WORLD_SUFFIXES = (
+    *PRE_PUMP_WORLD_SUFFIXES[:PUMP_SLOT], PUMP_SUFFIX, *PRE_PUMP_WORLD_SUFFIXES[PUMP_SLOT:],
+)
+OBSERVER_SUFFIX = "session_observer"
+OBSERVER_FRAGMENT = "egp-tools/xmake/native_world_session_observer.lua"
+OBSERVER_TARGET = "egp-world-session-observer"
+OBSERVER_SLOT = PRE_OBSERVER_WORLD_SUFFIXES.index("observers") + 1
+WORLD_SUFFIXES = (
+    *PRE_OBSERVER_WORLD_SUFFIXES[:OBSERVER_SLOT], OBSERVER_SUFFIX,
+    *PRE_OBSERVER_WORLD_SUFFIXES[OBSERVER_SLOT:],
+)
 WORLD_INCLUDES = ("egp-tools/xmake/native_world.lua",) + tuple(
     f"egp-tools/xmake/native_world_{suffix}.lua" for suffix in WORLD_SUFFIXES
 )
@@ -79,6 +89,8 @@ def routes(root):
     """Accept either today's unregistered root or the exact future top-level branch."""
     before, body = root.split(START)
     body, after = body.split(END)
+    if OBSERVER_FRAGMENT in before + after:
+        raise ValueError("Session Observer include outside routing window")
     body = body.strip()
     prefix, body = strip_optional_scalar_choice_prefix(body)
     for token in (CHOICE, "scalar_choice_only", "native_guest_scalar_choice"):
@@ -150,10 +162,10 @@ class NativeJoltSelectorTests(unittest.TestCase):
             name for path in includes for name in re.findall(r'(?m)^target\("([^"]+)"\)', source(path))
         )
         self.assertEqual(declarations, WORLD_TARGETS, "ordinary World target order")
-        self.assertEqual(len(includes), 27)
-        self.assertEqual(len(set(includes)), 27)
-        self.assertEqual(len(declarations), 28)
-        self.assertEqual(len(set(declarations)), 28)
+        self.assertEqual(len(includes), 28)
+        self.assertEqual(len(set(includes)), 28)
+        self.assertEqual(len(declarations), 29)
+        self.assertEqual(len(set(declarations)), 29)
 
     def test_actual_old_branch_bytes_and_optional_prefix(self):
         prefix, tail = strip_optional_scalar_choice_prefix(self.root.split(START)[1].split(END)[0])
@@ -216,26 +228,67 @@ class NativeJoltSelectorTests(unittest.TestCase):
                     if bits[0] == "0":
                         self.assertEqual(result, select(self.legacy, self.fragment, env))
 
-    def test_pump_removal_recovers_previous_world_roster(self):
+    def assert_roster_without(self, body, suffixes, include_count, target_count):
         expected_includes = ("egp-tools/xmake/native_world.lua",) + tuple(
-            f"egp-tools/xmake/native_world_{suffix}.lua" for suffix in PRE_PUMP_WORLD_SUFFIXES
+            f"egp-tools/xmake/native_world_{suffix}.lua" for suffix in suffixes
         )
         expected_targets = ("egp-world", "egp-world-headless") + tuple(
-            f"egp-world-{suffix.replace('_', '-')}" for suffix in PRE_PUMP_WORLD_SUFFIXES
+            f"egp-world-{suffix.replace('_', '-')}" for suffix in suffixes
         )
-        pump = f'includes("{PUMP_FRAGMENT}")'
-        self.assertEqual(self.root.count(pump), 1)
-        _, previous = routes(self.root.replace(pump, "", 1))
+        _, previous = routes(body)
         includes = select(previous, self.fragment, {WORLD: "1"})
         self.assertEqual(includes, expected_includes)
-        self.assertEqual(len(includes), 26)
+        self.assertEqual(len(includes), include_count)
         declarations = tuple(
             name for path in includes for name in re.findall(r'(?m)^target\("([^"]+)"\)', source(path))
         )
         self.assertEqual(declarations, expected_targets)
-        self.assertEqual(len(declarations), 27)
-        self.assertEqual(tuple(path for path in WORLD_INCLUDES if path != PUMP_FRAGMENT), includes)
-        self.assertEqual(tuple(name for name in WORLD_TARGETS if name != PUMP_TARGET), declarations)
+        self.assertEqual(len(declarations), target_count)
+        return includes, declarations
+
+    def test_pump_removal_recovers_previous_world_roster(self):
+        pump = f'includes("{PUMP_FRAGMENT}")'
+        observer = f'includes("{OBSERVER_FRAGMENT}")'
+        self.assertEqual(self.root.count(pump), 1)
+        self.assertEqual(self.root.count(observer), 1)
+        previous = self.root.replace(observer, "", 1).replace(pump, "", 1)
+        includes, declarations = self.assert_roster_without(previous, PRE_PUMP_WORLD_SUFFIXES, 26, 27)
+        self.assertEqual(tuple(path for path in WORLD_INCLUDES if path not in {PUMP_FRAGMENT, OBSERVER_FRAGMENT}),
+                         includes)
+        self.assertEqual(tuple(name for name in WORLD_TARGETS if name not in {PUMP_TARGET, OBSERVER_TARGET}),
+                         declarations)
+
+    def test_observer_removal_recovers_seven_world_roster(self):
+        observer = f'includes("{OBSERVER_FRAGMENT}")'
+        self.assertEqual(self.root.count(observer), 1)
+        includes, declarations = self.assert_roster_without(
+            self.root.replace(observer, "", 1), PRE_OBSERVER_WORLD_SUFFIXES, 27, 28,
+        )
+        self.assertEqual(tuple(path for path in WORLD_INCLUDES if path != OBSERVER_FRAGMENT), includes)
+        self.assertEqual(tuple(name for name in WORLD_TARGETS if name != OBSERVER_TARGET), declarations)
+
+    def test_reject_observer_omission_duplication_or_wrong_route(self):
+        observer = f'includes("{OBSERVER_FRAGMENT}")'
+        previous = 'includes("egp-tools/xmake/native_world_observers.lua")'
+        self.assertEqual(self.proposed.count(observer), 1)
+        self.assertEqual(self.proposed.count(previous), 1)
+        omitted = self.proposed.replace(observer, "", 1)
+        plan = 'includes("egp-tools/xmake/native_product_plan.lua")'
+        for changed in (
+            omitted,
+            self.proposed.replace(observer, f"{observer}\n    {observer}", 1),
+            omitted.replace(previous, f"{observer}\n    {previous}", 1),
+            omitted.replace(plan, f"{plan}\n    {observer}", 1),
+        ):
+            self.assertNotEqual(changed, self.proposed)
+            with self.subTest(changed=changed.count(observer)):
+                with self.assertRaisesRegex(AssertionError, "ordinary World include order"):
+                    self.assert_world_targets(changed)
+        for marker in (START, END):
+            changed = self.root.replace(marker, f"{observer}\n{marker}" if marker == START
+                                       else f"{marker}\n{observer}", 1)
+            with self.subTest(marker=marker), self.assertRaisesRegex(ValueError, "outside routing window"):
+                routes(changed)
 
     def test_reject_pump_omission_duplication_or_wrong_slot(self):
         transition = 'includes("egp-tools/xmake/native_world_transition.lua")'

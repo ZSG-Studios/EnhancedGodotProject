@@ -15,6 +15,8 @@ SUITES = {
 SUITES.setdefault("continuity", ("survival", "level", "restore_clock", "hierarchy", "viewport"))
 SESSION_PUMP_SUITES = ("session_pump", "session_pump_failure", "session_host", "session_host_60", "session_batch", "session_host_terminal", "session_host_batch")
 SUITES.setdefault("session_pump_main", SESSION_PUMP_SUITES)
+SESSION_OBSERVER_SUITES = ("session_multitick", "session_observer_edge")
+SUITES.setdefault("session_observer_main", SESSION_OBSERVER_SUITES)
 # Require the editor-input additions while the xmake inventory is updated independently.
 SUITES["editor_input"] = (
     "editor_session", "manipulation", "viewport_controller", "frame_delivery", "multi_edit", "scene_role_play",
@@ -159,6 +161,9 @@ class WorldDriverContractTests(unittest.TestCase):
 
     def assert_aggregate(self, driver, code):
         code = without_comments(code)
+        if driver == "session_observer_main":
+            self.assert_session_observer(code)
+            return
         suites = SUITES[driver]
         bindings = [(name, suite_runner(driver, name)) for name in suites]
         self.assertNotRegex(code, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
@@ -235,6 +240,81 @@ class WorldDriverContractTests(unittest.TestCase):
                     return false;
                 }}
             """)
+
+    def assert_session_observer(self, code):
+        self.assertEqual(SUITES["session_observer_main"], SESSION_OBSERVER_SUITES)
+        expected = r"""
+            #if !defined(__cpp_exceptions) && !defined(_CPPUNWIND)
+            #error "Session observer checks require C++ exceptions"
+            #endif
+            #include "session_multitick_cases.h"
+            #include "session_observer_edge_cases.h"
+            #include <cstdlib>
+            #include <iostream>
+            namespace {
+            enum class Result { Passed, Failed, Threw };
+            Result attempt(bool (*run)()) noexcept {
+                try { return run() ? Result::Passed : Result::Failed; }
+                catch (...) { return Result::Threw; }
+            }
+            void report(const char *name, Result result) {
+                const bool passed = result == Result::Passed;
+                (passed ? std::cout : std::cerr) << "native_world_session_observer: " << name << ": "
+                    << (passed ? "PASS" : result == Result::Threw ? "FAIL (unexpected exception)" : "FAIL") << '\n';
+            }
+            }
+            int main() {
+                const Result multitick = attempt(run_session_multitick_cases);
+                const Result edges = attempt(run_session_observer_edge_cases);
+                report("session_multitick", multitick);
+                report("session_observer_edge", edges);
+                return multitick == Result::Passed && edges == Result::Passed ? EXIT_SUCCESS : EXIT_FAILURE;
+            }
+        """
+        directives = r"(?m)^[ \t]*(#[^\n]+)$"
+        self.assertEqual([tokens(line) for line in re.findall(directives, code)],
+                         [tokens(line) for line in re.findall(directives, expected)])
+        self.assertEqual(tokens(code), tokens(expected), "session observer driver control flow")
+
+    def test_session_observer_attempts_both_routes_and_requires_both_results(self):
+        driver = "session_observer_main"
+        code = graph.source(graph.FIXTURES / f"{driver}.cpp")
+        self.assert_aggregate(driver, code)
+        for label in SESSION_OBSERVER_SUITES:
+            fixture = graph.cpp(graph.FIXTURES / f"{label}_cases.h")
+            self.assertEqual(len(re.findall(rf"(?m)^inline bool run_{label}_cases\(\)\s*\{{", fixture)), 1)
+        self.assertTrue(set(SESSION_OBSERVER_SUITES).isdisjoint(SUITES["session_pump_main"]))
+        first = "const Result multitick = attempt(run_session_multitick_cases);"
+        second = "const Result edges = attempt(run_session_observer_edge_cases);"
+        pair = f"{first}\n\t{second}"
+        exit_gate = "return multitick == Result::Passed && edges == Result::Passed ? EXIT_SUCCESS : EXIT_FAILURE;"
+        for before, after in (
+            ("#if !defined(__cpp_exceptions) && !defined(_CPPUNWIND)",
+             "#if !defined(__cpp_exceptions) || !defined(_CPPUNWIND)"),
+            ('#error "Session observer checks require C++ exceptions"', ""),
+            ('#include "session_observer_edge_cases.h"', ""),
+            (first, ""),
+            (second, ""),
+            (pair, f"{second}\n\t{first}"),
+            (second, f"{second}\n\t{second}"),
+            (second, second.replace("run_session_observer_edge_cases", "run_session_multitick_cases")),
+            (second, f"if (multitick != Result::Passed) {{ return EXIT_FAILURE; }}\n\t{second}"),
+            (second, "const Result edges = multitick == Result::Threw ? Result::Failed : attempt(run_session_observer_edge_cases);"),
+            ("return run() ? Result::Passed : Result::Failed;", "return run() ? Result::Passed : Result::Passed;"),
+            ("catch (...) {", "catch (int) {"),
+            ("return Result::Threw;", "throw;"),
+            ('"FAIL (unexpected exception)"', '"FAIL"'),
+            ("passed ? std::cout : std::cerr", "std::cout"),
+            ('report("session_observer_edge", edges);', 'report("session_observer_edge", multitick);'),
+            ('"native_world_session_observer: "', '"native_world_session_pump: "'),
+            (exit_gate, exit_gate.replace("&&", "||")),
+            (exit_gate, exit_gate.replace("multitick == Result::Passed && ", "")),
+            (exit_gate, "return EXIT_SUCCESS;"),
+        ):
+            with self.subTest(changed=before):
+                self.assertEqual(code.count(before), 1)
+                with self.assertRaises(AssertionError):
+                    self.assert_aggregate(driver, code.replace(before, after, 1))
 
     def test_aggregate_drivers_require_every_result(self):
         for driver in SUITES:
