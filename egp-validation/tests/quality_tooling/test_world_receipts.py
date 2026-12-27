@@ -496,7 +496,19 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         "roundtrip": (17, 19),
     }
     TABLE_DRIVERS = {"continuity", "transition", "roundtrip", "tags"}
+    DIRECT_CHARACTER_HEADERS = {
+        "mutations": (20, "scene_operations", ("character_timer",)),
+        "component_switches": (
+            29, "component_state",
+            ("character_replacement", "character_replacement_rejection", "character_replacement_slots"),
+        ),
+    }
     LINKED_GROUPS = {
+        "mutations": ("timer", "run_timer_group", ("timer", "character_timer")),
+        "component_switches": (
+            "switch_store", "run_switch_store_group",
+            ("switch_store", "character_replacement", "character_replacement_rejection", "character_replacement_slots"),
+        ),
         "references": (
             "cell_link_authoring", "run_link_authoring",
             ("cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
@@ -924,6 +936,18 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             expected.append(f"{self.FIXTURES}storage_workloads.cpp")
         if suffix in {"references", "discard", "scene_roles"}:
             self.assertCountEqual(sources, expected)
+        if suffix in self.DIRECT_CHARACTER_HEADERS:
+            count, boundary, fixtures = self.DIRECT_CHARACTER_HEADERS[suffix]
+            headers = re.search(r"(?ms)^[ \t]*add_headerfiles\((.*?)\)\s*^\s*if is_plat", body)
+            self.assertIsNotNone(headers)
+            entry = r'path\.join\((world|root),\s*"([^"\r\n]+\.h)"\)'
+            self.assertIsNotNone(re.fullmatch(rf"\s*{entry}(?:\s*,\s*{entry})*\s*", headers[1]))
+            declared = re.findall(entry, headers[1])
+            self.assertEqual(len(declared), count)
+            self.assertEqual(len(set(declared)), count)
+            expected_tail = [("world", f"{boundary}.h"),
+                             *(("root", f"{self.FIXTURES}{name}_cases.h") for name in fixtures)]
+            self.assertEqual(declared[-len(expected_tail):], expected_tail)
         if suffix == "record":
             self.assertEqual(sources, expected)
             headers = re.search(r"(?ms)^\s*add_headerfiles\((.*?)^\s*if is_plat", body)
@@ -1058,7 +1082,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             archive = self.target(self.read("egp-tools/xmake/native_world.lua"), "egp-world")
             archive_sources = self.compiled_paths(archive)
             expected_archive = [f"{self.WORLD}{unit}.cpp" for unit in inherited]
-            if suffix in {"runtime_tags", "dedicated_lifecycle", "references", "record"}:
+            if suffix in {"runtime_tags", "dedicated_lifecycle", "references", "record", "component_switches"}:
                 self.assertEqual(archive_sources, expected_archive)
             sources.extend(archive_sources)
             expected.extend(expected_archive)
@@ -1227,7 +1251,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         stream = r"\(passed\s*\?\s*std::cout\s*:\s*std::cerr\)" if split_stream else r"std::cout"
         prefixes = re.findall(rf'{stream}\s*<<\s*"([^"]+)"\s*<<\s*name\s*<<\s*": "', driver)
         self.assertEqual(prefixes, [self.marker_prefix(suffix)])
-        if suffix in {"record", "runtime_tags", "references", "session"} or split_stream:
+        if suffix in {"record", "runtime_tags", "references", "session", "mutations", "component_switches"} or split_stream:
             error_stream = "std::cerr" if split_stream else "std::cout"
             self.assertIn(f'{error_stream} << "{self.marker_prefix(suffix)}" << name << ": FAIL (unexpected exception)',
                           driver)
@@ -1244,7 +1268,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ])
         actual = re.findall(r'\brun_suite\("([^"]+)",\s*((?:::)?run_[a-z_]+)\)', driver)
         self.assertEqual(actual, [(suite, self.case_callable(suffix, suite)) for suite in suites])
-        if split_stream or suffix in {"references", "discard", "record", "runtime_tags", "runtime", "session", "mutations"}:
+        if split_stream or suffix in {"references", "discard", "record", "runtime_tags", "runtime", "session",
+                                      "mutations", "component_switches"}:
             bindings = re.findall(r'const bool (\w+) = run_suite\(', driver)
             self.assertEqual(len(set(bindings)), len(suites))
             condition = re.findall(r'return\s+([\w\s&]+)\s*\?\s*EXIT_SUCCESS\s*:\s*EXIT_FAILURE;', driver)
@@ -1851,6 +1876,38 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 with self.subTest(target=target, original=original), self.assertRaises(AssertionError):
                     self.assert_markers(target, driver.replace(original, replacement, 1))
 
+    def test_direct_character_requires_manifest_tail_and_outer_group_result(self):
+        for target, (_, boundary, fixtures) in self.DIRECT_CHARACTER_HEADERS.items():
+            graph = self.graph_target(target)
+            self.assert_sources(target, graph)
+            tail = (f'path.join(world, "{boundary}.h")',
+                    *(f'path.join(root, "{self.FIXTURES}{name}_cases.h")' for name in fixtures))
+            for entry in tail[1:]:
+                self.assertEqual(graph.count(entry), 1)
+                omitted, omitted_count = re.subn(r",\s*" + re.escape(entry), "", graph)
+                self.assertEqual(omitted_count, 1)
+                for changed in (omitted, graph.replace(entry, f"{entry},\n{entry}", 1)):
+                    with self.subTest(target=target, entry=entry), self.assertRaises(AssertionError):
+                        self.assert_sources(target, changed)
+            for first, second in zip(tail[:-1], tail[1:], strict=True):
+                self.assertEqual(graph.count(first + ","), 1)
+                reordered = graph.replace(first, "FIRST_HEADER", 1).replace(second, first, 1)
+                for changed in (reordered.replace("FIRST_HEADER", second, 1),
+                                graph.replace(first + ",", first, 1)):
+                    with self.subTest(target=target, boundary=first), self.assertRaises(AssertionError):
+                        self.assert_sources(target, changed)
+
+            label, wrapper, _ = self.LINKED_GROUPS[target]
+            driver = self.read(self.driver(target))
+            self.assert_markers(target, driver)
+            call = f'run_suite("{label}", {wrapper})'
+            operand = f" && {label}_passed"
+            self.assertEqual(driver.count(call), 1)
+            self.assertEqual(driver.count(operand), 1)
+            for old, replacement in ((call, ""), (call, f"{call}; {call}"), (operand, "")):
+                with self.subTest(target=target, changed=old), self.assertRaises(AssertionError):
+                    self.assert_markers(target, driver.replace(old, replacement, 1))
+
     def assert_references_nested_transfer_results(self, fixture):
         for suite, diagnostic in (
             ("persistent_link", "required link boundary"),
@@ -2033,8 +2090,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             if suffix in self.TABLE_DRIVERS:
                 first, second = (f'{{ "{name}", ::run_{name}_cases }},' for name in suites[:2])
             else:
-                first = f'run_suite("{suites[0]}", ::run_{suites[0]}_cases)'
-                second = f'run_suite("{suites[1]}", ::run_{suites[1]}_cases)'
+                first, second = (f'run_suite("{name}", {self.case_callable(suffix, name)})'
+                                 for name in suites[:2])
             self.assertEqual(driver.count(first), 1)
             self.assertEqual(driver.count(second), 1)
             reordered = driver.replace(first, "FIRST_SUITE", 1).replace(second, first, 1).replace("FIRST_SUITE", second, 1)
@@ -2149,8 +2206,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             headers = re.findall(r'(?m)^#include "([a-z_]+_cases\.h)"$', driver)
             fixture_names = {"export_entry": "scene_export_entry"} if suffix == "editor_input" else {}
             if suffix in self.LINKED_GROUPS:
-                _, _, children = self.LINKED_GROUPS[suffix]
-                suites = (*suites[:-1], *children)
+                label, _, children = self.LINKED_GROUPS[suffix]
+                position = len(suites) if suffix == "component_switches" else suites.index(label) + 1
+                suites = (*suites[:position], *children[1:], *suites[position:])
             expected_headers = [f"{fixture_names.get(suite, suite)}_cases.h" for suite in suites]
             self.assertEqual(headers, expected_headers)
             for suite, header in zip(suites, headers, strict=True):

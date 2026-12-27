@@ -27,6 +27,10 @@ LINKED_GROUPS = {
     ("transition", "cell_tag_dormant"): ("run_dormant_recovery", (
         "cell_tag_dormant", "cell_resume_continuity",
     )),
+    ("mutations", "timer"): ("run_timer_group", ("timer", "character_timer")),
+    ("component_switches", "switch_store"): ("run_switch_store_group", (
+        "switch_store", "character_replacement", "character_replacement_rejection", "character_replacement_slots",
+    )),
 }
 SUITE_CALL = graph.SUITE_CALL.replace("::(run_", "((?:::)?run_")
 
@@ -38,9 +42,10 @@ def suite_runner(driver, suite):
 
 def suite_headers(driver):
     headers = [f"{CASE_STEMS.get(suite, suite)}_cases.h" for suite in SUITES[driver]]
-    for (owner, _), (_, children) in LINKED_GROUPS.items():
+    for (owner, label), (_, children) in LINKED_GROUPS.items():
         if owner == driver:
-            headers.extend(f"{child}_cases.h" for child in children[1:])
+            position = headers.index(f"{label}_cases.h") + 1 if driver == "mutations" else len(headers)
+            headers[position:position] = [f"{child}_cases.h" for child in children[1:]]
     return headers
 SCALAR_COMPONENT_SUITES = (
     "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor",
@@ -1007,15 +1012,19 @@ class WorldDriverContractTests(unittest.TestCase):
         for driver, suites in feature_drivers.items():
             with self.subTest(driver=driver):
                 self.assertEqual(SUITES[driver], suites, "required suite order")
-                graph_check.driver(graph.FIXTURES / f"{driver}.cpp", " ".join(suites))
-                for suite in suites:
-                    header = graph.FIXTURES / f"{suite}_cases.h"
-                    entries = re.findall(
-                        rf"(?m)^inline bool run_{suite}_cases\(\)\s*\{{",
-                        graph.cpp(header),
-                    )
-                    self.assertEqual(len(entries), 1, f"unique no-argument bool entry in {header}")
                 source = graph.source(graph.FIXTURES / f"{driver}.cpp")
+                if driver == "component_features":
+                    graph_check.driver(graph.FIXTURES / f"{driver}.cpp", " ".join(suites))
+                self.assert_aggregate(driver, source)
+                headers = suite_headers(driver)
+                self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M), headers)
+                for header in headers:
+                    path = graph.FIXTURES / header
+                    entries = re.findall(
+                        rf"(?m)^inline bool run_{path.stem}\(\)\s*\{{",
+                        graph.cpp(path),
+                    )
+                    self.assertEqual(len(entries), 1, f"unique no-argument bool entry in {path}")
                 include = f'#include "{suites[-1]}_cases.h"'
                 self.assertIn(include, source)
                 with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
@@ -1334,6 +1343,8 @@ class WorldDriverContractTests(unittest.TestCase):
             for before, after in (
                 *((call, "") for call in calls),
                 (calls[0], calls[0] + calls[0]),
+                *((call, replacement) for call in calls[1:] if driver in {"mutations", "component_switches"}
+                  for replacement in (call + call, calls[0])),
                 *((f"{first}\n\t\t{second}", f"{second}\n\t\t{first}")
                   for first, second in zip(calls[:-1], calls[1:], strict=True)),
                 ("if (!run_case())", "if (passed && !run_case())"),
@@ -1347,6 +1358,45 @@ class WorldDriverContractTests(unittest.TestCase):
                     self.assertEqual(code.count(before), 1)
                     with self.assertRaisesRegex(AssertionError, f"{group} control flow"):
                         self.assert_body(code.replace(before, after, 1), group, expected)
+
+    def test_direct_character_groups_require_outer_dispatch_and_ordered_headers(self):
+        for driver, label, other_group in (
+            ("mutations", "timer", "run_switch_store_group"),
+            ("component_switches", "switch_store", "run_timer_group"),
+        ):
+            with self.subTest(driver=driver):
+                code = graph.source(graph.FIXTURES / f"{driver}.cpp")
+                group, children = LINKED_GROUPS[driver, label]
+                self.assert_aggregate(driver, code)
+                headers = suite_headers(driver)
+                includes = re.findall(graph.CPP_INCLUDE, code, re.M)
+                self.assertEqual(includes, headers)
+                call = f'run_suite("{label}", {group})'
+                self.assertEqual(code.count(call), 1)
+                for runner in (f"::run_{children[0]}_cases", other_group):
+                    with self.subTest(runner=runner), self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                        self.assert_aggregate(driver, code.replace(call, call.replace(group, runner), 1))
+                ignored = f" && {label}_passed"
+                self.assertEqual(code.count(ignored), 1)
+                with self.assertRaisesRegex(AssertionError, "main control flow"):
+                    self.assert_aggregate(driver, code.replace(ignored, "", 1))
+
+                for child in children[1:]:
+                    header = f"{child}_cases.h"
+                    include = f'#include "{header}"'
+                    self.assertEqual(code.count(include), 1)
+                    with self.subTest(child=child), self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
+                        self.assert_aggregate(driver, code.replace(include, f"{include}\n{include}", 1))
+                    index = headers.index(header)
+                    previous = f'#include "{headers[index - 1]}"'
+                    ordered_pair = f"{previous}\n{include}"
+                    self.assertEqual(code.count(ordered_pair), 1)
+                    swapped = code.replace(ordered_pair, f"{include}\n{previous}", 1)
+                    with self.subTest(child=child), self.assertRaises(AssertionError):
+                        self.assertEqual(re.findall(graph.CPP_INCLUDE, swapped, re.M), headers)
+                    fixture = graph.cpp(graph.FIXTURES / header)
+                    declaration = rf"(?m)^inline bool run_{child}_cases\(\)\s*\{{"
+                    self.assertEqual(len(re.findall(declaration, fixture)), 1)
 
     def test_references_persistent_transfer_requires_nested_link_and_abandon_outcomes(self):
         transfer = graph.cpp(graph.FIXTURES / "persistent_transfer_cases.h")
@@ -2157,10 +2207,11 @@ class WorldDriverContractTests(unittest.TestCase):
             ("references", 'const bool player_chain_passed = run_suite("player_chain", ::run_player_chain_cases);'),
             ("references", 'const bool player_action_passed = run_suite("player_action", ::run_player_action_cases);'),
             ("mutations", 'const bool structural_passed = run_suite("structural", ::run_structural_cases);'),
+            ("mutations", 'const bool timer_passed = run_suite("timer", run_timer_group);'),
             ("mutations", 'const bool scene_role_deletion_passed = run_suite("scene_role_deletion", ::run_scene_role_deletion_cases);'),
             ("observers", 'const bool read_frame_passed = run_suite("read_frame", ::run_read_frame_cases);'),
             ("component_features", 'const bool timeline_passed = run_suite("timeline", ::run_timeline_cases);'),
-            ("component_switches", 'const bool switch_store_passed = run_suite("switch_store", ::run_switch_store_cases);'),
+            ("component_switches", 'const bool switch_store_passed = run_suite("switch_store", run_switch_store_group);'),
             ("authoring_storage", 'const bool storage_workload_passed = run_suite("storage_workload", ::run_storage_workload_cases);'),
             ("roundtrip", '{ "registry_identity", ::run_registry_identity_cases },'),
             ("roundtrip", '{ "authoring_image", ::run_authoring_image_cases },'),
@@ -2204,6 +2255,7 @@ class WorldDriverContractTests(unittest.TestCase):
 
     def test_mutations_and_observers_require_suite_headers(self):
         for driver, header in (
+            ("mutations", "character_timer_cases.h"),
             ("mutations", "scene_operation_cases.h"),
             ("mutations", "scene_role_deletion_cases.h"),
             ("observers", "component_validation_cases.h"),

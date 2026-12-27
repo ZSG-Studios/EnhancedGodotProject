@@ -29,7 +29,19 @@ LINK_HEADER_BLOCKS = {
     "transition": ("document_history.h", "authoring_reference.h", "cell_link_values.h"),
     "references": ("cell_link_values.h", "cell_link.h", "fixed_step.h", "timers.h", "timed_level.h"),
 }
+CHARACTER_FIXTURE_TAILS = {
+    "mutations": ("character_timer_cases.h",),
+    "component_switches": (
+        "character_replacement_cases.h", "character_replacement_rejection_cases.h",
+        "character_replacement_slots_cases.h",
+    ),
+}
+CHARACTER_TAIL_BOUNDARIES = {
+    "mutations": "scene_operations.h",
+    "component_switches": "component_state.h",
+}
 LINK_FIXTURE_TAILS = {
+    **CHARACTER_FIXTURE_TAILS,
     "transition": ("cell_resume_continuity_cases.h",),
     "references": (
         "cell_link_inputs.h", "cell_link_value_cases.h", "cell_link_barrier_cases.h",
@@ -38,7 +50,7 @@ LINK_FIXTURE_TAILS = {
     ),
 }
 LINK_COUNTS = {
-    "continuity": (0, 30, 38), "component_switches": (2, 26, 33),
+    "continuity": (0, 30, 38), "component_switches": (2, 29, 36),
     "transition": (0, 46, 52), "references": (2, 75, 77),
 }
 
@@ -150,8 +162,12 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             block = [WORLD / name for name in LINK_HEADER_BLOCKS[suffix]]
             start = declared.index(WORLD / "cell_resume.h") + 1
             self.assertEqual(declared[start:start + len(block)], block)
+        if suffix == "mutations":
+            self.assertEqual((len(inherited), len(declared), len(closure)), (0, 20, 32))
         if suffix in LINK_FIXTURE_TAILS:
             tail = [FIXTURES / name for name in LINK_FIXTURE_TAILS[suffix]]
+            if suffix in CHARACTER_TAIL_BOUNDARIES:
+                tail.insert(0, WORLD / CHARACTER_TAIL_BOUNDARIES[suffix])
             self.assertEqual(declared[-len(tail):], tail)
         if suffix == "references":
             tail = [*(WORLD / f"{stem}.cpp" for stem in REFERENCE_PROVIDERS), FIXTURES / "references.cpp"]
@@ -378,8 +394,8 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             self.check_inputs(suffix, body, count, True)
             header_block = tuple(f'path.join(world, "{name}")' for name in ("cell_resume.h", *headers))
             fixture_block = tuple(
-                f'path.join(root, "{(FIXTURES / name).as_posix()}")' if suffix == "transition"
-                else f'path.join(fixtures, "{name}")'
+                f'path.join(root, "{(FIXTURES / name).as_posix()}")'
+                if suffix in {"transition", "component_switches"} else f'path.join(fixtures, "{name}")'
                 for name in LINK_FIXTURE_TAILS.get(suffix, ())
             )
             provider_block = (
@@ -390,6 +406,9 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
             blocks = (header_block,)
             if suffix == "transition":
                 previous = f'path.join(root, "{(FIXTURES / "cell_tag_empty_cases.h").as_posix()}")'
+                blocks += ((previous, *fixture_block),)
+            if suffix == "component_switches":
+                previous = f'path.join(world, "{CHARACTER_TAIL_BOUNDARIES[suffix]}")'
                 blocks += ((previous, *fixture_block),)
             if suffix == "references":
                 paths += provider_block[:-1]
@@ -419,6 +438,31 @@ class NativeRuntimeTagGraphTests(unittest.TestCase):
         expected = tuple(f"::run_{name}_cases" for name in REFERENCE_LINK_CHILDREN)
         self.assertEqual(tuple(item.strip() for item in table[1].strip().rstrip(",").split(",")), expected)
         self.assertEqual(re.findall(r'run_suite\("cell_link_authoring", (\w+)\)', source), ["run_link_authoring"])
+
+    def test_character_manifest_tails_reject_missing_separators(self):
+        for suffix, fixtures in CHARACTER_FIXTURE_TAILS.items():
+            body = self.target_body(suffix)
+            count = CHECKPOINT_TARGETS[suffix]
+            self.check_inputs(suffix, body, count, False)
+            boundary = f'path.join(world, "{CHARACTER_TAIL_BOUNDARIES[suffix]}")'
+            paths = tuple(f'path.join(root, "{(FIXTURES / name).as_posix()}")' for name in fixtures)
+            for entry in (boundary, *paths[:-1]):
+                self.assertEqual(body.count(f"{entry},"), 1)
+                with self.subTest(target=suffix, separator_after=entry):
+                    with self.assertRaisesRegex(AssertionError, "comma-separated literal paths"):
+                        self.check_inputs(suffix, body.replace(f"{entry},", entry, 1), count, False)
+
+            if suffix == "mutations":
+                fixture, = paths
+                for replacement in ("", f"{fixture}, {fixture}"):
+                    with self.subTest(target=suffix, replacement=replacement):
+                        with self.assertRaises(AssertionError):
+                            self.check_inputs(suffix, body.replace(fixture, replacement, 1), count, False)
+                swapped = re.sub(re.escape(boundary) + "|" + re.escape(fixture),
+                                 lambda match: fixture if match[0] == boundary else boundary, body)
+                self.assertNotEqual(swapped, body)
+                with self.assertRaises(AssertionError):
+                    self.check_inputs(suffix, swapped, count, False)
 
     def test_references_requires_all_eight_link_children_in_order(self):
         driver = world_graph.cpp(FIXTURES / "references.cpp")

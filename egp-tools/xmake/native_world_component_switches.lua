@@ -58,7 +58,10 @@ target("egp-world-component-switches")
         path.join(world, "change_set.h"),
         path.join(world, "state_delta.h"),
         path.join(world, "change_stream.h"),
-        path.join(world, "component_state.h"))
+        path.join(world, "component_state.h"),
+        path.join(root, "egp-validation/tests/native_world/character_replacement_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/character_replacement_rejection_cases.h"),
+        path.join(root, "egp-validation/tests/native_world/character_replacement_slots_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

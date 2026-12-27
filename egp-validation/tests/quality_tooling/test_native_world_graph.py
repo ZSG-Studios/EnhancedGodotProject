@@ -50,7 +50,19 @@ LINK_GRAPH_HEADERS = {
     "transition": ("document_history.h", "authoring_reference.h", "cell_link_values.h"),
     "references": ("cell_link_values.h", "cell_link.h"),
 }
+CHARACTER_MANIFEST_TAILS = {
+    "mutations": (WORLD / "scene_operations.h", FIXTURES / "character_timer_cases.h"),
+    "component_switches": (
+        WORLD / "component_state.h", FIXTURES / "character_replacement_cases.h",
+        FIXTURES / "character_replacement_rejection_cases.h", FIXTURES / "character_replacement_slots_cases.h",
+    ),
+}
 LINKED_DRIVER_GROUPS = {
+    "mutations": ("run_timer_group", ("timer", "character_timer")),
+    "component_switches": (
+        "run_switch_store_group",
+        ("switch_store", "character_replacement", "character_replacement_rejection", "character_replacement_slots"),
+    ),
     "transition": ("run_dormant_recovery", ("cell_tag_dormant", "cell_resume_continuity")),
     "references": (
         "run_link_authoring",
@@ -205,7 +217,9 @@ EXTRA_HEADERS = {
                    FIXTURES / "cell_resume_continuity_cases.h"),
     "dedicated": (WORLD / "cooked_scene.h", WORLD / "document_history.h"),
     "component_features": (WORLD / "documents.h",),
-    "component_switches": (WORLD / "component_state.h", WORLD / "cell_resume.h"),
+    "mutations": CHARACTER_MANIFEST_TAILS["mutations"][1:],
+    "component_switches": (WORLD / "component_state.h", WORLD / "cell_resume.h",
+                           *CHARACTER_MANIFEST_TAILS["component_switches"][1:]),
     "authoring_storage": (WORLD / "scene_operations.h", FIXTURES / "storage_workloads.h",
                           FIXTURES / "storage_workload_cases.h", FIXTURES / "document_migration_cases.h"),
     "dedicated_lifecycle": (WORLD / "field_migration.h", WORLD / "component_state.h",
@@ -546,8 +560,10 @@ class NativeWorldGraphTests(unittest.TestCase):
             group = LINKED_DRIVER_GROUPS.get(path.stem)
             if group:
                 function, children = group
-                self.assertEqual(labels[-1], children[0])
-                expected[-1] = (children[0], function)
+                slot = labels.index(children[0])
+                expected_slot = 1 if path.stem in CHARACTER_MANIFEST_TAILS else len(labels) - 1
+                self.assertEqual(slot, expected_slot)
+                expected[slot] = (children[0], function)
                 self.linked_driver_group(code, function, children)
             self.assertEqual(found, expected)
             if "suites[]" in code:
@@ -574,9 +590,10 @@ class NativeWorldGraphTests(unittest.TestCase):
             local = re.findall(CPP_INCLUDE, code, re.M)
             expected_headers = [f"{name}_cases.h" for name in fixture_names]
             if group:
-                expected_headers.extend(f"{name}_cases.h" for name in children[1:])
+                position = slot + 1 if path.stem == "mutations" else len(expected_headers)
+                expected_headers[position:position] = [f"{name}_cases.h" for name in children[1:]]
             if path.stem in {"authoring_discard", "authoring_record", "editor_input", "extended",
-                             "mutations", "runtime_tags", "scene_roles", "session", "transition"}:
+                             "component_switches", "mutations", "runtime_tags", "scene_roles", "session", "transition"}:
                 self.assertEqual(local, expected_headers, "incorrect ordered driver headers")
             else:
                 self.assertCountEqual([name for name in local if name.endswith("_cases.h")], expected_headers)
@@ -647,6 +664,10 @@ class NativeWorldGraphTests(unittest.TestCase):
         if suffix in PARTICIPANT_TARGETS:
             declared.append(WORLD / "physics_participant.h")
         declared_files = self.entries(body, "add_headerfiles", declared)
+        character_tail = CHARACTER_MANIFEST_TAILS.get(suffix)
+        if character_tail:
+            self.assertEqual(declared_files[-len(character_tail):], list(character_tail),
+                             "incorrect Character manifest header order")
         if link_headers:
             after_resume = declared_files.index(WORLD / "cell_resume.h") + 1
             self.assertEqual(declared_files[after_resume:after_resume + len(link_headers)], link_headers,
@@ -1083,6 +1104,10 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("references", "timed_level_rejection_cases.h"),
             ("discard", "scene_role_migration_cases.h"),
             ("record", "scene_role_observation.h"),
+            ("mutations", "character_timer_cases.h"),
+            ("component_switches", "character_replacement_cases.h"),
+            ("component_switches", "character_replacement_rejection_cases.h"),
+            ("component_switches", "character_replacement_slots_cases.h"),
         )
         rows = {row[0]: row for row in ACTIVE + LATER}
         for suffix, header in fixtures:

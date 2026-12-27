@@ -49,7 +49,8 @@ target("egp-world-mutations")
         path.join(world, "component_snapshot.h"),
         path.join(world, "component_store.h"),
         path.join(world, "type_registry.h"),
-        path.join(world, "scene_operations.h"))
+        path.join(world, "scene_operations.h"),
+        path.join(root, "egp-validation/tests/native_world/character_timer_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")
