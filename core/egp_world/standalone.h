@@ -16,6 +16,8 @@
 
 namespace egp {
 
+class BehaviorSequence;
+class SequenceCapture;
 struct SequenceLimit;
 struct SequenceObservation;
 
@@ -61,6 +63,9 @@ public:
 			RuntimeConfig config, std::vector<SequenceLimit> limits);
 	[[nodiscard]] std::optional<SequenceObservation> sequence(StableId id) const;
 	[[nodiscard]] bool cancel_sequence(StableId id);
+	// Include sequence_capture.h. Fork only at a completed, debt-free barrier
+	// with every invocation still running. Refusal leaves the session live.
+	[[nodiscard]] std::optional<SequenceCapture> capture_sequences() const;
 
 	// Borrow only between calls. The product describes launch state, while role()
 	// additionally requires that the assigned entity is still alive.
@@ -89,7 +94,15 @@ private:
 	};
 	struct Players;
 	struct Sequences;
-	[[nodiscard]] bool attach_sequences(const std::vector<SequenceLimit> &limits);
+	struct SequenceLimits;
+	struct SequenceInputs {
+		FixedStep::Count max_ticks_per_batch;
+		std::optional<TagPolicy> policy;
+		std::vector<std::pair<StableId, std::optional<StableId>>> bindings;
+	};
+	[[nodiscard]] bool attach_sequences(SequenceLimits &limits);
+	const SequenceInputs *sequence_inputs() const;
+	const BehaviorSequence *sequence_owner(StableId id) const;
 	[[nodiscard]] bool start_cooked(const documents::CookedScene &product, RuntimeConfig config, PlayerOps ops);
 	[[nodiscard]] bool attach_players(const documents::CookedScene &product, PlayerOps ops);
 

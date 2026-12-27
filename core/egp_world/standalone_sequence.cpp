@@ -6,6 +6,12 @@
 
 namespace egp {
 
+struct Standalone::SequenceLimits {
+	const std::vector<SequenceLimit> &players;
+	FixedStep::Count max_ticks_per_batch;
+	std::optional<TagPolicy> policy;
+};
+
 struct Standalone::Sequences final : BehaviorBatch {
 	explicit Sequences(Sequences *&view) : observer(view) {}
 
@@ -31,10 +37,24 @@ struct Standalone::Sequences final : BehaviorBatch {
 	}
 
 	Sequences *&observer;
+	SequenceInputs inputs{};
 	std::map<StableId, std::unique_ptr<BehaviorSequence>> owners;
 };
 
-bool Standalone::attach_sequences(const std::vector<SequenceLimit> &limits) {
+const Standalone::SequenceInputs *Standalone::sequence_inputs() const {
+	return sequences ? &sequences->inputs : nullptr;
+}
+
+const BehaviorSequence *Standalone::sequence_owner(StableId id) const {
+	if (!sequences) {
+		return nullptr;
+	}
+	const auto it = sequences->owners.find(id);
+	return it == sequences->owners.end() ? nullptr : it->second.get();
+}
+
+bool Standalone::attach_sequences(SequenceLimits &launch) {
+	const auto &limits = launch.players;
 	const auto *data = cooked_scene();
 	const auto *live = runtime.world();
 	const auto *clock = runtime.clock();
@@ -54,11 +74,15 @@ bool Standalone::attach_sequences(const std::vector<SequenceLimit> &limits) {
 	}
 
 	auto batch = std::make_unique<Sequences>(sequences);
+	batch->inputs.max_ticks_per_batch = launch.max_ticks_per_batch;
+	batch->inputs.policy = std::move(launch.policy);
+	batch->inputs.bindings.reserve(limits.size());
 	for (const auto &limit : limits) {
 		const auto it = players_by_id.find(limit.actor);
 		if (it == players_by_id.end()) {
 			return false;
 		}
+		batch->inputs.bindings.emplace_back(limit.actor, limit.target);
 		std::optional<Handle> target;
 		if (limit.target) {
 			target = live->find(*limit.target);
@@ -81,7 +105,11 @@ bool Standalone::attach_sequences(const std::vector<SequenceLimit> &limits) {
 }
 
 bool Standalone::start_cooked_with_sequences(const documents::CookedScene &product,
-		RuntimeConfig config, std::vector<SequenceLimit> limits) {
+		RuntimeConfig config, std::vector<SequenceLimit> players_requested) {
+	SequenceLimits limits{ players_requested, config.max_ticks_per_batch, std::nullopt };
+	if (config.tags) {
+		limits.policy = config.tags->policy;
+	}
 	if (!start_cooked(product, std::move(config))) {
 		return false;
 	}
