@@ -22,7 +22,9 @@ target("egp-world-extended")
         path.join(world, "scheduler.h"),
         path.join(world, "type_registry.h"),
         path.join(world, "query.h"),
-        path.join(world, "lifecycle.h"))
+        path.join(world, "lifecycle.h"),
+        path.join(world, "utility_selection.h"),
+        path.join(root, "egp-validation/tests/native_world/utility_selection_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

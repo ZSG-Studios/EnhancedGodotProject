@@ -7,7 +7,7 @@ The integration root selects the standalone C++23 graph when `EGP_NATIVE_WORLD_O
 | Executable | Availability | Source-defined checks |
 | --- | --- | --- |
 | `egp-world-headless` | Root `d148d67` pins engine `b1d5ed685` and includes the base graph. | Translation and hierarchy, atomic cycle refusal, stable IDs and stale handles, in-memory restore, exact journals and snapshot/hash agreement with one and two workers, producer failure and scheduler reuse. |
-| `egp-world-extended` | Root `2aaa856` pins engine `32d6398fa` and includes the base and extended graphs. | Four mandatory suites for type registration, queries, service lifecycle and deterministic World oracles. |
+| `egp-world-extended` | Root `2aaa856` pins engine `32d6398fa` and includes the base graph and the original four-suite Extended graph. The five-suite candidate requires a matching root and engine pin. | Type registration, queries, service lifecycle, deterministic World oracles and utility selection. |
 | `egp-world-systems` | Requires a later root pin that includes `native_world_systems.lua` and its matching engine and fixture sources. | Nine mandatory suites for components, deltas, documents, fixed-step execution, systems, transforms, commit semantics, storage and ordering. |
 | `egp-world-runtime` | Selected by `native_world_runtime.lua`. The five-suite declaration requires a matching pin with the participant inputs. | Runtime, history, component snapshots, presentation and live participant. |
 | `egp-world-runtime-tags` | Selected by `native_world_runtime_tags.lua`. The seventeen-suite declaration requires a matching root and engine pin. It lists 28 direct units and 59 declared headers, with 61 reachable headers. The `egp-world` static archive supplies two inherited units, `world.cpp` and `scheduler.cpp`. | Tag startup, restore, checkpoint capture, retirement, restored participant, restored sequence, navigation requests, sequence epochs, sibling sequences, sequence reservations, live sequence capture, capture refusal, authored behavior targets, shared sequence checkpoint images, optional hearing feed, hearing feed ownership and restored hearing. |
@@ -16,7 +16,7 @@ At `d148d67`, discovery is expected to list only `egp-world` and `egp-world-head
 
 ## Clean native build and run
 
-Use a fresh checkout of the committed root and matching engine pin in each native build environment. Run from the integration root with the repository's pinned xmake 3.1.3 and a native C++23 toolchain. The base executable links `main.cpp` with the `egp-world` static library built from `world.cpp` and `scheduler.cpp`. The other executables build their own explicitly listed sources. The extended target adds `type_registry.cpp`, `query.cpp` and `lifecycle.cpp`, plus its driver and four fixture headers.
+Use a fresh checkout of the committed root and matching engine pin in each native build environment. Run from the integration root with the repository's pinned xmake 3.1.3 and a native C++23 toolchain. The base executable links `main.cpp` with the `egp-world` static library built from `world.cpp` and `scheduler.cpp`. The other executables build their own explicitly listed sources. The Extended candidate has six direct units and no archive dependency. It compiles `world.cpp`, `scheduler.cpp`, `type_registry.cpp`, `query.cpp`, `lifecycle.cpp` and `extended.cpp`, and has seven declared and eleven reachable headers.
 
 Use a fresh output root under `.egp-data` for each revision, platform and mode. Set the target name to an executable listed by the selected committed graph. For release, use `release` in both the output path and `-m release`. Stop at the first configuration, discovery, build or run failure.
 
@@ -61,10 +61,14 @@ The executables take no arguments. A pass requires a successful configure and bu
 | Executable | Required result lines in order |
 | --- | --- |
 | `egp-world-headless` | **1** line, `native_world: world and scheduler checks passed`. |
-| `egp-world-extended` | **4** `native_world_extended: <suite>: PASS` lines, in order `registry`, `query`, `lifecycle`, `oracle`. |
+| `egp-world-extended` | **5** `native_world_extended: <suite>: PASS` lines for the candidate, in order `registry`, `query`, `lifecycle`, `oracle`, `utility_selection`. |
 | `egp-world-systems` | **9** `native_world_systems: <suite>: PASS` lines, in order `component`, `delta`, `document`, `fixed_step`, `system`, `transform`, `commit`, `storage`, `ordering`. |
 | `egp-world-runtime` | **5** `native_world_runtime: <suite>: PASS` lines, in order `runtime`, `history`, `component_snapshot`, `presentation`, `live_participant`. |
 | `egp-world-runtime-tags` | **17** `native_world_runtime_tags: <suite>: PASS` lines, in order `runtime_tag_start`, `runtime_tag_restore`, `runtime_tag_capture`, `runtime_tag_retirement`, `restored_participant`, `restored_sequence`, `navigation_request`, `sequence_epoch`, `sequence_sibling`, `sequence_reservations`, `sequence_capture`, `sequence_capture_refusal`, `behavior_target`, `sequence_sharing`, `hearing_feed`, `hearing_feed_owner`, `restored_hearing_combined`. |
+
+The admitted Linux Extended receipt at root `057c321e6221e20d7b5c0dc2ab1304995eb1543f`, engine `e20b5e4aa7502d26fb12b62228346c1a8720287a` and GDE `e1002b81cb30532a1c82578c95a908f4df1e7415` covers exactly four ordered `native_world_extended: <suite>: PASS` lines for `registry`, `query`, `lifecycle`, and `oracle`.
+
+The utility selection fixture checks utility identity in registration metadata, exclusion from the unrelated fixture graph, and reverse rollback on failed startup. Live provider availability requires separate evidence. The five-result candidate still requires a matched native build and run receipt.
 
 A failed base check writes a diagnostic to standard error and exits 1. Each suite driver reports `FAIL` for a false return or `FAIL (unexpected exception)` for a caught exception, continues through the remaining suites, and exits nonzero if any fail. Treat a missing result line, crash, timeout, skipped suite or absent run as unverified on that host.
 

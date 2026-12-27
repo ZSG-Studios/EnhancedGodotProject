@@ -2,6 +2,7 @@
 #include "query_cases.h"
 #include "lifecycle_cases.h"
 #include "oracle_cases.h"
+#include "utility_selection_cases.h"
 
 #include <iostream>
 
@@ -25,5 +26,6 @@ int main() {
 	const bool query_passed = run_suite("query", ::run_query_cases);
 	const bool lifecycle_passed = run_suite("lifecycle", ::run_lifecycle_cases);
 	const bool oracle_passed = run_suite("oracle", ::run_oracle_cases);
-	return registry_passed && query_passed && lifecycle_passed && oracle_passed ? 0 : 1;
+	const bool utility_selection_passed = run_suite("utility_selection", ::run_utility_selection_cases);
+	return registry_passed && query_passed && lifecycle_passed && oracle_passed && utility_selection_passed ? 0 : 1;
 }

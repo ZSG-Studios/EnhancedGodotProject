@@ -42,7 +42,7 @@ SESSION_TIMER_FIXTURES = (
 # Each row names the graph suffix, driver, engine implementation stems and ordered suites.
 ACTIVE = (
     ("", "main", "", ""),
-    ("extended", "extended", EXTENDED, "registry query lifecycle oracle"),
+    ("extended", "extended", EXTENDED, "registry query lifecycle oracle utility_selection"),
     ("systems", "systems", SYSTEMS, "component delta document fixed_step system transform commit storage ordering"),
     ("runtime", "runtime", RUNTIME_START + " checkpoint" + RUNTIME_END,
      "runtime history component_snapshot presentation live_participant"),
@@ -144,6 +144,7 @@ PARTICIPANT_TARGETS = {
     "observers", "runtime", "runtime_tags", "session", "transition",
 }
 EXTRA_HEADERS = {
+    "extended": (WORLD / "utility_selection.h", FIXTURES / "utility_selection_cases.h"),
     "session": (
         FIXTURES / "standalone_physics_cases.h",
         WORLD / "cooked_scene.h", WORLD / "authoring_image.h", WORLD / "authoring_record.h",
@@ -274,6 +275,8 @@ EXTRA_HEADERS = {
                     FIXTURES / "scene_role_observation.h", FIXTURES / "scene_role_membership_cases.h"),
 }
 TRANSITIVE_HEADERS = {
+    "extended": {FIXTURES / "registry_cases.h", FIXTURES / "query_cases.h",
+                 FIXTURES / "lifecycle_cases.h", FIXTURES / "oracle_cases.h"},
     "session": {
         WORLD / "component_state.h", WORLD / "field_migration.h", WORLD / "scene_operations.h",
         FIXTURES / "checkpoint_cases.h", FIXTURES / "frame_cases.h", FIXTURES / "play_cases.h",
@@ -509,7 +512,7 @@ class NativeWorldGraphTests(unittest.TestCase):
                                    r"\s*:\s*(?:1|EXIT_FAILURE);")
             local = re.findall(CPP_INCLUDE, code, re.M)
             expected_headers = [f"{name}_cases.h" for name in fixture_names]
-            if path.stem in {"authoring_discard", "authoring_record", "editor_input",
+            if path.stem in {"authoring_discard", "authoring_record", "editor_input", "extended",
                              "mutations", "runtime_tags", "scene_roles", "session", "transition"}:
                 self.assertEqual(local, expected_headers, "incorrect ordered driver headers")
             else:
@@ -586,6 +589,9 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.assertEqual(includes, ["engine", 'path.join(root, "egp-gde/gde-glaze/glaze/include")'],
                              "expected a target-private Glaze include")
             self.assertEqual(len(re.findall(r"\badd_includedirs\s*\(", lua(graph(suffix)))), len(includes))
+        if suffix == "extended":
+            self.assertEqual(files, expected_files, "incorrect Extended source order")
+            self.assertEqual(declared_files, declared, "incorrect Extended header order")
         if suffix == "scene_roles":
             self.assertEqual(declared_files, declared, "incorrect scene roles header order")
         if suffix == "editor_input":
@@ -893,6 +899,7 @@ class NativeWorldGraphTests(unittest.TestCase):
 
     def test_updated_graphs_reject_missing_or_extra_fixture_headers(self):
         fixtures = (
+            ("extended", "utility_selection_cases.h"),
             ("session", "standalone_physics_cases.h"),
             ("session", "signal_scene_fixture.h"),
             ("session", "signal_start_cases.h"),
