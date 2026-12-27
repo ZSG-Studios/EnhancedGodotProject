@@ -92,6 +92,7 @@ target("egp-world-references")
         path.join(fixtures, "player_action_lifetime_cases.h"),
         path.join(fixtures, "player_action_schedule_cases.h"),
         path.join(fixtures, "player_action_replacement_cases.h"),
+        path.join(fixtures, "cell_link_authoring_cases.h"),
         path.join(fixtures, "authoring_epoch_cases.h"),
         path.join(fixtures, "prefab_inspector_cases.h"),
         path.join(fixtures, "prefab_definition_cases.h"),

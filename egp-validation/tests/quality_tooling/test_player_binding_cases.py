@@ -230,11 +230,15 @@ class PlayerBindingCaseTests(unittest.TestCase):
     def test_references_requires_a_distinct_thirteenth_player_binding_result(self):
         include = '#include "player_binding_cases.h"'
         call = 'const bool player_binding_passed = run_suite("player_binding", ::run_player_binding_cases);'
+        final_call = (
+            'const bool cell_link_authoring_passed = '
+            'run_suite("cell_link_authoring", ::run_cell_link_authoring_cases);'
+        )
         suites = (
             "authoring_reference", "authoring_selection", "authoring_availability", "prefab_reselection",
             "authoring_ancestry", "authoring_publication", "resume_publication", "edited_resume",
             "replacement_sibling", "persistent_transfer", "player_travel", "transition_owner", "player_binding",
-            "player_return", "player_chain", "player_action",
+            "player_return", "player_chain", "player_action", "cell_link_authoring",
         )
 
         def verify(source):
@@ -244,7 +248,11 @@ class PlayerBindingCaseTests(unittest.TestCase):
             self.assertEqual([(name, wrapper) for _, name, wrapper in calls], [(name, name) for name in suites])
             tail = "return" + "&&".join(variable for variable, _, _ in calls) + "?EXIT_SUCCESS:EXIT_FAILURE;"
             self.assertEqual(len(re.findall(r"(?:^|[;{}])return", main)), 1)
-            self.assertTrue(main.endswith(tail))
+            declarations = "".join(
+                f'constbool{variable}=run_suite("{name}",::run_{wrapper}_cases);'
+                for variable, name, wrapper in calls
+            )
+            self.assertEqual(main, declarations + tail)
             require_order(body(source, "bool run_suite("),
                           "(passed ? \"PASS\" : \"FAIL\")", "return passed;",
                           "catch (...) {", "return false;")
@@ -255,6 +263,9 @@ class PlayerBindingCaseTests(unittest.TestCase):
             (call, ""),
             (call, call.replace("::run_player_binding_cases", "::run_player_travel_cases")),
             (" && player_binding_passed", ""),
+            (final_call, ""),
+            (" && cell_link_authoring_passed", ""),
+            (final_call, final_call + "return EXIT_SUCCESS;"),
             (" ? EXIT_SUCCESS : EXIT_FAILURE", " ? EXIT_FAILURE : EXIT_SUCCESS"),
             (call, "return EXIT_SUCCESS;" + call),
         )

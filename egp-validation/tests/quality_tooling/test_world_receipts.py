@@ -611,6 +611,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             "persistent_link_cases", "transfer_abandon_cases", "player_travel_cases", "transition_owner_cases",
             "player_binding_cases", "player_return_cases", "player_chain_cases", "player_action_cases",
             "player_action_lifetime_cases", "player_action_schedule_cases", "player_action_replacement_cases",
+            "cell_link_authoring_cases",
             "authoring_epoch_cases", "prefab_inspector_cases",
             "prefab_definition_cases", "scene_role_record_cases", "authoring_image_cases",
             "authoring_snapshot_cases", "document_migration_cases",
@@ -782,6 +783,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "prefab_reselection", "authoring_ancestry", "authoring_publication",
                 "resume_publication", "edited_resume", "replacement_sibling", "persistent_transfer",
                 "player_travel", "transition_owner", "player_binding", "player_return", "player_chain", "player_action",
+                "cell_link_authoring",
             ),
             ("world", "scheduler"),
         ),
@@ -1115,13 +1117,13 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         stream = r"\(passed\s*\?\s*std::cout\s*:\s*std::cerr\)" if split_stream else r"std::cout"
         prefixes = re.findall(rf'{stream}\s*<<\s*"([^"]+)"\s*<<\s*name\s*<<\s*": "', driver)
         self.assertEqual(prefixes, [self.marker_prefix(suffix)])
-        if suffix in {"record", "runtime_tags"} or split_stream:
+        if suffix in {"record", "runtime_tags", "references"} or split_stream:
             error_stream = "std::cerr" if split_stream else "std::cout"
             self.assertIn(f'{error_stream} << "{self.marker_prefix(suffix)}" << name << ": FAIL (unexpected exception)',
                           driver)
             self.assertRegex(driver, r'catch \(\.\.\.\)\s*\{[^}]+return false;')
         self.assertIn('passed ? "PASS" : "FAIL"', driver)
-        if suffix in {"editor_input", "runtime_tags"}:
+        if suffix in {"editor_input", "runtime_tags", "references"}:
             self.assertEqual(driver.count("const bool passed = run_cases();"), 1)
             self.assertEqual(driver.count("return passed;"), 1)
         actual = re.findall(r'\brun_suite\("([^"]+)",\s*::run_([a-z_]+)_cases\)', driver)
@@ -1569,6 +1571,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         driver = self.read(self.driver("references"))
         stale = driver
         for suite, binding in (
+            ("cell_link_authoring", "cell_link_authoring_passed"),
             ("player_return", "player_return_passed"),
             ("player_chain", "player_chain_passed"),
             ("player_action", "player_action_passed"),
@@ -1591,10 +1594,30 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             for entry in (call, operand):
                 with self.subTest(entry=entry), self.assertRaises(AssertionError):
                     self.assert_markers("references", driver.replace(entry, "", 1))
-            if suite in {"player_action", "player_binding", "transition_owner", "persistent_transfer",
+            if suite in {"cell_link_authoring", "player_action", "player_binding", "transition_owner", "persistent_transfer",
                          "edited_resume", "authoring_publication"}:
                 with self.subTest(removed_through=suite), self.assertRaises(AssertionError):
                     self.assert_markers("references", stale)
+
+    def test_references_cell_link_result_propagates_failure(self):
+        fixture = self.read(f"{self.FIXTURES}cell_link_authoring_cases.h")
+        self.assertRegex(
+            fixture,
+            r"(?m)^inline bool run_cell_link_authoring_cases\(\) \{\s*"
+            r"return egp::native_world_test::cell_link_authoring_cases::deferred_selection\(\);\s*\}",
+        )
+        driver = self.read(self.driver("references"))
+        self.assertEqual(self.assert_markers("references", driver)[-1],
+                         "native_world_references: cell_link_authoring: PASS")
+        for old, replacement in (
+            ("return passed;", "return true;"),
+            ("return false;", "return true;"),
+            ("&& cell_link_authoring_passed", ""),
+            (": EXIT_FAILURE;", ": EXIT_SUCCESS;"),
+        ):
+            self.assertEqual(driver.count(old), 1)
+            with self.subTest(changed=old), self.assertRaises(AssertionError):
+                self.assert_markers("references", driver.replace(old, replacement, 1))
 
     def assert_references_nested_transfer_results(self, fixture):
         for suite, diagnostic in (
@@ -2194,6 +2217,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("references", ("transition_owner", "player_binding")),
             ("references", ("player_binding", "player_return")),
             ("references", ("player_chain", "player_action")),
+            ("references", ("player_action", "cell_link_authoring")),
         ):
             driver = self.read(self.driver(target))
             if target in self.TABLE_DRIVERS:

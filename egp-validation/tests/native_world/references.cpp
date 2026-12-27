@@ -14,6 +14,7 @@
 #include "player_return_cases.h"
 #include "player_chain_cases.h"
 #include "player_action_cases.h"
+#include "cell_link_authoring_cases.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -50,12 +51,14 @@ int main() {
 	const bool player_return_passed = run_suite("player_return", ::run_player_return_cases);
 	const bool player_chain_passed = run_suite("player_chain", ::run_player_chain_cases);
 	const bool player_action_passed = run_suite("player_action", ::run_player_action_cases);
+	const bool cell_link_authoring_passed = run_suite("cell_link_authoring", ::run_cell_link_authoring_cases);
 
 	return reference_passed && selection_passed && availability_passed && reselection_passed
 			&& ancestry_passed && publication_passed && resume_publication_passed && edited_resume_passed
 			&& replacement_sibling_passed && persistent_transfer_passed
 			&& player_travel_passed && transition_owner_passed && player_binding_passed
 			&& player_return_passed && player_chain_passed && player_action_passed
+			&& cell_link_authoring_passed
 			? EXIT_SUCCESS
 			: EXIT_FAILURE;
 }

@@ -109,7 +109,7 @@ LATER = (
      "component_store component_snapshot checkpoint persistent_transfer player_travel player_action",
      "authoring_reference authoring_selection authoring_availability prefab_reselection "
      "authoring_ancestry authoring_publication resume_publication edited_resume replacement_sibling persistent_transfer "
-     "player_travel transition_owner player_binding player_return player_chain player_action"),
+     "player_travel transition_owner player_binding player_return player_chain player_action cell_link_authoring"),
     ("discard", "authoring_discard", "documents document_history field_migration document_migration inspector",
      "authoring_discard authoring_discard_rejection authoring_discard_panel authoring_budget "
      "scene_role_history scene_role_migration"),
@@ -229,7 +229,7 @@ EXTRA_HEADERS = {
         FIXTURES / "player_binding_cases.h", FIXTURES / "player_return_cases.h",
         FIXTURES / "player_chain_cases.h", FIXTURES / "player_action_cases.h",
         FIXTURES / "player_action_lifetime_cases.h", FIXTURES / "player_action_schedule_cases.h",
-        FIXTURES / "player_action_replacement_cases.h",
+        FIXTURES / "player_action_replacement_cases.h", FIXTURES / "cell_link_authoring_cases.h",
         FIXTURES / "authoring_epoch_cases.h",
         FIXTURES / "prefab_inspector_cases.h", FIXTURES / "prefab_definition_cases.h",
         FIXTURES / "scene_role_record_cases.h", FIXTURES / "authoring_image_cases.h",
@@ -867,6 +867,7 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("references", "player_action_lifetime_cases.h"),
             ("references", "player_action_schedule_cases.h"),
             ("references", "player_action_replacement_cases.h"),
+            ("references", "cell_link_authoring_cases.h"),
             ("discard", "scene_role_migration_cases.h"),
             ("record", "scene_role_observation.h"),
         )

@@ -13,6 +13,7 @@ SUITES = (
     "resume_publication", "edited_resume", "replacement_sibling", "persistent_transfer",
     "player_travel", "transition_owner", "player_binding",
     "player_return", "player_chain", "player_action",
+    "cell_link_authoring",
 )
 DRIVER = graph.FIXTURES / "references.cpp"
 FIXTURE = graph.FIXTURES / "player_binding_cases.h"
@@ -83,6 +84,8 @@ class PlayerBindingDispatchTest(unittest.TestCase):
             (("fixtures", "player_return_cases.h"), ("fixtures", "player_binding_cases.h")),
             (("fixtures", "player_chain_cases.h"), ("fixtures", "player_return_cases.h")),
             (("fixtures", "player_action_cases.h"), ("fixtures", "player_chain_cases.h")),
+            (("fixtures", "cell_link_authoring_cases.h"), ("fixtures", "player_action_replacement_cases.h")),
+            (("fixtures", "authoring_epoch_cases.h"), ("fixtures", "cell_link_authoring_cases.h")),
         ):
             self.assertEqual(declarations.count(item), 1)
             self.assertEqual(declarations.count(previous), 1)
@@ -95,7 +98,7 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         ):
             self.assertTrue((graph.ROOT / path).is_file(), path)
 
-    def test_live_sixteen_result_dispatch_and_dependencies(self):
+    def test_live_seventeen_result_dispatch_and_dependencies(self):
         self.assert_driver(graph.source(DRIVER))
         self.assert_fixture(graph.source(FIXTURE))
         self.assert_manifest(graph.source(MANIFEST))
@@ -104,6 +107,8 @@ class PlayerBindingDispatchTest(unittest.TestCase):
         driver = graph.source(DRIVER)
         binding = 'const bool player_binding_passed = run_suite("player_binding", ::run_player_binding_cases);'
         previous = 'const bool transition_owner_passed = run_suite("transition_owner", ::run_transition_owner_cases);'
+        action = 'const bool player_action_passed = run_suite("player_action", ::run_player_action_cases);'
+        cell_link = 'const bool cell_link_authoring_passed = run_suite("cell_link_authoring", ::run_cell_link_authoring_cases);'
         for old, replacement in (
             ('#include "player_binding_cases.h"', ""),
             (binding, ""),
@@ -113,6 +118,13 @@ class PlayerBindingDispatchTest(unittest.TestCase):
             (" && player_binding_passed", " && true"),
             (" && player_chain_passed", ""),
             (" && player_action_passed", ""),
+            ('#include "cell_link_authoring_cases.h"', ""),
+            (cell_link, ""),
+            (cell_link, cell_link.replace("::run_cell_link_authoring_cases", "::run_player_action_cases")),
+            (f"{action}\n\t{cell_link}", f"{cell_link}\n\t{action}"),
+            (cell_link, cell_link.replace("= run_suite", "= player_action_passed && run_suite")),
+            ("\n\t\t\t&& cell_link_authoring_passed", ""),
+            ("\n\t\t\t&& cell_link_authoring_passed", "\n\t\t\t&& true"),
             (": EXIT_FAILURE;", ": EXIT_SUCCESS;"),
             ("return passed;", "return true;"),
             ("return false;", "return true;"),
@@ -132,10 +144,25 @@ class PlayerBindingDispatchTest(unittest.TestCase):
             'path.join(world, "player_travel.cpp"),',
             'path.join(world, "player_travel.h"),',
             'path.join(fixtures, "player_binding_cases.h"),',
+            'path.join(fixtures, "cell_link_authoring_cases.h"),',
         ):
             self.assertEqual(manifest.count(declaration), 1)
             with self.subTest(omitted=declaration), self.assertRaises(AssertionError):
                 self.assert_manifest(manifest.replace(declaration, "", 1))
+
+        ordered = (
+            'path.join(fixtures, "player_action_replacement_cases.h"),\n'
+            '        path.join(fixtures, "cell_link_authoring_cases.h"),\n'
+            '        path.join(fixtures, "authoring_epoch_cases.h"),'
+        )
+        self.assertEqual(manifest.count(ordered), 1)
+        moved = (
+            'path.join(fixtures, "player_action_replacement_cases.h"),\n'
+            '        path.join(fixtures, "authoring_epoch_cases.h"),\n'
+            '        path.join(fixtures, "cell_link_authoring_cases.h"),'
+        )
+        with self.assertRaises(AssertionError):
+            self.assert_manifest(manifest.replace(ordered, moved, 1))
 
 
 if __name__ == "__main__":

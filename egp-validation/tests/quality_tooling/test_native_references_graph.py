@@ -8,11 +8,12 @@ import test_native_world_graph as world_graph
 
 
 TARGET = "egp-world-references"
+PLAYER_SERIES = ("player_binding", "player_return", "player_chain", "player_action")
 SUITES = (
     "authoring_reference authoring_selection authoring_availability prefab_reselection "
     "authoring_ancestry authoring_publication resume_publication edited_resume "
-    "replacement_sibling persistent_transfer player_travel transition_owner player_binding "
-    "player_return player_chain player_action"
+    "replacement_sibling persistent_transfer player_travel transition_owner "
+    + " ".join((*PLAYER_SERIES, "cell_link_authoring"))
 )
 DIRECT_UNITS = (
     "documents document_history scene_operations inspector prefab_edits prefab_inspector "
@@ -25,6 +26,7 @@ SUPPORT_HEADERS = (
     "authoring_image authoring_record document_migration"
 )
 EPOCH_HEADER = "authoring_epoch_cases.h"
+CELL_LINK_HEADER = "cell_link_authoring_cases.h"
 TRANSFER_UNIT = world_graph.WORLD / "persistent_transfer.cpp"
 PLAYER_UNIT = world_graph.WORLD / "player_travel.cpp"
 ACTION_UNIT = world_graph.WORLD / "player_action.cpp"
@@ -57,7 +59,7 @@ class NativeReferencesGraphTests(unittest.TestCase):
         with patch.object(world_graph, "cpp", side_effect=lambda path: code if path == DRIVER else read_cpp(path)):
             self.graph.driver(DRIVER, SUITES)
 
-    def test_driver_requires_sixteen_suites_in_order(self):
+    def test_driver_requires_seventeen_suites_in_order(self):
         driver = world_graph.cpp(DRIVER)
         self.assert_driver_contract(driver)
         wrapper = self.graph.function(driver, "run_suite")
@@ -104,7 +106,9 @@ class NativeReferencesGraphTests(unittest.TestCase):
         fixture_names.insert(fixture_names.index("persistent_transfer_cases.h"), TRANSFER_HELPER.name)
         transfer_end = fixture_names.index("persistent_transfer_cases.h") + 1
         fixture_names[transfer_end:transfer_end] = [LINK_HELPER_HEADER, ABANDON_HELPER_HEADER]
-        fixture_names.extend((*ACTION_HELPER_HEADERS, *TRAILING_HEADERS))
+        cell_link_index = fixture_names.index(CELL_LINK_HEADER)
+        fixture_names[cell_link_index:cell_link_index] = ACTION_HELPER_HEADERS
+        fixture_names.extend(TRAILING_HEADERS)
         fixtures = [world_graph.FIXTURES / name for name in fixture_names]
         headers.extend(fixtures)
         self.assertEqual(self.graph.entries(body, "add_files", sources), sources)
@@ -121,9 +125,9 @@ class NativeReferencesGraphTests(unittest.TestCase):
         archive = [world_graph.WORLD / name for name in ARCHIVE_UNITS]
         self.assertEqual(self.graph.entries(base, "add_files", archive), archive)
         self.assertTrue(set(sources).isdisjoint(archive))
-        self.assertEqual((len(sources), len(archive), len(declared)), (23, 2, 62))
+        self.assertEqual((len(sources), len(archive), len(declared)), (23, 2, 63))
         reachable = self.graph.headers(sources + archive)
-        self.assertEqual(len(reachable), 64)
+        self.assertEqual(len(reachable), 65)
         self.assertEqual(
             reachable,
             set(headers) | {unit.with_suffix(".h") for unit in archive},
@@ -187,7 +191,8 @@ class NativeReferencesGraphTests(unittest.TestCase):
         for suites in (
             ("replacement_sibling", "persistent_transfer"),
             ("player_travel", "transition_owner", "player_binding"),
-            ("player_binding", "player_return", "player_chain", "player_action"),
+            PLAYER_SERIES,
+            ("player_action", "cell_link_authoring"),
         ):
             bindings = [
                 next(line for line in driver.splitlines() if f'run_suite("{suite}",' in line)
@@ -205,11 +210,12 @@ class NativeReferencesGraphTests(unittest.TestCase):
 
     def test_player_series_manifest_rejects_missing_duplicate_and_reordered_paths(self):
         body = self.graph.targets("references", [TARGET])[TARGET]
-        player_headers = [f"{name}_cases.h" for name in SUITES.split()[-4:]]
+        player_headers = [f"{name}_cases.h" for name in PLAYER_SERIES]
         groups = (
             ("world", ("player_travel.cpp", "player_action.cpp")),
             ("world", ("player_travel.h", "player_action.h")),
             ("fixtures", (*player_headers, *ACTION_HELPER_HEADERS)),
+            ("fixtures", (ACTION_HELPER_HEADERS[-1], CELL_LINK_HEADER, EPOCH_HEADER)),
         )
         for directory, names in groups:
             entries = [f'path.join({directory}, "{name}"),' for name in names]

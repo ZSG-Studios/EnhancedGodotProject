@@ -60,6 +60,7 @@ SUITES["references"] = (
     "resume_publication", "edited_resume",
     "replacement_sibling", "persistent_transfer", "player_travel", "transition_owner",
     "player_binding", "player_return", "player_chain", "player_action",
+    "cell_link_authoring",
 )
 RECORD_SUITES = (
     "authoring_record", "authoring_json_writer", "scene_export",
@@ -73,6 +74,7 @@ REFERENCE_LOCALS = (
     "resume_publication", "edited_resume",
     "replacement_sibling", "persistent_transfer", "player_travel", "transition_owner",
     "player_binding", "player_return", "player_chain", "player_action",
+    "cell_link_authoring",
 )
 REFERENCE_PUBLICATION_WRAPPER = """
     const bool publication_passed = egp::native_world_test::authoring_publication_cases::publication_provenance();
@@ -1154,6 +1156,25 @@ class WorldDriverContractTests(unittest.TestCase):
                 self.assertEqual(code.count(include), 1)
                 with self.assertRaisesRegex(AssertionError, "mandatory suite headers"):
                     self.assert_aggregate("references", code.replace(include, "", 1))
+
+    def test_references_cell_link_authoring_requires_the_deferred_selection_result(self):
+        code = graph.source(graph.FIXTURES / "references.cpp")
+        call = 'run_suite("cell_link_authoring", ::run_cell_link_authoring_cases)'
+        self.assertEqual(code.count(call), 1)
+        for changed in (
+            call.replace("::run_cell_link_authoring_cases", "::run_player_action_cases"),
+            f"{call}; {call}",
+        ):
+            with self.subTest(call=changed), self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                self.assert_aggregate("references", code.replace(call, changed, 1))
+
+        fixture = graph.cpp(graph.FIXTURES / "cell_link_authoring_cases.h")
+        wrapper = "run_cell_link_authoring_cases"
+        expected = "return egp::native_world_test::cell_link_authoring_cases::deferred_selection();"
+        self.assert_body(fixture, wrapper, expected)
+        self.assertEqual(fixture.count(expected), 1)
+        with self.assertRaisesRegex(AssertionError, "Regex matched.*return true"):
+            self.assert_body(fixture.replace(expected, "return true;", 1), wrapper, expected)
 
     def test_references_persistent_transfer_requires_nested_link_and_abandon_outcomes(self):
         transfer = graph.cpp(graph.FIXTURES / "persistent_transfer_cases.h")

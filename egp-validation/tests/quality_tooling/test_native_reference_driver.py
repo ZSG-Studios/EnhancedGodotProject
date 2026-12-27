@@ -24,6 +24,7 @@ CASES = {
     "player_return": ("round_trip",),
     "player_chain": ("retained_publisher_chain",),
     "player_action": ("handoff", "retired_target"),
+    "cell_link_authoring": ("deferred_selection",),
 }
 
 
@@ -73,7 +74,7 @@ class NativeReferenceDriverTests(unittest.TestCase):
             self.assertEqual(re.findall(graph.CPP_INCLUDE, source, re.M).count("authoring_epoch_cases.h"), 1)
         elif suite in {
             "resume_publication", "edited_resume", "replacement_sibling", "persistent_transfer", "transition_owner",
-            "player_binding",
+            "player_binding", "cell_link_authoring",
         }:
             self.assert_body(source, wrapper, f"return {namespace}::{CASES[suite][0]}();")
         elif suite in {"player_travel", "player_return", "player_chain"}:
@@ -134,10 +135,24 @@ class NativeReferenceDriverTests(unittest.TestCase):
                 tokens = " ".join(contracts.tokens(case_body))
                 for proof in evidence[case]:
                     self.assertIn(" ".join(contracts.tokens(proof)), tokens)
+            elif suite == "cell_link_authoring":
+                body = " ".join(contracts.tokens(case_body))
+                for proof in (
+                    "!levels.deactivate_for_resume_with_scalar(f::east, marker)",
+                    "!cells.cancel(cancelled) || !deferred()",
+                    "levels.activate_for_resume_with_scalar(issued, f::east, cancelled, marker) || !deferred()",
+                    "levels.activate_for_resume_with_scalar(issued, f::east, retry, opaque) || !deferred()",
+                    "!levels.activate_for_resume_with_scalar(issued, f::east, retry, marker)",
+                    "current == original",
+                    "!select_read_only(panel, publisher, host, levels, issued, sibling_key, prior, Decision::Unavailable)",
+                    "!select_read_only(panel, publisher, host, levels, issued, *target, prior, Decision::Resolved)",
+                    "return fresh && fresh != prior && fresh->row.id == target->id",
+                ):
+                    self.assertIn(" ".join(contracts.tokens(proof)), body)
             else:
                 self.assertRegex(case_body, r"\bcheck\s*\(", "fixture case must retain an assertion")
 
-    def test_driver_requires_all_sixteen_results_in_order(self):
+    def test_driver_requires_all_seventeen_results_in_order(self):
         self.assert_driver(graph.source(graph.FIXTURES / "references.cpp"))
 
     def test_driver_rejects_stale_order_and_exception_success(self):
@@ -199,6 +214,7 @@ class NativeReferenceDriverTests(unittest.TestCase):
             ("player_binding", "player_return"),
             ("player_return", "player_chain"),
             ("player_chain", "player_action"),
+            ("player_action", "cell_link_authoring"),
         ):
             calls = re.compile(
                 rf'(?m)^(?P<previous_call>[ \t]*const bool (?P<previous_result>\w+) = '
@@ -216,6 +232,8 @@ class NativeReferenceDriverTests(unittest.TestCase):
             for defect, changed in (
                 ("omitted include", source.replace(f'#include "{suite}_cases.h"', "", 1)),
                 ("omitted dispatch", source.replace(binding, "", 1)),
+                ("commented dispatch", source.replace(binding, f"// {binding}", 1)),
+                ("duplicate dispatch", source.replace(binding, binding + binding, 1)),
                 ("reordered dispatch", calls.sub(r"\g<suite_call>\g<previous_call>", source, count=1)),
                 ("short-circuited dispatch", source.replace(binding, short_circuited, 1)),
                 ("ignored result", omitted_result),
@@ -224,6 +242,23 @@ class NativeReferenceDriverTests(unittest.TestCase):
                     self.assertNotEqual(changed, source)
                     with self.assertRaises(AssertionError):
                         self.assert_driver(changed)
+
+    def test_cell_link_rejects_missing_refusal_completion_or_reselection(self):
+        suite = "cell_link_authoring"
+        source = graph.cpp(graph.FIXTURES / f"{suite}_cases.h")
+        self.assert_case_header(suite, source)
+        for before, after in (
+            ("levels.activate_for_resume_with_scalar(issued, f::east, cancelled, marker)", "false"),
+            ("levels.activate_for_resume_with_scalar(issued, f::east, retry, opaque)", "false"),
+            ("!levels.activate_for_resume_with_scalar(issued, f::east, retry, marker)", "false"),
+            ("current == original", "false"),
+            ("*target, prior, Decision::Resolved", "*target, prior, Decision::Unavailable"),
+            ("fresh && fresh != prior", "fresh"),
+        ):
+            with self.subTest(altered=before):
+                self.assertEqual(source.count(before), 1)
+                with self.assertRaises(AssertionError):
+                    self.assert_case_header(suite, source.replace(before, after, 1))
 
     def test_player_action_wrapper_evaluates_and_requires_all_five_cases(self):
         source = graph.cpp(graph.FIXTURES / "player_action_cases.h")
