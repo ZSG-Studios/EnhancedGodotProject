@@ -65,6 +65,16 @@ CHARACTER_MANIFEST_TAILS = {
         FIXTURES / "character_replacement_rejection_cases.h", FIXTURES / "character_replacement_slots_cases.h",
     ),
 }
+REFERENCE_TRIP_CHILDREN = ("character_trip", "character_trip_rejection", "character_trip_history")
+REFERENCE_ENGINE_HEADERS = (
+    "documents document_history scene_operations inspector prefab_edits prefab_inspector authoring_reference "
+    "authoring_availability authoring_selection authoring_publication cell_lifecycle level_transition "
+    "cell_resume cell_link_values cell_link fixed_step timers timed_level type_registry component_store "
+    "component_snapshot sparse_tags tag_snapshot checkpoint persistent_transfer player_travel player_action "
+    "field_migration component_state world_runtime runtime_tag_policy lifecycle system_graph "
+    "authoring_image authoring_record document_migration behavior_player character_publication character_receiver "
+    "cooked_scene physics_participant runtime_restore runtime_timers standalone step_timeline structural_batch tick_schedule"
+)
 LINKED_DRIVER_GROUPS = {
     "mutations": ("run_timer_group", ("timer", "character_timer")),
     "component_switches": (
@@ -75,7 +85,7 @@ LINKED_DRIVER_GROUPS = {
     "references": (
         "run_link_authoring",
         ("cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
-         "cell_timer_contrast", "timed_level", "timed_level_rejection"),
+         "cell_timer_contrast", "timed_level", "timed_level_rejection", *REFERENCE_TRIP_CHILDREN),
     ),
 }
 
@@ -159,7 +169,8 @@ LATER = (
     ("references", "references",
      "documents document_history scene_operations inspector prefab_edits prefab_inspector authoring_reference "
      "authoring_availability authoring_selection authoring_publication cell_lifecycle level_transition fixed_step type_registry "
-     "component_store component_snapshot checkpoint persistent_transfer player_travel player_action cell_link timers timed_level",
+     "component_store component_snapshot checkpoint persistent_transfer player_travel player_action cell_link timers timed_level "
+     "lifecycle system_graph world_runtime standalone runtime_restore runtime_timers structural_batch character_receiver character_publication",
      "authoring_reference authoring_selection authoring_availability prefab_reselection "
      "authoring_ancestry authoring_publication resume_publication edited_resume replacement_sibling persistent_transfer "
      "player_travel transition_owner player_binding player_return player_chain player_action "
@@ -301,6 +312,8 @@ EXTRA_HEADERS = {
         FIXTURES / "cell_link_cycle_cases.h", FIXTURES / "cell_timer_contrast_cases.h",
         FIXTURES / "timed_level_cases.h", FIXTURES / "timed_level_rejection_cases.h",
         FIXTURES / "character_authored_source.h", FIXTURES / "character_role_edit_cases.h",
+        FIXTURES / "character_receiver_cases.h", FIXTURES / "character_authored_donor.h",
+        *(FIXTURES / f"{name}_cases.h" for name in REFERENCE_TRIP_CHILDREN),
     ),
     "discard": (
         WORLD / "scene_operations.h", WORLD / "authoring_image.h", WORLD / "authoring_record.h",
@@ -604,7 +617,13 @@ class NativeWorldGraphTests(unittest.TestCase):
             expected_headers = [f"{name}_cases.h" for name in fixture_names]
             if group:
                 position = slot + 1 if path.stem in {"mutations", "references"} else len(expected_headers)
-                expected_headers[position:position] = [f"{name}_cases.h" for name in children[1:]]
+                if path.stem == "references":
+                    expected_headers[position:position] = [
+                        f"{name}_cases.h" for name in children[1:-len(REFERENCE_TRIP_CHILDREN)]
+                    ]
+                    expected_headers.extend(f"{name}_cases.h" for name in REFERENCE_TRIP_CHILDREN)
+                else:
+                    expected_headers[position:position] = [f"{name}_cases.h" for name in children[1:]]
             if path.stem in {"authoring_discard", "authoring_record", "editor_input", "extended",
                              "component_switches", "mutations", "runtime_tags", "scene_roles", "session", "transition"}:
                 self.assertEqual(local, expected_headers, "incorrect ordered driver headers")
@@ -636,6 +655,9 @@ class NativeWorldGraphTests(unittest.TestCase):
         elif suffix == "runtime_tags":
             before_runtime = stems.index("world_runtime")
             stems[before_runtime:before_runtime] = TAG_CHECKPOINT_UNITS
+        elif suffix == "references":
+            before_checkpoint = stems.index("checkpoint")
+            stems[before_checkpoint:before_checkpoint] = ["sparse_tags", "tag_snapshot"]
         elif suffix in TAG_CHECKPOINT_TARGETS:
             stems.extend(TAG_CHECKPOINT_UNITS)
         if suffix in TAG_CHECKPOINT_TARGETS or suffix in {
@@ -659,8 +681,6 @@ class NativeWorldGraphTests(unittest.TestCase):
         declared = [path.with_suffix(".h") for path in implementations]
         if suffix == "runtime_tags":
             declared.remove(WORLD / "standalone_hearing.h")
-        if suffix == "references":
-            declared.remove(WORLD / "cell_link.h")
         if suffix == "session":
             declared = [header for header in declared if header not in SESSION_TIMER_HEADERS]
         behavior_metadata_targets = {"dedicated", "dedicated_lifecycle"}
@@ -676,6 +696,10 @@ class NativeWorldGraphTests(unittest.TestCase):
             declared.append(WORLD / "runtime_tag_policy.h")
         if suffix in PARTICIPANT_TARGETS:
             declared.append(WORLD / "physics_participant.h")
+        if suffix == "references":
+            declared = [WORLD / f"{stem}.h" for stem in REFERENCE_ENGINE_HEADERS.split()] + [
+                path for path in EXTRA_HEADERS[suffix] if path.is_relative_to(FIXTURES)
+            ]
         declared_files = self.entries(body, "add_headerfiles", declared)
         character_tail = CHARACTER_MANIFEST_TAILS.get(suffix)
         if character_tail:
@@ -742,17 +766,8 @@ class NativeWorldGraphTests(unittest.TestCase):
             self.assertEqual([path for path in declared_files if path.is_relative_to(FIXTURES)], fixture_headers,
                              "incorrect Runtime Tags fixture header order")
         if suffix == "references":
-            self.assertEqual(files[-4:],
-                             [WORLD / "cell_link.cpp", WORLD / "timers.cpp", WORLD / "timed_level.cpp", driver_path])
-            after_fixed_step = declared_files.index(WORLD / "fixed_step.h") + 1
-            self.assertEqual(declared_files[after_fixed_step:after_fixed_step + 2],
-                             [WORLD / "timers.h", WORLD / "timed_level.h"],
-                             "incorrect References timed provider header order")
-            self.assertEqual(
-                [path for path in declared_files if path.is_relative_to(FIXTURES)],
-                [path for path in declared if path.is_relative_to(FIXTURES)],
-                "incorrect references fixture header order",
-            )
+            self.assertEqual(files, expected_files, "incorrect References source order")
+            self.assertEqual(declared_files, declared, "incorrect References header order")
         dependencies = re.findall(r'\badd_deps\s*\(\s*"([^"]+)"\s*\)', body)
         self.assertEqual(len(dependencies), len(re.findall(r"\badd_deps\s*\(", body)),
                          "expected literal standalone archive dependency")
@@ -1119,6 +1134,9 @@ class NativeWorldGraphTests(unittest.TestCase):
             ("references", "timed_level_rejection_cases.h"),
             ("references", "character_authored_source.h"),
             ("references", "character_role_edit_cases.h"),
+            ("references", "character_receiver_cases.h"),
+            ("references", "character_authored_donor.h"),
+            *(("references", f"{name}_cases.h") for name in REFERENCE_TRIP_CHILDREN),
             ("discard", "scene_role_migration_cases.h"),
             ("record", "scene_role_observation.h"),
             ("mutations", "character_timer_cases.h"),

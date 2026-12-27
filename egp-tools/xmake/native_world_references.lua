@@ -38,6 +38,15 @@ target("egp-world-references")
         path.join(world, "cell_link.cpp"),
         path.join(world, "timers.cpp"),
         path.join(world, "timed_level.cpp"),
+        path.join(world, "lifecycle.cpp"),
+        path.join(world, "system_graph.cpp"),
+        path.join(world, "world_runtime.cpp"),
+        path.join(world, "standalone.cpp"),
+        path.join(world, "runtime_restore.cpp"),
+        path.join(world, "runtime_timers.cpp"),
+        path.join(world, "structural_batch.cpp"),
+        path.join(world, "character_receiver.cpp"),
+        path.join(world, "character_publication.cpp"),
         path.join(fixtures, "references.cpp"))
     add_headerfiles(
         path.join(world, "documents.h"),
@@ -76,6 +85,17 @@ target("egp-world-references")
         path.join(world, "authoring_image.h"),
         path.join(world, "authoring_record.h"),
         path.join(world, "document_migration.h"),
+        path.join(world, "behavior_player.h"),
+        path.join(world, "character_publication.h"),
+        path.join(world, "character_receiver.h"),
+        path.join(world, "cooked_scene.h"),
+        path.join(world, "physics_participant.h"),
+        path.join(world, "runtime_restore.h"),
+        path.join(world, "runtime_timers.h"),
+        path.join(world, "standalone.h"),
+        path.join(world, "step_timeline.h"),
+        path.join(world, "structural_batch.h"),
+        path.join(world, "tick_schedule.h"),
         path.join(fixtures, "authoring_reference_cases.h"),
         path.join(fixtures, "authoring_selection_cases.h"),
         path.join(fixtures, "authoring_availability_cases.h"),
@@ -116,7 +136,12 @@ target("egp-world-references")
         path.join(fixtures, "timed_level_cases.h"),
         path.join(fixtures, "timed_level_rejection_cases.h"),
         path.join(fixtures, "character_authored_source.h"),
-        path.join(fixtures, "character_role_edit_cases.h"))
+        path.join(fixtures, "character_role_edit_cases.h"),
+        path.join(fixtures, "character_receiver_cases.h"),
+        path.join(fixtures, "character_authored_donor.h"),
+        path.join(fixtures, "character_trip_cases.h"),
+        path.join(fixtures, "character_trip_rejection_cases.h"),
+        path.join(fixtures, "character_trip_history_cases.h"))
     if is_plat("linux") then
         add_cxxflags("-pthread")
         add_ldflags("-pthread")

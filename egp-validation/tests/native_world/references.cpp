@@ -23,6 +23,9 @@
 #include "timed_level_cases.h"
 #include "timed_level_rejection_cases.h"
 #include "character_role_edit_cases.h"
+#include "character_trip_cases.h"
+#include "character_trip_rejection_cases.h"
+#include "character_trip_history_cases.h"
 
 #include <cstdlib>
 #include <exception>
@@ -53,6 +56,9 @@ bool run_link_authoring() {
 		::run_cell_timer_contrast_cases,
 		::run_timed_level_cases,
 		::run_timed_level_rejection_cases,
+		::run_character_trip_cases,
+		::run_character_trip_rejection_cases,
+		::run_character_trip_history_cases,
 	};
 	for (auto run_case : cases) {
 		try {

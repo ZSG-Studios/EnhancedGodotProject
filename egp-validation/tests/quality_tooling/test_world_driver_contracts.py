@@ -19,10 +19,11 @@ SUITES["editor_input"] = (
     "editor_cook", "export_entry", "export_launch", "authored_player", "play_restart",
 )
 CASE_STEMS = {"export_entry": "scene_export_entry"}
+CHARACTER_TRIP_CHILDREN = ("character_trip", "character_trip_rejection", "character_trip_history")
 LINKED_GROUPS = {
     ("references", "cell_link_authoring"): ("run_link_authoring", (
         "cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
-        "cell_timer_contrast", "timed_level", "timed_level_rejection",
+        "cell_timer_contrast", "timed_level", "timed_level_rejection", *CHARACTER_TRIP_CHILDREN,
     )),
     ("transition", "cell_tag_dormant"): ("run_dormant_recovery", (
         "cell_tag_dormant", "cell_resume_continuity",
@@ -45,7 +46,10 @@ def suite_headers(driver):
     for (owner, label), (_, children) in LINKED_GROUPS.items():
         if owner == driver:
             position = headers.index(f"{label}_cases.h") + 1 if driver in {"mutations", "references"} else len(headers)
-            headers[position:position] = [f"{child}_cases.h" for child in children[1:]]
+            headers[position:position] = [f"{child}_cases.h" for child in children[1:]
+                                          if child not in CHARACTER_TRIP_CHILDREN]
+    if driver == "references":
+        headers.extend(f"{child}_cases.h" for child in CHARACTER_TRIP_CHILDREN)
     return headers
 SCALAR_COMPONENT_SUITES = (
     "cell_component", "cell_component_refusal", "cell_component_policy", "cell_component_survivor",
@@ -1381,7 +1385,8 @@ class WorldDriverContractTests(unittest.TestCase):
             for before, after in (
                 *((call, "") for call in calls),
                 (calls[0], calls[0] + calls[0]),
-                *((call, replacement) for call in calls[1:] if driver in {"mutations", "component_switches"}
+                *((call, replacement) for child, call in zip(children[1:], calls[1:], strict=True)
+                  if driver in {"mutations", "component_switches"} or child in CHARACTER_TRIP_CHILDREN
                   for replacement in (call + call, calls[0])),
                 *((f"{first}\n\t\t{second}", f"{second}\n\t\t{first}")
                   for first, second in zip(calls[:-1], calls[1:], strict=True)),
@@ -1396,6 +1401,30 @@ class WorldDriverContractTests(unittest.TestCase):
                     self.assertEqual(code.count(before), 1)
                     with self.assertRaisesRegex(AssertionError, f"{group} control flow"):
                         self.assert_body(code.replace(before, after, 1), group, expected)
+
+    def test_references_trip_headers_follow_role_and_have_no_separate_dispatch(self):
+        code = graph.source(graph.FIXTURES / "references.cpp")
+        self.assert_aggregate("references", code)
+        headers = suite_headers("references")
+        self.assertEqual(re.findall(graph.CPP_INCLUDE, code, re.M), headers)
+        role = '#include "character_role_edit_cases.h"'
+        first_trip = '#include "character_trip_cases.h"'
+        pair = f"{role}\n{first_trip}"
+        self.assertEqual(code.count(pair), 1)
+        swapped = code.replace(pair, f"{first_trip}\n{role}", 1)
+        with self.assertRaises(AssertionError):
+            self.assertEqual(re.findall(graph.CPP_INCLUDE, swapped, re.M), headers)
+
+        role_call = 'run_suite("character_role_edit", ::run_character_role_edit_cases);'
+        self.assertEqual(code.count(role_call), 1)
+        for child in CHARACTER_TRIP_CHILDREN:
+            with self.subTest(child=child):
+                fixture = graph.cpp(graph.FIXTURES / f"{child}_cases.h")
+                declaration = rf"(?m)^inline bool run_{child}_cases\(\)\s*\{{"
+                self.assertEqual(len(re.findall(declaration, fixture)), 1)
+                extra = f'run_suite("{child}", ::run_{child}_cases);'
+                with self.assertRaisesRegex(AssertionError, "mandatory suite entries"):
+                    self.assert_aggregate("references", code.replace(role_call, extra + role_call, 1))
 
     def test_direct_character_groups_require_outer_dispatch_and_ordered_headers(self):
         for driver, label, other_group in (

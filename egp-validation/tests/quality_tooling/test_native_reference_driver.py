@@ -30,10 +30,12 @@ CASES = {
 
 
 LINK_SUITE = "cell_link_authoring"
-LINK_BRANCHES = (
+LINK_PREFIX = (
     "cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
     "cell_timer_contrast", "timed_level", "timed_level_rejection",
 )
+TRIP_BRANCHES = ("character_trip", "character_trip_rejection", "character_trip_history")
+LINK_BRANCHES = (*LINK_PREFIX, *TRIP_BRANCHES)
 
 
 def callback(suite):
@@ -44,13 +46,14 @@ class NativeReferenceDriverTests(unittest.TestCase):
     def assert_driver(self, source):
         source = contracts.without_comments(source)
         self.assertNotRegex(source, r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else)\b")
+        outer_headers = [
+            fixture
+            for suite in CASES
+            for fixture in (LINK_PREFIX if suite == LINK_SUITE else (suite,))
+        ]
         self.assertEqual(
             re.findall(graph.CPP_INCLUDE, source, re.M),
-            [
-                f"{fixture}_cases.h"
-                for suite in CASES
-                for fixture in (LINK_BRANCHES if suite == LINK_SUITE else (suite,))
-            ],
+            [f"{fixture}_cases.h" for fixture in (*outer_headers, *TRIP_BRANCHES)],
         )
         self.assertEqual(
             re.findall(r"::run_(\w+)_cases\b", source),
@@ -325,6 +328,10 @@ class NativeReferenceDriverTests(unittest.TestCase):
             ("&& cell_link_authoring_passed", ""),
             ("&& character_role_edit_passed", "|| character_role_edit_passed"),
             ("::run_timed_level_rejection_cases,", "::run_character_role_edit_cases,"),
+            ("::run_character_trip_history_cases,",
+             "::run_character_trip_history_cases, ::run_character_authored_donor_cases,"),
+            ('#include "character_trip_history_cases.h"',
+             '#include "character_trip_history_cases.h"\n#include "character_authored_donor.h"'),
         ))
         for before, after in edits:
             with self.subTest(replacement=after):

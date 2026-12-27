@@ -503,6 +503,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             ("character_replacement", "character_replacement_rejection", "character_replacement_slots"),
         ),
     }
+    REFERENCES_TRIP_CASES = ("character_trip", "character_trip_rejection", "character_trip_history")
     LINKED_GROUPS = {
         "mutations": ("timer", "run_timer_group", ("timer", "character_timer")),
         "component_switches": (
@@ -512,7 +513,8 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         "references": (
             "cell_link_authoring", "run_link_authoring",
             ("cell_link_authoring", "cell_link_value", "cell_link_barrier", "cell_link_recovery", "cell_link_cycle",
-             "cell_timer_contrast", "timed_level", "timed_level_rejection"),
+             "cell_timer_contrast", "timed_level", "timed_level_rejection",
+             *REFERENCES_TRIP_CASES),
         ),
         "transition": (
             "cell_tag_dormant", "run_dormant_recovery", ("cell_tag_dormant", "cell_resume_continuity"),
@@ -652,6 +654,10 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
         "session_timer_switch_rate_cases.h", "session_timer_switch_terminal_cases.h",
         *SESSION_RECEIVER_FIXTURES,
     )
+    REFERENCES_TRIP_UNITS = (
+        "lifecycle", "system_graph", "world_runtime", "standalone", "runtime_restore",
+        "runtime_timers", "structural_batch", "character_receiver", "character_publication",
+    )
     REFERENCES_HEADERS = (
         *(("world", f"{name}.h") for name in (
             "documents", "document_history", "scene_operations", "inspector", "prefab_edits",
@@ -662,7 +668,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             "checkpoint", "persistent_transfer", "player_travel", "player_action",
             "field_migration", "component_state", "world_runtime",
             "runtime_tag_policy", "lifecycle", "system_graph", "authoring_image", "authoring_record",
-            "document_migration",
+            "document_migration", "behavior_player", "character_publication", "character_receiver",
+            "cooked_scene", "physics_participant", "runtime_restore", "runtime_timers", "standalone",
+            "step_timeline", "structural_batch", "tick_schedule",
         )),
         *(("fixtures", f"{name}.h") for name in (
             "authoring_reference_cases", "authoring_selection_cases", "authoring_availability_cases",
@@ -679,7 +687,9 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             "cell_link_inputs", "cell_link_value_cases", "cell_link_barrier_cases",
             "cell_link_recovery_cases", "cell_link_cycle_cases",
             "cell_timer_contrast_cases", "timed_level_cases", "timed_level_rejection_cases",
-            "character_authored_source", "character_role_edit_cases",
+            "character_authored_source", "character_role_edit_cases", "character_receiver_cases",
+            "character_authored_donor", "character_trip_cases", "character_trip_rejection_cases",
+            "character_trip_history_cases",
         )),
     )
     CONTRACTS = {
@@ -844,7 +854,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
                 "prefab_inspector", "authoring_reference", "authoring_availability", "authoring_selection",
                 "authoring_publication", "cell_lifecycle", "level_transition", "fixed_step", "type_registry", "component_store",
                 "component_snapshot", "sparse_tags", "tag_snapshot", "checkpoint", "persistent_transfer",
-                "player_travel", "player_action", "cell_link", "timers", "timed_level",
+                "player_travel", "player_action", "cell_link", "timers", "timed_level", *REFERENCES_TRIP_UNITS,
             ),
             (
                 "authoring_reference", "authoring_selection", "authoring_availability",
@@ -1809,6 +1819,7 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             'path.join(world, "cell_link.cpp"),',
             'path.join(world, "timers.cpp"),',
             'path.join(world, "timed_level.cpp"),',
+            *(f'path.join(world, "{unit}.cpp"),' for unit in self.REFERENCES_TRIP_UNITS),
             *(f'path.join({group}, "{header}")' for group, header in self.REFERENCES_HEADERS),
             'add_deps("egp-world")',
         ):
@@ -2229,7 +2240,13 @@ class NewWorldReceiptSourceTest(unittest.TestCase):
             if suffix in self.LINKED_GROUPS:
                 label, _, children = self.LINKED_GROUPS[suffix]
                 position = len(suites) if suffix == "component_switches" else suites.index(label) + 1
-                suites = (*suites[:position], *children[1:], *suites[position:])
+                nested = children[1:]
+                trailing = ()
+                if suffix == "references":
+                    # The Trip callbacks join the group, but their headers follow the role edit.
+                    nested = nested[:-len(self.REFERENCES_TRIP_CASES)]
+                    trailing = self.REFERENCES_TRIP_CASES
+                suites = (*suites[:position], *nested, *suites[position:], *trailing)
             expected_headers = [f"{fixture_names.get(suite, suite)}_cases.h" for suite in suites]
             self.assertEqual(headers, expected_headers)
             for suite, header in zip(suites, headers, strict=True):

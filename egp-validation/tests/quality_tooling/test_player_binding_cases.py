@@ -239,6 +239,8 @@ class PlayerBindingCaseTests(unittest.TestCase):
             'const bool character_role_edit_passed = '
             'run_suite("character_role_edit", ::run_character_role_edit_cases);'
         )
+        trip_children = ("character_trip", "character_trip_rejection", "character_trip_history")
+        trip_includes = tuple(f'#include "{name}_cases.h"' for name in trip_children)
         suites = (
             "authoring_reference", "authoring_selection", "authoring_availability", "prefab_reselection",
             "authoring_ancestry", "authoring_publication", "resume_publication", "edited_resume",
@@ -249,7 +251,9 @@ class PlayerBindingCaseTests(unittest.TestCase):
         def verify(source):
             self.assertEqual(source.count(compact(include)), 1)
             self.assertEqual(source.count(compact(role_include)), 1)
-            require_order(source, '#include "timed_level_rejection_cases.h"', role_include, "int main()")
+            require_order(source, '#include "timed_level_rejection_cases.h"', role_include, *trip_includes, "int main()")
+            for header in trip_includes:
+                self.assertEqual(source.count(compact(header)), 1)
             main = body(source, "int main()")
             calls = re.findall(r'constbool(\w+)=run_suite\("([^"]+)",((?:::)?\w+)\);', main)
             expected = [
@@ -281,6 +285,9 @@ class PlayerBindingCaseTests(unittest.TestCase):
                     ::run_cell_timer_contrast_cases,
                     ::run_timed_level_cases,
                     ::run_timed_level_rejection_cases,
+                    ::run_character_trip_cases,
+                    ::run_character_trip_rejection_cases,
+                    ::run_character_trip_history_cases,
                 };
                 for (auto run_case : cases) {
                     try {
@@ -320,4 +327,11 @@ class PlayerBindingCaseTests(unittest.TestCase):
             (" && character_role_edit_passed", ""),
             (" ? EXIT_SUCCESS : EXIT_FAILURE", " ? EXIT_FAILURE : EXIT_SUCCESS"),
             (call, "return EXIT_SUCCESS;" + call),
+            *((header, "") for header in trip_includes),
+            *((f"::run_{name}_cases,", "") for name in trip_children),
+            ("::run_character_trip_history_cases,", "::run_character_trip_rejection_cases,"),
+            ("::run_character_trip_rejection_cases, ::run_character_trip_history_cases,",
+             "::run_character_trip_history_cases, ::run_character_trip_rejection_cases,"),
+            ("if (!run_case()) { passed = false; }",
+             "if (!run_case() && run_case != ::run_character_trip_history_cases) { passed = false; }"),
         )
