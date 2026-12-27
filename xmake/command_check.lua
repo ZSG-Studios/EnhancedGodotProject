@@ -179,14 +179,14 @@ function run(target)
                                 fail(where, "authored " .. role .. " include root shadows generated root")
                             end
                         end
+                        if definitions.TOOLS_ENABLED ~= "1" or definitions.THREADS_ENABLED ~= "1"
+                            or definitions.TESTS_ENABLED then fail(where, "incorrect selected desktop profile defines") end
                         if provider then
                             if plat == "windows" then
                                 if last(argv, "^%-EH") ~= "-EHs-c-" then fail(where, "expected /EHs-c-") end
                             else
                                 need("-pthread")
                             end
-                            if definitions.TOOLS_ENABLED ~= "1" or definitions.THREADS_ENABLED ~= "1"
-                                or definitions.TESTS_ENABLED then fail(where, "incorrect selected desktop profile defines") end
                             local os_macro = plat == "windows" and "WINDOWS_ENABLED" or "LINUXBSD_ENABLED"
                             if definitions[os_macro] ~= "1" then fail(where, "no effective " .. os_macro) end
                             if not selected_dialect(argv, plat) then fail(where, "expected effective C++23 dialect") end
