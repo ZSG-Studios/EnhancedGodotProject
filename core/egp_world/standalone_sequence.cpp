@@ -118,11 +118,21 @@ bool Standalone::attach_sequences(SequenceLimits &launch) {
 
 bool Standalone::start_cooked_with_sequences(const documents::CookedScene &product,
 		RuntimeConfig config, std::vector<SequenceLimit> players_requested) {
+	return start_sequences(product, std::move(config), players_requested, nullptr);
+}
+
+bool Standalone::start_cooked_with_sequences_bound(terrain::GeneratorBinding destination,
+		const documents::CookedScene &product, RuntimeConfig config, std::vector<SequenceLimit> players_requested) {
+	return start_sequences(product, std::move(config), players_requested, &destination);
+}
+
+bool Standalone::start_sequences(const documents::CookedScene &product, RuntimeConfig config,
+		const std::vector<SequenceLimit> &players_requested, const terrain::GeneratorBinding *destination) {
 	SequenceLimits limits{ players_requested, config.max_ticks_per_batch, std::nullopt };
 	if (config.tags) {
 		limits.policy = config.tags->policy;
 	}
-	if (!start_cooked(product, std::move(config))) {
+	if (!start_cooked(product, std::move(config), {}, destination)) {
 		return false;
 	}
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)

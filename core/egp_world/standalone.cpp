@@ -98,7 +98,8 @@ std::optional<BehaviorObservation> Standalone::player(StableId id) const {
 	return BehaviorObservation{ it->second->actor(), it->second->last_tick() };
 }
 
-bool Standalone::start_cooked(const documents::CookedScene &product, RuntimeConfig config, PlayerOps ops) {
+bool Standalone::start_cooked(const documents::CookedScene &product, RuntimeConfig config, PlayerOps ops,
+		const terrain::GeneratorBinding *destination) {
 	if (running() || !config.scene.empty() || !product.get()) {
 		return false;
 	}
@@ -126,7 +127,8 @@ bool Standalone::start_cooked(const documents::CookedScene &product, RuntimeConf
 	}
 
 	config.scene = data.scene;
-	if (!runtime.start(std::move(config))) {
+	const bool started = destination ? runtime.start_bound(std::move(config), *destination) : runtime.start(std::move(config));
+	if (!started) {
 		return false;
 	}
 	const World *live = runtime.world();

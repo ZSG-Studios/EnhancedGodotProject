@@ -65,6 +65,9 @@ public:
 	// only on the coordinator between advances.
 	[[nodiscard]] bool start_cooked_with_sequences(const documents::CookedScene &product,
 			RuntimeConfig config, std::vector<SequenceLimit> limits);
+	// Select the destination before binding any player to the new World.
+	[[nodiscard]] bool start_cooked_with_sequences_bound(terrain::GeneratorBinding destination,
+			const documents::CookedScene &product, RuntimeConfig config, std::vector<SequenceLimit> limits);
 	[[nodiscard]] std::optional<SequenceObservation> sequence(StableId id) const;
 	[[nodiscard]] bool cancel_sequence(StableId id);
 
@@ -111,11 +114,14 @@ private:
 		std::optional<TagPolicy> policy;
 		std::vector<std::pair<StableId, std::optional<StableId>>> bindings;
 	};
+	[[nodiscard]] bool start_sequences(const documents::CookedScene &product, RuntimeConfig config,
+			const std::vector<SequenceLimit> &players_requested, const terrain::GeneratorBinding *destination);
 	[[nodiscard]] bool attach_sequences(SequenceLimits &limits);
 	[[nodiscard]] bool install_hearing(std::unique_ptr<BehaviorBatch> step);
 	const SequenceInputs *sequence_inputs() const;
 	const BehaviorSequence *sequence_owner(StableId id) const;
-	[[nodiscard]] bool start_cooked(const documents::CookedScene &product, RuntimeConfig config, PlayerOps ops);
+	[[nodiscard]] bool start_cooked(const documents::CookedScene &product, RuntimeConfig config, PlayerOps ops,
+			const terrain::GeneratorBinding *destination = nullptr);
 	[[nodiscard]] bool attach_players(const documents::CookedScene &product, PlayerOps ops);
 
 	// The runtime-owned batch clears its observer before services unwind.
