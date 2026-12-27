@@ -31,6 +31,10 @@
 #pragma once
 
 #include "core/object/script_language.h"
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+#include "core/egp_world/bridge/caller/editor_project.h"
+#include "core/egp_world/bridge/caller/editor_quit_policy.h"
+#endif
 #include "core/os/process_id.h"
 #include "core/templates/safe_refcount.h"
 #include "editor/editor_data.h"
@@ -44,6 +48,10 @@ typedef bool (*EditorBuildCallback)();
 
 class AcceptDialog;
 class ColorPicker;
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+class CheckBox;
+class LineEdit;
+#endif
 class ConfirmationDialog;
 class Control;
 class FileDialog;
@@ -220,6 +228,19 @@ public:
 		RESOURCE_SAVE,
 		RESOURCE_SAVE_AS,
 		SETTINGS_PICK_MAIN_SCENE,
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+		TOOLS_EGP_START_TRIAL,
+		TOOLS_EGP_RETRY_RELEASE,
+		TOOLS_EGP_STOP_TRIAL,
+		TOOLS_EGP_NEW_PROJECT,
+		TOOLS_EGP_DISCARD_DOCUMENT,
+		TOOLS_EGP_NEW_DOCUMENT,
+		TOOLS_EGP_COPY_DOCUMENT,
+		TOOLS_EGP_DOCUMENT_TABS,
+		TOOLS_EGP_CLOSE_COPY,
+		TOOLS_EGP_PICK_ACTOR,
+		TOOLS_EGP_REVIEW_UNSAVED,
+#endif
 	};
 
 	struct ExecuteThreadArgs {
@@ -252,6 +273,10 @@ private:
 	static EditorNode *singleton;
 
 	EditorData editor_data;
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+	egp::bridge::EditorProject egp_project;
+	std::optional<egp::bridge::EditorProject::Key> egp_project_key;
+#endif
 	EditorFolding editor_folding;
 	EditorSelectionHistory editor_history;
 
@@ -527,6 +552,62 @@ private:
 
 	void _check_system_theme_changed();
 
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+	using EGPExit = egp::bridge::editor_quit::Exit;
+	EGPExit egp_exit = EGPExit::Idle;
+	int egp_exit_code = 0;
+	Vector<String> egp_exit_state;
+	bool egp_history_changed = false;
+	void _egp_history_changed();
+	Vector<String> _egp_legacy_state();
+	void _cancel_egp_retry();
+	bool _defer_egp_exit(EGPExit action, int code);
+	struct EGPNodeFields {
+		LineEdit *label = nullptr;
+		LineEdit *identity = nullptr;
+		LineEdit *x = nullptr;
+		LineEdit *y = nullptr;
+		LineEdit *z = nullptr;
+	};
+	ConfirmationDialog *egp_new_dialog = nullptr;
+	EGPNodeFields egp_new_root, egp_new_player;
+	LineEdit *egp_new_revision = nullptr;
+	LineEdit *egp_new_tree = nullptr;
+	LineEdit *egp_new_sequence = nullptr;
+	CheckBox *egp_new_player_enabled = nullptr;
+	Label *egp_new_error = nullptr;
+	bool _egp_new_available(const egp::bridge::EditorDocumentHost *host) const;
+	void _show_egp_new();
+	void _create_egp_document();
+	PopupMenu *egp_documents_menu = nullptr;
+	std::vector<egp::bridge::EditorDocumentHost::TabChoice> egp_tab_choices;
+	void _refresh_egp_documents();
+	void _choose_egp_document(int p_index);
+	PopupMenu *egp_actor_menu = nullptr;
+	egp::bridge::EditorDocumentHost::Tab egp_menu_document;
+	std::uint64_t egp_menu_revision = 0;
+	std::vector<egp::bridge::EditorDocumentHost::ActorChoice> egp_menu_actors;
+	bool _egp_document_action_available(const egp::bridge::EditorDocumentHost *host) const;
+	void _update_egp_document_actions();
+	void _pick_egp_actor(int p_index);
+	std::optional<egp::bridge::EditorDocumentHost::Review> egp_review;
+	egp::bridge::EditorDocumentHost::Tab egp_held_trial;
+	egp::bridge::EditorDocumentHost::Tab egp_discard_tab;
+	std::uint64_t egp_discard_revision = 0;
+	AcceptDialog *egp_discard_dialog = nullptr;
+	bool _egp_discard_available(const egp::bridge::EditorDocumentHost *host) const;
+	void _ask_egp_discard();
+	void _cancel_egp_discard();
+	void _egp_discard_visibility_changed();
+	void _discard_egp_action(const String &p_action);
+	ConfirmationDialog *egp_retry_dialog = nullptr;
+	void _confirm_egp_release();
+	bool _can_create_egp_project() const;
+	void _cancel_egp_start();
+	bool _can_start_egp_trial();
+	void _update_egp_trial_action();
+	void _egp_screen_changed(int p_tab);
+#endif
 	void _tool_menu_option(int p_idx);
 	void _export_as_menu_option(int p_idx);
 	void _update_file_menu_opened();
@@ -728,6 +809,16 @@ public:
 
 	static EditorLog *get_log() { return singleton->log; }
 	static EditorData &get_editor_data() { return singleton->editor_data; }
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+	bool egp_release_has_changes();
+	bool egp_exit_pending() const { return egp_exit != EGPExit::Idle; }
+	void egp_finish_exit(bool failed);
+	bool egp_exit_current();
+	void egp_abandon_exit();
+	egp::bridge::EditorDocumentHost *egp_documents() {
+		return egp_project_key ? egp_project.resolve(*egp_project_key) : nullptr;
+	}
+#endif
 	static EditorFolding &get_editor_folding() { return singleton->editor_folding; }
 
 	static EditorTitleBar *get_title_bar() { return singleton->title_bar; }

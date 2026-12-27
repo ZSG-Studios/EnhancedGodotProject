@@ -462,6 +462,13 @@ void EditorRunBar::play_custom_scene(const String &p_custom, const Vector<String
 }
 
 void EditorRunBar::stop_playing() {
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+	if (auto *node = EditorNode::get_singleton()) {
+		if (auto *host = node->egp_documents()) {
+			host->cancel_start();
+		}
+	}
+#endif
 	if (editor_run.get_status() == EditorRun::STATUS_STOP) {
 		return;
 	}

@@ -3,6 +3,7 @@ local units = {
     "core/egp_world/bridge/provider/project_entry.cpp",
     "core/egp_world/bridge/provider/session_bridge.cpp",
     "core/egp_world/bridge/provider/editor_mixed.cpp",
+    "core/egp_world/bridge/provider/editor_document_host.cpp",
     "core/egp_world/change_set.cpp",
     "core/egp_world/component_store.cpp",
     "core/egp_world/document_history.cpp",

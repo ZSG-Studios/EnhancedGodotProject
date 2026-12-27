@@ -161,6 +161,15 @@
 #include "scene/animation/animation_tree.h"
 #include "scene/gui/color_picker.h"
 #include "scene/gui/control.h"
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+#include "scene/gui/box_container.h"
+#include "scene/gui/check_box.h"
+#include "scene/gui/grid_container.h"
+#include "scene/gui/label.h"
+#include "scene/gui/line_edit.h"
+#include <charconv>
+#include <cmath>
+#endif
 #include "scene/gui/dialogs.h"
 #include "scene/gui/file_dialog.h"
 #include "scene/gui/menu_bar.h"
@@ -980,6 +989,9 @@ void EditorNode::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_EXIT_TREE: {
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+			_cancel_egp_start();
+#endif
 			singleton->active_plugins.clear();
 
 			if (progress_dialog) {
@@ -1072,6 +1084,9 @@ void EditorNode::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_APPLICATION_FOCUS_OUT: {
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+			_cancel_egp_start();
+#endif
 			// Save on focus loss before applying the FPS limit to avoid slowing down the saving process.
 			if (EDITOR_GET("interface/editor/behavior/save_on_focus_loss")) {
 				_save_scene_silently();
@@ -3658,6 +3673,13 @@ void EditorNode::_menu_option_confirm(int p_option, bool p_confirmed) {
 		case PROJECT_QUIT_TO_PROJECT_MANAGER:
 		case TOOLS_CLEAR_PROJECT_CACHE:
 		case PROJECT_RELOAD_CURRENT_PROJECT: {
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+			if (auto *host = egp_documents(); !cmdline_mode && host && host->has_unsaved()) {
+				egp_abandon_exit();
+				show_warning(TTR("Unsaved native documents are still open. Scene save and discard do not include them."));
+				break;
+			}
+#endif
 			if (p_confirmed && plugin_to_save) {
 				plugin_to_save->save_external_data();
 				p_confirmed = false;
@@ -4010,6 +4032,518 @@ void EditorNode::_check_system_theme_changed() {
 	}
 }
 
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+bool EditorNode::_egp_new_available(const egp::bridge::EditorDocumentHost *host) const {
+	return host && !cmdline_mode && !exiting && !egp_exit_pending() && is_inside_tree() && !changing_scene && project_run_bar && !project_run_bar->is_playing() &&
+			host->release_mode() == egp::bridge::EditorRelease::Mode::Normal &&
+			!host->can_stop_trial();
+}
+
+void EditorNode::_show_egp_new() {
+	auto *host = egp_documents();
+	if (!_egp_new_available(host)) {
+		return;
+	}
+	if (!host->project_floor()) {
+		show_warning(TTR("Open a native project with reserved document and entity IDs before creating a document."));
+		return;
+	}
+	if (!egp_new_dialog) {
+		egp_new_dialog = memnew(ConfirmationDialog);
+		egp_new_dialog->set_title(TTR("New Native Document"));
+		egp_new_dialog->set_ok_button_text(TTR("Create"));
+		egp_new_dialog->set_hide_on_ok(false);
+		gui_base->add_child(egp_new_dialog);
+		VBoxContainer *body = memnew(VBoxContainer);
+		egp_new_dialog->add_child(body);
+		auto grid = [body]() {
+			GridContainer *rows = memnew(GridContainer);
+			rows->set_columns(2);
+			body->add_child(rows);
+			return rows;
+		};
+		auto field = [](GridContainer *p_rows, const String &p_caption) {
+			Label *caption = memnew(Label);
+			caption->set_text(p_caption);
+			p_rows->add_child(caption);
+			LineEdit *edit = memnew(LineEdit);
+			edit->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+			p_rows->add_child(edit);
+			return edit;
+		};
+		auto node_fields = [&field](GridContainer *p_rows, EGPNodeFields &r_node, const String &p_label, const String &p_identity) {
+			r_node.label = field(p_rows, p_label);
+			r_node.identity = field(p_rows, p_identity);
+			r_node.x = field(p_rows, TTR("Local X (m)"));
+			r_node.y = field(p_rows, TTR("Local Y (m)"));
+			r_node.z = field(p_rows, TTR("Local Z (m)"));
+		};
+		GridContainer *root_rows = grid();
+		egp_new_revision = field(root_rows, TTR("Pin revision"));
+		node_fields(root_rows, egp_new_root, TTR("Root label"), TTR("Root identity"));
+		egp_new_player_enabled = memnew(CheckBox);
+		egp_new_player_enabled->set_text(TTR("Add a player with an empty sequence"));
+		body->add_child(egp_new_player_enabled);
+		GridContainer *player_rows = grid();
+		node_fields(player_rows, egp_new_player, TTR("Player label"), TTR("Player identity"));
+		egp_new_tree = field(player_rows, TTR("Tree identity"));
+		egp_new_sequence = field(player_rows, TTR("Sequence identity"));
+		player_rows->hide();
+		egp_new_player_enabled->connect("toggled", callable_mp(static_cast<CanvasItem *>(player_rows), &CanvasItem::set_visible));
+		egp_new_error = memnew(Label);
+		egp_new_error->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
+		body->add_child(egp_new_error);
+		egp_new_dialog->connect(SceneStringName(confirmed), callable_mp(this, &EditorNode::_create_egp_document));
+	}
+	for (LineEdit *edit : { egp_new_revision, egp_new_root.label, egp_new_root.identity, egp_new_root.x, egp_new_root.y, egp_new_root.z,
+				 egp_new_player.label, egp_new_player.identity, egp_new_player.x, egp_new_player.y, egp_new_player.z, egp_new_tree, egp_new_sequence }) {
+		edit->clear();
+	}
+	egp_new_player_enabled->set_pressed(false);
+	egp_new_error->set_text(String());
+	egp_new_dialog->popup_centered(Size2(480, 0) * EDSCALE);
+	egp_new_revision->grab_focus();
+}
+
+void EditorNode::_create_egp_document() {
+	auto *host = egp_documents();
+	if (!egp_new_dialog || !egp_new_dialog->is_visible()) {
+		return;
+	}
+	if (!_egp_new_available(host) || !host->project_floor()) {
+		egp_new_error->set_text(TTR("Creation is unavailable. Check the active project and stop any pending or running trial."));
+		return;
+	}
+	using Host = egp::bridge::EditorDocumentHost;
+	Host::NewDocument request{};
+	auto number = [](LineEdit *p_field, auto &r_value) {
+		const auto bytes = p_field->get_text().strip_edges().utf8();
+		if (!bytes.length()) {
+			return false;
+		}
+		const char *end = bytes.get_data() + bytes.length();
+		const auto parsed = std::from_chars(bytes.get_data(), end, r_value);
+		return parsed.ec == std::errc{} && parsed.ptr == end;
+	};
+	if (!number(egp_new_revision, request.revision) || !request.revision) {
+		egp_new_error->set_text(TTR("Enter a positive whole number for the pin revision."));
+		return;
+	}
+	auto position = [&number](const EGPNodeFields &p_fields, Host::NewNode &r_node) {
+		return number(p_fields.x, r_node.x) && number(p_fields.y, r_node.y) && number(p_fields.z, r_node.z) &&
+				std::isfinite(r_node.x) && std::isfinite(r_node.y) && std::isfinite(r_node.z);
+	};
+	const bool player = egp_new_player_enabled->is_pressed();
+	if (!position(egp_new_root, request.root) || (player && !position(egp_new_player, request.player.emplace().node))) {
+		egp_new_error->set_text(TTR("Enter finite local X, Y and Z coordinates in metres. Use a dot for decimals."));
+		return;
+	}
+	// Own the UTF-8 buffers until the host has copied all borrowed views.
+	const auto root_label = egp_new_root.label->get_text().utf8();
+	const auto root = egp_new_root.identity->get_text().utf8();
+	const auto actor_label = egp_new_player.label->get_text().utf8();
+	const auto actor = egp_new_player.identity->get_text().utf8();
+	const auto tree = egp_new_tree->get_text().utf8();
+	const auto sequence = egp_new_sequence->get_text().utf8();
+	auto view = [](const auto &p_bytes) {
+		return std::string_view(p_bytes.get_data(), p_bytes.length());
+	};
+	request.root.label = view(root_label);
+	request.root.identity = view(root);
+	if (player) {
+		request.player->node.label = view(actor_label);
+		request.player->node.identity = view(actor);
+		request.player->tree = view(tree);
+		request.player->sequence = view(sequence);
+	}
+	const auto created = host->create_document(request);
+	if (!created) {
+		egp_new_error->set_text(TTR("Could not create the document. Use distinct, nonblank identities and check the project's available IDs."));
+		return;
+	}
+	egp_new_dialog->hide();
+	String message = vformat(TTR("Root stable ID: %s"), String::num_uint64(created->root_id));
+	if (created->player_id) {
+		message += "\n" + vformat(TTR("Player stable ID: %s"), String::num_uint64(*created->player_id));
+	}
+	show_warning(message, TTR("Native Document Created"));
+}
+
+bool EditorNode::_egp_document_action_available(const egp::bridge::EditorDocumentHost *host) const {
+	return host && !cmdline_mode && !exiting && !egp_exit_pending() && is_inside_tree() && !changing_scene && project_run_bar && !project_run_bar->is_playing() &&
+			host->release_mode() == egp::bridge::EditorRelease::Mode::Normal &&
+			host->project_floor().has_value();
+}
+
+void EditorNode::_refresh_egp_documents() {
+	auto *host = egp_documents();
+	egp_documents_menu->clear();
+	egp_tab_choices.clear();
+	const bool ready = _egp_document_action_available(host);
+	if (ready) {
+		egp_tab_choices = host->document_tabs();
+	}
+	if (egp_tab_choices.size() > INT32_MAX) {
+		egp_tab_choices.clear();
+	}
+	for (const auto &row : egp_tab_choices) {
+		String label = row.copy ? TTR("Trial copy") : (row.trial ? TTR("Trial") : TTR("Document"));
+		label += " #" + String::num_uint64(row.order) + "  (" + String::num_uint64(row.document) +
+				" / " + String::num_uint64(row.instance) + ")";
+		if (row.running) {
+			label += " " + TTR("(running)");
+		}
+		egp_documents_menu->add_radio_check_item(label);
+		egp_documents_menu->set_item_checked(egp_documents_menu->get_item_count() - 1, row.tab == egp_menu_document);
+	}
+	const int tabs = tool_menu->get_item_index(TOOLS_EGP_DOCUMENT_TABS);
+	const int close_copy = tool_menu->get_item_index(TOOLS_EGP_CLOSE_COPY);
+	if (tabs >= 0) {
+		tool_menu->set_item_disabled(tabs, egp_tab_choices.empty());
+	}
+	if (close_copy >= 0) {
+		tool_menu->set_item_disabled(close_copy, !ready || !host->can_close_copy(egp_menu_document, egp_menu_revision));
+	}
+}
+
+void EditorNode::_choose_egp_document(int p_index) {
+	auto *host = egp_documents();
+	if (!host) {
+		return;
+	}
+	if (!_egp_document_action_available(host) || p_index < 0 || static_cast<std::size_t>(p_index) >= egp_tab_choices.size() ||
+			!host->navigate(egp_menu_document, egp_menu_revision, egp_tab_choices[p_index])) {
+		show_warning(TTR("The document list changed. Reopen the Tools menu to choose again."));
+	}
+}
+
+void EditorNode::_update_egp_document_actions() {
+	auto *host = egp_documents();
+	egp_actor_menu->clear();
+	egp_menu_actors.clear();
+	egp_menu_document = host ? host->current() : egp::bridge::EditorDocumentHost::Tab{};
+	egp_menu_revision = host ? host->revision(egp_menu_document) : 0;
+	_refresh_egp_documents();
+	const bool ready = _egp_document_action_available(host) && egp_menu_document && egp_menu_revision;
+	if (ready) {
+		egp_menu_actors = host->trial_actors(egp_menu_document, egp_menu_revision);
+		if (egp_menu_actors.size() > INT32_MAX) {
+			egp_menu_actors.clear();
+		}
+		for (const auto &actor : egp_menu_actors) {
+			const String identity = String::utf8(actor.identity.data(), actor.identity.size());
+			egp_actor_menu->add_item(identity + " (#" + String::num_uint64(actor.id) + ")");
+		}
+	}
+	const int copy = tool_menu->get_item_index(TOOLS_EGP_COPY_DOCUMENT);
+	const int pick = tool_menu->get_item_index(TOOLS_EGP_PICK_ACTOR);
+	if (copy >= 0) {
+		tool_menu->set_item_disabled(copy, !ready || !host->can_copy_document(egp_menu_document, egp_menu_revision));
+	}
+	if (pick >= 0) {
+		tool_menu->set_item_disabled(pick, egp_menu_actors.empty());
+	}
+}
+
+void EditorNode::_pick_egp_actor(int p_index) {
+	auto *host = egp_documents();
+	if (!host) {
+		return;
+	}
+	if (!_egp_document_action_available(host) || p_index < 0 || static_cast<std::size_t>(p_index) >= egp_menu_actors.size() ||
+			!host->pick_trial_actor(egp_menu_document, egp_menu_revision, egp_menu_actors[p_index])) {
+		show_warning(TTR("The trial actor is no longer available. Reopen the Tools menu to choose again."));
+	}
+}
+
+bool EditorNode::_can_create_egp_project() const {
+	return !egp_project_key && !cmdline_mode && is_inside_tree() && !changing_scene &&
+			!exiting && !_is_closing_editor() && !egp_exit_pending() &&
+			project_run_bar && !project_run_bar->is_playing();
+}
+
+void EditorNode::_cancel_egp_start() {
+	if (auto *host = egp_documents()) {
+		host->cancel_start();
+	}
+}
+
+bool EditorNode::_can_start_egp_trial() {
+	auto *host = egp_documents();
+	return is_inside_tree() && !changing_scene && project_run_bar && !project_run_bar->is_playing() &&
+			host && host->release_mode() == egp::bridge::EditorRelease::Mode::Normal && host->trial_actor_selected();
+}
+
+void EditorNode::_egp_history_changed() {
+	if (egp_exit_pending()) {
+		egp_history_changed = true; // Also catches a branch returning to the same version.
+	}
+}
+
+Vector<String> EditorNode::_egp_legacy_state() {
+	Vector<String> result;
+	auto history = [&result](int p_id) {
+		auto *manager = EditorUndoRedoManager::get_singleton();
+		result.push_back(itos(p_id));
+		result.push_back(itos(manager->is_history_unsaved(p_id)));
+		result.push_back(String::num_uint64(manager->get_history_undo_redo(p_id)->get_version()));
+	};
+	history(EditorUndoRedoManager::GLOBAL_HISTORY);
+	result.push_back(itos(project_run_bar && project_run_bar->is_playing()));
+	const int plugins = editor_data.get_editor_plugin_count();
+	result.push_back(itos(plugins));
+	for (int j = 0; j < plugins; ++j) {
+		EditorPlugin *plugin = editor_data.get_editor_plugin(j);
+		result.push_back(String::num_uint64(uint64_t(plugin->get_instance_id())));
+		result.push_back(plugin->get_unsaved_status());
+	}
+	const int scenes = editor_data.get_edited_scene_count();
+	result.push_back(itos(scenes));
+	for (int i = 0; i < scenes; ++i) {
+		Node *root = editor_data.get_edited_scene_root(i);
+		result.push_back(String::num_uint64(root ? uint64_t(root->get_instance_id()) : 0));
+		if (!root) {
+			continue;
+		}
+		const String path = root->get_scene_file_path();
+		result.push_back(path);
+		history(editor_data.get_scene_history_id(i));
+		if (!path.is_empty()) {
+			for (int j = 0; j < plugins; ++j) {
+				result.push_back(editor_data.get_editor_plugin(j)->get_unsaved_status(path));
+			}
+		}
+	}
+	return result;
+}
+
+bool EditorNode::egp_exit_current() {
+	if (!egp_exit_pending()) {
+		return !egp_release_has_changes();
+	}
+	const auto now = _egp_legacy_state();
+	return egp_exit_pending() && egp::bridge::editor_quit::current(egp_exit_state, now, egp_history_changed);
+}
+
+void EditorNode::egp_abandon_exit() {
+	const egp::bridge::editor_quit::Traversal before{ tab_closing_menu_option, current_menu_option,
+		egp_exit, egp_exit_code, !files_to_delete_on_exit.is_empty(), !tabs_to_close.is_empty(), stop_project_confirmation };
+	const auto reset = before.abandoned();
+	egp_exit = reset.pending;
+	egp_exit_code = reset.exit_code;
+	egp_exit_state.clear();
+	egp_history_changed = false;
+	if (!reset.cache_staged) {
+		files_to_delete_on_exit.clear();
+	}
+	tab_closing_menu_option = reset.closing_option;
+	current_menu_option = reset.current_option;
+	if (!reset.tabs_queued) {
+		tabs_to_close.clear();
+	}
+	plugin_to_save = nullptr;
+	stop_project_confirmation = reset.stop_confirmation;
+}
+
+void EditorNode::_cancel_egp_retry() {
+	if (auto *host = egp_documents()) {
+		(void)host->cancel_shutdown_retry();
+	}
+	egp_abandon_exit();
+}
+
+bool EditorNode::_defer_egp_exit(EGPExit action, int code) {
+	auto *host = egp_documents();
+	if (cmdline_mode || !host || !host->needs_handback()) {
+		return false;
+	}
+	if (egp_exit_pending()) {
+		return true;
+	}
+	if (host->has_unsaved()) {
+		egp_abandon_exit();
+		show_warning(TTR("Unsaved native documents are still open. The editor will remain open."));
+		return true;
+	}
+	_cancel_egp_start();
+	egp_exit = action;
+	egp_exit_code = code;
+	egp_history_changed = false;
+	egp_exit_state = _egp_legacy_state();
+	// An explicit fresh Quit after refusal may complete the blocked handback.
+	if (host->release_mode() == egp::bridge::EditorRelease::Mode::Blocked &&
+			!host->retry_shutdown()) {
+		egp_abandon_exit();
+	}
+	return true;
+}
+
+void EditorNode::egp_finish_exit(bool failed) {
+	// Main has released the complete host. Reentry cannot enqueue another exit.
+	const EGPExit action = egp_exit;
+	egp_exit_state.clear();
+	egp_exit = EGPExit::Idle;
+	if (action == EGPExit::Idle) {
+		return;
+	}
+	if (failed) {
+		// Retry and Quit never implies a new restart or cache deletion.
+		files_to_delete_on_exit.clear();
+		const int previous = OS::get_singleton()->get_exit_code();
+		_exit_editor(previous != EXIT_SUCCESS ? previous : (egp_exit_code != EXIT_SUCCESS ? egp_exit_code : EXIT_FAILURE));
+	} else if (action == EGPExit::Quit) {
+		_exit_editor(egp_exit_code);
+	} else {
+		_restart_editor(action == EGPExit::Manager);
+	}
+}
+
+bool EditorNode::egp_release_has_changes() {
+	for (int i = 0; i < editor_data.get_editor_plugin_count(); ++i) {
+		if (!editor_data.get_editor_plugin(i)->get_unsaved_status().is_empty()) {
+			return true;
+		}
+	}
+	return EditorUndoRedoManager::get_singleton()->is_history_unsaved(EditorUndoRedoManager::GLOBAL_HISTORY) ||
+			_next_unsaved_scene(false) >= 0;
+}
+
+void EditorNode::_confirm_egp_release() {
+	auto *host = egp_documents();
+	if (!host || host->release_mode() != egp::bridge::EditorRelease::Mode::Blocked) {
+		return;
+	}
+	if (egp_release_has_changes()) {
+		egp_abandon_exit();
+		_menu_option(SCENE_QUIT);
+		return;
+	}
+	if (host->retry_shutdown()) {
+		// A refused exit abandoned the old action. This explicit retry is Quit only.
+		egp_exit = EGPExit::Quit;
+		egp_exit_code = EXIT_FAILURE;
+		egp_history_changed = false;
+		egp_exit_state = _egp_legacy_state();
+	}
+}
+
+bool EditorNode::_egp_discard_available(const egp::bridge::EditorDocumentHost *host) const {
+	return is_inside_tree() && !cmdline_mode && !changing_scene && project_run_bar &&
+			!project_run_bar->is_playing() && host && host->project_floor().has_value();
+}
+
+void EditorNode::_cancel_egp_discard() {
+	if (auto *host = egp_documents()) {
+		host->cancel_discard();
+	}
+}
+
+void EditorNode::_egp_discard_visibility_changed() {
+	if (!egp_discard_dialog->is_visible()) {
+		_cancel_egp_discard();
+	}
+}
+
+void EditorNode::_discard_egp_action(const String &p_action) {
+	if (p_action != "discard_native" || !egp_discard_dialog || !egp_discard_dialog->is_visible()) {
+		_cancel_egp_discard();
+		return;
+	}
+	auto *host = egp_documents();
+	const bool closed = _egp_discard_available(host) && host->confirm_discard();
+	_cancel_egp_discard();
+	egp_discard_dialog->hide();
+	if (!closed) {
+		show_warning(TTR("The native document or trial changed. Nothing was discarded."));
+	}
+}
+
+void EditorNode::_ask_egp_discard() {
+	auto *host = egp_documents();
+	if (!_egp_discard_available(host) || (egp_discard_dialog && egp_discard_dialog->is_visible())) {
+		return;
+	}
+	const auto target = host->discard_target();
+	if (target && target->tab == egp_discard_tab && target->revision == egp_discard_revision &&
+			host->request_discard(target->tab, target->revision)) {
+		if (!egp_discard_dialog) {
+			egp_discard_dialog = memnew(AcceptDialog);
+			egp_discard_dialog->set_title(TTRC("Discard Unsaved Native Document?"));
+			egp_discard_dialog->set_ok_button_text(TTRC("Keep Editing"));
+			egp_discard_dialog->add_button(TTRC("Discard and Close"), DisplayServer::get_singleton()->get_swap_cancel_ok(), "discard_native");
+			gui_base->add_child(egp_discard_dialog);
+			egp_discard_dialog->connect(SceneStringName(visibility_changed), callable_mp(this, &EditorNode::_egp_discard_visibility_changed));
+			egp_discard_dialog->connect(SceneStringName(confirmed), callable_mp(this, &EditorNode::_cancel_egp_discard));
+			egp_discard_dialog->connect(SNAME("canceled"), callable_mp(this, &EditorNode::_cancel_egp_discard));
+			egp_discard_dialog->connect(SNAME("custom_action"), callable_mp(this, &EditorNode::_discard_egp_action));
+		}
+		egp_discard_dialog->set_text(vformat(TTR("Close native document %s (instance %s) at revision %s? Its unsaved changes will be lost. This cannot be undone."),
+				String::num_uint64(target->document), String::num_uint64(target->instance), String::num_uint64(target->revision)));
+		egp_discard_dialog->popup_centered();
+		return;
+	}
+	show_warning(TTR("Select an unsaved native document and stop any trial before discarding."));
+}
+
+void EditorNode::_update_egp_trial_action() {
+	const int new_index = tool_menu->get_item_index(TOOLS_EGP_NEW_PROJECT);
+	if (new_index >= 0) {
+		tool_menu->set_item_disabled(new_index, !_can_create_egp_project());
+	}
+	auto *host = egp_documents();
+	_update_egp_document_actions();
+	const int document_index = tool_menu->get_item_index(TOOLS_EGP_NEW_DOCUMENT);
+	if (document_index >= 0) {
+		tool_menu->set_item_disabled(document_index, !_egp_new_available(host) || !host->project_floor());
+	}
+	egp_discard_tab = {};
+	egp_discard_revision = 0;
+	if (_egp_discard_available(host)) {
+		const auto target = host->discard_target();
+		if (target) {
+			egp_discard_tab = target->tab;
+			egp_discard_revision = target->revision;
+		}
+	}
+	const int discard = tool_menu->get_item_index(TOOLS_EGP_DISCARD_DOCUMENT);
+	if (discard >= 0) {
+		tool_menu->set_item_disabled(discard, !egp_discard_tab);
+	}
+	const bool blocked = host && host->release_mode() == egp::bridge::EditorRelease::Mode::Blocked;
+	egp_review.reset();
+	egp_held_trial = {};
+	if (blocked && _egp_discard_available(host)) {
+		egp_review = host->next_unsaved();
+		egp_held_trial = host->held_trial();
+	}
+	if (egp_review && tool_menu->get_item_index(TOOLS_EGP_REVIEW_UNSAVED) < 0) {
+		tool_menu->add_item(TTRC("Review Next Unsaved EGP Document"), TOOLS_EGP_REVIEW_UNSAVED);
+	}
+	const int review = tool_menu->get_item_index(TOOLS_EGP_REVIEW_UNSAVED);
+	if (review >= 0) {
+		tool_menu->set_item_disabled(review, !egp_review);
+		if (egp_review) {
+			tool_menu->set_item_text(review, vformat(TTR("Review Unsaved EGP Document %s (Instance %s)"),
+					String::num_uint64(egp_review->document), String::num_uint64(egp_review->instance)));
+		}
+	}
+	if (blocked && tool_menu->get_item_index(TOOLS_EGP_RETRY_RELEASE) < 0) {
+		tool_menu->add_item(TTRC("Retry Selected Project Shutdown..."), TOOLS_EGP_RETRY_RELEASE);
+	}
+	const int index = tool_menu->get_item_index(TOOLS_EGP_START_TRIAL);
+	if (index >= 0) {
+		tool_menu->set_item_disabled(index, blocked || !_can_start_egp_trial());
+	}
+	const int stop_index = tool_menu->get_item_index(TOOLS_EGP_STOP_TRIAL);
+	if (stop_index >= 0) {
+		tool_menu->set_item_disabled(stop_index, blocked ? !egp_held_trial : !host || !host->can_stop_trial());
+	}
+}
+
+void EditorNode::_egp_screen_changed(int) {
+	_cancel_egp_start();
+}
+#endif
 void EditorNode::_tool_menu_option(int p_idx) {
 	switch (tool_menu->get_item_id(p_idx)) {
 		case TOOLS_ORPHAN_RESOURCES: {
@@ -4021,6 +4555,86 @@ void EditorNode::_tool_menu_option(int p_idx) {
 		case TOOLS_CLEAR_PROJECT_CACHE: {
 			clear_cache_dialog->popup_centered();
 		} break;
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+		case TOOLS_EGP_NEW_PROJECT: {
+			if (_can_create_egp_project()) {
+				egp_project_key = egp_project.create_empty();
+			}
+		} break;
+		case TOOLS_EGP_NEW_DOCUMENT: {
+			_show_egp_new();
+		} break;
+		case TOOLS_EGP_DOCUMENT_TABS:
+			break; // Only an explicit submenu choice changes documents.
+		case TOOLS_EGP_CLOSE_COPY: {
+			auto *host = egp_documents();
+			if (!host) {
+				break;
+			}
+			if (!_egp_document_action_available(host) || !host->close_copy(egp_menu_document, egp_menu_revision)) {
+				show_warning(TTR("Only an unchanged, idle trial copy with an open source can be closed here."));
+			}
+		} break;
+		case TOOLS_EGP_COPY_DOCUMENT: {
+			auto *host = egp_documents();
+			if (!host) {
+				break;
+			}
+			if (!_egp_document_action_available(host) || !host->can_copy_document(egp_menu_document, egp_menu_revision) ||
+					!host->open_trial_copy(egp_menu_document, egp_menu_revision)) {
+				show_warning(TTR("Could not create a trial copy of the selected native document."));
+			}
+		} break;
+		case TOOLS_EGP_PICK_ACTOR:
+			break; // The submenu owns explicit row selection.
+		case TOOLS_EGP_RETRY_RELEASE: {
+			auto *host = egp_documents();
+			if (!host || host->release_mode() != egp::bridge::EditorRelease::Mode::Blocked) {
+				break;
+			}
+			if (!egp_retry_dialog) {
+				egp_retry_dialog = memnew(ConfirmationDialog);
+				egp_retry_dialog->set_title(TTRC("Selected Project Shutdown"));
+				egp_retry_dialog->set_text(TTRC("A successful retry will close the editor. Save any changes first."));
+				egp_retry_dialog->set_ok_button_text(TTRC("Retry and Quit"));
+				egp_retry_dialog->set_cancel_button_text(TTRC("Keep Editing"));
+				gui_base->add_child(egp_retry_dialog);
+				egp_retry_dialog->connect("canceled", callable_mp(this, &EditorNode::_cancel_egp_retry));
+			egp_retry_dialog->connect(SceneStringName(confirmed), callable_mp(this, &EditorNode::_confirm_egp_release));
+			}
+			egp_retry_dialog->popup_centered();
+		} break;
+		case TOOLS_EGP_START_TRIAL: {
+			if (auto *host = egp_documents(); host && _can_start_egp_trial()) {
+				(void)host->request_start();
+			}
+		} break;
+#endif
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+		case TOOLS_EGP_DISCARD_DOCUMENT: {
+			_ask_egp_discard();
+		} break;
+		case TOOLS_EGP_REVIEW_UNSAVED: {
+			auto *host = egp_documents();
+			const auto review = egp_review;
+			egp_review.reset();
+			if (!review || !_egp_discard_available(host) || !host->review_unsaved(*review)) {
+				show_warning(TTR("The unsaved document list changed. Reopen the Tools menu."));
+			}
+		} break;
+		case TOOLS_EGP_STOP_TRIAL: {
+			auto *host = egp_documents();
+			if (host && host->release_mode() == egp::bridge::EditorRelease::Mode::Normal) {
+				host->request_stop();
+			} else if (host && host->release_mode() == egp::bridge::EditorRelease::Mode::Blocked) {
+				const auto held = egp_held_trial;
+				egp_held_trial = {};
+				if (!_egp_discard_available(host) || !host->request_blocked_stop(held)) {
+					show_warning(TTR("The held trial changed. Reopen the Tools menu."));
+				}
+			}
+		} break;
+#endif
 		case TOOLS_CUSTOM: {
 			if (tool_menu->get_item_submenu(p_idx) == "") {
 				Callable callback = tool_menu->get_item_metadata(p_idx);
@@ -4097,6 +4711,11 @@ int EditorNode::_next_unsaved_scene(bool p_valid_filename, int p_start) {
 }
 
 void EditorNode::_exit_editor(int p_exit_code) {
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+	if (_defer_egp_exit(EGPExit::Quit, p_exit_code)) {
+		return;
+	}
+#endif
 	exiting = true;
 	waiting_for_first_scan = false;
 	resource_preview->stop(); // Stop early to avoid crashes.
@@ -4133,6 +4752,13 @@ void EditorNode::_discard_changes(const String &) {
 	switch (current_menu_option) {
 		case SCENE_CLOSE:
 		case SCENE_TAB_CLOSE: {
+#ifdef EGP_SELECTED_DESKTOP
+			// Cache restart visits retained tabs. Only a real close belongs in the reopen list.
+			if (tab_closing_menu_option == TOOLS_CLEAR_PROJECT_CACHE && _is_closing_editor()) {
+				_proceed_closing_scene_tabs();
+				break;
+			}
+#endif
 			const String path = editor_data.get_scene_path(tab_closing_idx);
 			if (!path.is_empty()) {
 				_update_prev_closed_scenes(path, true);
@@ -4655,6 +5281,11 @@ void EditorNode::_set_current_scene_nocheck(int p_idx, bool p_ignore_state) {
 	editor_selection->clear();
 	SceneTreeDock::get_singleton()->clear_previous_node_selection();
 	editor_data.set_edited_scene(p_idx);
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+	if (old_scene != editor_data.get_edited_scene_root()) {
+		_cancel_egp_start();
+	}
+#endif
 
 	Node *new_scene = editor_data.get_edited_scene_root();
 
@@ -5484,6 +6115,9 @@ void EditorNode::_quick_opened(const String &p_file_path) {
 }
 
 void EditorNode::_project_run_started() {
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+	_cancel_egp_start();
+#endif
 	if (bool(EDITOR_GET("run/output/always_clear_output_on_play"))) {
 		log->clear();
 	}
@@ -5497,6 +6131,9 @@ void EditorNode::_project_run_started() {
 }
 
 void EditorNode::_project_run_stopped() {
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+	_cancel_egp_start();
+#endif
 	int action_on_stop = EDITOR_GET("run/bottom_panel/action_on_stop");
 	if (action_on_stop == ACTION_ON_STOP_CLOSE_BUTTOM_PANEL) {
 		bottom_panel->hide_bottom_panel();
@@ -6698,10 +7335,24 @@ void EditorNode::_proceed_save_asing_scene_tabs() {
 }
 
 bool EditorNode::_is_closing_editor() const {
+#ifdef EGP_SELECTED_DESKTOP
+	// Save-each visits tabs before the cache restart can be accepted or cancelled.
+	if (!cmdline_mode && egp_project_key && tab_closing_menu_option == TOOLS_CLEAR_PROJECT_CACHE) {
+		return true;
+	}
+	return egp::bridge::editor_quit::next_close(tab_closing_menu_option, SCENE_QUIT,
+				   PROJECT_QUIT_TO_PROJECT_MANAGER, PROJECT_RELOAD_CURRENT_PROJECT) == egp::bridge::editor_quit::NextClose::ResumeQuit;
+#else
 	return tab_closing_menu_option == SCENE_QUIT || tab_closing_menu_option == PROJECT_QUIT_TO_PROJECT_MANAGER || tab_closing_menu_option == PROJECT_RELOAD_CURRENT_PROJECT;
+#endif
 }
 
 void EditorNode::_restart_editor(bool p_goto_project_manager) {
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+	if (_defer_egp_exit(p_goto_project_manager ? EGPExit::Manager : EGPExit::Reload, EXIT_SUCCESS)) {
+		return;
+	}
+#endif
 	exiting = true;
 
 	if (project_run_bar->is_playing()) {
@@ -6794,6 +7445,13 @@ void EditorNode::_scene_tab_closed(int p_tab) {
 }
 
 void EditorNode::_cancel_close_scene_tab() {
+#ifdef EGP_SELECTED_DESKTOP
+	if (auto *host = egp_documents(); !cmdline_mode && host && host->needs_handback() && (_is_closing_editor() || tab_closing_menu_option == TOOLS_CLEAR_PROJECT_CACHE ||
+			current_menu_option == SCENE_QUIT || current_menu_option == PROJECT_QUIT_TO_PROJECT_MANAGER ||
+			current_menu_option == PROJECT_RELOAD_CURRENT_PROJECT || current_menu_option == TOOLS_CLEAR_PROJECT_CACHE)) {
+		egp_abandon_exit();
+	}
+#endif
 	if (_is_closing_editor()) {
 		tab_closing_menu_option = -1;
 	}
@@ -6802,6 +7460,11 @@ void EditorNode::_cancel_close_scene_tab() {
 }
 
 void EditorNode::_cancel_confirmation() {
+#ifdef EGP_SELECTED_DESKTOP
+	if (auto *host = egp_documents(); !cmdline_mode && host && host->needs_handback() && stop_project_confirmation) {
+		egp_abandon_exit();
+	}
+#endif
 	stop_project_confirmation = false;
 }
 
@@ -8040,6 +8703,22 @@ void EditorNode::_build_project_menu(bool p_dark_mode) {
 		tool_menu->add_shortcut(ED_GET_SHORTCUT("editor/orphan_resource_explorer"), TOOLS_ORPHAN_RESOURCES);
 		tool_menu->add_shortcut(ED_GET_SHORTCUT("editor/upgrade_project"), TOOLS_PROJECT_UPGRADE);
 		tool_menu->add_shortcut(ED_GET_SHORTCUT("editor/clear_project_cache"), TOOLS_CLEAR_PROJECT_CACHE);
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+		tool_menu->add_item(TTRC("New Native Project (In Memory)"), TOOLS_EGP_NEW_PROJECT);
+		tool_menu->add_item(TTRC("New Native Document..."), TOOLS_EGP_NEW_DOCUMENT);
+		egp_documents_menu = memnew(PopupMenu);
+		egp_documents_menu->connect("index_pressed", callable_mp(this, &EditorNode::_choose_egp_document));
+		tool_menu->add_submenu_node_item(TTRC("Native EGP Documents"), egp_documents_menu, TOOLS_EGP_DOCUMENT_TABS);
+		tool_menu->add_item(TTRC("Close Current EGP Trial Copy"), TOOLS_EGP_CLOSE_COPY);
+		tool_menu->add_item(TTRC("Create EGP Trial Copy"), TOOLS_EGP_COPY_DOCUMENT);
+		egp_actor_menu = memnew(PopupMenu);
+		egp_actor_menu->connect("index_pressed", callable_mp(this, &EditorNode::_pick_egp_actor));
+		tool_menu->add_submenu_node_item(TTRC("Choose EGP Trial Actor"), egp_actor_menu, TOOLS_EGP_PICK_ACTOR);
+		tool_menu->add_item(TTRC("Start Selected EGP Trial"), TOOLS_EGP_START_TRIAL);
+		tool_menu->add_item(TTRC("Cancel or Stop EGP Trial"), TOOLS_EGP_STOP_TRIAL);
+		tool_menu->add_item(TTRC("Discard and Close Unsaved EGP Document..."), TOOLS_EGP_DISCARD_DOCUMENT);
+		tool_menu->connect("about_to_popup", callable_mp(this, &EditorNode::_update_egp_trial_action));
+#endif
 	}
 	project_menu->add_submenu_node_item(TTRC("Tools"), tool_menu);
 
@@ -8298,6 +8977,10 @@ EditorNode::EditorNode() {
 	add_child(epnp);
 
 	EditorUndoRedoManager::get_singleton()->connect("version_changed", callable_mp(this, &EditorNode::_update_undo_redo_allowed));
+#ifdef EGP_SELECTED_DESKTOP
+	EditorUndoRedoManager::get_singleton()->connect("version_changed", callable_mp(this, &EditorNode::_egp_history_changed));
+	EditorUndoRedoManager::get_singleton()->connect("history_changed", callable_mp(this, &EditorNode::_egp_history_changed));
+#endif
 	EditorUndoRedoManager::get_singleton()->connect("version_changed", callable_mp(this, &EditorNode::_update_unsaved_cache));
 	EditorUndoRedoManager::get_singleton()->connect("history_changed", callable_mp(this, &EditorNode::_update_undo_redo_allowed));
 	EditorUndoRedoManager::get_singleton()->connect("history_changed", callable_mp(this, &EditorNode::_update_unsaved_cache));
@@ -8774,6 +9457,9 @@ EditorNode::EditorNode() {
 	distraction_free->connect(SceneStringName(pressed), callable_mp(this, &EditorNode::_toggle_distraction_free_mode));
 
 	editor_main_screen = memnew(EditorMainScreen);
+#if defined(TOOLS_ENABLED) && defined(EGP_SELECTED_DESKTOP)
+	editor_main_screen->connect("tab_changed", callable_mp(this, &EditorNode::_egp_screen_changed));
+#endif
 	srt->add_child(editor_main_screen);
 	title_bar->set_center_control(editor_main_screen->get_internal_container());
 

@@ -7,7 +7,7 @@
 local selected_target = "egp-selected-world-objects"
 local selected_macro = "EGP_SELECTED_DESKTOP"
 -- Keep the expected compiler inputs independent of main_providers.lua.
-local bridge_units = {"bridge/provider/project_entry", "bridge/provider/session_bridge", "bridge/provider/editor_mixed"}
+local bridge_units = {"bridge/provider/project_entry", "bridge/provider/session_bridge", "bridge/provider/editor_mixed", "bridge/provider/editor_document_host"}
 local world_units = {
     "change_set", "component_store", "document_history", "documents", "editor_session", "fixed_step",
     "hierarchy", "inspector", "lifecycle", "manipulation", "play_session", "presentation", "query",

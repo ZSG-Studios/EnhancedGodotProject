@@ -4741,7 +4741,123 @@ bool Main::desktop_iteration(egp::bridge::Status &status) {
 		return false;
 	}
 	status = Status::Ok;
+#ifdef TOOLS_ENABLED
+	using Release = egp::bridge::EditorRelease::Mode;
+	const auto finish_editor = [&status]() {
+		EditorNode *node = EditorNode::get_singleton();
+		if (!node) {
+			return true;
+		}
+		auto *host = node->egp_documents();
+		if (!host) {
+			return true;
+		}
+		// Validate before ending the selected borrow. A changed ordinary decision
+		// returns to editing without turning a successful pass into a failure.
+		selected_busy = true;
+		const bool pending = node->egp_exit_pending();
+		// A raw loop exit is not an accepted Discard. The legacy path
+		// may already have performed teardown without deferring.
+		const bool unconfirmed = !pending && status == Status::Ok && !EditorNode::is_cmdline_mode() && !node->is_exiting();
+		const bool check = pending || status != Status::Ok || unconfirmed;
+		bool keep_changes = check && !node->egp_exit_current();
+		// Legacy approval never disposes a native edit, even on a clean pass.
+		if (pending && status == Status::Ok && host->has_unsaved()) {
+			keep_changes = true;
+		}
+		if (pending && keep_changes && status == Status::Ok && host->release_mode() == Release::Normal) {
+			node->egp_abandon_exit();
+			node->show_warning(TTR("Changes were made after the exit decision. Review them and choose Quit or Reload again."));
+			selected_busy = false;
+			return false;
+		}
+		// A dirty raw exit must enter blocked handback without ending live Play.
+		// Honor an independent Stop even when the timeout itself is refused.
+		const bool preserve_trial = unconfirmed && host->release_mode() == Release::Normal && host->has_unsaved();
+		if (preserve_trial) {
+			keep_changes = true;
+		}
+		selected_busy = false;
+		if (selected_end_pending || (selected_commands && !preserve_trial)) {
+			end_selected();
+		}
+		selected_busy = true;
+		if (check && !keep_changes) {
+			keep_changes = (pending && !node->egp_exit_pending()) || !node->egp_exit_current() || host->has_unsaved() ||
+					(unconfirmed && node->egp_exit_pending());
+		}
+		selected_busy = false;
+		if (keep_changes && pending && status == Status::Ok && host->release_mode() == Release::Normal) {
+			node->egp_abandon_exit();
+			selected_busy = true;
+			node->show_warning(TTR("The editor changed while stopping. Review changes before exiting."));
+			selected_busy = false;
+			return false;
+		}
+		if (host->finish_desktop(keep_changes)) {
+			selected_busy = true;
+			// An accepted action unloads its own plugins in _exit_editor.
+			if (unconfirmed && fixed_fps == -1 && quit_after > 0 && Engine::get_singleton()->_process_frames >= quit_after) {
+				node->unload_editor_addons();
+			}
+			node->egp_finish_exit(status != Status::Ok);
+			selected_busy = false;
+			return true;
+		}
+		node->egp_abandon_exit();
+		status = Status::Failed;
+		if (OS::get_singleton()->get_exit_code() == EXIT_SUCCESS) {
+			OS::get_singleton()->set_exit_code(EXIT_FAILURE);
+		}
+		if (host->release_mode() == Release::Blocked) {
+			ERR_PRINT("Selected project handback refused. Save changes and resolve ownership before using Project > Tools > Retry Selected Project Shutdown.");
+		}
+		return false;
+	};
+	const bool drain_editor = editor && EditorNode::get_singleton() &&
+			DisplayServer::get_singleton()->get_name() != NULL_DISPLAY_DRIVER;
+	if (auto *host = drain_editor ? EditorNode::get_singleton()->egp_documents() : nullptr) {
+		const auto release = host->release_mode();
+		if (release == Release::Blocked) {
+			// A checked stop must see idle Main. Reject nested entry while
+			// the exact owner is being handed back, before any iteration.
+			if (host->in_dispatch()) {
+				status = Status::Refused;
+				return false;
+			}
+			const auto stop = host->drain_blocked_stop();
+			if (stop && *stop != Status::Ok) {
+				ERR_PRINT("Selected trial stop refused. The project is still held.");
+			}
+			// SceneTree can repeat quit. Keep processing the editor without
+			// treating that level-triggered signal as a fresh retry request.
+			(void)iteration();
+			return false;
+		}
+		if (release == Release::Deferred || release == Release::Requested) {
+			status = Status::Failed;
+			return finish_editor();
+		}
+		if (EditorNode::get_singleton()->egp_exit_pending()) {
+			return finish_editor();
+		}
+		const auto start = host->drain_start();
+		// A refused gesture must not skip a live tick or fail a normal quit.
+		if (start && *start != Status::Ok && *start != Status::Refused && *start != Status::NoSelection) {
+			status = *start;
+			end_selected();
+			return finish_editor();
+		}
+	}
+#endif
 	if (!selected_commands) {
+#ifdef TOOLS_ENABLED
+		if (drain_editor) {
+			const bool exit = iteration();
+			EditorNode *node = EditorNode::get_singleton();
+			return (exit || (node && node->egp_exit_pending())) && finish_editor();
+		}
+#endif
 		return iteration();
 	}
 	selected_busy = true;
@@ -4752,7 +4868,17 @@ bool Main::desktop_iteration(egp::bridge::Status &status) {
 		pass = selected_commands->selected_id() ? Status::Stale : Status::Closed;
 	}
 	status = pass;
-	const bool leave = exit || pass != Status::Ok;
+	bool leave = exit || pass != Status::Ok;
+#ifdef TOOLS_ENABLED
+	if (drain_editor && EditorNode::get_singleton() && EditorNode::get_singleton()->egp_exit_pending()) {
+		leave = true;
+	}
+#endif
+#ifdef TOOLS_ENABLED
+	if (leave && drain_editor) {
+		return finish_editor();
+	}
+#endif
 	if (leave || selected_end_pending) {
 		end_selected();
 	}
@@ -5083,6 +5209,14 @@ bool Main::iteration_impl(egp::bridge::Status *pass) {
 
 #ifdef TOOLS_ENABLED
 	if (exit && quit_after_timeout && EditorNode::get_singleton()) {
+#ifdef EGP_SELECTED_DESKTOP
+		// Keep plugin reports available through handback and blocked polls.
+		EditorNode *node = EditorNode::get_singleton();
+		if (editor && DisplayServer::get_singleton()->get_name() != NULL_DISPLAY_DRIVER &&
+				!EditorNode::is_cmdline_mode() && !node->is_exiting() && node->egp_documents()) {
+			return exit;
+		}
+#endif
 		EditorNode::get_singleton()->unload_editor_addons();
 	}
 #endif
