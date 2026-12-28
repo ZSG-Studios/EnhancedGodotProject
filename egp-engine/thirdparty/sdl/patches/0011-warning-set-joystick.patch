@@ -1,0 +1,413 @@
+diff --git a/thirdparty/sdl/joystick/SDL_gamepad.c b/thirdparty/sdl/joystick/SDL_gamepad.c
+index 2dfa729e1..0bb160a80 100644
+--- a/thirdparty/sdl/joystick/SDL_gamepad.c
++++ b/thirdparty/sdl/joystick/SDL_gamepad.c
+@@ -472,7 +472,7 @@ static void SDL_PrivateGamepadRemapped(SDL_JoystickID instance_id)
+ /*
+  * Event filter to fire gamepad events from joystick ones
+  */
+-static bool SDLCALL SDL_GamepadEventWatcher(void *userdata, SDL_Event *event)
++static bool SDLCALL SDL_GamepadEventWatcher(void *, SDL_Event *event)
+ {
+     SDL_Gamepad *gamepad;
+ 
+@@ -564,7 +564,7 @@ static void AdjustSensorOrientation(const SDL_Joystick *joystick, const float *s
+  * event delivery would lock the event queue and then from within the
+  * event watcher function lock the joysticks.
+  */
+-void SDL_GamepadSensorWatcher(Uint64 timestamp, SDL_SensorID sensor, Uint64 sensor_timestamp, float *data, int num_values)
++void SDL_GamepadSensorWatcher(Uint64 timestamp, SDL_SensorID sensor, Uint64 sensor_timestamp, float *data, int)
+ {
+     SDL_Gamepad *gamepad;
+ 
+@@ -1052,7 +1052,7 @@ static inline void SDL_SInputStylesMapExtraction(SDL_SInputStyles_t* styles, cha
+ /*
+ * Helper function to decode SInput features information packed into version
+ */
+-static void SDL_CreateMappingStringForSInputGamepad(Uint16 vendor, Uint16 product, Uint8 sub_product, Uint16 version, Uint8 face_style, char* mapping_string, size_t mapping_string_len)
++static void SDL_CreateMappingStringForSInputGamepad(Uint16, Uint16, Uint8, Uint16 version, Uint8 face_style, char* mapping_string, size_t mapping_string_len)
+ {
+     SDL_SInputStyles_t decoded = { 0 };
+ 
+@@ -1511,7 +1511,7 @@ SDL_GamepadType SDL_GetGamepadTypeFromString(const char *str)
+         ++str;
+     }
+ 
+-    for (i = 0; i < SDL_arraysize(map_StringForGamepadType); ++i) {
++    for (i = 0; i < (int)SDL_arraysize(map_StringForGamepadType); ++i) {
+         if (SDL_strcasecmp(str, map_StringForGamepadType[i]) == 0) {
+             return (SDL_GamepadType)i;
+         }
+@@ -1555,7 +1555,7 @@ SDL_GamepadAxis SDL_GetGamepadAxisFromString(const char *str)
+         ++str;
+     }
+ 
+-    for (i = 0; i < SDL_arraysize(map_StringForGamepadAxis); ++i) {
++    for (i = 0; i < (int)SDL_arraysize(map_StringForGamepadAxis); ++i) {
+         if (SDL_strcasecmp(str, map_StringForGamepadAxis[i]) == 0) {
+             return (SDL_GamepadAxis)i;
+         }
+@@ -1615,7 +1615,7 @@ static SDL_GamepadButton SDL_PrivateGetGamepadButtonFromString(const char *str,
+         return SDL_GAMEPAD_BUTTON_INVALID;
+     }
+ 
+-    for (i = 0; i < SDL_arraysize(map_StringForGamepadButton); ++i) {
++    for (i = 0; i < (int)SDL_arraysize(map_StringForGamepadButton); ++i) {
+         if (SDL_strcasecmp(str, map_StringForGamepadButton[i]) == 0) {
+             if (axby) {
+                 // Need to swap face buttons
+@@ -1811,14 +1811,14 @@ static bool SDL_PrivateParseGamepadConfigString(SDL_Gamepad *gamepad, const char
+             SDL_zeroa(szJoystickButton);
+ 
+         } else if (bGameButton) {
+-            if (i >= sizeof(szGameButton)) {
++            if (i >= (int)sizeof(szGameButton)) {
+                 szGameButton[sizeof(szGameButton) - 1] = '\0';
+                 return SDL_SetError("Button name too large: %s", szGameButton);
+             }
+             szGameButton[i] = *pchPos;
+             i++;
+         } else {
+-            if (i >= sizeof(szJoystickButton)) {
++            if (i >= (int)sizeof(szJoystickButton)) {
+                 szJoystickButton[sizeof(szJoystickButton) - 1] = '\0';
+                 return SDL_SetError("Joystick button name too large: %s", szJoystickButton);
+             }
+@@ -2159,7 +2159,7 @@ static GamepadMapping_t *SDL_PrivateAddMappingForGUID(SDL_GUID jGUID, const char
+         char *new_mapping;
+         const char *optional_comma;
+         size_t mapping_length;
+-        char *crc_end = "";
++        const char *crc_end = "";
+         char *crc_string = SDL_strstr(pchMapping, SDL_GAMEPAD_CRC_FIELD);
+         if (crc_string) {
+             crc_end = SDL_strchr(crc_string, ',');
+@@ -2258,7 +2258,7 @@ static GamepadMapping_t *SDL_PrivateAddMappingForGUID(SDL_GUID jGUID, const char
+ /*
+  * Helper function to determine pre-calculated offset to certain joystick mappings
+  */
+-static GamepadMapping_t *SDL_PrivateGetGamepadMappingForNameAndGUID(const char *name, SDL_GUID guid)
++static GamepadMapping_t *SDL_PrivateGetGamepadMappingForNameAndGUID(const char *, SDL_GUID guid)
+ {
+     GamepadMapping_t *mapping;
+ 
+@@ -2623,7 +2623,7 @@ static int SDL_PrivateAddGamepadMapping(const char *mappingString, SDL_GamepadMa
+             }
+ 
+             len = 0;
+-            while (*tmp && *tmp != ',' && *tmp != ':' && len < (sizeof(hint) - 1)) {
++            while (*tmp && *tmp != ',' && *tmp != ':' && len < (int)(sizeof(hint) - 1)) {
+                 hint[len++] = *tmp++;
+             }
+             hint[len] = '\0';
+@@ -3260,7 +3260,7 @@ bool SDL_IsGamepad(SDL_JoystickID instance_id)
+ bool SDL_ShouldIgnoreGamepad(Uint16 vendor_id, Uint16 product_id, Uint16 version, const char *name)
+ {
+     if (name) {
+-        for (int i = 0; i < SDL_arraysize(SDL_gamepad_blacklist_words); i++) {
++        for (int i = 0; i < (int)SDL_arraysize(SDL_gamepad_blacklist_words); i++) {
+             const struct SDL_GamepadBlacklistWords *blacklist_word = &SDL_gamepad_blacklist_words[i];
+ 
+             switch (blacklist_word->pos) {
+@@ -3940,7 +3940,7 @@ bool SDL_GetGamepadSensorData(SDL_Gamepad *gamepad, SDL_SensorType type, float *
+                 SDL_JoystickSensorInfo *sensor = &joystick->sensors[i];
+ 
+                 if (sensor->type == type) {
+-                    num_values = SDL_min(num_values, SDL_arraysize(sensor->data));
++                    num_values = SDL_clamp(num_values, 0, (int)SDL_arraysize(sensor->data));
+                     SDL_memcpy(data, sensor->data, num_values * sizeof(*data));
+                     SDL_UnlockJoysticks();
+                     return true;
+@@ -4515,7 +4515,7 @@ void SDL_GamepadHandleDelayedGuideButton(SDL_Joystick *joystick)
+     }
+ }
+ 
+-const char *SDL_GetGamepadAppleSFSymbolsNameForButton(SDL_Gamepad *gamepad, SDL_GamepadButton button)
++const char *SDL_GetGamepadAppleSFSymbolsNameForButton([[maybe_unused]] SDL_Gamepad *gamepad, [[maybe_unused]] SDL_GamepadButton button)
+ {
+     const char *result = NULL;
+ #ifdef SDL_JOYSTICK_MFI
+@@ -4532,7 +4532,7 @@ const char *SDL_GetGamepadAppleSFSymbolsNameForButton(SDL_Gamepad *gamepad, SDL_
+     return result;
+ }
+ 
+-const char *SDL_GetGamepadAppleSFSymbolsNameForAxis(SDL_Gamepad *gamepad, SDL_GamepadAxis axis)
++const char *SDL_GetGamepadAppleSFSymbolsNameForAxis([[maybe_unused]] SDL_Gamepad *gamepad, [[maybe_unused]] SDL_GamepadAxis axis)
+ {
+     const char *result = NULL;
+ #ifdef SDL_JOYSTICK_MFI
+diff --git a/thirdparty/sdl/joystick/SDL_joystick.c b/thirdparty/sdl/joystick/SDL_joystick.c
+index ebfcef5b4..02c3ec989 100644
+--- a/thirdparty/sdl/joystick/SDL_joystick.c
++++ b/thirdparty/sdl/joystick/SDL_joystick.c
+@@ -716,7 +716,7 @@ static bool SDL_GetDriverAndJoystickIndex(SDL_JoystickID instance_id, SDL_Joysti
+     SDL_AssertJoysticksLocked();
+ 
+     if (instance_id > 0) {
+-        for (i = 0; i < SDL_arraysize(SDL_joystick_drivers); ++i) {
++        for (i = 0; i < (int)SDL_arraysize(SDL_joystick_drivers); ++i) {
+             num_joysticks = SDL_joystick_drivers[i]->GetCount();
+             for (device_index = 0; device_index < num_joysticks; ++device_index) {
+                 SDL_JoystickID joystick_id = SDL_joystick_drivers[i]->GetDeviceInstanceID(device_index);
+@@ -819,7 +819,7 @@ static bool SDL_SetJoystickIDForPlayerIndex(int player_index, SDL_JoystickID ins
+     return true;
+ }
+ 
+-static void SDLCALL SDL_JoystickAllowBackgroundEventsChanged(void *userdata, const char *name, const char *oldValue, const char *hint)
++static void SDLCALL SDL_JoystickAllowBackgroundEventsChanged(void *, const char *, const char *, const char *hint)
+ {
+     if (SDL_GetStringBoolean(hint, false)) {
+         SDL_joystick_allows_background_events = true;
+@@ -866,7 +866,7 @@ bool SDL_InitJoysticks(void)
+ 
+     SDL_InitSteamVirtualGamepadInfo();
+ 
+-    for (i = 0; i < SDL_arraysize(SDL_joystick_drivers); ++i) {
++    for (i = 0; i < (int)SDL_arraysize(SDL_joystick_drivers); ++i) {
+         if (SDL_joystick_drivers[i]->Init()) {
+             result = true;
+         }
+@@ -904,7 +904,7 @@ bool SDL_JoystickHandledByAnotherDriver(struct SDL_JoystickDriver *driver, Uint1
+ 
+     SDL_LockJoysticks();
+     {
+-        for (i = 0; i < SDL_arraysize(SDL_joystick_drivers); ++i) {
++        for (i = 0; i < (int)SDL_arraysize(SDL_joystick_drivers); ++i) {
+             if (driver == SDL_joystick_drivers[i]) {
+                 // Higher priority drivers do not have this device
+                 break;
+@@ -927,7 +927,7 @@ bool SDL_HasJoystick(void)
+ 
+     SDL_LockJoysticks();
+     {
+-        for (i = 0; i < SDL_arraysize(SDL_joystick_drivers); ++i) {
++        for (i = 0; i < (int)SDL_arraysize(SDL_joystick_drivers); ++i) {
+             total_joysticks += SDL_joystick_drivers[i]->GetCount();
+         }
+     }
+@@ -947,7 +947,7 @@ SDL_JoystickID *SDL_GetJoysticks(int *count)
+ 
+     SDL_LockJoysticks();
+     {
+-        for (i = 0; i < SDL_arraysize(SDL_joystick_drivers); ++i) {
++        for (i = 0; i < (int)SDL_arraysize(SDL_joystick_drivers); ++i) {
+             total_joysticks += SDL_joystick_drivers[i]->GetCount();
+         }
+ 
+@@ -957,7 +957,7 @@ SDL_JoystickID *SDL_GetJoysticks(int *count)
+                 *count = total_joysticks;
+             }
+ 
+-            for (i = 0; i < SDL_arraysize(SDL_joystick_drivers); ++i) {
++            for (i = 0; i < (int)SDL_arraysize(SDL_joystick_drivers); ++i) {
+                 num_joysticks = SDL_joystick_drivers[i]->GetCount();
+                 for (device_index = 0; device_index < num_joysticks; ++device_index) {
+                     SDL_assert(joystick_index < total_joysticks);
+@@ -1476,7 +1476,7 @@ SDL_Joystick *SDL_OpenJoystick(SDL_JoystickID instance_id)
+     return joystick;
+ }
+ 
+-SDL_JoystickID SDL_AttachVirtualJoystick(const SDL_VirtualJoystickDesc *desc)
++SDL_JoystickID SDL_AttachVirtualJoystick([[maybe_unused]] const SDL_VirtualJoystickDesc *desc)
+ {
+ #ifdef SDL_JOYSTICK_VIRTUAL
+     SDL_JoystickID result;
+@@ -1491,7 +1491,7 @@ SDL_JoystickID SDL_AttachVirtualJoystick(const SDL_VirtualJoystickDesc *desc)
+ #endif
+ }
+ 
+-bool SDL_DetachVirtualJoystick(SDL_JoystickID instance_id)
++bool SDL_DetachVirtualJoystick([[maybe_unused]] SDL_JoystickID instance_id)
+ {
+ #ifdef SDL_JOYSTICK_VIRTUAL
+     bool result;
+@@ -1505,7 +1505,7 @@ bool SDL_DetachVirtualJoystick(SDL_JoystickID instance_id)
+ #endif
+ }
+ 
+-bool SDL_IsJoystickVirtual(SDL_JoystickID instance_id)
++bool SDL_IsJoystickVirtual([[maybe_unused]] SDL_JoystickID instance_id)
+ {
+ #ifdef SDL_JOYSTICK_VIRTUAL
+     SDL_JoystickDriver *driver;
+@@ -1526,7 +1526,7 @@ bool SDL_IsJoystickVirtual(SDL_JoystickID instance_id)
+ #endif
+ }
+ 
+-bool SDL_SetJoystickVirtualAxis(SDL_Joystick *joystick, int axis, Sint16 value)
++bool SDL_SetJoystickVirtualAxis(SDL_Joystick *joystick, [[maybe_unused]] int axis, [[maybe_unused]] Sint16 value)
+ {
+     bool result;
+ 
+@@ -1546,7 +1546,7 @@ bool SDL_SetJoystickVirtualAxis(SDL_Joystick *joystick, int axis, Sint16 value)
+     return result;
+ }
+ 
+-bool SDL_SetJoystickVirtualBall(SDL_Joystick *joystick, int ball, Sint16 xrel, Sint16 yrel)
++bool SDL_SetJoystickVirtualBall(SDL_Joystick *joystick, [[maybe_unused]] int ball, [[maybe_unused]] Sint16 xrel, [[maybe_unused]] Sint16 yrel)
+ {
+     bool result;
+ 
+@@ -1566,7 +1566,7 @@ bool SDL_SetJoystickVirtualBall(SDL_Joystick *joystick, int ball, Sint16 xrel, S
+     return result;
+ }
+ 
+-bool SDL_SetJoystickVirtualButton(SDL_Joystick *joystick, int button, bool down)
++bool SDL_SetJoystickVirtualButton(SDL_Joystick *joystick, [[maybe_unused]] int button, [[maybe_unused]] bool down)
+ {
+     bool result;
+ 
+@@ -1586,7 +1586,7 @@ bool SDL_SetJoystickVirtualButton(SDL_Joystick *joystick, int button, bool down)
+     return result;
+ }
+ 
+-bool SDL_SetJoystickVirtualHat(SDL_Joystick *joystick, int hat, Uint8 value)
++bool SDL_SetJoystickVirtualHat(SDL_Joystick *joystick, [[maybe_unused]] int hat, [[maybe_unused]] Uint8 value)
+ {
+     bool result;
+ 
+@@ -1606,7 +1606,7 @@ bool SDL_SetJoystickVirtualHat(SDL_Joystick *joystick, int hat, Uint8 value)
+     return result;
+ }
+ 
+-bool SDL_SetJoystickVirtualTouchpad(SDL_Joystick *joystick, int touchpad, int finger, bool down, float x, float y, float pressure)
++bool SDL_SetJoystickVirtualTouchpad(SDL_Joystick *joystick, [[maybe_unused]] int touchpad, [[maybe_unused]] int finger, [[maybe_unused]] bool down, [[maybe_unused]] float x, [[maybe_unused]] float y, [[maybe_unused]] float pressure)
+ {
+     bool result;
+ 
+@@ -1626,7 +1626,7 @@ bool SDL_SetJoystickVirtualTouchpad(SDL_Joystick *joystick, int touchpad, int fi
+     return result;
+ }
+ 
+-bool SDL_SendJoystickVirtualSensorData(SDL_Joystick *joystick, SDL_SensorType type, Uint64 sensor_timestamp, const float *data, int num_values)
++bool SDL_SendJoystickVirtualSensorData(SDL_Joystick *joystick, [[maybe_unused]] SDL_SensorType type, [[maybe_unused]] Uint64 sensor_timestamp, [[maybe_unused]] const float *data, [[maybe_unused]] int num_values)
+ {
+     bool result;
+ 
+@@ -2817,7 +2817,7 @@ void SDL_UpdateJoysticks(void)
+     /* this needs to happen AFTER walking the joystick list above, so that any
+        dangling hardware data from removed devices can be free'd
+      */
+-    for (i = 0; i < SDL_arraysize(SDL_joystick_drivers); ++i) {
++    for (i = 0; i < (int)SDL_arraysize(SDL_joystick_drivers); ++i) {
+         SDL_joystick_drivers[i]->Detect();
+     }
+ 
+@@ -3270,7 +3270,7 @@ bool SDL_IsJoystickNVIDIASHIELDController(Uint16 vendor_id, Uint16 product_id)
+              product_id == USB_PRODUCT_NVIDIA_SHIELD_CONTROLLER_V104));
+ }
+ 
+-bool SDL_IsJoystickSteamVirtualGamepad(Uint16 vendor_id, Uint16 product_id, Uint16 version)
++bool SDL_IsJoystickSteamVirtualGamepad(Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version)
+ {
+ #ifdef SDL_PLATFORM_MACOS
+     return (vendor_id == USB_VENDOR_MICROSOFT && product_id == USB_PRODUCT_XBOX360_WIRED_CONTROLLER && version == 0);
+@@ -3846,7 +3846,7 @@ void SDL_SendJoystickSensor(Uint64 timestamp, SDL_Joystick *joystick, SDL_Sensor
+ 
+         if (sensor->type == type) {
+             if (sensor->enabled) {
+-                num_values = SDL_min(num_values, SDL_arraysize(sensor->data));
++                num_values = SDL_clamp(num_values, 0, (int)SDL_arraysize(sensor->data));
+ 
+                 // Update internal sensor state
+                 SDL_memcpy(sensor->data, data, num_values * sizeof(*data));
+@@ -3859,8 +3859,8 @@ void SDL_SendJoystickSensor(Uint64 timestamp, SDL_Joystick *joystick, SDL_Sensor
+                     event.common.timestamp = timestamp;
+                     event.gsensor.which = joystick->instance_id;
+                     event.gsensor.sensor = type;
+-                    num_values = SDL_min(num_values,
+-                                         SDL_arraysize(event.gsensor.data));
++                    num_values = SDL_clamp(num_values, 0,
++                                         (int)SDL_arraysize(event.gsensor.data));
+                     SDL_memset(event.gsensor.data, 0,
+                                sizeof(event.gsensor.data));
+                     SDL_memcpy(event.gsensor.data, data,
+@@ -3941,7 +3941,7 @@ void SDL_LoadVIDPIDListFromHints(SDL_vidpid_list *list, const char *included_lis
+     SDL_LoadVIDPIDListFromHint(excluded_list, &list->num_excluded_entries, &list->max_excluded_entries, &list->excluded_entries);
+ }
+ 
+-static void SDLCALL SDL_VIDPIDIncludedHintChanged(void *userdata, const char *name, const char *oldValue, const char *hint)
++static void SDLCALL SDL_VIDPIDIncludedHintChanged(void *userdata, const char *, const char *, const char *hint)
+ {
+     SDL_vidpid_list *list = (SDL_vidpid_list *)userdata;
+     const char *included_list = hint;
+@@ -3957,7 +3957,7 @@ static void SDLCALL SDL_VIDPIDIncludedHintChanged(void *userdata, const char *na
+     SDL_LoadVIDPIDListFromHints(list, included_list, excluded_list);
+ }
+ 
+-static void SDLCALL SDL_VIDPIDExcludedHintChanged(void *userdata, const char *name, const char *oldValue, const char *hint)
++static void SDLCALL SDL_VIDPIDExcludedHintChanged(void *userdata, const char *, const char *, const char *hint)
+ {
+     SDL_vidpid_list *list = (SDL_vidpid_list *)userdata;
+     const char *included_list = NULL;
+diff --git a/thirdparty/sdl/joystick/controller_type.c b/thirdparty/sdl/joystick/controller_type.c
+index f179d2731..bfea1dd70 100644
+--- a/thirdparty/sdl/joystick/controller_type.c
++++ b/thirdparty/sdl/joystick/controller_type.c
+@@ -109,7 +109,7 @@ EControllerType GuessControllerType( int nVID, int nPID )
+ 		return k_eControllerType_UnknownNonSteamController;
+ 	}
+ 
+-	for ( iIndex = 0; iIndex < sizeof( arrControllers ) / sizeof( arrControllers[0] ); ++iIndex )
++	for ( iIndex = 0; iIndex < (int)( sizeof( arrControllers ) / sizeof( arrControllers[0] ) ); ++iIndex )
+ 	{
+ 		if ( unDeviceID == arrControllers[ iIndex ].m_unDeviceID )
+ 		{
+@@ -125,7 +125,7 @@ const char *GuessControllerName( int nVID, int nPID )
+ {
+ 	unsigned int unDeviceID = MAKE_CONTROLLER_ID( nVID, nPID );
+ 	int iIndex;
+-	for ( iIndex = 0; iIndex < sizeof( arrControllers ) / sizeof( arrControllers[0] ); ++iIndex )
++	for ( iIndex = 0; iIndex < (int)( sizeof( arrControllers ) / sizeof( arrControllers[0] ) ); ++iIndex )
+ 	{
+ 		if ( unDeviceID == arrControllers[ iIndex ].m_unDeviceID )
+ 		{
+diff --git a/thirdparty/sdl/joystick/linux/SDL_sysjoystick.c b/thirdparty/sdl/joystick/linux/SDL_sysjoystick.c
+index ede0d5efd..26569f8d5 100644
+--- a/thirdparty/sdl/joystick/linux/SDL_sysjoystick.c
++++ b/thirdparty/sdl/joystick/linux/SDL_sysjoystick.c
+@@ -988,7 +988,7 @@ static void LINUX_JoystickDetect(void)
+     HandlePendingRemovals();
+ }
+ 
+-static bool LINUX_JoystickIsDevicePresent(Uint16 vendor_id, Uint16 product_id, Uint16 version, const char *name)
++static bool LINUX_JoystickIsDevicePresent(Uint16, Uint16, Uint16, const char *)
+ {
+     // We don't override any other drivers
+     return false;
+@@ -1139,12 +1139,12 @@ static int LINUX_JoystickGetDeviceSteamVirtualGamepadSlot(int device_index)
+     return GetJoystickByDevIndex(device_index)->steam_virtual_gamepad_slot;
+ }
+ 
+-static int LINUX_JoystickGetDevicePlayerIndex(int device_index)
++static int LINUX_JoystickGetDevicePlayerIndex(int)
+ {
+     return -1;
+ }
+ 
+-static void LINUX_JoystickSetDevicePlayerIndex(int device_index, int player_index)
++static void LINUX_JoystickSetDevicePlayerIndex(int, int)
+ {
+ }
+ 
+@@ -1682,17 +1682,17 @@ static bool LINUX_JoystickRumble(SDL_Joystick *joystick, Uint16 low_frequency_ru
+     return true;
+ }
+ 
+-static bool LINUX_JoystickRumbleTriggers(SDL_Joystick *joystick, Uint16 left_rumble, Uint16 right_rumble)
++static bool LINUX_JoystickRumbleTriggers(SDL_Joystick *, Uint16, Uint16)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool LINUX_JoystickSetLED(SDL_Joystick *joystick, Uint8 red, Uint8 green, Uint8 blue)
++static bool LINUX_JoystickSetLED(SDL_Joystick *, Uint8, Uint8, Uint8)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool LINUX_JoystickSendEffect(SDL_Joystick *joystick, const void *data, int size)
++static bool LINUX_JoystickSendEffect(SDL_Joystick *, const void *, int)
+ {
+     return SDL_Unsupported();
+ }

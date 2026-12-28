@@ -1,0 +1,27 @@
+name: EGP CPP
+on: [push, pull_request, merge_group]
+concurrency:
+  group: ci-${{ github.actor }}-${{ github.head_ref || github.run_number }}-${{ github.ref }}-runner
+  cancel-in-progress: true
+jobs:
+  static-checks:
+    if: '!vars.DISABLE_GODOT_CI'
+    uses: ./.github/workflows/static_checks.yml
+  qualification-required:
+    needs: static-checks
+    if: ${{ vars.EGP_CPP_WORKSPACE == '' || vars.EGP_CPP_API == '' || vars.EGP_CPP_API_SHA256 == '' || vars.EGP_XMAKE == '' || vars.EGP_CPP_RUNNER == '' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          echo '::error::CPP compilation requires a qualified integration runner, workspace, matching EGP API/hash and xmake. No legacy or moving-upstream fallback is permitted.'
+          exit 1
+  ci-xmake:
+    needs: static-checks
+    if: ${{ vars.EGP_CPP_WORKSPACE != '' && vars.EGP_CPP_API != '' && vars.EGP_CPP_API_SHA256 != '' && vars.EGP_XMAKE != '' && vars.EGP_CPP_RUNNER != '' }}
+    uses: ./.github/workflows/ci-xmake.yml
+    with:
+      workspace: ${{ vars.EGP_CPP_WORKSPACE }}
+      api: ${{ vars.EGP_CPP_API }}
+      api-sha256: ${{ vars.EGP_CPP_API_SHA256 }}
+      xmake: ${{ vars.EGP_XMAKE }}
+      runner: ${{ vars.EGP_CPP_RUNNER }}

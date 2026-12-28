@@ -1,0 +1,12 @@
+config_version=5
+
+[application]
+config/name="Friflo ECS GDE smoke"
+run/main_scene="res://managed_smoke.tscn"
+
+[dotnet]
+project/assembly_name="FrifloEcsManagedSmoke"
+
+[physics]
+2d/physics_engine="Dummy"
+3d/physics_engine="Dummy"

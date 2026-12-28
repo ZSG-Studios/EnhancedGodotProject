@@ -1,22 +1,37 @@
 [
   {
-    "path": "egp-engine",
+    "path": "egp-gde/gde-fastnoise2/FastNoise2",
     "scope": "base",
     "submodule": true
   },
   {
-    "path": "egp-gde",
+    "path": "egp-gde/gde-friflo-ecs/Friflo.Engine.ECS",
     "scope": "base",
     "submodule": true
   },
   {
-    "path": "egp-docs",
-    "scope": "reference",
+    "path": "egp-gde/gde-glaze/glaze",
+    "scope": "base",
     "submodule": true
   },
   {
-    "path": "egp-website",
-    "scope": "reference",
+    "path": "egp-gde/gde-limboai/limboai",
+    "scope": "base",
+    "submodule": true
+  },
+  {
+    "path": "egp-gde/gde-litenet/LiteEntitySystem",
+    "scope": "base",
+    "submodule": true
+  },
+  {
+    "path": "egp-gde/gde-litenet/LiteNetLib",
+    "scope": "base",
+    "submodule": true
+  },
+  {
+    "path": "egp-gde/gde-opus/opus",
+    "scope": "base",
     "submodule": true
   }
 ]

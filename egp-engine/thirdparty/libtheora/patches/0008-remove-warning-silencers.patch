@@ -1,0 +1,2021 @@
+diff --git a/thirdparty/libtheora/analyze.c b/thirdparty/libtheora/analyze.c
+index 8435d0000..ca6b79f84 100644
+--- a/thirdparty/libtheora/analyze.c
++++ b/thirdparty/libtheora/analyze.c
+@@ -91,7 +91,7 @@ static int oc_mode_scheme_chooser_scheme_mb_cost(
+  const oc_mode_scheme_chooser *_chooser,int _scheme,int _mb_mode){
+   int codebook;
+   int ri;
+-  codebook=_scheme+1>>3;
++  codebook=(_scheme+1)>>3;
+   /*For any scheme except 0, we can just use the bit cost of the mode's rank
+      in that scheme.*/
+   ri=_chooser->mode_ranks[_scheme][_mb_mode];
+@@ -182,7 +182,7 @@ static void oc_mode_scheme_chooser_update(oc_mode_scheme_chooser *_chooser,
+   /*Now add the bit cost for the mode to each scheme.*/
+   for(si=0;si<8;si++){
+     _chooser->scheme_bits[si]+=
+-     OC_MODE_BITS[si+1>>3][_chooser->mode_ranks[si][_mb_mode]];
++     OC_MODE_BITS[(si+1)>>3][_chooser->mode_ranks[si][_mb_mode]];
+   }
+   /*Finally, re-order the list of schemes.*/
+   for(si=1;si<8;si++){
+@@ -470,7 +470,7 @@ static void oc_qii_state_advance(oc_qii_state *_qd,
+   int       qi12;
+   int       qi12_count;
+   bits=_qs->bits;
+-  qi01=_qii+1>>1;
++  qi01=(_qii+1)>>1;
+   qi01_count=_qs->qi01_count;
+   if(qi01==_qs->qi01){
+     if(qi01_count>=4129){
+@@ -530,7 +530,7 @@ static void oc_enc_pipeline_init(oc_enc_ctx *_enc,oc_enc_pipeline_state *_pipe){
+   vdec=!(_enc->state.info.pixel_fmt&2);
+   _pipe->skip_ssd[0]=_enc->mcu_skip_ssd;
+   _pipe->skip_ssd[1]=_pipe->skip_ssd[0]+mcu_nfrags;
+-  _pipe->skip_ssd[2]=_pipe->skip_ssd[1]+(mcu_nfrags>>hdec+vdec);
++  _pipe->skip_ssd[2]=_pipe->skip_ssd[1]+(mcu_nfrags>>(hdec+vdec));
+   /*Set up per-plane pointers to the coded and uncoded fragments lists.
+     Unlike the decoder, each planes' coded and uncoded fragment list is kept
+      separate during the analysis stage; we only make the coded list for all
+@@ -595,12 +595,12 @@ static int oc_enc_pipeline_set_stripe(oc_enc_ctx *_enc,
+   for(pli=0;pli<3;pli++){
+     fplane=_enc->state.fplanes+pli;
+     _pipe->sbi0[pli]=fplane->sboffset+(_sby>>vdec)*fplane->nhsbs;
+-    _pipe->fragy0[pli]=_sby<<2-vdec;
++    _pipe->fragy0[pli]=_sby<<(2-vdec);
+     _pipe->froffset[pli]=fplane->froffset
+      +_pipe->fragy0[pli]*(ptrdiff_t)fplane->nhfrags;
+     if(notdone){
+       _pipe->sbi_end[pli]=fplane->sboffset+(sby_end>>vdec)*fplane->nhsbs;
+-      _pipe->fragy_end[pli]=sby_end<<2-vdec;
++      _pipe->fragy_end[pli]=sby_end<<(2-vdec);
+     }
+     else{
+       _pipe->sbi_end[pli]=fplane->sboffset+fplane->nsbs;
+@@ -650,8 +650,8 @@ static void oc_enc_pipeline_finish_mcu_plane(oc_enc_ctx *_enc,
+     But there's no reason to delay a full fragment between the two.*/
+   oc_state_borders_fill_rows(&_enc->state,
+    _enc->state.ref_frame_idx[OC_FRAME_SELF],_pli,
+-   (_pipe->fragy0[_pli]-_sdelay<<3)-(_sdelay<<1),
+-   (_pipe->fragy_end[_pli]-_edelay<<3)-(_edelay<<1));
++   ((_pipe->fragy0[_pli]-_sdelay)<<3)-(_sdelay<<1),
++   ((_pipe->fragy_end[_pli]-_edelay)<<3)-(_edelay<<1));
+ }
+ 
+ 
+@@ -800,7 +800,7 @@ static int oc_enc_block_transform_quantize(oc_enc_ctx *_enc,
+     int         qi12;
+     /*We round this dequant product (and not any of the others) because there's
+        no iDCT rounding.*/
+-    p=(ogg_int16_t)(dc*(ogg_int32_t)dequant_dc+15>>5);
++    p=(ogg_int16_t)((dc*(ogg_int32_t)dequant_dc+15)>>5);
+     /*LOOP VECTORIZES.*/
+     for(ci=0;ci<64;ci++)data[ci]=p;
+     /*We didn't code any AC coefficients, so don't change the quantizer.*/
+@@ -1068,8 +1068,8 @@ static void oc_enc_sb_transform_quantize_inter_chroma(oc_enc_ctx *_enc,
+    overflow for large lambda values.*/
+ #define OC_MODE_RD_COST(_ssd,_rate,_lambda) \
+  ((_ssd)>>OC_BIT_SCALE)+((_rate)>>OC_BIT_SCALE)*(_lambda) \
+- +(((_ssd)&(1<<OC_BIT_SCALE)-1)+((_rate)&(1<<OC_BIT_SCALE)-1)*(_lambda) \
+- +((1<<OC_BIT_SCALE)>>1)>>OC_BIT_SCALE)
++ +((((_ssd)&((1<<OC_BIT_SCALE)-1))+((_rate)&((1<<OC_BIT_SCALE)-1))*(_lambda) \
++ +((1<<OC_BIT_SCALE)>>1))>>OC_BIT_SCALE)
+ 
+ static void oc_enc_mode_rd_init(oc_enc_ctx *_enc){
+ #if !defined(OC_COLLECT_METRICS)
+@@ -1136,7 +1136,7 @@ static unsigned oc_dct_cost2(oc_enc_ctx *_enc,unsigned *_ssd,
+   int      dz;
+   /*SATD metrics for chroma planes vary much less than luma, so we scale them
+      by 4 to distribute them into the mode decision bins more evenly.*/
+-  _satd<<=_pli+1&2;
++  _satd<<=(_pli+1)&2;
+   shift=_enc->sp_level<OC_SP_LEVEL_NOSATD?OC_SATD_SHIFT:OC_SAD_SHIFT;
+   bin=OC_MINI(_satd>>shift,OC_COMP_BINS-2);
+   dx=_satd-(bin<<shift);
+@@ -1145,7 +1145,7 @@ static unsigned oc_dct_cost2(oc_enc_ctx *_enc,unsigned *_ssd,
+   dy=_enc->mode_rd[_qii][_pli][_qti][bin+1].rate-y0;
+   dz=_enc->mode_rd[_qii][_pli][_qti][bin+1].rmse-z0;
+   rmse=OC_MAXI(z0+(dz*dx>>shift),0);
+-  *_ssd=rmse*rmse>>2*OC_RMSE_SCALE-OC_BIT_SCALE;
++  *_ssd=rmse*rmse>>(2*OC_RMSE_SCALE-OC_BIT_SCALE);
+   return OC_MAXI(y0+(dy*dx>>shift),0);
+ }
+ 
+@@ -1217,13 +1217,13 @@ static unsigned oc_mb_activity(oc_enc_ctx *_enc,unsigned _mbi,
+       s=src+frag_offs-1;
+       for(i=0;i<8;i++){
+         for(j=0;j<8;j++){
+-          e1+=abs((s[j+2]-s[j]<<1)+(s-ystride)[j+2]-(s-ystride)[j]
++          e1+=abs(((s[j+2]-s[j])<<1)+(s-ystride)[j+2]-(s-ystride)[j]
+            +(s+ystride)[j+2]-(s+ystride)[j]);
+-          e2+=abs(((s+ystride)[j+1]-(s-ystride)[j+1]<<1)
++          e2+=abs((((s+ystride)[j+1]-(s-ystride)[j+1])<<1)
+            +(s+ystride)[j]-(s-ystride)[j]+(s+ystride)[j+2]-(s-ystride)[j+2]);
+-          e3+=abs(((s+ystride)[j+2]-(s-ystride)[j]<<1)
++          e3+=abs((((s+ystride)[j+2]-(s-ystride)[j])<<1)
+            +(s+ystride)[j+1]-s[j]+s[j+2]-(s-ystride)[j+1]);
+-          e4+=abs(((s+ystride)[j]-(s-ystride)[j+2]<<1)
++          e4+=abs((((s+ystride)[j]-(s-ystride)[j+2])<<1)
+            +(s+ystride)[j+1]-s[j+2]+s[j]-(s-ystride)[j+1]);
+         }
+         s+=ystride;
+@@ -1748,7 +1748,7 @@ void oc_enc_analyze_intra(oc_enc_ctx *_enc,int _recode){
+           frags[fragi].mb_mode=OC_MODE_INTRA;
+         }
+         /*Save masking scale factors for chroma blocks.*/
+-        for(mapii=4;mapii<(nmap_idxs-4>>1)+4;mapii++){
++        for(mapii=4;mapii<((nmap_idxs-4)>>1)+4;mapii++){
+           mapi=map_idxs[mapii];
+           bi=mapi&3;
+           fragi=mb_maps[mbi][1][bi];
+@@ -1807,7 +1807,7 @@ static const unsigned OC_NOSKIP[12]={
+   TODO: Currently this is just 0.5*log2(3) (estimating about 50% compression);
+    measurements suggest this is in the right ballpark, but it varies somewhat
+    with lambda.*/
+-#define OC_CHROMA_QII_RATE ((0xCAE00D1DU>>31-OC_BIT_SCALE)+1>>1)
++#define OC_CHROMA_QII_RATE (((0xCAE00D1DU>>(31-OC_BIT_SCALE))+1)>>1)
+ 
+ static void oc_analyze_mb_mode_luma(oc_enc_ctx *_enc,
+  oc_mode_choice *_modec,const oc_fr_state *_fr,const oc_qii_state *_qs,
+@@ -1864,7 +1864,7 @@ static void oc_analyze_mb_mode_luma(oc_enc_ctx *_enc,
+     for(qii=1;qii<nqis;qii++){
+       oc_qii_state_advance(qt+qii,&qs,qii);
+       cur_rate=oc_dct_cost2(_enc,&cur_ssd,qii,0,_qti,satd)
+-       +(cur_overhead+(int)(qt[qii].bits-qs.bits)<<OC_BIT_SCALE);
++       +((cur_overhead+(int)(qt[qii].bits-qs.bits))<<OC_BIT_SCALE);
+       cur_ssd=OC_RD_SCALE(cur_ssd,_rd_scale[bi]);
+       cur_cost=OC_MODE_RD_COST(ssd+cur_ssd,rate+cur_rate,lambda);
+       if(cur_cost<best_cost){
+@@ -1874,7 +1874,7 @@ static void oc_analyze_mb_mode_luma(oc_enc_ctx *_enc,
+         best_qii=qii;
+       }
+     }
+-    if(_skip_ssd[bi]<(UINT_MAX>>OC_BIT_SCALE+2)&&nskipped<3){
++    if(_skip_ssd[bi]<(UINT_MAX>>(OC_BIT_SCALE+2))&&nskipped<3){
+       *(ft+1)=*&fr;
+       oc_fr_skip_block(ft+1);
+       cur_overhead=(int)(ft[1].bits-fr.bits)<<OC_BIT_SCALE;
+@@ -1933,7 +1933,7 @@ static void oc_analyze_mb_mode_chroma(oc_enc_ctx *_enc,
+   /*Because (except in 4:4:4 mode) we aren't considering chroma blocks in coded
+      order, we assume a constant overhead for coded block and qii flags.*/
+   nblocks=OC_MB_MAP_NIDXS[_enc->state.info.pixel_fmt];
+-  nblocks=(nblocks-4>>1)+4;
++  nblocks=((nblocks-4)>>1)+4;
+   bi=4;
+   for(pli=1;pli<3;pli++){
+     for(;bi<nblocks;bi++){
+@@ -1956,7 +1956,7 @@ static void oc_analyze_mb_mode_chroma(oc_enc_ctx *_enc,
+           best_qii=qii;
+         }
+       }
+-      if(_skip_ssd[bi]<(UINT_MAX>>OC_BIT_SCALE+2)){
++      if(_skip_ssd[bi]<(UINT_MAX>>(OC_BIT_SCALE+2))){
+         cur_ssd=_skip_ssd[bi]<<OC_BIT_SCALE;
+         cur_cost=OC_MODE_RD_COST(ssd+cur_ssd,rate,lambda);
+         if(cur_cost<=best_cost){
+@@ -1969,7 +1969,7 @@ static void oc_analyze_mb_mode_chroma(oc_enc_ctx *_enc,
+       ssd+=best_ssd;
+       _modec->qii[bi]=(unsigned char)(best_qii);
+     }
+-    nblocks=(nblocks-4<<1)+4;
++    nblocks=((nblocks-4)<<1)+4;
+   }
+   _modec->ssd=ssd;
+   _modec->rate=rate;
+@@ -2025,7 +2025,7 @@ static void oc_skip_cost(oc_enc_ctx *_enc,oc_enc_pipeline_state *_pipe,
+   mb_map=(const oc_mb_map_plane *)_enc->state.mb_maps[_mbi];
+   map_nidxs=OC_MB_MAP_NIDXS[_enc->state.info.pixel_fmt];
+   map_idxs=OC_MB_MAP_IDXS[_enc->state.info.pixel_fmt];
+-  map_nidxs=(map_nidxs-4>>1)+4;
++  map_nidxs=((map_nidxs-4)>>1)+4;
+   mapii=4;
+   mvs=_enc->mb_info[_mbi].unref_mv;
+   for(pli=1;pli<3;pli++){
+@@ -2052,7 +2052,7 @@ static void oc_skip_cost(oc_enc_ctx *_enc,oc_enc_pipeline_state *_pipe,
+       if(mvs[OC_FRAME_PREV]!=0)uncoded_ssd*=2;
+       _pipe->skip_ssd[pli][fragi-_pipe->froffset[pli]]=_ssd[mapii]=uncoded_ssd;
+     }
+-    map_nidxs=(map_nidxs-4<<1)+4;
++    map_nidxs=((map_nidxs-4)<<1)+4;
+   }
+ }
+ 
+@@ -2665,7 +2665,7 @@ int oc_enc_analyze_inter(oc_enc_ctx *_enc,int _allow_keyframe,int _recode){
+           }
+         }
+         /*Save masking scale factors for chroma blocks.*/
+-        for(mapii=4;mapii<(nmap_idxs-4>>1)+4;mapii++){
++        for(mapii=4;mapii<((nmap_idxs-4)>>1)+4;mapii++){
+           mapi=map_idxs[mapii];
+           bi=mapi&3;
+           fragi=mb_maps[mbi][1][bi];
+diff --git a/thirdparty/libtheora/bitpack.c b/thirdparty/libtheora/bitpack.c
+index c0264e1b0..2dbb1c5c7 100644
+--- a/thirdparty/libtheora/bitpack.c
++++ b/thirdparty/libtheora/bitpack.c
+@@ -61,7 +61,7 @@ int oc_pack_look1(oc_pack_buf *_b){
+   window=_b->window;
+   available=_b->bits;
+   if(available<1)_b->window=window=oc_pack_refill(_b,1);
+-  return window>>OC_PB_WINDOW_SIZE-1;
++  return window>>(OC_PB_WINDOW_SIZE-1);
+ }
+ 
+ void oc_pack_adv1(oc_pack_buf *_b){
+@@ -84,7 +84,7 @@ long oc_pack_read_c(oc_pack_buf *_b,int _bits){
+   /*The result has _bits bits.
+     A 32-bit read into a 32-bit long keeps all 32 bits, and its callers
+      convert it back to ogg_uint32_t.*/
+-  result=(long)(window>>OC_PB_WINDOW_SIZE-_bits);
++  result=(long)(window>>(OC_PB_WINDOW_SIZE-_bits));
+   available-=_bits;
+   window<<=1;
+   window<<=_bits-1;
+@@ -103,7 +103,7 @@ int oc_pack_read1_c(oc_pack_buf *_b){
+     window=oc_pack_refill(_b,1);
+     available=_b->bits;
+   }
+-  result=window>>OC_PB_WINDOW_SIZE-1;
++  result=window>>(OC_PB_WINDOW_SIZE-1);
+   available--;
+   window<<=1;
+   _b->window=window;
+diff --git a/thirdparty/libtheora/collect.c b/thirdparty/libtheora/collect.c
+index fb5d85d72..b79830c04 100644
+--- a/thirdparty/libtheora/collect.c
++++ b/thirdparty/libtheora/collect.c
+@@ -467,7 +467,7 @@ void oc_mode_metrics_update(oc_mode_metrics (*_metrics)[3][2][OC_COMP_BINS],
+             if(qi>0&&si>0){
+               q0[n]=OC_MODE_LOGQ[qi-1][pli][qti];
+               q1[n]=OC_MODE_LOGQ[qi][pli][qti];
+-              s0[n]=si-1<<_shift;
++              s0[n]=(si-1)<<_shift;
+               s1[n]=si<<_shift;
+               ra[n]=ldexp(_table[qi-1][pli][qti][si-1].rate,-OC_BIT_SCALE);
+               da[n]=ldexp(_table[qi-1][pli][qti][si-1].rmse,-OC_RMSE_SCALE);
+@@ -481,7 +481,7 @@ void oc_mode_metrics_update(oc_mode_metrics (*_metrics)[3][2][OC_COMP_BINS],
+               ds=si+1<OC_COMP_BINS?1:-1;
+               q0[n]=OC_MODE_LOGQ[qi-1][pli][qti];
+               q1[n]=OC_MODE_LOGQ[qi][pli][qti];
+-              s0[n]=si+ds<<_shift;
++              s0[n]=(si+ds)<<_shift;
+               s1[n]=si<<_shift;
+               ra[n]=ldexp(_table[qi-1][pli][qti][si+ds].rate,-OC_BIT_SCALE);
+               da[n]=
+@@ -495,7 +495,7 @@ void oc_mode_metrics_update(oc_mode_metrics (*_metrics)[3][2][OC_COMP_BINS],
+             if(qi+1<OC_LOGQ_BINS&&si>0){
+               q0[n]=OC_MODE_LOGQ[qi+1][pli][qti];
+               q1[n]=OC_MODE_LOGQ[qi][pli][qti];
+-              s0[n]=si-1<<_shift;
++              s0[n]=(si-1)<<_shift;
+               s1[n]=si<<_shift;
+               ra[n]=ldexp(_table[qi+1][pli][qti][si-1].rate,-OC_BIT_SCALE);
+               da[n]=ldexp(_table[qi+1][pli][qti][si-1].rmse,-OC_RMSE_SCALE);
+@@ -509,7 +509,7 @@ void oc_mode_metrics_update(oc_mode_metrics (*_metrics)[3][2][OC_COMP_BINS],
+               ds=si+1<OC_COMP_BINS?1:-1;
+               q0[n]=OC_MODE_LOGQ[qi+1][pli][qti];
+               q1[n]=OC_MODE_LOGQ[qi][pli][qti];
+-              s0[n]=si+ds<<_shift;
++              s0[n]=(si+ds)<<_shift;
+               s1[n]=si<<_shift;
+               ra[n]=ldexp(_table[qi+1][pli][qti][si+ds].rate,-OC_BIT_SCALE);
+               da[n]=
+@@ -614,7 +614,7 @@ void oc_mode_metrics_print_rd(FILE *_fout,const char *_table_name,
+         int qi;
+         static const char *pl_names[3]={"Y'","Cb","Cr"};
+         static const char *qti_names[2]={"INTRA","INTER"};
+-        qi=(63*qii+(OC_LOGQ_BINS-1>>1))/(OC_LOGQ_BINS-1);
++        qi=(63*qii+((OC_LOGQ_BINS-1)>>1))/(OC_LOGQ_BINS-1);
+         fprintf(_fout,"      /*%s  qi=%i  %s*/\n",
+          pl_names[pli],qi,qti_names[qti]);
+         fprintf(_fout,"      {\n");
+@@ -701,7 +701,7 @@ void oc_enc_mode_metrics_load(oc_enc_ctx *_enc){
+       int pli;
+       int qti;
+       for(qii=0;qii<OC_LOGQ_BINS;qii++){
+-        qi=(63*qii+(OC_LOGQ_BINS-1>>1))/(OC_LOGQ_BINS-1);
++        qi=(63*qii+((OC_LOGQ_BINS-1)>>1))/(OC_LOGQ_BINS-1);
+         for(pli=0;pli<3;pli++)for(qti=0;qti<2;qti++){
+           OC_MODE_LOGQ[qii][pli][qti]=_enc->log_plq[qi][pli][qti];
+         }
+@@ -918,7 +918,7 @@ void oc_enc_mode_metrics_collect(oc_enc_ctx *_enc){
+           eob_run[zzi]--;
+           break;
+         }
+-        huffi=_enc->huff_idxs[qti][zzi>0][pli+1>>1]
++        huffi=_enc->huff_idxs[qti][zzi>0][(pli+1)>>1]
+          +OC_ZZI_HUFF_OFFSET[zzi];
+         if(eob_token[zzi]<OC_NDCT_EOB_TOKEN_MAX){
+           /*This token caused an EOB run to be flushed.
+@@ -945,8 +945,8 @@ void oc_enc_mode_metrics_collect(oc_enc_ctx *_enc){
+       mb_mode=frags[fragi].mb_mode;
+       qii=frags[fragi].qii;
+       qi=_enc->state.qis[qii];
+-      sad=frag_sad[fragi]<<(pli+1&2);
+-      satd=frag_satd[fragi]<<(pli+1&2);
++      sad=frag_sad[fragi]<<((pli+1)&2);
++      satd=frag_satd[fragi]<<((pli+1)&2);
+       sqrt_ssd=sqrt(frag_ssd[fragi]);
+       qtj=mb_mode!=OC_MODE_INTRA;
+       /*Accumulate statistics.
+diff --git a/thirdparty/libtheora/decode.c b/thirdparty/libtheora/decode.c
+index f7047d765..6627ec983 100644
+--- a/thirdparty/libtheora/decode.c
++++ b/thirdparty/libtheora/decode.c
+@@ -162,7 +162,7 @@ static const unsigned char OC_INTERNAL_DCT_TOKEN_EXTRA_BITS[15]={
+   This assumes OC_DCT_CW_RLEN_SHIFT is zero, but could easily be reworked if
+    you want to make one of the other shifts zero.*/
+ #define OC_DCT_TOKEN_EB_POS(_token) \
+- ((OC_DCT_CW_EOB_SHIFT-OC_DCT_CW_MAG_SHIFT&-((_token)<2)) \
++ (((OC_DCT_CW_EOB_SHIFT-OC_DCT_CW_MAG_SHIFT)&-((_token)<2)) \
+  +(OC_DCT_CW_MAG_SHIFT&-((_token)<12)))
+ 
+ /*The code words for each internal token.
+@@ -311,16 +311,16 @@ static int oc_sb_run_unpack(oc_pack_buf *_opb){
+      -(1<<8|1),-(1<<8|1),-(1<<8|1),-(1<<8|1),
+      -(1<<8|1),-(1<<8|1),-(1<<8|1),-(1<<8|1),
+      -(3<<8|2),-(3<<8|2),-(3<<8|3),-(3<<8|3),
+-     -(4<<8|4),-(4<<8|5),-(4<<8|2<<4|6-6),17,
++     -(4<<8|4),-(4<<8|5),-(4<<8|2<<4|(6-6)),17,
+       2,
+-       -(2<<8|2<<4|10-6),-(2<<8|2<<4|14-6),-(2<<8|4<<4|18-6),-(2<<8|12<<4|34-6)
++       -(2<<8|2<<4|(10-6)),-(2<<8|2<<4|(14-6)),-(2<<8|4<<4|(18-6)),-(2<<8|12<<4|(34-6))
+   };
+   int ret;
+   ret=oc_huff_token_decode(_opb,OC_SB_RUN_TREE);
+   if(ret>=0x10){
+     int offs;
+     offs=ret&0x1F;
+-    ret=6+offs+(int)oc_pack_read(_opb,ret-offs>>4);
++    ret=6+offs+(int)oc_pack_read(_opb,(ret-offs)>>4);
+   }
+   return ret;
+ }
+@@ -400,10 +400,10 @@ static int oc_dec_init(oc_dec_ctx *_dec,const th_info *_info,
+     int qsum;
+     qsum=0;
+     for(qti=0;qti<2;qti++)for(pli=0;pli<3;pli++){
+-      qsum+=_dec->state.dequant_tables[qi][pli][qti][12]+
++      qsum+=(_dec->state.dequant_tables[qi][pli][qti][12]+
+        _dec->state.dequant_tables[qi][pli][qti][17]+
+        _dec->state.dequant_tables[qi][pli][qti][18]+
+-       _dec->state.dequant_tables[qi][pli][qti][24]<<(pli==0);
++       _dec->state.dequant_tables[qi][pli][qti][24])<<(pli==0);
+     }
+     _dec->pp_sharp_mod[qi]=-(qsum>>11);
+   }
+@@ -742,54 +742,54 @@ static void oc_dec_mb_modes_unpack(oc_dec_ctx *_dec){
+ 
+ static const ogg_int16_t OC_VLC_MV_COMP_TREE[101]={
+   5,
+-   -(3<<8|32+0),-(3<<8|32+0),-(3<<8|32+0),-(3<<8|32+0),
+-   -(3<<8|32+1),-(3<<8|32+1),-(3<<8|32+1),-(3<<8|32+1),
+-   -(3<<8|32-1),-(3<<8|32-1),-(3<<8|32-1),-(3<<8|32-1),
+-   -(4<<8|32+2),-(4<<8|32+2),-(4<<8|32-2),-(4<<8|32-2),
+-   -(4<<8|32+3),-(4<<8|32+3),-(4<<8|32-3),-(4<<8|32-3),
++   -(3<<8|(32+0)),-(3<<8|(32+0)),-(3<<8|(32+0)),-(3<<8|(32+0)),
++   -(3<<8|(32+1)),-(3<<8|(32+1)),-(3<<8|(32+1)),-(3<<8|(32+1)),
++   -(3<<8|(32-1)),-(3<<8|(32-1)),-(3<<8|(32-1)),-(3<<8|(32-1)),
++   -(4<<8|(32+2)),-(4<<8|(32+2)),-(4<<8|(32-2)),-(4<<8|(32-2)),
++   -(4<<8|(32+3)),-(4<<8|(32+3)),-(4<<8|(32-3)),-(4<<8|(32-3)),
+    33,          36,          39,          42,
+    45,          50,          55,          60,
+    65,          74,          83,          92,
+-    1,-(1<<8|32+4),-(1<<8|32-4),
+-    1,-(1<<8|32+5),-(1<<8|32-5),
+-    1,-(1<<8|32+6),-(1<<8|32-6),
+-    1,-(1<<8|32+7),-(1<<8|32-7),
+-    2,-(2<<8|32+8),-(2<<8|32-8),-(2<<8|32+9),-(2<<8|32-9),
+-    2,-(2<<8|32+10),-(2<<8|32-10),-(2<<8|32+11),-(2<<8|32-11),
+-    2,-(2<<8|32+12),-(2<<8|32-12),-(2<<8|32+13),-(2<<8|32-13),
+-    2,-(2<<8|32+14),-(2<<8|32-14),-(2<<8|32+15),-(2<<8|32-15),
++    1,-(1<<8|(32+4)),-(1<<8|(32-4)),
++    1,-(1<<8|(32+5)),-(1<<8|(32-5)),
++    1,-(1<<8|(32+6)),-(1<<8|(32-6)),
++    1,-(1<<8|(32+7)),-(1<<8|(32-7)),
++    2,-(2<<8|(32+8)),-(2<<8|(32-8)),-(2<<8|(32+9)),-(2<<8|(32-9)),
++    2,-(2<<8|(32+10)),-(2<<8|(32-10)),-(2<<8|(32+11)),-(2<<8|(32-11)),
++    2,-(2<<8|(32+12)),-(2<<8|(32-12)),-(2<<8|(32+13)),-(2<<8|(32-13)),
++    2,-(2<<8|(32+14)),-(2<<8|(32-14)),-(2<<8|(32+15)),-(2<<8|(32-15)),
+     3,
+-     -(3<<8|32+16),-(3<<8|32-16),-(3<<8|32+17),-(3<<8|32-17),
+-     -(3<<8|32+18),-(3<<8|32-18),-(3<<8|32+19),-(3<<8|32-19),
++     -(3<<8|(32+16)),-(3<<8|(32-16)),-(3<<8|(32+17)),-(3<<8|(32-17)),
++     -(3<<8|(32+18)),-(3<<8|(32-18)),-(3<<8|(32+19)),-(3<<8|(32-19)),
+     3,
+-     -(3<<8|32+20),-(3<<8|32-20),-(3<<8|32+21),-(3<<8|32-21),
+-     -(3<<8|32+22),-(3<<8|32-22),-(3<<8|32+23),-(3<<8|32-23),
++     -(3<<8|(32+20)),-(3<<8|(32-20)),-(3<<8|(32+21)),-(3<<8|(32-21)),
++     -(3<<8|(32+22)),-(3<<8|(32-22)),-(3<<8|(32+23)),-(3<<8|(32-23)),
+     3,
+-     -(3<<8|32+24),-(3<<8|32-24),-(3<<8|32+25),-(3<<8|32-25),
+-     -(3<<8|32+26),-(3<<8|32-26),-(3<<8|32+27),-(3<<8|32-27),
++     -(3<<8|(32+24)),-(3<<8|(32-24)),-(3<<8|(32+25)),-(3<<8|(32-25)),
++     -(3<<8|(32+26)),-(3<<8|(32-26)),-(3<<8|(32+27)),-(3<<8|(32-27)),
+     3,
+-     -(3<<8|32+28),-(3<<8|32-28),-(3<<8|32+29),-(3<<8|32-29),
+-     -(3<<8|32+30),-(3<<8|32-30),-(3<<8|32+31),-(3<<8|32-31)
++     -(3<<8|(32+28)),-(3<<8|(32-28)),-(3<<8|(32+29)),-(3<<8|(32-29)),
++     -(3<<8|(32+30)),-(3<<8|(32-30)),-(3<<8|(32+31)),-(3<<8|(32-31))
+ };
+ 
+ static const ogg_int16_t OC_CLC_MV_COMP_TREE[65]={
+   6,
+-   -(6<<8|32 +0),-(6<<8|32 -0),-(6<<8|32 +1),-(6<<8|32 -1),
+-   -(6<<8|32 +2),-(6<<8|32 -2),-(6<<8|32 +3),-(6<<8|32 -3),
+-   -(6<<8|32 +4),-(6<<8|32 -4),-(6<<8|32 +5),-(6<<8|32 -5),
+-   -(6<<8|32 +6),-(6<<8|32 -6),-(6<<8|32 +7),-(6<<8|32 -7),
+-   -(6<<8|32 +8),-(6<<8|32 -8),-(6<<8|32 +9),-(6<<8|32 -9),
+-   -(6<<8|32+10),-(6<<8|32-10),-(6<<8|32+11),-(6<<8|32-11),
+-   -(6<<8|32+12),-(6<<8|32-12),-(6<<8|32+13),-(6<<8|32-13),
+-   -(6<<8|32+14),-(6<<8|32-14),-(6<<8|32+15),-(6<<8|32-15),
+-   -(6<<8|32+16),-(6<<8|32-16),-(6<<8|32+17),-(6<<8|32-17),
+-   -(6<<8|32+18),-(6<<8|32-18),-(6<<8|32+19),-(6<<8|32-19),
+-   -(6<<8|32+20),-(6<<8|32-20),-(6<<8|32+21),-(6<<8|32-21),
+-   -(6<<8|32+22),-(6<<8|32-22),-(6<<8|32+23),-(6<<8|32-23),
+-   -(6<<8|32+24),-(6<<8|32-24),-(6<<8|32+25),-(6<<8|32-25),
+-   -(6<<8|32+26),-(6<<8|32-26),-(6<<8|32+27),-(6<<8|32-27),
+-   -(6<<8|32+28),-(6<<8|32-28),-(6<<8|32+29),-(6<<8|32-29),
+-   -(6<<8|32+30),-(6<<8|32-30),-(6<<8|32+31),-(6<<8|32-31)
++   -(6<<8|(32 +0)),-(6<<8|(32 -0)),-(6<<8|(32 +1)),-(6<<8|(32 -1)),
++   -(6<<8|(32 +2)),-(6<<8|(32 -2)),-(6<<8|(32 +3)),-(6<<8|(32 -3)),
++   -(6<<8|(32 +4)),-(6<<8|(32 -4)),-(6<<8|(32 +5)),-(6<<8|(32 -5)),
++   -(6<<8|(32 +6)),-(6<<8|(32 -6)),-(6<<8|(32 +7)),-(6<<8|(32 -7)),
++   -(6<<8|(32 +8)),-(6<<8|(32 -8)),-(6<<8|(32 +9)),-(6<<8|(32 -9)),
++   -(6<<8|(32+10)),-(6<<8|(32-10)),-(6<<8|(32+11)),-(6<<8|(32-11)),
++   -(6<<8|(32+12)),-(6<<8|(32-12)),-(6<<8|(32+13)),-(6<<8|(32-13)),
++   -(6<<8|(32+14)),-(6<<8|(32-14)),-(6<<8|(32+15)),-(6<<8|(32-15)),
++   -(6<<8|(32+16)),-(6<<8|(32-16)),-(6<<8|(32+17)),-(6<<8|(32-17)),
++   -(6<<8|(32+18)),-(6<<8|(32-18)),-(6<<8|(32+19)),-(6<<8|(32-19)),
++   -(6<<8|(32+20)),-(6<<8|(32-20)),-(6<<8|(32+21)),-(6<<8|(32-21)),
++   -(6<<8|(32+22)),-(6<<8|(32-22)),-(6<<8|(32+23)),-(6<<8|(32-23)),
++   -(6<<8|(32+24)),-(6<<8|(32-24)),-(6<<8|(32+25)),-(6<<8|(32-25)),
++   -(6<<8|(32+26)),-(6<<8|(32-26)),-(6<<8|(32+27)),-(6<<8|(32-27)),
++   -(6<<8|(32+28)),-(6<<8|(32-28)),-(6<<8|(32+29)),-(6<<8|(32-29)),
++   -(6<<8|(32+30)),-(6<<8|(32-30)),-(6<<8|(32+31)),-(6<<8|(32-31))
+ };
+ 
+ 
+@@ -1025,7 +1025,7 @@ static ptrdiff_t oc_dec_dc_coeff_unpack(oc_dec_ctx *_dec,int _huff_idxs[2],
+       int eb;
+       int skip;
+       token=oc_huff_token_decode(&_dec->opb,
+-       _dec->huff_tables[_huff_idxs[pli+1>>1]]);
++       _dec->huff_tables[_huff_idxs[(pli+1)>>1]]);
+       dct_tokens[ti++]=(unsigned char)token;
+       if(OC_DCT_TOKEN_NEEDS_MORE(token)){
+         eb=(int)oc_pack_read(&_dec->opb,
+@@ -1103,7 +1103,7 @@ static ptrdiff_t oc_dec_ac_coeff_unpack(oc_dec_ctx *_dec,int _zzi,
+       ntoks+=_eobs;
+       eob_count+=_eobs;
+       token=oc_huff_token_decode(&_dec->opb,
+-       _dec->huff_tables[_huff_idxs[pli+1>>1]]);
++       _dec->huff_tables[_huff_idxs[(pli+1)>>1]]);
+       dct_tokens[ti++]=(unsigned char)token;
+       if(OC_DCT_TOKEN_NEEDS_MORE(token)){
+         eb=(int)oc_pack_read(&_dec->opb,
+@@ -1636,18 +1636,18 @@ static void oc_filter_hedge(unsigned char *_dst,int _dst_ystride,
+     *_variance0+=OC_MINI(255,sum0);
+     *_variance1+=OC_MINI(255,sum1);
+     if(sum0<_flimit&&sum1<_flimit&&r[5]-r[4]<_qstep&&r[4]-r[5]<_qstep){
+-      *cdst=(unsigned char)(r[0]*3+r[1]*2+r[2]+r[3]+r[4]+4>>3);
++      *cdst=(unsigned char)((r[0]*3+r[1]*2+r[2]+r[3]+r[4]+4)>>3);
+       cdst+=_dst_ystride;
+-      *cdst=(unsigned char)(r[0]*2+r[1]+r[2]*2+r[3]+r[4]+r[5]+4>>3);
++      *cdst=(unsigned char)((r[0]*2+r[1]+r[2]*2+r[3]+r[4]+r[5]+4)>>3);
+       cdst+=_dst_ystride;
+       for(by=0;by<4;by++){
+-        *cdst=(unsigned char)(r[by]+r[by+1]+r[by+2]+r[by+3]*2+
+-         r[by+4]+r[by+5]+r[by+6]+4>>3);
++        *cdst=(unsigned char)((r[by]+r[by+1]+r[by+2]+r[by+3]*2+
++         r[by+4]+r[by+5]+r[by+6]+4)>>3);
+         cdst+=_dst_ystride;
+       }
+-      *cdst=(unsigned char)(r[4]+r[5]+r[6]+r[7]*2+r[8]+r[9]*2+4>>3);
++      *cdst=(unsigned char)((r[4]+r[5]+r[6]+r[7]*2+r[8]+r[9]*2+4)>>3);
+       cdst+=_dst_ystride;
+-      *cdst=(unsigned char)(r[5]+r[6]+r[7]+r[8]*2+r[9]*3+4>>3);
++      *cdst=(unsigned char)((r[5]+r[6]+r[7]+r[8]*2+r[9]*3+4)>>3);
+     }
+     else{
+       for(by=1;by<=8;by++){
+@@ -1684,14 +1684,14 @@ static void oc_filter_vedge(unsigned char *_dst,int _dst_ystride,
+     _variances[0]+=OC_MINI(255,sum0);
+     _variances[1]+=OC_MINI(255,sum1);
+     if(sum0<_flimit&&sum1<_flimit&&r[5]-r[4]<_qstep&&r[4]-r[5]<_qstep){
+-      *rdst++=(unsigned char)(r[0]*3+r[1]*2+r[2]+r[3]+r[4]+4>>3);
+-      *rdst++=(unsigned char)(r[0]*2+r[1]+r[2]*2+r[3]+r[4]+r[5]+4>>3);
++      *rdst++=(unsigned char)((r[0]*3+r[1]*2+r[2]+r[3]+r[4]+4)>>3);
++      *rdst++=(unsigned char)((r[0]*2+r[1]+r[2]*2+r[3]+r[4]+r[5]+4)>>3);
+       for(bx=0;bx<4;bx++){
+-        *rdst++=(unsigned char)(r[bx]+r[bx+1]+r[bx+2]+r[bx+3]*2+
+-         r[bx+4]+r[bx+5]+r[bx+6]+4>>3);
++        *rdst++=(unsigned char)((r[bx]+r[bx+1]+r[bx+2]+r[bx+3]*2+
++         r[bx+4]+r[bx+5]+r[bx+6]+4)>>3);
+       }
+-      *rdst++=(unsigned char)(r[4]+r[5]+r[6]+r[7]*2+r[8]+r[9]*2+4>>3);
+-      *rdst=(unsigned char)(r[5]+r[6]+r[7]+r[8]*2+r[9]*3+4>>3);
++      *rdst++=(unsigned char)((r[4]+r[5]+r[6]+r[7]*2+r[8]+r[9]*2+4)>>3);
++      *rdst=(unsigned char)((r[5]+r[6]+r[7]+r[8]*2+r[9]*3+4)>>3);
+     }
+     cdst+=_dst_ystride;
+   }
+@@ -1742,7 +1742,7 @@ static void oc_dec_deblock_frag_rows(oc_dec_ctx *_dec,
+     src+=src_ystride;
+   }
+   /*We also want to skip the last row in the frame for this loop.*/
+-  y_end=_fragy_end-!notdone<<3;
++  y_end=(_fragy_end-!notdone)<<3;
+   for(;y<y_end;y+=8){
+     qstep=_dec->pp_dc_scale[*dc_qi];
+     flimit=(qstep*3)>>2;
+@@ -1807,7 +1807,7 @@ static void oc_dering_block(unsigned char *_idata,int _ystride,int _b,
+       vmod[(by<<3)+bx]=mod<-64?_sharp_mod:OC_CLAMPI(0,mod,mod_hi);
+     }
+     psrc=src;
+-    src+=_ystride&-(!(_b&8)|by<7);
++    src+=_ystride&-(!(_b&8)|(by<7));
+   }
+   nsrc=dst;
+   psrc=dst-!(_b&1);
+@@ -1821,7 +1821,7 @@ static void oc_dering_block(unsigned char *_idata,int _ystride,int _b,
+       src+=_ystride;
+     }
+     psrc=nsrc;
+-    nsrc+=!(_b&2)|bx<7;
++    nsrc+=!(_b&2)|(bx<7);
+   }
+   src=dst;
+   psrc=src-(_ystride&-!(_b&4));
+@@ -1838,13 +1838,13 @@ static void oc_dering_block(unsigned char *_idata,int _ystride,int _b,
+     w=vmod[by<<3];
+     a-=w;
+     b+=w*psrc[0];
+-    w=vmod[by+1<<3];
++    w=vmod[(by+1)<<3];
+     a-=w;
+     b+=w*nsrc[0];
+     w=hmod[(1<<3)+by];
+     a-=w;
+     b+=w*src[1];
+-    dst[0]=OC_CLAMP255(a*src[0]+b>>7);
++    dst[0]=OC_CLAMP255((a*src[0]+b)>>7);
+     for(bx=1;bx<7;bx++){
+       a=128;
+       b=64;
+@@ -1854,13 +1854,13 @@ static void oc_dering_block(unsigned char *_idata,int _ystride,int _b,
+       w=vmod[(by<<3)+bx];
+       a-=w;
+       b+=w*psrc[bx];
+-      w=vmod[(by+1<<3)+bx];
++      w=vmod[((by+1)<<3)+bx];
+       a-=w;
+       b+=w*nsrc[bx];
+-      w=hmod[(bx+1<<3)+by];
++      w=hmod[((bx+1)<<3)+by];
+       a-=w;
+       b+=w*src[bx+1];
+-      dst[bx]=OC_CLAMP255(a*src[bx]+b>>7);
++      dst[bx]=OC_CLAMP255((a*src[bx]+b)>>7);
+     }
+     a=128;
+     b=64;
+@@ -1870,17 +1870,17 @@ static void oc_dering_block(unsigned char *_idata,int _ystride,int _b,
+     w=vmod[(by<<3)+7];
+     a-=w;
+     b+=w*psrc[7];
+-    w=vmod[(by+1<<3)+7];
++    w=vmod[((by+1)<<3)+7];
+     a-=w;
+     b+=w*nsrc[7];
+     w=hmod[(8<<3)+by];
+     a-=w;
+     b+=w*src[7+!(_b&2)];
+-    dst[7]=OC_CLAMP255(a*src[7]+b>>7);
++    dst[7]=OC_CLAMP255((a*src[7]+b)>>7);
+     dst+=_ystride;
+     psrc=src;
+     src=nsrc;
+-    nsrc+=_ystride&-(!(_b&8)|by<6);
++    nsrc+=_ystride&-(!(_b&8)|(by<6));
+   }
+ }
+ 
+@@ -1931,10 +1931,10 @@ static void oc_dec_dering_frag_rows(oc_dec_ctx *_dec,th_img_plane *_img,
+       if(strong&&var>sthresh){
+         oc_dering_block(idata+x,ystride,b,
+          _dec->pp_dc_scale[qi],_dec->pp_sharp_mod[qi],1);
+-        if(_pli||!(b&1)&&*(variance-1)>OC_DERING_THRESH4||
+-         !(b&2)&&variance[1]>OC_DERING_THRESH4||
+-         !(b&4)&&*(variance-nhfrags)>OC_DERING_THRESH4||
+-         !(b&8)&&variance[nhfrags]>OC_DERING_THRESH4){
++        if(_pli||(!(b&1)&&*(variance-1)>OC_DERING_THRESH4)||
++         (!(b&2)&&variance[1]>OC_DERING_THRESH4)||
++         (!(b&4)&&*(variance-nhfrags)>OC_DERING_THRESH4)||
++         (!(b&8)&&variance[nhfrags]>OC_DERING_THRESH4)){
+           oc_dering_block(idata+x,ystride,b,
+            _dec->pp_dc_scale[qi],_dec->pp_sharp_mod[qi],1);
+           oc_dering_block(idata+x,ystride,b,
+@@ -2005,7 +2005,7 @@ int th_decode_ctl(th_dec_ctx *_dec,int _req,void *_buf,
+     _dec->state.keyframe_num=(granpos>>_dec->state.info.keyframe_granule_shift)
+      -_dec->state.granpos_bias;
+     _dec->state.curframe_num=_dec->state.keyframe_num
+-     +(granpos&(1<<_dec->state.info.keyframe_granule_shift)-1);
++     +(granpos&((1<<_dec->state.info.keyframe_granule_shift)-1));
+     return 0;
+   }break;
+   case TH_DECCTL_SET_STRIPE_CB:{
+@@ -2204,7 +2204,7 @@ static void oc_render_telemetry(th_dec_ctx *_dec,th_ycbcr_buffer _ycbcr,
+       float x;
+       float y;
+       int   bi;
+-      y=h-(row2+((col2+1>>1)&1))*16-16;
++      y=h-(row2+(((col2+1)>>1)&1))*16-16;
+       x=(col2>>1)*16;
+       cairo_set_line_width(c,1.);
+       /*Keyframe (all intra) red box.*/
+@@ -2763,7 +2763,7 @@ int th_decode_packetin(th_dec_ctx *_dec,const ogg_packet *_op,
+   /*If this was an inter frame with no coded blocks...*/
+   if(_dec->state.ntotal_coded_fragis<=0){
+     /*Just update the granule position and return.*/
+-    _dec->state.granpos=(_dec->state.keyframe_num+_dec->state.granpos_bias<<
++    _dec->state.granpos=((_dec->state.keyframe_num+_dec->state.granpos_bias)<<
+      _dec->state.info.keyframe_granule_shift)
+      +(_dec->state.curframe_num-_dec->state.keyframe_num);
+     _dec->state.curframe_num++;
+@@ -2824,7 +2824,7 @@ int th_decode_packetin(th_dec_ctx *_dec,const ogg_packet *_op,
+     /*Update granule position.
+       This must be done before the striped decode callbacks so that the
+        application knows what to do with the frame data.*/
+-    _dec->state.granpos=(_dec->state.keyframe_num+_dec->state.granpos_bias<<
++    _dec->state.granpos=((_dec->state.keyframe_num+_dec->state.granpos_bias)<<
+      _dec->state.info.keyframe_granule_shift)
+      +(_dec->state.curframe_num-_dec->state.keyframe_num);
+     _dec->state.curframe_num++;
+@@ -2888,8 +2888,8 @@ int th_decode_packetin(th_dec_ctx *_dec,const ogg_packet *_op,
+            from a fragment in this row.
+           But there's no reason to delay a full fragment between the two.*/
+         oc_state_borders_fill_rows(&_dec->state,refi,pli,
+-         (_dec->pipe.fragy0[pli]-sdelay<<3)-(sdelay<<1),
+-         (_dec->pipe.fragy_end[pli]-edelay<<3)-(edelay<<1));
++         ((_dec->pipe.fragy0[pli]-sdelay)<<3)-(sdelay<<1),
++         ((_dec->pipe.fragy_end[pli]-edelay)<<3)-(edelay<<1));
+         /*Out-of-loop post-processing.*/
+         pp_offset=3*(pli!=0);
+         if(_dec->pipe.pp_level>=OC_PP_LEVEL_DEBLOCKY+pp_offset){
+@@ -2919,9 +2919,9 @@ int th_decode_packetin(th_dec_ctx *_dec,const ogg_packet *_op,
+            than chroma, so we don't know up front which one is the limiting
+            factor.*/
+         avail_fragy0=OC_MINI(avail_fragy0,
+-         _dec->pipe.fragy0[pli]-sdelay<<frag_shift);
++         (_dec->pipe.fragy0[pli]-sdelay)<<frag_shift);
+         avail_fragy_end=OC_MINI(avail_fragy_end,
+-         _dec->pipe.fragy_end[pli]-edelay<<frag_shift);
++         (_dec->pipe.fragy_end[pli]-edelay)<<frag_shift);
+       }
+ #ifdef HAVE_CAIRO
+       if(_dec->stripe_cb.stripe_decoded!=NULL&&!telemetry){
+diff --git a/thirdparty/libtheora/encfrag.c b/thirdparty/libtheora/encfrag.c
+index bb35da638..1df8f84fa 100644
+--- a/thirdparty/libtheora/encfrag.c
++++ b/thirdparty/libtheora/encfrag.c
+@@ -76,7 +76,7 @@ unsigned oc_enc_frag_sad2_thresh_c(const unsigned char *_src,
+   sad=0;
+   for(i=8;i-->0;){
+     int j;
+-    for(j=0;j<8;j++)sad+=abs(_src[j]-(_ref1[j]+_ref2[j]>>1));
++    for(j=0;j<8;j++)sad+=abs(_src[j]-((_ref1[j]+_ref2[j])>>1));
+     if(sad>_thresh)break;
+     _src+=_ystride;
+     _ref1+=_ystride;
+@@ -96,7 +96,7 @@ unsigned oc_enc_frag_intra_sad_c(const unsigned char *_src, int _ystride){
+     for(j=0;j<8;j++)dc+=src[j];
+     src+=_ystride;
+   }
+-  dc=dc+32>>6;
++  dc=(dc+32)>>6;
+   sad=0;
+   for(i=8;i-->0;){
+     int j;
+@@ -169,20 +169,20 @@ static void oc_diff_hadamard2(ogg_int16_t _buf[64],const unsigned char *_src,
+     int t7;
+     int r;
+     /*Hadamard stage 1:*/
+-    r=_ref1[0]+_ref2[0]>>1;
+-    t4=_ref1[4]+_ref2[4]>>1;
++    r=(_ref1[0]+_ref2[0])>>1;
++    t4=(_ref1[4]+_ref2[4])>>1;
+     t0=_src[0]-r+_src[4]-t4;
+     t4=_src[0]-r-_src[4]+t4;
+-    r=_ref1[1]+_ref2[1]>>1;
+-    t5=_ref1[5]+_ref2[5]>>1;
++    r=(_ref1[1]+_ref2[1])>>1;
++    t5=(_ref1[5]+_ref2[5])>>1;
+     t1=_src[1]-r+_src[5]-t5;
+     t5=_src[1]-r-_src[5]+t5;
+-    r=_ref1[2]+_ref2[2]>>1;
+-    t6=_ref1[6]+_ref2[6]>>1;
++    r=(_ref1[2]+_ref2[2])>>1;
++    t6=(_ref1[6]+_ref2[6])>>1;
+     t2=_src[2]-r+_src[6]-t6;
+     t6=_src[2]-r-_src[6]+t6;
+-    r=_ref1[3]+_ref2[3]>>1;
+-    t7=_ref1[7]+_ref2[7]>>1;
++    r=(_ref1[3]+_ref2[3])>>1;
++    t7=(_ref1[7]+_ref2[7])>>1;
+     t3=_src[3]-r+_src[7]-t7;
+     t7=_src[3]-r-_src[7]+t7;
+     /*Hadamard stage 2:*/
+@@ -370,7 +370,7 @@ void oc_enc_frag_copy2_c(unsigned char *_dst,
+   int i;
+   int j;
+   for(i=8;i-->0;){
+-    for(j=0;j<8;j++)_dst[j]=_src1[j]+_src2[j]>>1;
++    for(j=0;j<8;j++)_dst[j]=(_src1[j]+_src2[j])>>1;
+     _dst+=_ystride;
+     _src1+=_ystride;
+     _src2+=_ystride;
+diff --git a/thirdparty/libtheora/encint.h b/thirdparty/libtheora/encint.h
+index 4f5483f2e..b28cc47c6 100644
+--- a/thirdparty/libtheora/encint.h
++++ b/thirdparty/libtheora/encint.h
+@@ -257,18 +257,18 @@ typedef struct oc_token_checkpoint    oc_token_checkpoint;
+    multiply.*/
+ # if LONG_MAX>2147483647
+ #  define OC_RD_SCALE(_ssd,_rd_scale) \
+- ((unsigned)((unsigned long)(_ssd)*(_rd_scale) \
+- +((1<<OC_RD_SCALE_BITS)>>1)>>OC_RD_SCALE_BITS))
++ ((unsigned)(((unsigned long)(_ssd)*(_rd_scale) \
++ +((1<<OC_RD_SCALE_BITS)>>1))>>OC_RD_SCALE_BITS))
+ # else
+ #  define OC_RD_SCALE(_ssd,_rd_scale) \
+  (((_ssd)>>OC_RD_SCALE_BITS)*(_rd_scale) \
+- +(((_ssd)&(1<<OC_RD_SCALE_BITS)-1)*(_rd_scale) \
+- +((1<<OC_RD_SCALE_BITS)>>1)>>OC_RD_SCALE_BITS))
++ +((((_ssd)&((1<<OC_RD_SCALE_BITS)-1))*(_rd_scale) \
++ +((1<<OC_RD_SCALE_BITS)>>1))>>OC_RD_SCALE_BITS))
+ # endif
+ # define OC_RD_SKIP_SCALE(_ssd,_rd_scale) \
+- ((_ssd)*(_rd_scale)+((1<<OC_RD_SCALE_BITS-4)>>1)>>OC_RD_SCALE_BITS-4)
++ (((_ssd)*(_rd_scale)+((1<<(OC_RD_SCALE_BITS-4))>>1))>>(OC_RD_SCALE_BITS-4))
+ # define OC_RD_ISCALE(_lambda,_rd_iscale) \
+- ((_lambda)*(_rd_iscale)+((1<<OC_RD_ISCALE_BITS)>>1)>>OC_RD_ISCALE_BITS)
++ (((_lambda)*(_rd_iscale)+((1<<OC_RD_ISCALE_BITS)>>1))>>OC_RD_ISCALE_BITS)
+ 
+ 
+ /*The bits used for each of the MB mode codebooks.*/
+diff --git a/thirdparty/libtheora/encode.c b/thirdparty/libtheora/encode.c
+index 30b7e63ee..2256dca54 100644
+--- a/thirdparty/libtheora/encode.c
++++ b/thirdparty/libtheora/encode.c
+@@ -609,8 +609,8 @@ static void oc_enc_mb_modes_pack(oc_enc_ctx *_enc){
+     }
+   }
+   mode_ranks=_enc->chooser.mode_ranks[scheme];
+-  mode_bits=OC_MODE_BITS[scheme+1>>3];
+-  mode_codes=OC_MODE_CODES[scheme+1>>3];
++  mode_bits=OC_MODE_BITS[(scheme+1)>>3];
++  mode_codes=OC_MODE_CODES[(scheme+1)>>3];
+   coded_mbis=_enc->coded_mbis;
+   ncoded_mbis=_enc->ncoded_mbis;
+   mb_modes=_enc->state.mb_modes;
+@@ -800,7 +800,7 @@ static void oc_enc_huff_group_pack(oc_enc_ctx *_enc,
+       dct_tokens=_enc->dct_tokens[pli][zzi];
+       extra_bits=_enc->extra_bits[pli][zzi];
+       ndct_tokens=_enc->ndct_tokens[pli][zzi];
+-      huff_codes=_enc->huff_codes[_huff_idxs[pli+1>>1]];
++      huff_codes=_enc->huff_codes[_huff_idxs[(pli+1)>>1]];
+       for(ti=_enc->dct_token_offs[pli][zzi];ti<ndct_tokens;ti++){
+         int token;
+         int neb;
+@@ -1020,10 +1020,10 @@ static void oc_enc_mb_info_init(oc_enc_ctx *_enc){
+         int      nmbx;
+         int      nmby;
+         int      ni;
+-        mbi=(sby*nhsbs+sbx<<2)+quadi;
++        mbi=((sby*nhsbs+sbx)<<2)+quadi;
+         if(mb_modes[mbi]==OC_MODE_INVALID)continue;
+         mbx=2*sbx+(quadi>>1);
+-        mby=2*sby+(quadi+1>>1&1);
++        mby=2*sby+((quadi+1)>>1&1);
+         /*Fill in the neighbors with current motion vectors available.*/
+         for(ni=0;ni<NCNEIGHBORS[quadi];ni++){
+           nmbx=mbx+CDX[quadi][ni];
+@@ -1083,7 +1083,7 @@ static void oc_enc_enquant_tables_init(oc_enc_ctx *_enc,
+   /*Set up storage for the quantization tables.*/
+   etd=_enc->enquant_table_data;
+   ets=_enc->opt_data.enquant_table_size;
+-  align=-(etd-(unsigned char *)0)&_enc->opt_data.enquant_table_alignment-1;
++  align=-(etd-(unsigned char *)0)&(_enc->opt_data.enquant_table_alignment-1);
+   etd+=align;
+   /*Set up the main tables.*/
+   for(qi=0;qi<64;qi++)for(pli=0;pli<3;pli++)for(qti=0;qti<2;qti++){
+@@ -1169,7 +1169,7 @@ static int oc_enc_init(oc_enc_ctx *_enc,const th_info *_info){
+      super block rows of Y' for each super block row of Cb and Cr.*/
+   _enc->mcu_nvsbs=1<<vdec;
+   mcu_nmbs=_enc->mcu_nvsbs*_enc->state.fplanes[0].nhsbs*(size_t)4;
+-  mcu_ncfrags=mcu_nmbs<<3-(hdec+vdec);
++  mcu_ncfrags=mcu_nmbs<<(3-(hdec+vdec));
+   mcu_nfrags=4*mcu_nmbs+mcu_ncfrags;
+   _enc->mcu_skip_ssd=(unsigned *)_ogg_malloc(
+    mcu_nfrags*sizeof(*_enc->mcu_skip_ssd));
+@@ -1328,14 +1328,14 @@ static void oc_enc_set_granpos(oc_enc_ctx *_enc){
+   dup_offs=_enc->prev_dup_count-_enc->nqueued_dups;
+   /*If the current frame was a keyframe, use it for the high part.*/
+   if(_enc->state.frame_type==OC_INTRA_FRAME){
+-    _enc->state.granpos=(_enc->state.curframe_num+_enc->state.granpos_bias<<
++    _enc->state.granpos=((_enc->state.curframe_num+_enc->state.granpos_bias)<<
+      _enc->state.info.keyframe_granule_shift)+dup_offs;
+   }
+   /*Otherwise use the last keyframe in the high part and put the current frame
+      in the low part.*/
+   else{
+     _enc->state.granpos=
+-     (_enc->state.keyframe_num+_enc->state.granpos_bias<<
++     ((_enc->state.keyframe_num+_enc->state.granpos_bias)<<
+      _enc->state.info.keyframe_granule_shift)
+      +_enc->state.curframe_num-_enc->state.keyframe_num+dup_offs;
+   }
+@@ -1363,15 +1363,15 @@ void th_encode_free(th_enc_ctx *_enc){
+ int th_encode_ctl(th_enc_ctx *_enc,int _req,void *_buf,size_t _buf_sz){
+   switch(_req){
+     case TH_ENCCTL_SET_HUFFMAN_CODES:{
+-      if(_buf==NULL&&_buf_sz!=0||
+-       _buf!=NULL&&_buf_sz!=sizeof(th_huff_table)*TH_NHUFFMAN_TABLES){
++      if((_buf==NULL&&_buf_sz!=0)||
++       (_buf!=NULL&&_buf_sz!=sizeof(th_huff_table)*TH_NHUFFMAN_TABLES)){
+         return TH_EINVAL;
+       }
+       return oc_enc_set_huffman_codes(_enc,(const th_huff_table *)_buf);
+     }break;
+     case TH_ENCCTL_SET_QUANT_PARAMS:{
+-      if(_buf==NULL&&_buf_sz!=0||
+-       _buf!=NULL&&_buf_sz!=sizeof(th_quant_info)){
++      if((_buf==NULL&&_buf_sz!=0)||
++       (_buf!=NULL&&_buf_sz!=sizeof(th_quant_info))){
+         return TH_EINVAL;
+       }
+       return oc_enc_set_quant_params(_enc,(th_quant_info *)_buf);
+@@ -1514,7 +1514,7 @@ int th_encode_ctl(th_enc_ctx *_enc,int _req,void *_buf,size_t _buf_sz){
+     case TH_ENCCTL_2PASS_IN:{
+       if(_enc==NULL)return TH_EFAULT;
+       if(_enc->state.info.target_bitrate<=0||
+-       _enc->state.curframe_num>=0&&_enc->rc.twopass!=2){
++       (_enc->state.curframe_num>=0&&_enc->rc.twopass!=2)){
+         return TH_EINVAL;
+       }
+       return oc_enc_rc_2pass_in(_enc,_buf,_buf_sz);
+@@ -1613,8 +1613,8 @@ static void oc_img_plane_copy_pad(th_img_plane *_dst,th_img_plane *_src,
+     for(x=_pic_x;x-->0;){
+       dst=dst_data+_pic_y*(ptrdiff_t)dstride+x;
+       for(y=0;y<_pic_height;y++){
+-        dst[0]=(dst[1]<<1)+(dst-(dstride&-(y>0)))[1]
+-         +(dst+(dstride&-(y+1<_pic_height)))[1]+2>>2;
++        dst[0]=((dst[1]<<1)+(dst-(dstride&-(y>0)))[1]
++         +(dst+(dstride&-(y+1<_pic_height)))[1]+2)>>2;
+         dst+=dstride;
+       }
+     }
+@@ -1622,8 +1622,8 @@ static void oc_img_plane_copy_pad(th_img_plane *_dst,th_img_plane *_src,
+     for(x=_pic_x+_pic_width;x<frame_width;x++){
+       dst=dst_data+_pic_y*(ptrdiff_t)dstride+x-1;
+       for(y=0;y<_pic_height;y++){
+-        dst[1]=(dst[0]<<1)+(dst-(dstride&-(y>0)))[0]
+-         +(dst+(dstride&-(y+1<_pic_height)))[0]+2>>2;
++        dst[1]=((dst[0]<<1)+(dst-(dstride&-(y>0)))[0]
++         +(dst+(dstride&-(y+1<_pic_height)))[0]+2)>>2;
+         dst+=dstride;
+       }
+     }
+@@ -1631,8 +1631,8 @@ static void oc_img_plane_copy_pad(th_img_plane *_dst,th_img_plane *_src,
+     dst=dst_data+_pic_y*(ptrdiff_t)dstride;
+     for(y=_pic_y;y-->0;){
+       for(x=0;x<frame_width;x++){
+-        (dst-dstride)[x]=(dst[x]<<1)+dst[x-(x>0)]
+-         +dst[x+(x+1<frame_width)]+2>>2;
++        (dst-dstride)[x]=((dst[x]<<1)+dst[x-(x>0)]
++         +dst[x+(x+1<frame_width)]+2)>>2;
+       }
+       dst-=dstride;
+     }
+@@ -1640,8 +1640,8 @@ static void oc_img_plane_copy_pad(th_img_plane *_dst,th_img_plane *_src,
+     dst=dst_data+(_pic_y+_pic_height)*(ptrdiff_t)dstride;
+     for(y=_pic_y+_pic_height;y<frame_height;y++){
+       for(x=0;x<frame_width;x++){
+-        dst[x]=((dst-dstride)[x]<<1)+(dst-dstride)[x-(x>0)]
+-         +(dst-dstride)[x+(x+1<frame_width)]+2>>2;
++        dst[x]=(((dst-dstride)[x]<<1)+(dst-dstride)[x-(x>0)]
++         +(dst-dstride)[x+(x+1<frame_width)]+2)>>2;
+       }
+       dst+=dstride;
+     }
+@@ -1683,8 +1683,8 @@ int th_encode_ycbcr_in(th_enc_ctx *_enc,th_ycbcr_buffer _img){
+   cframe_height=frame_height>>vdec;
+   cpic_x=pic_x>>hdec;
+   cpic_y=pic_y>>vdec;
+-  cpic_width=(pic_x+pic_width+hdec>>hdec)-cpic_x;
+-  cpic_height=(pic_y+pic_height+vdec>>vdec)-cpic_y;
++  cpic_width=((pic_x+pic_width+hdec)>>hdec)-cpic_x;
++  cpic_height=((pic_y+pic_height+vdec)>>vdec)-cpic_y;
+   /*Flip the input buffer upside down.*/
+   oc_ycbcr_buffer_flip(img,_img);
+   if(img[0].width!=frame_width||img[0].height!=frame_height||
+diff --git a/thirdparty/libtheora/enquant.c b/thirdparty/libtheora/enquant.c
+index 3bff9969f..d59be096c 100644
+--- a/thirdparty/libtheora/enquant.c
++++ b/thirdparty/libtheora/enquant.c
+@@ -186,7 +186,7 @@ void oc_iquant_init(oc_iquant *_this,ogg_uint16_t _d){
+   int          l;
+   _d<<=1;
+   l=OC_ILOGNZ_32(_d)-1;
+-  t=1+((ogg_uint32_t)1<<16+l)/_d;
++  t=1+((ogg_uint32_t)1<<(16+l))/_d;
+   _this->m=(ogg_int16_t)(t-0x10000);
+   /*l is a shift of 0...15.*/
+   _this->l=(ogg_int16_t)(l);
+@@ -237,10 +237,10 @@ int oc_enc_quantize_c(ogg_int16_t _qdct[64],const ogg_int16_t _dct[64],
+       /*The bias added here rounds ties away from zero, since token
+          optimization can only decrease the magnitude of the quantized
+          value.*/
+-      val+=d+s^s;
++      val+=(d+s)^s;
+       /*Note the arithmetic right shift is not guaranteed by ANSI C.
+         Hopefully no one still uses ones-complement architectures.*/
+-      val=((enquant[zzi].m*(ogg_int32_t)val>>16)+val>>enquant[zzi].l)-s;
++      val=(((enquant[zzi].m*(ogg_int32_t)val>>16)+val)>>enquant[zzi].l)-s;
+       _qdct[zzi]=(ogg_int16_t)val;
+       nonzero=zzi;
+     }
+@@ -351,20 +351,20 @@ void oc_enquant_qavg_init(ogg_int64_t _log_qavg[2][64],
+       q2+=OC_PCD[_pixel_fmt][pli]*(ogg_int64_t)qp[pli];
+       /*plq=1.0/sqrt(qp)*/
+       _log_plq[qi][pli][qti]=
+-       (ogg_int16_t)(OC_Q10(32)-oc_blog32_q10(qp[pli])>>1);
++       (ogg_int16_t)((OC_Q10(32)-oc_blog32_q10(qp[pli]))>>1);
+     }
+     d=OC_PCD[_pixel_fmt][1]+OC_PCD[_pixel_fmt][2];
+     cqp=(ogg_uint32_t)((OC_PCD[_pixel_fmt][1]*(ogg_int64_t)qp[1]+
+      OC_PCD[_pixel_fmt][2]*(ogg_int64_t)qp[2]+(d>>1))/d);
+     /*chroma_rd_scale=clamp(0.25,cqp/qp[0],4)*/
+-    d=OC_MAXI(qp[0]+(1<<OC_RD_SCALE_BITS-1)>>OC_RD_SCALE_BITS,1);
+-    d=OC_CLAMPI(1<<OC_RD_SCALE_BITS-2,(cqp+(d>>1))/d,4<<OC_RD_SCALE_BITS);
++    d=OC_MAXI((qp[0]+(1<<(OC_RD_SCALE_BITS-1)))>>OC_RD_SCALE_BITS,1);
++    d=OC_CLAMPI(1<<(OC_RD_SCALE_BITS-2),(cqp+(d>>1))/d,4<<OC_RD_SCALE_BITS);
+     _chroma_rd_scale[qti][qi][0]=(ogg_int16_t)d;
+     /*chroma_rd_iscale=clamp(0.25,qp[0]/cqp,4)*/
+     d=OC_MAXI(OC_RD_ISCALE(cqp,1),1);
+-    d=OC_CLAMPI(1<<OC_RD_ISCALE_BITS-2,(qp[0]+(d>>1))/d,4<<OC_RD_ISCALE_BITS);
++    d=OC_CLAMPI(1<<(OC_RD_ISCALE_BITS-2),(qp[0]+(d>>1))/d,4<<OC_RD_ISCALE_BITS);
+     _chroma_rd_scale[qti][qi][1]=(ogg_int16_t)d;
+     /*qavg=1.0/sqrt(q2).*/
+-    _log_qavg[qti][qi]=OC_Q57(48)-oc_blog64(q2)>>1;
++    _log_qavg[qti][qi]=(OC_Q57(48)-oc_blog64(q2))>>1;
+   }
+ }
+diff --git a/thirdparty/libtheora/fdct.c b/thirdparty/libtheora/fdct.c
+index 7d2108cec..a92ae7045 100644
+--- a/thirdparty/libtheora/fdct.c
++++ b/thirdparty/libtheora/fdct.c
+@@ -82,40 +82,40 @@ static void oc_fdct8(ogg_int16_t _y[8],const ogg_int16_t *_x){
+      enough that it is guaranteed to round to zero.*/
+   /*Stage 3:*/
+   /*4-5 butterfly.*/
+-  s=(27146*t5+0xB500>>16)+t5+(t5!=0)>>1;
++  s=(((27146*t5+0xB500)>>16)+t5+(t5!=0))>>1;
+   r=t4+s;
+   t5=t4-s;
+   t4=r;
+   /*7-6 butterfly.*/
+-  s=(27146*t6+0xB500>>16)+t6+(t6!=0)>>1;
++  s=(((27146*t6+0xB500)>>16)+t6+(t6!=0))>>1;
+   r=t7+s;
+   t6=t7-s;
+   t7=r;
+   /*Stage 4:*/
+   /*0-1 butterfly.*/
+-  r=(27146*t0+0x4000>>16)+t0+(t0!=0);
+-  s=(27146*t1+0xB500>>16)+t1+(t1!=0);
+-  u=r+s>>1;
++  r=((27146*t0+0x4000)>>16)+t0+(t0!=0);
++  s=((27146*t1+0xB500)>>16)+t1+(t1!=0);
++  u=(r+s)>>1;
+   v=r-u;
+   /*The transform is designed so every output fits in 16 bits.*/
+   _y[0]=(ogg_int16_t)(u);
+   _y[4]=(ogg_int16_t)(v);
+   /*3-2 rotation by 6pi/16*/
+-  u=(OC_C6S2*t2+OC_C2S6*t3+0x6CB7>>16)+(t3!=0);
++  u=((OC_C6S2*t2+OC_C2S6*t3+0x6CB7)>>16)+(t3!=0);
+   s=(OC_C6S2*u>>16)-t2;
+-  v=(s*21600+0x2800>>18)+s+(s!=0);
++  v=((s*21600+0x2800)>>18)+s+(s!=0);
+   _y[2]=(ogg_int16_t)(u);
+   _y[6]=(ogg_int16_t)(v);
+   /*6-5 rotation by 3pi/16*/
+-  u=(OC_C5S3*t6+OC_C3S5*t5+0x0E3D>>16)+(t5!=0);
++  u=((OC_C5S3*t6+OC_C3S5*t5+0x0E3D)>>16)+(t5!=0);
+   s=t6-(OC_C5S3*u>>16);
+-  v=(s*26568+0x3400>>17)+s+(s!=0);
++  v=((s*26568+0x3400)>>17)+s+(s!=0);
+   _y[5]=(ogg_int16_t)(u);
+   _y[3]=(ogg_int16_t)(v);
+   /*7-4 rotation by 7pi/16*/
+-  u=(OC_C7S1*t4+OC_C1S7*t7+0x7B1B>>16)+(t7!=0);
++  u=((OC_C7S1*t4+OC_C1S7*t7+0x7B1B)>>16)+(t7!=0);
+   s=(OC_C7S1*u>>16)-t4;
+-  v=(s*20539+0x3000>>20)+s+(s!=0);
++  v=((s*20539+0x3000)>>20)+s+(s!=0);
+   _y[1]=(ogg_int16_t)(u);
+   _y[7]=(ogg_int16_t)(v);
+ }
+@@ -147,7 +147,7 @@ void oc_enc_fdct8x8_c(ogg_int16_t _y[64],const ogg_int16_t _x[64]){
+   /*Round the result back to the external working precision (which is still
+      scaled by four relative to the orthogonal result).
+     TODO: We should just update the external working precision.*/
+-  for(i=0;i<64;i++)_y[i]=w[OC_FZIG_ZAG[i]]+2>>2;
++  for(i=0;i<64;i++)_y[i]=(w[OC_FZIG_ZAG[i]]+2)>>2;
+ }
+ 
+ 
+@@ -330,7 +330,7 @@ static void oc_fdct8_ext(ogg_int16_t _y[8],ogg_int16_t *_x,
+       for(api=0;api<na;api++){
+         v+=ext[zpi][api]*(ogg_int32_t)(_x[pi[api]<<3]<<1);
+       }
+-      _x[pi[na+zpi]<<3]=(ogg_int16_t)(v+0x8000>>16)+1>>1;
++      _x[pi[na+zpi]<<3]=((ogg_int16_t)((v+0x8000)>>16)+1)>>1;
+     }
+     oc_fdct8(_y,_x);
+   }
+@@ -412,6 +412,6 @@ void oc_fdct8x8_border(const oc_border_info *_border,
+   /*Round the result back to the external working precision (which is still
+      scaled by four relative to the orthogonal result).
+     TODO: We should just update the external working precision.*/
+-  for(ci=0;ci<64;ci++)_y[ci]=w[ci]+2>>2;
++  for(ci=0;ci<64;ci++)_y[ci]=(w[ci]+2)>>2;
+ }
+ #endif
+diff --git a/thirdparty/libtheora/fragment.c b/thirdparty/libtheora/fragment.c
+index 6ff6a397a..b6fdbb65a 100644
+--- a/thirdparty/libtheora/fragment.c
++++ b/thirdparty/libtheora/fragment.c
+@@ -72,7 +72,7 @@ void oc_frag_recon_inter2_c(unsigned char *_dst,const unsigned char *_src1,
+   int i;
+   for(i=0;i<8;i++){
+     int j;
+-    for(j=0;j<8;j++)_dst[j]=OC_CLAMP255(_residue[i*8+j]+(_src1[j]+_src2[j]>>1));
++    for(j=0;j<8;j++)_dst[j]=OC_CLAMP255(_residue[i*8+j]+((_src1[j]+_src2[j])>>1));
+     _dst+=_ystride;
+     _src1+=_ystride;
+     _src2+=_ystride;
+diff --git a/thirdparty/libtheora/huffdec.c b/thirdparty/libtheora/huffdec.c
+index d99da92c3..b73488278 100644
+--- a/thirdparty/libtheora/huffdec.c
++++ b/thirdparty/libtheora/huffdec.c
+@@ -226,7 +226,7 @@ int oc_huff_tree_unpack(oc_pack_buf *_opb,unsigned char _tokens[256][2]){
+         ntokens++;
+       }
+       if(len<=0)break;
+-      code_bit=0x80000000U>>len-1;
++      code_bit=0x80000000U>>(len-1);
+       while(len>0&&(code&code_bit)){
+         code^=code_bit;
+         code_bit<<=1;
+@@ -250,7 +250,7 @@ static int oc_huff_subtree_tokens(unsigned char _tokens[][2],int _depth){
+   code=0;
+   ti=0;
+   do{
+-    if(_tokens[ti][1]-_depth<32)code+=0x80000000U>>_tokens[ti++][1]-_depth;
++    if(_tokens[ti][1]-_depth<32)code+=0x80000000U>>(_tokens[ti++][1]-_depth);
+     else{
+       /*Because of the expanded internal tokens, we can have codewords as long
+          as 35 bits.
+@@ -351,8 +351,8 @@ static size_t oc_huff_tree_collapse(ogg_int16_t *_tree,
+         if(_tree!=NULL){
+           ogg_int16_t leaf;
+           int         nentries;
+-          nentries=1<<depth[l]+nbits-_tokens[ti][1];
+-          leaf=(ogg_int16_t)-(_tokens[ti][1]-depth[l]<<8|_tokens[ti][0]);
++          nentries=1<<(depth[l]+nbits-_tokens[ti][1]);
++          leaf=(ogg_int16_t)-((_tokens[ti][1]-depth[l])<<8|_tokens[ti][0]);
+           while(nentries-->0)_tree[node[l]++]=leaf;
+         }
+         ti++;
+@@ -423,7 +423,7 @@ static size_t oc_huff_tree_size(const ogg_int16_t *_tree,int _node){
+   do{
+     int child;
+     child=_tree[_node+i+1];
+-    if(child<=0)i+=1<<n-(-child>>8);
++    if(child<=0)i+=1<<(n-(-child>>8));
+     else{
+       size+=oc_huff_tree_size(_tree,child);
+       i++;
+@@ -497,7 +497,7 @@ int oc_huff_token_decode_c(oc_pack_buf *_opb,const ogg_int16_t *_tree){
+          the last partial byte here.*/
+       available=OC_PB_WINDOW_SIZE-shift;
+     }
+-    bits=window>>OC_PB_WINDOW_SIZE-n;
++    bits=window>>(OC_PB_WINDOW_SIZE-n);
+     node=_tree[node+1+bits];
+     if(node<=0)break;
+     window<<=n;
+diff --git a/thirdparty/libtheora/huffenc.c b/thirdparty/libtheora/huffenc.c
+index 77ab584a1..46ae7d015 100644
+--- a/thirdparty/libtheora/huffenc.c
++++ b/thirdparty/libtheora/huffenc.c
+@@ -863,7 +863,7 @@ int oc_huff_codes_pack(oggpack_buffer *_opb,
+     /*It's improbable that a code with more than 32 bits could pass the
+        validation below, but abort early in any case.*/
+     if(maxlen>32)return TH_EINVAL;
+-    mask=(1<<(maxlen>>1)<<(maxlen+1>>1))-1;
++    mask=(1<<(maxlen>>1)<<((maxlen+1)>>1))-1;
+     /*Copy over the codes into our temporary workspace.
+       The bit patterns are aligned, and the original entry each code is from
+        is stored as well.*/
+@@ -946,9 +946,9 @@ int oc_huff_codes_unpack(oc_pack_buf *_opb,
+         /*The current encoder does not support codebooks that do not contain
+            all of the tokens.*/
+         if(_codes[i][bits].nbits>0)return TH_EINVAL;
+-        _codes[i][bits].pattern=code>>32-len;
++        _codes[i][bits].pattern=code>>(32-len);
+         _codes[i][bits].nbits=len;
+-        code_bit=0x80000000U>>len-1;
++        code_bit=0x80000000U>>(len-1);
+         while(len>0&&(code&code_bit)){
+           code^=code_bit;
+           code_bit<<=1;
+diff --git a/thirdparty/libtheora/idct.c b/thirdparty/libtheora/idct.c
+index 893cdebc8..32635ffbc 100644
+--- a/thirdparty/libtheora/idct.c
++++ b/thirdparty/libtheora/idct.c
+@@ -240,7 +240,7 @@ static void oc_idct8x8_3(ogg_int16_t _y[64],ogg_int16_t _x[64]){
+   /*Transform rows of w into columns of y.*/
+   for(i=0;i<8;i++)idct8_2(_y+i,w+i*8);
+   /*Adjust for the scale factor.*/
+-  for(i=0;i<64;i++)_y[i]=(ogg_int16_t)(_y[i]+8>>4);
++  for(i=0;i<64;i++)_y[i]=(ogg_int16_t)((_y[i]+8)>>4);
+   /*Clear input data for next block.*/
+   _x[0]=_x[1]=_x[8]=0;
+ }
+@@ -271,7 +271,7 @@ static void oc_idct8x8_10(ogg_int16_t _y[64],ogg_int16_t _x[64]){
+   /*Transform rows of w into columns of y.*/
+   for(i=0;i<8;i++)idct8_4(_y+i,w+i*8);
+   /*Adjust for the scale factor.*/
+-  for(i=0;i<64;i++)_y[i]=(ogg_int16_t)(_y[i]+8>>4);
++  for(i=0;i<64;i++)_y[i]=(ogg_int16_t)((_y[i]+8)>>4);
+   /*Clear input data for next block.*/
+   _x[0]=_x[1]=_x[2]=_x[3]=_x[8]=_x[9]=_x[10]=_x[16]=_x[17]=_x[24]=0;
+ }
+@@ -290,7 +290,7 @@ static void oc_idct8x8_slow(ogg_int16_t _y[64],ogg_int16_t _x[64]){
+   /*Transform rows of w into columns of y.*/
+   for(i=0;i<8;i++)idct8(_y+i,w+i*8);
+   /*Adjust for the scale factor.*/
+-  for(i=0;i<64;i++)_y[i]=(ogg_int16_t)(_y[i]+8>>4);
++  for(i=0;i<64;i++)_y[i]=(ogg_int16_t)((_y[i]+8)>>4);
+   /*Clear input data for next block.*/
+   for(i=0;i<64;i++)_x[i]=0;
+ }
+diff --git a/thirdparty/libtheora/internal.c b/thirdparty/libtheora/internal.c
+index 378ec5990..a9eae94ce 100644
+--- a/thirdparty/libtheora/internal.c
++++ b/thirdparty/libtheora/internal.c
+@@ -99,11 +99,11 @@ int oc_ilog(unsigned _v){
+ 
+ void *oc_aligned_malloc(size_t _sz,size_t _align){
+   unsigned char *p;
+-  if(_align-1>UCHAR_MAX||(_align&_align-1)||_sz>~(size_t)0-_align)return NULL;
++  if(_align-1>UCHAR_MAX||(_align&(_align-1))||_sz>~(size_t)0-_align)return NULL;
+   p=(unsigned char *)_ogg_malloc(_sz+_align);
+   if(p!=NULL){
+     size_t offs;
+-    offs=((p-(unsigned char *)0)-1&_align-1);
++    offs=(((p-(unsigned char *)0)-1)&(_align-1));
+     /*offs<_align<=UCHAR_MAX+1, so it fits in the byte before the result.*/
+     p[offs]=(unsigned char)(offs);
+     p+=offs+1;
+diff --git a/thirdparty/libtheora/internal.h b/thirdparty/libtheora/internal.h
+index 6bffe8d17..93bd1811b 100644
+--- a/thirdparty/libtheora/internal.h
++++ b/thirdparty/libtheora/internal.h
+@@ -34,16 +34,8 @@
+ #  endif
+ # endif
+ 
+-# if defined(_MSC_VER)
+-/*Disable missing EMMS warnings.*/
+-#  pragma warning(disable:4799)
+-/*Thank you Microsoft, I know the order of operations.*/
+-#  pragma warning(disable:4554)
+-# endif
+-/*You, too, gcc.*/
+-# if __GNUC_PREREQ(4,2)
+-#  pragma GCC diagnostic ignored "-Wparentheses"
+-# endif
++/*EGP: no MSVC or GCC warning is disabled here. The expressions -Wparentheses and C4554 flag are
++   parenthesized as C already groups them, and the MSVC x64 build has no MMX code for C4799.*/
+ /*Et tu, clang.*/
+ # if defined(__clang__)
+ #  pragma clang diagnostic ignored "-Wparentheses"
+@@ -83,9 +75,9 @@
+ # define TH_VERSION_MINOR (2)
+ # define TH_VERSION_SUB   (1)
+ # define TH_VERSION_CHECK(_info,_maj,_min,_sub) \
+- ((_info)->version_major>(_maj)||(_info)->version_major==(_maj)&& \
+- ((_info)->version_minor>(_min)||(_info)->version_minor==(_min)&& \
+- (_info)->version_subminor>=(_sub)))
++ ((_info)->version_major>(_maj)||((_info)->version_major==(_maj)&& \
++ ((_info)->version_minor>(_min)||((_info)->version_minor==(_min)&& \
++ (_info)->version_subminor>=(_sub)))))
+ 
+ 
+ 
+diff --git a/thirdparty/libtheora/mathops.c b/thirdparty/libtheora/mathops.c
+index e5c47a1cd..fa7c6b7a0 100644
+--- a/thirdparty/libtheora/mathops.c
++++ b/thirdparty/libtheora/mathops.c
+@@ -75,9 +75,9 @@ int oc_ilog64(ogg_int64_t _v){
+   m=(_v>0xFFFFFFFFU)<<5;
+   v=(ogg_uint32_t)(_v>>m);
+ #  if defined(OC_CLZ32)
+-  ret=m+OC_CLZ32_OFFS-OC_CLZ32(v)&-!!v;
++  ret=(m+OC_CLZ32_OFFS-OC_CLZ32(v))&-!!v;
+ #  elif defined(OC_ILOG_NODEBRUIJN)
+-  ret=v>0|m;
++  ret=(v>0)|m;
+   m=(v>0xFFFFU)<<4;
+   v>>=m;
+   ret|=m;
+@@ -98,7 +98,7 @@ int oc_ilog64(ogg_int64_t _v){
+   v|=v>>4;
+   v|=v>>8;
+   v|=v>>16;
+-  ret=v&1|m;
++  ret=(v&1)|m;
+   v=(v>>1)+1;
+   ret+=OC_DEBRUIJN_IDX32[v*0x77CB531U>>27&0x1F];
+ #  endif
+@@ -171,24 +171,24 @@ ogg_int64_t oc_bexp64(ogg_int64_t _z){
+     w=0x26A3D0E401DD846DLL;
+     for(i=0;;i++){
+       mask=-(z<0);
+-      w+=(w>>i+1)+mask^mask;
+-      z-=OC_ATANH_LOG2[i]+mask^mask;
++      w+=((w>>(i+1))+mask)^mask;
++      z-=(OC_ATANH_LOG2[i]+mask)^mask;
+       /*Repeat iteration 4.*/
+       if(i>=3)break;
+       z*=2;
+     }
+     for(;;i++){
+       mask=-(z<0);
+-      w+=(w>>i+1)+mask^mask;
+-      z-=OC_ATANH_LOG2[i]+mask^mask;
++      w+=((w>>(i+1))+mask)^mask;
++      z-=(OC_ATANH_LOG2[i]+mask)^mask;
+       /*Repeat iteration 13.*/
+       if(i>=12)break;
+       z*=2;
+     }
+     for(;i<32;i++){
+       mask=-(z<0);
+-      w+=(w>>i+1)+mask^mask;
+-      z=(z-(OC_ATANH_LOG2[i]+mask^mask))*2;
++      w+=((w>>(i+1))+mask)^mask;
++      z=(z-((OC_ATANH_LOG2[i]+mask)^mask))*2;
+     }
+     wlo=0;
+     /*Skip the remaining iterations unless we really require that much
+@@ -204,22 +204,22 @@ ogg_int64_t oc_bexp64(ogg_int64_t _z){
+         w<2^62 and i>=32, so each term added to wlo is below 2^30.*/
+       for(;;i++){
+         mask=-(z<0);
+-        wlo+=(long)((w>>i)+mask^mask);
+-        z-=OC_ATANH_LOG2[31]+mask^mask;
++        wlo+=(long)(((w>>i)+mask)^mask);
++        z-=(OC_ATANH_LOG2[31]+mask)^mask;
+         /*Repeat iteration 40.*/
+         if(i>=39)break;
+         z*=2;
+       }
+       for(;i<61;i++){
+         mask=-(z<0);
+-        wlo+=(long)((w>>i)+mask^mask);
+-        z=(z-(OC_ATANH_LOG2[31]+mask^mask))*2;
++        wlo+=(long)(((w>>i)+mask)^mask);
++        z=(z-((OC_ATANH_LOG2[31]+mask)^mask))*2;
+       }
+     }
+     w=(w<<1)+wlo;
+   }
+   else w=(ogg_int64_t)1<<62;
+-  if(ipart<62)w=(w>>61-ipart)+1>>1;
++  if(ipart<62)w=((w>>(61-ipart))+1)>>1;
+   return w;
+ }
+ 
+@@ -232,7 +232,7 @@ ogg_int64_t oc_blog64(ogg_int64_t _w){
+   if(ipart>61)_w>>=ipart-61;
+   else _w<<=61-ipart;
+   z=0;
+-  if(_w&_w-1){
++  if(_w&(_w-1)){
+     ogg_int64_t x;
+     ogg_int64_t y;
+     ogg_int64_t u;
+@@ -248,44 +248,44 @@ ogg_int64_t oc_blog64(ogg_int64_t _w){
+     y=_w-((ogg_int64_t)1<<61);
+     for(i=0;i<4;i++){
+       mask=-(y<0);
+-      z+=(OC_ATANH_LOG2[i]>>i)+mask^mask;
+-      u=x>>i+1;
+-      x-=(y>>i+1)+mask^mask;
+-      y-=u+mask^mask;
++      z+=((OC_ATANH_LOG2[i]>>i)+mask)^mask;
++      u=x>>(i+1);
++      x-=((y>>(i+1))+mask)^mask;
++      y-=(u+mask)^mask;
+     }
+     /*Repeat iteration 4.*/
+     for(i--;i<13;i++){
+       mask=-(y<0);
+-      z+=(OC_ATANH_LOG2[i]>>i)+mask^mask;
+-      u=x>>i+1;
+-      x-=(y>>i+1)+mask^mask;
+-      y-=u+mask^mask;
++      z+=((OC_ATANH_LOG2[i]>>i)+mask)^mask;
++      u=x>>(i+1);
++      x-=((y>>(i+1))+mask)^mask;
++      y-=(u+mask)^mask;
+     }
+     /*Repeat iteration 13.*/
+     for(i--;i<32;i++){
+       mask=-(y<0);
+-      z+=(OC_ATANH_LOG2[i]>>i)+mask^mask;
+-      u=x>>i+1;
+-      x-=(y>>i+1)+mask^mask;
+-      y-=u+mask^mask;
++      z+=((OC_ATANH_LOG2[i]>>i)+mask)^mask;
++      u=x>>(i+1);
++      x-=((y>>(i+1))+mask)^mask;
++      y-=(u+mask)^mask;
+     }
+     /*OC_ATANH_LOG2 has converged.*/
+     for(;i<40;i++){
+       mask=-(y<0);
+-      z+=(OC_ATANH_LOG2[31]>>i)+mask^mask;
+-      u=x>>i+1;
+-      x-=(y>>i+1)+mask^mask;
+-      y-=u+mask^mask;
++      z+=((OC_ATANH_LOG2[31]>>i)+mask)^mask;
++      u=x>>(i+1);
++      x-=((y>>(i+1))+mask)^mask;
++      y-=(u+mask)^mask;
+     }
+     /*Repeat iteration 40.*/
+     for(i--;i<62;i++){
+       mask=-(y<0);
+-      z+=(OC_ATANH_LOG2[31]>>i)+mask^mask;
+-      u=x>>i+1;
+-      x-=(y>>i+1)+mask^mask;
+-      y-=u+mask^mask;
++      z+=((OC_ATANH_LOG2[31]>>i)+mask)^mask;
++      u=x>>(i+1);
++      x-=((y>>(i+1))+mask)^mask;
++      y-=(u+mask)^mask;
+     }
+-    z=z+8>>4;
++    z=(z+8)>>4;
+   }
+   return OC_Q57(ipart)+z;
+ }
+@@ -296,9 +296,9 @@ ogg_uint32_t oc_bexp32_q10(int _z){
+   unsigned n;
+   int      ipart;
+   ipart=_z>>10;
+-  n=(_z&(1<<10)-1)<<4;
++  n=(_z&((1<<10)-1))<<4;
+   n=(n*((n*((n*((n*3548>>15)+6817)>>15)+15823)>>15)+22708)>>15)+16384;
+-  return 14-ipart>0?n+(1<<13-ipart)>>14-ipart:n<<ipart-14;
++  return 14-ipart>0?(n+(1<<(13-ipart)))>>(14-ipart):n<<(ipart-14);
+ }
+ 
+ /*Polynomial approximation of a binary logarithm.
+@@ -309,7 +309,7 @@ int oc_blog32_q10(ogg_uint32_t _w){
+   int fpart;
+   if(_w<=0)return -1;
+   ipart=OC_ILOGNZ_32(_w);
+-  n=(ipart-16>0?_w>>ipart-16:_w<<16-ipart)-32768-16384;
++  n=(ipart-16>0?_w>>(ipart-16):_w<<(16-ipart))-32768-16384;
+   fpart=(n*((n*((n*((n*-1402>>15)+2546)>>15)-5216)>>15)+15745)>>15)-6793;
+   return (ipart<<10)+(fpart>>4);
+ }
+diff --git a/thirdparty/libtheora/mcenc.c b/thirdparty/libtheora/mcenc.c
+index 7f5bee2c4..8a90a79e1 100644
+--- a/thirdparty/libtheora/mcenc.c
++++ b/thirdparty/libtheora/mcenc.c
+@@ -312,7 +312,7 @@ void oc_mcenc_search_frame(oc_enc_ctx *_enc,oc_mv _accum,int _mbi,int _frame,
+   /*Start with the median predictor.*/
+   candx=OC_DIV2(mcenc.candidates[0][0]);
+   candy=OC_DIV2(mcenc.candidates[0][1]);
+-  hit_cache[candy+15]|=(ogg_int32_t)1<<candx+15;
++  hit_cache[candy+15]|=(ogg_int32_t)1<<(candx+15);
+   frag_buf_offs=_enc->state.frag_buf_offs;
+   fragis=_enc->state.mb_maps[_mbi][0];
+   src=_enc->state.ref_frame_data[OC_FRAME_IO];
+@@ -350,7 +350,7 @@ void oc_mcenc_search_frame(oc_enc_ctx *_enc,oc_mv _accum,int _mbi,int _frame,
+       candy=OC_DIV2(mcenc.candidates[ci][1]);
+       /*If we've already examined this vector, then we would be using it if it
+          was better than what we are using.*/
+-      hitbit=(ogg_int32_t)1<<candx+15;
++      hitbit=(ogg_int32_t)1<<(candx+15);
+       if(hit_cache[candy+15]&hitbit)continue;
+       hit_cache[candy+15]|=hitbit;
+       err=oc_mcenc_ysad_check_mbcandidate_fullpel(_enc,
+@@ -374,7 +374,7 @@ void oc_mcenc_search_frame(oc_enc_ctx *_enc,oc_mv _accum,int _mbi,int _frame,
+       for(;ci<mcenc.ncandidates;ci++){
+         candx=OC_DIV2(mcenc.candidates[ci][0]);
+         candy=OC_DIV2(mcenc.candidates[ci][1]);
+-        hitbit=(ogg_int32_t)1<<candx+15;
++        hitbit=(ogg_int32_t)1<<(candx+15);
+         if(hit_cache[candy+15]&hitbit)continue;
+         hit_cache[candy+15]|=hitbit;
+         err=oc_mcenc_ysad_check_mbcandidate_fullpel(_enc,
+@@ -410,7 +410,7 @@ void oc_mcenc_search_frame(oc_enc_ctx *_enc,oc_mv _accum,int _mbi,int _frame,
+             site=OC_SQUARE_SITES[b][sitei];
+             candx=best_vec[0]+OC_SQUARE_DX[site];
+             candy=best_vec[1]+OC_SQUARE_DY[site];
+-            hitbit=(ogg_int32_t)1<<candx+15;
++            hitbit=(ogg_int32_t)1<<(candx+15);
+             if(hit_cache[candy+15]&hitbit)continue;
+             hit_cache[candy+15]|=hitbit;
+             err=oc_mcenc_ysad_check_mbcandidate_fullpel(_enc,
+@@ -475,7 +475,7 @@ void oc_mcenc_search_frame(oc_enc_ctx *_enc,oc_mv _accum,int _mbi,int _frame,
+                   site=OC_SQUARE_SITES[b][sitei];
+                   candx=bestx+OC_SQUARE_DX[site];
+                   candy=besty+OC_SQUARE_DY[site];
+-                  hitbit=(ogg_int32_t)1<<candx+15;
++                  hitbit=(ogg_int32_t)1<<(candx+15);
+                   if(hit_cache[candy+15]&hitbit)continue;
+                   hit_cache[candy+15]|=hitbit;
+                   err=oc_mcenc_ysad_check_mbcandidate_fullpel(_enc,
+diff --git a/thirdparty/libtheora/ocintrin.h b/thirdparty/libtheora/ocintrin.h
+index 5bc0e5cbd..2827af6ad 100644
+--- a/thirdparty/libtheora/ocintrin.h
++++ b/thirdparty/libtheora/ocintrin.h
+@@ -47,8 +47,8 @@
+    are just as fast, and do not require any special target architecture.
+   Earlier gcc versions (3.x) compiled both code to the same assembly
+    instructions, because of the way they represented ((_b)>(_a)) internally.*/
+-#define OC_MAXI(_a,_b)      ((_a)-((_a)-(_b)&-((_b)>(_a))))
+-#define OC_MINI(_a,_b)      ((_a)+((_b)-(_a)&-((_b)<(_a))))
++#define OC_MAXI(_a,_b)      ((_a)-(((_a)-(_b))&-((_b)>(_a))))
++#define OC_MINI(_a,_b)      ((_a)+(((_b)-(_a))&-((_b)<(_a))))
+ /*Clamps an integer into the given range.
+   If _a>_c, then the lower bound _a is respected over the upper bound _c (this
+    behavior is required to meet our documented API behavior).
+@@ -71,7 +71,7 @@
+   _shift:    The non-negative power of two to divide by.
+   _rmask:    (1<<_shift)-1*/
+ #define OC_DIV_POW2(_dividend,_shift,_rmask)\
+-  ((_dividend)+(OC_SIGNMASK(_dividend)&(_rmask))>>(_shift))
++  (((_dividend)+(OC_SIGNMASK(_dividend)&(_rmask)))>>(_shift))
+ /*Divides _x by 65536, truncating towards 0.*/
+ #define OC_DIV2_16(_x) OC_DIV_POW2(_x,16,0xFFFF)
+ /*Divides _x by 2, truncating towards 0.*/
+@@ -85,12 +85,12 @@
+   When _rval is (1<<_shift-1), this is equivalent to division with rounding
+    ties away from zero.*/
+ #define OC_DIV_ROUND_POW2(_dividend,_shift,_rval)\
+-  ((_dividend)+OC_SIGNMASK(_dividend)+(_rval)>>(_shift))
++  (((_dividend)+OC_SIGNMASK(_dividend)+(_rval))>>(_shift))
+ /*Divides a _x by 2, rounding towards even numbers.*/
+-#define OC_DIV2_RE(_x) ((_x)+((_x)>>1&1)>>1)
++#define OC_DIV2_RE(_x) (((_x)+((_x)>>1&1))>>1)
+ /*Divides a _x by (1<<(_shift)), rounding towards even numbers.*/
+ #define OC_DIV_POW2_RE(_x,_shift) \
+-  ((_x)+((_x)>>(_shift)&1)+((1<<(_shift))-1>>1)>>(_shift))
++  (((_x)+((_x)>>(_shift)&1)+(((1<<(_shift))-1)>>1))>>(_shift))
+ /*Swaps two integers _a and _b if _a>_b.*/
+ #define OC_SORT2I(_a,_b) \
+   do{ \
+@@ -105,11 +105,11 @@
+   This can be used to avoid small lookup tables.*/
+ #define OC_BYTE_TABLE32(_a,_b,_c,_d,_i) \
+   ((signed char) \
+-   (((_a)&0xFF|((_b)&0xFF)<<8|((_c)&0xFF)<<16|((_d)&0xFF)<<24)>>(_i)*8))
++   ((((_a)&0xFF)|((_b)&0xFF)<<8|((_c)&0xFF)<<16|((_d)&0xFF)<<24)>>(_i)*8))
+ /*Accesses one of eight (unsigned) nibbles given an index.
+   This can be used to avoid small lookup tables.*/
+ #define OC_UNIBBLE_TABLE32(_a,_b,_c,_d,_e,_f,_g,_h,_i) \
+-  ((((_a)&0xF|((_b)&0xF)<<4|((_c)&0xF)<<8|((_d)&0xF)<<12| \
++  (((((_a)&0xF)|((_b)&0xF)<<4|((_c)&0xF)<<8|((_d)&0xF)<<12| \
+    ((_e)&0xF)<<16|((_f)&0xF)<<20|((_g)&0xF)<<24|((_h)&0xF)<<28)>>(_i)*4)&0xF)
+ 
+ 
+diff --git a/thirdparty/libtheora/rate.c b/thirdparty/libtheora/rate.c
+index 0f1002fa1..4b2309bd8 100644
+--- a/thirdparty/libtheora/rate.c
++++ b/thirdparty/libtheora/rate.c
+@@ -55,7 +55,7 @@ static int oc_warp_alpha(int _alpha){
+   t0=OC_ROUGH_TAN_LOOKUP[i];
+   t1=OC_ROUGH_TAN_LOOKUP[i+1];
+   d=_alpha*36-(i<<24);
+-  return (int)(((ogg_int64_t)t0<<32)+(t1-t0<<8)*(ogg_int64_t)d>>32);
++  return (int)((((ogg_int64_t)t0<<32)+((t1-t0)<<8)*(ogg_int64_t)d)>>32);
+ }
+ 
+ /*Re-initialize the Bessel filter coefficients with the specified delay.
+@@ -89,7 +89,7 @@ static void oc_iir_filter_reinit(oc_iir_filter *_f,int _delay){
+   /*k2 is 16.24.*/
+   k2=k1*warp;
+   /*d is 16.15.*/
+-  d=((1<<12)+k1<<12)+k2+256>>9;
++  d=((((1<<12)+k1)<<12)+k2+256)>>9;
+   /*a is 0.32, since d is larger than both 1.0 and k2.*/
+   a=(k2<<23)/d;
+   /*ik2 is 25.24.*/
+@@ -99,9 +99,9 @@ static void oc_iir_filter_reinit(oc_iir_filter *_f,int _delay){
+   /*b2 is Q56; in practice, the integer ranges between -2 and 2.*/
+   b2=(one48<<8)-(4*a<<24)-b1;
+   /*All of the filter parameters are Q24.*/
+-  _f->c[0]=(ogg_int32_t)(b1+((ogg_int64_t)1<<31)>>32);
+-  _f->c[1]=(ogg_int32_t)(b2+((ogg_int64_t)1<<31)>>32);
+-  _f->g=(ogg_int32_t)(a+128>>8);
++  _f->c[0]=(ogg_int32_t)((b1+((ogg_int64_t)1<<31))>>32);
++  _f->c[1]=(ogg_int32_t)((b2+((ogg_int64_t)1<<31))>>32);
++  _f->g=(ogg_int32_t)((a+128)>>8);
+ }
+ 
+ /*Initialize a 2nd order low-pass Bessel filter with the corresponding delay
+@@ -128,7 +128,7 @@ static ogg_int64_t oc_iir_filter_update(oc_iir_filter *_f,ogg_int32_t _x){
+   x1=_f->x[1];
+   y0=_f->y[0];
+   y1=_f->y[1];
+-  ya=(_x+x0*2+x1)*g+y0*c0+y1*c1+(1<<23)>>24;
++  ya=((_x+x0*2+x1)*g+y0*c0+y1*c1+(1<<23))>>24;
+   _f->x[1]=(ogg_int32_t)x0;
+   _f->x[0]=_x;
+   _f->y[1]=(ogg_int32_t)y0;
+@@ -148,13 +148,13 @@ static int oc_enc_find_qi_for_target(oc_enc_ctx *_enc,int _qti,int _qi_old,
+   int         qi;
+   best_qi=_qi_min;
+   best_qdiff=_enc->log_qavg[_qti][best_qi]-_log_qtarget;
+-  best_qdiff=best_qdiff+OC_SIGNMASK(best_qdiff)^OC_SIGNMASK(best_qdiff);
++  best_qdiff=(best_qdiff+OC_SIGNMASK(best_qdiff))^OC_SIGNMASK(best_qdiff);
+   for(qi=_qi_min+1;qi<64;qi++){
+     ogg_int64_t qdiff;
+     qdiff=_enc->log_qavg[_qti][qi]-_log_qtarget;
+-    qdiff=qdiff+OC_SIGNMASK(qdiff)^OC_SIGNMASK(qdiff);
++    qdiff=(qdiff+OC_SIGNMASK(qdiff))^OC_SIGNMASK(qdiff);
+     if(qdiff<best_qdiff||
+-     qdiff==best_qdiff&&abs(qi-_qi_old)<abs(best_qi-_qi_old)){
++     (qdiff==best_qdiff&&abs(qi-_qi_old)<abs(best_qi-_qi_old))){
+       best_qi=qi;
+       best_qdiff=qdiff;
+     }
+@@ -237,7 +237,7 @@ static ogg_int64_t oc_bexp_q24(ogg_int32_t _log_scale){
+   Return: same number in Q24 */
+ static ogg_int32_t oc_q57_to_q24(ogg_int64_t _in){
+   ogg_int64_t ret;
+-  ret=_in+((ogg_int64_t)1<<32)>>33;
++  ret=(_in+((ogg_int64_t)1<<32))>>33;
+   /*0x80000000 is automatically converted to unsigned on 32-bit systems.
+     -0x7FFFFFFF-1 is needed to avoid "promoting" the whole expression to
+     unsigned.*/
+@@ -280,7 +280,7 @@ static void oc_enc_rc_reset(oc_enc_ctx *_enc){
+     We can require fully half the bits in an interval for a keyframe, so this
+      initial level gives us maximum flexibility for over/under-shooting in
+      subsequent frames.*/
+-  _enc->rc.target=(_enc->rc.max+1>>1)+(_enc->rc.bits_per_frame+2>>2)*
++  _enc->rc.target=((_enc->rc.max+1)>>1)+((_enc->rc.bits_per_frame+2)>>2)*
+    oc_mini_u32(_enc->keyframe_frequency_force,_enc->rc.buf_delay);
+   _enc->rc.fullness=_enc->rc.target;
+   /*Pick exponents and initial scales for quantizer selection.*/
+@@ -380,7 +380,7 @@ void oc_enc_rc_resize(oc_enc_ctx *_enc){
+     else if(_enc->rc.bits_per_frame<32)_enc->rc.bits_per_frame=32;
+     _enc->rc.buf_delay=OC_MAXI(_enc->rc.buf_delay,12);
+     _enc->rc.max=_enc->rc.bits_per_frame*_enc->rc.buf_delay;
+-    _enc->rc.target=(_enc->rc.max+1>>1)+(_enc->rc.bits_per_frame+2>>2)*
++    _enc->rc.target=((_enc->rc.max+1)>>1)+((_enc->rc.bits_per_frame+2)>>2)*
+      oc_mini_u32(_enc->keyframe_frequency_force,_enc->rc.buf_delay);
+     /*Update the INTER-frame scale filter delay.
+       We jump to it immediately if we've already seen enough frames; otherwise
+@@ -472,8 +472,8 @@ void oc_enc_rc_resize(oc_enc_ctx *_enc){
+ static int oc_rc_scale_drop(oc_rc_state *_rc,int _nframes){
+   if(_rc->prev_drop_count>0||_rc->log_drop_scale>OC_Q57(0)){
+     ogg_int64_t dup_scale;
+-    dup_scale=oc_bexp64((_rc->log_drop_scale
+-     +oc_blog64(_rc->prev_drop_count+1)>>1)+OC_Q57(8));
++    dup_scale=oc_bexp64(((_rc->log_drop_scale
++     +oc_blog64(_rc->prev_drop_count+1))>>1)+OC_Q57(8));
+     if(dup_scale<_nframes<<8){
+       int dup_scalei;
+       dup_scalei=(int)dup_scale;
+@@ -665,7 +665,7 @@ int oc_enc_select_qi(oc_enc_ctx *_enc,int _qti,int _clamp){
+       ogg_int64_t rdiff;
+       ogg_int64_t log_rpow;
+       ogg_int64_t rscale;
+-      curr=rlo+rhi>>1;
++      curr=(rlo+rhi)>>1;
+       log_rpow=oc_blog64(curr)-log_scale0;
+       log_rpow=(log_rpow+(_enc->rc.exp[_qti]>>1))/_enc->rc.exp[_qti];
+       if(_qti)log_rpow+=LOG_KEY_RATIO>>6;
+@@ -693,15 +693,15 @@ int oc_enc_select_qi(oc_enc_ctx *_enc,int _qti,int _clamp){
+     /*Allow 3% of the buffer for prediction error.
+       This should be plenty, and we don't mind if we go a bit over; we only
+        want to keep these bits from being completely wasted.*/
+-    margin=_enc->rc.max+31>>5;
++    margin=(_enc->rc.max+31)>>5;
+     /*We want to use at least this many bits next frame.*/
+     soft_limit=_enc->rc.fullness+_enc->rc.bits_per_frame-(_enc->rc.max-margin);
+     log_soft_limit=oc_blog64(soft_limit);
+     /*If we're predicting we won't use that many...*/
+-    log_qexp=(log_qtarget-OC_Q57(2)>>6)*exp0;
++    log_qexp=((log_qtarget-OC_Q57(2))>>6)*exp0;
+     if(log_scale0-log_qexp<log_soft_limit){
+       /*Scale the adjustment based on how far into the margin we are.*/
+-      log_qexp+=(log_scale0-log_soft_limit-log_qexp>>32)*
++      log_qexp+=((log_scale0-log_soft_limit-log_qexp)>>32)*
+        ((OC_MINI(margin,soft_limit)<<32)/margin);
+       log_qtarget=((log_qexp+(exp0>>1))/exp0<<6)+OC_Q57(2);
+     }
+@@ -734,7 +734,7 @@ int oc_enc_select_qi(oc_enc_ctx *_enc,int _qti,int _clamp){
+       This may not be enough for keyframes or sudden changes in complexity.*/
+     log_hard_limit=oc_blog64(_enc->rc.fullness+(_enc->rc.bits_per_frame>>1));
+     /*If we're predicting we'll use more than this...*/
+-    log_qexp=(log_qtarget-OC_Q57(2)>>6)*exp0;
++    log_qexp=((log_qtarget-OC_Q57(2))>>6)*exp0;
+     if(log_scale0-log_qexp>log_hard_limit){
+       /*Force the target to hit our limit exactly.*/
+       log_qexp=log_scale0-log_hard_limit;
+@@ -744,7 +744,7 @@ int oc_enc_select_qi(oc_enc_ctx *_enc,int _qti,int _clamp){
+     }
+   }
+   /*Compute a final estimate of the number of bits we plan to use.*/
+-  log_qexp=(log_qtarget-OC_Q57(2)>>6)*_enc->rc.exp[_qti];
++  log_qexp=((log_qtarget-OC_Q57(2))>>6)*_enc->rc.exp[_qti];
+   _enc->rc.rate_bias+=oc_bexp64(log_cur_scale+_enc->rc.log_npixels-log_qexp);
+   qi=oc_enc_find_qi_for_target(_enc,_qti,old_qi,
+    _enc->state.info.quality,log_qtarget);
+@@ -761,7 +761,7 @@ int oc_enc_update_rc_state(oc_enc_ctx *_enc,
+   dropped=0;
+   /* Drop frames also disabled for now in the case of infinite-buffer
+      two-pass mode */
+-  if(!_enc->rc.drop_frames||_enc->rc.twopass&&_enc->rc.frame_metrics==NULL){
++  if(!_enc->rc.drop_frames||(_enc->rc.twopass&&_enc->rc.frame_metrics==NULL)){
+     _droppable=0;
+   }
+   buf_delta=_enc->rc.bits_per_frame*(1+_enc->dup_count);
+diff --git a/thirdparty/libtheora/state.c b/thirdparty/libtheora/state.c
+index dd6bd3b25..55f5a2074 100644
+--- a/thirdparty/libtheora/state.c
++++ b/thirdparty/libtheora/state.c
+@@ -364,11 +364,11 @@ static void oc_state_border_init(oc_theora_state *_state){
+     if(pli>0){
+       if(!(_state->info.pixel_fmt&1)){
+         crop_x0=crop_x0>>1;
+-        crop_xf=crop_xf+1>>1;
++        crop_xf=(crop_xf+1)>>1;
+       }
+       if(!(_state->info.pixel_fmt&2)){
+         crop_y0=crop_y0>>1;
+-        crop_yf=crop_yf+1>>1;
++        crop_yf=(crop_yf+1)>>1;
+       }
+     }
+     y=0;
+@@ -386,8 +386,8 @@ static void oc_state_border_init(oc_theora_state *_state){
+           frag->invalid=1;
+         }
+         /*Otherwise, check to see if it straddles the border.*/
+-        else if(x<crop_x0&&crop_x0<x+8||x<crop_xf&&crop_xf<x+8||
+-         y<crop_y0&&crop_y0<y+8||y<crop_yf&&crop_yf<y+8){
++        else if((x<crop_x0&&crop_x0<x+8)||(x<crop_xf&&crop_xf<x+8)||
++         (y<crop_y0&&crop_y0<y+8)||(y<crop_yf&&crop_yf<y+8)){
+           ogg_int64_t mask;
+           int         npixels;
+           int         i;
+@@ -446,16 +446,16 @@ static int oc_state_frarray_init(oc_theora_state *_state){
+   yvfrags=_state->info.frame_height>>3;
+   hdec=!(_state->info.pixel_fmt&1);
+   vdec=!(_state->info.pixel_fmt&2);
+-  chfrags=yhfrags+hdec>>hdec;
+-  cvfrags=yvfrags+vdec>>vdec;
++  chfrags=(yhfrags+hdec)>>hdec;
++  cvfrags=(yvfrags+vdec)>>vdec;
+   yfrags=yhfrags*(ptrdiff_t)yvfrags;
+   cfrags=chfrags*(ptrdiff_t)cvfrags;
+   nfrags=yfrags+2*cfrags;
+   /*Figure out the number of super blocks in each plane.*/
+-  yhsbs=yhfrags+3>>2;
+-  yvsbs=yvfrags+3>>2;
+-  chsbs=chfrags+3>>2;
+-  cvsbs=cvfrags+3>>2;
++  yhsbs=(yhfrags+3)>>2;
++  yvsbs=(yvfrags+3)>>2;
++  chsbs=(chfrags+3)>>2;
++  cvsbs=(cvfrags+3)>>2;
+   ysbs=yhsbs*yvsbs;
+   csbs=chsbs*cvsbs;
+   nsbs=ysbs+2*csbs;
+@@ -570,7 +570,7 @@ static int oc_state_ref_bufs_init(oc_theora_state *_state,int _nrefs){
+   yhstride=info->frame_width+2*OC_UMV_PADDING;
+   yheight=info->frame_height+2*OC_UMV_PADDING;
+   /*Require 16-byte aligned rows in the chroma planes.*/
+-  chstride=(yhstride>>hdec)+15&~15;
++  chstride=((yhstride>>hdec)+15)&~15;
+   cheight=yheight>>vdec;
+   yplane_sz=yhstride*(size_t)yheight;
+   cplane_sz=chstride*(size_t)cheight;
+@@ -969,7 +969,7 @@ void oc_state_frag_recon_c(const oc_theora_state *_state,ptrdiff_t _fragi,
+     int         ci;
+     /*We round this dequant product (and not any of the others) because there's
+        no iDCT rounding.*/
+-    p=(ogg_int16_t)(_dct_coeffs[0]*(ogg_int32_t)_dc_quant+15>>5);
++    p=(ogg_int16_t)((_dct_coeffs[0]*(ogg_int32_t)_dc_quant+15)>>5);
+     /*LOOP VECTORIZES.*/
+     for(ci=0;ci<64;ci++)_dct_coeffs[64+ci]=p;
+   }
+@@ -1008,7 +1008,7 @@ static void loop_filter_h(unsigned char *_pix,int _ystride,signed char *_bv){
+     /*The _bv array is used to compute the function
+       f=OC_CLAMPI(OC_MINI(-_2flimit-f,0),f,OC_MAXI(_2flimit-f,0));
+       where _2flimit=_state->loop_filter_limits[_state->qis[0]]<<1;*/
+-    f=*(_bv+(f+4>>3));
++    f=*(_bv+((f+4)>>3));
+     _pix[1]=OC_CLAMP255(_pix[1]+f);
+     _pix[2]=OC_CLAMP255(_pix[2]-f);
+     _pix+=_ystride;
+@@ -1024,7 +1024,7 @@ static void loop_filter_v(unsigned char *_pix,int _ystride,signed char *_bv){
+     /*The _bv array is used to compute the function
+       f=OC_CLAMPI(OC_MINI(-_2flimit-f,0),f,OC_MAXI(_2flimit-f,0));
+       where _2flimit=_state->loop_filter_limits[_state->qis[0]]<<1;*/
+-    f=*(_bv+(f+4>>3));
++    f=*(_bv+((f+4)>>3));
+     _pix[_ystride+x]=OC_CLAMP255(_pix[_ystride+x]+f);
+     _pix[_ystride*2+x]=OC_CLAMP255(_pix[_ystride*2+x]-f);
+   }
+@@ -1198,12 +1198,12 @@ int oc_state_dump_frame(const oc_theora_state *_state,int _frame,
+       image[imgi][imgj++]=(unsigned char)(gval&0xFF);
+       image[imgi][imgj++]=(unsigned char)(bval>>8);
+       image[imgi][imgj++]=(unsigned char)(bval&0xFF);
+-      dc=(y-y_row&1)|(_state->info.pixel_fmt&1);
++      dc=((y-y_row)&1)|(_state->info.pixel_fmt&1);
+       y++;
+       u+=dc;
+       v+=dc;
+     }
+-    dc=-((height-1-imgi&1)|_state->info.pixel_fmt>>1);
++    dc=-(((height-1-imgi)&1)|_state->info.pixel_fmt>>1);
+     y_row+=y_stride;
+     u_row+=dc&u_stride;
+     v_row+=dc&v_stride;
+diff --git a/thirdparty/libtheora/state.h b/thirdparty/libtheora/state.h
+index 466cd72d8..71105acf8 100644
+--- a/thirdparty/libtheora/state.h
++++ b/thirdparty/libtheora/state.h
+@@ -229,7 +229,7 @@ typedef struct oc_theora_state          oc_theora_state;
+ 
+ 
+ 
+-#define OC_MV(_x,_y)         ((oc_mv)((_x)&0xFF|(_y)*256))
++#define OC_MV(_x,_y)         ((oc_mv)(((_x)&0xFF)|(_y)*256))
+ #define OC_MV_X(_mv)         ((signed char)(_mv))
+ #define OC_MV_Y(_mv)         ((_mv)>>8)
+ #define OC_MV_ADD(_mv1,_mv2) \
+diff --git a/thirdparty/libtheora/tokenize.c b/thirdparty/libtheora/tokenize.c
+index fb48d01d2..b5acaddb1 100644
+--- a/thirdparty/libtheora/tokenize.c
++++ b/thirdparty/libtheora/tokenize.c
+@@ -478,7 +478,7 @@ int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t _fra
+   int                  ti;
+   int                  zzj;
+   int                  qc;
+-  huffi=_enc->huff_idxs[_enc->state.frame_type][1][_pli+1>>1];
++  huffi=_enc->huff_idxs[_enc->state.frame_type][1][(_pli+1)>>1];
+   eob_run=_enc->eob_run[_pli];
+   memset(tokens[0],0,sizeof(tokens[0]));
+   best_flags=nzflags=0;
+@@ -501,7 +501,7 @@ int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t _fra
+     int          tj;
+     qc=_qdct[zzi];
+     s=-(qc<0);
+-    qc_m=qc+s^s;
++    qc_m=(qc+s)^s;
+     c=_dct[zzi];
+     /*The hard case: try a zero run.*/
+     if(qc_m<=1){
+@@ -524,7 +524,7 @@ int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t _fra
+       }
+       else{
+         d2=c*(ogg_int32_t)c;
+-        c=c+s^s;
++        c=(c+s)^s;
+       }
+       eob=eob_run[zzi];
+       nzeros=zzj-zzi;
+@@ -534,7 +534,7 @@ int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t _fra
+       /*We reserve 1 spot for combo run tokens that start in the 1st AC stack
+          to ensure they can be extended to include the DC coefficient if
+          necessary; this greatly simplifies stack-rewriting later on.*/
+-      dc_reserve=zzi+62>>6;
++      dc_reserve=(zzi+62)>>6;
+       best_cost=0xFFFFFFFF;
+       for(;;){
+         if(nzflags>>zzj&1){
+@@ -546,7 +546,7 @@ int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t _fra
+           tk=next&1;
+           zzk=next>>1;
+           /*Try a pure zero run to this point.*/
+-          token=OC_DCT_SHORT_ZRL_TOKEN+(nzeros+55>>6);
++          token=OC_DCT_SHORT_ZRL_TOKEN+((nzeros+55)>>6);
+           bits=oc_token_bits(_enc,huffi,zzi,token);
+           d2=sum_d2-d2_accum[zzj];
+           cost=d2+_lambda*bits+tokens[zzj][1].cost;
+@@ -561,12 +561,12 @@ int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t _fra
+           if(nzeros<17+dc_reserve){
+             val=_qdct[zzj];
+             val_s=-(val<0);
+-            val=val+val_s^val_s;
++            val=(val+val_s)^val_s;
+             if(val<=2){
+               /*Try a +/- 1 combo token.*/
+               token=OC_DCT_RUN_CAT1_TOKEN[nzeros-1];
+               eb=OC_DCT_RUN_CAT1_EB[nzeros-1][-val_s];
+-              e=_dct[zzj]-(_dequant[zzj]+val_s^val_s);
++              e=_dct[zzj]-((_dequant[zzj]+val_s)^val_s);
+               d2=e*(ogg_int32_t)e+sum_d2-d2_accum[zzj];
+               bits=oc_token_bits(_enc,huffi,zzi,token);
+               cost=d2+_lambda*bits+tokens[zzk][tk].cost;
+@@ -576,7 +576,7 @@ int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t _fra
+                 best_eb=eb;
+                 best_cost=cost;
+                 best_bits=bits+tokens[zzk][tk].bits;
+-                best_qc=1+val_s^val_s;
++                best_qc=(1+val_s)^val_s;
+               }
+             }
+             if(nzeros<3+dc_reserve&&2<=val&&val<=4){
+@@ -585,7 +585,7 @@ int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t _fra
+               token=OC_DCT_RUN_CAT2A+(nzeros>>1);
+               bits=oc_token_bits(_enc,huffi,zzi,token);
+               val=2+(val>2);
+-              sval=val+val_s^val_s;
++              sval=(val+val_s)^val_s;
+               e=_dct[zzj]-_dequant[zzj]*sval;
+               d2=e*(ogg_int32_t)e+sum_d2-d2_accum[zzj];
+               cost=d2+_lambda*bits+tokens[zzk][tk].cost;
+@@ -606,7 +606,7 @@ int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t _fra
+            if we already found a bunch of them not worth coding, it's fairly
+            unlikely they would now be worth coding from this position; skipping
+            them saves a lot of work.*/
+-        zzj=(tokens[zzj][0].next>>1)-(tokens[zzj][0].qc!=0)&63;
++        zzj=((tokens[zzj][0].next>>1)-(tokens[zzj][0].qc!=0))&63;
+         if(zzj==0){
+           /*We made it all the way to the end of the block; try an EOB token.*/
+           if(eob<4095){
+@@ -620,7 +620,7 @@ int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t _fra
+             Even if it's not optimal for this block, it has a good chance of
+              getting combined with an EOB token from subsequent blocks, saving
+              bits overall.*/
+-          if(cost<=best_cost||best_token<=OC_DCT_ZRL_TOKEN&&zzi+best_eb==63){
++          if(cost<=best_cost||(best_token<=OC_DCT_ZRL_TOKEN&&zzi+best_eb==63)){
+             best_next=0;
+             /*This token is just a marker; in reality we may not emit any
+                tokens, but update eob_run[] instead.*/
+@@ -648,7 +648,7 @@ int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t _fra
+         d2=e*(ogg_int32_t)e;
+         token=OC_ONE_TOKEN-s;
+         bits=oc_token_bits(_enc,huffi,zzi,token);
+-        zzj=zzi+1&63;
++        zzj=(zzi+1)&63;
+         tj=best_flags>>zzj&1;
+         next=(zzj<<1)+tj;
+         tokens[zzi][1].next=(unsigned char)next;
+@@ -656,7 +656,7 @@ int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t _fra
+         tokens[zzi][1].eb=0;
+         tokens[zzi][1].cost=d2+_lambda*bits+tokens[zzj][tj].cost;
+         tokens[zzi][1].bits=bits+tokens[zzj][tj].bits;
+-        tokens[zzi][1].qc=1+s^s;
++        tokens[zzi][1].qc=(1+s)^s;
+         nzflags|=(ogg_int64_t)1<<zzi;
+         best_flags|=
+          (ogg_int64_t)(tokens[zzi][1].cost<tokens[zzi][0].cost)<<zzi;
+@@ -686,7 +686,7 @@ int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t _fra
+         best_cost=cost;
+         qc=alt_qc;
+       }
+-      zzj=zzi+1&63;
++      zzj=(zzi+1)&63;
+       tj=best_flags>>zzj&1;
+       next=(zzj<<1)+tj;
+       tokens[zzi][1].next=(unsigned char)next;
+@@ -733,7 +733,7 @@ int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t _fra
+     oc_enc_token_log(_enc,_pli,zzi,tokens[zzi][ti].token,tokens[zzi][ti].eb);
+     next=tokens[zzi][ti].next;
+     qc=tokens[zzi][ti].qc;
+-    zzj=(next>>1)-1&63;
++    zzj=((next>>1)-1)&63;
+     /*TODO: It may be worth saving the dequantized coefficient in the trellis
+        above; we had to compute it to measure the error anyway.*/
+     _idct[dct_fzig_zag[zzj]]=(ogg_int16_t)(qc*(int)_dequant[zzj]);
+@@ -776,7 +776,7 @@ int oc_enc_tokenize_ac_fast(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t
+   zr[3]=7*_lambda>>1;
+   eob_run=_enc->eob_run[_pli];
+   dct_fzig_zag=_enc->state.opt_data.dct_fzig_zag;
+-  huffi=_enc->huff_idxs[_enc->state.frame_type][1][_pli+1>>1];
++  huffi=_enc->huff_idxs[_enc->state.frame_type][1][(_pli+1)>>1];
+   for(zzj=zzi=1;zzj<_zzi&&!_qdct[zzj];zzj++);
+   while(zzj<_zzi){
+     int v;
+@@ -797,13 +797,13 @@ int oc_enc_tokenize_ac_fast(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t
+     d0=_qdct[zzj];
+     eob=eob_run[zzi];
+     for(zzk=zzj+1;zzk<_zzi&&!_qdct[zzk];zzk++);
+-    next_zero=zzk-zzj+62>>6;
++    next_zero=(zzk-zzj+62)>>6;
+     dq0=d0*_dequant[zzj];
+     dd0=dq0-v;
+     dd0*=dd0;
+     sign=-(d0<0);
+-    k=d0+sign^sign;
+-    d1=(k-(zzj>_acmin))+sign^sign;
++    k=(d0+sign)^sign;
++    d1=((k-(zzj>_acmin))+sign)^sign;
+     dq1=d1*_dequant[zzj];
+     dd1=dq1-v;
+     dd1*=dd1;
+@@ -875,9 +875,9 @@ int oc_enc_tokenize_ac_fast(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t
+       int token;
+       int nzeros;
+       nzeros=zzj-zzi;
+-      dc_reserve=zzi+62>>6;
++      dc_reserve=(zzi+62)>>6;
+       /*A zero run, followed by the value alone.*/
+-      best_token=best_token1=OC_DCT_SHORT_ZRL_TOKEN+(nzeros+55>>6);
++      best_token=best_token1=OC_DCT_SHORT_ZRL_TOKEN+((nzeros+55)>>6);
+       best_eb=best_eb1=nzeros-1;
+       eob2=eob_run[zzj];
+       eob_bits2=eob2>0?oc_token_bits(_enc,huffi,zzj,OC_DCT_EOB1_TOKEN):0;
+@@ -1219,7 +1219,7 @@ void oc_enc_tokenize_dc_frag_list(oc_enc_ctx *_enc,int _pli,
+           case OC_TWO_TOKEN:
+           case OC_MINUS_TWO_TOKEN:{
+             dct_tokens0[ti0]=OC_DCT_RUN_CAT2A;
+-            extra_bits0[ti0]=(ogg_uint16_t)(token1-OC_TWO_TOKEN<<1);
++            extra_bits0[ti0]=(ogg_uint16_t)((token1-OC_TWO_TOKEN)<<1);
+             ti0++;
+             /*Don't write the AC coefficient back out.*/
+           }continue;
+diff --git a/thirdparty/libtheora/x86/mmxstate.c b/thirdparty/libtheora/x86/mmxstate.c
+index 01e40c3bb..863aff49b 100644
+--- a/thirdparty/libtheora/x86/mmxstate.c
++++ b/thirdparty/libtheora/x86/mmxstate.c
+@@ -38,7 +38,7 @@ void oc_state_frag_recon_mmx(const oc_theora_state *_state,ptrdiff_t _fragi,
+     int          i;
+     /*We round this dequant product (and not any of the others) because there's
+        no iDCT rounding.*/
+-    p=(ogg_int16_t)(_dct_coeffs[0]*(ogg_int32_t)_dc_quant+15>>5);
++    p=(ogg_int16_t)((_dct_coeffs[0]*(ogg_int32_t)_dc_quant+15)>>5);
+     /*Fill _dct_coeffs with p.*/
+     __asm__ __volatile__(
+       /*mm0=0000 0000 0000 AAAA*/
+diff --git a/thirdparty/libtheora/x86/x86cpu.c b/thirdparty/libtheora/x86/x86cpu.c
+index 9fd0ab921..2558c0181 100644
+--- a/thirdparty/libtheora/x86/x86cpu.c
++++ b/thirdparty/libtheora/x86/x86cpu.c
+@@ -103,9 +103,9 @@ ogg_uint32_t oc_cpu_flags_get(void){
+ # endif
+   cpuid(0,eax,ebx,ecx,edx);
+   /*         l e t n          I e n i          u n e G*/
+-  if(ecx==0x6C65746E&&edx==0x49656E69&&ebx==0x756E6547||
++  if((ecx==0x6C65746E&&edx==0x49656E69&&ebx==0x756E6547)||
+    /*      6 8 x M          T e n i          u n e G*/
+-   ecx==0x3638784D&&edx==0x54656E69&&ebx==0x756E6547){
++   (ecx==0x3638784D&&edx==0x54656E69&&ebx==0x756E6547)){
+     int family;
+     int model;
+     /*Intel, Transmeta (tested with Crusoe TM5800):*/
+@@ -120,9 +120,9 @@ ogg_uint32_t oc_cpu_flags_get(void){
+     }
+   }
+   /*              D M A c          i t n e          h t u A*/
+-  else if(ecx==0x444D4163&&edx==0x69746E65&&ebx==0x68747541||
++  else if((ecx==0x444D4163&&edx==0x69746E65&&ebx==0x68747541)||
+    /*      C S N            y b   e          d o e G*/
+-   ecx==0x43534e20&&edx==0x79622065&&ebx==0x646f6547){
++   (ecx==0x43534e20&&edx==0x79622065&&ebx==0x646f6547)){
+     /*AMD, Geode:*/
+     cpuid(0x80000000,eax,ebx,ecx,edx);
+     if(eax<0x80000001)flags=0;
+diff --git a/thirdparty/libtheora/x86/x86enquant.c b/thirdparty/libtheora/x86/x86enquant.c
+index 49368e81d..d76bb6f65 100644
+--- a/thirdparty/libtheora/x86/x86enquant.c
++++ b/thirdparty/libtheora/x86/x86enquant.c
+@@ -40,7 +40,7 @@ void oc_enc_enquant_table_init_x86(void *_enquant,
+     m[zzi]=q.m;
+     /*q.l must be at least 2 for this to work; fortunately, once all the scale
+        factors are baked in, the minimum quantizer is much larger than that.*/
+-    l[zzi]=1<<16-q.l;
++    l[zzi]=1<<(16-q.l);
+   }
+ }
+ 

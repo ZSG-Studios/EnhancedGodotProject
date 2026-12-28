@@ -1,0 +1,35 @@
+diff --git a/thirdparty/basis_universal/encoder/basisu_enc.cpp b/thirdparty/basis_universal/encoder/basisu_enc.cpp
+index 214121e71cfd8409da1043a43864eb3ce4dcadf1..21263c03426b3ac7fb10488f61e904623e70d931 100644
+--- a/thirdparty/basis_universal/encoder/basisu_enc.cpp
++++ b/thirdparty/basis_universal/encoder/basisu_enc.cpp
+@@ -718,7 +718,7 @@ namespace basisu
+ 		return false;
+ 	}
+ 
+-	bool load_qoi(const char* pFilename, image& img)
++	bool load_qoi(const char*, image&)
+ 	{
+ 		return false;
+ 	}
+diff --git a/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp b/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp
+index faac2af333d41cee413826a74427f3628aa7f832..82f284adcde583566aede2c10e6ec9b80ccde139 100644
+--- a/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp
++++ b/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp
+@@ -1786,7 +1786,7 @@ namespace basisu
+ 	// For cubemap arrays, # of face/layers must be a multiple of 6.
+ 	// Accepts 2D, 2D mipmapped, 2D array, 2D array mipmapped
+ 	// and cubemap, cubemap mipmapped, and cubemap array mipmapped.
+-	bool write_dds_file(uint8_vec &dds_data, const basisu::vector<gpu_image_vec>& gpu_images, bool cubemap_flag, bool use_srgb_format)
++	bool write_dds_file(uint8_vec &, const basisu::vector<gpu_image_vec>&, bool, bool)
+ 	{
+ 		return false;
+ 	}
+@@ -1820,7 +1820,7 @@ namespace basisu
+ 		return value;
+ 	}
+ 		
+-	bool read_uncompressed_dds_file(const char* pFilename, basisu::vector<image> &ldr_mips,	basisu::vector<imagef>& hdr_mips)
++	bool read_uncompressed_dds_file(const char*, basisu::vector<image> &,	basisu::vector<imagef>&)
+ 	{
+ 		return false;
+ 	}

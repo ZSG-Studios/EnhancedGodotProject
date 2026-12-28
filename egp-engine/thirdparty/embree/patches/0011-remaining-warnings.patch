@@ -1,0 +1,307 @@
+diff --git a/thirdparty/embree/common/sys/atomic.h b/thirdparty/embree/common/sys/atomic.h
+index cf9909aad93821e410ae6b323fe88963eea0f88f..56df73ee60cc7feb4e4d2f1597034d10a4db8a2b 100644
+--- a/thirdparty/embree/common/sys/atomic.h
++++ b/thirdparty/embree/common/sys/atomic.h
+@@ -25,9 +25,8 @@ namespace embree
+     atomic (const T& a)
+       : std::atomic<T>(a) {}
+ 
+-    atomic (const atomic<T>& a) {
+-      this->store(a.load());
+-    }
++    atomic (const atomic<T>& a)
++      : std::atomic<T>(a.load()) {}
+ 
+     atomic& operator=(const atomic<T>& other) {
+       this->store(other.load());
+diff --git a/thirdparty/embree/kernels/bvh/bvh_builder_morton.cpp b/thirdparty/embree/kernels/bvh/bvh_builder_morton.cpp
+index 9e41f1d4f264055b6c6a22bada0f5a17c829d28c..4148c6a10007a5fd090773555e3f65129dc80ae5 100644
+--- a/thirdparty/embree/kernels/bvh/bvh_builder_morton.cpp
++++ b/thirdparty/embree/kernels/bvh/bvh_builder_morton.cpp
+@@ -52,7 +52,7 @@ namespace embree
+           node->setBounds(i,b);
+         }
+ 
+-        BBox3fx result = (BBox3fx)res;
++        BBox3fx result = static_cast<BBox3fx>(res);
+ #if ROTATE_TREE
+         if (N == 4)
+         {
+diff --git a/thirdparty/embree/kernels/bvh/bvh_refit.h b/thirdparty/embree/kernels/bvh/bvh_refit.h
+index dc2ef3b27068fc7df585d312cef894fde7cd54b4..e971fbb7cc6106d11c732e93f2738ae7a5872257 100644
+--- a/thirdparty/embree/kernels/bvh/bvh_refit.h
++++ b/thirdparty/embree/kernels/bvh/bvh_refit.h
+@@ -51,7 +51,7 @@ namespace embree
+       BVH* bvh;                              //!< BVH to refit
+       const LeafBoundsInterface& leafBounds; //!< calculates bounds of leaves
+ 
+-      static const size_t MAX_SUB_TREE_EXTRACTION_DEPTH = (N==4) ? 4   : (N==8) ? 3    : 3;
++      static const size_t MAX_SUB_TREE_EXTRACTION_DEPTH = (N==4) ? 4   : 3;
+       static const size_t MAX_NUM_SUB_TREES             = (N==4) ? 256 : (N==8) ? 512 : N*N*N; // N ^ MAX_SUB_TREE_EXTRACTION_DEPTH
+       size_t numSubTrees;
+       NodeRef subTrees[MAX_NUM_SUB_TREES];
+diff --git a/thirdparty/embree/kernels/common/accel.h b/thirdparty/embree/kernels/common/accel.h
+index f816dfa6d2039dbb207b1b0dbaa3b91dd99ee9eb..6861e561f49cf893faf5ff60310628cfeb07b6f6 100644
+--- a/thirdparty/embree/kernels/common/accel.h
++++ b/thirdparty/embree/kernels/common/accel.h
+@@ -437,6 +437,21 @@ namespace embree
+     Intersectors intersectors;
+   };
+ 
++  /*! Calls an intersector function through the exact function type Accel stores (Func), so no
++      function is called through a pointer of another type. The intersector's own parameters differ
++      only in constness and in the name of a layout-identical type (RTCRayHit/RayHit, RTCRay4/RayK<4>,
++      const void* or vint<K>*); each argument is converted to it. */
++  template<auto F, typename Func> struct AccelThunk;
++
++  template<auto F, typename R, typename... Args>
++  struct AccelThunk<F, R (*)(Args...)>
++  {
++    template<typename FR, typename... P, typename... A>
++    static __forceinline R invoke(FR (*f)(P...), A&... args) { return f(((P)args)...); }
++
++    static R call(Args... args) { return invoke(F, args...); }
++  };
++
+ #define DEFINE_COLLIDER(symbol,collider)                                \
+   Accel::Collider symbol() {                                            \
+     return Accel::Collider((Accel::CollideFunc)collider::collide,       \
+@@ -445,30 +460,30 @@ namespace embree
+ 
+ #define DEFINE_INTERSECTOR1(symbol,intersector)                               \
+   Accel::Intersector1 symbol() {                                              \
+-    return Accel::Intersector1((Accel::IntersectFunc )intersector::intersect, \
+-                               (Accel::OccludedFunc  )intersector::occluded,  \
+-                               (Accel::PointQueryFunc)intersector::pointQuery,\
++    return Accel::Intersector1(AccelThunk<&intersector::intersect,Accel::IntersectFunc>::call, \
++                               AccelThunk<&intersector::occluded,Accel::OccludedFunc>::call,  \
++                               AccelThunk<&intersector::pointQuery,Accel::PointQueryFunc>::call,\
+                                TOSTRING(isa) "::" TOSTRING(symbol));          \
+   }
+   
+ #define DEFINE_INTERSECTOR4(symbol,intersector)                               \
+   Accel::Intersector4 symbol() {                                              \
+-    return Accel::Intersector4((Accel::IntersectFunc4)intersector::intersect, \
+-                               (Accel::OccludedFunc4)intersector::occluded,   \
++    return Accel::Intersector4(AccelThunk<&intersector::intersect,Accel::IntersectFunc4>::call, \
++                               AccelThunk<&intersector::occluded,Accel::OccludedFunc4>::call,   \
+                                TOSTRING(isa) "::" TOSTRING(symbol));          \
+   }
+   
+ #define DEFINE_INTERSECTOR8(symbol,intersector)                               \
+   Accel::Intersector8 symbol() {                                              \
+-    return Accel::Intersector8((Accel::IntersectFunc8)intersector::intersect, \
+-                               (Accel::OccludedFunc8)intersector::occluded,   \
++    return Accel::Intersector8(AccelThunk<&intersector::intersect,Accel::IntersectFunc8>::call, \
++                               AccelThunk<&intersector::occluded,Accel::OccludedFunc8>::call,   \
+                                TOSTRING(isa) "::" TOSTRING(symbol));          \
+   }
+ 
+ #define DEFINE_INTERSECTOR16(symbol,intersector)                                \
+   Accel::Intersector16 symbol() {                                               \
+-    return Accel::Intersector16((Accel::IntersectFunc16)intersector::intersect, \
+-                                (Accel::OccludedFunc16)intersector::occluded,   \
++    return Accel::Intersector16(AccelThunk<&intersector::intersect,Accel::IntersectFunc16>::call, \
++                                AccelThunk<&intersector::occluded,Accel::OccludedFunc16>::call,   \
+                                 TOSTRING(isa) "::" TOSTRING(symbol));           \
+   }
+ }
+diff --git a/thirdparty/embree/kernels/common/rtcore.cpp b/thirdparty/embree/kernels/common/rtcore.cpp
+index 167c633f13234e4475c17ea2ef230c4b88fb60d7..b4abfc75d0f215be50fefb0babb0fc4e6404a227 100644
+--- a/thirdparty/embree/kernels/common/rtcore.cpp
++++ b/thirdparty/embree/kernels/common/rtcore.cpp
+@@ -787,7 +787,7 @@ RTC_NAMESPACE_BEGIN;
+ 
+   RTC_API void rtcForwardIntersect4Ex(const int* valid, const RTCIntersectFunctionNArguments* args, RTCScene hscene, RTCRay4* iray, unsigned int instID, unsigned int instPrimID)
+   {
+-    Scene* scene = (Scene*) hscene;
++    [[maybe_unused]] Scene* scene = (Scene*) hscene;
+     RTC_CATCH_BEGIN;
+     RTC_TRACE(rtcForwardIntersect4);
+     rtcForwardIntersectN<RTCRay4,RTCRayHit4,4>(valid,args,hscene,iray,instID,instPrimID);
+@@ -848,7 +848,7 @@ RTC_NAMESPACE_BEGIN;
+ 
+   RTC_API void rtcForwardIntersect8Ex(const int* valid, const RTCIntersectFunctionNArguments* args, RTCScene hscene, RTCRay8* iray, unsigned int instID, unsigned int instPrimID)
+   {
+-    Scene* scene = (Scene*) hscene;
++    [[maybe_unused]] Scene* scene = (Scene*) hscene;
+     RTC_CATCH_BEGIN;
+     RTC_TRACE(rtcForwardIntersect8Ex);
+     rtcForwardIntersectN<RTCRay8,RTCRayHit8,8>(valid,args,hscene,iray,instID,instPrimID);
+@@ -908,7 +908,7 @@ RTC_NAMESPACE_BEGIN;
+ 
+   RTC_API void rtcForwardIntersect16Ex(const int* valid, const RTCIntersectFunctionNArguments* args, RTCScene hscene, RTCRay16* iray, unsigned int instID, unsigned int instPrimID)
+   {
+-    Scene* scene = (Scene*) hscene;
++    [[maybe_unused]] Scene* scene = (Scene*) hscene;
+     RTC_CATCH_BEGIN;
+     RTC_TRACE(rtcForwardIntersect16Ex);
+     rtcForwardIntersectN<RTCRay16,RTCRayHit16,16>(valid,args,hscene,iray,instID,instPrimID);
+@@ -1083,7 +1083,7 @@ RTC_NAMESPACE_BEGIN;
+ 
+   RTC_API void rtcForwardOccluded4Ex(const int* valid, const RTCOccludedFunctionNArguments* args, RTCScene hscene, RTCRay4* iray, unsigned int instID, unsigned int instPrimID)
+   {
+-    Scene* scene = (Scene*) hscene;
++    [[maybe_unused]] Scene* scene = (Scene*) hscene;
+     RTC_CATCH_BEGIN;
+     RTC_TRACE(rtcForwardOccluded4);
+     rtcForwardOccludedN<RTCRay4,4>(valid,args,hscene,iray,instID,instPrimID);
+@@ -1143,7 +1143,7 @@ RTC_NAMESPACE_BEGIN;
+ 
+   RTC_API void rtcForwardOccluded8Ex(const int* valid, const RTCOccludedFunctionNArguments* args, RTCScene hscene, RTCRay8* iray, unsigned int instID, unsigned int instPrimID)
+   {
+-    Scene* scene = (Scene*) hscene;
++    [[maybe_unused]] Scene* scene = (Scene*) hscene;
+     RTC_CATCH_BEGIN;
+     RTC_TRACE(rtcForwardOccluded8Ex);
+     rtcForwardOccludedN<RTCRay8,8>(valid, args, hscene, iray, instID, instPrimID);
+@@ -1203,7 +1203,7 @@ RTC_NAMESPACE_BEGIN;
+ 
+   RTC_API void rtcForwardOccluded16Ex(const int* valid, const RTCOccludedFunctionNArguments* args, RTCScene hscene, RTCRay16* iray, unsigned int instID, unsigned int instPrimID)
+   {
+-    Scene* scene = (Scene*) hscene;
++    [[maybe_unused]] Scene* scene = (Scene*) hscene;
+     RTC_CATCH_BEGIN;
+     RTC_TRACE(rtcForwardOccluded16Ex);
+     rtcForwardOccludedN<RTCRay16,16>(valid, args, hscene, iray, instID, instPrimID);
+@@ -1799,7 +1799,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+ 
+   RTC_API void rtcSetGeometryMaxRadiusScale(RTCGeometry hgeometry, [[maybe_unused]] float maxRadiusScale)
+   {
+-    Geometry* geometry = (Geometry*) hgeometry;
++    [[maybe_unused]] Geometry* geometry = (Geometry*) hgeometry;
+     RTC_CATCH_BEGIN;
+     RTC_TRACE(rtcSetGeometryMaxRadiusScale);
+     RTC_VERIFY_HANDLE(hgeometry);
+@@ -1884,7 +1884,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+ 
+   RTC_API void rtcSetSharedGeometryBufferHostDevice(RTCGeometry hgeometry, RTCBufferType type, unsigned int slot, RTCFormat format, const void* ptr, const void* dptr, size_t byteOffset, size_t byteStride, size_t itemCount)
+   {
+-    Geometry* geometry = (Geometry*) hgeometry;
++    [[maybe_unused]] Geometry* geometry = (Geometry*) hgeometry;
+     RTC_CATCH_BEGIN;
+     RTC_TRACE(rtcSetSharedGeometryBufferHostDevice);
+     RTC_VERIFY_HANDLE(hgeometry);
+@@ -1942,7 +1942,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+ 
+   RTC_API void rtcSetNewGeometryBufferHostDevice(RTCGeometry hgeometry, RTCBufferType bufferType, unsigned int slot, RTCFormat format, size_t byteStride, size_t itemCount, void** ptr, void** dptr)
+   {
+-    Geometry* geometry = (Geometry*) hgeometry;
++    [[maybe_unused]] Geometry* geometry = (Geometry*) hgeometry;
+     RTC_CATCH_BEGIN;
+     RTC_TRACE(rtcSetNewGeometryBufferHostDevice);
+     RTC_VERIFY_HANDLE(hgeometry);
+diff --git a/thirdparty/embree/kernels/common/rtcore_builder.cpp b/thirdparty/embree/kernels/common/rtcore_builder.cpp
+index fe8938e992378c023bce7aab9d9940e85bc8d758..0873413bbf97049388691eb84e25d8c353efd5af 100644
+--- a/thirdparty/embree/kernels/common/rtcore_builder.cpp
++++ b/thirdparty/embree/kernels/common/rtcore_builder.cpp
+@@ -445,7 +445,7 @@ RTC_NAMESPACE_BEGIN
+     RTC_API void rtcRetainBVH(RTCBVH hbvh)
+     {
+       BVH* bvh = (BVH*) hbvh;
+-      Device* device = bvh ? bvh->device : nullptr;
++      [[maybe_unused]] Device* device = bvh ? bvh->device : nullptr;
+       RTC_CATCH_BEGIN;
+       RTC_TRACE(rtcRetainBVH);
+       RTC_VERIFY_HANDLE(hbvh);
+@@ -456,7 +456,7 @@ RTC_NAMESPACE_BEGIN
+     RTC_API void rtcReleaseBVH(RTCBVH hbvh)
+     {
+       BVH* bvh = (BVH*) hbvh;
+-      Device* device = bvh ? bvh->device : nullptr;
++      [[maybe_unused]] Device* device = bvh ? bvh->device : nullptr;
+       RTC_CATCH_BEGIN;
+       RTC_TRACE(rtcReleaseBVH);
+       RTC_VERIFY_HANDLE(hbvh);
+diff --git a/thirdparty/embree/kernels/geometry/grid_soa.h b/thirdparty/embree/kernels/geometry/grid_soa.h
+index ead8f6a6f2dca91cfeb0dfe28577e18b81ae0f8d..c186fcb401f905bce3f1e645bdca0b39e115dfa4 100644
+--- a/thirdparty/embree/kernels/geometry/grid_soa.h
++++ b/thirdparty/embree/kernels/geometry/grid_soa.h
+@@ -58,8 +58,8 @@ namespace embree
+       }
+ 
+        /*! returns reference to root */
+-      __forceinline       BVH4::NodeRef& root(size_t t = 0)       { return *(BVH4::NodeRef*)&data[rootOffset + t*sizeof(BVH4::NodeRef)]; }
+-      __forceinline const BVH4::NodeRef& root(size_t t = 0) const { return *(BVH4::NodeRef*)&data[rootOffset + t*sizeof(BVH4::NodeRef)]; }
++      __forceinline       BVH4::NodeRef& root(size_t t = 0)       { return *reinterpret_cast<BVH4::NodeRef*>(&data[rootOffset + t*sizeof(BVH4::NodeRef)]); }
++      __forceinline const BVH4::NodeRef& root(size_t t = 0) const { return *reinterpret_cast<const BVH4::NodeRef*>(&data[rootOffset + t*sizeof(BVH4::NodeRef)]); }
+ 
+       /*! returns pointer to BVH array */
+       __forceinline       char* bvhData()       { return &data[0]; }
+diff --git a/thirdparty/embree/kernels/subdiv/feature_adaptive_eval.h b/thirdparty/embree/kernels/subdiv/feature_adaptive_eval.h
+index 58c0b63e62e943e1404f3ddaf83dd0a04da0680d..c502b3a511d4ed7087c42b6ecadffee433322ff5 100644
+--- a/thirdparty/embree/kernels/subdiv/feature_adaptive_eval.h
++++ b/thirdparty/embree/kernels/subdiv/feature_adaptive_eval.h
+@@ -116,9 +116,9 @@ namespace embree
+           }
+         }
+ 
+-        __forceinline bool final(const CatmullClarkPatch& patch, const typename CatmullClarkRing::Type type, size_t depth) 
++        __forceinline bool final(const CatmullClarkPatch& patch, [[maybe_unused]] const typename CatmullClarkRing::Type type, size_t depth) 
+         {
+-          const int max_eval_depth = (type & CatmullClarkRing::TYPE_CREASES) ? PATCH_MAX_EVAL_DEPTH_CREASE : PATCH_MAX_EVAL_DEPTH_IRREGULAR;
++          const int max_eval_depth = PATCH_MAX_EVAL_DEPTH(type);
+ //#if PATCH_MIN_RESOLUTION
+ //          return patch.isFinalResolution(PATCH_MIN_RESOLUTION) || depth>=(size_t)max_eval_depth;
+ //#else
+diff --git a/thirdparty/embree/kernels/subdiv/feature_adaptive_eval_grid.h b/thirdparty/embree/kernels/subdiv/feature_adaptive_eval_grid.h
+index 8ec6630ae5831ca813a4d2070de32195cb09268a..2b8e0734d7949884657d32cdf2febe3ca393bb59 100644
+--- a/thirdparty/embree/kernels/subdiv/feature_adaptive_eval_grid.h
++++ b/thirdparty/embree/kernels/subdiv/feature_adaptive_eval_grid.h
+@@ -187,9 +187,9 @@ namespace embree
+ #endif
+       }
+       
+-      __forceinline bool final([[maybe_unused]] const CatmullClarkPatch3fa& patch, const CatmullClarkRing::Type type, unsigned depth) 
++      __forceinline bool final([[maybe_unused]] const CatmullClarkPatch3fa& patch, [[maybe_unused]] const CatmullClarkRing::Type type, unsigned depth) 
+       {
+-        const unsigned max_eval_depth = (type & CatmullClarkRing::TYPE_CREASES) ? PATCH_MAX_EVAL_DEPTH_CREASE : PATCH_MAX_EVAL_DEPTH_IRREGULAR;
++        const unsigned max_eval_depth = PATCH_MAX_EVAL_DEPTH(type);
+ //#if PATCH_MIN_RESOLUTION
+ //        return patch.isFinalResolution(PATCH_MIN_RESOLUTION) || depth>=max_eval_depth;
+ //#else
+diff --git a/thirdparty/embree/kernels/subdiv/feature_adaptive_eval_simd.h b/thirdparty/embree/kernels/subdiv/feature_adaptive_eval_simd.h
+index 9bcea2f809d06a7215a2d0a9f24f342e2c77509f..202afda23637dc2bda14dfc20c387c903514f486 100644
+--- a/thirdparty/embree/kernels/subdiv/feature_adaptive_eval_simd.h
++++ b/thirdparty/embree/kernels/subdiv/feature_adaptive_eval_simd.h
+@@ -97,9 +97,9 @@ namespace embree
+ #endif
+         }
+         
+-        __forceinline bool final(const CatmullClarkPatch& patch, const typename CatmullClarkRing::Type type, size_t depth) 
++        __forceinline bool final(const CatmullClarkPatch& patch, [[maybe_unused]] const typename CatmullClarkRing::Type type, size_t depth) 
+         {
+-          const size_t max_eval_depth = (type & CatmullClarkRing::TYPE_CREASES) ? PATCH_MAX_EVAL_DEPTH_CREASE : PATCH_MAX_EVAL_DEPTH_IRREGULAR;
++          const size_t max_eval_depth = PATCH_MAX_EVAL_DEPTH(type);
+ //#if PATCH_MIN_RESOLUTION
+ //          return patch.isFinalResolution(PATCH_MIN_RESOLUTION) || depth>=max_eval_depth;
+ //#else
+diff --git a/thirdparty/embree/kernels/subdiv/patch.h b/thirdparty/embree/kernels/subdiv/patch.h
+index 989d45ee6b7295d113be8448c4b12c7f159593a4..402f33cc169eb496cefdf6c4011d8e2199c62156 100644
+--- a/thirdparty/embree/kernels/subdiv/patch.h
++++ b/thirdparty/embree/kernels/subdiv/patch.h
+@@ -26,6 +26,12 @@
+ //#define PATCH_MIN_RESOLUTION 1     // FIXME: not yet completely implemented
+ #define PATCH_MAX_EVAL_DEPTH_IRREGULAR 10     // maximum evaluation depth at irregular vertices (has to be larger or equal than PATCH_MAX_CACHE_DEPTH)
+ #define PATCH_MAX_EVAL_DEPTH_CREASE 10       // maximum evaluation depth at crease features (has to be larger or equal than PATCH_MAX_CACHE_DEPTH)
++// maximum evaluation depth for a patch of ring type 'type'; the type only selects when the two depths differ
++#if PATCH_MAX_EVAL_DEPTH_CREASE == PATCH_MAX_EVAL_DEPTH_IRREGULAR
++#define PATCH_MAX_EVAL_DEPTH(type) PATCH_MAX_EVAL_DEPTH_IRREGULAR
++#else
++#define PATCH_MAX_EVAL_DEPTH(type) (((type) & CatmullClarkRing::TYPE_CREASES) ? PATCH_MAX_EVAL_DEPTH_CREASE : PATCH_MAX_EVAL_DEPTH_IRREGULAR)
++#endif
+ #define PATCH_USE_GREGORY 1        // 0 = no gregory, 1 = fill, 2 = as early as possible
+ 
+ #if PATCH_USE_GREGORY==2
+@@ -323,9 +329,9 @@ namespace embree
+       return nullptr;
+     }
+ 
+-    static __forceinline bool final(const CatmullClarkPatch& patch, const typename CatmullClarkRing::Type type, size_t depth) 
++    static __forceinline bool final(const CatmullClarkPatch& patch, [[maybe_unused]] const typename CatmullClarkRing::Type type, size_t depth) 
+     {
+-      const size_t max_eval_depth = (type & CatmullClarkRing::TYPE_CREASES) ? PATCH_MAX_EVAL_DEPTH_CREASE : PATCH_MAX_EVAL_DEPTH_IRREGULAR;
++      const size_t max_eval_depth = PATCH_MAX_EVAL_DEPTH(type);
+ //#if PATCH_MIN_RESOLUTION
+ //      return patch.isFinalResolution(PATCH_MIN_RESOLUTION) || depth>=max_eval_depth;
+ //#else

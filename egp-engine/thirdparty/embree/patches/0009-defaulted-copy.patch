@@ -1,0 +1,61 @@
+diff --git a/thirdparty/embree/common/math/bbox.h b/thirdparty/embree/common/math/bbox.h
+index 514f31482..f471b9ee5 100644
+--- a/thirdparty/embree/common/math/bbox.h
++++ b/thirdparty/embree/common/math/bbox.h
+@@ -27,7 +27,8 @@ namespace embree
+     __forceinline BBox           ( )                   { }
+     template<typename T1>
+     __forceinline BBox           ( const BBox<T1>& other ) : lower(other.lower), upper(other.upper) {}
+-    __forceinline BBox& operator=( const BBox& other ) { lower = other.lower; upper = other.upper; return *this; }
++    BBox           ( const BBox& other ) = default;
++    BBox& operator=( const BBox& other ) = default;
+ 
+     __forceinline BBox ( const T& v                     ) : lower(v), upper(v) {}
+     __forceinline BBox ( const T& lower_, const T& upper_ ) : lower(lower_), upper(upper_) {}
+diff --git a/thirdparty/embree/common/math/lbbox.h b/thirdparty/embree/common/math/lbbox.h
+index 9c4dc738f..b860a3025 100644
+--- a/thirdparty/embree/common/math/lbbox.h
++++ b/thirdparty/embree/common/math/lbbox.h
+@@ -27,9 +27,8 @@ namespace embree
+     __forceinline LBBox ( const LBBox<T1>& other )
+     : bounds0(other.bounds0), bounds1(other.bounds1) {} 
+ 
+-    __forceinline LBBox& operator= ( const LBBox& other ) { 
+-      bounds0 = other.bounds0; bounds1 = other.bounds1; return *this; 
+-    }
++    LBBox ( const LBBox& other ) = default;
++    LBBox& operator= ( const LBBox& other ) = default;
+ 
+     __forceinline LBBox (EmptyTy) 
+       : bounds0(EmptyTy()), bounds1(EmptyTy()) {}
+diff --git a/thirdparty/embree/common/math/range.h b/thirdparty/embree/common/math/range.h
+index f397615ea..517914997 100644
+--- a/thirdparty/embree/common/math/range.h
++++ b/thirdparty/embree/common/math/range.h
+@@ -19,8 +19,8 @@ namespace embree
+       __forceinline range(const Ty& begin, const Ty& end)
+         : _begin(begin), _end(end) {}
+  
+-      __forceinline range(const range& other)
+-        : _begin(other._begin), _end(other._end) {}
++      range(const range& other) = default;
++      range& operator =(const range& other) = default;
+ 
+       template<typename T1>
+       __forceinline range(const range<T1>& other)
+diff --git a/thirdparty/embree/kernels/subdiv/bezier_curve.h b/thirdparty/embree/kernels/subdiv/bezier_curve.h
+index a5d5d05ab..6ed744b57 100644
+--- a/thirdparty/embree/kernels/subdiv/bezier_curve.h
++++ b/thirdparty/embree/kernels/subdiv/bezier_curve.h
+@@ -155,9 +155,8 @@ namespace embree
+       __forceinline CubicBezierCurve (const CubicBezierCurve<T1>& other)
+       : v0(other.v0), v1(other.v1), v2(other.v2), v3(other.v3) {}
+       
+-      __forceinline CubicBezierCurve& operator= (const CubicBezierCurve& other) {
+-        v0 = other.v0; v1 = other.v1; v2 = other.v2; v3 = other.v3; return *this;
+-      }
++      CubicBezierCurve (const CubicBezierCurve& other) = default;
++      CubicBezierCurve& operator= (const CubicBezierCurve& other) = default;
+       
+       __forceinline CubicBezierCurve(const Vertex& v0_, const Vertex& v1_, const Vertex& v2_, const Vertex& v3_)
+         : v0(v0_), v1(v1_), v2(v2_), v3(v3_) {}

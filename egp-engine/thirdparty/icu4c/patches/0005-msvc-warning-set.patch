@@ -1,0 +1,547 @@
+diff --git a/thirdparty/icu4c/common/bmpset.cpp b/thirdparty/icu4c/common/bmpset.cpp
+index 9b2a2967f..8e681beb5 100644
+--- a/thirdparty/icu4c/common/bmpset.cpp
++++ b/thirdparty/icu4c/common/bmpset.cpp
+@@ -300,7 +300,7 @@ BMPSet::contains(UChar32 c) const {
+         if(twoBits<=1) {
+             // All 64 code points with the same bits 15..6
+             // are either in the set or not.
+-            return twoBits;
++            return twoBits != 0;
+         } else {
+             // Look up the code point in its 4k block of code points.
+             return containsSlow(c, list4kStarts[lead], list4kStarts[lead+1]);
+diff --git a/thirdparty/icu4c/common/charstr.cpp b/thirdparty/icu4c/common/charstr.cpp
+index f956c419d..b2ba65df3 100644
+--- a/thirdparty/icu4c/common/charstr.cpp
++++ b/thirdparty/icu4c/common/charstr.cpp
+@@ -184,7 +184,7 @@ CharString &CharString::appendNumber(int64_t number, UErrorCode &status) {
+     while (number != 0) {
+         int32_t residue = number % 10;
+         number /= 10;
+-        this->append(std::abs(residue) + '0', status);
++        this->append(static_cast<char>(std::abs(residue) + '0'), status);
+         numLen++;
+         if (U_FAILURE(status)) {
+             return *this;
+diff --git a/thirdparty/icu4c/common/cstring.h b/thirdparty/icu4c/common/cstring.h
+index 3a14e4216..f87281320 100644
+--- a/thirdparty/icu4c/common/cstring.h
++++ b/thirdparty/icu4c/common/cstring.h
+@@ -33,14 +33,43 @@
+ #include <stdlib.h>
+ #include <ctype.h>
+ 
++#if defined(_MSC_VER)
++/*
++ * MSVC deprecates strcpy, strcat and strncpy (C4996). These do exactly what
++ * the standard functions do (memmove also keeps the overlapping copy in
++ * locmap.cpp's FIX_LANGUAGE_ID_TAG working); other compilers keep the standard functions.
++ */
++static inline char *uprv_msvcStrcpy(char *dst, const char *src) {
++    memmove(dst, src, strlen(src) + 1);
++    return dst;
++}
++static inline char *uprv_msvcStrcat(char *dst, const char *src) {
++    memmove(dst + strlen(dst), src, strlen(src) + 1);
++    return dst;
++}
++static inline char *uprv_msvcStrncpy(char *dst, const char *src, size_t size) {
++    size_t i = 0;
++    for (; i < size && src[i] != 0; ++i) {
++        dst[i] = src[i];
++    }
++    for (; i < size; ++i) {
++        dst[i] = 0;
++    }
++    return dst;
++}
++#define uprv_strcpy(dst, src) uprv_msvcStrcpy(dst, src)
++#define uprv_strcat(dst, src) uprv_msvcStrcat(dst, src)
++#define uprv_strncpy(dst, src, size) uprv_msvcStrncpy(dst, src, size)
++#else
+ #define uprv_strcpy(dst, src) U_STANDARD_CPP_NAMESPACE  strcpy(dst, src)
++#define uprv_strcat(dst, src) U_STANDARD_CPP_NAMESPACE strcat(dst, src)
++#define uprv_strncpy(dst, src, size) U_STANDARD_CPP_NAMESPACE strncpy(dst, src, size)
++#endif
+ #define uprv_strlen(str) U_STANDARD_CPP_NAMESPACE strlen(str)
+ #define uprv_strcmp(s1, s2) U_STANDARD_CPP_NAMESPACE strcmp(s1, s2)
+-#define uprv_strcat(dst, src) U_STANDARD_CPP_NAMESPACE strcat(dst, src)
+ #define uprv_strchr(s, c) U_STANDARD_CPP_NAMESPACE strchr(s, c)
+ #define uprv_strstr(s, c) U_STANDARD_CPP_NAMESPACE strstr(s, c)
+ #define uprv_strrchr(s, c) U_STANDARD_CPP_NAMESPACE strrchr(s, c)
+-#define uprv_strncpy(dst, src, size) U_STANDARD_CPP_NAMESPACE strncpy(dst, src, size)
+ #define uprv_strncmp(s1, s2, n) U_STANDARD_CPP_NAMESPACE strncmp(s1, s2, n)
+ #define uprv_strncat(dst, src, n) U_STANDARD_CPP_NAMESPACE strncat(dst, src, n)
+ 
+diff --git a/thirdparty/icu4c/common/locid.cpp b/thirdparty/icu4c/common/locid.cpp
+index cd306c3bc..f1bda3ef1 100644
+--- a/thirdparty/icu4c/common/locid.cpp
++++ b/thirdparty/icu4c/common/locid.cpp
+@@ -2089,7 +2089,8 @@ Locale& Locale::init(StringPiece localeID, UBool canonicalize) U_LIFETIME_BOUND
+         if (!hasKeywords && Nest::fits(length, language, script, region)) {
+             U_ASSERT(fullName == nest.baseName);
+             U_ASSERT(fullNameBuffer.isEmpty());
+-            nest.init(language, script, region, variantBegin);
++            U_ASSERT(variantBegin >= 0 && variantBegin <= length);  // fits: length < sizeof Nest::baseName
++            nest.init(language, script, region, static_cast<uint8_t>(variantBegin));
+         } else {
+             if (fullName == nest.baseName) {
+                 U_ASSERT(fullNameBuffer.isEmpty());
+diff --git a/thirdparty/icu4c/common/loclikelysubtags.cpp b/thirdparty/icu4c/common/loclikelysubtags.cpp
+index b37aaeec7..37914fa06 100644
+--- a/thirdparty/icu4c/common/loclikelysubtags.cpp
++++ b/thirdparty/icu4c/common/loclikelysubtags.cpp
+@@ -267,7 +267,7 @@ private:
+         if (encoded / (27 * 27) == 0) {
+             return UnicodeString(lang, 2, US_INV);
+         }
+-        lang[2] = 'a' + ((encoded / (27 * 27)) - 1);
++        lang[2] = static_cast<char>('a' + ((encoded / (27 * 27)) - 1));  // 1..26 after % 27*27*27
+         return UnicodeString(lang, 3, US_INV);
+     }
+     UnicodeString toScript(int encoded) {
+diff --git a/thirdparty/icu4c/common/lsr.cpp b/thirdparty/icu4c/common/lsr.cpp
+index bd231ecdb..3439636ad 100644
+--- a/thirdparty/icu4c/common/lsr.cpp
++++ b/thirdparty/icu4c/common/lsr.cpp
+@@ -118,7 +118,6 @@ int32_t LSR::indexForRegion(const char *region) {
+         if (b < 0 || 25 < b || region[2] != 0) { return 0; }
+         return 26 * a + b + 1001;
+     }
+-    return 0;
+ }
+ 
+ LSR &LSR::setHashCode() {
+diff --git a/thirdparty/icu4c/common/normalizer2impl.cpp b/thirdparty/icu4c/common/normalizer2impl.cpp
+index 12c6f9dea..9904b8784 100644
+--- a/thirdparty/icu4c/common/normalizer2impl.cpp
++++ b/thirdparty/icu4c/common/normalizer2impl.cpp
+@@ -1825,7 +1825,7 @@ Normalizer2Impl::composeQuickCheck(const char16_t *src, const char16_t *limit,
+                     if (src == limit) {
+                         return src;
+                     }
+-                    uint8_t prevCC = fcd16;
++                    uint8_t prevCC = static_cast<uint8_t>(fcd16);  // trail ccc, the low byte
+                     nextSrc = src;
+                     UCPTRIE_FAST_U16_NEXT(normTrie, UCPTRIE_16, nextSrc, limit, c, norm16);
+                     if (norm16 >= minMaybeNo) {
+@@ -2591,7 +2591,8 @@ void InitCanonIterData::doInit(Normalizer2Impl *impl, UErrorCode &errorCode) {
+                                        nullptr, nullptr, &value)) >= 0) {
+             // Call Normalizer2Impl::makeCanonIterDataFromNorm16() for a range of same-norm16 characters.
+             if (value != Normalizer2Impl::INERT) {
+-                impl->makeCanonIterDataFromNorm16(start, end, value, *impl->fCanonIterData, errorCode);
++                // normTrie has 16-bit values
++                impl->makeCanonIterDataFromNorm16(start, end, static_cast<uint16_t>(value), *impl->fCanonIterData, errorCode);
+             }
+             start = end + 1;
+         }
+diff --git a/thirdparty/icu4c/common/putil.cpp b/thirdparty/icu4c/common/putil.cpp
+index a1fb0c995..5b18de8a6 100644
+--- a/thirdparty/icu4c/common/putil.cpp
++++ b/thirdparty/icu4c/common/putil.cpp
+@@ -641,7 +641,12 @@ uprv_tzset()
+ U_CAPI int32_t U_EXPORT2
+ uprv_timezone()
+ {
+-#ifdef U_TIMEZONE
++#if defined(U_TIMEZONE) && defined(_MSC_VER)
++    // MSVC deprecates the _timezone variable in favour of its accessor.
++    long timezoneSeconds = 0;
++    _get_timezone(&timezoneSeconds);
++    return timezoneSeconds;
++#elif defined(U_TIMEZONE)
+     return U_TIMEZONE;
+ #else
+     time_t t, t1, t2;
+@@ -1248,7 +1253,22 @@ uprv_tzname(int n)
+ #if U_PLATFORM_USES_ONLY_WIN32_API
+     /* The return value is free'd in timezone.cpp on Windows because
+      * the other code path returns a pointer to a heap location. */
++#if defined(_MSC_VER)
++    // MSVC deprecates the _tzname variable: copy it with its accessor
++    // (size includes the terminating NUL), as uprv_strdup did.
++    size_t tzNameSize = 0;
++    if (_get_tzname(&tzNameSize, nullptr, 0, n) != 0 || tzNameSize == 0) {
++        return nullptr;
++    }
++    char *tzName = static_cast<char *>(uprv_malloc(tzNameSize));
++    if (tzName != nullptr && _get_tzname(&tzNameSize, tzName, tzNameSize, n) != 0) {
++        uprv_free(tzName);
++        tzName = nullptr;
++    }
++    return tzName;
++#else
+     return uprv_strdup(U_TZNAME[n]);
++#endif
+ #else
+     /*
+     U_TZNAME is usually a non-unique abbreviation, which isn't normally usable.
+@@ -1563,6 +1583,15 @@ static void U_CALLCONV TimeZoneDataDirInitFn(UErrorCode &status) {
+     }
+ # endif
+ 
++#elif defined(_MSC_VER)
++    // MSVC deprecates getenv: _dupenv_s returns a copy (null when unset), freed below.
++    char *envDir = nullptr;
++    size_t envDirSize = 0;
++    if (_dupenv_s(&envDir, &envDirSize, "ICU_TIMEZONE_FILES_DIR") == 0) {
++        dir = envDir;
++    } else {
++        dir = nullptr;
++    }
+ #else
+     dir = getenv("ICU_TIMEZONE_FILES_DIR");
+ #endif // U_PLATFORM_HAS_WINUWP_API
+@@ -1586,6 +1615,9 @@ static void U_CALLCONV TimeZoneDataDirInitFn(UErrorCode &status) {
+ #endif
+ 
+     setTimeZoneFilesDir(dir, status);
++#if U_PLATFORM_HAS_WINUWP_API == 0 && defined(_MSC_VER)
++    free(envDir);
++#endif
+ }
+ 
+ 
+diff --git a/thirdparty/icu4c/common/rbbi_cache.cpp b/thirdparty/icu4c/common/rbbi_cache.cpp
+index da4121210..6504661e8 100644
+--- a/thirdparty/icu4c/common/rbbi_cache.cpp
++++ b/thirdparty/icu4c/common/rbbi_cache.cpp
+@@ -139,7 +139,7 @@ void RuleBasedBreakIterator::DictionaryCache::populateDictionary(int32_t startPo
+     int32_t rangeStart = startPos;
+     int32_t rangeEnd = endPos;
+ 
+-    uint16_t    category;
++    uint32_t    category;
+     int32_t     current;
+     UErrorCode  status = U_ZERO_ERROR;
+     int32_t     foundBreakCount = 0;
+@@ -420,7 +420,7 @@ UBool RuleBasedBreakIterator::BreakCache::populateNear(int32_t position, UErrorC
+                 // Note (Andy Heninger): I don't think this condition can occur, but it's hard
+                 // to prove that it can't. We ran off the end of the string looking a boundary
+                 // following a safe point; choose the end of the string as that boundary.
+-                aBoundary = utext_nativeLength(&fBI->fText);
++                aBoundary = static_cast<int32_t>(utext_nativeLength(&fBI->fText));  // break positions are int32_t, as UTEXT_GETNATIVEINDEX above
+             }
+             ruleStatusIndex = fBI->fRuleStatusIndex;
+         }
+diff --git a/thirdparty/icu4c/common/rbbitblb.cpp b/thirdparty/icu4c/common/rbbitblb.cpp
+index aaab09fda4..8ac33d38d1 100644
+--- a/thirdparty/icu4c/common/rbbitblb.cpp
++++ b/thirdparty/icu4c/common/rbbitblb.cpp
+@@ -1113,9 +1113,10 @@ void RBBITableBuilder::minimizeStates() {
+     }
+     auto update_state_to_part = [&partition, &stateToPart]() {
+         for (int32_t i = 0; i < partition->size(); ++i) {
++            U_ASSERT(i <= 0xffff);  // partitions are states, 16-bit in the tables
+             const UVector &part = *static_cast<UVector *>(partition->elementAt(i));
+             for (int32_t j = 0; j < part.size(); ++j) {
+-                stateToPart[part.elementAti(j)] = i;
++                stateToPart[part.elementAti(j)] = static_cast<uint16_t>(i);
+             }
+         }
+     };
+@@ -1745,22 +1746,23 @@ void RBBITableBuilder::exportTable(void *where) {
+             U_ASSERT (sd->fLookAhead <= 255);
+             U_ASSERT (0 <= sd->fTagsIdx && sd->fTagsIdx <= 255);
+             RBBIStateTableRow8* r8 = reinterpret_cast<RBBIStateTableRow8*>(row);
+-            r8->fAccepting = sd->fAccepting;
+-            r8->fLookAhead = sd->fLookAhead;
+-            r8->fTagsIdx   = sd->fTagsIdx;
++            r8->fAccepting = static_cast<uint8_t>(sd->fAccepting);
++            r8->fLookAhead = static_cast<uint8_t>(sd->fLookAhead);
++            r8->fTagsIdx   = static_cast<uint8_t>(sd->fTagsIdx);
+             for (col=0; col<catCount; col++) {
+                 U_ASSERT (sd->fDtran->elementAti(col) <= kMaxStateFor8BitsTable);
+-                r8->fNextState[col] = sd->fDtran->elementAti(col);
++                r8->fNextState[col] = static_cast<uint8_t>(sd->fDtran->elementAti(col));
+             }
+         } else {
+             U_ASSERT (sd->fAccepting <= 0xffff);
+             U_ASSERT (sd->fLookAhead <= 0xffff);
+             U_ASSERT (0 <= sd->fTagsIdx && sd->fTagsIdx <= 0xffff);
+-            row->r16.fAccepting = sd->fAccepting;
+-            row->r16.fLookAhead = sd->fLookAhead;
+-            row->r16.fTagsIdx   = sd->fTagsIdx;
++            row->r16.fAccepting = static_cast<uint16_t>(sd->fAccepting);
++            row->r16.fLookAhead = static_cast<uint16_t>(sd->fLookAhead);
++            row->r16.fTagsIdx   = static_cast<uint16_t>(sd->fTagsIdx);
+             for (col=0; col<catCount; col++) {
+-                row->r16.fNextState[col] = sd->fDtran->elementAti(col);
++                U_ASSERT (sd->fDtran->elementAti(col) <= 0xffff);
++                row->r16.fNextState[col] = static_cast<uint16_t>(sd->fDtran->elementAti(col));
+             }
+         }
+     }
+@@ -1832,7 +1834,7 @@ void RBBITableBuilder::buildSafeReverseTable(UErrorCode &status) {
+                 continue;
+             }
+             int32_t wantedEndState = -1;
+-            int32_t wantedLastAcceptingPosition;
++            int32_t wantedLastAcceptingPosition = BEFORE_PAIR;  // set with wantedEndState
+             bool mustCheckConsistentWithStartC2 = false;
+             const int32_t text[2] = {c1, c2};
+             for (int32_t injectedState = START_STATE; injectedState < numStates; ++injectedState) {
+@@ -1904,7 +1906,7 @@ void RBBITableBuilder::buildSafeReverseTable(UErrorCode &status) {
+                                 break;
+                             }
+                             if (sDescriptor->fLookAhead != 0) {
+-                                lookaheadPositions[sDescriptor->fLookAhead] = i;
++                                lookaheadPositions[sDescriptor->fLookAhead] = static_cast<int8_t>(i);  // a position, -2..2
+                             }
+                         }
+                     }
+diff --git a/thirdparty/icu4c/common/ucasemap.cpp b/thirdparty/icu4c/common/ucasemap.cpp
+index 07f99a3b6..686c2359b 100644
+--- a/thirdparty/icu4c/common/ucasemap.cpp
++++ b/thirdparty/icu4c/common/ucasemap.cpp
+@@ -227,7 +227,7 @@ void toLower(int32_t caseLocale, uint32_t options,
+     int32_t srcIndex = srcStart;
+     for (;;) {
+         // fast path for simple cases
+-        int32_t cpStart;
++        int32_t cpStart = srcIndex;  // set before each read below
+         UChar32 c;
+         for (;;) {
+             if (U_FAILURE(errorCode) || srcIndex >= srcLimit) {
+@@ -335,7 +335,7 @@ void toUpper(int32_t caseLocale, uint32_t options,
+     int32_t srcIndex = 0;
+     for (;;) {
+         // fast path for simple cases
+-        int32_t cpStart;
++        int32_t cpStart = srcIndex;  // set before each read below
+         UChar32 c;
+         for (;;) {
+             if (U_FAILURE(errorCode) || srcIndex >= srcLength) {
+diff --git a/thirdparty/icu4c/common/uchar.cpp b/thirdparty/icu4c/common/uchar.cpp
+index e30918982..6e9acaf43 100644
+--- a/thirdparty/icu4c/common/uchar.cpp
++++ b/thirdparty/icu4c/common/uchar.cpp
+@@ -572,7 +572,7 @@ uscript_hasScript(UChar32 c, UScriptCode sc) UPRV_NO_SANITIZE_UNDEFINED {
+     while(sc32>*scx) {
+         ++scx;
+     }
+-    return sc32==(*scx&0x7fff);
++    return sc32==(*scx&0x7fffu);
+ }
+ 
+ U_CAPI int32_t U_EXPORT2
+diff --git a/thirdparty/icu4c/common/ucptrie.cpp b/thirdparty/icu4c/common/ucptrie.cpp
+index 0ff3dd537..db7d7a3f0 100644
+--- a/thirdparty/icu4c/common/ucptrie.cpp
++++ b/thirdparty/icu4c/common/ucptrie.cpp
+@@ -81,9 +81,9 @@ ucptrie_openFromBinary(UCPTrieType type,
+         ((options & UCPTRIE_OPTIONS_DATA_NULL_OFFSET_MASK) << 8) | header->dataNullOffset;
+ 
+     tempTrie.highStart = header->shiftedHighStart << UCPTRIE_SHIFT_2;
+-    tempTrie.shifted12HighStart = (tempTrie.highStart + 0xfff) >> 12;
+-    tempTrie.type = type;
+-    tempTrie.valueWidth = valueWidth;
++    tempTrie.shifted12HighStart = static_cast<uint16_t>((tempTrie.highStart + 0xfff) >> 12);  // highStart <= 0x110000
++    tempTrie.type = static_cast<int8_t>(type);
++    tempTrie.valueWidth = static_cast<int8_t>(valueWidth);
+ 
+     // Calculate the actual length.
+     int32_t actualLength = (int32_t)sizeof(UCPTrieHeader) + tempTrie.indexLength * 2;
+@@ -283,7 +283,7 @@ UChar32 getRange(const void *t, UChar32 start,
+     int32_t prevI3Block = -1;
+     int32_t prevBlock = -1;
+     UChar32 c = start;
+-    uint32_t trieValue, value = nullValue;
++    uint32_t trieValue = trie->nullValue, value = nullValue;  // both read only once haveValue
+     bool haveValue = false;
+     do {
+         int32_t i3Block;
+@@ -519,7 +519,7 @@ ucptrie_toBinary(const UCPTrie *trie,
+     header->dataLength = (uint16_t)trie->dataLength;
+     header->index3NullOffset = trie->index3NullOffset;
+     header->dataNullOffset = (uint16_t)trie->dataNullOffset;
+-    header->shiftedHighStart = trie->highStart >> UCPTRIE_SHIFT_2;
++    header->shiftedHighStart = static_cast<uint16_t>(trie->highStart >> UCPTRIE_SHIFT_2);  // highStart <= 0x110000
+     bytes += sizeof(UCPTrieHeader);
+ 
+     uprv_memcpy(bytes, trie->index, trie->indexLength * 2);
+diff --git a/thirdparty/icu4c/common/uloc.cpp b/thirdparty/icu4c/common/uloc.cpp
+index 487a3fd03..f469bb8cf 100644
+--- a/thirdparty/icu4c/common/uloc.cpp
++++ b/thirdparty/icu4c/common/uloc.cpp
+@@ -816,7 +816,7 @@ uloc_setKeywordValue(const char* keywordName,
+ 
+     char* keywords = const_cast<char*>(
+         locale_getKeywordsStart({buffer, static_cast<std::string_view::size_type>(bufLen)}));
+-    int32_t baseLen = keywords == nullptr ? bufLen : keywords - buffer;
++    int32_t baseLen = keywords == nullptr ? bufLen : static_cast<int32_t>(keywords - buffer);  // <= bufLen
+     // Remove -1 from the capacity so that this function can guarantee NUL termination.
+     CheckedArrayByteSink sink(keywords == nullptr ? buffer + bufLen : keywords,
+                               bufferCapacity - baseLen - 1);
+@@ -850,7 +850,7 @@ ulocimp_setKeywordValue(std::string_view keywordName,
+     if (const char* start = locale_getKeywordsStart(localeID.toStringPiece()); start != nullptr) {
+         // This is safe because CharString::truncate() doesn't actually erase any
+         // data, but simply sets the position for where new data will be written.
+-        int32_t size = start - localeID.data();
++        int32_t size = static_cast<int32_t>(start - localeID.data());  // within the int32_t-length CharString
+         keywords = localeID.toStringPiece();
+         keywords.remove_prefix(size);
+         localeID.truncate(size);
+diff --git a/thirdparty/icu4c/common/umutablecptrie.cpp b/thirdparty/icu4c/common/umutablecptrie.cpp
+index 40ea57f14..7b5a3d9ff 100644
+--- a/thirdparty/icu4c/common/umutablecptrie.cpp
++++ b/thirdparty/icu4c/common/umutablecptrie.cpp
+@@ -309,7 +309,7 @@ UChar32 MutableCodePointTrie::getRange(
+     uint32_t nullValue = initialValue;
+     if (filter != nullptr) { nullValue = filter(context, nullValue); }
+     UChar32 c = start;
+-    uint32_t trieValue, value;
++    uint32_t trieValue = initialValue, value = nullValue;  // both read only once haveValue
+     bool haveValue = false;
+     int32_t i = c >> UCPTRIE_SHIFT_3;
+     do {
+@@ -1351,7 +1351,7 @@ int32_t MutableCodePointTrie::compactIndex(int32_t fastILimit, MixedBlocks &mixe
+                 i3 = indexLength - n;
+                 int32_t prevIndexLength = indexLength;
+                 while (n < UCPTRIE_INDEX_3_BLOCK_LENGTH) {
+-                    index16[indexLength++] = index[i + n++];
++                    index16[indexLength++] = static_cast<uint16_t>(index[i + n++]);  // I3_16: all <= 0xffff
+                 }
+                 mixedBlocks.extend(index16, index3Start, prevIndexLength, indexLength);
+                 if (hasLongI3Blocks) {
+@@ -1369,29 +1369,29 @@ int32_t MutableCodePointTrie::compactIndex(int32_t fastILimit, MixedBlocks &mixe
+                 ++k;
+                 uint32_t v = index[j++];
+                 uint32_t upperBits = (v & 0x30000) >> 2;
+-                index16[k++] = v;
++                index16[k++] = static_cast<uint16_t>(v);  // low 16 bits; bits 17..16 go to upperBits
+                 v = index[j++];
+                 upperBits |= (v & 0x30000) >> 4;
+-                index16[k++] = v;
++                index16[k++] = static_cast<uint16_t>(v);
+                 v = index[j++];
+                 upperBits |= (v & 0x30000) >> 6;
+-                index16[k++] = v;
++                index16[k++] = static_cast<uint16_t>(v);
+                 v = index[j++];
+                 upperBits |= (v & 0x30000) >> 8;
+-                index16[k++] = v;
++                index16[k++] = static_cast<uint16_t>(v);
+                 v = index[j++];
+                 upperBits |= (v & 0x30000) >> 10;
+-                index16[k++] = v;
++                index16[k++] = static_cast<uint16_t>(v);
+                 v = index[j++];
+                 upperBits |= (v & 0x30000) >> 12;
+-                index16[k++] = v;
++                index16[k++] = static_cast<uint16_t>(v);
+                 v = index[j++];
+                 upperBits |= (v & 0x30000) >> 14;
+-                index16[k++] = v;
++                index16[k++] = static_cast<uint16_t>(v);
+                 v = index[j++];
+                 upperBits |= (v & 0x30000) >> 16;
+-                index16[k++] = v;
+-                index16[k - 9] = upperBits;
++                index16[k++] = static_cast<uint16_t>(v);
++                index16[k - 9] = static_cast<uint16_t>(upperBits);  // 8 x 2 bits
+             } while (j < jLimit);
+             int32_t n = longI3Blocks.findBlock(index16, index16, indexLength);
+             if (n >= 0) {
+@@ -1424,7 +1424,7 @@ int32_t MutableCodePointTrie::compactIndex(int32_t fastILimit, MixedBlocks &mixe
+             index3NullOffset = i3;
+         }
+         // Set the index-2 table entry.
+-        index2[i2Length++] = i3;
++        index2[i2Length++] = static_cast<uint16_t>(i3);  // checked below: indexLength < 0x7fff + block length
+     }
+     U_ASSERT(i2Length == index2Capacity);
+     U_ASSERT(indexLength <= index3Start + index3Capacity);
+@@ -1474,7 +1474,8 @@ int32_t MutableCodePointTrie::compactIndex(int32_t fastILimit, MixedBlocks &mixe
+             mixedBlocks.extend(index16, index3Start, prevIndexLength, indexLength);
+         }
+         // Set the index-1 table entry.
+-        index16[i1++] = i2;
++        U_ASSERT(i2 <= 0xffff);
++        index16[i1++] = static_cast<uint16_t>(i2);
+     }
+     U_ASSERT(i1 == index3Start);
+     U_ASSERT(indexLength <= index16Capacity);
+@@ -1668,11 +1669,11 @@ UCPTrie *MutableCodePointTrie::build(UCPTrieType type, UCPTrieValueWidth valueWi
+     trie->highStart = highStart;
+     // Round up shifted12HighStart to a multiple of 0x1000 for easy testing from UTF-8 lead bytes.
+     // Runtime code needs to then test for the real highStart as well.
+-    trie->shifted12HighStart = (highStart + 0xfff) >> 12;
+-    trie->type = type;
+-    trie->valueWidth = valueWidth;
++    trie->shifted12HighStart = static_cast<uint16_t>((highStart + 0xfff) >> 12);  // highStart <= 0x110000
++    trie->type = static_cast<int8_t>(type);
++    trie->valueWidth = static_cast<int8_t>(valueWidth);
+ 
+-    trie->index3NullOffset = index3NullOffset;
++    trie->index3NullOffset = static_cast<uint16_t>(index3NullOffset);  // a 16-bit index-3 offset (i3 above)
+     trie->dataNullOffset = dataNullOffset;
+     trie->nullValue = initialValue;
+ 
+diff --git a/thirdparty/icu4c/common/uniset_props.cpp b/thirdparty/icu4c/common/uniset_props.cpp
+index 35ba7995b..20f9c0fa2 100644
+--- a/thirdparty/icu4c/common/uniset_props.cpp
++++ b/thirdparty/icu4c/common/uniset_props.cpp
+@@ -702,11 +702,11 @@ class UnicodeSet::Lexer {
+                                  start, parsePosition_.getIndex() - 1 - start)) {
+                             uint8_t nibble;
+                             if (digit >= u'0' && digit <= u'9') {
+-                                nibble = digit - '0';
++                                nibble = static_cast<uint8_t>(digit - '0');
+                             } else {
+                                 digit = digit & ~0x20;
+                                 if (digit >= u'A' && digit <= u'F') {
+-                                    nibble = digit - u'A' + 0xA;
++                                    nibble = static_cast<uint8_t>(digit - u'A' + 0xA);
+                                 } else {
+                                     errorCode = U_ILLEGAL_ARGUMENT_ERROR;
+                                     return {};
+diff --git a/thirdparty/icu4c/common/uprops.cpp b/thirdparty/icu4c/common/uprops.cpp
+index 15ce47bd3..d9106ecb8 100644
+--- a/thirdparty/icu4c/common/uprops.cpp
++++ b/thirdparty/icu4c/common/uprops.cpp
+@@ -171,7 +171,7 @@ static UBool defaultContains(const BinaryProperty &prop, UChar32 c, UProperty /*
+ }
+ 
+ static UBool caseBinaryPropertyContains(const BinaryProperty &/*prop*/, UChar32 c, UProperty which) {
+-    return ucase_hasBinaryProperty(c, which);
++    return ucase_hasBinaryProperty(c, which) != 0;
+ }
+ 
+ static UBool isBidiControl(const BinaryProperty &/*prop*/, UChar32 c, UProperty /*which*/) {
+diff --git a/thirdparty/icu4c/common/ustring.cpp b/thirdparty/icu4c/common/ustring.cpp
+index d9365bdc7..23145cce2 100644
+--- a/thirdparty/icu4c/common/ustring.cpp
++++ b/thirdparty/icu4c/common/ustring.cpp
+@@ -1180,7 +1180,7 @@ static const char16_t UNESCAPE_MAP[] = {
+ enum { UNESCAPE_MAP_LENGTH = UPRV_LENGTHOF(UNESCAPE_MAP) };
+ 
+ /* Convert one octal digit to a numeric value 0..7, or -1 on failure */
+-static int32_t _digit8(char16_t c) {
++static int32_t _digit8(UChar32 c) {
+     if (c >= u'0' && c <= u'7') {
+         return c - u'0';
+     }
+@@ -1188,7 +1188,7 @@ static int32_t _digit8(char16_t c) {
+ }
+ 
+ /* Convert one hex digit to a numeric value 0..F, or -1 on failure */
+-static int32_t _digit16(char16_t c) {
++static int32_t _digit16(UChar32 c) {
+     if (c >= u'0' && c <= u'9') {
+         return c - u'0';
+     }
+diff --git a/thirdparty/icu4c/i18n/uspoof.cpp b/thirdparty/icu4c/i18n/uspoof.cpp
+index 04c16fe42..fa9d1cc02 100644
+--- a/thirdparty/icu4c/i18n/uspoof.cpp
++++ b/thirdparty/icu4c/i18n/uspoof.cpp
+@@ -735,7 +735,7 @@ U_I18N_API UnicodeString &U_EXPORT2 uspoof_getBidiSkeletonUnicodeString(const US
+       return dest;
+     }
+     UBiDi *bidi = ubidi_open();
+-    ubidi_setPara(bidi, id.getBuffer(), id.length(), direction,
++    ubidi_setPara(bidi, id.getBuffer(), id.length(), static_cast<UBiDiLevel>(direction),  // LTR or RTL: level 0 or 1
+                   /*embeddingLevels*/ nullptr, status);
+     if (U_FAILURE(*status)) {
+         ubidi_close(bidi);

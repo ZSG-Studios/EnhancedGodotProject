@@ -1,0 +1,22 @@
+diff --git a/thirdparty/libktx/external/dfdutils/printdfd.c b/thirdparty/libktx/external/dfdutils/printdfd.c
+index 6c9025113..4dd4d28e7 100644
+--- a/thirdparty/libktx/external/dfdutils/printdfd.c
++++ b/thirdparty/libktx/external/dfdutils/printdfd.c
+@@ -1016,15 +1016,9 @@ void printDFDJSON(uint32_t* DFD, uint32_t dataSize, uint32_t base_indent, uint32
+             }
+             printf("%s", nl);
+             PRINT_INDENT(2, "]%s", nl) // End of samples
+-        } else if (vendorID == KHR_DF_VENDORID_KHRONOS && descriptorType == KHR_DF_KHR_DESCRIPTORTYPE_ADDITIONAL_DIMENSIONS) {
+-            printf("%s", nl);
+-            // printf(",%s", nl); // If there is extra member printed
+-            // TODO: Implement DFD print for ADDITIONAL_DIMENSIONS
+-        } else if (vendorID == KHR_DF_VENDORID_KHRONOS && descriptorType == KHR_DF_KHR_DESCRIPTORTYPE_ADDITIONAL_PLANES) {
+-            printf("%s", nl);
+-            // printf(",%s", nl); // If there is extra member printed
+-            // TODO: Implement DFD print for ADDITIONAL_PLANES
+         } else {
++            // KHR_DF_KHR_DESCRIPTORTYPE_ADDITIONAL_DIMENSIONS and _ADDITIONAL_PLANES are printed like
++            // unknown blocks until they are implemented (TODO: Implement DFD print for both).
+             printf("%s", nl);
+             // printf(",%s", nl); // If there is extra member printed
+             // TODO: What to do with unknown blocks for json?

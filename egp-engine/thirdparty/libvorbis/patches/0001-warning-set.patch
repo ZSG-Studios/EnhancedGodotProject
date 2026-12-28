@@ -1,0 +1,14 @@
+diff --git a/thirdparty/libvorbis/codebook.c b/thirdparty/libvorbis/codebook.c
+index 2945af8..1675897 100644
+--- a/thirdparty/libvorbis/codebook.c
++++ b/thirdparty/libvorbis/codebook.c
+@@ -257,7 +257,8 @@ int vorbis_decbook_unpack(dec_codebook *c,oggpack_buffer *opb){
+       /* quantized values */
+       if(((quantvals*c->q_quant+7)>>3)>opb->storage-oggpack_bytes(opb))
+         goto _eofout;
+-      c->quantlist=_ogg_malloc(sizeof(*c->quantlist)*quantvals);
++      /* Preserve a non-NULL allocation for a zero-entry quantization list. */
++      c->quantlist=_ogg_malloc(sizeof(*c->quantlist)*(quantvals>0?quantvals:1));
+       if(c->quantlist==NULL)goto _errout;
+       for(i=0;i<quantvals;i++){
+         q=oggpack_read(opb,c->q_quant);

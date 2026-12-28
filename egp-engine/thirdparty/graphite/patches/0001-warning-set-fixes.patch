@@ -1,0 +1,137 @@
+diff --git a/thirdparty/graphite/src/Collider.cpp b/thirdparty/graphite/src/Collider.cpp
+index ca36d4550..0cd64df06 100644
+--- a/thirdparty/graphite/src/Collider.cpp
++++ b/thirdparty/graphite/src/Collider.cpp
+@@ -580,7 +580,7 @@ Position ShiftCollider::resolve(GR_MAYBE_UNUSED Segment *seg, bool &isCol, GR_MA
+             case 2 :	// sum (negatively-sloped diagonals)
+                 tbase = _currOffset.x + _currOffset.y;
+                 break;
+-            case 3 :	// diff (positively-sloped diagonals)
++            default :	// 3: diff (positively-sloped diagonals); the loop runs i = 0..3
+                 tbase = _currOffset.x - _currOffset.y;
+                 break;
+         }
+diff --git a/thirdparty/graphite/src/Face.cpp b/thirdparty/graphite/src/Face.cpp
+index 4dd5a780c..6a2769d87 100644
+--- a/thirdparty/graphite/src/Face.cpp
++++ b/thirdparty/graphite/src/Face.cpp
+@@ -194,14 +194,12 @@ void Face::setLogger(FILE * log_file GR_MAYBE_UNUSED)
+ #endif
+ }
+ 
+-const Silf *Face::chooseSilf(uint32 script) const
++const Silf *Face::chooseSilf([[maybe_unused]] uint32 script) const
+ {
+     if (m_numSilf == 0)
+         return NULL;
+-    else if (m_numSilf == 1 || script == 0)
+-        return m_silfs;
+-    else // do more work here
+-        return m_silfs;
++    // The first Silf serves every script for now (upstream: "do more work here").
++    return m_silfs;
+ }
+ 
+ uint16 Face::findPseudo(uint32 uid) const
+diff --git a/thirdparty/graphite/src/Slot.cpp b/thirdparty/graphite/src/Slot.cpp
+index 040e90d10..37417215f 100644
+--- a/thirdparty/graphite/src/Slot.cpp
++++ b/thirdparty/graphite/src/Slot.cpp
+@@ -52,7 +52,13 @@ void Slot::set(const Slot & orig, int charOffset, size_t sizeAttr, size_t justLe
+     if (m_userAttr && orig.m_userAttr)
+         memcpy(m_userAttr, orig.m_userAttr, sizeAttr * sizeof(*m_userAttr));
+     if (m_justs && orig.m_justs)
+-        memcpy(m_justs, orig.m_justs, SlotJustify::size_of(justLevels));
++    {
++        // SlotJustify is a variable-length record (see size_of) that cannot be copied by
++        // assignment: copy its fields, values[] at its full length.
++        m_justs->next = orig.m_justs->next;
++        memcpy(m_justs->values, orig.m_justs->values,
++               (justLevels > 1 ? justLevels : 1) * SlotJustify::NUMJUSTPARAMS * sizeof(int16));
++    }
+ }
+ 
+ void Slot::update(int /*numGrSlots*/, int numCharInfo, Position &relpos)
+diff --git a/thirdparty/graphite/src/inc/List.h b/thirdparty/graphite/src/inc/List.h
+index 3a36c17a7..d4e39f1b5 100644
+--- a/thirdparty/graphite/src/inc/List.h
++++ b/thirdparty/graphite/src/inc/List.h
+@@ -10,6 +10,8 @@
+ #include <cstring>
+ #include <cstdlib>
+ #include <new>
++#include <type_traits>
++#include <utility>
+ 
+ #include "Main.h"
+ 
+@@ -84,8 +86,24 @@ void Vector<T>::reserve(size_t n)
+         const ptrdiff_t sz = size();
+         size_t requested;
+         if (checked_mul(n,sizeof(T), requested))  std::abort();
+-        m_first = static_cast<T*>(realloc(m_first, requested));
+-        if (!m_first)   std::abort();
++        if constexpr (std::is_trivially_copyable_v<T>)
++        {
++            m_first = static_cast<T*>(realloc(m_first, requested));
++            if (!m_first)   std::abort();
++        }
++        else
++        {
++            // Relocate by move-construction into new storage, then destroy the originals.
++            T * const fresh = static_cast<T*>(malloc(requested));
++            if (!fresh)     std::abort();
++            for (ptrdiff_t k = 0; k < sz; ++k)
++            {
++                new (fresh + k) T(std::move(m_first[k]));
++                m_first[k].~T();
++            }
++            free(m_first);
++            m_first = fresh;
++        }
+         m_last  = m_first + sz;
+         m_end   = m_first + n;
+     }
+@@ -107,8 +125,20 @@ typename Vector<T>::iterator Vector<T>::_insert_default(iterator p, size_t n)
+     const ptrdiff_t i = p - begin();
+     reserve(((size() + n + 7) >> 3) << 3);
+     p = begin() + i;
+-    // Move tail if there is one
+-    if (p != end()) memmove(p + n, p, distance(p,end())*sizeof(T));
++    // Move tail if there is one, leaving [p, p+n) as raw storage for the caller to construct into
++    if (p != end())
++    {
++        if constexpr (std::is_trivially_copyable_v<T>)
++            memmove(p + n, p, distance(p,end())*sizeof(T));
++        else
++            // Back to front: each destination is raw (past the end, or already moved from and destroyed).
++            for (iterator src = end(); src != p; )
++            {
++                --src;
++                new (src + n) T(std::move(*src));
++                src->~T();
++            }
++    }
+     m_last += n;
+     return p;
+ }
+@@ -137,7 +167,18 @@ typename Vector<T>::iterator Vector<T>::erase(iterator first, iterator last)
+ {
+     for (iterator e = first; e != last; ++e) e->~T();
+     const size_t sz = distance(first, last);
+-    if (m_last != last) memmove(first, last, distance(last,end())*sizeof(T));
++    if (m_last != last)
++    {
++        if constexpr (std::is_trivially_copyable_v<T>)
++            memmove(first, last, distance(last,end())*sizeof(T));
++        else
++            // Front to back: each destination was destroyed above or already moved from and destroyed.
++            for (iterator dst = first, src = last; src != end(); ++dst, ++src)
++            {
++                new (dst) T(std::move(*src));
++                src->~T();
++            }
++    }
+     m_last -= sz;
+     return first;
+ }

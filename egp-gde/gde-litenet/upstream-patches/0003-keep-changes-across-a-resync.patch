@@ -1,0 +1,269 @@
+diff --git a/LiteEntitySystem/ClientEntityManager.cs b/LiteEntitySystem/ClientEntityManager.cs
+index 0073e01..b70cac7 100644
+--- a/LiteEntitySystem/ClientEntityManager.cs
++++ b/LiteEntitySystem/ClientEntityManager.cs
+@@ -151,6 +151,8 @@ namespace LiteEntitySystem
+         
+         private ushort _lastReceivedInputTick;
+         private ushort _lastReadyTick;
++        private bool _hasBaseline; // Modified by EGP: a baseline that comes now is a resync
++        private ushort _appliedRpcTick; // Modified by EGP: the last state whose calls have all run
+ 
+         //used for debug info
+         private ushort _rollbackStep;
+@@ -260,6 +262,7 @@ namespace LiteEntitySystem
+             _localIdQueue.Reset();
+             _readyStates.Clear();
+             _syncCallsCount = 0;
++            _hasBaseline = false;
+         }
+         
+         /// <summary>
+@@ -358,6 +361,11 @@ namespace LiteEntitySystem
+                     var header = *(BaselineDataHeader*)rawData;
+                     if (header.OriginalLength < 0)
+                         return DeserializeResult.Error;
++                    // Modified by EGP: on a resync, first apply the states that are still waiting. The server was told
++                    // that they arrived and does not send their changes again.
++                    ushort? appliedTick = _hasBaseline ? ApplyWaitingStates() : null;
++                    bool resync = appliedTick.HasValue && _hasBaseline; // game code may have reset the client
++
+                     SetTickrate(header.Tickrate);
+                     _serverSendRate = (ServerSendRate)header.SendRate;
+ 
+@@ -392,7 +400,11 @@ namespace LiteEntitySystem
+                     _storedInputHeaders.Clear();
+                     _jitterTimer.Reset();
+                     
+-                    _stateA.ExecuteRpcs((ushort)(_stateA.Tick - 1),RPCExecuteMode.FirstSync);
++                    // Modified by EGP: the baseline repeats calls the server has no confirmation for yet. The ones
++                    // that are already applied must not run again (a destroy would hit nothing, or the wrong entity).
++                    _hasBaseline = true;
++                    _stateA.ExecuteRpcs(resync ? appliedTick.Value : (ushort)(_stateA.Tick - 1), RPCExecuteMode.FirstSync, resync);
++                    _appliedRpcTick = _stateA.Tick;
+                     ReadDiff();
+                     ExecuteSyncCalls(_stateA);
+                     foreach (var lagCompensatedEntity in LagCompensatedEntities)
+@@ -469,6 +481,40 @@ namespace LiteEntitySystem
+             return DeserializeResult.Done;
+         }
+ 
++        // Modified by EGP. Applies every waiting state and returns the tick up to which all calls have run.
++        // Game code runs in here. An error in it is logged and must not keep the baseline from being read, so
++        // each state gets its own try, and a second one if the error came before the state was taken over.
++        private ushort ApplyWaitingStates()
++        {
++            ushort tick = _tick;
++            ushort? cutShortAt = null;
++            ApplyingBeforeResync = true;
++            // bounded, so that code which always fails cannot keep this going
++            for (int tries = 2 * (_readyStates.Count + (_stateB != null ? 1 : 0)); tries > 0; tries--)
++            {
++                try
++                {
++                    if (!PreloadNextState())
++                        break;
++                    GoToNextState();
++                }
++                catch (Exception e)
++                {
++                    Logger.LogError($"[CEM] Error while applying states before a resync: {e}");
++                    // the state was taken over but its calls did not all run: none after this count as done
++                    if (_stateB == null && _appliedRpcTick != _stateA.Tick)
++                        cutShortAt ??= _appliedRpcTick;
++                    // leave what the step was in the middle of
++                    UpdateMode = UpdateMode.Normal;
++                    IsExecutingRPC = false;
++                    _tick = tick;
++                    _syncCallsCount = 0;
++                }
++            }
++            ApplyingBeforeResync = false;
++            return cutShortAt ?? _appliedRpcTick;
++        }
++
+         private bool PreloadNextState()
+         {
+             if (_stateB != null)
+@@ -530,7 +576,14 @@ namespace LiteEntitySystem
+             {
+                 ref var classData = ref ClassDataDict[entity.ClassId];
+                 var rollbackFields = classData.GetRollbackFields(entity.IsLocalControlled);
+-                entity.OnBeforeRollback();
++                try
++                {
++                    entity.OnBeforeRollback();
++                }
++                catch (Exception e) when (ApplyingBeforeResync) // Modified by EGP
++                {
++                    Logger.LogError($"Error in OnBeforeRollback of {entity}: {e}");
++                }
+ 
+                 fixed (byte* lastServerData = classData.GetLastServerData(entity))
+                 {
+@@ -551,8 +604,24 @@ namespace LiteEntitySystem
+                     }
+                 }
+                 for (int i = 0; i < classData.SyncableFieldsCustomRollback.Length; i++)
+-                    RefMagic.GetFieldValue<SyncableFieldCustomRollback>(entity, classData.SyncableFieldsCustomRollback[i].Offset).OnRollback();
+-                entity.OnRollback();
++                {
++                    try
++                    {
++                        RefMagic.GetFieldValue<SyncableFieldCustomRollback>(entity, classData.SyncableFieldsCustomRollback[i].Offset).OnRollback();
++                    }
++                    catch (Exception e) when (ApplyingBeforeResync) // Modified by EGP
++                    {
++                        Logger.LogError($"Error in a syncable field's OnRollback of {entity}: {e}");
++                    }
++                }
++                try
++                {
++                    entity.OnRollback();
++                }
++                catch (Exception e) when (ApplyingBeforeResync) // Modified by EGP
++                {
++                    Logger.LogError($"Error in OnRollback of {entity}: {e}");
++                }
+             }
+             
+             //clear modified here to readd changes after RollbackUpdate
+@@ -600,6 +669,7 @@ namespace LiteEntitySystem
+             //Logger.Log($"GotoState: IST: {ServerTick}, TST:{_stateA.Tick}");
+             _changedEntities.Clear();
+             _stateA.ExecuteRpcs(minimalTick, RPCExecuteMode.OnNextState);
++            _appliedRpcTick = _stateA.Tick; // Modified by EGP
+             ReadDiff();
+             ExecuteSyncCalls(_stateA);
+             
+diff --git a/LiteEntitySystem/EntityManager.cs b/LiteEntitySystem/EntityManager.cs
+index 7dbca88..c8a5bbe 100644
+--- a/LiteEntitySystem/EntityManager.cs
++++ b/LiteEntitySystem/EntityManager.cs
+@@ -231,6 +231,10 @@ namespace LiteEntitySystem
+         private readonly Dictionary<Type, ILocalSingleton> _localSingletonBaseTypes = new();
+         private readonly Queue<InternalEntity> _entitiesToLateConstruct = new();
+ 
++        // Modified by EGP: true while a client applies the states that waited when a resync arrived. An error in
++        // game code is then logged where it happens, so that the rest is still applied.
++        protected internal bool ApplyingBeforeResync;
++
+         internal readonly InternalEntity[] EntitiesDict = new InternalEntity[MaxEntityCount+1];
+         internal readonly EntityClassData[] ClassDataDict;
+ 
+@@ -735,7 +739,14 @@ namespace LiteEntitySystem
+             {
+                 if (e.IsDestroyed)
+                     continue;
+-                e.LateConstructInternal();
++                try
++                {
++                    e.LateConstructInternal();
++                }
++                catch (Exception ex) when (ApplyingBeforeResync) // Modified by EGP
++                {
++                    Logger.LogError($"Error in OnLateConstructed of {e}: {ex}");
++                }
+                 
+                 ref var classData = ref ClassDataDict[e.ClassId];
+                 if (classData.IsSingleton)
+diff --git a/LiteEntitySystem/Internal/ServerStateData.cs b/LiteEntitySystem/Internal/ServerStateData.cs
+index 1b6902a..5995652 100644
+--- a/LiteEntitySystem/Internal/ServerStateData.cs
++++ b/LiteEntitySystem/Internal/ServerStateData.cs
+@@ -209,7 +209,7 @@ namespace LiteEntitySystem.Internal
+             }
+         }
+         
+-        public unsafe void ExecuteRpcs(ushort minimalTick, RPCExecuteMode executeMode)
++        public unsafe void ExecuteRpcs(ushort minimalTick, RPCExecuteMode executeMode, bool skipApplied = false)
+         {
+             if (SyncablesBufferSet == null)
+                 SyncablesBufferSet = new HashSet<SyncableFieldCustomRollback>();
+@@ -259,16 +259,27 @@ namespace LiteEntitySystem.Internal
+                             continue;
+                         }
+                     }
++                    else if (skipApplied && Utils.SequenceDiff(header.Tick, minimalTick) <= 0) // Modified by EGP
++                    {
++                        continue;
++                    }
+ 
+                     if (header.Id == (ushort)InternalRPCType.New || 
+                         header.Id == (ushort)InternalRPCType.NewOwned)
+                     {
+-                        _entityManager.ReadNewRPC(
+-                            header.EntityId, 
+-                            rawData, 
+-                            remoteCallInfo.DataOffset, 
+-                            remoteCallInfo.Header.ByteCount,
+-                            executeMode == RPCExecuteMode.FirstSync);
++                        try
++                        {
++                            _entityManager.ReadNewRPC(
++                                header.EntityId, 
++                                rawData, 
++                                remoteCallInfo.DataOffset, 
++                                remoteCallInfo.Header.ByteCount,
++                                executeMode == RPCExecuteMode.FirstSync);
++                        }
++                        catch (Exception e) when (_entityManager.ApplyingBeforeResync) // Modified by EGP
++                        {
++                            Logger.LogError($"Error when creating entity {header.EntityId}: {e}");
++                        }
+                         continue;
+                     }
+                     
+@@ -312,7 +323,16 @@ namespace LiteEntitySystem.Internal
+                     {
+                         var syncableField = RefMagic.GetFieldValue<SyncableField>(entity, rpcFieldInfo.SyncableOffset);
+                         if (syncableField is SyncableFieldCustomRollback sf && SyncablesBufferSet.Add(sf))
+-                            sf.BeforeReadRPC();
++                        {
++                            try
++                            {
++                                sf.BeforeReadRPC();
++                            }
++                            catch (Exception e) when (_entityManager.ApplyingBeforeResync) // Modified by EGP
++                            {
++                                Logger.LogError($"Error before syncable calls: {e}");
++                            }
++                        }
+                         
+                         try
+                         {
+@@ -327,7 +347,16 @@ namespace LiteEntitySystem.Internal
+             }
+             
+             foreach (var syncableField in SyncablesBufferSet)
+-                syncableField.AfterReadRPC();
++            {
++                try
++                {
++                    syncableField.AfterReadRPC();
++                }
++                catch (Exception e) when (_entityManager.ApplyingBeforeResync) // Modified by EGP
++                {
++                    Logger.LogError($"Error after syncable calls: {e}");
++                }
++            }
+ 
+             _entityManager.IsExecutingRPC = false;
+         }
+diff --git a/LiteEntitySystem/ServerEntityManager.cs b/LiteEntitySystem/ServerEntityManager.cs
+index a922961..e16ff2f 100644
+--- a/LiteEntitySystem/ServerEntityManager.cs
++++ b/LiteEntitySystem/ServerEntityManager.cs
+@@ -436,6 +436,12 @@ namespace LiteEntitySystem
+             var firstInputHeader = Utils.ReadStruct<FirstInputHeader>(inData);
+             inData = inData.Slice(sizeof(FirstInputHeader));
+ 
++            // Modified by EGP: after a baseline, wait for an input that was sent after the client got it. An older
++            // one would start the diffs while the baseline is still on its way, and they would be lost under it.
++            if (player.State == NetPlayerState.WaitingForFirstInput &&
++                Utils.SequenceDiff(firstInputHeader.LatestServerTick, player.LatestServerTick) < 0)
++                return DeserializeResult.Done;
++
+             while (inData.Length >= InputPacketHeader.Size)
+             {
+                 var inputInfo = new InputInfo 

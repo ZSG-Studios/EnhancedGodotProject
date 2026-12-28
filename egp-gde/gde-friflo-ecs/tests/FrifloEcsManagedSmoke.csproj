@@ -1,0 +1,9 @@
+<Project Sdk="Godot.NET.Sdk/4.9.0-dev">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <FrifloEcsAddonPath Condition="'$(FrifloEcsAddonPath)' == ''">$(MSBuildProjectDirectory)/addons/gde_friflo_ecs</FrifloEcsAddonPath>
+  </PropertyGroup>
+  <Import Project="$(FrifloEcsAddonPath)/FrifloEcs.References.props" />
+</Project>

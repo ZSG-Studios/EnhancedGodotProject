@@ -1,0 +1,31 @@
+diff --git a/thirdparty/graphite/include/graphite2/Font.h b/thirdparty/graphite/include/graphite2/Font.h
+index 5c9b1810c..ed3573bd5 100644
+--- a/thirdparty/graphite/include/graphite2/Font.h
++++ b/thirdparty/graphite/include/graphite2/Font.h
+@@ -302,7 +302,7 @@ GR2_API void gr_font_destroy(gr_font *font);
+   * @param pfeatureref   gr_feature_ref to the feature
+   * @param feats gr_feature_val containing all the values
+   */
+-GR2_API gr_uint16 gr_fref_feature_value(const gr_feature_ref* pfeatureref, const gr_feature_val* feats);
++GR2_API gr_uint32 gr_fref_feature_value(const gr_feature_ref* pfeatureref, const gr_feature_val* feats);
+ 
+ /** set a feature value
+   *
+diff --git a/thirdparty/graphite/src/gr_features.cpp b/thirdparty/graphite/src/gr_features.cpp
+index ed63ef28d..c6f6806fc 100644
+--- a/thirdparty/graphite/src/gr_features.cpp
++++ b/thirdparty/graphite/src/gr_features.cpp
+@@ -12,11 +12,11 @@ using namespace graphite2;
+ extern "C" {
+ 
+ 
+-gr_uint16 gr_fref_feature_value(const gr_feature_ref* pfeatureref, const gr_feature_val* feats)    //returns 0 if either pointer is NULL
++gr_uint32 gr_fref_feature_value(const gr_feature_ref* pfeatureref, const gr_feature_val* feats)    //returns 0 if either pointer is NULL
+ {
+     if (!pfeatureref || !feats) return 0;
+ 
+-    return static_cast<gr_uint16>(pfeatureref->getFeatureVal(*feats));   // feature values are set from 16-bit values
++    return pfeatureref->getFeatureVal(*feats);
+ }
+ 
+ 

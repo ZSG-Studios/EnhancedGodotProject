@@ -1,0 +1,112 @@
+diff --git a/thirdparty/sdl/SDL.c b/thirdparty/sdl/SDL.c
+index cfbd81624..82d27b1e4 100644
+--- a/thirdparty/sdl/SDL.c
++++ b/thirdparty/sdl/SDL.c
+@@ -85,9 +85,10 @@ SDL_COMPILE_TIME_ASSERT(SDL_BUILD_MICRO_VERSION,
+                         SDL_MICRO_VERSION == SDL_BUILD_MICRO_VERSION);
+ #endif
+ 
+-/* EGP: SDL_begin_code.h no longer pushes pack(8) on 64-bit MSVC, where 8 is the default. These
+-   public layouts, with pointers and 64-bit members after 32-bit ones, are the ones that packing
+-   would change; they must stay as they were on every 64-bit target. */
++/* EGP: SDL_begin_code.h no longer pushes pack(8) on 64-bit MSVC (default 16), which changes nothing
++   while no SDL public struct has a member aligned above 8. These
++   public layouts, with pointers and 64-bit members after 32-bit ones, are the ones a packing change
++   would move; they must stay as they were on every 64-bit target. */
+ #if defined(_WIN64) || defined(__x86_64__)
+ SDL_COMPILE_TIME_ASSERT(egp_layout_palette_size, sizeof(SDL_Palette) == 24);
+ SDL_COMPILE_TIME_ASSERT(egp_layout_palette_colors, offsetof(SDL_Palette, colors) == 8);
+diff --git a/thirdparty/sdl/hidapi/windows/hidapi_descriptor_reconstruct.h b/thirdparty/sdl/hidapi/windows/hidapi_descriptor_reconstruct.h
+index 032426faa..2a63a7d8a 100644
+--- a/thirdparty/sdl/hidapi/windows/hidapi_descriptor_reconstruct.h
++++ b/thirdparty/sdl/hidapi/windows/hidapi_descriptor_reconstruct.h
+@@ -111,9 +111,11 @@ typedef struct hid_pp_link_collection_node_ {
+ 	USHORT NumberOfChildren;
+ 	USHORT NextSibling;
+ 	USHORT FirstChild;
+-	ULONG  CollectionType : 8;
+-	ULONG  IsAlias : 1;
+-	ULONG  Reserved : 23;
++	// EGP: unsigned int instead of ULONG (both 32 bits, so the same unit and bit positions), the
++	// bit-field type standard C allows (MSVC C4214); the size assert below checks it.
++	unsigned int CollectionType : 8;
++	unsigned int IsAlias : 1;
++	unsigned int Reserved : 23;
+ 	// Same as the public API structure HIDP_LINK_COLLECTION_NODE, but without PVOID UserContext at the end
+ } hid_pp_link_collection_node, *phid_pp_link_collection_node;
+ 
+@@ -146,15 +148,19 @@ typedef struct hid_pp_cap_ {
+ 	USAGE   LinkUsage;
+ 
+ 	// Start of 8 Flags in one byte
+-	BOOLEAN IsMultipleItemsForArray:1;
+-
+-	BOOLEAN IsPadding:1;
+-	BOOLEAN IsButtonCap:1;
+-	BOOLEAN IsAbsolute:1;
+-	BOOLEAN IsRange:1;
+-	BOOLEAN IsAlias:1; // IsAlias is set to TRUE in the first n-1 capability structures added to the capability array. IsAlias set to FALSE in the nth capability structure.
+-	BOOLEAN IsStringRange:1;
+-	BOOLEAN IsDesignatorRange:1;
++	// EGP: _Bool instead of BOOLEAN (unsigned char): a bit-field type standard C allows (MSVC
++	// C4214), one byte wide like BOOLEAN, so the flags keep their byte and bit positions; the
++	// asserts after the struct check the offsets. The flags are only read, and a 1-bit field reads
++	// 0 or 1 either way.
++	_Bool IsMultipleItemsForArray:1;
++
++	_Bool IsPadding:1;
++	_Bool IsButtonCap:1;
++	_Bool IsAbsolute:1;
++	_Bool IsRange:1;
++	_Bool IsAlias:1; // IsAlias is set to TRUE in the first n-1 capability structures added to the capability array. IsAlias set to FALSE in the nth capability structure.
++	_Bool IsStringRange:1;
++	_Bool IsDesignatorRange:1;
+ 	// End of 8 Flags in one byte
+ 	BOOLEAN Reserved1[3];
+ 
+@@ -201,6 +207,11 @@ typedef struct hid_pp_cap_ {
+ 
+ } hid_pp_cap, *phid_pp_cap;
+ 
++// EGP: the layout the Windows preparsed data has (0x68 bytes), checked now that the flags are _Bool.
++SDL_COMPILE_TIME_ASSERT(hid_pp_cap_size, sizeof(hid_pp_cap) == 104);
++SDL_COMPILE_TIME_ASSERT(hid_pp_cap_flags_byte, offsetof(hid_pp_cap, Reserved1) == 25);
++SDL_COMPILE_TIME_ASSERT(hid_pp_cap_unknown_tokens, offsetof(hid_pp_cap, UnknownTokens) == 28);
++
+ typedef struct hidp_preparsed_data_ {
+ 	UCHAR MagicKey[8];
+ 	USAGE Usage;
+diff --git a/thirdparty/sdl/include/SDL3/SDL_begin_code.h b/thirdparty/sdl/include/SDL3/SDL_begin_code.h
+index 53a97866e..4401ed700 100644
+--- a/thirdparty/sdl/include/SDL3/SDL_begin_code.h
++++ b/thirdparty/sdl/include/SDL3/SDL_begin_code.h
+@@ -393,10 +393,12 @@
+    packing set to an alternate value, say for loading structures from disk.
+    The packing is reset to the previous value in SDL_close_code.h
+ 
+-   EGP: not on 64-bit MSVC, whose default packing is already 8, so the push and pop were no-ops
+-   there. Leaving them out removes the C4103 that MSVC reported for a push in one header and its
+-   pop in another, which upstream disabled here. Static asserts in SDL.c check that public struct
+-   layouts are unchanged. SDL_close_code.h uses the same condition.
++   EGP: not on 64-bit MSVC. Its default packing is 16, and pack(8) only differs from that for
++   members aligned above 8; no SDL public struct has one (they hold integers, floats, doubles
++   and pointers, and SDL_ALIGNED is not used in them), so the push and pop left every layout as
++   it is. Leaving them out removes the C4103 that MSVC reported for a push in one header and its
++   pop in another, which upstream disabled here. Static asserts in SDL.c check public struct
++   layouts. SDL_close_code.h uses the same condition.
+  */
+ #if (defined(_MSC_VER) && !defined(_WIN64)) || defined(__MWERKS__) || defined(__BORLANDC__)
+ #ifdef __clang__
+diff --git a/thirdparty/sdl/include/SDL3/SDL_close_code.h b/thirdparty/sdl/include/SDL3/SDL_close_code.h
+index e61c9ebc3..5da8568df 100644
+--- a/thirdparty/sdl/include/SDL3/SDL_close_code.h
++++ b/thirdparty/sdl/include/SDL3/SDL_close_code.h
+@@ -33,7 +33,7 @@
+ #undef SDL_begin_code_h
+ 
+ /* Reset structure packing at previous byte alignment */
+-/* EGP: the same condition as the push in SDL_begin_code.h, which 64-bit MSVC leaves out. */
++/* EGP: the same condition as the push in SDL_begin_code.h, which 64-bit MSVC leaves out (see there). */
+ #if (defined(_MSC_VER) && !defined(_WIN64)) || defined(__MWERKS__) || defined(__BORLANDC__)
+ #ifdef __BORLANDC__
+ #pragma nopackwarning

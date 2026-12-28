@@ -1,0 +1,109 @@
+diff --git a/thirdparty/cvtt/ConvectionKernels_BC6H_IO.cpp b/thirdparty/cvtt/ConvectionKernels_BC6H_IO.cpp
+index 753b6f900..02bf19e7b 100644
+--- a/thirdparty/cvtt/ConvectionKernels_BC6H_IO.cpp
++++ b/thirdparty/cvtt/ConvectionKernels_BC6H_IO.cpp
+@@ -110,28 +110,28 @@ namespace cvtt
+             encoded[2] = ((by >> 3) & 0x1u) | ((ry << 1) & 0x7eu) | ((rz << 7) & 0x1f80u) | ((d << 13) & 0x3e000u);
+         }
+ 
+-        void WriteMode10(uint32_t *encoded, uint16_t m, uint16_t d, uint16_t rw, uint16_t rx, uint16_t ry, uint16_t rz, uint16_t gw, uint16_t gx, uint16_t gy, uint16_t gz, uint16_t bw, uint16_t bx, uint16_t by, uint16_t bz)
++        void WriteMode10(uint32_t *encoded, uint16_t m, uint16_t, uint16_t rw, uint16_t rx, uint16_t, uint16_t, uint16_t gw, uint16_t gx, uint16_t, uint16_t, uint16_t bw, uint16_t bx, uint16_t, uint16_t)
+         {
+             encoded[0] = (m & 0x1fu) | ((rw << 5) & 0x7fe0u) | ((gw << 15) & 0x1ff8000u) | ((bw << 25) & 0xfe000000u);
+             encoded[1] = ((bw >> 7) & 0x7u) | ((rx << 3) & 0x1ff8u) | ((gx << 13) & 0x7fe000u) | ((bx << 23) & 0xff800000u);
+             encoded[2] = ((bx >> 9) & 0x1u);
+         }
+ 
+-        void WriteMode11(uint32_t *encoded, uint16_t m, uint16_t d, uint16_t rw, uint16_t rx, uint16_t ry, uint16_t rz, uint16_t gw, uint16_t gx, uint16_t gy, uint16_t gz, uint16_t bw, uint16_t bx, uint16_t by, uint16_t bz)
++        void WriteMode11(uint32_t *encoded, uint16_t m, uint16_t, uint16_t rw, uint16_t rx, uint16_t, uint16_t, uint16_t gw, uint16_t gx, uint16_t, uint16_t, uint16_t bw, uint16_t bx, uint16_t, uint16_t)
+         {
+             encoded[0] = (m & 0x1fu) | ((rw << 5) & 0x7fe0u) | ((gw << 15) & 0x1ff8000u) | ((bw << 25) & 0xfe000000u);
+             encoded[1] = ((bw >> 7) & 0x7u) | ((rx << 3) & 0xff8u) | ((rw << 2) & 0x1000u) | ((gx << 13) & 0x3fe000u) | ((gw << 12) & 0x400000u) | ((bx << 23) & 0xff800000u);
+             encoded[2] = ((bw >> 10) & 0x1u);
+         }
+ 
+-        void WriteMode12(uint32_t *encoded, uint16_t m, uint16_t d, uint16_t rw, uint16_t rx, uint16_t ry, uint16_t rz, uint16_t gw, uint16_t gx, uint16_t gy, uint16_t gz, uint16_t bw, uint16_t bx, uint16_t by, uint16_t bz)
++        void WriteMode12(uint32_t *encoded, uint16_t m, uint16_t, uint16_t rw, uint16_t rx, uint16_t, uint16_t, uint16_t gw, uint16_t gx, uint16_t, uint16_t, uint16_t bw, uint16_t bx, uint16_t, uint16_t)
+         {
+             encoded[0] = (m & 0x1fu) | ((rw << 5) & 0x7fe0u) | ((gw << 15) & 0x1ff8000u) | ((bw << 25) & 0xfe000000u);
+             encoded[1] = ((bw >> 7) & 0x7u) | ((rx << 3) & 0x7f8u) | (rw & 0x800u) | ((rw << 2) & 0x1000u) | ((gx << 13) & 0x1fe000u) | ((gw << 10) & 0x200000u) | ((gw << 12) & 0x400000u) | ((bx << 23) & 0x7f800000u) | ((bw << 20) & 0x80000000u);
+             encoded[2] = ((bw >> 10) & 0x1u);
+         }
+ 
+-        void WriteMode13(uint32_t *encoded, uint16_t m, uint16_t d, uint16_t rw, uint16_t rx, uint16_t ry, uint16_t rz, uint16_t gw, uint16_t gx, uint16_t gy, uint16_t gz, uint16_t bw, uint16_t bx, uint16_t by, uint16_t bz)
++        void WriteMode13(uint32_t *encoded, uint16_t m, uint16_t, uint16_t rw, uint16_t rx, uint16_t, uint16_t, uint16_t gw, uint16_t gx, uint16_t, uint16_t, uint16_t bw, uint16_t bx, uint16_t, uint16_t)
+         {
+             encoded[0] = (m & 0x1fu) | ((rw << 5) & 0x7fe0u) | ((gw << 15) & 0x1ff8000u) | ((bw << 25) & 0xfe000000u);
+             encoded[1] = ((bw >> 7) & 0x7u) | ((rx << 3) & 0x78u) | ((rw >> 8) & 0x80u) | ((rw >> 6) & 0x100u) | ((rw >> 4) & 0x200u) | ((rw >> 2) & 0x400u) | (rw & 0x800u) | ((rw << 2) & 0x1000u) | ((gx << 13) & 0x1e000u) | ((gw << 2) & 0x20000u) | ((gw << 4) & 0x40000u) | ((gw << 6) & 0x80000u) | ((gw << 8) & 0x100000u) | ((gw << 10) & 0x200000u) | ((gw << 12) & 0x400000u) | ((bx << 23) & 0x7800000u) | ((bw << 12) & 0x8000000u) | ((bw << 14) & 0x10000000u) | ((bw << 16) & 0x20000000u) | ((bw << 18) & 0x40000000u) | ((bw << 20) & 0x80000000u);
+diff --git a/thirdparty/cvtt/ConvectionKernels_BCCommon.h b/thirdparty/cvtt/ConvectionKernels_BCCommon.h
+index 3e13151ac..75183f3d9 100644
+--- a/thirdparty/cvtt/ConvectionKernels_BCCommon.h
++++ b/thirdparty/cvtt/ConvectionKernels_BCCommon.h
+@@ -22,7 +22,7 @@ namespace cvtt
+             static int TweakRoundsForRange(int range);
+ 
+             template<int TVectorSize>
+-            static void ComputeErrorLDR(uint32_t flags, const MUInt15 reconstructed[TVectorSize], const MUInt15 original[TVectorSize], int numRealChannels, AggregatedError<TVectorSize> &aggError)
++            static void ComputeErrorLDR([[maybe_unused]] uint32_t flags, const MUInt15 reconstructed[TVectorSize], const MUInt15 original[TVectorSize], int numRealChannels, AggregatedError<TVectorSize> &aggError)
+             {
+                 for (int ch = 0; ch < numRealChannels; ch++)
+                     aggError.Add(ParallelMath::SqDiffUInt8(reconstructed[ch], original[ch]), ch);
+diff --git a/thirdparty/cvtt/ConvectionKernels_ETC.cpp b/thirdparty/cvtt/ConvectionKernels_ETC.cpp
+index cb202a6e9..01875687d 100644
+--- a/thirdparty/cvtt/ConvectionKernels_ETC.cpp
++++ b/thirdparty/cvtt/ConvectionKernels_ETC.cpp
+@@ -884,7 +884,7 @@ void cvtt::Internal::ETCComputer::EncodeHMode(uint8_t *outputBuffer, MFloat &bes
+     }
+ }
+ 
+-void cvtt::Internal::ETCComputer::EncodeVirtualTModePunchthrough(uint8_t *outputBuffer, MFloat &bestError, const ParallelMath::Int16CompFlag isIsolatedBase[16], const MUInt15 pixels[16][3], const MFloat preWeightedPixels[16][3], const ParallelMath::Int16CompFlag isTransparent[16], const ParallelMath::Int16CompFlag& anyTransparent, const ParallelMath::Int16CompFlag& allTransparent, const Options &options)
++void cvtt::Internal::ETCComputer::EncodeVirtualTModePunchthrough(uint8_t *outputBuffer, MFloat &bestError, const ParallelMath::Int16CompFlag isIsolatedBase[16], const MUInt15 pixels[16][3], const MFloat preWeightedPixels[16][3], const ParallelMath::Int16CompFlag isTransparent[16], const ParallelMath::Int16CompFlag&, const ParallelMath::Int16CompFlag&, const Options &options)
+ {
+     // We treat T and H mode as the same mode ("Virtual T mode") with punchthrough, because of how the colors work:
+     //
+@@ -1899,7 +1899,7 @@ void cvtt::Internal::ETCComputer::CompressETC2AlphaBlock(uint8_t *outputBuffer,
+     CompressETC2AlphaBlockInternal(outputBuffer, pixels, false, false, options);
+ }
+ 
+-void cvtt::Internal::ETCComputer::CompressETC2AlphaBlockInternal(uint8_t *outputBuffer, const MUInt15 pixels[16], bool is11Bit, bool isSigned, const Options &options)
++void cvtt::Internal::ETCComputer::CompressETC2AlphaBlockInternal(uint8_t *outputBuffer, const MUInt15 pixels[16], bool is11Bit, bool isSigned, const Options &)
+ {
+     MUInt15 minAlpha = ParallelMath::MakeUInt15(is11Bit ? 2047 : 255);
+     MUInt15 maxAlpha = ParallelMath::MakeUInt15(0);
+diff --git a/thirdparty/cvtt/ConvectionKernels_EndpointRefiner.h b/thirdparty/cvtt/ConvectionKernels_EndpointRefiner.h
+index c1276553b..4700091fb 100644
+--- a/thirdparty/cvtt/ConvectionKernels_EndpointRefiner.h
++++ b/thirdparty/cvtt/ConvectionKernels_EndpointRefiner.h
+@@ -141,7 +141,7 @@ namespace cvtt
+                 }
+             }
+ 
+-            void GetRefinedEndpointsLDR(MUInt15 endPoint[2][TVectorSize], int numRealChannels, const ParallelMath::RoundTowardNearestForScope *roundingMode)
++            void GetRefinedEndpointsLDR(MUInt15 endPoint[2][TVectorSize], [[maybe_unused]] int numRealChannels, const ParallelMath::RoundTowardNearestForScope *roundingMode)
+             {
+                 MFloat floatEndPoint[2][TVectorSize];
+                 GetRefinedEndpoints(floatEndPoint);
+diff --git a/thirdparty/cvtt/ConvectionKernels_S3TC.cpp b/thirdparty/cvtt/ConvectionKernels_S3TC.cpp
+index 23f1bd331..369a9fec2 100644
+--- a/thirdparty/cvtt/ConvectionKernels_S3TC.cpp
++++ b/thirdparty/cvtt/ConvectionKernels_S3TC.cpp
+@@ -80,8 +80,8 @@ cvtt::ParallelMath::Float cvtt::Internal::S3TCComputer::ParanoidDiff(const MUInt
+     return absDiff * absDiff;
+ }
+ 
+-void cvtt::Internal::S3TCComputer::TestSingleColor(uint32_t flags, const MUInt15 pixels[16][4], const MFloat floatPixels[16][4], int range, const float* channelWeights,
+-    MFloat &bestError, MUInt15 bestEndpoints[2][3], MUInt15 bestIndexes[16], MUInt15 &bestRange, const ParallelMath::RoundTowardNearestForScope *rtn)
++void cvtt::Internal::S3TCComputer::TestSingleColor(uint32_t flags, const MUInt15 pixels[16][4], const MFloat[16][4], int range, const float* channelWeights,
++    MFloat &bestError, MUInt15 bestEndpoints[2][3], MUInt15 bestIndexes[16], MUInt15 &bestRange, const ParallelMath::RoundTowardNearestForScope *)
+ {
+     float channelWeightsSq[3];
+ 
+@@ -258,7 +258,7 @@ void cvtt::Internal::S3TCComputer::TestEndpoints(uint32_t flags, const MUInt15 p
+ }
+ 
+ void cvtt::Internal::S3TCComputer::TestCounts(uint32_t flags, const int *counts, int nCounts, const MUInt15 &numElements, const MUInt15 pixels[16][4], const MFloat floatPixels[16][4], const MFloat preWeightedPixels[16][4], bool alphaTest,
+-    const MFloat floatSortedInputs[16][4], const MFloat preWeightedFloatSortedInputs[16][4], const float *channelWeights, MFloat &bestError, MUInt15 bestEndpoints[2][3], MUInt15 bestIndexes[16], MUInt15 &bestRange,
++    const MFloat[16][4], const MFloat preWeightedFloatSortedInputs[16][4], const float *channelWeights, MFloat &bestError, MUInt15 bestEndpoints[2][3], MUInt15 bestIndexes[16], MUInt15 &bestRange,
+     const ParallelMath::RoundTowardNearestForScope* rtn)
+ {
+     UNREFERENCED_PARAMETER(alphaTest);

@@ -1,0 +1,15 @@
+diff --git a/thirdparty/harfbuzz/src/hb.hh b/thirdparty/harfbuzz/src/hb.hh
+index bdfcfe5..1ece1e9 100644
+--- a/thirdparty/harfbuzz/src/hb.hh
++++ b/thirdparty/harfbuzz/src/hb.hh
+@@ -86,6 +86,10 @@
+ #pragma GCC diagnostic error   "-Wuninitialized"
+ #endif
+ #pragma GCC diagnostic error   "-Wunused"
++/* EGP: -Wunused (with -Wextra) includes -Wunused-parameter, which upstream ignored as a TODO. It
++ * is reported as a warning, not an error, so an unused parameter shows in the build's warning
++ * list to be fixed instead of stopping the build. */
++#pragma GCC diagnostic warning "-Wunused-parameter"
+ #pragma GCC diagnostic error   "-Wunused-local-typedefs"
+ #pragma GCC diagnostic error   "-Wunused-value"
+ #pragma GCC diagnostic error   "-Wunused-variable"

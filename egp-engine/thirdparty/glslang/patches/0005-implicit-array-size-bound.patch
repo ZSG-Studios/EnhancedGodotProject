@@ -1,0 +1,23 @@
+diff --git a/thirdparty/glslang/glslang/MachineIndependent/ParseHelper.cpp b/thirdparty/glslang/glslang/MachineIndependent/ParseHelper.cpp
+index 9990c120a..3c567b22a 100644
+--- a/thirdparty/glslang/glslang/MachineIndependent/ParseHelper.cpp
++++ b/thirdparty/glslang/glslang/MachineIndependent/ParseHelper.cpp
+@@ -43,6 +43,7 @@
+ #include "Scan.h"
+ 
+ #include <algorithm>
++#include <limits>
+ #include <sys/types.h>
+ 
+ #include "Versions.h"
+@@ -618,6 +619,10 @@ TIntermTyped* TParseContext::handleBracketDereference(const TSourceLoc& loc, TIn
+ 
+     if (index->getQualifier().isFrontEndConstant()) {
+         if (base->getType().isUnsizedArray()) {
++            if (indexValue >= std::numeric_limits<int>::max()) {
++                error(loc, "", "[", "array index out of range '%lld'", static_cast<long long>(indexValue));
++                indexValue = std::numeric_limits<int>::max() - 1;
++            }
+             base->getWritableType().updateImplicitArraySize(indexValue + 1);
+             base->getWritableType().setImplicitlySized(true);
+             if (base->getQualifier().builtIn == EbvClipDistance &&

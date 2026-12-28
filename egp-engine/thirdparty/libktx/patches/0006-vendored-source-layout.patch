@@ -1,0 +1,13 @@
+diff --git a/thirdparty/libktx/external/dfdutils/dfd.h b/thirdparty/libktx/external/dfdutils/dfd.h
+index 99c0b9bd41c32f693ed210b8c9a41ba656f22f4c..5a2087548c21d7bcf7961131690e0fd85fafccff 100644
+--- a/thirdparty/libktx/external/dfdutils/dfd.h
++++ b/thirdparty/libktx/external/dfdutils/dfd.h
+@@ -65,7 +65,7 @@ typedef unsigned int uint32_t;
+ #if !defined(LIBKTX)
+ #include <vulkan/vulkan_core.h>
+ #else
+-#include "../../lib/src/vkformat_enum.h"
++#include "../../lib/vkformat_enum.h"
+ #endif
+ 
+ uint32_t* vk2dfd(enum VkFormat format);

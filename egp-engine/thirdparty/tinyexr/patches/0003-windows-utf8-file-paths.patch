@@ -1,0 +1,35 @@
+diff --git a/thirdparty/tinyexr/src/exr_trust_api.c b/thirdparty/tinyexr/src/exr_trust_api.c
+index eaa41c0..24dcea1 100644
+--- a/thirdparty/tinyexr/src/exr_trust_api.c
++++ b/thirdparty/tinyexr/src/exr_trust_api.c
+@@ -47,6 +47,7 @@
+ #define _POSIX_C_SOURCE 200809L
+ #include <stdio.h>
+ #if defined(_WIN32)
++#include <windows.h>
+ #define EXR_FSEEK _fseeki64
+ #define EXR_FTELL _ftelli64
+ typedef __int64 exr_file_offset;
+@@ -2644,7 +2645,22 @@ exr_trust_alloc_resizer(const exr_allocator *a) {
+ /* Moved from src/exr_stdio_trust.h. */
+ FILE *_Owned _Nullable stdio_trust_fopen(const char *path,
+                                                      const char *mode) {
++#if defined(_WIN32)
++    wchar_t wide_mode[4];
++    const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
++    if (length <= 0 || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, mode, -1, wide_mode, 4) == 0)
++        return NULL;
++    wchar_t *wide_path = malloc((size_t)length * sizeof(wchar_t));
++    if (!wide_path)
++        return NULL;
++    FILE *fp = NULL;
++    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide_path, length) != 0)
++        (void)_wfopen_s(&fp, wide_path, wide_mode);
++    free(wide_path);
++    return fp;
++#else
+     return fopen(path, mode);
++#endif
+ }
+ 
+ int stdio_trust_fclose(FILE *_Owned _Nullable fp) {

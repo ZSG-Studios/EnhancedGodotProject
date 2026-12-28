@@ -1,0 +1,16 @@
+name: Save EGP xmake cache
+description: Save an explicitly isolated xmake cache; no legacy build cache.
+inputs:
+  cache-name:
+    default: ${{ github.job }}
+    description: Cache namespace
+  xmake-cache:
+    required: true
+    description: Caller-owned xmake cache path
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache/save@v6
+      with:
+        path: ${{ inputs.xmake-cache }}
+        key: ${{ inputs.cache-name }}-${{ runner.os }}-${{ github.ref }}-${{ github.sha }}

@@ -1,0 +1,10 @@
+# Every text file is stored and checked out with LF, on Windows and Linux alike.
+* text=auto eol=lf
+# Visual Studio writes solution files with CRLF.
+*.sln text eol=crlf
+# License and notice texts ship inside the addon packages: keep them LF on every platform,
+# so the Linux and Windows packages hold the same bytes.
+*/licenses/* text eol=lf
+# C# sources that install into the addon packages: LF, so the packages equal the copies a project holds.
+csharp/*.cs text eol=lf
+*/csharp/*.cs text eol=lf

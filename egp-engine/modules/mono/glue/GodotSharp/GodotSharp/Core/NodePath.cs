@@ -1,0 +1,391 @@
+using System;
+using System.Diagnostics.CodeAnalysis;
+using Godot.NativeInterop;
+
+#nullable enable
+
+namespace Godot
+{
+    /// <summary>
+    /// A pre-parsed relative or absolute path in a scene tree,
+    /// for use with <see cref="Node.GetNode(NodePath)"/> and similar functions.
+    /// It can reference a node, a resource within a node, or a property
+    /// of a node or resource.
+    /// For instance, <c>"Path2D/PathFollow2D/Sprite2D:texture:size"</c>
+    /// would refer to the <c>size</c> property of the <c>texture</c>
+    /// resource on the node named <c>"Sprite2D"</c> which is a child of
+    /// the other named nodes in the path.
+    /// You will usually just pass a string to <see cref="Node.GetNode(NodePath)"/>
+    /// and it will be automatically converted, but you may occasionally
+    /// want to parse a path ahead of time with NodePath.
+    /// Exporting a NodePath variable will give you a node selection widget
+    /// in the properties panel of the editor, which can often be useful.
+    /// A NodePath is composed of a list of slash-separated node names
+    /// (like a filesystem path) and an optional colon-separated list of
+    /// "subnames" which can be resources or properties.
+    ///
+    /// Note: In the editor, NodePath properties are automatically updated when moving,
+    /// renaming or deleting a node in the scene tree, but they are never updated at runtime.
+    /// </summary>
+    /// <example>
+    /// Some examples of NodePaths include the following:
+    /// <code>
+    /// // No leading slash means it is relative to the current node.
+    /// new NodePath("A"); // Immediate child A.
+    /// new NodePath("A/B"); // A's child B.
+    /// new NodePath("."); // The current node.
+    /// new NodePath(".."); // The parent node.
+    /// new NodePath("../C"); // A sibling node C.
+    /// // A leading slash means it is absolute from the SceneTree.
+    /// new NodePath("/root"); // Equivalent to GetTree().Root
+    /// new NodePath("/root/Main"); // If your main scene's root node were named "Main".
+    /// new NodePath("/root/MyAutoload"); // If you have an autoloaded node or scene.
+    /// </code>
+    /// </example>
+    public sealed class NodePath : IDisposable, IEquatable<NodePath?>
+    {
+        internal GodotNodePath.Movable NativeValue;
+
+        private WeakReference<IDisposable>? _weakReferenceToSelf;
+
+        /// <summary>
+        /// Releases the native node path if <see cref="Dispose()"/> was not called.
+        /// </summary>
+        ~NodePath()
+        {
+            Dispose(false);
+        }
+
+        /// <summary>
+        /// Disposes of this <see cref="NodePath"/>.
+        /// </summary>
+        public void Dispose()
+        {
+            Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        /// <summary>
+        /// Releases the native value. Called by <see cref="Dispose()"/> with <paramref name="disposing"/> <see langword="true"/> and by the finalizer with <see langword="false"/>; the native value is released either way.
+        /// </summary>
+        public void Dispose(bool disposing)
+        {
+            // Always dispose `NativeValue` even if disposing is true
+            NativeValue.DangerousSelfRef.Dispose();
+
+            if (_weakReferenceToSelf != null)
+            {
+                DisposablesTracker.UnregisterDisposable(_weakReferenceToSelf);
+                _weakReferenceToSelf = null;
+            }
+        }
+
+        private NodePath(GodotNodePath nativeValueToOwn)
+        {
+            NativeValue = (GodotNodePath.Movable)nativeValueToOwn;
+            _weakReferenceToSelf = DisposablesTracker.RegisterDisposable(this);
+        }
+
+        // Explicit name to make it very clear
+        internal static NodePath CreateTakingOwnershipOfDisposableValue(GodotNodePath nativeValueToOwn)
+            => new NodePath(nativeValueToOwn);
+
+        /// <summary>
+        /// Constructs an empty <see cref="NodePath"/>.
+        /// </summary>
+        public NodePath()
+        {
+        }
+
+        /// <summary>
+        /// Constructs a <see cref="NodePath"/> from a string <paramref name="path"/>,
+        /// e.g.: <c>"Path2D/PathFollow2D/Sprite2D:texture:size"</c>.
+        /// A path is absolute if it starts with a slash. Absolute paths
+        /// are only valid in the global scene tree, not within individual
+        /// scenes. In a relative path, <c>"."</c> and <c>".."</c> indicate
+        /// the current node and its parent.
+        /// The "subnames" optionally included after the path to the target
+        /// node can point to resources or properties, and can also be nested.
+        /// </summary>
+        /// <example>
+        /// Examples of valid NodePaths (assuming that those nodes exist and
+        /// have the referenced resources or properties):
+        /// <code>
+        /// // Points to the Sprite2D node.
+        /// "Path2D/PathFollow2D/Sprite2D"
+        /// // Points to the Sprite2D node and its "texture" resource.
+        /// // GetNode() would retrieve "Sprite2D", while GetNodeAndResource()
+        /// // would retrieve both the Sprite2D node and the "texture" resource.
+        /// "Path2D/PathFollow2D/Sprite2D:texture"
+        /// // Points to the Sprite2D node and its "position" property.
+        /// "Path2D/PathFollow2D/Sprite2D:position"
+        /// // Points to the Sprite2D node and the "x" component of its "position" property.
+        /// "Path2D/PathFollow2D/Sprite2D:position:x"
+        /// // Absolute path (from "root")
+        /// "/root/Level/Path2D"
+        /// </code>
+        /// </example>
+        /// <param name="path">A string that represents a path in a scene tree.</param>
+        public NodePath(string path)
+        {
+            if (!string.IsNullOrEmpty(path))
+            {
+                NativeValue = (GodotNodePath.Movable)NativeFuncs.NodePathNewFromString(path);
+                _weakReferenceToSelf = DisposablesTracker.RegisterDisposable(this);
+            }
+        }
+
+        /// <summary>
+        /// Converts a string to a <see cref="NodePath"/>.
+        /// </summary>
+        /// <param name="from">The string to convert.</param>
+        public static implicit operator NodePath(string from) => new NodePath(from);
+
+        /// <summary>
+        /// Converts this <see cref="NodePath"/> to a string.
+        /// </summary>
+        /// <param name="from">The <see cref="NodePath"/> to convert.</param>
+        [return: NotNullIfNotNull("from")]
+        public static implicit operator string?(NodePath? from) => from?.ToString();
+
+        /// <summary>
+        /// Converts this <see cref="NodePath"/> to a string.
+        /// </summary>
+        /// <returns>A string representation of this <see cref="NodePath"/>.</returns>
+        public override string ToString()
+        {
+            if (IsEmpty)
+                return string.Empty;
+
+            var src = (GodotNodePath)NativeValue;
+            NativeFuncs.NodePathAsString(out GodotString dest, src);
+            using (dest)
+                return Marshaling.ConvertStringToManaged(dest);
+        }
+
+        /// <summary>
+        /// Returns a node path with a colon character (<c>:</c>) prepended,
+        /// transforming it to a pure property path with no node name (defaults
+        /// to resolving from the current node).
+        /// </summary>
+        /// <example>
+        /// <code>
+        /// // This will be parsed as a node path to the "x" property in the "position" node.
+        /// var nodePath = new NodePath("position:x");
+        /// // This will be parsed as a node path to the "x" component of the "position" property in the current node.
+        /// NodePath propertyPath = nodePath.GetAsPropertyPath();
+        /// GD.Print(propertyPath); // :position:x
+        /// </code>
+        /// </example>
+        /// <returns>The <see cref="NodePath"/> as a pure property path.</returns>
+        public NodePath GetAsPropertyPath()
+        {
+            GodotNodePath propertyPath = default;
+            var self = (GodotNodePath)NativeValue;
+            NativeFuncs.NodePathGetAsPropertyPath(self, ref propertyPath);
+            return CreateTakingOwnershipOfDisposableValue(propertyPath);
+        }
+
+        /// <summary>
+        /// Returns all names concatenated with a slash character (<c>/</c>).
+        /// </summary>
+        /// <example>
+        /// <code>
+        /// var nodepath = new NodePath("Path2D/PathFollow2D/Sprite2D:texture:load_path");
+        /// GD.Print(nodepath.GetConcatenatedNames()); // Path2D/PathFollow2D/Sprite2D
+        /// </code>
+        /// </example>
+        /// <returns>The names concatenated with <c>/</c>.</returns>
+        public string GetConcatenatedNames()
+        {
+            var self = (GodotNodePath)NativeValue;
+            NativeFuncs.NodePathGetConcatenatedNames(self, out GodotString names);
+            using (names)
+                return Marshaling.ConvertStringToManaged(names);
+        }
+
+        /// <summary>
+        /// Returns all subnames concatenated with a colon character (<c>:</c>)
+        /// as separator, i.e. the right side of the first colon in a node path.
+        /// </summary>
+        /// <example>
+        /// <code>
+        /// var nodepath = new NodePath("Path2D/PathFollow2D/Sprite2D:texture:load_path");
+        /// GD.Print(nodepath.GetConcatenatedSubnames()); // texture:load_path
+        /// </code>
+        /// </example>
+        /// <returns>The subnames concatenated with <c>:</c>.</returns>
+        public string GetConcatenatedSubNames()
+        {
+            var self = (GodotNodePath)NativeValue;
+            NativeFuncs.NodePathGetConcatenatedSubnames(self, out GodotString subNames);
+            using (subNames)
+                return Marshaling.ConvertStringToManaged(subNames);
+        }
+
+        /// <summary>
+        /// Gets the node name indicated by <paramref name="idx"/> (0 to <see cref="GetNameCount"/>).
+        /// </summary>
+        /// <example>
+        /// <code>
+        /// var nodePath = new NodePath("Path2D/PathFollow2D/Sprite2D");
+        /// GD.Print(nodePath.GetName(0)); // Path2D
+        /// GD.Print(nodePath.GetName(1)); // PathFollow2D
+        /// GD.Print(nodePath.GetName(2)); // Sprite
+        /// </code>
+        /// </example>
+        /// <param name="idx">The name index.</param>
+        /// <returns>The name at the given index <paramref name="idx"/>.</returns>
+        public string GetName(int idx)
+        {
+            var self = (GodotNodePath)NativeValue;
+            NativeFuncs.NodePathGetName(self, idx, out GodotString name);
+            using (name)
+                return Marshaling.ConvertStringToManaged(name);
+        }
+
+        /// <summary>
+        /// Gets the number of node names which make up the path.
+        /// Subnames (see <see cref="GetSubNameCount"/>) are not included.
+        /// For example, <c>"Path2D/PathFollow2D/Sprite2D"</c> has 3 names.
+        /// </summary>
+        /// <returns>The number of node names which make up the path.</returns>
+        public int GetNameCount()
+        {
+            var self = (GodotNodePath)NativeValue;
+            return NativeFuncs.NodePathGetNameCount(self);
+        }
+
+        /// <summary>
+        /// Gets the resource or property name indicated by <paramref name="idx"/> (0 to <see cref="GetSubNameCount"/>).
+        /// </summary>
+        /// <param name="idx">The subname index.</param>
+        /// <returns>The subname at the given index <paramref name="idx"/>.</returns>
+        public string GetSubName(int idx)
+        {
+            var self = (GodotNodePath)NativeValue;
+            NativeFuncs.NodePathGetSubname(self, idx, out GodotString subName);
+            using (subName)
+                return Marshaling.ConvertStringToManaged(subName);
+        }
+
+        /// <summary>
+        /// Gets the number of resource or property names ("subnames") in the path.
+        /// Each subname is listed after a colon character (<c>:</c>) in the node path.
+        /// For example, <c>"Path2D/PathFollow2D/Sprite2D:texture:load_path"</c> has 2 subnames.
+        /// </summary>
+        /// <returns>The number of subnames in the path.</returns>
+        public int GetSubNameCount()
+        {
+            var self = (GodotNodePath)NativeValue;
+            return NativeFuncs.NodePathGetSubnameCount(self);
+        }
+
+        /// <summary>
+        /// Returns the slice of the <see cref="NodePath"/>, from <paramref name="begin"/> (inclusive) to <paramref name="end"/> (exclusive), as a
+        /// new <see cref="NodePath"/>.
+        /// The absolute value of <paramref name="begin"/> and <paramref name="end"/> will be clamped to the sum of
+        /// <see cref="GetNameCount"/> and
+        /// <see cref="GetSubNameCount"/>.
+        /// If either <paramref name="begin"/> or <paramref name="end"/> are negative, they will be relative to the end of the <see cref="NodePath"/>
+        /// (i.e. <c>path.Slice(0, -2)</c> is shorthand for
+        /// <c>path.Slice(0, path.GetNameCount() + path.GetSubNameCount() - 2)</c>).
+        /// If you want a slice of the <see cref="NodePath"/> that from an index to the end of the
+        /// <see cref="NodePath"/>, the <see cref="Slice(int)"/> overload provides a convenient shorthand to achieve
+        /// that.
+        /// </summary>
+        /// <param name="begin">The index of the name or subname at which to start the slice.</param>
+        /// <param name="end">The index (exclusive) of the name or subname at which to end the slice.</param>
+        /// <returns>A slice of the <see cref="NodePath"/> bounded by <paramref name="begin"/> and <paramref name="end"/>.</returns>
+        public NodePath Slice(int begin, int end)
+        {
+            var self = (GodotNodePath)NativeValue;
+            NativeFuncs.NodePathSlice(self, begin, end, out GodotNodePath slicedNodePath);
+
+            return CreateTakingOwnershipOfDisposableValue(slicedNodePath);
+        }
+
+        /// <summary>
+        /// Returns the slice of the <see cref="NodePath"/>, from <paramref name="begin"/> (inclusive) to the end of the
+        /// <see cref="NodePath"/> as a new instance.
+        /// The absolute value of <paramref name="begin"/> will be clamped to the sum of <see cref="GetNameCount"/> and
+        /// <see cref="GetSubNameCount"/>.
+        /// If <paramref name="begin"/> is negative, it will be relative to the end of the <see cref="NodePath"/>
+        /// (i.e. <c>path.Slice(-2)</c> is shorthand for
+        /// <c>path.Slice(path.GetNameCount() + path.GetSubNameCount - 2)</c>
+        /// </summary>
+        /// <param name="begin">The index of the name or subname at which to start the slice.</param>
+        /// <returns>A slice of the <see cref="NodePath"/> bounded by <paramref name="begin"/> and the end of the
+        /// <see cref="NodePath"/>, including all subnames.</returns>
+        public NodePath Slice(int begin)
+        {
+            return Slice(begin, int.MaxValue);
+        }
+
+        /// <summary>
+        /// Returns <see langword="true"/> if the node path is absolute (as opposed to relative),
+        /// which means that it starts with a slash character (<c>/</c>). Absolute node paths can
+        /// be used to access the root node (<c>"/root"</c>) or autoloads (e.g. <c>"/global"</c>
+        /// if a "global" autoload was registered).
+        /// </summary>
+        /// <returns>If the <see cref="NodePath"/> is an absolute path.</returns>
+        public bool IsAbsolute()
+        {
+            var self = (GodotNodePath)NativeValue;
+            return NativeFuncs.NodePathIsAbsolute(self).ToBool();
+        }
+
+        /// <summary>
+        /// Returns <see langword="true"/> if the node path is empty.
+        /// </summary>
+        /// <returns>If the <see cref="NodePath"/> is empty.</returns>
+        public bool IsEmpty => NativeValue.DangerousSelfRef.IsEmpty;
+
+        /// <summary>
+        /// Returns whether both are <see langword="null"/> or are equal paths.
+        /// </summary>
+        public static bool operator ==(NodePath? left, NodePath? right)
+        {
+            if (left is null)
+                return right is null;
+            return left.Equals(right);
+        }
+
+        /// <summary>
+        /// Returns the opposite of <c>==</c>.
+        /// </summary>
+        public static bool operator !=(NodePath? left, NodePath? right)
+        {
+            return !(left == right);
+        }
+
+        /// <summary>
+        /// Returns whether <paramref name="other"/> is not <see langword="null"/> and is the same path (same names, subnames and absoluteness).
+        /// </summary>
+        public bool Equals([NotNullWhen(true)] NodePath? other)
+        {
+            if (other is null)
+                return false;
+            var self = (GodotNodePath)NativeValue;
+            var otherNative = (GodotNodePath)other.NativeValue;
+            return NativeFuncs.NodePathEquals(self, otherNative).ToBool();
+        }
+
+        /// <summary>
+        /// Returns whether <paramref name="obj"/> is a <see cref="NodePath"/> equal to this one.
+        /// </summary>
+        public override bool Equals([NotNullWhen(true)] object? obj)
+        {
+            return ReferenceEquals(this, obj) || (obj is NodePath other && Equals(other));
+        }
+
+        /// <summary>
+        /// Returns a hash of the path, equal for equal paths.
+        /// </summary>
+        public override int GetHashCode()
+        {
+            var self = (GodotNodePath)NativeValue;
+            return NativeFuncs.NodePathHash(self);
+        }
+    }
+}

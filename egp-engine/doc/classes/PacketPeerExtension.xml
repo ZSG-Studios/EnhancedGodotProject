@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="PacketPeerExtension" inherits="PacketPeer" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Base class for implementing a custom [PacketPeer] in a GDExtension.
+	</brief_description>
+	<description>
+		Extend this class to provide a custom packet-based transport. The engine forwards the low-level [PacketPeer] operations to the virtual methods below, and builds the higher-level methods such as [method PacketPeer.get_packet], [method PacketPeer.put_packet], [method PacketPeer.get_var] and [method PacketPeer.put_var] on top of them.
+		[method _get_packet] and [method _put_packet] exchange raw native memory pointers, so they can only be implemented from a GDExtension. If either of them is not implemented, the corresponding operation prints a warning once and fails with [constant FAILED].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="_get_available_packet_count" qualifiers="virtual required const">
+			<return type="int" />
+			<description>
+				Called to implement [method PacketPeer.get_available_packet_count]. Must return the number of received packets that are waiting to be read with [method _get_packet].
+			</description>
+		</method>
+		<method name="_get_max_packet_size" qualifiers="virtual required const">
+			<return type="int" />
+			<description>
+				Must return the maximum size, in bytes, of a single packet this peer can send or receive.
+			</description>
+		</method>
+		<method name="_get_packet" qualifiers="virtual">
+			<return type="int" enum="Error" />
+			<param index="0" name="r_buffer" type="const uint8_t **" />
+			<param index="1" name="r_buffer_size" type="int32_t*" />
+			<description>
+				Called to read the next available packet, for example by [method PacketPeer.get_packet] and [method PacketPeer.get_var]. The implementation must write a pointer to the packet's bytes to [param r_buffer] and the packet's size in bytes to [param r_buffer_size], and return [constant OK], or return an error if no packet could be read.
+				The memory pointed to by [param r_buffer] remains owned by the implementation; it must stay valid until the next call to this method.
+			</description>
+		</method>
+		<method name="_put_packet" qualifiers="virtual">
+			<return type="int" enum="Error" />
+			<param index="0" name="buffer" type="const uint8_t*" />
+			<param index="1" name="buffer_size" type="int" />
+			<description>
+				Called to send one packet, for example by [method PacketPeer.put_packet] and [method PacketPeer.put_var]. [param buffer] points to [param buffer_size] bytes forming the packet. The implementation must copy or send the data before returning, and return [constant OK] on success or an error code otherwise.
+			</description>
+		</method>
+	</methods>
+</class>

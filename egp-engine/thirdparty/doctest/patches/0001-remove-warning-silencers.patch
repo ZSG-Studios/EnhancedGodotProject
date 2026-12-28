@@ -1,0 +1,2021 @@
+diff --git a/thirdparty/doctest/doctest.h b/thirdparty/doctest/doctest.h
+index 0b36ccafa..00d4bfd03 100644
+--- a/thirdparty/doctest/doctest.h
++++ b/thirdparty/doctest/doctest.h
+@@ -117,176 +117,6 @@
+ #endif // DOCTEST_ICC
+ 
+ #endif // DOCTEST_PARTS_PUBLIC_COMPILER
+-// =================================================================================================
+-// == COMPILER WARNINGS HELPERS ====================================================================
+-// =================================================================================================
+-
+-#ifndef DOCTEST_PARTS_PUBLIC_WARNINGS
+-#define DOCTEST_PARTS_PUBLIC_WARNINGS
+-
+-
+-#if DOCTEST_CLANG && !DOCTEST_ICC
+-#define DOCTEST_PRAGMA_TO_STR(x) _Pragma(#x)
+-#define DOCTEST_CLANG_SUPPRESS_WARNING_PUSH _Pragma("clang diagnostic push")
+-#define DOCTEST_CLANG_SUPPRESS_WARNING(w) DOCTEST_PRAGMA_TO_STR(clang diagnostic ignored w)
+-#define DOCTEST_CLANG_SUPPRESS_WARNING_POP _Pragma("clang diagnostic pop")
+-#define DOCTEST_CLANG_SUPPRESS_WARNING_WITH_PUSH(w)                                                                    \
+-    DOCTEST_CLANG_SUPPRESS_WARNING_PUSH DOCTEST_CLANG_SUPPRESS_WARNING(w)
+-#else // DOCTEST_CLANG
+-#define DOCTEST_CLANG_SUPPRESS_WARNING_PUSH
+-#define DOCTEST_CLANG_SUPPRESS_WARNING(w)
+-#define DOCTEST_CLANG_SUPPRESS_WARNING_POP
+-#define DOCTEST_CLANG_SUPPRESS_WARNING_WITH_PUSH(w)
+-#endif // DOCTEST_CLANG
+-
+-#if DOCTEST_GCC
+-#define DOCTEST_PRAGMA_TO_STR(x) _Pragma(#x)
+-#define DOCTEST_GCC_SUPPRESS_WARNING_PUSH _Pragma("GCC diagnostic push")
+-#define DOCTEST_GCC_SUPPRESS_WARNING(w) DOCTEST_PRAGMA_TO_STR(GCC diagnostic ignored w)
+-#define DOCTEST_GCC_SUPPRESS_WARNING_POP _Pragma("GCC diagnostic pop")
+-#define DOCTEST_GCC_SUPPRESS_WARNING_WITH_PUSH(w) DOCTEST_GCC_SUPPRESS_WARNING_PUSH DOCTEST_GCC_SUPPRESS_WARNING(w)
+-#else // DOCTEST_GCC
+-#define DOCTEST_GCC_SUPPRESS_WARNING_PUSH
+-#define DOCTEST_GCC_SUPPRESS_WARNING(w)
+-#define DOCTEST_GCC_SUPPRESS_WARNING_POP
+-#define DOCTEST_GCC_SUPPRESS_WARNING_WITH_PUSH(w)
+-#endif // DOCTEST_GCC
+-
+-#if DOCTEST_MSVC
+-#define DOCTEST_MSVC_SUPPRESS_WARNING_PUSH __pragma(warning(push))
+-#define DOCTEST_MSVC_SUPPRESS_WARNING(w) __pragma(warning(disable : w))
+-#define DOCTEST_MSVC_SUPPRESS_WARNING_POP __pragma(warning(pop))
+-#define DOCTEST_MSVC_SUPPRESS_WARNING_WITH_PUSH(w) DOCTEST_MSVC_SUPPRESS_WARNING_PUSH DOCTEST_MSVC_SUPPRESS_WARNING(w)
+-#else // DOCTEST_MSVC
+-#define DOCTEST_MSVC_SUPPRESS_WARNING_PUSH
+-#define DOCTEST_MSVC_SUPPRESS_WARNING(w)
+-#define DOCTEST_MSVC_SUPPRESS_WARNING_POP
+-#define DOCTEST_MSVC_SUPPRESS_WARNING_WITH_PUSH(w)
+-#endif // DOCTEST_MSVC
+-
+-// =================================================================================================
+-// == COMPILER WARNINGS ============================================================================
+-// =================================================================================================
+-
+-// both the header and the implementation suppress all of these,
+-// so it only makes sense to aggregate them like so
+-#define DOCTEST_SUPPRESS_COMMON_WARNINGS_PUSH                                                                          \
+-    DOCTEST_CLANG_SUPPRESS_WARNING_PUSH                                                                                \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wunknown-pragmas")                                                                \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wunknown-warning-option")                                                         \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wweak-vtables")                                                                   \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wpadded")                                                                         \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wmissing-prototypes")                                                             \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wc++98-compat")                                                                   \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wc++98-compat-pedantic")                                                          \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wunsafe-buffer-usage")                                                            \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wunused-macros")                                                                  \
+-                                                                                                                       \
+-    DOCTEST_GCC_SUPPRESS_WARNING_PUSH                                                                                  \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wunknown-pragmas")                                                                  \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wpragmas")                                                                          \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Weffc++")                                                                           \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wstrict-overflow")                                                                  \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wstrict-aliasing")                                                                  \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wmissing-declarations")                                                             \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wuseless-cast")                                                                     \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wnoexcept")                                                                         \
+-                                                                                                                       \
+-    DOCTEST_MSVC_SUPPRESS_WARNING_PUSH                                                                                 \
+-    /* these 4 also disabled globally via cmake: */                                                                    \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4514) /* unreferenced inline function has been removed */                            \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4571) /* SEH related */                                                              \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4710) /* function not inlined */                                                     \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4711) /* function selected for inline expansion*/                                    \
+-    /* common ones */                                                                                                  \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4616) /* invalid compiler warning */                                                 \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4619) /* invalid compiler warning */                                                 \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4996) /* The compiler encountered a deprecated declaration */                        \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4706) /* assignment within conditional expression */                                 \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4512) /* 'class' : assignment operator could not be generated */                     \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4127) /* conditional expression is constant */                                       \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4820) /* padding */                                                                  \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4625) /* copy constructor was implicitly deleted */                                  \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4626) /* assignment operator was implicitly deleted */                               \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(5027) /* move assignment operator implicitly deleted */                              \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(5026) /* move constructor was implicitly deleted */                                  \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4640) /* construction of local static object not thread-safe */                      \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(5045) /* Spectre mitigation for memory load */                                       \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(5264) /* 'variable-name': 'const' variable is not used */                            \
+-    /* static analysis */                                                                                              \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(26439) /* Function may not throw. Declare it 'noexcept' */                           \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(26495) /* Always initialize a member variable */                                     \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(26451) /* Arithmetic overflow ... */                                                 \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(26444) /* Avoid unnamed objects with custom ctor and dtor... */                      \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(26812) /* Prefer 'enum class' over 'enum' */
+-
+-#define DOCTEST_SUPPRESS_COMMON_WARNINGS_POP                                                                           \
+-    DOCTEST_CLANG_SUPPRESS_WARNING_POP                                                                                 \
+-    DOCTEST_GCC_SUPPRESS_WARNING_POP                                                                                   \
+-    DOCTEST_MSVC_SUPPRESS_WARNING_POP
+-
+-#define DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH                                                                          \
+-    DOCTEST_SUPPRESS_COMMON_WARNINGS_PUSH                                                                              \
+-                                                                                                                       \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wnon-virtual-dtor")                                                               \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wdeprecated")                                                                     \
+-                                                                                                                       \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wctor-dtor-privacy")                                                                \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wnon-virtual-dtor")                                                                 \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wsign-promo")                                                                       \
+-                                                                                                                       \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4623) /* default constructor was implicitly deleted */
+-
+-#define DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP DOCTEST_SUPPRESS_COMMON_WARNINGS_POP
+-
+-#define DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH                                                                         \
+-    DOCTEST_SUPPRESS_COMMON_WARNINGS_PUSH                                                                              \
+-                                                                                                                       \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wglobal-constructors")                                                            \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wexit-time-destructors")                                                          \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wsign-conversion")                                                                \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wshorten-64-to-32")                                                               \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wmissing-variable-declarations")                                                  \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wswitch")                                                                         \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wswitch-enum")                                                                    \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wcovered-switch-default")                                                         \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wmissing-noreturn")                                                               \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wdisabled-macro-expansion")                                                       \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wmissing-braces")                                                                 \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wmissing-field-initializers")                                                     \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wunused-member-function")                                                         \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wunused-function")                                                                \
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wnrvo")                                                                           \
+-                                                                                                                       \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wconversion")                                                                       \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wsign-conversion")                                                                  \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wmissing-field-initializers")                                                       \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wmissing-braces")                                                                   \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wswitch")                                                                           \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wswitch-enum")                                                                      \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wswitch-default")                                                                   \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wunsafe-loop-optimizations")                                                        \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wold-style-cast")                                                                   \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wunused-function")                                                                  \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wmultiple-inheritance")                                                             \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wsuggest-attribute")                                                                \
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wnrvo")                                                                             \
+-                                                                                                                       \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4267) /* conversion from 'x' to 'y', possible loss of data */                        \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4530) /* exception handler, but unwind semantics not enabled */                      \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4577) /* 'noexcept' with no exception handling mode specified */                     \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4774) /* format string in argument is not a string literal */                        \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4365) /* signed/unsigned mismatch */                                                 \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(5039) /* pointer to pot. throwing function passed to extern C */                     \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(4800) /* forcing value to bool (performance warning) */                              \
+-    DOCTEST_MSVC_SUPPRESS_WARNING(5245) /* unreferenced function with internal linkage removed */
+-
+-#define DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP DOCTEST_SUPPRESS_COMMON_WARNINGS_POP
+-
+-#endif // DOCTEST_PARTS_PUBLIC_WARNINGS
+-
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ // =================================================================================================
+ // == FEATURE DETECTION ============================================================================
+ // =================================================================================================
+@@ -421,15 +251,12 @@ DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+ 
+ #if DOCTEST_MSVC
+ #define DOCTEST_NOINLINE __declspec(noinline)
+-#define DOCTEST_UNUSED
+ #define DOCTEST_ALIGNMENT(x)
+ #elif DOCTEST_CLANG && DOCTEST_CLANG < DOCTEST_COMPILER(3, 5, 0)
+ #define DOCTEST_NOINLINE
+-#define DOCTEST_UNUSED
+ #define DOCTEST_ALIGNMENT(x)
+ #else
+ #define DOCTEST_NOINLINE __attribute__((noinline))
+-#define DOCTEST_UNUSED __attribute__((unused))
+ #define DOCTEST_ALIGNMENT(x) __attribute__((aligned(x)))
+ #endif
+ 
+@@ -520,8 +347,6 @@ DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+ #define DOCTEST_PARTS_PUBLIC_UTILITY
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ #define DOCTEST_DECLARE_INTERFACE(name)                                                                                \
+     virtual ~name();                                                                                                   \
+     name() = default;                                                                                                  \
+@@ -555,20 +380,13 @@ DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+ 
+ namespace doctest {
+ namespace detail {
+-DOCTEST_CLANG_SUPPRESS_WARNING_WITH_PUSH("-Wunused-function")
+-static DOCTEST_CONSTEXPR int consume(const int *, int) noexcept {
++inline DOCTEST_CONSTEXPR int consume(const int *, int) noexcept {
+     return 0;
+ }
+-DOCTEST_CLANG_SUPPRESS_WARNING_POP
+ } // namespace detail
+ } // namespace doctest
+ 
+-#define DOCTEST_GLOBAL_NO_WARNINGS(var, ...)                                                                           \
+-    DOCTEST_CLANG_SUPPRESS_WARNING_WITH_PUSH("-Wglobal-constructors")                                                  \
+-    static const int var = doctest::detail::consume(&var, __VA_ARGS__);                                                \
+-    DOCTEST_CLANG_SUPPRESS_WARNING_POP
+-
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
++#define DOCTEST_GLOBAL_NO_WARNINGS(var, ...) static const int var = doctest::detail::consume(&var, __VA_ARGS__);
+ 
+ #endif // DOCTEST_PARTS_PUBLIC_UTILITY
+ #ifndef DOCTEST_PARTS_PUBLIC_DEBUGGER
+@@ -605,9 +423,7 @@ DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+ #define DOCTEST_BREAK_INTO_DEBUGGER() __debugbreak()
+ 
+ #elif defined(__MINGW32__)
+-DOCTEST_GCC_SUPPRESS_WARNING_WITH_PUSH("-Wredundant-decls")
+ extern "C" __declspec(dllimport) void __stdcall DebugBreak();
+-DOCTEST_GCC_SUPPRESS_WARNING_POP
+ #define DOCTEST_BREAK_INTO_DEBUGGER() ::DebugBreak()
+ #else // linux
+ #define DOCTEST_BREAK_INTO_DEBUGGER() (static_cast<void>(0))
+@@ -629,67 +445,26 @@ DOCTEST_INTERFACE bool isDebuggerActive();
+ #define DOCTEST_PARTS_PUBLIC_STD_FWD
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+-#ifdef DOCTEST_CONFIG_USE_STD_HEADERS
++// The standard headers are included instead of forward declaring their names in namespace std,
++// which the C++ Standard does not permit.
+ #include <cstddef>
+ #include <ostream>
+ #include <istream>
+-#else // DOCTEST_CONFIG_USE_STD_HEADERS
+-
+-DOCTEST_MSVC_SUPPRESS_WARNING_PUSH
+-DOCTEST_MSVC_SUPPRESS_WARNING(4643) // Forward declaring 'X' in namespace std is not permitted by the C++ Standard.
+-DOCTEST_MSVC_SUPPRESS_WARNING(5285) // Cannot declare a specialization for 'template name': template argument.
+-
+-// NOLINTBEGIN(bugprone-std-namespace-modification, cert-dcl58-cpp)
+-namespace std {
+-typedef decltype(nullptr) nullptr_t;     // NOLINT(modernize-use-using)
+-typedef decltype(sizeof(void *)) size_t; // NOLINT(modernize-use-using)
+-template <class charT>
+-struct char_traits;
+-template <>
+-struct char_traits<char>;
+-template <class charT, class traits>
+-class basic_ostream;                                    // NOLINT(fuchsia-virtual-inheritance)
+-typedef basic_ostream<char, char_traits<char>> ostream; // NOLINT(modernize-use-using)
+-template <class traits>
+-// NOLINTNEXTLINE
+-basic_ostream<char, traits> &operator<<(basic_ostream<char, traits> &, const char *);
+-template <class charT, class traits>
+-class basic_istream;
+-typedef basic_istream<char, char_traits<char>> istream; // NOLINT(modernize-use-using)
+-template <class... Types>
+-DOCTEST_MSVC_SUPPRESS_WARNING_WITH_PUSH(5285) // Specializing template std::tuple is forbidden
+-class tuple;
+-DOCTEST_MSVC_SUPPRESS_WARNING_POP
++#include <tuple>
+ #if DOCTEST_MSVC >= DOCTEST_COMPILER(19, 20, 0)
+ // see this issue on why this is needed: https://github.com/doctest/doctest/issues/183
+-template <class Ty>
+-class allocator;
+-template <class Elem, class Traits, class Alloc>
+-class basic_string;
+-using string = basic_string<char, char_traits<char>, allocator<char>>;
++#include <string>
+ #endif // VS 2019
+-} // namespace std
+-// NOLINTEND(bugprone-std-namespace-modification, cert-dcl58-cpp)
+-
+-DOCTEST_MSVC_SUPPRESS_WARNING_POP
+-
+-#endif // DOCTEST_CONFIG_USE_STD_HEADERS
+ 
+ namespace doctest {
+ using std::size_t;
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_STD_FWD
+ #ifndef DOCTEST_PARTS_PUBLIC_STD_TYPE_TRAITS
+ #define DOCTEST_PARTS_PUBLIC_STD_TYPE_TRAITS
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ #ifdef DOCTEST_CONFIG_INCLUDE_TYPE_TRAITS
+ #include <type_traits>
+ #endif // DOCTEST_CONFIG_INCLUDE_TYPE_TRAITS
+@@ -787,15 +562,11 @@ using void_t = void;
+ } // namespace detail
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_STD_TYPE_TRAITS
+ #ifndef DOCTEST_PARTS_PUBLIC_STD_UTILITY
+ #define DOCTEST_PARTS_PUBLIC_STD_UTILITY
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ namespace detail {
+ 
+@@ -820,15 +591,11 @@ struct deferred_false : types::false_type {};
+ } // namespace detail
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_STD_UTILITY
+ #ifndef DOCTEST_PARTS_PUBLIC_STRING
+ #define DOCTEST_PARTS_PUBLIC_STRING
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ #ifndef DOCTEST_CONFIG_STRING_SIZE_TYPE
+ #define DOCTEST_CONFIG_STRING_SIZE_TYPE unsigned
+@@ -884,7 +651,8 @@ private:
+     };
+ 
+     union {
+-        char buf[len]; // NOLINT(*-avoid-c-arrays)
++        // every byte starts defined, so size() never reads an indeterminate flag byte
++        char buf[len] = {}; // NOLINT(*-avoid-c-arrays)
+         view data;
+     };
+ 
+@@ -1176,7 +944,6 @@ struct filldata {
+     }
+ };
+ 
+-DOCTEST_MSVC_SUPPRESS_WARNING_WITH_PUSH(4866)
+ // NOLINTBEGIN(*-avoid-c-arrays)
+ template <typename T, size_t N>
+ struct filldata<T[N]> {
+@@ -1192,14 +959,13 @@ struct filldata<T[N]> {
+     }
+ };
+ // NOLINTEND(*-avoid-c-arrays)
+-DOCTEST_MSVC_SUPPRESS_WARNING_POP
+ 
+ // Specialized since we don't want the terminating null byte!
+ // NOLINTBEGIN(*-avoid-c-arrays)
+ template <size_t N>
+ struct filldata<const char[N]> {
+     static void fill(std::ostream *stream, const char (&in)[N]) {
+-        *stream << String(in, in[N - 1] ? N : N - 1);
++        *stream << String(in, static_cast<String::size_type>(in[N - 1] ? N : N - 1));
+     } // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks)
+ };
+ // NOLINTEND(*-avoid-c-arrays)
+@@ -1216,10 +982,7 @@ struct filldata<const volatile void *> {
+ 
+ template <typename T>
+ struct filldata<T *> {
+-    DOCTEST_MSVC_SUPPRESS_WARNING_WITH_PUSH(4180)
+-    static void fill(std::ostream *stream, const T *in) {
+-        DOCTEST_MSVC_SUPPRESS_WARNING_POP
+-        DOCTEST_CLANG_SUPPRESS_WARNING_WITH_PUSH("-Wmicrosoft-cast")
++    static void fill(std::ostream *stream, T *in) {
+         filldata<const volatile void *>::fill(
+             stream,
+ #if DOCTEST_GCC == 0 || DOCTEST_GCC >= DOCTEST_COMPILER(4, 9, 0)
+@@ -1230,7 +993,6 @@ struct filldata<T *> {
+             *reinterpret_cast<const volatile void *const *>(&in)
+ #endif // DOCTEST_GCC
+         );
+-        DOCTEST_CLANG_SUPPRESS_WARNING_POP
+     }
+ };
+ 
+@@ -1270,15 +1032,11 @@ String stringifyBinaryExpr(const DOCTEST_REF_WRAP(L) lhs, const char *op, const
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_STRING
+ #ifndef DOCTEST_PARTS_PUBLIC_MATCHERS_CONTAINS
+ #define DOCTEST_PARTS_PUBLIC_MATCHERS_CONTAINS
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ class DOCTEST_INTERFACE Contains {
+@@ -1299,15 +1057,11 @@ DOCTEST_INTERFACE bool operator!=(const Contains &lhs, const String &rhs);
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_MATCHERS_CONTAINS
+ #ifndef DOCTEST_PARTS_PUBLIC_MATCHERS_APPROX
+ #define DOCTEST_PARTS_PUBLIC_MATCHERS_APPROX
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ struct DOCTEST_INTERFACE Approx {
+@@ -1391,15 +1145,11 @@ DOCTEST_INTERFACE String toString(const Approx &in);
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_MATCHERS_APPROX
+ #ifndef DOCTEST_PARTS_PUBLIC_MATCHERS_IS_NAN
+ #define DOCTEST_PARTS_PUBLIC_MATCHERS_IS_NAN
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ template <typename F>
+@@ -1428,15 +1178,11 @@ DOCTEST_INTERFACE String toString(IsNaN<double long> in);
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_MATCHERS_IS_NAN
+ #ifndef DOCTEST_PARTS_PUBLIC_CONTEXT_OPTIONS
+ #define DOCTEST_PARTS_PUBLIC_CONTEXT_OPTIONS
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ namespace detail {
+ struct DOCTEST_INTERFACE TestCase;
+@@ -1494,15 +1240,11 @@ DOCTEST_INTERFACE const ContextOptions *getContextOptions();
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_CONTEXT_OPTIONS
+ #ifndef DOCTEST_PARTS_PUBLIC_ASSERT_TYPE
+ #define DOCTEST_PARTS_PUBLIC_ASSERT_TYPE
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ namespace assertType {
+ enum Enum {
+@@ -1599,15 +1341,11 @@ DOCTEST_INTERFACE const char *failureString(assertType::Enum at);
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_ASSERT_TYPE
+ #ifndef DOCTEST_PARTS_PUBLIC_ASSERT_DATA
+ #define DOCTEST_PARTS_PUBLIC_ASSERT_DATA
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ struct DOCTEST_INTERFACE TestCaseData;
+@@ -1669,35 +1407,13 @@ struct DOCTEST_INTERFACE AssertData {
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_ASSERT_DATA
+ #ifndef DOCTEST_PARTS_PUBLIC_ASSERT_COMPARATOR
+ #define DOCTEST_PARTS_PUBLIC_ASSERT_COMPARATOR
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+-#ifndef DOCTEST_CONFIG_NO_COMPARISON_WARNING_SUPPRESSION
+-
+-DOCTEST_CLANG_SUPPRESS_WARNING_PUSH
+-DOCTEST_CLANG_SUPPRESS_WARNING("-Wsign-conversion")
+-DOCTEST_CLANG_SUPPRESS_WARNING("-Wsign-compare")
+-
+-DOCTEST_GCC_SUPPRESS_WARNING_PUSH
+-DOCTEST_GCC_SUPPRESS_WARNING("-Wsign-conversion")
+-DOCTEST_GCC_SUPPRESS_WARNING("-Wsign-compare")
+-
+-DOCTEST_MSVC_SUPPRESS_WARNING_PUSH
+-// https://stackoverflow.com/questions/39479163 what's the difference between 4018 and 4389
+-DOCTEST_MSVC_SUPPRESS_WARNING(4388) // signed/unsigned mismatch
+-DOCTEST_MSVC_SUPPRESS_WARNING(4389) // 'operator' : signed/unsigned mismatch
+-DOCTEST_MSVC_SUPPRESS_WARNING(4018) // 'expression' : signed/unsigned mismatch
+-
+-#endif // DOCTEST_CONFIG_NO_COMPARISON_WARNING_SUPPRESSION
+-
+ namespace doctest {
+ namespace detail {
+ 
+@@ -1776,28 +1492,16 @@ DOCTEST_BINARY_RELATIONAL_OP(3, doctest::detail::lt)
+ DOCTEST_BINARY_RELATIONAL_OP(4, doctest::detail::ge)
+ DOCTEST_BINARY_RELATIONAL_OP(5, doctest::detail::le)
+ 
+-#ifndef DOCTEST_CONFIG_NO_COMPARISON_WARNING_SUPPRESSION
+-
+-DOCTEST_CLANG_SUPPRESS_WARNING_POP
+-DOCTEST_GCC_SUPPRESS_WARNING_POP
+-DOCTEST_MSVC_SUPPRESS_WARNING_POP
+-
+-#endif // DOCTEST_CONFIG_NO_COMPARISON_WARNING_SUPPRESSION
+-
+ } // namespace detail
+ } // namespace doctest
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_ASSERT_COMPARATOR
+ #ifndef DOCTEST_PARTS_PUBLIC_ASSERT_RESULT
+ #define DOCTEST_PARTS_PUBLIC_ASSERT_RESULT
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -1902,24 +1606,16 @@ struct DOCTEST_INTERFACE ResultBuilder : public AssertData {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_ASSERT_RESULT
+ #ifndef DOCTEST_PARTS_PUBLIC_ASSERT_EXPRESSION
+ #define DOCTEST_PARTS_PUBLIC_ASSERT_EXPRESSION
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+ namespace detail {
+ 
+-#if DOCTEST_CLANG && DOCTEST_CLANG < DOCTEST_COMPILER(3, 6, 0)
+-DOCTEST_CLANG_SUPPRESS_WARNING_WITH_PUSH("-Wunused-comparison")
+-#endif
+-
+ // This will check if there is any way it could find a operator like member or friend and uses it.
+ // If not it doesn't find the operator or if the operator at global scope is defined after
+ // this template, the template won't be instantiated due to SFINAE. Once the template is not
+@@ -1943,32 +1639,6 @@ DOCTEST_CLANG_SUPPRESS_WARNING_WITH_PUSH("-Wunused-comparison")
+     }                                                                                                                  \
+     /* NOLINTEND(cppcoreguidelines-missing-std-forward) */
+ 
+-#ifndef DOCTEST_CONFIG_NO_COMPARISON_WARNING_SUPPRESSION
+-
+-DOCTEST_CLANG_SUPPRESS_WARNING_PUSH
+-DOCTEST_CLANG_SUPPRESS_WARNING("-Wsign-conversion")
+-DOCTEST_CLANG_SUPPRESS_WARNING("-Wsign-compare")
+-// DOCTEST_CLANG_SUPPRESS_WARNING("-Wdouble-promotion")
+-// DOCTEST_CLANG_SUPPRESS_WARNING("-Wconversion")
+-// DOCTEST_CLANG_SUPPRESS_WARNING("-Wfloat-equal")
+-
+-DOCTEST_GCC_SUPPRESS_WARNING_PUSH
+-DOCTEST_GCC_SUPPRESS_WARNING("-Wsign-conversion")
+-DOCTEST_GCC_SUPPRESS_WARNING("-Wsign-compare")
+-// DOCTEST_GCC_SUPPRESS_WARNING("-Wdouble-promotion")
+-// DOCTEST_GCC_SUPPRESS_WARNING("-Wconversion")
+-// DOCTEST_GCC_SUPPRESS_WARNING("-Wfloat-equal")
+-
+-DOCTEST_MSVC_SUPPRESS_WARNING_PUSH
+-// https://stackoverflow.com/questions/39479163 what's the difference between 4018 and 4389
+-DOCTEST_MSVC_SUPPRESS_WARNING(4388) // signed/unsigned mismatch
+-DOCTEST_MSVC_SUPPRESS_WARNING(4389) // 'operator' : signed/unsigned mismatch
+-DOCTEST_MSVC_SUPPRESS_WARNING(4018) // 'expression' : signed/unsigned mismatch
+-// DOCTEST_MSVC_SUPPRESS_WARNING(4805) // 'operation' : unsafe mix of type 'type' and type 'type' in
+-// operation
+-
+-#endif // DOCTEST_CONFIG_NO_COMPARISON_WARNING_SUPPRESSION
+-
+ template <typename L>
+ struct Expression_lhs {
+     L lhs;
+@@ -1980,9 +1650,7 @@ struct Expression_lhs {
+ 
+     DOCTEST_NOINLINE operator Result() {
+         // this is needed only for MSVC 2015
+-        DOCTEST_MSVC_SUPPRESS_WARNING_WITH_PUSH(4800) // 'int': forcing value to bool
+         bool res = static_cast<bool>(lhs);            // NOLINT(bugprone-non-zero-enum-to-bool-conversion)
+-        DOCTEST_MSVC_SUPPRESS_WARNING_POP
+         if (m_at & assertType::is_false) {
+             res = !res;
+         }
+@@ -2032,18 +1700,6 @@ struct Expression_lhs {
+     DOCTEST_FORBIT_EXPRESSION(Expression_lhs, >>)
+ };
+ 
+-#ifndef DOCTEST_CONFIG_NO_COMPARISON_WARNING_SUPPRESSION
+-
+-DOCTEST_CLANG_SUPPRESS_WARNING_POP
+-DOCTEST_MSVC_SUPPRESS_WARNING_POP
+-DOCTEST_GCC_SUPPRESS_WARNING_POP
+-
+-#endif // DOCTEST_CONFIG_NO_COMPARISON_WARNING_SUPPRESSION
+-
+-#if DOCTEST_CLANG && DOCTEST_CLANG < DOCTEST_COMPILER(3, 6, 0)
+-DOCTEST_CLANG_SUPPRESS_WARNING_POP
+-#endif
+-
+ struct DOCTEST_INTERFACE ExpressionDecomposer {
+     assertType::Enum m_at;
+ 
+@@ -2073,15 +1729,11 @@ struct DOCTEST_INTERFACE ExpressionDecomposer {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_ASSERT_EXPRESSION
+ #ifndef DOCTEST_PARTS_PUBLIC_COLOR
+ #define DOCTEST_PARTS_PUBLIC_COLOR
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ namespace Color {
+ enum Enum { // NOLINT(cert-int09-c, readability-enum-initial-value)
+@@ -2106,15 +1758,11 @@ DOCTEST_INTERFACE std::ostream &operator<<(std::ostream &s, Color::Enum code);
+ } // namespace Color
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_COLOR
+ #ifndef DOCTEST_PARTS_PUBLIC_SUBCASE
+ #define DOCTEST_PARTS_PUBLIC_SUBCASE
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ struct DOCTEST_INTERFACE SubcaseSignature {
+@@ -2149,15 +1797,11 @@ private:
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_SUBCASE
+ #ifndef DOCTEST_PARTS_PUBLIC_TEST_SUITE
+ #define DOCTEST_PARTS_PUBLIC_TEST_SUITE
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -2205,15 +1849,11 @@ DOCTEST_GLOBAL_NO_WARNINGS(/* NOLINT(cert-err58-cpp) */
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_TEST_SUITE
+ #ifndef DOCTEST_PARTS_PUBLIC_TEST_CASE
+ #define DOCTEST_PARTS_PUBLIC_TEST_CASE
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ struct DOCTEST_INTERFACE TestCaseData {
+@@ -2256,9 +1896,7 @@ struct DOCTEST_INTERFACE TestCase : public TestCaseData {
+     TestCase(const TestCase &other) noexcept;
+     TestCase(TestCase &&) = delete;
+ 
+-    DOCTEST_MSVC_SUPPRESS_WARNING_WITH_PUSH(26434) // hides a non-virtual function
+     TestCase &operator=(const TestCase &other) noexcept;
+-    DOCTEST_MSVC_SUPPRESS_WARNING_POP
+ 
+     TestCase &operator=(TestCase &&) = delete;
+ 
+@@ -2283,8 +1921,6 @@ DOCTEST_INTERFACE int regTest(const TestCase &tc) noexcept;
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_TEST_CASE
+ #ifndef DOCTEST_PARTS_PUBLIC_DECORATORS
+ #define DOCTEST_PARTS_PUBLIC_DECORATORS
+@@ -2326,8 +1962,6 @@ DOCTEST_DEFINE_DECORATOR(expected_failures, int, 0);
+ #define DOCTEST_PARTS_PUBLIC_EXCEPTION_TRANSLATOR
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ namespace detail {
+ 
+@@ -2344,16 +1978,16 @@ public:
+     explicit ExceptionTranslator(String (*translateFunction)(T)) noexcept
+         : m_translateFunction(translateFunction) {}
+ 
+-    bool translate(String &res) const override {
++    // res is unused when DOCTEST_CONFIG_NO_EXCEPTIONS is defined
++    bool translate([[maybe_unused]] String &res) const override {
+ #ifndef DOCTEST_CONFIG_NO_EXCEPTIONS
+         try {
+             throw;
+         } catch (const T &ex) {
+             res = m_translateFunction(ex);
+             return true;
+-        } catch (...) {}        // NOLINT(bugprone-empty-catch)
+-#endif                          // DOCTEST_CONFIG_NO_EXCEPTIONS
+-        static_cast<void>(res); // to silence -Wunused-parameter
++        } catch (...) {} // NOLINT(bugprone-empty-catch)
++#endif                   // DOCTEST_CONFIG_NO_EXCEPTIONS
+         return false;
+     }
+ 
+@@ -2371,9 +2005,7 @@ DOCTEST_INTERFACE void registerExceptionTranslatorImpl(const IExceptionTranslato
+ 
+ template <typename T>
+ int registerExceptionTranslator(String (*translateFunction)(T)) noexcept {
+-    DOCTEST_CLANG_SUPPRESS_WARNING_WITH_PUSH("-Wexit-time-destructors")
+     static detail::ExceptionTranslator<T> exceptionTranslator(translateFunction);
+-    DOCTEST_CLANG_SUPPRESS_WARNING_POP
+     detail::registerExceptionTranslatorImpl(&exceptionTranslator);
+     return 0;
+ }
+@@ -2389,15 +2021,11 @@ int registerExceptionTranslator(String (*)(T)) noexcept {
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_EXCEPTION_TRANSLATOR
+ #ifndef DOCTEST_PARTS_PUBLIC_CONTEXT_SCOPE
+ #define DOCTEST_PARTS_PUBLIC_CONTEXT_SCOPE
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ struct DOCTEST_INTERFACE IContextScope {
+@@ -2465,15 +2093,11 @@ ContextScope<L> MakeContextScope(const L &lambda) {
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_CONTEXT_SCOPE
+ #ifndef DOCTEST_PARTS_PUBLIC_ASSERT_MESSAGE
+ #define DOCTEST_PARTS_PUBLIC_ASSERT_MESSAGE
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ struct DOCTEST_INTERFACE MessageData {
+@@ -2501,13 +2125,11 @@ struct DOCTEST_INTERFACE MessageBuilder : public MessageData {
+     ~MessageBuilder() noexcept(false);
+ 
+     // the preferred way of chaining parameters for stringification
+-    DOCTEST_MSVC_SUPPRESS_WARNING_WITH_PUSH(4866)
+     template <typename T>
+     MessageBuilder &operator,(const T &in) {
+         *m_stream << (DOCTEST_STRINGIFY(in));
+         return *this;
+     }
+-    DOCTEST_MSVC_SUPPRESS_WARNING_POP
+ 
+     // kept here just for backwards-compatibility - the comma operator should be preferred now
+     template <typename T>
+@@ -2533,30 +2155,22 @@ struct DOCTEST_INTERFACE MessageBuilder : public MessageData {
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_ASSERT_MESSAGE
+ #ifndef DOCTEST_PARTS_PUBLIC_PATH
+ #define DOCTEST_PARTS_PUBLIC_PATH
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ DOCTEST_INTERFACE const char *skipPathFromFilename(const char *file);
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_PATH
+ #ifndef DOCTEST_PARTS_PUBLIC_EXCEPTIONS
+ #define DOCTEST_PARTS_PUBLIC_EXCEPTIONS
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -2576,15 +2190,11 @@ DOCTEST_INTERFACE void throwException();
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_EXCEPTIONS
+ #ifndef DOCTEST_PARTS_PUBLIC_CONTEXT
+ #define DOCTEST_PARTS_PUBLIC_CONTEXT
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ DOCTEST_INTERFACE extern bool is_running_in_test;
+@@ -2630,15 +2240,11 @@ public:
+ };
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_CONTEXT
+ #ifndef DOCTEST_PARTS_PUBLIC_ASSERT_HANDLER
+ #define DOCTEST_PARTS_PUBLIC_ASSERT_HANDLER
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -2718,15 +2324,11 @@ unary_assert(assertType::Enum at, const char *file, int line, const char *expr,
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_ASSERT_HANDLER
+ #ifndef DOCTEST_PARTS_PUBLIC_REPORTER
+ #define DOCTEST_PARTS_PUBLIC_REPORTER
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ namespace TestCaseFailureReason {
+@@ -2842,15 +2444,11 @@ int registerReporter(const char *name, int priority, bool isReporter) noexcept {
+ }
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_REPORTER
+ #ifndef DOCTEST_PARTS_PUBLIC_GENERATOR
+ #define DOCTEST_PARTS_PUBLIC_GENERATOR
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ namespace doctest {
+ namespace detail {
+@@ -2868,15 +2466,11 @@ T acquireGeneratorValue(T first, Rest... rest) {
+ } // namespace doctest
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_GENERATOR
+ #ifndef DOCTEST_PARTS_PUBLIC_MACROS
+ #define DOCTEST_PARTS_PUBLIC_MACROS
+ 
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ namespace doctest {
+ namespace detail {
+@@ -2925,10 +2519,7 @@ int instantiationHelper(const T &) noexcept {
+ #endif // DOCTEST_CONFIG_NO_TRY_CATCH_IN_ASSERTS
+ 
+ #ifdef DOCTEST_CONFIG_VOID_CAST_EXPRESSIONS
+-#define DOCTEST_CAST_TO_VOID(...)                                                                                      \
+-    DOCTEST_GCC_SUPPRESS_WARNING_WITH_PUSH("-Wuseless-cast")                                                           \
+-    static_cast<void>(__VA_ARGS__);                                                                                    \
+-    DOCTEST_GCC_SUPPRESS_WARNING_POP
++#define DOCTEST_CAST_TO_VOID(...) static_cast<void>(__VA_ARGS__);
+ #else // DOCTEST_CONFIG_VOID_CAST_EXPRESSIONS
+ #define DOCTEST_CAST_TO_VOID(...) __VA_ARGS__;
+ #endif // DOCTEST_CONFIG_VOID_CAST_EXPRESSIONS
+@@ -3059,7 +2650,7 @@ int instantiationHelper(const T &) noexcept {
+ 
+ // for subcases
+ #define DOCTEST_SUBCASE(name)                                                                                          \
+-    if (const doctest::detail::Subcase &DOCTEST_ANONYMOUS(DOCTEST_ANON_SUBCASE_) DOCTEST_UNUSED =                      \
++    if (const doctest::detail::Subcase &DOCTEST_ANONYMOUS(DOCTEST_ANON_SUBCASE_) =                                     \
+             doctest::detail::Subcase(name, __FILE__, __LINE__))
+ 
+ // for generating value-parameterized test inputs
+@@ -3070,14 +2661,8 @@ int instantiationHelper(const T &) noexcept {
+     namespace ns_name {                                                                                                \
+     namespace doctest_detail_test_suite_ns {                                                                           \
+     static DOCTEST_NOINLINE doctest::detail::TestSuite &getCurrentTestSuite() noexcept {                               \
+-        DOCTEST_MSVC_SUPPRESS_WARNING_WITH_PUSH(4640)                                                                  \
+-        DOCTEST_CLANG_SUPPRESS_WARNING_WITH_PUSH("-Wexit-time-destructors")                                            \
+-        DOCTEST_GCC_SUPPRESS_WARNING_WITH_PUSH("-Wmissing-field-initializers")                                         \
+         static doctest::detail::TestSuite data{};                                                                      \
+         static bool inited = false;                                                                                    \
+-        DOCTEST_MSVC_SUPPRESS_WARNING_POP                                                                              \
+-        DOCTEST_CLANG_SUPPRESS_WARNING_POP                                                                             \
+-        DOCTEST_GCC_SUPPRESS_WARNING_POP                                                                               \
+         if (!inited) {                                                                                                 \
+             data *decorators;                                                                                          \
+             inited = true;                                                                                             \
+@@ -3172,14 +2757,12 @@ int instantiationHelper(const T &) noexcept {
+ #ifndef DOCTEST_CONFIG_SUPER_FAST_ASSERTS
+ 
+ #define DOCTEST_ASSERT_IMPLEMENT_2(assert_type, ...)                                                                   \
+-    DOCTEST_CLANG_SUPPRESS_WARNING_WITH_PUSH("-Woverloaded-shift-op-parentheses")                                      \
+     /* NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks) */                                                      \
+     doctest::detail::ResultBuilder DOCTEST_RB(doctest::assertType::assert_type, __FILE__, __LINE__, #__VA_ARGS__);     \
+     DOCTEST_WRAP_IN_TRY(                                                                                               \
+         DOCTEST_RB.setResult(doctest::detail::ExpressionDecomposer(doctest::assertType::assert_type) << __VA_ARGS__)   \
+     ) /* NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks) */                                                    \
+-    DOCTEST_ASSERT_LOG_REACT_RETURN(DOCTEST_RB)                                                                        \
+-    DOCTEST_CLANG_SUPPRESS_WARNING_POP
++    DOCTEST_ASSERT_LOG_REACT_RETURN(DOCTEST_RB)
+ 
+ #define DOCTEST_ASSERT_IMPLEMENT_1(assert_type, ...)                                                                   \
+     DOCTEST_FUNC_SCOPE_BEGIN {                                                                                         \
+@@ -3209,14 +2792,13 @@ int instantiationHelper(const T &) noexcept {
+ #define DOCTEST_ASSERT_IMPLEMENT_2 DOCTEST_ASSERT_IMPLEMENT_1
+ 
+ #define DOCTEST_ASSERT_IMPLEMENT_1(assert_type, ...)                                                                   \
+-    DOCTEST_CLANG_SUPPRESS_WARNING_WITH_PUSH("-Woverloaded-shift-op-parentheses")                                      \
+     doctest::detail::decomp_assert(                                                                                    \
+         doctest::assertType::assert_type,                                                                              \
+         __FILE__,                                                                                                      \
+         __LINE__,                                                                                                      \
+         #__VA_ARGS__,                                                                                                  \
+         doctest::detail::ExpressionDecomposer(doctest::assertType::assert_type) << __VA_ARGS__                         \
+-    ) DOCTEST_CLANG_SUPPRESS_WARNING_POP
++    )
+ 
+ #define DOCTEST_BINARY_ASSERT(assert_type, comparison, ...)                                                            \
+     doctest::detail::binary_assert<doctest::detail::binaryAssertComparison::comparison>(                               \
+@@ -3887,26 +3469,18 @@ DOCTEST_RELATIONAL_OP(ge, >=)
+ 
+ #endif // DOCTEST_CONFIG_NO_SHORT_MACRO_NAMES
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PUBLIC_MACROS
+ 
+-DOCTEST_SUPPRESS_PUBLIC_WARNINGS_POP
+-
+ #endif // DOCTEST_LIBRARY_INCLUDED
+ 
+ #if defined(DOCTEST_CONFIG_IMPLEMENT) && !defined(DOCTEST_LIBRARY_IMPLEMENTATION)
+ 
+-DOCTEST_CLANG_SUPPRESS_WARNING_WITH_PUSH("-Wunused-macros")
+ #define DOCTEST_LIBRARY_IMPLEMENTATION
+-DOCTEST_CLANG_SUPPRESS_WARNING_POP
+ 
+ #ifndef DOCTEST_PARTS_PRIVATE_PRELUDE
+ #define DOCTEST_PARTS_PRIVATE_PRELUDE
+ 
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ // required includes - will go only in one translation unit!
+ #include <ctime>
+ #include <cmath>
+@@ -3987,8 +3561,6 @@ DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+ #define DOCTEST_MULTI_LANE_ATOMICS_CACHE_LINE_SIZE 64
+ #endif
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_PRELUDE
+ #ifndef DOCTEST_PARTS_PRIVATE_CONTEXT_STATE
+ #define DOCTEST_PARTS_PRIVATE_CONTEXT_STATE
+@@ -3997,8 +3569,6 @@ DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+ #define DOCTEST_PARTS_PRIVATE_TIMER
+ 
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -4020,15 +3590,11 @@ private:
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_TIMER
+ #ifndef DOCTEST_PARTS_PRIVATE_ATOMIC
+ #define DOCTEST_PARTS_PRIVATE_ATOMIC
+ 
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -4139,15 +3705,11 @@ private:
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_ATOMIC
+ #ifndef DOCTEST_PARTS_PRIVATE_TRAVERSAL
+ #define DOCTEST_PARTS_PRIVATE_TRAVERSAL
+ 
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -4191,12 +3753,8 @@ private:
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_TRAVERSAL
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -4238,12 +3796,8 @@ extern DOCTEST_THREAD_LOCAL bool g_no_colors;
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_CONTEXT_STATE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -4278,10 +3832,6 @@ AssertData::AssertData(
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -4295,13 +3845,10 @@ ExpressionDecomposer::ExpressionDecomposer(assertType::Enum at)
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+ #ifndef DOCTEST_PARTS_PRIVATE_REPORTER
+ #define DOCTEST_PARTS_PRIVATE_REPORTER
+ 
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -4322,15 +3869,11 @@ reporterMap &getListeners() noexcept;
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_REPORTER
+ #ifndef DOCTEST_PARTS_PRIVATE_ASSERT_HANDLER
+ #define DOCTEST_PARTS_PRIVATE_ASSERT_HANDLER
+ 
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -4345,12 +3888,8 @@ void addFailedAssert(assertType::Enum at);
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_ASSERT_HANDLER
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -4390,10 +3929,6 @@ bool decomp_assert(assertType::Enum at, const char *file, int line, const char *
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -4441,13 +3976,10 @@ void MessageBuilder::react() {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+ #ifndef DOCTEST_PARTS_PRIVATE_EXCEPTION_TRANSLATOR
+ #define DOCTEST_PARTS_PRIVATE_EXCEPTION_TRANSLATOR
+ 
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -4461,12 +3993,8 @@ String translateActiveException() noexcept;
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_EXCEPTION_TRANSLATOR
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -4546,13 +4074,10 @@ void ResultBuilder::react() const {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+ #ifndef DOCTEST_PARTS_PRIVATE_EXCEPTIONS
+ #define DOCTEST_PARTS_PRIVATE_EXCEPTIONS
+ 
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ namespace doctest {
+ namespace detail {
+ 
+@@ -4589,26 +4114,17 @@ DOCTEST_NORETURN void throw_exception(const Ex &e) {
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_EXCEPTIONS
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ const char *assertString(assertType::Enum at) {
+-    DOCTEST_MSVC_SUPPRESS_WARNING_WITH_PUSH(4061) // enum 'x' in switch of enum 'y' is not explicitly handled
+ #define DOCTEST_GENERATE_ASSERT_TYPE_CASE(assert_type)                                                                 \
+     case assertType::DT_##assert_type: return #assert_type
+ #define DOCTEST_GENERATE_ASSERT_TYPE_CASES(assert_type)                                                                \
+     DOCTEST_GENERATE_ASSERT_TYPE_CASE(WARN_##assert_type);                                                             \
+     DOCTEST_GENERATE_ASSERT_TYPE_CASE(CHECK_##assert_type);                                                            \
+     DOCTEST_GENERATE_ASSERT_TYPE_CASE(REQUIRE_##assert_type)
+-    DOCTEST_CLANG_SUPPRESS_WARNING_PUSH
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wswitch-enum")
+-    DOCTEST_GCC_SUPPRESS_WARNING_PUSH
+-    DOCTEST_GCC_SUPPRESS_WARNING("-Wswitch-enum")
+     switch (at) {
+         DOCTEST_GENERATE_ASSERT_TYPE_CASE(WARN);
+         DOCTEST_GENERATE_ASSERT_TYPE_CASE(CHECK);
+@@ -4638,9 +4154,6 @@ const char *assertString(assertType::Enum at) {
+ 
+         default: DOCTEST_INTERNAL_ERROR("Tried stringifying invalid assert type!");
+     }
+-    DOCTEST_CLANG_SUPPRESS_WARNING_POP
+-    DOCTEST_GCC_SUPPRESS_WARNING_POP
+-    DOCTEST_MSVC_SUPPRESS_WARNING_POP
+ }
+ 
+ const char *failureString(assertType::Enum at) {
+@@ -4655,7 +4168,6 @@ const char *failureString(assertType::Enum at) {
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+ #ifndef DOCTEST_PARTS_PRIVATE_EXT_WINDOWS
+ #define DOCTEST_PARTS_PRIVATE_EXT_WINDOWS
+ 
+@@ -4665,25 +4177,6 @@ DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+ #ifdef DOCTEST_PLATFORM_WINDOWS
+ 
+ // Internal windows headers require explicit supressions to handle `-weverything`.
+-DOCTEST_CLANG_SUPPRESS_WARNING_WITH_PUSH("-Wnonportable-system-include-path")
+-DOCTEST_MSVC_SUPPRESS_WARNING_PUSH
+-DOCTEST_MSVC_SUPPRESS_WARNING(4265) // virtual functions, but destructor is not virtual
+-DOCTEST_MSVC_SUPPRESS_WARNING(4350) // 'member1' called instead of 'member2'
+-DOCTEST_MSVC_SUPPRESS_WARNING(4548) // before comma no effect; expected side - effect
+-DOCTEST_MSVC_SUPPRESS_WARNING(4623) // default constructor was implicitly deleted
+-DOCTEST_MSVC_SUPPRESS_WARNING(4625) // copy constructor was implicitly deleted
+-DOCTEST_MSVC_SUPPRESS_WARNING(4626) // assignment operator was implicitly deleted
+-DOCTEST_MSVC_SUPPRESS_WARNING(4668) // not defined as a preprocessor macro
+-DOCTEST_MSVC_SUPPRESS_WARNING(4774) // format string not a string literal
+-DOCTEST_MSVC_SUPPRESS_WARNING(4820) // padding
+-DOCTEST_MSVC_SUPPRESS_WARNING(4865) // the underlying type will change if '/Zc:enumTypes' is passed
+-DOCTEST_MSVC_SUPPRESS_WARNING(4986) // exception specification does not match previous
+-DOCTEST_MSVC_SUPPRESS_WARNING(5026) // move constructor was implicitly deleted
+-DOCTEST_MSVC_SUPPRESS_WARNING(5027) // move assignment operator implicitly deleted
+-DOCTEST_MSVC_SUPPRESS_WARNING(5039) // pointer to pot. throwing function passed to extern C
+-DOCTEST_MSVC_SUPPRESS_WARNING(5045) // Spectre mitigation for memory load
+-DOCTEST_MSVC_SUPPRESS_WARNING(5105) // macro producing 'defined' has undefined behavior
+-DOCTEST_MSVC_SUPPRESS_WARNING(5262) // implicit fall-through
+ 
+ // defines for a leaner windows.h
+ #ifndef WIN32_LEAN_AND_MEAN
+@@ -4711,9 +4204,6 @@ DOCTEST_MSVC_SUPPRESS_WARNING(5262) // implicit fall-through
+ #undef DOCTEST_UNDEF_NOMINMAX
+ #endif
+ 
+-DOCTEST_CLANG_SUPPRESS_WARNING_POP
+-DOCTEST_MSVC_SUPPRESS_WARNING_POP
+-
+ #endif // DOCTEST_PLATFORM_WINDOWS
+ 
+ #endif // DOCTEST_PARTS_PRIVATE_EXT_WINDOWS
+@@ -4722,8 +4212,6 @@ DOCTEST_MSVC_SUPPRESS_WARNING_POP
+ #include <io.h>
+ #endif
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #if !defined(DOCTEST_CONFIG_COLORS_NONE)
+ #if !defined(DOCTEST_CONFIG_COLORS_WINDOWS) && !defined(DOCTEST_CONFIG_COLORS_ANSI)
+ #ifdef DOCTEST_PLATFORM_WINDOWS
+@@ -4755,17 +4243,19 @@ std::ostream &operator<<(std::ostream &s, Color::Enum code) {
+ 
+ #ifndef DOCTEST_CONFIG_DISABLE
+ namespace detail {
+-DOCTEST_CLANG_SUPPRESS_WARNING_WITH_PUSH("-Wdeprecated-declarations")
+-void color_to_stream(std::ostream &s, Color::Enum code) {
+-    static_cast<void>(s);    // for DOCTEST_CONFIG_COLORS_NONE or DOCTEST_CONFIG_COLORS_WINDOWS
+-    static_cast<void>(code); // for DOCTEST_CONFIG_COLORS_NONE
++// s is unused with DOCTEST_CONFIG_COLORS_NONE or DOCTEST_CONFIG_COLORS_WINDOWS,
++// code is unused with DOCTEST_CONFIG_COLORS_NONE
++void color_to_stream([[maybe_unused]] std::ostream &s, [[maybe_unused]] Color::Enum code) {
+ #ifdef DOCTEST_CONFIG_COLORS_ANSI
+-    if (g_no_colors || (isatty(STDOUT_FILENO) == false && getContextOptions()->force_colors == false))
++#ifdef DOCTEST_PLATFORM_WINDOWS
++    const bool is_tty = _isatty(_fileno(stdout)) != 0;
++#else  // DOCTEST_PLATFORM_WINDOWS
++    const bool is_tty = isatty(STDOUT_FILENO) != 0;
++#endif // DOCTEST_PLATFORM_WINDOWS
++    if (g_no_colors || (!is_tty && getContextOptions()->force_colors == false))
+         return;
+ 
+     auto col = ""; // NOLINT(clang-analyzer-deadcode.DeadStores)
+-    DOCTEST_CLANG_SUPPRESS_WARNING_PUSH
+-    DOCTEST_CLANG_SUPPRESS_WARNING("-Wcovered-switch-default")
+     switch (code) {
+         case Color::Red:         col = "[0;31m"; break;
+         case Color::Green:       col = "[0;32m"; break;
+@@ -4782,12 +4272,11 @@ void color_to_stream(std::ostream &s, Color::Enum code) {
+         case Color::White:
+         default:                 col = "[0m";
+     }
+-    DOCTEST_CLANG_SUPPRESS_WARNING_POP
+     s << "\033" << col;
+ #endif // DOCTEST_CONFIG_COLORS_ANSI
+ 
+ #ifdef DOCTEST_CONFIG_COLORS_WINDOWS
+-    if (g_no_colors || (_isatty(_fileno(stdout)) == false && getContextOptions()->force_colors == false))
++    if (g_no_colors || (_isatty(_fileno(stdout)) == 0 && getContextOptions()->force_colors == false))
+         return;
+ 
+     static struct ConsoleHelper {
+@@ -4799,14 +4288,18 @@ void color_to_stream(std::ostream &s, Color::Enum code) {
+             stdoutHandle = GetStdHandle(STD_OUTPUT_HANDLE);
+             CONSOLE_SCREEN_BUFFER_INFO csbiInfo;
+             GetConsoleScreenBufferInfo(stdoutHandle, &csbiInfo);
+-            origFgAttrs =
+-                csbiInfo.wAttributes & ~(BACKGROUND_GREEN | BACKGROUND_RED | BACKGROUND_BLUE | BACKGROUND_INTENSITY);
+-            origBgAttrs =
+-                csbiInfo.wAttributes & ~(FOREGROUND_GREEN | FOREGROUND_RED | FOREGROUND_BLUE | FOREGROUND_INTENSITY);
++            // masking a WORD keeps the value within WORD
++            origFgAttrs = static_cast<WORD>(
++                csbiInfo.wAttributes & ~(BACKGROUND_GREEN | BACKGROUND_RED | BACKGROUND_BLUE | BACKGROUND_INTENSITY)
++            );
++            origBgAttrs = static_cast<WORD>(
++                csbiInfo.wAttributes & ~(FOREGROUND_GREEN | FOREGROUND_RED | FOREGROUND_BLUE | FOREGROUND_INTENSITY)
++            );
+         }
+     } ch;
+ 
+-#define DOCTEST_SET_ATTR(x) SetConsoleTextAttribute(ch.stdoutHandle, x | ch.origBgAttrs)
++// the attribute bits and a WORD combine to a value within WORD
++#define DOCTEST_SET_ATTR(x) SetConsoleTextAttribute(ch.stdoutHandle, static_cast<WORD>((x) | ch.origBgAttrs))
+ 
+     // clang-format off
+     switch (code) {
+@@ -4828,15 +4321,10 @@ void color_to_stream(std::ostream &s, Color::Enum code) {
+         // clang-format on
+ #endif // DOCTEST_CONFIG_COLORS_WINDOWS
+ }
+-DOCTEST_CLANG_SUPPRESS_WARNING_POP
+ } // namespace detail
+ #endif // DOCTEST_CONFIG_DISABLED
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ const ContextOptions *getContextOptions() {
+@@ -4845,13 +4333,10 @@ const ContextOptions *getContextOptions() {
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+ #ifndef DOCTEST_PARTS_PRIVATE_REPORTERS_COMMON
+ #define DOCTEST_PARTS_PRIVATE_REPORTERS_COMMON
+ 
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_OPTIONS_PREFIX
+ #define DOCTEST_CONFIG_OPTIONS_PREFIX "dt-"
+ #endif
+@@ -4866,8 +4351,6 @@ void fulltext_log_assert_to_stream(std::ostream &s, const AssertData &rb);
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_REPORTERS_COMMON
+ #ifndef DOCTEST_PARTS_PRIVATE_REPORTERS_DEBUG_OUTPUT_WINDOW
+ #define DOCTEST_PARTS_PRIVATE_REPORTERS_DEBUG_OUTPUT_WINDOW
+@@ -4876,8 +4359,6 @@ DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+ #define DOCTEST_PARTS_PRIVATE_REPORTERS_CONSOLE
+ 
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifdef DOCTEST_CONFIG_NO_UNPREFIXED_OPTIONS
+ #define DOCTEST_OPTIONS_PREFIX_DISPLAY DOCTEST_CONFIG_OPTIONS_PREFIX
+ #else
+@@ -4972,12 +4453,8 @@ DOCTEST_REGISTER_REPORTER("console", 0, ConsoleReporter);
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_REPORTERS_CONSOLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -5008,15 +4485,11 @@ struct DebugOutputWindowReporter : public ConsoleReporter {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_REPORTERS_DEBUG_OUTPUT_WINDOW
+ #ifndef DOCTEST_PARTS_PRIVATE_TEST_CASE
+ #define DOCTEST_PARTS_PRIVATE_TEST_CASE
+ 
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -5030,15 +4503,11 @@ std::set<TestCase> &getRegisteredTests();
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_TEST_CASE
+ #ifndef DOCTEST_PARTS_PRIVATE_FILTERS
+ #define DOCTEST_PARTS_PRIVATE_FILTERS
+ 
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -5056,8 +4525,6 @@ bool matchesAny(const char *name, const std::vector<String> &filters, bool match
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_FILTERS
+ #ifndef DOCTEST_PARTS_PRIVATE_SIGNALS
+ #define DOCTEST_PARTS_PRIVATE_SIGNALS
+@@ -5069,8 +4536,6 @@ DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+ #endif
+ #endif
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -5155,8 +4620,6 @@ struct FatalConditionHandler {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_SIGNALS
+ 
+ // Fix for #1035
+@@ -5167,8 +4630,6 @@ DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+ #define DOCTEST_PARTS_PRIVATE_XML
+ 
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -5281,12 +4742,8 @@ namespace detail {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_XML
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -5383,15 +4840,11 @@ DOCTEST_REGISTER_REPORTER("junit", 0, JUnitReporter);
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_REPORTERS_JUNIT
+ #ifndef DOCTEST_PARTS_PRIVATE_REPORTERS_XML
+ #define DOCTEST_PARTS_PRIVATE_REPORTERS_XML
+ 
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -5447,12 +4900,8 @@ DOCTEST_REGISTER_REPORTER("xml", 0, XmlReporter);
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_REPORTERS_XML
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ bool is_running_in_test = false;
+@@ -5530,7 +4979,7 @@ bool parseOptionImpl(int argc, const char *const *argv, const char *pattern, Str
+                 if (value) {
+                     // parsing the value of an option
+                     temp += strlen(pattern);
+-                    const unsigned len = strlen(temp);
++                    const size_t len = strlen(temp);
+                     if (len) {
+                         *value = temp;
+                         return true;
+@@ -5954,7 +5403,8 @@ int Context::run() {
+     std::vector<const TestCase *> testArray;
+     for (auto &curr: getRegisteredTests())
+         testArray.push_back(&curr);
+-    p->numTestCases = testArray.size();
++    // TestRunStats counts test cases in unsigned, like QueryData::num_data below
++    p->numTestCases = static_cast<unsigned>(testArray.size());
+ 
+     // sort the collected records
+     if (!testArray.empty()) {
+@@ -6078,15 +5528,14 @@ int Context::run() {
+ #ifndef DOCTEST_CONFIG_NO_EXCEPTIONS
+                 try {
+ #endif // DOCTEST_CONFIG_NO_EXCEPTIONS
+-       // MSVC 2015 diagnoses fatalConditionHandler as unused (because reset() is a
+-       // static method)
+-                    DOCTEST_MSVC_SUPPRESS_WARNING_WITH_PUSH(4101)      // unreferenced local variable
++#if defined(DOCTEST_CONFIG_POSIX_SIGNALS) || defined(DOCTEST_CONFIG_WINDOWS_SEH)
++                    // installs the signal handlers for its lifetime; without signals the handler
++                    // has no constructor or destructor, so there is nothing to hold
+                     const FatalConditionHandler fatalConditionHandler; // Handle signals
+-                    static_cast<void>(fatalConditionHandler);
++#endif
+                     // execute the test
+                     tc.m_test();
+                     FatalConditionHandler::reset();
+-                    DOCTEST_MSVC_SUPPRESS_WARNING_POP
+ #ifndef DOCTEST_CONFIG_NO_EXCEPTIONS
+                 } catch (const TestFailureException &) {
+                     p->failure_flags |= TestCaseFailureReason::AssertFailure;
+@@ -6140,13 +5589,10 @@ int Context::run() {
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+ #ifndef DOCTEST_PARTS_PRIVATE_CONTEXT_SCOPE
+ #define DOCTEST_PARTS_PRIVATE_CONTEXT_SCOPE
+ 
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -6157,12 +5603,8 @@ extern DOCTEST_THREAD_LOCAL std::vector<IContextScope *> g_infoContexts; // for
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // DOCTEST_PARTS_PRIVATE_CONTEXT_SCOPE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ DOCTEST_DEFINE_INTERFACE(IContextScope)
+@@ -6200,10 +5642,6 @@ void ContextScopeBase::destroy() {
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -6270,10 +5708,6 @@ void ContextState::finalizeTestCaseData() {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -6301,7 +5735,7 @@ bool isDebuggerActive() {
+     const ErrnoGuard guard;
+     std::ifstream in("/proc/self/status");
+     for (std::string line; std::getline(in, line);) {
+-        static const int PREFIX_LEN = 11;
++        static const size_t PREFIX_LEN = 11;
+         if (line.compare(0, PREFIX_LEN, "TracerPid:\t") == 0) {
+             return line.length() > PREFIX_LEN && line[PREFIX_LEN] != '0';
+         }
+@@ -6350,10 +5784,6 @@ bool isDebuggerActive() {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -6380,7 +5810,6 @@ String translateActiveException() noexcept {
+         if (curr->translate(res))
+             return res;
+     // clang-format off
+-    DOCTEST_GCC_SUPPRESS_WARNING_WITH_PUSH("-Wcatch-value")
+     try {
+         throw;
+     } catch (std::exception &ex) {
+@@ -6394,7 +5823,6 @@ String translateActiveException() noexcept {
+     } catch (...) {
+         return "unknown exception";
+     }
+-    DOCTEST_GCC_SUPPRESS_WARNING_POP
+     // clang-format on
+ #else  // DOCTEST_CONFIG_NO_EXCEPTIONS
+     return "";
+@@ -6406,10 +5834,6 @@ String translateActiveException() noexcept {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -6426,10 +5850,6 @@ bool checkIfShouldThrow(assertType::Enum at) {
+     return false;
+ }
+ 
+-DOCTEST_MSVC_SUPPRESS_WARNING_WITH_PUSH(4996) // std::uncaught_exception is deprecated in C++17
+-DOCTEST_GCC_SUPPRESS_WARNING_WITH_PUSH("-Wdeprecated-declarations")
+-DOCTEST_CLANG_SUPPRESS_WARNING_WITH_PUSH("-Wdeprecated-declarations")
+-
+ bool has_uncaught_exceptions() {
+ // Derived from https://github.com/uxlfoundation/oneTBB/blob/v2023.0.0/include/oneapi/tbb/detail/_config.h#L342
+ #if (defined(_MSC_VER) && _MSC_VER >= 1900) ||                                                                         \
+@@ -6442,10 +5862,6 @@ bool has_uncaught_exceptions() {
+ #endif
+ }
+ 
+-DOCTEST_CLANG_SUPPRESS_WARNING_POP
+-DOCTEST_GCC_SUPPRESS_WARNING_POP
+-DOCTEST_MSVC_SUPPRESS_WARNING_POP
+-
+ #ifndef DOCTEST_CONFIG_NO_EXCEPTIONS
+ DOCTEST_NORETURN void throwException() {
+     g_cs->shouldLogCurrentException = false;
+@@ -6460,10 +5876,6 @@ void throwException() {}
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ namespace doctest {
+ namespace detail {
+ 
+@@ -6513,22 +5925,12 @@ bool matchesAny(const char *name, const std::vector<String> &filters, bool match
+ } // namespace detail
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifdef DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+-DOCTEST_MSVC_SUPPRESS_WARNING_WITH_PUSH(4007) // 'function' : must be 'attribute' - see issue #182
+ int main(int argc, char **argv) {
+     return doctest::Context(argc, argv).run();
+ }
+-DOCTEST_MSVC_SUPPRESS_WARNING_POP
+ #endif // DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ Approx::Approx(double value)
+@@ -6606,10 +6008,6 @@ String toString(const Approx &in) {
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ Contains::Contains(const String &str)
+@@ -6641,18 +6039,12 @@ bool operator!=(const Contains &lhs, const String &rhs) {
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+-DOCTEST_MSVC_SUPPRESS_WARNING_WITH_PUSH(4738)
+ template <typename F>
+ IsNaN<F>::operator bool() const {
+     return std::isnan(value) ^ flipped;
+ }
+-DOCTEST_MSVC_SUPPRESS_WARNING_POP
+ template struct DOCTEST_INTERFACE_DEF IsNaN<float>;
+ template struct DOCTEST_INTERFACE_DEF IsNaN<double>;
+ template struct DOCTEST_INTERFACE_DEF IsNaN<long double>;
+@@ -6676,18 +6068,12 @@ String toString(IsNaN<double long> in) {
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_OPTIONS_FILE_PREFIX_SEPARATOR
+ #define DOCTEST_CONFIG_OPTIONS_FILE_PREFIX_SEPARATOR ':'
+ #endif
+ 
+ namespace doctest {
+ 
+-DOCTEST_CLANG_SUPPRESS_WARNING_WITH_PUSH("-Wnull-dereference")
+-DOCTEST_GCC_SUPPRESS_WARNING_WITH_PUSH("-Wnull-dereference")
+ // depending on the current options this will remove the path of filenames
+ const char *skipPathFromFilename(const char *file) {
+ #ifndef DOCTEST_CONFIG_DISABLE
+@@ -6721,15 +6107,9 @@ const char *skipPathFromFilename(const char *file) {
+ #endif // DOCTEST_CONFIG_DISABLE
+     return file;
+ }
+-DOCTEST_CLANG_SUPPRESS_WARNING_POP
+-DOCTEST_GCC_SUPPRESS_WARNING_POP
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ namespace doctest {
+ #ifdef DOCTEST_CONFIG_DISABLE
+ 
+@@ -6799,10 +6179,6 @@ void registerReporterImpl(const char *name, int priority, reporterCreatorFunc c,
+ #endif // DOCTEST_CONFIG_DISABLE
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -6856,10 +6232,6 @@ void fulltext_log_assert_to_stream(std::ostream &s, const AssertData &rb) {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -7308,10 +6680,6 @@ void ConsoleReporter::test_case_skipped(const TestCaseData &) {}
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -7360,10 +6728,6 @@ DOCTEST_DEBUG_OUTPUT_REPORTER_OVERRIDE(test_case_skipped, const TestCaseData &,
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -7372,7 +6736,7 @@ std::string JUnitReporter::JUnitTestCaseData::getCurrentTimestamp() {
+     // Beware, this is not reentrant because of backward compatibility issues
+     // Also, UTC only, again because of backward compatibility (%z is C++11)
+     time_t rawtime{};
+-    static_cast<void>(std::time(&rawtime));
++    std::time(&rawtime);
+     const auto timeStampSize = sizeof("2017-01-16T17:06:45Z");
+ 
+     std::tm timeInfo;
+@@ -7387,7 +6751,7 @@ std::string JUnitReporter::JUnitTestCaseData::getCurrentTimestamp() {
+     char timeStamp[timeStampSize];
+     const char *const fmt = "%Y-%m-%dT%H:%M:%SZ";
+ 
+-    static_cast<void>(std::strftime(timeStamp, timeStampSize, fmt, &timeInfo));
++    std::strftime(timeStamp, timeStampSize, fmt, &timeInfo);
+     return std::string(timeStamp);
+ }
+ 
+@@ -7606,10 +6970,6 @@ void JUnitReporter::log_contexts(std::ostringstream &s) {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -7844,14 +7204,10 @@ void XmlReporter::test_case_skipped(const TestCaseData &in) {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #if defined(DOCTEST_CONFIG_POSIX_SIGNALS) || defined(DOCTEST_CONFIG_WINDOWS_SEH)
+ #include <csignal>
+ #endif
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -7985,8 +7341,11 @@ void FatalConditionHandler::reset() {
+         SetErrorMode(prev_error_mode_1);
+         _set_error_mode(prev_error_mode_2);
+         _set_abort_behavior(prev_abort_behavior, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+-        static_cast<void>(_CrtSetReportMode(_CRT_ASSERT, prev_report_mode));
+-        static_cast<void>(_CrtSetReportFile(_CRT_ASSERT, prev_report_file));
++#ifdef _DEBUG
++        // without _DEBUG <crtdbg.h> defines these two as constant expressions that do nothing
++        _CrtSetReportMode(_CRT_ASSERT, prev_report_mode);
++        _CrtSetReportFile(_CRT_ASSERT, prev_report_file);
++#endif // _DEBUG
+         isSet = false;
+     }
+ }
+@@ -8031,7 +7390,7 @@ void FatalConditionHandler::handleSignal(int sig) {
+     }
+     reset();
+     reportFatal(name);
+-    static_cast<void>(raise(sig));
++    raise(sig);
+ }
+ 
+ void FatalConditionHandler::allocateAltStackMem() {
+@@ -8087,10 +7446,6 @@ char *FatalConditionHandler::altStackMem = nullptr;
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ namespace doctest {
+ namespace detail {
+ 
+@@ -8193,7 +7548,7 @@ String::~String() {
+ } // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks)
+ 
+ String::String(const char *in)
+-    : String(in, strlen(in)) {}
++    : String(in, static_cast<size_type>(strlen(in))) {}
+ 
+ String::String(const char *in, size_type in_size) {
+     memcpy(allocate(in_size), in, in_size);
+@@ -8297,13 +7652,11 @@ char &String::operator[](size_type i) {
+     return data.ptr[i];
+ }
+ 
+-DOCTEST_GCC_SUPPRESS_WARNING_WITH_PUSH("-Wmaybe-uninitialized")
+ String::size_type String::size() const {
+     if (isOnStack())
+         return last - (static_cast<size_type>(buf[last]) & 31); // using "last" would work only if "len" is 32
+     return data.size;
+ }
+-DOCTEST_GCC_SUPPRESS_WARNING_POP
+ 
+ String::size_type String::capacity() const {
+     if (isOnStack())
+@@ -8489,10 +7842,6 @@ String toString(long long unsigned in) {
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ namespace doctest {
+ 
+ bool SubcaseSignature::operator==(const SubcaseSignature &other) const {
+@@ -8560,10 +7909,6 @@ Subcase::operator bool() const {
+ 
+ } // namespace doctest
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -8600,7 +7945,6 @@ TestCase::TestCase(const TestCase &other) noexcept // NOLINT(bugprone-copy-const
+     *this = other;
+ }
+ 
+-DOCTEST_MSVC_SUPPRESS_WARNING_WITH_PUSH(26434)                  // hides a non-virtual function
+ TestCase &TestCase::operator=(const TestCase &other) noexcept { // NOLINT(cert-oop54-cpp)
+     TestCaseData::operator=(other);
+     m_test = other.m_test;
+@@ -8612,7 +7956,6 @@ TestCase &TestCase::operator=(const TestCase &other) noexcept { // NOLINT(cert-o
+         m_name = m_full_name.c_str();
+     return *this;
+ }
+-DOCTEST_MSVC_SUPPRESS_WARNING_POP
+ 
+ TestCase &TestCase::operator*(const char *in) noexcept {
+     m_name = in;
+@@ -8649,10 +7992,6 @@ int regTest(const TestCase &tc) noexcept {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -8682,10 +8021,6 @@ doctest::detail::TestSuite &getCurrentTestSuite() noexcept {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -8735,13 +8070,9 @@ double Timer::getElapsedSeconds() const {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ 
+ #include <algorithm>
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -8845,10 +8176,6 @@ size_t acquireGeneratorDecisionIndex(size_t count) {
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_PUSH
+-
+ #ifndef DOCTEST_CONFIG_DISABLE
+ 
+ namespace doctest {
+@@ -9143,6 +8470,4 @@ using uchar = unsigned char;
+ 
+ #endif // DOCTEST_CONFIG_DISABLE
+ 
+-DOCTEST_SUPPRESS_PRIVATE_WARNINGS_POP
+-
+ #endif // defined(DOCTEST_CONFIG_IMPLEMENT) && !defined(DOCTEST_LIBRARY_IMPLEMENTATION)

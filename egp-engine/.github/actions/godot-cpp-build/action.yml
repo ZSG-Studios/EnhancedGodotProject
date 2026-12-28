@@ -1,0 +1,24 @@
+name: Build pinned EGP-CPP with xmake
+description: Compile the pinned bindings and test extension only; no GDScript or runtime suite execution.
+inputs:
+  bin:
+    description: Matching built editor.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Compile pinned bindings library
+      shell: bash
+      env:
+        EGP_EDITOR: ${{ inputs.bin }}
+      run: |
+        python "$EGP_CI_WORKSPACE/egp-tools/xmake/docs/ci.py" target --workspace "$EGP_CI_WORKSPACE" --engine-source "$EGP_CI_ENGINE_SOURCE" --editor "$EGP_EDITOR" --target egp-cpp --jobs 2
+    - name: Compile EGP-CPP test extension (no runtime execution)
+      shell: bash
+      env:
+        EGP_EDITOR: ${{ inputs.bin }}
+      run: |
+        # A successful library build does not certify the former test extension.
+        # egp-cpp-tests compiles/links the extension; it does not run the GDScript suite.
+        # Missing producer target fails explicitly until its owner delivers it.
+        python "$EGP_CI_WORKSPACE/egp-tools/xmake/docs/ci.py" target --workspace "$EGP_CI_WORKSPACE" --engine-source "$EGP_CI_ENGINE_SOURCE" --editor "$EGP_EDITOR" --target egp-cpp-tests --jobs 1

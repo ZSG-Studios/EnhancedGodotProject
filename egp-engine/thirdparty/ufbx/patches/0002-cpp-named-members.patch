@@ -1,0 +1,1098 @@
+diff --git a/thirdparty/ufbx/ufbx.h b/thirdparty/ufbx/ufbx.h
+index 19ccf1183..937abcfd3 100644
+--- a/thirdparty/ufbx/ufbx.h
++++ b/thirdparty/ufbx/ufbx.h
+@@ -277,40 +277,56 @@ typedef struct ufbx_blob {
+ 
+ // 2D vector
+ typedef struct ufbx_vec2 {
++#if defined(__cplusplus)
++	ufbx_real x, y;
++#else
+ 	union {
+ 		struct { ufbx_real x, y; };
+ 		ufbx_real v[2];
+ 	};
++#endif
+ 
+ 	UFBX_CONVERSION_IMPL(ufbx_vec2)
+ } ufbx_vec2;
+ 
+ // 3D vector
+ typedef struct ufbx_vec3 {
++#if defined(__cplusplus)
++	ufbx_real x, y, z;
++#else
+ 	union {
+ 		struct { ufbx_real x, y, z; };
+ 		ufbx_real v[3];
+ 	};
++#endif
+ 
+ 	UFBX_CONVERSION_IMPL(ufbx_vec3)
+ } ufbx_vec3;
+ 
+ // 4D vector
+ typedef struct ufbx_vec4 {
++#if defined(__cplusplus)
++	ufbx_real x, y, z, w;
++#else
+ 	union {
+ 		struct { ufbx_real x, y, z, w; };
+ 		ufbx_real v[4];
+ 	};
++#endif
+ 
+ 	UFBX_CONVERSION_IMPL(ufbx_vec4)
+ } ufbx_vec4;
+ 
+ // Quaternion
+ typedef struct ufbx_quat {
++#if defined(__cplusplus)
++	ufbx_real x, y, z, w;
++#else
+ 	union {
+ 		struct { ufbx_real x, y, z, w; };
+ 		ufbx_real v[4];
+ 	};
++#endif
+ 
+ 	UFBX_CONVERSION_IMPL(ufbx_quat)
+ } ufbx_quat;
+@@ -346,6 +362,12 @@ typedef struct ufbx_transform {
+ // 4x3 matrix encoding an affine transformation.
+ // `cols[0..2]` are the X/Y/Z basis vectors, `cols[3]` is the translation
+ typedef struct ufbx_matrix {
++#if defined(__cplusplus)
++	ufbx_real m00, m10, m20;
++	ufbx_real m01, m11, m21;
++	ufbx_real m02, m12, m22;
++	ufbx_real m03, m13, m23;
++#else
+ 	union {
+ 		struct {
+ 			ufbx_real m00, m10, m20;
+@@ -356,6 +378,7 @@ typedef struct ufbx_matrix {
+ 		ufbx_vec3 cols[4];
+ 		ufbx_real v[12];
+ 	};
++#endif
+ 
+ 	UFBX_CONVERSION_IMPL(ufbx_matrix)
+ } ufbx_matrix;
+@@ -754,16 +777,26 @@ struct ufbx_element {
+ 	ufbx_scene *scene;
+ };
+ 
++// EGP: in C, every element type below starts with a union of `ufbx_element element` and a nameless struct naming
++// its leading fields, so `name`, `typed_id` and so on are reachable directly. Nameless structs are not standard C++
++// (MSVC C4201), so C++ declares only `ufbx_element element` and reaches them as `element.name` and so on. The layout
++// is unchanged: the nameless struct is a prefix of `ufbx_element`, so either way the union is exactly one
++// `ufbx_element`.
++
+ // -- Unknown
+ 
+ struct ufbx_unknown {
+ 	// Shared "base-class" header, see `ufbx_element`.
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// FBX format specific type information.
+ 	// In ASCII FBX format:
+@@ -823,12 +856,16 @@ UFBX_ENUM_TYPE(ufbx_mirror_axis, UFBX_MIRROR_AXIS, UFBX_MIRROR_AXIS_Z);
+ // elements such as meshes or lights. In normal cases a single `ufbx_node`
+ // contains only a single attached element, so using `type/mesh/...` is safe.
+ struct ufbx_node {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// Node hierarchy
+ 
+@@ -1078,10 +1115,14 @@ UFBX_LIST_TYPE(ufbx_color_set_list, ufbx_color_set);
+ 
+ // Edge between two _indices_ in a mesh
+ typedef struct ufbx_edge {
++#if defined(__cplusplus)
++	uint32_t a, b;
++#else
+ 	union {
+ 		struct { uint32_t a, b; };
+ 		uint32_t indices[2];
+ 	};
++#endif
+ } ufbx_edge;
+ 
+ UFBX_LIST_TYPE(ufbx_edge_list, ufbx_edge);
+@@ -1236,6 +1277,9 @@ UFBX_ENUM_TYPE(ufbx_subdivision_boundary, UFBX_SUBDIVISION_BOUNDARY, UFBX_SUBDIV
+ //   ^ ^ ^ v v v  vertex_normal.data[vertex_normal.indices[vertex_first_index[vertex]]]
+ //
+ struct ufbx_mesh {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+@@ -1243,6 +1287,7 @@ struct ufbx_mesh {
+ 		uint32_t typed_id;
+ 		ufbx_node_list instances;
+ 	}; };
++#endif
+ 
+ 	// Number of "logical" vertices that would be treated as a single point,
+ 	// one vertex may be split to multiple indices for split attributes, eg. UVs
+@@ -1403,6 +1448,9 @@ UFBX_ENUM_TYPE(ufbx_light_area_shape, UFBX_LIGHT_AREA_SHAPE, UFBX_LIGHT_AREA_SHA
+ 
+ // Light source attached to a `ufbx_node`
+ struct ufbx_light {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+@@ -1410,6 +1458,7 @@ struct ufbx_light {
+ 		uint32_t typed_id;
+ 		ufbx_node_list instances;
+ 	}; };
++#endif
+ 
+ 	// Color and intensity of the light, usually you want to use `color * intensity`
+ 	// NOTE: `intensity` is 0.01x of the property `"Intensity"` as that matches
+@@ -1546,6 +1595,9 @@ typedef struct ufbx_coordinate_axes {
+ 
+ // Camera attached to a `ufbx_node`
+ struct ufbx_camera {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+@@ -1553,6 +1605,7 @@ struct ufbx_camera {
+ 		uint32_t typed_id;
+ 		ufbx_node_list instances;
+ 	}; };
++#endif
+ 
+ 	// Projection mode (perspective/orthographic).
+ 	ufbx_projection_mode projection_mode;
+@@ -1614,6 +1667,9 @@ struct ufbx_camera {
+ // but most interesting information is directly in `ufbx_node`.
+ // NOTE: The FBX format calls these Skeleton node attributes.
+ struct ufbx_bone {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+@@ -1621,6 +1677,7 @@ struct ufbx_bone {
+ 		uint32_t typed_id;
+ 		ufbx_node_list instances;
+ 	}; };
++#endif
+ 
+ 	// Visual radius of the bone
+ 	ufbx_real radius;
+@@ -1635,6 +1692,9 @@ struct ufbx_bone {
+ // Empty/NULL/locator connected to a node, actual details in `ufbx_node`
+ // NOTE: The FBX format calls these Null node attributes.
+ struct ufbx_empty {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+@@ -1642,6 +1702,7 @@ struct ufbx_empty {
+ 		uint32_t typed_id;
+ 		ufbx_node_list instances;
+ 	}; };
++#endif
+ };
+ 
+ // -- Node attributes (curves/surfaces)
+@@ -1655,6 +1716,9 @@ typedef struct ufbx_line_segment {
+ UFBX_LIST_TYPE(ufbx_line_segment_list, ufbx_line_segment);
+ 
+ struct ufbx_line_curve {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+@@ -1662,6 +1726,7 @@ struct ufbx_line_curve {
+ 		uint32_t typed_id;
+ 		ufbx_node_list instances;
+ 	}; };
++#endif
+ 
+ 	ufbx_vec3 color;
+ 
+@@ -1724,6 +1789,9 @@ typedef struct ufbx_nurbs_basis {
+ } ufbx_nurbs_basis;
+ 
+ struct ufbx_nurbs_curve {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+@@ -1731,6 +1799,7 @@ struct ufbx_nurbs_curve {
+ 		uint32_t typed_id;
+ 		ufbx_node_list instances;
+ 	}; };
++#endif
+ 
+ 	// Basis in the U axis
+ 	ufbx_nurbs_basis basis;
+@@ -1742,6 +1811,9 @@ struct ufbx_nurbs_curve {
+ };
+ 
+ struct ufbx_nurbs_surface {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+@@ -1749,6 +1821,7 @@ struct ufbx_nurbs_surface {
+ 		uint32_t typed_id;
+ 		ufbx_node_list instances;
+ 	}; };
++#endif
+ 
+ 	// Basis in the U/V axes
+ 	ufbx_nurbs_basis basis_u;
+@@ -1777,6 +1850,9 @@ struct ufbx_nurbs_surface {
+ };
+ 
+ struct ufbx_nurbs_trim_surface {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+@@ -1784,9 +1860,13 @@ struct ufbx_nurbs_trim_surface {
+ 		uint32_t typed_id;
+ 		ufbx_node_list instances;
+ 	}; };
++#endif
+ };
+ 
+ struct ufbx_nurbs_trim_boundary {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+@@ -1794,11 +1874,15 @@ struct ufbx_nurbs_trim_boundary {
+ 		uint32_t typed_id;
+ 		ufbx_node_list instances;
+ 	}; };
++#endif
+ };
+ 
+ // -- Node attributes (advanced)
+ 
+ struct ufbx_procedural_geometry {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+@@ -1806,9 +1890,13 @@ struct ufbx_procedural_geometry {
+ 		uint32_t typed_id;
+ 		ufbx_node_list instances;
+ 	}; };
++#endif
+ };
+ 
+ struct ufbx_stereo_camera {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+@@ -1816,12 +1904,16 @@ struct ufbx_stereo_camera {
+ 		uint32_t typed_id;
+ 		ufbx_node_list instances;
+ 	}; };
++#endif
+ 
+ 	ufbx_nullable ufbx_camera *left;
+ 	ufbx_nullable ufbx_camera *right;
+ };
+ 
+ struct ufbx_camera_switcher {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+@@ -1829,6 +1921,7 @@ struct ufbx_camera_switcher {
+ 		uint32_t typed_id;
+ 		ufbx_node_list instances;
+ 	}; };
++#endif
+ };
+ 
+ typedef enum ufbx_marker_type UFBX_ENUM_REPR {
+@@ -1843,6 +1936,9 @@ UFBX_ENUM_TYPE(ufbx_marker_type, UFBX_MARKER_TYPE, UFBX_MARKER_IK_EFFECTOR);
+ 
+ // Tracking marker for effectors
+ struct ufbx_marker {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+@@ -1850,6 +1946,7 @@ struct ufbx_marker {
+ 		uint32_t typed_id;
+ 		ufbx_node_list instances;
+ 	}; };
++#endif
+ 
+ 	// Type of the marker
+ 	ufbx_marker_type type;
+@@ -1887,6 +1984,9 @@ UFBX_LIST_TYPE(ufbx_lod_level_list, ufbx_lod_level);
+ // Group of LOD (Level of Detail) levels for an object.
+ // The actual LOD models are defined in the parent `ufbx_node.children`.
+ struct ufbx_lod_group {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+@@ -1894,6 +1994,7 @@ struct ufbx_lod_group {
+ 		uint32_t typed_id;
+ 		ufbx_node_list instances;
+ 	}; };
++#endif
+ 
+ 	// If set to `true`, `ufbx_lod_level.distance` represents a screen size percentage.
+ 	bool relative_distances;
+@@ -1961,12 +2062,16 @@ UFBX_LIST_TYPE(ufbx_skin_weight_list, ufbx_skin_weight);
+ // and a mesh. Each bone is represented by a `ufbx_skin_cluster` that contains
+ // the binding matrix and a `ufbx_node *bone` that has the current transformation.
+ struct ufbx_skin_deformer {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	ufbx_skinning_method skinning_method;
+ 
+@@ -1990,12 +2095,16 @@ struct ufbx_skin_deformer {
+ 
+ // Cluster of vertices bound to a single bone.
+ struct ufbx_skin_cluster {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// The bone node the cluster is attached to
+ 	// NOTE: Always valid if found from `ufbx_skin_deformer.clusters[]` unless
+@@ -2029,12 +2138,16 @@ struct ufbx_skin_cluster {
+ // Blend shape deformer can contain multiple channels (think of sliders between morphs)
+ // that may optionally have in-between keyframes.
+ struct ufbx_blend_deformer {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// Independent morph targets of the deformer.
+ 	ufbx_blend_channel_list channels;
+@@ -2057,12 +2170,16 @@ UFBX_LIST_TYPE(ufbx_blend_keyframe_list, ufbx_blend_keyframe);
+ // Blend channel consists of multiple morph-key targets that are interpolated.
+ // In simple cases there will be only one keyframe that is the target shape.
+ struct ufbx_blend_channel {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// Current weight of the channel
+ 	ufbx_real weight;
+@@ -2077,12 +2194,16 @@ struct ufbx_blend_channel {
+ 
+ // Blend shape target containing the actual vertex offsets
+ struct ufbx_blend_shape {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// Vertex offsets to apply over the base mesh
+ 	// NOTE: The `offset_vertices` may be out-of-bounds for a given mesh!
+@@ -2214,12 +2335,16 @@ typedef struct ufbx_geometry_cache {
+ } ufbx_geometry_cache;
+ 
+ struct ufbx_cache_deformer {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	ufbx_string channel;
+ 	ufbx_nullable ufbx_cache_file *file;
+@@ -2230,12 +2355,16 @@ struct ufbx_cache_deformer {
+ };
+ 
+ struct ufbx_cache_file {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// Filename relative to the currently loaded file.
+ 	// HINT: If using functions other than `ufbx_load_file()`, you can provide
+@@ -2492,6 +2621,28 @@ typedef enum ufbx_material_feature UFBX_ENUM_REPR {
+ UFBX_ENUM_TYPE(ufbx_material_feature, UFBX_MATERIAL_FEATURE, UFBX_MATERIAL_FEATURE_TRANSMISSION_ROUGHNESS_AS_GLOSSINESS);
+ 
+ typedef struct ufbx_material_fbx_maps {
++#if defined(__cplusplus)
++	ufbx_material_map diffuse_factor;
++	ufbx_material_map diffuse_color;
++	ufbx_material_map specular_factor;
++	ufbx_material_map specular_color;
++	ufbx_material_map specular_exponent;
++	ufbx_material_map reflection_factor;
++	ufbx_material_map reflection_color;
++	ufbx_material_map transparency_factor;
++	ufbx_material_map transparency_color;
++	ufbx_material_map emission_factor;
++	ufbx_material_map emission_color;
++	ufbx_material_map ambient_factor;
++	ufbx_material_map ambient_color;
++	ufbx_material_map normal_map;
++	ufbx_material_map bump;
++	ufbx_material_map bump_factor;
++	ufbx_material_map displacement_factor;
++	ufbx_material_map displacement;
++	ufbx_material_map vector_displacement_factor;
++	ufbx_material_map vector_displacement;
++#else
+ 	union {
+ 		ufbx_material_map maps[UFBX_MATERIAL_FBX_MAP_COUNT];
+ 		struct {
+@@ -2517,9 +2668,68 @@ typedef struct ufbx_material_fbx_maps {
+ 			ufbx_material_map vector_displacement;
+ 		};
+ 	};
++#endif
+ } ufbx_material_fbx_maps;
+ 
+ typedef struct ufbx_material_pbr_maps {
++#if defined(__cplusplus)
++	ufbx_material_map base_factor;
++	ufbx_material_map base_color;
++	ufbx_material_map roughness;
++	ufbx_material_map metalness;
++	ufbx_material_map diffuse_roughness;
++	ufbx_material_map specular_factor;
++	ufbx_material_map specular_color;
++	ufbx_material_map specular_ior;
++	ufbx_material_map specular_anisotropy;
++	ufbx_material_map specular_rotation;
++	ufbx_material_map transmission_factor;
++	ufbx_material_map transmission_color;
++	ufbx_material_map transmission_depth;
++	ufbx_material_map transmission_scatter;
++	ufbx_material_map transmission_scatter_anisotropy;
++	ufbx_material_map transmission_dispersion;
++	ufbx_material_map transmission_roughness;
++	ufbx_material_map transmission_extra_roughness;
++	ufbx_material_map transmission_priority;
++	ufbx_material_map transmission_enable_in_aov;
++	ufbx_material_map subsurface_factor;
++	ufbx_material_map subsurface_color;
++	ufbx_material_map subsurface_radius;
++	ufbx_material_map subsurface_scale;
++	ufbx_material_map subsurface_anisotropy;
++	ufbx_material_map subsurface_tint_color;
++	ufbx_material_map subsurface_type;
++	ufbx_material_map sheen_factor;
++	ufbx_material_map sheen_color;
++	ufbx_material_map sheen_roughness;
++	ufbx_material_map coat_factor;
++	ufbx_material_map coat_color;
++	ufbx_material_map coat_roughness;
++	ufbx_material_map coat_ior;
++	ufbx_material_map coat_anisotropy;
++	ufbx_material_map coat_rotation;
++	ufbx_material_map coat_normal;
++	ufbx_material_map coat_affect_base_color;
++	ufbx_material_map coat_affect_base_roughness;
++	ufbx_material_map thin_film_factor;
++	ufbx_material_map thin_film_thickness;
++	ufbx_material_map thin_film_ior;
++	ufbx_material_map emission_factor;
++	ufbx_material_map emission_color;
++	ufbx_material_map opacity;
++	ufbx_material_map indirect_diffuse;
++	ufbx_material_map indirect_specular;
++	ufbx_material_map normal_map;
++	ufbx_material_map tangent_map;
++	ufbx_material_map displacement_map;
++	ufbx_material_map matte_factor;
++	ufbx_material_map matte_color;
++	ufbx_material_map ambient_occlusion;
++	ufbx_material_map glossiness;
++	ufbx_material_map coat_glossiness;
++	ufbx_material_map transmission_glossiness;
++#else
+ 	union {
+ 		ufbx_material_map maps[UFBX_MATERIAL_PBR_MAP_COUNT];
+ 		struct {
+@@ -2581,9 +2791,35 @@ typedef struct ufbx_material_pbr_maps {
+ 			ufbx_material_map transmission_glossiness;
+ 		};
+ 	};
++#endif
+ } ufbx_material_pbr_maps;
+ 
+ typedef struct ufbx_material_features {
++#if defined(__cplusplus)
++	ufbx_material_feature_info pbr;
++	ufbx_material_feature_info metalness;
++	ufbx_material_feature_info diffuse;
++	ufbx_material_feature_info specular;
++	ufbx_material_feature_info emission;
++	ufbx_material_feature_info transmission;
++	ufbx_material_feature_info coat;
++	ufbx_material_feature_info sheen;
++	ufbx_material_feature_info opacity;
++	ufbx_material_feature_info ambient_occlusion;
++	ufbx_material_feature_info matte;
++	ufbx_material_feature_info unlit;
++	ufbx_material_feature_info ior;
++	ufbx_material_feature_info diffuse_roughness;
++	ufbx_material_feature_info transmission_roughness;
++	ufbx_material_feature_info thin_walled;
++	ufbx_material_feature_info caustics;
++	ufbx_material_feature_info exit_to_background;
++	ufbx_material_feature_info internal_reflections;
++	ufbx_material_feature_info double_sided;
++	ufbx_material_feature_info roughness_as_glossiness;
++	ufbx_material_feature_info coat_roughness_as_glossiness;
++	ufbx_material_feature_info transmission_roughness_as_glossiness;
++#else
+ 	union {
+ 		ufbx_material_feature_info features[UFBX_MATERIAL_FEATURE_COUNT];
+ 		struct {
+@@ -2612,17 +2848,22 @@ typedef struct ufbx_material_features {
+ 			ufbx_material_feature_info transmission_roughness_as_glossiness;
+ 		};
+ 	};
++#endif
+ } ufbx_material_features;
+ 
+ // Surface material properties such as color, roughness, etc. Each property may
+ // be optionally bound to an `ufbx_texture`.
+ struct ufbx_material {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// FBX builtin properties
+ 	// NOTE: These may be empty if the material is using a custom shader
+@@ -2869,12 +3110,16 @@ UFBX_LIST_TYPE(ufbx_texture_file_list, ufbx_texture_file);
+ 
+ // Texture that controls material appearance
+ struct ufbx_texture {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// Texture type (file / layered / procedural / shader)
+ 	ufbx_texture_type type;
+@@ -2941,12 +3186,16 @@ struct ufbx_texture {
+ 
+ // TODO: Video textures
+ struct ufbx_video {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// Paths to the resource
+ 
+@@ -2977,12 +3226,16 @@ struct ufbx_video {
+ // Shader specifies a shading model and contains `ufbx_shader_binding` elements
+ // that define how to interpret FBX properties in the shader.
+ struct ufbx_shader {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// Known shading model
+ 	ufbx_shader_type type;
+@@ -3004,12 +3257,16 @@ UFBX_LIST_TYPE(ufbx_shader_prop_binding_list, ufbx_shader_prop_binding);
+ 
+ // Shader binding table
+ struct ufbx_shader_binding {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	ufbx_shader_prop_binding_list prop_bindings; // < Sorted by `shader_prop`
+ };
+@@ -3069,12 +3326,16 @@ typedef struct ufbx_anim {
+ } ufbx_anim;
+ 
+ struct ufbx_anim_stack {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	double time_begin;
+ 	double time_end;
+@@ -3095,12 +3356,16 @@ typedef struct ufbx_anim_prop {
+ UFBX_LIST_TYPE(ufbx_anim_prop_list, ufbx_anim_prop);
+ 
+ struct ufbx_anim_layer {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	ufbx_real weight;
+ 	bool weight_is_animated;
+@@ -3120,12 +3385,16 @@ struct ufbx_anim_layer {
+ };
+ 
+ struct ufbx_anim_value {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	ufbx_vec3 default_value;
+ 	ufbx_nullable ufbx_anim_curve *curves[3];
+@@ -3192,12 +3461,16 @@ typedef struct ufbx_keyframe {
+ UFBX_LIST_TYPE(ufbx_keyframe_list, ufbx_keyframe);
+ 
+ struct ufbx_anim_curve {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// List of keyframes that define the curve.
+ 	ufbx_keyframe_list keyframes;
+@@ -3220,12 +3493,16 @@ struct ufbx_anim_curve {
+ 
+ // Collection of nodes to hide/freeze
+ struct ufbx_display_layer {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// Nodes included in the layer (exclusively at most one layer per node)
+ 	ufbx_node_list nodes;
+@@ -3239,12 +3516,16 @@ struct ufbx_display_layer {
+ 
+ // Named set of nodes/geometry features to select.
+ struct ufbx_selection_set {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// Included nodes and geometry features
+ 	ufbx_selection_node_list nodes;
+@@ -3252,12 +3533,16 @@ struct ufbx_selection_set {
+ 
+ // Selection state of a node, potentially contains vertex/edge/face selection as well.
+ struct ufbx_selection_node {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// Selection targets, possibly `NULL`
+ 	ufbx_nullable ufbx_node *target_node;
+@@ -3275,12 +3560,16 @@ struct ufbx_selection_node {
+ // -- Constraints
+ 
+ struct ufbx_character {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ };
+ 
+ // Type of property constrain eg. position or look-at
+@@ -3333,12 +3622,16 @@ typedef enum ufbx_constraint_ik_pole_type UFBX_ENUM_REPR {
+ UFBX_ENUM_TYPE(ufbx_constraint_ik_pole_type, UFBX_CONSTRAINT_IK_POLE_TYPE, UFBX_CONSTRAINT_IK_POLE_NODE);
+ 
+ struct ufbx_constraint {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// Type of constraint to use
+ 	ufbx_constraint_type type;
+@@ -3377,24 +3670,32 @@ struct ufbx_constraint {
+ // -- Audio
+ 
+ struct ufbx_audio_layer {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// Clips contained in this layer.
+ 	ufbx_audio_clip_list clips;
+ };
+ 
+ struct ufbx_audio_clip {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// Filename relative to the currently loaded file.
+ 	// HINT: If using functions other than `ufbx_load_file()`, you can provide
+@@ -3440,12 +3741,16 @@ typedef struct ufbx_bone_pose {
+ UFBX_LIST_TYPE(ufbx_bone_pose_list, ufbx_bone_pose);
+ 
+ struct ufbx_pose {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ 
+ 	// Set if this pose is marked as a bind pose.
+ 	bool is_bind_pose;
+@@ -3456,12 +3761,16 @@ struct ufbx_pose {
+ };
+ 
+ struct ufbx_metadata_object {
++#if defined(__cplusplus)
++	ufbx_element element;
++#else
+ 	union { ufbx_element element; struct {
+ 		ufbx_string name;
+ 		ufbx_props props;
+ 		uint32_t element_id;
+ 		uint32_t typed_id;
+ 	}; };
++#endif
+ };
+ 
+ // -- Named elements
+@@ -3925,6 +4234,72 @@ struct ufbx_scene {
+ 	// Default animation descriptor
+ 	ufbx_anim *anim;
+ 
++#if defined(__cplusplus)
++	ufbx_unknown_list unknowns;
++
++	// Nodes
++	ufbx_node_list nodes;
++
++	// Node attributes (common)
++	ufbx_mesh_list meshes;
++	ufbx_light_list lights;
++	ufbx_camera_list cameras;
++	ufbx_bone_list bones;
++	ufbx_empty_list empties;
++
++	// Node attributes (curves/surfaces)
++	ufbx_line_curve_list line_curves;
++	ufbx_nurbs_curve_list nurbs_curves;
++	ufbx_nurbs_surface_list nurbs_surfaces;
++	ufbx_nurbs_trim_surface_list nurbs_trim_surfaces;
++	ufbx_nurbs_trim_boundary_list nurbs_trim_boundaries;
++
++	// Node attributes (advanced)
++	ufbx_procedural_geometry_list procedural_geometries;
++	ufbx_stereo_camera_list stereo_cameras;
++	ufbx_camera_switcher_list camera_switchers;
++	ufbx_marker_list markers;
++	ufbx_lod_group_list lod_groups;
++
++	// Deformers
++	ufbx_skin_deformer_list skin_deformers;
++	ufbx_skin_cluster_list skin_clusters;
++	ufbx_blend_deformer_list blend_deformers;
++	ufbx_blend_channel_list blend_channels;
++	ufbx_blend_shape_list blend_shapes;
++	ufbx_cache_deformer_list cache_deformers;
++	ufbx_cache_file_list cache_files;
++
++	// Materials
++	ufbx_material_list materials;
++	ufbx_texture_list textures;
++	ufbx_video_list videos;
++	ufbx_shader_list shaders;
++	ufbx_shader_binding_list shader_bindings;
++
++	// Animation
++	ufbx_anim_stack_list anim_stacks;
++	ufbx_anim_layer_list anim_layers;
++	ufbx_anim_value_list anim_values;
++	ufbx_anim_curve_list anim_curves;
++
++	// Collections
++	ufbx_display_layer_list display_layers;
++	ufbx_selection_set_list selection_sets;
++	ufbx_selection_node_list selection_nodes;
++
++	// Constraints
++	ufbx_character_list characters;
++	ufbx_constraint_list constraints;
++
++	// Audio
++	ufbx_audio_layer_list audio_layers;
++	ufbx_audio_clip_list audio_clips;
++
++	// Miscellaneous
++	ufbx_pose_list poses;
++	ufbx_metadata_object_list metadata_objects;
++#else
+ 	union {
+ 		struct {
+ 			ufbx_unknown_list unknowns;
+@@ -3995,6 +4370,7 @@ struct ufbx_scene {
+ 
+ 		ufbx_element_list elements_by_type[UFBX_ELEMENT_TYPE_COUNT];
+ 	};
++#endif
+ 
+ 	// Unique texture files referenced by the scene.
+ 	ufbx_texture_file_list texture_files;
+@@ -6043,6 +6419,52 @@ public:
+ // Used by: `ufbx_blend_channel`.
+ #define UFBX_DeformPercent "DeformPercent"
+ 
++// EGP: C++ declares the types above that C builds from a union with a nameless struct (nonstandard in C++, MSVC
++// C4201) with plain named members instead. ufbx.c, compiled as C, fills them through the union's arrays, so each
++// C++ layout must equal its array: same size, members in array order.
++#if defined(__cplusplus)
++static_assert(sizeof(ufbx_vec2) == 2 * sizeof(ufbx_real), "ufbx_vec2 must match ufbx_real[2]");
++static_assert(sizeof(ufbx_vec3) == 3 * sizeof(ufbx_real), "ufbx_vec3 must match ufbx_real[3]");
++static_assert(sizeof(ufbx_vec4) == 4 * sizeof(ufbx_real), "ufbx_vec4 must match ufbx_real[4]");
++static_assert(sizeof(ufbx_quat) == 4 * sizeof(ufbx_real), "ufbx_quat must match ufbx_real[4]");
++static_assert(sizeof(ufbx_matrix) == 12 * sizeof(ufbx_real), "ufbx_matrix must match ufbx_real[12]");
++static_assert(offsetof(ufbx_matrix, m03) == 9 * sizeof(ufbx_real), "ufbx_matrix columns must match ufbx_vec3[4]");
++static_assert(sizeof(ufbx_edge) == 2 * sizeof(uint32_t), "ufbx_edge must match uint32_t[2]");
++static_assert(sizeof(ufbx_material_fbx_maps) == UFBX_MATERIAL_FBX_MAP_COUNT * sizeof(ufbx_material_map), "ufbx_material_fbx_maps must match its maps array");
++static_assert(sizeof(ufbx_material_pbr_maps) == UFBX_MATERIAL_PBR_MAP_COUNT * sizeof(ufbx_material_map), "ufbx_material_pbr_maps must match its maps array");
++static_assert(sizeof(ufbx_material_features) == UFBX_MATERIAL_FEATURE_COUNT * sizeof(ufbx_material_feature_info), "ufbx_material_features must match its features array");
++static_assert(offsetof(ufbx_scene, texture_files) - offsetof(ufbx_scene, unknowns) == UFBX_ELEMENT_TYPE_COUNT * sizeof(ufbx_element_list), "ufbx_scene's element lists must match elements_by_type");
++#endif
++
++// EGP: the element types' header is one `ufbx_element` in both languages (see the note after `ufbx_element`).
++// Checked in C and in C++: the header starts each type and its own members follow exactly one `ufbx_element`; in C,
++// the nameless struct's fields also sit where `ufbx_element` has them.
++#if defined(__cplusplus)
++	#define UFBXI_EGP_LAYOUT_ASSERT(cond, msg) static_assert(cond, msg)
++#else
++	#define UFBXI_EGP_LAYOUT_ASSERT(cond, msg) _Static_assert(cond, msg)
++#endif
++#define UFBXI_EGP_ELEMENT_HEADER_CHECK(type, first) \
++	UFBXI_EGP_LAYOUT_ASSERT(offsetof(type, element) == 0, #type " must start with its element header"); \
++	UFBXI_EGP_LAYOUT_ASSERT(offsetof(type, first) == sizeof(ufbx_element), #type "'s own members must follow one ufbx_element")
++UFBXI_EGP_ELEMENT_HEADER_CHECK(ufbx_node, parent);
++UFBXI_EGP_ELEMENT_HEADER_CHECK(ufbx_mesh, num_vertices);
++UFBXI_EGP_ELEMENT_HEADER_CHECK(ufbx_light, color);
++UFBXI_EGP_ELEMENT_HEADER_CHECK(ufbx_camera, projection_mode);
++UFBXI_EGP_ELEMENT_HEADER_CHECK(ufbx_material, fbx);
++UFBXI_EGP_ELEMENT_HEADER_CHECK(ufbx_skin_deformer, skinning_method);
++UFBXI_EGP_ELEMENT_HEADER_CHECK(ufbx_blend_channel, weight);
++UFBXI_EGP_ELEMENT_HEADER_CHECK(ufbx_anim_stack, time_begin);
++#if !defined(__cplusplus)
++UFBXI_EGP_LAYOUT_ASSERT(offsetof(ufbx_node, name) == offsetof(ufbx_element, name), "ufbx_node.name must alias ufbx_element.name");
++UFBXI_EGP_LAYOUT_ASSERT(offsetof(ufbx_node, props) == offsetof(ufbx_element, props), "ufbx_node.props must alias ufbx_element.props");
++UFBXI_EGP_LAYOUT_ASSERT(offsetof(ufbx_node, element_id) == offsetof(ufbx_element, element_id), "ufbx_node.element_id must alias ufbx_element.element_id");
++UFBXI_EGP_LAYOUT_ASSERT(offsetof(ufbx_node, typed_id) == offsetof(ufbx_element, typed_id), "ufbx_node.typed_id must alias ufbx_element.typed_id");
++UFBXI_EGP_LAYOUT_ASSERT(offsetof(ufbx_mesh, instances) == offsetof(ufbx_element, instances), "ufbx_mesh.instances must alias ufbx_element.instances");
++#endif
++#undef UFBXI_EGP_ELEMENT_HEADER_CHECK
++#undef UFBXI_EGP_LAYOUT_ASSERT
++
+ #if defined(__clang__)
+ 	#pragma clang diagnostic pop
+ #endif

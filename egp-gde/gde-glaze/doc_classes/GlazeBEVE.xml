@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GlazeBEVE" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://godotengine.org/tool/class.xsd">
+	<brief_description>
+		Reads and writes BEVE binary values through the Glaze library.
+	</brief_description>
+	<description>
+		Use [method encode] and [method decode] for Variant data with JSON-compatible shapes. Use [method encode_packed] and [method decode_packed] for typed numeric arrays. Each buffer contains one document and is limited to 64 MiB. Check [method get_last_error] to distinguish a decoded null from a decoding error.
+	</description>
+	<methods>
+		<method name="decode">
+			<return type="Variant" />
+			<param index="0" name="bytes" type="PackedByteArray" />
+			<description>
+				Decodes one BEVE document. Objects become [Dictionary] values and arrays become [Array] values.
+			</description>
+		</method>
+		<method name="decode_packed">
+			<return type="Variant" />
+			<param index="0" name="bytes" type="PackedByteArray" />
+			<param index="1" name="variant_type" type="int" />
+			<description>
+				Decodes one packed byte, Int32, Int64, Float32 or Float64 array with the requested Variant type.
+			</description>
+		</method>
+		<method name="encode">
+			<return type="PackedByteArray" />
+			<param index="0" name="value" type="Variant" />
+			<description>
+				Encodes one BEVE document.
+			</description>
+		</method>
+		<method name="encode_packed">
+			<return type="PackedByteArray" />
+			<param index="0" name="array" type="Variant" />
+			<description>
+				Encodes one packed byte, Int32, Int64, Float32 or Float64 array and preserves its element width.
+			</description>
+		</method>
+		<method name="get_last_error">
+			<return type="String" />
+			<description>
+				Returns the error from the most recent operation on this instance, or an empty string after success.
+			</description>
+		</method>
+	</methods>
+</class>

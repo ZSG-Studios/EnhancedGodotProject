@@ -1,0 +1,201 @@
+diff --git a/thirdparty/vhacd/inc/btScalar.h b/thirdparty/vhacd/inc/btScalar.h
+index ef8546a4b..7d503b1db 100644
+--- a/thirdparty/vhacd/inc/btScalar.h
++++ b/thirdparty/vhacd/inc/btScalar.h
+@@ -51,7 +51,6 @@ inline int32_t btGetVersion()
+ #define ATTRIBUTE_ALIGNED128(a) a
+ #else
+ //#define BT_HAS_ALIGNED_ALLOCATOR
+-#pragma warning(disable : 4324) // disable padding warning
+ //			#pragma warning(disable:4530) // Disable the exception disable but used in MSCV Stl warning.
+ //			#pragma warning(disable:4996) //Turn off warnings about deprecated C routines
+ //			#pragma warning(disable:4786) // Disable the "debug name too long" warning
+diff --git a/thirdparty/vhacd/inc/vhacdVolume.h b/thirdparty/vhacd/inc/vhacdVolume.h
+index f909a10ec..90b46ca7b 100644
+--- a/thirdparty/vhacd/inc/vhacdVolume.h
++++ b/thirdparty/vhacd/inc/vhacdVolume.h
+@@ -19,11 +19,6 @@
+ #include "vhacdVector.h"
+ #include <assert.h>
+ 
+-#ifdef _MSC_VER
+-#pragma warning(push)
+-#pragma warning(disable:4456 4701)
+-#endif
+-
+ namespace VHACD {
+ 
+ enum VOXEL_VALUE {
+@@ -421,9 +416,5 @@ void Volume::Voxelize(const T* const points, const uint32_t stridePoints, const
+ }
+ }
+ 
+-#ifdef _MSC_VER
+-#pragma warning(pop)
+-#endif
+-
+ 
+ #endif // VHACD_VOLUME_H
+diff --git a/thirdparty/vhacd/src/FloatMath.inl b/thirdparty/vhacd/src/FloatMath.inl
+index b4e020110..aae8fdd7c 100644
+--- a/thirdparty/vhacd/src/FloatMath.inl
++++ b/thirdparty/vhacd/src/FloatMath.inl
+@@ -7,10 +7,6 @@
+ // a quaternion is a 'float *' to 4 floats representing a quaternion x,y,z,w
+ //
+ 
+-#ifdef _MSC_VER
+-#pragma warning(disable:4996)
+-#endif
+-
+ namespace FLOAT_MATH
+ {
+ 
+@@ -3132,7 +3128,15 @@ public:
+ 	bool ret = false;
+ 
+ 
+-	FILE *fph = fopen(fname,"wb");
++	FILE *fph = nullptr;
++#ifdef _MSC_VER
++	if ( fopen_s(&fph,fname,"wb") != 0 )
++	{
++	  fph = nullptr;
++	}
++#else
++	fph = fopen(fname,"wb");
++#endif
+ 	if ( fph )
+ 	{
+ 	  ret = true;
+diff --git a/thirdparty/vhacd/src/VHACD.cpp b/thirdparty/vhacd/src/VHACD.cpp
+index 01a0d916c..c294c05d4 100644
+--- a/thirdparty/vhacd/src/VHACD.cpp
++++ b/thirdparty/vhacd/src/VHACD.cpp
+@@ -13,10 +13,6 @@
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  */
+ 
+-#ifndef _CRT_SECURE_NO_WARNINGS
+-#define _CRT_SECURE_NO_WARNINGS
+-#endif
+-
+ #include <algorithm>
+ #include <fstream>
+ #include <iomanip>
+@@ -43,10 +39,6 @@
+ #define ZSGN(a) (((a) < 0) ? -1 : (a) > 0 ? 1 : 0)
+ #define MAX_DOUBLE (1.79769e+308)
+ 
+-#ifdef _MSC_VER
+-#pragma warning(disable:4267 4100 4244 4456)
+-#endif
+-
+ #ifdef USE_SSE
+ #include <immintrin.h>
+ 
+@@ -966,7 +958,7 @@ void VHACD::ComputeBestClippingPlane(const PrimitiveSet* inputPSet, const double
+     delete[] chPts;
+     delete[] chs;
+     if (params.m_logger) {
+-        sprintf(msg, "\n\t\t\t Best  %04i T=%2.6f C=%2.6f B=%2.6f S=%2.6f (%1.1f, %1.1f, %1.1f, %3.3f)\n\n", iBest, minTotal, minConcavity, minBalance, minSymmetry, bestPlane.m_a, bestPlane.m_b, bestPlane.m_c, bestPlane.m_d);
++        snprintf(msg, sizeof(msg), "\n\t\t\t Best  %04i T=%2.6f C=%2.6f B=%2.6f S=%2.6f (%1.1f, %1.1f, %1.1f, %3.3f)\n\n", iBest, minTotal, minConcavity, minBalance, minSymmetry, bestPlane.m_a, bestPlane.m_b, bestPlane.m_c, bestPlane.m_d);
+         params.m_logger->Log(msg);
+     }
+ }
+diff --git a/thirdparty/vhacd/src/btAlignedAllocator.cpp b/thirdparty/vhacd/src/btAlignedAllocator.cpp
+index dc24399fc..7c7c8e5e3 100644
+--- a/thirdparty/vhacd/src/btAlignedAllocator.cpp
++++ b/thirdparty/vhacd/src/btAlignedAllocator.cpp
+@@ -17,10 +17,6 @@ subject to the following restrictions:
+ 
+ namespace VHACD {
+ 
+-#ifdef _MSC_VER
+-#pragma warning(disable:4311 4302)
+-#endif
+-
+ int32_t gNumAlignedAllocs = 0;
+ int32_t gNumAlignedFree = 0;
+ int32_t gTotalBytesAlignedAllocs = 0; //detect memory leaks
+diff --git a/thirdparty/vhacd/src/btConvexHullComputer.cpp b/thirdparty/vhacd/src/btConvexHullComputer.cpp
+index e29cd9dbb..16ab2409f 100644
+--- a/thirdparty/vhacd/src/btConvexHullComputer.cpp
++++ b/thirdparty/vhacd/src/btConvexHullComputer.cpp
+@@ -33,10 +33,6 @@ typedef uint32_t uint32_t;
+ typedef unsigned long long int32_t uint64_t;
+ #endif
+ 
+-#ifdef _MSC_VER
+-#pragma warning(disable:4458)
+-#endif
+-
+ //The definition of USE_X86_64_ASM is moved into the build system. You can enable it manually by commenting out the following lines
+ //#if (defined(__GNUC__) && defined(__x86_64__) && !defined(__ICL))  // || (defined(__ICL) && defined(_M_X64))   bug in Intel compiler, disable inline assembly
+ //	#define USE_X86_64_ASM
+diff --git a/thirdparty/vhacd/src/vhacdICHull.cpp b/thirdparty/vhacd/src/vhacdICHull.cpp
+index ebca58953..715dad53a 100644
+--- a/thirdparty/vhacd/src/vhacdICHull.cpp
++++ b/thirdparty/vhacd/src/vhacdICHull.cpp
+@@ -15,10 +15,6 @@
+ #include "vhacdICHull.h"
+ #include <limits>
+ 
+-#ifdef _MSC_VER
+-#pragma warning(disable:4456 4706)
+-#endif
+-
+ 
+ namespace VHACD {
+ const double ICHull::sc_eps = 1.0e-15;
+@@ -435,7 +431,8 @@ CircularListElement<TMMTriangle>* ICHull::MakeConeFace(CircularListElement<TMMEd
+     // create two new edges if they don't already exist
+     CircularListElement<TMMEdge>* newEdges[2];
+     for (int32_t i = 0; i < 2; ++i) {
+-        if (!(newEdges[i] = e->GetData().m_vertices[i]->GetData().m_duplicate)) { // if the edge doesn't exits add it and mark the vertex as duplicated
++        newEdges[i] = e->GetData().m_vertices[i]->GetData().m_duplicate;
++        if (!newEdges[i]) { // if the edge doesn't exits add it and mark the vertex as duplicated
+             newEdges[i] = m_mesh.AddEdge();
+             newEdges[i]->GetData().m_vertices[0] = e->GetData().m_vertices[i];
+             newEdges[i]->GetData().m_vertices[1] = p;
+diff --git a/thirdparty/vhacd/src/vhacdMesh.cpp b/thirdparty/vhacd/src/vhacdMesh.cpp
+index 5d03989fd..37ec2b3ac 100644
+--- a/thirdparty/vhacd/src/vhacdMesh.cpp
++++ b/thirdparty/vhacd/src/vhacdMesh.cpp
+@@ -13,10 +13,6 @@
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  */
+ 
+-#ifndef _CRT_SECURE_NO_WARNINGS
+-#define _CRT_SECURE_NO_WARNINGS
+-#endif
+-
+ #include "btConvexHullComputer.h"
+ #include "vhacdMesh.h"
+ #include "FloatMath.h"
+diff --git a/thirdparty/vhacd/src/vhacdVolume.cpp b/thirdparty/vhacd/src/vhacdVolume.cpp
+index 3492b345d..241e4b4d8 100644
+--- a/thirdparty/vhacd/src/vhacdVolume.cpp
++++ b/thirdparty/vhacd/src/vhacdVolume.cpp
+@@ -13,10 +13,6 @@
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  */
+ 
+-#ifndef _CRT_SECURE_NO_WARNINGS
+-#define _CRT_SECURE_NO_WARNINGS
+-#endif
+-
+ #include "btConvexHullComputer.h"
+ #include "vhacdVolume.h"
+ #include <algorithm>
+@@ -25,10 +21,6 @@
+ #include <queue>
+ #include <string.h>
+ 
+-#ifdef _MSC_VER
+-#pragma warning(disable:4458 4100)
+-#endif
+-
+ 
+ namespace VHACD {
+ /********************************************************/

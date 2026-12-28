@@ -1,0 +1,19 @@
+<Project>
+  <PropertyGroup>
+    <GdeLiteNetReferencesImported>true</GdeLiteNetReferencesImported>
+  </PropertyGroup>
+  <PropertyGroup>
+    <!-- The addon zip holds the release build in managed/ and the debug build in managed/debug/. Debug and
+         ExportDebug take the debug one. A build prefix has one build, in managed/. -->
+    <_GodotLiteNetAssembly>$(MSBuildThisFileDirectory)managed/GodotLiteNet.dll</_GodotLiteNetAssembly>
+    <_GodotLiteNetAssembly Condition="'$(Configuration)' != 'Release' and '$(Configuration)' != 'ExportRelease' and Exists('$(MSBuildThisFileDirectory)managed/debug/GodotLiteNet.dll')">$(MSBuildThisFileDirectory)managed/debug/GodotLiteNet.dll</_GodotLiteNetAssembly>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="GodotLiteNet" HintPath="$(_GodotLiteNetAssembly)" Private="true" />
+    <Reference Include="LiteNetLib" HintPath="$(MSBuildThisFileDirectory)managed/LiteNetLib.dll" Private="true" />
+    <Reference Include="LiteEntitySystem" HintPath="$(MSBuildThisFileDirectory)managed/LiteEntitySystem.dll" Private="true" />
+    <Reference Include="RefMagic" HintPath="$(MSBuildThisFileDirectory)managed/RefMagic.dll" Private="true" />
+    <Reference Include="K4os.Compression.LZ4" HintPath="$(MSBuildThisFileDirectory)managed/K4os.Compression.LZ4.dll" Private="true" />
+    <Analyzer Include="$(MSBuildThisFileDirectory)analyzers/LiteEntitySystemAnalyzer.dll" />
+  </ItemGroup>
+</Project>

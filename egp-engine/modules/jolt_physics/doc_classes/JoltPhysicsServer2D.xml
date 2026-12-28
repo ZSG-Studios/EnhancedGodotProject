@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="JoltPhysicsServer2D" inherits="PhysicsServer2D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		The Jolt Physics 2D server, with EGP's rollback and body extras.
+	</brief_description>
+	<description>
+		The 2D physics server built on Jolt Physics, registered as [code]"Jolt Physics"[/code] and the 2D default. Every body is locked to the XY plane.
+		Besides the [PhysicsServer2D] methods it has EGP extras: snapshots for rollback, a manual step, a state hash for replay checks, move events and per-body user data. The [PhysicsServer2D] singleton is a thread-safe wrapper that does not have them, so get this server with [code]Engine.get_singleton("JoltPhysicsServer2D")[/code], and call these methods on the physics server's thread (the main thread unless [member ProjectSettings.physics/2d/run_on_separate_thread] is on).
+		[b]Note:[/b] [method PhysicsServer2D.free_rid] called from another thread, from a physics callback or during a step does not free at once: the free waits until the callbacks of the current physics frame (or [method space_step]) have run.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="body_get_user_data" qualifiers="const">
+			<return type="Variant" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Returns the value set with [method body_set_user_data], or [code]null[/code].
+			</description>
+		</method>
+		<method name="body_set_user_data">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="user_data" type="Variant" />
+			<description>
+				Attaches any value to [param body], reported with the body by [method space_get_body_move_events]. [code]null[/code] removes it. User data is not part of a snapshot: [method space_restore] leaves it as it is.
+			</description>
+		</method>
+		<method name="space_get_body_move_events" qualifiers="const">
+			<return type="Array" />
+			<param index="0" name="space" type="RID" />
+			<description>
+				Returns the bodies that the last step of [param space] moved, as a flat array of pairs: each body's user data (see [method body_set_user_data]) followed by its [Transform2D]. Bodies are listed in the order of their Jolt body IDs. That is not always the order they were made in, because Jolt reuses the IDs of freed bodies, but it is the same on every run that makes and frees bodies in the same order; static bodies and areas are left out. Moving a body by setting its transform is not a move event.
+			</description>
+		</method>
+		<method name="space_get_state_hash">
+			<return type="int" />
+			<param index="0" name="space" type="RID" />
+			<description>
+				Returns a hash of the simulated state of [param space]: the first 8 bytes of the SHA-256 of the state a snapshot holds, without the parts that only make sense in this process. Two runs of the same simulation give the same hash, also between Windows and Linux, when they make the same server calls in the same order: the same objects created and freed in the same order (Jolt reuses the body IDs of freed objects, and the hash follows body IDs) and the same inputs. Compare it between peers to check that their simulations have not diverged.
+			</description>
+		</method>
+		<method name="space_restore">
+			<return type="bool" />
+			<param index="0" name="space" type="RID" />
+			<param index="1" name="snapshot" type="PackedByteArray" />
+			<description>
+				Puts [param space] back into the state saved by [method space_snapshot]. No callback runs during the restore.
+				Returns [code]false[/code] without restoring anything if [param snapshot] was taken from another space, if a body, area or joint has since been added or removed, if a shape, a body mode or a collision layer has changed, or if the bytes fail their checksum. If an object cannot read back its own part of a snapshot that passed those checks, the restore prints an error, puts the space back as it was and returns [code]false[/code]; only if Jolt also refuses that is the space left partly restored, with a second error. Once the bytes pass their checksum, objects still waiting to join the space are added to it, as the next step would add them, even if the restore is then refused. A body with several shapes is rebuilt by the first step after its shapes change, so a snapshot taken before that step is refused after it.
+			</description>
+		</method>
+		<method name="space_snapshot">
+			<return type="PackedByteArray" />
+			<param index="0" name="space" type="RID" />
+			<description>
+				Returns the full simulated state of [param space]: positions, velocities, sleep states, cached contacts, joints, area overlaps, the one-way contact decisions, and the body state the server keeps outside Jolt: constant forces and torques, kinematic targets, surface velocities and transform scales. The contacts a body reports to scripts are not saved: they are rebuilt by the next step. Pass it to [method space_restore] to roll the space back. The bytes are only meaningful for this space in this process; do not send them to another peer.
+			</description>
+		</method>
+		<method name="space_step">
+			<return type="bool" />
+			<param index="0" name="space" type="RID" />
+			<param index="1" name="step" type="float" />
+			<description>
+				Advances [param space] by [param step] seconds and runs its callbacks, the same as one physics frame does for an active space. Use it to re-simulate frames after [method space_restore].
+				Returns [code]false[/code] without stepping if [param step] is not a positive finite number, or if it is called during a step or from a physics callback.
+			</description>
+		</method>
+	</methods>
+</class>

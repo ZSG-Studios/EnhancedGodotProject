@@ -1,0 +1,46 @@
+name: Qualified EGP CPP xmake
+on:
+  workflow_call:
+    inputs:
+      workspace:
+        type: string
+        required: true
+      api:
+        type: string
+        required: true
+      api-sha256:
+        type: string
+        required: true
+      xmake:
+        type: string
+        required: true
+      runner:
+        type: string
+        required: true
+jobs:
+  compile:
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-godot-cpp
+        with:
+          workspace: ${{ inputs.workspace }}
+          api: ${{ inputs.api }}
+          api-sha256: ${{ inputs.api-sha256 }}
+          xmake: ${{ inputs.xmake }}
+      - name: Compile actual CPP extension in Debug and Release
+        shell: bash
+        env:
+          EGP_WORKSPACE: ${{ inputs.workspace }}
+          EGP_API: ${{ inputs.api }}
+          EGP_API_SHA256: ${{ inputs.api-sha256 }}
+          EGP_XMAKE: ${{ inputs.xmake }}
+          EGP_CPP_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          python "$EGP_WORKSPACE/egp-gde/xmake/ci.py" --workspace "$EGP_WORKSPACE" --checkout "$GITHUB_WORKSPACE" --api "$EGP_API" --api-sha256 "$EGP_API_SHA256" --xmake "$EGP_XMAKE" --run-id "$EGP_CPP_RUN_ID"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cpp-xmake-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ inputs.workspace }}/.egp-data/tests/ci-cpp/${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: error

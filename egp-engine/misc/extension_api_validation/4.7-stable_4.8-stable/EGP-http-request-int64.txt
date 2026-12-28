@@ -1,0 +1,6 @@
+Validate extension JSON: Error: Field 'classes/HTTPRequest/methods/get_body_size/return_value': meta changed value in new API, from "int32" to "int64".
+Validate extension JSON: Error: Field 'classes/HTTPRequest/methods/get_downloaded_bytes/return_value': meta changed value in new API, from "int32" to "int64".
+Validate extension JSON: Error: Field 'classes/HTTPRequest/methods/get_body_size_limit/return_value': meta changed value in new API, from "int32" to "int64".
+Validate extension JSON: Error: Field 'classes/HTTPRequest/methods/set_body_size_limit/arguments/0': meta changed value in new API, from "int32" to "int64".
+
+EGP: HTTPRequest's body sizes and downloaded byte count are int64, as HTTPClient reports them, so downloads larger than 2 GiB report their full size. No compatibility methods registered because the method hashes are unchanged and the GDExtension FFI already passes integers as int64. In C#, these are long instead of int (modules/mono/COMPAT_OVERLOADS.md).

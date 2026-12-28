@@ -1,0 +1,120 @@
+diff --git a/thirdparty/libjpeg-turbo/src/turbojpeg.c b/thirdparty/libjpeg-turbo/src/turbojpeg.c
+index b7e2e18..3cc614e 100644
+--- a/thirdparty/libjpeg-turbo/src/turbojpeg.c
++++ b/thirdparty/libjpeg-turbo/src/turbojpeg.c
+@@ -65,7 +65,10 @@ static THREAD_LOCAL char errStr[JMSG_LENGTH_MAX] = "No error";
+ 
+ struct my_error_mgr {
+   struct jpeg_error_mgr pub;
+-  jmp_buf setjmp_buffer;
++  /* EGP: points at the jmp_buf that tj3Init() allocates after the instance.
++     A jmp_buf member would pad this structure, and every structure that
++     contains it, to jmp_buf's alignment (MSVC C4324). */
++  jmp_buf *setjmp_buffer;
+   void (*emit_message) (j_common_ptr, int);
+   boolean warning, stopOnWarning;
+   tjhandle tjHandle;
+@@ -83,7 +86,7 @@ static void my_error_exit(j_common_ptr cinfo)
+   my_error_ptr myerr = (my_error_ptr)cinfo->err;
+ 
+   (*cinfo->err->output_message) (cinfo);
+-  longjmp(myerr->setjmp_buffer, 1);
++  longjmp(*myerr->setjmp_buffer, 1);
+ }
+ 
+ static void my_emit_message(j_common_ptr cinfo, int msg_level)
+@@ -93,7 +96,7 @@ static void my_emit_message(j_common_ptr cinfo, int msg_level)
+   myerr->emit_message(cinfo, msg_level);
+   if (msg_level < 0) {
+     myerr->warning = TRUE;
+-    if (myerr->stopOnWarning) longjmp(myerr->setjmp_buffer, 1);
++    if (myerr->stopOnWarning) longjmp(*myerr->setjmp_buffer, 1);
+   }
+ }
+ 
+@@ -183,7 +186,7 @@ static void my_progress_monitor(j_common_ptr dinfo)
+                myprog->this->scanLimit);
+       myprog->this->isInstanceError = TRUE;
+       myerr->warning = FALSE;
+-      longjmp(myerr->setjmp_buffer, 1);
++      longjmp(*myerr->setjmp_buffer, 1);
+     }
+   }
+ }
+@@ -279,7 +282,7 @@ static J_COLOR_SPACE pf2cs[TJ_NUMPF] = {
+ }
+ 
+ #define CATCH_LIBJPEG(this) { \
+-  if (setjmp(this->jerr.setjmp_buffer)) { \
++  if (setjmp(*this->jerr.setjmp_buffer)) { \
+     /* If we get here, the JPEG code has signaled an error. */ \
+     retval = -1;  goto bailout; \
+   } \
+@@ -289,7 +292,7 @@ static J_COLOR_SPACE pf2cs[TJ_NUMPF] = {
+    error message and state to the primary instance.  This is used by
+    the packed-pixel image I/O functions. */
+ #define CATCH_LIBJPEG2() { \
+-  if (setjmp(this2->jerr.setjmp_buffer)) { \
++  if (setjmp(*this2->jerr.setjmp_buffer)) { \
+     memcpy(this->errStr, this2->errStr, JMSG_LENGTH_MAX); \
+     this->jerr.warning = this2->jerr.warning; \
+     this->isInstanceError = this2->isInstanceError; \
+@@ -600,14 +603,26 @@ DLLEXPORT tjhandle tj3InitVersion(int initType, int apiVersion)
+   static const char FUNCTION_NAME[] = "tj3Init";
+   tjinstance *this = NULL;
+   tjhandle retval = NULL;
++  unsigned char *jmp_area;
++  size_t jmp_pad;
+ 
+   if (initType < 0 || initType >= TJ_NUMINIT || apiVersion < 1000000 ||
+       apiVersion > 999999999)
+     THROWG("Invalid argument", NULL);
+ 
+-  if ((this = (tjinstance *)malloc(sizeof(tjinstance))) == NULL)
++  /* EGP: one allocation holds the instance and, after it, its jmp_buf, so
++     that free(this) releases both.  The allocation has room for up to
++     _Alignof(jmp_buf) - 1 bytes of padding, and the jmp_buf's address (not
++     only its offset) is rounded up to _Alignof(jmp_buf), so it is aligned
++     whatever alignment malloc() returns. */
++  if ((this = (tjinstance *)malloc(sizeof(tjinstance) + _Alignof(jmp_buf) - 1 +
++                                   sizeof(jmp_buf))) == NULL)
+     THROWG("Memory allocation failure", NULL);
+   memset(this, 0, sizeof(tjinstance));
++  jmp_area = (unsigned char *)this + sizeof(tjinstance);
++  jmp_pad = (_Alignof(jmp_buf) - (uintptr_t)(jmp_area) % _Alignof(jmp_buf)) %
++            _Alignof(jmp_buf);
++  this->jerr.setjmp_buffer = (jmp_buf *)(jmp_area + jmp_pad);
+   SNPRINTF(this->errStr, JMSG_LENGTH_MAX, "No error");
+ 
+   this->quality = -1;
+@@ -661,10 +676,10 @@ DLLEXPORT void tj3Destroy(tjhandle handle)
+ 
+   /* NOTE: jpeg_destroy_*() can never throw a libjpeg error in libjpeg-turbo's
+      implementation, so this is a belt-and-suspenders measure. */
+-  if (setjmp(this->jerr.setjmp_buffer)) goto destroy_decompress;
++  if (setjmp(*this->jerr.setjmp_buffer)) goto destroy_decompress;
+   if (this->init & COMPRESS) jpeg_destroy_compress(cinfo);
+ destroy_decompress:
+-  if (setjmp(this->jerr.setjmp_buffer)) goto bailout;
++  if (setjmp(*this->jerr.setjmp_buffer)) goto bailout;
+   if (this->init & DECOMPRESS) jpeg_destroy_decompress(dinfo);
+ bailout:
+   free(this->dstMgrs);
+@@ -1239,7 +1254,7 @@ static tjhandle _tjInitCompress(tjinstance *this)
+   this->jerr.pub.last_addon_message = JMSG_LASTADDONCODE;
+   this->jerr.tjHandle = (tjhandle)this;
+ 
+-  if (setjmp(this->jerr.setjmp_buffer)) {
++  if (setjmp(*this->jerr.setjmp_buffer)) {
+     /* If we get here, the JPEG code has signaled an error. */
+     free(this);
+     retval = NULL;  goto bailout;
+@@ -1898,7 +1913,7 @@ static tjhandle _tjInitDecompress(tjinstance *this)
+   this->jerr.pub.last_addon_message = JMSG_LASTADDONCODE;
+   this->jerr.tjHandle = (tjhandle)this;
+ 
+-  if (setjmp(this->jerr.setjmp_buffer)) {
++  if (setjmp(*this->jerr.setjmp_buffer)) {
+     /* If we get here, the JPEG code has signaled an error. */
+     free(this);
+     return NULL;

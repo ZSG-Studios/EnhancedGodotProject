@@ -1,0 +1,63 @@
+diff --git a/thirdparty/basis_universal/encoder/basisu_enc.cpp b/thirdparty/basis_universal/encoder/basisu_enc.cpp
+index 0f1951eda24466933cccc9bc2d2997fdfdce65b5..a31ea1470282bf28ef465209d408eacbbb24372d 100644
+--- a/thirdparty/basis_universal/encoder/basisu_enc.cpp
++++ b/thirdparty/basis_universal/encoder/basisu_enc.cpp
+@@ -712,7 +712,7 @@ namespace basisu
+ #endif
+ 	}
+ 		
+-	bool load_qoi(const uint8_t* pBuf, size_t buf_size, image& img)
++	bool load_qoi(const uint8_t*, size_t, image&)
+ 	{
+ 		return false;
+ 	}
+@@ -1093,7 +1093,7 @@ namespace basisu
+ 		return status;
+ 	}
+ 
+-	bool save_qoi(const char* pFilename, const image& img, uint32_t qoi_colorspace)
++	bool save_qoi(const char*, const image&, uint32_t)
+ 	{
+ 		return false;
+ 	}
+diff --git a/thirdparty/basis_universal/encoder/basisu_enc.h b/thirdparty/basis_universal/encoder/basisu_enc.h
+index a84002f9fb4691d50c6950fd9d5580e62ad45854..89a107dfb0b037734346903a23e12f82219af876 100644
+--- a/thirdparty/basis_universal/encoder/basisu_enc.h
++++ b/thirdparty/basis_universal/encoder/basisu_enc.h
+@@ -3975,12 +3975,13 @@ namespace basisu
+ 
+ 	// Image saving/loading/resampling
+ 
+-	// BASISU_USE_WUFFS_LDR_LOADER: 1 (default) = load_png(), load_tga(), load_jpg() and load_qoi() (and everything built on them: load_image(),
++	// BASISU_USE_WUFFS_LDR_LOADER: 1 = load_png(), load_tga(), load_jpg() and load_qoi() (and everything built on them: load_image(),
+ 	// the LDR paths of load_image_hdr()) decode with Google's Wuffs (encoder/3rdparty/wuffs-v0.4.c, used under Apache-2.0, compiled by
+ 	// encoder/3rdparty/basisu_wuffs.cpp). Wuffs' accept/reject decisions and pixels are final: there is no fallback to the older decoders.
+ 	// 0 = the older built-in decoders (pvpngreader, read_tga(), jpgd, qoi.h). Their source stays in the tree either way (qoi.h is also still
+ 	// used for writing .QOI). .HDR, .EXR, .DDS/.KTX etc. are never affected.
+ #ifndef BASISU_USE_WUFFS_LDR_LOADER
++// EGP omits the bundled Wuffs loader and supplies images through Godot.
+ #define BASISU_USE_WUFFS_LDR_LOADER 0
+ #endif
+ 
+diff --git a/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp b/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp
+index 25b771047ff1326213ef364808bc102de6f2d140..e3e53b1e6742b3255b7a6e6cbc2b22d82ad5c951 100644
+--- a/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp
++++ b/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp
+@@ -2032,7 +2032,7 @@ namespace basisu
+ 		return write_vec_to_file(pFilename, file_data);
+ 	}
+ 
+-	bool write_uncompressed_rgba32_dds(uint8_vec& dds_data, const basisu::vector<image_vec>& images, bool cubemap_flag, bool use_srgb_format)
++	bool write_uncompressed_rgba32_dds(uint8_vec&, const basisu::vector<image_vec>&, bool, bool)
+ 	{
+ 		return false;
+ 	}
+@@ -2323,7 +2323,7 @@ namespace basisu
+ 		}
+ 	}
+ 
+-	bool print_dds_info(const char* pFilename)
++	bool print_dds_info(const char*)
+ 	{
+ 		return false;
+ 	}

@@ -1,0 +1,9 @@
+short_name = "godot"
+name = "Enhanced Godot Project"
+major = 4
+minor = 9
+patch = 0
+status = "dev"
+module_config = ""
+website = "https://godotengine.org"
+docs = "latest"

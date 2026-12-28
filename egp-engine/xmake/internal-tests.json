@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "removed_feature_exclusions": {
+    "tests/core/io/test_http_client.cpp": "Engine HTTP/network transport unsupported; contains host/TLS connection tests.",
+    "tests/core/io/test_ip.cpp": "Engine DNS/networking unsupported; resolves localhost via IP singleton.",
+    "tests/core/io/test_tcp_server.cpp": "Engine TCP networking unsupported; opens/listens/connects sockets.",
+    "tests/core/io/test_uds_server.cpp": "Engine Unix-domain networking unsupported; opens/listens/connects sockets.",
+    "tests/core/io/test_stream_peer_tcp.cpp": "Engine TCP transport unsupported; socket-backed connection cases."
+  },
+  "retained_pure_data_cases": [
+    "tests/core/io/test_ip_address.cpp",
+    "tests/core/io/test_packet_peer.cpp",
+    "tests/core/io/test_stream_peer.cpp",
+    "tests/core/io/test_stream_peer_buffer.cpp",
+    "tests/core/io/test_stream_peer_gzip.cpp"
+  ],
+  "policy": "No automatic exclusion on compile failure. All other current C++ units are selected; ordinary sources remain untouched. Runtime is separately opt-in with an explicit CPU case filter.",
+  "inline_implementations": {
+    "scene/resources/3d/primitive_meshes.cpp": "modules/gltf/tests/test_gltf_images.h"
+  }
+}

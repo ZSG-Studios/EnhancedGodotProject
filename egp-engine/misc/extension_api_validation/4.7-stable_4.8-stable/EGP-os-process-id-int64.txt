@@ -1,0 +1,8 @@
+Validate extension JSON: Error: Field 'classes/OS/methods/create_instance/return_value': meta changed value in new API, from "int32" to "int64".
+Validate extension JSON: Error: Field 'classes/OS/methods/create_process/return_value': meta changed value in new API, from "int32" to "int64".
+Validate extension JSON: Error: Field 'classes/OS/methods/get_process_id/return_value': meta changed value in new API, from "int32" to "int64".
+Validate extension JSON: Error: Field 'classes/OS/methods/kill/arguments/0': meta changed value in new API, from "int32" to "int64".
+Validate extension JSON: Error: Field 'classes/OS/methods/is_process_running/arguments/0': meta changed value in new API, from "int32" to "int64".
+Validate extension JSON: Error: Field 'classes/OS/methods/get_process_exit_code/arguments/0': meta changed value in new API, from "int32" to "int64".
+
+EGP: OS process IDs are int64, as ProcessID is in core/os (Windows process IDs are DWORDs), so create_instance and create_process return them untruncated and kill, is_process_running and get_process_exit_code accept them; get_process_exit_code still returns an int exit code. No compatibility methods registered because the method hashes are unchanged and the GDExtension FFI already passes integers as int64. In C#, these are long instead of int, so OS.Kill(OS.CreateProcess(...)) compiles (modules/mono/COMPAT_OVERLOADS.md).

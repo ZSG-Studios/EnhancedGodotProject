@@ -87,7 +87,7 @@ def plan(root, engine, platform, profile, mode='debug'):
     rows = [{'path': str(product/p), 'sha256': digest(product/p)} for p in projects]
     return {'platform': platform, 'profile': profile, 'architecture': arch,
             'mode':mode, 'managed_required': profile in ('linux-mono-editor','windows-mono-editor'),
-            'source_policy': 'exact reviewed integration Git checkout and recursively pinned gitlinks; explicit current engine checkout override',
+            'source_policy': 'reviewed monorepo commit and recursively pinned vendors; verify explicit engine source',
             'xmake': 'existing hash-pinned godot-deps/bootstrap.py, no system install',
             'compiler': 'Visual Studio x64 + Windows SDK discovered by xmake' if platform == 'windows' else 'host C++ toolchain and wayland-scanner',
             'managed': {'sdk': '11.0.101 stable (generated CI rollForward=disable; product latestPatch; no major10 fallback)',
@@ -143,7 +143,7 @@ def main():
                 raise ValueError('current engine override commit identity mismatch')
             links = command(['git', '-C', str(root), 'submodule', 'status', '--recursive'])
             for line in links.splitlines():
-                if line[:1] in ('-', 'U') or (line[:1] == '+' and line.split()[1] != 'egp-engine'):
+                if line[:1] in ('-', 'U', '+'):
                     raise ValueError('missing/diverged pinned gitlink: ' + line)
             if a.platform == 'linux':
                 command(['c++', '--version'])

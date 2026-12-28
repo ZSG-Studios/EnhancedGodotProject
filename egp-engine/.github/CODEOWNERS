@@ -1,0 +1,307 @@
+# Lines starting with '#' are comments.
+# Each line is a file pattern followed by one or more owners.
+# Owners can be @users, @org/teams or emails.
+
+# Root
+
+/.github/                                     @godotengine/buildsystem
+/*                                            @godotengine/buildsystem
+/xmake.lua                                    @godotengine/buildsystem
+/xmake/                                       @godotengine/buildsystem
+/xmake/internal*                              @godotengine/tests @godotengine/buildsystem
+# Source component owner memberships below are preserved.
+# Retired first-party legacy graph-only rules were removed at the bounded checkpoint.
+
+# Core
+
+/core/                                        @godotengine/core
+/core/**/*.py                                 @godotengine/core @godotengine/buildsystem
+/core/crypto/                                 @godotengine/network
+/core/debugger/                               @godotengine/debugger
+/core/extension/                              @godotengine/gdextension
+/core/extension/**/*.py                       @godotengine/gdextension @godotengine/buildsystem
+/core/input/                                  @godotengine/input
+/core/input/**/*.py                           @godotengine/input @godotengine/buildsystem
+
+# Doc
+
+/doc/                                         @godotengine/documentation
+/doc/tools/                                   @godotengine/documentation @godotengine/buildsystem
+/doc/translations/                            @godotengine/i18n
+
+# Drivers
+
+## Audio
+/drivers/alsa/                                @godotengine/audio
+/drivers/alsamidi/                            @godotengine/audio
+/drivers/pulseaudio/                          @godotengine/audio
+/drivers/wasapi/                              @godotengine/audio
+/drivers/winmidi/                             @godotengine/audio
+/drivers/xaudio2/                             @godotengine/audio
+
+## Input
+/drivers/sdl/                                 @godotengine/input
+
+## Rendering
+/drivers/vulkan/                              @godotengine/rendering
+
+## OS
+/drivers/unix/                                @godotengine/linux-bsd
+/drivers/windows/                             @godotengine/windows
+
+## Misc
+/drivers/register_driver_types.*              @godotengine/buildsystem
+/drivers/accesskit/                           @godotengine/buildsystem
+/drivers/backtrace/                           @godotengine/buildsystem
+/drivers/png/                                 @godotengine/asset-pipeline
+
+# Editor
+
+/editor/                                      @godotengine/editor
+/editor/**/*.py                               @godotengine/editor @godotengine/buildsystem
+/editor/animation/                            @godotengine/editor @godotengine/animation
+/editor/audio/                                @godotengine/editor @godotengine/audio
+/editor/debugger/                             @godotengine/editor @godotengine/debugger
+/editor/doc/                                  @godotengine/editor @godotengine/documentation
+/editor/gui/                                  @godotengine/editor @godotengine/gui-nodes
+/editor/import/                               @godotengine/editor @godotengine/asset-pipeline
+/editor/scene/2d/                             @godotengine/editor @godotengine/2d-nodes
+/editor/scene/2d/physics/                     @godotengine/editor @godotengine/physics
+/editor/scene/3d/                             @godotengine/editor @godotengine/3d-nodes
+/editor/scene/3d/physics/                     @godotengine/editor @godotengine/physics
+/editor/scene/gui/                            @godotengine/editor @godotengine/gui-nodes
+/editor/script/                               @godotengine/editor @godotengine/script-editor
+/editor/shader/                               @godotengine/editor @godotengine/script-editor @godotengine/shaders
+/editor/themes/                               @godotengine/editor @godotengine/gui-nodes
+/editor/themes/**/*.py                        @godotengine/editor @godotengine/gui-nodes @godotengine/buildsystem
+/editor/translations/                         @godotengine/editor @godotengine/i18n
+
+# Main
+
+/main/                                        @godotengine/core
+/main/**/*.py                                 @godotengine/core @godotengine/buildsystem
+
+# Misc
+
+/misc/                                        @godotengine/buildsystem
+/misc/extension_api_validation/               @godotengine/gdextension @godotengine/dotnet
+
+# Modules
+
+## Audio (+ video)
+/modules/interactive_music/                   @godotengine/audio
+/modules/interactive_music/**/*.py            @godotengine/audio @godotengine/buildsystem
+/modules/interactive_music/doc_classes/       @godotengine/audio @godotengine/documentation
+/modules/interactive_music/editor/            @godotengine/audio @godotengine/editor
+/modules/mp3/                                 @godotengine/audio
+/modules/mp3/**/*.py                          @godotengine/audio @godotengine/buildsystem
+/modules/mp3/doc_classes/                     @godotengine/audio @godotengine/documentation
+/modules/mp3/editor/                          @godotengine/audio @godotengine/editor
+/modules/ogg/                                 @godotengine/audio
+/modules/ogg/**/*.py                          @godotengine/audio @godotengine/buildsystem
+/modules/ogg/doc_classes/                     @godotengine/audio @godotengine/documentation
+/modules/theora/                              @godotengine/audio
+/modules/theora/**/*.py                       @godotengine/audio @godotengine/buildsystem
+/modules/theora/doc_classes/                  @godotengine/audio @godotengine/documentation
+/modules/theora/editor/                       @godotengine/audio @godotengine/editor
+/modules/vorbis/                              @godotengine/audio
+/modules/vorbis/**/*.py                       @godotengine/audio @godotengine/buildsystem
+/modules/vorbis/doc_classes/                  @godotengine/audio @godotengine/documentation
+/modules/vorbis/editor/                       @godotengine/audio @godotengine/editor
+
+## Import
+/modules/astcenc/                             @godotengine/asset-pipeline
+/modules/astcenc/**/*.py                      @godotengine/asset-pipeline @godotengine/buildsystem
+/modules/basis_universal/                     @godotengine/asset-pipeline
+/modules/basis_universal/**/*.py              @godotengine/asset-pipeline @godotengine/buildsystem
+/modules/bcdec/                               @godotengine/asset-pipeline
+/modules/bcdec/**/*.py                        @godotengine/asset-pipeline @godotengine/buildsystem
+/modules/betsy/                               @godotengine/asset-pipeline
+/modules/betsy/**/*.py                        @godotengine/asset-pipeline @godotengine/buildsystem
+/modules/bmp/                                 @godotengine/asset-pipeline
+/modules/bmp/**/*.py                          @godotengine/asset-pipeline @godotengine/buildsystem
+/modules/cvtt/                                @godotengine/asset-pipeline
+/modules/cvtt/**/*.py                         @godotengine/asset-pipeline @godotengine/buildsystem
+/modules/dds/                                 @godotengine/asset-pipeline
+/modules/dds/**/*.py                          @godotengine/asset-pipeline @godotengine/buildsystem
+/modules/dds/tests/                           @godotengine/asset-pipeline @godotengine/tests
+/modules/etcpak/                              @godotengine/asset-pipeline
+/modules/etcpak/**/*.py                       @godotengine/asset-pipeline @godotengine/buildsystem
+/modules/fbx/                                 @godotengine/asset-pipeline
+/modules/fbx/**/*.py                          @godotengine/asset-pipeline @godotengine/buildsystem
+/modules/fbx/doc_classes/                     @godotengine/asset-pipeline @godotengine/documentation
+/modules/fbx/editor/                          @godotengine/asset-pipeline @godotengine/editor
+/modules/gltf/                                @godotengine/asset-pipeline
+/modules/gltf/**/*.py                         @godotengine/asset-pipeline @godotengine/buildsystem
+/modules/gltf/doc_classes/                    @godotengine/asset-pipeline @godotengine/documentation
+/modules/gltf/editor/                         @godotengine/asset-pipeline @godotengine/editor
+/modules/gltf/tests/                          @godotengine/asset-pipeline @godotengine/tests
+/modules/hdr/                                 @godotengine/asset-pipeline
+/modules/hdr/**/*.py                          @godotengine/asset-pipeline @godotengine/buildsystem
+/modules/jpg/                                 @godotengine/asset-pipeline
+/modules/jpg/**/*.py                          @godotengine/asset-pipeline @godotengine/buildsystem
+/modules/ktx/                                 @godotengine/asset-pipeline
+/modules/ktx/**/*.py                          @godotengine/asset-pipeline @godotengine/buildsystem
+/modules/svg/                                 @godotengine/asset-pipeline
+/modules/svg/**/*.py                          @godotengine/asset-pipeline @godotengine/buildsystem
+/modules/tga/                                 @godotengine/asset-pipeline
+/modules/tga/**/*.py                          @godotengine/asset-pipeline @godotengine/buildsystem
+/modules/tinyexr/                             @godotengine/asset-pipeline
+/modules/tinyexr/**/*.py                      @godotengine/asset-pipeline @godotengine/buildsystem
+/modules/webp/                                @godotengine/asset-pipeline
+/modules/webp/**/*.py                         @godotengine/asset-pipeline @godotengine/buildsystem
+
+## Network
+/modules/mbedtls/                                @godotengine/network
+/modules/mbedtls/**/*.py                         @godotengine/network @godotengine/buildsystem
+/modules/mbedtls/tests/                          @godotengine/network @godotengine/tests
+
+## Rendering
+/modules/glslang/                             @godotengine/rendering
+/modules/glslang/**/*.py                      @godotengine/rendering @godotengine/buildsystem
+/modules/lightmapper_rd/                      @godotengine/rendering
+/modules/lightmapper_rd/**/*.py               @godotengine/rendering @godotengine/buildsystem
+/modules/meshoptimizer/                       @godotengine/rendering
+/modules/meshoptimizer/**/*.py                @godotengine/rendering @godotengine/buildsystem
+/modules/raycast/                             @godotengine/rendering
+/modules/raycast/**/*.py                      @godotengine/rendering @godotengine/buildsystem
+/modules/texture_streaming/                   @godotengine/rendering
+/modules/texture_streaming/**/*.py            @godotengine/rendering @godotengine/buildsystem
+/modules/vhacd/                               @godotengine/rendering
+/modules/vhacd/**/*.py                        @godotengine/rendering @godotengine/buildsystem
+/modules/visual_shader/                       @godotengine/shaders
+/modules/visual_shader/**/*.py                @godotengine/shaders @godotengine/buildsystem
+/modules/visual_shader/doc_classes/           @godotengine/shaders @godotengine/documentation
+/modules/visual_shader/editor/                @godotengine/shaders @godotengine/editor
+/modules/visual_shader/tests/                 @godotengine/shaders @godotengine/tests
+/modules/xatlas_unwrap/                       @godotengine/rendering
+/modules/xatlas_unwrap/**/*.py                @godotengine/rendering @godotengine/buildsystem
+
+## Scripting
+/modules/mono/                                @godotengine/dotnet
+/modules/mono/**/*.py                         @godotengine/dotnet @godotengine/buildsystem
+/modules/mono/doc_classes/                    @godotengine/dotnet @godotengine/documentation
+/modules/mono/editor/                         @godotengine/dotnet @godotengine/editor
+
+## Text
+/modules/freetype/                            @godotengine/buildsystem
+/modules/msdfgen/                             @godotengine/buildsystem
+/modules/text_server_adv/                     @godotengine/gui-nodes
+/modules/text_server_adv/**/*.py              @godotengine/gui-nodes @godotengine/buildsystem
+/modules/text_server_adv/doc_classes/         @godotengine/gui-nodes @godotengine/documentation
+
+## XR
+/modules/camera/                              @godotengine/xr
+/modules/camera/**/*.py                       @godotengine/xr @godotengine/buildsystem
+/modules/openxr/                              @godotengine/xr
+/modules/openxr/**/*.py                       @godotengine/xr @godotengine/buildsystem
+/modules/openxr/doc_classes/                  @godotengine/xr @godotengine/documentation
+/modules/openxr/editor/                       @godotengine/xr @godotengine/editor
+
+## Misc
+/modules/*.py                                 @godotengine/buildsystem
+/modules/register_module_types.*              @godotengine/buildsystem
+/modules/csg/                                 @godotengine/3d-nodes
+/modules/csg/**/*.py                          @godotengine/3d-nodes @godotengine/buildsystem
+/modules/csg/doc_classes/                     @godotengine/3d-nodes @godotengine/documentation
+/modules/csg/editor/                          @godotengine/3d-nodes @godotengine/editor
+/modules/csg/tests/                           @godotengine/3d-nodes @godotengine/tests
+/modules/gridmap/                             @godotengine/3d-nodes
+/modules/gridmap/**/*.py                      @godotengine/3d-nodes @godotengine/buildsystem
+/modules/gridmap/doc_classes/                 @godotengine/3d-nodes @godotengine/documentation
+/modules/gridmap/editor/                      @godotengine/3d-nodes @godotengine/editor
+/modules/gridmap/tests/                       @godotengine/3d-nodes @godotengine/tests
+/modules/navigation_2d/                       @godotengine/navigation
+/modules/navigation_2d/**/*.py                @godotengine/navigation @godotengine/buildsystem
+/modules/navigation_2d/editor/                @godotengine/navigation @godotengine/editor
+/modules/navigation_3d/                       @godotengine/navigation
+/modules/navigation_3d/**/*.py                @godotengine/navigation @godotengine/buildsystem
+/modules/navigation_3d/editor/                @godotengine/navigation @godotengine/editor
+/modules/noise/                               @godotengine/core
+/modules/noise/**/*.py                        @godotengine/core @godotengine/buildsystem
+/modules/noise/doc_classes/                   @godotengine/core @godotengine/documentation
+/modules/noise/editor/                        @godotengine/core @godotengine/editor
+/modules/noise/tests/                         @godotengine/core @godotengine/tests
+/modules/objectdb_profiler/                   @godotengine/debugger
+/modules/objectdb_profiler/**/*.py            @godotengine/debugger @godotengine/buildsystem
+/modules/objectdb_profiler/editor/            @godotengine/debugger @godotengine/editor
+/modules/tilemap/                             @godotengine/2d-nodes
+/modules/tilemap/**/*.py                      @godotengine/2d-nodes @godotengine/buildsystem
+/modules/tilemap/doc_classes/                 @godotengine/2d-nodes @godotengine/documentation
+/modules/tilemap/editor/                      @godotengine/2d-nodes @godotengine/editor
+/modules/zip/                                 @godotengine/core
+/modules/zip/**/*.py                          @godotengine/core @godotengine/buildsystem
+/modules/zip/doc_classes/                     @godotengine/core @godotengine/documentation
+/modules/zip/tests/                           @godotengine/core @godotengine/tests
+
+# Platform
+
+/platform/*.py                                @godotengine/buildsystem
+/platform/register_platform_apis.*            @godotengine/buildsystem
+/platform/linuxbsd/                           @godotengine/linux-bsd
+/platform/linuxbsd/**/*.py                    @godotengine/linux-bsd @godotengine/buildsystem
+/platform/linuxbsd/doc_classes/               @godotengine/linux-bsd @godotengine/documentation
+/platform/windows/                            @godotengine/windows
+/platform/windows/**/*.py                     @godotengine/windows @godotengine/buildsystem
+/platform/windows/doc_classes/                @godotengine/windows @godotengine/documentation
+
+# Scene
+
+/scene/property_*                             @godotengine/buildsystem
+/scene/register_scene_types.*                 @godotengine/buildsystem
+/scene/scene_string_names.*                   @godotengine/buildsystem
+/scene/2d/                                    @godotengine/2d-nodes
+/scene/2d/navigation/                         @godotengine/2d-nodes @godotengine/navigation
+/scene/2d/physics/                            @godotengine/2d-nodes @godotengine/physics
+/scene/3d/                                    @godotengine/3d-nodes
+/scene/3d/navigation/                         @godotengine/3d-nodes @godotengine/navigation
+/scene/3d/physics/                            @godotengine/3d-nodes @godotengine/physics
+/scene/3d/xr/                                 @godotengine/3d-nodes @godotengine/xr
+/scene/animation/                             @godotengine/animation
+/scene/audio/                                 @godotengine/audio
+/scene/debugger/                              @godotengine/debugger
+/scene/gui/                                   @godotengine/gui-nodes
+/scene/main/                                  @godotengine/core
+/scene/resources/*                            @godotengine/gui-nodes
+/scene/resources/2d/                          @godotengine/2d-nodes
+/scene/resources/2d/skeleton/                 @godotengine/2d-nodes @godotengine/animation
+/scene/resources/3d/                          @godotengine/3d-nodes
+/scene/resources/audio/                       @godotengine/audio
+/scene/resources/animated*                    @godotengine/animation
+/scene/resources/animation*                   @godotengine/animation
+/scene/resources/bone*                        @godotengine/animation
+/scene/resources/font*                        @godotengine/gui-nodes
+/scene/resources/physics*                     @godotengine/physics
+/scene/resources/shader*                      @godotengine/shaders
+/scene/resources/skeleton*                    @godotengine/animation
+/scene/resources/text_*                       @godotengine/gui-nodes
+/scene/theme/                                 @godotengine/gui-nodes
+/scene/theme/**/*.py                          @godotengine/gui-nodes @godotengine/buildsystem
+
+# Servers
+
+/servers/nav_heap.*                           @godotengine/navigation
+/servers/register_server_types.*              @godotengine/buildsystem
+/servers/server_wrap_*                        @godotengine/buildsystem
+/servers/audio/                               @godotengine/audio
+/servers/camera/                              @godotengine/xr
+/servers/debugger/                            @godotengine/debugger
+/servers/display/                             @godotengine/rendering
+/servers/movie_writer/                        @godotengine/rendering
+/servers/navigation_2d/                       @godotengine/navigation
+/servers/navigation_3d/                       @godotengine/navigation
+/servers/physics_2d/                          @godotengine/physics
+/servers/physics_3d/                          @godotengine/physics
+/servers/rendering/                           @godotengine/rendering
+/servers/rendering/**/*.py                    @godotengine/rendering @godotengine/buildsystem
+/servers/text/                                @godotengine/gui-nodes
+/servers/xr/                                  @godotengine/xr
+
+# Tests
+
+/tests/                                       @godotengine/tests
+/tests/**/*.py                                @godotengine/tests @godotengine/buildsystem
+
+# Thirdparty
+
+/thirdparty/                                  @godotengine/buildsystem

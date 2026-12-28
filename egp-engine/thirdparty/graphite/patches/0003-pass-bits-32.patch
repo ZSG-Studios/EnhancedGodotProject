@@ -1,0 +1,67 @@
+diff --git a/thirdparty/graphite/src/Segment.cpp b/thirdparty/graphite/src/Segment.cpp
+index 4013ba86d..c0ded7e15 100644
+--- a/thirdparty/graphite/src/Segment.cpp
++++ b/thirdparty/graphite/src/Segment.cpp
+@@ -34,7 +34,7 @@ Segment::Segment(size_t numchars, const Face* face, uint32 script, int textDir)
+   m_defaultOriginal(0),
+   m_dir(textDir),
+   m_flags(((m_silf->flags() & 0x20) != 0) << 1),
+-  m_passBits(m_silf->aPassBits() ? -1 : 0)
++  m_passBits(m_silf->aPassBits() ? 0xFFFFFFFFu : 0u)
+ {
+     freeSlot(newSlot());
+     m_bufSize = log_binary(numchars)+1;
+@@ -73,8 +73,8 @@ void Segment::appendSlot(int id, int cid, int gid, int iFeats, size_t coffset)
+     m_last = aSlot;
+     if (!m_first) m_first = aSlot;
+     if (theGlyph && m_silf->aPassBits())
+-        m_passBits &= theGlyph->attrs()[m_silf->aPassBits()]
+-                    | (m_silf->numPasses() > 16 ? (theGlyph->attrs()[m_silf->aPassBits() + 1] << 16) : 0);
++        m_passBits &= static_cast<uint16>(theGlyph->attrs()[m_silf->aPassBits()])
++                    | (m_silf->numPasses() > 16 ? static_cast<uint32>(static_cast<uint16>(theGlyph->attrs()[m_silf->aPassBits() + 1])) << 16 : 0u);
+ }
+ 
+ Slot *Segment::newSlot()
+diff --git a/thirdparty/graphite/src/Slot.cpp b/thirdparty/graphite/src/Slot.cpp
+index 37417215f..a041b8802 100644
+--- a/thirdparty/graphite/src/Slot.cpp
++++ b/thirdparty/graphite/src/Slot.cpp
+@@ -458,9 +458,9 @@ void Slot::setGlyph(Segment *seg, uint16 glyphid, const GlyphFace * theGlyph)
+     m_advance = Position(aGlyph->theAdvance().x, 0.);
+     if (seg->silf()->aPassBits())
+     {
+-        seg->mergePassBits(uint8(theGlyph->attrs()[seg->silf()->aPassBits()]));
+-        if (seg->silf()->numPasses() > 16)
+-            seg->mergePassBits(theGlyph->attrs()[seg->silf()->aPassBits()+1] << 16);
++        // One merge of both halves, as Segment::appendSlot does: separate merges would clear each other's bits
++        seg->mergePassBits(static_cast<uint16>(theGlyph->attrs()[seg->silf()->aPassBits()])
++                | (seg->silf()->numPasses() > 16 ? static_cast<uint32>(static_cast<uint16>(theGlyph->attrs()[seg->silf()->aPassBits()+1])) << 16 : 0u));
+     }
+ }
+ 
+diff --git a/thirdparty/graphite/src/inc/Segment.h b/thirdparty/graphite/src/inc/Segment.h
+index a3a8eef64..83a3ae445 100644
+--- a/thirdparty/graphite/src/inc/Segment.h
++++ b/thirdparty/graphite/src/inc/Segment.h
+@@ -105,8 +105,8 @@ public:
+     int8 dir() const { return m_dir; }
+     void dir(int8 val) { m_dir = val; }
+     bool currdir() const { return ((m_dir >> 6) ^ m_dir) & 1; }
+-    uint8 passBits() const { return m_passBits; }
+-    void mergePassBits(const uint8 val) { m_passBits &= val; }
++    uint32 passBits() const { return m_passBits; }
++    void mergePassBits(const uint32 val) { m_passBits &= val; }
+     int16 glyphAttr(uint16 gid, uint16 gattr) const { const GlyphFace * p = m_face->glyphs().glyphSafe(gid); return p ? p->attrs()[gattr] : 0; }
+     int32 getGlyphMetric(Slot *iSlot, uint8 metric, uint8 attrLevel, bool rtl) const;
+     float glyphAdvance(uint16 gid) const { return m_face->glyphs().glyph(gid)->theAdvance().x; }
+@@ -154,8 +154,8 @@ private:
+                     m_numCharinfo;      // size of the array and number of input characters
+     int             m_defaultOriginal;  // number of whitespace chars in the string
+     int8            m_dir;
+-    uint8           m_flags,            // General purpose flags
+-                    m_passBits;         // if bit set then skip pass
++    uint8           m_flags;            // General purpose flags
++    uint32          m_passBits;         // if bit set then skip pass (one bit per pass, 32 passes)
+ };
+ 
+ inline

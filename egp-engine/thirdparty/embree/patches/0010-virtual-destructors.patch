@@ -1,0 +1,113 @@
+diff --git a/thirdparty/embree/common/sys/regression.h b/thirdparty/embree/common/sys/regression.h
+index d51a92076..ac6e7c68d 100644
+--- a/thirdparty/embree/common/sys/regression.h
++++ b/thirdparty/embree/common/sys/regression.h
+@@ -13,6 +13,7 @@ namespace embree
+   struct RegressionTest 
+   { 
+     RegressionTest (std::string name_) : name(name_) {}
++    virtual ~RegressionTest() = default;
+     virtual bool run() = 0;
+     std::string name;
+   };
+diff --git a/thirdparty/embree/common/tasking/taskschedulerinternal.h b/thirdparty/embree/common/tasking/taskschedulerinternal.h
+index d8be77c75..66daa36bc 100644
+--- a/thirdparty/embree/common/tasking/taskschedulerinternal.h
++++ b/thirdparty/embree/common/tasking/taskschedulerinternal.h
+@@ -36,6 +36,7 @@ namespace embree
+ 
+     /*! virtual interface for all tasks */
+     struct TaskFunction {
++      virtual ~TaskFunction() = default;
+       virtual void execute() = 0;
+     };
+ 
+diff --git a/thirdparty/embree/kernels/bvh/bvh_builder.h b/thirdparty/embree/kernels/bvh/bvh_builder.h
+index ad5e71549..4617ef27e 100644
+--- a/thirdparty/embree/kernels/bvh/bvh_builder.h
++++ b/thirdparty/embree/kernels/bvh/bvh_builder.h
+@@ -22,6 +22,7 @@ namespace embree
+         typedef FastAllocator::CachedAllocator Allocator;
+       
+         struct BVHNBuilderV {
++          virtual ~BVHNBuilderV() = default;
+           NodeRef build(FastAllocator* allocator, BuildProgressMonitor& progress, PrimRef* prims, const PrimInfo& pinfo, GeneralBVHBuilder::Settings settings);
+           virtual NodeRef createLeaf (const PrimRef* prims, const range<size_t>& set, const Allocator& alloc) = 0;
+         };
+@@ -54,6 +55,7 @@ namespace embree
+         typedef FastAllocator::CachedAllocator Allocator;
+       
+         struct BVHNBuilderV {
++          virtual ~BVHNBuilderV() = default;
+           NodeRef build(FastAllocator* allocator, BuildProgressMonitor& progress, PrimRef* prims, const PrimInfo& pinfo, GeneralBVHBuilder::Settings settings);
+           virtual NodeRef createLeaf (const PrimRef* prims, const range<size_t>& set, const Allocator& alloc) = 0;
+         };
+@@ -88,6 +90,7 @@ namespace embree
+         typedef FastAllocator::CachedAllocator Allocator;
+       
+         struct BVHNBuilderV {
++          virtual ~BVHNBuilderV() = default;
+           NodeRecordMB build(FastAllocator* allocator, BuildProgressMonitor& progress, PrimRef* prims, const PrimInfo& pinfo, GeneralBVHBuilder::Settings settings, const BBox1f& timeRange);
+           virtual NodeRecordMB createLeaf (const PrimRef* prims, const range<size_t>& set, const Allocator& alloc) = 0;
+         };
+diff --git a/thirdparty/embree/kernels/bvh/bvh_collider.h b/thirdparty/embree/kernels/bvh/bvh_collider.h
+index b322cbb4b..0c9d1f874 100644
+--- a/thirdparty/embree/kernels/bvh/bvh_collider.h
++++ b/thirdparty/embree/kernels/bvh/bvh_collider.h
+@@ -43,6 +43,7 @@ namespace embree
+         : scene0(scene0_), scene1(scene1_), callback(callback_), userPtr(userPtr_) {}
+ 
+     public:
++      virtual ~BVHNCollider() = default;
+       virtual void processLeaf(NodeRef leaf0, NodeRef leaf1) = 0;
+       void collide_recurse(NodeRef node0, const BBox3fa& bounds0, NodeRef node1, const BBox3fa& bounds1, size_t depth0, size_t depth1);
+       void collide_recurse_entry(NodeRef node0, const BBox3fa& bounds0, NodeRef node1, const BBox3fa& bounds1);
+diff --git a/thirdparty/embree/kernels/bvh/bvh_refit.h b/thirdparty/embree/kernels/bvh/bvh_refit.h
+index 09bb3d8da..dc2ef3b27 100644
+--- a/thirdparty/embree/kernels/bvh/bvh_refit.h
++++ b/thirdparty/embree/kernels/bvh/bvh_refit.h
+@@ -20,6 +20,7 @@ namespace embree
+       typedef typename BVH::NodeRef NodeRef;
+ 
+       struct LeafBoundsInterface {
++        virtual ~LeafBoundsInterface() = default;
+         virtual const BBox3fa leafBounds(NodeRef& ref) const = 0;
+       };
+ 
+diff --git a/thirdparty/embree/kernels/common/builder.h b/thirdparty/embree/kernels/common/builder.h
+index 93f6a92fe..44bda2392 100644
+--- a/thirdparty/embree/kernels/common/builder.h
++++ b/thirdparty/embree/kernels/common/builder.h
+@@ -28,6 +28,7 @@ namespace embree
+ 
+   /*! virtual interface for progress monitor class */
+   struct BuildProgressMonitor {
++    virtual ~BuildProgressMonitor() = default;
+     virtual void operator() (size_t dn) const = 0;
+   };
+ 
+diff --git a/thirdparty/embree/kernels/common/vector.h b/thirdparty/embree/kernels/common/vector.h
+index c21afa019..4674f5378 100644
+--- a/thirdparty/embree/kernels/common/vector.h
++++ b/thirdparty/embree/kernels/common/vector.h
+@@ -7,6 +7,7 @@ namespace embree
+ {
+   /*! invokes the memory monitor callback */
+   struct MemoryMonitorInterface {
++    virtual ~MemoryMonitorInterface() = default;
+     virtual void memoryMonitor(ssize_t bytes, bool post) = 0;
+   };
+ 
+diff --git a/thirdparty/embree/kernels/geometry/primitive.h b/thirdparty/embree/kernels/geometry/primitive.h
+index de25ab87e..6677cd384 100644
+--- a/thirdparty/embree/kernels/geometry/primitive.h
++++ b/thirdparty/embree/kernels/geometry/primitive.h
+@@ -13,6 +13,8 @@ namespace embree
+ {
+   struct PrimitiveType
+   {
++    virtual ~PrimitiveType() = default;
++
+     /*! returns name of this primitive type */
+     virtual const char* name() const = 0;
+     

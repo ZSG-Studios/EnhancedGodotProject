@@ -1,0 +1,184 @@
+diff --git a/LiteEntitySystem/ClientEntityManager.cs b/LiteEntitySystem/ClientEntityManager.cs
+index 47c27c8..0073e01 100644
+--- a/LiteEntitySystem/ClientEntityManager.cs
++++ b/LiteEntitySystem/ClientEntityManager.cs
+@@ -1,3 +1,4 @@
++// Modified by EGP: destroyed entities are freed on every path (see gde-litenet/upstream-patches).
+ using System;
+ using System.Collections.Generic;
+ using System.Diagnostics;
+@@ -244,12 +245,21 @@ namespace LiteEntitySystem
+ 
+         public override void Reset()
+         {
++            // Destroyed replicas are no longer in the filters that base.Reset walks.
++            for (int i = 0; i < _entitiesToRemoveCount; i++)
++            {
++                RemoveEntity(_entitiesToRemove[i]);
++                _entitiesToRemove[i] = null;
++            }
++            _entitiesToRemoveCount = 0;
+             base.Reset();
++            // Base reset removes the live replicas, whose destruction also queues them.
++            Array.Clear(_entitiesToRemove, 0, _entitiesToRemoveCount);
++            _entitiesToRemoveCount = 0;
+             _modifiedEntitiesToRollback.Clear();
+             _localIdQueue.Reset();
+             _readyStates.Clear();
+             _syncCallsCount = 0;
+-            _entitiesToRemoveCount = 0;
+         }
+         
+         /// <summary>
+@@ -1121,4 +1131,4 @@ namespace LiteEntitySystem
+             _stateA?.GetDiagnosticData(diagnosticDataDict);
+         }
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/LiteEntitySystem/ServerEntityManager.cs b/LiteEntitySystem/ServerEntityManager.cs
+index 9b1469b..a877869 100644
+--- a/LiteEntitySystem/ServerEntityManager.cs
++++ b/LiteEntitySystem/ServerEntityManager.cs
+@@ -1,3 +1,4 @@
++// Modified by EGP: destroyed entities are freed on every path (see gde-litenet/upstream-patches).
+ using System;
+ using System.Collections.Generic;
+ using K4os.Compression.LZ4;
+@@ -119,21 +120,28 @@ namespace LiteEntitySystem
+         public override string GetCurrentFrameDebugInfo(DebugFrameModes modes) =>
+             modes.HasFlagFast(DebugFrameModes.Server) ? $"[Server] Tick {_tick}" : string.Empty;
+ 
++        //set inside Reset: entities destroyed then are freed at once, while the players are still there for OnDestroy
++        private bool _resetting;
++
+         public override void Reset()
+         {
+-            //remove destroyed in changed entities
++            _resetting = true;
+             foreach(var e in _changedEntities)
+             {
+                 if(e.IsDestroyed)
+-                    RemoveEntity(e);
++                    FreeDestroyedEntity(e);
+             }
+-            base.Reset();
+-            _nextOrderNum = 0;
+             _changedEntities.Clear();
+-            _maxDataSize = 0;
++            base.Reset();
++            //base.Reset drops the entity lists; without this one, entities added later are in none
++            GetEntities<InternalEntity>();
++            _resetting = false;
+             _netPlayers.Clear();
+             _firstBaselineRequestedPlayers.Clear();
+             _constructRpcsToRefresh.Clear();
++            _nextOrderNum = 0;
++            _changedEntities.Clear();
++            _maxDataSize = 0;
+         }
+ 
+         /// <summary>
+@@ -210,7 +218,14 @@ namespace LiteEntitySystem
+                 return peer.AssignedPlayer;
+             }
+             if (_netPlayers.Count == 0)
++            {
++                foreach (var entity in _changedEntities)
++                {
++                    if (entity.IsDestroyed)
++                        FreeDestroyedEntity(entity);
++                }
+                 _changedEntities.Clear();
++            }
+             
+             var player = new NetPlayer(peer, _playerIdQueue.GetNewId(), MaxStoredInputs);
+             _netPlayers.Set(player.Id, player);
+@@ -514,6 +529,8 @@ namespace LiteEntitySystem
+                 this,
+                 ioBuffer));
+             stateSerializer.Init(entity, _tick);
++            //counted before user code runs: it may destroy the entity, and freeing subtracts it again
++            _maxDataSize += stateSerializer.MaximumSize;
+ 
+             //create new rpc
+             var tempList = _tempRpcListPool.Count > 0 ? _tempRpcListPool.Dequeue() : new();
+@@ -541,20 +558,50 @@ namespace LiteEntitySystem
+             tempList.Clear();
+             _tempRpcListPool.Enqueue(tempList);
+             
+-            _changedEntities.Add(entity);
+-            _maxDataSize += stateSerializer.MaximumSize;
++            if (!entity.IsRemoved)
++                _changedEntities.Add(entity);
+             
+             //Debug.Log($"[SEM] Entity create. clsId: {classData.ClassId}, id: {entityId}, v: {version}");
+             return entity;
+         }
+ 
++        //Gives back everything a destroyed entity holds. The caller takes it out of _changedEntities.
++        private void FreeDestroyedEntity(InternalEntity entity)
++        {
++            if (entity.IsRemoved)
++                return;
++
++            ref var stateSerializer = ref _stateSerializers[entity.Id];
++            if (entity.UpdateOrderNum == _nextOrderNum)
++            {
++                //this was highest
++                _nextOrderNum = GetEntities<InternalEntity>().TryGetMax(out var highestEntity)
++                    ? highestEntity.UpdateOrderNum
++                    : 0;
++            }
++            _entityIdQueue.ReuseId(entity.Id);
++            _maxDataSize -= stateSerializer.MaximumSize;
++            //its OnConstructed call may still wait for the next tick
++            var id = entity.Id;
++            _constructRpcsToRefresh.RemoveAll(x => x.Item2.Header.EntityId == id);
++            stateSerializer.Free();
++            RemoveEntity(entity);
++        }
++
+         internal override void OnEntityDestroyed(InternalEntity e)
+         {
+             base.OnEntityDestroyed(e);
+-            if(_netPlayers.Count == 0 || e is AiControllerLogic)
+-                RemoveEntity(e);
++            if(_resetting || _netPlayers.Count == 0 || e is AiControllerLogic)
++            {
++                //before the id can be used again, the tree must not hold the old entity
++                _changedEntities.Remove(e);
++                FreeDestroyedEntity(e);
++            }
+             else
++            {
+                 _stateSerializers[e.Id].MakeDestroyedRPC(_tick);
++                _changedEntities.Add(e);
++            }
+         }
+ 
+         protected override unsafe void OnLogicTick()
+@@ -796,21 +843,7 @@ namespace LiteEntitySystem
+                         
+                         //if entity destroyed - free it
+                         if (entity.IsDestroyed && !entity.IsRemoved)
+-                        {
+-                            if (entity.UpdateOrderNum == _nextOrderNum)
+-                            {
+-                                //this was highest
+-                                _nextOrderNum = GetEntities<InternalEntity>().TryGetMax(out var highestEntity)
+-                                    ? highestEntity.UpdateOrderNum
+-                                    : 0;
+-                                //Logger.Log($"Removed highest order entity: {e.UpdateOrderNum}, new highest: {_nextOrderNum}");
+-                            }
+-                            _entityIdQueue.ReuseId(entity.Id);
+-                            _maxDataSize -= stateSerializer.MaximumSize;
+-                            stateSerializer.Free();
+-                            //Logger.Log($"[SRV] RemoveEntity: {e.Id}");
+-                            RemoveEntity(entity);
+-                        }
++                            FreeDestroyedEntity(entity);
+                         continue;
+                     }
+ 

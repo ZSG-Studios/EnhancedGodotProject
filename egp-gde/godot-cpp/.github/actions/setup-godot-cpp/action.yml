@@ -1,0 +1,30 @@
+name: Setup EGP CPP
+description: Validate explicit qualified xmake/workspace/API inputs; never install legacy build tools.
+inputs:
+  workspace:
+    required: true
+    description: Qualified integration workspace
+  api:
+    required: true
+    description: Matching EGP 4.8 engine API
+  api-sha256:
+    required: true
+    description: Qualified API SHA256
+  xmake:
+    required: true
+    description: Existing verified xmake executable
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: 3.x
+    - shell: bash
+      env:
+        EGP_WORKSPACE: ${{ inputs.workspace }}
+        EGP_API: ${{ inputs.api }}
+        EGP_API_SHA256: ${{ inputs.api-sha256 }}
+        EGP_XMAKE: ${{ inputs.xmake }}
+        EGP_CPP_RUN_ID: preflight-${{ github.run_id }}-${{ github.run_attempt }}
+      run: |
+        python "$EGP_WORKSPACE/egp-gde/xmake/ci.py" --workspace "$EGP_WORKSPACE" --checkout "$GITHUB_WORKSPACE" --api "$EGP_API" --api-sha256 "$EGP_API_SHA256" --xmake "$EGP_XMAKE" --run-id "$EGP_CPP_RUN_ID" --preflight-only

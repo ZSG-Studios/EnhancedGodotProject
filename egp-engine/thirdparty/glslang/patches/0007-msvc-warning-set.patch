@@ -1,0 +1,128 @@
+diff --git a/thirdparty/glslang/SPIRV/disassemble.cpp b/thirdparty/glslang/SPIRV/disassemble.cpp
+--- a/thirdparty/glslang/SPIRV/disassemble.cpp
++++ b/thirdparty/glslang/SPIRV/disassemble.cpp
+@@ -932,8 +932,6 @@
+         case NonSemanticShaderDebugInfoDebugTypeCooperativeMatrixKHR:        return "DebugTypeCooperativeMatrixKHR";
+         default:                                                                return "Bad";
+     }
+-
+-    return "Bad";
+ }
+ 
+ void Disassemble(std::ostream& out, const std::vector<unsigned int>& stream)
+diff --git a/thirdparty/glslang/SPIRV/spvIR.h b/thirdparty/glslang/SPIRV/spvIR.h
+--- a/thirdparty/glslang/SPIRV/spvIR.h
++++ b/thirdparty/glslang/SPIRV/spvIR.h
+@@ -343,7 +343,6 @@
+             default:
+                 return nullptr;
+         }
+-        return nullptr;
+     }
+ 
+     // Change this block into a canonical dead merge block.  Delete instructions
+diff --git a/thirdparty/glslang/glslang/MachineIndependent/Intermediate.cpp b/thirdparty/glslang/glslang/MachineIndependent/Intermediate.cpp
+--- a/thirdparty/glslang/glslang/MachineIndependent/Intermediate.cpp
++++ b/thirdparty/glslang/glslang/MachineIndependent/Intermediate.cpp
+@@ -1751,8 +1751,6 @@
+             return false;
+         }
+     }
+-
+-    return false;
+ }
+ 
+ static bool canSignedIntTypeRepresentAllUnsignedValues(TBasicType sintType, TBasicType uintType)
+diff --git a/thirdparty/glslang/glslang/MachineIndependent/ParseHelper.cpp b/thirdparty/glslang/glslang/MachineIndependent/ParseHelper.cpp
+--- a/thirdparty/glslang/glslang/MachineIndependent/ParseHelper.cpp
++++ b/thirdparty/glslang/glslang/MachineIndependent/ParseHelper.cpp
+@@ -619,7 +619,8 @@
+     if (base->getType().getQualifier().isFrontEndConstant() && index->getQualifier().isFrontEndConstant()) {
+         // both base and index are front-end constants
+         checkIndex(loc, base->getType(), indexValue);
+-        return intermediate.foldDereference(base, indexValue, loc);
++        assert(indexValue < std::numeric_limits<int>::max());
++        return intermediate.foldDereference(base, static_cast<int>(indexValue), loc);
+     }
+ 
+     // at least one of base and index is not a front-end constant variable...
+@@ -653,7 +654,7 @@
+                 error(loc, "", "[", "array index out of range '%lld'", static_cast<long long>(indexValue));
+                 indexValue = std::numeric_limits<int>::max() - 1;
+             }
+-            base->getWritableType().updateImplicitArraySize(indexValue + 1);
++            base->getWritableType().updateImplicitArraySize(static_cast<int>(indexValue + 1));
+             base->getWritableType().setImplicitlySized(true);
+             if (base->getQualifier().builtIn == EbvClipDistance &&
+                 indexValue >= resources.maxClipDistances) {
+diff --git a/thirdparty/glslang/glslang/MachineIndependent/SymbolTable.cpp b/thirdparty/glslang/glslang/MachineIndependent/SymbolTable.cpp
+--- a/thirdparty/glslang/glslang/MachineIndependent/SymbolTable.cpp
++++ b/thirdparty/glslang/glslang/MachineIndependent/SymbolTable.cpp
+@@ -43,6 +43,8 @@
+ //
+ 
+ #include "SymbolTable.h"
++
++#include <limits>
+ 
+ namespace glslang {
+ 
+@@ -1009,7 +1011,8 @@
+             TSymbol* symbol = candidate->second;
+ 
+             auto exts = func(candidateName.c_str());
+-            symbol->setExtensions(exts.size(), exts.data());
++            assert(exts.size() <= static_cast<size_t>(std::numeric_limits<int>::max()));
++            symbol->setExtensions(static_cast<int>(exts.size()), exts.data());
+         } else
+             break;
+         ++candidate;
+diff --git a/thirdparty/glslang/glslang/MachineIndependent/glslang_tab.cpp b/thirdparty/glslang/glslang/MachineIndependent/glslang_tab.cpp
+--- a/thirdparty/glslang/glslang/MachineIndependent/glslang_tab.cpp
++++ b/thirdparty/glslang/glslang/MachineIndependent/glslang_tab.cpp
+@@ -13880,24 +13880,6 @@
+   goto yyerrlab1;
+ 
+ 
+-/*---------------------------------------------------.
+-| yyerrorlab -- error raised explicitly by YYERROR.  |
+-`---------------------------------------------------*/
+-yyerrorlab:
+-  /* Pacify compilers when the user code never invokes YYERROR and the
+-     label yyerrorlab therefore never appears in user code.  */
+-  if (0)
+-    YYERROR;
+-
+-  /* Do not reclaim the symbols of the rule whose action triggered
+-     this YYERROR.  */
+-  YYPOPSTACK (yylen);
+-  yylen = 0;
+-  YY_STACK_PRINT (yyss, yyssp);
+-  yystate = *yyssp;
+-  goto yyerrlab1;
+-
+-
+ /*-------------------------------------------------------------.
+ | yyerrlab1 -- common code for both syntax error and YYERROR.  |
+ `-------------------------------------------------------------*/
+diff --git a/thirdparty/glslang/glslang/MachineIndependent/iomapper.cpp b/thirdparty/glslang/glslang/MachineIndependent/iomapper.cpp
+--- a/thirdparty/glslang/glslang/MachineIndependent/iomapper.cpp
++++ b/thirdparty/glslang/glslang/MachineIndependent/iomapper.cpp
+@@ -297,7 +297,7 @@
+                 }
+ 
+                 if (ent.symbol->getQualifier().hasBinding()) {
+-                    for (uint32_t idx = EShLangVertex; idx < EShLangCount; ++idx) {
++                    for (int idx = EShLangVertex; idx < EShLangCount; ++idx) {
+                         if (idx == ent.stage || uniformVarMap[idx] == nullptr)
+                             continue;
+                         auto entKey2 = uniformVarMap[idx]->find(entKey.first);
+@@ -315,7 +315,7 @@
+                     error = true;
+                 }
+                 if (ent.symbol->getQualifier().hasSet()) {
+-                    for (uint32_t idx = EShLangVertex; idx < EShLangCount; ++idx) {
++                    for (int idx = EShLangVertex; idx < EShLangCount; ++idx) {
+                         if ((idx == stage) || (uniformVarMap[idx] == nullptr))
+                             continue;
+                         auto entKey2 = uniformVarMap[idx]->find(entKey.first);

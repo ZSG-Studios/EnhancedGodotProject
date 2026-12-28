@@ -1,0 +1,438 @@
+diff --git a/thirdparty/libjpeg-turbo/src/jccoefct.c b/thirdparty/libjpeg-turbo/src/jccoefct.c
+index f1b589f85..014fa6117 100644
+--- a/thirdparty/libjpeg-turbo/src/jccoefct.c
++++ b/thirdparty/libjpeg-turbo/src/jccoefct.c
+@@ -340,7 +340,7 @@ compress_first_pass(j_compress_ptr cinfo, _JSAMPIMAGE input_buf)
+  */
+ 
+ METHODDEF(boolean)
+-compress_output(j_compress_ptr cinfo, _JSAMPIMAGE)
++compress_output(j_compress_ptr cinfo, [[maybe_unused]] _JSAMPIMAGE input_buf)
+ {
+   my_coef_ptr coef = (my_coef_ptr)cinfo->coef;
+   JDIMENSION MCU_col_num;       /* index of current MCU within row */
+diff --git a/thirdparty/libjpeg-turbo/src/jccolor.c b/thirdparty/libjpeg-turbo/src/jccolor.c
+index ff6a0e32b..2cb0a61ad 100644
+--- a/thirdparty/libjpeg-turbo/src/jccolor.c
++++ b/thirdparty/libjpeg-turbo/src/jccolor.c
+@@ -537,7 +537,7 @@ null_convert(j_compress_ptr cinfo, _JSAMPARRAY input_buf,
+  */
+ 
+ METHODDEF(void)
+-null_method(j_compress_ptr)
++null_method([[maybe_unused]] j_compress_ptr cinfo)
+ {
+   /* no work needed */
+ }
+diff --git a/thirdparty/libjpeg-turbo/src/jcsample.c b/thirdparty/libjpeg-turbo/src/jcsample.c
+index 684d4acdc..72588a6f7 100644
+--- a/thirdparty/libjpeg-turbo/src/jcsample.c
++++ b/thirdparty/libjpeg-turbo/src/jcsample.c
+@@ -84,7 +84,7 @@ typedef my_downsampler *my_downsample_ptr;
+  */
+ 
+ METHODDEF(void)
+-start_pass_downsample(j_compress_ptr)
++start_pass_downsample([[maybe_unused]] j_compress_ptr cinfo)
+ {
+   /* no work for now */
+ }
+diff --git a/thirdparty/libjpeg-turbo/src/jctrans.c b/thirdparty/libjpeg-turbo/src/jctrans.c
+index 27d0b6198..d6913857c 100644
+--- a/thirdparty/libjpeg-turbo/src/jctrans.c
++++ b/thirdparty/libjpeg-turbo/src/jctrans.c
+@@ -294,7 +294,7 @@ start_pass_coef(j_compress_ptr cinfo, J_BUF_MODE pass_mode)
+  */
+ 
+ METHODDEF(boolean)
+-compress_output(j_compress_ptr cinfo, JSAMPIMAGE)
++compress_output(j_compress_ptr cinfo, [[maybe_unused]] JSAMPIMAGE input_buf)
+ {
+   my_coef_ptr coef = (my_coef_ptr)cinfo->coef;
+   JDIMENSION MCU_col_num;       /* index of current MCU within row */
+diff --git a/thirdparty/libjpeg-turbo/src/jdapistd.c b/thirdparty/libjpeg-turbo/src/jdapistd.c
+index b3f699a13..0ef0e2a5c 100644
+--- a/thirdparty/libjpeg-turbo/src/jdapistd.c
++++ b/thirdparty/libjpeg-turbo/src/jdapistd.c
+@@ -370,16 +370,16 @@ _jpeg_read_scanlines(j_decompress_ptr cinfo, _JSAMPARRAY scanlines,
+ 
+ /* Dummy color convert function used by _jpeg_skip_scanlines() */
+ LOCAL(void)
+-noop_convert(j_decompress_ptr, _JSAMPIMAGE,
+-             JDIMENSION, _JSAMPARRAY, int)
++noop_convert([[maybe_unused]] j_decompress_ptr cinfo, [[maybe_unused]] _JSAMPIMAGE input_buf,
++             [[maybe_unused]] JDIMENSION input_row, [[maybe_unused]] _JSAMPARRAY output_buf, [[maybe_unused]] int num_rows)
+ {
+ }
+ 
+ 
+ /* Dummy quantize function used by _jpeg_skip_scanlines() */
+ LOCAL(void)
+-noop_quantize(j_decompress_ptr, _JSAMPARRAY,
+-              _JSAMPARRAY, int)
++noop_quantize([[maybe_unused]] j_decompress_ptr cinfo, [[maybe_unused]] _JSAMPARRAY input_buf,
++              [[maybe_unused]] _JSAMPARRAY output_buf, [[maybe_unused]] int num_rows)
+ {
+ }
+ 
+diff --git a/thirdparty/libjpeg-turbo/src/jdatadst-tj.c b/thirdparty/libjpeg-turbo/src/jdatadst-tj.c
+index 40372cc67..9ee78d8ca 100644
+--- a/thirdparty/libjpeg-turbo/src/jdatadst-tj.c
++++ b/thirdparty/libjpeg-turbo/src/jdatadst-tj.c
+@@ -53,7 +53,7 @@ typedef my_mem_destination_mgr *my_mem_dest_ptr;
+  */
+ 
+ METHODDEF(void)
+-init_mem_destination(j_compress_ptr)
++init_mem_destination([[maybe_unused]] j_compress_ptr cinfo)
+ {
+   /* no work necessary here */
+ }
+diff --git a/thirdparty/libjpeg-turbo/src/jdatadst.c b/thirdparty/libjpeg-turbo/src/jdatadst.c
+index 775165142..8ec25bec3 100644
+--- a/thirdparty/libjpeg-turbo/src/jdatadst.c
++++ b/thirdparty/libjpeg-turbo/src/jdatadst.c
+@@ -73,7 +73,7 @@ init_destination(j_compress_ptr cinfo)
+ }
+ 
+ METHODDEF(void)
+-init_mem_destination(j_compress_ptr)
++init_mem_destination([[maybe_unused]] j_compress_ptr cinfo)
+ {
+   /* no work necessary here */
+ }
+diff --git a/thirdparty/libjpeg-turbo/src/jdatasrc-tj.c b/thirdparty/libjpeg-turbo/src/jdatasrc-tj.c
+index de7af29f7..30f6d819d 100644
+--- a/thirdparty/libjpeg-turbo/src/jdatasrc-tj.c
++++ b/thirdparty/libjpeg-turbo/src/jdatasrc-tj.c
+@@ -33,7 +33,7 @@ void jpeg_mem_src_tj(j_decompress_ptr cinfo, const unsigned char *inbuffer,
+  */
+ 
+ METHODDEF(void)
+-init_mem_source(j_decompress_ptr)
++init_mem_source([[maybe_unused]] j_decompress_ptr cinfo)
+ {
+   /* no work necessary here */
+ }
+@@ -148,7 +148,7 @@ skip_input_data(j_decompress_ptr cinfo, long num_bytes)
+  */
+ 
+ METHODDEF(void)
+-term_source(j_decompress_ptr)
++term_source([[maybe_unused]] j_decompress_ptr cinfo)
+ {
+   /* no work necessary here */
+ }
+diff --git a/thirdparty/libjpeg-turbo/src/jdatasrc.c b/thirdparty/libjpeg-turbo/src/jdatasrc.c
+index 448cec927..0d8592ceb 100644
+--- a/thirdparty/libjpeg-turbo/src/jdatasrc.c
++++ b/thirdparty/libjpeg-turbo/src/jdatasrc.c
+@@ -57,7 +57,7 @@ init_source(j_decompress_ptr cinfo)
+ }
+ 
+ METHODDEF(void)
+-init_mem_source(j_decompress_ptr)
++init_mem_source([[maybe_unused]] j_decompress_ptr cinfo)
+ {
+   /* no work necessary here */
+ }
+@@ -197,7 +197,7 @@ skip_input_data(j_decompress_ptr cinfo, long num_bytes)
+  */
+ 
+ METHODDEF(void)
+-term_source(j_decompress_ptr)
++term_source([[maybe_unused]] j_decompress_ptr cinfo)
+ {
+   /* no work necessary here */
+ }
+diff --git a/thirdparty/libjpeg-turbo/src/jdcoefct.c b/thirdparty/libjpeg-turbo/src/jdcoefct.c
+index 816aa9644..97b466e6b 100644
+--- a/thirdparty/libjpeg-turbo/src/jdcoefct.c
++++ b/thirdparty/libjpeg-turbo/src/jdcoefct.c
+@@ -174,7 +174,7 @@ decompress_onepass(j_decompress_ptr cinfo, _JSAMPIMAGE output_buf)
+  */
+ 
+ METHODDEF(int)
+-dummy_consume_data(j_decompress_ptr)
++dummy_consume_data([[maybe_unused]] j_decompress_ptr cinfo)
+ {
+   return JPEG_SUSPENDED;        /* Always indicate nothing was done */
+ }
+diff --git a/thirdparty/libjpeg-turbo/src/jdcolor.c b/thirdparty/libjpeg-turbo/src/jdcolor.c
+index 90b3c30f4..1d7dfb6d5 100644
+--- a/thirdparty/libjpeg-turbo/src/jdcolor.c
++++ b/thirdparty/libjpeg-turbo/src/jdcolor.c
+@@ -743,7 +743,7 @@ gray_rgb565D_convert(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
+  */
+ 
+ METHODDEF(void)
+-start_pass_dcolor(j_decompress_ptr)
++start_pass_dcolor([[maybe_unused]] j_decompress_ptr cinfo)
+ {
+   /* no work needed */
+ }
+diff --git a/thirdparty/libjpeg-turbo/src/jdmerge.c b/thirdparty/libjpeg-turbo/src/jdmerge.c
+index efd43666c..6263bcb74 100644
+--- a/thirdparty/libjpeg-turbo/src/jdmerge.c
++++ b/thirdparty/libjpeg-turbo/src/jdmerge.c
+@@ -221,7 +221,7 @@ start_pass_merged_upsample(j_decompress_ptr cinfo)
+ METHODDEF(void)
+ merged_2v_upsample(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
+                    JDIMENSION *in_row_group_ctr,
+-                   JDIMENSION, _JSAMPARRAY output_buf,
++                   [[maybe_unused]] JDIMENSION in_row_groups_avail, _JSAMPARRAY output_buf,
+                    JDIMENSION *out_row_ctr, JDIMENSION out_rows_avail)
+ /* 2:1 vertical sampling case: may need a spare row. */
+ {
+@@ -272,8 +272,8 @@ merged_2v_upsample(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
+ METHODDEF(void)
+ merged_1v_upsample(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
+                    JDIMENSION *in_row_group_ctr,
+-                   JDIMENSION, _JSAMPARRAY output_buf,
+-                   JDIMENSION *out_row_ctr, JDIMENSION)
++                   [[maybe_unused]] JDIMENSION in_row_groups_avail, _JSAMPARRAY output_buf,
++                   JDIMENSION *out_row_ctr, [[maybe_unused]] JDIMENSION out_rows_avail)
+ /* 1:1 vertical sampling case: much easier, never need a spare row. */
+ {
+   my_merged_upsample_ptr upsample = (my_merged_upsample_ptr)cinfo->upsample;
+diff --git a/thirdparty/libjpeg-turbo/src/jdpostct.c b/thirdparty/libjpeg-turbo/src/jdpostct.c
+index f84704c4b..20c1e9eda 100644
+--- a/thirdparty/libjpeg-turbo/src/jdpostct.c
++++ b/thirdparty/libjpeg-turbo/src/jdpostct.c
+@@ -175,8 +175,8 @@ post_process_1pass(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
+ METHODDEF(void)
+ post_process_prepass(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
+                      JDIMENSION *in_row_group_ctr,
+-                     JDIMENSION in_row_groups_avail, _JSAMPARRAY,
+-                     JDIMENSION *out_row_ctr, JDIMENSION)
++                     JDIMENSION in_row_groups_avail, [[maybe_unused]] _JSAMPARRAY output_buf,
++                     JDIMENSION *out_row_ctr, [[maybe_unused]] JDIMENSION out_rows_avail)
+ {
+   my_post_ptr post = (my_post_ptr)cinfo->post;
+   JDIMENSION old_next_row, num_rows;
+@@ -216,9 +216,9 @@ post_process_prepass(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
+  */
+ 
+ METHODDEF(void)
+-post_process_2pass(j_decompress_ptr cinfo, _JSAMPIMAGE,
+-                   JDIMENSION *,
+-                   JDIMENSION, _JSAMPARRAY output_buf,
++post_process_2pass(j_decompress_ptr cinfo, [[maybe_unused]] _JSAMPIMAGE input_buf,
++                   [[maybe_unused]] JDIMENSION *in_row_group_ctr,
++                   [[maybe_unused]] JDIMENSION in_row_groups_avail, _JSAMPARRAY output_buf,
+                    JDIMENSION *out_row_ctr, JDIMENSION out_rows_avail)
+ {
+   my_post_ptr post = (my_post_ptr)cinfo->post;
+diff --git a/thirdparty/libjpeg-turbo/src/jdsample.c b/thirdparty/libjpeg-turbo/src/jdsample.c
+index 9ebe589d8..c68d12f8a 100644
+--- a/thirdparty/libjpeg-turbo/src/jdsample.c
++++ b/thirdparty/libjpeg-turbo/src/jdsample.c
+@@ -60,7 +60,7 @@ start_pass_upsample(j_decompress_ptr cinfo)
+ 
+ METHODDEF(void)
+ sep_upsample(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
+-             JDIMENSION *in_row_group_ctr, JDIMENSION,
++             JDIMENSION *in_row_group_ctr, [[maybe_unused]] JDIMENSION in_row_groups_avail,
+              _JSAMPARRAY output_buf, JDIMENSION *out_row_ctr,
+              JDIMENSION out_rows_avail)
+ {
+@@ -126,7 +126,7 @@ sep_upsample(j_decompress_ptr cinfo, _JSAMPIMAGE input_buf,
+  */
+ 
+ METHODDEF(void)
+-fullsize_upsample(j_decompress_ptr, jpeg_component_info *,
++fullsize_upsample([[maybe_unused]] j_decompress_ptr cinfo, [[maybe_unused]] jpeg_component_info *compptr,
+                   _JSAMPARRAY input_data, _JSAMPARRAY *output_data_ptr)
+ {
+   *output_data_ptr = input_data;
+@@ -139,8 +139,8 @@ fullsize_upsample(j_decompress_ptr, jpeg_component_info *,
+  */
+ 
+ METHODDEF(void)
+-noop_upsample(j_decompress_ptr, jpeg_component_info *,
+-              _JSAMPARRAY, _JSAMPARRAY *output_data_ptr)
++noop_upsample([[maybe_unused]] j_decompress_ptr cinfo, [[maybe_unused]] jpeg_component_info *compptr,
++              [[maybe_unused]] _JSAMPARRAY input_data, _JSAMPARRAY *output_data_ptr)
+ {
+   *output_data_ptr = NULL;      /* safety check */
+ }
+@@ -202,7 +202,7 @@ int_upsample(j_decompress_ptr cinfo, jpeg_component_info *compptr,
+  */
+ 
+ METHODDEF(void)
+-h2v1_upsample(j_decompress_ptr cinfo, jpeg_component_info *,
++h2v1_upsample(j_decompress_ptr cinfo, [[maybe_unused]] jpeg_component_info *compptr,
+               _JSAMPARRAY input_data, _JSAMPARRAY *output_data_ptr)
+ {
+   _JSAMPARRAY output_data = *output_data_ptr;
+@@ -230,7 +230,7 @@ h2v1_upsample(j_decompress_ptr cinfo, jpeg_component_info *,
+  */
+ 
+ METHODDEF(void)
+-h2v2_upsample(j_decompress_ptr cinfo, jpeg_component_info *,
++h2v2_upsample(j_decompress_ptr cinfo, [[maybe_unused]] jpeg_component_info *compptr,
+               _JSAMPARRAY input_data, _JSAMPARRAY *output_data_ptr)
+ {
+   _JSAMPARRAY output_data = *output_data_ptr;
+diff --git a/thirdparty/libjpeg-turbo/src/jmemnobs.c b/thirdparty/libjpeg-turbo/src/jmemnobs.c
+index 2d3cfea12..454e2b326 100644
+--- a/thirdparty/libjpeg-turbo/src/jmemnobs.c
++++ b/thirdparty/libjpeg-turbo/src/jmemnobs.c
+@@ -29,13 +29,13 @@
+  */
+ 
+ GLOBAL(void *)
+-jpeg_get_small(j_common_ptr, size_t sizeofobject)
++jpeg_get_small([[maybe_unused]] j_common_ptr cinfo, size_t sizeofobject)
+ {
+   return (void *)MALLOC(sizeofobject);
+ }
+ 
+ GLOBAL(void)
+-jpeg_free_small(j_common_ptr, void *object, size_t)
++jpeg_free_small([[maybe_unused]] j_common_ptr cinfo, void *object, [[maybe_unused]] size_t sizeofobject)
+ {
+   free(object);
+ }
+@@ -46,13 +46,13 @@ jpeg_free_small(j_common_ptr, void *object, size_t)
+  */
+ 
+ GLOBAL(void *)
+-jpeg_get_large(j_common_ptr, size_t sizeofobject)
++jpeg_get_large([[maybe_unused]] j_common_ptr cinfo, size_t sizeofobject)
+ {
+   return (void *)MALLOC(sizeofobject);
+ }
+ 
+ GLOBAL(void)
+-jpeg_free_large(j_common_ptr, void *object, size_t)
++jpeg_free_large([[maybe_unused]] j_common_ptr cinfo, void *object, [[maybe_unused]] size_t sizeofobject)
+ {
+   free(object);
+ }
+@@ -63,7 +63,7 @@ jpeg_free_large(j_common_ptr, void *object, size_t)
+  */
+ 
+ GLOBAL(size_t)
+-jpeg_mem_available(j_common_ptr cinfo, size_t,
++jpeg_mem_available(j_common_ptr cinfo, [[maybe_unused]] size_t min_bytes_needed,
+                    size_t max_bytes_needed, size_t already_allocated)
+ {
+   if (cinfo->mem->max_memory_to_use) {
+@@ -85,8 +85,8 @@ jpeg_mem_available(j_common_ptr cinfo, size_t,
+  */
+ 
+ GLOBAL(void)
+-jpeg_open_backing_store(j_common_ptr cinfo, backing_store_ptr,
+-                        long)
++jpeg_open_backing_store(j_common_ptr cinfo, [[maybe_unused]] backing_store_ptr info,
++                        [[maybe_unused]] long total_bytes_needed)
+ {
+   ERREXIT(cinfo, JERR_NO_BACKING_STORE);
+ }
+@@ -98,13 +98,13 @@ jpeg_open_backing_store(j_common_ptr cinfo, backing_store_ptr,
+  */
+ 
+ GLOBAL(long)
+-jpeg_mem_init(j_common_ptr)
++jpeg_mem_init([[maybe_unused]] j_common_ptr cinfo)
+ {
+   return 0;                     /* just set max_memory_to_use to 0 */
+ }
+ 
+ GLOBAL(void)
+-jpeg_mem_term(j_common_ptr)
++jpeg_mem_term([[maybe_unused]] j_common_ptr cinfo)
+ {
+   /* no work */
+ }
+diff --git a/thirdparty/libjpeg-turbo/src/jquant1.c b/thirdparty/libjpeg-turbo/src/jquant1.c
+index 5b0769553..b5fadfa8c 100644
+--- a/thirdparty/libjpeg-turbo/src/jquant1.c
++++ b/thirdparty/libjpeg-turbo/src/jquant1.c
+@@ -247,7 +247,7 @@ select_ncolors(j_decompress_ptr cinfo, int Ncolors[])
+ 
+ 
+ LOCAL(int)
+-output_value(j_decompress_ptr, int, int j, int maxj)
++output_value([[maybe_unused]] j_decompress_ptr cinfo, [[maybe_unused]] int ci, int j, int maxj)
+ /* Return j'th output value, where j will range from 0 to maxj */
+ /* The output values must fall in 0.._MAXJSAMPLE in increasing order */
+ {
+@@ -261,7 +261,7 @@ output_value(j_decompress_ptr, int, int j, int maxj)
+ 
+ 
+ LOCAL(int)
+-largest_input_value(j_decompress_ptr, int, int j, int maxj)
++largest_input_value([[maybe_unused]] j_decompress_ptr cinfo, [[maybe_unused]] int ci, int j, int maxj)
+ /* Return largest input value that should map to j'th output value */
+ /* Must have largest(j=0) >= 0, and largest(j=maxj) >= _MAXJSAMPLE */
+ {
+@@ -739,7 +739,7 @@ alloc_fs_workspace(j_decompress_ptr cinfo)
+  */
+ 
+ METHODDEF(void)
+-start_pass_1_quant(j_decompress_ptr cinfo, boolean)
++start_pass_1_quant(j_decompress_ptr cinfo, [[maybe_unused]] boolean is_pre_scan)
+ {
+   my_cquantize_ptr cquantize = (my_cquantize_ptr)cinfo->cquantize;
+   size_t arraysize;
+@@ -796,7 +796,7 @@ start_pass_1_quant(j_decompress_ptr cinfo, boolean)
+  */
+ 
+ METHODDEF(void)
+-finish_pass_1_quant(j_decompress_ptr)
++finish_pass_1_quant([[maybe_unused]] j_decompress_ptr cinfo)
+ {
+   /* no work in 1-pass case */
+ }
+diff --git a/thirdparty/libjpeg-turbo/src/jquant2.c b/thirdparty/libjpeg-turbo/src/jquant2.c
+index 7a39400dc..b26bbe602 100644
+--- a/thirdparty/libjpeg-turbo/src/jquant2.c
++++ b/thirdparty/libjpeg-turbo/src/jquant2.c
+@@ -202,7 +202,7 @@ typedef my_cquantizer *my_cquantize_ptr;
+ 
+ METHODDEF(void)
+ prescan_quantize(j_decompress_ptr cinfo, _JSAMPARRAY input_buf,
+-                 _JSAMPARRAY, int num_rows)
++                 [[maybe_unused]] _JSAMPARRAY output_buf, int num_rows)
+ {
+   my_cquantize_ptr cquantize = (my_cquantize_ptr)cinfo->cquantize;
+   register _JSAMPROW ptr;
+@@ -1131,7 +1131,7 @@ finish_pass1(j_decompress_ptr cinfo)
+ 
+ 
+ METHODDEF(void)
+-finish_pass2(j_decompress_ptr)
++finish_pass2([[maybe_unused]] j_decompress_ptr cinfo)
+ {
+   /* no work */
+ }
+diff --git a/thirdparty/libjpeg-turbo/src/turbojpeg.c b/thirdparty/libjpeg-turbo/src/turbojpeg.c
+index 1d7621e7a..77cd703c4 100644
+--- a/thirdparty/libjpeg-turbo/src/turbojpeg.c
++++ b/thirdparty/libjpeg-turbo/src/turbojpeg.c
+@@ -2461,7 +2461,7 @@ DLLEXPORT int tjDecompressToYUV(tjhandle handle, unsigned char *jpegBuf,
+ }
+ 
+ 
+-static void setDecodeDefaults(tjinstance *this, int)
++static void setDecodeDefaults(tjinstance *this, [[maybe_unused]] int pixelFormat)
+ {
+   int i;
+ 
+@@ -2502,12 +2502,12 @@ static void setDecodeDefaults(tjinstance *this, int)
+ }
+ 
+ 
+-static int my_read_markers(j_decompress_ptr)
++static int my_read_markers([[maybe_unused]] j_decompress_ptr dinfo)
+ {
+   return JPEG_REACHED_SOS;
+ }
+ 
+-static void my_reset_marker_reader(j_decompress_ptr)
++static void my_reset_marker_reader([[maybe_unused]] j_decompress_ptr dinfo)
+ {
+ }
+ 

@@ -2,7 +2,7 @@
 """Explicit maintainer inventory refresh. Does not acquire sources or change pins.
 
     inventory.py                     refresh every row from the working tree (a build host's checkout)
-    inventory.py --engine-rev REV    refresh only the engine-* rows from egp-engine's Git objects at REV, byte-exact
+    inventory.py --engine-rev REV    refresh only the engine-* rows from the committed egp-engine subtree at REV, byte-exact
                                      on any checkout (this PC converts line endings in the working tree); the other
                                      rows and sections are kept as reviewed
     --refresh-recipes                with --engine-rev, also refresh vendor recipes and FastSIMD metadata without
@@ -75,7 +75,7 @@ def engine_inventory_receipt(source, relative):
 
 def git_tree_files(engine, rev, prefix):
     """{path: (kind, bytes)} for every blob under prefix at rev; a symlink's bytes are its target, as os.readlink."""
-    listing = subprocess.run(['git', '--no-lazy-fetch', '--no-optional-locks', '-C', str(engine), 'ls-tree', '-r', '-z', '--full-tree', rev, prefix],
+    listing = subprocess.run(['git', '--no-lazy-fetch', '--no-optional-locks', '-C', str(engine), 'ls-tree', '-r', '-z', rev, '--', prefix],
                              capture_output=True, check=True).stdout
     rows = []
     for record in listing.split(b'\0'):
@@ -146,10 +146,10 @@ def walk_receipt(files):
 
 
 def engine_rows_at(root, rev, reviewed_libraries):
-    """The engine-* rows from egp-engine's Git objects at rev, as main() builds them from the working tree. The
+    """The engine-* rows from the committed egp-engine subtree at rev, as main() builds them from the working tree. The
     one generated file (icudata.gen.h) is not in Git. Retain its reviewed hash only for unchanged source bytes."""
     engine = root / 'egp-engine'
-    readme = subprocess.run(['git', '-C', str(engine), 'show', rev + ':thirdparty/README.md'],
+    readme = subprocess.run(['git', '-C', str(engine), 'show', rev + ':./thirdparty/README.md'],
                             capture_output=True, check=True).stdout.decode()
     sections = {}
     for section in readme.split('\n## ')[1:]:

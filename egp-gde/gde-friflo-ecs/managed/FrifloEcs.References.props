@@ -1,0 +1,42 @@
+<Project>
+  <PropertyGroup>
+    <GdeFrifloEcsReferencesImported>true</GdeFrifloEcsReferencesImported>
+    <FrifloEcsIncludeAdapter Condition="'$(FrifloEcsIncludeAdapter)' == ''">true</FrifloEcsIncludeAdapter>
+    <_FrifloEcsManagedDir>$(MSBuildThisFileDirectory)managed/</_FrifloEcsManagedDir>
+    <!-- The addon zip holds the release builds in managed/ and, of the two libraries that differ, the debug
+         builds in managed/debug/. Debug and ExportDebug take those. A build prefix has one build, in managed/. -->
+    <_FrifloEcsBuiltDir>$(_FrifloEcsManagedDir)</_FrifloEcsBuiltDir>
+    <_FrifloEcsBuiltDir Condition="'$(Configuration)' != 'Release' and '$(Configuration)' != 'ExportRelease' and Exists('$(_FrifloEcsManagedDir)debug/Friflo.Engine.ECS.dll')">$(_FrifloEcsManagedDir)debug/</_FrifloEcsBuiltDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Friflo.Engine.ECS" HintPath="$(_FrifloEcsBuiltDir)Friflo.Engine.ECS.dll" Private="true" />
+    <Reference Include="Friflo.Json.Burst" HintPath="$(_FrifloEcsManagedDir)Friflo.Json.Burst.dll" Private="true" />
+    <Reference Include="Friflo.Json.Fliox" HintPath="$(_FrifloEcsManagedDir)Friflo.Json.Fliox.dll" Private="true" />
+    <Reference Include="Friflo.Json.Fliox.Annotation" HintPath="$(_FrifloEcsManagedDir)Friflo.Json.Fliox.Annotation.dll" Private="true" />
+    <Reference Include="GodotFrifloEcs" HintPath="$(_FrifloEcsBuiltDir)GodotFrifloEcs.dll" Private="true"
+               Condition="'$(FrifloEcsIncludeAdapter)' == 'true'" />
+    <_FrifloEcsRequired Include="$(_FrifloEcsBuiltDir)Friflo.Engine.ECS.dll;$(_FrifloEcsManagedDir)Friflo.Json.Burst.dll;$(_FrifloEcsManagedDir)Friflo.Json.Fliox.dll;$(_FrifloEcsManagedDir)Friflo.Json.Fliox.Annotation.dll" />
+    <_FrifloEcsRequired Include="$(_FrifloEcsBuiltDir)GodotFrifloEcs.dll"
+                       Condition="'$(FrifloEcsIncludeAdapter)' == 'true'" />
+  </ItemGroup>
+  <!-- Projects reference the Friflo-LiteNet bridge themselves, by its file in managed/. In Debug and ExportDebug
+       give them the debug build. This works on the resolved files, so the form of the reference does not matter. -->
+  <Target Name="UseDebugFrifloLiteNet" AfterTargets="ResolveAssemblyReferences"
+          Condition="'$(Configuration)' != 'Release' and '$(Configuration)' != 'ExportRelease'">
+    <PropertyGroup>
+      <_FrifloLnDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'gde_friflo_ln_compat', 'managed'))</_FrifloLnDir>
+    </PropertyGroup>
+    <ItemGroup Condition="Exists('$(_FrifloLnDir)debug/FrifloLiteNet.dll')">
+      <_FrifloLnCompile Include="@(ReferencePath)" Condition="'%(ReferencePath.FullPath)' == '$(_FrifloLnDir)FrifloLiteNet.dll'" />
+      <_FrifloLnCopy Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.FullPath)' == '$(_FrifloLnDir)FrifloLiteNet.dll'" />
+      <ReferencePath Remove="@(_FrifloLnCompile)" />
+      <ReferencePath Include="@(_FrifloLnCompile->'$(_FrifloLnDir)debug/FrifloLiteNet.dll')" />
+      <ReferenceCopyLocalPaths Remove="@(_FrifloLnCopy)" />
+      <ReferenceCopyLocalPaths Include="@(_FrifloLnCopy->'$(_FrifloLnDir)debug/FrifloLiteNet.dll')" />
+    </ItemGroup>
+  </Target>
+  <Target Name="CheckInstalledFrifloEcs" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('%(_FrifloEcsRequired.Identity)')"
+           Text="Missing installed Friflo ECS dependency %(_FrifloEcsRequired.Identity). Install the gde-friflo-ecs addon before building." />
+  </Target>
+</Project>

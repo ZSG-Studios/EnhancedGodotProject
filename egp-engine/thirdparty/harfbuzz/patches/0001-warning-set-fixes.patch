@@ -1,0 +1,140 @@
+diff --git a/thirdparty/harfbuzz/src/graph/graph.hh b/thirdparty/harfbuzz/src/graph/graph.hh
+index 2a6c221..12cf960 100644
+--- a/thirdparty/harfbuzz/src/graph/graph.hh
++++ b/thirdparty/harfbuzz/src/graph/graph.hh
+@@ -1843,7 +1843,7 @@ public:
+ 
+   void print_orphaned_nodes ()
+   {
+-    if (!DEBUG_ENABLED(SUBSET_REPACK)) return;
++    if (!HB_DEBUG_ENABLED(SUBSET_REPACK)) return;
+ 
+     DEBUG_MSG (SUBSET_REPACK, nullptr, "Graph is not fully connected.");
+ 
+diff --git a/thirdparty/harfbuzz/src/graph/serialize.hh b/thirdparty/harfbuzz/src/graph/serialize.hh
+index a4c64c9..0505d1a 100644
+--- a/thirdparty/harfbuzz/src/graph/serialize.hh
++++ b/thirdparty/harfbuzz/src/graph/serialize.hh
+@@ -135,7 +135,7 @@ inline
+ void print_overflows (graph_t& graph,
+                       const hb_vector_t<overflow_record_t>& overflows)
+ {
+-  if (!DEBUG_ENABLED(SUBSET_REPACK)) return;
++  if (!HB_DEBUG_ENABLED(SUBSET_REPACK)) return;
+ 
+   auto r = graph.update_parents ();
+   if (r.is_err()) {
+diff --git a/thirdparty/harfbuzz/src/hb-algs.hh b/thirdparty/harfbuzz/src/hb-algs.hh
+index 965430f..202bdd0 100644
+--- a/thirdparty/harfbuzz/src/hb-algs.hh
++++ b/thirdparty/harfbuzz/src/hb-algs.hh
+@@ -191,7 +191,7 @@ struct HBInt<BE, Type, 3>
+ 				BE ? uint8_t ((V      ) & 0xFF) : uint8_t ((V      ) & 0xFF)} {}
+ 
+   constexpr operator Type () const { return (BE ? (v[0] << 16) : (v[0]      ))
+-					  + (BE ? (v[1] <<  8) : (v[1] <<  8))
++					  + (v[1] <<  8)
+ 					  + (BE ? (v[2]      ) : (v[2] << 16)); }
+   private: uint8_t v[3];
+ };
+diff --git a/thirdparty/harfbuzz/src/hb-debug.hh b/thirdparty/harfbuzz/src/hb-debug.hh
+index 33307a5..fba6774 100644
+--- a/thirdparty/harfbuzz/src/hb-debug.hh
++++ b/thirdparty/harfbuzz/src/hb-debug.hh
+@@ -49,7 +49,7 @@ _hb_debug (unsigned int level,
+ }
+ 
+ #define DEBUG_LEVEL_ENABLED(WHAT, LEVEL) (_hb_debug ((LEVEL), HB_DEBUG_##WHAT))
+-#define DEBUG_ENABLED(WHAT) (DEBUG_LEVEL_ENABLED (WHAT, 0))
++#define HB_DEBUG_ENABLED(WHAT) (DEBUG_LEVEL_ENABLED (WHAT, 0)) /* EGP: not DEBUG_ENABLED, which the engine defines */
+ 
+ static inline void
+ _hb_print_func (const char *func)
+diff --git a/thirdparty/harfbuzz/src/hb-iter.hh b/thirdparty/harfbuzz/src/hb-iter.hh
+index a4b2be1..a78d577 100644
+--- a/thirdparty/harfbuzz/src/hb-iter.hh
++++ b/thirdparty/harfbuzz/src/hb-iter.hh
+@@ -272,7 +272,7 @@ struct hb_is_iterator_of
+ template <typename T>
+ struct hb_is_iterable
+ {
+-  private:
++  /* public: only named inside decltype (-Wctor-dtor-privacy) */
+ 
+   template <typename U>
+   static auto impl (hb_priority<1>) -> decltype (hb_declval (U).iter (), std::true_type ());
+@@ -280,7 +280,6 @@ struct hb_is_iterable
+   template <typename>
+   static std::false_type impl (hb_priority<0>);
+ 
+-  public:
+   static constexpr bool value = decltype (impl<T> (hb_prioritize))::value;
+ };
+ #define hb_is_iterable(Iterable) hb_is_iterable<Iterable>::value
+@@ -290,7 +289,7 @@ struct hb_is_iterable
+ template<typename Iter, typename Item>
+ struct hb_is_source_of
+ {
+-  private:
++  /* public: only named inside decltype (-Wctor-dtor-privacy) */
+   template <typename Iter2 = Iter,
+ 	    hb_enable_if (hb_is_convertible (typename Iter2::item_t, hb_add_lvalue_reference<const Item>))>
+   static std::true_type impl (hb_priority<2>);
+@@ -298,7 +297,6 @@ struct hb_is_source_of
+   static auto impl (hb_priority<1>) -> decltype (hb_declval (Iter2) >> hb_declval (Item &), std::true_type ());
+   static std::false_type impl (hb_priority<0>);
+ 
+-  public:
+   static constexpr bool value = decltype (impl (hb_prioritize))::value;
+ };
+ #define hb_is_source_of(Iter, Item) hb_is_source_of<Iter, Item>::value
+@@ -306,7 +304,7 @@ struct hb_is_source_of
+ template<typename Iter, typename Item>
+ struct hb_is_sink_of
+ {
+-  private:
++  /* public: only named inside decltype (-Wctor-dtor-privacy) */
+   template <typename Iter2 = Iter,
+ 	    hb_enable_if (hb_is_convertible (typename Iter2::item_t, hb_add_lvalue_reference<Item>))>
+   static std::true_type impl (hb_priority<2>);
+@@ -314,7 +312,6 @@ struct hb_is_sink_of
+   static auto impl (hb_priority<1>) -> decltype (hb_declval (Iter2) << hb_declval (Item), std::true_type ());
+   static std::false_type impl (hb_priority<0>);
+ 
+-  public:
+   static constexpr bool value = decltype (impl (hb_prioritize))::value;
+ };
+ #define hb_is_sink_of(Iter, Item) hb_is_sink_of<Iter, Item>::value
+diff --git a/thirdparty/harfbuzz/src/hb-ot-shape-normalize.cc b/thirdparty/harfbuzz/src/hb-ot-shape-normalize.cc
+index 4db626c..1eaef8d 100644
+--- a/thirdparty/harfbuzz/src/hb-ot-shape-normalize.cc
++++ b/thirdparty/harfbuzz/src/hb-ot-shape-normalize.cc
+@@ -288,12 +288,9 @@ _hb_ot_shape_normalize (const hb_ot_shape_plan_t *plan,
+   hb_ot_shape_normalization_mode_t mode = plan->shaper->normalization_preference;
+   if (mode == HB_OT_SHAPE_NORMALIZATION_MODE_AUTO)
+   {
+-    if (plan->has_gpos_mark)
+-      // https://github.com/harfbuzz/harfbuzz/issues/653#issuecomment-423905920
+-      //mode = HB_OT_SHAPE_NORMALIZATION_MODE_DECOMPOSED;
+-      mode = HB_OT_SHAPE_NORMALIZATION_MODE_COMPOSED_DIACRITICS;
+-    else
+-      mode = HB_OT_SHAPE_NORMALIZATION_MODE_COMPOSED_DIACRITICS;
++    // With or without GPOS marks (https://github.com/harfbuzz/harfbuzz/issues/653#issuecomment-423905920
++    // once chose HB_OT_SHAPE_NORMALIZATION_MODE_DECOMPOSED for plan->has_gpos_mark):
++    mode = HB_OT_SHAPE_NORMALIZATION_MODE_COMPOSED_DIACRITICS;
+   }
+ 
+   hb_ot_shape_normalize_context_t c = {
+diff --git a/thirdparty/harfbuzz/src/hb-uniscribe.cc b/thirdparty/harfbuzz/src/hb-uniscribe.cc
+index 2f6cdf7..8333b93 100644
+--- a/thirdparty/harfbuzz/src/hb-uniscribe.cc
++++ b/thirdparty/harfbuzz/src/hb-uniscribe.cc
+@@ -824,7 +824,7 @@ retry:
+     if (unlikely (FAILED (hr)))
+       FAIL ("ScriptPlaceOpenType() failed: 0x%08lx", (unsigned long) hr);
+ 
+-    if (DEBUG_ENABLED (UNISCRIBE))
++    if (HB_DEBUG_ENABLED (UNISCRIBE))
+       fprintf (stderr, "Item %d RTL %d LayoutRTL %d LogicalOrder %d ScriptTag %c%c%c%c\n",
+ 	       i,
+ 	       items[i].a.fRTL,

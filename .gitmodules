@@ -1,16 +1,28 @@
-[submodule "egp-engine"]
-	path = egp-engine
-	url = https://github.com/ZSG-Studios/EGP-Engine.git
+[submodule "egp-gde/gde-fastnoise2/FastNoise2"]
+	path = egp-gde/gde-fastnoise2/FastNoise2
+	url = https://github.com/Auburn/FastNoise2.git
 	shallow = true
-[submodule "egp-gde"]
-	path = egp-gde
-	url = https://github.com/ZSG-Studios/EGP-GDE.git
+[submodule "egp-gde/gde-friflo-ecs/Friflo.Engine.ECS"]
+	path = egp-gde/gde-friflo-ecs/Friflo.Engine.ECS
+	url = https://github.com/friflo/Friflo.Engine.ECS.git
 	shallow = true
-[submodule "egp-docs"]
-	path = egp-docs
-	url = https://github.com/ZSG-Studios/EGP-Docs.git
+[submodule "egp-gde/gde-glaze/glaze"]
+	path = egp-gde/gde-glaze/glaze
+	url = https://github.com/stephenberry/glaze.git
 	shallow = true
-[submodule "egp-website"]
-	path = egp-website
-	url = https://github.com/ZSG-Studios/EGP-Website.git
+[submodule "egp-gde/gde-litenet/LiteEntitySystem"]
+	path = egp-gde/gde-litenet/LiteEntitySystem
+	url = https://github.com/RevenantX/LiteEntitySystem.git
+	shallow = true
+[submodule "egp-gde/gde-litenet/LiteNetLib"]
+	path = egp-gde/gde-litenet/LiteNetLib
+	url = https://github.com/RevenantX/LiteNetLib.git
+	shallow = true
+[submodule "egp-gde/gde-opus/opus"]
+	path = egp-gde/gde-opus/opus
+	url = https://github.com/xiph/opus.git
+	shallow = true
+[submodule "egp-gde/gde-limboai/limboai"]
+	path = egp-gde/gde-limboai/limboai
+	url = https://github.com/limbonaut/limboai.git
 	shallow = true

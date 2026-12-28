@@ -29,7 +29,7 @@ def main():
     profiles = root/'egp-engine/.github/actions/godot-build/profiles.py'
     source = json.loads(profiles.with_suffix('.json').read_text())
     def committed(relative):
-        return subprocess.check_output(['git', '-C', str(root/'egp-engine'), 'show', 'HEAD:'+relative], text=True)
+        return subprocess.check_output(['git', '-C', str(root), 'show', 'HEAD:egp-engine/'+relative], text=True)
 
     baseline_profiles = json.loads(committed('.github/actions/godot-build/profiles.json'))
     def unchanged_profile_fields(rows):
@@ -90,7 +90,7 @@ def main():
     check('Vulkan prerequisites expose no obsolete archive acquisition API', not hasattr(module, 'acquire_mesa'))
     check('obsolete Windows shader archive manifest retired', not (root/'egp-tools/xmake/dependencies/mesa-nir.json').exists())
     integration_ref = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
-    engine_ref = subprocess.check_output(['git', '-C', str(root/'egp-engine'), 'rev-parse', 'HEAD'], text=True).strip()
+    engine_ref = integration_ref
     plan_root = output/'plan-root'
     plan_root.mkdir()
     argv = [sys.executable, str(helper), '--workspace', str(plan_root), '--engine-source', str(root/'egp-engine'), '--platform', 'windows', '--profile', 'windows-mono-editor', '--workspace-ref', integration_ref, '--engine-ref', engine_ref, '--plan']

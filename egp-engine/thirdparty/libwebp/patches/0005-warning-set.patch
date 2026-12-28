@@ -1,0 +1,26 @@
+diff --git a/thirdparty/libwebp/sharpyuv/sharpyuv.c b/thirdparty/libwebp/sharpyuv/sharpyuv.c
+index 25b842dda..5d62bd5b4 100644
+--- a/thirdparty/libwebp/sharpyuv/sharpyuv.c
++++ b/thirdparty/libwebp/sharpyuv/sharpyuv.c
+@@ -497,7 +497,7 @@ int SharpYuvOptionsInitInternal(const SharpYuvConversionMatrix* yuv_matrix,
+   const int major = (version >> 24);
+   const int minor = (version >> 16) & 0xff;
+   if (options == NULL || yuv_matrix == NULL ||
+-      (major == SHARPYUV_VERSION_MAJOR && major == 0 &&
++      (SHARPYUV_VERSION_MAJOR == 0 && major == SHARPYUV_VERSION_MAJOR &&
+        minor != SHARPYUV_VERSION_MINOR) ||
+       (major != SHARPYUV_VERSION_MAJOR)) {
+     return 0;
+diff --git a/thirdparty/libwebp/src/enc/histogram_enc.c b/thirdparty/libwebp/src/enc/histogram_enc.c
+index b7f265c0c..b16ca0494 100644
+--- a/thirdparty/libwebp/src/enc/histogram_enc.c
++++ b/thirdparty/libwebp/src/enc/histogram_enc.c
+@@ -356,6 +356,8 @@ static WEBP_INLINE void GetPopulationInfo(const VP8LHistogram* const histo,
+       *length = NUM_LITERAL_CODES;
+       break;
+     case DISTANCE:
++    default:
++      assert(index == DISTANCE);
+       *population = histo->distance;
+       *length = NUM_DISTANCE_CODES;
+       break;

@@ -1,0 +1,22 @@
+diff --git a/thirdparty/mbedtls/godot/godot_mbedtls_platform.cpp b/thirdparty/mbedtls/godot/godot_mbedtls_platform.cpp
+index 434c230ca..eb8ffeef3 100644
+--- a/thirdparty/mbedtls/godot/godot_mbedtls_platform.cpp
++++ b/thirdparty/mbedtls/godot/godot_mbedtls_platform.cpp
+@@ -53,7 +53,7 @@ void mbedtls_zeroize_and_free(void *buf, size_t len) {
+ }
+ #endif
+ #if defined(MBEDTLS_PSA_DRIVER_GET_ENTROPY)
+-int mbedtls_platform_get_entropy(uint32_t p_flags, size_t *r_estimate_bits, unsigned char *r_output, size_t p_output_size) {
++int mbedtls_platform_get_entropy(uint32_t, size_t *r_estimate_bits, unsigned char *r_output, size_t p_output_size) {
+ 	ERR_FAIL_NULL_V(OS::get_singleton(), -1);
+ 	Error err = OS::get_singleton()->get_entropy(r_output, p_output_size);
+ 	ERR_FAIL_COND_V(err != OK, -1);
+@@ -110,7 +110,7 @@ int godot_mbedtls_cond_broadcast(mbedtls_platform_condition_variable_t *p_cv) {
+ 	((ConditionVariable *)p_cv->cv)->notify_all();
+ 	return 0;
+ }
+-int godot_mbedtls_cond_wait(mbedtls_platform_condition_variable_t *p_cv, mbedtls_platform_mutex_t *p_mutex) {
++int godot_mbedtls_cond_wait([[maybe_unused]] mbedtls_platform_condition_variable_t *p_cv, [[maybe_unused]] mbedtls_platform_mutex_t *p_mutex) {
+ 	// XXX: This function is not currently implemented but also **not used** by mbedTLS.
+ 	// The library documentation states that this function is expected to be called with the mutex already locked.
+ 	// This feels a bit strange (and not possible without changing Godot core API).

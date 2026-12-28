@@ -7,7 +7,7 @@ After a reviewed change to a vendored input, refresh the record here on the work
     python3 -B egp-tools/xmake/dependencies/refresh_module_hashes.py --check    # report only, exit 1 on a difference
     python3 -B egp-tools/xmake/dependencies/refresh_module_hashes.py --rev HEAD # hash committed blobs, not the tree
 
---rev reads each file as committed in the engine repository (git show REV:path), so uncommitted edits in a
+--rev reads each file as committed in the engine directory (git show REV:./path), so uncommitted edits in a
 shared workstation tree never reach the record. A build checkout holds committed bytes, as the check expects.
 
 The recorded set is every file under thirdparty/: headers, a .c or .cpp #included by another source, data
@@ -93,7 +93,7 @@ def file_sha256(path):
 
 def blob_sha256s(engine, rev, names):
     """SHA256 of each name's blob at rev through one git cat-file --batch process; None for a name that is absent."""
-    request = b''.join(f'{rev}:{name}\n'.encode('utf-8') for name in names)
+    request = b''.join(f'{rev}:./{name}\n'.encode('utf-8') for name in names)
     process = subprocess.run(['git', '-C', str(engine), 'cat-file', '--batch'], input=request, capture_output=True)
     if process.returncode:
         raise SystemExit(f'refresh: FAIL git cat-file --batch: {process.stderr.decode(errors="replace").strip()}')

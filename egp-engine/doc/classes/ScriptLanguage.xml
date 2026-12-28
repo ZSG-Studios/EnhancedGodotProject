@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ScriptLanguage" inherits="Object" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Abstract base class for a scripting language registered with the engine.
+	</brief_description>
+	<description>
+		[ScriptLanguage] is the base class for scripting languages, such as the built-in C# language. Each registered language handles one script type and file extension, and provides the editor and debugger support for its scripts.
+		Registered languages can be obtained with [method Engine.get_script_language]. This class cannot be extended directly; a GDExtension adds a new language by extending [ScriptLanguageExtension] and registering it with [method Engine.register_script_language].
+	</description>
+	<tutorials>
+	</tutorials>
+	<constants>
+		<constant name="SCRIPT_NAME_CASING_AUTO" value="0" enum="ScriptNameCasing">
+			Used by [member ProjectSettings.editor/naming/script_name_casing] to set the default script name casing to the script language's preferred casing.
+		</constant>
+		<constant name="SCRIPT_NAME_CASING_PASCAL_CASE" value="1" enum="ScriptNameCasing">
+			Used by [member ProjectSettings.editor/naming/script_name_casing] to set the default script name casing to [code]PascalCase[/code].
+		</constant>
+		<constant name="SCRIPT_NAME_CASING_SNAKE_CASE" value="2" enum="ScriptNameCasing">
+			Used by [member ProjectSettings.editor/naming/script_name_casing] to set the default script name casing to [code]snake_case[/code].
+		</constant>
+		<constant name="SCRIPT_NAME_CASING_KEBAB_CASE" value="3" enum="ScriptNameCasing">
+			Used by [member ProjectSettings.editor/naming/script_name_casing] to set the default script name casing to [code]kebab-case[/code].
+		</constant>
+		<constant name="SCRIPT_NAME_CASING_CAMEL_CASE" value="4" enum="ScriptNameCasing">
+			Used by [member ProjectSettings.editor/naming/script_name_casing] to set the default script name casing to [code]camelCase[/code].
+		</constant>
+	</constants>
+	<enums>
+		<enum name="ScriptNameCasing">
+			Specifies the casing used for script file names, see [method ScriptLanguageExtension._preferred_file_name_casing].
+		</enum>
+	</enums>
+</class>

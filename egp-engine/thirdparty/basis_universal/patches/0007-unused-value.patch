@@ -1,0 +1,22 @@
+diff --git a/thirdparty/basis_universal/transcoder/basisu_containers.h b/thirdparty/basis_universal/transcoder/basisu_containers.h
+index bf03f3efa778d4d487263a62b8a2bdf67d45b6e2..816762f94b34d4f22eed4f4f62ca809c9d2b8299 100644
+--- a/thirdparty/basis_universal/transcoder/basisu_containers.h
++++ b/thirdparty/basis_universal/transcoder/basisu_containers.h
+@@ -160,7 +160,7 @@ namespace basisu
+ 		static inline void construct(T** p, T* init) { *p = init; }
+ 		static inline void construct_array(T** p, size_t n) { memset(p, 0, sizeof(T*) * n); }
+ 		static inline void destruct(T** p) { (void)p; }
+-		static inline void destruct_array(T** p, size_t n) { (void)p, (void)n; }
++		static inline void destruct_array(T** p, size_t n) { (void)p; (void)n; }
+ 	};
+ 
+ #define BASISU_DEFINE_BUILT_IN_TYPE(X) \
+@@ -170,7 +170,7 @@ namespace basisu
+ 	static inline void construct(X* p, const X& init) { memcpy(p, &init, sizeof(X)); } \
+ 	static inline void construct_array(X* p, size_t n) { memset(p, 0, sizeof(X) * n); } \
+ 	static inline void destruct(X* p) { (void)p; } \
+-	static inline void destruct_array(X* p, size_t n) { (void)p, (void)n; } };
++	static inline void destruct_array(X* p, size_t n) { (void)p; (void)n; } };
+ 
+ 	BASISU_DEFINE_BUILT_IN_TYPE(bool)
+ 	BASISU_DEFINE_BUILT_IN_TYPE(char)

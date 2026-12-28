@@ -1,0 +1,102 @@
+diff --git a/thirdparty/sdl/hidapi/SDL_hidapi.c b/thirdparty/sdl/hidapi/SDL_hidapi.c
+index 5df9ae5b2..bf6d69f35 100644
+--- a/thirdparty/sdl/hidapi/SDL_hidapi.c
++++ b/thirdparty/sdl/hidapi/SDL_hidapi.c
+@@ -865,9 +865,9 @@ static const struct {
+     { USB_VENDOR_NINTENDO, USB_PRODUCT_NINTENDO_SWITCH2_PRO },
+ };
+ 
+-static bool RequiresLibUSB(Uint16 vendor, Uint16 product, bool libusb_xbox)
++static bool RequiresLibUSB(Uint16 vendor, Uint16 product, [[maybe_unused]] bool libusb_xbox)
+ {
+-    for (int i = 0; i < SDL_arraysize(SDL_libusb_required); ++i) {
++    for (int i = 0; i < (int)SDL_arraysize(SDL_libusb_required); ++i) {
+         if (vendor == SDL_libusb_required[i].vendor &&
+             product == SDL_libusb_required[i].product) {
+             return true;
+@@ -1126,12 +1126,12 @@ static int SDL_hidapi_refcount = 0;
+ static bool SDL_hidapi_only_controllers;
+ static char *SDL_hidapi_ignored_devices = NULL;
+ 
+-static void SDLCALL OnlyControllersChanged(void *userdata, const char *name, const char *oldValue, const char *hint)
++static void SDLCALL OnlyControllersChanged(void *, const char *, const char *, const char *hint)
+ {
+     SDL_hidapi_only_controllers = SDL_GetStringBoolean(hint, true);
+ }
+ 
+-static void SDLCALL IgnoredDevicesChanged(void *userdata, const char *name, const char *oldValue, const char *hint)
++static void SDLCALL IgnoredDevicesChanged(void *, const char *, const char *, const char *hint)
+ {
+     SDL_free(SDL_hidapi_ignored_devices);
+     if (hint && *hint) {
+@@ -1687,7 +1687,7 @@ int SDL_hid_get_report_descriptor(SDL_hid_device *device, unsigned char *buf, si
+     return device->backend->hid_get_report_descriptor(device->device, buf, buf_size);
+ }
+ 
+-void SDL_hid_ble_scan(bool active)
++void SDL_hid_ble_scan([[maybe_unused]] bool active)
+ {
+ #if !defined(SDL_HIDAPI_DISABLED) && (defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_TVOS))
+     extern void hid_ble_scan(int bStart);
+diff --git a/thirdparty/sdl/hidapi/linux/hid.c b/thirdparty/sdl/hidapi/linux/hid.c
+index 411fa1709..142e37cb4 100644
+--- a/thirdparty/sdl/hidapi/linux/hid.c
++++ b/thirdparty/sdl/hidapi/linux/hid.c
+@@ -43,22 +43,36 @@
+ // #include <libudev.h>
+ #include "SDL_udev.h"
+ extern SDL_UDEV_PrivateData *SDL_UDEV_PrivateData_this;
++// The #undef lines replace the udev_ctx definitions of SDL_hidapi_linux.h, which includes this file.
+ #define udev_device_get_action (SDL_UDEV_PrivateData_this->syms.udev_device_get_action)
++#undef udev_device_get_devnode
+ #define udev_device_get_devnode (SDL_UDEV_PrivateData_this->syms.udev_device_get_devnode)
++#undef udev_device_get_syspath
+ #define udev_device_get_syspath (SDL_UDEV_PrivateData_this->syms.udev_device_get_syspath)
+ #define udev_device_get_subsystem (SDL_UDEV_PrivateData_this->syms.udev_device_get_subsystem)
++#undef udev_device_get_parent_with_subsystem_devtype
+ #define udev_device_get_parent_with_subsystem_devtype (SDL_UDEV_PrivateData_this->syms.udev_device_get_parent_with_subsystem_devtype)
+ #define udev_device_get_property_value (SDL_UDEV_PrivateData_this->syms.udev_device_get_property_value)
++#undef udev_device_get_sysattr_value
+ #define udev_device_get_sysattr_value (SDL_UDEV_PrivateData_this->syms.udev_device_get_sysattr_value)
++#undef udev_device_new_from_syspath
+ #define udev_device_new_from_syspath (SDL_UDEV_PrivateData_this->syms.udev_device_new_from_syspath)
++#undef udev_device_unref
+ #define udev_device_unref (SDL_UDEV_PrivateData_this->syms.udev_device_unref)
+ #define udev_enumerate_add_match_property (SDL_UDEV_PrivateData_this->syms.udev_enumerate_add_match_property)
++#undef udev_enumerate_add_match_subsystem
+ #define udev_enumerate_add_match_subsystem (SDL_UDEV_PrivateData_this->syms.udev_enumerate_add_match_subsystem)
++#undef udev_enumerate_get_list_entry
+ #define udev_enumerate_get_list_entry (SDL_UDEV_PrivateData_this->syms.udev_enumerate_get_list_entry)
++#undef udev_enumerate_new
+ #define udev_enumerate_new (SDL_UDEV_PrivateData_this->syms.udev_enumerate_new)
++#undef udev_enumerate_scan_devices
+ #define udev_enumerate_scan_devices (SDL_UDEV_PrivateData_this->syms.udev_enumerate_scan_devices)
++#undef udev_enumerate_unref
+ #define udev_enumerate_unref (SDL_UDEV_PrivateData_this->syms.udev_enumerate_unref)
++#undef udev_list_entry_get_name
+ #define udev_list_entry_get_name (SDL_UDEV_PrivateData_this->syms.udev_list_entry_get_name)
++#undef udev_list_entry_get_next
+ #define udev_list_entry_get_next (SDL_UDEV_PrivateData_this->syms.udev_list_entry_get_next)
+ #define udev_monitor_enable_receiving (SDL_UDEV_PrivateData_this->syms.udev_monitor_enable_receiving)
+ #define udev_monitor_filter_add_match_subsystem_devtype (SDL_UDEV_PrivateData_this->syms.udev_monitor_filter_add_match_subsystem_devtype)
+@@ -66,8 +80,11 @@ extern SDL_UDEV_PrivateData *SDL_UDEV_PrivateData_this;
+ #define udev_monitor_new_from_netlink (SDL_UDEV_PrivateData_this->syms.udev_monitor_new_from_netlink)
+ #define udev_monitor_receive_device (SDL_UDEV_PrivateData_this->syms.udev_monitor_receive_device)
+ #define udev_monitor_unref (SDL_UDEV_PrivateData_this->syms.udev_monitor_unref)
++#undef udev_new
+ #define udev_new (SDL_UDEV_PrivateData_this->syms.udev_new)
++#undef udev_unref
+ #define udev_unref (SDL_UDEV_PrivateData_this->syms.udev_unref)
++#undef udev_device_new_from_devnum
+ #define udev_device_new_from_devnum (SDL_UDEV_PrivateData_this->syms.udev_device_new_from_devnum)
+ #define udev_device_get_devnum (SDL_UDEV_PrivateData_this->syms.udev_device_get_devnum)
+ #undef SDL_UDEV_SYM
+@@ -162,7 +179,7 @@ static wchar_t *utf8_to_wchar_t(const char *utf8)
+  * currently locale) into the wide string pointer pointed by error_str.
+  * The last stored error string is freed.
+  * Use register_error_str(NULL) to free the error message completely. */
+-static void register_error_str(wchar_t **error_str, const char *msg)
++static void register_error_str([[maybe_unused]] wchar_t **error_str, const char *msg)
+ {
+ #ifdef HIDAPI_USING_SDL_RUNTIME
+ 	/* Thread-safe error handling */

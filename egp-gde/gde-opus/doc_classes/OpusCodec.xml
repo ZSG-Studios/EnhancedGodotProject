@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="OpusCodec" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://godotengine.org/tool/class.xsd">
+	<brief_description>
+		Stateless Opus packet inspection and error string helpers.
+	</brief_description>
+	<description>
+		Exposes stateless libopus packet inspection and error reporting helpers as static methods.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="error_string" qualifiers="static">
+			<return type="String" />
+			<param index="0" name="error" type="int" />
+			<description>
+				Converts an Opus error code into a human-readable string via [code]opus_strerror[/code].
+			</description>
+		</method>
+		<method name="packet_bandwidth" qualifiers="static">
+			<return type="int" />
+			<param index="0" name="packet" type="PackedByteArray" />
+			<description>
+				Returns the encoded bandwidth constant ([code]OPUS_BANDWIDTH_*[/code]) from the packet TOC byte via [code]opus_packet_get_bandwidth[/code], or a negative error code ([code]OPUS_INVALID_PACKET[/code]) if invalid or empty.
+			</description>
+		</method>
+		<method name="packet_channels" qualifiers="static">
+			<return type="int" />
+			<param index="0" name="packet" type="PackedByteArray" />
+			<description>
+				Returns the channel count (1 or 2) from the packet TOC byte via [code]opus_packet_get_nb_channels[/code], or [code]OPUS_INVALID_PACKET[/code] if invalid or empty.
+			</description>
+		</method>
+		<method name="packet_samples" qualifiers="static">
+			<return type="int" />
+			<param index="0" name="packet" type="PackedByteArray" />
+			<param index="1" name="sample_rate" type="int" />
+			<description>
+				Returns the number of samples per channel in [param packet] at [param sample_rate] Hz via [code]opus_packet_get_nb_samples[/code]. Returns [code]0[/code] if the packet is empty, invalid, or [param sample_rate] is non-positive.
+			</description>
+		</method>
+	</methods>
+</class>

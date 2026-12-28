@@ -1,0 +1,428 @@
+diff --git a/thirdparty/libtheora/analyze.c b/thirdparty/libtheora/analyze.c
+index 8d3d70afc..b2437f133 100644
+--- a/thirdparty/libtheora/analyze.c
++++ b/thirdparty/libtheora/analyze.c
+@@ -96,7 +96,7 @@ static int oc_mode_scheme_chooser_scheme_mb_cost(
+      in that scheme.*/
+   ri=_chooser->mode_ranks[_scheme][_mb_mode];
+   if(_scheme==0){
+-    int mc;
++    unsigned mc;
+     /*For scheme 0, incrementing the mode count could potentially change the
+        mode's rank.
+       Find the index where the mode would be moved to in the optimal list,
+@@ -580,7 +580,7 @@ static void oc_enc_pipeline_init(oc_enc_ctx *_enc,oc_enc_pipeline_state *_pipe){
+ static int oc_enc_pipeline_set_stripe(oc_enc_ctx *_enc,
+  oc_enc_pipeline_state *_pipe,int _sby){
+   const oc_fragment_plane *fplane;
+-  unsigned                 mcu_nvsbs;
++  int                      mcu_nvsbs;
+   int                      sby_end;
+   int                      notdone;
+   int                      vdec;
+@@ -1236,7 +1236,7 @@ static unsigned oc_mb_activity(oc_enc_ctx *_enc,unsigned _mbi,
+   return luma;
+ }
+ 
+-static void oc_mb_activity_fast(oc_enc_ctx *_enc,unsigned _mbi,
++static void oc_mb_activity_fast(oc_enc_ctx *,unsigned,
+  unsigned _activity[4],const unsigned _intra_satd[12]){
+   int bi;
+   for(bi=0;bi<4;bi++){
+@@ -1278,7 +1278,7 @@ static void oc_mb_activity_fast(oc_enc_ctx *_enc,unsigned _mbi,
+    values to generate an equivalent effect.*/
+ static unsigned oc_mb_masking(unsigned _rd_scale[5],unsigned _rd_iscale[5],
+  const ogg_uint16_t _chroma_rd_scale[2],const unsigned _activity[4],
+- unsigned _activity_avg,unsigned _luma,unsigned _luma_avg){
++ unsigned _activity_avg,unsigned,unsigned){
+   unsigned activity_sum;
+   unsigned la;
+   unsigned lb;
+@@ -1890,7 +1890,7 @@ static void oc_analyze_mb_mode_luma(oc_enc_ctx *_enc,
+ }
+ 
+ static void oc_analyze_mb_mode_chroma(oc_enc_ctx *_enc,
+- oc_mode_choice *_modec,const oc_fr_state *_fr,const oc_qii_state *_qs,
++ oc_mode_choice *_modec,const oc_fr_state *,const oc_qii_state *,
+  const unsigned _frag_satd[12],const unsigned _skip_ssd[12],
+  unsigned _rd_scale,int _qti){
+   unsigned ssd;
+@@ -2048,7 +2048,7 @@ static void oc_skip_cost(oc_enc_ctx *_enc,oc_enc_pipeline_state *_pipe,
+ 
+ 
+ static void oc_cost_intra(oc_enc_ctx *_enc,oc_mode_choice *_modec,
+- unsigned _mbi,const oc_fr_state *_fr,const oc_qii_state *_qs,
++ unsigned,const oc_fr_state *_fr,const oc_qii_state *_qs,
+  const unsigned _frag_satd[12],const unsigned _skip_ssd[12],
+  const unsigned _rd_scale[5]){
+   oc_analyze_mb_mode_luma(_enc,_modec,_fr,_qs,_frag_satd,_skip_ssd,_rd_scale,0);
+@@ -2379,7 +2379,7 @@ int oc_enc_analyze_inter(oc_enc_ctx *_enc,int _allow_keyframe,int _recode){
+         int            mb_gmv_bits_0;
+         int            inter_mv_pref;
+         int            mb_mode;
+-        int            refi;
++        int            mb_refi;
+         int            mv;
+         unsigned       mbi;
+         int            mapii;
+@@ -2563,7 +2563,7 @@ int oc_enc_analyze_inter(oc_enc_ctx *_enc,int _allow_keyframe,int _recode){
+           int orig_mb_mode;
+           orig_mb_mode=mb_mode;
+           mb_mode=mb_modes[mbi];
+-          refi=OC_FRAME_FOR_MODE(mb_mode);
++          mb_refi=OC_FRAME_FOR_MODE(mb_mode);
+           switch(mb_mode){
+             case OC_MODE_INTER_MV:{
+               prior_mv=last_mv;
+@@ -2617,7 +2617,7 @@ int oc_enc_analyze_inter(oc_enc_ctx *_enc,int _allow_keyframe,int _recode){
+                 bi=mapi&3;
+                 fragi=mb_maps[mbi][pli][bi];
+                 frags[fragi].qii=modes[OC_MODE_INTER_MV_FOUR].qii[mapii];
+-                frags[fragi].refi=refi;
++                frags[fragi].refi=mb_refi;
+                 frags[fragi].mb_mode=mb_mode;
+                 frag_mvs[fragi]=cbmvs[bi];
+               }
+@@ -2630,7 +2630,7 @@ int oc_enc_analyze_inter(oc_enc_ctx *_enc,int _allow_keyframe,int _recode){
+         else{
+           *(uncoded_mbis-++nuncoded_mbis)=mbi;
+           mb_mode=OC_MODE_INTER_NOMV;
+-          refi=OC_FRAME_PREV;
++          mb_refi=OC_FRAME_PREV;
+           mv=0;
+         }
+         /*Propagate final MB mode and MVs to the chroma blocks.
+@@ -2646,7 +2646,7 @@ int oc_enc_analyze_inter(oc_enc_ctx *_enc,int _allow_keyframe,int _recode){
+                values won't have been chosen with the right MV, but it's
+                probably not worth re-estimating them.*/
+             frags[fragi].qii=modes[mb_mode].qii[mapii];
+-            frags[fragi].refi=refi;
++            frags[fragi].refi=mb_refi;
+             frags[fragi].mb_mode=mb_mode;
+             frag_mvs[fragi]=mv;
+           }
+diff --git a/thirdparty/libtheora/decode.c b/thirdparty/libtheora/decode.c
+index 3e9ec999b..c97db73dd 100644
+--- a/thirdparty/libtheora/decode.c
++++ b/thirdparty/libtheora/decode.c
+@@ -358,7 +358,7 @@ static int oc_block_run_unpack(oc_pack_buf *_opb){
+ 
+ 
+ 
+-void oc_dec_accel_init_c(oc_dec_ctx *_dec){
++void oc_dec_accel_init_c([[maybe_unused]] oc_dec_ctx *_dec){
+ # if defined(OC_DEC_USE_VTABLE)
+   _dec->opt_vtable.dc_unpredict_mcu_plane=
+    oc_dec_dc_unpredict_mcu_plane_c;
+diff --git a/thirdparty/libtheora/encode.c b/thirdparty/libtheora/encode.c
+index 912b613a0..603cb8f90 100644
+--- a/thirdparty/libtheora/encode.c
++++ b/thirdparty/libtheora/encode.c
+@@ -970,8 +970,8 @@ static void oc_enc_mb_info_init(oc_enc_ctx *_enc){
+   const signed char *mb_modes;
+   unsigned           nhsbs;
+   unsigned           nvsbs;
+-  unsigned           nhmbs;
+-  unsigned           nvmbs;
++  int                nhmbs;
++  int                nvmbs;
+   unsigned           sby;
+   mb_modes=_enc->state.mb_modes;
+   embs=_enc->mb_info;
+@@ -1444,7 +1444,11 @@ int th_encode_ctl(th_enc_ctx *_enc,int _req,void *_buf,size_t _buf_sz){
+       if(_enc==NULL||_buf==NULL)return TH_EFAULT;
+       if(_buf_sz!=sizeof(dup_count))return TH_EINVAL;
+       dup_count=*(int *)_buf;
+-      if(dup_count>=_enc->keyframe_frequency_force)return TH_EINVAL;
++      /*A negative count is rejected here, as the unsigned comparison did.*/
++      if(dup_count<0||
++       (ogg_uint32_t)dup_count>=_enc->keyframe_frequency_force){
++        return TH_EINVAL;
++      }
+       _enc->dup_count=OC_MAXI(dup_count,0);
+       return 0;
+     }break;
+@@ -1564,9 +1568,9 @@ static void oc_img_plane_copy_pad(th_img_plane *_dst,th_img_plane *_src,
+  ogg_int32_t _pic_width,ogg_int32_t _pic_height){
+   unsigned char *dst;
+   int            dstride;
+-  ogg_uint32_t   frame_width;
+-  ogg_uint32_t   frame_height;
+-  ogg_uint32_t   y;
++  ogg_int32_t    frame_width;
++  ogg_int32_t    frame_height;
++  ogg_int32_t    y;
+   frame_width=_dst->width;
+   frame_height=_dst->height;
+   /*If we have _no_ data, just encode a dull green.*/
+@@ -1584,7 +1588,7 @@ static void oc_img_plane_copy_pad(th_img_plane *_dst,th_img_plane *_src,
+     unsigned char *src_data;
+     unsigned char *src;
+     int            sstride;
+-    ogg_uint32_t   x;
++    ogg_int32_t    x;
+     /*Step 1: Copy the data we do have.*/
+     dstride=_dst->stride;
+     sstride=_src->stride;
+diff --git a/thirdparty/libtheora/mcenc.c b/thirdparty/libtheora/mcenc.c
+index 5a2595a0e..a980bf4ab 100644
+--- a/thirdparty/libtheora/mcenc.c
++++ b/thirdparty/libtheora/mcenc.c
+@@ -182,7 +182,7 @@ static unsigned oc_sad16_halfpel(const oc_enc_ctx *_enc,
+ static unsigned oc_satd16_halfpel(const oc_enc_ctx *_enc,
+  const ptrdiff_t *_frag_buf_offs,const ptrdiff_t _fragis[4],
+  int _mvoffset0,int _mvoffset1,const unsigned char *_src,
+- const unsigned char *_ref,int _ystride,unsigned _best_err){
++ const unsigned char *_ref,int _ystride,unsigned){
+   unsigned err;
+   int      dc;
+   int      bi;
+@@ -614,7 +614,7 @@ static unsigned oc_mcenc_ysatd_halfpel_mbrefine(const oc_enc_ctx *_enc,
+   int                  mvoffset_base;
+   int                  best_site;
+   int                  sitei;
+-  int                  err;
++  unsigned             err;
+   src=_enc->state.ref_frame_data[OC_FRAME_IO];
+   ref=_enc->state.ref_frame_data[_frame];
+   frag_buf_offs=_enc->state.frag_buf_offs;
+diff --git a/thirdparty/libtheora/rate.c b/thirdparty/libtheora/rate.c
+index d342a1699..05fc14bf4 100644
+--- a/thirdparty/libtheora/rate.c
++++ b/thirdparty/libtheora/rate.c
+@@ -17,6 +17,20 @@
+ #include <string.h>
+ #include "encint.h"
+ 
++/*Frame counts mix ogg_uint32_t (keyframe_frequency_force, frames_total,
++   frames_left) and int (buf_delay and the scale window).
++  These compare them by value, so a negative int is less than any unsigned
++   count.*/
++static int oc_int_lt_u32(int _a,ogg_uint32_t _b){
++  return _a<0||(ogg_uint32_t)_a<_b;
++}
++
++/*The smaller of an unsigned count and an int.
++  The result is _b or a value smaller than _b, so it fits in an int.*/
++static int oc_mini_u32(ogg_uint32_t _a,int _b){
++  return oc_int_lt_u32(_b,_a)?_b:(int)_a;
++}
++
+ /*A rough lookup table for tan(x), 0<=x<pi/2.
+   The values are Q12 fixed-point and spaced at 5 degree intervals.
+   These decisions are somewhat arbitrary, but sufficient for the 2nd order
+@@ -264,7 +278,7 @@ static void oc_enc_rc_reset(oc_enc_ctx *_enc){
+      initial level gives us maximum flexibility for over/under-shooting in
+      subsequent frames.*/
+   _enc->rc.target=(_enc->rc.max+1>>1)+(_enc->rc.bits_per_frame+2>>2)*
+-   OC_MINI(_enc->keyframe_frequency_force,_enc->rc.buf_delay);
++   oc_mini_u32(_enc->keyframe_frequency_force,_enc->rc.buf_delay);
+   _enc->rc.fullness=_enc->rc.target;
+   /*Pick exponents and initial scales for quantizer selection.*/
+   npixels=_enc->state.info.frame_width*
+@@ -301,8 +315,11 @@ static void oc_enc_rc_reset(oc_enc_ctx *_enc){
+      time constants.*/
+   oc_iir_filter_init(&_enc->rc.scalefilter[0],4,
+    oc_q57_to_q24(_enc->rc.log_scale[0]));
+-  inter_delay=(_enc->rc.twopass?
+-   OC_MAXI(_enc->keyframe_frequency_force,12):_enc->rc.buf_delay)>>1;
++  if(_enc->rc.twopass){
++    /*keyframe_frequency_force is at most 1<<31, so half of it fits an int.*/
++    inter_delay=OC_MAXI(_enc->keyframe_frequency_force,12)>>1;
++  }
++  else inter_delay=_enc->rc.buf_delay>>1;
+   _enc->rc.inter_count=0;
+   /*We clamp the actual inter_delay to a minimum of 10 to work within the range
+      of values where later incrementing the delay works as designed.
+@@ -361,7 +378,7 @@ void oc_enc_rc_resize(oc_enc_ctx *_enc){
+     _enc->rc.buf_delay=OC_MAXI(_enc->rc.buf_delay,12);
+     _enc->rc.max=_enc->rc.bits_per_frame*_enc->rc.buf_delay;
+     _enc->rc.target=(_enc->rc.max+1>>1)+(_enc->rc.bits_per_frame+2>>2)*
+-     OC_MINI(_enc->keyframe_frequency_force,_enc->rc.buf_delay);
++     oc_mini_u32(_enc->keyframe_frequency_force,_enc->rc.buf_delay);
+     /*Update the INTER-frame scale filter delay.
+       We jump to it immediately if we've already seen enough frames; otherwise
+        it is simply set as the new target.*/
+@@ -380,8 +397,8 @@ void oc_enc_rc_resize(oc_enc_ctx *_enc){
+     int reset_window;
+     buf_delay=_enc->rc.buf_delay;
+     reset_window=_enc->rc.frame_metrics==NULL&&(_enc->rc.frames_total[0]==0||
+-     buf_delay<_enc->rc.frames_total[0]+_enc->rc.frames_total[1]
+-     +_enc->rc.frames_total[2]);
++     oc_int_lt_u32(buf_delay,_enc->rc.frames_total[0]+_enc->rc.frames_total[1]
++     +_enc->rc.frames_total[2]));
+     cfm=_enc->rc.cframe_metrics;
+     /*Only try to resize the frame metrics buffer if a) it's too small and
+        b) we were using a finite buffer, or are about to start.*/
+@@ -398,9 +415,11 @@ void oc_enc_rc_resize(oc_enc_ctx *_enc){
+         if(_enc->rc.frames_total[0]==0)return;
+         /*Otherwise revert to the largest finite buffer previously set, or to
+            whole-file buffering if we were still using that.*/
+-        _enc->rc.buf_delay=_enc->rc.frame_metrics!=NULL?
+-         cfm:_enc->rc.frames_total[0]+_enc->rc.frames_total[1]
+-         +_enc->rc.frames_total[2];
++        if(_enc->rc.frame_metrics!=NULL)_enc->rc.buf_delay=cfm;
++        else{
++          _enc->rc.buf_delay=oc_mini_u32(_enc->rc.frames_total[0]
++           +_enc->rc.frames_total[1]+_enc->rc.frames_total[2],INT_MAX);
++        }
+         oc_enc_rc_resize(_enc);
+         return;
+       }
+@@ -485,7 +504,7 @@ int oc_enc_select_qi(oc_enc_ctx *_enc,int _qti,int _clamp){
+          the drop count for VFR content.*/
+       next_key_frame=_qti?_enc->keyframe_frequency_force
+        -(_enc->state.curframe_num-_enc->state.keyframe_num):0;
+-      nframes[0]=(_enc->rc.buf_delay-OC_MINI(next_key_frame,_enc->rc.buf_delay)
++      nframes[0]=(_enc->rc.buf_delay-oc_mini_u32(next_key_frame,_enc->rc.buf_delay)
+        +_enc->keyframe_frequency_force-1)/_enc->keyframe_frequency_force;
+       if(nframes[0]+_qti>1){
+         nframes[0]--;
+@@ -729,7 +748,7 @@ int oc_enc_select_qi(oc_enc_ctx *_enc,int _qti,int _clamp){
+ }
+ 
+ int oc_enc_update_rc_state(oc_enc_ctx *_enc,
+- long _bits,int _qti,int _qi,int _trial,int _droppable){
++ long _bits,int _qti,int,int _trial,int _droppable){
+   ogg_int64_t buf_delta;
+   ogg_int64_t log_scale;
+   int         dropped;
+@@ -927,7 +946,7 @@ int oc_enc_rc_2pass_out(oc_enc_ctx *_enc,unsigned char **_buf){
+ }
+ 
+ static size_t oc_rc_buffer_fill(oc_rc_state *_rc,
+- unsigned char *_buf,size_t _bytes,size_t _consumed,size_t _goal){
++ unsigned char *_buf,size_t _bytes,size_t _consumed,int _goal){
+   while(_rc->twopass_buffer_fill<_goal&&_consumed<_bytes){
+     _rc->twopass_buffer[_rc->twopass_buffer_fill++]=_buf[_consumed++];
+   }
+@@ -1075,10 +1094,10 @@ int oc_enc_rc_2pass_in(oc_enc_ctx *_enc,unsigned char *_buf,size_t _bytes){
+       else{
+         int frames_needed;
+         /*We're using a finite buffer:*/
+-        frames_needed=OC_MINI(_enc->rc.buf_delay-OC_MINI(_enc->rc.buf_delay,
+-         _enc->rc.scale_window_end-_enc->rc.scale_window0),
+-         _enc->rc.frames_left[0]+_enc->rc.frames_left[1]
+-         -_enc->rc.nframes[0]-_enc->rc.nframes[1]);
++        frames_needed=oc_mini_u32(_enc->rc.frames_left[0]+_enc->rc.frames_left[1]
++         -_enc->rc.nframes[0]-_enc->rc.nframes[1],
++         _enc->rc.buf_delay-OC_MINI(_enc->rc.buf_delay,
++         _enc->rc.scale_window_end-_enc->rc.scale_window0));
+         while(frames_needed>0){
+           if(!_buf){
+             return OC_RC_2PASS_PACKET_SZ*frames_needed
+@@ -1113,10 +1132,10 @@ int oc_enc_rc_2pass_in(oc_enc_ctx *_enc,unsigned char *_buf,size_t _bytes){
+             _enc->rc.scale_window_end+=m->dup_count+1;
+             /*Compute an upper bound on the number of remaining packets needed
+                for the current window.*/
+-            frames_needed=OC_MINI(_enc->rc.buf_delay-OC_MINI(_enc->rc.buf_delay,
+-             _enc->rc.scale_window_end-_enc->rc.scale_window0),
+-             _enc->rc.frames_left[0]+_enc->rc.frames_left[1]
+-             -_enc->rc.nframes[0]-_enc->rc.nframes[1]);
++            frames_needed=oc_mini_u32(_enc->rc.frames_left[0]+_enc->rc.frames_left[1]
++             -_enc->rc.nframes[0]-_enc->rc.nframes[1],
++             _enc->rc.buf_delay-OC_MINI(_enc->rc.buf_delay,
++             _enc->rc.scale_window_end-_enc->rc.scale_window0));
+             /*Clear the buffer for the next frame.*/
+             _enc->rc.twopass_buffer_fill=0;
+             _enc->rc.twopass_buffer_bytes=0;
+diff --git a/thirdparty/libtheora/state.c b/thirdparty/libtheora/state.c
+index 28a602715..dd6bd3b25 100644
+--- a/thirdparty/libtheora/state.c
++++ b/thirdparty/libtheora/state.c
+@@ -388,7 +388,7 @@ static void oc_state_border_init(oc_theora_state *_state){
+         /*Otherwise, check to see if it straddles the border.*/
+         else if(x<crop_x0&&crop_x0<x+8||x<crop_xf&&crop_xf<x+8||
+          y<crop_y0&&crop_y0<y+8||y<crop_yf&&crop_yf<y+8){
+-          ogg_uint64_t mask;
++          ogg_int64_t mask;
+           int         npixels;
+           int         i;
+           mask=npixels=0;
+diff --git a/thirdparty/libtheora/tokenize.c b/thirdparty/libtheora/tokenize.c
+index cc26e16ff..cccd1de25 100644
+--- a/thirdparty/libtheora/tokenize.c
++++ b/thirdparty/libtheora/tokenize.c
+@@ -454,7 +454,7 @@ struct oc_quant_token{
+ /*Tokenizes the AC coefficients, possibly adjusting the quantization, and then
+    dequantizes and de-zig-zags the result.
+   The AC coefficients of _idct must be pre-initialized to zero.*/
+-int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,ptrdiff_t _fragi,
++int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,ptrdiff_t,
+  ogg_int16_t *_idct,const ogg_int16_t *_qdct,
+  const ogg_uint16_t *_dequant,const ogg_int16_t *_dct,
+  int _zzi,oc_token_checkpoint **_stack,int _lambda,int _acmin){
+@@ -749,7 +749,7 @@ int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,ptrdiff_t _fragi,
+    rate predictions for zeros.
+   It could be made faster by switching from R/D decisions to static
+    lambda-derived rounding biases.*/
+-int oc_enc_tokenize_ac_fast(oc_enc_ctx *_enc,int _pli,ptrdiff_t _fragi,
++int oc_enc_tokenize_ac_fast(oc_enc_ctx *_enc,int _pli,ptrdiff_t,
+  ogg_int16_t *_idct,const ogg_int16_t *_qdct,
+  const ogg_uint16_t *_dequant,const ogg_int16_t *_dct,
+  int _zzi,oc_token_checkpoint **_stack,int _lambda,int _acmin){
+@@ -1196,8 +1196,8 @@ void oc_enc_tokenize_dc_frag_list(oc_enc_ctx *_enc,int _pli,
+               /*Don't write the AC coefficient back out.*/
+               continue;
+             }
+-            /*Fall through.*/
+           }
++          /*Fall through.*/
+           case OC_DCT_ZRL_TOKEN:{
+             dct_tokens0[ti0]=OC_DCT_ZRL_TOKEN;
+             extra_bits0[ti0]=(ogg_uint16_t)(eb1+1);
+@@ -1248,8 +1248,8 @@ void oc_enc_tokenize_dc_frag_list(oc_enc_ctx *_enc,int _pli,
+               continue;
+             }
+             eb1=((eb1&4)<<1)-1;
+-            /*Fall through.*/
+           }
++          /*Fall through.*/
+           case OC_DCT_RUN_CAT1C:{
+             dct_tokens0[ti0]=OC_DCT_RUN_CAT1C;
+             extra_bits0[ti0]=(ogg_uint16_t)(eb1+1);
+@@ -1258,8 +1258,8 @@ void oc_enc_tokenize_dc_frag_list(oc_enc_ctx *_enc,int _pli,
+           }continue;
+           case OC_DCT_RUN_CAT2A:{
+             eb1=(eb1<<1)-1;
+-            /*Fall through.*/
+           }
++          /*Fall through.*/
+           case OC_DCT_RUN_CAT2B:{
+             dct_tokens0[ti0]=OC_DCT_RUN_CAT2B;
+             extra_bits0[ti0]=(ogg_uint16_t)(eb1+1);
+diff --git a/thirdparty/libtheora/x86/mmxencfrag.c b/thirdparty/libtheora/x86/mmxencfrag.c
+index 13bf03fbb..7f50a2926 100644
+--- a/thirdparty/libtheora/x86/mmxencfrag.c
++++ b/thirdparty/libtheora/x86/mmxencfrag.c
+@@ -71,7 +71,7 @@ unsigned oc_enc_frag_sad_mmxext(const unsigned char *_src,
+ }
+ 
+ unsigned oc_enc_frag_sad_thresh_mmxext(const unsigned char *_src,
+- const unsigned char *_ref,int _ystride,unsigned _thresh){
++ const unsigned char *_ref,int _ystride,unsigned){
+   /*Early termination is for suckers.*/
+   return oc_enc_frag_sad_mmxext(_src,_ref,_ystride);
+ }
+@@ -137,7 +137,7 @@ unsigned oc_enc_frag_sad_thresh_mmxext(const unsigned char *_src,
+ 
+ unsigned oc_enc_frag_sad2_thresh_mmxext(const unsigned char *_src,
+  const unsigned char *_ref1,const unsigned char *_ref2,int _ystride,
+- unsigned _thresh){
++ unsigned){
+   ptrdiff_t ret;
+   __asm__ __volatile__(
+     "movq (%[ref1]),%%mm0\n\t"
+diff --git a/thirdparty/libtheora/x86/mmxstate.c b/thirdparty/libtheora/x86/mmxstate.c
+index af49ee97b..1364bd755 100644
+--- a/thirdparty/libtheora/x86/mmxstate.c
++++ b/thirdparty/libtheora/x86/mmxstate.c
+@@ -100,7 +100,7 @@ void oc_loop_filter_init_mmx(signed char _bv[256],int _flimit){
+   _fragy0:    The Y coordinate of the first fragment row to filter.
+   _fragy_end: The Y coordinate of the fragment row to stop filtering at.*/
+ void oc_state_loop_filter_frag_rows_mmx(const oc_theora_state *_state,
+- signed char _bv[256],int _refi,int _pli,int _fragy0,int _fragy_end){
++ signed char[256],int _refi,int _pli,int _fragy0,int _fragy_end){
+   OC_ALIGN8(unsigned char   ll[8]);
+   const oc_fragment_plane *fplane;
+   const oc_fragment       *frags;

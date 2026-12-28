@@ -1,0 +1,174 @@
+diff --git a/thirdparty/graphite/src/Justifier.cpp b/thirdparty/graphite/src/Justifier.cpp
+index 9ed25c897..cb1a94db3 100644
+--- a/thirdparty/graphite/src/Justifier.cpp
++++ b/thirdparty/graphite/src/Justifier.cpp
+@@ -152,7 +152,7 @@ float Segment::justify(Slot *pSlot, const Font *font, float width, GR_MAYBE_UNUS
+                     if (i == 0)
+                         s->just(s->just() + actual);
+                     else
+-                        s->setJustify(this, i, 4, static_cast<int16>(actual));
++                        s->setJustify(this, i, 4, saturate_cast<int16>(actual));
+                 }
+             }
+             currWidth += diff - error;
+diff --git a/thirdparty/graphite/src/Segment.cpp b/thirdparty/graphite/src/Segment.cpp
+index fc005ad50..2651ecff0 100644
+--- a/thirdparty/graphite/src/Segment.cpp
++++ b/thirdparty/graphite/src/Segment.cpp
+@@ -32,7 +32,7 @@ Segment::Segment(size_t numchars, const Face* face, uint32 script, int textDir)
+   m_numGlyphs(numchars),
+   m_numCharinfo(numchars),
+   m_defaultOriginal(0),
+-  m_dir(static_cast<int8>(textDir)),     // gr_bidirtl flags, bits 0-2
++  m_dir(static_cast<int8>(textDir & 7)),     // gr_bidirtl flags, bits 0-2; bit 6 is internal
+   m_flags(((m_silf->flags() & 0x20) != 0) << 1),
+   m_passBits(m_silf->aPassBits() ? 0xFFFFFFFFu : 0u)
+ {
+diff --git a/thirdparty/graphite/src/inc/CharInfo.h b/thirdparty/graphite/src/inc/CharInfo.h
+index 9bd055663..2c6e68cf9 100644
+--- a/thirdparty/graphite/src/inc/CharInfo.h
++++ b/thirdparty/graphite/src/inc/CharInfo.h
+@@ -17,7 +17,7 @@ public:
+     void feats(int offset) { m_featureid = static_cast<uint8>(offset); }  // 0: a segment reads its text once
+     uint8 fid() const { return m_featureid; }
+     int breakWeight() const { return m_break; }
+-    void breakWeight(int val) { m_break = static_cast<int8>(val); }  // stored as 8 bits
++    void breakWeight(int val) { m_break = saturate_cast<int8>(val); }  // stored as 8 bits
+     int after() const { return m_after; }
+     void after(int val) { m_after = val; }
+     int before() const { return m_before; }
+diff --git a/thirdparty/graphite/src/inc/Main.h b/thirdparty/graphite/src/inc/Main.h
+index 32397a87e..473ff6f98 100644
+--- a/thirdparty/graphite/src/inc/Main.h
++++ b/thirdparty/graphite/src/inc/Main.h
+@@ -4,6 +4,7 @@
+ #pragma once
+ 
+ #include <cstdlib>
++#include <limits>
+ #include "graphite2/Types.h"
+ 
+ #ifdef GRAPHITE2_CUSTOM_HEADER
+@@ -131,6 +132,16 @@ inline T max(const T a, const T b)
+     return a > b ? a : b;
+ }
+ 
++// Converts a value computed in a wider type to the 8- or 16-bit integer type
++// T that it is stored in, clamping it to T's range instead of wrapping.
++template <typename T>
++inline T saturate_cast(const long long v)
++{
++    return static_cast<T>(v < (std::numeric_limits<T>::min)() ? (std::numeric_limits<T>::min)()
++                        : v > (std::numeric_limits<T>::max)() ? (std::numeric_limits<T>::max)()
++                        : v);
++}
++
+ } // namespace graphite2
+ 
+ #define CLASS_NEW_DELETE \
+diff --git a/thirdparty/graphite/src/inc/opcodes.h b/thirdparty/graphite/src/inc/opcodes.h
+index bd81f7d02..12ab464ee 100644
+--- a/thirdparty/graphite/src/inc/opcodes.h
++++ b/thirdparty/graphite/src/inc/opcodes.h
+@@ -366,33 +366,33 @@ STARTOP(attr_set)
+     declare_params(1);
+     const attrCode      slat = attrCode(uint8(*param));
+     const          int  val  = pop();
+-    is->setAttr(&seg, slat, 0, static_cast<int16>(val), smap);
++    is->setAttr(&seg, slat, 0, saturate_cast<int16>(val), smap);
+ ENDOP
+ 
+ STARTOP(attr_add)
+     declare_params(1);
+     const attrCode      slat = attrCode(uint8(*param));
+-    const     uint32_t  val  = pop();
++    const          int  val  = pop();
+     if ((slat == gr_slatPosX || slat == gr_slatPosY) && (flags & POSITIONED) == 0)
+     {
+         seg.positionSlots(0, *smap.begin(), *(smap.end()-1), seg.currdir());
+         flags |= POSITIONED;
+     }
+-    uint32_t res = uint32_t(is->getAttr(&seg, slat, 0));
+-    is->setAttr(&seg, slat, 0, static_cast<int16>(val + res), smap);
++    const int res = is->getAttr(&seg, slat, 0);
++    is->setAttr(&seg, slat, 0, saturate_cast<int16>(static_cast<long long>(val) + res), smap);
+ ENDOP
+ 
+ STARTOP(attr_sub)
+     declare_params(1);
+     const attrCode      slat = attrCode(uint8(*param));
+-    const     uint32_t  val  = pop();
++    const          int  val  = pop();
+     if ((slat == gr_slatPosX || slat == gr_slatPosY) && (flags & POSITIONED) == 0)
+     {
+         seg.positionSlots(0, *smap.begin(), *(smap.end()-1), seg.currdir());
+         flags |= POSITIONED;
+     }
+-    uint32_t res = uint32_t(is->getAttr(&seg, slat, 0));
+-    is->setAttr(&seg, slat, 0, static_cast<int16>(res - val), smap);
++    const int res = is->getAttr(&seg, slat, 0);
++    is->setAttr(&seg, slat, 0, saturate_cast<int16>(static_cast<long long>(res) - val), smap);
+ ENDOP
+ 
+ STARTOP(attr_set_slot)
+@@ -400,7 +400,7 @@ STARTOP(attr_set_slot)
+     const attrCode  slat   = attrCode(uint8(*param));
+     const int       offset = int(map - smap.begin())*int(slat == gr_slatAttTo);
+     const int       val    = pop()  + offset;
+-    is->setAttr(&seg, slat, static_cast<uint8>(offset), static_cast<int16>(val), smap);
++    is->setAttr(&seg, slat, static_cast<uint8>(offset), saturate_cast<int16>(val), smap);
+ ENDOP
+ 
+ STARTOP(iattr_set_slot)
+@@ -408,7 +408,7 @@ STARTOP(iattr_set_slot)
+     const attrCode  slat = attrCode(uint8(param[0]));
+     const uint8     idx  = uint8(param[1]);
+     const int       val  = int(pop()  + (map - smap.begin())*int(slat == gr_slatAttTo));
+-    is->setAttr(&seg, slat, idx, static_cast<int16>(val), smap);
++    is->setAttr(&seg, slat, idx, saturate_cast<int16>(val), smap);
+ ENDOP
+ 
+ STARTOP(push_slot_attr)
+@@ -525,35 +525,35 @@ STARTOP(iattr_set)
+     const attrCode      slat = attrCode(uint8(param[0]));
+     const uint8         idx  = uint8(param[1]);
+     const          int  val  = pop();
+-    is->setAttr(&seg, slat, idx, static_cast<int16>(val), smap);
++    is->setAttr(&seg, slat, idx, saturate_cast<int16>(val), smap);
+ ENDOP
+ 
+ STARTOP(iattr_add)
+     declare_params(2);
+     const attrCode      slat = attrCode(uint8(param[0]));
+     const uint8         idx  = uint8(param[1]);
+-    const     uint32_t  val  = pop();
++    const          int  val  = pop();
+     if ((slat == gr_slatPosX || slat == gr_slatPosY) && (flags & POSITIONED) == 0)
+     {
+         seg.positionSlots(0, *smap.begin(), *(smap.end()-1), seg.currdir());
+         flags |= POSITIONED;
+     }
+-    uint32_t res = uint32_t(is->getAttr(&seg, slat, idx));
+-    is->setAttr(&seg, slat, idx, static_cast<int16>(val + res), smap);
++    const int res = is->getAttr(&seg, slat, idx);
++    is->setAttr(&seg, slat, idx, saturate_cast<int16>(static_cast<long long>(val) + res), smap);
+ ENDOP
+ 
+ STARTOP(iattr_sub)
+     declare_params(2);
+     const attrCode      slat = attrCode(uint8(param[0]));
+     const uint8         idx  = uint8(param[1]);
+-    const     uint32_t  val  = pop();
++    const          int  val  = pop();
+     if ((slat == gr_slatPosX || slat == gr_slatPosY) && (flags & POSITIONED) == 0)
+     {
+         seg.positionSlots(0, *smap.begin(), *(smap.end()-1), seg.currdir());
+         flags |= POSITIONED;
+     }
+-    uint32_t res = uint32_t(is->getAttr(&seg, slat, idx));
+-    is->setAttr(&seg, slat, idx, static_cast<int16>(res - val), smap);
++    const int res = is->getAttr(&seg, slat, idx);
++    is->setAttr(&seg, slat, idx, saturate_cast<int16>(static_cast<long long>(res) - val), smap);
+ ENDOP
+ 
+ STARTOP(push_proc_state)

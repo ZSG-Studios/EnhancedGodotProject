@@ -85,8 +85,9 @@ def source_lines(git, src, ignore=()):
     skip = ("__pycache__", *ignore)
     dirty = [line for line in run("status", "--porcelain", "--ignore-submodules=none").splitlines()
              if not any(fragment in line for fragment in skip)]
-    head = (f"source: root {run('rev-parse', 'HEAD')} engine {run('-C', 'egp-engine', 'rev-parse', 'HEAD')} "
-            f"gde {run('-C', 'egp-gde', 'rev-parse', 'HEAD')}")
+    # Keep the release receipt format. All three sources share one commit.
+    commit = run("rev-parse", "HEAD")
+    head = f"source: root {commit} engine {commit} gde {commit}"
     return [head, f"source dirty files: {len(dirty)}"] + ["    dirty: " + line for line in dirty]
 
 

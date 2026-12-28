@@ -1,0 +1,408 @@
+diff --git a/thirdparty/harfbuzz/src/hb-algs.hh b/thirdparty/harfbuzz/src/hb-algs.hh
+index 308a64e..d1d1108 100644
+--- a/thirdparty/harfbuzz/src/hb-algs.hh
++++ b/thirdparty/harfbuzz/src/hb-algs.hh
+@@ -63,10 +63,6 @@ hb_realloc2 (void *ptr, size_t nmemb, size_t size)
+  *
+  * For MSVC warnings, see: https://github.com/harfbuzz/harfbuzz/pull/163
+  */
+-#ifdef _MSC_VER
+-# pragma warning(disable:4200)
+-# pragma warning(disable:4800)
+-#endif
+ #define HB_MARK_AS_FLAG_T(T) \
+ 	extern "C++" { \
+ 	  static inline constexpr T operator | (T l, T r) { return T ((unsigned) l | (unsigned) r); } \
+@@ -1430,10 +1426,7 @@ hb_bsearch_impl (unsigned *pos, /* Out */
+   while (min <= max)
+   {
+     int mid = ((unsigned int) min + (unsigned int) max) / 2;
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wcast-align"
+     V* p = (V*) (((const char *) base) + (mid * stride));
+-#pragma GCC diagnostic pop
+     int c = compar ((const void *) std::addressof (key), (const void *) p, ds...);
+     if (c < 0)
+       max = mid - 1;
+@@ -1456,11 +1449,8 @@ hb_bsearch (const K& key, V* base,
+ 	    int (*compar)(const void *_key, const void *_item) = _hb_cmp_method<K, V>)
+ {
+   unsigned pos;
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wcast-align"
+   return hb_bsearch_impl (&pos, key, base, nmemb, stride, compar) ?
+ 	 (V*) (((const char *) base) + (pos * stride)) : nullptr;
+-#pragma GCC diagnostic pop
+ }
+ template <typename V, typename K, typename ...Ts>
+ static inline V*
+@@ -1470,11 +1460,8 @@ hb_bsearch (const K& key, V* base,
+ 	    Ts... ds)
+ {
+   unsigned pos;
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wcast-align"
+   return hb_bsearch_impl (&pos, key, base, nmemb, stride, compar, ds...) ?
+ 	 (V*) (((const char *) base) + (pos * stride)) : nullptr;
+-#pragma GCC diagnostic pop
+ }
+ 
+ 
+diff --git a/thirdparty/harfbuzz/src/hb-bit-set.hh b/thirdparty/harfbuzz/src/hb-bit-set.hh
+index f884cf7..ea64966 100644
+--- a/thirdparty/harfbuzz/src/hb-bit-set.hh
++++ b/thirdparty/harfbuzz/src/hb-bit-set.hh
+@@ -201,10 +201,7 @@ struct hb_bit_set_t
+   template<typename Type>
+   static inline const Type& StructAtOffsetUnaligned(const void *P, unsigned int offset)
+   {
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wcast-align"
+     return * reinterpret_cast<const Type*> ((const char *) P + offset);
+-#pragma GCC diagnostic pop
+   }
+ 
+   template <typename T>
+diff --git a/thirdparty/harfbuzz/src/hb-coretext.cc b/thirdparty/harfbuzz/src/hb-coretext.cc
+index c67c78e..fae172b 100644
+--- a/thirdparty/harfbuzz/src/hb-coretext.cc
++++ b/thirdparty/harfbuzz/src/hb-coretext.cc
+@@ -364,10 +364,7 @@ create_ct_font (CGFontRef cg_font, CGFloat font_size)
+    * reconfiguring the cascade list causes CoreText crashes. For details, see
+    * crbug.com/549610 */
+   // 0x00070000 stands for "kCTVersionNumber10_10", see CoreText.h
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+   if (&CTGetCoreTextVersion != nullptr && CTGetCoreTextVersion() < 0x00070000) {
+-#pragma GCC diagnostic pop
+     hb_cf_ptr_t<CFStringRef> fontName (CTFontCopyPostScriptName (ct_font));
+     bool isEmojiFont = fontName && CFStringCompare (fontName, CFSTR("AppleColorEmoji"), 0) == kCFCompareEqualTo;
+     if (!isEmojiFont)
+diff --git a/thirdparty/harfbuzz/src/hb-icu.cc b/thirdparty/harfbuzz/src/hb-icu.cc
+index 091b1aa..d056b78 100644
+--- a/thirdparty/harfbuzz/src/hb-icu.cc
++++ b/thirdparty/harfbuzz/src/hb-icu.cc
+@@ -31,11 +31,6 @@
+ 
+ #ifdef HAVE_ICU
+ 
+-#pragma GCC diagnostic push
+-
+-// https://github.com/harfbuzz/harfbuzz/issues/4915
+-#pragma GCC diagnostic ignored "-Wredundant-decls"
+-
+ #include "hb-icu.h"
+ 
+ #include "hb-machinery.hh"
+@@ -46,11 +41,8 @@
+ #include <unicode/utf16.h>
+ #include <unicode/uversion.h>
+ 
+-/* ICU extra semicolon, fixed since 65, https://github.com/unicode-org/icu/commit/480bec3 */
+-#if U_ICU_VERSION_MAJOR_NUM < 65 && (defined(__GNUC__) || defined(__clang__))
+-#define HB_ICU_EXTRA_SEMI_IGNORED
+-#pragma GCC diagnostic ignored "-Wextra-semi-stmt"
+-#endif
++/* EGP: upstream silenced ICU's extra semicolon (clang -Wextra-semi-stmt) for ICU before 65 here;
++ * the bundled ICU is newer and has the fix. */
+ 
+ /**
+  * SECTION:hb-icu
+@@ -290,6 +282,4 @@ hb_icu_get_unicode_funcs ()
+   return static_icu_funcs.get_unconst ();
+ }
+ 
+-#pragma GCC diagnostic pop
+-
+ #endif
+diff --git a/thirdparty/harfbuzz/src/hb-kbts.cc b/thirdparty/harfbuzz/src/hb-kbts.cc
+index e5d32e4..6f61346 100644
+--- a/thirdparty/harfbuzz/src/hb-kbts.cc
++++ b/thirdparty/harfbuzz/src/hb-kbts.cc
+@@ -36,13 +36,7 @@
+ #define KBTS_MEMCPY hb_memcpy
+ #define KBTS_MEMSET hb_memset
+ 
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wcast-align"
+-#pragma GCC diagnostic ignored "-Wunused-function"
+-#pragma GCC diagnostic ignored "-Wextra-semi-stmt"
+-#pragma GCC diagnostic ignored "-Wstringop-overflow"
+ #include "kb_text_shape.h"
+-#pragma GCC diagnostic pop
+ 
+ static hb_user_data_key_t hb_kbts_shape_plan_data_key = {0};
+ 
+diff --git a/thirdparty/harfbuzz/src/hb-machinery.hh b/thirdparty/harfbuzz/src/hb-machinery.hh
+index 74b1b61..8ab8aa8 100644
+--- a/thirdparty/harfbuzz/src/hb-machinery.hh
++++ b/thirdparty/harfbuzz/src/hb-machinery.hh
+@@ -51,18 +51,12 @@ static inline Type& StructAtOffset(void *P, size_t offset)
+ template<typename Type>
+ static inline const Type& StructAtOffsetUnaligned(const void *P, size_t offset)
+ {
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wcast-align"
+   return * reinterpret_cast<const Type*> ((const char *) P + offset);
+-#pragma GCC diagnostic pop
+ }
+ template<typename Type>
+ static inline Type& StructAtOffsetUnaligned(void *P, size_t offset)
+ {
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wcast-align"
+   return * reinterpret_cast<Type*> ((char *) P + offset);
+-#pragma GCC diagnostic pop
+ }
+ 
+ /* StructAfter<T>(X) returns the struct T& that is placed after X.
+diff --git a/thirdparty/harfbuzz/src/hb-mutex.hh b/thirdparty/harfbuzz/src/hb-mutex.hh
+index 5942fbe..35c8763 100644
+--- a/thirdparty/harfbuzz/src/hb-mutex.hh
++++ b/thirdparty/harfbuzz/src/hb-mutex.hh
+@@ -102,13 +102,10 @@ struct hb_mutex_t
+   hb_mutex_t (const hb_mutex_t &) = delete;
+   hb_mutex_t &operator= (const hb_mutex_t &) = delete;
+ 
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wcast-align"
+   void init   () { hb_mutex_impl_init   ((hb_mutex_impl_t *) m); }
+   void lock   () { hb_mutex_impl_lock   ((hb_mutex_impl_t *) m); }
+   void unlock () { hb_mutex_impl_unlock ((hb_mutex_impl_t *) m); }
+   void fini   () { hb_mutex_impl_finish ((hb_mutex_impl_t *) m); }
+-#pragma GCC diagnostic pop
+ };
+ 
+ struct hb_lock_t
+diff --git a/thirdparty/harfbuzz/src/hb-ot-shaper-indic-table.cc b/thirdparty/harfbuzz/src/hb-ot-shaper-indic-table.cc
+index eff8507..868a904 100644
+--- a/thirdparty/harfbuzz/src/hb-ot-shaper-indic-table.cc
++++ b/thirdparty/harfbuzz/src/hb-ot-shaper-indic-table.cc
+@@ -20,8 +20,6 @@
+ 
+ #include "hb-ot-shaper-indic.hh"
+ 
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wunused-macros"
+ 
+ #include "hb-ot-shaper-indic-machine.hh"
+ #include "hb-ot-shaper-khmer-machine.hh"
+@@ -123,7 +121,6 @@ static_assert (OT_VPst == M_Cat(VPst), "");
+ #define _POS_LM  POS_PRE_M       /*  14 chars; PRE_M */
+ #define _POS_SM  POS_SMVD        /* 131 chars; SMVD */
+ 
+-#pragma GCC diagnostic pop
+ 
+ #define INDIC_COMBINE_CATEGORIES(S,M) ((S) | ((M) << 8))
+ 
+diff --git a/thirdparty/harfbuzz/src/hb-ot-shaper-use-table.hh b/thirdparty/harfbuzz/src/hb-ot-shaper-use-table.hh
+index 4b2ca33..8f24846 100644
+--- a/thirdparty/harfbuzz/src/hb-ot-shaper-use-table.hh
++++ b/thirdparty/harfbuzz/src/hb-ot-shaper-use-table.hh
+@@ -54,8 +54,6 @@
+ 
+ #include "hb-ot-shaper-use-machine.hh"
+ 
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wunused-macros"
+ #define B	USE(B)	/* BASE */
+ #define CGJ	USE(CGJ)	/* CGJ */
+ #define CS	USE(CS)	/* CONS_WITH_STACKER */
+@@ -101,7 +99,6 @@
+ #define VMBlw	USE(VMBlw)
+ #define VMPst	USE(VMPst)
+ #define VMPre	USE(VMPre)
+-#pragma GCC diagnostic pop
+ 
+ 
+ #ifndef HB_OPTIMIZE_SIZE
+diff --git a/thirdparty/harfbuzz/src/hb-uniscribe.cc b/thirdparty/harfbuzz/src/hb-uniscribe.cc
+index 8333b93..b647c7b 100644
+--- a/thirdparty/harfbuzz/src/hb-uniscribe.cc
++++ b/thirdparty/harfbuzz/src/hb-uniscribe.cc
+@@ -220,12 +220,11 @@ struct hb_uniscribe_shaper_funcs_t
+     hinstLib = GetModuleHandle (TEXT ("usp10.dll"));
+     if (hinstLib)
+     {
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wcast-function-type"
+-      this->ScriptItemizeOpenType = (SIOT) GetProcAddress (hinstLib, "ScriptItemizeOpenType");
+-      this->ScriptShapeOpenType   = (SSOT) GetProcAddress (hinstLib, "ScriptShapeOpenType");
+-      this->ScriptPlaceOpenType   = (SPOT) GetProcAddress (hinstLib, "ScriptPlaceOpenType");
+-#pragma GCC diagnostic pop
++      /* EGP: through void (*) (), the function type that matches any other, instead of silencing
++       * -Wcast-function-type. */
++      this->ScriptItemizeOpenType = reinterpret_cast<SIOT> (reinterpret_cast<void (*) ()> (GetProcAddress (hinstLib, "ScriptItemizeOpenType")));
++      this->ScriptShapeOpenType   = reinterpret_cast<SSOT> (reinterpret_cast<void (*) ()> (GetProcAddress (hinstLib, "ScriptShapeOpenType")));
++      this->ScriptPlaceOpenType   = reinterpret_cast<SPOT> (reinterpret_cast<void (*) ()> (GetProcAddress (hinstLib, "ScriptPlaceOpenType")));
+     }
+     if (!this->ScriptItemizeOpenType ||
+ 	!this->ScriptShapeOpenType   ||
+diff --git a/thirdparty/harfbuzz/src/hb.hh b/thirdparty/harfbuzz/src/hb.hh
+index c0a6b1b..676bfdc 100644
+--- a/thirdparty/harfbuzz/src/hb.hh
++++ b/thirdparty/harfbuzz/src/hb.hh
+@@ -36,19 +36,23 @@
+ #endif
+ 
+ #ifndef HB_NO_PRAGMA_GCC_DIAGNOSTIC
+-#ifdef _MSC_VER
+-#pragma warning( disable: 4068 ) /* Unknown pragma */
+-#endif
+ #if defined(__GNUC__) || defined(__clang__)
+-/* Rules:
++/* EGP: no warning is disabled or ignored here. Upstream ignored -Wpragmas, -Wunknown-pragmas and
++ * -Wunknown-warning-option, a TODO list (-Wconversion, -Wshadow, -Wunused-parameter,
++ * -Wunused-result), GCC's -Wmaybe-uninitialized and -Wuninitialized, and an "ignored intentionally"
++ * list; MSVC's C4068 (unknown pragma) was disabled too, and every pragma below is now inside this
++ * GCC/clang block. EGP builds harfbuzz at the project warning level and fixes what shows. The
++ * error and warning lists stay as upstream wrote them; names GCC does not know for C++ are under
++ * __clang__, where they always applied.
++ *
++ * Upstream rules:
+  *
+- * - All pragmas are declared GCC even if they are clang ones.  Otherwise GCC
+- *   nags, even though we instruct it to ignore -Wunknown-pragmas. ¯\_(ツ)_/¯
++ * - All pragmas are declared GCC even if they are clang ones.
+  *
+  * - Within each category, keep sorted.
+  *
+  * - Warnings whose scope can be expanded in future compiler versions shall
+- *   be declared as "warning".  Otherwise, either ignored or error.
++ *   be declared as "warning".  Otherwise, error.
+  */
+ 
+ /* Setup.  Don't sort order within this category. */
+@@ -56,56 +60,53 @@
+ #pragma GCC diagnostic warning "-Wall"
+ #pragma GCC diagnostic warning "-Wextra"
+ #endif
+-#ifndef HB_NO_PRAGMA_GCC_DIAGNOSTIC_IGNORED
+-#pragma GCC diagnostic ignored "-Wpragmas"
+-#pragma GCC diagnostic ignored "-Wunknown-pragmas"
+-#pragma GCC diagnostic ignored "-Wunknown-warning-option"
+-#endif
+ #ifndef HB_NO_PRAGMA_GCC_DIAGNOSTIC_WARNING
+ //#pragma GCC diagnostic warning "-Weverything"
+ #endif
+ 
+ /* Error.  Should never happen. */
+ #ifndef HB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR
+-#pragma GCC diagnostic error   "-Wbitwise-instead-of-logical"
+ #pragma GCC diagnostic error   "-Wcast-align"
+ #pragma GCC diagnostic error   "-Wcast-function-type"
+-#pragma GCC diagnostic error   "-Wcast-function-type-strict"
+-#pragma GCC diagnostic error   "-Wconstant-conversion"
+-#pragma GCC diagnostic error   "-Wcomma"
+ #pragma GCC diagnostic error   "-Wdelete-non-virtual-dtor"
+-#pragma GCC diagnostic error   "-Wembedded-directive"
+-#pragma GCC diagnostic error   "-Wextra-semi-stmt"
+ #pragma GCC diagnostic error   "-Wformat-security"
+-#pragma GCC diagnostic error   "-Wimplicit-function-declaration"
+ #pragma GCC diagnostic error   "-Winit-self"
+-#pragma GCC diagnostic error   "-Winjected-class-name"
+ #pragma GCC diagnostic error   "-Wmissing-braces"
+ #pragma GCC diagnostic error   "-Wmissing-declarations"
+ #pragma GCC diagnostic error   "-Wmissing-prototypes"
+ #pragma GCC diagnostic error   "-Wnarrowing"
+-#pragma GCC diagnostic error   "-Wnested-externs"
+-#pragma GCC diagnostic error   "-Wold-style-definition"
+ #pragma GCC diagnostic error   "-Wpointer-arith"
+ #pragma GCC diagnostic error   "-Wredundant-decls"
+ #pragma GCC diagnostic error   "-Wreorder"
+ #pragma GCC diagnostic error   "-Wsign-compare"
+ #pragma GCC diagnostic error   "-Wstrict-aliasing"
+ #pragma GCC diagnostic error   "-Wstrict-flex-arrays"
+-#pragma GCC diagnostic error   "-Wstrict-prototypes"
+-#pragma GCC diagnostic error   "-Wstring-conversion"
+ #pragma GCC diagnostic error   "-Wswitch-enum"
+-#pragma GCC diagnostic error   "-Wtautological-overlap-compare"
+ #ifdef __clang__
+-#pragma GCC diagnostic error   "-Wuninitialized" // A warning under gcc; see below
++#pragma GCC diagnostic error   "-Wuninitialized"
+ #endif
+-#pragma GCC diagnostic error   "-Wunneeded-internal-declaration"
+ #pragma GCC diagnostic error   "-Wunused"
+ #pragma GCC diagnostic error   "-Wunused-local-typedefs"
+ #pragma GCC diagnostic error   "-Wunused-value"
+ #pragma GCC diagnostic error   "-Wunused-variable"
+ #pragma GCC diagnostic error   "-Wvla"
+ #pragma GCC diagnostic error   "-Wwrite-strings"
++#ifdef __clang__ /* EGP: clang-only or C-only names, which GCC would report as unknown for C++ */
++#pragma GCC diagnostic error   "-Wbitwise-instead-of-logical"
++#pragma GCC diagnostic error   "-Wcast-function-type-strict"
++#pragma GCC diagnostic error   "-Wconstant-conversion"
++#pragma GCC diagnostic error   "-Wcomma"
++#pragma GCC diagnostic error   "-Wembedded-directive"
++#pragma GCC diagnostic error   "-Wextra-semi-stmt"
++#pragma GCC diagnostic error   "-Wimplicit-function-declaration"
++#pragma GCC diagnostic error   "-Winjected-class-name"
++#pragma GCC diagnostic error   "-Wnested-externs"
++#pragma GCC diagnostic error   "-Wold-style-definition"
++#pragma GCC diagnostic error   "-Wstrict-prototypes"
++#pragma GCC diagnostic error   "-Wstring-conversion"
++#pragma GCC diagnostic error   "-Wtautological-overlap-compare"
++#pragma GCC diagnostic error   "-Wunneeded-internal-declaration"
++#endif
+ #endif
+ 
+ /* Warning.  To be investigated if happens. */
+@@ -117,13 +118,15 @@
+ #pragma GCC diagnostic warning "-Wdouble-promotion"
+ #pragma GCC diagnostic warning "-Wformat=2"
+ #pragma GCC diagnostic warning "-Wformat-signedness"
+-#pragma GCC diagnostic warning "-Wignored-pragma-optimize"
+ #pragma GCC diagnostic warning "-Wlogical-op"
+ #pragma GCC diagnostic warning "-Wmissing-format-attribute"
+ #pragma GCC diagnostic warning "-Wpessimizing-move"
+ #pragma GCC diagnostic warning "-Wundef"
+ #pragma GCC diagnostic warning "-Wunsafe-loop-optimizations"
+ #pragma GCC diagnostic warning "-Wunused-but-set-variable"
++#ifdef __clang__
++#pragma GCC diagnostic warning "-Wignored-pragma-optimize"
++#endif
+ #ifndef __clang__
+ // gcc finds uninitialized uses in its optimizers, so what it reports
+ // depends on its version, the target and the options, and it has
+@@ -132,41 +135,7 @@
+ // https://github.com/harfbuzz/harfbuzz/issues/5589
+ // https://github.com/harfbuzz/harfbuzz/pull/5367
+ // So -Wuninitialized is a warning here, and an error under clang only.
+-// It turns -Wmaybe-uninitialized back on, which is the less reliable of
+-// the two: keep them in this order.
+ #pragma GCC diagnostic warning "-Wuninitialized"
+-#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+-#endif
+-#endif
+-
+-/* Ignored currently, but should be fixed at some point. */
+-#ifndef HB_NO_PRAGMA_GCC_DIAGNOSTIC_IGNORED
+-#pragma GCC diagnostic ignored "-Wconversion"			// TODO fix
+-#pragma GCC diagnostic ignored "-Wshadow"			// TODO fix
+-#pragma GCC diagnostic ignored "-Wunused-parameter"		// TODO fix
+-#if defined(__GNUC__) && !defined(__clang__)
+-#pragma GCC diagnostic ignored "-Wunused-result"		// TODO fix
+-#endif
+-#endif
+-
+-/* Ignored intentionally. */
+-#ifndef HB_NO_PRAGMA_GCC_DIAGNOSTIC_IGNORED
+-#pragma GCC diagnostic ignored "-Warray-bounds" // https://github.com/harfbuzz/harfbuzz/issues/5738
+-#pragma GCC diagnostic ignored "-Wclass-memaccess"
+-#pragma GCC diagnostic ignored "-Wcast-function-type-strict" // https://github.com/harfbuzz/harfbuzz/pull/3859#issuecomment-1295409126
+-#pragma GCC diagnostic ignored "-Wdangling-reference" // https://github.com/harfbuzz/harfbuzz/issues/4043
+-#pragma GCC diagnostic ignored "-Wdangling-pointer" // Trigerred by hb_decycler_node_t().
+-#pragma GCC diagnostic ignored "-Wformat-nonliteral"
+-#pragma GCC diagnostic ignored "-Wformat-zero-length"
+-#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+-#pragma GCC diagnostic ignored "-Wold-style-cast"
+-#pragma GCC diagnostic ignored "-Wpacked" // Erratic impl in clang
+-#pragma GCC diagnostic ignored "-Wrange-loop-analysis" // https://github.com/harfbuzz/harfbuzz/issues/2834
+-#pragma GCC diagnostic ignored "-Wtype-limits"
+-#pragma GCC diagnostic ignored "-Wunused-template"
+-#pragma GCC diagnostic ignored "-Wc++11-compat" // only gcc raises it
+-#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 7
+-#pragma GCC diagnostic ignored "-Wstrict-aliasing" // False positives on byte-array to struct casts; https://github.com/harfbuzz/harfbuzz/pull/6780
+ #endif
+ #endif
+ 

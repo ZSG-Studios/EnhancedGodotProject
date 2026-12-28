@@ -1,0 +1,68 @@
+diff --git a/thirdparty/glslang/glslang/Include/Common.h b/thirdparty/glslang/glslang/Include/Common.h
+--- a/thirdparty/glslang/glslang/Include/Common.h
++++ b/thirdparty/glslang/glslang/Include/Common.h
+@@ -95,8 +95,6 @@
+ 
+ /* windows only pragma */
+ #ifdef _MSC_VER
+-    #pragma warning(disable : 4786) // Don't warn about too long identifiers
+-    #pragma warning(disable : 4514) // unused inline method
+     #pragma warning(disable : 4201) // nameless union
+ #endif
+ 
+diff --git a/thirdparty/glslang/glslang/MachineIndependent/preprocessor/Pp.cpp b/thirdparty/glslang/glslang/MachineIndependent/preprocessor/Pp.cpp
+--- a/thirdparty/glslang/glslang/MachineIndependent/preprocessor/Pp.cpp
++++ b/thirdparty/glslang/glslang/MachineIndependent/preprocessor/Pp.cpp
+@@ -76,10 +76,6 @@
+ TORT (INCLUDING NEGLIGENCE), STRICT LIABILITY OR OTHERWISE, EVEN IF
+ NVIDIA HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ \****************************************************************************/
+-
+-#ifndef _CRT_SECURE_NO_WARNINGS
+-#define _CRT_SECURE_NO_WARNINGS
+-#endif
+ 
+ #include <cstdlib>
+ #include <cstring>
+diff --git a/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpAtom.cpp b/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpAtom.cpp
+--- a/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpAtom.cpp
++++ b/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpAtom.cpp
+@@ -75,10 +75,6 @@
+ TORT (INCLUDING NEGLIGENCE), STRICT LIABILITY OR OTHERWISE, EVEN IF
+ NVIDIA HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ \****************************************************************************/
+-
+-#ifndef _CRT_SECURE_NO_WARNINGS
+-#define _CRT_SECURE_NO_WARNINGS
+-#endif
+ 
+ #include <cassert>
+ #include <cstdlib>
+diff --git a/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpScanner.cpp b/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpScanner.cpp
+--- a/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpScanner.cpp
++++ b/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpScanner.cpp
+@@ -79,10 +79,6 @@
+ TORT (INCLUDING NEGLIGENCE), STRICT LIABILITY OR OTHERWISE, EVEN IF
+ NVIDIA HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ \****************************************************************************/
+-
+-#ifndef _CRT_SECURE_NO_WARNINGS
+-#define _CRT_SECURE_NO_WARNINGS
+-#endif
+ 
+ #include <cstdlib>
+ #include <cstring>
+diff --git a/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpTokens.cpp b/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpTokens.cpp
+--- a/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpTokens.cpp
++++ b/thirdparty/glslang/glslang/MachineIndependent/preprocessor/PpTokens.cpp
+@@ -81,10 +81,6 @@
+ //
+ // For recording and playing back the stream of tokens in a macro definition.
+ //
+-
+-#ifndef _CRT_SECURE_NO_WARNINGS
+-#define _CRT_SECURE_NO_WARNINGS
+-#endif
+ 
+ #include <cassert>
+ #include <cstdlib>

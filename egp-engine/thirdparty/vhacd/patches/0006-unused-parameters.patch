@@ -1,0 +1,69 @@
+diff --git a/thirdparty/vhacd/src/VHACD.cpp b/thirdparty/vhacd/src/VHACD.cpp
+index 54cc6e376..4c2f928a8 100644
+--- a/thirdparty/vhacd/src/VHACD.cpp
++++ b/thirdparty/vhacd/src/VHACD.cpp
+@@ -208,7 +208,7 @@ IVHACD* CreateVHACD(void)
+ {
+     return new VHACD();
+ }
+-bool VHACD::OCLInit(void* const oclDevice, IUserLogger* const logger)
++bool VHACD::OCLInit([[maybe_unused]] void* const oclDevice, [[maybe_unused]] IUserLogger* const logger)
+ {
+ #ifdef CL_VERSION_1_1
+     m_oclDevice = (cl_device_id*)oclDevice;
+@@ -332,7 +332,7 @@ bool VHACD::OCLInit(void* const oclDevice, IUserLogger* const logger)
+     return false;
+ #endif //CL_VERSION_1_1
+ }
+-bool VHACD::OCLRelease(IUserLogger* const logger)
++bool VHACD::OCLRelease([[maybe_unused]] IUserLogger* const logger)
+ {
+ #ifdef CL_VERSION_1_1
+     cl_int error;
+@@ -679,7 +679,7 @@ inline double ComputeConcavity(const double volume, const double volumeCH, const
+ }
+ 
+ //#define DEBUG_TEMP
+-void VHACD::ComputeBestClippingPlane(const PrimitiveSet* inputPSet, const double volume, const SArray<Plane>& planes,
++void VHACD::ComputeBestClippingPlane(const PrimitiveSet* inputPSet, const double, const SArray<Plane>& planes,
+     const Vec3<double>& preferredCuttingDirection, const double w, const double alpha, const double beta,
+     const int32_t convexhullDownsampling, const double progress0, const double progress1, Plane& bestPlane,
+     double& minConcavity, const Parameters& params)
+diff --git a/thirdparty/vhacd/src/vhacdVolume.cpp b/thirdparty/vhacd/src/vhacdVolume.cpp
+index a250e5aca..6faa9a98a 100644
+--- a/thirdparty/vhacd/src/vhacdVolume.cpp
++++ b/thirdparty/vhacd/src/vhacdVolume.cpp
+@@ -1355,23 +1355,23 @@ void TetrahedronSet::AddClippedTetrahedra(const Vec3<double> (&pts)[10], const i
+     }
+ }
+ 
+-void TetrahedronSet::Intersect(const Plane& plane,
+-    SArray<Vec3<double> >* const positivePts,
+-    SArray<Vec3<double> >* const negativePts,
+-    const size_t sampling) const
++void TetrahedronSet::Intersect(const Plane&,
++    SArray<Vec3<double> >* const,
++    SArray<Vec3<double> >* const,
++    const size_t) const
+ {
+     const size_t nTetrahedra = m_tetrahedra.Size();
+     if (nTetrahedra == 0)
+         return;
+ }
+-void TetrahedronSet::ComputeExteriorPoints(const Plane& plane,
+-    const Mesh& mesh,
+-    SArray<Vec3<double> >* const exteriorPts) const
++void TetrahedronSet::ComputeExteriorPoints(const Plane&,
++    const Mesh&,
++    SArray<Vec3<double> >* const) const
+ {
+ }
+-void TetrahedronSet::ComputeClippedVolumes(const Plane& plane,
+-    double& positiveVolume,
+-    double& negativeVolume) const
++void TetrahedronSet::ComputeClippedVolumes(const Plane&,
++    double&,
++    double&) const
+ {
+     const size_t nTetrahedra = m_tetrahedra.Size();
+     if (nTetrahedra == 0)

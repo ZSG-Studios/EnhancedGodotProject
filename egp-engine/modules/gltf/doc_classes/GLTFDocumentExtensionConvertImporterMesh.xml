@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GLTFDocumentExtensionConvertImporterMesh" inherits="GLTFDocumentExtension" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		glTF extension that converts [ImporterMeshInstance3D] nodes to [MeshInstance3D] nodes after import.
+	</brief_description>
+	<description>
+		[GLTFDocument] generates meshes as [ImporterMeshInstance3D] nodes holding [ImporterMesh] resources, which the editor's scene importer processes further. This [GLTFDocumentExtension] runs in [method GLTFDocumentExtension._import_post] and replaces every [ImporterMeshInstance3D] in the generated scene with a [MeshInstance3D] that uses the [ArrayMesh] built from the [ImporterMesh]. Transform, visibility, skin, skeleton path, layer mask, shadow casting, visibility range settings and metadata are copied to the new node.
+		This extension is registered automatically when the project is not running in the editor, so glTF files loaded at runtime produce ready-to-use [MeshInstance3D] nodes.
+	</description>
+	<tutorials>
+		<link title="Runtime file loading and saving">$DOCS_URL/tutorials/io/runtime_file_loading_and_saving.html</link>
+	</tutorials>
+</class>

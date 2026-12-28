@@ -77,7 +77,7 @@ def adapt(inventory: Inventory, repositories: tuple[mirror.Repository, ...],
             result[row.mount] = row.commit
         return result
     pins = mounts(repositories)
-    if pins != mounts(expected) or "" not in pins or pins.get("egp-engine") != inventory.engine_commit:
+    if pins != mounts(expected) or "" not in pins or pins[""] != inventory.engine_commit or "egp-engine" in pins:
         raise ValueError("Unmatched tuple")
     def identity(row):
         if not isinstance(row, Identity): raise ValueError("Typed file identity required")

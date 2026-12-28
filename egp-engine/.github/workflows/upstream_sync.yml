@@ -1,0 +1,151 @@
+name: 🔄 Upstream sync
+# Merges godotengine/godot master into a sync branch once a day and opens a pull
+# request for review. It never pushes to the default branch and never merges.
+# See .github/upstream_sync/README.md.
+
+on:
+  schedule:
+    - cron: "23 4 * * *" # Daily at 04:23 UTC.
+  workflow_dispatch:
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  UPSTREAM_URL: https://github.com/godotengine/godot.git
+  UPSTREAM_BRANCH: master
+  SYNC_BRANCH: upstream-sync/master
+  SYNC_LABEL: upstream-sync
+  ISSUE_TITLE: "Upstream sync needs attention"
+
+jobs:
+  sync:
+    name: Merge upstream master
+    # Scheduled runs only make sense in the canonical repository, not in forks of it.
+    if: github.repository == 'ZSG-Studios/EGP-Engine'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # Push the sync branch. Never the default branch.
+      pull-requests: write # Open or update the sync pull request.
+      issues: write # Open, update or close the attention issue.
+    env:
+      # A token with the "workflows" permission is needed whenever upstream changes
+      # a file under .github/workflows. The default token cannot push those.
+      GH_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN || github.token }}
+      BASE_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0 # A merge needs the full history of both sides.
+          token: ${{ secrets.UPSTREAM_SYNC_TOKEN || github.token }}
+
+      - name: Merge upstream into the sync branch
+        id: sync
+        run: .github/upstream_sync/sync.sh
+
+      - name: Push the sync branch
+        id: push
+        if: steps.sync.outputs.result == 'clean'
+        run: |
+          if [ "$SYNC_BRANCH" = "$BASE_BRANCH" ]; then
+            echo "Refusing to push to the default branch." >&2
+            exit 1
+          fi
+          # The sync branch holds only commits made by this workflow (sync.sh checks
+          # that), so replacing it is safe. The default branch is never pushed.
+          if git push --force origin "HEAD:refs/heads/$SYNC_BRANCH" 2>push.log; then
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
+          else
+            cat push.log >&2
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or update the pull request
+        id: pr
+        if: steps.sync.outputs.result == 'clean' && steps.push.outputs.pushed == 'true'
+        env:
+          UPSTREAM_SHORT: ${{ steps.sync.outputs.upstream_short }}
+        run: |
+          gh label create "$SYNC_LABEL" --color 0e8a16 --description "Automated Godot upstream sync" 2>/dev/null || true
+          title="Upstream sync: Godot $UPSTREAM_BRANCH through $UPSTREAM_SHORT"
+          body="$RUNNER_TEMP/upstream-sync/pr-body.md"
+          number=$(gh pr list --head "$SYNC_BRANCH" --base "$BASE_BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "$title" --body-file "$body"
+          else
+            gh pr create --head "$SYNC_BRANCH" --base "$BASE_BRANCH" --title "$title" --body-file "$body" --label "$SYNC_LABEL"
+            number=$(gh pr list --head "$SYNC_BRANCH" --base "$BASE_BRANCH" --state open --json number --jq '.[0].number // empty')
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+      - name: Describe a push that was rejected
+        if: steps.sync.outputs.result == 'clean' && steps.push.outputs.pushed != 'true'
+        env:
+          UPSTREAM_SHORT: ${{ steps.sync.outputs.upstream_short }}
+        run: |
+          {
+            echo "The merge of Godot \`$UPSTREAM_BRANCH\` through \`$UPSTREAM_SHORT\` is clean, but pushing \`$SYNC_BRANCH\` was rejected."
+            echo
+            echo "The usual cause: upstream changed a file under \`.github/workflows\`, and the token in use may not push workflow changes. Add the \`UPSTREAM_SYNC_TOKEN\` secret described in \`.github/upstream_sync/README.md\`, or do this sync by hand."
+            echo
+            echo '```'
+            tail -n 20 push.log | sed 's/```/` ` `/g'
+            echo '```'
+          } > "$RUNNER_TEMP/upstream-sync/issue-body.md"
+
+      - name: Open or update the attention issue
+        if: >-
+          steps.sync.outputs.result == 'conflict' ||
+          (steps.sync.outputs.result == 'clean' && steps.push.outputs.pushed != 'true')
+        run: |
+          gh label create "$SYNC_LABEL" --color 0e8a16 --description "Automated Godot upstream sync" 2>/dev/null || true
+          body="$RUNNER_TEMP/upstream-sync/issue-body.md"
+          number=$(gh issue list --state open --label "$SYNC_LABEL" --search "in:title \"$ISSUE_TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file "$body"
+          else
+            gh issue create --title "$ISSUE_TITLE" --body-file "$body" --label "$SYNC_LABEL"
+          fi
+
+      - name: Close the attention issue when it no longer applies
+        if: >-
+          steps.sync.outputs.result == 'up-to-date' ||
+          (steps.sync.outputs.result == 'clean' && steps.push.outputs.pushed == 'true')
+        env:
+          RESULT: ${{ steps.sync.outputs.result }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          number=$(gh issue list --state open --label "$SYNC_LABEL" --search "in:title \"$ISSUE_TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            if [ "$RESULT" = "up-to-date" ]; then
+              reason="The default branch now contains the upstream head."
+            else
+              reason="A clean sync pull request is open: #$PR_NUMBER."
+            fi
+            gh issue close "$number" --comment "$reason"
+          fi
+
+      - name: Summary
+        if: always()
+        env:
+          RESULT: ${{ steps.sync.outputs.result }}
+          UPSTREAM_SHA: ${{ steps.sync.outputs.upstream_sha }}
+          COMMIT_COUNT: ${{ steps.sync.outputs.commit_count }}
+          PUSHED: ${{ steps.push.outputs.pushed }}
+        run: |
+          {
+            echo "### Upstream sync"
+            echo
+            echo "- Result: \`${RESULT:-failed}\`"
+            echo "- Upstream head: \`${UPSTREAM_SHA:-unknown}\`"
+            echo "- Upstream commits not in \`$BASE_BRANCH\`: ${COMMIT_COUNT:-0}"
+            if [ "$RESULT" = "clean" ]; then echo "- Sync branch pushed: ${PUSHED:-false}"; fi
+            if [ "$RESULT" = "held" ]; then echo "- \`$SYNC_BRANCH\` has commits from a person, so it was left untouched."; fi
+            if [ "$RESULT" = "pending" ]; then echo "- \`$SYNC_BRANCH\` already holds this upstream head; waiting for review."; fi
+          } >> "$GITHUB_STEP_SUMMARY"

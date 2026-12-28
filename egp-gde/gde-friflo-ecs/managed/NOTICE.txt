@@ -1,0 +1,14 @@
+Friflo.Engine.ECS
+Copyright (c) 2024 Ullrich Praetz
+License: MIT. The complete upstream text accompanies each local build as Friflo.Engine.ECS.LICENSE.txt.
+Source: https://github.com/friflo/Friflo.Engine.ECS/tree/3929d8ea29c1f80baa48fc21866969a198f321c9
+
+Friflo.Json.Burst, Friflo.Json.Fliox, and Friflo.Json.Fliox.Annotation 1.0.4
+Copyright Ullrich Praetz
+License declared by the published NuGet packages: LGPL-3.0-only.
+License text: https://www.gnu.org/licenses/lgpl-3.0.html
+Referenced GPL text: https://www.gnu.org/licenses/gpl-3.0.html
+Source: https://github.com/friflo/Friflo.Json.Fliox/tree/6ac89217ad3ea66f11abfd756a0af323d63315ff
+
+The installer builds and installs these into a local Godot development project.
+This notice records their origin. External distribution of bundled binaries requires separate review.

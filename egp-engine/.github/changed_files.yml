@@ -1,0 +1,28 @@
+# Determines whether native xmake builds should follow static checks.
+# Includes authored graph/generator/ABI inputs and build-only CI metadata.
+sources:
+  - .github/{actions/*,workflows}/*.yml
+  - xmake.lua
+  - xmake/**
+  - "**/*.{py,lua}"
+  - .github/changed_files.yml
+  - .github/CODEOWNERS
+  - .pre-commit-config.yaml
+  - pyproject.toml
+  - "**/*.{h,hpp,hh,hxx,c,cpp,cc,cxx,m,mm,inc,glsl}"
+  - core/extension/gdextension_interface.json
+  - misc/extension_api_validation/**
+  - modules/*/tests/**
+  - modules/mono/**/*.{cs,csproj,sln,props,targets}
+  - tests/**
+
+# Determines which files are appropriate for running clangd-tidy checks on. This is a subset out
+#  of necessity, as we're only evaluating a Linux runner.
+clangd:
+  - "**/*.{h,hpp,hxx,hh,c,cpp,cxx,cc}"
+  - "!**/thirdparty/**"
+  - "!**/*-so_wrap.{h,c}"
+  - "!drivers/{wasapi,windows,winmidi,xaudio2}/**"
+  - "!modules/camera/camera_win.{h,cpp}"
+  - "!platform/windows/**"
+  - "platform/windows/{api,export}/*.{h,hpp,hxx,hh,c,cpp,cxx,cc}"

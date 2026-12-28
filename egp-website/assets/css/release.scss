@@ -1,0 +1,17 @@
+---
+---
+@use "common/release";
+
+html {
+	scroll-behavior: smooth;
+
+	@media (prefers-reduced-motion) {
+		scroll-behavior: auto;
+	}
+}
+
+
+.release-container {
+	position: relative;
+	font-family: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+}

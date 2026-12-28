@@ -1,0 +1,62 @@
+diff --git a/thirdparty/msdfgen/core/MSDFErrorCorrection.cpp b/thirdparty/msdfgen/core/MSDFErrorCorrection.cpp
+index 256c6cf..712e7b6 100644
+--- a/thirdparty/msdfgen/core/MSDFErrorCorrection.cpp
++++ b/thirdparty/msdfgen/core/MSDFErrorCorrection.cpp
+@@ -40,7 +40,7 @@ public:
+         return 0;
+     }
+     /// Returns true if the combined results of the tests performed on the median value m interpolated at t indicate an artifact.
+-    inline bool evaluate(double t, float m, int flags) const {
++    inline bool evaluate(double, float, int flags) const {
+         return (flags&2) != 0;
+     }
+ private:
+@@ -56,7 +56,7 @@ public:
+     public:
+         inline ArtifactClassifier(ShapeDistanceChecker *parent, const Vector2 &direction, double span) : BaseArtifactClassifier(span, parent->protectedFlag, parent->sdfZeroValue), parent(parent), direction(direction) { }
+         /// Returns true if the combined results of the tests performed on the median value m interpolated at t indicate an artifact.
+-        inline bool evaluate(double t, float m, int flags) const {
++        inline bool evaluate(double t, float, int flags) const {
+             if (flags&CLASSIFIER_FLAG_CANDIDATE) {
+                 // Skip expensive distance evaluation if the point has already been classified as an artifact by the base classifier.
+                 if (flags&CLASSIFIER_FLAG_ARTIFACT)
+diff --git a/thirdparty/msdfgen/core/edge-segments.cpp b/thirdparty/msdfgen/core/edge-segments.cpp
+index 9425918..19b6ef3 100644
+--- a/thirdparty/msdfgen/core/edge-segments.cpp
++++ b/thirdparty/msdfgen/core/edge-segments.cpp
+@@ -119,7 +119,7 @@ Point2 CubicSegment::point(double param) const {
+     return mix(mix(mix(p[0], p[1], param), p12, param), mix(p12, mix(p[2], p[3], param), param), param);
+ }
+ 
+-Vector2 LinearSegment::direction(double param) const {
++Vector2 LinearSegment::direction(double) const {
+     return p[1]-p[0];
+ }
+ 
+@@ -139,11 +139,11 @@ Vector2 CubicSegment::direction(double param) const {
+     return tangent;
+ }
+ 
+-Vector2 LinearSegment::directionChange(double param) const {
++Vector2 LinearSegment::directionChange(double) const {
+     return Vector2();
+ }
+ 
+-Vector2 QuadraticSegment::directionChange(double param) const {
++Vector2 QuadraticSegment::directionChange(double) const {
+     return (p[2]-p[1])-(p[1]-p[0]);
+ }
+ 
+diff --git a/thirdparty/msdfgen/core/edge-selectors.cpp b/thirdparty/msdfgen/core/edge-selectors.cpp
+index f3559ea..14913be 100644
+--- a/thirdparty/msdfgen/core/edge-selectors.cpp
++++ b/thirdparty/msdfgen/core/edge-selectors.cpp
+@@ -16,7 +16,7 @@ void TrueDistanceSelector::reset(const Point2 &p) {
+     this->p = p;
+ }
+ 
+-void TrueDistanceSelector::addEdge(EdgeCache &cache, const EdgeSegment *prevEdge, const EdgeSegment *edge, const EdgeSegment *nextEdge) {
++void TrueDistanceSelector::addEdge(EdgeCache &cache, const EdgeSegment *, const EdgeSegment *edge, const EdgeSegment *) {
+     double delta = DISTANCE_DELTA_FACTOR*(p-cache.point).length();
+     if (cache.absDistance-delta <= fabs(minDistance.distance)) {
+         double dummy;

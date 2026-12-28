@@ -1,0 +1,984 @@
+diff --git a/thirdparty/embree/common/sys/alloc.cpp b/thirdparty/embree/common/sys/alloc.cpp
+index 2288df76ef7e358f632b6a8cf7cfc967c31607b5..c19a843b0e1bb7c02bb246b29cfbb492dfa5384a 100644
+--- a/thirdparty/embree/common/sys/alloc.cpp
++++ b/thirdparty/embree/common/sys/alloc.cpp
+@@ -160,7 +160,7 @@ namespace embree
+     return true;
+   }
+ 
+-  bool os_init(bool hugepages, bool verbose) 
++  bool os_init(bool hugepages, bool) 
+   {
+     Lock<MutexSys> lock(os_init_mutex);
+ 
+@@ -221,7 +221,7 @@ namespace embree
+     return bytesNew;
+   }
+ 
+-  void os_free(void* ptr, size_t bytes, bool hugepages) 
++  void os_free(void* ptr, size_t bytes, bool) 
+   {
+     if (bytes == 0) 
+       return;
+@@ -230,7 +230,7 @@ namespace embree
+       abort(); //throw std::bad_alloc();
+   }
+ 
+-  void os_advise(void *ptr, size_t bytes)
++  void os_advise(void *, size_t)
+   {
+   }
+ }
+diff --git a/thirdparty/embree/common/sys/alloc.h b/thirdparty/embree/common/sys/alloc.h
+index 988bb609eb39503bc47d236b73f4ba717940fe55..5b88956bf968fb30e20e97aada8e340b343c28ba 100644
+--- a/thirdparty/embree/common/sys/alloc.h
++++ b/thirdparty/embree/common/sys/alloc.h
+@@ -6,6 +6,7 @@
+ #include "platform.h"
+ #include <vector>
+ #include <set>
++#include <limits>
+ 
+ namespace embree
+ {
+@@ -169,7 +170,7 @@ namespace embree
+         else
+         {
+           if (size_t(nextID)+1 > max_id)
+-            return -1;
++            return std::numeric_limits<T>::max();
+           
+           return nextID++;
+         }
+@@ -203,7 +204,7 @@ namespace embree
+       void deallocate( T id ) 
+       {
+         assert(id < nextID);
+-        MAYBE_UNUSED auto done = IDs.insert(id).second;
++        [[maybe_unused]] auto done = IDs.insert(id).second;
+         assert(done);
+       }
+ 
+diff --git a/thirdparty/embree/common/sys/barrier.h b/thirdparty/embree/common/sys/barrier.h
+index e1580f41a944d1db62f1a0cb03482462f719de93..3f60d84821395b5bf2ba25a59081edf96f24b878 100644
+--- a/thirdparty/embree/common/sys/barrier.h
++++ b/thirdparty/embree/common/sys/barrier.h
+@@ -69,9 +69,9 @@ namespace embree
+       while (cntr0 != threadCount) pause_cpu();
+       cntr1.fetch_add(1);
+       while (cntr1 != threadCount) pause_cpu();
+-      cntr0.fetch_add(-1);
++      cntr0.fetch_sub(1);
+       while (cntr0 != 0) pause_cpu();
+-      cntr1.fetch_add(-1);
++      cntr1.fetch_sub(1);
+       while (cntr1 != 0) pause_cpu();
+     }
+ 
+diff --git a/thirdparty/embree/common/sys/ref.h b/thirdparty/embree/common/sys/ref.h
+index c2b56c1908de7cda111c0df00d4bd2fb3b393a1d..37327901757475e7dfb5c1afe23a60b44ef4a1a2 100644
+--- a/thirdparty/embree/common/sys/ref.h
++++ b/thirdparty/embree/common/sys/ref.h
+@@ -19,7 +19,7 @@ namespace embree
+     virtual ~RefCount() {};
+   
+     virtual RefCount* refInc() { refCounter.fetch_add(1); return this; }
+-    virtual void refDec() { if (refCounter.fetch_add(-1) == 1) delete this; }
++    virtual void refDec() { if (refCounter.fetch_sub(1) == 1) delete this; }
+   private:
+     std::atomic<size_t> refCounter;
+   };
+diff --git a/thirdparty/embree/common/tasking/taskschedulerinternal.h b/thirdparty/embree/common/tasking/taskschedulerinternal.h
+index 4245651e91ba4ca57821628fb5ddb0d81c4dc8fc..8d6ab05e0c86c6d1fed2fdbb125e7b9f57a6c4e6 100644
+--- a/thirdparty/embree/common/tasking/taskschedulerinternal.h
++++ b/thirdparty/embree/common/tasking/taskschedulerinternal.h
+@@ -60,7 +60,7 @@ namespace embree
+       __forceinline void switch_state(int from, int to)
+       {
+ 	__memory_barrier();
+-        MAYBE_UNUSED bool success = state.compare_exchange_strong(from,to);
++        [[maybe_unused]] bool success = state.compare_exchange_strong(from,to);
+ 	assert(success);
+       }
+ 
+@@ -89,7 +89,7 @@ namespace embree
+ 
+       /*! construction of stolen task, stealing thread will decrement initial dependency */
+       __forceinline Task (TaskFunction* closure_, Task* parent_, TaskGroupContext* context_)
+-        : dependencies(1), stealable(false), closure(closure_), parent(parent_), context(context_), stackPtr(-1), N(1)
++        : dependencies(1), stealable(false), closure(closure_), parent(parent_), context(context_), stackPtr(std::numeric_limits<size_t>::max()), N(1)
+       {
+ 	switch_state(DONE,INITIALIZED);
+       }
+diff --git a/thirdparty/embree/kernels/builders/bvh_builder_morton.h b/thirdparty/embree/kernels/builders/bvh_builder_morton.h
+index a9319dcea5ade20bbe7a57c1f83a318f3555cab7..660ecd8f016b484dae9c0d10782390ec58d30467 100644
+--- a/thirdparty/embree/kernels/builders/bvh_builder_morton.h
++++ b/thirdparty/embree/kernels/builders/bvh_builder_morton.h
+@@ -234,7 +234,7 @@ namespace embree
+           do {
+ 
+             /* find best child with largest number of primitives */
+-            size_t bestChild = -1;
++            size_t bestChild = std::numeric_limits<size_t>::max();
+             size_t bestSize = 0;
+             for (size_t i=0; i<numChildren; i++)
+             {
+diff --git a/thirdparty/embree/kernels/builders/bvh_builder_msmblur.h b/thirdparty/embree/kernels/builders/bvh_builder_msmblur.h
+index 8dbba0a9dc5e00c8fd2075ff25dfcfd3599a4d40..f466dbf5f9e38eec4e18109efd3f24dfc527b81a 100644
+--- a/thirdparty/embree/kernels/builders/bvh_builder_msmblur.h
++++ b/thirdparty/embree/kernels/builders/bvh_builder_msmblur.h
+@@ -459,7 +459,7 @@ namespace embree
+ 
+             do {
+               /* find best child with largest bounding box area */
+-              size_t bestChild = -1;
++              size_t bestChild = std::numeric_limits<size_t>::max();
+               size_t bestSize = 0;
+               for (size_t i=0; i<children.size(); i++)
+               {
+@@ -475,7 +475,7 @@ namespace embree
+                   bestChild = i;
+                 }
+               }
+-              if (bestChild == -1) break;
++              if (bestChild == std::numeric_limits<size_t>::max()) break;
+ 
+               /* perform best found split */
+               BuildRecordSplit& brecord = children[bestChild];
+diff --git a/thirdparty/embree/kernels/builders/bvh_builder_sah.h b/thirdparty/embree/kernels/builders/bvh_builder_sah.h
+index 8477032e2fae60088d6187416df9401a1168d34b..5e997db1fc99c4eef911e5c266b56003af002b52 100644
+--- a/thirdparty/embree/kernels/builders/bvh_builder_sah.h
++++ b/thirdparty/embree/kernels/builders/bvh_builder_sah.h
+@@ -164,7 +164,7 @@ namespace embree
+             do {
+ 
+               /* find best child with largest bounding box area */
+-              size_t bestChild = -1;
++              size_t bestChild = std::numeric_limits<size_t>::max();
+               size_t bestSize = 0;
+               for (size_t i=0; i<numChildren; i++)
+               {
+diff --git a/thirdparty/embree/kernels/builders/primrefgen_presplit.h b/thirdparty/embree/kernels/builders/primrefgen_presplit.h
+index 0e10e4ba4322dcd70b0bd8916db1c55e041feb90..7027d5d60aebdd88e74c0904e1600f4f54d16bff 100644
+--- a/thirdparty/embree/kernels/builders/primrefgen_presplit.h
++++ b/thirdparty/embree/kernels/builders/primrefgen_presplit.h
+@@ -394,7 +394,7 @@ namespace embree
+           PrimRef subPrims[MAX_PRESPLITS_PER_PRIMITIVE];
+           splitPrimitive(prims[primrefID],splitprims,grid,subPrims,numSubPrims);
+ 
+-          const unsigned int numSubPrimsExpected MAYBE_UNUSED = preSplitItem0[j].data >> 16;
++          [[maybe_unused]] const unsigned int numSubPrimsExpected = preSplitItem0[j].data >> 16;
+           assert(numSubPrims-1 == numSubPrimsExpected);
+           
+           const size_t newID = numPrimitives + primOffset1[j-center];
+diff --git a/thirdparty/embree/kernels/bvh/bvh_builder_morton.cpp b/thirdparty/embree/kernels/bvh/bvh_builder_morton.cpp
+index 4148c6a10007a5fd090773555e3f65129dc80ae5..c4d5d66207bd859f1c3358966e142412a4b6a799 100644
+--- a/thirdparty/embree/kernels/bvh/bvh_builder_morton.cpp
++++ b/thirdparty/embree/kernels/bvh/bvh_builder_morton.cpp
+@@ -101,7 +101,7 @@ namespace embree
+         /* allocate leaf node */
+         Triangle4* accel = (Triangle4*) alloc.malloc1(sizeof(Triangle4),BVH::byteAlignment);
+         NodeRef ref = BVH::encodeLeaf((char*)accel,1);
+-        vuint4 vgeomID = -1, vprimID = -1;
++        vuint4 vgeomID = ~0u, vprimID = ~0u;
+         Vec3vf4 v0 = zero, v1 = zero, v2 = zero;
+         const TriangleMesh* __restrict__ const mesh_ = this->mesh;
+ 
+@@ -157,7 +157,7 @@ namespace embree
+         /* allocate leaf node */
+         Triangle4v* accel = (Triangle4v*) alloc.malloc1(sizeof(Triangle4v),BVH::byteAlignment);
+         NodeRef ref = BVH::encodeLeaf((char*)accel,1);       
+-        vuint4 vgeomID = -1, vprimID = -1;
++        vuint4 vgeomID = ~0u, vprimID = ~0u;
+         Vec3vf4 v0 = zero, v1 = zero, v2 = zero;
+         const TriangleMesh* __restrict__ mesh_ = this->mesh;
+ 
+@@ -213,7 +213,7 @@ namespace embree
+         NodeRef ref = BVH::encodeLeaf((char*)accel,1);
+         
+         vuint4 v0 = zero, v1 = zero, v2 = zero;
+-        vuint4 vgeomID = -1, vprimID = -1;
++        vuint4 vgeomID = ~0u, vprimID = ~0u;
+         const TriangleMesh* __restrict__ const mesh_ = this->mesh;
+         
+         for (size_t i=0; i<items; i++)
+@@ -236,7 +236,7 @@ namespace embree
+         for (size_t i=items; i<4; i++)
+         {
+           vgeomID[i] = vgeomID[0];
+-          vprimID[i] = -1;
++          vprimID[i] = ~0u;
+           v0[i] = 0;
+           v1[i] = 0; 
+           v2[i] = 0;
+@@ -277,7 +277,7 @@ namespace embree
+         Quad4v* accel = (Quad4v*) alloc.malloc1(sizeof(Quad4v),BVH::byteAlignment);
+         NodeRef ref = BVH::encodeLeaf((char*)accel,1);
+         
+-        vuint4 vgeomID = -1, vprimID = -1;
++        vuint4 vgeomID = ~0u, vprimID = ~0u;
+         Vec3vf4 v0 = zero, v1 = zero, v2 = zero, v3 = zero;
+         const QuadMesh* __restrict__ mesh_ = this->mesh;
+ 
+diff --git a/thirdparty/embree/kernels/bvh/bvh_intersector_hybrid.cpp b/thirdparty/embree/kernels/bvh/bvh_intersector_hybrid.cpp
+index ae1e848c76f5323b7cfa9fd91be2ba27467ef732..1879cfa52c0b02120c25dbdc54af4a80cd478b9d 100644
+--- a/thirdparty/embree/kernels/bvh/bvh_intersector_hybrid.cpp
++++ b/thirdparty/embree/kernels/bvh/bvh_intersector_hybrid.cpp
+@@ -208,7 +208,7 @@ namespace embree
+         stack_near[0] = inf;
+         stack_node[1] = bvh->root;
+         stack_near[1] = tray.tnear;
+-        NodeRef* stackEnd MAYBE_UNUSED = stack_node+stackSizeChunk;
++        [[maybe_unused]] NodeRef* stackEnd = stack_node+stackSizeChunk;
+         NodeRef* __restrict__ sptr_node = stack_node + 2;
+         vfloat<K>* __restrict__ sptr_near = stack_near + 2;
+ 
+@@ -642,7 +642,7 @@ namespace embree
+       tray.tfar  = select(valid, org_ray_tfar , vfloat<K>(neg_inf));
+ 
+       vbool<K> terminated = !valid;
+-      const vfloat<K> inf = vfloat<K>(pos_inf);
++      const vfloat<K> inf_ = vfloat<K>(pos_inf);
+ 
+       /* determine switch threshold based on flags */
+       const size_t switchThreshold = (context->user && context->isCoherent()) ? 2 : switchThresholdIncoherent;
+@@ -651,10 +651,10 @@ namespace embree
+       vfloat<K> stack_near[stackSizeChunk];
+       NodeRef stack_node[stackSizeChunk];
+       stack_node[0] = BVH::invalidNode;
+-      stack_near[0] = inf;
++      stack_near[0] = inf_;
+       stack_node[1] = bvh->root;
+       stack_near[1] = tray.tnear;
+-      NodeRef* stackEnd MAYBE_UNUSED = stack_node+stackSizeChunk;
++      [[maybe_unused]] NodeRef* stackEnd = stack_node+stackSizeChunk;
+       NodeRef* __restrict__ sptr_node = stack_node + 2;
+       vfloat<K>* __restrict__ sptr_near = stack_near + 2;
+ 
+@@ -724,7 +724,7 @@ namespace embree
+             {
+               assert(sptr_node < stackEnd);
+               assert(child != BVH::emptyNode);
+-              const vfloat<K> childDist = select(lhit, lnearP, inf);
++              const vfloat<K> childDist = select(lhit, lnearP, inf_);
+ 
+               /* push 'cur' node onto stack and continue with hit child */
+               if (likely(cur != BVH::emptyNode)) {
+diff --git a/thirdparty/embree/kernels/bvh/bvh_node_ref.h b/thirdparty/embree/kernels/bvh/bvh_node_ref.h
+index a4043872c6e0375a88c9fad1b0a1fb36613be784..07416bba33ba2c6ddf5e97b9435d4aaad5757d6b 100644
+--- a/thirdparty/embree/kernels/bvh/bvh_node_ref.h
++++ b/thirdparty/embree/kernels/bvh/bvh_node_ref.h
+@@ -66,7 +66,7 @@ namespace embree
+     static const size_t byteNodeAlignment = 4*N;
+ 
+     /*! highest address bit is used as barrier for some algorithms */
+-    static const size_t barrier_mask = (1LL << (8*sizeof(size_t)-1));
++    static const size_t barrier_mask = (size_t(1) << (8*sizeof(size_t)-1));
+ 
+     /*! Masks the bits that store the number of items per leaf. */
+     static const size_t align_mask = byteAlignment-1;
+diff --git a/thirdparty/embree/kernels/bvh/bvh_rotate.cpp b/thirdparty/embree/kernels/bvh/bvh_rotate.cpp
+index 460bd60c625c3c06497f70a886d94038e90215c2..f254cc59c93988c124056cc0eb642321cc908d48 100644
+--- a/thirdparty/embree/kernels/bvh/bvh_rotate.cpp
++++ b/thirdparty/embree/kernels/bvh/bvh_rotate.cpp
+@@ -40,7 +40,7 @@ namespace embree
+ 	(child2child) of a different second child (child2), and swap child1 
+ 	and child2child. We perform the best such swap. */
+       float bestArea = 0;
+-      size_t bestChild1 = -1, bestChild2 = -1, bestChild2Child = -1;
++      size_t bestChild1 = std::numeric_limits<size_t>::max(), bestChild2 = std::numeric_limits<size_t>::max(), bestChild2Child = std::numeric_limits<size_t>::max();
+       for (size_t c2=0; c2<4; c2++)
+       {
+ 	/*! ignore leaf nodes as we cannot descent into them */
+diff --git a/thirdparty/embree/kernels/common/alloc.h b/thirdparty/embree/kernels/common/alloc.h
+index 952e6a27fe444f1438945cf717ada3549d913524..99172696a882dbf5e9c63af5b4fe42dee03eebce 100644
+--- a/thirdparty/embree/kernels/common/alloc.h
++++ b/thirdparty/embree/kernels/common/alloc.h
+@@ -576,13 +576,13 @@ namespace embree
+       Statistics (FastAllocator* alloc, AllocationType atype, bool huge_pages = false)
+       : bytesUsed(0), bytesFree(0), bytesWasted(0)
+       {
+-        Block* usedBlocks = alloc->usedBlocks.load();
+-        Block* freeBlocks = alloc->freeBlocks.load();
+-        if (usedBlocks) bytesUsed += usedBlocks->getUsedBytes(atype,huge_pages);
+-        if (freeBlocks) bytesFree += freeBlocks->getAllocatedBytes(atype,huge_pages);
+-        if (usedBlocks) bytesFree += usedBlocks->getFreeBytes(atype,huge_pages);
+-        if (freeBlocks) bytesWasted += freeBlocks->getWastedBytes(atype,huge_pages);
+-        if (usedBlocks) bytesWasted += usedBlocks->getWastedBytes(atype,huge_pages);
++        Block* usedBlocks_ = alloc->usedBlocks.load();
++        Block* freeBlocks_ = alloc->freeBlocks.load();
++        if (usedBlocks_) bytesUsed += usedBlocks_->getUsedBytes(atype,huge_pages);
++        if (freeBlocks_) bytesFree += freeBlocks_->getAllocatedBytes(atype,huge_pages);
++        if (usedBlocks_) bytesFree += usedBlocks_->getFreeBytes(atype,huge_pages);
++        if (freeBlocks_) bytesWasted += freeBlocks_->getWastedBytes(atype,huge_pages);
++        if (usedBlocks_) bytesWasted += usedBlocks_->getWastedBytes(atype,huge_pages);
+       }
+ 
+       std::string str(size_t numPrimitives)
+@@ -948,10 +948,10 @@ namespace embree
+         else if (atype == EMBREE_OS_MALLOC) std::cout << "O";
+         else if (atype == SHARED) std::cout << "S";
+         if (huge_pages) std::cout << "H";
+-        size_t bytesUsed = getBlockUsedBytes();
+-        size_t bytesFree = getBlockFreeBytes();
+-        size_t bytesWasted = getBlockWastedBytes();
+-        std::cout << "[" << bytesUsed << ", " << bytesFree << ", " << bytesWasted << "] ";
++        size_t bytesUsed_ = getBlockUsedBytes();
++        size_t bytesFree_ = getBlockFreeBytes();
++        size_t bytesWasted_ = getBlockWastedBytes();
++        std::cout << "[" << bytesUsed_ << ", " << bytesFree_ << ", " << bytesWasted_ << "] ";
+       }
+ 
+     public:
+diff --git a/thirdparty/embree/kernels/common/buffer.h b/thirdparty/embree/kernels/common/buffer.h
+index f53089c4887c96b0091f8401fac2f412fa9527eb..2372ca7e9864f2965a612710234fdf8dc05e62e0 100644
+--- a/thirdparty/embree/kernels/common/buffer.h
++++ b/thirdparty/embree/kernels/common/buffer.h
+@@ -153,7 +153,6 @@ namespace embree
+       else if (type == BufferDataPointerType::DEVICE) return getDevicePtr();
+ 
+       throw_RTCError(RTC_ERROR_INVALID_ARGUMENT, "invalid buffer data pointer type specified");
+-      return nullptr;
+     }
+ 
+     /*! returns pointer to first element */
+@@ -359,7 +358,7 @@ namespace embree
+     __forceinline void checkPadding16() const
+     {
+       if (ptr_ofs && num)
+-        volatile int MAYBE_UNUSED w = *((int*)getPtr(size()-1)+3); // FIXME: is failing hard avoidable?
++        *(reinterpret_cast<volatile int*>(getPtr(size()-1))+3); // volatile load: reading the last element's padding fails hard if it is missing. FIXME: is failing hard avoidable?
+     }
+ 
+   public:
+diff --git a/thirdparty/embree/kernels/common/rtcore.cpp b/thirdparty/embree/kernels/common/rtcore.cpp
+index 0319ef65da2a1e648dc4123b9450000d1441910d..598d7b721bbab777f0a2c5b2695c9bc3a2cdca97 100644
+--- a/thirdparty/embree/kernels/common/rtcore.cpp
++++ b/thirdparty/embree/kernels/common/rtcore.cpp
+@@ -24,7 +24,7 @@ RTC_NAMESPACE_BEGIN;
+     Device* device = new Device(config);
+     return (RTCDevice) device->refInc();
+     RTC_CATCH_END(nullptr);
+-    return (RTCDevice) nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+ #if defined(EMBREE_SYCL_SUPPORT)
+@@ -38,7 +38,7 @@ RTC_NAMESPACE_BEGIN;
+     DeviceGPU* device = new DeviceGPU(sycl_context,config);
+     return (RTCDevice) device->refInc();
+     RTC_CATCH_END(nullptr);
+-    return (RTCDevice) nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API bool rtcIsSYCLDeviceSupported(const sycl::device device)
+@@ -88,7 +88,7 @@ RTC_NAMESPACE_BEGIN;
+     RTC_VERIFY_HANDLE(hscene);
+     return scene->commit(false, queue);
+     RTC_CATCH_END2(scene);
+-    return sycl::event();
++    RTC_CATCH_RETURN(sycl::event());
+   }
+ 
+   RTC_API_CPP sycl::event rtcCommitBufferWithQueue(RTCBuffer hbuffer, sycl::queue queue) {
+@@ -98,7 +98,7 @@ RTC_NAMESPACE_BEGIN;
+     RTC_VERIFY_HANDLE(hbuffer);
+     return buffer->commit(queue);
+     RTC_CATCH_END2(buffer);
+-    return sycl::event();
++    RTC_CATCH_RETURN(sycl::event());
+   }
+ 
+ #endif
+@@ -134,7 +134,7 @@ RTC_NAMESPACE_BEGIN;
+     Lock<MutexSys> lock(g_mutex);
+     return device->getProperty(prop);
+     RTC_CATCH_END(device);
+-    return 0;
++    RTC_CATCH_RETURN(0);
+   }
+ 
+   RTC_API void rtcSetDeviceProperty(RTCDevice hdevice, const RTCDeviceProperty prop, ssize_t val)
+@@ -157,7 +157,7 @@ RTC_NAMESPACE_BEGIN;
+     if (device == nullptr) return Device::getThreadErrorCode();
+     else                   return device->getDeviceErrorCode();
+     RTC_CATCH_END(device);
+-    return RTC_ERROR_UNKNOWN;
++    RTC_CATCH_RETURN(RTC_ERROR_UNKNOWN);
+   }
+ 
+   RTC_API const char* rtcGetDeviceLastErrorMessage(RTCDevice hdevice)
+@@ -168,7 +168,7 @@ RTC_NAMESPACE_BEGIN;
+     if (device == nullptr) return Device::getThreadLastErrorMessage();
+     else                   return device->getDeviceLastErrorMessage();
+     RTC_CATCH_END(device);
+-    return "";
++    RTC_CATCH_RETURN("");
+   }
+ 
+   RTC_API void rtcSetDeviceErrorFunction(RTCDevice hdevice, RTCErrorFunction error, void* userPtr)
+@@ -198,7 +198,7 @@ RTC_NAMESPACE_BEGIN;
+     Buffer* buffer = new Buffer((Device*)hdevice, byteSize, nullptr);
+     return (RTCBuffer)buffer->refInc();
+     RTC_CATCH_END((Device*)hdevice);
+-    return nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API RTCBuffer rtcNewBufferHostDevice(RTCDevice hdevice, size_t byteSize)
+@@ -209,7 +209,7 @@ RTC_NAMESPACE_BEGIN;
+     Buffer* buffer = new Buffer((Device*)hdevice, byteSize, nullptr, nullptr);
+     return (RTCBuffer)buffer->refInc();
+     RTC_CATCH_END((Device*)hdevice);
+-    return nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API RTCBuffer rtcNewSharedBuffer(RTCDevice hdevice, void* ptr, size_t byteSize)
+@@ -220,7 +220,7 @@ RTC_NAMESPACE_BEGIN;
+     Buffer* buffer = new Buffer((Device*)hdevice, byteSize, ptr);
+     return (RTCBuffer)buffer->refInc();
+     RTC_CATCH_END((Device*)hdevice);
+-    return nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API RTCBuffer rtcNewSharedBufferHostDevice(RTCDevice hdevice, void* ptr, size_t byteSize)
+@@ -231,7 +231,7 @@ RTC_NAMESPACE_BEGIN;
+     Buffer* buffer = new Buffer((Device*)hdevice, byteSize, ptr, nullptr);
+     return (RTCBuffer)buffer->refInc();
+     RTC_CATCH_END((Device*)hdevice);
+-    return nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API void* rtcGetBufferDataDevice(RTCBuffer hbuffer)
+@@ -242,7 +242,7 @@ RTC_NAMESPACE_BEGIN;
+     RTC_VERIFY_HANDLE(hbuffer);
+     return buffer->dataDevice();
+     RTC_CATCH_END2(buffer);
+-    return nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API void* rtcGetBufferData(RTCBuffer hbuffer)
+@@ -253,7 +253,7 @@ RTC_NAMESPACE_BEGIN;
+     RTC_VERIFY_HANDLE(hbuffer);
+     return buffer->data();
+     RTC_CATCH_END2(buffer);
+-    return nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API void rtcRetainBuffer(RTCBuffer hbuffer)
+@@ -293,7 +293,7 @@ RTC_NAMESPACE_BEGIN;
+     Scene* scene = new Scene((Device*)hdevice);
+     return (RTCScene) scene->refInc();
+     RTC_CATCH_END((Device*)hdevice);
+-    return nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API RTCDevice rtcGetSceneDevice(RTCScene hscene)
+@@ -304,7 +304,7 @@ RTC_NAMESPACE_BEGIN;
+     RTC_VERIFY_HANDLE(hscene);
+     return (RTCDevice)scene->device->refInc(); // user will own one additional device reference
+     RTC_CATCH_END2(scene);
+-    return (RTCDevice)nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API RTCTraversable rtcGetSceneTraversable(RTCScene hscene)
+@@ -318,7 +318,7 @@ RTC_NAMESPACE_BEGIN;
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"Traversable is NULL. The scene has to be committed first.");
+     return traversable;
+     RTC_CATCH_END2(scene);
+-    return (RTCTraversable)nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API void rtcSetSceneProgressMonitorFunction(RTCScene hscene, RTCProgressMonitorFunction progress, void* ptr) 
+@@ -364,7 +364,7 @@ RTC_NAMESPACE_BEGIN;
+     RTC_VERIFY_HANDLE(hscene);
+     return scene->getSceneFlags();
+     RTC_CATCH_END2(scene);
+-    return RTC_SCENE_FLAG_NONE;
++    RTC_CATCH_RETURN(RTC_SCENE_FLAG_NONE);
+   }
+ 
+   RTC_API_EXTERN_C bool prefetchUSMSharedOnGPU(RTCScene scene);
+@@ -585,7 +585,6 @@ RTC_NAMESPACE_BEGIN;
+ 
+     bool changed = false;
+     PointQuery16* query16 = (PointQuery16*)query;
+-    PointQuery query1; 
+     for (size_t i=0; i<16; i++) {
+       if (!valid[i]) continue;
+       PointQuery query1_; query16->get(i,query1_);
+@@ -1711,7 +1710,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+     }
+     
+     RTC_CATCH_END(device);
+-    return nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API void rtcSetGeometryUserPrimitiveCount(RTCGeometry hgeometry, unsigned int userPrimitiveCount)
+@@ -1931,7 +1930,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+     geometry->setBuffer(type, slot, format, buffer, 0, byteStride, (unsigned int)itemCount);
+     return buffer->data();
+     RTC_CATCH_END2(geometry);
+-    return nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API void rtcSetNewGeometryBufferHostDevice(RTCGeometry hgeometry, RTCBufferType bufferType, unsigned int slot, RTCFormat format, size_t byteStride, size_t itemCount, void** ptr, void** dptr)
+@@ -1985,7 +1984,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+     RTC_VERIFY_HANDLE(hgeometry);
+     return geometry->getBufferData(type, slot, BufferDataPointerType::HOST);
+     RTC_CATCH_END2(geometry);
+-    return nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API void* rtcGetGeometryBufferDataDevice(RTCGeometry hgeometry, RTCBufferType type, unsigned int slot)
+@@ -1996,7 +1995,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+     RTC_VERIFY_HANDLE(hgeometry);
+     return geometry->getBufferData(type, slot, BufferDataPointerType::DEVICE);
+     RTC_CATCH_END2(geometry);
+-    return nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+   
+   RTC_API void rtcEnableGeometry (RTCGeometry hgeometry) 
+@@ -2057,7 +2056,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+     RTC_VERIFY_HANDLE(hgeometry);
+     return geometry->getUserData();
+     RTC_CATCH_END2(geometry);
+-    return nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API void* rtcGetGeometryUserDataFromScene (RTCScene hscene, unsigned int geomID)
+@@ -2071,7 +2070,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+ #endif
+     return scene->get(geomID)->getUserData();
+     RTC_CATCH_END2(scene);
+-    return nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API void* rtcGetGeometryUserDataFromTraversable (RTCTraversable htraversable, unsigned int geomID)
+@@ -2126,7 +2125,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+     RTC_TRACE(rtcGetGeometryFirstHalfEdge);
+     return geometry->getFirstHalfEdge(faceID);
+     RTC_CATCH_END2(geometry);
+-    return -1;
++    RTC_CATCH_RETURN(~0u);
+   }
+ 
+   RTC_API unsigned int rtcGetGeometryFace(RTCGeometry hgeometry, unsigned int edgeID)
+@@ -2136,7 +2135,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+     RTC_TRACE(rtcGetGeometryFace);
+     return geometry->getFace(edgeID);
+     RTC_CATCH_END2(geometry);
+-    return -1;
++    RTC_CATCH_RETURN(~0u);
+   }
+ 
+   RTC_API unsigned int rtcGetGeometryNextHalfEdge(RTCGeometry hgeometry, unsigned int edgeID)
+@@ -2146,7 +2145,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+     RTC_TRACE(rtcGetGeometryNextHalfEdge);
+     return geometry->getNextHalfEdge(edgeID);
+     RTC_CATCH_END2(geometry);
+-    return -1;
++    RTC_CATCH_RETURN(~0u);
+   }
+ 
+   RTC_API unsigned int rtcGetGeometryPreviousHalfEdge(RTCGeometry hgeometry, unsigned int edgeID)
+@@ -2156,7 +2155,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+     RTC_TRACE(rtcGetGeometryPreviousHalfEdge);
+     return geometry->getPreviousHalfEdge(edgeID);
+     RTC_CATCH_END2(geometry);
+-    return -1;
++    RTC_CATCH_RETURN(~0u);
+   }
+ 
+   RTC_API unsigned int rtcGetGeometryOppositeHalfEdge(RTCGeometry hgeometry, unsigned int topologyID, unsigned int edgeID)
+@@ -2166,7 +2165,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+     RTC_TRACE(rtcGetGeometryOppositeHalfEdge);
+     return geometry->getOppositeHalfEdge(topologyID,edgeID);
+     RTC_CATCH_END2(geometry);
+-    return -1;
++    RTC_CATCH_RETURN(~0u);
+   }
+ 
+   RTC_API void rtcSetGeometryOccludedFunction (RTCGeometry hgeometry, RTCOccludedFunctionN occluded) 
+@@ -2255,7 +2254,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+       throw_RTCError(RTC_ERROR_INVALID_ARGUMENT,"inputs are from different devices");
+     return scene->bind(RTC_INVALID_GEOMETRY_ID,geometry);
+     RTC_CATCH_END2(scene);
+-    return -1;
++    RTC_CATCH_RETURN(RTC_INVALID_GEOMETRY_ID);
+   }
+ 
+   RTC_API void rtcAttachGeometryByID (RTCScene hscene, RTCGeometry hgeometry, unsigned int geomID)
+@@ -2315,7 +2314,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+ #endif
+     return (RTCGeometry) scene->get(geomID);
+     RTC_CATCH_END2(scene);
+-    return nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API RTCGeometry rtcGetGeometryThreadSafe (RTCScene hscene, unsigned int geomID)
+@@ -2330,7 +2329,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+     Ref<Geometry> geom = scene->get_locked(geomID);
+     return (RTCGeometry) geom.ptr; 
+     RTC_CATCH_END2(scene);
+-    return nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+   RTC_API const char* rtcGetErrorString(RTCError error)
+@@ -2339,7 +2338,7 @@ RTC_API void rtcSetGeometryTransform(RTCGeometry hgeometry, unsigned int timeSte
+     RTC_TRACE(rtcGetErrorString);
+     return Device::getErrorString(error);
+     RTC_CATCH_END(nullptr);
+-    return nullptr;
++    RTC_CATCH_RETURN(nullptr);
+   }
+ 
+ 
+diff --git a/thirdparty/embree/kernels/common/rtcore.h b/thirdparty/embree/kernels/common/rtcore.h
+index cd7a6f43952cc786c31846e11b5ca8b811e9ac99..2cd6be7d549c43178344c0b652b6cd13ee74482f 100644
+--- a/thirdparty/embree/kernels/common/rtcore.h
++++ b/thirdparty/embree/kernels/common/rtcore.h
+@@ -17,8 +17,11 @@ namespace embree
+ #  define RTC_CATCH_BEGIN
+ #  define RTC_CATCH_END(device)
+ #  define RTC_CATCH_END2(scene)
+-#  define RTC_CATCH_END2_FALSE(scene) return false;
++#  define RTC_CATCH_END2_FALSE(scene)
++#  define RTC_CATCH_RETURN(value) // value returned after a caught error: no exceptions, nothing reaches it
+ #else
++
++#define RTC_CATCH_RETURN(value) return value
+   
+ #define RTC_CATCH_BEGIN try {
+   
+diff --git a/thirdparty/embree/kernels/common/rtcore_builder.cpp b/thirdparty/embree/kernels/common/rtcore_builder.cpp
+index 96bd8b97f48f25dac6e514d803921859312d8ac6..5e4d1996627fe945d3884bef62d91076c0ad604f 100644
+--- a/thirdparty/embree/kernels/common/rtcore_builder.cpp
++++ b/thirdparty/embree/kernels/common/rtcore_builder.cpp
+@@ -349,7 +349,7 @@ RTC_NAMESPACE_BEGIN
+       BVH* bvh = new BVH((Device*)device);
+       return (RTCBVH) bvh->refInc();
+       RTC_CATCH_END((Device*)device);
+-      return nullptr;
++      RTC_CATCH_RETURN(nullptr);
+     }
+ 
+     RTC_API void* rtcBuildBVH(const RTCBuildArguments* arguments)
+@@ -420,7 +420,7 @@ RTC_NAMESPACE_BEGIN
+       return root;
+ 
+       RTC_CATCH_END(bvh->device);
+-      return nullptr;
++      RTC_CATCH_RETURN(nullptr);
+     }
+ 
+     RTC_API void* rtcThreadLocalAlloc(RTCThreadLocalAllocator localAllocator, size_t bytes, size_t align)
+@@ -430,7 +430,7 @@ RTC_NAMESPACE_BEGIN
+       RTC_TRACE(rtcThreadLocalAlloc);
+       return alloc->malloc0(bytes,align);
+       RTC_CATCH_END(alloc->alloc->getDevice());
+-      return nullptr;
++      RTC_CATCH_RETURN(nullptr);
+     }
+ 
+     RTC_API void rtcMakeStaticBVH(RTCBVH hbvh)
+diff --git a/thirdparty/embree/kernels/common/scene_triangle_mesh.cpp b/thirdparty/embree/kernels/common/scene_triangle_mesh.cpp
+index cb182c6abe2c066f016d1d2054c729f115965358..228c770e8a97e6a53061ccc67fa1fa319aa77ef4 100644
+--- a/thirdparty/embree/kernels/common/scene_triangle_mesh.cpp
++++ b/thirdparty/embree/kernels/common/scene_triangle_mesh.cpp
+@@ -102,7 +102,6 @@ namespace embree
+     else
+     {
+       throw_RTCError(RTC_ERROR_INVALID_ARGUMENT, "unknown buffer type");
+-      return nullptr;
+     }
+   }
+ 
+diff --git a/thirdparty/embree/kernels/geometry/linei.h b/thirdparty/embree/kernels/geometry/linei.h
+index 5072df7a7093753d13041ce6802e380436e7b799..08f171580009f6788655954c6acc5593cb57cb85 100644
+--- a/thirdparty/embree/kernels/geometry/linei.h
++++ b/thirdparty/embree/kernels/geometry/linei.h
+@@ -41,13 +41,13 @@ namespace embree
+ 
+     /* Construction from vertices and IDs */
+     __forceinline LineMi(const vuint<M>& v0_, unsigned short leftExists_, unsigned short rightExists_, const vuint<M>& geomIDs, const vuint<M>& primIDs_, Geometry::GType gtype_)
+-      : gtype((unsigned char)gtype_), m((unsigned char)popcnt(vuint<M>(primIDs_) != vuint<M>(-1))), sharedGeomID(geomIDs[0]), leftExists (leftExists_), rightExists(rightExists_), v0(v0_), primIDs(primIDs_)
++      : gtype((unsigned char)gtype_), m((unsigned char)popcnt(vuint<M>(primIDs_) != vuint<M>(~0u))), sharedGeomID(geomIDs[0]), leftExists (leftExists_), rightExists(rightExists_), v0(v0_), primIDs(primIDs_)
+     {
+       assert(all(vuint<M>(geomID()) == geomIDs));
+     }
+ 
+     /* Returns a mask that tells which line segments are valid */
+-    __forceinline vbool<M> valid() const { return primIDs != vuint<M>(-1); }
++    __forceinline vbool<M> valid() const { return primIDs != vuint<M>(~0u); }
+ 
+     /* Returns if the specified line segment is valid */
+     __forceinline bool valid(const size_t i) const { assert(i<M); return primIDs[i] != -1; }
+@@ -192,7 +192,7 @@ namespace embree
+           assert(i);
+           if (i>0) {
+             geomID[i] = geomID[i-1];
+-            primID[i] = -1;
++            primID[i] = ~0u;
+             v0_[i] = v0_[i-1];
+           }
+         }
+diff --git a/thirdparty/embree/kernels/geometry/quadi.h b/thirdparty/embree/kernels/geometry/quadi.h
+index 0dae7bddaa280f5b8c7744b8d6ee94a0b28f9de9..f5ad851b63326bedd7f8045badf73f3c8e09956c 100644
+--- a/thirdparty/embree/kernels/geometry/quadi.h
++++ b/thirdparty/embree/kernels/geometry/quadi.h
+@@ -52,7 +52,7 @@ namespace embree
+ #endif
+ 
+     /* Returns a mask that tells which quads are valid */
+-    __forceinline vbool<M> valid() const { return primIDs != vuint<M>(-1); }
++    __forceinline vbool<M> valid() const { return primIDs != vuint<M>(~0u); }
+ 
+     /* Returns if the specified quad is valid */
+     __forceinline bool valid(const size_t i) const { assert(i<M); return primIDs[i] != -1; }
+@@ -112,7 +112,7 @@ namespace embree
+     template<typename PrimRefT>
+     __forceinline void fill(const PrimRefT* prims, size_t& begin, size_t end, Scene* scene)
+     {
+-      vuint<M> geomID = -1, primID = -1;
++      vuint<M> geomID = ~0u, primID = ~0u;
+       const PrimRefT* prim = &prims[begin];
+       vuint<M> v0 = zero, v1 = zero, v2 = zero, v3 = zero;
+ 
+@@ -135,7 +135,7 @@ namespace embree
+           assert(i);
+           if (likely(i > 0)) {
+             geomID[i] = geomID[0]; // always valid geomIDs
+-            primID[i] = -1;        // indicates invalid data
++            primID[i] = ~0u;        // indicates invalid data
+             v0[i] = v0[0];
+             v1[i] = v0[0];
+             v2[i] = v0[0];
+diff --git a/thirdparty/embree/kernels/geometry/quadv.h b/thirdparty/embree/kernels/geometry/quadv.h
+index 265eaeb12d34f095b29e2740c86a2686d9541a48..00b72faa066ea257a3ae43b6e28b0e8e33d73cdf 100644
+--- a/thirdparty/embree/kernels/geometry/quadv.h
++++ b/thirdparty/embree/kernels/geometry/quadv.h
+@@ -39,7 +39,7 @@ namespace embree
+       : v0(v0_), v1(v1_), v2(v2_), v3(v3_), geomIDs(geomIDs_), primIDs(primIDs_) {}
+     
+     /* Returns a mask that tells which quads are valid */
+-    __forceinline vbool<M> valid() const { return geomIDs != vuint<M>(-1); }
++    __forceinline vbool<M> valid() const { return geomIDs != vuint<M>(~0u); }
+ 
+     /* Returns true if the specified quad is valid */
+     __forceinline bool valid(const size_t i) const { assert(i<M); return geomIDs[i] != -1; }
+@@ -95,7 +95,7 @@ namespace embree
+     /* Fill quad from quad list */
+     __forceinline void fill(const PrimRef* prims, size_t& begin, size_t end, Scene* scene)
+     {
+-      vuint<M> vgeomID = -1, vprimID = -1;
++      vuint<M> vgeomID = ~0u, vprimID = ~0u;
+       Vec3vf<M> v0_ = zero, v1_ = zero, v2_ = zero, v3_ = zero;
+       
+       for (size_t i=0; i<M && begin<end; i++, begin++)
+@@ -123,7 +123,7 @@ namespace embree
+     __forceinline BBox3fa update(QuadMesh* mesh)
+     {
+       BBox3fa bounds = empty;
+-      vuint<M> vgeomID = -1, vprimID = -1;
++      vuint<M> vgeomID = ~0u, vprimID = ~0u;
+       Vec3vf<M> v0_ = zero, v1_ = zero, v2_ = zero;
+ 	
+       for (size_t i=0; i<M; i++)
+diff --git a/thirdparty/embree/kernels/geometry/triangle.h b/thirdparty/embree/kernels/geometry/triangle.h
+index 411716a11086af3324443d757430b0b3e53ff318..453a4efe3f71880637703931d130d1445b2d0d8a 100644
+--- a/thirdparty/embree/kernels/geometry/triangle.h
++++ b/thirdparty/embree/kernels/geometry/triangle.h
+@@ -41,7 +41,7 @@ namespace embree
+       : v0(v0_), e1(v0_-v1), e2(v2-v0_), geomIDs(geomIDs_), primIDs(primIDs_) {}
+ 
+     /* Returns a mask that tells which triangles are valid */
+-    __forceinline vbool<M> valid() const { return geomIDs != vuint<M>(-1); }
++    __forceinline vbool<M> valid() const { return geomIDs != vuint<M>(~0u); }
+ 
+     /* Returns true if the specified triangle is valid */
+     __forceinline bool valid(const size_t i) const { assert(i<M); return geomIDs[i] != -1; }
+@@ -97,7 +97,7 @@ namespace embree
+     /* Fill triangle from triangle list */
+     __forceinline void fill(const PrimRef* prims, size_t& begin, size_t end, Scene* scene)
+     {
+-      vuint<M> vgeomID = -1, vprimID = -1;
++      vuint<M> vgeomID = ~0u, vprimID = ~0u;
+       Vec3vf<M> v0_ = zero, v1 = zero, v2 = zero;
+       
+       for (size_t i=0; i<M && begin<end; i++, begin++)
+@@ -123,7 +123,7 @@ namespace embree
+     __forceinline BBox3fa update(TriangleMesh* mesh)
+     {
+       BBox3fa bounds = empty;
+-      vuint<M> vgeomID = -1, vprimID = -1;
++      vuint<M> vgeomID = ~0u, vprimID = ~0u;
+       Vec3vf<M> v0_ = zero, v1 = zero, v2 = zero;
+ 
+ 	  for (size_t i=0; i<M; i++)
+diff --git a/thirdparty/embree/kernels/geometry/trianglei.h b/thirdparty/embree/kernels/geometry/trianglei.h
+index 09b030281dbdae0f142826447fb4f1aa7cee10d7..6c8858e085121cea9017748d88849eb303558c21 100644
+--- a/thirdparty/embree/kernels/geometry/trianglei.h
++++ b/thirdparty/embree/kernels/geometry/trianglei.h
+@@ -51,7 +51,7 @@ namespace embree
+ #endif
+ 
+     /* Returns a mask that tells which triangles are valid */
+-    __forceinline vbool<M> valid() const { return primIDs != vuint<M>(-1); }
++    __forceinline vbool<M> valid() const { return primIDs != vuint<M>(~0u); }
+ 
+     /* Returns if the specified triangle is valid */
+     __forceinline bool valid(const size_t i) const { assert(i<M); return primIDs[i] != -1; }
+@@ -122,7 +122,7 @@ namespace embree
+     __forceinline void fill(const PrimRefT* prims, size_t& begin, size_t end, Scene* scene)
+     {
+       vuint<M> v0 = zero, v1 = zero, v2 = zero;
+-      vuint<M> geomID = -1, primID = -1;
++      vuint<M> geomID = ~0u, primID = ~0u;
+       const PrimRefT* prim = &prims[begin];
+ 
+       for (size_t i=0; i<M; i++)
+@@ -143,7 +143,7 @@ namespace embree
+           assert(i);
+           if (likely(i > 0)) {
+             geomID[i] = geomID[0];
+-            primID[i] = -1;
++            primID[i] = ~0u;
+             v0[i] = v0[0];
+             v1[i] = v0[0];
+             v2[i] = v0[0];
+diff --git a/thirdparty/embree/kernels/geometry/trianglev.h b/thirdparty/embree/kernels/geometry/trianglev.h
+index c469f94f0ae0f7ea1503c5ce1a1d359155b4e18e..9c7a2226e0bdc26f7646fb33b5205216e85eb641 100644
+--- a/thirdparty/embree/kernels/geometry/trianglev.h
++++ b/thirdparty/embree/kernels/geometry/trianglev.h
+@@ -39,7 +39,7 @@ namespace embree
+       : v0(v0_), v1(v1_), v2(v2_), geomIDs(geomIDs_), primIDs(primIDs_) {}
+     
+     /* Returns a mask that tells which triangles are valid */
+-    __forceinline vbool<M> valid() const { return geomIDs != vuint<M>(-1); }
++    __forceinline vbool<M> valid() const { return geomIDs != vuint<M>(~0u); }
+ 
+     /* Returns true if the specified triangle is valid */
+     __forceinline bool valid(const size_t i) const { assert(i<M); return geomIDs[i] != -1; }
+@@ -92,7 +92,7 @@ namespace embree
+     /* Fill triangle from triangle list */
+     __forceinline void fill(const PrimRef* prims, size_t& begin, size_t end, Scene* scene)
+     {
+-      vuint<M> vgeomID = -1, vprimID = -1;
++      vuint<M> vgeomID = ~0u, vprimID = ~0u;
+       Vec3vf<M> v0_ = zero, v1_ = zero, v2_ = zero;
+       
+       for (size_t i=0; i<M && begin<end; i++, begin++)
+@@ -118,7 +118,7 @@ namespace embree
+     __forceinline BBox3fa update(TriangleMesh* mesh)
+     {
+       BBox3fa bounds = empty;
+-      vuint<M> vgeomID = -1, vprimID = -1;
++      vuint<M> vgeomID = ~0u, vprimID = ~0u;
+       Vec3vf<M> v0_ = zero, v1_ = zero, v2_ = zero;
+       
+       for (size_t i=0; i<M; i++)
+diff --git a/thirdparty/embree/kernels/geometry/trianglev_mb.h b/thirdparty/embree/kernels/geometry/trianglev_mb.h
+index c52c2678b9f3b036fa57108dc22f273816749ec9..e93b68b9a977af31fd48d2f2e5d6ee11b965e69a 100644
+--- a/thirdparty/embree/kernels/geometry/trianglev_mb.h
++++ b/thirdparty/embree/kernels/geometry/trianglev_mb.h
+@@ -46,7 +46,7 @@ namespace embree
+       : v0(a0), v1(b0), v2(c0), dv0(a1-a0), dv1(b1-b0), dv2(c1-c0), geomIDs(geomIDs_), primIDs(primIDs_) {}
+ 
+     /* Returns a mask that tells which triangles are valid */
+-    __forceinline vbool<M> valid() const { return geomIDs != vuint<M>(-1); }
++    __forceinline vbool<M> valid() const { return geomIDs != vuint<M>(~0u); }
+ 
+     /* Returns if the specified triangle is valid */
+     __forceinline bool valid(const size_t i) const { assert(i<M); return geomIDs[i] != -1; }
+@@ -107,7 +107,7 @@ namespace embree
+     /* Fill triangle from triangle list */
+     __forceinline LBBox3fa fillMB(const PrimRef* prims, size_t& begin, size_t end, Scene* scene, size_t itime)
+     {
+-      vuint<M> vgeomID = -1, vprimID = -1;
++      vuint<M> vgeomID = ~0u, vprimID = ~0u;
+       Vec3vf<M> va0 = zero, vb0 = zero, vc0 = zero;
+       Vec3vf<M> va1 = zero, vb1 = zero, vc1 = zero;
+ 
+@@ -142,7 +142,7 @@ namespace embree
+     /* Fill triangle from triangle list */
+     __forceinline LBBox3fa fillMB(const PrimRefMB* prims, size_t& begin, size_t end, Scene* scene, const BBox1f time_range)
+     {
+-      vuint<M> vgeomID = -1, vprimID = -1;
++      vuint<M> vgeomID = ~0u, vprimID = ~0u;
+       Vec3vf<M> va0 = zero, vb0 = zero, vc0 = zero;
+       Vec3vf<M> va1 = zero, vb1 = zero, vc1 = zero;
+ 
+diff --git a/thirdparty/embree/kernels/subdiv/bspline_patch.h b/thirdparty/embree/kernels/subdiv/bspline_patch.h
+index 8aa19702290484f548e87d739ef5214245f8bbb8..503da954691aa2a185efe146103970fb90985c66 100644
+--- a/thirdparty/embree/kernels/subdiv/bspline_patch.h
++++ b/thirdparty/embree/kernels/subdiv/bspline_patch.h
+@@ -82,10 +82,10 @@ namespace embree
+                                      const Vertex& v10, const Vertex& v11, const Vertex& v12, 
+                                      const Vertex& v20, const Vertex& v21, const Vertex& v22)
+       {
+-        const bool MAYBE_UNUSED has_back1 = edge0.has_opposite_back(1);
++        [[maybe_unused]] const bool has_back1 = edge0.has_opposite_back(1);
+         const bool has_back0 = edge0.has_opposite_back(0);
+         const bool has_front1 = edge0.has_opposite_front(1);
+-        const bool MAYBE_UNUSED has_front2 = edge0.has_opposite_front(2);
++        [[maybe_unused]] const bool has_front2 = edge0.has_opposite_front(2);
+         
+         if (likely(has_back0)) {
+           if (likely(has_front1)) { assert(has_back1 && has_front2); v00 = edge0.back(3); }
+diff --git a/thirdparty/embree/kernels/subdiv/half_edge.h b/thirdparty/embree/kernels/subdiv/half_edge.h
+index cd83e4c0d65b91fe76e961e914c78bbaa9be858b..9f96806d9586f9a640d2e63e8e8d99a7837b791c 100644
+--- a/thirdparty/embree/kernels/subdiv/half_edge.h
++++ b/thirdparty/embree/kernels/subdiv/half_edge.h
+@@ -47,7 +47,7 @@ namespace embree
+     };
+ 
+     HalfEdge () 
+-      : vtx_index(-1), next_half_edge_ofs(0), prev_half_edge_ofs(0), opposite_half_edge_ofs(0), edge_crease_weight(0), 
++      : vtx_index(~0u), next_half_edge_ofs(0), prev_half_edge_ofs(0), opposite_half_edge_ofs(0), edge_crease_weight(0), 
+       vertex_crease_weight(0), edge_level(0), patch_type(COMPLEX_PATCH), vertex_type(REGULAR_VERTEX), valid_patch(false)
+     {
+       static_assert(sizeof(HalfEdge) == 32, "invalid half edge size");
+diff --git a/thirdparty/embree/kernels/subdiv/patch_eval_grid.h b/thirdparty/embree/kernels/subdiv/patch_eval_grid.h
+index 8f5260c583817b2f024151fac0336af0dce548e9..d7252753ca97a245be115ac78c4f5fabeafa43a4 100644
+--- a/thirdparty/embree/kernels/subdiv/patch_eval_grid.h
++++ b/thirdparty/embree/kernels/subdiv/patch_eval_grid.h
+@@ -50,7 +50,7 @@ namespace embree
+         assert(swidth_ < (2<<20) && sheight_ < (2<<20));
+         const BBox2f srange(Vec2f(0.0f,0.0f),Vec2f(float(swidth_-1),float(sheight_-1)));
+         const BBox2f erange(Vec2f(float(x0_),float(y0_)),Vec2f((float)x1_,(float)y1_));
+-        bool done MAYBE_UNUSED = eval(patch,subPatch,srange,erange);
++        [[maybe_unused]] bool done = eval(patch,subPatch,srange,erange);
+         assert(done);
+         assert(count == (x1_-x0_+1)*(y1_-y0_+1));
+       }
+diff --git a/thirdparty/embree/kernels/subdiv/tessellation_cache.h b/thirdparty/embree/kernels/subdiv/tessellation_cache.h
+index 680b39ff944f0598da22c7b1d7d2d76801ef7572..8b2cfd30be2989fed59c7011b885117f12a81329 100644
+--- a/thirdparty/embree/kernels/subdiv/tessellation_cache.h
++++ b/thirdparty/embree/kernels/subdiv/tessellation_cache.h
+@@ -285,7 +285,7 @@ namespace embree
+ 
+    static __forceinline void* malloc(const size_t bytes)
+    {
+-     size_t block_index = -1;
++     size_t block_index = std::numeric_limits<size_t>::max();
+      ThreadWorkState *const t_state = threadState();
+      while (true)
+      {

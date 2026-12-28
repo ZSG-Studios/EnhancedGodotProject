@@ -1,0 +1,266 @@
+---
+permalink: /showcase/index.html
+title: "Showcase - Godot Engine"
+description: "Games made with the Godot Engine."
+layout: default
+regenerate: true
+
+---
+{% assign now_timestamp = "now" | date: "%Y-%m-%d" %}
+
+<link rel="stylesheet" href="/pages/showcase/showcase.css?1">
+
+{% include header.html %}
+
+<div class="add-nav-gap"></div>
+
+<section id="made_with_godot" class="container padded">
+	<h2>Showreel videos</h2>
+	<p>
+		Every year, we make a series of videos highlighting games and projects made with Godot. Watch the full playlist on our <a href="https://www.youtube.com/playlist?list=PLeG_dAglpVo6EpaO9A1nkwJZOwrfiLdQ8" target="_blank">YouTube channel</a>.
+	</p>
+	{% include showreel-shelf.html %}
+</section>
+
+<div class="container">
+	<h2>Made with Godot</h2>
+	<div class="main">
+		<aside>
+			<h3>Filter by:</h3>
+			<div class="filter-options">
+				<div class="platform-filter-container">
+					<div>
+						<input id="platform-filter-windows" type="checkbox" class="platform-filter" value="windows">
+					</div>
+					<label for="platform-filter-windows">Windows</label>
+				</div>
+				<div class="platform-filter-container">
+					<div>
+						<input id="platform-filter-macos" type="checkbox" class="platform-filter" value="macos">
+					</div>
+					<label for="platform-filter-macos">Mac</label>
+				</div>
+				<div class="platform-filter-container">
+					<div>
+						<input id="platform-filter-linux" type="checkbox" class="platform-filter" value="linux">
+					</div>
+					<label for="platform-filter-linux">Linux</label>
+				</div>
+				<div class="platform-filter-container">
+					<div>
+						<input id="platform-filter-web" type="checkbox" class="platform-filter" value="web">
+					</div>
+					<label for="platform-filter-web">Web</label>
+				</div>
+				<div class="platform-filter-container">
+					<div>
+						<input id="platform-filter-android" type="checkbox" class="platform-filter" value="android">
+					</div>
+					<label for="platform-filter-android">Android</label>
+				</div>
+				<div class="platform-filter-container">
+					<div>
+						<input id="platform-filter-ios" type="checkbox" class="platform-filter" value="ios">
+					</div>
+					<label for="platform-filter-ios">iOS</label>
+				</div>
+				<div class="platform-filter-container">
+					<div>
+						<input id="platform-filter-playstation" type="checkbox" class="platform-filter" value="playstation">
+					</div>
+					<label for="platform-filter-playstation">PlayStation</label>
+				</div>
+				<div class="platform-filter-container">
+					<div>
+						<input id="platform-filter-xbox" type="checkbox" class="platform-filter" value="xbox">
+					</div>
+					<label for="platform-filter-xbox">Xbox</label>
+				</div>
+				<div class="platform-filter-container">
+					<div>
+						<input id="platform-filter-switch" type="checkbox" class="platform-filter" value="switch">
+					</div>
+					<label for="platform-filter-switch">Nintendo Switch / <span style="overflow-wrap: break-word;">Nintendo&nbsp;Switch&nbsp;2</span></label>
+				</div>
+				<div class="platform-filter-container">
+					<div>
+						<input id="platform-filter-vr" type="checkbox" class="platform-filter" value="vr">
+					</div>
+					<label for="platform-filter-vr">VR</label>
+				</div>
+			</div>
+		</aside>
+
+		<div class="content">
+			<h2 class="title">Games</h2>
+
+			<section class="flex grid showcase-cards">
+				{% assign projects = site.showcase | sort: 'date' | reverse %}
+				{% for project in projects %}
+				{% assign is_future = false %}
+				{% if project.release_date == 'TBD' %}
+					{% assign is_future = true %}
+				{% elsif project.release_date_timestamp != null %}
+					{% assign project_release_date_timestamp = project.release_date_timestamp | append: "" %}
+					{% if project_release_date_timestamp > now_timestamp %}
+						{% assign is_future = true %}
+					{% endif %}
+				{% endif %}
+				{% if is_future == false and project.tool != true %}
+				<a href="{{ project.url }}" class="showcase-link-wrapper {% for platform in project.platforms%}{{platform}} {% endfor %}" style="text-decoration: none;">
+					<article class="showcase-card">
+						{% if project.image %}
+						<img class="thumbnail" src="{{ project.image }}" alt="{{ project.title }}">
+						{% else %}
+						<div class="no-capsule" style="background-image: url({{ project.gallery[0] }})">
+							<h3>{{ project.title }}</h3>
+						</div>
+						{% endif %}
+						<div class="caption">
+							<div class="attribution">
+								{% assign title_lang_property = "" %}
+								{% if project.title_lang != null %}
+									{% assign title_lang_property = 'lang="' | append: project.title_lang | append: '"' %}
+								{% endif %}
+								<span class="card-title" {{ title_lang_property }}>{{ project.title }}</span>
+								<span class="author">{{ project.author }}</span>
+							</div>
+							<div class="icons">
+								{% for platform in project.platforms%}
+									<img src="/assets/images/platforms/{{ platform }}.svg" alt="{{ platform }}" title="{{ platform }}">
+								{% endfor %}
+							</div>
+						</div>
+					</article>
+				</a>
+				{% endif %}
+				{% endfor %}
+			</section>
+
+			<h2 class="title">Apps & Tools</h2>
+
+			<section class="flex grid showcase-cards">
+				{% assign projects = site.showcase | sort: 'date' | reverse %}
+				{% for project in projects %}
+				{% if project.tool %}
+				<a href="{{ project.url }}" class="showcase-link-wrapper {% for platform in project.platforms%}{{platform}} {% endfor %}" style="text-decoration: none;">
+					<article class="showcase-card">
+						{% if project.image %}
+						<img class="thumbnail" src="{{ project.image }}" alt="{{ project.title }}">
+						{% else %}
+						<div class="no-capsule" style="background-image: url({{ project.gallery[0] }})">
+							<h3>{{ project.title }}</h3>
+						</div>
+						{% endif %}
+						<div class="caption">
+							<div class="attribution">
+								{% assign title_lang_property = "" %}
+								{% if project.title_lang != null %}
+									{% assign title_lang_property = 'lang="' | append: project.title_lang | append: '"' %}
+								{% endif %}
+								<span class="card-title" {{ title_lang_property }}>{{ project.title }}</span>
+								<span class="author">{{ project.author }}</span>
+							</div>
+							<div class="icons">
+								{% for platform in project.platforms%}
+									<img src="/assets/images/platforms/{{ platform }}.svg" alt="{{ platform }}" title="{{ platform }}">
+								{% endfor %}
+							</div>
+						</div>
+					</article>
+				</a>
+				{% endif %}
+				{% endfor %}
+			</section>
+
+			<h2 class="title">Coming soon</h2>
+			<section class="flex grid showcase-cards">
+				{% assign projects = site.showcase | sort: 'date' | reverse %}
+				{% for project in projects %}
+				{% assign is_future = false %}
+				{% if project.release_date == 'TBD' %}
+					{% assign is_future = true %}
+				{% elsif project.release_date_timestamp != null %}
+					{% assign project_release_date_timestamp = project.release_date_timestamp | append: "" %}
+					{% if project_release_date_timestamp > now_timestamp %}
+						{% assign is_future = true %}
+					{% endif %}
+				{% endif %}
+				{% if is_future == true %}
+				<a href="{{ project.url }}" class="showcase-link-wrapper {% for platform in project.platforms%}{{platform}} {% endfor %}" style="text-decoration: none;">
+					<article class="showcase-card">
+						{% if project.image %}
+						<img class="thumbnail" src="{{ project.image }}" alt="{{ project.title }}">
+						{% else %}
+						<div class="no-capsule" style="background-image: url({{ project.gallery[0] }})">
+							<h3>{{ project.title }}</h3>
+						</div>
+						{% endif %}
+						<div class="caption">
+							<div class="attribution">
+								{% assign title_lang_property = "" %}
+								{% if project.title_lang != null %}
+									{% assign title_lang_property = 'lang="' | append: project.title_lang | append: '"' %}
+								{% endif %}
+								<span class="card-title" {{ title_lang_property }}>{{ project.title }}</span>
+								<span class="author">{{ project.author }}</span>
+							</div>
+						</div>
+					</article>
+				</a>
+				{% endif %}
+				{% endfor %}
+			</section>
+		</div>
+	</div>
+			<hr style="border-width: 1px; border-style: solid; border-color: #7f7f7f; margin: 50px 0px;">
+			<p style="margin-bottom: 50px;">Do you want us to showcase your game or project? <a href="/showcase/submissions/">Read our showcase guidelines and criteria</a>.</p>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const filterCheckboxes = document.querySelectorAll('.platform-filter');
+    const showcaseItems = document.querySelectorAll('.showcase-link-wrapper');
+    const sectionTitles = document.querySelectorAll('h2.title');
+
+    function filterShowcase() {
+        const selectedPlatforms = Array.from(filterCheckboxes)
+            .filter(checkbox => checkbox.checked)
+            .map(checkbox => checkbox.value);
+
+        let visibleCounts = {
+            'Games': 0,
+            'Apps & Tools': 0,
+            'Coming soon': 0
+        };
+
+        showcaseItems.forEach(item => {
+            const shouldShow = selectedPlatforms.length === 0 ||
+                selectedPlatforms.some(platform => item.classList.contains(platform));
+
+            item.classList.toggle('hidden', !shouldShow);
+
+            if (shouldShow) {
+                const sectionTitle = item.closest('section').previousElementSibling.textContent.trim();
+                if (visibleCounts.hasOwnProperty(sectionTitle)) {
+                    visibleCounts[sectionTitle]++;
+                }
+            }
+        });
+
+        sectionTitles.forEach(title => {
+            const sectionName = title.textContent.trim();
+            title.style.display = visibleCounts[sectionName] > 0 ? '' : 'none';
+        });
+    }
+
+    filterCheckboxes.forEach(checkbox => {
+        checkbox.addEventListener('change', filterShowcase);
+    });
+
+    // Initial call to set correct visibility
+    filterShowcase();
+});
+</script>
+
+{% include footer.html %}

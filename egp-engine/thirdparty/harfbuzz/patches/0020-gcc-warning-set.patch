@@ -1,0 +1,469 @@
+diff --git a/thirdparty/harfbuzz/src/hb-algs.hh b/thirdparty/harfbuzz/src/hb-algs.hh
+index d1d1108..aa8a62a 100644
+--- a/thirdparty/harfbuzz/src/hb-algs.hh
++++ b/thirdparty/harfbuzz/src/hb-algs.hh
+@@ -584,7 +584,7 @@ HB_FUNCOBJ (hb_invoke);
+ template <unsigned Pos, typename Appl, typename V>
+ struct hb_partial_t
+ {
+-  hb_partial_t (Appl a, V v) : a (a), v (v) {}
++  hb_partial_t (Appl a_, V v_) : a (a_), v (v_) {}
+ 
+   static_assert (Pos > 0, "");
+ 
+@@ -1839,7 +1839,7 @@ double solve_itp (func_t f,
+ template <typename F>
+ struct hb_scope_guard_t
+ {
+-  explicit hb_scope_guard_t (F &&f) : f (std::move (f)), active (true) {}
++  explicit hb_scope_guard_t (F &&f_) : f (std::move (f_)), active (true) {}
+   hb_scope_guard_t (hb_scope_guard_t &&o) noexcept
+     : f (std::move (o.f)), active (o.active) { o.active = false; }
+   hb_scope_guard_t (const hb_scope_guard_t &) = delete;
+diff --git a/thirdparty/harfbuzz/src/hb-array.hh b/thirdparty/harfbuzz/src/hb-array.hh
+index 685e866..d722acd 100644
+--- a/thirdparty/harfbuzz/src/hb-array.hh
++++ b/thirdparty/harfbuzz/src/hb-array.hh
+@@ -219,10 +219,10 @@ struct hb_array_t : hb_iter_with_fallback_t<hb_array_t<Type>, Type&>
+     return false;
+   }
+ 
+-  hb_sorted_array_t<Type> qsort (int (*cmp)(const void*, const void*))
++  hb_sorted_array_t<Type> qsort (int (*cmp_)(const void*, const void*))
+   {
+     if (likely (length))
+-      hb_qsort (arrayZ, length, this->get_item_size (), cmp);
++      hb_qsort (arrayZ, length, this->get_item_size (), cmp_);
+     return hb_sorted_array_t<Type> (*this);
+   }
+ 
+@@ -293,7 +293,7 @@ struct hb_array_t : hb_iter_with_fallback_t<hb_array_t<Type>, Type&>
+   hb_array_t sub_array (unsigned int start_offset, unsigned int seg_count) const
+   { return sub_array (start_offset, &seg_count); }
+ 
+-  hb_array_t truncate (unsigned length) const { return sub_array (0, length); }
++  hb_array_t truncate (unsigned length_) const { return sub_array (0, length_); }
+ 
+   template <typename T,
+ 	    unsigned P = sizeof (Type),
+diff --git a/thirdparty/harfbuzz/src/hb-atomic.hh b/thirdparty/harfbuzz/src/hb-atomic.hh
+index 0496b9d..486547a 100644
+--- a/thirdparty/harfbuzz/src/hb-atomic.hh
++++ b/thirdparty/harfbuzz/src/hb-atomic.hh
+@@ -64,7 +64,7 @@ template <typename T>
+ struct hb_atomic_t
+ {
+   hb_atomic_t () = default;
+-  constexpr hb_atomic_t (T v) : v (v) {}
++  constexpr hb_atomic_t (T v_) : v (v_) {}
+   constexpr hb_atomic_t (const hb_atomic_t& o) : v (o.get_relaxed ()) {}
+   hb_atomic_t (hb_atomic_t&& o) : v (o.get_relaxed ()) { o.set_relaxed ({}); }
+ 
+@@ -101,7 +101,7 @@ template <typename T>
+ struct hb_atomic_t<T *>
+ {
+   hb_atomic_t () = default;
+-  constexpr hb_atomic_t (T *v) : v (v) {}
++  constexpr hb_atomic_t (T *v_) : v (v_) {}
+   hb_atomic_t (const hb_atomic_t &other) = delete;
+ 
+   void init (T *v_ = nullptr) { set_relaxed (v_); }
+diff --git a/thirdparty/harfbuzz/src/hb-bit-set.hh b/thirdparty/harfbuzz/src/hb-bit-set.hh
+index ea64966..d332193 100644
+--- a/thirdparty/harfbuzz/src/hb-bit-set.hh
++++ b/thirdparty/harfbuzz/src/hb-bit-set.hh
+@@ -1222,7 +1222,7 @@ struct hb_bit_set_t
+ 	return &pages.arrayZ[cached_page.index];
+     }
+ 
+-    page_map_t key = {major};
++    page_map_t key = {major, 0};
+     if (!page_map.bfind (key, &i))
+       return nullptr;
+ 
+diff --git a/thirdparty/harfbuzz/src/hb-bit-vector.hh b/thirdparty/harfbuzz/src/hb-bit-vector.hh
+index 2aaef82..4a96f6a 100644
+--- a/thirdparty/harfbuzz/src/hb-bit-vector.hh
++++ b/thirdparty/harfbuzz/src/hb-bit-vector.hh
+@@ -92,8 +92,12 @@ struct hb_bit_vector_t
+     return *this;
+   }
+ 
+-  hb_bit_vector_t (unsigned min_v, unsigned max_v)
+-    : min_v (min_v), max_v (max_v)
++  /* EGP: the parameters are min_v_ and max_v_ (they shadowed the members, GCC -Wshadow). The body
++   * now names the members, which hold the same values, so its failure paths reset the members as
++   * upstream meant; before, they reset the parameters. Every accessor checks count first, so
++   * nothing observable changes. */
++  hb_bit_vector_t (unsigned min_v_, unsigned max_v_)
++    : min_v (min_v_), max_v (max_v_)
+   {
+     if (unlikely (min_v > max_v || max_v - min_v == UINT_MAX))
+     {
+diff --git a/thirdparty/harfbuzz/src/hb-cplusplus.hh b/thirdparty/harfbuzz/src/hb-cplusplus.hh
+index e06ebc7..9b20f3d 100644
+--- a/thirdparty/harfbuzz/src/hb-cplusplus.hh
++++ b/thirdparty/harfbuzz/src/hb-cplusplus.hh
+@@ -51,7 +51,7 @@ struct shared_ptr
+ 
+   using v = vtable<T>;
+ 
+-  explicit shared_ptr (T *p = nullptr) : p (p) {}
++  explicit shared_ptr (T *p_ = nullptr) : p (p_) {}
+   shared_ptr (const shared_ptr &o) : p (v::reference (o.p)) {}
+   shared_ptr (shared_ptr &&o)  noexcept : p (o.p) { o.p = nullptr; }
+   shared_ptr& operator = (const shared_ptr &o) { if (p != o.p) shared_ptr (o).swap (*this); return *this; }
+@@ -75,8 +75,8 @@ struct shared_ptr
+   void destroy() { v::destroy (p); }
+   void set_user_data (hb_user_data_key_t *key,
+ 		      void *value,
+-		      hb_destroy_func_t destroy,
+-		      hb_bool_t replace) { v::set_user_data (p, key, value, destroy, replace); } 
++		      hb_destroy_func_t destroy_,
++		      hb_bool_t replace) { v::set_user_data (p, key, value, destroy_, replace); } 
+   void * get_user_data (hb_user_data_key_t *key) { return v::get_user_data (p, key); }
+ 
+   private:
+@@ -93,7 +93,7 @@ struct unique_ptr
+ 
+   using v = vtable<T>;
+ 
+-  explicit unique_ptr (T *p = nullptr) : p (p) {}
++  explicit unique_ptr (T *p_ = nullptr) : p (p_) {}
+   unique_ptr (const unique_ptr &o) = delete;
+   unique_ptr (unique_ptr &&o)  noexcept : p (o.p) { o.p = nullptr; }
+   unique_ptr& operator = (const unique_ptr &o) = delete;
+@@ -101,7 +101,7 @@ struct unique_ptr
+   ~unique_ptr () { v::destroy (p); p = nullptr; }
+ 
+   T* get() const { return p; }
+-  T* release () { T* v = p; p = nullptr; return v; }
++  T* release () { T* v_ = p; p = nullptr; return v_; }
+ 
+   void swap (unique_ptr &o)  noexcept { std::swap (p, o.p); }
+   friend void swap (unique_ptr &a, unique_ptr &b)  noexcept { std::swap (a.p, b.p); }
+diff --git a/thirdparty/harfbuzz/src/hb-geometry.hh b/thirdparty/harfbuzz/src/hb-geometry.hh
+index 03d8125..e8c32ff 100644
+--- a/thirdparty/harfbuzz/src/hb-geometry.hh
++++ b/thirdparty/harfbuzz/src/hb-geometry.hh
+@@ -47,8 +47,8 @@ struct hb_extents_t
+     xmax = (Float) hb_max (x0, x1);
+     ymax = (Float) hb_max (y0, y1);
+   }
+-  hb_extents_t (Float xmin, Float ymin, Float xmax, Float ymax) :
+-    xmin (xmin), ymin (ymin), xmax (xmax), ymax (ymax) {}
++  hb_extents_t (Float xmin_, Float ymin_, Float xmax_, Float ymax_) :
++    xmin (xmin_), ymin (ymin_), xmax (xmax_), ymax (ymax_) {}
+ 
+   bool is_empty () const { return xmin >= xmax || ymin >= ymax; }
+   bool is_void () const { return xmin > xmax; }
+@@ -139,10 +139,10 @@ template <typename Float = float>
+ struct hb_transform_t
+ {
+   hb_transform_t () {}
+-  hb_transform_t (Float xx, Float yx,
+-		  Float xy, Float yy,
+-		  Float x0, Float y0) :
+-    xx (xx), yx (yx), xy (xy), yy (yy), x0 (x0), y0 (y0) {}
++  hb_transform_t (Float xx_, Float yx_,
++		  Float xy_, Float yy_,
++		  Float x0_, Float y0_) :
++    xx (xx_), yx (yx_), xy (xy_), yy (yy_), x0 (x0_), y0 (y0_) {}
+ 
+   bool is_identity () const
+   {
+@@ -346,9 +346,9 @@ struct hb_bounds_t
+     EMPTY,
+   };
+ 
+-  hb_bounds_t (status_t status = UNBOUNDED) : status (status) {}
+-  hb_bounds_t (const hb_extents_t<Float> &extents) :
+-    status (extents.is_empty () ? EMPTY : BOUNDED), extents (extents) {}
++  hb_bounds_t (status_t status_ = UNBOUNDED) : status (status_) {}
++  hb_bounds_t (const hb_extents_t<Float> &extents_) :
++    status (extents_.is_empty () ? EMPTY : BOUNDED), extents (extents_) {}
+ 
+   void union_ (const hb_bounds_t &o)
+   {
+diff --git a/thirdparty/harfbuzz/src/hb-iter.hh b/thirdparty/harfbuzz/src/hb-iter.hh
+index a60b9a1..df934e9 100644
+--- a/thirdparty/harfbuzz/src/hb-iter.hh
++++ b/thirdparty/harfbuzz/src/hb-iter.hh
+@@ -379,7 +379,7 @@ struct hb_map_iter_t :
+   hb_iter_t<hb_map_iter_t<Iter, Proj, Sorted>,
+ 	    decltype (hb_get (hb_declval (Proj), *hb_declval (Iter)))>
+ {
+-  hb_map_iter_t (const Iter& it, Proj f_) : it (it), f (f_) {}
++  hb_map_iter_t (const Iter& it_, Proj f_) : it (it_), f (f_) {}
+ 
+   typedef decltype (hb_get (hb_declval (Proj), *hb_declval (Iter))) __item_t__;
+   static constexpr bool is_random_access_iterator = Iter::is_random_access_iterator;
+@@ -407,7 +407,7 @@ struct hb_map_iter_t :
+ template <typename Proj, hb_function_sortedness_t Sorted>
+ struct hb_map_iter_factory_t
+ {
+-  hb_map_iter_factory_t (Proj f) : f (f) {}
++  hb_map_iter_factory_t (Proj f_) : f (f_) {}
+ 
+   template <typename Iter,
+ 	    hb_requires (hb_is_iterator (Iter))>
+@@ -485,7 +485,7 @@ struct hb_filter_iter_t :
+ template <typename Pred, typename Proj>
+ struct hb_filter_iter_factory_t
+ {
+-  hb_filter_iter_factory_t (Pred p, Proj f) : p (p), f (f) {}
++  hb_filter_iter_factory_t (Pred p_, Proj f_) : p (p_), f (f_) {}
+ 
+   template <typename Iter,
+ 	    hb_requires (hb_is_iterator (Iter))>
+@@ -510,7 +510,7 @@ HB_FUNCOBJ (hb_filter);
+ template <typename Redu, typename InitT>
+ struct hb_reduce_t
+ {
+-  hb_reduce_t (Redu r, InitT init_value) : r (r), init_value (init_value) {}
++  hb_reduce_t (Redu r_, InitT init_value_) : r (r_), init_value (init_value_) {}
+ 
+   template <typename Iter,
+ 	    hb_requires (hb_is_iterator (Iter)),
+@@ -546,7 +546,7 @@ struct hb_zip_iter_t :
+ 	    hb_pair_t<typename A::item_t, typename B::item_t>>
+ {
+   hb_zip_iter_t () {}
+-  hb_zip_iter_t (const A& a, const B& b) : a (a), b (b) {}
++  hb_zip_iter_t (const A& a_, const B& b_) : a (a_), b (b_) {}
+ 
+   typedef hb_pair_t<typename A::item_t, typename B::item_t> __item_t__;
+   static constexpr bool is_random_access_iterator =
+@@ -613,8 +613,8 @@ struct hb_concat_iter_t :
+     hb_iter_t<hb_concat_iter_t<A, B>, typename A::item_t>
+ {
+   hb_concat_iter_t () {}
+-  hb_concat_iter_t (A& a, B& b) : a (a), b (b) {}
+-  hb_concat_iter_t (const A& a, const B& b) : a (a), b (b) {}
++  hb_concat_iter_t (A& a_, B& b_) : a (a_), b (b_) {}
++  hb_concat_iter_t (const A& a_, const B& b_) : a (a_), b (b_) {}
+ 
+ 
+   typedef typename A::item_t __item_t__;
+@@ -696,7 +696,7 @@ HB_FUNCOBJ (hb_concat);
+ template <typename Appl>
+ struct hb_apply_t
+ {
+-  hb_apply_t (Appl a) : a (a) {}
++  hb_apply_t (Appl a_) : a (a_) {}
+ 
+   template <typename Iter,
+ 	    hb_requires (hb_is_iterator (Iter))>
+@@ -727,7 +727,7 @@ template <typename T, typename S>
+ struct hb_range_iter_t :
+   hb_iter_t<hb_range_iter_t<T, S>, T>
+ {
+-  hb_range_iter_t (T start, T end_, S step) : v (start), end_ (end_for (start, end_, step)), step (step) {}
++  hb_range_iter_t (T start, T last, S step_) : v (start), end_ (end_for (start, last, step_)), step (step_) {}
+ 
+   typedef T __item_t__;
+   static constexpr bool is_random_access_iterator = true;
+@@ -777,7 +777,7 @@ template <typename T, typename S>
+ struct hb_iota_iter_t :
+   hb_iter_with_fallback_t<hb_iota_iter_t<T, S>, T>
+ {
+-  hb_iota_iter_t (T start, S step) : v (start), step (step) {}
++  hb_iota_iter_t (T start, S step_) : v (start), step (step_) {}
+ 
+   private:
+ 
+@@ -803,7 +803,7 @@ struct hb_iota_iter_t :
+   void __next__ () { inc (step, hb_prioritize); }
+   void __prev__ () { v -= step; }
+   hb_iota_iter_t __end__ () const { return *this; }
+-  bool operator != (const hb_iota_iter_t& o) const { return true; }
++  bool operator != (const hb_iota_iter_t& /*o*/) const { return true; }
+ 
+   private:
+   T v;
+@@ -897,7 +897,7 @@ HB_FUNCOBJ (hb_chop);
+ template <typename Sink>
+ struct hb_sink_t
+ {
+-  hb_sink_t (Sink s) : s (s) {}
++  hb_sink_t (Sink s_) : s (s_) {}
+ 
+   template <typename Iter,
+ 	    hb_requires (hb_is_iterator (Iter))>
+@@ -941,7 +941,7 @@ HB_FUNCOBJ (hb_drain);
+ template <typename Sink1, typename Sink2>
+ struct hb_unzip_t
+ {
+-  hb_unzip_t (Sink1 s1, Sink2 s2) : s1 (s1), s2 (s2) {}
++  hb_unzip_t (Sink1 s1_, Sink2 s2_) : s1 (s1_), s2 (s2_) {}
+ 
+   template <typename Iter,
+ 	    hb_requires (hb_is_iterator (Iter))>
+diff --git a/thirdparty/harfbuzz/src/hb-meta.hh b/thirdparty/harfbuzz/src/hb-meta.hh
+index 46489fa..e8d5d18 100644
+--- a/thirdparty/harfbuzz/src/hb-meta.hh
++++ b/thirdparty/harfbuzz/src/hb-meta.hh
+@@ -131,7 +131,7 @@ HB_FUNCOBJ (hb_deref);
+ template <typename T>
+ struct hb_reference_wrapper
+ {
+-  hb_reference_wrapper (T v) : v (v) {}
++  hb_reference_wrapper (T v_) : v (v_) {}
+   bool operator == (const hb_reference_wrapper& o) const { return v == o.v; }
+   bool operator != (const hb_reference_wrapper& o) const { return v != o.v; }
+   operator T& () { return v; }
+@@ -141,7 +141,7 @@ struct hb_reference_wrapper
+ template <typename T>
+ struct hb_reference_wrapper<T&>
+ {
+-  hb_reference_wrapper (T& v) : v (std::addressof (v)) {}
++  hb_reference_wrapper (T& v_) : v (std::addressof (v_)) {}
+   bool operator == (const hb_reference_wrapper& o) const { return v == o.v; }
+   bool operator != (const hb_reference_wrapper& o) const { return v != o.v; }
+   operator T& () { return *v; }
+diff --git a/thirdparty/harfbuzz/src/hb-open-type.hh b/thirdparty/harfbuzz/src/hb-open-type.hh
+index a7040f5..e0654a6 100644
+--- a/thirdparty/harfbuzz/src/hb-open-type.hh
++++ b/thirdparty/harfbuzz/src/hb-open-type.hh
+@@ -108,7 +108,7 @@ struct NumType
+   protected:
+   typename std::conditional<std::is_integral<Type>::value,
+ 			    HBInt<BE, Type, Size>,
+-			    HBFloat<BE, Type, Size>>::type v;
++			    HBFloat<BE, Type, Size> >::type v;
+   public:
+   DEFINE_SIZE_STATIC (Size);
+ };
+@@ -659,7 +659,7 @@ struct UnsizedArrayOf
+ 
+ /* Unsized array of offset's */
+ template <typename Type, typename OffsetType, typename BaseType=void, bool has_null=true>
+-using UnsizedArray16OfOffsetTo = UnsizedArrayOf<OffsetTo<Type, OffsetType, BaseType, has_null>>;
++using UnsizedArray16OfOffsetTo = UnsizedArrayOf<OffsetTo<Type, OffsetType, BaseType, has_null> >;
+ 
+ /* Unsized array of offsets relative to the beginning of the array itself. */
+ template <typename Type, typename OffsetType, typename BaseType=void, bool has_null=true>
+diff --git a/thirdparty/harfbuzz/src/hb-outline.hh b/thirdparty/harfbuzz/src/hb-outline.hh
+index c09db50..cc5ce75 100644
+--- a/thirdparty/harfbuzz/src/hb-outline.hh
++++ b/thirdparty/harfbuzz/src/hb-outline.hh
+@@ -40,8 +40,8 @@ struct hb_outline_point_t
+     CUBIC_TO,
+   };
+ 
+-  hb_outline_point_t (float x, float y, type_t type) :
+-    x (x), y (y), type (type) {}
++  hb_outline_point_t (float x_, float y_, type_t type_) :
++    x (x_), y (y_), type (type_) {}
+ 
+   float x, y;
+   type_t type;
+diff --git a/thirdparty/harfbuzz/src/hb-paint-extents.cc b/thirdparty/harfbuzz/src/hb-paint-extents.cc
+index 526548e..906a1aa 100644
+--- a/thirdparty/harfbuzz/src/hb-paint-extents.cc
++++ b/thirdparty/harfbuzz/src/hb-paint-extents.cc
+@@ -180,7 +180,7 @@ static void
+ hb_paint_extents_push_clip_rectangle (hb_paint_funcs_t * /*funcs*/,
+ 				      void *paint_data,
+ 				      float xmin, float ymin, float xmax, float ymax,
+-				      void *user_data)
++				      void * /*user_data*/)
+ {
+   hb_paint_extents_context_t *c = (hb_paint_extents_context_t *) paint_data;
+ 
+diff --git a/thirdparty/harfbuzz/src/hb-sanitize.hh b/thirdparty/harfbuzz/src/hb-sanitize.hh
+index f56ec91..3bd4d99 100644
+--- a/thirdparty/harfbuzz/src/hb-sanitize.hh
++++ b/thirdparty/harfbuzz/src/hb-sanitize.hh
+@@ -398,11 +398,11 @@ struct hb_sanitize_context_t :
+   }
+ 
+   template <typename Type>
+-  hb_blob_t *sanitize_blob (hb_blob_t *blob)
++  hb_blob_t *sanitize_blob (hb_blob_t *blob_)
+   {
+     bool sane;
+ 
+-    init (blob);
++    init (blob_);
+ 
+     DEBUG_MSG_FUNC (SANITIZE, start, "start");
+ 
+@@ -411,7 +411,7 @@ struct hb_sanitize_context_t :
+     if (unlikely (!start))
+     {
+       end_processing ();
+-      return blob;
++      return blob_;
+     }
+ 
+     Type *t = reinterpret_cast<Type *> (const_cast<char *> (start));
+@@ -423,12 +423,12 @@ struct hb_sanitize_context_t :
+     DEBUG_MSG_FUNC (SANITIZE, start, sane ? "PASSED" : "FAILED");
+     if (sane)
+     {
+-      hb_blob_make_immutable (blob);
+-      return blob;
++      hb_blob_make_immutable (blob_);
++      return blob_;
+     }
+     else
+     {
+-      hb_blob_destroy (blob);
++      hb_blob_destroy (blob_);
+       return hb_blob_get_empty ();
+     }
+   }
+@@ -456,8 +456,8 @@ struct hb_sanitize_context_t :
+ struct hb_sanitize_with_object_t
+ {
+   template <typename T>
+-  hb_sanitize_with_object_t (hb_sanitize_context_t *c, const T& obj) : c (c)
+-  { c->set_object (obj); }
++  hb_sanitize_with_object_t (hb_sanitize_context_t *c_, const T& obj) : c (c_)
++  { c_->set_object (obj); }
+   ~hb_sanitize_with_object_t ()
+   { c->reset_object (); }
+ 
+diff --git a/thirdparty/harfbuzz/src/hb-subset-accelerator.hh b/thirdparty/harfbuzz/src/hb-subset-accelerator.hh
+index 9258383..8191bd7 100644
+--- a/thirdparty/harfbuzz/src/hb-subset-accelerator.hh
++++ b/thirdparty/harfbuzz/src/hb-subset-accelerator.hh
+@@ -81,7 +81,7 @@ struct hb_subset_accelerator_t
+     hb_free (accel);
+   }
+ 
+-  hb_subset_accelerator_t (hb_face_t *source,
++  hb_subset_accelerator_t (hb_face_t *source_,
+ 			   const hb_map_t& unicode_to_gid_,
+ 			   const hb_set_t& unicodes_,
+ 			   bool has_seac_) :
+@@ -90,7 +90,7 @@ struct hb_subset_accelerator_t
+     cmap_cache(nullptr),
+     destroy_cmap_cache(nullptr),
+     has_seac(has_seac_),
+-    source(hb_face_reference (source))
++    source(hb_face_reference (source_))
+   {
+     gid_to_unicodes.alloc (unicode_to_gid.get_population ());
+     for (const auto &_ : unicode_to_gid)
+diff --git a/thirdparty/harfbuzz/src/hb.hh b/thirdparty/harfbuzz/src/hb.hh
+index 2e863a9..03f4d09 100644
+--- a/thirdparty/harfbuzz/src/hb.hh
++++ b/thirdparty/harfbuzz/src/hb.hh
+@@ -73,7 +73,6 @@
+ #pragma GCC diagnostic error   "-Winit-self"
+ #pragma GCC diagnostic error   "-Wmissing-braces"
+ #pragma GCC diagnostic error   "-Wmissing-declarations"
+-#pragma GCC diagnostic error   "-Wmissing-prototypes"
+ #pragma GCC diagnostic error   "-Wnarrowing"
+ #pragma GCC diagnostic error   "-Wpointer-arith"
+ #pragma GCC diagnostic error   "-Wredundant-decls"
+@@ -104,6 +103,7 @@
+ #pragma GCC diagnostic error   "-Wextra-semi-stmt"
+ #pragma GCC diagnostic error   "-Wimplicit-function-declaration"
+ #pragma GCC diagnostic error   "-Winjected-class-name"
++#pragma GCC diagnostic error   "-Wmissing-prototypes"
+ #pragma GCC diagnostic error   "-Wnested-externs"
+ #pragma GCC diagnostic error   "-Wold-style-definition"
+ #pragma GCC diagnostic error   "-Wstrict-prototypes"

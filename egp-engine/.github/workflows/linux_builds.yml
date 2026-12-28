@@ -1,0 +1,281 @@
+name: 🐧 Linux Builds
+on:
+  workflow_call:
+    inputs:
+      egp_ci_scope:
+        description: 'supported = qualified Mono profiles only; all = retained unsupported capability requirements too'
+        required: false
+        default: supported
+        type: string
+      egp_workspace_ref:
+        description: Exact reviewed EGP integration commit (40 hex)
+        required: true
+        type: string
+      changed-files:
+        description: A list of changed files, pre-filtered for parsing by clangd-tidy.
+        required: true
+        type: string
+      egp_internal_cpu_filters:
+        description: Optional explicit CPU filters; empty keeps internal-test variant compile-only.
+        required: false
+        default: ''
+        type: string
+  workflow_dispatch:
+    inputs:
+      egp_ci_scope:
+        description: 'supported = qualified Mono profiles only; all = retained unsupported capability requirements too'
+        required: false
+        default: supported
+        type: string
+      egp_workspace_ref:
+        description: Exact reviewed EGP integration commit (40 hex)
+        required: true
+        type: string
+      egp_internal_cpu_filters:
+        description: 'Optional CPU filters: [Vector2]*,[AABB]*,[Math]*; empty means no runtime'
+        required: false
+        default: ''
+        type: string
+
+# Global Settings
+env:
+  LEGACY_BUILD_OPTIONS: >-
+    dev_mode=yes
+    module_text_server_fb_enabled=yes
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  ASAN_OPTIONS: color=always:print_suppressions=1:suppressions=${{ github.workspace }}/misc/error_suppressions/asan.txt:alloc_dealloc_mismatch=0
+  LSAN_OPTIONS: color=always:print_suppressions=1:suppressions=${{ github.workspace }}/misc/error_suppressions/lsan.txt
+  TSAN_OPTIONS: color=always:print_suppressions=1:suppressions=${{ github.workspace }}/misc/error_suppressions/tsan.txt
+  UBSAN_OPTIONS: color=always:print_suppressions=1:suppressions=${{ github.workspace }}/misc/error_suppressions/ubsan.txt
+
+jobs:
+  profiles:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - name: Checkout profile declarations
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select requested capability rows
+        id: select
+        env:
+          EGP_CI_SCOPE: ${{ inputs.egp_ci_scope || 'supported' }}
+        run: python .github/actions/godot-build/profiles.py --platform linux --scope "$EGP_CI_SCOPE" --output "$GITHUB_OUTPUT"
+
+  build-linux:
+    needs: profiles
+    # Stay one LTS before latest to increase portability of Linux artifacts.
+    runs-on: ubuntu-24.04
+    name: ${{ matrix.name }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.profiles.outputs.matrix) }}
+
+    steps:
+      - name: Validate requested scope
+        shell: bash
+        env:
+          EGP_CI_SCOPE: ${{ inputs.egp_ci_scope || 'supported' }}
+        run: |
+          case "$EGP_CI_SCOPE" in supported|all) ;; *) echo '::error::egp_ci_scope must be supported or all'; exit 2 ;; esac
+
+      - name: Reject explicitly requested unported capability
+        if: ${{ !matrix.xmake-profile }}
+        shell: bash
+        env:
+          EGP_LEGACY_NAME: ${{ matrix.name }}
+          EGP_LEGACY_TARGET: ${{ matrix.target }}
+          EGP_LEGACY_OPTIONS: ${{ matrix.legacy-options }}
+        run: |
+          echo "::error::Unsupported preserved profile: $EGP_LEGACY_NAME; target=$EGP_LEGACY_TARGET; requirements=$EGP_LEGACY_OPTIONS. Select supported scope or deliver its real equivalent; no reduced-profile fallback."
+          exit 2
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Setup dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwayland-bin
+          if [ "${{ matrix.proj-test }}" == "true" -o "${{ matrix.proj-export }}" == "true" ]; then
+            sudo apt-get install mesa-vulkan-drivers
+          fi
+
+      - name: Free disk space on runner
+        if: matrix.free-space
+        run: |
+          echo "Disk usage before:" && df -h
+          sudo rm -rf /usr/local/lib/android
+          echo "Disk usage after:" && df -h
+
+      - name: Restore Godot build cache
+        uses: ./.github/actions/godot-cache-restore
+        with:
+          cache-name: ${{ matrix.cache-name }}
+        continue-on-error: true
+
+      - name: Setup Python and pinned xmake
+        if: "!matrix.legacy-python"
+        uses: ./.github/actions/godot-deps
+
+      - name: Setup Python and pinned xmake (legacy versions)
+        if: matrix.legacy-python
+        uses: ./.github/actions/godot-deps
+        with:
+          python-version: "3.10"
+
+      - name: Force remove preinstalled .NET SDKs
+        if: matrix.build-mono
+        run: |
+          sudo rm -rf /usr/share/dotnet/sdk/*
+
+      - name: Setup older .NET SDK as baseline
+        if: matrix.build-mono
+        uses: actions/setup-dotnet@v5
+        with:
+          # Targeting the oldest version we want to support to ensure it still builds.
+          dotnet-version: 10.0.100
+
+      - name: Download pre-built AccessKit
+        if: ${{ !matrix.xmake-profile }}
+        shell: sh
+        id: accesskit-sdk
+        run: |
+          if python ./misc/scripts/install_accesskit.py; then
+            echo "ACCESSKIT_ENABLED=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::AccessKit SDK installation failed, building without AccessKit support."
+            echo "ACCESSKIT_ENABLED=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install mold linker
+        if: matrix.install-mold
+        uses: rui314/setup-mold@v1
+        with:
+          make-default: false
+
+      - name: Compilation
+        uses: ./.github/actions/godot-build
+        with:
+          egp_workspace_ref: ${{ inputs.egp_workspace_ref }}
+          profile: ${{ matrix.xmake-profile || 'legacy' }}
+          legacy-options: ${{ matrix.xmake-profile && matrix.profile-options || format('{0} {1} accesskit={2}', env.LEGACY_BUILD_OPTIONS, matrix.legacy-options, steps.accesskit-sdk.outputs.ACCESSKIT_ENABLED) }}
+          platform: linuxbsd
+          target: ${{ matrix.target }}
+          mode: ${{ matrix.mode || 'debug' }}
+
+      - name: Style checks via clangd-tidy
+        if: matrix.clangd-tidy
+        uses: ./.github/actions/clangd-tidy
+        with:
+          changed-files: ${{ inputs.changed-files }}
+
+      - name: Compilation (godot-cpp)
+        uses: ./.github/actions/godot-cpp-build
+        if: matrix.godot-cpp
+        with:
+          bin: ${{ env.EGP_CI_EDITOR }}
+
+      - name: Save Godot build cache
+        uses: ./.github/actions/godot-cache-save
+        with:
+          cache-name: ${{ matrix.cache-name }}
+        continue-on-error: true
+
+      # Production godot-build selects egp-editor, whose dependency graph already
+      # generates glue and builds the matching SDK. Do not rerun those producers.
+
+      - name: Verify produced artifact
+        if: matrix.artifact
+        shell: bash
+        run: |
+          if [[ "${{ matrix.template }}" == "true" ]]; then
+            python "$EGP_CI_WORKSPACE/egp-tools/xmake/docs/ci.py" verify-artifact --workspace "$EGP_CI_WORKSPACE" --platform linux --mode "${{ matrix.mode }}" --variant "${{ matrix.target }}"
+          elif [[ "${{ matrix.internal-tests }}" == "true" ]]; then
+            test -f "$EGP_CI_TEST_BINARY"
+          else
+            test -f "$EGP_CI_EDITOR"
+          fi
+
+      - name: Upload artifact
+        uses: ./.github/actions/upload-artifact
+        if: matrix.artifact
+        with:
+          name: ${{ matrix.cache-name }}
+          path: |
+            ${{ env.EGP_CI_ARTIFACT_DIR }}/bin/**
+            ${{ env.EGP_CI_ARTIFACT_DIR }}/bundle-receipt.json
+            ${{ env.EGP_CI_ARTIFACT_DIR }}/template-receipt.json
+            ${{ env.EGP_CI_ARTIFACT_DIR }}/source-snapshot.json
+
+      - name: Legacy unit-test capability requirement
+        if: ${{ !matrix.xmake-profile }}
+        run: |
+          ${{ env.EGP_CI_EDITOR }} --version
+          ${{ env.EGP_CI_EDITOR }} --help
+          ${{ env.EGP_CI_EDITOR }} --headless --test --force-colors
+
+      - name: Native identity smoke (no engine runtime qualification)
+        if: matrix.xmake-profile && !matrix.internal-tests && !matrix.template
+        run: '"$EGP_CI_EDITOR" --version'
+
+      - name: Explicit socket-blocked internal CPU subset (optional)
+        if: matrix.internal-tests && inputs.egp_internal_cpu_filters != ''
+        env:
+          EGP_INTERNAL_CPU_FILTERS: ${{ inputs.egp_internal_cpu_filters }}
+        run: |
+          python "$EGP_CI_WORKSPACE/egp-tools/xmake/docs/internal_cpu.py" --workspace "$EGP_CI_WORKSPACE" --binary "$EGP_CI_TEST_BINARY" --source "$EGP_CI_TEST_SOURCE" --filters "$EGP_INTERNAL_CPU_FILTERS" --output "$EGP_CI_WORKSPACE/.egp-data/logs/xmake/ci/internal-cpu"
+
+      - name: .NET source generators tests
+        if: matrix.build-mono
+        run: |
+          python "$EGP_CI_WORKSPACE/egp-tools/xmake/docs/ci.py" target --workspace "$EGP_CI_WORKSPACE" --engine-source "$GITHUB_WORKSPACE" --target egp-sdk-source-generator-tests
+
+      # Check class reference
+      - name: Check for class reference updates
+        if: matrix.doc-test
+        run: |
+          echo "Running --doctool to see if this changes the public API without updating the documentation."
+          echo -e "If a diff is shown, it means that your code/doc changes are incomplete and you should update the class reference with --doctool.\n\n"
+          ${{ env.EGP_CI_EDITOR }} --doctool --headless 2>&1 > /dev/null || true
+          git diff --color --exit-code && ! git ls-files --others --exclude-standard | sed -e 's/^/New doc file missing in PR: /' | grep 'xml$'
+
+      # Check API backwards compatibility
+      - name: Check for GDExtension compatibility – JSON check
+        if: matrix.api-compat
+        run: |
+          ./misc/scripts/validate_extension_api.sh "${{ env.EGP_CI_EDITOR }}"
+
+      - name: Test GDExtension compatibility – load methods
+        uses: ./.github/actions/godot-compat-test
+        if: matrix.api-compat
+        with:
+          bin: ${{ env.EGP_CI_EDITOR }}
+          reftags: "4.5-stable,4.4-stable"
+
+      # Download and run the test project
+      - name: Test Godot project
+        uses: ./.github/actions/godot-project-test
+        if: matrix.proj-test
+        with:
+          bin: ${{ env.EGP_CI_EDITOR }}
+
+      # Test project export
+      - name: Test project export
+        uses: ./.github/actions/godot-project-export
+        if: matrix.proj-export
+        with:
+          bin: ${{ env.EGP_CI_EDITOR }}
+
+      # Test the project converter
+      - name: Test project converter
+        uses: ./.github/actions/godot-converter-test
+        if: matrix.proj-conv
+        with:
+          bin: ${{ env.EGP_CI_EDITOR }}

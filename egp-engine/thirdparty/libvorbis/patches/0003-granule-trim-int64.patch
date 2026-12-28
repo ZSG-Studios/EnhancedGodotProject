@@ -1,0 +1,51 @@
+diff --git a/thirdparty/libvorbis/block.c b/thirdparty/libvorbis/block.c
+index a3a1bb7a5..b0b41d3d6 100644
+--- a/thirdparty/libvorbis/block.c
++++ b/thirdparty/libvorbis/block.c
+@@ -863,7 +863,7 @@ int vorbis_synthesis_blockin(vorbis_dsp_state *v,vorbis_block *vb){
+       if(b->sample_count>v->granulepos){
+         /* corner case; if this is both the first and last audio page,
+            then spec says the end is cut, not beginning */
+-       long extra=b->sample_count-vb->granulepos;
++       ogg_int64_t extra=b->sample_count-vb->granulepos;
+ 
+         /* we use ogg_int64_t for granule positions because a
+            uint64 isn't universally available.  Unfortunately,
+@@ -885,12 +885,14 @@ int vorbis_synthesis_blockin(vorbis_dsp_state *v,vorbis_block *vb){
+           if(extra > (v->pcm_current - v->pcm_returned)<<hs)
+             extra = (v->pcm_current - v->pcm_returned)<<hs;
+ 
+-          v->pcm_current-=extra>>hs;
++          /* extra>>hs is now at most pcm_current-pcm_returned */
++          v->pcm_current-=(long)(extra>>hs);
+         }else{
+-          /* trim the beginning */
+-          v->pcm_returned+=extra>>hs;
+-          if(v->pcm_returned>v->pcm_current)
++          /* trim the beginning, but never past pcm_current */
++          if((extra>>hs) > v->pcm_current - v->pcm_returned)
+             v->pcm_returned=v->pcm_current;
++          else
++            v->pcm_returned+=(long)(extra>>hs);
+         }
+ 
+       }
+@@ -901,7 +903,7 @@ int vorbis_synthesis_blockin(vorbis_dsp_state *v,vorbis_block *vb){
+     if(vb->granulepos!=-1 && v->granulepos!=vb->granulepos){
+ 
+       if(v->granulepos>vb->granulepos){
+-        long extra=v->granulepos-vb->granulepos;
++        ogg_int64_t extra=v->granulepos-vb->granulepos;
+ 
+         if(extra)
+           if(vb->eofflag){
+@@ -920,7 +922,8 @@ int vorbis_synthesis_blockin(vorbis_dsp_state *v,vorbis_block *vb){
+             if(extra<0)
+               extra=0;
+ 
+-            v->pcm_current-=extra>>hs;
++            /* extra>>hs is now at most pcm_current-pcm_returned */
++            v->pcm_current-=(long)(extra>>hs);
+           } /* else {Shouldn't happen *unless* the bitstream is out of
+                spec.  Either way, believe the bitstream } */
+       } /* else {Shouldn't happen *unless* the bitstream is out of

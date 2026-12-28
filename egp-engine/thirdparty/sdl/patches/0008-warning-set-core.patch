@@ -1,0 +1,742 @@
+diff --git a/thirdparty/sdl/SDL_guid.c b/thirdparty/sdl/SDL_guid.c
+index 913206a56..4c04c00c1 100644
+--- a/thirdparty/sdl/SDL_guid.c
++++ b/thirdparty/sdl/SDL_guid.c
+@@ -30,7 +30,7 @@ void SDL_GUIDToString(SDL_GUID guid, char *pszGUID, int cbGUID)
+         return;
+     }
+ 
+-    for (i = 0; i < sizeof(guid.data) && i < (cbGUID - 1) / 2; i++) {
++    for (i = 0; i < (int)sizeof(guid.data) && i < (cbGUID - 1) / 2; i++) {
+         // each input byte writes 2 ascii chars, and might write a null byte.
+         // If we don't have room for next input byte, stop
+         unsigned char c = guid.data[i];
+diff --git a/thirdparty/sdl/SDL_hints.c b/thirdparty/sdl/SDL_hints.c
+index 36998c6f2..d31af31d0 100644
+--- a/thirdparty/sdl/SDL_hints.c
++++ b/thirdparty/sdl/SDL_hints.c
+@@ -73,7 +73,7 @@ static SDL_PropertiesID GetHintProperties(bool create)
+     return props;
+ }
+ 
+-static void SDLCALL CleanupHintProperty(void *userdata, void *value)
++static void SDLCALL CleanupHintProperty(void *, void *value)
+ {
+     SDL_Hint *hint = (SDL_Hint *) value;
+     SDL_free(hint->value);
+@@ -212,7 +212,7 @@ bool SDL_ResetHint(const char *name)
+     return result;
+ }
+ 
+-static void SDLCALL ResetHintsCallback(void *userdata, SDL_PropertiesID hints, const char *name)
++static void SDLCALL ResetHintsCallback(void *, SDL_PropertiesID hints, const char *name)
+ {
+     SDL_Hint *hint = (SDL_Hint *)SDL_GetPointerProperty(hints, name, NULL);
+     if (!hint) {
+diff --git a/thirdparty/sdl/SDL_log.c b/thirdparty/sdl/SDL_log.c
+index 0d1ee3f91..ad8577fbc 100644
+--- a/thirdparty/sdl/SDL_log.c
++++ b/thirdparty/sdl/SDL_log.c
+@@ -124,7 +124,7 @@ static int SDL_android_priority[] = {
+ SDL_COMPILE_TIME_ASSERT(android_priority, SDL_arraysize(SDL_android_priority) == SDL_LOG_PRIORITY_COUNT);
+ #endif // SDL_PLATFORM_ANDROID
+ 
+-static void SDLCALL SDL_LoggingChanged(void *userdata, const char *name, const char *oldValue, const char *hint)
++static void SDLCALL SDL_LoggingChanged(void *, const char *, const char *, const char *)
+ {
+     SDL_ResetLogPriorities();
+ }
+@@ -196,7 +196,7 @@ void SDL_SetLogPriorities(SDL_LogPriority priority)
+         CleanupLogPriorities();
+ 
+         SDL_log_default_priority = priority;
+-        for (int i = 0; i < SDL_arraysize(SDL_log_priorities); ++i) {
++        for (int i = 0; i < (int)SDL_arraysize(SDL_log_priorities); ++i) {
+             SDL_log_priorities[i] = priority;
+         }
+     }
+@@ -211,7 +211,7 @@ void SDL_SetLogPriority(int category, SDL_LogPriority priority)
+ 
+     SDL_LockMutex(SDL_log_lock);
+     {
+-        if (category >= 0 && category < SDL_arraysize(SDL_log_priorities)) {
++        if (category >= 0 && category < (int)SDL_arraysize(SDL_log_priorities)) {
+             SDL_log_priorities[category] = priority;
+         } else {
+             for (entry = SDL_loglevels; entry; entry = entry->next) {
+@@ -246,13 +246,13 @@ SDL_LogPriority SDL_GetLogPriority(int category)
+     // Technically if the priority was set on a different CPU the value might not
+     // be visible on this CPU for a while, but in practice it's fast enough that
+     // this performance improvement is worthwhile.
+-    if (category >= 0 && category < SDL_arraysize(SDL_log_priorities)) {
++    if (category >= 0 && category < (int)SDL_arraysize(SDL_log_priorities)) {
+         return SDL_log_priorities[category];
+     }
+ 
+     SDL_LockMutex(SDL_log_lock);
+     {
+-        if (category >= 0 && category < SDL_arraysize(SDL_log_priorities)) {
++        if (category >= 0 && category < (int)SDL_arraysize(SDL_log_priorities)) {
+             priority = SDL_log_priorities[category];
+         } else {
+             for (entry = SDL_loglevels; entry; entry = entry->next) {
+@@ -285,7 +285,7 @@ static bool ParseLogCategory(const char *string, size_t length, int *category)
+         return true;
+     }
+ 
+-    for (i = 0; i < SDL_arraysize(SDL_category_names); ++i) {
++    for (i = 0; i < (int)SDL_arraysize(SDL_category_names); ++i) {
+         if (SDL_strncasecmp(string, SDL_category_names[i], length) == 0) {
+             *category = i;
+             return true;
+@@ -359,7 +359,7 @@ static void ParseLogPriorities(const char *hint)
+             }
+             if (ParseLogPriority(value, len, &priority)) {
+                 if (category == DEFAULT_CATEGORY) {
+-                    for (int i = 0; i < SDL_arraysize(SDL_log_priorities); ++i) {
++                    for (int i = 0; i < (int)SDL_arraysize(SDL_log_priorities); ++i) {
+                         if (SDL_log_priorities[i] == SDL_LOG_PRIORITY_INVALID) {
+                             SDL_log_priorities[i] = priority;
+                         }
+@@ -385,7 +385,7 @@ void SDL_ResetLogPriorities(void)
+         CleanupLogPriorities();
+ 
+         SDL_log_default_priority = SDL_LOG_PRIORITY_INVALID;
+-        for (int i = 0; i < SDL_arraysize(SDL_log_priorities); ++i) {
++        for (int i = 0; i < (int)SDL_arraysize(SDL_log_priorities); ++i) {
+             SDL_log_priorities[i] = SDL_LOG_PRIORITY_INVALID;
+         }
+ 
+@@ -397,7 +397,7 @@ void SDL_ResetLogPriorities(void)
+         if (SDL_log_default_priority == SDL_LOG_PRIORITY_INVALID) {
+             SDL_log_default_priority = SDL_LOG_PRIORITY_ERROR;
+         }
+-        for (int i = 0; i < SDL_arraysize(SDL_log_priorities); ++i) {
++        for (int i = 0; i < (int)SDL_arraysize(SDL_log_priorities); ++i) {
+             if (SDL_log_priorities[i] != SDL_LOG_PRIORITY_INVALID) {
+                 continue;
+             }
+@@ -431,7 +431,7 @@ void SDL_ResetLogPriorities(void)
+ 
+ static void CleanupLogPrefixes(void)
+ {
+-    for (int i = 0; i < SDL_arraysize(SDL_priority_prefixes); ++i) {
++    for (int i = 0; i < (int)SDL_arraysize(SDL_priority_prefixes); ++i) {
+         if (SDL_priority_prefixes[i]) {
+             SDL_free(SDL_priority_prefixes[i]);
+             SDL_priority_prefixes[i] = NULL;
+@@ -612,7 +612,7 @@ void SDL_LogMessageV(int category, SDL_LogPriority priority, SDL_PRINTF_FORMAT_S
+     }
+ 
+     // If message truncated, allocate and re-render
+-    if (len >= sizeof(stack_buf)) {
++    if (len >= (int)sizeof(stack_buf)) {
+         if (SDL_size_add_check_overflow(len, 1, &len_plus_term)) {
+             // Allocate exactly what we need, including the zero-terminator
+             message = (char *)SDL_malloc(len_plus_term);
+@@ -663,7 +663,7 @@ enum {
+ static HANDLE stderrHandle = NULL;
+ #endif
+ 
+-static void SDLCALL SDL_LogOutput(void *userdata, int category, SDL_LogPriority priority,
++static void SDLCALL SDL_LogOutput(void *, [[maybe_unused]] int category, SDL_LogPriority priority,
+                                   const char *message)
+ {
+ #if defined(SDL_PLATFORM_WINDOWS)
+diff --git a/thirdparty/sdl/SDL_properties.c b/thirdparty/sdl/SDL_properties.c
+index b3753451f..8765c5be7 100644
+--- a/thirdparty/sdl/SDL_properties.c
++++ b/thirdparty/sdl/SDL_properties.c
+@@ -54,7 +54,7 @@ static SDL_AtomicU32 SDL_last_properties_id;
+ static SDL_AtomicU32 SDL_global_properties;
+ 
+ 
+-static void SDL_FreePropertyWithCleanup(const void *key, const void *value, void *data, bool cleanup)
++static void SDL_FreePropertyWithCleanup(const void *key, const void *value, void *, bool cleanup)
+ {
+     SDL_Property *property = (SDL_Property *)value;
+     if (property) {
+@@ -102,7 +102,7 @@ bool SDL_InitProperties(void)
+     return initialized;
+ }
+ 
+-static bool SDLCALL FreeOneProperties(void *userdata, const SDL_HashTable *table, const void *key, const void *value)
++static bool SDLCALL FreeOneProperties(void *, const SDL_HashTable *, const void *, const void *value)
+ {
+     SDL_FreeProperties((SDL_Properties *)value);
+     return true;  // keep iterating.
+@@ -203,7 +203,7 @@ typedef struct CopyOnePropertyData
+     bool result;
+ } CopyOnePropertyData;
+ 
+-static bool SDLCALL CopyOneProperty(void *userdata, const SDL_HashTable *table, const void *key, const void *value)
++static bool SDLCALL CopyOneProperty(void *userdata, const SDL_HashTable *, const void *key, const void *value)
+ {
+     const SDL_Property *src_property = (const SDL_Property *)value;
+     if (src_property->cleanup) {
+@@ -395,7 +395,7 @@ bool SDL_SetPointerProperty(SDL_PropertiesID props, const char *name, void *valu
+     return SDL_PrivateSetProperty(props, name, property);
+ }
+ 
+-static void SDLCALL CleanupFreeableProperty(void *userdata, void *value)
++static void SDLCALL CleanupFreeableProperty(void *, void *value)
+ {
+     SDL_free(value);
+ }
+@@ -405,9 +405,9 @@ bool SDL_SetFreeableProperty(SDL_PropertiesID props, const char *name, void *val
+     return SDL_SetPointerPropertyWithCleanup(props, name, value, CleanupFreeableProperty, NULL);
+ }
+ 
+-static void SDLCALL CleanupSurface(void *userdata, void *value)
++static void SDLCALL CleanupSurface(void *, void *)
+ {
+-    SDL_Surface *surface = (SDL_Surface *)value;
++    // SDL_Surface *surface = (SDL_Surface *)value;
+ 
+     // SDL_DestroySurface(surface);
+ }
+@@ -777,7 +777,7 @@ bool SDL_EnumerateProperties(SDL_PropertiesID props, SDL_EnumeratePropertiesCall
+     return true;
+ }
+ 
+-static void SDLCALL SDL_DumpPropertiesCallback(void *userdata, SDL_PropertiesID props, const char *name)
++static void SDLCALL SDL_DumpPropertiesCallback(void *, SDL_PropertiesID props, const char *name)
+ {
+     switch (SDL_GetPropertyType(props, name)) {
+     case SDL_PROPERTY_TYPE_POINTER:
+diff --git a/thirdparty/sdl/SDL_utils.c b/thirdparty/sdl/SDL_utils.c
+index 50bfc8f5d..8ae70a242 100644
+--- a/thirdparty/sdl/SDL_utils.c
++++ b/thirdparty/sdl/SDL_utils.c
+@@ -148,7 +148,7 @@ static SDL_InitState SDL_objects_init;
+ static SDL_HashTable *SDL_objects;
+ bool SDL_object_validation = true;
+ 
+-static void SDLCALL SDL_InvalidParamChecksChanged(void *userdata, const char *name, const char *oldValue, const char *hint)
++static void SDLCALL SDL_InvalidParamChecksChanged(void *, const char *, const char *, const char *hint)
+ {
+     bool validation_enabled = true;
+ 
+@@ -171,12 +171,12 @@ static void SDLCALL SDL_InvalidParamChecksChanged(void *userdata, const char *na
+     SDL_object_validation = validation_enabled;
+ }
+ 
+-static Uint32 SDLCALL SDL_HashObject(void *unused, const void *key)
++static Uint32 SDLCALL SDL_HashObject(void *, const void *key)
+ {
+     return (Uint32)(uintptr_t)key;
+ }
+ 
+-static bool SDL_KeyMatchObject(void *unused, const void *a, const void *b)
++static bool SDL_KeyMatchObject(void *, const void *a, const void *b)
+ {
+     return (a == b);
+ }
+@@ -220,7 +220,7 @@ typedef struct GetOneObjectData
+     int num_objects;
+ } GetOneObjectData;
+ 
+-static bool SDLCALL GetOneObject(void *userdata, const SDL_HashTable *table, const void *object, const void *object_type)
++static bool SDLCALL GetOneObject(void *userdata, const SDL_HashTable *, const void *object, const void *object_type)
+ {
+     GetOneObjectData *data = (GetOneObjectData *) userdata;
+     if ((SDL_ObjectType)(uintptr_t)object_type == data->type) {
+@@ -240,7 +240,7 @@ int SDL_GetObjects(SDL_ObjectType type, void **objects, int count)
+     return data.num_objects;
+ }
+ 
+-static bool SDLCALL LogOneLeakedObject(void *userdata, const SDL_HashTable *table, const void *object, const void *object_type)
++static bool SDLCALL LogOneLeakedObject(void *, const SDL_HashTable *, const void *object, const void *object_type)
+ {
+     const char *type = "unknown object";
+     switch ((SDL_ObjectType)(uintptr_t)object_type) {
+diff --git a/thirdparty/sdl/events/SDL_events.c b/thirdparty/sdl/events/SDL_events.c
+index 2b17e6c24..c02a3c1bd 100644
+--- a/thirdparty/sdl/events/SDL_events.c
++++ b/thirdparty/sdl/events/SDL_events.c
+@@ -238,7 +238,7 @@ static void SDL_UnlinkTemporaryMemoryEntry(SDL_TemporaryMemoryState *state, SDL_
+     entry->next = NULL;
+ }
+ 
+-static void SDL_FreeTemporaryMemoryEntry(SDL_TemporaryMemoryState *state, SDL_TemporaryMemory *entry, bool free_data)
++static void SDL_FreeTemporaryMemoryEntry(SDL_TemporaryMemoryState *, SDL_TemporaryMemory *entry, bool free_data)
+ {
+     if (free_data) {
+         SDL_free(entry->memory);
+@@ -408,7 +408,7 @@ void SDL_FreeTemporaryMemory(void)
+ 
+ static bool SDL_update_joysticks = true;
+ 
+-static void SDLCALL SDL_AutoUpdateJoysticksChanged(void *userdata, const char *name, const char *oldValue, const char *hint)
++static void SDLCALL SDL_AutoUpdateJoysticksChanged(void *, const char *, const char *, const char *hint)
+ {
+     SDL_update_joysticks = SDL_GetStringBoolean(hint, true);
+ }
+@@ -419,14 +419,14 @@ static void SDLCALL SDL_AutoUpdateJoysticksChanged(void *userdata, const char *n
+ 
+ static bool SDL_update_sensors = true;
+ 
+-static void SDLCALL SDL_AutoUpdateSensorsChanged(void *userdata, const char *name, const char *oldValue, const char *hint)
++static void SDLCALL SDL_AutoUpdateSensorsChanged(void *, const char *, const char *, const char *hint)
+ {
+     SDL_update_sensors = SDL_GetStringBoolean(hint, true);
+ }
+ 
+ #endif // !SDL_SENSOR_DISABLED
+ 
+-static void SDLCALL SDL_PollSentinelChanged(void *userdata, const char *name, const char *oldValue, const char *hint)
++static void SDLCALL SDL_PollSentinelChanged(void *, const char *, const char *, const char *hint)
+ {
+     SDL_SetEventEnabled(SDL_EVENT_POLL_SENTINEL, SDL_GetStringBoolean(hint, true));
+ }
+@@ -439,7 +439,7 @@ static void SDLCALL SDL_PollSentinelChanged(void *userdata, const char *name, co
+  */
+ static int SDL_EventLoggingVerbosity = 0;
+ 
+-static void SDLCALL SDL_EventLoggingChanged(void *userdata, const char *name, const char *oldValue, const char *hint)
++static void SDLCALL SDL_EventLoggingChanged(void *, const char *, const char *, const char *hint)
+ {
+     SDL_EventLoggingVerbosity = (hint && *hint) ? SDL_clamp(SDL_atoi(hint), 0, 3) : 0;
+ }
+@@ -983,7 +983,7 @@ void SDL_StopEventLoop(void)
+     SDL_SetAtomicInt(&SDL_sentinel_pending, 0);
+ 
+     // Clear disabled event state
+-    for (i = 0; i < SDL_arraysize(SDL_disabled_events); ++i) {
++    for (i = 0; i < (int)SDL_arraysize(SDL_disabled_events); ++i) {
+         SDL_free(SDL_disabled_events[i]);
+         SDL_disabled_events[i] = NULL;
+     }
+diff --git a/thirdparty/sdl/haptic/hidapi/SDL_hidapihaptic_lg4ff.c b/thirdparty/sdl/haptic/hidapi/SDL_hidapihaptic_lg4ff.c
+index 7e6b3dc48..f3faaeb98 100644
+--- a/thirdparty/sdl/haptic/hidapi/SDL_hidapihaptic_lg4ff.c
++++ b/thirdparty/sdl/haptic/hidapi/SDL_hidapihaptic_lg4ff.c
+@@ -836,7 +836,7 @@ static bool SDL_HIDAPI_HapticDriverLg4ff_JoystickSupported(SDL_Joystick *joystic
+     if (vendor_id != USB_VENDOR_ID_LOGITECH) {
+         return false;
+     }
+-    for (int i = 0;i < SDL_arraysize(supported_device_ids);i++) {
++    for (int i = 0;i < (int)SDL_arraysize(supported_device_ids);i++) {
+         if (supported_device_ids[i] == product_id) {
+             return true;
+         }
+@@ -963,12 +963,12 @@ static void SDL_HIDAPI_HapticDriverLg4ff_Close(SDL_HIDAPI_HapticDevice *device)
+     SDL_DestroyMutex(ctx->mutex);
+ }
+ 
+-static int SDL_HIDAPI_HapticDriverLg4ff_NumEffects(SDL_HIDAPI_HapticDevice *device)
++static int SDL_HIDAPI_HapticDriverLg4ff_NumEffects(SDL_HIDAPI_HapticDevice *)
+ {
+     return LG4FF_MAX_EFFECTS;
+ }
+ 
+-static Uint32 SDL_HIDAPI_HapticDriverLg4ff_GetFeatures(SDL_HIDAPI_HapticDevice *device)
++static Uint32 SDL_HIDAPI_HapticDriverLg4ff_GetFeatures(SDL_HIDAPI_HapticDevice *)
+ {
+     return SDL_HAPTIC_CONSTANT |
+         SDL_HAPTIC_SPRING |
+@@ -990,7 +990,7 @@ static bool SDL_HIDAPI_HapticDriverLg4ff_EffectSupported(SDL_HIDAPI_HapticDevice
+     return (features & effect->type)? true : false;
+ }
+ 
+-static int SDL_HIDAPI_HapticDriverLg4ff_NumAxes(SDL_HIDAPI_HapticDevice *device)
++static int SDL_HIDAPI_HapticDriverLg4ff_NumAxes(SDL_HIDAPI_HapticDevice *)
+ {
+     return 1;
+ }
+@@ -1229,12 +1229,12 @@ static bool SDL_HIDAPI_HapticDriverLg4ff_SetAutocenter(SDL_HIDAPI_HapticDevice *
+     return true;
+ }
+ 
+-static bool SDL_HIDAPI_HapticDriverLg4ff_Pause(SDL_HIDAPI_HapticDevice *device)
++static bool SDL_HIDAPI_HapticDriverLg4ff_Pause(SDL_HIDAPI_HapticDevice *)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool SDL_HIDAPI_HapticDriverLg4ff_Resume(SDL_HIDAPI_HapticDevice *device)
++static bool SDL_HIDAPI_HapticDriverLg4ff_Resume(SDL_HIDAPI_HapticDevice *)
+ {
+     return SDL_Unsupported();
+ }
+diff --git a/thirdparty/sdl/haptic/linux/SDL_syshaptic.c b/thirdparty/sdl/haptic/linux/SDL_syshaptic.c
+index e10756256..9fa1f2117 100644
+--- a/thirdparty/sdl/haptic/linux/SDL_syshaptic.c
++++ b/thirdparty/sdl/haptic/linux/SDL_syshaptic.c
+@@ -1038,8 +1038,8 @@ void SDL_SYS_HapticDestroyEffect(SDL_Haptic *haptic, struct haptic_effect *effec
+ /*
+  * Gets the status of a haptic effect.
+  */
+-int SDL_SYS_HapticGetEffectStatus(SDL_Haptic *haptic,
+-                                  struct haptic_effect *effect)
++int SDL_SYS_HapticGetEffectStatus(SDL_Haptic *,
++                                  struct haptic_effect *)
+ {
+ #if 0 // Not supported atm.
+     struct input_event ie;
+@@ -1099,7 +1099,7 @@ bool SDL_SYS_HapticSetAutocenter(SDL_Haptic *haptic, int autocenter)
+ /*
+  * Pausing is not supported atm by linux.
+  */
+-bool SDL_SYS_HapticPause(SDL_Haptic *haptic)
++bool SDL_SYS_HapticPause(SDL_Haptic *)
+ {
+     return SDL_Unsupported();
+ }
+@@ -1107,7 +1107,7 @@ bool SDL_SYS_HapticPause(SDL_Haptic *haptic)
+ /*
+  * Unpausing is not supported atm by linux.
+  */
+-bool SDL_SYS_HapticResume(SDL_Haptic *haptic)
++bool SDL_SYS_HapticResume(SDL_Haptic *)
+ {
+     return SDL_Unsupported();
+ }
+diff --git a/thirdparty/sdl/io/SDL_iostream.c b/thirdparty/sdl/io/SDL_iostream.c
+index 75c4c69a0..38b147b29 100644
+--- a/thirdparty/sdl/io/SDL_iostream.c
++++ b/thirdparty/sdl/io/SDL_iostream.c
+@@ -381,7 +381,7 @@ typedef struct IOStreamFDData
+     bool autoclose;
+ } IOStreamFDData;
+ 
+-static int SDL_fdatasync(int fd)
++static int SDL_fdatasync([[maybe_unused]] int fd)
+ {
+     int result = 0;
+ 
+@@ -431,7 +431,7 @@ static size_t SDLCALL fd_read(void *userdata, void *ptr, size_t size, SDL_IOStat
+     } while ((bytes < 0) && (errno == EINTR));
+ 
+     ssize_t result = bytes;
+-    if ((bytes > 0) && (bytes < size)) {   // was it a short read, EOF, or error?
++    if ((bytes > 0) && ((size_t)bytes < size)) {   // was it a short read, EOF, or error?
+         // try to read the difference, so we can rule out a short read.
+         do {
+             result = read(iodata->fd, ((Uint8 *) ptr) + bytes, size - bytes);
+@@ -456,7 +456,7 @@ static size_t SDLCALL fd_read(void *userdata, void *ptr, size_t size, SDL_IOStat
+         }
+     } else if (result == 0) {
+         *status = SDL_IO_STATUS_EOF;
+-    } else if (result < size) {
++    } else if ((size_t)result < size) {
+         *status = SDL_IO_STATUS_NOT_READY;
+     }
+     return (size_t)bytes;
+@@ -471,7 +471,7 @@ static size_t SDLCALL fd_write(void *userdata, const void *ptr, size_t size, SDL
+     } while ((bytes < 0) && (errno == EINTR));
+ 
+     ssize_t result = bytes;
+-    if ((bytes > 0) && (bytes < size)) {   // was it a short write, or error?
++    if ((bytes > 0) && ((size_t)bytes < size)) {   // was it a short write, or error?
+         // try to write the difference, so we can rule out a short read.
+         do {
+             result = write(iodata->fd, ((Uint8 *) ptr) + bytes, size - bytes);
+@@ -494,14 +494,14 @@ static size_t SDLCALL fd_write(void *userdata, const void *ptr, size_t size, SDL
+         if (bytes < 0) {
+             bytes = 0;
+         }
+-    } else if (result < size) {
++    } else if ((size_t)result < size) {
+         *status = SDL_IO_STATUS_NOT_READY;
+     }
+ 
+     return (size_t)bytes;
+ }
+ 
+-static bool SDLCALL fd_flush(void *userdata, SDL_IOStatus *status)
++static bool SDLCALL fd_flush(void *userdata, SDL_IOStatus *)
+ {
+     IOStreamFDData *iodata = (IOStreamFDData *) userdata;
+     int result;
+@@ -1264,7 +1264,7 @@ void *SDL_LoadFile_IO(SDL_IOStream *src, size_t *datasize, bool closeio)
+         size = FILE_CHUNK_SIZE;
+         loading_chunks = true;
+     }
+-    if (size >= SDL_SIZE_MAX - 1) {
++    if ((Uint64)size >= SDL_SIZE_MAX - 1) {
+         goto done;
+     }
+     data = (char *)SDL_malloc((size_t)(size + 1));
+@@ -1277,7 +1277,7 @@ void *SDL_LoadFile_IO(SDL_IOStream *src, size_t *datasize, bool closeio)
+         if (loading_chunks) {
+             if ((size_total + FILE_CHUNK_SIZE) > size) {
+                 size = (size_total + FILE_CHUNK_SIZE);
+-                if (size >= SDL_SIZE_MAX - 1) {
++                if ((Uint64)size >= SDL_SIZE_MAX - 1) {
+                     newdata = NULL;
+                 } else {
+                     newdata = (char *)SDL_realloc(data, (size_t)(size + 1));
+diff --git a/thirdparty/sdl/libm/k_rem_pio2.c b/thirdparty/sdl/libm/k_rem_pio2.c
+index 29dd9f375..f23b74066 100644
+--- a/thirdparty/sdl/libm/k_rem_pio2.c
++++ b/thirdparty/sdl/libm/k_rem_pio2.c
+@@ -172,7 +172,7 @@ int32_t attribute_hidden __kernel_rem_pio2(const double *x, double *y, int e0, i
+     /* set up f[0] to f[jx+jk] where f[jx+jk] = ipio2[jv+jk] */
+ 	j = jv-jx; m = jx+jk;
+ 	for(i=0;i<=m;i++,j++) f[i] = (j<0)? zero : (double) ipio2[j];
+-	if ((m+1) < SDL_arraysize(f)) {
++	if ((m+1) < (int)SDL_arraysize(f)) {
+ 	    SDL_memset(&f[m+1], 0, sizeof (f) - ((m+1) * sizeof (f[0])));
+ 	}
+ 
+@@ -190,7 +190,7 @@ recompute:
+ 	    iq[i] =  (int32_t)(z-two24*fw);
+ 	    z     =  q[j-1]+fw;
+ 	}
+-	if (jz < SDL_arraysize(iq)) {
++	if (jz < (int)SDL_arraysize(iq)) {
+ 	    SDL_memset(&iq[jz], 0, sizeof (iq) - (jz * sizeof (iq[0])));
+ 	}
+ 
+diff --git a/thirdparty/sdl/sensor/SDL_sensor.c b/thirdparty/sdl/sensor/SDL_sensor.c
+index d3eb58fbf..2edfaf453 100644
+--- a/thirdparty/sdl/sensor/SDL_sensor.c
++++ b/thirdparty/sdl/sensor/SDL_sensor.c
+@@ -142,7 +142,7 @@ bool SDL_InitSensors(void)
+     SDL_sensors_initialized = true;
+ 
+     status = false;
+-    for (i = 0; i < SDL_arraysize(SDL_sensor_drivers); ++i) {
++    for (i = 0; i < (int)SDL_arraysize(SDL_sensor_drivers); ++i) {
+         if (SDL_sensor_drivers[i]->Init()) {
+             status = true;
+         }
+@@ -182,7 +182,7 @@ SDL_SensorID *SDL_GetSensors(int *count)
+ 
+     SDL_LockSensors();
+     {
+-        for (i = 0; i < SDL_arraysize(SDL_sensor_drivers); ++i) {
++        for (i = 0; i < (int)SDL_arraysize(SDL_sensor_drivers); ++i) {
+             total_sensors += SDL_sensor_drivers[i]->GetCount();
+         }
+ 
+@@ -192,7 +192,7 @@ SDL_SensorID *SDL_GetSensors(int *count)
+                 *count = total_sensors;
+             }
+ 
+-            for (i = 0; i < SDL_arraysize(SDL_sensor_drivers); ++i) {
++            for (i = 0; i < (int)SDL_arraysize(SDL_sensor_drivers); ++i) {
+                 num_sensors = SDL_sensor_drivers[i]->GetCount();
+                 for (device_index = 0; device_index < num_sensors; ++device_index) {
+                     SDL_assert(sensor_index < total_sensors);
+@@ -223,7 +223,7 @@ static bool SDL_GetDriverAndSensorIndex(SDL_SensorID instance_id, SDL_SensorDriv
+     int i, num_sensors, device_index;
+ 
+     if (instance_id > 0) {
+-        for (i = 0; i < SDL_arraysize(SDL_sensor_drivers); ++i) {
++        for (i = 0; i < (int)SDL_arraysize(SDL_sensor_drivers); ++i) {
+             num_sensors = SDL_sensor_drivers[i]->GetCount();
+             for (device_index = 0; device_index < num_sensors; ++device_index) {
+                 SDL_SensorID sensor_id = SDL_sensor_drivers[i]->GetDeviceInstanceID(device_index);
+@@ -481,7 +481,7 @@ bool SDL_GetSensorData(SDL_Sensor *sensor, float *data, int num_values)
+     {
+         CHECK_SENSOR_MAGIC(sensor, false);
+ 
+-        num_values = SDL_min(num_values, SDL_arraysize(sensor->data));
++        num_values = SDL_clamp(num_values, 0, (int)SDL_arraysize(sensor->data));
+         SDL_memcpy(data, sensor->data, num_values * sizeof(*data));
+     }
+     SDL_UnlockSensors();
+@@ -549,7 +549,7 @@ void SDL_QuitSensors(void)
+     }
+ 
+     // Quit the sensor setup
+-    for (i = 0; i < SDL_arraysize(SDL_sensor_drivers); ++i) {
++    for (i = 0; i < (int)SDL_arraysize(SDL_sensor_drivers); ++i) {
+         SDL_sensor_drivers[i]->Quit();
+     }
+ 
+@@ -569,7 +569,7 @@ void SDL_SendSensorUpdate(Uint64 timestamp, SDL_Sensor *sensor, Uint64 sensor_ti
+     // Allow duplicate events, for things like steps and heartbeats
+ 
+     // Update internal sensor state
+-    num_values = SDL_min(num_values, SDL_arraysize(sensor->data));
++    num_values = SDL_clamp(num_values, 0, (int)SDL_arraysize(sensor->data));
+     SDL_memcpy(sensor->data, data, num_values * sizeof(*data));
+ 
+     // Post the event, if desired
+@@ -578,7 +578,7 @@ void SDL_SendSensorUpdate(Uint64 timestamp, SDL_Sensor *sensor, Uint64 sensor_ti
+         event.type = SDL_EVENT_SENSOR_UPDATE;
+         event.common.timestamp = timestamp;
+         event.sensor.which = sensor->instance_id;
+-        num_values = SDL_min(num_values, SDL_arraysize(event.sensor.data));
++        num_values = SDL_clamp(num_values, 0, (int)SDL_arraysize(event.sensor.data));
+         SDL_memset(event.sensor.data, 0, sizeof(event.sensor.data));
+         SDL_memcpy(event.sensor.data, data, num_values * sizeof(*data));
+         event.sensor.sensor_timestamp = sensor_timestamp;
+@@ -617,7 +617,7 @@ void SDL_UpdateSensors(void)
+     /* this needs to happen AFTER walking the sensor list above, so that any
+        dangling hardware data from removed devices can be free'd
+      */
+-    for (i = 0; i < SDL_arraysize(SDL_sensor_drivers); ++i) {
++    for (i = 0; i < (int)SDL_arraysize(SDL_sensor_drivers); ++i) {
+         SDL_sensor_drivers[i]->Detect();
+     }
+ 
+diff --git a/thirdparty/sdl/stdlib/SDL_getenv.c b/thirdparty/sdl/stdlib/SDL_getenv.c
+index 7edf0775c..fffef080c 100644
+--- a/thirdparty/sdl/stdlib/SDL_getenv.c
++++ b/thirdparty/sdl/stdlib/SDL_getenv.c
+@@ -152,7 +152,7 @@ SDL_Environment *SDL_CreateEnvironment(bool populated)
+     return env;
+ }
+ 
+-const char *SDL_GetEnvironmentVariable(SDL_Environment *env, const char *name)
++const char *SDL_GetEnvironmentVariable([[maybe_unused]] SDL_Environment *env, const char *name)
+ {
+ #if defined(SDL_PLATFORM_LINUX) || defined(SDL_PLATFORM_MACOS) || defined(SDL_PLATFORM_FREEBSD)
+     return getenv(name);
+@@ -185,7 +185,7 @@ typedef struct CountEnvStringsData
+     size_t length;
+ } CountEnvStringsData;
+ 
+-static bool SDLCALL CountEnvStrings(void *userdata, const SDL_HashTable *table, const void *key, const void *value)
++static bool SDLCALL CountEnvStrings(void *userdata, const SDL_HashTable *, const void *key, const void *value)
+ {
+     CountEnvStringsData *data = (CountEnvStringsData *) userdata;
+     data->length += SDL_strlen((const char *) key) + 1 + SDL_strlen((const char *) value) + 1;
+@@ -200,7 +200,7 @@ typedef struct CopyEnvStringsData
+     size_t count;
+ } CopyEnvStringsData;
+ 
+-static bool SDLCALL CopyEnvStrings(void *userdata, const SDL_HashTable *table, const void *vkey, const void *vvalue)
++static bool SDLCALL CopyEnvStrings(void *userdata, const SDL_HashTable *, const void *vkey, const void *vvalue)
+ {
+     CopyEnvStringsData *data = (CopyEnvStringsData *) userdata;
+     const char *key = (const char *) vkey;
+@@ -253,7 +253,7 @@ char **SDL_GetEnvironmentVariables(SDL_Environment *env)
+     return result;
+ }
+ 
+-bool SDL_SetEnvironmentVariable(SDL_Environment *env, const char *name, const char *value, bool overwrite)
++bool SDL_SetEnvironmentVariable([[maybe_unused]] SDL_Environment *env, const char *name, const char *value, bool overwrite)
+ {
+ #if defined(SDL_PLATFORM_LINUX) || defined(SDL_PLATFORM_MACOS) || defined(SDL_PLATFORM_FREEBSD)
+     return setenv(name, value, overwrite);
+@@ -298,7 +298,7 @@ bool SDL_SetEnvironmentVariable(SDL_Environment *env, const char *name, const ch
+ #endif
+ }
+ 
+-bool SDL_UnsetEnvironmentVariable(SDL_Environment *env, const char *name)
++bool SDL_UnsetEnvironmentVariable([[maybe_unused]] SDL_Environment *env, const char *name)
+ {
+ #if defined(SDL_PLATFORM_LINUX) || defined(SDL_PLATFORM_MACOS) || defined(SDL_PLATFORM_FREEBSD)
+     return unsetenv(name);
+diff --git a/thirdparty/sdl/stdlib/SDL_iconv.c b/thirdparty/sdl/stdlib/SDL_iconv.c
+index dc2071ec2..d3d44ef9b 100644
+--- a/thirdparty/sdl/stdlib/SDL_iconv.c
++++ b/thirdparty/sdl/stdlib/SDL_iconv.c
+@@ -206,7 +206,7 @@ SDL_iconv_t SDL_iconv_open(const char *tocode, const char *fromcode)
+     if (!tocode || !*tocode) {
+         tocode = getlocale(tocode_buffer, sizeof(tocode_buffer));
+     }
+-    for (i = 0; i < SDL_arraysize(encodings); ++i) {
++    for (i = 0; i < (int)SDL_arraysize(encodings); ++i) {
+         if (SDL_strcasecmp(fromcode, encodings[i].name) == 0) {
+             src_fmt = encodings[i].format;
+             if (dst_fmt != ENCODING_UNKNOWN) {
+diff --git a/thirdparty/sdl/stdlib/SDL_malloc.c b/thirdparty/sdl/stdlib/SDL_malloc.c
+index 5fb7c1c9b..a13561e6f 100644
+--- a/thirdparty/sdl/stdlib/SDL_malloc.c
++++ b/thirdparty/sdl/stdlib/SDL_malloc.c
+@@ -28,7 +28,7 @@
+ #define LACKS_STRINGS_H
+ #define LACKS_STRING_H
+ #define LACKS_STDLIB_H
+-#define ABORT
++#define ABORT do { } while (0)
+ #define NO_MALLOC_STATS 1
+ #define USE_LOCKS 1
+ #define USE_DL_PREFIX
+@@ -1665,8 +1665,7 @@ unsigned char _BitScanReverse(unsigned long *index, unsigned long mask);
+ 
+ /* the number of bytes to offset an address to align it */
+ #define align_offset(A)\
+- ((((size_t)(A) & CHUNK_ALIGN_MASK) == 0)? 0 :\
+-  ((MALLOC_ALIGNMENT - ((size_t)(A) & CHUNK_ALIGN_MASK)) & CHUNK_ALIGN_MASK))
++ ((MALLOC_ALIGNMENT - ((size_t)(A) & CHUNK_ALIGN_MASK)) & CHUNK_ALIGN_MASK)
+ 
+ /* -------------------------- MMAP preliminaries ------------------------- */
+ 
+diff --git a/thirdparty/sdl/stdlib/SDL_qsort.c b/thirdparty/sdl/stdlib/SDL_qsort.c
+index 45460f685..ec2e85fe0 100644
+--- a/thirdparty/sdl/stdlib/SDL_qsort.c
++++ b/thirdparty/sdl/stdlib/SDL_qsort.c
+@@ -476,7 +476,7 @@ static void qsort_r_words(void *base, size_t nmemb,
+ 
+   first=(char*)base; last=first+(nmemb-1)*WORD_BYTES;
+ 
+-  if (last-first>=TRUNC_words) {
++  if (last-first>=(ptrdiff_t)(TRUNC_words)) {
+     char *ffirst=first, *llast=last;
+     while (1) {
+ #ifdef DEBUG_QSORT
+diff --git a/thirdparty/sdl/stdlib/SDL_string.c b/thirdparty/sdl/stdlib/SDL_string.c
+index 415a73168..501102ae6 100644
+--- a/thirdparty/sdl/stdlib/SDL_string.c
++++ b/thirdparty/sdl/stdlib/SDL_string.c
+@@ -395,7 +395,7 @@ static size_t SDL_ScanUnsignedLongLongInternal(const char *text, int count, int
+             } else {
+                 break;
+             }
+-            if (value != 0 && radix > ullong_max / value) {
++            if (value != 0 && (unsigned long long)radix > ullong_max / value) {
+                 overflow = true;
+             } else {
+                 value *= radix;
+@@ -487,7 +487,7 @@ static size_t SDL_ScanUnsignedLongLongInternalW(const wchar_t *text, int count,
+             } else {
+                 break;
+             }
+-            if (value != 0 && radix > ullong_max / value) {
++            if (value != 0 && (unsigned long long)radix > ullong_max / value) {
+                 overflow = true;
+             } else {
+                 value *= radix;
+@@ -2384,7 +2384,7 @@ int SDL_vswprintf(SDL_OUT_Z_CAP(maxlen) wchar_t *text, size_t maxlen, const wcha
+     char *utf8buf;
+     int result;
+ 
+-    if (utf8len < sizeof (tinybuf)) {   // whole thing fit in the stack buffer, just use that copy.
++    if ((size_t)utf8len < sizeof (tinybuf)) {   // whole thing fit in the stack buffer, just use that copy.
+         utf8buf = tinybuf;
+     } else {  // didn't fit in the stack buffer, allocate the needed space and run it again.
+         utf8buf = smallbuf = SDL_small_alloc(char, utf8len + 1, &isstack);
+diff --git a/thirdparty/sdl/thread/pthread/SDL_systhread.c b/thirdparty/sdl/thread/pthread/SDL_systhread.c
+index f4d4c4d87..6f2a1c34f 100644
+--- a/thirdparty/sdl/thread/pthread/SDL_systhread.c
++++ b/thirdparty/sdl/thread/pthread/SDL_systhread.c
+@@ -82,8 +82,8 @@ static bool checked_setname = false;
+ static int (*ppthread_setname_np)(pthread_t, const char *) = NULL;
+ #endif
+ bool SDL_SYS_CreateThread(SDL_Thread *thread,
+-                          SDL_FunctionPointer pfnBeginThread,
+-                          SDL_FunctionPointer pfnEndThread)
++                          SDL_FunctionPointer,
++                          SDL_FunctionPointer)
+ {
+     pthread_attr_t type;
+ 
+diff --git a/thirdparty/sdl/timer/SDL_timer.c b/thirdparty/sdl/timer/SDL_timer.c
+index 5fc4573d3..149756bbb 100644
+--- a/thirdparty/sdl/timer/SDL_timer.c
++++ b/thirdparty/sdl/timer/SDL_timer.c
+@@ -555,7 +555,7 @@ static Uint32 tick_denominator_ms;
+ #define HAVE_TIME_BEGIN_PERIOD
+ #endif
+ 
+-static void SDL_SetSystemTimerResolutionMS(int period)
++static void SDL_SetSystemTimerResolutionMS([[maybe_unused]] int period)
+ {
+ #ifdef HAVE_TIME_BEGIN_PERIOD
+     static int timer_period = 0;
+@@ -574,7 +574,7 @@ static void SDL_SetSystemTimerResolutionMS(int period)
+ #endif // HAVE_TIME_BEGIN_PERIOD
+ }
+ 
+-static void SDLCALL SDL_TimerResolutionChanged(void *userdata, const char *name, const char *oldValue, const char *hint)
++static void SDLCALL SDL_TimerResolutionChanged(void *, const char *, const char *oldValue, const char *hint)
+ {
+     int period;
+ 

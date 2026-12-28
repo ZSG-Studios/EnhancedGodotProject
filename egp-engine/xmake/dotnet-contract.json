@@ -1,0 +1,16 @@
+{
+  "sdk_version": "11.0.101",
+  "runtime_version": "11.0.1",
+  "runtime_framework": "Microsoft.NETCore.App",
+  "target_framework": "net11.0",
+  "fallback_major": null,
+  "required_major": 11,
+  "allow_prerelease": false,
+  "sdk_roll_forward": "latestPatch",
+  "runtime_roll_forward": "LatestPatch",
+  "qualification": {
+    "sdk_version": "11.0.101",
+    "runtime_version": "11.0.1"
+  },
+  "admission": "stable major 11; SDK >=11.0.101 and runtime >=11.0.1"
+}

@@ -1,0 +1,55 @@
+diff --git a/thirdparty/icu4c/common/rbbi.cpp b/thirdparty/icu4c/common/rbbi.cpp
+index 37fa28b15..9186c0ac2 100644
+--- a/thirdparty/icu4c/common/rbbi.cpp
++++ b/thirdparty/icu4c/common/rbbi.cpp
+@@ -409,6 +409,11 @@ void RuleBasedBreakIterator::setText(UText *ut, UErrorCode &status) {
+     if (U_FAILURE(status)) {
+         return;
+     }
++    // Break positions are int32_t; text longer than that cannot be iterated.
++    if (ut != nullptr && utext_nativeLength(ut) > INT32_MAX) {
++        status = U_INDEX_OUTOFBOUNDS_ERROR;
++        return;
++    }
+     fBreakCache->reset();
+     fDictionaryCache->reset();
+     utext_clone(&fText, ut, false, true, &status);
+@@ -519,6 +524,11 @@ RuleBasedBreakIterator::refreshInputText(UText* input, UErrorCode& status) U_LIF
+         status = U_ILLEGAL_ARGUMENT_ERROR;
+         return *this;
+     }
++    // Break positions are int32_t; text longer than that cannot be iterated.
++    if (utext_nativeLength(input) > INT32_MAX) {
++        status = U_INDEX_OUTOFBOUNDS_ERROR;
++        return *this;
++    }
+     int64_t pos = utext_getNativeIndex(&fText);
+     //  Shallow read-only clone of the new UText into the existing input UText
+     utext_clone(&fText, input, false, true, &status);
+diff --git a/thirdparty/icu4c/common/rbbi_cache.cpp b/thirdparty/icu4c/common/rbbi_cache.cpp
+index 6504661e8..f0e844493 100644
+--- a/thirdparty/icu4c/common/rbbi_cache.cpp
++++ b/thirdparty/icu4c/common/rbbi_cache.cpp
+@@ -420,7 +420,7 @@ UBool RuleBasedBreakIterator::BreakCache::populateNear(int32_t position, UErrorC
+                 // Note (Andy Heninger): I don't think this condition can occur, but it's hard
+                 // to prove that it can't. We ran off the end of the string looking a boundary
+                 // following a safe point; choose the end of the string as that boundary.
+-                aBoundary = static_cast<int32_t>(utext_nativeLength(&fBI->fText));  // break positions are int32_t, as UTEXT_GETNATIVEINDEX above
++                aBoundary = static_cast<int32_t>(utext_nativeLength(&fBI->fText));  // setText and refreshInputText reject text longer than INT32_MAX
+             }
+             ruleStatusIndex = fBI->fRuleStatusIndex;
+         }
+diff --git a/thirdparty/icu4c/common/unicode/rbbi.h b/thirdparty/icu4c/common/unicode/rbbi.h
+index 28c2c6915..0027fdd3d 100644
+--- a/thirdparty/icu4c/common/unicode/rbbi.h
++++ b/thirdparty/icu4c/common/unicode/rbbi.h
+@@ -465,6 +465,9 @@ public:
+      * Utext that was passed as a parameter, but that the underlying text itself
+      * must not be altered while being referenced by the break iterator.
+      *
++     * Break positions are int32_t: text longer than INT32_MAX native units
++     * sets U_INDEX_OUTOFBOUNDS_ERROR and leaves the iterator unchanged.
++     *
+      * @param text    The UText used to change the text.
+      * @param status  Receives any error codes.
+      * @stable ICU 3.4

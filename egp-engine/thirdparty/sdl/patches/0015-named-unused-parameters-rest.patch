@@ -1,0 +1,283 @@
+diff --git a/thirdparty/sdl/SDL_log.c b/thirdparty/sdl/SDL_log.c
+index ede1db2be..3c6dbc1c8 100644
+--- a/thirdparty/sdl/SDL_log.c
++++ b/thirdparty/sdl/SDL_log.c
+@@ -663,7 +663,7 @@ enum {
+ static HANDLE stderrHandle = NULL;
+ #endif
+ 
+-static void SDLCALL SDL_LogOutput(void *, [[maybe_unused]] int category, SDL_LogPriority priority,
++static void SDLCALL SDL_LogOutput([[maybe_unused]] void *userdata, [[maybe_unused]] int category, SDL_LogPriority priority,
+                                   const char *message)
+ {
+ #if defined(SDL_PLATFORM_WINDOWS)
+diff --git a/thirdparty/sdl/core/linux/SDL_evdev_kbd.c b/thirdparty/sdl/core/linux/SDL_evdev_kbd.c
+index 6d236af22..552b47505 100644
+--- a/thirdparty/sdl/core/linux/SDL_evdev_kbd.c
++++ b/thirdparty/sdl/core/linux/SDL_evdev_kbd.c
+@@ -976,7 +976,7 @@ void SDL_EVDEV_kbd_set_muted([[maybe_unused]] SDL_EVDEV_keyboard_state *state, [
+ {
+ }
+ 
+-void SDL_EVDEV_kbd_set_vt_switch_callbacks([[maybe_unused]] SDL_EVDEV_keyboard_state *state, void ([[maybe_unused]] *release_callback)(void *), [[maybe_unused]] void *release_callback_data, void ([[maybe_unused]] *acquire_callback)(void *), [[maybe_unused]] void *acquire_callback_data)
++void SDL_EVDEV_kbd_set_vt_switch_callbacks([[maybe_unused]] SDL_EVDEV_keyboard_state *state, [[maybe_unused]] void (*release_callback)(void *), [[maybe_unused]] void *release_callback_data, [[maybe_unused]] void (*acquire_callback)(void *), [[maybe_unused]] void *acquire_callback_data)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_8bitdo.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_8bitdo.c
+index d8d0b5b52..f35b03f9b 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_8bitdo.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_8bitdo.c
+@@ -149,7 +149,7 @@ static int ReadFeatureReport(SDL_hid_device *dev, Uint8 report_id, Uint8 *report
+     return SDL_hid_get_feature_report(dev, report, length);
+ }
+ 
+-static bool HIDAPI_Driver8BitDo_IsSupportedDevice(SDL_HIDAPI_Device *, const char *, SDL_GamepadType, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_Driver8BitDo_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, [[maybe_unused]] SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     if (vendor_id == USB_VENDOR_8BITDO) {
+         switch (product_id) {
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_flydigi.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_flydigi.c
+index d8d19747b..c925e3d36 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_flydigi.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_flydigi.c
+@@ -131,7 +131,7 @@ static bool HIDAPI_DriverFlydigi_IsEnabled(void)
+     return SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_FLYDIGI, SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI, SDL_HIDAPI_DEFAULT));
+ }
+ 
+-static bool HIDAPI_DriverFlydigi_IsSupportedDevice(SDL_HIDAPI_Device *, const char *, SDL_GamepadType, Uint16 vendor_id, Uint16 product_id, Uint16, int interface_number, int, int, int)
++static bool HIDAPI_DriverFlydigi_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, [[maybe_unused]] SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     if (SDL_IsJoystickFlydigiController(vendor_id, product_id)) {
+         if (vendor_id == USB_VENDOR_FLYDIGI_V1) {
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gamecube.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gamecube.c
+index a6b394a50..5960d3aa3 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gamecube.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gamecube.c
+@@ -72,7 +72,7 @@ static bool HIDAPI_DriverGameCube_IsEnabled(void)
+                                                  SDL_HIDAPI_DEFAULT));
+ }
+ 
+-static bool HIDAPI_DriverGameCube_IsSupportedDevice(SDL_HIDAPI_Device *, const char *, SDL_GamepadType, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_DriverGameCube_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, [[maybe_unused]] SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     if (vendor_id == USB_VENDOR_NINTENDO && product_id == USB_PRODUCT_NINTENDO_GAMECUBE_ADAPTER) {
+         // Nintendo Co., Ltd.  Wii U GameCube Controller Adapter
+@@ -292,7 +292,7 @@ static void HIDAPI_DriverGameCube_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDA
+ {
+ }
+ 
+-static void HIDAPI_DriverGameCube_HandleJoystickPacket(SDL_HIDAPI_Device *, SDL_DriverGameCube_Context *ctx, [[maybe_unused]] Uint8 slot, const Uint8 *packet, bool invert_c_stick)
++static void HIDAPI_DriverGameCube_HandleJoystickPacket([[maybe_unused]] SDL_HIDAPI_Device *device, SDL_DriverGameCube_Context *ctx, [[maybe_unused]] Uint8 slot, const Uint8 *packet, bool invert_c_stick)
+ {
+     SDL_Joystick *joystick;
+     Uint8 i;
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gip.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gip.c
+index cb435482f..673ba5965 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gip.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gip.c
+@@ -2762,7 +2762,7 @@ static bool HIDAPI_DriverGIP_IsEnabled(void)
+                 SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI, SDL_HIDAPI_DEFAULT))));
+ }
+ 
+-static bool HIDAPI_DriverGIP_IsSupportedDevice(SDL_HIDAPI_Device *device, const char *, SDL_GamepadType type, [[maybe_unused]] Uint16 vendor_id, [[maybe_unused]] Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_DriverGIP_IsSupportedDevice(SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, SDL_GamepadType type, [[maybe_unused]] Uint16 vendor_id, [[maybe_unused]] Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     // Xbox One controllers speak HID over bluetooth instead of GIP
+     if (device && device->is_bluetooth) {
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_luna.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_luna.c
+index de16fbd84..88d26f22b 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_luna.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_luna.c
+@@ -62,7 +62,7 @@ static bool HIDAPI_DriverLuna_IsEnabled(void)
+     return SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_LUNA, SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI, SDL_HIDAPI_DEFAULT));
+ }
+ 
+-static bool HIDAPI_DriverLuna_IsSupportedDevice(SDL_HIDAPI_Device *, const char *, SDL_GamepadType, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_DriverLuna_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, [[maybe_unused]] SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     return SDL_IsJoystickAmazonLunaController(vendor_id, product_id);
+ }
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_ps3.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_ps3.c
+index c00ba807b..6440eb983 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_ps3.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_ps3.c
+@@ -131,7 +131,7 @@ static bool HIDAPI_DriverPS3_IsEnabled(void)
+     return SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_PS3, default_value);
+ }
+ 
+-static bool HIDAPI_DriverPS3_IsSupportedDevice(SDL_HIDAPI_Device *, const char *, SDL_GamepadType, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_DriverPS3_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, [[maybe_unused]] SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     if (vendor_id == USB_VENDOR_SONY && product_id == USB_PRODUCT_SONY_DS3) {
+         return true;
+@@ -1129,7 +1129,7 @@ static bool HIDAPI_DriverPS3SonySixaxis_IsEnabled(void)
+ #endif
+ }
+ 
+-static bool HIDAPI_DriverPS3SonySixaxis_IsSupportedDevice(SDL_HIDAPI_Device *, const char *, SDL_GamepadType, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_DriverPS3SonySixaxis_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, [[maybe_unused]] SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     if (vendor_id == USB_VENDOR_SONY && product_id == USB_PRODUCT_SONY_DS3) {
+         return true;
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_shield.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_shield.c
+index 1d0bbd893..ce4fa52c2 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_shield.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_shield.c
+@@ -109,7 +109,7 @@ static bool HIDAPI_DriverShield_IsEnabled(void)
+     return SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_SHIELD, SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI, SDL_HIDAPI_DEFAULT));
+ }
+ 
+-static bool HIDAPI_DriverShield_IsSupportedDevice(SDL_HIDAPI_Device *, const char *, SDL_GamepadType, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_DriverShield_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, [[maybe_unused]] SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     return SDL_IsJoystickNVIDIASHIELDController(vendor_id, product_id);
+ }
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_sinput.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_sinput.c
+index 1073fb49c..75c2f88a8 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_sinput.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_sinput.c
+@@ -637,7 +637,7 @@ static bool HIDAPI_DriverSInput_IsEnabled(void)
+     return SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_SINPUT, SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI, SDL_HIDAPI_DEFAULT));
+ }
+ 
+-static bool HIDAPI_DriverSInput_IsSupportedDevice(SDL_HIDAPI_Device *, const char *, SDL_GamepadType, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_DriverSInput_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, [[maybe_unused]] SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     return SDL_IsJoystickSInputController(vendor_id, product_id);
+ }
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_stadia.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_stadia.c
+index f5e9b5557..837148b44 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_stadia.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_stadia.c
+@@ -59,7 +59,7 @@ static bool HIDAPI_DriverStadia_IsEnabled(void)
+     return SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_STADIA, SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI, SDL_HIDAPI_DEFAULT));
+ }
+ 
+-static bool HIDAPI_DriverStadia_IsSupportedDevice(SDL_HIDAPI_Device *, const char *, SDL_GamepadType, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_DriverStadia_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, [[maybe_unused]] SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     return SDL_IsJoystickGoogleStadiaController(vendor_id, product_id);
+ }
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam.c
+index e61b286eb..8d398b09b 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam.c
+@@ -1038,7 +1038,7 @@ static bool HIDAPI_DriverSteam_IsEnabled(void)
+     return SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_STEAM, SDL_HINT_JOYSTICK_HIDAPI_STEAM_DEFAULT);
+ }
+ 
+-static bool HIDAPI_DriverSteam_IsSupportedDevice(SDL_HIDAPI_Device *device, const char *, SDL_GamepadType, Uint16 vendor_id, Uint16 product_id, Uint16, int interface_number, int, int, int)
++static bool HIDAPI_DriverSteam_IsSupportedDevice(SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, [[maybe_unused]] SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     if (!SDL_IsJoystickSteamController(vendor_id, product_id)) {
+         return false;
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam_hori.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam_hori.c
+index 7fa031776..978b3da65 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam_hori.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam_hori.c
+@@ -72,7 +72,7 @@ static bool HIDAPI_DriverSteamHori_IsEnabled(void)
+     return SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_STEAM_HORI, SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI, SDL_HIDAPI_DEFAULT));
+ }
+ 
+-static bool HIDAPI_DriverSteamHori_IsSupportedDevice(SDL_HIDAPI_Device *, const char *, SDL_GamepadType, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_DriverSteamHori_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, [[maybe_unused]] SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     return SDL_IsJoystickHoriSteamController(vendor_id, product_id);
+ }
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_switch.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_switch.c
+index 625a49d12..ab20e7cdc 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_switch.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_switch.c
+@@ -1350,7 +1350,7 @@ static bool HIDAPI_DriverNintendoClassic_IsEnabled(void)
+     return SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_NINTENDO_CLASSIC, SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI, SDL_HIDAPI_DEFAULT));
+ }
+ 
+-static bool HIDAPI_DriverNintendoClassic_IsSupportedDevice(SDL_HIDAPI_Device *, const char *name, SDL_GamepadType, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_DriverNintendoClassic_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, const char *name, [[maybe_unused]] SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     if (vendor_id == USB_VENDOR_NINTENDO) {
+         if (product_id == USB_PRODUCT_NINTENDO_SWITCH_JOYCON_RIGHT) {
+@@ -1392,7 +1392,7 @@ static bool HIDAPI_DriverJoyCons_IsEnabled(void)
+     return SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_JOY_CONS, SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI, SDL_HIDAPI_DEFAULT));
+ }
+ 
+-static bool HIDAPI_DriverJoyCons_IsSupportedDevice(SDL_HIDAPI_Device *device, const char *, SDL_GamepadType, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_DriverJoyCons_IsSupportedDevice(SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, [[maybe_unused]] SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     if (vendor_id == USB_VENDOR_NINTENDO) {
+         if (product_id == USB_PRODUCT_NINTENDO_SWITCH_PRO && device && device->dev) {
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_wii.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_wii.c
+index f4c733c20..a4d2dec91 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_wii.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_wii.c
+@@ -179,7 +179,7 @@ static bool HIDAPI_DriverWii_IsEnabled(void)
+ #endif
+ }
+ 
+-static bool HIDAPI_DriverWii_IsSupportedDevice(SDL_HIDAPI_Device *, const char *, SDL_GamepadType, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_DriverWii_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, [[maybe_unused]] SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     if (vendor_id == USB_VENDOR_NINTENDO &&
+         (product_id == USB_PRODUCT_NINTENDO_WII_REMOTE ||
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xbox360.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xbox360.c
+index d0fbb8479..7e1871758 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xbox360.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xbox360.c
+@@ -83,7 +83,7 @@ static bool IsControlledBy360ControllerDriverMacOS(SDL_HIDAPI_Device *device)
+ }
+ #endif
+ 
+-static bool HIDAPI_DriverXbox360_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, const char *, SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, int interface_number, int, int, int interface_protocol)
++static bool HIDAPI_DriverXbox360_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, int interface_protocol)
+ {
+     const int XB360W_IFACE_PROTOCOL = 129; // Wireless
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xboxone.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xboxone.c
+index eb1fa66d4..a7ba2872d 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xboxone.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xboxone.c
+@@ -361,7 +361,7 @@ static bool HIDAPI_DriverXboxOne_IsEnabled(void)
+                               SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_XBOX, SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI, SDL_HIDAPI_DEFAULT)));
+ }
+ 
+-static bool HIDAPI_DriverXboxOne_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, const char *, SDL_GamepadType type, [[maybe_unused]] Uint16 vendor_id, [[maybe_unused]] Uint16 product_id, Uint16, int, int interface_class, int interface_subclass, int interface_protocol)
++static bool HIDAPI_DriverXboxOne_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, SDL_GamepadType type, [[maybe_unused]] Uint16 vendor_id, [[maybe_unused]] Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, int interface_class, int interface_subclass, int interface_protocol)
+ {
+     static const int LIBUSB_CLASS_VENDOR_SPEC = 0xFF;
+     static const int XBONE_IFACE_SUBCLASS = 71;
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_zuiki.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_zuiki.c
+index f0b335e7b..2d73603b8 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_zuiki.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_zuiki.c
+@@ -90,7 +90,7 @@ static bool HIDAPI_DriverZUIKI_IsEnabled(void)
+     return SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_ZUIKI, SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI, SDL_HIDAPI_DEFAULT));
+ }
+ 
+-static bool HIDAPI_DriverZUIKI_IsSupportedDevice(SDL_HIDAPI_Device *, const char *, SDL_GamepadType, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_DriverZUIKI_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, [[maybe_unused]] SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     if (vendor_id == USB_VENDOR_ZUIKI) {
+         switch (product_id) {
+diff --git a/thirdparty/sdl/sensor/windows/SDL_windowssensor.c b/thirdparty/sdl/sensor/windows/SDL_windowssensor.c
+index 3ad389c9b..402237ed8 100644
+--- a/thirdparty/sdl/sensor/windows/SDL_windowssensor.c
++++ b/thirdparty/sdl/sensor/windows/SDL_windowssensor.c
+@@ -124,7 +124,7 @@ static ULONG STDMETHODCALLTYPE ISensorEventsVtbl_Release([[maybe_unused]] ISenso
+     return 1;
+ }
+ 
+-static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnStateChanged(ISensorEvents *, [[maybe_unused]] ISensor *pSensor, [[maybe_unused]] SensorState state)
++static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnStateChanged([[maybe_unused]] ISensorEvents *This, [[maybe_unused]] ISensor *pSensor, [[maybe_unused]] SensorState state)
+ {
+ #ifdef DEBUG_SENSORS
+     int i;
+@@ -211,7 +211,7 @@ static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnDataUpdated([[maybe_unused]
+     return S_OK;
+ }
+ 
+-static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnEvent(ISensorEvents *, [[maybe_unused]] ISensor *pSensor, REFGUID, IPortableDeviceValues *)
++static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnEvent([[maybe_unused]] ISensorEvents *This, [[maybe_unused]] ISensor *pSensor, [[maybe_unused]] REFGUID eventID, [[maybe_unused]] IPortableDeviceValues *pEventData)
+ {
+ #ifdef DEBUG_SENSORS
+     int i;

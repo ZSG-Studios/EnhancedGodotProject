@@ -1,0 +1,13 @@
+diff --git a/thirdparty/gamepadmotionhelpers/GamepadMotion.hpp b/thirdparty/gamepadmotionhelpers/GamepadMotion.hpp
+index 7d89f86d7..c6ddfb0ae 100644
+--- a/thirdparty/gamepadmotionhelpers/GamepadMotion.hpp
++++ b/thirdparty/gamepadmotionhelpers/GamepadMotion.hpp
+@@ -1152,7 +1152,7 @@ inline void GamepadMotion::GetPlayerSpaceGyro(float& x, float& y, const float ya
+ 	CalculatePlayerSpaceGyro(x, y, Gyro.x, Gyro.y, Gyro.z, Motion.Grav.x, Motion.Grav.y, Motion.Grav.z, yawRelaxFactor);
+ }
+ 
+-inline void GamepadMotion::CalculatePlayerSpaceGyro(float& x, float& y, const float gyroX, const float gyroY, const float gyroZ, const float gravX, const float gravY, const float gravZ, const float yawRelaxFactor)
++inline void GamepadMotion::CalculatePlayerSpaceGyro(float& x, float& y, const float gyroX, const float gyroY, const float gyroZ, [[maybe_unused]] const float gravX, const float gravY, const float gravZ, const float yawRelaxFactor)
+ {
+ 	// take gravity into account without taking on any error from gravity. Explained in depth at http://gyrowiki.jibbsmart.com/blog:player-space-gyro-and-alternatives-explained#toc7
+ 	const float worldYaw = -(gravY * gyroY + gravZ * gyroZ);

@@ -1,0 +1,33 @@
+diff --git a/LiteEntitySystem/ServerEntityManager.cs b/LiteEntitySystem/ServerEntityManager.cs
+index a877869..a922961 100644
+--- a/LiteEntitySystem/ServerEntityManager.cs
++++ b/LiteEntitySystem/ServerEntityManager.cs
+@@ -448,6 +448,15 @@ namespace LiteEntitySystem
+                 bool correctInput = player.State == NetPlayerState.WaitingForFirstInput ||
+                                     Utils.SequenceDiff(inputInfo.Tick, player.LastReceivedTick) > 0;
+ 
++                // Modified by EGP: record the confirmation before the shortcut below, which is taken by a player
++                // without a controller. Without this, only a late or repeated packet recorded what such a player had.
++                if (Utils.SequenceDiff(inputInfo.LatestServerTick, player.LatestServerTick) > 0)
++                {
++                    player.LatestServerTick = inputInfo.LatestServerTick;
++                    player.ServerTickChangedTime = DateTime.UtcNow;
++                    player.RemoveOldRpcs(_rpcPool);
++                }
++
+                 if(correctInput && inData.Length == 0)
+                 {
+                     //empty input when no controllers
+@@ -469,12 +478,6 @@ namespace LiteEntitySystem
+                     return DeserializeResult.Error;
+                 }
+                 inputInfo.Header.LerpMsec = Math.Clamp(inputInfo.Header.LerpMsec, 0f, 1f);
+-                if (Utils.SequenceDiff(inputInfo.LatestServerTick, player.LatestServerTick) > 0)
+-                {
+-                    player.LatestServerTick = inputInfo.LatestServerTick;
+-                    player.ServerTickChangedTime = DateTime.UtcNow;
+-                    player.RemoveOldRpcs(_rpcPool);
+-                }
+                 //Logger.Log($"ReadInput: {clientTick} stateA: {inputInfo.Header.StateA}");
+                 firstInputHeader.Tick++;
+                 

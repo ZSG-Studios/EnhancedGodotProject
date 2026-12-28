@@ -1,0 +1,24 @@
+diff --git a/thirdparty/harfbuzz/src/hb.hh b/thirdparty/harfbuzz/src/hb.hh
+index 13fa92d21..d8197fc89 100644
+--- a/thirdparty/harfbuzz/src/hb.hh
++++ b/thirdparty/harfbuzz/src/hb.hh
+@@ -248,13 +248,12 @@
+ #else
+ #define HB_PRINTF_FUNC(format_idx, arg_idx)
+ #endif
+-#if defined(__GNUC__) && (__GNUC__ >= 4) || (__clang__)
+-#define HB_UNUSED	__attribute__((unused))
+-#elif defined(_MSC_VER) /* https://github.com/harfbuzz/harfbuzz/issues/635 */
+-#define HB_UNUSED __pragma(warning(suppress: 4100 4101 4189))
+-#else
+-#define HB_UNUSED
+-#endif
++/* EGP: the standard C++17 attribute for every compiler. Upstream used GCC's
++ * __attribute__((unused)) and, for MSVC, __pragma(warning(suppress: 4100 4101 4189)), which
++ * silenced those warnings for the whole next statement instead of marking one entity. Every use
++ * is before a declaration or right after a declarator-id, where [[maybe_unused]] applies to the
++ * parameter, variable or object it marks. */
++#define HB_UNUSED [[maybe_unused]]
+ 
+ #ifndef HB_INTERNAL
+ # if !defined(HB_NO_VISIBILITY) && !defined(__MINGW32__) && !defined(__CYGWIN__) && !defined(_MSC_VER) && !defined(__SUNPRO_CC)

@@ -1,0 +1,16 @@
+<Project Sdk="Godot.NET.Sdk/4.9.0-dev">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <GdeProjectDir Condition="'$(GdeProjectDir)' == ''">$(MSBuildProjectDirectory)/../../../egp-project</GdeProjectDir>
+    <FrifloEcsAddonPath Condition="'$(FrifloEcsAddonPath)' == ''">$(GdeProjectDir)/addons/gde_friflo_ecs</FrifloEcsAddonPath>
+    <LiteNetAddonPath Condition="'$(LiteNetAddonPath)' == ''">$(GdeProjectDir)/addons/gde_litenet</LiteNetAddonPath>
+    <FrifloEcsIncludeAdapter>false</FrifloEcsIncludeAdapter>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../src/FrifloLiteNet.csproj" />
+  </ItemGroup>
+  <Import Project="$(FrifloEcsAddonPath)/FrifloEcs.References.props" />
+  <Import Project="$(LiteNetAddonPath)/GodotLiteNet.References.props" />
+</Project>

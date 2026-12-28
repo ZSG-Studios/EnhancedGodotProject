@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "supported_profiles": [
+    "linux-mono-editor",
+    "linux-mono-internal-tests",
+    "windows-mono-editor",
+    "linux-mono-template-debug",
+    "linux-mono-template-release",
+    "windows-mono-template-debug",
+    "windows-mono-template-release"
+  ],
+  "platforms": {
+    "linux": [
+      {
+        "name": "xmake Linux Mono internal tests (compile only by default)",
+        "cache-name": "linux-xmake-mono-internal-tests",
+        "target": "editor",
+        "xmake-profile": "linux-mono-internal-tests",
+        "profile-options": "module_mono_enabled=yes precision=single vulkan=yes opengl3=no accesskit=no",
+        "internal-tests": true,
+        "artifact": true
+      },
+      {
+        "name": "xmake Linux Mono editor (compile, SDK and source-generator tests)",
+        "cache-name": "linux-xmake-mono-editor",
+        "target": "editor",
+        "xmake-profile": "linux-mono-editor",
+        "profile-options": "module_mono_enabled=yes precision=single vulkan=yes opengl3=no accesskit=no",
+        "build-mono": true,
+        "artifact": true
+      },
+      {
+        "name": "Editor w/ Mono (target=editor)",
+        "cache-name": "linux-editor-mono",
+        "target": "editor",
+        "legacy-options": "module_mono_enabled=yes compiledb=yes",
+        "bin": "./bin/godot.linuxbsd.editor.x86_64.mono",
+        "build-mono": true,
+        "doc-test": true,
+        "proj-conv": true,
+        "proj-export": true,
+        "api-compat": true,
+        "artifact": true,
+        "godot-cpp": true,
+        "clangd-tidy": true
+      },
+      {
+        "name": "Editor with doubles and GCC sanitizers (target=editor, dev_build=yes, scu_build=yes, precision=double, use_asan=yes, use_ubsan=yes, linker=mold)",
+        "cache-name": "linux-editor-double-sanitizers",
+        "target": "editor",
+        "legacy-options": "dev_build=yes scu_build=yes debug_symbols=no precision=double use_asan=yes use_ubsan=yes linker=mold",
+        "bin": "./bin/godot.linuxbsd.editor.dev.double.x86_64.san",
+        "install-mold": true,
+        "proj-test": true,
+        "free-space": true
+      },
+      {
+        "name": "Editor with clang sanitizers (target=editor, dev_build=yes, use_asan=yes, use_ubsan=yes, use_llvm=yes, linker=lld)",
+        "cache-name": "linux-editor-llvm-sanitizers",
+        "target": "editor",
+        "legacy-options": "dev_build=yes use_asan=yes use_ubsan=yes use_llvm=yes linker=lld",
+        "bin": "./bin/godot.linuxbsd.editor.dev.x86_64.llvm.san",
+        "legacy-python": true,
+        "free-space": true
+      },
+      {
+        "name": "Editor with ThreadSanitizer (target=editor, dev_build=yes, use_tsan=yes, use_llvm=yes, linker=lld)",
+        "cache-name": "linux-editor-thread-sanitizer",
+        "target": "editor",
+        "legacy-options": "dev_build=yes use_tsan=yes use_llvm=yes linker=lld",
+        "bin": "./bin/godot.linuxbsd.editor.dev.x86_64.llvm.san",
+        "free-space": true
+      },
+      {
+        "name": "Template w/ Mono, release (target=template_release)",
+        "cache-name": "linux-template-mono",
+        "target": "template_release",
+        "legacy-options": "module_mono_enabled=yes",
+        "bin": "./bin/godot.linuxbsd.template_release.x86_64.mono",
+        "artifact": true
+      },
+      {
+        "name": "Template w/ Mono, debug (target=template_debug)",
+        "cache-name": "linux-template-mono-debug",
+        "target": "template_debug",
+        "legacy-options": "module_mono_enabled=yes",
+        "bin": "./bin/godot.linuxbsd.template_debug.x86_64.mono",
+        "artifact": true
+      },
+      {
+        "name": "Minimal template (target=template_release, everything disabled)",
+        "cache-name": "linux-template-minimal",
+        "target": "template_release",
+        "legacy-options": "modules_enabled_by_default=no module_text_server_fb_enabled=no disable_3d=yes disable_advanced_gui=yes disable_physics_2d=yes disable_physics_3d=yes deprecated=no minizip=no brotli=no",
+        "bin": "./bin/godot.linuxbsd.template_release.x86_64",
+        "artifact": true
+      },
+      {
+        "name": "xmake linux Mono debug template (compile only)",
+        "cache-name": "linux-mono-template-debug",
+        "target": "template_debug",
+        "xmake-profile": "linux-mono-template-debug",
+        "mode": "debug",
+        "template": true,
+        "artifact": true,
+        "profile-options": "module_mono_enabled=yes precision=single vulkan=yes opengl3=no accesskit=no"
+      },
+      {
+        "name": "xmake linux Mono release template (compile only)",
+        "cache-name": "linux-mono-template-release",
+        "target": "template_release",
+        "xmake-profile": "linux-mono-template-release",
+        "mode": "release",
+        "template": true,
+        "artifact": true,
+        "profile-options": "module_mono_enabled=yes precision=single vulkan=yes opengl3=no accesskit=no"
+      }
+    ],
+    "windows": [
+      {
+        "name": "xmake Windows Mono editor (compile and SDK; runtime pending)",
+        "cache-name": "windows-xmake-mono-editor",
+        "target": "editor",
+        "xmake-profile": "windows-mono-editor",
+        "profile-options": "module_mono_enabled=yes precision=single debug_symbols=no vulkan=yes opengl3=no accesskit=no",
+        "build-mono": true,
+        "compiler": "msvc"
+      },
+      {
+        "name": "Editor (target=editor)",
+        "cache-name": "windows-editor",
+        "target": "editor",
+        "legacy-options": "windows_subsystem=console vsproj=yes vsproj_gen_only=no",
+        "bin": "./bin/godot.windows.editor.x86_64.exe",
+        "compiler": "msvc"
+      },
+      {
+        "name": "Editor w/ clang-cl (target=editor, use_llvm=yes)",
+        "cache-name": "windows-editor-clang",
+        "target": "editor",
+        "legacy-options": "windows_subsystem=console use_llvm=yes",
+        "bin": "./bin/godot.windows.editor.x86_64.llvm.exe",
+        "compiler": "clang"
+      },
+      {
+        "name": "Template (target=template_release)",
+        "cache-name": "windows-template",
+        "target": "template_release",
+        "bin": "./bin/godot.windows.template_release.x86_64.console.exe",
+        "compiler": "msvc"
+      },
+      {
+        "name": "Template w/ GCC (target=template_release, use_mingw=yes)",
+        "cache-name": "windows-template-gcc",
+        "target": "template_release",
+        "legacy-options": "use_mingw=yes",
+        "bin": "./bin/godot.windows.template_release.x86_64.console.exe",
+        "compiler": "gcc"
+      },
+      {
+        "name": "xmake windows Mono debug template (compile only)",
+        "cache-name": "windows-mono-template-debug",
+        "target": "template_debug",
+        "xmake-profile": "windows-mono-template-debug",
+        "mode": "debug",
+        "template": true,
+        "artifact": true,
+        "profile-options": "module_mono_enabled=yes precision=single debug_symbols=no vulkan=yes opengl3=no accesskit=no",
+        "compiler": "msvc"
+      },
+      {
+        "name": "xmake windows Mono release template (compile only)",
+        "cache-name": "windows-mono-template-release",
+        "target": "template_release",
+        "xmake-profile": "windows-mono-template-release",
+        "mode": "release",
+        "template": true,
+        "artifact": true,
+        "profile-options": "module_mono_enabled=yes precision=single debug_symbols=no vulkan=yes opengl3=no accesskit=no",
+        "compiler": "msvc"
+      }
+    ]
+  }
+}

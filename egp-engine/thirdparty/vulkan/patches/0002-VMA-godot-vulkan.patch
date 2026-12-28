@@ -1,0 +1,20 @@
+diff --git a/thirdparty/vulkan/vk_mem_alloc.h b/thirdparty/vulkan/vk_mem_alloc.h
+--- a/thirdparty/vulkan/vk_mem_alloc.h
++++ b/thirdparty/vulkan/vk_mem_alloc.h
+@@ -124,15 +124,10 @@
+ See documentation chapter: \ref statistics.
+ */
+ 
++#include <drivers/vulkan/godot_vulkan.h>
+ 
+ #ifdef __cplusplus
+ extern "C" {
+-#endif
+-
+-#ifndef VMA_VULKAN_HEADERS_ALREADY_INCLUDED
+-    #if !defined(VULKAN_H_)
+-        #include <vulkan/vulkan.h>
+-    #endif
+ #endif
+ 
+ #define VMA_VERSION (VK_MAKE_VERSION(3, 5, 0))

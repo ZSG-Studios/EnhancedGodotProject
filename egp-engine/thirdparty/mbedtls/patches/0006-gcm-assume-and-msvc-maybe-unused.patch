@@ -1,0 +1,39 @@
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/core/tf_psa_crypto_common.h b/thirdparty/mbedtls/tf-psa-crypto/core/tf_psa_crypto_common.h
+index e0e1c0625..aab6cf9fa 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/core/tf_psa_crypto_common.h
++++ b/thirdparty/mbedtls/tf-psa-crypto/core/tf_psa_crypto_common.h
+@@ -613,9 +613,6 @@ static inline void mbedtls_xor_no_simd(unsigned char *r,
+ #        define MBEDTLS_MAYBE_UNUSED _Pragma("diag_suppress=Pe177")
+ #    endif
+ #endif
+-#if !defined(MBEDTLS_MAYBE_UNUSED) && defined(_MSC_VER)
+-#    define MBEDTLS_MAYBE_UNUSED __pragma(warning(suppress:4189))
+-#endif
+ #if !defined(MBEDTLS_MAYBE_UNUSED)
+ #    define MBEDTLS_MAYBE_UNUSED
+ #endif
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/gcm.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/gcm.c
+index 12a1217d3..edf99f25f 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/gcm.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/gcm.c
+@@ -442,17 +442,11 @@ int mbedtls_gcm_starts(mbedtls_gcm_context *ctx,
+         while (iv_len > 0) {
+             use_len = (iv_len < 16) ? iv_len : 16;
+ 
+-#if defined(MBEDTLS_COMPILER_IS_GCC) && (MBEDTLS_GCC_VERSION >= 70110)
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic warning "-Wstringop-overflow=0"
+-#endif
+-
++            /* EGP: as in cmac.c, tell GCC the bound it cannot infer, instead of
++             * turning off -Wstringop-overflow for the call below. */
++            MBEDTLS_ASSUME(use_len <= 16);
+             mbedtls_xor(ctx->y, ctx->y, p, use_len);
+ 
+-#if defined(MBEDTLS_COMPILER_IS_GCC) && (MBEDTLS_GCC_VERSION >= 70110)
+-#pragma GCC diagnostic pop
+-#endif
+-
+             gcm_mult(ctx, ctx->y, ctx->y);
+ 
+             iv_len -= use_len;

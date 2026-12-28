@@ -1,0 +1,79 @@
+diff --git a/thirdparty/embree/kernels/builders/primref_mb.h b/thirdparty/embree/kernels/builders/primref_mb.h
+index 47544a60d..6337d13a6 100644
+--- a/thirdparty/embree/kernels/builders/primref_mb.h
++++ b/thirdparty/embree/kernels/builders/primref_mb.h
+@@ -28,7 +28,7 @@ namespace embree
+       lbounds.bounds1.upper.a = totalTimeSegments;
+     }
+ 
+-    __forceinline PrimRefMB (EmptyTy empty_, const LBBox3fa& lbounds_i, unsigned int activeTimeSegments, BBox1f time_range_, unsigned int totalTimeSegments, size_t id)
++    __forceinline PrimRefMB (EmptyTy, const LBBox3fa& lbounds_i, unsigned int activeTimeSegments, BBox1f time_range_, unsigned int totalTimeSegments, size_t id)
+       : lbounds((LBBox3fx)lbounds_i), time_range(time_range_)
+     {
+       assert(activeTimeSegments > 0);
+diff --git a/thirdparty/embree/kernels/common/buffer.h b/thirdparty/embree/kernels/common/buffer.h
+index 4d1bb8228..ffa12dac7 100644
+--- a/thirdparty/embree/kernels/common/buffer.h
++++ b/thirdparty/embree/kernels/common/buffer.h
+@@ -269,7 +269,6 @@ namespace embree
+         return dptr_ofs;
+ 
+       throw_RTCError(RTC_ERROR_INVALID_ARGUMENT, "invalid buffer data pointer type specified");
+-      return nullptr;
+     }
+ 
+     /*! returns pointer to the first element */
+diff --git a/thirdparty/embree/kernels/common/geometry.h b/thirdparty/embree/kernels/common/geometry.h
+index 42809dd09..971917879 100644
+--- a/thirdparty/embree/kernels/common/geometry.h
++++ b/thirdparty/embree/kernels/common/geometry.h
+@@ -457,7 +457,7 @@ namespace embree
+ 
+ 
+     /*! Sets ray mask. */
+-    virtual void setMask(unsigned mask_) { 
++    virtual void setMask(unsigned) { 
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+     
+@@ -519,7 +519,7 @@ namespace embree
+   public:
+ 
+     /*! Set bounds function. */
+-    virtual void setBoundsFunction (RTCBoundsFunction, void* userPtr_) { 
++    virtual void setBoundsFunction (RTCBoundsFunction, void*) { 
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+@@ -599,7 +599,7 @@ namespace embree
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"computeAlignedSpace not implemented for this geometry"); 
+     }
+ 
+-    virtual LinearSpace3fa computeAlignedSpaceMB(const size_t, const BBox1f time_range_) const {
++    virtual LinearSpace3fa computeAlignedSpaceMB(const size_t, const BBox1f) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"computeAlignedSpace not implemented for this geometry"); 
+     }
+     
+@@ -623,7 +623,7 @@ namespace embree
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"vbounds not implemented for this geometry"); 
+     }
+ 
+-    virtual LBBox3fa vlinearBounds(size_t, const BBox1f& time_range_) const {
++    virtual LBBox3fa vlinearBounds(size_t, const BBox1f&) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"vlinearBounds not implemented for this geometry"); 
+     }
+ 
+@@ -631,11 +631,11 @@ namespace embree
+       return vlinearBounds(primID,time_range_);
+     }
+     
+-    virtual LBBox3fa vlinearBounds(const LinearSpace3fa&, size_t, const BBox1f& time_range_) const {
++    virtual LBBox3fa vlinearBounds(const LinearSpace3fa&, size_t, const BBox1f&) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"vlinearBounds not implemented for this geometry"); 
+     }
+ 
+-    virtual LBBox3fa vlinearBounds(const Vec3fa&, const float, const float, const LinearSpace3fa&, size_t, const BBox1f& time_range_) const {
++    virtual LBBox3fa vlinearBounds(const Vec3fa&, const float, const float, const LinearSpace3fa&, size_t, const BBox1f&) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"vlinearBounds not implemented for this geometry"); 
+     }
+     

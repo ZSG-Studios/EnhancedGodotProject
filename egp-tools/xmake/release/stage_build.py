@@ -271,7 +271,7 @@ def platform_step(args):
         if "bin/" + doc in listed:
             die(f"{bundle_receipt}: the bundle already has {doc}; the archive root copy would clash")
         try:
-            notices[doc] = subprocess.run([args.git, "-C", str(args.engine_source), "show", f"{rel['source'][1]}:{doc}"],
+            notices[doc] = subprocess.run([args.git, "-C", str(args.engine_source), "show", f"{rel['source'][1]}:./{doc}"],
                                           capture_output=True, check=True, stdin=subprocess.DEVNULL).stdout
         except (OSError, subprocess.CalledProcessError) as error:
             die(f"cannot read {doc} at engine {rel['source'][1]} from {args.engine_source}: {error}")

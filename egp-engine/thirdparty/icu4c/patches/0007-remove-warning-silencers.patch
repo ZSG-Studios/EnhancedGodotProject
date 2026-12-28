@@ -1,0 +1,26 @@
+diff --git a/thirdparty/icu4c/common/unistr.cpp b/thirdparty/icu4c/common/unistr.cpp
+index e1888d047..36a3df0b4 100644
+--- a/thirdparty/icu4c/common/unistr.cpp
++++ b/thirdparty/icu4c/common/unistr.cpp
+@@ -2104,21 +2104,3 @@ uhash_compareUnicodeString(const UElement key1, const UElement key2) {
+     }
+     return *str1 == *str2;
+ }
+-
+-#ifdef U_STATIC_IMPLEMENTATION
+-/*
+-This should never be called. It is defined here to make sure that the
+-virtual vector deleting destructor is defined within unistr.cpp.
+-The vector deleting destructor is already a part of UObject,
+-but defining it here makes sure that it is included with this object file.
+-This makes sure that static library dependencies are kept to a minimum.
+-*/
+-#if defined(__clang__) || U_GCC_MAJOR_MINOR >= 1100
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wunused-function"
+-static void uprv_UnicodeStringDummy() {
+-    delete [] (new UnicodeString[2]);
+-}
+-#pragma GCC diagnostic pop
+-#endif
+-#endif

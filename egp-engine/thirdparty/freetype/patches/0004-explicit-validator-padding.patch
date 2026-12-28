@@ -1,0 +1,96 @@
+diff --git a/thirdparty/freetype/include/freetype/internal/ftvalid.h b/thirdparty/freetype/include/freetype/internal/ftvalid.h
+index fbcf2c63e..1c2cb645c 100644
+--- a/thirdparty/freetype/include/freetype/internal/ftvalid.h
++++ b/thirdparty/freetype/include/freetype/internal/ftvalid.h
+@@ -77,14 +77,6 @@ FT_BEGIN_HEADER
+   } FT_ValidationLevel;
+ 
+ 
+-#if defined( _MSC_VER )      /* Visual C++ (and Intel C++) */
+-  /* We disable the warning `structure was padded due to   */
+-  /* __declspec(align())' in order to compile cleanly with */
+-  /* the maximum level of warnings.                        */
+-#pragma warning( push )
+-#pragma warning( disable : 4324 )
+-#endif /* _MSC_VER */
+-
+   /* validator structure */
+   typedef struct  FT_ValidatorRec_
+   {
+@@ -95,10 +87,44 @@ FT_BEGIN_HEADER
+     FT_ValidationLevel  level;       /* validation level                 */
+     FT_Error            error;       /* error returned. 0 means success  */
+ 
++#if defined( _MSC_VER ) && defined( _M_X64 )
++    /* MSVC x64 declares `jmp_buf' 16-byte aligned (256 bytes); the     */
++    /* fields above end at offset 280, so the compiler would add 8      */
++    /* bytes of tail padding.  Name them so no implicit padding exists. */
++    FT_Byte             tail_padding[8];
++#endif
++
+   } FT_ValidatorRec;
+ 
+-#if defined( _MSC_VER )
+-#pragma warning( pop )
++  /* Compile-time checks that the layout is the one without the */
++  /* named padding: same size, alignment, and member offsets.   */
++#define FT_VALIDATOR_LAYOUT_CHECK_( name, cond ) \
++          typedef char  name[( cond ) ? 1 : -1]
++
++#if defined( _MSC_VER ) && defined( _M_X64 )
++  FT_VALIDATOR_LAYOUT_CHECK_( ft_validator_size_check_,
++                              sizeof ( FT_ValidatorRec ) == 288 );
++  FT_VALIDATOR_LAYOUT_CHECK_( ft_validator_align_check_,
++                              __alignof( FT_ValidatorRec ) == 16 );
++  FT_VALIDATOR_LAYOUT_CHECK_( ft_validator_jmp_check_,
++                              offsetof( FT_ValidatorRec,
++                                        jump_buffer ) == 0 );
++  FT_VALIDATOR_LAYOUT_CHECK_( ft_validator_error_check_,
++                              offsetof( FT_ValidatorRec, error ) == 276 );
++  FT_VALIDATOR_LAYOUT_CHECK_( ft_validator_padding_check_,
++                              offsetof( FT_ValidatorRec,
++                                        tail_padding ) == 280 );
++#elif defined( __GNUC__ ) && defined( __x86_64__ ) && \
++      !defined( __ILP32__ ) && defined( __GLIBC__ )
++  FT_VALIDATOR_LAYOUT_CHECK_( ft_validator_size_check_,
++                              sizeof ( FT_ValidatorRec ) == 224 );
++  FT_VALIDATOR_LAYOUT_CHECK_( ft_validator_align_check_,
++                              __alignof__( FT_ValidatorRec ) == 8 );
++  FT_VALIDATOR_LAYOUT_CHECK_( ft_validator_jmp_check_,
++                              offsetof( FT_ValidatorRec,
++                                        jump_buffer ) == 0 );
++  FT_VALIDATOR_LAYOUT_CHECK_( ft_validator_error_check_,
++                              offsetof( FT_ValidatorRec, error ) == 220 );
+ #endif
+ 
+ #define FT_VALIDATOR( x )  ( (FT_Validator)( x ) )
+diff --git a/thirdparty/freetype/src/smooth/ftgrays.c b/thirdparty/freetype/src/smooth/ftgrays.c
+index 69805f08a..76be4b0a4 100644
+--- a/thirdparty/freetype/src/smooth/ftgrays.c
++++ b/thirdparty/freetype/src/smooth/ftgrays.c
+@@ -481,14 +481,6 @@ typedef ptrdiff_t  FT_PtrDist;
+ #define FT_MAX_GRAY_SPANS  16
+ 
+ 
+-#if defined( _MSC_VER )      /* Visual C++ (and Intel C++) */
+-  /* We disable the warning `structure was padded due to   */
+-  /* __declspec(align())' in order to compile cleanly with */
+-  /* the maximum level of warnings.                        */
+-#pragma warning( push )
+-#pragma warning( disable : 4324 )
+-#endif /* _MSC_VER */
+-
+   typedef struct  gray_TWorker_
+   {
+     TCoord  min_ex, min_ey;  /* min and max integer pixel coordinates */
+@@ -513,10 +505,6 @@ typedef ptrdiff_t  FT_PtrDist;
+ 
+   } gray_TWorker, *gray_PWorker;
+ 
+-#if defined( _MSC_VER )
+-#pragma warning( pop )
+-#endif
+-
+ #ifndef FT_STATIC_RASTER
+ #define ras  (*worker)
+ #else

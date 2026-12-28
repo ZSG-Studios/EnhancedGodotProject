@@ -1,0 +1,13 @@
+diff --git a/thirdparty/harfbuzz/src/hb-ot-math-table.hh b/thirdparty/harfbuzz/src/hb-ot-math-table.hh
+index 4aa7353..3cf0f43 100644
+--- a/thirdparty/harfbuzz/src/hb-ot-math-table.hh
++++ b/thirdparty/harfbuzz/src/hb-ot-math-table.hh
+@@ -1125,7 +1125,7 @@ struct MathVariants
+ 
+   hb_position_t get_min_connector_overlap (hb_direction_t direction,
+ 						  hb_font_t *font) const
+-  { return font->em_scale_dir (static_cast<int16_t> (minConnectorOverlap), direction); }
++  { return font->em_scale_dir (minConnectorOverlap, direction); }
+ 
+   unsigned int get_glyph_variants (hb_codepoint_t glyph,
+ 				   hb_direction_t direction,

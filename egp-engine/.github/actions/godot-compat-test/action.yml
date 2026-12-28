@@ -1,0 +1,23 @@
+name: Godot hash compatibility test with xmake
+description: Build and run the isolated compatibility fixture through its owning graph.
+inputs:
+  bin:
+    description: Matching editor.
+    required: true
+  reftags:
+    description: Explicit reference API tags, comma separated.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Build and check compatibility fixture
+      shell: bash
+      env:
+        EGP_EDITOR: ${{ inputs.bin }}
+        REFTAGS: ${{ inputs.reftags }}
+      run: |
+        helper="$EGP_CI_WORKSPACE/egp-tools/xmake/docs/ci.py"
+        python "$helper" references --workspace "$EGP_CI_WORKSPACE" --tags "$REFTAGS"
+        refs="$EGP_CI_WORKSPACE/.egp-data/cache/xmake/ci-compatibility/manifest.json"
+        python "$helper" target --workspace "$EGP_CI_WORKSPACE" --engine-source "$EGP_CI_ENGINE_SOURCE" --editor "$EGP_EDITOR" --target egp-compatibility-test --setting "egp_compatibility_references=$refs" --jobs 1 --run
+        python "$helper" compatibility-gate --workspace "$EGP_CI_WORKSPACE"

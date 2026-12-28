@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="OpusDecoderStream" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://godotengine.org/tool/class.xsd">
+	<brief_description>
+		Stateful Opus audio decoder with in-band FEC and packet loss concealment (PLC).
+	</brief_description>
+	<description>
+		Wraps a libopus [code]OpusDecoder[/code] instance to decode Opus packets into interleaved floating-point PCM samples. Call [method setup] before decoding. Calling [method setup] again destroys the previous decoder state and creates a new one.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="decode_fec">
+			<return type="PackedFloat32Array" />
+			<param index="0" name="packet" type="PackedByteArray" />
+			<param index="1" name="frame_size" type="int" />
+			<description>
+				Decodes in-band forward error correction data for a lost frame from the subsequent [param packet] using [code]opus_decode_float[/code] with [code]decode_fec = 1[/code]. [param frame_size] must match the missing frame duration in samples per channel (a multiple of 2.5 ms).
+			</description>
+		</method>
+		<method name="decode_float">
+			<return type="PackedFloat32Array" />
+			<param index="0" name="packet" type="PackedByteArray" />
+			<description>
+				Decodes a single Opus [param packet] into interleaved float PCM samples. The frame size is queried from the packet via [code]opus_decoder_get_nb_samples[/code].
+			</description>
+		</method>
+		<method name="decode_lost">
+			<return type="PackedFloat32Array" />
+			<param index="0" name="frame_size" type="int" />
+			<description>
+				Generates packet loss concealment (PLC) audio for a missing frame of [param frame_size] samples per channel by calling [code]opus_decode_float[/code] with a null packet pointer.
+			</description>
+		</method>
+		<method name="get_channels" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the configured channel count (1 or 2), or [code]0[/code] if not initialized.
+			</description>
+		</method>
+		<method name="get_last_packet_duration" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the duration in samples per channel of the last packet successfully decoded or concealed via [code]OPUS_GET_LAST_PACKET_DURATION[/code].
+			</description>
+		</method>
+		<method name="get_sample_rate" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the configured decoding sample rate in Hz, or [code]0[/code] if not initialized.
+			</description>
+		</method>
+		<method name="setup">
+			<return type="int" enum="Error" />
+			<param index="0" name="sample_rate" type="int" />
+			<param index="1" name="channels" type="int" />
+			<description>
+				Initializes (or re-initializes) the Opus decoder state. [param sample_rate] must be 8000, 12000, 16000, 24000, or 48000 Hz; [param channels] must be 1 or 2.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="sample_rate" type="int" setter="" getter="get_sample_rate" default="0">
+			Sample rate in Hz set by [method setup].
+		</member>
+		<member name="channels" type="int" setter="" getter="get_channels" default="0">
+			Channel count set by [method setup].
+		</member>
+		<member name="last_packet_duration" type="int" setter="" getter="get_last_packet_duration" default="0">
+			Samples per channel of the last decoded packet; the duration to pass to [method decode_lost].
+		</member>
+	</members>
+</class>

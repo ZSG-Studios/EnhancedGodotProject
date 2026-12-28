@@ -1,0 +1,195 @@
+diff --git a/thirdparty/zstd/common/compiler.h b/thirdparty/zstd/common/compiler.h
+index df271d4..1dfa2cb 100644
+--- a/thirdparty/zstd/common/compiler.h
++++ b/thirdparty/zstd/common/compiler.h
+@@ -221,14 +221,9 @@
+ #  define ZSTD_UNREACHABLE do { assert(0); } while (0)
+ #endif
+ 
+-/* disable warnings */
++/* EGP: no warnings disabled here; the code they hid is fixed where it is (thirdparty/README.md). */
+ #ifdef _MSC_VER    /* Visual Studio */
+ #  include <intrin.h>                    /* For Visual 2005 */
+-#  pragma warning(disable : 4100)        /* disable: C4100: unreferenced formal parameter */
+-#  pragma warning(disable : 4127)        /* disable: C4127: conditional expression is constant */
+-#  pragma warning(disable : 4204)        /* disable: C4204: non-constant aggregate initializer */
+-#  pragma warning(disable : 4214)        /* disable: C4214: non-int bitfields */
+-#  pragma warning(disable : 4324)        /* disable: C4324: padded structure */
+ #endif
+ 
+ /* compile time determination of SIMD support */
+diff --git a/thirdparty/zstd/common/pool.c b/thirdparty/zstd/common/pool.c
+index dd5fb0c..cd0514a 100644
+--- a/thirdparty/zstd/common/pool.c
++++ b/thirdparty/zstd/common/pool.c
+@@ -15,11 +15,6 @@
+ #include "debug.h"     /* assert */
+ #include "pool.h"
+ 
+-/* ======   Compiler specifics   ====== */
+-#if defined(_MSC_VER)
+-#  pragma warning(disable : 4204)        /* disable: C4204: non-constant aggregate initializer */
+-#endif
+-
+ 
+ #ifdef ZSTD_MULTITHREAD
+ 
+diff --git a/thirdparty/zstd/common/xxhash.h b/thirdparty/zstd/common/xxhash.h
+index cc284fc..0fbf9b8 100644
+--- a/thirdparty/zstd/common/xxhash.h
++++ b/thirdparty/zstd/common/xxhash.h
+@@ -2367,10 +2367,6 @@ static void* XXH_memcpy(void* dest, const void* src, size_t size)
+ /* *************************************
+ *  Compiler Specific Options
+ ***************************************/
+-#ifdef _MSC_VER /* Visual Studio warning fix */
+-#  pragma warning(disable : 4127) /* disable: C4127: conditional expression is constant */
+-#endif
+-
+ #if XXH_NO_INLINE_HINTS  /* disable inlining hints */
+ #  if defined(__GNUC__) || defined(__clang__)
+ #    define XXH_FORCE_INLINE static __attribute__((unused))
+@@ -6545,7 +6541,8 @@ XXH3_len_9to16_128b(const xxh_u8* input, size_t len, const xxh_u8* secret, XXH64
+          *
+          * The best approach to this operation is different on 32-bit and 64-bit.
+          */
+-        if (sizeof(void *) < sizeof(xxh_u64)) { /* 32-bit */
++#if UINTPTR_MAX < 0xFFFFFFFFFFFFFFFFULL   /* EGP: sizeof(void *) < sizeof(xxh_u64), tested by the preprocessor */
++        { /* 32-bit */
+             /*
+              * 32-bit optimized version, which is more readable.
+              *
+@@ -6553,7 +6550,9 @@ XXH3_len_9to16_128b(const xxh_u8* input, size_t len, const xxh_u8* secret, XXH64
+              * halves of m128.high64, but it generates an extra mask on 64-bit.
+              */
+             m128.high64 += (input_hi & 0xFFFFFFFF00000000ULL) + XXH_mult32to64((xxh_u32)input_hi, XXH_PRIME32_2);
+-        } else {
++        }
++#else
++        {
+             /*
+              * 64-bit optimized (albeit more confusing) version.
+              *
+@@ -6580,6 +6579,7 @@ XXH3_len_9to16_128b(const xxh_u8* input, size_t len, const xxh_u8* secret, XXH64
+              */
+             m128.high64 += input_hi + XXH_mult32to64((xxh_u32)input_hi, XXH_PRIME32_2 - 1);
+         }
++#endif
+         /* m128 ^= XXH_swap64(m128 >> 64); */
+         m128.low64  ^= XXH_swap64(m128.high64);
+ 
+diff --git a/thirdparty/zstd/compress/fse_compress.c b/thirdparty/zstd/compress/fse_compress.c
+index 1ce3cf1..95af0ed 100644
+--- a/thirdparty/zstd/compress/fse_compress.c
++++ b/thirdparty/zstd/compress/fse_compress.c
+@@ -28,6 +28,16 @@
+ #include "../common/zstd_deps.h"  /* ZSTD_memset */
+ #include "../common/bits.h" /* ZSTD_highbit32 */
+ 
++/* EGP: the width of bitC.bitContainer (BitContainerType, size_t) for the preprocessor, so the static
++ * tests in FSE_compress_usingCTable_generic() are #if, not constant conditions (MSVC C4127). */
++#if SIZE_MAX == 0xFFFFFFFFFFFFFFFFULL
++#  define EGP_FSE_CONTAINER_BITS 64
++#elif SIZE_MAX == 0xFFFFFFFFUL
++#  define EGP_FSE_CONTAINER_BITS 32
++#else
++#  error "EGP: size_t must be 32 or 64 bits wide"
++#endif
++
+ 
+ /* **************************************************************
+ *  Error Management
+@@ -578,26 +588,32 @@ static size_t FSE_compress_usingCTable_generic (void* dst, size_t dstSize,
+ 
+     /* join to mod 4 */
+     srcSize -= 2;
+-    if ((sizeof(bitC.bitContainer)*8 > FSE_MAX_TABLELOG*4+7 ) && (srcSize & 2)) {  /* test bit 2 */
++    DEBUG_STATIC_ASSERT(sizeof(bitC.bitContainer)*8 == EGP_FSE_CONTAINER_BITS);
++#if EGP_FSE_CONTAINER_BITS > FSE_MAX_TABLELOG*4+7
++    if (srcSize & 2) {  /* test bit 2 */
+         FSE_encodeSymbol(&bitC, &CState2, *--ip);
+         FSE_encodeSymbol(&bitC, &CState1, *--ip);
+         FSE_FLUSHBITS(&bitC);
+     }
++#endif
+ 
+     /* 2 or 4 encoding per loop */
+     while ( ip>istart ) {
+ 
+         FSE_encodeSymbol(&bitC, &CState2, *--ip);
+ 
+-        if (sizeof(bitC.bitContainer)*8 < FSE_MAX_TABLELOG*2+7 )   /* this test must be static */
+-            FSE_FLUSHBITS(&bitC);
++#if EGP_FSE_CONTAINER_BITS < FSE_MAX_TABLELOG*2+7   /* this test must be static */
++        FSE_FLUSHBITS(&bitC);
++#endif
+ 
+         FSE_encodeSymbol(&bitC, &CState1, *--ip);
+ 
+-        if (sizeof(bitC.bitContainer)*8 > FSE_MAX_TABLELOG*4+7 ) {  /* this test must be static */
++#if EGP_FSE_CONTAINER_BITS > FSE_MAX_TABLELOG*4+7   /* this test must be static */
++        {
+             FSE_encodeSymbol(&bitC, &CState2, *--ip);
+             FSE_encodeSymbol(&bitC, &CState1, *--ip);
+         }
++#endif
+ 
+         FSE_FLUSHBITS(&bitC);
+     }
+diff --git a/thirdparty/zstd/compress/huf_compress.c b/thirdparty/zstd/compress/huf_compress.c
+index 609a5df..9785eeb 100644
+--- a/thirdparty/zstd/compress/huf_compress.c
++++ b/thirdparty/zstd/compress/huf_compress.c
+@@ -15,10 +15,6 @@
+ /* **************************************************************
+ *  Compiler specifics
+ ****************************************************************/
+-#ifdef _MSC_VER    /* Visual Studio */
+-#  pragma warning(disable : 4127)        /* disable: C4127: conditional expression is constant */
+-#endif
+-
+ 
+ /* **************************************************************
+ *  Includes
+diff --git a/thirdparty/zstd/compress/zstd_compress.c b/thirdparty/zstd/compress/zstd_compress.c
+index 21bf5cc..5b3fe08 100644
+--- a/thirdparty/zstd/compress/zstd_compress.c
++++ b/thirdparty/zstd/compress/zstd_compress.c
+@@ -3272,7 +3272,9 @@ static size_t ZSTD_buildSeqStore(ZSTD_CCtx* zc, const void* src, size_t srcSize)
+     {   const BYTE* const base = ms->window.base;
+         const BYTE* const istart = (const BYTE*)src;
+         const U32 curr = (U32)(istart-base);
+-        if (sizeof(ptrdiff_t)==8) assert(istart - base < (ptrdiff_t)(U32)(-1));   /* ensure no overflow */
++#if PTRDIFF_MAX == 0x7FFFFFFFFFFFFFFFLL   /* EGP: sizeof(ptrdiff_t)==8, tested by the preprocessor */
++        assert(istart - base < (ptrdiff_t)(U32)(-1));   /* ensure no overflow */
++#endif
+         if (curr > ms->nextToUpdate + 384)
+             ms->nextToUpdate = curr - MIN(192, (U32)(curr - ms->nextToUpdate - 384));
+     }
+diff --git a/thirdparty/zstd/compress/zstdmt_compress.c b/thirdparty/zstd/compress/zstdmt_compress.c
+index 6ab1892..48b4aed 100644
+--- a/thirdparty/zstd/compress/zstdmt_compress.c
++++ b/thirdparty/zstd/compress/zstdmt_compress.c
+@@ -9,11 +9,6 @@
+  */
+ 
+ 
+-/* ======   Compiler specifics   ====== */
+-#if defined(_MSC_VER)
+-#  pragma warning(disable : 4204)   /* disable: C4204: non-constant aggregate initializer */
+-#endif
+-
+ 
+ /* ======   Dependencies   ====== */
+ #include "../common/allocations.h" /* ZSTD_customMalloc, ZSTD_customCalloc, ZSTD_customFree */
+@@ -764,7 +759,9 @@ static void ZSTDMT_compressionJob(void* jobDescription)
+         BYTE* op = ostart;
+         BYTE* oend = op + dstBuff.capacity;
+         int chunkNb;
+-        if (sizeof(size_t) > sizeof(int)) assert(job->src.size < ((size_t)INT_MAX) * chunkSize);   /* check overflow */
++#if SIZE_MAX > UINT_MAX   /* EGP: sizeof(size_t) > sizeof(int), tested by the preprocessor */
++        assert(job->src.size < ((size_t)INT_MAX) * chunkSize);   /* check overflow */
++#endif
+         DEBUGLOG(5, "ZSTDMT_compressionJob: compress %u bytes in %i blocks", (U32)job->src.size, nbChunks);
+         assert(job->cSize == 0);
+         for (chunkNb = 1; chunkNb < nbChunks; chunkNb++) {

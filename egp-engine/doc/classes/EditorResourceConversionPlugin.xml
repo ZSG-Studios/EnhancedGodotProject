@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="EditorResourceConversionPlugin" inherits="RefCounted" api_type="editor" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Plugin for adding custom converters from one resource format to another in the editor resource picker context menu; for example, converting a [StandardMaterial3D] to a [ShaderMaterial].
+	</brief_description>
+	<description>
+		[EditorResourceConversionPlugin] is invoked when the context menu is brought up for a resource in the editor inspector. Relevant conversion plugins will appear as menu options to convert the given resource to a target type.
+		If [method _replaces_source] returns [code]false[/code], the plugin appears in the [b]Create New[/b] submenu of the FileSystem dock's context menu instead. The editor then saves the converted resource as a new file and keeps the source file unchanged.
+		Below shows an example of a basic plugin that will convert an [ImageTexture] to a [PortableCompressedTexture2D].
+		[codeblock lang=csharp]
+		#if TOOLS
+		using Godot;
+
+		[Tool]
+		public partial class ImageTextureConversionPlugin : EditorResourceConversionPlugin
+		{
+			public override bool _Handles(Resource resource)
+			{
+				return resource is ImageTexture;
+			}
+
+			public override string _ConvertsTo()
+			{
+				return "PortableCompressedTexture2D";
+			}
+
+			public override Resource _Convert(Resource itex)
+			{
+				var ptex = new PortableCompressedTexture2D();
+				ptex.CreateFromImage(((ImageTexture)itex).GetImage(), PortableCompressedTexture2D.CompressionMode.Lossless);
+				return ptex;
+			}
+		}
+		#endif
+		[/codeblock]
+		To use an [EditorResourceConversionPlugin], register it using the [method EditorPlugin.add_resource_conversion_plugin] method first.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="_convert" qualifiers="virtual const">
+			<return type="Resource" />
+			<param index="0" name="resource" type="Resource" />
+			<description>
+				Takes an input [Resource] and converts it to the type given in [method _converts_to]. The returned [Resource] is the result of the conversion, and the input [Resource] remains unchanged.
+			</description>
+		</method>
+		<method name="_converts_to" qualifiers="virtual const">
+			<return type="String" />
+			<description>
+				Returns the class name of the target type of [Resource] that this plugin converts source resources to.
+			</description>
+		</method>
+		<method name="_handles" qualifiers="virtual const">
+			<return type="bool" />
+			<param index="0" name="resource" type="Resource" />
+			<description>
+				Called to determine whether a particular [Resource] can be converted to the target resource type by this plugin.
+			</description>
+		</method>
+		<method name="_replaces_source" qualifiers="virtual const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if the [Resource] returned by [method _convert] should replace the source [Resource]. This is the default.
+				If [code]false[/code], the editor keeps the source [Resource] and saves the converted [Resource] as a new file instead. Such conversions are only available in the [b]Create New[/b] submenu of the FileSystem dock; for example, creating a [ShaderMaterial] from a [Shader].
+			</description>
+		</method>
+	</methods>
+</class>

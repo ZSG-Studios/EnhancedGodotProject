@@ -1,0 +1,48 @@
+diff --git a/thirdparty/icu4c/common/uinit.cpp b/thirdparty/icu4c/common/uinit.cpp
+index dc3867b17..ef5027fec 100644
+--- a/thirdparty/icu4c/common/uinit.cpp
++++ b/thirdparty/icu4c/common/uinit.cpp
+@@ -34,7 +34,7 @@ static UBool U_CALLCONV uinit_cleanup() {
+ }
+ 
+ static void U_CALLCONV
+-initData(UErrorCode &status)
++initData([[maybe_unused]] UErrorCode &status)
+ {
+ #if UCONFIG_ENABLE_PLUGINS
+     /* initialize plugins */
+diff --git a/thirdparty/icu4c/common/umapfile.cpp b/thirdparty/icu4c/common/umapfile.cpp
+index c99b9ef4a..dc792fa4a 100644
+--- a/thirdparty/icu4c/common/umapfile.cpp
++++ b/thirdparty/icu4c/common/umapfile.cpp
+@@ -93,7 +93,7 @@ typedef HANDLE MemoryMap;
+  *----------------------------------------------------------------------------*/
+ #if MAP_IMPLEMENTATION==MAP_NONE
+     U_CFUNC UBool
+-    uprv_mapFile(UDataMemory *pData, const char *path, UErrorCode *status) {
++    uprv_mapFile(UDataMemory *pData, const char *, UErrorCode *status) {
+         if (U_FAILURE(*status)) {
+             return false;
+         }
+@@ -101,7 +101,7 @@ typedef HANDLE MemoryMap;
+         return false;            /* no file access */
+     }
+ 
+-    U_CFUNC void uprv_unmapFile(UDataMemory *pData) {
++    U_CFUNC void uprv_unmapFile(UDataMemory *) {
+         /* nothing to do */
+     }
+ #elif MAP_IMPLEMENTATION==MAP_WIN32
+diff --git a/thirdparty/icu4c/common/uresdata.cpp b/thirdparty/icu4c/common/uresdata.cpp
+index 11faddf1a..d0ec871a6 100644
+--- a/thirdparty/icu4c/common/uresdata.cpp
++++ b/thirdparty/icu4c/common/uresdata.cpp
+@@ -1052,7 +1052,7 @@ static void
+ ures_swapResource(const UDataSwapper *ds,
+                   const Resource *inBundle, Resource *outBundle,
+                   Resource res, /* caller swaps res itself */
+-                  const char *key,
++                  [[maybe_unused]] const char *key,
+                   TempTable *pTempTable,
+                   UErrorCode *pErrorCode) {
+     const Resource *p;

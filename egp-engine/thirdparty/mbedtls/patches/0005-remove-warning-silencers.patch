@@ -1,0 +1,314 @@
+diff --git a/thirdparty/mbedtls/library/mbedtls_platform_requirements.h b/thirdparty/mbedtls/library/mbedtls_platform_requirements.h
+index ad27fef45..c4f959191 100644
+--- a/thirdparty/mbedtls/library/mbedtls_platform_requirements.h
++++ b/thirdparty/mbedtls/library/mbedtls_platform_requirements.h
+@@ -43,13 +43,4 @@
+ #define __USE_MINGW_ANSI_STDIO 1
+ #endif
+ 
+-/* Tell MSVC that we're ok with using classic C functions even
+- * when an `_s` variant exist. For most functions, the improvements
+- * of the `_s` variants are of limited usefulness and not worth
+- * the portability headaches.
+- */
+-#if defined(_MSC_VER) && !defined(_CRT_SECURE_NO_DEPRECATE)
+-#define _CRT_SECURE_NO_DEPRECATE 1
+-#endif
+-
+ #endif /* MBEDTLS_MBEDTLS_PLATFORM_REQUIREMENTS_H */
+diff --git a/thirdparty/mbedtls/library/x509write_crt.c b/thirdparty/mbedtls/library/x509write_crt.c
+index 8c77f10c3..2b5aca578 100644
+--- a/thirdparty/mbedtls/library/x509write_crt.c
++++ b/thirdparty/mbedtls/library/x509write_crt.c
+@@ -113,8 +113,10 @@ int mbedtls_x509write_crt_set_validity(mbedtls_x509write_cert *ctx,
+         strlen(not_after)  != MBEDTLS_X509_RFC5280_UTC_TIME_LEN - 1) {
+         return MBEDTLS_ERR_X509_BAD_INPUT_DATA;
+     }
+-    strncpy(ctx->not_before, not_before, MBEDTLS_X509_RFC5280_UTC_TIME_LEN);
+-    strncpy(ctx->not_after, not_after, MBEDTLS_X509_RFC5280_UTC_TIME_LEN);
++    /* Both strings are exactly MBEDTLS_X509_RFC5280_UTC_TIME_LEN - 1 long:
++     * copy each with its terminating null byte. */
++    memcpy(ctx->not_before, not_before, MBEDTLS_X509_RFC5280_UTC_TIME_LEN);
++    memcpy(ctx->not_after, not_after, MBEDTLS_X509_RFC5280_UTC_TIME_LEN);
+     ctx->not_before[MBEDTLS_X509_RFC5280_UTC_TIME_LEN - 1] = 'Z';
+     ctx->not_after[MBEDTLS_X509_RFC5280_UTC_TIME_LEN - 1] = 'Z';
+ 
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/core/psa_its_file.c b/thirdparty/mbedtls/tf-psa-crypto/core/psa_its_file.c
+index 1421c6e6a..42857755a 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/core/psa_its_file.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/core/psa_its_file.c
+@@ -85,7 +85,7 @@ static psa_status_t psa_its_read_file(psa_storage_uid_t uid,
+ 
+     *p_stream = NULL;
+     psa_its_fill_filename(uid, filename);
+-    *p_stream = fopen(filename, "rb");
++    *p_stream = mbedtls_fopen(filename, "rb");
+     if (*p_stream == NULL) {
+         return PSA_ERROR_DOES_NOT_EXIST;
+     }
+@@ -196,7 +196,7 @@ psa_status_t psa_its_set(psa_storage_uid_t uid,
+     MBEDTLS_PUT_UINT32_LE(create_flags, header.flags, 0);
+ 
+     psa_its_fill_filename(uid, filename);
+-    stream = fopen(PSA_ITS_STORAGE_TEMP, "wb");
++    stream = mbedtls_fopen(PSA_ITS_STORAGE_TEMP, "wb");
+ 
+     if (stream == NULL) {
+         goto exit;
+@@ -249,7 +249,7 @@ psa_status_t psa_its_remove(psa_storage_uid_t uid)
+     }
+ 
+     psa_its_fill_filename(uid, filename);
+-    stream = fopen(filename, "rb");
++    stream = mbedtls_fopen(filename, "rb");
+     if (stream == NULL) {
+         return PSA_ERROR_DOES_NOT_EXIST;
+     }
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/core/tf_psa_crypto_common.h b/thirdparty/mbedtls/tf-psa-crypto/core/tf_psa_crypto_common.h
+index 3aaf5c983..e0e1c0625 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/core/tf_psa_crypto_common.h
++++ b/thirdparty/mbedtls/tf-psa-crypto/core/tf_psa_crypto_common.h
+@@ -63,6 +63,17 @@
+ #define MBEDTLS_PLATFORM_IS_UNIXLIKE
+ #endif
+ 
++/* Open a file like fopen(). MSVC deprecates fopen() in favour of fopen_s(),
++ * but fopen_s() opens the file without sharing. The MSVC runtime implements
++ * fopen() as _fsopen() with _SH_DENYNO, so that is the same call. */
++#if defined(_MSC_VER)
++#include <share.h>
++#include <stdio.h>
++#define mbedtls_fopen(path, mode) _fsopen((path), (mode), _SH_DENYNO)
++#else
++#define mbedtls_fopen(path, mode) fopen((path), (mode))
++#endif
++
+ /** Helper to define a function as static except when building invasive tests.
+  *
+  * If a function is only used inside its own source file and should be
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ctr_drbg.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ctr_drbg.c
+index 16a5c99e3..51ec2b73c 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ctr_drbg.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ctr_drbg.c
+@@ -725,7 +725,7 @@ int mbedtls_ctr_drbg_write_seed_file(mbedtls_ctr_drbg_context *ctx,
+     FILE *f;
+     unsigned char buf[MBEDTLS_CTR_DRBG_MAX_INPUT];
+ 
+-    if ((f = fopen(path, "wb")) == NULL) {
++    if ((f = mbedtls_fopen(path, "wb")) == NULL) {
+         return MBEDTLS_ERR_CTR_DRBG_FILE_IO_ERROR;
+     }
+ 
+@@ -760,7 +760,7 @@ int mbedtls_ctr_drbg_update_seed_file(mbedtls_ctr_drbg_context *ctx,
+     unsigned char buf[MBEDTLS_CTR_DRBG_MAX_INPUT];
+     unsigned char c;
+ 
+-    if ((f = fopen(path, "rb")) == NULL) {
++    if ((f = mbedtls_fopen(path, "rb")) == NULL) {
+         return MBEDTLS_ERR_CTR_DRBG_FILE_IO_ERROR;
+     }
+ 
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/entropy.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/entropy.c
+index cc6d1d523..d85b84f81 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/entropy.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/entropy.c
+@@ -411,7 +411,7 @@ int mbedtls_entropy_write_seed_file(mbedtls_entropy_context *ctx, const char *pa
+         goto exit;
+     }
+ 
+-    if ((f = fopen(path, "wb")) == NULL) {
++    if ((f = mbedtls_fopen(path, "wb")) == NULL) {
+         ret = MBEDTLS_ERR_ENTROPY_FILE_IO_ERROR;
+         goto exit;
+     }
+@@ -443,7 +443,7 @@ int mbedtls_entropy_update_seed_file(mbedtls_entropy_context *ctx, const char *p
+     size_t n;
+     unsigned char buf[MBEDTLS_ENTROPY_MAX_SEED_SIZE];
+ 
+-    if ((f = fopen(path, "rb")) == NULL) {
++    if ((f = mbedtls_fopen(path, "rb")) == NULL) {
+         return MBEDTLS_ERR_ENTROPY_FILE_IO_ERROR;
+     }
+ 
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/hmac_drbg.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/hmac_drbg.c
+index 01a62dac0..5a65d3711 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/hmac_drbg.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/hmac_drbg.c
+@@ -435,7 +435,7 @@ int mbedtls_hmac_drbg_write_seed_file(mbedtls_hmac_drbg_context *ctx, const char
+     FILE *f;
+     unsigned char buf[MBEDTLS_HMAC_DRBG_MAX_INPUT];
+ 
+-    if ((f = fopen(path, "wb")) == NULL) {
++    if ((f = mbedtls_fopen(path, "wb")) == NULL) {
+         return MBEDTLS_ERR_HMAC_DRBG_FILE_IO_ERROR;
+     }
+ 
+@@ -468,7 +468,7 @@ int mbedtls_hmac_drbg_update_seed_file(mbedtls_hmac_drbg_context *ctx, const cha
+     unsigned char buf[MBEDTLS_HMAC_DRBG_MAX_INPUT];
+     unsigned char c;
+ 
+-    if ((f = fopen(path, "rb")) == NULL) {
++    if ((f = mbedtls_fopen(path, "rb")) == NULL) {
+         return MBEDTLS_ERR_HMAC_DRBG_FILE_IO_ERROR;
+     }
+ 
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/extras/md.c b/thirdparty/mbedtls/tf-psa-crypto/extras/md.c
+index e73d58ed3..c147f3cdf 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/extras/md.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/extras/md.c
+@@ -999,7 +999,7 @@ int mbedtls_md_file(const mbedtls_md_info_t *md_info, const char *path, unsigned
+         return MBEDTLS_ERR_MD_BAD_INPUT_DATA;
+     }
+ 
+-    if ((f = fopen(path, "rb")) == NULL) {
++    if ((f = mbedtls_fopen(path, "rb")) == NULL) {
+         return MBEDTLS_ERR_MD_FILE_IO_ERROR;
+     }
+ 
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/extras/pkparse.c b/thirdparty/mbedtls/tf-psa-crypto/extras/pkparse.c
+index 1ccf7ff36..e2894f29a 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/extras/pkparse.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/extras/pkparse.c
+@@ -1261,7 +1261,7 @@ int mbedtls_pk_load_file(const char *path, unsigned char **buf, size_t *n)
+     FILE *f;
+     long size;
+ 
+-    if ((f = fopen(path, "rb")) == NULL) {
++    if ((f = mbedtls_fopen(path, "rb")) == NULL) {
+         return MBEDTLS_ERR_PK_FILE_IO_ERROR;
+     }
+ 
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/include/mbedtls/platform.h b/thirdparty/mbedtls/tf-psa-crypto/include/mbedtls/platform.h
+index b80deeb48..2a64255f0 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/include/mbedtls/platform.h
++++ b/thirdparty/mbedtls/tf-psa-crypto/include/mbedtls/platform.h
+@@ -307,6 +307,13 @@ int mbedtls_platform_set_setbuf(void (*setbuf_func)(
+  * \return                 \c 0 on success, negative on error.
+  */
+ #define mbedtls_setbuf    MBEDTLS_PLATFORM_SETBUF_MACRO
++#elif defined(_MSC_VER)
++/* MSVC deprecates setbuf() in favour of setvbuf(). The C standard defines
++ * setbuf(stream, buf) as setvbuf() with mode _IONBF for a null buf, else
++ * _IOFBF with size BUFSIZ; the MSVC runtime implements it that way. */
++#define mbedtls_setbuf(stream, buf)                                  \
++    setvbuf((stream), (buf), ((buf) == NULL) ? _IONBF : _IOFBF,      \
++            ((buf) == NULL) ? 0 : BUFSIZ)
+ #else
+ #define mbedtls_setbuf    setbuf
+ #endif /* MBEDTLS_PLATFORM_SETBUF_MACRO */
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/include/tf-psa-crypto/build_info.h b/thirdparty/mbedtls/tf-psa-crypto/include/tf-psa-crypto/build_info.h
+index 9a83150bf..83cf13342 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/include/tf-psa-crypto/build_info.h
++++ b/thirdparty/mbedtls/tf-psa-crypto/include/tf-psa-crypto/build_info.h
+@@ -96,10 +96,6 @@
+     (__GNUC__ * 10000 + __GNUC_MINOR__ * 100 + __GNUC_PATCHLEVEL__)
+ #endif
+ 
+-#if defined(_MSC_VER) && !defined(_CRT_SECURE_NO_DEPRECATE)
+-#define _CRT_SECURE_NO_DEPRECATE 1
+-#endif
+-
+ #if defined(TF_PSA_CRYPTO_CONFIG_FILES_READ)
+ #error \
+     "Something went wrong: TF_PSA_CRYPTO_CONFIG_FILES_READ defined before reading the config files!"
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/platform/platform.c b/thirdparty/mbedtls/tf-psa-crypto/platform/platform.c
+index 204458c46..a519a69a7 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/platform/platform.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/platform/platform.c
+@@ -255,7 +255,7 @@ int mbedtls_platform_std_nv_seed_read(unsigned char *buf, size_t buf_len)
+     FILE *file;
+     size_t n;
+ 
+-    if ((file = fopen(MBEDTLS_PLATFORM_STD_NV_SEED_FILE, "rb")) == NULL) {
++    if ((file = mbedtls_fopen(MBEDTLS_PLATFORM_STD_NV_SEED_FILE, "rb")) == NULL) {
+         return -1;
+     }
+ 
+@@ -277,7 +277,7 @@ int mbedtls_platform_std_nv_seed_write(unsigned char *buf, size_t buf_len)
+     FILE *file;
+     size_t n;
+ 
+-    if ((file = fopen(MBEDTLS_PLATFORM_STD_NV_SEED_FILE, "w")) == NULL) {
++    if ((file = mbedtls_fopen(MBEDTLS_PLATFORM_STD_NV_SEED_FILE, "w")) == NULL) {
+         return -1;
+     }
+ 
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/platform/platform_util.c b/thirdparty/mbedtls/tf-psa-crypto/platform/platform_util.c
+index 37c653673..bdf878cf8 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/platform/platform_util.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/platform/platform_util.c
+@@ -104,15 +104,10 @@ void mbedtls_platform_zeroize(void *buf, size_t len)
+ #if defined(__clang__)
+ #pragma clang diagnostic push
+ #pragma clang diagnostic ignored "-Wvla"
+-#elif defined(MBEDTLS_COMPILER_IS_GCC)
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wvla"
+ #endif
+         asm volatile ("" : : "m" (*(char (*)[len]) buf) :);
+ #if defined(__clang__)
+ #pragma clang diagnostic pop
+-#elif defined(MBEDTLS_COMPILER_IS_GCC)
+-#pragma GCC diagnostic pop
+ #endif
+ #endif
+ #endif
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/utilities/constant_time_impl.h b/thirdparty/mbedtls/tf-psa-crypto/utilities/constant_time_impl.h
+index bdcce19c6..d797fb96c 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/utilities/constant_time_impl.h
++++ b/thirdparty/mbedtls/tf-psa-crypto/utilities/constant_time_impl.h
+@@ -22,15 +22,8 @@
+  * when constant_time_internal.h is included.
+  *
+  * This appears to behave as if the declaration-without-definition was not present
+- * (except for warnings if gcc -Wredundant-decls or similar is used).
+- *
+- * Disable -Wredundant-decls so that gcc does not warn about this. This is re-enabled
+- * at the bottom of this file.
++ * (gcc -Wredundant-decls does not warn about a declaration followed by its definition).
+  */
+-#if defined(MBEDTLS_COMPILER_IS_GCC) && (__GNUC__ > 4)
+-    #pragma GCC diagnostic push
+-    #pragma GCC diagnostic ignored "-Wredundant-decls"
+-#endif
+ 
+ /* armcc5 --gnu defines __GNUC__ but doesn't support GNU's extended asm */
+ #if defined(MBEDTLS_HAVE_ASM) && defined(__GNUC__) && (!defined(__ARMCC_VERSION) || \
+@@ -178,23 +171,15 @@ static inline mbedtls_ct_condition_t mbedtls_ct_bool(mbedtls_ct_uint_t x)
+     return (mbedtls_ct_condition_t) x;
+ #else
+     const mbedtls_ct_uint_t xo = mbedtls_ct_compiler_opaque(x);
+-#if defined(_MSC_VER)
+-    /* MSVC has a warning about unary minus on unsigned, but this is
+-     * well-defined and precisely what we want to do here */
+-#pragma warning( push )
+-#pragma warning( disable : 4146 )
+-#endif
+     // y is negative (i.e., top bit set) iff x is non-zero
+-    mbedtls_ct_int_t y = (-xo) | -(xo >> 1);
++    // (0 - v in unsigned arithmetic is the two's complement negation of v)
++    mbedtls_ct_int_t y = ((mbedtls_ct_uint_t) 0 - xo) | ((mbedtls_ct_uint_t) 0 - (xo >> 1));
+ 
+     // extract only the sign bit of y so that y == 1 (if x is non-zero) or 0 (if x is zero)
+     y = (((mbedtls_ct_uint_t) y) >> (MBEDTLS_CT_SIZE - 1));
+ 
+     // -y has all bits set (if x is non-zero), or all bits clear (if x is zero)
+     return (mbedtls_ct_condition_t) (-y);
+-#if defined(_MSC_VER)
+-#pragma warning( pop )
+-#endif
+ #endif
+ }
+ 
+@@ -506,11 +491,6 @@ static inline mbedtls_ct_condition_t mbedtls_ct_bool_not(mbedtls_ct_condition_t
+     return (mbedtls_ct_condition_t) (~x);
+ }
+ 
+-#if defined(MBEDTLS_COMPILER_IS_GCC) && (__GNUC__ > 4)
+-/* Restore warnings for -Wredundant-decls on gcc */
+-    #pragma GCC diagnostic pop
+-#endif
+-
+ #if defined(MBEDTLS_SPECTRE_V1_COUNTERMEASURES)
+ static inline uintptr_t mbedtls_ct_nullify_if_speculating(uintptr_t value,
+                                                           mbedtls_ct_uint_t cond)

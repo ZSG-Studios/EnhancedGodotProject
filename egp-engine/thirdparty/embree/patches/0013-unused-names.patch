@@ -1,0 +1,1395 @@
+diff --git a/thirdparty/embree/common/algorithms/parallel_for.h b/thirdparty/embree/common/algorithms/parallel_for.h
+index ea6abfd8f958e20acce953480ef78f8cbf479e45..90f7157b4d34f4bf48acd69fd4ce0e0cb5b4a657 100644
+--- a/thirdparty/embree/common/algorithms/parallel_for.h
++++ b/thirdparty/embree/common/algorithms/parallel_for.h
+@@ -152,7 +152,7 @@ namespace embree
+   };
+ 
+   template<typename Index, typename Func>
+-    __forceinline void parallel_for_affinity( const Index N, const Func& func, [[maybe_unused]] affinity_partitioner& ap) 
++    __forceinline void parallel_for_affinity( const Index N, const Func& func, affinity_partitioner&) 
+   {
+     parallel_for(N,func);
+   }
+diff --git a/thirdparty/embree/common/algorithms/parallel_for_for_prefix_sum.h b/thirdparty/embree/common/algorithms/parallel_for_for_prefix_sum.h
+index f724c0cf695e30f68aaba1f570544c5e7554aaea..28c8521b03421306969c4c9d0b3b2cda79b9b7a6 100644
+--- a/thirdparty/embree/common/algorithms/parallel_for_for_prefix_sum.h
++++ b/thirdparty/embree/common/algorithms/parallel_for_for_prefix_sum.h
+@@ -25,7 +25,7 @@ namespace embree
+   };
+   
+   template<typename SizeFunc, typename Index, typename Value, typename Func, typename Reduction>
+-    __forceinline Value parallel_for_for_prefix_sum0_( ParallelForForPrefixSumState<Value>& state, [[maybe_unused]] Index minStepSize, 
++    __forceinline Value parallel_for_for_prefix_sum0_( ParallelForForPrefixSumState<Value>& state, Index, 
+                                                        const SizeFunc& getSize, const Value& identity, const Func& func, const Reduction& reduction)
+   {
+     /* calculate number of tasks to use */
+@@ -64,7 +64,7 @@ namespace embree
+   }
+ 
+   template<typename SizeFunc, typename Index, typename Value, typename Func, typename Reduction>
+-    __forceinline Value parallel_for_for_prefix_sum1_( ParallelForForPrefixSumState<Value>& state, [[maybe_unused]] Index minStepSize, 
++    __forceinline Value parallel_for_for_prefix_sum1_( ParallelForForPrefixSumState<Value>& state, Index, 
+                                                        const SizeFunc& getSize, 
+                                                        const Value& identity, const Func& func, const Reduction& reduction)
+   {
+diff --git a/thirdparty/embree/common/algorithms/parallel_partition.h b/thirdparty/embree/common/algorithms/parallel_partition.h
+index e069344d9b35766dd7bc10c7c2f80249e504b484..f61a8dd35f4e915bd18a0538b7a8c50a8ac400da 100644
+--- a/thirdparty/embree/common/algorithms/parallel_partition.h
++++ b/thirdparty/embree/common/algorithms/parallel_partition.h
+@@ -275,8 +275,8 @@ namespace embree
+     size_t rightReduction = 0;
+     return parallel_partitioning(
+       array,begin,end,0,leftReduction,rightReduction,is_left,
+-      [] ([[maybe_unused]] size_t& t,[[maybe_unused]] const T& ref) {  },
+-      [] ([[maybe_unused]] size_t& t0,[[maybe_unused]] size_t& t1) { },
++      [] (size_t&,const T&) {  },
++      [] (size_t&,size_t&) { },
+       BLOCK_SIZE);
+   }
+ 
+diff --git a/thirdparty/embree/common/algorithms/parallel_prefix_sum.h b/thirdparty/embree/common/algorithms/parallel_prefix_sum.h
+index 848079e830f93d7d64ddf802a71f830299f57c74..7a5fd88fc731a74701df7b9dccf51e36f7835c16 100644
+--- a/thirdparty/embree/common/algorithms/parallel_prefix_sum.h
++++ b/thirdparty/embree/common/algorithms/parallel_prefix_sum.h
+@@ -61,7 +61,7 @@ namespace embree
+       ParallelPrefixSumState<Value> state;
+       
+       /* initial run just sets up start values for subtasks */
+-      parallel_prefix_sum( state, size_t(0), size_t(N), size_t(1024), identity, [&](const range<size_t>& r, [[maybe_unused]] const Value& sum) -> Value {
++      parallel_prefix_sum( state, size_t(0), size_t(N), size_t(1024), identity, [&](const range<size_t>& r, const Value&) -> Value {
+           
+           Value s = identity;
+           for (size_t i=r.begin(); i<r.end(); i++) s = add(s,src[i]);
+diff --git a/thirdparty/embree/common/algorithms/parallel_reduce.h b/thirdparty/embree/common/algorithms/parallel_reduce.h
+index e912f7d29480fcfb55a6f884a1fcb42b37318698..ceaf68ddbd6f7ce9745d955a715c0455163ab6d2 100644
+--- a/thirdparty/embree/common/algorithms/parallel_reduce.h
++++ b/thirdparty/embree/common/algorithms/parallel_reduce.h
+@@ -20,7 +20,7 @@ namespace embree
+   }
+ 
+   template<typename Index, typename Value, typename Func, typename Reduction>
+-    __noinline Value parallel_reduce_internal( Index taskCount, const Index first, const Index last, [[maybe_unused]] const Index minStepSize, const Value& identity, const Func& func, const Reduction& reduction )
++    __noinline Value parallel_reduce_internal( Index taskCount, const Index first, const Index last, const Index, const Value& identity, const Func& func, const Reduction& reduction )
+   {
+     const Index maxTasks = 512;
+     const Index threadCount = (Index) TaskScheduler::threadCount();
+diff --git a/thirdparty/embree/common/algorithms/parallel_sort.h b/thirdparty/embree/common/algorithms/parallel_sort.h
+index 2f2ac5ea35380683cb9c805e636f2bb518bee410..87de63a8c08d6bf175e70132c9913c96710cf4a0 100644
+--- a/thirdparty/embree/common/algorithms/parallel_sort.h
++++ b/thirdparty/embree/common/algorithms/parallel_sort.h
+@@ -301,7 +301,7 @@ namespace embree
+     
+     void tbbRadixIteration0(const Key shift, 
+                             const Ty* __restrict const src_, 
+-                            [[maybe_unused]] Ty* __restrict const dst, 
++                            Ty* __restrict const, 
+                             const size_t threadIndex, const size_t threadCount)
+     {
+       const size_t startID = (threadIndex+0)*N/threadCount;
+@@ -391,7 +391,7 @@ namespace embree
+       }
+     }
+     
+-    void tbbRadixIteration(const Key shift, [[maybe_unused]] const bool last,
++    void tbbRadixIteration(const Key shift, const bool,
+                            const Ty* __restrict src_, Ty* __restrict dst,
+                            const size_t numTasks)
+     {
+diff --git a/thirdparty/embree/common/sys/alloc.h b/thirdparty/embree/common/sys/alloc.h
+index db72b43e7c004b324fee7978228c1ef240df7822..988bb609eb39503bc47d236b73f4ba717940fe55 100644
+--- a/thirdparty/embree/common/sys/alloc.h
++++ b/thirdparty/embree/common/sys/alloc.h
+@@ -63,7 +63,7 @@ namespace embree
+         return (pointer) alignedMalloc(n*sizeof(value_type),alignment);
+       }
+ 
+-      __forceinline void deallocate( pointer p, [[maybe_unused]] size_type n ) {
++      __forceinline void deallocate( pointer p, size_type ) {
+         return alignedFree(p);
+       }
+ 
+diff --git a/thirdparty/embree/kernels/builders/heuristic_spatial_array.h b/thirdparty/embree/kernels/builders/heuristic_spatial_array.h
+index 61621da5f719e541a8d7e941ac6df517989ae0e9..131b2e7f8855fd82cbc2d78a9a8be5e6a3462d26 100644
+--- a/thirdparty/embree/kernels/builders/heuristic_spatial_array.h
++++ b/thirdparty/embree/kernels/builders/heuristic_spatial_array.h
+@@ -262,7 +262,7 @@ namespace embree
+ 
+ 
+         /*! subdivides primitives based on a spatial split */
+-        __noinline void create_spatial_splits(PrimInfoExtRange& set, const SpatialSplit& split, [[maybe_unused]] const SpatialBinMapping<SPATIAL_BINS> &mapping)
++        __noinline void create_spatial_splits(PrimInfoExtRange& set, const SpatialSplit& split, const SpatialBinMapping<SPATIAL_BINS>&)
+         {
+           assert(set.has_ext_range());
+           const size_t max_ext_range_size = set.ext_range_size();
+diff --git a/thirdparty/embree/kernels/builders/primrefgen_presplit.h b/thirdparty/embree/kernels/builders/primrefgen_presplit.h
+index 99a386bc1e7f2db714dab557cf9f6af9380f42ce..0e10e4ba4322dcd70b0bd8916db1c55e041feb90 100644
+--- a/thirdparty/embree/kernels/builders/primrefgen_presplit.h
++++ b/thirdparty/embree/kernels/builders/primrefgen_presplit.h
+@@ -234,7 +234,7 @@ namespace embree
+       
+       /* first try */
+       progressMonitor(0);
+-      PrimInfo pinfo = parallel_prefix_sum( pstate, size_t(0), geometry->size(), size_t(1024), PrimInfo(empty), [&](const range<size_t>& r, [[maybe_unused]] const PrimInfo& base) -> PrimInfo {
++      PrimInfo pinfo = parallel_prefix_sum( pstate, size_t(0), geometry->size(), size_t(1024), PrimInfo(empty), [&](const range<size_t>& r, const PrimInfo&) -> PrimInfo {
+ 	  return geometry->createPrimRefArray(prims,r,r.begin(),geomID);
+ 	}, [](const PrimInfo& a, const PrimInfo& b) -> PrimInfo { return PrimInfo::merge(a,b); });
+ 
+@@ -251,7 +251,7 @@ namespace embree
+ #endif
+     
+     template<typename SplitPrimitiveFunc, typename ProjectedPrimitiveAreaFunc, typename PrimVector>
+-    PrimInfo createPrimRefArray_presplit([[maybe_unused]] size_t numPrimRefs,
++    PrimInfo createPrimRefArray_presplit(size_t,
+                                          PrimVector& prims,
+                                          const PrimInfo& pinfo,
+                                          const SplitPrimitiveFunc& splitPrimitive,
+@@ -440,7 +440,7 @@ namespace embree
+       if (pinfo.size() != numPrimRefs)
+ 	{
+ 	  progressMonitor(0);
+-	  pinfo = parallel_for_for_prefix_sum1( pstate, iter, PrimInfo(empty), [&](Geometry* mesh, const range<size_t>& r, [[maybe_unused]] size_t k, size_t geomID, const PrimInfo& base) -> PrimInfo {
++	  pinfo = parallel_for_for_prefix_sum1( pstate, iter, PrimInfo(empty), [&](Geometry* mesh, const range<size_t>& r, size_t, size_t geomID, const PrimInfo& base) -> PrimInfo {
+ 	      return mesh->createPrimRefArray(prims,r,base.size(),(unsigned)geomID);
+ 	    }, [](const PrimInfo& a, const PrimInfo& b) -> PrimInfo { return PrimInfo::merge(a,b); });
+ 	}
+diff --git a/thirdparty/embree/kernels/builders/splitter.h b/thirdparty/embree/kernels/builders/splitter.h
+index 8ffff7d5007ff3e865f9f8476f9d10a16ba7109b..05b699ea67fb78fbb6731a3517b58066a967c4ac 100644
+--- a/thirdparty/embree/kernels/builders/splitter.h
++++ b/thirdparty/embree/kernels/builders/splitter.h
+@@ -210,14 +210,14 @@ namespace embree
+ 
+     struct DummySplitter
+     {
+-      __forceinline DummySplitter([[maybe_unused]] const Scene* scene, [[maybe_unused]] const PrimRef& prim)
++      __forceinline DummySplitter(const Scene*, const PrimRef&)
+       {
+       }
+ 
+-      __forceinline void operator() ([[maybe_unused]] const PrimRef& prim, [[maybe_unused]] const size_t dim, [[maybe_unused]] const float pos, [[maybe_unused]] PrimRef& left_o, [[maybe_unused]] PrimRef& right_o) const {
++      __forceinline void operator() (const PrimRef&, const size_t, const float, PrimRef&, PrimRef&) const {
+       }
+       
+-      __forceinline void operator() ([[maybe_unused]] const BBox3fa& prim, [[maybe_unused]] const size_t dim, [[maybe_unused]] const float pos, [[maybe_unused]] BBox3fa& left_o, [[maybe_unused]] BBox3fa& right_o) const {
++      __forceinline void operator() (const BBox3fa&, const size_t, const float, BBox3fa&, BBox3fa&) const {
+       }
+       
+     };
+diff --git a/thirdparty/embree/kernels/bvh/bvh_node_aabb.h b/thirdparty/embree/kernels/bvh/bvh_node_aabb.h
+index a3f460bd007187138bb4162e2346e6a18df88e6b..5dc9ab3815fec7a8f6cec11f157a1f5eca06208c 100644
+--- a/thirdparty/embree/kernels/bvh/bvh_node_aabb.h
++++ b/thirdparty/embree/kernels/bvh/bvh_node_aabb.h
+@@ -15,7 +15,7 @@ namespace embree
+     
+     struct Create
+     {
+-      __forceinline NodeRef operator() (const FastAllocator::CachedAllocator& alloc, [[maybe_unused]] size_t numChildren = 0) const
++      __forceinline NodeRef operator() (const FastAllocator::CachedAllocator& alloc, size_t = 0) const
+       {
+         AABBNode_t* node = (AABBNode_t*) alloc.malloc0(sizeof(AABBNode_t),NodeRef::byteNodeAlignment); node->clear();
+         return NodeRef::encodeNode(node);
+@@ -44,7 +44,7 @@ namespace embree
+     struct Set2
+     {
+       template<typename BuildRecord>
+-      __forceinline NodeRef operator() ([[maybe_unused]] const BuildRecord& precord, [[maybe_unused]] const BuildRecord* crecords, NodeRef ref, NodeRef* children, const size_t num) const
++      __forceinline NodeRef operator() (const BuildRecord&, const BuildRecord*, NodeRef ref, NodeRef* children, const size_t num) const
+       {
+ #if defined(DEBUG)
+         // check that empty children are only at the end of the child list
+@@ -66,7 +66,7 @@ namespace embree
+       : allocator(allocator_), prims(prims_) {}
+       
+       template<typename BuildRecord>
+-      __forceinline NodeRef operator() (const BuildRecord& precord, [[maybe_unused]] const BuildRecord* crecords, NodeRef ref, NodeRef* children, const size_t num) const
++      __forceinline NodeRef operator() (const BuildRecord& precord, const BuildRecord*, NodeRef ref, NodeRef* children, const size_t num) const
+       {
+ #if defined(DEBUG)
+         // check that empty children are only at the end of the child list
+diff --git a/thirdparty/embree/kernels/bvh/bvh_node_aabb_mb.h b/thirdparty/embree/kernels/bvh/bvh_node_aabb_mb.h
+index fc6862bd714d252c45111a9e821c80779439e818..c7ac9f2b20fd36f2269ef53c08657294f35e4a64 100644
+--- a/thirdparty/embree/kernels/bvh/bvh_node_aabb_mb.h
++++ b/thirdparty/embree/kernels/bvh/bvh_node_aabb_mb.h
+@@ -19,7 +19,7 @@ namespace embree
+     struct Create
+     {
+       template<typename BuildRecord>
+-      __forceinline NodeRef operator() ([[maybe_unused]] BuildRecord* children, [[maybe_unused]] const size_t num, const FastAllocator::CachedAllocator& alloc) const
++      __forceinline NodeRef operator() (BuildRecord*, const size_t, const FastAllocator::CachedAllocator& alloc) const
+       {
+         AABBNodeMB_t* node = (AABBNodeMB_t*) alloc.malloc0(sizeof(AABBNodeMB_t),NodeRef::byteNodeAlignment); node->clear();
+         return NodeRef::encodeNode(node);
+@@ -56,7 +56,7 @@ namespace embree
+       __forceinline SetTimeRange(BBox1f tbounds_) : tbounds(tbounds_) {}
+       
+       template<typename BuildRecord>
+-      __forceinline NodeRecordMB operator() ([[maybe_unused]] const BuildRecord& precord, [[maybe_unused]] const BuildRecord* crecords, NodeRef ref, NodeRecordMB* children, const size_t num) const
++      __forceinline NodeRecordMB operator() (const BuildRecord&, const BuildRecord*, NodeRef ref, NodeRecordMB* children, const size_t num) const
+       {
+         AABBNodeMB_t* node = ref.getAABBNodeMB();
+         
+diff --git a/thirdparty/embree/kernels/bvh/bvh_node_qaabb.h b/thirdparty/embree/kernels/bvh/bvh_node_qaabb.h
+index 5387a828ca614a41c1da6148fbf08c234aec463a..53433933858bec2aab5d57aacef9a0d8621b25c9 100644
+--- a/thirdparty/embree/kernels/bvh/bvh_node_qaabb.h
++++ b/thirdparty/embree/kernels/bvh/bvh_node_qaabb.h
+@@ -188,7 +188,7 @@ namespace embree
+     struct Set2
+     {
+       template<typename BuildRecord>
+-      __forceinline NodeRef operator() ([[maybe_unused]] const BuildRecord& precord, [[maybe_unused]] const BuildRecord* crecords, NodeRef ref, NodeRef* children, const size_t num) const
++      __forceinline NodeRef operator() (const BuildRecord&, const BuildRecord*, NodeRef ref, NodeRef* children, const size_t num) const
+       {
+ #if defined(DEBUG)
+         // check that empty children are only at the end of the child list
+diff --git a/thirdparty/embree/kernels/bvh/bvh_statistics.h b/thirdparty/embree/kernels/bvh/bvh_statistics.h
+index 3030143879175640b6d3819423c04a627a1387cd..01813be32a5dedaf3a2e4f4a160e296b51dc3dfd 100644
+--- a/thirdparty/embree/kernels/bvh/bvh_statistics.h
++++ b/thirdparty/embree/kernels/bvh/bvh_statistics.h
+@@ -100,7 +100,7 @@ namespace embree
+           return leafSAH/bvh->getLinearBounds().expectedHalfArea();
+         }
+ 
+-        size_t bytes([[maybe_unused]] BVH* bvh) const {
++        size_t bytes(BVH*) const {
+           return numBytes;
+         }
+ 
+@@ -108,8 +108,8 @@ namespace embree
+           return numLeaves;
+         }
+ 
+-        double fillRateNom ([[maybe_unused]] BVH* bvh) const { return double(numPrimsActive);  }
+-        double fillRateDen ([[maybe_unused]] BVH* bvh) const { return double(numPrimsTotal);  }
++        double fillRateNom (BVH*) const { return double(numPrimsActive);  }
++        double fillRateDen (BVH*) const { return double(numPrimsTotal);  }
+         double fillRate    (BVH* bvh) const { return fillRateNom(bvh)/fillRateDen(bvh); }
+ 
+         __forceinline friend LeafStat operator+ ( const LeafStat& a, const LeafStat& b)
+diff --git a/thirdparty/embree/kernels/bvh/bvh_traverser1.h b/thirdparty/embree/kernels/bvh/bvh_traverser1.h
+index 2d2724bd678f67dcd8405b72678df4207a09ae0d..10953ad6d42979b7b271b78f77535dcd48d7c6a5 100644
+--- a/thirdparty/embree/kernels/bvh/bvh_traverser1.h
++++ b/thirdparty/embree/kernels/bvh/bvh_traverser1.h
+@@ -142,7 +142,7 @@ namespace embree
+       /* Traverses a node with at least one hit child. Optimized for finding any hit (occlusion). */
+       static __forceinline void traverseAnyHit(NodeRef& cur,
+                                                size_t mask,
+-                                               [[maybe_unused]] const vfloat4& tNear,
++                                               const vfloat4&,
+                                                NodeRef*& stackPtr,
+                                                [[maybe_unused]] NodeRef* stackEnd)
+       {
+diff --git a/thirdparty/embree/kernels/bvh/node_intersector1.h b/thirdparty/embree/kernels/bvh/node_intersector1.h
+index cfe4df402b826a927dd6be0be7c8e4f726863b85..218bed7463d9ababfb94a4ea0ecabeac8d0aa4e5 100644
+--- a/thirdparty/embree/kernels/bvh/node_intersector1.h
++++ b/thirdparty/embree/kernels/bvh/node_intersector1.h
+@@ -1095,7 +1095,7 @@ namespace embree
+     template<int N>
+     struct BVHNNodePointQuerySphere1<N, BVH_AN1>
+     {
+-      static __forceinline bool pointQuery(const typename BVHN<N>::NodeRef& node, const TravPointQuery<N>& query, [[maybe_unused]] float time, vfloat<N>& dist, size_t& mask)
++      static __forceinline bool pointQuery(const typename BVHN<N>::NodeRef& node, const TravPointQuery<N>& query, float, vfloat<N>& dist, size_t& mask)
+       {
+         if (unlikely(node.isLeaf())) return false;
+         mask = pointQueryNodeSphere(node.getAABBNode(), query, dist);
+@@ -1164,7 +1164,7 @@ namespace embree
+     template<int N>
+     struct BVHNNodePointQuerySphere1<N, BVH_QN1>
+     {
+-      static __forceinline bool pointQuery(const typename BVHN<N>::NodeRef& node, const TravPointQuery<N>& query, [[maybe_unused]] float time, vfloat<N>& dist, size_t& mask)
++      static __forceinline bool pointQuery(const typename BVHN<N>::NodeRef& node, const TravPointQuery<N>& query, float, vfloat<N>& dist, size_t& mask)
+       {
+         if (unlikely(node.isLeaf())) return false;
+         mask = pointQueryNodeSphere((const typename BVHN<N>::QuantizedNode*)node.quantizedNode(), query, dist);
+@@ -1193,7 +1193,7 @@ namespace embree
+     template<int N>
+     struct BVHNNodePointQueryAABB1<N, BVH_AN1>
+     {
+-      static __forceinline bool pointQuery(const typename BVHN<N>::NodeRef& node, const TravPointQuery<N>& query, [[maybe_unused]] float time, vfloat<N>& dist, size_t& mask)
++      static __forceinline bool pointQuery(const typename BVHN<N>::NodeRef& node, const TravPointQuery<N>& query, float, vfloat<N>& dist, size_t& mask)
+       {
+         if (unlikely(node.isLeaf())) return false;
+         mask = pointQueryNodeAABB(node.getAABBNode(), query, dist);
+@@ -1262,7 +1262,7 @@ namespace embree
+     template<int N>
+     struct BVHNNodePointQueryAABB1<N, BVH_QN1>
+     {
+-      static __forceinline bool pointQuery(const typename BVHN<N>::NodeRef& node, const TravPointQuery<N>& query, [[maybe_unused]] float time, vfloat<N>& dist, size_t& mask)
++      static __forceinline bool pointQuery(const typename BVHN<N>::NodeRef& node, const TravPointQuery<N>& query, float, vfloat<N>& dist, size_t& mask)
+       {
+         if (unlikely(node.isLeaf())) return false;
+         mask = pointQueryNodeAABB((const typename BVHN<N>::QuantizedNode*)node.quantizedNode(), query, dist);
+@@ -1296,7 +1296,7 @@ namespace embree
+     template<int N>
+     struct BVHNNodeIntersector1<N, BVH_AN1, false>
+     {
+-      static __forceinline bool intersect(const typename BVHN<N>::NodeRef& node, const TravRay<N,false>& ray, [[maybe_unused]] float time, vfloat<N>& dist, size_t& mask)
++      static __forceinline bool intersect(const typename BVHN<N>::NodeRef& node, const TravRay<N,false>& ray, float, vfloat<N>& dist, size_t& mask)
+       {
+         if (unlikely(node.isLeaf())) return false;
+         mask = intersectNode(node.getAABBNode(), ray, dist);
+@@ -1307,7 +1307,7 @@ namespace embree
+     template<int N>
+     struct BVHNNodeIntersector1<N, BVH_AN1, true>
+     {
+-      static __forceinline bool intersect(const typename BVHN<N>::NodeRef& node, const TravRay<N,true>& ray, [[maybe_unused]] float time, vfloat<N>& dist, size_t& mask)
++      static __forceinline bool intersect(const typename BVHN<N>::NodeRef& node, const TravRay<N,true>& ray, float, vfloat<N>& dist, size_t& mask)
+       {
+         if (unlikely(node.isLeaf())) return false;
+         mask = intersectNodeRobust(node.getAABBNode(), ray, dist);
+@@ -1434,7 +1434,7 @@ namespace embree
+     template<int N>
+     struct BVHNNodeIntersector1<N, BVH_QN1, false>
+     {
+-      static __forceinline bool intersect(const typename BVHN<N>::NodeRef& node, const TravRay<N,false>& ray, [[maybe_unused]] float time, vfloat<N>& dist, size_t& mask)
++      static __forceinline bool intersect(const typename BVHN<N>::NodeRef& node, const TravRay<N,false>& ray, float, vfloat<N>& dist, size_t& mask)
+       {
+         if (unlikely(node.isLeaf())) return false;
+         mask = intersectNode((const typename BVHN<N>::QuantizedNode*)node.quantizedNode(), ray, dist);
+diff --git a/thirdparty/embree/kernels/bvh/node_intersector_packet.h b/thirdparty/embree/kernels/bvh/node_intersector_packet.h
+index 41878b219337687c94a236fbdc83e9d4d50a3d67..41626be03535748ae96c0192e94d1abcb165a0e6 100644
+--- a/thirdparty/embree/kernels/bvh/node_intersector_packet.h
++++ b/thirdparty/embree/kernels/bvh/node_intersector_packet.h
+@@ -659,7 +659,7 @@ namespace embree
+          is actually required only for motion blur node intersections (because different rays may
+          have different times), so for regular nodes vmask is simply overwritten. */
+       static __forceinline bool intersect(const typename BVHN<N>::NodeRef& node, size_t i,
+-                                          const TravRayKFast<K>& ray, [[maybe_unused]] const vfloat<K>& time, vfloat<K>& dist, vbool<K>& vmask)
++                                          const TravRayKFast<K>& ray, const vfloat<K>&, vfloat<K>& dist, vbool<K>& vmask)
+       {
+         vmask = intersectNodeK<N,K>(node.getAABBNode(), i, ray, dist);
+         return true;
+@@ -670,7 +670,7 @@ namespace embree
+     struct BVHNNodeIntersectorK<N, K, BVH_AN1, true>
+     {
+       static __forceinline bool intersect(const typename BVHN<N>::NodeRef& node, size_t i,
+-                                          const TravRayKRobust<K>& ray, [[maybe_unused]] const vfloat<K>& time, vfloat<K>& dist, vbool<K>& vmask)
++                                          const TravRayKRobust<K>& ray, const vfloat<K>&, vfloat<K>& dist, vbool<K>& vmask)
+       {
+         vmask = intersectNodeKRobust<N,K>(node.getAABBNode(), i, ray, dist);
+         return true;
+diff --git a/thirdparty/embree/kernels/common/accel.h b/thirdparty/embree/kernels/common/accel.h
+index 6861e561f49cf893faf5ff60310628cfeb07b6f6..d9f16195b8a399643a77c7b2666a92f9d903954a 100644
+--- a/thirdparty/embree/kernels/common/accel.h
++++ b/thirdparty/embree/kernels/common/accel.h
+@@ -24,7 +24,7 @@ namespace embree
+       : bounds(empty), type(type_) {}
+ 
+     /*! notifies the acceleration structure about the deletion of some geometry */
+-    virtual void deleteGeometry([[maybe_unused]] size_t geomID) {};
++    virtual void deleteGeometry(size_t) {};
+    
+     /*! clears the acceleration structure data */
+     virtual void clear() = 0;
+diff --git a/thirdparty/embree/kernels/common/builder.h b/thirdparty/embree/kernels/common/builder.h
+index 44bda2392073e5e6a767d133953575a52587ca36..cacbad8a55ca7ea078d1fc7dda749a7e6c4598b4 100644
+--- a/thirdparty/embree/kernels/common/builder.h
++++ b/thirdparty/embree/kernels/common/builder.h
+@@ -20,7 +20,7 @@ namespace embree
+     virtual void build() = 0;
+ 
+     /*! notifies the builder about the deletion of some geometry */
+-    virtual void deleteGeometry([[maybe_unused]] size_t geomID) {};
++    virtual void deleteGeometry(size_t) {};
+ 
+     /*! clears internal builder state */
+     virtual void clear() = 0;
+diff --git a/thirdparty/embree/kernels/common/device.h b/thirdparty/embree/kernels/common/device.h
+index 9a2ad11a99e612263c6ed07e57cb81c1caf31c5e..7c6cdb9b47ee6c87ecc9ef07374c322d695dc6cb 100644
+--- a/thirdparty/embree/kernels/common/device.h
++++ b/thirdparty/embree/kernels/common/device.h
+@@ -41,7 +41,7 @@ namespace embree
+         return (pointer) device->malloc(n*sizeof(T),alignment,EmbreeMemoryType::MALLOC);
+       }
+       
+-      __forceinline void deallocate( pointer p, [[maybe_unused]] size_type n ) {
++      __forceinline void deallocate( pointer p, size_type ) {
+         if (device) device->free(p);
+       }
+       
+@@ -132,7 +132,7 @@ namespace embree
+     /*! returns true if device and host have shared memory system (e.g., integrated GPU) */
+     virtual bool has_unified_memory() const { return true; }
+ 
+-    virtual EmbreeMemoryType get_memory_type([[maybe_unused]] void* ptr) const { return EmbreeMemoryType::MALLOC; }
++    virtual EmbreeMemoryType get_memory_type(void*) const { return EmbreeMemoryType::MALLOC; }
+ 
+   private:
+ 
+diff --git a/thirdparty/embree/kernels/common/geometry.h b/thirdparty/embree/kernels/common/geometry.h
+index 3f5a6fa2bd2306ff098f76b5de01cae42db3f670..42809dd09a59a2d8f6d129ffe9be649c786d969e 100644
+--- a/thirdparty/embree/kernels/common/geometry.h
++++ b/thirdparty/embree/kernels/common/geometry.h
+@@ -308,12 +308,12 @@ namespace embree
+     BBox1f getTimeRange () const;
+ 
+     /*! sets number of vertex attributes */
+-    virtual void setVertexAttributeCount ([[maybe_unused]] unsigned int N) {
++    virtual void setVertexAttributeCount (unsigned int) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+     /*! sets number of topologies */
+-    virtual void setTopologyCount ([[maybe_unused]] unsigned int N) {
++    virtual void setTopologyCount (unsigned int) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+@@ -358,7 +358,7 @@ namespace embree
+     virtual void commit();
+ 
+     /*! Update geometry buffer. */
+-    virtual void updateBuffer([[maybe_unused]] RTCBufferType type, [[maybe_unused]] unsigned int slot) {
++    virtual void updateBuffer(RTCBufferType, unsigned int) {
+       update(); // update everything for geometries not supporting this call
+     }
+     
+@@ -374,17 +374,17 @@ namespace embree
+     /*! called after every build */
+     virtual void postCommit();
+ 
+-    virtual void addElementsToCount ([[maybe_unused]] GeometryCounts & counts) const {
++    virtual void addElementsToCount (GeometryCounts &) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     };
+ 
+     /*! sets constant tessellation rate for the geometry */
+-    virtual void setTessellationRate([[maybe_unused]] float N) {
++    virtual void setTessellationRate(float) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+     /*! Sets the maximal curve radius scale allowed by min-width feature. */
+-    virtual void setMaxRadiusScale([[maybe_unused]] float s) {
++    virtual void setMaxRadiusScale(float) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+@@ -397,7 +397,7 @@ namespace embree
+     }
+ 
+     /*! interpolates user data to the specified u/v location */
+-    virtual void interpolate([[maybe_unused]] const RTCInterpolateArguments* const args) {
++    virtual void interpolate(const RTCInterpolateArguments* const) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+@@ -409,36 +409,36 @@ namespace embree
+ 
+     /*! for subdivision surfaces only */
+   public:
+-    virtual void setSubdivisionMode ([[maybe_unused]] unsigned topologyID, [[maybe_unused]] RTCSubdivisionMode mode) {
++    virtual void setSubdivisionMode (unsigned, RTCSubdivisionMode) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+-    virtual void setVertexAttributeTopology([[maybe_unused]] unsigned int vertexBufferSlot, [[maybe_unused]] unsigned int indexBufferSlot) {
++    virtual void setVertexAttributeTopology(unsigned int, unsigned int) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+     /*! Set displacement function. */
+-    virtual void setDisplacementFunction ([[maybe_unused]] RTCDisplacementFunctionN filter) {
++    virtual void setDisplacementFunction (RTCDisplacementFunctionN) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+-    virtual unsigned int getFirstHalfEdge([[maybe_unused]] unsigned int faceID) {
++    virtual unsigned int getFirstHalfEdge(unsigned int) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+-    virtual unsigned int getFace([[maybe_unused]] unsigned int edgeID) {
++    virtual unsigned int getFace(unsigned int) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+     
+-    virtual unsigned int getNextHalfEdge([[maybe_unused]] unsigned int edgeID) {
++    virtual unsigned int getNextHalfEdge(unsigned int) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+-    virtual unsigned int getPreviousHalfEdge([[maybe_unused]] unsigned int edgeID) {
++    virtual unsigned int getPreviousHalfEdge(unsigned int) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+-    virtual unsigned int getOppositeHalfEdge([[maybe_unused]] unsigned int topologyID, [[maybe_unused]] unsigned int edgeID) {
++    virtual unsigned int getOppositeHalfEdge(unsigned int, unsigned int) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+@@ -462,12 +462,12 @@ namespace embree
+     }
+     
+     /*! Sets specified buffer. */
+-    virtual void setBuffer([[maybe_unused]] RTCBufferType type, [[maybe_unused]] unsigned int slot, [[maybe_unused]] RTCFormat format, [[maybe_unused]] const Ref<Buffer>& buffer, [[maybe_unused]] size_t offset, [[maybe_unused]] size_t stride, [[maybe_unused]] unsigned int num) {
++    virtual void setBuffer(RTCBufferType, unsigned int, RTCFormat, const Ref<Buffer>&, size_t, size_t, unsigned int) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+     /*! Gets specified buffer. */
+-    virtual void* getBufferData([[maybe_unused]] RTCBufferType type, [[maybe_unused]] unsigned int slot, [[maybe_unused]] BufferDataPointerType pointerType) {
++    virtual void* getBufferData(RTCBufferType, unsigned int, BufferDataPointerType) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry");
+     }
+ 
+@@ -486,32 +486,32 @@ namespace embree
+   public:
+ 
+     /*! Sets the instanced scene */
+-    virtual void setInstancedScene([[maybe_unused]] const Ref<Scene>& scene) {
++    virtual void setInstancedScene(const Ref<Scene>&) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry");
+     }
+ 
+     /*! Sets the instanced scenes */
+-    virtual void setInstancedScenes([[maybe_unused]] const RTCScene* scenes, [[maybe_unused]] size_t numScenes) {
++    virtual void setInstancedScenes(const RTCScene*, size_t) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry");
+     }
+ 
+     /*! Sets transformation of the instance */
+-    virtual void setTransform([[maybe_unused]] const AffineSpace3fa& transform, [[maybe_unused]] unsigned int timeStep) {
++    virtual void setTransform(const AffineSpace3fa&, unsigned int) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+     /*! Sets transformation of the instance */
+-    virtual void setQuaternionDecomposition([[maybe_unused]] const AffineSpace3ff& qd, [[maybe_unused]] unsigned int timeStep) {
++    virtual void setQuaternionDecomposition(const AffineSpace3ff&, unsigned int) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+     /*! Returns the transformation of the instance */
+-    virtual AffineSpace3fa getTransform([[maybe_unused]] float time) {
++    virtual AffineSpace3fa getTransform(float) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry");
+     }
+ 
+     /*! Returns the transformation of the instance */
+-    virtual AffineSpace3fa getTransform([[maybe_unused]] size_t instance, [[maybe_unused]] float time) {
++    virtual AffineSpace3fa getTransform(size_t, float) {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry");
+     }
+ 
+@@ -519,17 +519,17 @@ namespace embree
+   public:
+ 
+     /*! Set bounds function. */
+-    virtual void setBoundsFunction ([[maybe_unused]] RTCBoundsFunction bounds, void* userPtr_) { 
++    virtual void setBoundsFunction (RTCBoundsFunction, void* userPtr_) { 
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+ 
+     /*! Set intersect function for ray packets of size N. */
+-    virtual void setIntersectFunctionN ([[maybe_unused]] RTCIntersectFunctionN intersect) { 
++    virtual void setIntersectFunctionN (RTCIntersectFunctionN) { 
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+     
+     /*! Set occlusion function for ray packets of size N. */
+-    virtual void setOccludedFunctionN ([[maybe_unused]] RTCOccludedFunctionN occluded) { 
++    virtual void setOccludedFunctionN (RTCOccludedFunctionN) { 
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"operation not supported for this geometry"); 
+     }
+     
+@@ -548,13 +548,13 @@ namespace embree
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"getGeometryDataDeviceByteSize not implemented for this geometry");
+     }
+ 
+-    virtual void convertToDeviceRepresentation([[maybe_unused]] size_t offset, [[maybe_unused]] char* data_host, [[maybe_unused]] char* data_device) const {
++    virtual void convertToDeviceRepresentation(size_t, char*, char*) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"convertToDeviceRepresentation not implemented for this geometry");
+     }
+ 
+   public:
+ 
+-    virtual PrimInfo createPrimRefArray([[maybe_unused]] PrimRef* prims, [[maybe_unused]] const range<size_t>& r, [[maybe_unused]] size_t k, [[maybe_unused]] unsigned int geomID) const {
++    virtual PrimInfo createPrimRefArray(PrimRef*, const range<size_t>&, size_t, unsigned int) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"createPrimRefArray not implemented for this geometry"); 
+     }
+ 
+@@ -566,16 +566,16 @@ namespace embree
+       return createPrimRefArray(prims.data(),r,k,geomID);
+     }
+ 
+-    virtual PrimInfo createPrimRefArray(mvector<PrimRef>& prims, [[maybe_unused]] mvector<SubGridBuildData>& sgrids, const range<size_t>& r, size_t k, unsigned int geomID) const {
++    virtual PrimInfo createPrimRefArray(mvector<PrimRef>& prims, mvector<SubGridBuildData>&, const range<size_t>& r, size_t k, unsigned int geomID) const {
+       return createPrimRefArray(prims,r,k,geomID);
+     }
+ 
+-    virtual PrimInfo createPrimRefArrayMB([[maybe_unused]] mvector<PrimRef>& prims, [[maybe_unused]] size_t itime, [[maybe_unused]] const range<size_t>& r, [[maybe_unused]] size_t k, [[maybe_unused]] unsigned int geomID) const {
++    virtual PrimInfo createPrimRefArrayMB(mvector<PrimRef>&, size_t, const range<size_t>&, size_t, unsigned int) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"createPrimRefMBArray not implemented for this geometry"); 
+     }
+ 
+     /*! Calculates the PrimRef over the complete time interval */
+-    virtual PrimInfo createPrimRefArrayMB([[maybe_unused]] PrimRef* prims, [[maybe_unused]] const BBox1f& t0t1, [[maybe_unused]] const range<size_t>& r, [[maybe_unused]] size_t k, [[maybe_unused]] unsigned int geomID) const {
++    virtual PrimInfo createPrimRefArrayMB(PrimRef*, const BBox1f&, const range<size_t>&, size_t, unsigned int) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"createPrimRefMBArray not implemented for this geometry");
+     }
+ 
+@@ -587,55 +587,55 @@ namespace embree
+       return createPrimRefArrayMB(prims.data(),t0t1,r,k,geomID);
+     }
+     
+-    virtual PrimInfoMB createPrimRefMBArray([[maybe_unused]] mvector<PrimRefMB>& prims, [[maybe_unused]] const BBox1f& t0t1, [[maybe_unused]] const range<size_t>& r, [[maybe_unused]] size_t k, [[maybe_unused]] unsigned int geomID) const {
++    virtual PrimInfoMB createPrimRefMBArray(mvector<PrimRefMB>&, const BBox1f&, const range<size_t>&, size_t, unsigned int) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"createPrimRefMBArray not implemented for this geometry"); 
+     }
+ 
+-    virtual PrimInfoMB createPrimRefMBArray(mvector<PrimRefMB>& prims, [[maybe_unused]] mvector<SubGridBuildData>& sgrids, const BBox1f& t0t1, const range<size_t>& r, size_t k, unsigned int geomID) const {
++    virtual PrimInfoMB createPrimRefMBArray(mvector<PrimRefMB>& prims, mvector<SubGridBuildData>&, const BBox1f& t0t1, const range<size_t>& r, size_t k, unsigned int geomID) const {
+       return createPrimRefMBArray(prims,t0t1,r,k,geomID);
+     }
+ 
+-    virtual LinearSpace3fa computeAlignedSpace([[maybe_unused]] const size_t primID) const {
++    virtual LinearSpace3fa computeAlignedSpace(const size_t) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"computeAlignedSpace not implemented for this geometry"); 
+     }
+ 
+-    virtual LinearSpace3fa computeAlignedSpaceMB([[maybe_unused]] const size_t primID, const BBox1f time_range_) const {
++    virtual LinearSpace3fa computeAlignedSpaceMB(const size_t, const BBox1f time_range_) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"computeAlignedSpace not implemented for this geometry"); 
+     }
+     
+-    virtual Vec3fa computeDirection([[maybe_unused]] unsigned int primID) const {
++    virtual Vec3fa computeDirection(unsigned int) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"computeDirection not implemented for this geometry"); 
+     }
+ 
+-    virtual Vec3fa computeDirection([[maybe_unused]] unsigned int primID, [[maybe_unused]] size_t time) const {
++    virtual Vec3fa computeDirection(unsigned int, size_t) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"computeDirection not implemented for this geometry"); 
+     }
+ 
+-    virtual BBox3fa vbounds([[maybe_unused]] size_t primID) const {
++    virtual BBox3fa vbounds(size_t) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"vbounds not implemented for this geometry"); 
+     }
+     
+-    virtual BBox3fa vbounds([[maybe_unused]] const LinearSpace3fa& space, [[maybe_unused]] size_t primID) const {
++    virtual BBox3fa vbounds(const LinearSpace3fa&, size_t) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"vbounds not implemented for this geometry"); 
+     }
+ 
+-    virtual BBox3fa vbounds([[maybe_unused]] const Vec3fa& ofs, [[maybe_unused]] const float scale, [[maybe_unused]] const float r_scale0, [[maybe_unused]] const LinearSpace3fa& space, [[maybe_unused]] size_t i, [[maybe_unused]] size_t itime = 0) const {
++    virtual BBox3fa vbounds(const Vec3fa&, const float, const float, const LinearSpace3fa&, size_t, size_t = 0) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"vbounds not implemented for this geometry"); 
+     }
+ 
+-    virtual LBBox3fa vlinearBounds([[maybe_unused]] size_t primID, const BBox1f& time_range_) const {
++    virtual LBBox3fa vlinearBounds(size_t, const BBox1f& time_range_) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"vlinearBounds not implemented for this geometry"); 
+     }
+ 
+-    virtual LBBox3fa vlinearBounds(size_t primID, const BBox1f& time_range_, [[maybe_unused]] const SubGridBuildData * const sgrids) const {
++    virtual LBBox3fa vlinearBounds(size_t primID, const BBox1f& time_range_, const SubGridBuildData * const) const {
+       return vlinearBounds(primID,time_range_);
+     }
+     
+-    virtual LBBox3fa vlinearBounds([[maybe_unused]] const LinearSpace3fa& space, [[maybe_unused]] size_t primID, const BBox1f& time_range_) const {
++    virtual LBBox3fa vlinearBounds(const LinearSpace3fa&, size_t, const BBox1f& time_range_) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"vlinearBounds not implemented for this geometry"); 
+     }
+ 
+-    virtual LBBox3fa vlinearBounds([[maybe_unused]] const Vec3fa& ofs, [[maybe_unused]] const float scale, [[maybe_unused]] const float r_scale0, [[maybe_unused]] const LinearSpace3fa& space, [[maybe_unused]] size_t primID, const BBox1f& time_range_) const {
++    virtual LBBox3fa vlinearBounds(const Vec3fa&, const float, const float, const LinearSpace3fa&, size_t, const BBox1f& time_range_) const {
+       throw_RTCError(RTC_ERROR_INVALID_OPERATION,"vlinearBounds not implemented for this geometry"); 
+     }
+     
+diff --git a/thirdparty/embree/kernels/common/rtcore.cpp b/thirdparty/embree/kernels/common/rtcore.cpp
+index b4abfc75d0f215be50fefb0babb0fc4e6404a227..0319ef65da2a1e648dc4123b9450000d1441910d 100644
+--- a/thirdparty/embree/kernels/common/rtcore.cpp
++++ b/thirdparty/embree/kernels/common/rtcore.cpp
+@@ -787,11 +787,10 @@ RTC_NAMESPACE_BEGIN;
+ 
+   RTC_API void rtcForwardIntersect4Ex(const int* valid, const RTCIntersectFunctionNArguments* args, RTCScene hscene, RTCRay4* iray, unsigned int instID, unsigned int instPrimID)
+   {
+-    [[maybe_unused]] Scene* scene = (Scene*) hscene;
+     RTC_CATCH_BEGIN;
+     RTC_TRACE(rtcForwardIntersect4);
+     rtcForwardIntersectN<RTCRay4,RTCRayHit4,4>(valid,args,hscene,iray,instID,instPrimID);
+-    RTC_CATCH_END2(scene);
++    RTC_CATCH_END2(((Scene*) hscene));
+   }
+   
+   RTC_API void rtcIntersect8 (const int* valid, RTCScene hscene, RTCRayHit8* rayhit, RTCIntersectArguments* args) 
+@@ -848,11 +847,10 @@ RTC_NAMESPACE_BEGIN;
+ 
+   RTC_API void rtcForwardIntersect8Ex(const int* valid, const RTCIntersectFunctionNArguments* args, RTCScene hscene, RTCRay8* iray, unsigned int instID, unsigned int instPrimID)
+   {
+-    [[maybe_unused]] Scene* scene = (Scene*) hscene;
+     RTC_CATCH_BEGIN;
+     RTC_TRACE(rtcForwardIntersect8Ex);
+     rtcForwardIntersectN<RTCRay8,RTCRayHit8,8>(valid,args,hscene,iray,instID,instPrimID);
+-    RTC_CATCH_END2(scene);
++    RTC_CATCH_END2(((Scene*) hscene));
+   }
+ 
+   RTC_API void rtcIntersect16 (const int* valid, RTCScene hscene, RTCRayHit16* rayhit, RTCIntersectArguments* args) 
+@@ -908,11 +906,10 @@ RTC_NAMESPACE_BEGIN;
+ 
+   RTC_API void rtcForwardIntersect16Ex(const int* valid, const RTCIntersectFunctionNArguments* args, RTCScene hscene, RTCRay16* iray, unsigned int instID, unsigned int instPrimID)
+   {
+-    [[maybe_unused]] Scene* scene = (Scene*) hscene;
+     RTC_CATCH_BEGIN;
+     RTC_TRACE(rtcForwardIntersect16Ex);
+     rtcForwardIntersectN<RTCRay16,RTCRayHit16,16>(valid,args,hscene,iray,instID,instPrimID);
+-    RTC_CATCH_END2(scene);
++    RTC_CATCH_END2(((Scene*) hscene));
+   }
+ 
+   RTC_API void rtcOccluded1 (RTCScene hscene, RTCRay* ray, RTCOccludedArguments* args) 
+@@ -1083,11 +1080,10 @@ RTC_NAMESPACE_BEGIN;
+ 
+   RTC_API void rtcForwardOccluded4Ex(const int* valid, const RTCOccludedFunctionNArguments* args, RTCScene hscene, RTCRay4* iray, unsigned int instID, unsigned int instPrimID)
+   {
+-    [[maybe_unused]] Scene* scene = (Scene*) hscene;
+     RTC_CATCH_BEGIN;
+     RTC_TRACE(rtcForwardOccluded4);
+     rtcForwardOccludedN<RTCRay4,4>(valid,args,hscene,iray,instID,instPrimID);
+-    RTC_CATCH_END2(scene);
++    RTC_CATCH_END2(((Scene*) hscene));
+   }
+  
+   RTC_API void rtcOccluded8 (const int* valid, RTCScene hscene, RTCRay8* ray, RTCOccludedArguments* args) 
+@@ -1143,11 +1139,10 @@ RTC_NAMESPACE_BEGIN;
+ 
+   RTC_API void rtcForwardOccluded8Ex(const int* valid, const RTCOccludedFunctionNArguments* args, RTCScene hscene, RTCRay8* iray, unsigned int instID, unsigned int instPrimID)
+   {
+-    [[maybe_unused]] Scene* scene = (Scene*) hscene;
+     RTC_CATCH_BEGIN;
+     RTC_TRACE(rtcForwardOccluded8Ex);
+     rtcForwardOccludedN<RTCRay8,8>(valid, args, hscene, iray, instID, instPrimID);
+-    RTC_CATCH_END2(scene);
++    RTC_CATCH_END2(((Scene*) hscene));
+   }
+    
+   RTC_API void rtcOccluded16 (const int* valid, RTCScene hscene, RTCRay16* ray, RTCOccludedArguments* args) 
+@@ -1203,11 +1198,10 @@ RTC_NAMESPACE_BEGIN;
+ 
+   RTC_API void rtcForwardOccluded16Ex(const int* valid, const RTCOccludedFunctionNArguments* args, RTCScene hscene, RTCRay16* iray, unsigned int instID, unsigned int instPrimID)
+   {
+-    [[maybe_unused]] Scene* scene = (Scene*) hscene;
+     RTC_CATCH_BEGIN;
+     RTC_TRACE(rtcForwardOccluded16Ex);
+     rtcForwardOccludedN<RTCRay16,16>(valid, args, hscene, iray, instID, instPrimID);
+-    RTC_CATCH_END2(scene);
++    RTC_CATCH_END2(((Scene*) hscene));
+   }
+ 
+   RTC_API bool rtcTraversablePointQuery(RTCTraversable htraversable, RTCPointQuery* query, RTCPointQueryContext* userContext, RTCPointQueryFunction queryFunc, void* userPtr)
+diff --git a/thirdparty/embree/kernels/common/rtcore_builder.cpp b/thirdparty/embree/kernels/common/rtcore_builder.cpp
+index 0873413bbf97049388691eb84e25d8c353efd5af..25791bedf7eedd1df700b634c9178462d94665e3 100644
+--- a/thirdparty/embree/kernels/common/rtcore_builder.cpp
++++ b/thirdparty/embree/kernels/common/rtcore_builder.cpp
+@@ -445,23 +445,21 @@ RTC_NAMESPACE_BEGIN
+     RTC_API void rtcRetainBVH(RTCBVH hbvh)
+     {
+       BVH* bvh = (BVH*) hbvh;
+-      [[maybe_unused]] Device* device = bvh ? bvh->device : nullptr;
+       RTC_CATCH_BEGIN;
+       RTC_TRACE(rtcRetainBVH);
+       RTC_VERIFY_HANDLE(hbvh);
+       bvh->refInc();
+-      RTC_CATCH_END(device);
++      RTC_CATCH_END((bvh ? bvh->device : nullptr));
+     }
+     
+     RTC_API void rtcReleaseBVH(RTCBVH hbvh)
+     {
+       BVH* bvh = (BVH*) hbvh;
+-      [[maybe_unused]] Device* device = bvh ? bvh->device : nullptr;
+       RTC_CATCH_BEGIN;
+       RTC_TRACE(rtcReleaseBVH);
+       RTC_VERIFY_HANDLE(hbvh);
+       bvh->refDec();
+-      RTC_CATCH_END(device);
++      RTC_CATCH_END((bvh ? bvh->device : nullptr));
+     }
+ 
+ RTC_NAMESPACE_END
+diff --git a/thirdparty/embree/kernels/common/scene_curves.h b/thirdparty/embree/kernels/common/scene_curves.h
+index d8f7f856db645a6c2cff2c7ec3749f7cb05e6e2a..c47ebfce36c251c6e82f0737c1d184384befbc8c 100644
+--- a/thirdparty/embree/kernels/common/scene_curves.h
++++ b/thirdparty/embree/kernels/common/scene_curves.h
+@@ -390,7 +390,7 @@ namespace embree
+     }
+ 
+     /* returns the projected area */
+-    __forceinline float projectedPrimitiveArea([[maybe_unused]] const size_t i) const {
++    __forceinline float projectedPrimitiveArea(const size_t) const {
+       return 1.0f;
+     }
+   
+diff --git a/thirdparty/embree/kernels/common/scene_grid_mesh.h b/thirdparty/embree/kernels/common/scene_grid_mesh.h
+index 12afa5d309f35b2474dc8bb4ffc524a3cfaa8830..cf958397013fba63e8f165412767158b3d58e16d 100644
+--- a/thirdparty/embree/kernels/common/scene_grid_mesh.h
++++ b/thirdparty/embree/kernels/common/scene_grid_mesh.h
+@@ -365,7 +365,7 @@ namespace embree
+       return LBBox3fa([&] (size_t itime) { return bounds(g,sx,sy,itime); }, dt, time_range, fnumTimeSegments);
+     }
+ 
+-    __forceinline float projectedPrimitiveArea([[maybe_unused]] const size_t i) const {
++    __forceinline float projectedPrimitiveArea(const size_t) const {
+       return pos_inf;
+     }
+ 
+diff --git a/thirdparty/embree/kernels/common/scene_instance.h b/thirdparty/embree/kernels/common/scene_instance.h
+index 12be0199bb5243d8277658acbcbca39964fb47f0..4a1fc80a65381b4914b9d02f64485bcdb64f401b 100644
+--- a/thirdparty/embree/kernels/common/scene_instance.h
++++ b/thirdparty/embree/kernels/common/scene_instance.h
+@@ -252,7 +252,7 @@ namespace embree
+         return pinfo;
+       }
+ 
+-      PrimInfo createPrimRefArrayMB(mvector<PrimRef>& prims, [[maybe_unused]] size_t itime, [[maybe_unused]] const range<size_t>& r, size_t k, unsigned int geomID) const
++      PrimInfo createPrimRefArrayMB(mvector<PrimRef>& prims, size_t, [[maybe_unused]] const range<size_t>& r, size_t k, unsigned int geomID) const
+       {
+         assert(r.begin() == 0);
+         assert(r.end()   == 1);
+diff --git a/thirdparty/embree/kernels/common/scene_points.h b/thirdparty/embree/kernels/common/scene_points.h
+index 0f86df4766bd59633ac68b99de18128b21efbe6e..7698d05dc62e49d407b342af2420dd9e294d0b3d 100644
+--- a/thirdparty/embree/kernels/common/scene_points.h
++++ b/thirdparty/embree/kernels/common/scene_points.h
+@@ -265,12 +265,12 @@ namespace embree
+     {
+       PointsISA(Device* device_, Geometry::GType gtype_) : Points(device_, gtype_) {}
+ 
+-      Vec3fa computeDirection([[maybe_unused]] unsigned int primID) const
++      Vec3fa computeDirection(unsigned int) const
+       {
+         return Vec3fa(1, 0, 0);
+       }
+ 
+-      Vec3fa computeDirection([[maybe_unused]] unsigned int primID, [[maybe_unused]] size_t time) const
++      Vec3fa computeDirection(unsigned int, size_t) const
+       {
+         return Vec3fa(1, 0, 0);
+       }
+diff --git a/thirdparty/embree/kernels/common/scene_user_geometry.h b/thirdparty/embree/kernels/common/scene_user_geometry.h
+index 60942bc76fe301a538f311645e2c4958e0afec5f..5af367262b9153026bca4dd954d6de142fed8e96 100644
+--- a/thirdparty/embree/kernels/common/scene_user_geometry.h
++++ b/thirdparty/embree/kernels/common/scene_user_geometry.h
+@@ -24,7 +24,7 @@ namespace embree
+     virtual size_t getGeometryDataDeviceByteSize() const override;
+     virtual void convertToDeviceRepresentation(size_t offset, char* data_host, char* data_device) const override;
+ 
+-    __forceinline float projectedPrimitiveArea([[maybe_unused]] const size_t i) const { return 0.0f; }
++    __forceinline float projectedPrimitiveArea(const size_t) const { return 0.0f; }
+   };
+ 
+   namespace isa
+diff --git a/thirdparty/embree/kernels/geometry/curve_intersector_precalculations.h b/thirdparty/embree/kernels/geometry/curve_intersector_precalculations.h
+index 99d268815671ff8743bd49177c9df87d57315e0b..56f081a82a475adc02cab91a6051751f72eb74d6 100644
+--- a/thirdparty/embree/kernels/geometry/curve_intersector_precalculations.h
++++ b/thirdparty/embree/kernels/geometry/curve_intersector_precalculations.h
+@@ -17,7 +17,7 @@ namespace embree
+            
+       __forceinline CurvePrecalculations1() {}
+ 
+-      __forceinline CurvePrecalculations1(const Ray& ray, [[maybe_unused]] const void* ptr)
++      __forceinline CurvePrecalculations1(const Ray& ray, const void*)
+       {
+         depth_scale = rsqrt(dot(ray.dir,ray.dir));
+         LinearSpace3fa space = frame(depth_scale*ray.dir);
+diff --git a/thirdparty/embree/kernels/geometry/grid_soa.h b/thirdparty/embree/kernels/geometry/grid_soa.h
+index c186fcb401f905bce3f1e645bdca0b39e115dfa4..c077f98c0fcd9f9296306e6b32b94982a6f3550a 100644
+--- a/thirdparty/embree/kernels/geometry/grid_soa.h
++++ b/thirdparty/embree/kernels/geometry/grid_soa.h
+@@ -132,7 +132,7 @@ namespace embree
+         __forceinline MapUV(const float* const grid_uv_, size_t line_offset_, const size_t lines_)
+           : grid_uv(grid_uv_), line_offset(line_offset_), lines(lines_) {}
+ 
+-        __forceinline void operator() (vfloat& u, vfloat& v, [[maybe_unused]] Vec3<vfloat>& Ng) const {
++        __forceinline void operator() (vfloat& u, vfloat& v, Vec3<vfloat>&) const {
+           const Vec3<vfloat> tri_v012_uv = Loader::gather(grid_uv,line_offset,lines);	
+           const Vec2<vfloat> uv0 = GridSOA::decodeUV(tri_v012_uv[0]);
+           const Vec2<vfloat> uv1 = GridSOA::decodeUV(tri_v012_uv[1]);
+@@ -149,7 +149,7 @@ namespace embree
+         typedef vint4 vint;
+         typedef vfloat4 vfloat;
+         
+-        static __forceinline const Vec3vf4 gather(const float* const grid, const size_t line_offset, [[maybe_unused]] const size_t lines)
++        static __forceinline const Vec3vf4 gather(const float* const grid, const size_t line_offset, const size_t)
+         {
+           vfloat4 r0 = vfloat4::loadu(grid + 0*line_offset);
+           vfloat4 r1 = vfloat4::loadu(grid + 1*line_offset); // this accesses 2 elements too much in case of 2x2 grid, but this is ok as we ensure enough padding after the grid
+diff --git a/thirdparty/embree/kernels/geometry/grid_soa_intersector1.h b/thirdparty/embree/kernels/geometry/grid_soa_intersector1.h
+index f8a764856e8229e6db14788add329ac1f3cd6b03..68563f71e93b15157a641e4cbea759ef282392a9 100644
+--- a/thirdparty/embree/kernels/geometry/grid_soa_intersector1.h
++++ b/thirdparty/embree/kernels/geometry/grid_soa_intersector1.h
+@@ -19,7 +19,7 @@ namespace embree
+       class Precalculations
+       { 
+       public:
+-        __forceinline Precalculations ([[maybe_unused]] const Ray& ray, [[maybe_unused]] const void* ptr)
++        __forceinline Precalculations (const Ray&, const void*)
+           : grid(nullptr) {}
+         
+       public:
+@@ -71,7 +71,7 @@ namespace embree
+       }
+       
+       /*! Intersect a ray with the primitive. */
+-      static __forceinline void intersect(Precalculations& pre, RayHit& ray, RayQueryContext* context, const Primitive* prim, [[maybe_unused]] size_t& lazy_node) 
++      static __forceinline void intersect(Precalculations& pre, RayHit& ray, RayQueryContext* context, const Primitive* prim, size_t&) 
+       {
+         const size_t line_offset   = pre.grid->width;
+         const size_t lines         = pre.grid->height;
+@@ -87,7 +87,7 @@ namespace embree
+       }
+       
+       /*! Test if the ray is occluded by the primitive */
+-      static __forceinline bool occluded(Precalculations& pre, Ray& ray, RayQueryContext* context, const Primitive* prim, [[maybe_unused]] size_t& lazy_node)
++      static __forceinline bool occluded(Precalculations& pre, Ray& ray, RayQueryContext* context, const Primitive* prim, size_t&)
+       {
+         const size_t line_offset   = pre.grid->width;
+         const size_t lines         = pre.grid->height;
+@@ -171,7 +171,7 @@ namespace embree
+       }
+       
+       /*! Intersect a ray with the primitive. */
+-      static __forceinline void intersect(Precalculations& pre, RayHit& ray, RayQueryContext* context, const Primitive* prim, [[maybe_unused]] size_t& lazy_node) 
++      static __forceinline void intersect(Precalculations& pre, RayHit& ray, RayQueryContext* context, const Primitive* prim, size_t&) 
+       { 
+         const size_t line_offset   = pre.grid->width;
+         const size_t lines         = pre.grid->height;
+@@ -187,7 +187,7 @@ namespace embree
+       }
+       
+       /*! Test if the ray is occluded by the primitive */
+-      static __forceinline bool occluded(Precalculations& pre, Ray& ray, RayQueryContext* context, const Primitive* prim, [[maybe_unused]] size_t& lazy_node)
++      static __forceinline bool occluded(Precalculations& pre, Ray& ray, RayQueryContext* context, const Primitive* prim, size_t&)
+       {
+         const size_t line_offset   = pre.grid->width;
+         const size_t lines         = pre.grid->height;
+diff --git a/thirdparty/embree/kernels/geometry/instance_array.h b/thirdparty/embree/kernels/geometry/instance_array.h
+index ec253ad0d918fa000db370291cfed0bcea3553db..83baa6a53c5d7a8f51d314444abc87ba7582834e 100644
+--- a/thirdparty/embree/kernels/geometry/instance_array.h
++++ b/thirdparty/embree/kernels/geometry/instance_array.h
+@@ -42,7 +42,7 @@ namespace embree
+       return primID_ != -1;
+     }
+ 
+-    void fill(const PrimRef* prims, size_t& i, [[maybe_unused]] size_t end, [[maybe_unused]] Scene* scene)
++    void fill(const PrimRef* prims, size_t& i, [[maybe_unused]] size_t end, Scene*)
+     {
+       assert(end-i == 1);
+       const PrimRef& prim = prims[i]; i++;
+diff --git a/thirdparty/embree/kernels/geometry/instance_array_intersector.h b/thirdparty/embree/kernels/geometry/instance_array_intersector.h
+index e219346280e01b30fb917e6ceb4465c192aab316..fa47a5f8352cde3fc5d76fe7d292e900e6b8d22a 100644
+--- a/thirdparty/embree/kernels/geometry/instance_array_intersector.h
++++ b/thirdparty/embree/kernels/geometry/instance_array_intersector.h
+@@ -17,7 +17,7 @@ namespace embree
+       typedef InstanceArrayPrimitive Primitive;
+ 
+       struct Precalculations {
+-        __forceinline Precalculations ([[maybe_unused]] const Ray& ray, [[maybe_unused]] const void *ptr) {}
++        __forceinline Precalculations (const Ray&, const void *) {}
+       };
+ 
+       static void intersect(const Precalculations& pre, RayHit& ray, RayQueryContext* context, const Primitive& prim);
+@@ -30,7 +30,7 @@ namespace embree
+       typedef InstanceArrayPrimitive Primitive;
+ 
+       struct Precalculations {
+-        __forceinline Precalculations ([[maybe_unused]] const Ray& ray, [[maybe_unused]] const void *ptr) {}
++        __forceinline Precalculations (const Ray&, const void *) {}
+       };
+       
+       static void intersect(const Precalculations& pre, RayHit& ray, RayQueryContext* context, const Primitive& prim);
+diff --git a/thirdparty/embree/kernels/geometry/instance_intersector.h b/thirdparty/embree/kernels/geometry/instance_intersector.h
+index d4d5d96a96d7ecbf535f1ca897c7b7e00a2e840d..62fbfa77fff4ecb332030cf7c54cc18c6084e706 100644
+--- a/thirdparty/embree/kernels/geometry/instance_intersector.h
++++ b/thirdparty/embree/kernels/geometry/instance_intersector.h
+@@ -16,7 +16,7 @@ namespace embree
+       typedef InstancePrimitive Primitive;
+ 
+       struct Precalculations {
+-        __forceinline Precalculations ([[maybe_unused]] const Ray& ray, [[maybe_unused]] const void *ptr) {}
++        __forceinline Precalculations (const Ray&, const void *) {}
+       };
+       
+       static void intersect(const Precalculations& pre, RayHit& ray, RayQueryContext* context, const Primitive& prim);
+@@ -29,7 +29,7 @@ namespace embree
+       typedef InstancePrimitive Primitive;
+ 
+       struct Precalculations {
+-        __forceinline Precalculations ([[maybe_unused]] const Ray& ray, [[maybe_unused]] const void *ptr) {}
++        __forceinline Precalculations (const Ray&, const void *) {}
+       };
+       
+       static void intersect(const Precalculations& pre, RayHit& ray, RayQueryContext* context, const Primitive& prim);
+diff --git a/thirdparty/embree/kernels/geometry/intersector_epilog.h b/thirdparty/embree/kernels/geometry/intersector_epilog.h
+index 48f707ae7ab15e7b8a00f2b042dda75f522be6d3..a13c24794c631e10ad2164bee6edb26d32b142fa 100644
+--- a/thirdparty/embree/kernels/geometry/intersector_epilog.h
++++ b/thirdparty/embree/kernels/geometry/intersector_epilog.h
+@@ -13,7 +13,7 @@ namespace embree
+   {
+     template<int M>
+     struct UVIdentity {
+-      __forceinline void operator() ([[maybe_unused]] vfloat<M>& u, [[maybe_unused]] vfloat<M>& v, [[maybe_unused]] Vec3vf<M>& Ng) const {}
++      __forceinline void operator() (vfloat<M>&, vfloat<M>&, Vec3vf<M>&) const {}
+     };
+ 
+ 
+diff --git a/thirdparty/embree/kernels/geometry/intersector_iterators.h b/thirdparty/embree/kernels/geometry/intersector_iterators.h
+index 42b10ff7b61b596f7cebe1a66dbd2ea6ede092e7..bdd98572989e95e7e6d3547aca72a076a8b9a463 100644
+--- a/thirdparty/embree/kernels/geometry/intersector_iterators.h
++++ b/thirdparty/embree/kernels/geometry/intersector_iterators.h
+@@ -20,7 +20,7 @@ namespace embree
+       typedef typename Intersector::Precalculations Precalculations;
+ 
+       template<int N, bool robust>
+-      static __forceinline void intersect([[maybe_unused]] const Accel::Intersectors* This, Precalculations& pre, RayHit& ray, RayQueryContext* context, const Primitive* prim, size_t num, [[maybe_unused]] const TravRay<N,robust> &tray, [[maybe_unused]] size_t& lazy_node)
++      static __forceinline void intersect(const Accel::Intersectors*, Precalculations& pre, RayHit& ray, RayQueryContext* context, const Primitive* prim, size_t num, const TravRay<N,robust> &, size_t&)
+       {
+         for (size_t i=0; i<num; i++) {
+           Intersector::intersect(pre,ray,context,prim[i]);
+@@ -28,7 +28,7 @@ namespace embree
+       }
+ 
+       template<int N, bool robust>
+-      static __forceinline bool occluded([[maybe_unused]] const Accel::Intersectors* This, Precalculations& pre, Ray& ray, RayQueryContext* context, const Primitive* prim, size_t num, [[maybe_unused]] const TravRay<N,robust> &tray, [[maybe_unused]] size_t& lazy_node)
++      static __forceinline bool occluded(const Accel::Intersectors*, Precalculations& pre, Ray& ray, RayQueryContext* context, const Primitive* prim, size_t num, const TravRay<N,robust> &, size_t&)
+       {
+         for (size_t i=0; i<num; i++) {
+           if (Intersector::occluded(pre,ray,context,prim[i]))
+@@ -38,7 +38,7 @@ namespace embree
+       }
+ 
+       template<int N>
+-      static __forceinline bool pointQuery([[maybe_unused]] const Accel::Intersectors* This, PointQuery* query, PointQueryContext* context, const Primitive* prim, size_t num, [[maybe_unused]] const TravPointQuery<N> &tquery, [[maybe_unused]] size_t& lazy_node)
++      static __forceinline bool pointQuery(const Accel::Intersectors*, PointQuery* query, PointQueryContext* context, const Primitive* prim, size_t num, const TravPointQuery<N> &, size_t&)
+       {
+         bool changed = false;
+         for (size_t i=0; i<num; i++)
+@@ -65,7 +65,7 @@ namespace embree
+       typedef typename Intersector::Precalculations Precalculations;
+ 
+       template<bool robust>
+-      static __forceinline void intersect(const vbool<K>& valid, [[maybe_unused]] const Accel::Intersectors* This, Precalculations& pre, RayHitK<K>& ray, RayQueryContext* context, const Primitive* prim, size_t num, [[maybe_unused]] const TravRayK<K, robust> &tray, [[maybe_unused]] size_t& lazy_node)
++      static __forceinline void intersect(const vbool<K>& valid, const Accel::Intersectors*, Precalculations& pre, RayHitK<K>& ray, RayQueryContext* context, const Primitive* prim, size_t num, const TravRayK<K, robust> &, size_t&)
+       {
+         for (size_t i=0; i<num; i++) {
+           Intersector::intersect(valid,pre,ray,context,prim[i]);
+@@ -73,7 +73,7 @@ namespace embree
+       }
+ 
+       template<bool robust>
+-      static __forceinline vbool<K> occluded(const vbool<K>& valid, [[maybe_unused]] const Accel::Intersectors* This, Precalculations& pre, RayK<K>& ray, RayQueryContext* context, const Primitive* prim, size_t num, [[maybe_unused]] const TravRayK<K, robust> &tray, [[maybe_unused]] size_t& lazy_node)
++      static __forceinline vbool<K> occluded(const vbool<K>& valid, const Accel::Intersectors*, Precalculations& pre, RayK<K>& ray, RayQueryContext* context, const Primitive* prim, size_t num, const TravRayK<K, robust> &, size_t&)
+       {
+         vbool<K> valid0 = valid;
+         for (size_t i=0; i<num; i++) {
+@@ -84,7 +84,7 @@ namespace embree
+       }
+ 
+       template<int N, bool robust>
+-      static __forceinline void intersect([[maybe_unused]] const Accel::Intersectors* This, Precalculations& pre, RayHitK<K>& ray, size_t k, RayQueryContext* context, const Primitive* prim, size_t num, [[maybe_unused]] const TravRay<N,robust> &tray, [[maybe_unused]] size_t& lazy_node)
++      static __forceinline void intersect(const Accel::Intersectors*, Precalculations& pre, RayHitK<K>& ray, size_t k, RayQueryContext* context, const Primitive* prim, size_t num, const TravRay<N,robust> &, size_t&)
+       {
+         for (size_t i=0; i<num; i++) {
+           Intersector::intersect(pre,ray,k,context,prim[i]);
+@@ -92,7 +92,7 @@ namespace embree
+       }
+ 
+       template<int N, bool robust>
+-      static __forceinline bool occluded([[maybe_unused]] const Accel::Intersectors* This, Precalculations& pre, RayK<K>& ray, size_t k, RayQueryContext* context, const Primitive* prim, size_t num, [[maybe_unused]] const TravRay<N,robust> &tray, [[maybe_unused]] size_t& lazy_node)
++      static __forceinline bool occluded(const Accel::Intersectors*, Precalculations& pre, RayK<K>& ray, size_t k, RayQueryContext* context, const Primitive* prim, size_t num, const TravRay<N,robust> &, size_t&)
+       {
+         for (size_t i=0; i<num; i++) {
+           if (Intersector::occluded(pre,ray,k,context,prim[i]))
+diff --git a/thirdparty/embree/kernels/geometry/object.h b/thirdparty/embree/kernels/geometry/object.h
+index 3631c7f62971d325cdd7f26066f6062f3c019fd6..b698fb10ef41d74f93a3c76340d62c08b9e59254 100644
+--- a/thirdparty/embree/kernels/geometry/object.h
++++ b/thirdparty/embree/kernels/geometry/object.h
+@@ -44,14 +44,14 @@ namespace embree
+     }
+ 
+     /*! fill triangle from triangle list */
+-    __forceinline void fill(const PrimRef* prims, size_t& i, [[maybe_unused]] size_t end, [[maybe_unused]] Scene* scene)
++    __forceinline void fill(const PrimRef* prims, size_t& i, size_t, Scene*)
+     {
+       const PrimRef& prim = prims[i]; i++;
+       new (this) Object(prim.geomID(), prim.primID());
+     }
+ 
+     /*! fill triangle from triangle list */
+-    __forceinline LBBox3fa fillMB(const PrimRef* prims, size_t& i, [[maybe_unused]] size_t end, Scene* scene, size_t itime)
++    __forceinline LBBox3fa fillMB(const PrimRef* prims, size_t& i, size_t, Scene* scene, size_t itime)
+     {
+       const PrimRef& prim = prims[i]; i++;
+       const unsigned geomID = prim.geomID();
+@@ -73,7 +73,7 @@ namespace embree
+     }
+ 
+      /*! fill triangle from triangle list */
+-    __forceinline LBBox3fa fillMB(const PrimRefMB* prims, size_t& i, [[maybe_unused]] size_t end, Scene* scene, const BBox1f time_range)
++    __forceinline LBBox3fa fillMB(const PrimRefMB* prims, size_t& i, size_t, Scene* scene, const BBox1f time_range)
+     {
+       const PrimRefMB& prim = prims[i]; i++;
+       const unsigned geomID = prim.geomID();
+diff --git a/thirdparty/embree/kernels/geometry/quadi.h b/thirdparty/embree/kernels/geometry/quadi.h
+index 0b4cad295057bb4d560657d8c7eaf7e319bd09d0..0dae7bddaa280f5b8c7744b8d6ee94a0b28f9de9 100644
+--- a/thirdparty/embree/kernels/geometry/quadi.h
++++ b/thirdparty/embree/kernels/geometry/quadi.h
+@@ -438,7 +438,7 @@ namespace embree
+                                        Vec3vf4& p1,
+                                        Vec3vf4& p2,
+                                        Vec3vf4& p3,
+-                                       [[maybe_unused]] const QuadMesh* mesh,
++                                       const QuadMesh*,
+                                        const Scene *const scene,
+                                        const int itime) const
+   {
+diff --git a/thirdparty/embree/kernels/geometry/subdivpatch1_intersector.h b/thirdparty/embree/kernels/geometry/subdivpatch1_intersector.h
+index 72f4ad0a6225fa884620bfc661c61bceaf20a3e5..05a163a82b6f6ced6e4082f8750a652b088e0e2c 100644
+--- a/thirdparty/embree/kernels/geometry/subdivpatch1_intersector.h
++++ b/thirdparty/embree/kernels/geometry/subdivpatch1_intersector.h
+@@ -35,7 +35,7 @@ namespace embree
+       typedef GridSOA Primitive;
+       typedef SubdivPatch1Precalculations<GridSOAIntersector1::Precalculations> Precalculations;
+ 
+-      static __forceinline bool processLazyNode(Precalculations& pre, [[maybe_unused]] RayQueryContext* context, const Primitive* prim, size_t& lazy_node)
++      static __forceinline bool processLazyNode(Precalculations& pre, RayQueryContext*, const Primitive* prim, size_t& lazy_node)
+       {
+         lazy_node = prim->root(0);
+         pre.grid = (Primitive*)prim;
+@@ -88,7 +88,7 @@ namespace embree
+       typedef SubdivPatch1 Primitive;
+       typedef GridSOAMBIntersector1::Precalculations Precalculations;
+       
+-      static __forceinline bool processLazyNode(Precalculations& pre, Ray& ray, [[maybe_unused]] RayQueryContext* context, const Primitive* prim_i, size_t& lazy_node)
++      static __forceinline bool processLazyNode(Precalculations& pre, Ray& ray, RayQueryContext*, const Primitive* prim_i, size_t& lazy_node)
+       {
+         Primitive* prim = (Primitive*) prim_i;
+         GridSOA* grid = nullptr;
+diff --git a/thirdparty/embree/kernels/geometry/subgrid.h b/thirdparty/embree/kernels/geometry/subgrid.h
+index 1ac0ac96e39a0bbe392d50bd60dac15e30216454..79617bb26365cff202f92f1341d012ae27543da8 100644
+--- a/thirdparty/embree/kernels/geometry/subgrid.h
++++ b/thirdparty/embree/kernels/geometry/subgrid.h
+@@ -254,7 +254,7 @@ namespace embree
+           
+ 
+         /* Calculate the bounds of the subgrid */
+-        __forceinline const BBox3fa bounds([[maybe_unused]] const Scene *const scene, [[maybe_unused]] const size_t itime=0) const
++        __forceinline const BBox3fa bounds(const Scene *const, const size_t=0) const
+         {
+           BBox3fa bounds = empty;
+           FATAL("not implemented yet");
+@@ -267,14 +267,14 @@ namespace embree
+           return LBBox3fa(bounds(scene,itime+0),bounds(scene,itime+1));
+         }
+ 
+-        __forceinline LBBox3fa linearBounds([[maybe_unused]] const Scene *const scene, [[maybe_unused]] size_t itime, [[maybe_unused]] size_t numTimeSteps)
++        __forceinline LBBox3fa linearBounds(const Scene *const, size_t, size_t)
+         {
+           LBBox3fa allBounds = empty;
+           FATAL("not implemented yet");
+           return allBounds;
+         }
+ 
+-        __forceinline LBBox3fa linearBounds([[maybe_unused]] const Scene *const scene, [[maybe_unused]] const BBox1f time_range)
++        __forceinline LBBox3fa linearBounds(const Scene *const, const BBox1f)
+         {
+           LBBox3fa allBounds = empty;
+           FATAL("not implemented yet");
+diff --git a/thirdparty/embree/kernels/geometry/triangle_intersector_moeller.h b/thirdparty/embree/kernels/geometry/triangle_intersector_moeller.h
+index 7a0f89741ef779cac23afbc50cea3d86b02fa41c..7239980799226a01ba7cfe7f162ecd192c2d6db5 100644
+--- a/thirdparty/embree/kernels/geometry/triangle_intersector_moeller.h
++++ b/thirdparty/embree/kernels/geometry/triangle_intersector_moeller.h
+@@ -63,7 +63,7 @@ namespace embree
+     {
+       __forceinline MoellerTrumboreIntersector1() {}
+ 
+-      __forceinline MoellerTrumboreIntersector1([[maybe_unused]] const Ray& ray, [[maybe_unused]] const void* ptr) {}
++      __forceinline MoellerTrumboreIntersector1(const Ray&, const void*) {}
+ 
+       template<typename UVMapper>
+       __forceinline bool intersect(const vbool<M>& valid0,
+@@ -247,7 +247,7 @@ namespace embree
+     struct MoellerTrumboreIntersectorK
+     {
+       __forceinline MoellerTrumboreIntersectorK() {}
+-      __forceinline MoellerTrumboreIntersectorK([[maybe_unused]] const vbool<K>& valid, [[maybe_unused]] const RayK<K>& ray) {}
++      __forceinline MoellerTrumboreIntersectorK(const vbool<K>&, const RayK<K>&) {}
+       
+       /*! Intersects K rays with one of M triangles. */
+       template<typename UVMapper>
+diff --git a/thirdparty/embree/kernels/geometry/triangle_intersector_pluecker.h b/thirdparty/embree/kernels/geometry/triangle_intersector_pluecker.h
+index e724857924df321b2ef12f7994edc3e283efd0b4..edaee3cb34b590c32c2317e50122e66775c7f768 100644
+--- a/thirdparty/embree/kernels/geometry/triangle_intersector_pluecker.h
++++ b/thirdparty/embree/kernels/geometry/triangle_intersector_pluecker.h
+@@ -63,7 +63,7 @@ namespace embree
+     {
+       __forceinline PlueckerIntersector1() {}
+ 
+-      __forceinline PlueckerIntersector1([[maybe_unused]] const Ray& ray, [[maybe_unused]] const void* ptr) {}
++      __forceinline PlueckerIntersector1(const Ray&, const void*) {}
+ 
+       template<typename UVMapper>
+       __forceinline bool intersect(const vbool<M>& valid0,
+@@ -237,7 +237,7 @@ namespace embree
+     struct PlueckerIntersectorK
+     {
+       __forceinline PlueckerIntersectorK() {}      
+-      __forceinline PlueckerIntersectorK([[maybe_unused]] const vbool<K>& valid, [[maybe_unused]] const RayK<K>& ray) {}
++      __forceinline PlueckerIntersectorK(const vbool<K>&, const RayK<K>&) {}
+ 
+       /*! Intersects K rays with one of M triangles. */
+       template<typename UVMapper>
+diff --git a/thirdparty/embree/kernels/geometry/trianglei.h b/thirdparty/embree/kernels/geometry/trianglei.h
+index ba8bc436999f108739d49d4bf98093d6ad3ae4a7..09b030281dbdae0f142826447fb4f1aa7cee10d7 100644
+--- a/thirdparty/embree/kernels/geometry/trianglei.h
++++ b/thirdparty/embree/kernels/geometry/trianglei.h
+@@ -403,7 +403,7 @@ namespace embree
+                                            Vec3vf4& p1,
+                                            Vec3vf4& p2,
+                                            const TriangleMesh* mesh,
+-                                           [[maybe_unused]] const Scene *const scene,
++                                           const Scene *const,
+                                            const int itime) const
+   {
+     const Triangle tri0 = loadTriangle(0,itime,mesh);
+diff --git a/thirdparty/embree/kernels/subdiv/bilinear_patch.h b/thirdparty/embree/kernels/subdiv/bilinear_patch.h
+index 358d82f421744504a50b1ec70148f294bc662016..6436c23581e6e15b2e58927a550f588af8f665a9 100644
+--- a/thirdparty/embree/kernels/subdiv/bilinear_patch.h
++++ b/thirdparty/embree/kernels/subdiv/bilinear_patch.h
+@@ -111,7 +111,7 @@ namespace embree
+       }
+ 
+       template<class vfloat>
+-      __forceinline Vec3<vfloat> eval_du([[maybe_unused]] const vfloat& uu, const vfloat& vv) const
++      __forceinline Vec3<vfloat> eval_du(const vfloat&, const vfloat& vv) const
+       {
+         const vfloat x = lerp(v[1].x-v[0].x,v[2].x-v[3].x,vv);
+         const vfloat y = lerp(v[1].y-v[0].y,v[2].y-v[3].y,vv);
+@@ -120,7 +120,7 @@ namespace embree
+       }
+ 
+       template<class vfloat>
+-      __forceinline Vec3<vfloat> eval_dv(const vfloat& uu, [[maybe_unused]] const vfloat& vv) const
++      __forceinline Vec3<vfloat> eval_dv(const vfloat& uu, const vfloat&) const
+       {
+         const vfloat x = lerp(v[3].x-v[0].x,v[2].x-v[1].x,uu);
+         const vfloat y = lerp(v[3].y-v[0].y,v[2].y-v[1].y,uu);
+diff --git a/thirdparty/embree/kernels/subdiv/bspline_patch.h b/thirdparty/embree/kernels/subdiv/bspline_patch.h
+index ca20b054daa6b475e7d9f3a331010f2882c6cb2f..8aa19702290484f548e87d739ef5214245f8bbb8 100644
+--- a/thirdparty/embree/kernels/subdiv/bspline_patch.h
++++ b/thirdparty/embree/kernels/subdiv/bspline_patch.h
+@@ -23,10 +23,10 @@ namespace embree
+       }
+ 
+       __forceinline BSplinePatchT(const CatmullClarkPatch& patch,
+-                                  [[maybe_unused]] const BezierCurveT<Vertex>* border0,
+-                                  [[maybe_unused]] const BezierCurveT<Vertex>* border1,
+-                                  [[maybe_unused]] const BezierCurveT<Vertex>* border2,
+-                                  [[maybe_unused]] const BezierCurveT<Vertex>* border3)
++                                  const BezierCurveT<Vertex>*,
++                                  const BezierCurveT<Vertex>*,
++                                  const BezierCurveT<Vertex>*,
++                                  const BezierCurveT<Vertex>*)
+       {
+         init(patch);
+       }
+@@ -35,16 +35,16 @@ namespace embree
+         init(edge,vertices,stride);
+       }
+ 
+-      __forceinline Vertex hard_corner([[maybe_unused]] const                    Vertex& v01, [[maybe_unused]] const Vertex& v02, 
+-                                       [[maybe_unused]] const Vertex& v10, const Vertex& v11, const Vertex& v12, 
+-                                       [[maybe_unused]] const Vertex& v20, const Vertex& v21, const Vertex& v22)
++      __forceinline Vertex hard_corner(const                    Vertex&, const Vertex&, 
++                                       const Vertex&, const Vertex& v11, const Vertex& v12, 
++                                       const Vertex&, const Vertex& v21, const Vertex& v22)
+       {
+         return 4.0f*v11 - 2.0f*(v12+v21) + v22;
+       }
+ 
+-      __forceinline Vertex soft_convex_corner( [[maybe_unused]] const                    Vertex& v01, [[maybe_unused]] const Vertex& v02, 
+-                                               [[maybe_unused]] const Vertex& v10, const Vertex& v11, const Vertex& v12, 
+-                                               [[maybe_unused]] const Vertex& v20, const Vertex& v21, const Vertex& v22)
++      __forceinline Vertex soft_convex_corner( const                    Vertex&, const Vertex&, 
++                                               const Vertex&, const Vertex& v11, const Vertex& v12, 
++                                               const Vertex&, const Vertex& v21, const Vertex& v22)
+       {
+         return -8.0f*v11 + 4.0f*(v12+v21) + v22;
+       }
+@@ -281,7 +281,7 @@ namespace embree
+       }   
+ 
+       template<typename T>
+-      __forceinline Vec3<T> eval([[maybe_unused]] const T& uu, [[maybe_unused]] const T& vv, const Vec4<T>& u_n, const Vec4<T>& v_n) const
++      __forceinline Vec3<T> eval(const T&, const T&, const Vec4<T>& u_n, const Vec4<T>& v_n) const
+       {
+         const T curve0_x = madd(v_n[0],T(v[0][0].x),madd(v_n[1],T(v[1][0].x),madd(v_n[2],T(v[2][0].x),v_n[3] * T(v[3][0].x))));
+         const T curve1_x = madd(v_n[0],T(v[0][1].x),madd(v_n[1],T(v[1][1].x),madd(v_n[2],T(v[2][1].x),v_n[3] * T(v[3][1].x))));
+diff --git a/thirdparty/embree/kernels/subdiv/feature_adaptive_eval_grid.h b/thirdparty/embree/kernels/subdiv/feature_adaptive_eval_grid.h
+index 2b8e0734d7949884657d32cdf2febe3ca393bb59..f057e21acd19f5c65a49fb3ff4d7666fa1f71d69 100644
+--- a/thirdparty/embree/kernels/subdiv/feature_adaptive_eval_grid.h
++++ b/thirdparty/embree/kernels/subdiv/feature_adaptive_eval_grid.h
+@@ -45,7 +45,7 @@ namespace embree
+                                const unsigned x0_, const unsigned x1_, const unsigned y0_, const unsigned y1_, const unsigned swidth_, const unsigned sheight_, 
+                                float* Px_, float* Py_, float* Pz_, float* U_, float* V_, 
+                                float* Nx_, float* Ny_, float* Nz_,
+-                               const unsigned dwidth_, [[maybe_unused]] const unsigned dheight)
++                               const unsigned dwidth_, const unsigned)
+       : x0(x0_), x1(x1_), y0(y0_), y1(y1_), swidth(swidth_), sheight(sheight_), rcp_swidth(1.0f/(swidth_-1.0f)), rcp_sheight(1.0f/(sheight_-1.0f)), 
+         Px(Px_), Py(Py_), Pz(Pz_), U(U_), V(V_), Nx(Nx_), Ny(Ny_), Nz(Nz_), dwidth(dwidth_), /*dheight(dheight),*/ count(0)
+       {
+@@ -116,7 +116,7 @@ namespace embree
+                                const unsigned x0_, const unsigned x1_, const unsigned y0_, const unsigned y1_, const unsigned swidth_, const unsigned sheight_, 
+                                float* Px_, float* Py_, float* Pz_, float* U_, float* V_, 
+                                float* Nx_, float* Ny_, float* Nz_,
+-                               const unsigned dwidth_, [[maybe_unused]] const unsigned dheight)
++                               const unsigned dwidth_, const unsigned)
+       : x0(x0_), x1(x1_), y0(y0_), y1(y1_), swidth(swidth_), sheight(sheight_), rcp_swidth(1.0f/(swidth_-1.0f)), rcp_sheight(1.0f/(sheight_-1.0f)), 
+         Px(Px_), Py(Py_), Pz(Pz_), U(U_), V(V_), Nx(Nx_), Ny(Ny_), Nz(Nz_), dwidth(dwidth_), /*dheight(dheight),*/ count(0)
+       {
+@@ -169,7 +169,7 @@ namespace embree
+                 vfloatx::storeu(Nz+ofs2,n.z);
+               }
+             } else {
+-              foreach_unique_index(valid,iy,[&](const vboolx& valid_, [[maybe_unused]] const int iy0, const int j) {
++              foreach_unique_index(valid,iy,[&](const vboolx& valid_, const int, const int j) {
+                   const unsigned ofs2 = ofs[j]-j;
+                   vfloatx::storeu(valid_,Px+ofs2,p.x);
+                   vfloatx::storeu(valid_,Py+ofs2,p.y);
+@@ -187,7 +187,7 @@ namespace embree
+ #endif
+       }
+       
+-      __forceinline bool final([[maybe_unused]] const CatmullClarkPatch3fa& patch, [[maybe_unused]] const CatmullClarkRing::Type type, unsigned depth) 
++      __forceinline bool final(const CatmullClarkPatch3fa&, [[maybe_unused]] const CatmullClarkRing::Type type, unsigned depth) 
+       {
+         const unsigned max_eval_depth = PATCH_MAX_EVAL_DEPTH(type);
+ //#if PATCH_MIN_RESOLUTION
+diff --git a/thirdparty/embree/kernels/subdiv/linear_bezier_patch.h b/thirdparty/embree/kernels/subdiv/linear_bezier_patch.h
+index df40d06d6cacd558315a0176bb45f1972e13294a..37c87dcde24e1035436d735ffad219fa466a5eb6 100644
+--- a/thirdparty/embree/kernels/subdiv/linear_bezier_patch.h
++++ b/thirdparty/embree/kernels/subdiv/linear_bezier_patch.h
+@@ -372,7 +372,7 @@ namespace embree
+         return Vec2fa(lerp(shuffle<0,1,0,1>(dpdu),shuffle<2,3,2,3>(dpdu),v));
+       }
+       
+-      __forceinline Vec2fa eval_dv(const float u, [[maybe_unused]] const float v) const
++      __forceinline Vec2fa eval_dv(const float u, const float) const
+       {
+         const vfloat4 p = LR.eval(u);
+         return Vec2fa((shuffle<2,3,2,3>(p)-shuffle<0,1,0,1>(p)));
+diff --git a/thirdparty/embree/kernels/subdiv/patch_eval_grid.h b/thirdparty/embree/kernels/subdiv/patch_eval_grid.h
+index ac41f992c9043375acfb18cd3bb43539d935abc9..8f5260c583817b2f024151fac0336af0dce548e9 100644
+--- a/thirdparty/embree/kernels/subdiv/patch_eval_grid.h
++++ b/thirdparty/embree/kernels/subdiv/patch_eval_grid.h
+@@ -101,7 +101,7 @@ namespace embree
+                 vfloatx::storeu(Nz+ofs2,n.z);
+               }
+             } else {
+-              foreach_unique_index(valid,iy,[&](const vboolx& valid_, [[maybe_unused]] const int iy0, const int j) {
++              foreach_unique_index(valid,iy,[&](const vboolx& valid_, const int, const int j) {
+                   const unsigned ofs2 = ofs[j]-j;
+                   vfloatx::storeu(valid_,Px+ofs2,p.x);
+                   vfloatx::storeu(valid_,Py+ofs2,p.y);

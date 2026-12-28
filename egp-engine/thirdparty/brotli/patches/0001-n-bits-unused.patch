@@ -1,0 +1,14 @@
+diff --git a/thirdparty/brotli/dec/bit_reader.h b/thirdparty/brotli/dec/bit_reader.h
+index ef6b047ae..7a4eb67b1 100644
+--- a/thirdparty/brotli/dec/bit_reader.h
++++ b/thirdparty/brotli/dec/bit_reader.h
+@@ -135,6 +135,9 @@ static BROTLI_INLINE brotli_reg_t BrotliBitReaderLoadBits(brotli_reg_t val,
+    non-64-bit little-endian build only 16 bits are safe to request. */
+ static BROTLI_INLINE void BrotliFillBitWindow(
+     BrotliBitReader* const br, brotli_reg_t n_bits) {
++  /* n_bits only selects a faster path where BROTLI_IS_CONSTANT can see a
++     compile-time constant (GCC and Clang); elsewhere it is unused. */
++  BROTLI_UNUSED(n_bits);
+ #if (BROTLI_64_BITS)
+   if (BROTLI_UNALIGNED_READ_FAST && BROTLI_IS_CONSTANT(n_bits) &&
+       (n_bits <= 8)) {

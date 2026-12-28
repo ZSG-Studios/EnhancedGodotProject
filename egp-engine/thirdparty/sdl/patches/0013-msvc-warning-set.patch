@@ -1,0 +1,514 @@
+diff --git a/thirdparty/sdl/SDL_assert.c b/thirdparty/sdl/SDL_assert.c
+index 5b32f08ba..423dac299 100644
+--- a/thirdparty/sdl/SDL_assert.c
++++ b/thirdparty/sdl/SDL_assert.c
+@@ -129,7 +129,7 @@ static SDL_NORETURN void SDL_AbortAssertion(void)
+ static SDL_AssertState SDLCALL SDL_PromptAssertion(const SDL_AssertData *data, void *userdata)
+ {
+     SDL_AssertState state = SDL_ASSERTION_ABORT;
+-    SDL_Window *window;
++    SDL_Window *window = NULL; // EGP: SDL_GetToplevelForKeyboardFocus() is removed with the video subsystem, so no parent window.
+     SDL_MessageBoxData messagebox;
+     SDL_MessageBoxButtonData buttons[] = {
+         { 0, SDL_ASSERTION_RETRY, "Retry" },
+diff --git a/thirdparty/sdl/core/windows/SDL_hid.c b/thirdparty/sdl/core/windows/SDL_hid.c
+index 1f629d58d..70f07a5c2 100644
+--- a/thirdparty/sdl/core/windows/SDL_hid.c
++++ b/thirdparty/sdl/core/windows/SDL_hid.c
+@@ -184,7 +184,7 @@ static SDL_Thread *s_HotplugThread;
+ extern void WIN_CheckKeyboardAndMouseHotplug(bool hid_loaded);
+ #endif
+ 
+-static int SDLCALL DeviceHotplugThread(void *unused)
++static int SDLCALL DeviceHotplugThread(void *)
+ {
+     bool hid_loaded = WIN_LoadHIDDLL();
+ 
+@@ -202,7 +202,7 @@ static int SDLCALL DeviceHotplugThread(void *unused)
+     return 0;
+ }
+ 
+-static DWORD CALLBACK SDL_DeviceNotificationFunc(HCMNOTIFICATION hNotify, PVOID context, CM_NOTIFY_ACTION action, PCM_NOTIFY_EVENT_DATA eventData, DWORD event_data_size)
++static DWORD CALLBACK SDL_DeviceNotificationFunc(HCMNOTIFICATION, PVOID, CM_NOTIFY_ACTION action, PCM_NOTIFY_EVENT_DATA, DWORD)
+ {
+     if (action == CM_NOTIFY_ACTION_DEVICEINTERFACEARRIVAL ||
+         action == CM_NOTIFY_ACTION_DEVICEINTERFACEREMOVAL) {
+diff --git a/thirdparty/sdl/core/windows/SDL_windows.c b/thirdparty/sdl/core/windows/SDL_windows.c
+index ed5da3daf..e8758cd87 100644
+--- a/thirdparty/sdl/core/windows/SDL_windows.c
++++ b/thirdparty/sdl/core/windows/SDL_windows.c
+@@ -529,7 +529,7 @@ void WIN_UpdateDarkModeForHWND(HWND hwnd)
+     if (AllowDarkModeForWindowFunc) {
+         AllowDarkModeForWindowFunc(hwnd, true);
+     }
+-    BOOL value;
++    BOOL value = FALSE; // EGP: the SDL_GetSystemTheme() fallback is removed with the video subsystem; assume a light theme.
+     // Check dark mode using ShouldAppsUseDarkMode, but use SDL_GetSystemTheme as a fallback
+     if (ShouldAppsUseDarkModeFunc) {
+         value = ShouldAppsUseDarkModeFunc() ? TRUE : FALSE;
+diff --git a/thirdparty/sdl/filesystem/SDL_filesystem.c b/thirdparty/sdl/filesystem/SDL_filesystem.c
+index 81c0b41e3..84a8dfd21 100644
+--- a/thirdparty/sdl/filesystem/SDL_filesystem.c
++++ b/thirdparty/sdl/filesystem/SDL_filesystem.c
+@@ -465,12 +465,12 @@ char **SDL_InternalGlobDirectory(const char *path, const char *pattern, SDL_Glob
+     return result;
+ }
+ 
+-static bool GlobDirectoryGetPathInfo(const char *path, SDL_PathInfo *info, void *userdata)
++static bool GlobDirectoryGetPathInfo(const char *path, SDL_PathInfo *info, void *)
+ {
+     return SDL_GetPathInfo(path, info);
+ }
+ 
+-static bool GlobDirectoryEnumerator(const char *path, SDL_EnumerateDirectoryCallback cb, void *cbuserdata, void *userdata)
++static bool GlobDirectoryEnumerator(const char *path, SDL_EnumerateDirectoryCallback cb, void *cbuserdata, void *)
+ {
+     return SDL_EnumerateDirectory(path, cb, cbuserdata);
+ }
+diff --git a/thirdparty/sdl/haptic/windows/SDL_dinputhaptic.c b/thirdparty/sdl/haptic/windows/SDL_dinputhaptic.c
+index fa374e430..b3104af07 100644
+--- a/thirdparty/sdl/haptic/windows/SDL_dinputhaptic.c
++++ b/thirdparty/sdl/haptic/windows/SDL_dinputhaptic.c
+@@ -42,7 +42,7 @@ static LPDIRECTINPUT8 dinput = NULL;
+ /*
+  * Like SDL_SetError but for DX error codes.
+  */
+-static bool DI_SetError(const char *str, HRESULT err)
++static bool DI_SetError(const char *str, HRESULT)
+ {
+     return SDL_SetError("Haptic error %s", str);
+ }
+@@ -1089,7 +1089,7 @@ err_update:
+     return false;
+ }
+ 
+-bool SDL_DINPUT_HapticRunEffect(SDL_Haptic *haptic, struct haptic_effect *effect, Uint32 iterations)
++bool SDL_DINPUT_HapticRunEffect(SDL_Haptic *, struct haptic_effect *effect, Uint32 iterations)
+ {
+     HRESULT ret;
+     DWORD iter;
+@@ -1109,7 +1109,7 @@ bool SDL_DINPUT_HapticRunEffect(SDL_Haptic *haptic, struct haptic_effect *effect
+     return true;
+ }
+ 
+-bool SDL_DINPUT_HapticStopEffect(SDL_Haptic *haptic, struct haptic_effect *effect)
++bool SDL_DINPUT_HapticStopEffect(SDL_Haptic *, struct haptic_effect *effect)
+ {
+     HRESULT ret;
+ 
+@@ -1120,7 +1120,7 @@ bool SDL_DINPUT_HapticStopEffect(SDL_Haptic *haptic, struct haptic_effect *effec
+     return true;
+ }
+ 
+-void SDL_DINPUT_HapticDestroyEffect(SDL_Haptic *haptic, struct haptic_effect *effect)
++void SDL_DINPUT_HapticDestroyEffect(SDL_Haptic *, struct haptic_effect *effect)
+ {
+     HRESULT ret;
+ 
+@@ -1131,7 +1131,7 @@ void SDL_DINPUT_HapticDestroyEffect(SDL_Haptic *haptic, struct haptic_effect *ef
+     SDL_SYS_HapticFreeDIEFFECT(&effect->hweffect->effect, effect->effect.type);
+ }
+ 
+-int SDL_DINPUT_HapticGetEffectStatus(SDL_Haptic *haptic, struct haptic_effect *effect)
++int SDL_DINPUT_HapticGetEffectStatus(SDL_Haptic *, struct haptic_effect *effect)
+ {
+     HRESULT ret;
+     DWORD status;
+diff --git a/thirdparty/sdl/hidapi/SDL_hidapi.c b/thirdparty/sdl/hidapi/SDL_hidapi.c
+index bf6d69f35..8619e6dff 100644
+--- a/thirdparty/sdl/hidapi/SDL_hidapi.c
++++ b/thirdparty/sdl/hidapi/SDL_hidapi.c
+@@ -1141,7 +1141,7 @@ static void SDLCALL IgnoredDevicesChanged(void *, const char *, const char *, co
+     }
+ }
+ 
+-bool SDL_HIDAPI_ShouldIgnoreDevice(int bus, Uint16 vendor_id, Uint16 product_id, Uint16 usage_page, Uint16 usage, bool libusb, bool libusb_xbox)
++bool SDL_HIDAPI_ShouldIgnoreDevice([[maybe_unused]] int bus, Uint16 vendor_id, Uint16 product_id, Uint16 usage_page, Uint16 usage, bool libusb, bool libusb_xbox)
+ {
+     if (libusb) {
+         if (use_libusb_whitelist && !RequiresLibUSB(vendor_id, product_id, libusb_xbox)) {
+diff --git a/thirdparty/sdl/io/SDL_iostream.c b/thirdparty/sdl/io/SDL_iostream.c
+index 38b147b29..95850a452 100644
+--- a/thirdparty/sdl/io/SDL_iostream.c
++++ b/thirdparty/sdl/io/SDL_iostream.c
+@@ -303,7 +303,7 @@ static size_t SDLCALL windows_file_write(void *userdata, const void *ptr, size_t
+     return bytes;
+ }
+ 
+-static bool SDLCALL windows_file_flush(void *userdata, SDL_IOStatus *status)
++static bool SDLCALL windows_file_flush(void *userdata, SDL_IOStatus *)
+ {
+     IOStreamWindowsData *iodata = (IOStreamWindowsData *) userdata;
+     if (!FlushFileBuffers(iodata->h)) {
+@@ -845,8 +845,13 @@ static size_t SDLCALL mem_write(void *userdata, const void *ptr, size_t size, SD
+ static bool SDLCALL mem_close(void *userdata)
+ {
+     IOStreamMemData *iodata = (IOStreamMemData *) userdata;
+-    SDL_free_func free_func = SDL_GetPointerProperty(iodata->props, SDL_PROP_IOSTREAM_MEMORY_FREE_FUNC_POINTER, NULL);
+-    if (free_func) {
++    void *free_func_pointer = SDL_GetPointerProperty(iodata->props, SDL_PROP_IOSTREAM_MEMORY_FREE_FUNC_POINTER, NULL);
++    if (free_func_pointer) {
++        // EGP: the property holds the function as a void *. ISO C has no conversion from a data
++        // pointer to a function pointer, so copy its representation (same size, checked below).
++        SDL_free_func free_func;
++        SDL_COMPILE_TIME_ASSERT(free_func_pointer_size, sizeof(free_func) == sizeof(free_func_pointer));
++        SDL_memcpy(&free_func, &free_func_pointer, sizeof(free_func));
+         free_func(iodata->base);
+     }
+     SDL_free(userdata);
+diff --git a/thirdparty/sdl/joystick/SDL_joystick.c b/thirdparty/sdl/joystick/SDL_joystick.c
+index 02c3ec989..9ea33e1bb 100644
+--- a/thirdparty/sdl/joystick/SDL_joystick.c
++++ b/thirdparty/sdl/joystick/SDL_joystick.c
+@@ -1438,7 +1438,7 @@ SDL_Joystick *SDL_OpenJoystick(SDL_JoystickID instance_id)
+             right_trigger = SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+         }
+         for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; ++i) {
+-            int initial_value;
++            Sint16 initial_value;
+             if (i == left_trigger || i == right_trigger) {
+                 initial_value = SDL_MIN_SINT16;
+             } else {
+@@ -2445,18 +2445,19 @@ void SDL_PrivateJoystickForceRecentering(SDL_Joystick *joystick)
+     SDL_AssertJoysticksLocked();
+ 
+     // Tell the app that everything is centered/unpressed...
+-    for (i = 0; i < joystick->naxes; i++) {
++    // EGP: the send functions take a Uint8 index, so only indexes up to SDL_MAX_UINT8 can be sent.
++    for (i = 0; i < joystick->naxes && i <= SDL_MAX_UINT8; i++) {
+         if (joystick->axes[i].has_initial_value) {
+-            SDL_SendJoystickAxis(timestamp, joystick, i, joystick->axes[i].zero);
++            SDL_SendJoystickAxis(timestamp, joystick, (Uint8)i, joystick->axes[i].zero);
+         }
+     }
+ 
+-    for (i = 0; i < joystick->nbuttons; i++) {
+-        SDL_SendJoystickButton(timestamp, joystick, i, false);
++    for (i = 0; i < joystick->nbuttons && i <= SDL_MAX_UINT8; i++) {
++        SDL_SendJoystickButton(timestamp, joystick, (Uint8)i, false);
+     }
+ 
+-    for (i = 0; i < joystick->nhats; i++) {
+-        SDL_SendJoystickHat(timestamp, joystick, i, SDL_HAT_CENTERED);
++    for (i = 0; i < joystick->nhats && i <= SDL_MAX_UINT8; i++) {
++        SDL_SendJoystickHat(timestamp, joystick, (Uint8)i, SDL_HAT_CENTERED);
+     }
+ 
+     for (i = 0; i < joystick->ntouchpads; i++) {
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gamecube.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gamecube.c
+index 22249bfae..1584a8026 100644
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gamecube.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gamecube.c
+@@ -292,7 +292,7 @@ static void HIDAPI_DriverGameCube_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_
+ {
+ }
+ 
+-static void HIDAPI_DriverGameCube_HandleJoystickPacket(SDL_HIDAPI_Device *, SDL_DriverGameCube_Context *ctx, Uint8 slot, const Uint8 *packet, bool invert_c_stick)
++static void HIDAPI_DriverGameCube_HandleJoystickPacket(SDL_HIDAPI_Device *, SDL_DriverGameCube_Context *ctx, [[maybe_unused]] Uint8 slot, const Uint8 *packet, bool invert_c_stick)
+ {
+     SDL_Joystick *joystick;
+     Uint8 i;
+diff --git a/thirdparty/sdl/joystick/windows/SDL_dinputjoystick.c b/thirdparty/sdl/joystick/windows/SDL_dinputjoystick.c
+index 37753113a..ee9a715dc 100644
+--- a/thirdparty/sdl/joystick/windows/SDL_dinputjoystick.c
++++ b/thirdparty/sdl/joystick/windows/SDL_dinputjoystick.c
+@@ -574,7 +574,7 @@ err:
+ #undef CHECK
+ }
+ 
+-bool SDL_DINPUT_JoystickPresent(Uint16 vendor_id, Uint16 product_id, Uint16 version_number)
++bool SDL_DINPUT_JoystickPresent(Uint16 vendor_id, Uint16 product_id, Uint16)
+ {
+     Joystick_PresentData data;
+ 
+diff --git a/thirdparty/sdl/joystick/windows/SDL_rawinputjoystick.c b/thirdparty/sdl/joystick/windows/SDL_rawinputjoystick.c
+index 6846288aa..c6e90cb7f 100644
+--- a/thirdparty/sdl/joystick/windows/SDL_rawinputjoystick.c
++++ b/thirdparty/sdl/joystick/windows/SDL_rawinputjoystick.c
+@@ -966,7 +966,7 @@ err:
+ #undef CHECK
+ }
+ 
+-static void RAWINPUT_DelDevice(SDL_RAWINPUT_Device *device, bool send_event)
++static void RAWINPUT_DelDevice(SDL_RAWINPUT_Device *device, bool)
+ {
+     SDL_RAWINPUT_Device *curr, *last;
+     for (curr = SDL_RAWINPUT_devices, last = NULL; curr; last = curr, curr = curr->next) {
+@@ -1135,7 +1135,7 @@ static void RAWINPUT_JoystickDetect(void)
+     RAWINPUT_PostUpdate();
+ }
+ 
+-static bool RAWINPUT_JoystickIsDevicePresent(Uint16 vendor_id, Uint16 product_id, Uint16 version, const char *name)
++static bool RAWINPUT_JoystickIsDevicePresent(Uint16 vendor_id, Uint16 product_id, Uint16, const char *name)
+ {
+     SDL_RAWINPUT_Device *device;
+ 
+@@ -1199,12 +1199,12 @@ static int RAWINPUT_JoystickGetDeviceSteamVirtualGamepadSlot(int device_index)
+     return RAWINPUT_GetDeviceByIndex(device_index)->steam_virtual_gamepad_slot;
+ }
+ 
+-static int RAWINPUT_JoystickGetDevicePlayerIndex(int device_index)
++static int RAWINPUT_JoystickGetDevicePlayerIndex(int)
+ {
+     return false;
+ }
+ 
+-static void RAWINPUT_JoystickSetDevicePlayerIndex(int device_index, int player_index)
++static void RAWINPUT_JoystickSetDevicePlayerIndex(int, int)
+ {
+ }
+ 
+@@ -1495,7 +1495,7 @@ static bool RAWINPUT_JoystickRumble(SDL_Joystick *joystick, Uint16 low_frequency
+     return true;
+ }
+ 
+-static bool RAWINPUT_JoystickRumbleTriggers(SDL_Joystick *joystick, Uint16 left_rumble, Uint16 right_rumble)
++static bool RAWINPUT_JoystickRumbleTriggers([[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+ #ifdef SDL_JOYSTICK_RAWINPUT_WGI
+     RAWINPUT_DeviceContext *ctx = joystick->hwdata;
+@@ -1518,17 +1518,17 @@ static bool RAWINPUT_JoystickRumbleTriggers(SDL_Joystick *joystick, Uint16 left_
+ #endif
+ }
+ 
+-static bool RAWINPUT_JoystickSetLED(SDL_Joystick *joystick, Uint8 red, Uint8 green, Uint8 blue)
++static bool RAWINPUT_JoystickSetLED(SDL_Joystick *, Uint8, Uint8, Uint8)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool RAWINPUT_JoystickSendEffect(SDL_Joystick *joystick, const void *data, int size)
++static bool RAWINPUT_JoystickSendEffect(SDL_Joystick *, const void *, int)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool RAWINPUT_JoystickSetSensorsEnabled(SDL_Joystick *joystick, bool enabled)
++static bool RAWINPUT_JoystickSetSensorsEnabled(SDL_Joystick *, bool)
+ {
+     return SDL_Unsupported();
+ }
+@@ -2206,7 +2206,7 @@ static void RAWINPUT_JoystickQuit(void)
+     SDL_RAWINPUT_inited = false;
+ }
+ 
+-static bool RAWINPUT_JoystickGetGamepadMapping(int device_index, SDL_GamepadMapping *out)
++static bool RAWINPUT_JoystickGetGamepadMapping(int, SDL_GamepadMapping *)
+ {
+     return false;
+ }
+diff --git a/thirdparty/sdl/joystick/windows/SDL_windowsjoystick.c b/thirdparty/sdl/joystick/windows/SDL_windowsjoystick.c
+index 0ba3746e5..c6b5ac96c 100644
+--- a/thirdparty/sdl/joystick/windows/SDL_windowsjoystick.c
++++ b/thirdparty/sdl/joystick/windows/SDL_windowsjoystick.c
+@@ -220,7 +220,7 @@ static SDL_DeviceNotificationData s_notification_data;
+ #endif
+ 
+ // Function/thread to scan the system for joysticks.
+-static int SDLCALL SDL_JoystickThread(void *_data)
++static int SDLCALL SDL_JoystickThread(void *)
+ {
+ #ifdef SDL_JOYSTICK_XINPUT
+     bool bOpenedXInputDevices[XUSER_MAX_COUNT];
+@@ -451,7 +451,7 @@ void WINDOWS_JoystickDetect(void)
+     }
+ }
+ 
+-static bool WINDOWS_JoystickIsDevicePresent(Uint16 vendor_id, Uint16 product_id, Uint16 version, const char *name)
++static bool WINDOWS_JoystickIsDevicePresent(Uint16 vendor_id, Uint16 product_id, Uint16 version, const char *)
+ {
+     if (SDL_DINPUT_JoystickPresent(vendor_id, product_id, version)) {
+         return true;
+@@ -520,7 +520,7 @@ static int WINDOWS_JoystickGetDevicePlayerIndex(int device_index)
+ #endif
+ }
+ 
+-static void WINDOWS_JoystickSetDevicePlayerIndex(int device_index, int player_index)
++static void WINDOWS_JoystickSetDevicePlayerIndex(int, int)
+ {
+ }
+ 
+@@ -589,22 +589,22 @@ static bool WINDOWS_JoystickRumble(SDL_Joystick *joystick, Uint16 low_frequency_
+     return SDL_DINPUT_JoystickRumble(joystick, low_frequency_rumble, high_frequency_rumble);
+ }
+ 
+-static bool WINDOWS_JoystickRumbleTriggers(SDL_Joystick *joystick, Uint16 left_rumble, Uint16 right_rumble)
++static bool WINDOWS_JoystickRumbleTriggers(SDL_Joystick *, Uint16, Uint16)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool WINDOWS_JoystickSetLED(SDL_Joystick *joystick, Uint8 red, Uint8 green, Uint8 blue)
++static bool WINDOWS_JoystickSetLED(SDL_Joystick *, Uint8, Uint8, Uint8)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool WINDOWS_JoystickSendEffect(SDL_Joystick *joystick, const void *data, int size)
++static bool WINDOWS_JoystickSendEffect(SDL_Joystick *, const void *, int)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool WINDOWS_JoystickSetSensorsEnabled(SDL_Joystick *joystick, bool enabled)
++static bool WINDOWS_JoystickSetSensorsEnabled(SDL_Joystick *, bool)
+ {
+     return SDL_Unsupported();
+ }
+@@ -673,7 +673,7 @@ void WINDOWS_JoystickQuit(void)
+     WIN_QuitDeviceNotification();
+ }
+ 
+-static bool WINDOWS_JoystickGetGamepadMapping(int device_index, SDL_GamepadMapping *out)
++static bool WINDOWS_JoystickGetGamepadMapping(int, SDL_GamepadMapping *)
+ {
+     return false;
+ }
+diff --git a/thirdparty/sdl/joystick/windows/SDL_xinputjoystick.c b/thirdparty/sdl/joystick/windows/SDL_xinputjoystick.c
+index d7a132e1d..e2c69c732 100644
+--- a/thirdparty/sdl/joystick/windows/SDL_xinputjoystick.c
++++ b/thirdparty/sdl/joystick/windows/SDL_xinputjoystick.c
+@@ -413,7 +413,7 @@ void SDL_XINPUT_JoystickUpdate(SDL_Joystick *joystick)
+ #endif
+ }
+ 
+-void SDL_XINPUT_JoystickClose(SDL_Joystick *joystick)
++void SDL_XINPUT_JoystickClose(SDL_Joystick *)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/sensor/windows/SDL_windowssensor.c b/thirdparty/sdl/sensor/windows/SDL_windowssensor.c
+index e2696b0bb..709043bdb 100644
+--- a/thirdparty/sdl/sensor/windows/SDL_windowssensor.c
++++ b/thirdparty/sdl/sensor/windows/SDL_windowssensor.c
+@@ -74,17 +74,17 @@ static HRESULT STDMETHODCALLTYPE ISensorManagerEventsVtbl_QueryInterface(ISensor
+     return E_NOINTERFACE;
+ }
+ 
+-static ULONG STDMETHODCALLTYPE ISensorManagerEventsVtbl_AddRef(ISensorManagerEvents *This)
++static ULONG STDMETHODCALLTYPE ISensorManagerEventsVtbl_AddRef(ISensorManagerEvents *)
+ {
+     return 1;
+ }
+ 
+-static ULONG STDMETHODCALLTYPE ISensorManagerEventsVtbl_Release(ISensorManagerEvents *This)
++static ULONG STDMETHODCALLTYPE ISensorManagerEventsVtbl_Release(ISensorManagerEvents *)
+ {
+     return 1;
+ }
+ 
+-static HRESULT STDMETHODCALLTYPE ISensorManagerEventsVtbl_OnSensorEnter(ISensorManagerEvents *This, ISensor *pSensor, SensorState state)
++static HRESULT STDMETHODCALLTYPE ISensorManagerEventsVtbl_OnSensorEnter(ISensorManagerEvents *, ISensor *pSensor, SensorState)
+ {
+     ConnectSensor(pSensor);
+     return S_OK;
+@@ -114,17 +114,17 @@ static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_QueryInterface(ISensorEvents
+     return E_NOINTERFACE;
+ }
+ 
+-static ULONG STDMETHODCALLTYPE ISensorEventsVtbl_AddRef(ISensorEvents *This)
++static ULONG STDMETHODCALLTYPE ISensorEventsVtbl_AddRef(ISensorEvents *)
+ {
+     return 1;
+ }
+ 
+-static ULONG STDMETHODCALLTYPE ISensorEventsVtbl_Release(ISensorEvents *This)
++static ULONG STDMETHODCALLTYPE ISensorEventsVtbl_Release(ISensorEvents *)
+ {
+     return 1;
+ }
+ 
+-static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnStateChanged(ISensorEvents *This, ISensor *pSensor, SensorState state)
++static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnStateChanged(ISensorEvents *, [[maybe_unused]] ISensor *pSensor, [[maybe_unused]] SensorState state)
+ {
+ #ifdef DEBUG_SENSORS
+     int i;
+@@ -140,7 +140,7 @@ static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnStateChanged(ISensorEvents
+     return S_OK;
+ }
+ 
+-static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnDataUpdated(ISensorEvents *This, ISensor *pSensor, ISensorDataReport *pNewData)
++static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnDataUpdated(ISensorEvents *, ISensor *pSensor, ISensorDataReport *pNewData)
+ {
+     int i;
+     Uint64 timestamp = SDL_GetTicksNS();
+@@ -211,7 +211,7 @@ static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnDataUpdated(ISensorEvents *
+     return S_OK;
+ }
+ 
+-static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnEvent(ISensorEvents *This, ISensor *pSensor, REFGUID eventID, IPortableDeviceValues *pEventData)
++static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnEvent(ISensorEvents *, [[maybe_unused]] ISensor *pSensor, REFGUID, IPortableDeviceValues *)
+ {
+ #ifdef DEBUG_SENSORS
+     int i;
+@@ -227,7 +227,7 @@ static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnEvent(ISensorEvents *This,
+     return S_OK;
+ }
+ 
+-static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnLeave(ISensorEvents *This, REFSENSOR_ID ID)
++static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnLeave(ISensorEvents *, REFSENSOR_ID ID)
+ {
+     int i;
+ 
+@@ -419,7 +419,7 @@ static SDL_SensorType SDL_WINDOWS_SensorGetDeviceType(int device_index)
+     return SDL_sensors[device_index].type;
+ }
+ 
+-static int SDL_WINDOWS_SensorGetDeviceNonPortableType(int device_index)
++static int SDL_WINDOWS_SensorGetDeviceNonPortableType(int)
+ {
+     return -1;
+ }
+@@ -435,7 +435,7 @@ static bool SDL_WINDOWS_SensorOpen(SDL_Sensor *sensor, int device_index)
+     return true;
+ }
+ 
+-static void SDL_WINDOWS_SensorUpdate(SDL_Sensor *sensor)
++static void SDL_WINDOWS_SensorUpdate(SDL_Sensor *)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/stdlib/SDL_qsort.c b/thirdparty/sdl/stdlib/SDL_qsort.c
+index ec2e85fe0..8cc5ed592 100644
+--- a/thirdparty/sdl/stdlib/SDL_qsort.c
++++ b/thirdparty/sdl/stdlib/SDL_qsort.c
+@@ -530,15 +530,17 @@ void SDL_qsort_r(void *base, size_t nmemb, size_t size,
+     qsort_r_words(base,nmemb,compare,userdata);
+ }
+ 
++// EGP: userdata points at the caller's SDL_CompareCallback. ISO C has no conversion between a
++// function pointer and void *, so the bridge gets the address of the function pointer instead.
+ static int SDLCALL qsort_non_r_bridge(void *userdata, const void *a, const void *b)
+ {
+-    int (SDLCALL *compare)(const void *, const void *) = (int (SDLCALL *)(const void *, const void *)) userdata;
++    const SDL_CompareCallback compare = *(const SDL_CompareCallback *)userdata;
+     return compare(a, b);
+ }
+ 
+ void SDL_qsort(void *base, size_t nmemb, size_t size, SDL_CompareCallback compare)
+ {
+-    SDL_qsort_r(base, nmemb, size, qsort_non_r_bridge, compare);
++    SDL_qsort_r(base, nmemb, size, qsort_non_r_bridge, &compare);
+ }
+ 
+ // Don't use the C runtime for such a simple function, since we want to allow SDLCALL callbacks and userdata.
+@@ -572,5 +574,5 @@ void *SDL_bsearch_r(const void *key, const void *base, size_t nmemb, size_t size
+ void *SDL_bsearch(const void *key, const void *base, size_t nmemb, size_t size, SDL_CompareCallback compare)
+ {
+     // qsort_non_r_bridge just happens to match calling conventions, so reuse it.
+-    return SDL_bsearch_r(key, base, nmemb, size, qsort_non_r_bridge, compare);
++    return SDL_bsearch_r(key, base, nmemb, size, qsort_non_r_bridge, &compare);
+ }
+diff --git a/thirdparty/sdl/stdlib/SDL_string.c b/thirdparty/sdl/stdlib/SDL_string.c
+index 501102ae6..f948b43e9 100644
+--- a/thirdparty/sdl/stdlib/SDL_string.c
++++ b/thirdparty/sdl/stdlib/SDL_string.c
+@@ -288,7 +288,7 @@ Uint32 SDL_StepBackUTF8(const char *start, const char **pstr)
+ }
+ 
+ #if (SDL_SIZEOF_WCHAR_T == 2)
+-static Uint32 StepUTF16(const Uint16 **_str, const size_t slen)
++static Uint32 StepUTF16(const Uint16 **_str, const size_t)
+ {
+     const Uint16 *str = *_str;
+     Uint32 cp = (Uint32) *(str++);

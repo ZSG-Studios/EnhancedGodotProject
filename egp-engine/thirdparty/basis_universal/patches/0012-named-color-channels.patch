@@ -1,0 +1,341 @@
+diff --git a/thirdparty/basis_universal/encoder/basisu_enc.h b/thirdparty/basis_universal/encoder/basisu_enc.h
+index b1d3d3a628144894e3230bc04788fa65dbdf4d15..a84002f9fb4691d50c6950fd9d5580e62ad45854 100644
+--- a/thirdparty/basis_universal/encoder/basisu_enc.h
++++ b/thirdparty/basis_universal/encoder/basisu_enc.h
+@@ -857,18 +857,10 @@ namespace basisu
+ 	class color_rgba_i16
+ 	{
+ 	public:
+-		union
+-		{
+-			int16_t m_comps[4];
+-
+-			struct
+-			{
+-				int16_t r;
+-				int16_t g;
+-				int16_t b;
+-				int16_t a;
+-			};
+-		};
++		int16_t r;
++		int16_t g;
++		int16_t b;
++		int16_t a;
+ 
+ 		inline color_rgba_i16()
+ 		{
+@@ -882,29 +874,23 @@ namespace basisu
+ 
+ 		inline color_rgba_i16 &set(int sr, int sg, int sb, int sa)
+ 		{
+-			m_comps[0] = (int16_t)clamp<int>(sr, INT16_MIN, INT16_MAX);
+-			m_comps[1] = (int16_t)clamp<int>(sg, INT16_MIN, INT16_MAX);
+-			m_comps[2] = (int16_t)clamp<int>(sb, INT16_MIN, INT16_MAX);
+-			m_comps[3] = (int16_t)clamp<int>(sa, INT16_MIN, INT16_MAX);
++			r = (int16_t)clamp<int>(sr, INT16_MIN, INT16_MAX);
++			g = (int16_t)clamp<int>(sg, INT16_MIN, INT16_MAX);
++			b = (int16_t)clamp<int>(sb, INT16_MIN, INT16_MAX);
++			a = (int16_t)clamp<int>(sa, INT16_MIN, INT16_MAX);
+ 			return *this;
+ 		}
+ 	};
+ 				
++	static_assert(sizeof(color_rgba_i16) == 8, "Expected four packed 16-bit channels");
++
+ 	class color_rgba
+ 	{
+ 	public:
+-		union
+-		{
+-			uint8_t m_comps[4];
+-
+-			struct
+-			{
+-				uint8_t r;
+-				uint8_t g;
+-				uint8_t b;
+-				uint8_t a;
+-			};
+-		};
++		uint8_t r;
++		uint8_t g;
++		uint8_t b;
++		uint8_t a;
+ 
+ 		inline color_rgba()
+ 		{
+@@ -952,54 +938,54 @@ namespace basisu
+ 
+ 		inline color_rgba& set_noclamp_y(int y)
+ 		{
+-			m_comps[0] = (uint8_t)y;
+-			m_comps[1] = (uint8_t)y;
+-			m_comps[2] = (uint8_t)y;
+-			m_comps[3] = (uint8_t)255;
++			r = (uint8_t)y;
++			g = (uint8_t)y;
++			b = (uint8_t)y;
++			a = (uint8_t)255;
+ 			return *this;
+ 		}
+ 
+ 		inline color_rgba &set_noclamp_rgba(int sr, int sg, int sb, int sa)
+ 		{
+-			m_comps[0] = (uint8_t)sr;
+-			m_comps[1] = (uint8_t)sg;
+-			m_comps[2] = (uint8_t)sb;
+-			m_comps[3] = (uint8_t)sa;
++			r = (uint8_t)sr;
++			g = (uint8_t)sg;
++			b = (uint8_t)sb;
++			a = (uint8_t)sa;
+ 			return *this;
+ 		}
+ 
+ 		inline color_rgba &set(int y)
+ 		{
+-			m_comps[0] = static_cast<uint8_t>(clamp<int>(y, 0, 255));
+-			m_comps[1] = m_comps[0];
+-			m_comps[2] = m_comps[0];
+-			m_comps[3] = 255;
++			r = static_cast<uint8_t>(clamp<int>(y, 0, 255));
++			g = r;
++			b = r;
++			a = 255;
+ 			return *this;
+ 		}
+ 
+ 		inline color_rgba &set(int y, int na)
+ 		{
+-			m_comps[0] = static_cast<uint8_t>(clamp<int>(y, 0, 255));
+-			m_comps[1] = m_comps[0];
+-			m_comps[2] = m_comps[0];
+-			m_comps[3] = static_cast<uint8_t>(clamp<int>(na, 0, 255));
++			r = static_cast<uint8_t>(clamp<int>(y, 0, 255));
++			g = r;
++			b = r;
++			a = static_cast<uint8_t>(clamp<int>(na, 0, 255));
+ 			return *this;
+ 		}
+ 
+ 		inline color_rgba &set(int sr, int sg, int sb, int sa)
+ 		{
+-			m_comps[0] = static_cast<uint8_t>(clamp<int>(sr, 0, 255));
+-			m_comps[1] = static_cast<uint8_t>(clamp<int>(sg, 0, 255));
+-			m_comps[2] = static_cast<uint8_t>(clamp<int>(sb, 0, 255));
+-			m_comps[3] = static_cast<uint8_t>(clamp<int>(sa, 0, 255));
++			r = static_cast<uint8_t>(clamp<int>(sr, 0, 255));
++			g = static_cast<uint8_t>(clamp<int>(sg, 0, 255));
++			b = static_cast<uint8_t>(clamp<int>(sb, 0, 255));
++			a = static_cast<uint8_t>(clamp<int>(sa, 0, 255));
+ 			return *this;
+ 		}
+ 
+ 		inline color_rgba &set_rgb(int sr, int sg, int sb)
+ 		{
+-			m_comps[0] = static_cast<uint8_t>(clamp<int>(sr, 0, 255));
+-			m_comps[1] = static_cast<uint8_t>(clamp<int>(sg, 0, 255));
+-			m_comps[2] = static_cast<uint8_t>(clamp<int>(sb, 0, 255));
++			r = static_cast<uint8_t>(clamp<int>(sr, 0, 255));
++			g = static_cast<uint8_t>(clamp<int>(sg, 0, 255));
++			b = static_cast<uint8_t>(clamp<int>(sb, 0, 255));
+ 			return *this;
+ 		}
+ 
+@@ -1011,23 +997,23 @@ namespace basisu
+ 			return *this;
+ 		}
+ 
+-		inline const uint8_t &operator[] (uint32_t index) const { assert(index < 4); return m_comps[index]; }
+-		inline uint8_t &operator[] (uint32_t index) { assert(index < 4); return m_comps[index]; }
++		inline const uint8_t &operator[] (uint32_t index) const { assert(index < 4); return index == 0 ? r : index == 1 ? g : index == 2 ? b : a; }
++		inline uint8_t &operator[] (uint32_t index) { assert(index < 4); return index == 0 ? r : index == 1 ? g : index == 2 ? b : a; }
+ 		
+ 		inline void clear()
+ 		{
+-			m_comps[0] = 0;
+-			m_comps[1] = 0;
+-			m_comps[2] = 0;
+-			m_comps[3] = 0;
++			r = 0;
++			g = 0;
++			b = 0;
++			a = 0;
+ 		}
+ 
+ 		inline bool operator== (const color_rgba &rhs) const
+ 		{
+-			if (m_comps[0] != rhs.m_comps[0]) return false;
+-			if (m_comps[1] != rhs.m_comps[1]) return false;
+-			if (m_comps[2] != rhs.m_comps[2]) return false;
+-			if (m_comps[3] != rhs.m_comps[3]) return false;
++			if (r != rhs.r) return false;
++			if (g != rhs.g) return false;
++			if (b != rhs.b) return false;
++			if (a != rhs.a) return false;
+ 			return true;
+ 		}
+ 
+@@ -1040,16 +1026,16 @@ namespace basisu
+ 		{
+ 			for (int i = 0; i < 4; i++)
+ 			{
+-				if (m_comps[i] < rhs.m_comps[i])
++				if ((*this)[i] < rhs[i])
+ 					return true;
+-				else if (m_comps[i] != rhs.m_comps[i])
++				else if ((*this)[i] != rhs[i])
+ 					return false;
+ 			}
+ 			return false;
+ 		}
+ 
+-		inline int get_601_luma() const { return (19595U * m_comps[0] + 38470U * m_comps[1] + 7471U * m_comps[2] + 32768U) >> 16U; }
+-		inline int get_709_luma() const { return (13938U * m_comps[0] + 46869U * m_comps[1] + 4729U * m_comps[2] + 32768U) >> 16U; } 
++		inline int get_601_luma() const { return (19595U * r + 38470U * g + 7471U * b + 32768U) >> 16U; }
++		inline int get_709_luma() const { return (13938U * r + 46869U * g + 4729U * b + 32768U) >> 16U; } 
+ 		inline int get_luma(bool luma_601) const { return luma_601 ? get_601_luma() : get_709_luma(); }
+ 
+ 		inline uint32_t get_bgra_uint32() const { return b | (g << 8) | (r << 16) | (a << 24); }
+@@ -1060,15 +1046,15 @@ namespace basisu
+ 
+ 		inline uint32_t get_dist2(const color_rgba& p) const
+ 		{
+-			return squarei(m_comps[0] - p[0]) + squarei(m_comps[1] - p[1]) + squarei(m_comps[2] - p[2]) + squarei(m_comps[3] - p[3]);
++			return squarei(r - p[0]) + squarei(g - p[1]) + squarei(b - p[2]) + squarei(a - p[3]);
+ 		}
+ 
+ 		inline uint32_t get_weighted_dist2(const color_rgba& p, const uint32_t weights[4]) const
+ 		{
+-			return squarei(m_comps[0] - p[0]) * (int)weights[0] + 
+-				squarei(m_comps[1] - p[1]) * (int)weights[1] +
+-				squarei(m_comps[2] - p[2]) * (int)weights[2] +
+-				squarei(m_comps[3] - p[3]) * (int)weights[3];
++			return squarei(r - p[0]) * (int)weights[0] + 
++				squarei(g - p[1]) * (int)weights[1] +
++				squarei(b - p[2]) * (int)weights[2] +
++				squarei(a - p[3]) * (int)weights[3];
+ 		}
+ 
+ 		inline basist::color32 get_color32() const
+@@ -1138,6 +1124,8 @@ namespace basisu
+ 		}
+ 	}
+ 		
++	static_assert(sizeof(color_rgba) == 4, "Expected four packed 8-bit channels");
++
+ 	inline uint32_t color_distance(bool perceptual, const color_rgba &e1, const color_rgba &e2, bool alpha)
+ 	{
+ 		if (perceptual)
+@@ -3131,7 +3119,7 @@ namespace basisu
+ 		inline image& set_clipped_alpha(int x, int y, const color_rgba& c)
+ 		{
+ 			if ((static_cast<uint32_t>(x) < m_width) && (static_cast<uint32_t>(y) < m_height))
+-				(*this)(x, y).m_comps[3] = c.m_comps[3];
++				(*this)(x, y).a = c.a;
+ 			return *this;
+ 		}
+ 
+diff --git a/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp b/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp
+index 98bed70d48f2462d5722b308683857d55662b4c7..25b771047ff1326213ef364808bc102de6f2d140 100644
+--- a/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp
++++ b/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp
+@@ -951,8 +951,8 @@ namespace basisu
+ 				val = clamp<int>(val, 0, 2047);
+ 
+ 				// Convert to 8-bits with rounding
+-				//pPixels[x + y * 4].m_comps[c] = static_cast<uint8_t>((val * 255 + 1024) / 2047);
+-				pPixels[x + y * 4].m_comps[c] = static_cast<uint8_t>((val * 255 + 1023) / 2047);
++				//pPixels[x + y * 4][c] = static_cast<uint8_t>((val * 255 + 1024) / 2047);
++				pPixels[x + y * 4][c] = static_cast<uint8_t>((val * 255 + 1023) / 2047);
+ 
+ 			} // x
+ 		} // y
+diff --git a/thirdparty/basis_universal/encoder/basisu_uastc_enc.cpp b/thirdparty/basis_universal/encoder/basisu_uastc_enc.cpp
+index d59abc95131c04788f9ccba79b7b72eae98bfbc5..0d1baff22519b7e0dc46c437f20db522d8e42dbc 100644
+--- a/thirdparty/basis_universal/encoder/basisu_uastc_enc.cpp
++++ b/thirdparty/basis_universal/encoder/basisu_uastc_enc.cpp
+@@ -1706,13 +1706,13 @@ namespace basisu
+ 					color_rgba colors[4];
+ 					for (uint32_t c = 0; c < 4; c++)
+ 					{
+-						colors[0].m_comps[c] = g_astc_unquant[endpoint_range][ccell_results[subset].m_astc_low_endpoint.m_c[(c < 3) ? 0 : 3]].m_unquant;
+-						colors[3].m_comps[c] = g_astc_unquant[endpoint_range][ccell_results[subset].m_astc_high_endpoint.m_c[(c < 3) ? 0 : 3]].m_unquant;
++						colors[0][c] = g_astc_unquant[endpoint_range][ccell_results[subset].m_astc_low_endpoint.m_c[(c < 3) ? 0 : 3]].m_unquant;
++						colors[3][c] = g_astc_unquant[endpoint_range][ccell_results[subset].m_astc_high_endpoint.m_c[(c < 3) ? 0 : 3]].m_unquant;
+ 					}
+ 
+ 					for (uint32_t i = 1; i < 4 - 1; i++)
+ 						for (uint32_t c = 0; c < 4; c++)
+-							colors[i].m_comps[c] = (uint8_t)astc_interpolate(colors[0].m_comps[c], colors[3].m_comps[c], g_bc7_weights2[i], false);
++							colors[i][c] = (uint8_t)astc_interpolate(colors[0][c], colors[3][c], g_bc7_weights2[i], false);
+ 
+ 					for (uint32_t p = 0; p < ccell_params[subset].m_num_pixels; p++)
+ 					{
+@@ -2484,13 +2484,13 @@ namespace basisu
+ 		color_rgba colors[16];
+ 		for (uint32_t c = 0; c < 4; c++)
+ 		{
+-			colors[0].m_comps[c] = g_astc_unquant[endpoint_range][ccell_results.m_astc_low_endpoint.m_c[(c < 3) ? 0 : 3]].m_unquant;
+-			colors[15].m_comps[c] = g_astc_unquant[endpoint_range][ccell_results.m_astc_high_endpoint.m_c[(c < 3) ? 0 : 3]].m_unquant;
++			colors[0][c] = g_astc_unquant[endpoint_range][ccell_results.m_astc_low_endpoint.m_c[(c < 3) ? 0 : 3]].m_unquant;
++			colors[15][c] = g_astc_unquant[endpoint_range][ccell_results.m_astc_high_endpoint.m_c[(c < 3) ? 0 : 3]].m_unquant;
+ 		}
+ 
+ 		for (uint32_t i = 1; i < 16 - 1; i++)
+ 			for (uint32_t c = 0; c < 4; c++)
+-				colors[i].m_comps[c] = (uint8_t)astc_interpolate(colors[0].m_comps[c], colors[15].m_comps[c], g_astc_weights4[i], false);
++				colors[i][c] = (uint8_t)astc_interpolate(colors[0][c], colors[15][c], g_astc_weights4[i], false);
+ 
+ 		uint64_t total_err = 0;
+ 		for (uint32_t p = 0; p < 16; p++)
+@@ -2515,10 +2515,10 @@ namespace basisu
+ 		{
+ 			for (uint32_t x = 0; x < 4; x++)
+ 			{
+-				const int dr = (int)block[y][x].m_comps[0] - (int)decoded_block[y][x].m_comps[0];
+-				const int dg = (int)block[y][x].m_comps[1] - (int)decoded_block[y][x].m_comps[1];
+-				const int db = (int)block[y][x].m_comps[2] - (int)decoded_block[y][x].m_comps[2];
+-				const int da = (int)block[y][x].m_comps[3] - (int)decoded_block[y][x].m_comps[3];
++				const int dr = (int)block[y][x][0] - (int)decoded_block[y][x][0];
++				const int dg = (int)block[y][x][1] - (int)decoded_block[y][x][1];
++				const int db = (int)block[y][x][2] - (int)decoded_block[y][x][2];
++				const int da = (int)block[y][x][3] - (int)decoded_block[y][x][3];
+ 
+ 				total_err_r += dr * dr;
+ 				total_err_g += dg * dg;
+@@ -2716,7 +2716,7 @@ namespace basisu
+ 
+ 		if (best_results.m_uastc_mode == UASTC_MODE_INDEX_SOLID_COLOR)
+ 		{
+-			pack_etc1_block_solid_color(best_etc1_blk, &best_results.m_solid_color.m_comps[0]);
++			pack_etc1_block_solid_color(best_etc1_blk, reinterpret_cast<const uint8_t*>(&best_results.m_solid_color));
+ 			return;
+ 		}
+ 
+@@ -3162,7 +3162,7 @@ namespace basisu
+ 			etc_block etc1_blk;
+ 			uint32_t etc1_bias = 0;
+ 
+-			pack_etc1_block_solid_color(etc1_blk, &first_color.m_comps[0]);
++			pack_etc1_block_solid_color(etc1_blk, reinterpret_cast<const uint8_t*>(&first_color));
+ 
+ 			eac_a8_block eac_a8_blk;
+ 			eac_a8_blk.m_table = 0;
+diff --git a/thirdparty/basis_universal/transcoder/basisu.h b/thirdparty/basis_universal/transcoder/basisu.h
+index 5a3b1174601efa8d28859f9d8867b3af6b608b0d..8aa8878aba77e2473079e5c00f9b0350578370bd 100644
+--- a/thirdparty/basis_universal/transcoder/basisu.h
++++ b/thirdparty/basis_universal/transcoder/basisu.h
+@@ -19,11 +19,6 @@
+ #define BASISD_SUPPORT_XUASTC 1
+ #endif
+ 
+-#ifdef _MSC_VER
+-
+-	#pragma warning (disable : 4201)
+-#endif // _MSC_VER
+-
+ #include <stdlib.h>
+ #include <stdio.h>
+ #include <math.h>

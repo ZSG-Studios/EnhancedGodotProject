@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GLTFSkin" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Represents a glTF skin.
+	</brief_description>
+	<description>
+		Represents a glTF skin: the set of joint nodes that deform a skinned mesh, together with their inverse bind matrices. During import, [GLTFDocument] groups skins into [GLTFSkeleton]s and builds a Godot [Skin] for each one, see [member godot_skin]. During export, a [GLTFSkin] is created for each [Skin] and [Skeleton3D] pair used by a [MeshInstance3D].
+		All node indices stored in this resource are indices into [method GLTFState.get_nodes].
+	</description>
+	<tutorials>
+		<link title="Runtime file loading and saving">$DOCS_URL/tutorials/io/runtime_file_loading_and_saving.html</link>
+	</tutorials>
+	<methods>
+		<method name="get_inverse_binds">
+			<return type="Transform3D[]" />
+			<description>
+				Returns the inverse bind matrices of this skin, one per entry of [member joints_original] and in the same order. The array is empty if the glTF skin does not define [code]inverseBindMatrices[/code], in which case identity transforms are used.
+			</description>
+		</method>
+		<method name="get_joint_i_to_bone_i">
+			<return type="Dictionary" />
+			<description>
+				Returns a [Dictionary] that maps joint indices (positions in [member joints_original]) to bone indices in the [Skeleton3D] generated for [member skeleton]. It is used to create the binds of [member godot_skin] when [member GLTFState.use_named_skin_binds] is [code]false[/code].
+			</description>
+		</method>
+		<method name="get_joint_i_to_name">
+			<return type="Dictionary" />
+			<description>
+				Returns a [Dictionary] that maps joint indices (positions in [member joints_original]) to bone names. This is filled during export from the bind names of the source [Skin], or from the [Skeleton3D] bone names when a bind has no name.
+			</description>
+		</method>
+		<method name="set_inverse_binds">
+			<return type="void" />
+			<param index="0" name="inverse_binds" type="Transform3D[]" />
+			<description>
+				Sets the inverse bind matrices of this skin. [param inverse_binds] must either be empty or contain one transform per entry of [member joints_original], in the same order.
+			</description>
+		</method>
+		<method name="set_joint_i_to_bone_i">
+			<return type="void" />
+			<param index="0" name="joint_i_to_bone_i" type="Dictionary" />
+			<description>
+				Sets the [Dictionary] that maps joint indices (positions in [member joints_original]) to bone indices in the generated [Skeleton3D]. See [method get_joint_i_to_bone_i].
+			</description>
+		</method>
+		<method name="set_joint_i_to_name">
+			<return type="void" />
+			<param index="0" name="joint_i_to_name" type="Dictionary" />
+			<description>
+				Sets the [Dictionary] that maps joint indices (positions in [member joints_original]) to bone names. See [method get_joint_i_to_name].
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="godot_skin" type="Skin" setter="set_godot_skin" getter="get_godot_skin">
+			The Godot [Skin] that corresponds to this glTF skin. During import it is created from [member joints_original] and the inverse bind matrices, and is assigned to the [MeshInstance3D] nodes that use this skin. During export it is the [Skin] the glTF skin was generated from.
+		</member>
+		<member name="joints" type="PackedInt32Array" setter="set_joints" getter="get_joints" default="PackedInt32Array()">
+			The indices of all nodes that are joints of this skin: the nodes in [member joints_original] plus any nodes found between them that had to be promoted to joints to form a connected hierarchy.
+		</member>
+		<member name="joints_original" type="PackedInt32Array" setter="set_joints_original" getter="get_joints_original" default="PackedInt32Array()">
+			The indices of the joint nodes exactly as listed in the [code]joints[/code] array of the glTF skin. The order matches the inverse bind matrices returned by [method get_inverse_binds].
+		</member>
+		<member name="non_joints" type="PackedInt32Array" setter="set_non_joints" getter="get_non_joints" default="PackedInt32Array()">
+			The indices of nodes that lie between joint nodes of this skin in the node hierarchy but are not defined as joints by any skin. Together with [member joints] they form a complete subtree.
+		</member>
+		<member name="roots" type="PackedInt32Array" setter="set_roots" getter="get_roots" default="PackedInt32Array()">
+			The indices of the root joint nodes of this skin. If there are multiple roots, they must be siblings that share the same parent node.
+		</member>
+		<member name="skeleton" type="int" setter="set_skeleton" getter="get_skeleton" default="-1">
+			The index of the [GLTFSkeleton] in [method GLTFState.get_skeletons] that this skin is bound to, or [code]-1[/code] if it has not been determined yet.
+		</member>
+		<member name="skin_root" type="int" setter="set_skin_root" getter="get_skin_root" default="-1">
+			The node index stored in the [code]skeleton[/code] property of the glTF skin, which marks the common root of the joint hierarchy. [code]-1[/code] if the glTF skin does not specify one.
+		</member>
+	</members>
+</class>

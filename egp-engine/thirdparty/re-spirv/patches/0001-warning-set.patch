@@ -1,0 +1,116 @@
+diff --git a/thirdparty/re-spirv/re-spirv.cpp b/thirdparty/re-spirv/re-spirv.cpp
+index 173459313..787c5e08c 100644
+--- a/thirdparty/re-spirv/re-spirv.cpp
++++ b/thirdparty/re-spirv/re-spirv.cpp
+@@ -831,8 +831,8 @@ namespace respv {
+             bool startBlockIdAssigned = false;
+             bool functionInlined = false;
+ 
+-            CallItem(uint32_t wordIndex, uint32_t functionId = UINT32_MAX, bool functionInlined = false, uint32_t startBlockId = UINT32_MAX, uint32_t loopBlockId = UINT32_MAX, uint32_t continueBlockId = UINT32_MAX, uint32_t returnBlockId = UINT32_MAX, uint32_t resultType = UINT32_MAX, uint32_t resultId = UINT32_MAX)
+-                : wordIndex(wordIndex), functionId(functionId), functionInlined(functionInlined), startBlockId(startBlockId), loopBlockId(loopBlockId), continueBlockId(continueBlockId), returnBlockId(returnBlockId), resultType(resultType), resultId(resultId)
++            CallItem(uint32_t pWordIndex, uint32_t pFunctionId = UINT32_MAX, bool pFunctionInlined = false, uint32_t pStartBlockId = UINT32_MAX, uint32_t pLoopBlockId = UINT32_MAX, uint32_t pContinueBlockId = UINT32_MAX, uint32_t pReturnBlockId = UINT32_MAX, uint32_t pResultType = UINT32_MAX, uint32_t pResultId = UINT32_MAX)
++                : wordIndex(pWordIndex), functionId(pFunctionId), startBlockId(pStartBlockId), loopBlockId(pLoopBlockId), continueBlockId(pContinueBlockId), returnBlockId(pReturnBlockId), resultType(pResultType), resultId(pResultId), functionInlined(pFunctionInlined)
+             {
+                 // Regular constructor.
+             }
+@@ -859,7 +859,7 @@ namespace respv {
+                 // Default empty constructor.
+             }
+ 
+-            FunctionDefinition(uint32_t resultId) : resultId(resultId) {
++            FunctionDefinition(uint32_t pResultId) : resultId(pResultId) {
+                 // Constructor for sorting.
+             }
+ 
+@@ -871,7 +871,7 @@ namespace respv {
+         struct FunctionParameter {
+             uint32_t resultId = 0;
+ 
+-            FunctionParameter(uint32_t resultId) : resultId(resultId) {
++            FunctionParameter(uint32_t pResultId) : resultId(pResultId) {
+                 // Regular constructor.
+             }
+         };
+@@ -881,7 +881,7 @@ namespace respv {
+             uint32_t functionId = 0;
+             uint32_t sameBlockWordCount = 0;
+ 
+-            FunctionCall(uint32_t wordIndex, uint32_t functionId, uint32_t sameBlockWordCount) : wordIndex(wordIndex), functionId(functionId), sameBlockWordCount(sameBlockWordCount) {
++            FunctionCall(uint32_t pWordIndex, uint32_t pFunctionId, uint32_t pSameBlockWordCount) : wordIndex(pWordIndex), functionId(pFunctionId), sameBlockWordCount(pSameBlockWordCount) {
+                 // Regular constructor.
+             }
+         };
+@@ -898,7 +898,7 @@ namespace respv {
+             FunctionDefinitionIterator rootFunction = {};
+             uint32_t callIndex = 0;
+ 
+-            FunctionItem(FunctionDefinitionIterator function, FunctionDefinitionIterator rootFunction, uint32_t callIndex) : function(function), rootFunction(rootFunction), callIndex(callIndex) {
++            FunctionItem(FunctionDefinitionIterator pFunction, FunctionDefinitionIterator pRootFunction, uint32_t pCallIndex) : function(pFunction), rootFunction(pRootFunction), callIndex(pCallIndex) {
+                 // Regular constructor.
+             }
+         };
+@@ -907,7 +907,7 @@ namespace respv {
+             uint32_t wordIndex = 0;
+             uint32_t nextDecorationIndex = 0;
+ 
+-            ResultDecoration(uint32_t wordIndex, uint32_t nextDecorationIndex) : wordIndex(wordIndex), nextDecorationIndex(nextDecorationIndex) {
++            ResultDecoration(uint32_t pWordIndex, uint32_t pNextDecorationIndex) : wordIndex(pWordIndex), nextDecorationIndex(pNextDecorationIndex) {
+                 // Regular constructor.
+             }
+         };
+@@ -1362,7 +1362,7 @@ namespace respv {
+         // Perform the final pass for inlining all functions.
+         uint32_t copyDecorationIndex;
+         uint32_t dstInlinedDecorationWordIndex = UINT32_MAX;
+-        uint32_t dstInlinedDecorationWordIndexMax = UINT32_MAX;
++        [[maybe_unused]] uint32_t dstInlinedDecorationWordIndexMax = UINT32_MAX;
+         uint32_t dstInlinedVariableWordIndex = UINT32_MAX;
+         uint32_t dstInlinedVariableWordIndexMax = UINT32_MAX;
+         callStack.emplace_back(SpvStartWordIndex);
+@@ -1835,7 +1835,7 @@ namespace respv {
+         return true;
+     }
+ 
+-    bool Shader::process(const void *pData, size_t pSize) {
++    bool Shader::process(const void *pData, size_t /*pSize*/) {
+         // Greatly decreases the costs of adding nodes to the linked list.
+         listNodes.reserve(instructions.size() * 2);
+ 
+@@ -1850,7 +1850,6 @@ namespace respv {
+ 
+         bool foundOpSwitch = false;
+         const uint32_t *dataWords = reinterpret_cast<const uint32_t *>(pData);
+-        const size_t dataWordCount = pSize / sizeof(uint32_t);
+         uint32_t currentBlockId = 0;
+         uint32_t currentLoopHeaderIndex = 0;
+         for (uint32_t i = 0; i < uint32_t(instructions.size()); i++) {
+@@ -2119,9 +2118,8 @@ namespace respv {
+         }
+     };
+ 
+-    bool Shader::sort(const void *pData, size_t pSize) {
++    bool Shader::sort(const void *pData, size_t /*pSize*/) {
+         const uint32_t *dataWords = reinterpret_cast<const uint32_t *>(pData);
+-        const size_t dataWordCount = pSize / sizeof(uint32_t);
+ 
+         // Count the in and out degrees for all instructions.
+         instructionInDegrees.clear();
+@@ -2954,8 +2952,8 @@ namespace respv {
+                 if (SpvOpIsTerminator(searchOpCode)) {
+                     uint32_t labelWordStart, labelWordCount, labelWordStride;
+                     if (SpvHasLabels(searchOpCode, labelWordStart, labelWordCount, labelWordStride, false)) {
+-                        for (uint32_t j = 0; (j < labelWordCount) && ((labelWordStart + j * labelWordStride) < searchWordCount); j++) {
+-                            uint32_t searchLabelId = optimizedWords[searchWordIndex + labelWordStart + j * labelWordStride];
++                        for (uint32_t k = 0; (k < labelWordCount) && ((labelWordStart + k * labelWordStride) < searchWordCount); k++) {
++                            uint32_t searchLabelId = optimizedWords[searchWordIndex + labelWordStart + k * labelWordStride];
+                             if (searchLabelId == instructionLabelId) {
+                                 foundBranchToThisBlock = true;
+                                 break;
+@@ -3137,7 +3135,6 @@ namespace respv {
+             accessStack.emplace_back(instructionIndex);
+             while (!accessStack.empty()) {
+                 uint32_t accessInstructionIndex = accessStack.back();
+-                const Instruction &accessInstruction = rContext.shader.instructions[accessInstructionIndex];
+                 accessStack.pop_back();
+ 
+                 if (rContext.instructionOutDegrees[accessInstructionIndex] > 0) {

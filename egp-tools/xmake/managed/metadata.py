@@ -1102,11 +1102,11 @@ LITENET_REV = "9a9308eb9c5ad7bbc23bb4f7d55948236b0393e6"
 def prepare_transport(a, gde):
     """Use committed bytes on both hosts, independent of checkout filters and ignored files."""
     vendor = gde / "gde-litenet/LiteNetLib"
-    link = subprocess.check_output(["git", "-C", str(gde), "ls-tree", "HEAD", "gde-litenet/LiteNetLib"],
+    link = subprocess.check_output(["git", "-C", str(gde.parent), "ls-tree", "HEAD", "--", "egp-gde/gde-litenet/LiteNetLib"],
                                    text=True).split()
     git = ["git", "-C", str(vendor), "--no-replace-objects"]
     head = subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip()
-    if link != ["160000", "commit", LITENET_REV, "gde-litenet/LiteNetLib"] or head != LITENET_REV:
+    if link != ["160000", "commit", LITENET_REV, "egp-gde/gde-litenet/LiteNetLib"] or head != LITENET_REV:
         raise RuntimeError(f"LiteNetLib requires gitlink and checkout {LITENET_REV}, got {link} and {head}")
     if subprocess.check_output(git + ["status", "--porcelain", "--untracked-files=all"]):
         raise RuntimeError("LiteNetLib checkout has local changes")
